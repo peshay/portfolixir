@@ -24,6 +24,7 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
   import PortfolixirWeb.ConnCase,
     only: [api_data: 1, api_errors: 1, api_request: 2, api_request: 3]
 
+  alias Portfolixir.Actor
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.MergeWorlds
@@ -333,6 +334,111 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
     halved = Map.put(halved, "settlement_fx_rate", "0.90909")
     assert Map.take(data, Map.keys(halved)) == halved
     assert cash_balances([world.cash]) == ["-909.09"]
+  end
+
+  # User story (ADR-0053, third amendment of 2026-12-24; ADR-0015; #1698,
+  # #1699, #1700):
+  # As the operator whose agent books and corrects a dollar security paid from
+  # my euro account, priced in dollars (and over MCP, whose
+  # portfolixir.transactions.create and .update send these requests),
+  # I want each write refused that would part the amounts from quantity × price,
+  # and the message to name the right one,
+  # so that the holding's cost and the euros the account paid tell of one trade.
+  #
+  # Acceptance criteria (10 at 200.00 USD, 1,818.18 EUR = 2,000.00 USD):
+  # - Quantity 5 alone answers 422 on each of the three amounts, and the booking
+  #   and the balance stay. A new booking beside 1,000.00 USD answers 422 on it,
+  #   naming 2,000.00, and stores nothing.
+  # - Beside 909.09, 909.09 and 1,000.00 it is stored: the holding costs
+  #   1,000.00 USD, the balance reads -909.09 and the rate is as it was.
+  # - Stored with its cash and its rate alone, quantity 5 beside 1,000.00
+  #   answers 422 naming 909.09 and the rate, with a settlement amount sent
+  #   beside it too; 909.09 is stored.
+  # - A delivery that stores the two amounts answers 422 on both to quantity 1
+  #   alone; beside 181.82 EUR and 200.00 USD it is stored and the share costs
+  #   200.00 USD.
+  test "a trade and a delivery abroad state their amounts with their figures" do
+    world = base_world()
+    dollar = create_security!(name: "Priced Abroad Inc.", ticker: "PAI", currency: "USD")
+    holdings = &api_data("/api/v1/portfolios/#{&1.portfolio.id}/holdings")
+    cost = &hd(holdings.(&1))["cost_basis"]
+    refused = &(&1 |> patch_transaction(&2) |> json_response(422) |> Map.fetch!("errors"))
+    corrected = &(&1 |> patch_transaction(&2) |> json_response(200) |> Map.fetch!("data"))
+
+    anew =
+      "is required when quantity, price, currency or security amount change: the stored " <>
+        "amount belongs to the old figures"
+
+    fields = [quantity: "10", price: "200.00", settled: "1818.18", gross: "1818.18"]
+    buy = cross_trade!(world, dollar, [date: ~D[2026-04-15]] ++ fields)
+    booked = Ledger.get_transaction(buy.id)
+    amounts = ~w(gross_amount settlement_amount security_amount)
+    assert refused.(buy.id, %{"quantity" => "5"}) == Map.new(amounts, &{&1, [anew]})
+    assert Ledger.get_transaction(buy.id) == booked
+
+    contradicts = %{
+      "portfolio_id" => world.portfolio.id,
+      "securities_account_id" => world.depot.id,
+      "security_id" => dollar.id,
+      "type" => "buy",
+      "date" => "2026-04-16",
+      "currency_code" => "USD",
+      "quantity" => "10",
+      "price" => "200.00",
+      "gross_amount" => "1818.18",
+      "settlement_amount" => "1818.18",
+      "security_amount" => "1000.00"
+    }
+
+    assert contradicts |> post_transaction() |> json_response(422) == %{
+             "errors" => %{
+               "security_amount" => ["does not match quantity × price — expected 2000.00"]
+             }
+           }
+
+    assert {cash_balances([world.cash]), cost.(world)} == {["-1818.18"], "2000"}
+
+    paid = %{"quantity" => "5", "gross_amount" => "909.09"}
+    halved = Map.merge(paid, %{"settlement_amount" => "909.09", "security_amount" => "1000"})
+    assert %{"settlement_fx_rate" => "0.90909"} = corrected.(buy.id, halved)
+    assert {cash_balances([world.cash]), cost.(world)} == {["-909.09"], "1000"}
+    assert {:ok, _deleted} = Ledger.delete_transaction(Actor.owner_ui(), buy)
+
+    rated =
+      contradicts
+      |> Map.drop(["settlement_amount", "security_amount"])
+      |> Map.put("settlement_fx_rate", "0.90909")
+      |> post_transaction()
+      |> json_response(201)
+      |> get_in(["data", "id"])
+
+    dollars = %{paid | "gross_amount" => "1000"}
+
+    for stated <- [dollars, Map.put(dollars, "settlement_amount", "1000")] do
+      assert refused.(rated, stated) == %{
+               "gross_amount" => [
+                 "does not match quantity × price at the rate 0.909090, fees and taxes — " <>
+                   "expected 909.09; if the rate is rounded, state both settlement amounts"
+               ]
+             }
+    end
+
+    assert cash_balances([world.cash]) == ["-1818.18"]
+    assert %{"gross_amount" => "909.09"} = corrected.(rated, paid)
+    assert cash_balances([world.cash]) == ["-909.09"]
+
+    second = base_world(name: "Delivered")
+    fields = [quantity: "10", price: "181.818"]
+    fields = fields ++ [settlement_amount: "1818.18", security_amount: "2000.00"]
+    delivery = account_trade!(second, "inbound_delivery", dollar, ~D[2026-04-15], fields)
+
+    assert refused.(delivery.id, %{"quantity" => "1"}) ==
+             %{"settlement_amount" => [anew], "security_amount" => [anew]}
+
+    assert cost.(second) == "2000"
+    one = %{"quantity" => "1", "settlement_amount" => "181.82", "security_amount" => "200.00"}
+    corrected.(delivery.id, one)
+    assert cost.(second) == "200"
   end
 
   # User story (docs/integration/api-and-mcp.md, "Ids"):

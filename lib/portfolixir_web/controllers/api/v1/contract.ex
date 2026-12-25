@@ -45,6 +45,88 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 47,
+      # Every settled booking is held to its figures (ADR-0053, third amendment
+      # of 2026-12-24).
+      date: ~D[2026-12-26],
+      summary:
+        "#1698 (ADR-0053, third amendment of 2026-12-24): a trade priced in its security's " <>
+          "currency states its settlement with its figures, and its security amount is " <>
+          "quantity × price; the cash-mismatch read lists the stored ones that miss it. " <>
+          "#1699: a delivery states the settlement it stores with its figures, and a booking " <>
+          "of any kind its security amount with a security in another currency. #1700: the " <>
+          "cash of a trade that stores its rate and lacks a settlement amount or a security " <>
+          "amount is held against quantity × price at that rate, and a rate stated beside " <>
+          "both is the one they show. No endpoint or tool is added; no stored booking is touched.",
+      endpoints: [],
+      tools: [],
+      parameters: [
+        "PATCH /api/v1/transactions/:id on a trade priced in its security's currency and " <>
+          "paid in its account's (portfolixir.transactions.update, whose description says " <>
+          "so): a change of quantity, price, currency_code or security_amount states " <>
+          "gross_amount, settlement_amount and security_amount, those the row stores, or " <>
+          "answers 422 on each one left out (\"is required when quantity, price, currency or " <>
+          "security amount change: the stored amount belongs to the old figures\"), where 10 " <>
+          "at 200.00 USD for 1818.18 EUR = 2000.00 USD, corrected to 5 alone, kept both",
+        "POST /api/v1/transactions and PATCH /api/v1/transactions/:id " <>
+          "(portfolixir.transactions.create, .update): the security_amount of a buy or sell " <>
+          "priced in its security's currency that misses quantity × price by more than a " <>
+          "statement's roundings answers 422 errors.security_amount (\"does not match " <>
+          "quantity × price — expected 1000.00\"), where 5 at 200.00 USD were stored with " <>
+          "2000.00 USD; a settlement_fx_rate stated beside both settlement amounts of any " <>
+          "booking that is not their ratio answers 422 errors.settlement_fx_rate (\"does not " <>
+          "match the two settlement amounts — expected 0.909090\"), where 1.1 was stored",
+        "POST /api/v1/transactions, PATCH /api/v1/transactions/:id and " <>
+          "GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.create, .update, " <>
+          ".cash_mismatch), the difference allowed between an amount and quantity × price, a " <>
+          "trade in one currency included: beside 0.01 and the price's rounding it counts " <>
+          "|price| × one unit of the quantity's last digit (read at three to six places, " <>
+          "nothing for a whole quantity, at most 0.50, or 50 in a currency without " <>
+          "decimals), and in a currency without decimals half a unit, " <>
+          "the price's last digit read from the whole unit, so 12.16 at 411.17 for 5000.00 is " <>
+          "stored where it answered 422, and leaves the list; tolerance and tolerance_rule " <>
+          "say so",
+        "PATCH /api/v1/transactions/:id on a delivery that stores a settlement_amount or a " <>
+          "security_amount (portfolixir.transactions.update, whose description says so): a " <>
+          "change of quantity, price or currency_code states each amount the row stores, or " <>
+          "answers 422 on each one left out, where 10 for 2000.00 USD, corrected to 1 alone, " <>
+          "cost 2000.00 USD a share; one sent as null goes",
+        "PATCH /api/v1/transactions/:id with a security_id in another currency " <>
+          "(portfolixir.transactions.update, whose description says so): a dividend, a " <>
+          "delivery and every other kind that stores a security_amount states it anew, or " <>
+          "answers 422 errors.security_amount (\"is stored in USD: state it in GBP\"), as a " <>
+          "trade does since entry 45, and a trade does so for a security in its account's " <>
+          "currency too; an interest whose security_id is set to null loses its " <>
+          "security_amount",
+        "PATCH /api/v1/transactions/:id on a trade priced in its security's currency that " <>
+          "stores gross_amount and settlement_fx_rate and lacks settlement_amount, " <>
+          "security_amount or both (portfolixir.transactions.update, whose description says " <>
+          "so): its gross_amount is in the cash account's currency and held against quantity " <>
+          "× price at that rate, so 10 at 200.00 USD for 1818.18 EUR at 0.90909, corrected " <>
+          "to 5, takes 909.09 and answers 422 errors.gross_amount to 1000.00 (\"does not " <>
+          "match quantity × price at the rate 0.909090, fees and taxes — expected 909.09; if " <>
+          "the rate is rounded, state both settlement amounts\"), where it refused 909.09 " <>
+          "and stored 1000.00; a rate rounded to four places explains at most a thousandth " <>
+          "of the amount; a new settlement_fx_rate or currency_code checks the cash the " <>
+          "row keeps. A new booking of that form is held to it as well " <>
+          "(portfolixir.transactions.create). Of a trade that stores both, either amount set " <>
+          "to null alone answers 422 (\"can't be blank\")",
+        "GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch): it " <>
+          "lists such stored trades too, and a cash beside a rate is compared at that rate, " <>
+          "so a right one leaves the list and derived_cash is in the cash account's " <>
+          "currency; a trade priced in a third currency is not compared. Added to each row: " <>
+          "settlement_fx_rate, cash_account_currency_code, stored_security_amount, " <>
+          "derived_security_amount, security_amount_difference and " <>
+          "security_amount_tolerance; stored_cash, derived_cash, difference and tolerance " <>
+          "are null where only the security amount misses, as the last four are where only " <>
+          "the cash does. note, remedy and tolerance_rule say so"
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 46,
       # What the returns count as return (#1690, #1706, #1710).
       date: ~D[2026-12-25],

@@ -3243,21 +3243,29 @@ Example account payloads:
   another kind into such a buy or sell: a dividend with a cash of 100.00
   patched to a buy of 10 at 81.00 answers 422 on `errors.gross_amount` naming
   810.00, until the update states a cash that agrees. Booked in another
-  currency than its cash account's, with a `settlement_fx_rate` and no
-  `settlement_amount`, the figures give no cash to compare: the update states
-  `gross_amount` in the account's currency, as a new booking does, or answers
-  422 asking for it. An update that changes its `quantity`, `price`, `fees` or
+  currency than its cash account's, with a `settlement_fx_rate` and without
+  both settlement amounts, the update states `gross_amount` in the account's
+  currency, as a new booking does, or answers 422 asking for it; it is held
+  against the rate (#1700, below). An update that changes its `quantity`, `price`, `fees` or
   `taxes`, or its `type` between buy and sell, must state `gross_amount` too, or it answers 422 on `errors.gross_amount`
   ("is required when quantity, price, fees, taxes or buy/sell change on a
   booking that stores its cash"); the stated cash must agree with quantity × price
   plus fees and taxes on a buy, less them on a sale, or it answers 422
   "does not match quantity × price, fees and taxes — expected \<amount>".
   Agree means: both sides rounded to two places, as ADR-0053 §2 compares an
-  imported row, apart by at most 0.01 plus |quantity| × half a unit of the
-  price's last digit (read at two to six places), the rounding an imported
-  price carries, allowed only while the update leaves the price as stored:
-  a price the update sets is exact, so it is checked to the cent (10
-  re-priced to 81.00: 0.01; a fee corrected on 10 at a stored 80.00: 0.06).
+  imported row, apart by at most the roundings of a statement (its third
+  amendment of 2026-12-24, point 4), summed: 0.01; half a unit in a currency
+  without decimals, such as the yen; |quantity| × half a unit of the price's
+  last digit (read at two to six places, from the whole unit in such a
+  currency); and, unless the quantity is whole, |price| × one unit of the
+  quantity's last digit (read at three to six places), at most 0.50, or 50 in
+  a currency without decimals: 0.01 at 60,000.00 does not excuse a forgotten
+  fee of 9.90. The price's is the
+  rounding an imported price carries, allowed only while the update leaves the price as stored: a price the update sets is
+  exact (10 re-priced to 81.00: 0.01; a fee corrected on 10 at a stored 80.00:
+  0.06). A fraction of a share is a rounded figure whoever states it: 12.16 at
+  411.17 are 4,999.83, and 5000.00 stands. 7 at 2,345.5 JPY are 16,418.50, and
+  16418 stands as 16419 does.
   A `gross_amount` stated alone, different from the stored one, is checked
   against the stored figures the same way.
   A trade booked in its cash account's currency while its security has
@@ -3273,15 +3281,69 @@ Example account payloads:
   amounts a row keeps are those of its old size. A trade brought into it with
   a new price alone keeps them: 10 at 200.00 USD are 10 at 181.818 EUR. Either
   of the two set to null alone answers 422 ("can't be blank"). A new
-  `security_id` in a third currency, neither the old security's nor the
-  account's, states `security_amount` anew, also on a trade priced in its
-  security's currency, or answers 422 ("is stored in USD: state it in GBP").
+  `security_id` in another currency than the old security's states
+  `security_amount` anew, on a booking of any kind that stores one (#1669,
+  #1699), or answers 422 ("is stored in USD: state it in GBP"); sent as null
+  it goes, unless the booking is a trade that still crosses two currencies. An
+  interest whose `security_id` is set to null loses its `security_amount` with
+  it, since no currency is left to read it in.
   The settlement guard compares the first with the cash, and
   `settlement_fx_rate` follows from the two unless the update states it, also
   where one of them changes alone.
   Example: 10 at 181.818 EUR, 1818.18 EUR = 2000.00 USD, corrected to 5,
   states `gross_amount` 909.09, `settlement_amount` 909.09 and
   `security_amount` 1000.00.
+  **A trade priced in its security's currency** and paid in its account's
+  states its amounts with its figures too (ADR-0053, third amendment of
+  2026-12-24, #1698): an update that changes its `quantity`, `price`,
+  `currency_code` or `security_amount` states `gross_amount`,
+  `settlement_amount` and `security_amount`, those the row stores, as they
+  stand or corrected, or answers 422 on each one left out or null ("is required
+  when quantity, price, currency or security amount change: the stored amount
+  belongs to the old figures"). Its `security_amount` is
+  quantity × price: on a new booking, and on an update that sets one of the
+  three or books the trade in that currency, it agrees within those roundings,
+  the price's also for a price the write sets, or the write answers 422
+  on `errors.security_amount` ("does not match quantity × price — expected
+  \<amount>"). Accrued interest of a bond stands under `fees` or as a booking
+  of its own, never inside the `security_amount`. Either of the two amounts set
+  to null alone answers 422 ("can't be blank").
+  A `settlement_fx_rate` stated beside both amounts is the one they show,
+  within the rounding of a rate printed to four places and the cent of each,
+  on a booking of any kind, or the write answers 422 on
+  `errors.settlement_fx_rate` ("does not match the two settlement amounts —
+  expected \<rate>").
+  Example: 10 at 200.00 USD, 1818.18 EUR = 2000.00 USD, corrected to 5,
+  states the same 909.09, 909.09 and 1000.00.
+  **A delivery** that stores a `settlement_amount` or a `security_amount`
+  states each amount it stores when its `quantity`, `price` or
+  `currency_code` changes (#1699), or answers 422 on each one left out, with
+  the same message. Its amounts are held against nothing, since a delivery
+  moves no cash, and one sent as null goes. Example: 10 at 181.818 EUR,
+  1818.18 EUR = 2000.00 USD, corrected to 1, states `settlement_amount`
+  181.82 and `security_amount` 200.00; the quantity alone left one share at a
+  cost of 2000.00 USD.
+  **A trade that stores its cash and its rate and lacks a settlement amount**,
+  priced in its security's currency with a `settlement_fx_rate` and without
+  `settlement_amount`, `security_amount` or both, has its cash in the
+  account's currency, so its `gross_amount` is held against quantity × price
+  at that rate, plus fees and taxes on a buy, less them on a sale (#1700), on
+  a new booking too. A `settlement_amount` without a `security_amount` is
+  therefore stored, and compared twice: with the `gross_amount`, and through
+  it with the figures at the rate. 5000.00 EUR in both for 10 at 200.00 USD at
+  0.90909 answers 422 naming 1818.18. Such a trade states `gross_amount` with
+  each of the changes above, and an update of its `settlement_fx_rate` or
+  `currency_code` alone checks the cash it keeps; one that misses answers 422
+  "does not match quantity × price at the rate \<rate>, fees and taxes —
+  expected \<amount>; if the rate is rounded, state both settlement amounts".
+  The roundings above count at the rate, and beside them the cent of the
+  account's currency and the rate's own: |quantity × price| × 0.00005 × the
+  larger of 1 and the rate squared, since a statement prints four places of the
+  rate or of its inverse, at most a thousandth of the amount. A cash at a rate in
+  yen rounded further than that states both settlement amounts. Example: 10 at 200.00 USD, 1818.18 EUR at 0.90909,
+  corrected to 5, states `gross_amount` 909.09; 1000.00, which is the amount in
+  dollars, is refused. A trade priced in a third currency has no rate to its
+  account's, so its cash is asked for and compared with nothing.
   An update of none of these (a note, a date, an account) needs no cash.
   The stored cash is the broker's figure, so it is never re-derived; a
   cross-currency row stored without its legs is checked in the currency it
@@ -3761,8 +3823,9 @@ Example account payloads:
   `gross_amount` (`PATCH /api/v1/transactions/:id`), after which the row is
   no longer listed; the settlement backfill does not touch these rows.
   Read-only and uncapped.
-- `GET /api/v1/transactions/cash_mismatch` returns the **trades whose cash
-  misses their figures** (#1371; ADR-0053, amendment of 2026-11-02): every
+- `GET /api/v1/transactions/cash_mismatch` returns the **trades with an
+  amount that misses their figures** (#1371; ADR-0053, amendment of
+  2026-11-02): every
   stored buy or sell with a `gross_amount` and either no `settlement_amount`
   or a `currency_code` that is its cash account's (since #1669 also where
   its security has another currency, such as an imported trade whose
@@ -3770,16 +3833,28 @@ Example account payloads:
   cash does not agree with quantity × price plus fees and taxes (a buy),
   less them (a sale), as the PATCH above reads agreement (`tolerance_rule`
   says how) — a row edited before the rule, whose cash balance reads the stored cash while its FIFO lots and
-  realized gains read the figures. Each row carries its ids,
-  `security_name`, `cash_account_id`, `date`, `type`, `currency_code`, and
-  as Decimal strings `quantity`, `price`, `fees`, `taxes`, `stored_cash`,
-  `derived_cash`, `difference` (`stored_cash - derived_cash`) and its
-  `tolerance`; ordered by date, then id. A row that passed §2 at import is
+  realized gains read the figures. Since #1698 it lists a buy or sell priced
+  in its security's currency too when its `security_amount` misses
+  quantity × price: 5 at 200.00 USD beside a stored 2000.00. The cash of one
+  that stores its `settlement_fx_rate` and lacks `settlement_amount`,
+  `security_amount` or both is compared at that rate (#1700): 1818.18 EUR for 10 at 200.00 USD at 0.90909 agree and
+  are not listed; for 5 the read names 909.09. Each row carries
+  its ids, `security_name`, `cash_account_id`, `cash_account_currency_code`,
+  `date`, `type`, `currency_code`, and
+  as Decimal strings `quantity`, `price`, `fees`, `taxes`,
+  `settlement_fx_rate` (`null` where none is stored), `stored_cash`,
+  `derived_cash` (both in the cash account's currency), `difference` (`stored_cash - derived_cash`) and its
+  `tolerance`, then `stored_security_amount`, `derived_security_amount`,
+  `security_amount_difference` and `security_amount_tolerance`; the four of an
+  amount that agrees or is not compared are `null`. Ordered by date, then id.
+  A row that passed §2 at import is
   not listed. Self-describing with `as_of`, a `note` and a `remedy`:
-  state the cash in the booking form (Edit) or as `gross_amount` with
-  `PATCH /api/v1/transactions/:id`, the amount settled or the one the
-  figures give, with `settlement_amount` and `security_amount` where the row
-  stores them in two currencies; a row stated within its tolerance leaves
+  state the amount in the booking form (Edit) or with
+  `PATCH /api/v1/transactions/:id`, a cash as `gross_amount`, a security
+  amount as `security_amount`, the amount settled or the one the
+  figures give; a trade that stores its settlement in two currencies states
+  `gross_amount`, `settlement_amount` and `security_amount` together, each as
+  it stands or corrected; a row stated within its tolerance leaves
   the list. Read-only and
   uncapped; nothing is rewritten.
 - `GET /api/v1/transactions/cross_currency_transfer` returns the **cash
@@ -6932,8 +7007,9 @@ API may have committed it, and its answer cannot be read.
   read-only, with its remedy
 - `portfolixir.transactions.rate_only` — the stored rate-only trades
   (#1290), read-only, with its remedy
-- `portfolixir.transactions.cash_mismatch` — the stored trades whose cash
-  misses their figures (#1371), read-only, with its remedy
+- `portfolixir.transactions.cash_mismatch` — the stored trades whose cash or
+  security amount misses their figures (#1371, #1698), read-only, with its
+  remedy
 - `portfolixir.transactions.cross_currency_transfer` — the stored cash
   transfers between accounts of two currencies (#1490), read-only, with its
   remedy

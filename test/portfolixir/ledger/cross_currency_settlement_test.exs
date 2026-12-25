@@ -184,7 +184,9 @@ defmodule Portfolixir.Ledger.CrossCurrencySettlementTest do
     assert Ledger.count_transactions() == 0
     assert journaled(:create) == []
 
-    for attrs <- [@dollar_buy, %{@franc_buy | currency_code: "EUR", price: "80"}],
+    in_euros = %{@franc_buy | currency_code: "EUR", price: "80", settlement_fx_rate: "0.8"}
+
+    for attrs <- [@dollar_buy, in_euros],
         do: assert({:ok, _tx} = book(world, dollar, attrs))
   end
 
@@ -202,6 +204,8 @@ defmodule Portfolixir.Ledger.CrossCurrencySettlementTest do
   #   across currencies turned into one of the euro share, one priced in
   #   dollars relabelled in euros, or a euro dividend of the dollar share
   #   turned into a buy with its settlement. A new price states the cash.
+  # - A trade that becomes one of the euro share empties its amount in dollars
+  #   (third amendment of 2026-12-24, point 2).
   # - A dividend turned into a buy priced in dollars asks for its cash, never
   #   naming a dollar figure for it, and takes the euros it states.
   # - A refused edit leaves the row.
@@ -227,19 +231,21 @@ defmodule Portfolixir.Ledger.CrossCurrencySettlementTest do
         "stores its cash"
 
     misses = &"does not match quantity × price, fees and taxes — expected #{&1}"
+    no_dollars = Map.put(of_euro, :security_amount, nil)
 
     rows = [
       {euro, euros, %{price: "81", gross_amount: "806", settlement_amount: "800"},
        misses.("816.00")},
       {euro, euros, %{gross_amount: "706", settlement_amount: "700"}, misses.("806.00")},
       {euro, euros, %{price: "81", gross_amount: "816", settlement_amount: "810"}, "816"},
-      {dollar, in_dollars, of_euro, misses.("906.00")},
+      {dollar, in_dollars, no_dollars, misses.("906.00")},
       {dollar, in_dollars, %{currency_code: "EUR"}, misses.("906.00")},
-      {dollar, in_euros, Map.put(of_euro, :price, "90"), asked},
-      {dollar, in_euros, Map.merge(of_euro, %{price: "90", gross_amount: "806"}),
+      {dollar, in_euros, Map.put(no_dollars, :price, "90"), asked},
+      {dollar, in_euros, Map.merge(no_dollars, %{price: "90", gross_amount: "806"}),
        misses.("906.00")},
       {dollar, in_euros,
-       Map.merge(of_euro, %{price: "90", gross_amount: "906", settlement_amount: "900"}), "906"},
+       Map.merge(no_dollars, %{price: "90", gross_amount: "906", settlement_amount: "900"}),
+       "906"},
       {dollar, in_full.("806.00"), %{as_buy | price: "82"}, misses.("826.00")},
       {dollar, in_full.("806.00"), as_buy, "806"},
       {dollar, dividend, bought, asked},

@@ -91,7 +91,7 @@ defmodule Portfolixir.Ledger.TransactionKindsTest do
     dollar_buy = [
       security_id: w.dollar_security.id,
       currency_code: "USD",
-      gross_amount: "1366.82",
+      gross_amount: "1365.91",
       settlement_fx_rate: "0.909091"
     ]
 

@@ -5830,8 +5830,8 @@ defmodule PortfolixirWeb.DashboardLive do
       href: "/transactions?dq=cash_mismatch",
       text:
         ngettext(
-          "one booking whose cash misses its quantity × price, fees and taxes",
-          "%{count} bookings whose cash misses their quantity × price, fees and taxes",
+          "one booking whose amount misses its quantity × price, fees and taxes",
+          "%{count} bookings whose amount misses their quantity × price, fees and taxes",
           count
         ),
       effect: gettext("— so the cash balance and the cost read different amounts")

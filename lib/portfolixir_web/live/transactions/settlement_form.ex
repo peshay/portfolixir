@@ -28,6 +28,18 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   Fees and taxes are in the account currency, the currency of the cash leg
   they are part of.
 
+  **A stored trade priced in its security's currency** opens with what it
+  stores (`opened/3`), the security amount as a field of its own. A changed
+  quantity or price fills in both sides at the booking's own rate, the stored
+  amounts' ratio; changed back, the stored amounts are back. A settlement amount
+  or a rate the operator types stands as on a new booking, a security amount
+  until the quantity or the price changes, and each amount the form holds in
+  place of a stored one names that one (`figure/1`). A save with the stored
+  figures and amounts sends no amount, only a rate put right, so a note rewrites
+  none (ADR-0053, third amendment of 2026-12-24, #1698). A stored cash that
+  misses the settlement is named beside the cash the form gives, which goes into
+  every save that has the ledger compare the two.
+
   **The importer's form stays as it is.** The Portfolio Performance importer
   books a cross-currency trade in the *account's* currency (price in EUR, the
   two settlement legs stored beside it). Editing such a row keeps that form:
@@ -56,6 +68,7 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   alias Portfolixir.Fx
   alias Portfolixir.Input.BoundedDate
   alias Portfolixir.Ledger.SettlementGuard
+  alias Portfolixir.Ledger.StatedCash
   alias Portfolixir.Ledger.Transaction
   alias PortfolixirWeb.DecimalInput
   alias PortfolixirWeb.Format
@@ -70,7 +83,21 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   ]
   @reprefill_targets ["security_id", "securities_account_id", "date", "type"]
   @trade_fields ["quantity", "price"]
+  # What moves the security amount of a stored trade: its figures, and the
+  # currency they are in.
+  @traded_targets ["security_id" | @trade_fields]
   @typed_sources ["amount", "rate"]
+  @rate_sources ["rate", "stored"]
+  @amount_fields ["settlement_amount", "security_amount"]
+
+  @typedoc """
+  What a stored trade priced in its security's currency opens with (`opened/3`):
+  its two currencies as `pair`, its figures, both amounts of its settlement and
+  its rate; `at`, the two amounts whose ratio is the booking's own rate; and
+  `stored`, each amount it stores with its currency, and the rate it stores;
+  `cash_misses?`, whether its cash is not the one its settlement gives.
+  """
+  @type opened :: map()
 
   @doc """
   The two currencies when the form describes a cross-currency trade, else nil.
@@ -114,13 +141,19 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
 
   @doc """
   The form's derivation on a change event. `target` is the field the
-  operator just edited (the event's `_target`).
+  operator just edited (the event's `_target`), `opened` what a stored trade
+  opened with (`opened/3`), `nil` for any other form.
   """
-  @spec derive(map(), String.t() | nil, map() | nil) :: map()
-  def derive(%{"settlement_mode" => "account"} = params, _target, nil), do: params
+  @spec derive(map(), String.t() | nil, map() | nil, opened() | nil) :: map()
+  def derive(params, target, pair, opened \\ nil)
 
-  def derive(params, _target, nil),
+  def derive(%{"settlement_mode" => "account"} = params, _target, nil, _opened), do: params
+
+  def derive(params, _target, nil, nil),
     do: Map.drop(params, @fields -- ["settlement_mode"])
+
+  def derive(params, _target, nil, _opened),
+    do: Map.drop(params, ["security_amount" | @fields] -- ["settlement_mode"])
 
   # The figure the operator typed last is authoritative (closing act, both
   # hunters: a note or a fee used to re-derive the amount from the rounded
@@ -128,8 +161,11 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   # changed quantity or price — the rate follows it; a typed rate makes the
   # amount follow it; nothing else re-derives a typed figure. Only a
   # suggestion (the stored rate) is refreshed when the pair or date changes.
-  def derive(params, target, pair) do
-    params = in_account_currency(params, pair)
+  #
+  # A typed security amount is quantity × price in the statement's rounding, so
+  # it types no settlement: the next quantity or price works both out anew.
+  def derive(params, target, pair, opened) do
+    params = params |> in_account_currency(pair) |> follow_figures(target, pair, opened)
     security_amount = security_amount(params)
     amount = decimal(params["settlement_amount"])
     rate = decimal(params["settlement_fx_rate"])
@@ -141,16 +177,20 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
         |> Map.put("settlement_source", "amount")
         |> put_rate(ratio(amount, security_amount))
 
-      target == "settlement_fx_rate" ->
-        params
-        |> Map.put("settlement_source", "rate")
-        |> put_amount(product(security_amount, rate))
+      target == "security_amount" ->
+        follow_security_amount(params, security_amount, amount, rate, opened)
 
-      typed and target in @trade_fields ->
+      target == "settlement_fx_rate" ->
+        follow_rate(params, rate, security_amount, pair, opened)
+
+      typed and target in @traded_targets ->
         follow_typed(params, security_amount, amount, rate)
 
       typed ->
         params
+
+      own_pair?(pair, opened) ->
+        follow_own(params, target, opened)
 
       is_nil(rate) or target in @reprefill_targets ->
         prefill(params, pair, security_amount)
@@ -162,6 +202,84 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
         params
     end
   end
+
+  # The security amount a stored trade's form holds is quantity × price, and the
+  # stored one while both are the stored figures.
+  defp follow_figures(params, _target, _pair, nil), do: params
+
+  defp follow_figures(params, target, pair, opened) do
+    if target in @traded_targets or not Map.has_key?(params, "security_amount") do
+      amount =
+        if own_pair?(pair, opened) and same_figures?(params, opened, [:quantity, :price]),
+          do: opened.security_amount,
+          else: StatedCash.traded_amount(decimal(params["quantity"]), decimal(params["price"]))
+
+      Map.put(params, "security_amount", if(amount, do: amount_form(amount), else: ""))
+    else
+      params
+    end
+  end
+
+  # The settlement at the booking's own rate, the stored one while the figures
+  # are the stored ones.
+  defp follow_own(%{"settlement_source" => "own"} = params, target, _opened)
+       when target not in @trade_fields,
+       do: params
+
+  defp follow_own(params, _target, opened) do
+    params = Map.put(params, "settlement_source", "own")
+
+    if same_figures?(params, opened, [:quantity, :price, :security_amount]) do
+      params
+      |> Map.put("settlement_amount", amount_form(opened.settlement_amount))
+      |> put_rate(opened.settlement_fx_rate)
+    else
+      security_amount = security_amount(params)
+      settlement = StatedCash.settlement_of(security_amount, opened.at)
+      params |> put_amount(settlement) |> put_rate(ratio(settlement, security_amount))
+    end
+  end
+
+  # A typed security amount: the euros follow a rate typed or suggested, and
+  # the booking's own where the stored dollars are not its quantity × price, so
+  # its euros are other figures' too; otherwise the rate follows the two. What
+  # was typed before it stays what it was.
+  defp follow_security_amount(params, security_amount, amount, rate, opened) do
+    source = params["settlement_source"]
+
+    if source in @rate_sources or (source == "own" and contradicts?(opened)),
+      do: put_amount(params, product(security_amount, rate)),
+      else: put_rate(params, ratio(amount, security_amount))
+  end
+
+  defp contradicts?(%{security_amount: amount, quantity: quantity, price: price, pair: pair}),
+    do: not StatedCash.traded?(amount, quantity, price, pair.security)
+
+  # A typed rate moves the euros. An emptied one states none: typed euros stand
+  # without it, otherwise the booking's own rate stands in, or the suggested
+  # one, so no amount is left that belongs to a rate the form no longer shows.
+  defp follow_rate(params, %Decimal{} = rate, security_amount, _pair, _opened) do
+    params
+    |> Map.put("settlement_source", "rate")
+    |> put_amount(product(security_amount, rate))
+  end
+
+  defp follow_rate(%{"settlement_source" => "amount"} = params, nil, _amount, _pair, _opened),
+    do: params
+
+  defp follow_rate(params, nil, security_amount, pair, opened) do
+    if own_pair?(pair, opened),
+      do: params |> Map.delete("settlement_source") |> follow_own(nil, opened),
+      else: prefill(params, pair, security_amount)
+  end
+
+  defp own_pair?(pair, opened), do: opened != nil and opened.pair == pair
+
+  defp same_figures?(params, opened, fields),
+    do: Enum.all?(fields, &same?(decimal(params[to_string(&1)]), Map.fetch!(opened, &1)))
+
+  # A blank fee is none.
+  defp same?(one, other), do: Decimal.equal?(one || 0, other || 0)
 
   defp follow_typed(%{"settlement_source" => "amount"} = params, security_amount, amount, _rate),
     do: put_rate(params, ratio(amount, security_amount))
@@ -239,17 +357,20 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   than left to the ledger's rate error, which names a field the form does not
   show.
   """
-  @spec prepare(map(), map() | nil) :: {:ok, map()} | {:error, %{String.t() => String.t()}}
+  @spec prepare(map(), map() | nil, opened() | nil) ::
+          {:ok, map()} | {:error, %{String.t() => String.t()}}
+  def prepare(params, pair, opened \\ nil)
+
   # The importer's account-currency form states its cash and both sides of its
   # settlement in fields of their own (ADR-0053, second amendment of
   # 2026-12-24, #1669); the ledger reads the rate off the two.
-  def prepare(%{"settlement_mode" => "account"} = params, nil),
+  def prepare(%{"settlement_mode" => "account"} = params, nil, _opened),
     do: {:ok, Map.drop(params, @fields -- ["settlement_amount"])}
 
   # Leaving the pair (an edit to a security in the account's currency): the
   # legs and the cash amount they implied go, or the booking keeps a cash
   # amount its new figures do not produce (closing act, edge-case hunter).
-  def prepare(%{"settlement_mode" => "security"} = params, nil) do
+  def prepare(%{"settlement_mode" => "security"} = params, nil, _opened) do
     {:ok,
      params
      |> Map.drop(@fields)
@@ -261,23 +382,82 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
      })}
   end
 
-  def prepare(params, nil), do: {:ok, Map.drop(params, @fields)}
+  def prepare(params, nil, _opened), do: {:ok, Map.drop(params, @fields)}
 
-  def prepare(params, pair) do
-    case decimal(params["settlement_amount"]) do
-      nil ->
-        {:error,
-         %{
-           "settlement_amount" =>
-             gettext("is required when the security and the cash account differ in currency")
-         }}
+  def prepare(params, pair, opened) do
+    # A form without the field states quantity × price.
+    shown = Enum.filter(@amount_fields, &(&1 != "security_amount" or is_map_key(params, &1)))
+    required = gettext("is required when the security and the cash account differ in currency")
 
-      amount ->
-        prepare_settled(params, pair, amount)
+    case Enum.filter(shown, &is_nil(decimal(params[&1]))) do
+      [] ->
+        with {:ok, prepared} <- prepare_settled(params, pair),
+             do: {:ok, keep_stored(prepared, params, own_pair?(pair, opened) && opened)}
+
+      left_out ->
+        {:error, Map.new(left_out, &{&1, required})}
     end
   end
 
-  defp prepare_settled(params, pair, amount) do
+  # A stored trade saved with the figures and amounts it stores sends none, with
+  # its side and its costs unchanged no cash either; a rate the form shows for the
+  # stored one goes along. The form's own figures are compared: "974.075", as
+  # `prepared` holds one, is ambiguous on a German page.
+  defp keep_stored(prepared, _params, false), do: prepared
+
+  defp keep_stored(prepared, params, opened) do
+    if same_figures?(params, opened, [:quantity, :price, :settlement_amount, :security_amount]) do
+      prepared
+      |> Map.drop(@amount_fields)
+      |> keep_rate(decimal(params["settlement_fx_rate"]) || opened.settlement_fx_rate, opened)
+      |> keep_cash(params, opened)
+      |> state_amounts(prepared, opened)
+    else
+      prepared
+    end
+  end
+
+  # A cash that misses the rate it is held at takes both amounts along: the
+  # ledger asks for them where the rate is rounded, and names a wrong one.
+  defp state_amounts(kept, prepared, %{stored: stored} = opened) do
+    at_rate = StatedCash.settlement_of(opened.security_amount, opened.at)
+
+    if is_map_key(kept, "gross_amount") and not same?(at_rate, opened.settlement_amount) and
+         nil in [stored.settlement_amount, stored.security_amount],
+       do:
+         kept
+         |> Map.merge(Map.take(prepared, @amount_fields))
+         |> Map.put_new("settlement_fx_rate", plain_string(opened.settlement_fx_rate)),
+       else: kept
+  end
+
+  defp keep_rate(prepared, rate, opened) do
+    if same?(rate, opened.stored.settlement_fx_rate),
+      do: Map.delete(prepared, "settlement_fx_rate"),
+      else: Map.put(prepared, "settlement_fx_rate", plain_string(rate))
+  end
+
+  # A cash that misses the settlement goes along where the ledger compares them:
+  # this form has no field a refusal could name.
+  defp keep_cash(prepared, params, opened) do
+    if params["type"] == opened.type and same_figures?(params, opened, [:fees, :taxes]) and
+         not (opened.cash_misses? and compared?(prepared, params, opened)),
+       do: Map.delete(prepared, "gross_amount"),
+       else: prepared
+  end
+
+  # An amount typed, another depot or security, and the first rate of a trade
+  # that lacks its security amount, which is compared at that rate.
+  defp compared?(prepared, params, opened) do
+    moved? = &(params[to_string(&1)] != to_string(Map.fetch!(opened, &1)))
+
+    params["settlement_source"] != "own" or
+      Enum.any?([:securities_account_id, :security_id], moved?) or
+      (is_nil(opened.stored.security_amount) and is_map_key(prepared, "settlement_fx_rate"))
+  end
+
+  defp prepare_settled(params, pair) do
+    amount = decimal(params["settlement_amount"])
     security_amount = security_amount(params)
     expected = cash_for(params, amount)
 
@@ -375,6 +555,79 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   end
 
   @doc """
+  What a stored trade priced in its security's currency and settled in its
+  account's opens with: its figures, both sides of its settlement and its rate;
+  `nil` for every other booking. One without a security amount opens with
+  quantity × price, one without a settlement amount with its cash before fees
+  and taxes, one without a rate with the one the two give. One that lacks either
+  amount, or stores two of nothing, follows the rate it stores (#1700).
+  """
+  @spec opened(%Transaction{}, [map()], [map()]) :: opened() | nil
+  def opened(%Transaction{type: type} = transaction, securities, cash_accounts)
+      when type in @trade_types do
+    %{currency_code: currency, settlement_fx_rate: rate, fees: fees, taxes: taxes} = transaction
+    before_costs = SettlementGuard.trade_amount(type, transaction.gross_amount, fees, taxes)
+
+    with %Decimal{} = settlement <- transaction.settlement_amount || before_costs,
+         %{currency_code: ^currency} <-
+           find_by_id(securities, to_string(transaction.security_id)),
+         %{currency_code: account} when account != currency <-
+           find_by_id(cash_accounts, to_string(transaction.cash_account_id)) do
+      amounts = %{
+        settlement_amount: settlement,
+        security_amount:
+          transaction.security_amount ||
+            StatedCash.traded_amount(transaction.quantity, transaction.price)
+      }
+
+      transaction
+      |> Map.take([:type, :quantity, :price, :fees, :taxes, :securities_account_id, :security_id])
+      |> Map.merge(amounts)
+      |> Map.merge(%{
+        settlement_fx_rate: if(rate?(rate), do: rate, else: StatedCash.own_rate(amounts)),
+        pair: %{security: currency, account: account},
+        at: own_ratio(transaction) || amounts,
+        stored: %{
+          settlement_amount: in_currency(transaction.settlement_amount, account),
+          security_amount: in_currency(transaction.security_amount, currency),
+          gross_amount: in_currency(transaction.gross_amount, account),
+          settlement_fx_rate: rate
+        },
+        cash_misses?: not SettlementGuard.settled?(%{transaction | settlement_amount: settlement})
+      })
+    else
+      _one_currency_or_the_accounts -> nil
+    end
+  end
+
+  def opened(%Transaction{}, _securities, _cash_accounts), do: nil
+
+  defp in_currency(amount, currency), do: amount && {amount, currency}
+
+  # The stored rate of a trade whose two amounts show none: it lacks one, or it
+  # was booked at price 0, and both are 0.
+  defp own_ratio(%{settlement_fx_rate: rate} = transaction) do
+    if rate?(rate) and is_nil(StatedCash.own_rate(transaction)),
+      do: %{settlement_amount: rate, security_amount: Decimal.new(1)}
+  end
+
+  defp rate?(rate), do: rate != nil and Decimal.positive?(rate)
+
+  @doc "The fieldset's values for what a stored trade opens with."
+  @spec opened_form(opened() | nil) :: map()
+  def opened_form(nil), do: %{}
+
+  def opened_form(opened) do
+    %{
+      "settlement_mode" => "security",
+      "settlement_source" => "own",
+      "settlement_amount" => amount_form(opened.settlement_amount),
+      "security_amount" => amount_form(opened.security_amount),
+      "settlement_fx_rate" => opened.settlement_fx_rate && plain(opened.settlement_fx_rate)
+    }
+  end
+
+  @doc """
   The currency a stored booking keeps whatever depot its correction names:
   its own, where it opens in the importer's account-currency form or without
   its legs; `nil` where the depot's cash account sets it.
@@ -407,6 +660,9 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
 
   def legless(%Transaction{}, _securities), do: nil
 
+  # What the form's own field holds, where it shows one, else quantity × price.
+  defp security_amount(%{"security_amount" => typed}), do: decimal(typed)
+
   defp security_amount(params) do
     with %Decimal{} = quantity <- decimal(params["quantity"]),
          %Decimal{} = price <- decimal(params["price"]) do
@@ -438,6 +694,20 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
     |> DecimalInput.value()
   end
 
+  @doc "The sentence that names the booking's own rate, `nil` without one."
+  @spec own_rate_note(Decimal.t() | nil, %{security: String.t(), account: String.t()}) ::
+          String.t() | nil
+  def own_rate_note(nil, _pair), do: nil
+
+  def own_rate_note(rate, pair) do
+    gettext(
+      "The settlement amounts follow this booking's own rate, %{rate} %{account} per %{security}.",
+      rate: plain(rate),
+      account: pair.account,
+      security: pair.security
+    )
+  end
+
   # The booking day in running text reads the page's language (Sprint 19
   # U3): the date field's ISO, once it reads as a date (the shared rule,
   # `BoundedDate`), goes through `Format.date`; a text that does not read yet
@@ -453,16 +723,97 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
     String.replace(shown, "-", "\u2011")
   end
 
+  attr(:field, :string, required: true)
+  attr(:label, :string, required: true)
+  attr(:form, :map, required: true)
+  attr(:errors, :map, required: true)
+  attr(:help, :string, default: nil)
+  attr(:described, :string, default: nil)
+  attr(:stored, :any, default: nil)
+
+  @doc """
+  One figure of a settlement. Where the form holds another amount than the
+  booking stores (`stored`, with its currency), the stored one stands beside
+  it: what the form fills in never takes a statement's figure unsaid (#1698).
+  """
+  def figure(%{field: field, form: form} = assigns) do
+    text = joined([assigns.help, stored_line(assigns.stored, decimal(form[field]))])
+    error = assigns.errors[field] && "tx-error-#{field}"
+    # Names of their own: one equal to its attribute again would not be sent.
+    ids = joined([error, text && "#{field}-help", assigns.described])
+    assigns = assign(assigns, text: text, ids: ids)
+
+    ~H"""
+    <label>
+      <span><%= @label %></span>
+      <input
+        name={"transaction[#{@field}]"}
+        value={@form[@field]}
+        inputmode="decimal"
+        class="num"
+        aria-invalid={@errors[@field] && "true"}
+        aria-describedby={@ids}
+      />
+      <p :if={@errors[@field]} id={"tx-error-#{@field}"} class="field-error" role="alert">
+        <%= @errors[@field] %>
+      </p>
+      <p :if={@text} id={"#{@field}-help"} class="form-help"><%= @text %></p>
+    </label>
+    """
+  end
+
+  defp joined(parts) do
+    if Enum.any?(parts), do: parts |> Enum.filter(& &1) |> Enum.join(" ")
+  end
+
+  # Never beside the figure it would name again.
+  defp stored_line({%Decimal{} = stored, currency}, shown) do
+    if is_nil(shown) or Format.money(shown) != Format.money(stored),
+      do: gettext("Stored: %{amount}.", amount: "#{Format.money(stored)} #{currency}")
+  end
+
+  defp stored_line(_none_stored, _shown), do: nil
+
+  # The cash a save would book, beside the stored one, where that one is not
+  # what the settlement gives, or moves with no stored settlement to name (#1698).
+  defp cash_line(form, pair, opened) do
+    settlement = opened && decimal(form["settlement_amount"])
+    cash = settlement && cash_for(form, settlement)
+    beside = cash && stored_line(opened.stored.gross_amount, cash)
+
+    if cash && (opened.cash_misses? || (beside && opened.stored.settlement_amount == nil)) do
+      amount = "#{Format.money(cash)} #{pair.account}"
+      joined([gettext("Cash amount: %{amount}.", amount: amount), beside])
+    end
+  end
+
+  # The fieldset's fields, each with what the booking stores for it.
+  defp figures(%{account: account, security: security}, opened) do
+    amount = &gettext("Settlement amount (%{account})", account: &1)
+    rate = gettext("Rate %{account} per %{security}", account: account, security: security)
+
+    [
+      {"settlement_amount", amount.(account), opened && opened.stored.settlement_amount},
+      opened && {"security_amount", amount.(security), opened.stored.security_amount},
+      {"settlement_fx_rate", rate, nil}
+    ]
+    |> Enum.filter(& &1)
+  end
+
   attr(:pair, :map, required: true)
   attr(:form, :map, required: true)
   attr(:errors, :map, required: true)
+  attr(:opened, :any, default: nil)
 
   @doc """
   The fieldset (board 03, variant A): shown when the currencies differ, the
   two linked inputs, where the suggestion came from, and the guard in one
-  sentence so its 422 never surprises.
+  sentence so its 422 never surprises. A stored trade's form (`opened/3`)
+  shows the security amount between the two and names the booking's own rate.
   """
   def fieldset(assigns) do
+    assigns = assign(assigns, :cash_line, cash_line(assigns.form, assigns.pair, assigns.opened))
+
     ~H"""
     <fieldset id="settlement-fieldset" class="settlement-fieldset">
       <legend>
@@ -477,57 +828,15 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
       <input type="hidden" name="transaction[settlement_source]" value={@form["settlement_source"]} />
       <input type="hidden" name="transaction[settlement_currency]" value={@pair.account} />
       <div class="form-grid">
-        <label>
-          <span><%= gettext("Settlement amount (%{account})", account: @pair.account) %></span>
-          <input
-            name="transaction[settlement_amount]"
-            value={@form["settlement_amount"]}
-            inputmode="decimal"
-            class="num"
-            aria-invalid={@errors["settlement_amount"] && "true"}
-            aria-describedby={
-              if @errors["settlement_amount"],
-                do: "tx-error-settlement_amount settlement-help",
-                else: "settlement-help"
-            }
-          />
-          <p
-            :if={@errors["settlement_amount"]}
-            id="tx-error-settlement_amount"
-            class="field-error"
-            role="alert"
-          >
-            <%= @errors["settlement_amount"] %>
-          </p>
-        </label>
-        <label>
-          <span>
-            <%= gettext("Rate %{account} per %{security}",
-              account: @pair.account,
-              security: @pair.security
-            ) %>
-          </span>
-          <input
-            name="transaction[settlement_fx_rate]"
-            value={@form["settlement_fx_rate"]}
-            inputmode="decimal"
-            class="num"
-            aria-invalid={@errors["settlement_fx_rate"] && "true"}
-            aria-describedby={
-              if @errors["settlement_fx_rate"],
-                do: "tx-error-settlement_fx_rate settlement-help",
-                else: "settlement-help"
-            }
-          />
-          <p
-            :if={@errors["settlement_fx_rate"]}
-            id="tx-error-settlement_fx_rate"
-            class="field-error"
-            role="alert"
-          >
-            <%= @errors["settlement_fx_rate"] %>
-          </p>
-        </label>
+        <.figure
+          :for={{field, label, stored} <- figures(@pair, @opened)}
+          field={field}
+          label={label}
+          form={@form}
+          errors={@errors}
+          described="settlement-help"
+          stored={stored}
+        />
       </div>
       <p id="settlement-help" class="form-help" data-role="settlement-help">
         <%= case @form["settlement_source"] do %>
@@ -540,12 +849,15 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
               "No stored exchange rate on or before %{date} — enter the settlement amount from the broker statement.",
               date: unbroken_date(@form["date"])
             ) %>
+          <% "own" -> %>
+            <%= own_rate_note(StatedCash.own_rate(@opened.at), @pair) %>
           <% _entered -> %>
         <% end %>
         <%= gettext(
           "The cash amount is the settlement amount plus fees and taxes on a buy, less them on a sale; fees and taxes are in %{account}.",
           account: @pair.account
         ) %>
+        <strong :if={@cash_line} data-role="settlement-cash"><%= @cash_line %></strong>
       </p>
     </fieldset>
     """

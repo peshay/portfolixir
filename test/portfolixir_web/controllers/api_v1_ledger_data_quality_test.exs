@@ -136,11 +136,17 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
   #   it off no list.
   # - A sell of 4 × 90.00 - 3.00 - 2.50 = 354.50 is listed with its own cash.
   # - A cash within the tolerance, none stored, and a trade priced in another
-  #   currency than its account's, the settlement check's, are not listed.
+  #   currency than its account's that stores no rate are not listed.
   # - A trade of a dollar security booked in its account's euros is listed with
   #   its settlement amount (ADR-0053, second amendment of 2026-12-24, #1669):
   #   a buy whose quantity alone went from 10 to 5. The remedy names the
-  #   settlement's two amounts.
+  #   three amounts such a trade states together.
+  # - The same buy priced in dollars, 5 at 200.00 (third amendment of
+  #   2026-12-24, #1698, #1700): beside both amounts its 2,000.00 USD are
+  #   compared with 1,000.00, within 0.01 + 5 × 0.005, and its cash is not;
+  #   with its cash and its rate alone the 1,818.18 EUR are compared with
+  #   909.09, within 0.02 + 5 × 0.005 at the rate + 1,000 × 0.00005. A trade in
+  #   one currency that misses both names both.
   test "a stored cash that misses its trade's figures is listed" do
     world = base_world()
     euro = create_security!(name: "Cash Mismatch Co", ticker: "CMC")
@@ -154,13 +160,24 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
     settled = %{gross_amount: "806.00", settlement_amount: "800.00"}
     halved = %{quantity: "5", price: "181.818", fees: "0", taxes: "0", gross_amount: "1818.18"}
     halved = Map.merge(halved, %{settlement_amount: "1818.18", security_amount: "2000.00"})
+    in_dollars = %{halved | price: "200.00"}
 
-    [edited, past_the_rule, sold, in_euros | _unlisted] =
+    at_rate =
+      in_dollars
+      |> Map.drop([:settlement_amount, :security_amount])
+      |> Map.put(:settlement_fx_rate, "0.90909")
+
+    both = %{gross_amount: "806.00", security_amount: "800.00"}
+
+    [edited, past_the_rule, sold, in_euros, dollars, rated, twice | _unlisted] =
       for {date, type, security, currency, cash} <- [
             {~D[2026-04-15], "buy", euro, "EUR", %{gross_amount: "806.00"}},
             {~D[2026-04-16], "buy", euro, "EUR", settled},
             {~D[2026-04-17], "sell", euro, "EUR", %{gross_amount: "369.50"}},
             {~D[2026-04-22], "buy", dollar, "EUR", halved},
+            {~D[2026-04-23], "buy", dollar, "USD", in_dollars},
+            {~D[2026-04-24], "buy", dollar, "USD", at_rate},
+            {~D[2026-04-25], "buy", euro, "EUR", both},
             {~D[2026-04-18], "sell", euro, "EUR", %{gross_amount: "354.50"}},
             {~D[2026-04-19], "buy", euro, "EUR", %{gross_amount: "816.01"}},
             {~D[2026-04-20], "buy", euro, "EUR", %{}},
@@ -173,13 +190,20 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
 
     report =
       check("transactions/cash_mismatch",
-        note: "quantity × price",
+        note: "quantity × price at its settlement_fx_rate",
         tolerance_rule: "half a unit of the price's last digit",
+        tolerance_rule: "half a unit where the currency has no decimals",
+        tolerance_rule: "one unit of the quantity's last digit",
+        tolerance_rule: "at most 0.50, or 50 where the currency has no decimals",
+        tolerance_rule: "0.00005 × the larger of 1 and the rate squared, at most a thousandth",
         remedy:
-          "State the cash in the booking form (Edit) or as gross_amount with PATCH " <>
-            "/api/v1/transactions/:id: the amount settled, or the one the figures give. " <>
-            "A trade that stores its settlement in two currencies states settlement_amount " <>
-            "and security_amount with it. Nothing is changed automatically."
+          "State the amount in the booking form (Edit) or with PATCH " <>
+            "/api/v1/transactions/:id, a cash as gross_amount, a security amount as " <>
+            "security_amount: the amount settled, or the one the figures give. Where the " <>
+            "cash is right, the wrong figure is the quantity, the price or its " <>
+            "settlement_fx_rate: state that one. A trade that stores its settlement in two " <>
+            "currencies states gross_amount, settlement_amount and security_amount " <>
+            "together, each as it stands or corrected. Nothing is changed automatically."
       )
 
     bought = %{
@@ -187,17 +211,36 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
       "security_id" => euro.id,
       "security_name" => "Cash Mismatch Co",
       "cash_account_id" => world.cash.id,
+      "cash_account_currency_code" => "EUR",
       "type" => "buy",
       "currency_code" => "EUR",
       "quantity" => "10",
       "price" => "81",
       "fees" => "5",
       "taxes" => "1",
+      "settlement_fx_rate" => nil,
       "stored_cash" => "806",
       "derived_cash" => "816",
       "difference" => "-10",
-      "tolerance" => "0.06"
+      "tolerance" => "0.06",
+      "stored_security_amount" => nil,
+      "derived_security_amount" => nil,
+      "security_amount_difference" => nil,
+      "security_amount_tolerance" => nil
     }
+
+    five =
+      Map.merge(bought, %{
+        "security_id" => dollar.id,
+        "security_name" => "Cash Mismatch Inc.",
+        "quantity" => "5",
+        "price" => "200",
+        "fees" => "0",
+        "taxes" => "0",
+        "stored_cash" => "1818.18",
+        "derived_cash" => "909.09",
+        "difference" => "909.09"
+      })
 
     assert report["rows"] == [
              Map.merge(bought, %{"id" => edited.id, "date" => "2026-04-15"}),
@@ -215,19 +258,39 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
                "difference" => "15",
                "tolerance" => "0.03"
              }),
-             Map.merge(bought, %{
+             Map.merge(five, %{
                "id" => in_euros.id,
                "date" => "2026-04-22",
-               "security_id" => dollar.id,
-               "security_name" => "Cash Mismatch Inc.",
-               "quantity" => "5",
                "price" => "181.818",
-               "fees" => "0",
-               "taxes" => "0",
-               "stored_cash" => "1818.18",
-               "derived_cash" => "909.09",
-               "difference" => "909.09",
                "tolerance" => "0.0125"
+             }),
+             Map.merge(five, %{
+               "id" => dollars.id,
+               "date" => "2026-04-23",
+               "currency_code" => "USD",
+               "stored_cash" => nil,
+               "derived_cash" => nil,
+               "difference" => nil,
+               "tolerance" => nil,
+               "stored_security_amount" => "2000",
+               "derived_security_amount" => "1000",
+               "security_amount_difference" => "1000",
+               "security_amount_tolerance" => "0.035"
+             }),
+             Map.merge(five, %{
+               "id" => rated.id,
+               "date" => "2026-04-24",
+               "currency_code" => "USD",
+               "settlement_fx_rate" => "0.90909",
+               "tolerance" => "0.09181815"
+             }),
+             Map.merge(bought, %{
+               "id" => twice.id,
+               "date" => "2026-04-25",
+               "stored_security_amount" => "800",
+               "derived_security_amount" => "810",
+               "security_amount_difference" => "-10",
+               "security_amount_tolerance" => "0.06"
              })
            ]
   end

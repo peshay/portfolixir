@@ -146,8 +146,9 @@ Steuererstattungen bucht ein Verrechnungskonto allein.“
 erfasst und korrigiert Käufe, Verkäufe und die Kontobuchungen oben.
 **Bearbeiten** an jeder anderen Buchung — einer Umbuchung, einer
 Einlieferung, einem gesetzten Saldo, einem Split — und an einer
-Kontobuchung, die in einer anderen Währung als der ihres Kontos gespeichert
-ist (über die API mit ihrem Kurs gebucht, den das Formular nicht trägt),
+Kontobuchung, die in einer anderen Währung als der ihres Kontos oder mit einem
+Betrag in der Währung ihres Wertpapiers gespeichert ist (über die API gebucht;
+das Formular trägt weder den Kurs noch diesen Betrag),
 öffnet die Schublade **nur für die Notiz**: Die Angaben der Buchung stehen fest da (Typ, Datum und
 was die Art speichert — das Wertpapier, das Verrechnungskonto oder beide
 Konten einer Umbuchung, das Depot, den Betrag, die Steuern, Stückzahl und
@@ -388,16 +389,28 @@ Währung seines Verrechnungskontos gebucht ist, und dessen Betrag nicht zu
 Menge × Preis mit seinen Gebühren und Steuern passt. Ein Trade in der Währung
 seines Kontos steht auch dann darin, wenn sein Wertpapier eine andere hat,
 etwa ein importierter, dessen Stückzahl einmal ohne seinen Betrag korrigiert
-wurde (Issue #1669). Ein Abrechnungsbetrag nimmt nur einen Trade aus, der den
-Preis in der Währung seines Wertpapiers führt; ihn prüft *Geldbetrag und
-Abrechnung stimmen überein* (unten).
+wurde (Issue #1669). Ein Abrechnungsbetrag nimmt nur den Geldbetrag eines
+Trades aus, der den Preis in der Währung seines Wertpapiers führt; ihn prüft
+*Geldbetrag und Abrechnung stimmen überein* (unten). Ein solcher Trade steht
+in der Liste, wenn sein Abrechnungsbetrag in der Wertpapierwährung nicht zu
+Menge × Preis passt (Issue #1698), etwa nach einer Stückzahl, die einmal allein
+korrigiert wurde. Einer, der seinen Betrag und seinen Kurs speichert und dem
+ein Abrechnungsbetrag oder beide fehlen, wie es über die API gebucht vorkommt,
+wird zu diesem Kurs verglichen (Issue #1700): 10 zu 200,00 USD zu 0,90909 sind
+1.818,18 EUR. Keine Buchung steht wegen der Rundung einer Abrechnung in der
+Liste, die einen gerundeten Preis, gerundete Anteile und in Yen einen ganzen
+Betrag ausweist: Ein Fondskauf für 100,00 USD mit 0,533 Anteilen zu 187,54 ist
+richtig, obwohl die beiden 99,96 ergeben.
 Wird ein Trade über Währungen hinweg so bearbeitet, dass er in einer
 Währung gebucht ist — ein anderes Wertpapier oder Verrechnungskonto —,
 zeigt das Formular das Betragsfeld mit seinem gespeicherten Betrag; das
 Speichern prüft ihn gegen die Zahlen und lässt die Abrechnungszahlen des
 Trades fallen. Der Betrag jeder Zeile bekommt eine zweite Zeile mit der Zahl,
 die die Prüfung vergleicht: *aus den Zahlen: 816,00* (Menge × Preis mit
-Gebühren und Steuern, neben gespeicherten 806,00) oder *Abrechnungsbetrag
+Gebühren und Steuern, neben gespeicherten 806,00; zum eigenen Kurs des Handels
+mit der Währung des Kontos, *909,09 EUR*), *Abrechnungsbetrag aus den
+Zahlen: 1.000,00 USD* (5 × 200,00 USD, neben gespeicherten 2.000,00) oder
+*Abrechnungsbetrag
 zum eigenen Kurs 0,93: 1.860,00 EUR* (der Abrechnungsbetrag, den der eigene
 Kurs der Buchung in der Währung des Kontos ergibt, vor Gebühren und Steuern,
 neben dem unumgerechneten Betrag, den das Hauptbuch bucht). Diese Zahl gehört
@@ -540,6 +553,61 @@ der Kontowährung geändert, entfallen ihre Abrechnungsangaben, und der Geldbetr
 folgt der neuen Stückzahl, dem Preis und den Gebühren. Vor Sprint 15 buchte das Formular einen solchen
 Handel in der Kontowährung und las den Preis des Wertpapiers, als wäre er in
 Euro.
+
+**Einen Handel mit Preis in der Wertpapierwährung korrigieren** (Issue #1698).
+Die Buchungsleiste öffnet eine solche Buchung mit beiden Seiten ihrer
+Abrechnung, **Abrechnungsbetrag (EUR)** und **Abrechnungsbetrag (USD)**, und
+ihrem Kurs. Eine geänderte Stückzahl oder ein geänderter Preis trägt beide
+Beträge zum Kurs dieser Buchung ein, den der Hinweis darunter nennt, nicht zum
+Wechselkurs des Tages. Zurückgeändert, stehen die gespeicherten Beträge wieder
+da. Beispiel: 10 Stück zu 200,00 USD, 1.818,18 EUR für 2.000,00 USD. Auf 5
+Stück korrigiert, trägt die Buchungsleiste 909,09 EUR und 1.000,00 USD zum Kurs
+0,90909 ein. Sie nennt neben jedem Betrag, den sie geändert hat, den
+gespeicherten: *Gespeichert: 1.818,18 EUR.* Steht dieser so auf der Abrechnung
+des Brokers, trage ihn wieder ein.
+
+Weicht die Abrechnung des Brokers ab, gelten ihre Zahlen: Trage sie darüber
+ein, Stückzahl und Preis zuerst.
+
+- Eingetippte Euro bleiben, auch wenn sich danach eine Zahl ändert, und der
+  Kurs folgt ihnen.
+- Eingetippte Dollar bewegen den Kurs, oder die Euro, wenn du einen Kurs
+  eingetippt hast. Sobald sich Stückzahl oder Preis ändert, werden sie neu aus
+  Menge × Preis berechnet und die Euro mit ihnen: 2.000,04 USD eingetippt und
+  danach 5 Stück ergibt 1.000,00 USD und 909,09 EUR. In einer Buchung, deren
+  gespeicherte Dollar nicht zu Menge × Preis passen, wie die Prüfung *cash
+  mismatch* sie nennt, bewegen sie auch die Euro: 5 Stück zu 200,00 USD neben
+  2.000,00 USD und 1.818,18 EUR, mit 1.000,00 USD berichtigt, bekommen 909,09
+  EUR.
+- Ein eingetippter Kurs bewegt die Euro und bleibt; auch einer, der nur den
+  Kurs neben richtigen Beträgen berichtigt, wird gespeichert. Geleert, gilt
+  wieder der Kurs dieser Buchung, und eingetippte Euro bleiben, wie sie sind.
+
+Der Betrag in USD muss zu Menge × Preis passen, innerhalb der Rundung von Preis
+und Anteilen auf der Abrechnung, sonst wird das Speichern auf diesem Feld
+abgelehnt. Stückzinsen einer Anleihe stehen unter **Gebühren** oder als eigene
+Buchung, nie im Betrag in USD. Wer nur eine Notiz speichert, ändert keinen Betrag. Ein Handel, der
+seinen Betrag und seinen Kurs speichert und dem ein Abrechnungsbetrag fehlt
+(Issue #1700), öffnet genauso: Sein Abrechnungsbetrag ist der Geldbetrag vor
+Gebühren und Steuern, und eine geänderte Stückzahl oder ein geänderter Preis
+folgt dem Kurs, den er speichert. Dasselbe gilt für einen Handel, der zum Preis
+0 gebucht ist und dessen Preis du korrigierst. Einer ohne Kurs, oder mit dem
+Kurs 0, öffnet mit dem Kurs, den seine Beträge ergeben, und jedes Speichern
+speichert ihn. Passt der gespeicherte Geldbetrag nicht zur Abrechnung, nennt das
+Formular beide: *Geldbetrag: 1.823,18 EUR. Gespeichert: 1.900,00 EUR.* Ein
+anderes Depot, ein anderes Wertpapier oder ein eingetippter Betrag, auch
+derselbe noch einmal, speichert den ersten; eine Notiz oder ein Datum lässt den
+gespeicherten stehen. Ein Wertpapier in einer anderen
+Währung bekommt eine neue Abrechnung, vorgeschlagen wie bei einer neuen
+Buchung. Ein Handel behält das Verrechnungskonto, von dem er bezahlt wurde, und
+seine Abrechnung dessen Währung, wenn sein Depot später ein anderes Konto
+bekommt.
+
+Vor dieser Regel (ADR-0053) behielt eine solche Korrektur die Euro aller 10
+Stück und verschob den Kurs: Prüfe die Abrechnung eines Handels, dessen
+Stückzahl oder Preis du vorher in der Buchungsleiste korrigiert hast. Die
+Datenqualitätsprüfung *cash mismatch* nennt einen Handel nur, wenn sich seine
+drei Zahlen widersprechen.
 
 **Einen importierten Handel über zwei Währungen korrigieren.** Der Import aus
 Portfolio Performance bucht ein USD-Wertpapier, das von einem EUR-Konto gekauft

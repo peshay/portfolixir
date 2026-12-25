@@ -318,7 +318,15 @@ defmodule Portfolixir.FiguresDocsTest do
          "starts at the *Opening value* card's figure",
          "carries no settlement amount or is booked in its cash account's currency",
          "the drawer fills in 909.09 EUR, 909.09 EUR and 1,000.00 USD",
-         "third currency, such as GBP, leaves **Settlement amount (GBP)** empty"
+         "third currency, such as GBP, leaves **Settlement amount (GBP)** empty",
+         "the drawer fills in 909.09 EUR and 1,000.00 USD at the rate 0.90909",
+         "*settlement amount from its figures: 1,000.00 USD*",
+         "lacks a settlement amount (issue #1700) opens the same way",
+         "2,000.04 USD typed and then 5 shares gives 1,000.00 USD and 909.09 EUR",
+         "a fund bought for 100.00 USD as 0.533 units at 187.54 is right",
+         "A trade keeps the cash account it was paid from",
+         "beside each amount it changed the stored one: *Stored: 1,818.18 EUR.*",
+         "Accrued interest of a bond stands under **Fees** or as a booking of its own, never inside the amount in USD"
        ]},
       {@handbook_de,
        says: [
@@ -327,19 +335,41 @@ defmodule Portfolixir.FiguresDocsTest do
          "die erste Zeile beginnt also beim Betrag der Karte *Anfangswert*",
          "keinen Abrechnungsbetrag trägt oder in der Währung seines Verrechnungskontos gebucht ist",
          "trägt die Buchungsleiste 909,09 EUR, 909,09 EUR und 1.000,00 USD ein",
-         "dritten Währung, etwa GBP, lässt **Abrechnungsbetrag (GBP)** leer"
+         "dritten Währung, etwa GBP, lässt **Abrechnungsbetrag (GBP)** leer",
+         "trägt die Buchungsleiste 909,09 EUR und 1.000,00 USD zum Kurs 0,90909 ein",
+         "*Abrechnungsbetrag aus den Zahlen: 1.000,00 USD*",
+         "ein Abrechnungsbetrag fehlt (Issue #1700), öffnet genauso",
+         "2.000,04 USD eingetippt und danach 5 Stück ergibt 1.000,00 USD und 909,09 EUR",
+         "Ein Fondskauf für 100,00 USD mit 0,533 Anteilen zu 187,54 ist richtig",
+         "Ein Handel behält das Verrechnungskonto, von dem er bezahlt wurde",
+         "neben jedem Betrag, den sie geändert hat, den gespeicherten: *Gespeichert: 1.818,18 EUR.*",
+         "Stückzinsen einer Anleihe stehen unter **Gebühren** oder als eigene Buchung, nie im Betrag in USD"
        ]},
       {@api,
        says: [
          "A `settlement_amount` exempts only a trade priced in its security's currency",
          "states `gross_amount` 909.09, `settlement_amount` 909.09 and `security_amount` 1000.00",
-         "A new `security_id` in a third currency, neither the old security's nor the account's, states `security_amount` anew"
+         "an update that changes its `quantity`, `price`, `currency_code` or `security_amount` states `gross_amount`, `settlement_amount` and `security_amount`",
+         "Accrued interest of a bond stands under `fees` or as a booking of its own, never inside the `security_amount`",
+         "A `settlement_fx_rate` stated beside both amounts is the one they show",
+         "when its `security_amount` misses quantity × price",
+         "A new `security_id` in another currency than the old security's states `security_amount` anew, on a booking of any kind that stores one",
+         "**A delivery** that stores a `settlement_amount` or a `security_amount` states each amount it stores when its `quantity`, `price` or `currency_code` changes",
+         "its `gross_amount` is held against quantity × price at that rate, plus fees and taxes on a buy, less them on a sale",
+         "1818.18 EUR for 10 at 200.00 USD at 0.90909 agree and are not listed"
        ]},
       {@api_de,
        says: [
          "Ein `settlement_amount` nimmt nur einen Trade aus, der den Preis in der Währung seines Wertpapiers führt",
          "gibt `gross_amount` 909.09, `settlement_amount` 909.09 und `security_amount` 1000.00 an",
-         "Eine neue `security_id` in einer dritten Währung, weder der des alten Wertpapiers noch der des Kontos, gibt `security_amount` neu an"
+         "Eine Änderung von `quantity`, `price`, `currency_code` oder `security_amount` gibt `gross_amount`, `settlement_amount` und `security_amount` an",
+         "Stückzinsen einer Anleihe stehen unter `fees` oder als eigene Buchung, nie im `security_amount`",
+         "Ein `settlement_fx_rate` neben beiden Beträgen ist der, den sie zeigen",
+         "dessen `security_amount` nicht zu Menge × Kurs passt",
+         "Eine neue `security_id` in einer anderen Währung als der des alten Wertpapiers gibt `security_amount` neu an, bei einer Buchung jeder Art, die einen speichert",
+         "**Eine Lieferung**, die einen `settlement_amount` oder `security_amount` speichert, gibt jeden Betrag an, den sie speichert, wenn sich `quantity`, `price` oder `currency_code` ändert",
+         "Sein `gross_amount` wird daher mit Menge × Kurs zu diesem Wechselkurs verglichen, plus Gebühren und Steuern bei einem Kauf, abzüglich bei einem Verkauf",
+         "1818,18 EUR für 10 zu 200,00 USD zu 0,90909 passen und stehen nicht in der Liste"
        ]}
     ])
   end

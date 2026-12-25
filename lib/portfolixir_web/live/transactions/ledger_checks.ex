@@ -8,8 +8,8 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   filtered to exactly the read's rows (`/transactions?dq=<check>`):
 
     * `cash_mismatch` — `GET /api/v1/transactions/cash_mismatch`, the buys
-      and sells whose stored cash misses their figures
-      (`Portfolixir.Ledger.StatedCash.report/0`, #1371);
+      and sells whose stored cash, or whose security amount, misses their
+      figures (`Portfolixir.Ledger.StatedCash.report/0`, #1371, #1698);
     * `rate_only` — `GET /api/v1/transactions/rate_only`, the cross-currency
       buys and sells with a settlement rate and neither amount
       (`Portfolixir.Ledger.SettlementGuard.rate_only_report/0`, #1290);
@@ -102,9 +102,14 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   defp row_ids("incomplete_split", %{transaction_ids: ids}), do: ids
   defp row_ids(_check, %{id: id}), do: [id]
 
-  # The figure the check compares, as the row's second line.
-  defp figure("cash_mismatch", %{id: id, derived_cash: derived}),
-    do: [{id, {:derived, derived}}]
+  # What the row's figures give for each amount that misses them, as its
+  # second line. The cash is in the account's currency, named where the row is
+  # priced in another one (#1700).
+  defp figure("cash_mismatch", %{id: id, currency_code: currency} = row) do
+    account = row.cash_account_currency_code
+    foreign = if account not in [nil, currency], do: account
+    [{id, {:derived, {row.derived_cash, foreign}, {row.derived_security_amount, currency}}}]
+  end
 
   # The settlement amount the row's own rate gives, in the account's
   # currency: the figure the booking drawer's „Abrechnungsbetrag“ takes
@@ -140,8 +145,17 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
 
   @doc "The text of a row's second line."
   @spec figure_text(tuple()) :: String.t()
-  def figure_text({:derived, amount}),
-    do: gettext("from its figures: %{amount}", amount: Format.money(amount))
+  def figure_text({:derived, {cash, foreign}, {security_amount, currency}}) do
+    [
+      cash && gettext("from its figures: %{amount}", amount: money_in(cash, foreign)),
+      security_amount &&
+        gettext("settlement amount from its figures: %{amount}",
+          amount: money_in(security_amount, currency)
+        )
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(" · ")
+  end
 
   def figure_text({:own_rate, rate, amount, currency}),
     do:
@@ -165,6 +179,9 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
     do: gettext("counts from %{date}", date: Format.date(date))
 
   # --- S33 D4 end ---
+
+  defp money_in(amount, nil), do: Format.money(amount)
+  defp money_in(amount, currency), do: "#{Format.money(amount)} #{currency}"
 
   @doc """
   Whether `transaction` stands in the filter (every transaction without
@@ -224,13 +241,13 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
 
   defp note_text(%{check: "cash_mismatch", count: count}) do
     ngettext(
-      "Filtered: %{count} buy or sell whose cash misses its quantity × price, fees and taxes",
-      "Filtered: %{count} buys or sells whose cash misses their quantity × price, fees and taxes",
+      "Filtered: %{count} buy or sell whose amount misses its quantity × price, fees and taxes",
+      "Filtered: %{count} buys or sells whose amount misses their quantity × price, fees and taxes",
       count
     ) <>
       " — " <>
       gettext(
-        "so the cash balance and the cost read different amounts. State the cash in the booking form (Edit): the amount settled, or the one the figures give. Nothing is changed automatically."
+        "so the cash balance and the cost read different amounts. State the amount in the booking form (Edit): the one settled, or the one the figures give. Nothing is changed automatically."
       )
   end
 

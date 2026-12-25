@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import PortfolixirWeb.PageHelpers, only: [text: 2]
 
+  alias Portfolixir.Ledger.Transaction
   alias PortfolixirWeb.Transactions.SettlementForm
 
   @pair %{security: "USD", account: "EUR"}
@@ -174,6 +175,234 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
     assert prepared == for({name, _form, _pair, sent} <- rows, do: {name, sent})
   end
 
+  # The trade above as it is stored: 2,000.00 USD = 1,818.18 EUR.
+  @opened %{
+    pair: @pair,
+    type: "buy",
+    quantity: Decimal.new("10"),
+    price: Decimal.new("200"),
+    fees: Decimal.new("0"),
+    taxes: Decimal.new("0"),
+    settlement_amount: Decimal.new("1818.18"),
+    security_amount: Decimal.new("2000"),
+    settlement_fx_rate: Decimal.new("0.909091"),
+    at: %{settlement_amount: Decimal.new("1818.18"), security_amount: Decimal.new("2000")},
+    stored: %{
+      settlement_amount: {Decimal.new("1818.18"), "EUR"},
+      security_amount: {Decimal.new("2000"), "USD"},
+      gross_amount: {Decimal.new("1818.18"), "EUR"},
+      settlement_fx_rate: Decimal.new("0.909091")
+    },
+    cash_misses?: false
+  }
+
+  # User story (ADR-0053, third amendment of 2026-12-24; ADR-0015, #1698):
+  # As the operator correcting a stored trade priced in its security's
+  # currency,
+  # I want both sides of its settlement to follow its figures at the
+  # booking's own rate until I type one,
+  # so that the form fills in the settlement of the trade as I corrected it.
+  #
+  # Acceptance criteria:
+  # - A changed quantity or price fills in both amounts and the rate they
+  #   give; the stored figures put the stored three back, whatever the rate
+  #   the two amounts give to the last digit.
+  # - Typed euros or a typed rate stand, and the dollars follow the figures.
+  # - Typed dollars move the rate, or the euros where a rate is typed or
+  #   suggested. They are the trade's, not a settlement I typed: the next
+  #   quantity or price works both amounts out anew, at the rate that stood
+  #   before them.
+  # - An emptied rate is the booking's own again, but for euros I typed.
+  # - A note, a fee, a side and a date move nothing.
+  test "a stored trade's settlement follows its figures at its own rate" do
+    own = SettlementForm.opened_form(@opened)
+    typed = &Map.merge(own, Map.put(&1, "settlement_source", &2))
+    five = {"909.09", "1000.00", "0.90909", "own"}
+
+    rows = [
+      {"it opens", own, nil, {"1818.18", "2000.00", "0.909091", "own"}},
+      {"the quantity", Map.put(own, "quantity", "5"), "quantity", five},
+      {"the price", Map.put(own, "price", "100"), "price", five},
+      {"the quantity back", Map.put(own, "settlement_amount", "909.09"), "quantity",
+       {"1818.18", "2000.00", "0.909091", "own"}},
+      {"a price that does not read", Map.put(own, "price", "abc"), "price",
+       {"1818.18", nil, "0.909091", "own"}},
+      {"a note", Map.put(own, "notes", "Broker 42"), "notes",
+       {"1818.18", "2000.00", "0.909091", "own"}},
+      {"a side", Map.put(own, "type", "sell"), "type", {"1818.18", "2000.00", "0.909091", "own"}},
+      {"a day", Map.put(own, "date", "2024-06-12"), "date",
+       {"1818.18", "2000.00", "0.909091", "own"}},
+      {"the euros typed", Map.put(own, "settlement_amount", "1900"), "settlement_amount",
+       {"1900", "2000.00", "0.95", "amount"}},
+      {"the dollars typed", Map.put(own, "security_amount", "2000.04"), "security_amount",
+       {"1818.18", "2000.04", "0.909072", "own"}},
+      {"the quantity after the dollars",
+       Map.merge(own, %{
+         "security_amount" => "2000.04",
+         "settlement_fx_rate" => "0.909072",
+         "quantity" => "5"
+       }), "quantity", five},
+      {"the dollars after the rate",
+       typed.(%{"settlement_fx_rate" => "0.95", "security_amount" => "2000.04"}, "rate"),
+       "security_amount", {"1900.04", "2000.04", "0.95", "rate"}},
+      {"the dollars after the euros",
+       typed.(%{"settlement_amount" => "1900", "security_amount" => "2000.04"}, "amount"),
+       "security_amount", {"1900", "2000.04", "0.949981", "amount"}},
+      {"the dollars after a suggestion",
+       typed.(%{"settlement_fx_rate" => "0.9", "security_amount" => "2000.04"}, "stored"),
+       "security_amount", {"1800.04", "2000.04", "0.9", "stored"}},
+      {"no dollars", Map.put(own, "security_amount", ""), "security_amount",
+       {"1818.18", nil, "0.909091", "own"}},
+      {"the rate emptied", Map.put(own, "settlement_fx_rate", ""), "settlement_fx_rate",
+       {"1818.18", "2000.00", "0.909091", "own"}},
+      {"a typed rate emptied",
+       typed.(%{"settlement_fx_rate" => "", "settlement_amount" => "1900.00"}, "rate"),
+       "settlement_fx_rate", {"1818.18", "2000.00", "0.909091", "own"}},
+      {"the rate emptied beside typed dollars",
+       Map.merge(own, %{"settlement_fx_rate" => "", "security_amount" => "1000"}),
+       "settlement_fx_rate", {"909.09", "1000", "0.90909", "own"}},
+      {"the rate emptied after the euros",
+       typed.(%{"settlement_fx_rate" => "", "settlement_amount" => "1900"}, "amount"),
+       "settlement_fx_rate", {"1900", "2000.00", "", "amount"}},
+      {"the rate typed", Map.put(own, "settlement_fx_rate", "0.92"), "settlement_fx_rate",
+       {"1840.00", "2000.00", "0.92", "rate"}},
+      {"the quantity after the euros",
+       typed.(%{"settlement_amount" => "950", "quantity" => "5"}, "amount"), "quantity",
+       {"950", "1000.00", "0.95", "amount"}},
+      {"the quantity after the rate",
+       typed.(%{"settlement_fx_rate" => "0.92", "quantity" => "5"}, "rate"), "quantity",
+       {"920.00", "1000.00", "0.92", "rate"}}
+    ]
+
+    derived =
+      for {name, form, target, _figures} <- rows do
+        form = @trade |> Map.merge(form) |> SettlementForm.derive(target, @pair, @opened)
+
+        {name,
+         {form["settlement_amount"], present(form["security_amount"]), form["settlement_fx_rate"],
+          form["settlement_source"]}}
+      end
+
+    assert derived == for({name, _form, _target, figures} <- rows, do: {name, figures})
+  end
+
+  defp present(""), do: nil
+  defp present(value), do: value
+
+  # User story (the same amendment, point 3; #1700):
+  # As the operator correcting a trade the cash-mismatch check lists, five
+  # shares beside the euros of ten,
+  # I want its settlement to follow the rate it stores,
+  # so that a quantity put right does not double the euros.
+  #
+  # Acceptance criteria:
+  # - A trade that stores its cash and its rate alone opens with the cash
+  #   before its fees and taxes, quantity × price in dollars and that rate.
+  # - Quantity 10 gives 1818.18 EUR at 0.90909, not the 3636.36 that the
+  #   wrong cash over 1000.00 USD would give, also where the trade stores a
+  #   settlement amount and no security amount.
+  # - A trade booked at price 0 stores two amounts of nothing and its rate:
+  #   the price put right fills in the euros at that rate.
+  # - Without a cash, or in one currency, it opens with nothing of the kind.
+  test "a stored cash beside a rate opens as a settlement that follows the rate" do
+    securities = [%{id: 7, currency_code: "USD"}, %{id: 8, currency_code: "EUR"}]
+    accounts = [%{id: 3, currency_code: "EUR"}]
+
+    trade = %Transaction{
+      type: "buy",
+      security_id: 7,
+      cash_account_id: 3,
+      currency_code: "USD",
+      quantity: Decimal.new("5"),
+      price: Decimal.new("200"),
+      fees: Decimal.new("5"),
+      taxes: Decimal.new("0"),
+      gross_amount: Decimal.new("1823.18"),
+      settlement_fx_rate: Decimal.new("0.90909")
+    }
+
+    opened = SettlementForm.opened(trade, securities, accounts)
+    form = Map.merge(@trade, SettlementForm.opened_form(opened))
+    shown = &{&1["settlement_amount"], &1["security_amount"], &1["settlement_fx_rate"]}
+    assert shown.(form) == {"1818.18", "1000.00", "0.90909"}
+
+    ten = SettlementForm.derive(Map.put(form, "quantity", "10"), "quantity", @pair, opened)
+    assert shown.(ten) == {"1818.18", "2000.00", "0.90909"}
+
+    zero = Decimal.new("0")
+
+    for {stored, form} <- [
+          {%{settlement_amount: Decimal.new("1818.18")}, %{"quantity" => "10"}},
+          {%{gross_amount: nil, price: zero, settlement_amount: zero, security_amount: zero},
+           %{"quantity" => "10", "price" => "200"}}
+        ] do
+      opened = trade |> Map.merge(stored) |> SettlementForm.opened(securities, accounts)
+      form = @trade |> Map.merge(SettlementForm.opened_form(opened)) |> Map.merge(form)
+
+      assert shown.(SettlementForm.derive(form, "quantity", @pair, opened)) ==
+               {"1818.18", "2000.00", "0.90909"}
+    end
+
+    for other <- [%{gross_amount: nil}, %{currency_code: "EUR", security_id: 8}] do
+      assert trade |> Map.merge(other) |> SettlementForm.opened(securities, accounts) == nil
+    end
+  end
+
+  # Acceptance criteria:
+  # - The figures and amounts it stores send no amount, a fee sends the cash
+  #   alone: a note writes no amount and no rate anew.
+  # - Another quantity, amount or currency sends all of them.
+  # - An emptied field is named on itself, a sale's costs beyond its
+  #   settlement on the settlement.
+  # - On a German page too, whose reading takes 974.075 for a figure with
+  #   either separator: amounts of three decimals are compared as figures.
+  test "a stored trade saved as it is sends no amount" do
+    own = SettlementForm.opened_form(@opened)
+    fields = ~w(security_amount settlement_amount settlement_fx_rate gross_amount)
+    pounds = %{security: "GBP", account: "EUR"}
+    required = "is required when the security and the cash account differ in currency"
+    all = &%{"settlement_amount" => &1, "security_amount" => &2, "gross_amount" => &3}
+    sent = &Map.put(all.(&1, &2, &3), "settlement_fx_rate", nil)
+
+    rows = [
+      {"a note", %{"notes" => "checked"}, @pair, %{}},
+      {"a fee", %{"fees" => "5"}, @pair, %{"gross_amount" => "1823.18"}},
+      {"a side", %{"type" => "sell"}, @pair, %{"gross_amount" => "1818.18"}},
+      {"a quantity", Map.merge(%{"quantity" => "5"}, all.("909.09", "1000.00", nil)), @pair,
+       sent.("909.09", "1000.00", "909.09")},
+      {"the same dollars at another price", %{"quantity" => "5", "price" => "400"}, @pair,
+       sent.("1818.18", "2000.00", "1818.18")},
+      {"other dollars", %{"security_amount" => "2000.04"}, @pair,
+       sent.("1818.18", "2000.04", "1818.18")},
+      {"pounds", %{}, pounds, sent.("1818.18", "2000.00", "1818.18")},
+      {"no dollars", %{"security_amount" => ""}, @pair, %{"security_amount" => required}},
+      {"no amount", %{"security_amount" => "", "settlement_amount" => ""}, @pair,
+       %{"security_amount" => required, "settlement_amount" => required}},
+      {"a sale below its costs", %{"type" => "sell", "fees" => "1900"}, @pair,
+       %{"settlement_amount" => "is less than the fees and taxes of this sale"}}
+    ]
+
+    prepared =
+      for {name, form, pair, _sent} <- rows do
+        form = @trade |> Map.merge(own) |> Map.merge(form)
+
+        case SettlementForm.prepare(form, pair, @opened) do
+          {:ok, params} -> {name, Map.take(params, fields)}
+          {:error, errors} -> {name, errors}
+        end
+      end
+
+    assert prepared == for({name, _form, _pair, sent} <- rows, do: {name, sent})
+
+    Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+    three = %{settlement_amount: Decimal.new("885.522"), security_amount: Decimal.new("974.075")}
+    opened = Map.merge(@opened, three)
+    form = Map.merge(@trade, SettlementForm.opened_form(opened))
+    assert {form["settlement_amount"], form["security_amount"]} == {"885,522", "974,075"}
+    assert {:ok, params} = SettlementForm.prepare(form, @pair, opened)
+    assert Map.take(params, fields) == %{}
+  end
+
   # User story:
   # As the operator reading where the suggested rate comes from,
   # I want its day as the history writes days in my language, and a date I
@@ -183,8 +412,8 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
   # Acceptance criteria:
   # - German reads DD.MM.YYYY, English ISO with hyphens that do not break.
   # - Without a stored rate the hint asks for the statement's figure.
-  # - Once I typed a figure it names no rate; how the cash is worked out is
-  #   said in every case.
+  # - Once I typed a figure it names no rate; a stored trade names its own.
+  #   How the cash is worked out is said in every case.
   test "the hint names the booking day in the page's language" do
     english =
       "The cash amount is the settlement amount plus fees and taxes on a buy, less them on a sale; fees and taxes are in EUR."
@@ -202,7 +431,9 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
       {"de", "none", "2024-06",
        "Kein gespeicherter Wechselkurs am oder vor dem 2024\u201106 — Abrechnungsbetrag aus der Abrechnung des Brokers eintragen. " <>
          german},
-      {"en", "amount", "2024-06-11", english}
+      {"en", "amount", "2024-06-11", english},
+      {"en", "own", "2024-06-11",
+       "The settlement amounts follow this booking's own rate, 0.90909 EUR per USD. " <> english}
     ]
 
     shown =
@@ -211,7 +442,12 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
         form = %{"settlement_source" => source, "date" => date}
 
         html =
-          render_component(&SettlementForm.fieldset/1, pair: @pair, form: form, errors: %{})
+          render_component(&SettlementForm.fieldset/1,
+            pair: @pair,
+            form: form,
+            errors: %{},
+            opened: if(source == "own", do: @opened)
+          )
 
         {locale, source, date, text(html, "#settlement-help")}
       end

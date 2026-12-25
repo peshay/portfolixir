@@ -5,6 +5,7 @@ defmodule PortfolixirWeb.FieldLabelTest do
   alias Portfolixir.Buckets.Bucket
   alias Portfolixir.Catalog.IdentifierAlias
   alias Portfolixir.Catalog.Security
+  alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Portfolios.Portfolio
@@ -120,5 +121,25 @@ defmodule PortfolixirWeb.FieldLabelTest do
              "ISIN ist bereits vergeben",
              "Wechselkurs ist für eine Abrechnung in einer anderen Währung erforderlich"
            ]
+  end
+
+  # Acceptance criteria (ADR-0015):
+  # - A cash that misses its settlement reads German throughout, its figures
+  #   in German notation.
+  test "a refusal of the settlement guard reads in German, its figures too" do
+    Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+    refused = %{type: "buy", quantity: "10", price: "200", settlement_amount: "1818.18"}
+
+    message =
+      %Transaction{}
+      |> Ecto.Changeset.cast(Map.put(refused, :fees, "4.9"), [:fees | Map.keys(refused)])
+      |> SettlementGuard.validate()
+      |> FieldLabel.changeset_message()
+
+    assert message ==
+             "Betrag fehlt, daher würde Menge × Preis plus Gebühren und Steuern (2004,9) gebucht; " <>
+               "er muss dem Abrechnungsbetrag plus Gebühren und Steuern entsprechen (1823,08), " <>
+               "auf 0,01 genau"
   end
 end

@@ -3561,10 +3561,10 @@ Beispiel-Payloads für Konten:
   einem Betrag von 100,00, die zu einem Kauf von 10 zu 81,00 wird, antwortet
   mit 422 auf `errors.gross_amount` und nennt 810,00, bis die Änderung einen
   passenden Betrag angibt. In einer anderen Währung als der des
-  Verrechnungskontos gebucht, mit `settlement_fx_rate` und ohne
-  `settlement_amount`, ergeben die Zahlen keinen Betrag zum Vergleich: Die
-  Änderung gibt `gross_amount` in der Währung des Kontos an, wie eine neue
-  Buchung, oder antwortet mit 422 und verlangt ihn. Eine Änderung von
+  Verrechnungskontos gebucht, mit `settlement_fx_rate` und ohne beide
+  Abrechnungsbeträge, gibt die Änderung `gross_amount` in der Währung des
+  Kontos an, wie eine neue Buchung, oder antwortet mit 422 und verlangt ihn;
+  er wird zu diesem Kurs verglichen (#1700, unten). Eine Änderung von
   `quantity`, `price`, `fees` oder `taxes` oder des `type` zwischen Kauf
   und Verkauf muss auch `gross_amount` angeben,
   sonst antwortet die API mit 422 auf `errors.gross_amount` ("is required
@@ -3573,13 +3573,22 @@ Beispiel-Payloads für Konten:
   Steuern bei einem Kauf, abzüglich bei einem Verkauf, passen, sonst
   antwortet sie mit 422 "does not match quantity × price, fees and taxes —
   expected \<Betrag>". Passen heißt: beide Seiten auf zwei Stellen gerundet,
-  wie ADR-0053 §2 eine importierte Zeile vergleicht, höchstens 0,01 plus
-  |Menge| × eine halbe Einheit der letzten Stelle des Kurses (gelesen auf
-  zwei bis sechs Stellen) auseinander, die Rundung eines importierten
-  Kurses, erlaubt nur, solange die Änderung den Kurs so lässt, wie er
-  gespeichert ist: Ein Kurs, den die Änderung setzt, ist exakt und wird
-  daher auf den Cent geprüft (10 neu zu 81,00: 0,01; eine korrigierte
-  Gebühr bei 10 zu gespeicherten 80,00: 0,06). Ein allein angegebener
+  wie ADR-0053 §2 eine importierte Zeile vergleicht, höchstens um die
+  Rundungen einer Abrechnung auseinander (dritte Ergänzung vom 2026-12-24,
+  Punkt 4), zusammengezählt: 0,01; eine halbe Einheit in einer Währung ohne
+  Nachkommastellen wie dem Yen; |Menge| × eine halbe Einheit der letzten
+  Stelle des Kurses (gelesen auf zwei bis sechs Stellen, in einer solchen
+  Währung ab der ganzen Einheit); und, wenn die Menge nicht ganz ist, |Kurs| ×
+  eine Einheit der letzten Stelle der Menge (gelesen auf drei bis sechs
+  Stellen), höchstens 0,50, in einer Währung ohne Nachkommastellen 50: 0,01 zu
+  60.000,00 entschuldigt keine vergessene Gebühr von 9,90. Die des Kurses ist
+  die Rundung eines
+  importierten Kurses, erlaubt nur, solange die Änderung den Kurs so lässt, wie
+  er gespeichert ist: Ein Kurs, den die Änderung setzt, ist exakt (10 neu zu
+  81,00: 0,01; eine korrigierte Gebühr bei 10 zu gespeicherten 80,00: 0,06).
+  Ein Bruchteil eines Stücks ist eine gerundete Zahl, wer immer ihn angibt:
+  12,16 zu 411,17 sind 4.999,83, und 5000.00 passt. 7 zu 2.345,5 JPY sind
+  16.418,50, und 16418 passt wie 16419. Ein allein angegebener
   `gross_amount`, der vom gespeicherten abweicht, wird ebenso gegen die
   gespeicherten Zahlen geprüft. Ein Trade, der in der Währung seines
   Verrechnungskontos gebucht ist, während sein Wertpapier eine andere hat —
@@ -3597,15 +3606,73 @@ Beispiel-Payloads für Konten:
   sind die ihrer alten Größe. Ein Trade, der nur mit einem neuen Kurs dorthin
   kommt, behält sie: 10 zu 200,00 USD sind 10 zu 181,818 EUR. Wird einer der
   beiden allein auf null gesetzt, antwortet die API mit 422 ("can't be
-  blank"). Eine neue `security_id` in einer dritten Währung, weder der des
-  alten Wertpapiers noch der des Kontos, gibt `security_amount` neu an, auch
-  bei einem Trade in der Währung seines Wertpapiers, sonst antwortet die API
-  mit 422 ("is stored in USD: state it in GBP"). Die Abrechnungsprüfung
+  blank"). Eine neue `security_id` in einer anderen Währung als der des alten
+  Wertpapiers gibt `security_amount` neu an, bei einer Buchung jeder Art, die
+  einen speichert (#1669, #1699), sonst antwortet die API mit 422 ("is stored
+  in USD: state it in GBP"); als null angegeben entfällt er, außer bei einem
+  Trade, der weiter über zwei Währungen läuft. Eine Zinsbuchung, deren
+  `security_id` auf null gesetzt wird, verliert ihren `security_amount` mit,
+  denn keine Währung liest ihn mehr. Die Abrechnungsprüfung
   vergleicht den ersten mit dem Betrag, und `settlement_fx_rate` folgt aus den
   beiden, wenn die Änderung ihn nicht angibt, auch wo sich nur einer von ihnen
   ändert. Beispiel: 10 zu 181,818 EUR, 1818,18 EUR = 2000,00 USD, auf 5
   korrigiert, gibt `gross_amount` 909.09, `settlement_amount` 909.09 und
-  `security_amount` 1000.00 an. Eine Änderung keiner davon (eine Notiz, ein
+  `security_amount` 1000.00 an. **Ein Trade mit dem Kurs in der Währung seines
+  Wertpapiers**, bezahlt in der seines Kontos, gibt seine Beträge ebenfalls mit
+  seinen Zahlen an (ADR-0053, dritte Ergänzung vom 2026-12-24, #1698): Eine
+  Änderung von `quantity`, `price`, `currency_code` oder `security_amount` gibt
+  `gross_amount`, `settlement_amount` und `security_amount` an, soweit die Zeile
+  sie speichert, so wie sie sind oder berichtigt, sonst antwortet die API mit
+  422 auf jedem Feld, das fehlt oder null ist ("is required when quantity,
+  price, currency or security amount change: the stored amount belongs to the
+  old figures"). Sein `security_amount` ist Menge × Kurs: Bei einer neuen
+  Buchung und bei einer Änderung, die eine der drei Zahlen setzt oder den Trade
+  in dieser Währung bucht, passt er innerhalb dieser Rundungen, der des Kurses
+  auch bei einem Kurs, den der Schreibzugriff setzt, sonst antwortet die API mit
+  422 auf `errors.security_amount` ("does not match quantity × price — expected
+  \<Betrag>"). Stückzinsen einer Anleihe stehen unter `fees` oder als eigene
+  Buchung, nie im `security_amount`. Wird einer der beiden Abrechnungsbeträge
+  allein auf null gesetzt, antwortet die API mit 422 ("can't be blank"). Ein
+  `settlement_fx_rate` neben beiden Beträgen ist der, den sie zeigen, innerhalb
+  der Rundung eines auf vier Stellen gedruckten Wechselkurses und des Cents
+  beider Beträge, bei einer Buchung jeder Art, sonst antwortet die API mit 422 auf
+  `errors.settlement_fx_rate` ("does not match the two settlement amounts —
+  expected \<Kurs>"). Beispiel: 10 zu 200,00 USD, 1818,18 EUR = 2000,00 USD,
+  auf 5 korrigiert, gibt dieselben 909.09, 909.09 und 1000.00 an. **Eine
+  Lieferung**,
+  die einen `settlement_amount` oder `security_amount` speichert, gibt jeden
+  Betrag an, den sie speichert, wenn sich `quantity`, `price` oder
+  `currency_code` ändert (#1699), sonst antwortet die API mit 422 und derselben
+  Meldung auf jedem Feld, das fehlt. Ihre Beträge werden mit nichts verglichen,
+  denn eine Lieferung bewegt kein Geld; ein als null angegebener entfällt.
+  Beispiel: 10 zu 181,818 EUR, 1818,18 EUR = 2000,00 USD, auf 1 korrigiert, gibt
+  `settlement_amount` 181.82 und `security_amount` 200.00 an; die Menge allein
+  ließ ein Stück mit einem Einstand von 2000,00 USD zurück. **Ein Trade, der
+  seinen Betrag und seinen Wechselkurs speichert und dem ein Abrechnungsbetrag
+  fehlt**, mit dem Kurs in der Währung seines Wertpapiers, einem
+  `settlement_fx_rate` und ohne `settlement_amount`, `security_amount` oder
+  beide, führt seinen Betrag in der Währung des Kontos. Sein `gross_amount` wird
+  daher mit Menge × Kurs zu diesem Wechselkurs verglichen, plus Gebühren und
+  Steuern bei einem Kauf, abzüglich bei einem Verkauf (#1700), auch bei einer
+  neuen Buchung. Ein `settlement_amount` ohne `security_amount` wird also
+  gespeichert und zweimal verglichen: mit dem `gross_amount`, und durch ihn mit
+  den Zahlen zum Wechselkurs. 5000.00 EUR in beiden für 10 zu 200,00 USD zu
+  0,90909 antwortet mit 422 und nennt 1818.18. Ein solcher Trade gibt `gross_amount`
+  mit jeder der Änderungen oben an, und eine Änderung nur des
+  `settlement_fx_rate` oder des `currency_code` prüft den Betrag, den er behält;
+  einer, der nicht passt, antwortet mit 422 "does not match quantity × price at
+  the rate \<Kurs>, fees and taxes — expected \<Betrag>; if the rate is rounded,
+  state both settlement amounts". Die Rundungen oben zählen zum Wechselkurs;
+  dazu kommen der Cent der Kontowährung und die des Wechselkurses: |Menge ×
+  Kurs| × 0,00005 × die größere Zahl von 1 und dem Quadrat des Wechselkurses,
+  denn eine Abrechnung druckt vier Stellen des Kurses oder seines Kehrwerts,
+  höchstens aber ein Tausendstel des Betrags. Ein Betrag zu einem stärker
+  gerundeten Wechselkurs in Yen gibt beide Abrechnungsbeträge an. Beispiel: 10 zu 200,00 USD, 1818,18 EUR zu 0,90909, auf 5 korrigiert, gibt
+  `gross_amount` 909.09 an; 1000.00, der Betrag in Dollar, wird abgelehnt. Ein
+  Trade mit dem Kurs in einer dritten Währung hat keinen Wechselkurs zu der
+  seines Kontos, also wird sein Betrag verlangt und mit nichts verglichen. Eine
+  Änderung keiner
+  davon (eine Notiz, ein
   Datum, ein Konto) braucht keinen Betrag. Der gespeicherte Betrag ist die
   Zahl des Brokers und wird nie neu abgeleitet; eine
   Fremdwährungszeile ohne ihre Beine wird in der Währung geprüft, in der sie
@@ -4145,17 +4212,33 @@ Beispiel-Payloads für Konten:
   Gebühren und Steuern (Kauf) bzw. abzüglich (Verkauf) passt, wie der PATCH
   oben Passen liest (`tolerance_rule` sagt wie) — eine Zeile, die vor der Regel bearbeitet wurde und deren
   Kontostand den gespeicherten Betrag liest, während ihre FIFO-Lots und
-  realisierten Gewinne die Zahlen lesen. Jede Zeile trägt ihre IDs,
-  `security_name`, `cash_account_id`, `date`, `type`, `currency_code` und
-  als Decimal-Strings `quantity`, `price`, `fees`, `taxes`, `stored_cash`,
-  `derived_cash`, `difference` (`stored_cash - derived_cash`) und ihre
-  `tolerance`; sortiert nach Datum, dann ID. Eine Zeile, die §2 beim Import
+  realisierten Gewinne die Zahlen lesen. Seit #1698 nennt der Read auch einen
+  Kauf oder Verkauf mit dem Kurs in der Währung seines Wertpapiers, dessen
+  `security_amount` nicht zu Menge × Kurs passt: 5 zu 200,00 USD neben
+  gespeicherten 2000,00. Der Betrag eines solchen, der seinen
+  `settlement_fx_rate` speichert und dem `settlement_amount`,
+  `security_amount` oder beide fehlen, wird zu diesem Wechselkurs verglichen
+  (#1700): 1818,18 EUR für 10 zu 200,00 USD zu 0,90909
+  passen und stehen nicht in der Liste; bei 5 nennt der Read 909.09. Jede Zeile
+  trägt ihre IDs,
+  `security_name`, `cash_account_id`, `cash_account_currency_code`, `date`,
+  `type`, `currency_code` und
+  als Decimal-Strings `quantity`, `price`, `fees`, `taxes`,
+  `settlement_fx_rate` (`null`, wo keiner gespeichert ist), `stored_cash`,
+  `derived_cash` (beide in der Währung des Kontos), `difference` (`stored_cash - derived_cash`) und ihre
+  `tolerance`, dazu `stored_security_amount`, `derived_security_amount`,
+  `security_amount_difference` und `security_amount_tolerance`; die vier eines
+  Betrags, der passt oder nicht verglichen wird, sind `null`. Sortiert nach
+  Datum, dann ID. Eine Zeile, die §2 beim Import
   bestanden hat, erscheint nicht. Selbstbeschreibend mit `as_of`, `note` und `remedy`:
-  den Betrag im Buchungsformular (Bearbeiten) oder als `gross_amount` mit
-  `PATCH /api/v1/transactions/:id` angeben, den abgerechneten oder den, den
-  die Zahlen ergeben, mit `settlement_amount` und `security_amount`, wo die
-  Zeile sie in zwei Währungen speichert; eine innerhalb ihrer Toleranz angegebene Zeile
-  verlässt die Liste. Rein lesend und ohne Obergrenze; nichts wird umgeschrieben.
+  den Betrag im Buchungsformular (Bearbeiten) oder mit
+  `PATCH /api/v1/transactions/:id` angeben, einen Geldbetrag als
+  `gross_amount`, einen in der Wertpapierwährung als `security_amount`, den
+  abgerechneten oder den, den
+  die Zahlen ergeben; ein Trade, der seine Abrechnung in zwei Währungen
+  speichert, gibt `gross_amount`, `settlement_amount` und `security_amount`
+  zusammen an, jeden wie er ist oder berichtigt; eine innerhalb ihrer Toleranz
+  angegebene Zeile verlässt die Liste. Rein lesend und ohne Obergrenze; nichts wird umgeschrieben.
 - `GET /api/v1/transactions/cross_currency_transfer` liefert die
   **Umbuchungen über zwei Währungen** (#1490): jeden gespeicherten
   `cash_transfer`, dessen sendendes Konto (`cash_account_id`) und
@@ -7624,7 +7707,8 @@ lässt sich nicht lesen.
 - `portfolixir.transactions.rate_only` — die gespeicherten Trades nur mit
   Kurs (#1290), rein lesend, mit ihrer Abhilfe
 - `portfolixir.transactions.cash_mismatch` — die gespeicherten Trades, deren
-  Betrag nicht zu ihren Zahlen passt (#1371), rein lesend, mit ihrer Abhilfe
+  Geldbetrag oder Betrag in der Wertpapierwährung nicht zu ihren Zahlen passt
+  (#1371, #1698), rein lesend, mit ihrer Abhilfe
 - `portfolixir.transactions.cross_currency_transfer` — die gespeicherten
   Umbuchungen zwischen Konten zweier Währungen (#1490), rein lesend, mit
   ihrer Abhilfe

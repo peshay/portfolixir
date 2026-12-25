@@ -28,6 +28,11 @@ description: "Design gate for #1076, risk-tier (money and import idempotency), s
     a security in another one, states its settlement with its cash (points 1
     and 3 of the amendment of 2026-11-02, #1669; see "Second amendment
     (2026-12-24)" below). Owner, 2026-12-24: the recommended option.
+  - 2026-12-24: the same for a trade priced in its security's currency
+    (#1698) and for a delivery (#1699), and a cash is compared in its own
+    currency (#1700; see "Third amendment (2026-12-24)" below). Decided
+    under the owner's standing word of that day to take the recommended
+    option.
 - **Answers:** #1076, filed by Sprint 18's PR δ while it checked the
   synthetic CSV sample against Portfolio Performance's source (#1024).
 - **Risk tier** ([ADR-0036](0036-risk-tier-rides-the-batch.html)): money
@@ -1371,9 +1376,8 @@ asking. It would replace the broker's figures by the app's, which is why the
 amendment of 2026-11-02 refused it for the cash.
 
 **What does not change.** An update of a trade that is and stays priced in
-its security's currency, of the same currency: its quantity × price is in
-another currency than its cash, so only its settlement amount relates to it
-(ADR-0015). The import's correction, which states every amount it keeps; the
+its security's currency (the third amendment takes that up). The import's
+correction, which states every amount it keeps; the
 price it writes is one the file rounded, so point 1 allows its rounding there
 too. The settlement backfill, which changes no figure and no cash. An update
 of a note, a date or an account.
@@ -1381,6 +1385,161 @@ of a note, a date or an account.
 **A limit.** The read compares the cash. A row whose cash and settlement
 amount were stated over the API while its security amount was left behind, as
 an update before this rule could store it, is not on it.
+
+## Third amendment (2026-12-24): the amounts of every settled booking follow its figures
+
+**Status:** adopted on 2026-12-24 under the owner's standing word of that day
+to take the recommended option, for #1698, #1699 and #1700. Risk tier (how a
+stored booking is corrected, ADR-0036). It carries the second amendment over
+to the bookings that one left out.
+
+**1. A trade priced in its security's currency** (#1698), the form the booking
+drawer stores: 10 at 200.00 USD, cash and settlement amount 1,818.18 EUR,
+security amount 2,000.00 USD.
+
+- An update that changes the quantity, the price, the booking currency or the
+  security amount states the cash, the settlement amount and the security
+  amount, each of them the row stores, or is refused on each one left out. As
+  they stand is a fine answer: 1,000.00 USD put right alone would leave the
+  1,818.18 EUR of 2,000.00 USD beside them unseen. A settlement amount or a
+  security amount emptied alone is refused, as on a trade booked in its
+  account's currency.
+- The security amount agrees with quantity × price, within the roundings of a
+  statement (point 4). This holds for a new booking too, and for a price the
+  update sets: a broker's statement rounds its price and prints the total
+  beside it.
+- The drawer shows the security amount beside the settlement amount and fills
+  in both at the booking's own rate. The operator may overwrite each. A
+  settlement amount typed stands when a figure changes next; a security amount
+  typed stands until the quantity or the price changes, since it is their
+  product. Where the stored security amount misses the stored quantity ×
+  price, one typed moves the settlement amount at the booking's rate. Beside
+  each amount the form holds in place of a stored one stands the stored one, or
+  the stored cash where the row stores no settlement amount,
+  so a figure of the statement never gives way unseen. A note saved there
+  sends no amount, a rate typed beside the stored amounts is saved. A trade
+  that stores no rate, or 0, opens with the one its amounts give, and any save
+  stores it: a booking in another currency than its account's states its rate
+  (ADR-0015). The form has no field for the cash. Where the stored one misses
+  the settlement it names both from its opening, the cash it would book and the
+  stored one, and saves the first with another depot, another security or a
+  figure stated: a refusal would stand on no field. A note or a date leaves the
+  stored one.
+- The cash-mismatch read lists the stored trades whose security amount misses
+  their figures, with what the figures give.
+
+**2. A delivery, and every booking whose security changes** (#1699).
+
+- An inbound or outbound delivery that stores a settlement states each amount
+  it stores when its quantity, its price or its currency changes. The amounts
+  are not compared: a delivery moves no cash, and its value is what the
+  statement says.
+- A booking of any kind that stores a security amount states it anew when its
+  security changes to one in another currency. Stated as null, it goes.
+- An interest may name no security. When its security is taken off, its
+  security amount goes with it: no currency is left to read it in, and a later
+  security would have given it one.
+
+**3. A cash is compared in its own currency** (#1700). A trade priced in its
+security's currency may store its cash and its rate and lack one of the two
+settlement amounts, or both. Its cash is then compared with quantity × price
+at that rate, plus the fees and taxes on a buy, less them on a sale: 10 at
+200.00 USD at 0.90909 are 1,818.18 EUR. This holds on every write, a new
+booking's too. With one amount alone the settlement guard compares the cash
+with a figure of the same hand: 5,000.00 EUR beside 5,000.00 EUR agree and say
+nothing of 2,000.00 USD. With both amounts each side has its own comparison.
+A rate stated beside both is the one the two show, within the rounding of a
+printed rate (point 4) and the cent of each, or it is refused naming that one:
+1.1 for 1,818.18 EUR = 2,000.00 USD is the dollars per euro. A row that
+lacks an amount and stores no rate gives no figure to compare; no write leaves
+one so, since a booking in another currency than its account's states its rate
+(ADR-0015).
+
+**4. The roundings of a statement.** The check is there to catch the amounts
+of other figures and typing errors, never to audit a statement's rounding: a
+right statement that is refused is worse than a cent that slips through. A
+statement prints rounded units, a rounded price and a total worked out from
+neither. The difference allowed between an amount and quantity × price is the
+sum of:
+
+- 0.01, the cent of ADR-0016;
+- |quantity| × half a unit of the price's last digit, read at two to six
+  places (point 1 of the amendment of 2026-11-02), from the whole unit in a
+  currency without decimals by ISO 4217, such as the yen;
+- |price| × one unit of the quantity's last digit, read at three to six
+  places, since a fund house rounds its units down, but at most fifty of the
+  currency's smallest units (0.50 EUR, 50 JPY), less than any fee a person
+  forgets, and nothing for a whole quantity;
+- half a unit in a currency without decimals.
+
+A cash held at a rate (point 3) has all of this at the rate, the cent of its
+own currency, and the rate's rounding: |quantity × price| × 0.00005 of the
+rate or of its inverse, whichever is more, but at most a thousandth of the
+amount at the rate. A statement prints four places of either, and 1.0547
+dollars per euro is stored as 0.948137. Four places state any rate between 0.05
+and 20 that closely: dollar, franc, pound, zloty, krona. A yen at 0.0061 EUR is
+rounded by up to 0.8 per cent, which would excuse a forgotten fee. The refusal
+names the rate it used and the way past a rounded one: state both settlement
+amounts, which the drawer does itself with a fee or a side. Beside both, the
+rate has its whole rounding, since the amounts hold the money.
+
+One rule serves every such comparison, the cash of a trade in one currency
+(the amendment of 2026-11-02) included: a statement prints rounded units in
+every currency. A price that an edit sets still counts as exact for the cash;
+a quantity does not, since a fraction of a share is a rounded figure whoever
+types it. How an amount is shown stays as it is (ADR-0016).
+
+- *A fund's units.* 0.533 at 187.54 USD for 100.00 USD. Quantity × price is
+  99.96. Allowed are 0.01 + 0.533 × 0.005 + 187.54 × 0.001 = 0.20, so
+  100.00 stands and 100.17 is refused. 0.465 at 240.48 USD for 112.04 USD,
+  units rounded down, is 111.82 with 0.25 allowed. In one currency, 12.16 at
+  411.17 EUR for 5,000.00 EUR is 4,999.83 with 0.48 allowed.
+- *The ceiling.* 0.01 at 60,000.00 EUR with a fee of 9.90 is 609.90, and the
+  600.00 without the fee is refused: 0.51 allowed, not 60.01. Its limit: a fund
+  above 500 a unit whose units are cut off, not rounded, can miss by more. 500.00
+  EUR at 1,237.89 for 0.403 units is refused, with the 498.87 expected.
+- *A yen total.* 7 at 2,345.5 JPY is 16,418.50. A statement prints 16,418 or
+  16,419. Allowed are 0.01 + 7 × 0.05 + 0.5 = 0.86, so both stand and 16,420
+  is refused.
+- *A yen price.* 100 at 2,359 JPY for 235,886 JPY, an average price printed
+  whole: 14 apart, 50.51 allowed.
+- *A printed rate.* 40 at 284.39 USD at 1.0547 dollars per euro, with a fee of
+  4.95 EUR, for 10,790.99 EUR: 10,790.58 at 0.948137, 0.78 allowed.
+- *A yen rate.* 100 at 3,012 JPY at 0.0061 EUR with a fee of 9.90 is 1,847.22
+  EUR, and the 1,837.32 without the fee is refused: 2.16 allowed, not 15.38.
+
+**The example** (synthetic). The trade of rule 1, its quantity corrected to 5.
+
+- Before, quantity 5 alone was stored: a holding that cost 1,000.00 USD, an
+  account that paid 1,818.18 EUR for it, and no check that listed the row.
+- Now it is refused on each of the three amounts. With 909.09 EUR, 909.09 EUR
+  and 1,000.00 USD it is stored, and the drawer has filled in these figures.
+
+**Why.** Quantity × price is in the security's currency here, so it says
+nothing about the cash. It does say what the security amount is, and nobody
+held the two against each other. The other amounts are the same trade's, so
+they are as old as it. The reason is the second amendment's; only the
+currency the price is in differs. The third rule corrects a comparison that
+took a missing settlement amount as the sign of one currency: it called a
+right booking wrong, and whoever followed its message booked 1,000.00 EUR
+where 909.09 EUR were paid.
+
+**Not taken:** working the amounts out again without asking, for the second
+amendment's reason. A rule for the settlement amount against an exchange
+rate from outside: the broker's rate is its own.
+
+**What follows.** An agent that corrects such a booking states its amounts
+with it. A row that already contradicts itself keeps its note, its date and
+its category editable, is on the read, and is corrected by stating its
+amounts. Nothing stored is rewritten.
+
+**A limit.** The read cannot tell an odd rate from a wrong one. The drawer
+stored a quantity corrected to 5 with a security amount of 1,000.00 USD and
+left the settlement amount at 1,818.18 EUR. The three figures of that row
+agree with each other at a rate of 1.81818, so it is on no list. A right cash
+stored beside a rate in yen printed to four places can miss the figures by more
+than a thousandth. It is refused, or listed where it is stored, until it states
+both settlement amounts or a finer rate.
 
 ## References
 

@@ -1015,11 +1015,12 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   # --- S33 D4 end ---
 
   @doc """
-  Serializes `Portfolixir.Ledger.StatedCash.report/0` (#1371; ADR-0053,
-  amendment of 2026-11-02, point 4): the stored buys and sells whose cash
-  misses quantity × price ± fees and taxes by more than its tolerance, each
-  with its figures, `stored_cash`, `derived_cash`, `difference` and
-  `tolerance`, every financial figure a Decimal string.
+  Serializes `Portfolixir.Ledger.StatedCash.report/0` (#1371, #1698; ADR-0053,
+  amendment of 2026-11-02, point 4, and third amendment of 2026-12-24): the
+  stored buys and sells whose cash misses quantity × price ± fees and taxes, or
+  whose security amount misses quantity × price, each with its figures and, for
+  either amount, what is stored, derived, the difference and the tolerance (null
+  for one that agrees), every financial figure a Decimal string.
   """
   def cash_mismatch_trades(report) do
     %{
@@ -1042,10 +1043,16 @@ defmodule PortfolixirWeb.Api.V1.JSON do
             price: decimal(row.price),
             fees: decimal(row.fees),
             taxes: decimal(row.taxes),
+            settlement_fx_rate: decimal(row.settlement_fx_rate),
             stored_cash: decimal(row.stored_cash),
             derived_cash: decimal(row.derived_cash),
             difference: decimal(row.difference),
-            tolerance: decimal(row.tolerance)
+            tolerance: decimal(row.tolerance),
+            cash_account_currency_code: row.cash_account_currency_code,
+            stored_security_amount: decimal(row.stored_security_amount),
+            derived_security_amount: decimal(row.derived_security_amount),
+            security_amount_difference: decimal(row.security_amount_difference),
+            security_amount_tolerance: decimal(row.security_amount_tolerance)
           }
         end)
     }

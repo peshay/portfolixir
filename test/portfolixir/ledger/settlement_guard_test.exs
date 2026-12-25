@@ -237,14 +237,20 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
   # Acceptance criteria (#891, F71; D-5): without a cash amount a new price
   # changes the cash booked, so it is checked against the settlement stated
   # with it (ADR-0053, second amendment of 2026-12-24), a note is not; with
-  # one the price of a trade priced in dollars moves no cash.
+  # one the price of a trade priced in dollars asks for the cash as well (its
+  # third amendment), which is held to the settlement stated beside it.
   test "a price edit is checked where quantity x price is the cash",
        %{world: world, dollar: dollar} do
     cashless = trade!(world, dollar, @in_euros)
     assert {:ok, cashless} = edit(cashless, %{notes: "backfilled"})
     kept = %{settlement_amount: "1818.18", security_amount: "2000"}
     assert cashless |> edit(Map.put(kept, :price, "200")) |> refusal()
-    assert {:ok, _} = world |> trade!(dollar, @cash) |> edit(%{price: "201"})
+
+    settled = trade!(world, dollar, @cash)
+    assert settled |> edit(%{price: "201"}) |> refusal() =~ "is required"
+    anew = %{price: "201", settlement_amount: "1827.27", security_amount: "2010"}
+    assert settled |> edit(Map.merge(anew, @cash)) |> refusal() =~ "1832.17"
+    assert {:ok, _} = edit(settled, Map.put(anew, :gross_amount, "1832.17"))
   end
 
   # Acceptance criteria (D-5; F71): the read-only check lists each stored trade

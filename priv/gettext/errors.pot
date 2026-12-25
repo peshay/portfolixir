@@ -218,6 +218,29 @@ msgstr ""
 msgid "holds %{currency} and the receiving account %{counter_currency}: a cash transfer moves one amount between two accounts of one currency"
 msgstr ""
 
+## The settlement guard (#395, ADR-0015): a trade's cash agrees with its
+## settlement, and a rate alone is no cash.
+msgid "must equal the settlement amount plus fees and taxes (%{expected}), within %{tolerance}"
+msgstr ""
+
+msgid "must equal the settlement amount less fees and taxes (%{expected}), within %{tolerance}"
+msgstr ""
+
+msgid "is missing, so quantity × price plus fees and taxes (%{booked}) would be booked; it must equal the settlement amount plus fees and taxes (%{expected}), within %{tolerance}"
+msgstr ""
+
+msgid "is missing, so quantity × price less fees and taxes (%{booked}) would be booked; it must equal the settlement amount less fees and taxes (%{expected}), within %{tolerance}"
+msgstr ""
+
+msgid "is required for a cross-currency trade without a settlement amount: quantity × price plus fees and taxes (%{booked}) would be booked in the security's currency as the account's cash; record the cash the broker settled"
+msgstr ""
+
+msgid "is required for a cross-currency trade without a settlement amount: quantity × price less fees and taxes (%{booked}) would be booked in the security's currency as the account's cash; record the cash the broker settled"
+msgstr ""
+
+msgid "is required for a cross-currency trade without a settlement amount; record the cash the broker settled"
+msgstr ""
+
 ## #1371 (ADR-0053, amendment of 2026-11-02): an edit of a stored-cash
 ## trade's figures states its cash.
 msgid "is required when quantity, price, fees, taxes or buy/sell change on a booking that stores its cash"
@@ -229,6 +252,22 @@ msgid "is required when quantity, price, fees, taxes, buy/sell or the cash chang
 msgstr ""
 
 msgid "does not match quantity × price, fees and taxes — expected %{expected}"
+msgstr ""
+
+## #1700 (the same amendment, point 3): the cash of a trade that stores its
+## rate and no settlement amount.
+msgid "does not match quantity × price at the rate %{rate}, fees and taxes — expected %{expected}; if the rate is rounded, state both settlement amounts"
+msgstr ""
+
+## #1698 (ADR-0053, third amendment of 2026-12-24): a trade priced in its
+## security's currency states its amounts with its figures.
+msgid "does not match quantity × price — expected %{expected}"
+msgstr ""
+
+msgid "does not match the two settlement amounts — expected %{expected}"
+msgstr ""
+
+msgid "is required when quantity, price, currency or security amount change: the stored amount belongs to the old figures"
 msgstr ""
 
 msgid "must differ from %{field}"

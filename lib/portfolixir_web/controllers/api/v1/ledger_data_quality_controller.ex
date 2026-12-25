@@ -10,8 +10,9 @@ defmodule PortfolixirWeb.Api.V1.LedgerDataQualityController do
     * `GET /api/v1/transactions/rate_only` — cross-currency trades with a
       settlement rate and neither amount (#1290; H35, T-19);
     * `GET /api/v1/transactions/cash_mismatch` — buys and sells whose stored
-      cash misses quantity × price ± fees and taxes by more than a cent
-      (#1371; ADR-0053, amendment of 2026-11-02, point 4).
+      cash misses quantity × price ± fees and taxes, or whose security amount
+      misses quantity × price, beyond its tolerance (#1371, #1698; ADR-0053,
+      amendment of 2026-11-02, point 4, and third amendment of 2026-12-24).
     * `GET /api/v1/transactions/cross_currency_transfer` — cash transfers
       stored between accounts of two currencies, which a write refuses since
       #1490 (N-02).
