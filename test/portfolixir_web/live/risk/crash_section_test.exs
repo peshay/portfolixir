@@ -9,13 +9,15 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
   use Portfolixir.DataCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
-  import Portfolixir.CrashFixtures, only: [bear_market_world!: 0, manual_window!: 3]
+
+  import Portfolixir.CrashFixtures,
+    only: [bear_market_world!: 0, choose_crash_benchmark!: 1, manual_window!: 3]
+
   import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2]
   import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Crashes
-  alias Portfolixir.Settings
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.Risk.CrashSection
@@ -271,10 +273,10 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
       {~D[2024-05-02], "95"}
     ])
 
-    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), former.id)
+    choose_crash_benchmark!(former)
     name!.("d:#{former.id}:2023-07-31", "Synthetic Correction")
     name!.("d:#{former.id}:2024-03-01", "Synthetic Dip")
-    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), world.index.id)
+    choose_crash_benchmark!(world.index)
 
     groups = fn ->
       for group <-

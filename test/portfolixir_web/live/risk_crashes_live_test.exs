@@ -6,13 +6,8 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
   # compared with the API's answer for the same window, list and universe.
   # What the section says for given windows stands in
   # risk/crash_section_test.exs. Every name and figure is synthetic.
-  # group: :crash_benchmark -- the async modules that choose the crash
-  # benchmark never run at the same time (the closing act of Sprint 29). The
-  # choice is one settings row for the instance (settings_key_index), taken
-  # under an advisory lock on its key, and a sandboxed test never commits: a
-  # module choosing beside another one waited on the other's lock and row
-  # until that test ended, into the 15 s query timeout under load. The key
-  # is the setting's, so no fixture of a test's own avoids it.
+  # group: :crash_benchmark -- the crash benchmark is one settings row for the
+  # instance (`Portfolixir.LockTable` row 27).
   use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest
@@ -268,7 +263,7 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
   test "no crash benchmark: the note, manual windows without a reference, and the inline choice",
        %{conn: conn} do
     world = bear_market_world!()
-    {:ok, _cleared} = Settings.set_crash_benchmark(Actor.owner_ui(), nil)
+    choose_crash_benchmark!(nil)
 
     {:ok, empty, _html} = live(conn, risk_path(world))
     assert has_element?(empty, "[data-role=crash-no-benchmark]")
@@ -645,7 +640,7 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
     put_quotes!(faller, [{~D[2022-01-03], "50"}, {~D[2022-10-12], "30"}])
     riser = create_security!(name: "Synthetic Riser", ticker: "SRS")
     put_quotes!(riser, [{~D[2022-01-03], "20"}, {~D[2022-10-12], "22"}])
-    {:ok, _index} = Settings.set_crash_benchmark(Actor.owner_ui(), index.id)
+    choose_crash_benchmark!(index)
     key = "d:#{index.id}:2022-01-03"
 
     {:ok, view, _html} = live(conn, "/risk")
