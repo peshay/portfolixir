@@ -18,69 +18,23 @@ defmodule Portfolixir.Engines.CyclesTest do
 
   import Portfolixir.Assertions, only: [assert_decimal_text: 2]
 
+  import Portfolixir.CycleFixtures,
+    only: [confirmed: 2, cycle_closes: 0, cycle_halvings: 0, series: 1]
+
   alias Portfolixir.Engines.Cycles
 
-  defp series(rows),
-    do: Enum.map(rows, fn {date, close} -> %{date: date, close: Decimal.new(close)} end)
-
-  defp confirmed(height, date), do: %{height: height, date: date, date_end: nil, confirmed: true}
-
-  # Four confirmed halvings and three unconfirmed ones, each as a window: the
-  # next one, the one after it, given before it, and an old estimate below the
-  # confirmed ones.
+  # The four confirmed halvings and three unconfirmed ones, each as a window:
+  # the next one, the one after it, given before it, and an old estimate below
+  # the confirmed ones.
   defp halvings do
     [
       %{height: 5_040_000, date: ~D[2023-01-05], date_end: ~D[2023-01-20], confirmed: false},
-      %{height: 420_000, date: ~D[2011-01-05], date_end: ~D[2011-01-20], confirmed: false},
-      confirmed(840_000, ~D[2013-01-10]),
-      confirmed(1_680_000, ~D[2015-01-10]),
-      confirmed(2_520_000, ~D[2017-01-10]),
-      confirmed(3_360_000, ~D[2019-01-10]),
-      %{height: 4_200_000, date: ~D[2021-01-05], date_end: ~D[2021-01-20], confirmed: false}
+      %{height: 420_000, date: ~D[2011-01-05], date_end: ~D[2011-01-20], confirmed: false}
+      | cycle_halvings()
     ]
   end
 
-  # The four windows' closes, gaps skipped (a close every few months).
-  defp cycle_series do
-    series([
-      # 2013–2015: the series begins 50 days after the halving → partial.
-      {~D[2013-03-01], "50"},
-      {~D[2013-06-01], "80"},
-      {~D[2013-09-01], "20"},
-      {~D[2014-03-01], "30"},
-      {~D[2014-09-01], "10"},
-      {~D[2014-12-01], "15"},
-      # 2015–2017: the halving day's close (9) is this window's; equal
-      # highest closes (the later one is the top) and equal lowest drawdowns
-      # (the earlier one is the low).
-      {~D[2015-01-10], "9"},
-      {~D[2015-06-01], "40"},
-      {~D[2015-12-01], "200"},
-      {~D[2016-03-01], "200"},
-      {~D[2016-06-01], "60"},
-      {~D[2016-09-01], "30"},
-      {~D[2016-11-01], "30"},
-      {~D[2016-12-20], "45"},
-      # 2017–2019: the 2020–2024 shape — a late rally (520) closes above the
-      # window's top (500) after its low, a month before the next halving.
-      {~D[2017-01-10], "50"},
-      {~D[2017-05-01], "300"},
-      {~D[2017-08-01], "500"},
-      {~D[2017-11-01], "350"},
-      {~D[2018-02-01], "120"},
-      {~D[2018-05-01], "100"},
-      {~D[2018-08-01], "250"},
-      {~D[2018-12-01], "520"},
-      {~D[2019-01-09], "480"},
-      # Since 2019: open, its top 1500 fallen more than 20 % → anchored.
-      {~D[2019-01-10], "470"},
-      {~D[2019-06-01], "900"},
-      {~D[2019-10-01], "1500"},
-      {~D[2020-01-01], "1100"},
-      {~D[2020-03-01], "1300"},
-      {~D[2020-05-01], "1000"}
-    ])
-  end
+  defp cycle_series, do: series(cycle_closes())
 
   defp point(nil), do: nil
   defp point(%{date: date, close: close}), do: {date, Decimal.to_string(close, :normal)}

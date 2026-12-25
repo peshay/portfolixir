@@ -81,6 +81,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `crash_world!/0`, `bear_market_world!/0`, `manual_window!/3`, `choose_crash_benchmark!/1` | `Portfolixir.CrashFixtures` | A crash benchmark with three falls and the securities that fell with it; one with four falls since 2020, two holdings in a view and a security never held; a window stored by hand; a security, or none, as the crash benchmark. |
 | `chain_coin!/0,1` | `Portfolixir.CycleFixtures` | A coin bound to a chain, or to none. |
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
+| `cycle_closes/0`, `cycle_halvings/0`, `series/1`, `confirmed/2` | `Portfolixir.CycleFixtures` | Four halving windows as the cycle engine takes them, without a database. |
 | `png/0`, `jpeg/0`, `webp/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, the first bytes of the two other types, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
 | `scratch_dir!/1` | `Portfolixir.ScratchDir` | A folder of the test's own, outside the checkout, gone with the test. |
