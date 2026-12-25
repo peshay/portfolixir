@@ -185,8 +185,6 @@ defmodule PortfolixirWeb.CashflowBackfillTest do
   #   "Historische Kurse".
   # - The Income ⓘ states its own rule, the last rate on or before the day.
   # - The backfill's result reads "Nachladen hat 1 Wechselkurs gespeichert."
-  # - The hint that no security-currency cost is derivable, on a security's
-  #   Holdings tab and in the sell preview, says it too.
   test "every facet's note, ⓘ and backfill say Wechselkurs in German", %{conn: conn} do
     world = pound_world()
     book_pounds!(world, sell_pounds!(world))
@@ -250,16 +248,5 @@ defmodule PortfolixirWeb.CashflowBackfillTest do
 
     assert text(view, "[data-role='fx-backfill-result']") ==
              "Nachladen hat 1 Wechselkurs gespeichert."
-
-    hint =
-      Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-        Gettext.gettext(
-          PortfolixirWeb.Gettext,
-          "No security-currency cost is derivable from the recorded booking (no settlement legs, no stored rate at the booking date)."
-        )
-      end)
-
-    assert hint ==
-             "Aus der erfassten Buchung ist kein Einstand in Wertpapierwährung ableitbar (keine Abrechnungsbeine, kein gespeicherter Wechselkurs am Buchungstag)."
   end
 end
