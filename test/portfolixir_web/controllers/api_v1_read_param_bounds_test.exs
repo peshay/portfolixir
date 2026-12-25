@@ -84,14 +84,17 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     end
   end
 
-  # Every parameter a read takes, by what a malformed one looks like.
+  # The parameters each read is asked with, by what a malformed one looks like.
+  # A read that takes a new one adds it here: nothing else compares the list
+  # with what the reads take.
   @texts ~w(query holder institution resource_type resource_id type kind status jurisdiction
     direction series projection period fields view sort level scale author model list universe
     include tier_min min_materiality prompt_version cursor window base_currency benchmark
     holding_status logo_status data_quality is_retired is_benchmark held_only
     include_positions include_superseded include_retired include_unanswered include_unlabeled
     min_drift tax_context risk_free_rate hhi_bands stock_thresholds etf_thresholds
-    asset_class_caps consumer ack_cursor page assignment security_id portfolio_id
+    asset_class_caps consumer ack_cursor page max_rows assignment actor_type operation
+    include_scenarios security_id portfolio_id
     securities_account_id classification_id category_id cluster_id plan_id view_id target_id
     running_balance_for)
   @numbers ~w(offset days year top_n tax_year)
@@ -107,7 +110,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   # (api_v1_performance_test); the contract takes any day as `since`. `days` is
   # cut to the read's most where it is not listed, and so is every `limit`.
   @refuses %{
-    "/api/v1/journal" => ~w(limit resource_id resource_type since),
+    "/api/v1/journal" => ~w(actor_type limit operation resource_id resource_type since),
     "/api/v1/securities/search" => ~w(type),
     "/api/v1/securities" => ~w(data_quality fields holding_status is_benchmark is_retired
       limit logo_status offset projection query since sort),
@@ -162,8 +165,8 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     "/api/v1/news/stories" => ~w(assignment category_id cluster_id cursor fields limit
       min_materiality prompt_version security_id since tier_min),
     "/api/v1/news/stories/:id" => ~w(prompt_version),
-    "/api/v1/news/digest" => ~w(ack_cursor consumer include_unlabeled min_materiality page
-      prompt_version since view_id),
+    "/api/v1/news/digest" => ~w(ack_cursor consumer include_unlabeled max_rows
+      min_materiality page prompt_version since view_id),
     "/api/v1/news/registry" => ~w(cursor limit),
     "/api/v1/news/unlabeled" => ~w(limit prompt_version),
     "/api/v1/crashes/:key/rankings" => ~w(include_unanswered limit list projection universe),
@@ -200,10 +203,10 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   # answers as if I had not filtered.
   #
   # Acceptance criteria:
-  # - Every GET route under /api/v1, read from the router, is asked with every
-  #   parameter malformed at once; the routes are the reads the contract names,
-  #   none left out. What it refuses by name is left out the next time, so that
-  #   the parameters behind it are read too, until it answers.
+  # - Every GET route under /api/v1, read from the router, is asked with the
+  #   parameters listed above, all malformed at once; the routes are the reads
+  #   the contract names, none left out. What it refuses by name is left out the
+  #   next time, so that the parameters behind it are read too, until it answers.
   # - It refuses the parameters listed for it, no more and no fewer, and then
   #   ends in its answer. None fails or hangs on the way.
   # - A date is malformed before what the database holds and after it. A
@@ -387,7 +390,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   defp taken(errors, names),
     do: Enum.reject(names, &(errors[&1] == nil or hd(errors[&1]) =~ "is unknown"))
 
-  # Every parameter malformed. The allocation reads answer a malformed
+  # The listed parameters malformed. The allocation reads answer a malformed
   # classification as an unknown one, 404, so theirs stays well-formed.
   defp malformed(path, far, limit) do
     texts =

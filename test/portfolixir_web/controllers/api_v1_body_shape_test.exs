@@ -17,8 +17,8 @@ defmodule PortfolixirWeb.ApiV1BodyShapeTest do
   # Acceptance criteria:
   # - Every write whose body carries its attributes under one wrapper key
   #   answers 422 naming that key when the wrapper is not an object, whether
-  #   or not the record it names exists; the news, dashboard, prediction and
-  #   crash routes are held by their own files.
+  #   or not the record it names exists; the news, dashboard and crash routes
+  #   are held by their own files.
   # - A text, a number, a list, a boolean and a null are no object.
   # - An event reads a wrapper that is none as an empty one, and names what it
   #   misses; an ISIN change says "is invalid".
