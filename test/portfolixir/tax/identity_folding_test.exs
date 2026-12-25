@@ -36,17 +36,27 @@ defmodule Portfolixir.Tax.IdentityFoldingTest do
     })
   end
 
-  # Every read that takes a taxpayer or a bank and answers that record.
-  defp read(:profile, holder, _bank),
-    do: [Tax.profile_in_force(holder, ~D[2025-06-30]) | Tax.list_profiles(holder)]
-
-  defp read(:order, holder, bank) do
-    Tax.list_allowance_orders(holder: holder) ++ Tax.list_allowance_orders(institution: bank)
+  # Every read that takes a taxpayer or a bank, with the rows it answers.
+  defp reads(:profile, holder, _bank) do
+    [
+      in_force: List.wrap(Tax.profile_in_force(holder, ~D[2025-06-30])),
+      by_taxpayer: Tax.list_profiles(holder)
+    ]
   end
 
-  defp read(:statement, holder, bank) do
-    [Tax.latest_snapshot(bank, holder, 2025)] ++
-      Tax.list_snapshots(holder: holder) ++ Tax.list_snapshots(institution: bank)
+  defp reads(:order, holder, bank) do
+    [
+      by_taxpayer: Tax.list_allowance_orders(holder: holder),
+      by_bank: Tax.list_allowance_orders(institution: bank)
+    ]
+  end
+
+  defp reads(:statement, holder, bank) do
+    [
+      latest: List.wrap(Tax.latest_snapshot(bank, holder, 2025)),
+      by_taxpayer: Tax.list_snapshots(holder: holder),
+      by_bank: Tax.list_snapshots(institution: bank)
+    ]
   end
 
   defp names({:error, changeset}), do: errors_on(changeset)
@@ -114,8 +124,8 @@ defmodule Portfolixir.Tax.IdentityFoldingTest do
       assert {record, names(first)} == {record, stored}
       assert {record, names(write(record, "İREM BEISPIEL", "İSTANBUL BANK"))} == {record, again}
 
-      found = read(record, "irem beispiel", "istanbul bank")
-      assert {record, found |> Enum.map(& &1.id) |> Enum.uniq()} == {record, [id]}
+      for {read, rows} <- reads(record, "irem beispiel", "istanbul bank"),
+          do: assert({record, read, Enum.map(rows, & &1.id)} == {record, read, [id]})
     end
   end
 
