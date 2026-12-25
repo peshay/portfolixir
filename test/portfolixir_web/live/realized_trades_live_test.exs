@@ -259,7 +259,10 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
 
     # Read without the space `text/2` puts between two elements.
     assert text(page, "[data-role='realized-total']", sep: "") == "+60.00 EUR"
-    assert text(hd(rows), "td[data-role='trade-result']", sep: "") == "-20.00 EUR -10.0%"
+
+    assert texts(hd(rows), "td:has(.value-suffix)", sep: "") ==
+             ["200.00 EUR", "180.00 EUR", "-20.00 EUR -10.0%"]
+
     assert text(hd(phone), ".phone-row__figure", sep: "") == "-20.00 EUR"
 
     assert text(page, "#realized-trades > p.summary-basis[data-role='trades-basis']") ==
