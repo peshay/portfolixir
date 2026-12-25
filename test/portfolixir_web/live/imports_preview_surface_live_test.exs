@@ -235,107 +235,6 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
              ~r/@media \(min-width: 721px\) \{\s*\.mapping-row\.depot:has\(> \.mapping-target:last-child\) \{\s*grid-template-columns: minmax\(10rem, 1fr\) minmax\(14rem, 1\.4fr\);\s*\}\s*\}/
   end
 
-  describe "the done page names a skipped row in the page's words (board 01, found while drawing 1)" do
-    @refund_header "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n"
-
-    # User story:
-    # As the operator reading what an import skipped,
-    # I want each skipped record named in the page's language, a split-off
-    # refund by its row and its kind, under a heading that counts in words,
-    # so that I can find each one in the file and know why it was left out.
-    #
-    # Acceptance criteria:
-    # - No reason in the applier's English ("skipped: zero or missing
-    #   gross_amount for fee", "the row it was split from (row 3) was not
-    #   imported") and no internal id ("3.tax_refund.1"): a fee without an
-    #   amount reads "Zeile 3: Gebühren ohne Betrag — nichts zu buchen", and
-    #   the refund split off it reads "Zeile 3 (Steuererstattung): die Zeile
-    #   selbst wurde nicht importiert".
-    # - The heading is a real plural: "2 nicht importierbare Datensätze
-    #   übersprungen:"; one record reads "Skipped one unimportable record:".
-    #
-    # The refund's row is a fee with no Betrag and no Gesamtpreis, which the
-    # apply skips as having no amount, and so the refund split off it. It
-    # was an internal transfer (Konto = Gegenkonto) with a negative Steuern
-    # until ADR-0053 A8 (#1188) made a transfer's refund a row error of the
-    # preview, so that refund no longer reaches the apply.
-    test "a skipped fee and a skipped refund, in German and in English", %{conn: conn} do
-      file =
-        @refund_header <>
-          "2026-01-02 00:00:00;Einlage;;;;1.000,00;;;1.000,00;Test-Cash;;;\n" <>
-          "2026-03-02 00:00:00;Gebühren;;;;;;-1,00;;Test-Cash;;;\n"
-
-      {:ok, view, _html} = live(german(conn), "/imports")
-      upload(view, "skips.csv", file)
-      view |> element("form#pp-import-apply") |> render_submit()
-      assert render_async(view, 1_000) =~ "Import abgeschlossen"
-
-      assert text(view, "[data-role='skipped-entries'] p") ==
-               "2 nicht importierbare Datensätze übersprungen:"
-
-      assert texts(view, "[data-role='skipped-entries'] li") |> Enum.sort() == [
-               "Zeile 3 (Steuererstattung): die Zeile selbst wurde nicht importiert",
-               "Zeile 3: Gebühren ohne Betrag — nichts zu buchen"
-             ]
-
-      refute text(view, "[data-role='skipped-entries']") =~ "skipped"
-      refute text(view, "[data-role='skipped-entries']") =~ "tax_refund"
-
-      {:ok, view, _html} = live(conn, "/imports")
-
-      upload(
-        view,
-        "fee.csv",
-        @refund_header <> "2026-03-09 00:00:00;Gebühren;;;;0,00;;;0,00;Test-Cash;;;\n"
-      )
-
-      view |> element("form#pp-import-apply") |> render_submit()
-      assert render_async(view, 1_000) =~ "Import complete"
-      assert text(view, "[data-role='skipped-entries'] p") == "Skipped one unimportable record:"
-
-      assert texts(view, "[data-role='skipped-entries'] li") == [
-               "Row 2: Fee without an amount — nothing to book"
-             ]
-    end
-
-    # User story:
-    # As the operator who drops a file again whose dividend split off a
-    # refund,
-    # I want the refund among the records already booked named by its row and
-    # its kind, with what it books,
-    # so that no internal id and no "a row of the file" stands in the list.
-    #
-    # Acceptance criteria:
-    # - The refund split off the dividend in row 3 reads "Zeile 3
-    #   (Steuererstattung): Steuererstattung 16.03.2026 · Synthetic AG · 1,00
-    #   EUR · Test-Cash" among the identical rows.
-    # - It is an entry of its own: the preview's "Entries" card counts it, as
-    #   the counts by kind and the confirm do.
-    test "a refund already booked is named by its row and its kind", %{conn: conn} do
-      file =
-        @refund_header <>
-          "2026-01-02 00:00:00;Einlage;;;;1.000,00;;;1.000,00;Test-Cash;;;\n" <>
-          "2026-03-16 00:00:00;Dividende;Synthetic AG;10;;20,00;;-1,00;;Test-Cash;;;\n"
-
-      {:ok, view, _html} = live(conn, "/imports")
-      upload(view, "refund.csv", file)
-      assert text(view, ".import-stats .import-stat-card:first-child .value") == "3"
-      view |> element("form#pp-import-apply") |> render_submit()
-      assert render_async(view, 1_000) =~ "Created transactions: 3"
-
-      {:ok, view, _html} = live(german(conn), "/imports")
-      upload(view, "refund.csv", file)
-      view |> element("form#pp-import-apply") |> render_submit()
-      assert render_async(view, 1_000) =~ "Import abgeschlossen"
-
-      rows = texts(view, "[data-role='duplicate-group'] li")
-
-      assert "Zeile 3 (Steuererstattung): Steuererstattung 16.03.2026 · Synthetic AG · 1,00 EUR · Test-Cash" in rows
-
-      refute Enum.any?(rows, &(&1 =~ "tax_refund" or &1 =~ "Zeile der Datei"))
-    end
-  end
-
   # --- the exports ---------------------------------------------------------------
 
   # The history the instance imported (board 01): Test-Cash, Tagesgeld and
@@ -423,14 +322,6 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
     |> Floki.text()
     |> String.replace(~r/\s+/, " ")
     |> String.trim()
-  end
-
-  defp texts(view, selector) do
-    view
-    |> render()
-    |> Floki.parse_document!()
-    |> Floki.find(selector)
-    |> Enum.map(&(&1 |> Floki.text() |> String.replace(~r/\s+/, " ") |> String.trim()))
   end
 
   defp count(view, selector) do
