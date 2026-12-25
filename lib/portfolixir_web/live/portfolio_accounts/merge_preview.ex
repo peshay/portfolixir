@@ -60,7 +60,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
             "The accounts changed while the preview was open. Nothing was merged; the preview now shows the new state."
           ) %>
           <span :if={@stale != []} class="merge-stale__changes">
-            <%= gettext("Changed since opening: %{changes}", changes: Enum.join(@stale, "; ")) %>
+            <%= PrivacyMode.html(gettext("Changed since opening: %{changes}", changes: Enum.join(@stale, "; "))) %>
           </span>
         </AppShell.data_note></div>
       <div role="alert" class="merge-region"><AppShell.data_note
@@ -167,24 +167,24 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
         <b class="num"><%= Format.money(@outcome.balance) %><small><%= @currency %></small></b>
       </div>
       <p :if={@pairs != [] and @collapse != true} class="merge-identity__alt">
-        <%= ngettext(
+        <%= PrivacyMode.html(ngettext(
           "%{amount} %{currency} if the equal booking is removed (%{difference})",
           "%{amount} %{currency} if the %{count} equal bookings are removed (%{difference})",
           length(@pairs),
           amount: Format.money(@collapsed.balance),
           currency: @currency,
           difference: Format.signed_decimal(Decimal.sub(@collapsed.balance, @keep.balance), 2)
-        ) %>
+        )) %>
       </p>
       <p :if={@pairs != [] and @collapse == true} class="merge-identity__alt">
-        <%= ngettext(
+        <%= PrivacyMode.html(ngettext(
           "%{amount} %{currency} if the equal booking is kept (%{difference})",
           "%{amount} %{currency} if the %{count} equal bookings are kept (%{difference})",
           length(@pairs),
           amount: Format.money(@keep.balance),
           currency: @currency,
           difference: Format.signed_decimal(Decimal.sub(@keep.balance, @collapsed.balance), 2)
-        ) %>
+        )) %>
       </p>
     </div>
     <p class="merge-basis">
@@ -463,7 +463,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
       </p>
       <ul :if={@outcome.rounding_differences != []} class="merge-rounding merge-basis" data-role="merge-rounding">
         <li :for={line <- @outcome.rounding_differences}>
-          <%= gettext(
+          <%= PrivacyMode.html(gettext(
             "Rounding at a split: %{security} on %{date} (%{ratio}) — combined %{combined}, rounded apart %{separate} (%{difference}). Expected, not a refusal.",
             security: line.security_name,
             date: Format.date(line.date),
@@ -471,7 +471,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
             combined: Format.exact(line.combined),
             separate: Format.exact(line.separate_sum),
             difference: signed_exact(line.difference)
-          ) %>
+          )) %>
         </li>
       </ul>
     <% end %>

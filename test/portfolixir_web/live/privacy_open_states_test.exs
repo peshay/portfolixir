@@ -1,404 +1,535 @@
 defmodule PortfolixirWeb.PrivacyOpenStatesTest do
-  # The privacy mode in the states a page opens — a flow's preview, a
-  # drawer, a dialog — which the route walk (privacy_mode_routes_test.exs)
-  # never opens (fix round of the Sprint 26 closing act, privacy lens): each
-  # state is opened with the mode on, and its markup, its text and what it
-  # hands the clipboard name no amount or quantity, and draw no hidden figure
-  # as its stand-in text. Every name and amount is synthetic.
-  use PortfolixirWeb.ConnCase
+  # The privacy mode in the states a page opens: a dialog, a drawer, a flow's
+  # preview, which the route walk (privacy_mode_routes_test.exs) never opens.
+  # Every name and amount is synthetic. async: false, since the calls that
+  # draw a state are counted over the whole instance.
+  use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
-  import PortfolixirWeb.PreferenceCookieHelpers
+  import Portfolixir.MergeWorlds, only: [import_trade!: 5, stated_balance!: 3]
+
+  import Portfolixir.PPExport,
+    only: [apply!: 2, csv: 1, isin: 2, json: 1, num: 1, old_reading: 1, preview!: 1, purchase: 5]
+
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
+      assign!: 2,
       base_world: 1,
       buy!: 3,
+      cash_transfer!: 5,
+      category!: 2,
       create_security!: 1,
       deposit!: 3,
-      put_quote!: 3
+      policy_rule!: 3,
+      put_quotes!: 2,
+      sell!: 3,
+      split!: 3,
+      tree!: 1
     ]
 
+  import PortfolixirWeb.ImportsPage, only: [upload: 3]
+  import PortfolixirWeb.PageHelpers, only: [open: 2, settle: 1, text: 1, text: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
+
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
-  alias Portfolixir.Imports
-  alias Portfolixir.Imports.PortfolioPerformance
-  alias Portfolixir.Imports.PreviewStore
+  alias Portfolixir.Buckets
+  alias Portfolixir.Dashboards
+  alias Portfolixir.Knowledge
   alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
+  alias Portfolixir.LibSource
+  alias PortfolixirWeb.BookingDrawer
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.StoredText
+  alias PortfolixirWeb.TemplateTree
 
-  @session_token "PRIVACYOPENSTATES0000000"
+  # Reads every template of the web layer.
+  @moduletag :sweep
 
-  defp masked(conn, locale \\ "de") do
-    conn
-    |> init_test_session(%{"_csrf_token" => @session_token})
-    |> put_preference_cookie("portfolixir_privacy", "on")
-    |> put_preference_cookie("portfolixir_locale", locale)
-  end
+  # An export whose fifth row states a Gesamtpreis that contradicts its Betrag.
+  @demo "priv/demo/pp_csv_gesamtpreis_demo.csv"
 
-  defp upload(view, name, content, type) do
-    view
-    |> file_input("#pp-import-form", :pp_file, [
-      %{name: name, content: content, type: type, last_modified: 1_700_000_000_000}
-    ])
-    |> render_upload(name)
+  # What a reader meets beside a state's text: a tooltip, an accessible name,
+  # a field's value and its example.
+  @beside ~w(title aria-label aria-description alt value placeholder)
 
-    render_async(view)
-  end
+  defp masked(conn), do: conn |> german() |> put_preference_cookie("portfolixir_privacy", "on")
 
-  defp text(html) do
-    html
-    |> Floki.parse_fragment!()
-    |> Floki.text(sep: " ")
-    |> String.replace(~r/\s+/u, " ")
-    |> String.trim()
-  end
+  # User story (docs/handbook/interface.md, "Privacy mode"):
+  # As the operator who opens a dialog, a drawer or a preview with the privacy
+  # mode on,
+  # I want every figure in it hidden,
+  # so that it does not print the balance or the holding that the page behind
+  # it hides.
+  #
+  # Acceptance criteria:
+  # - A row names the numbers its state shows in the mode, dates apart (a
+  #   count, a ratio, a percentage, a form's own value), and the figures it
+  #   shows only with the mode off. Any other number is a figure that leaks.
+  #   A number that is both, a count here and a quantity there, is named with
+  #   how often it is each.
+  # - Each hidden figure is drawn as the bar, never as its stand-in text or as
+  #   markup in an attribute; an example in a field is left out.
+  # - Every dialog, drawer and preview of the web layer is drawn by a row, a
+  #   preview's module with each of its parts.
+  test "a dialog, a drawer or a preview hides every figure it shows", %{conn: conn} do
+    rows = rows()
+    sources = Path.wildcard("lib/portfolixir_web/**/*.ex")
+    windows = Enum.flat_map(sources, &windows(LibSource.read!(&1)))
+    calls = count_calls!(windows)
 
-  # An amount in German or English form, a quantity its unit names, and
-  # the stand-in text where the bar belongs.
-  @amount ~r/(?<![\d.,])[+\-−]?\d{1,3}(?:[.,]\d{3})*[.,]\d+(?![\d.,])/u
-  @quantity ~r/(?<![\d.,])\d[\d.,]*\s*(Stück|shares?|units?)(?![\p{L}])/u
+    leaks =
+      Enum.flat_map(rows, fn {name, path, steps, shows, stays, hides} ->
+        [plain, masked] =
+          for conn <- [german(conn), masked(conn)], do: state(conn, path, steps, shows)
 
-  defp refute_figures(label, text) do
-    assert Regex.scan(@amount, text) == [], "#{label} names an amount: #{text}"
-    assert Regex.scan(@quantity, text) == [], "#{label} names a quantity: #{text}"
-  end
-
-  defp refute_stand_in(label, text) do
-    refute String.contains?(text, PrivacyMode.text()),
-           "#{label} draws a hidden figure as its text, not as the bar: #{text}"
-  end
-
-  # The bar's markup inside an attribute value (an input's value, a title):
-  # a hidden figure a template put where no markup can go.
-  defp refute_mask_in_attributes(label, html) do
-    leaked =
-      html
-      |> Floki.parse_fragment!()
-      |> Floki.find("*")
-      |> Enum.flat_map(fn {_tag, attributes, _children} ->
-        for {name, value} <- attributes,
-            String.contains?(value, "pf-mask"),
-            not (name == "class" and value == "pf-mask"),
-            do: {name, value}
+        read = figures(plain, masked)
+        if read == {stays, hides}, do: [], else: [{name, read, expected: {stays, hides}}]
       end)
 
-    assert leaked == [], "#{label} holds the bar's markup in an attribute: #{inspect(leaked)}"
+    assert leaks == []
+
+    opened = for {_name, _path, _steps, shows, _stays, _hides} <- rows, do: shows
+
+    undrawn =
+      for {module, function, id} = window <- windows,
+          calls.(module, function) == 0 or (id != nil and "##{id}" not in opened),
+          do: window
+
+    assert undrawn == [], "no row draws #{inspect(undrawn)}"
   end
 
-  describe "the import preview" do
-    setup do
-      {:ok, _portfolio} =
-        Portfolios.create_portfolio(Actor.owner_ui(), %{
-          name: "PP Import Target",
-          base_currency_code: "EUR"
-        })
+  # `{name, page, the steps to the state, the element it is, the numbers that
+  # stay, the figures that are hidden}`.
+  defp rows do
+    main = base_world(cash_name: "Girokonto", depot_name: "Depot Nord")
+    %{portfolio: portfolio, cash: cash} = main
+    second = add_depot(portfolio, cash_name: "Tagesgeld", depot_name: "Depot Ost")
+    # A credit as an import before ADR-0053 booked it, and the file it is from.
+    credit = csv(["2024-06-30;Zinsen;;;;5,75;;1,20;4,55;Girokonto;;;"])
+    apply!(old_reading(preview!(credit)), portfolio)
+    deposit!(main, "5000", ~D[2026-01-02])
+    transfer = cash_transfer!(main, cash, second.cash, "300", ~D[2026-01-20])
 
-      on_exit(fn -> PreviewStore.delete(PreviewStore.key_for(@session_token)) end)
-      :ok
+    # One security kept twice, under its former ISIN and its new one.
+    [fund, twin] =
+      for n <- [1, 2],
+          do: create_security!(name: "Nordwind AG", ticker: nil, isin: isin("DE", n))
+
+    # The purchase stands under both; the twin's sale reaches into its second
+    # lot, which the merged queue closes later.
+    buy = buy!(main, fund, quantity: "12", price: "75.50", date: ~D[2026-01-14])
+    buy!(main, twin, quantity: "12", price: "75.50", date: ~D[2026-01-14])
+    buy!(main, twin, quantity: "7", price: "80", date: ~D[2026-01-15])
+    sell!(main, twin, quantity: "16", price: "85", date: ~D[2026-02-03])
+    put_quotes!(fund, [{~D[2026-02-27], "151.20"}, {~D[2026-03-03], "75.60"}])
+    put_quotes!(twin, [{~D[2026-02-27], "150.80"}])
+
+    # A deposit both accounts hold, after the balance stated on one of them.
+    stated_balance!(second.cash, "820", ~D[2026-02-10])
+
+    for account <- [main, %{main | cash: second.cash}],
+        do: deposit!(account, "90", ~D[2026-02-20])
+
+    # A purchase both depots hold, and a split that rounds each depot's third.
+    pair = create_security!(name: "Westwind AG", ticker: nil)
+
+    for depot <- [main.depot, second.depot],
+        do: import_trade!("buy", {depot, second.cash}, pair, {"5", "88.00"}, ~D[2026-02-24])
+
+    split!(pair, ~D[2026-03-02], {1, 3})
+
+    tree = tree!("Regionen")
+    assign!(fund, category!(tree, "Europa"))
+
+    rule =
+      policy_rule!(main, "Klumpen", %{
+        subject_type: "basis",
+        measure: "hhi",
+        kind: "cap",
+        threshold: "2500",
+        severity: "warn"
+      })
+
+    # What refuses the merge of the twin: a rule that names it, and an ISIN whose
+    # check digit fails.
+    policy_rule!(main, "Obergrenze", %{
+      subject_type: "security",
+      security_id: twin.id,
+      measure: "weight",
+      kind: "cap",
+      threshold: "40",
+      severity: "warn"
+    })
+
+    overwrite!(twin, isin: "DE0000000000")
+
+    owner = Actor.owner_ui()
+
+    for %{id: id} <- [fund, twin] do
+      event = %{security_id: id, kind: "earnings", date: ~D[2026-11-20], timing: "estimated"}
+
+      {:ok, _} =
+        Knowledge.Events.create_event(owner, Map.put(event, :source_quality, "awareness"))
     end
 
-    # User story (fix round of the Sprint 26 closing act, privacy lens, S2):
-    # As the operator who imports an export while sharing my screen with
-    # the privacy mode on,
-    # I want the preview's parser warnings to hide the file's amounts,
-    # so that a mismatched Gesamtpreis does not print my figures on the
-    # screen or into the clipboard.
-    #
-    # Acceptance criteria:
-    # - The warning of a row whose Gesamtpreis contradicts its Betrag names
-    #   the row and the columns, each figure drawn as the bar; no figure of
-    #   the file is in the warnings' markup, and no stand-in text either.
-    # - The copy button hands the clipboard the same warning with each
-    #   figure as the stand-in text „••••“ (a clipboard holds no markup), no
-    #   figure of the file.
-    # - With the mode off, the warning reads as before, its figures as the
-    #   file wrote them.
-    test "a Gesamtpreis warning hides the file's figures on the screen and in the clipboard",
-         %{conn: conn} do
-      csv = File.read!("priv/demo/pp_csv_gesamtpreis_demo.csv")
+    {:ok, reserve} = Buckets.create_bucket(owner, %{name: "Reserve"})
+    {:ok, view} = Buckets.create_view(owner, %{name: "Kern", include_all: true})
+    {:ok, _own} = Dashboards.create_dashboard(owner, %{"name" => "Eigenes", "layout" => []})
 
-      {:ok, view, _html} = live(masked(conn), "/imports")
-      upload(view, "gesamtpreis.csv", csv, "text/csv")
-
-      box = view |> element("#parser-warnings-box pre") |> render()
-      shown = text(box)
-
-      assert shown =~ "Zeile 5: Gesamtpreis"
-      assert shown =~ "passt nicht zu Betrag"
-      assert box =~ "pf-mask"
-      refute_figures("the warnings box", box)
-      refute_stand_in("the warnings box", shown)
-
-      view |> element("#copy-parser-warnings") |> render_click()
-      assert_push_event(view, "copy-to-clipboard", %{text: copied})
-
-      assert copied =~ "Zeile 5: Gesamtpreis #{PrivacyMode.text()} passt nicht zu Betrag"
-      refute_figures("the copied warnings", copied)
-
-      PreviewStore.delete(PreviewStore.key_for(@session_token))
-
-      {:ok, plain, _html} =
-        live(
-          conn
-          |> init_test_session(%{"_csrf_token" => @session_token})
-          |> put_preference_cookie("portfolixir_locale", "de"),
-          "/imports"
-        )
-
-      upload(plain, "gesamtpreis.csv", csv, "text/csv")
-
-      assert plain |> element("#parser-warnings-box pre") |> render() |> text() =~
-               "Zeile 5: Gesamtpreis 845,00 passt nicht zu Betrag 850,00"
-    end
-
-    # User story (fix round of the Sprint 26 closing act, privacy lens, S2):
-    # As the operator who drops an export again with the privacy mode on,
-    # I want a refused row's "already booked" line to hide the stored
-    # booking's figures and the file's, each drawn as the bar,
-    # so that neither reaches the screen, as text or as its stand-in.
-    #
-    # Acceptance criteria:
-    # - "Eintrag 3: Buchung mit einer negativen Gebühr ([bar]) … bereits
-    #   gebucht: Kauf vom 03.03.2026, Arbolia Inc., [bar] Stück, [bar] EUR auf
-    #   Test-Cash, von Hand erfasst." — no figure and no stand-in text.
-    # - The refused delivery's refund („Steuererstattung [bar]“) too.
-    test "an already-booked line draws every figure as the bar", %{conn: conn} do
-      arbolia =
-        ~s("security": {"name": "Arbolia Inc.", "isin": "DE000ACME016", "currency": "EUR"})
-
-      history = [
-        ~s({"type": "DEPOSIT", "account": "Test-Cash", "date": "2026-02-02",
-          "currency": "EUR", "amount": "2000.00"}),
-        ~s({"type": "PURCHASE", "account": "Test-Cash", "portfolio": "Test-Depot",
-          "date": "2026-02-04", "currency": "EUR", "amount": "501.00", "shares": "5",
-          #{arbolia}, "units": [{"type": "FEE", "amount": "1.00"}]})
-      ]
-
-      refused = [
-        ~s({"type": "PURCHASE", "account": "Test-Cash", "portfolio": "Test-Depot",
-          "date": "2026-03-03", "currency": "EUR", "amount": "1003.00", "shares": "10",
-          #{arbolia},
-          "units": [{"type": "FEE", "amount": "5.00"}, {"type": "FEE", "amount": "-2.00"}]}),
-        ~s({"type": "INBOUND_DELIVERY", "portfolio": "Test-Depot", "date": "2026-03-04",
-          "currency": "EUR", "amount": "999.60", "shares": "4", #{arbolia},
-          "units": [{"type": "TAX", "amount": "-0.40"}]})
-      ]
-
-      body = fn rows -> ~s({"version": 1, "transactions": [#{Enum.join(rows, ",")}]}) end
-      portfolio = Portfolios.default_portfolio(Actor.owner_ui())
-      {:ok, parsed} = PortfolioPerformance.parse(body.(history), filename: "history.json")
-      {:ok, _result} = Imports.apply(parsed, %{portfolio_id: portfolio.id})
-      by_hand!(portfolio)
-
-      {:ok, view, _html} = live(masked(conn), "/imports")
-      upload(view, "history.json", body.(history ++ refused), "application/json")
-
-      box = view |> element("#parser-warnings-box pre") |> render()
-      shown = text(box)
-
-      assert shown =~ "bereits gebucht: Kauf vom 03.03.2026, Arbolia Inc."
-      assert shown =~ "Einlieferung mit Steuererstattung"
-      refute_figures("the already-booked line", box)
-      refute_stand_in("the already-booked line", shown)
-    end
-  end
-
-  describe "the notes-only drawer" do
-    # User story (fix round of the Sprint 26 closing act, privacy lens, S2):
-    # As the operator who opens "Edit" on a cash transfer with the privacy
-    # mode on,
-    # I want its fixed facts to show each figure as the bar,
-    # so that the drawer neither prints the amount nor the bar's markup as
-    # a field's text.
-    #
-    # Acceptance criteria:
-    # - The amount fact is no input: a static element in its place holds
-    #   the bar, and no attribute of the drawer holds the bar's markup.
-    # - The facts that are no figure (type, date, accounts) keep their
-    #   disabled controls with their values.
-    # - With the mode off, the amount is the disabled input with its value,
-    #   as before.
-    test "a fixed amount is the bar in a static element, never an input's value", %{conn: conn} do
-      world = base_world(name: "Masked Drawer", cash_name: "Girokonto", depot_name: "Depot 1")
-      deposit!(world, "1500", ~D[2026-09-03])
-      savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2")
-
-      {:ok, transfer} =
-        Ledger.create_transaction(Actor.owner_ui(), %{
-          type: "cash_transfer",
-          portfolio_id: world.portfolio.id,
-          cash_account_id: world.cash.id,
-          counter_cash_account_id: savings.cash.id,
-          gross_amount: "1500",
-          currency_code: "EUR",
-          date: ~D[2026-09-03]
-        })
-
-      view = open_edit(masked(conn, "en"), transfer)
-      facts = view |> element("#booking-facts") |> render()
-
-      refute_mask_in_attributes("the drawer's facts", facts)
-      refute has_element?(view, "#booking-facts [name='note[gross_amount]']")
-      assert has_element?(view, "#booking-facts [data-fact='gross_amount'] .pf-mask")
-      refute_figures("the drawer's facts", facts)
-      refute_stand_in("the drawer's facts", text(facts))
-
-      assert has_element?(
-               view,
-               "#booking-facts input[name='note[date]'][disabled][value='2026-09-03']"
-             )
-
-      plain = open_edit(conn, transfer)
-
-      assert has_element?(
-               plain,
-               "#booking-facts input[name='note[gross_amount]'][disabled][value='1,500.00']"
-             )
-    end
-  end
-
-  describe "the dialogs" do
-    setup do
-      world = base_world(name: "Masked Dialogs", cash_name: "Girokonto", depot_name: "Depot 1")
-      deposit!(world, "5000", ~D[2026-01-02])
-      security = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
-      buy = buy!(world, security, quantity: "12", price: "75.50", date: ~D[2026-01-14])
-      second = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2")
-      deposit!(%{world | cash: second.cash}, "1250", ~D[2026-01-03])
-      %{world: world, buy: buy, second: second, security: security}
-    end
-
-    # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
-    # As the operator who deletes a booking with the privacy mode on,
-    # I want the dialog's subject to draw its amount and its size as bars,
-    # so that the dialog shows no figure and no stand-in text „••••“.
-    #
-    # Acceptance criteria:
-    # - The subject's figure („[bar] EUR“) and size („[bar] × [bar] EUR“)
-    #   are bars; no amount, no quantity and no stand-in text in the dialog.
-    test "the delete dialog draws the booking's figures as bars", %{conn: conn, buy: buy} do
-      {:ok, view, _html} = live(masked(conn), "/transactions")
-      view |> element("#tx-kebab-#{buy.id}") |> render_click()
-      view |> element("#tx-delete-#{buy.id}") |> render_click()
-
-      dialog = view |> element("#booking-delete-subject") |> render()
-
-      assert dialog =~ "pf-mask"
-      refute_open_state("the delete dialog's subject", dialog)
-    end
-
-    # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
-    # As the operator who merges a cash account with the privacy mode on,
-    # I want the source's balance and every candidate's drawn as bars,
-    # in the first step and in the preview,
-    # so that the dialog shows no balance and no stand-in text „••••“.
-    #
-    # Acceptance criteria:
-    # - Step 1: the route's line („EUR · … · [bar] EUR“) and each
-    #   candidate's balance are bars.
-    # - Step 2, the preview: every balance and amount it names is a bar.
-    test "the cash-account merge dialog draws every balance as the bar", %{
-      conn: conn,
-      world: world,
-      second: second
-    } do
-      {:ok, view, _html} = live(masked(conn), "/portfolios")
-      view |> element("#cash-kebab-#{world.cash.id}") |> render_click()
-
-      view
-      |> element("#cash-row-menu-#{world.cash.id} [data-role='menu-merge']")
-      |> render_click()
-
-      step1 = view |> element("#merge-dialog") |> render()
-      assert step1 =~ "pf-mask"
-      refute_open_state("the merge dialog's first step", step1)
-
-      view
-      |> element("#merge-dialog form[data-role='merge-target-form']")
-      |> render_change(%{merge: %{target_id: "#{second.cash.id}"}})
-
-      view |> element("#merge-dialog [data-role='merge-continue']") |> render_click()
-
-      refute_open_state(
-        "the merge dialog's preview",
-        view |> element("#merge-dialog") |> render()
-      )
-    end
-
-    # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
-    # As the operator who states a balance with the privacy mode on,
-    # I want the balance field's example to show no figure,
-    # so that an example amount is not read as my account's balance.
-    #
-    # Acceptance criteria:
-    # - In the mode, the balance field has no placeholder with a digit;
-    #   with the mode off it keeps its example.
-    test "the balance dialog's example holds no figure", %{conn: conn, world: world} do
-      {:ok, view, _html} = live(masked(conn), "/portfolios")
-      view |> element("#set-balance-#{world.cash.id}") |> render_click()
-
-      [{_tag, attributes, _children}] =
-        view
-        |> element("#balance-dialog input[name='balance[amount]']")
-        |> render()
-        |> Floki.parse_fragment!()
-
-      {_name, placeholder} = List.keyfind(attributes, "placeholder", 0, {"placeholder", ""})
-      refute placeholder =~ ~r/\d/, "the balance field's example reads #{placeholder}"
-
-      {:ok, plain, _html} = live(conn, "/portfolios")
-      plain |> element("#set-balance-#{world.cash.id}") |> render_click()
-      assert has_element?(plain, "#balance-dialog input[name='balance[amount]'][placeholder]")
-    end
-
-    # User story (docs/handbook/interface.md, "Privacy mode"):
-    # As the operator who records a split with the privacy mode on,
-    # I want the preview's quantities and closes drawn as bars,
-    # so that the dialog does not print the holding the page behind it
-    # hides.
-    #
-    # Acceptance criteria:
-    # - "Quantity before", "Quantity after (at date)" and "Resulting position
-    #   (today)" each hold the bar and no digit at all: a whole holding has
-    #   no decimals and no unit word, so the patterns above do not see it.
-    # - The dialog names no other amount, the stored closes included; the
-    #   ratio and the dates stay.
-    # - With the mode off, the three cells print the figures.
-    test "the split wizard's preview draws every quantity as the bar", %{
-      conn: conn,
-      security: security
-    } do
-      put_quote!(security, ~D[2026-02-27], "151.20")
-      put_quote!(security, ~D[2026-03-03], "75.60")
-
-      view = preview_split(masked(conn), security, "2", "1", ~D[2026-03-02])
-
-      for role <- ~w(qty-before qty-after qty-current) do
-        cell = view |> element("#split-wizard-preview td[data-role='#{role}']") |> render()
-        refute text(cell) =~ ~r/\d/, "the split wizard's #{role} reads #{text(cell)}"
-        assert cell =~ "pf-mask"
+    # The purchase above with a fee refunded, and a delivery with a tax
+    # refunded: the import refuses both.
+    refused =
+      for {type, date, shares, amount, units} <- [
+            {"PURCHASE", "2026-01-14", "12", "906.00", [{"FEE", "4.00"}, {"FEE", "-4.00"}]},
+            {"INBOUND_DELIVERY", "2026-03-04", "4", "999.60", [{"TAX", "-0.40"}]}
+          ] do
+        units = for {type, amount} <- units, do: %{"type" => type, "amount" => num(amount)}
+        security = %{"name" => fund.name, "isin" => fund.isin, "currency" => "EUR"}
+        fields = %{"type" => type, "units" => units}
+        purchase({"Depot Nord", "Girokonto"}, security, {shares, amount}, date, fields)
       end
 
-      dialog = view |> element("#split-wizard-dialog") |> render()
-      assert text(dialog) =~ "2:1"
-      assert text(dialog) =~ "27.02.2026"
-      refute_open_state("the split wizard", dialog)
+    booking = &["#tx-kebab-#{&1.id}", "#tx-#{&2}-#{&1.id}"]
+    menu = &["#row-kebab-#{&1.id}", "#row-menu-#{&1.id} [phx-value-action='#{&2}']"]
+    security = &menu.(fund, &1)
+    cash_menu = &["#cash-kebab-#{cash.id}", "#cash-row-menu-#{cash.id} [data-role='menu-#{&1}']"]
 
-      plain = preview_split(conn, security, "2", "1", ~D[2026-03-02])
+    depot_menu =
+      &[
+        "#account-kebab-#{main.depot.id}",
+        "#account-row-menu-#{main.depot.id} [data-role='menu-#{&1}']"
+      ]
 
-      assert for(
-               role <- ~w(qty-before qty-after qty-current),
-               do:
-                 plain
-                 |> element("#split-wizard-preview td[data-role='#{role}']")
-                 |> render()
-                 |> text()
-             ) == ["12", "24", "24"]
+    into = &{"#merge-dialog [data-role='merge-target-form']", %{merge: %{target_id: "#{&1.id}"}}}
+    twin_found = {"#security-merge-dialog [data-role='merge-search']", %{merge: %{q: "Nordwind"}}}
+    preview = "[data-role='merge-continue']"
+    remove = {"[data-role='merge-choice-form']", %{merge: %{collapse: "true"}}}
+    cash_preview = cash_menu.("merge") ++ [into.(second.cash), preview]
+    depot_preview = depot_menu.("merge") ++ [into.(second.depot), preview]
+    security_preview = security.("merge") ++ [twin_found, preview]
+
+    # What another page does while a dialog is open; it answers what undoes it.
+    late_deposit = fn ->
+      late = deposit!(%{main | cash: second.cash}, "50", ~D[2026-03-04])
+      fn -> {:ok, _} = Ledger.delete_transaction(owner, late) end
     end
+
+    other_buckets = fn ->
+      :ok = Buckets.set_position_override(owner, main.depot, pair, [reserve.id])
+      fn -> :ok = Buckets.clear_position_override(owner, main.depot, pair) end
+    end
+
+    split = %{ratio_numerator: "2", ratio_denominator: "1", date: "2026-03-02"}
+    view_menu = "button.row-actions__kebab[phx-value-kind='view'][phx-value-id='#{view.id}']"
+
+    [
+      {"deleting a booking", "/transactions", booking.(buy, "delete"), "#booking-delete-dialog",
+       ~w(), ~w(906,00 12 75,50)},
+      # A form keeps the values it changes (DESIGN.md, "Forms keep their
+      # values").
+      {"changing a booking", "/transactions", booking.(buy, "edit"), "#booking-drawer",
+       ~w(12 75,5 0), ~w()},
+      {"the lots a typed sale closes", "/transactions", [&sale(&1, fund)], "#booking-drawer",
+       [{"5", 1}, "90", "0"], ["75,50", "72,50", {"5", 1}]},
+      {"a booking whose notes alone change", "/transactions", booking.(transfer, "edit"),
+       "#booking-drawer", ~w(), ~w(300,00)},
+      {"the history's filter", "/transactions", ["#transaction-filter-sheet-toggle"],
+       "#transaction-filter-sheet", ~w(7 30), ~w()},
+      {"a new security", "/securities", ["#open-new-dialog"], "#security-form-dialog", ~w(),
+       ~w()},
+      {"changing a security", "/securities", security.("edit"), "#security-form-dialog", ~w(),
+       ~w()},
+      {"a security that cannot be deleted", "/securities", security.("delete"),
+       "#delete-blocked-dialog", ~w(1 2), ~w()},
+      {"a security's logo", "/securities", security.("manage_logo"), "#logo-override-dialog",
+       ~w(256), ~w()},
+      {"the list's filter", "/securities", ["#filter-sheet-toggle"], "#securities-filter-sheet",
+       ~w(7 30), ~w()},
+      {"a condition to add", "/securities", ["#more-filters-toggle"], "#filter-popover", ~w(7),
+       ~w()},
+      {"the list's columns", "/securities", ["#toggle-column-popover"], "#column-picker", ~w(1),
+       ~w()},
+      {"a security's merge", "/securities", security.("merge") ++ [twin_found],
+       "#security-merge-dialog", ~w(1 2 3), ~w()},
+      {"a security's merge, previewed", "/securities", security_preview, "#security-merge-dialog",
+       ["2", "1", {"3", 1}, "2026", "4"],
+       ["12", {"3", 3}] ++
+         ~w(15 134,00 152,00 18,00 906,00 240,00 1.164,00 3.783,75 4.689,75 150,80 151,20)},
+      {"a security's merge without the equal booking", "/securities",
+       security_preview ++ [remove], "#security-merge-dialog",
+       ["2", "1", {"3", 1}, "2026", "0", "4"],
+       ["12", {"3", 3}] ++ ~w(15 134,00 906,00 240,00 3.783,75 4.689,75 150,80 151,20)},
+      {"a security's merge, refused", "/securities",
+       menu.(twin, "merge") ++ [twin_found, preview], "#security-merge-dialog", ~w(2 3 1), ~w()},
+      {"a split", "/securities/#{fund.id}",
+       ["#detail-record-split", {"#split-wizard-form", %{split: split}}], "#split-wizard-dialog",
+       ~w(2 1 10), ~w(12 24 151,20 75,60)},
+      {"releasing quotes", "/securities/#{fund.id}?tab=quotes",
+       ["[data-role='release-manual-quotes']"], "#quote-release-dialog", ~w(2), ~w()},
+      {"a new account", "/portfolios", ["#add-account-button"], "#account-form-dialog", ~w(),
+       ~w()},
+      {"an account's name", "/portfolios", cash_menu.("rename"), "#rename-dialog", ~w(), ~w()},
+      # The balance field's example, which would read as the account's.
+      {"an account's balance", "/portfolios", ["#set-balance-#{cash.id}"], "#balance-dialog",
+       ~w(), ~w(4250,00)},
+      {"an account that cannot be deleted", "/portfolios", cash_menu.("delete"),
+       "#delete-blocked-dialog", ~w(8 1), ~w()},
+      {"a cash account's merge", "/portfolios", cash_menu.("merge"), "#merge-dialog", ~w(1 2 8),
+       ~w(3.783,75 30,00)},
+      {"a cash account's merge, previewed", "/portfolios", cash_preview, "#merge-dialog",
+       ~w(2 7 1), ~w(3.783,75 30,00 3.813,75 3.723,75 90,00 820,00 3.693,75 4.513,75)},
+      {"a cash account's merge without the equal booking", "/portfolios",
+       cash_preview ++ [remove], "#merge-dialog", ~w(2 6 1),
+       ~w(3.783,75 30,00 3.723,75 3.813,75 90,00 820,00 3.693,75 4.513,75)},
+      {"a cash account's merge that changed meanwhile", "/portfolios",
+       cash_preview ++ [remove, &press_after(&1, "[data-role='merge-confirm']", late_deposit)],
+       "#merge-dialog", ~w(2 7 1),
+       ~w(30,00 80,00 3.783,75 3.863,75 3.773,75 90,00 820,00 3.693,75 4.513,75)},
+      {"a depot's merge", "/portfolios", depot_menu.("merge"), "#merge-dialog", ~w(1 2 5), ~w()},
+      {"a depot's merge, previewed", "/portfolios", depot_preview, "#merge-dialog",
+       ["2", {"5", 1}, "1", "0", {"3", 1}],
+       ["12", "75,50", "0,00", {"3", 4}] ++
+         ~w(77,16 125,47 1,666667 3,333333 264,00 3,333334 0,000001) ++
+         [{"5", 2}, "30,00", "470,00"]},
+      {"a depot's merge, refused", "/portfolios",
+       List.delete(depot_preview, preview) ++ [&press_after(&1, preview, other_buckets)],
+       "#merge-dialog", ~w(2 1), ~w()},
+      {"a rule", "/risk", ["[phx-click='edit_rule'][phx-value-id='#{rule.id}']"],
+       "#policy-rule-dialog", ~w(2 1 2.500 2500), ~w()},
+      {"deleting a tree", "/classifications/#{tree.id}",
+       ["[phx-click='ask_delete_classification']"], "#delete-preview-dialog", ~w(1), ~w()},
+      {"a view's buckets", "/buckets",
+       [view_menu, "#view-row-menu-#{view.id} [phx-click='edit_view_buckets']"],
+       "#view-bucket-modal", ~w(), ~w()},
+      {"a new dashboard", "/dashboards/new", ["[data-template='overview']"],
+       "#new-dashboard-dialog", ~w(), ~w()},
+      {"an own period", "/", ["[data-role='period-menu-toggle']", "[data-role='period-add']"],
+       "#period-dialog", ~w(), ~w()},
+      {"adding a widget", "/widgets", ["[data-widget-kind='movers'] [data-role='add-widget']"],
+       "#widget-add-dialog", ~w(), ~w()},
+      {"a file to import", "/imports", [&upload(&1, "demo.csv", File.read!(@demo))],
+       "#imports-workspace", ~w(4 1 5),
+       ~w(1.502,50 25,00 5.000,00 4,50 845,00 850,00 2,50 5,00 842,50 3.527,00)},
+      {"refused rows, one already booked", "/imports",
+       [&upload(&1, "refused.json", json(refused))], "#parser-warnings-box", ~w(1 2),
+       ~w(4,00 12 906,00 0,40)},
+      {"a booking the file corrects", "/imports", [&upload(&1, "credit.csv", credit)],
+       "#imports-workspace", ~w(1 0 2), ~w(5,75 4,55 1,20)},
+      {"correcting it", "/imports",
+       [&upload(&1, "credit.csv", credit), "#import-correction-open"],
+       "#import-correction-dialog", ~w(1 2), ~w(1,20)}
+    ]
+  end
+
+  defp sale(view, security) do
+    view
+    |> BookingDrawer.record()
+    |> BookingDrawer.change(:type, "sell")
+    |> BookingDrawer.change(:security_id, security.id)
+    |> BookingDrawer.change(quantity: "5", price: "90")
+  end
+
+  # Presses a control after something else changed what the page has read, and
+  # undoes that change once the page has answered.
+  defp press_after(view, control, change) do
+    undo = change.()
+    view |> element(control) |> render_click()
+    settle(view)
+    undo.()
+  end
+
+  # What a state shows with the mode on and hides against the same state with
+  # the mode off: the numbers that stay and the figures that are hidden, each
+  # once in the order they stand, or the bars where they are not one a figure.
+  # A number in both lists is `{number, times}` in each: a figure that leaks
+  # in the digits of a count would change neither list otherwise.
+  defp figures(plain, masked) do
+    stays = numbers(masked)
+    hides = numbers(plain) -- stays
+    bars = length(Floki.find(Floki.parse_fragment!(masked), ".pf-mask"))
+    examples = numbers(plain) -- numbers(plain, @beside -- ["placeholder"])
+
+    if bars == length(hides -- examples),
+      do: {once(stays, hides), once(hides, stays)},
+      else: {:bars, bars, for: hides, in: text(masked)}
+  end
+
+  defp once(numbers, others) do
+    for number <- Enum.uniq(numbers),
+        do: if(number in others, do: {number, Enum.count(numbers, &(&1 == number))}, else: number)
+  end
+
+  defp state(conn, path, steps, shows) do
+    view = open(conn, path)
+    Enum.each(steps, &step(view, &1))
+    view |> settle() |> element(shows) |> render()
+  end
+
+  # A control pressed, a form filled in, or what a helper does with the page.
+  defp step(view, control) when is_binary(control), do: view |> element(control) |> render_click()
+  defp step(view, {form, values}), do: view |> element(form) |> render_change(values)
+  defp step(view, step), do: step.(view)
+
+  # The numbers of a state's text and of what a reader meets beside it, but
+  # for the dates and the digits of a name.
+  defp numbers(html, beside \\ @beside) do
+    nodes = Floki.parse_fragment!(html)
+
+    values =
+      for {tag, attributes, _children} <- Floki.find(nodes, "*"),
+          {name, value} <- attributes,
+          name in beside,
+          name != "value" or (tag == "input" and not chosen?(attributes)),
+          do: value
+
+    [Floki.text(nodes, sep: " ") | values]
+    |> Enum.join(" | ")
+    |> String.replace(~r/\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2}/, " ")
+    |> then(&Regex.scan(~r/(?<![\p{L}\d])\d+(?:[.,]\d+)*/u, &1))
+    |> List.flatten()
+  end
+
+  # A control whose value is a key of the page's own, never shown.
+  defp chosen?(attributes),
+    do: Enum.any?(~w(hidden radio checkbox), &({"type", &1} in attributes))
+
+  # The dialogs, drawers and previews a source draws, each as `{module,
+  # function, id}`, the id where the template spells it: a dialog or what a
+  # role calls one, a function named a drawer or a preview, and each component
+  # of a preview's module.
+  defp windows(source) do
+    nodes = source |> LibSource.parse!() |> LibSource.nodes()
+    [module | _] = for {:defmodule, _, [{_, _, parts} | _]} <- nodes, do: Module.concat(parts)
+
+    for {function, tags} <- TemplateTree.templates(source),
+        id <- ids(tags, "#{function}" =~ ~r/drawer|preview/ or inspect(module) =~ "Preview"),
+        uniq: true,
+        do: {module, function, id}
+  end
+
+  defp ids(tags, preview?) do
+    case for {_id, tag} <- tags, dialog?(tag), do: id(tag) do
+      [] when preview? -> [nil]
+      ids -> ids
+    end
+  end
+
+  defp dialog?(%{tag: tag, attrs: attrs}), do: tag == "dialog" or "#{attrs["role"]}" =~ "dialog"
+
+  defp id(%{attrs: %{"id" => "{" <> _expression}}), do: nil
+  defp id(%{attrs: attrs}), do: attrs["id"]
+
+  # Counts the calls of the windows' functions from here on, in any process;
+  # answers what reads a function's count.
+  defp count_calls!(windows) do
+    session = :trace.session_create(__MODULE__, self(), [])
+    on_exit(fn -> :trace.session_destroy(session) end)
+
+    for {module, function, _id} <- windows do
+      Code.ensure_loaded!(module)
+      traced = :trace.function(session, {module, function, 1}, true, [:call_count])
+      assert {module, function, traced} == {module, function, 1}
+    end
+
+    fn module, function ->
+      {:call_count, count} = :trace.info(session, {module, function, 1}, :call_count)
+      count
+    end
+  end
+
+  # User story (fix round of the Sprint 26 closing act, privacy lens, S2):
+  # As the operator who copies the import's warnings with the privacy mode on,
+  # I want each figure of the file as its stand-in text,
+  # so that what I paste names the row and the column but no amount.
+  #
+  # Acceptance criteria:
+  # - The warning reads as with the mode off, each figure hidden on the page
+  #   and "••••" in the clipboard, which holds no markup.
+  test "a copied warning names its row and columns, not the file's figures", %{conn: conn} do
+    [plain, view] = for conn <- [german(conn), masked(conn)], do: open(conn, "/imports")
+    for view <- [plain, view], do: upload(view, "demo.csv", File.read!(@demo))
+    box = "#parser-warnings-box pre"
+
+    assert text(plain, box) =~ "Zeile 5: Gesamtpreis 845,00 passt nicht zu Betrag 850,00"
+    assert text(view, box) =~ "Zeile 5: Gesamtpreis passt nicht zu Betrag"
+
+    view |> element("#copy-parser-warnings") |> render_click()
+    assert_push_event(view, "copy-to-clipboard", %{text: copied})
+    assert copied =~ "Zeile 5: Gesamtpreis •••• passt nicht zu Betrag ••••"
+    assert numbers(copied) == ["5"]
+  end
+
+  test "a number is read in every spelling, a date and a name's digits are none" do
+    for {html, numbers} <- [
+          {"<p>12 × 75,50 EUR</p>", ~w(12 75,50)},
+          {"<table><tr><td>12</td><td>4094.00</td></tr></table>", ~w(12 4094.00)},
+          {"<p>−1.234.567,89 EUR, 0,00000001 BTC</p>", ~w(1.234.567,89 0,00000001)},
+          {~s(<input value="4094.00" placeholder="4250,00">), ~w(4094.00 4250,00)},
+          {~s(<b title="12 Stück" aria-label="906,00 EUR"></b>), ~w(12 906,00)},
+          {~s(<input type="radio" value="7"><option value="8">EUR</option>), []},
+          {"<p>14.01.2026, 2026-01-14, DE000EXMPL17, SMA30</p>", []}
+        ],
+        do: assert({html, numbers(html)} == {html, numbers})
+  end
+
+  test "a source's dialogs, drawers and previews are found, nothing else" do
+    page = ~S"""
+    defmodule Sample.Page do
+      def render(assigns), do: ~H|<main id="page"><dialog id="sum"></dialog><dialog id={@id}></dialog></main>|
+      defp picker(assigns), do: ~H|<div id="picker" role="dialog"></div>|
+      defp notes_drawer(assigns), do: ~H|<aside></aside>|
+      defp render_preview(assigns), do: ~H|<table></table>|
+      defp panel(assigns), do: ~H|<div id="panel" role="region"></div>|
+      defp preview(assigns), do: assigns
+    end
+    """
+
+    preview = ~S"""
+    defmodule Sample.FlowPreview do
+      def step(assigns), do: ~H|<div></div>|
+      defp part(assigns), do: ~H|<div></div>|
+    end
+    """
+
+    assert windows(page) == [
+             {Sample.Page, :render, "sum"},
+             {Sample.Page, :render, nil},
+             {Sample.Page, :picker, "picker"},
+             {Sample.Page, :notes_drawer, nil},
+             {Sample.Page, :render_preview, nil}
+           ]
+
+    assert windows(preview) == [
+             {Sample.FlowPreview, :step, nil},
+             {Sample.FlowPreview, :part, nil}
+           ]
+  end
+
+  test "a hidden figure is a bar of its own, not its stand-in text and not a number" do
+    plain = "<p>3.527,00 EUR ohne die 2 Buchungen (-90,00)</p>"
+    bar = IO.iodata_to_binary(PrivacyMode.bar())
+    drawn = &"<p>#{&1} EUR ohne die 2 Buchungen (#{&2})</p>"
+    stand_in = PrivacyMode.text()
+
+    assert figures(plain, drawn.(bar, bar)) == {~w(2), ~w(3.527,00 90,00)}
+
+    for {first, second, bars} <- [{stand_in, stand_in, 0}, {bar, stand_in, 1}, {bar, "", 1}],
+        do: assert({:bars, ^bars, _of} = figures(plain, drawn.(first, second)))
+
+    assert {~w(2 90,00), ~w(3.527,00)} == figures(plain, drawn.(bar, "-90,00"))
+  end
+
+  test "a hidden figure with the digits of a count is told from it" do
+    bar = IO.iodata_to_binary(PrivacyMode.bar())
+    held = &"<p>2 Buchungen: #{&1} Stück, #{&2} Stück</p>"
+
+    assert figures(held.("2", "2"), held.(bar, bar)) == {[{"2", 1}], [{"2", 2}]}
+    assert figures(held.("2", "2"), held.(bar, "2")) == {[{"2", 2}], [{"2", 1}]}
+    beside = &(held.(&1, &1) <> "<p>2 Stück</p>")
+    assert figures(beside.("2"), beside.(bar)) == {[{"2", 2}], [{"2", 2}]}
   end
 
   # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
@@ -453,75 +584,5 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       assert size.("1") == "#{PrivacyMode.text()} units"
       assert size.("12") == "#{PrivacyMode.text()} units"
     end)
-  end
-
-  # A state's text, the attributes a reader meets (a native tooltip, an
-  # accessible name, an input's value or placeholder) and its markup's
-  # attributes: no figure, no stand-in text, no bar's markup out of place.
-  defp refute_open_state(label, html) do
-    shown = text(html)
-    refute_figures(label, shown)
-    refute_stand_in(label, shown)
-    refute_mask_in_attributes(label, html)
-
-    read =
-      html
-      |> Floki.parse_fragment!()
-      |> Floki.find("*")
-      |> Enum.flat_map(fn {_tag, attributes, _children} ->
-        for {name, value} <- attributes,
-            name in ~w(title aria-label aria-description value placeholder alt),
-            do: value
-      end)
-      |> Enum.join(" | ")
-
-    refute_figures(label <> "'s attributes", read)
-  end
-
-  defp open_edit(conn, tx) do
-    {:ok, view, _html} = live(conn, "/transactions")
-    view |> element("#tx-kebab-#{tx.id}") |> render_click()
-    view |> element("#tx-edit-#{tx.id}") |> render_click()
-    view
-  end
-
-  defp preview_split(conn, security, numerator, denominator, date) do
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}")
-    view |> element("#detail-record-split") |> render_click()
-
-    view
-    |> form("#split-wizard-form", %{
-      "split" => %{
-        "ratio_numerator" => numerator,
-        "ratio_denominator" => denominator,
-        "date" => Date.to_iso8601(date)
-      }
-    })
-    |> render_change()
-
-    view
-  end
-
-  defp by_hand!(portfolio) do
-    [cash] = Portfolios.list_cash_accounts_for_portfolio(portfolio.id)
-    [depot] = Portfolios.list_securities_accounts_for_portfolio(portfolio.id)
-    [security] = Catalog.list_securities()
-
-    {:ok, transaction} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        type: "buy",
-        date: ~D[2026-03-03],
-        security_id: security.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        currency_code: "EUR",
-        quantity: Decimal.new("10"),
-        price: Decimal.new("100.00"),
-        fees: Decimal.new("3.00"),
-        taxes: Decimal.new("0")
-      })
-
-    transaction
   end
 end

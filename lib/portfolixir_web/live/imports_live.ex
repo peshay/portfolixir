@@ -116,10 +116,10 @@ defmodule PortfolixirWeb.ImportsLive do
   # (`maybe_assign_preview_pp_names/2`, `assign_security_resolutions/2`,
   # `assign_account_states/2`, `assign_corrections/2`) is either listed here
   # or re-read by `reread_assigns/2`: a remount from the summary runs none
-  # of them, so an assign a helper gains and this list lacks is never set,
-  # and the page fails on every remount until the preview expires. The test
-  # "a remount from the parked summary sets every assign the upload set"
-  # compares both paths.
+  # of them. One that this list lacks fails every remount, or empties a part
+  # of its page; `:row_names`, which only the events read, has an empty
+  # default, and without it every choice made after a remount is dropped
+  # without a word. The remount tests read the page, and book such a choice.
   @parked_assigns [
     :cash_pp_names,
     :depot_pp_names,
@@ -4370,10 +4370,10 @@ defmodule PortfolixirWeb.ImportsLive do
     end
   end
 
-  # Why no security resolves for a row, in the page's words rather than the
-  # applier's (the α closing act, A5's leftover): the securities by name,
-  # never by record number, and no ADR reference.
-  defp unresolved_reason(%{cause: {:ambiguous, tier, count}}) do
+  # Why no security resolves for a row, in the page's words, not the applier's:
+  # the securities by name, never by record number. Public for its table test.
+  @doc false
+  def unresolved_reason(%{cause: {:ambiguous, tier, count}}) do
     ngettext(
       "one existing security shares this identifier: %{identifier}",
       "%{count} existing securities share this identifier: %{identifier}",
@@ -4382,20 +4382,20 @@ defmodule PortfolixirWeb.ImportsLive do
     )
   end
 
-  defp unresolved_reason(%{cause: {:identifier_veto, %{name: name}}}) do
+  def unresolved_reason(%{cause: {:identifier_veto, %{name: name}}}) do
     gettext(
       "a likely match, %{name}, differs on a stronger identifier — possibly an ISIN change not recorded yet",
       name: quoted(name)
     )
   end
 
-  defp unresolved_reason(%{cause: {:cross_tier, securities}}) do
+  def unresolved_reason(%{cause: {:cross_tier, securities}}) do
     gettext("different identifiers point at different existing securities: %{names}",
       names: quoted_names(securities)
     )
   end
 
-  defp unresolved_reason(%{cause: {:config_at_risk, securities}}) do
+  def unresolved_reason(%{cause: {:config_at_risk, securities}}) do
     gettext(
       "creating it would leave strategy configuration (category assignments or position targets) stranded on: %{names}",
       names: quoted_names(securities)

@@ -235,22 +235,22 @@ defmodule PortfolixirWeb.Securities.MergePreview do
           <b class="num"><%= Format.exact(if(@choices.collapse == true, do: @holdings.collapsed, else: @holdings.keep)) %><small><%= gettext("shares") %></small></b>
         </div>
         <p :if={@pairs != [] and @choices.collapse != true} class="merge-identity__alt">
-          <%= ngettext(
+          <%= PrivacyMode.html(ngettext(
             "%{quantity} shares if the equal booking is removed (%{difference})",
             "%{quantity} shares if the %{count} equal bookings are removed (%{difference})",
             length(@pairs),
             quantity: Format.exact(@holdings.collapsed),
             difference: signed(Decimal.sub(@holdings.collapsed, @holdings.keep))
-          ) %>
+          )) %>
         </p>
         <p :if={@pairs != [] and @choices.collapse == true} class="merge-identity__alt">
-          <%= ngettext(
+          <%= PrivacyMode.html(ngettext(
             "%{quantity} shares if the equal booking is kept (%{difference})",
             "%{quantity} shares if the %{count} equal bookings are kept (%{difference})",
             length(@pairs),
             quantity: Format.exact(@holdings.keep),
             difference: signed(Decimal.sub(@holdings.keep, @holdings.collapsed))
-          ) %>
+          )) %>
         </p>
       </div>
       <p class="merge-basis">
@@ -367,7 +367,7 @@ defmodule PortfolixirWeb.Securities.MergePreview do
             <span class="merge-lines__figure num">
               <%= fifo_money(open.source) %> + <%= fifo_money(open.target) %> →
               <b><%= fifo_money(open.after) %></b>
-              <small><%= fifo_change_line(open.change) %></small>
+              <small><%= PrivacyMode.html(fifo_change_line(open.change)) %></small>
             </span>
           </li>
         </ul>

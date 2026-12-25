@@ -11,8 +11,8 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   # run releases nothing. Names compare as exact strings after trimming
   # surrounding whitespace (point 6, #973).
   #
-  # These tests pin the signal itself; what the preview does with it, and
-  # identities P1 to P5 end to end, are pinned in
+  # These tests pin the signal itself, for P3 and P4 alone; what the preview
+  # does with a name it leaves unknown, end to end, is pinned in
   # `PortfolixirWeb.ImportsUnseenNameLiveTest`.
   #
   # The exports are synthetic Portfolio Performance JSON; every name, amount
@@ -213,6 +213,8 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   #   refined pass, which counts its three rows economics, names nothing.
   # - The same with 1.35 EUR of interest on 2026-03-31 added: the refined
   #   pass counts economics 3, new 1, and still names it.
+  # - A cash account and a depot whose names stand only where a transfer
+  #   arrives: that transfer is new, so the refined pass still names each.
   test "the dry run releases a name whose rows are all booked on its resolution, and no other",
        %{portfolio: portfolio} do
     apply!(export(history()), portfolio)
@@ -221,12 +223,18 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
     renamed = history(savings: "Tagesgeld Extra")
     newer = renamed ++ [interest("Tagesgeld Extra", "1.35", "2026-03-31")]
     extra = %{cash_accounts: ["Tagesgeld Extra"], depots: []}
+    saved = %{cash_accounts: ["Rücklage"], depots: []}
+    second = %{cash_accounts: [], depots: ["Depot Zwei"]}
+    to_savings = transfer("Test-Cash", "Rücklage", "300.00", "2026-03-02")
+    to_depot = moved("Depot Muster", "Depot Zwei", "4", "2026-03-03")
 
     for {rows, kind, unknown, booked, new, still_unknown} <- [
           {history(time: "10:30"), :depots, %{cash_accounts: [], depots: ["Depot Muster"]}, 1, 0,
            @none},
           {renamed, :cash_accounts, extra, 3, 0, @none},
-          {newer, :cash_accounts, extra, 3, 1, extra}
+          {newer, :cash_accounts, extra, 3, 1, extra},
+          {history() ++ [to_savings], :cash_accounts, saved, 0, 1, saved},
+          {history() ++ [to_depot], :depots, second, 0, 1, second}
         ] do
       assert counts(rows, portfolio, :first).unseen_names == unknown
 
@@ -359,6 +367,18 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
 
   defp transfer(from, to, amount, date),
     do: deposit(from, amount, date, %{"type" => "CASH_TRANSFER", "otherAccount" => to})
+
+  defp moved(from, to, shares, date) do
+    %{
+      "type" => "SECURITY_TRANSFER",
+      "portfolio" => from,
+      "otherPortfolio" => to,
+      "date" => date,
+      "currency" => "EUR",
+      "shares" => num(shares),
+      "security" => @fund
+    }
+  end
 
   defp export(rows), do: parse!(json(rows))
 

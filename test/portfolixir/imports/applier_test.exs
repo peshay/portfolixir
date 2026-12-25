@@ -312,7 +312,9 @@ defmodule Portfolixir.Imports.ApplierTest do
     # so that a fresh import lands grouped without my naming a portfolio.
     test "without a portfolio choice the default one takes the import, its accounts tagged" do
       params = Map.put(all_created(), :bucket_tag, "PP Import 2026-07-12")
-      assert {{:ok, _result}, %{portfolios: 1, bookings: 13}} = attempt(sample(), params)
+
+      assert {{:ok, %{created_portfolio: %{name: "Default"}}}, %{portfolios: 1, bookings: 13}} =
+               attempt(sample(), params)
 
       assert [%{name: "Default", source: :import}] = Portfolios.portfolio_admin_list()
 
@@ -326,9 +328,13 @@ defmodule Portfolixir.Imports.ApplierTest do
 
       assert tags() == tagged
 
-      # Applied again onto the same accounts: no second bucket, no second tag.
+      # Applied again onto the same accounts: no second bucket, no second tag,
+      # and the result names no portfolio it created.
       again = Map.put(all_stored(), :bucket_tag, "PP Import 2026-07-12")
-      assert {{:ok, %{skipped_duplicates: 13}}, wrote} = attempt(sample(), again)
+
+      assert {{:ok, %{skipped_duplicates: 13, created_portfolio: nil}}, wrote} =
+               attempt(sample(), again)
+
       assert wrote == %{}
       assert Enum.map(Buckets.list_buckets(), & &1.id) == [bucket]
       assert tags() == tagged

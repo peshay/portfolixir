@@ -16,9 +16,8 @@ import type { AgentProfile, McpProfile } from "./profiles.js";
 
 // BEGIN PP CSV V1 EXAMPLE
 // The import_converter prompt's CSV example, verbatim and synthetic. An
-// Elixir test (test/portfolixir_web/live/imports_converter_example_test.exs)
-// reads it from this block, drops it on the real Imports page of a fresh
-// instance and pins the balances it books.
+// Elixir test (test/portfolixir/imports/golden_master_test.exs) reads it from
+// this block, imports it twice and pins the balances it books.
 export const PP_CSV_V1_EXAMPLE = `Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
 2025-01-02;Einlage;;;;10.000,00;;;;Example Bank Cash;;Opening transfer;
 2025-01-06 10:15:00;Kauf;Example World Equity Fund;40;80,50;3.221,00;1,00;;;Example Broker Depot;Example Bank Cash;;
@@ -34,7 +33,7 @@ export const PP_CSV_V1_EXAMPLE = `Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebüh
 // BEGIN PP JSON V1 EXAMPLE
 // The import_converter prompt's JSON v1 example, verbatim and synthetic (the
 // ISIN is invented: XX is no country code, and its check digit agrees). The
-// same Elixir test takes it through the Imports page.
+// same Elixir test imports it.
 export const PP_JSON_V1_EXAMPLE = `{
   "version": 1,
   "transactions": [
