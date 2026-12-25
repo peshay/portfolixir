@@ -26,7 +26,8 @@ defmodule Portfolixir.Catalog.SecurityAssetClassInferenceTest do
   #   issuer's legal form. "Bond", which company names use, and a bare coupon
   #   and year are not. A reverse convertible, a government bond and an ETF
   #   are decided first.
-  # - A precious metal is a commodity by its exact name only.
+  # - A precious metal is a commodity by its exact name only, and by the name
+  #   of its exchange-traded note.
   # - A fund issuer's name is a fund where no ETF word says more.
   test "a name or a ticker gives a new security its asset class" do
     wrong =
@@ -89,6 +90,17 @@ defmodule Portfolixir.Catalog.SecurityAssetClassInferenceTest do
             {"Muster Bank AG Indexzertifikat Examplia 50", nil},
             {"Muster Bank AG Zertifikate Examplia", nil},
             {"Muster Bank Em.-u.Handelsg.mbH AG Examplia", nil},
+            {"Optionsschein Call auf Examplia", "warrant"},
+            {"SG Call 15000 Examplia 40", "warrant"},
+            {"HVB Turbo Long Examplia 40 O.End", "knock_out"},
+            {"BNP Paribas Em.-u.Handelsg.mbH TurboL 17.01.23 Examplia Crude 58", "knock_out"},
+            {"DZ BANK Faktor 4x Long", "factor_certificate"},
+            {"Discount-Zertifikat auf VELMORA", "discount_certificate"},
+            {"HVB DiscC VELMORA 100", "discount_certificate"},
+            {"DiscP KALVO 40", "discount_certificate"},
+            {"Muster Bonus-Zertifikat Examplia", "bonus_certificate"},
+            {"Muster Express-Zertifikat Examplia", "express_certificate"},
+            {"Northern Express Co.", "equity"},
             # Bonds, and what only looks like one.
             {"Muster Industrie AG Anleihe 2028/2033", "bond"},
             {"Muster SE Anleihe 2030", "bond"},
@@ -106,6 +118,7 @@ defmodule Portfolixir.Catalog.SecurityAssetClassInferenceTest do
             {"Muster Anleihenfonds", nil},
             {"Muster Notesbank AG", "equity"},
             {"Muster Bank AG Aktienanleihe 2027", "reverse_convertible"},
+            {"Aktienanleihe auf Examplia AG", "reverse_convertible"},
             {"Bundesanleihe 2030", "government_bond"},
             {"Muster Pfandbrief UCITS ETF", "etf"},
             {"Muster Bank AG Indexzertifikat Schuldverschreibung", nil},
@@ -123,6 +136,7 @@ defmodule Portfolixir.Catalog.SecurityAssetClassInferenceTest do
             {"Silver", "commodity"},
             {"Platin", "commodity"},
             {"Platinum", "commodity"},
+            {"Boerse Stuttgart Commodities EUWAX Gold II 2017(17/Und)", "commodity"},
             {"Talmont Gold Corp", "equity"},
             # Fund issuers.
             {"AIS-AM.EXMPL EM A. EOC", "fund"},

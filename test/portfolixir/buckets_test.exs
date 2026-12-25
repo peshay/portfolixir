@@ -1,578 +1,78 @@
 defmodule Portfolixir.BucketsTest do
+  # A bucket itself: its life, its name, dimension and colour, and what its
+  # delete leaves of the sets it stood in. The sets an account or a position
+  # carries stand in buckets/assignments_test.exs, the views over them in
+  # buckets/views_test.exs, the seed per portfolio in
+  # buckets/scope_seed_test.exs.
+  #
+  # A name is unique instance-wide, so each is made unique here: two async
+  # tests that write one name wait for each other (#947).
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      bucket!: 1,
+      bucket!: 2,
+      create_security!: 1,
+      policy_rule!: 4,
+      unique: 1,
+      view!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Catalog
-  alias Portfolixir.Journal
-  alias Portfolixir.Portfolios
-  alias Portfolixir.Repo
-
-  setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "Main",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Giro",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot"
-      })
-
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: "ACME", currency_code: "EUR"})
-
-    %{portfolio: portfolio, cash: cash, depot: depot, security: security}
-  end
-
-  # Bucket names are unique instance-wide, and async test modules write at the
-  # same time: a literal name another module also uses makes one test's write
-  # wait on the other's uncommitted row (#947). Each bucket here gets a name of
-  # its own, and so does each view whose name another module uses too (#1018).
-  defp bucket_name(base), do: "#{base} #{System.unique_integer([:positive])}"
-  defp view_name(base), do: bucket_name(base)
+  alias Portfolixir.Buckets.Bucket
+  alias Portfolixir.Buckets.CashAccountBucket
+  alias Portfolixir.Buckets.PositionBucketOverride
+  alias Portfolixir.Buckets.SecuritiesAccountBucket
 
   # User story:
   # As a local portfolio maintainer,
   # I want to create, rename and delete buckets through an actor-first context,
   # so that every bucket-definition change is attributable in the audit journal
   # (ADR-0017, ADR-0018).
-  describe "bucket CRUD (journaled)" do
-    test "create_bucket records exactly one journal entry with the actor" do
-      name = bucket_name("Retirement")
-      assert {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
-      assert bucket.name == name
-
-      assert [entry] =
-               Journal.list_entries(resource_type: "bucket", resource_id: to_string(bucket.id))
-
-      assert entry.operation == :create
-      assert entry.actor_type == :owner_ui
-      assert entry.after["name"] == name
-    end
-
-    test "bucket name is required and unique" do
-      assert {:error, changeset} = Buckets.create_bucket(Actor.owner_ui(), %{name: ""})
-      assert %{name: ["can't be blank"]} = errors_on(changeset)
-
-      name = bucket_name("Dup")
-      {:ok, _} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
-      assert {:error, changeset} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
-      assert %{name: ["has already been taken"]} = errors_on(changeset)
-    end
-
-    test "update_bucket and delete_bucket are journaled" do
-      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Old")})
-
-      new_name = bucket_name("New")
-      assert {:ok, renamed} = Buckets.update_bucket(Actor.owner_ui(), bucket, %{name: new_name})
-      assert renamed.name == new_name
-
-      assert {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), renamed)
-      refute Buckets.get_bucket(renamed.id)
-
-      ops =
-        Journal.list_entries(resource_type: "bucket", resource_id: to_string(bucket.id))
-        |> Enum.map(& &1.operation)
-        |> Enum.sort()
-
-      assert ops == [:create, :delete, :update]
-    end
-
-    # User story (ADR-0024, epic story 5):
-    # As the import applier tagging newly created accounts,
-    # I want a find-or-create for a tag-dimension bucket by name,
-    # so that an entered tag matching an existing bucket reuses it instead of
-    # erroring on the unique name.
-    test "ensure_tag_bucket creates a journaled tag bucket and reuses an existing name" do
-      name = bucket_name("PP Import")
-      assert {:ok, bucket} = Buckets.ensure_tag_bucket(Actor.import_session(), "  #{name}  ")
-      assert bucket.name == name
-      assert bucket.dimension == "tag"
-
-      assert [entry] =
-               Journal.list_entries(resource_type: "bucket", resource_id: to_string(bucket.id))
-
-      assert entry.operation == :create
-      assert entry.actor_type == :import_session
-
-      # Same (trimmed) name → the existing bucket, regardless of dimension.
-      assert {:ok, reused} = Buckets.ensure_tag_bucket(Actor.import_session(), name)
-      assert reused.id == bucket.id
-      assert length(Buckets.list_buckets()) == 1
-    end
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want a position to inherit its depot's default buckets unless it has its own
-  # override, with "explicit-empty" distinct from "inherit",
-  # so that tag assignment is predictable (ADR-0018).
-  describe "assignment resolution: depot default + per-position override" do
-    test "a position inherits the depot's default bucket set", %{depot: depot, security: security} do
-      {:ok, b1} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Core")})
-      {:ok, b2} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("ESG")})
-
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [b1.id, b2.id])
-
-      assert Buckets.position_override(depot.id, security.id) == :inherit
-
-      assert Enum.sort(Buckets.effective_position_buckets(depot.id, security.id)) ==
-               Enum.sort([b1.id, b2.id])
-    end
-
-    test "an explicit override replaces the depot default", %{depot: depot, security: security} do
-      {:ok, default} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Default")})
-      {:ok, override} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Override")})
-
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [default.id])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [override.id])
-
-      assert Buckets.position_override(depot.id, security.id) == {:explicit, [override.id]}
-      assert Buckets.effective_position_buckets(depot.id, security.id) == [override.id]
-    end
-
-    test "explicit-empty is distinct from inherit and yields no buckets", %{
-      depot: depot,
-      security: security
-    } do
-      {:ok, default} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Default")})
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [default.id])
-
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [])
-
-      assert Buckets.position_override(depot.id, security.id) == :explicit_empty
-      assert Buckets.effective_position_buckets(depot.id, security.id) == []
-    end
-
-    test "clearing an override returns the position to inherit", %{
-      depot: depot,
-      security: security
-    } do
-      {:ok, default} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Default")})
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [default.id])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [])
-
-      :ok = Buckets.clear_position_override(Actor.owner_ui(), depot, security)
-
-      assert Buckets.position_override(depot.id, security.id) == :inherit
-      assert Buckets.effective_position_buckets(depot.id, security.id) == [default.id]
-    end
-
-    test "a holding can carry multiple buckets (many-to-many)", %{
-      depot: depot,
-      security: security
-    } do
-      {:ok, b1} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("A")})
-      {:ok, b2} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("B")})
-      {:ok, b3} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("C")})
-
-      :ok =
-        Buckets.set_position_override(Actor.owner_ui(), depot, security, [b1.id, b2.id, b3.id])
-
-      assert Enum.sort(Buckets.effective_position_buckets(depot.id, security.id)) ==
-               Enum.sort([b1.id, b2.id, b3.id])
-    end
-
-    test "an assignment write records exactly one journal entry", %{depot: depot} do
-      {:ok, b} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Tag")})
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [b.id])
-
-      assert [_] = Journal.list_entries(resource_type: "depot_bucket_assignment")
-    end
-
-    test "duplicate bucket ids are de-duplicated rather than crashing", %{
-      depot: depot,
-      security: security
-    } do
-      {:ok, b} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Dup")})
-
-      assert :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [b.id, b.id])
-      assert Buckets.depot_default_bucket_ids(depot.id) == [b.id]
-
-      assert :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [b.id, b.id])
-      assert Buckets.effective_position_buckets(depot.id, security.id) == [b.id]
-    end
-
-    # E25 S6 (#891), G10: a mixed set used to raise in every scoped read; it
-    # is now logged and read as explicit-empty (fail closed). The full
-    # contract is pinned in buckets/assignment_lock_test.exs.
-    test "position_override reads a corrupt mixed (nil + bucket) row set as explicit-empty", %{
-      depot: depot,
-      security: security
-    } do
-      {:ok, b} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("X")})
-
-      # position_bucket_overrides is not guard-armed, so a raw insert can bypass
-      # the context invariant that keeps explicit-empty and explicit sets apart.
-      Repo.insert_all("position_bucket_overrides", [
-        %{securities_account_id: depot.id, security_id: security.id, bucket_id: nil},
-        %{securities_account_id: depot.id, security_id: security.id, bucket_id: b.id}
-      ])
-
-      assert ExUnit.CaptureLog.capture_log(fn ->
-               assert Buckets.position_override(depot.id, security.id) == :explicit_empty
-             end) =~ "explicit-empty marker next to bucket rows"
-    end
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want cash accounts to be bucketable like depots,
-  # so that I can scope cash into the same views as my positions (ADR-0018).
-  describe "cash-account buckets" do
-    test "a cash account carries its assigned bucket set", %{cash: cash} do
-      {:ok, b} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Liquidity")})
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [b.id])
-
-      assert Buckets.cash_account_bucket_ids(cash.id) == [b.id]
-      assert [_] = Journal.list_entries(resource_type: "cash_account_bucket_assignment")
-    end
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want to define global views as include/exclude bucket sets, each change
-  # to a view's definition journaled,
-  # so that a policy rule reading the view has an audit trace when the view
-  # changes (ADR-0018 §5 as amended in Sprint 16; E25 S6, F45).
-  describe "views (definition journaled)" do
-    test "create_view is not journaled; set_view_buckets produces a filter and one entry" do
-      before = length(Journal.list_entries([]))
-
-      {:ok, b_in} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("In")})
-      {:ok, b_ex} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Ex")})
-      bucket_entries = length(Journal.list_entries([]))
-
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Strategy", include_all: false})
-      assert length(Journal.list_entries([])) == bucket_entries
-
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [b_in.id], [b_ex.id])
-
-      assert Buckets.view_filter(view.id) == {:ok, %{include: [b_in.id], exclude: [b_ex.id]}}
-
-      # The two bucket creates, then one view-definition entry for the sets.
-      assert bucket_entries - before == 2
-      assert [%{operation: :update}] = Journal.list_entries(resource_type: "view")
-      assert length(Journal.list_entries([])) == bucket_entries + 1
-    end
-
-    test "include_all yields an :all include filter" do
-      {:ok, view} =
-        Buckets.create_view(Actor.owner_ui(), %{name: view_name("Everything"), include_all: true})
-
-      assert Buckets.view_filter(view.id) == {:ok, %{include: :all, exclude: []}}
-    end
-
-    test "update_view and delete_view are journaled with the view's definition" do
-      before = length(Journal.list_entries([]))
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Draft", include_all: true})
-
-      assert {:ok, renamed} =
-               Buckets.update_view(Actor.owner_ui(), view, %{name: "Final", include_all: false})
-
-      assert renamed.name == "Final"
-      assert renamed.include_all == false
-
-      # The create is not journaled; the edit is, with the definition before
-      # and after (F45).
-      assert [%{operation: :update} = edit] = Journal.list_entries(resource_type: "view")
-      assert edit.before["name"] == "Draft"
-      assert edit.after["name"] == "Final"
-      assert length(Journal.list_entries([])) == before + 1
-
-      # Deleting a view is journaled with its definition as the before-image
-      # (ADR-0027: the delete cascades the view's target plans, so it is a
-      # financial-steering write and must set the journal actor for the armed
-      # plan tables).
-      assert {:ok, _} = Buckets.delete_view(Actor.owner_ui(), renamed)
-      refute Buckets.get_view(renamed.id)
-
-      assert [%{operation: :delete} = deleted, _edit] =
-               Journal.list_entries(resource_type: "view")
-
-      assert deleted.before["name"] == "Final"
-      assert deleted.before["include_bucket_ids"] == []
-      assert length(Journal.list_entries([])) == before + 2
-    end
-
-    test "view name is required and unique" do
-      assert {:error, changeset} = Buckets.create_view(Actor.owner_ui(), %{name: ""})
-      assert %{name: ["can't be blank"]} = errors_on(changeset)
-    end
-
-    # User story (fix round, deleted-view degradation):
-    # As a local portfolio maintainer with two tabs open,
-    # I want a stale view id (the view was deleted in the other tab) to
-    # resolve to a not-found error instead of crashing,
-    # so that every surface can degrade to the Everything scope.
-    #
-    # Acceptance criteria:
-    # - `view_filter/1`, `load_scope/2` and `load_global_scope/1` return
-    #   `{:error, :view_not_found}` for a vanished view id — no raise.
-    test "view_filter and scope loaders return a not-found error for a deleted view" do
-      {:ok, view} =
-        Buckets.create_view(Actor.owner_ui(), %{name: view_name("Gone"), include_all: true})
-
-      {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
-
-      assert Buckets.view_filter(view.id) == {:error, :view_not_found}
-      assert Buckets.load_scope(1, view.id) == {:error, :view_not_found}
-      assert Buckets.load_global_scope(view.id) == {:error, :view_not_found}
-    end
-  end
-
-  # User story (fix round, tag/scope dimension safety):
-  # As a local portfolio maintainer importing a PP export,
-  # I want an import tag that collides with a scope bucket's name to be
-  # rejected with a clear error — before and during the apply,
-  # so that the exclusive scope dimension is never silently reused as a tag
-  # and my import never aborts at the very end with an opaque dump.
   #
   # Acceptance criteria:
-  # - `ensure_tag_bucket/2` refuses a scope bucket's name with
-  #   `{:error, :name_taken_by_scope_bucket}` (no write happens).
-  # - `validate_tag_bucket_name/1` pre-flags the same collision, a name over
-  #   the 100-character bucket limit and one the text rule refuses.
-  # - A name the text rule refuses is answered by the changeset's field error
-  #   before it is looked up, and creates nothing (K13).
-  describe "tag-bucket name safety (fix round)" do
-    test "ensure_tag_bucket refuses to reuse a scope bucket's name" do
-      name = bucket_name("Haushalt")
-      {:ok, scope} = Buckets.create_bucket(Actor.owner_ui(), %{name: name, dimension: "scope"})
+  # - Each write leaves one entry on the bucket, under its actor, with the
+  #   name before and after.
+  # - A write on a bucket that is gone answers not found and leaves none.
+  test "a bucket's life is journaled, one entry a write" do
+    [old, new] = [unique("Old"), unique("New")]
+    agent = Actor.api_token_rw("synthetic")
+    mark = journal_mark()
 
-      assert {:error, :name_taken_by_scope_bucket} =
-               Buckets.ensure_tag_bucket(Actor.import_session(), "  #{name} ")
+    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: old})
+    {:ok, renamed} = Buckets.update_bucket(agent, bucket, %{name: new})
+    assert Buckets.list_buckets() == [renamed]
+    assert Buckets.get_bucket!(bucket.id).name == new
 
-      # No second bucket appeared and the scope bucket is untouched.
-      assert [%{id: id, dimension: "scope"}] =
-               Enum.filter(Buckets.list_buckets(), &(&1.name == name))
+    {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), renamed)
+    assert Buckets.get_bucket(bucket.id) == nil
+    assert Buckets.delete_bucket(Actor.owner_ui(), renamed) == {:error, :not_found}
+    assert Buckets.update_bucket(Actor.owner_ui(), renamed, %{name: old}) == {:error, :not_found}
 
-      assert id == scope.id
-    end
+    entries = entries_since(mark)
 
-    test "ensure_tag_bucket answers a control character as the name's error" do
-      assert {:error, changeset} = Buckets.ensure_tag_bucket(Actor.import_session(), "Tag\u0000")
+    assert Enum.map(entries, &{&1.operation, &1.actor_type, &1.before["name"], &1.after["name"]}) ==
+             [
+               {:create, :owner_ui, nil, old},
+               {:update, :api_token_rw, old, new},
+               {:delete, :owner_ui, new, nil}
+             ]
 
-      assert errors_on(changeset) ==
-               %{name: ["must not contain control characters or line breaks"]}
-
-      assert Buckets.list_buckets() == []
-    end
-
-    test "validate_tag_bucket_name pre-flags every name no tag bucket can take" do
-      name = bucket_name("Firma")
-      {:ok, _} = Buckets.create_bucket(Actor.owner_ui(), %{name: name, dimension: "scope"})
-
-      assert Buckets.validate_tag_bucket_name(name) ==
-               {:error, :name_taken_by_scope_bucket}
-
-      assert Buckets.validate_tag_bucket_name(String.duplicate("x", 101)) ==
-               {:error, :name_too_long}
-
-      assert Buckets.validate_tag_bucket_name("Tag\u0000") ==
-               {:error, {:text, :control_characters}}
-
-      assert Buckets.validate_tag_bucket_name(String.duplicate("x", 100)) == :ok
-      assert Buckets.validate_tag_bucket_name("PP Import 2026-07-12") == :ok
-    end
+    assert Enum.uniq(Enum.map(entries, &{&1.resource_type, &1.resource_id})) ==
+             [{"bucket", to_string(bucket.id)}]
   end
 
-  # User story:
-  # As a local portfolio maintainer,
-  # I want to list and fetch buckets and views,
-  # so that later API/MCP and UI stories have read access to the model (ADR-0018).
-  describe "reads" do
-    test "list_buckets and get_bucket!/list_views and get_view!" do
-      name = bucket_name("Z-bucket")
-      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Z-view", include_all: true})
+  test "a bucket needs a name, and no two share one" do
+    taken = bucket!("Core").name
 
-      assert Enum.any?(Buckets.list_buckets(), &(&1.id == bucket.id))
-      assert Buckets.get_bucket!(bucket.id).name == name
-
-      assert Enum.any?(Buckets.list_views(), &(&1.id == view.id))
-      assert Buckets.get_view!(view.id).name == "Z-view"
-    end
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want a per-portfolio scope that says whether a position or cash account is
-  # in a chosen view, with no view meaning "everything",
-  # so that analytics can restrict to a view over the single-count universe
-  # without re-querying per holding (ADR-0018, #444).
-  # User story (#802):
-  # As the Views page composing each bucket's "where it is used" line,
-  # I want the instance-wide assignment maps in one read,
-  # so that usage is derived from the same data the scope resolution uses.
-  describe "global_assignments/0" do
-    test "returns depot defaults, cash assignments and overrides instance-wide", %{
-      depot: depot,
-      cash: cash,
-      security: security
-    } do
-      {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Core")})
-      {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Tag")})
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [core.id])
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [core.id, tag.id])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [tag.id])
-
-      assignments = Buckets.global_assignments()
-
-      assert assignments.depot_defaults == %{depot.id => [core.id]}
-      assert Enum.sort(assignments.cash[cash.id]) == Enum.sort([core.id, tag.id])
-      assert assignments.overrides == %{{depot.id, security.id} => {:explicit, [tag.id]}}
-    end
-  end
-
-  describe "load_scope/2 + membership" do
-    test "nil view yields :unscoped and everything is in scope", %{
-      depot: depot,
-      cash: cash,
-      security: security
-    } do
-      scope = Buckets.load_scope(depot.portfolio_id, nil)
-      assert scope == :unscoped
-      assert Buckets.position_in_scope?(scope, depot.id, security.id)
-      assert Buckets.cash_in_scope?(scope, cash.id)
-    end
-
-    test "an include view scopes positions by their effective buckets (override beats depot default)",
-         %{
-           depot: depot,
-           security: security
-         } do
-      {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Core")})
-      {:ok, krypto} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Krypto")})
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "CoreView", include_all: false})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [core.id], [])
-
-      # Depot default = Core -> position inherits and is in scope.
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [core.id])
-      scope = Buckets.load_scope(depot.portfolio_id, view.id)
-      assert Buckets.position_in_scope?(scope, depot.id, security.id)
-
-      # Override to Krypto -> no longer in the Core view.
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [krypto.id])
-      scope = Buckets.load_scope(depot.portfolio_id, view.id)
-      refute Buckets.position_in_scope?(scope, depot.id, security.id)
-    end
-
-    test "explicit-empty position is out of a specific include view but in :all", %{
-      depot: depot,
-      security: security
-    } do
-      {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Core")})
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [core.id])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [])
-
-      {:ok, specific} = Buckets.create_view(Actor.owner_ui(), %{name: "Spec", include_all: false})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), specific, [core.id], [])
-
-      refute Buckets.position_in_scope?(
-               Buckets.load_scope(depot.portfolio_id, specific.id),
-               depot.id,
-               security.id
-             )
-
-      {:ok, everything} =
-        Buckets.create_view(Actor.owner_ui(), %{name: view_name("All"), include_all: true})
-
-      assert Buckets.position_in_scope?(
-               Buckets.load_scope(depot.portfolio_id, everything.id),
-               depot.id,
-               security.id
-             )
-    end
-
-    test "exclude wins and cash respects its bucket", %{
-      depot: depot,
-      cash: cash,
-      security: security
-    } do
-      {:ok, family} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Family")})
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "NoFamily", include_all: true})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [], [family.id])
-
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [family.id])
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [family.id])
-
-      scope = Buckets.load_scope(depot.portfolio_id, view.id)
-      refute Buckets.position_in_scope?(scope, depot.id, security.id)
-      refute Buckets.cash_in_scope?(scope, cash.id)
-    end
-  end
-
-  # User story:
-  # As a local maintainer (or an LLM over MCP),
-  # I want assignment/view writes that reference a non-existent bucket to fail
-  # cleanly rather than crash, so the API can return a 422 instead of a 500.
-  describe "unknown bucket ids are rejected, not raised" do
-    @unknown_bucket_id 999_999
-
-    test "set_depot_default_buckets/set_cash_account_buckets/set_position_override reject unknown ids",
-         %{depot: depot, cash: cash, security: security} do
-      assert {:error, :bucket_ids} =
-               Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [@unknown_bucket_id])
-
-      assert {:error, :bucket_ids} =
-               Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [@unknown_bucket_id])
-
-      assert {:error, :bucket_ids} =
-               Buckets.set_position_override(
-                 Actor.owner_ui(),
-                 depot,
-                 security,
-                 [@unknown_bucket_id]
-               )
-    end
-
-    test "set_view_buckets rejects unknown include/exclude ids" do
-      {:ok, view} =
-        Buckets.create_view(Actor.owner_ui(), %{name: view_name("V"), include_all: false})
-
-      assert {:error, :bucket_ids} =
-               Buckets.set_view_buckets(Actor.owner_ui(), view, [@unknown_bucket_id], [])
-
-      assert {:error, :bucket_ids} =
-               Buckets.set_view_buckets(Actor.owner_ui(), view, [], [@unknown_bucket_id])
-    end
-
-    # User story (E25 S4, F12):
-    # As the operator's agent setting a view's buckets,
-    # I want a bucket named twice in one list to count once,
-    # so that an otherwise valid request is not a server error.
-    #
-    # Acceptance criteria:
-    # - Repeated include and exclude ids are de-duplicated, like the sibling
-    #   writers; the view ends up with each bucket once.
-    test "set_view_buckets de-duplicates repeated include and exclude ids" do
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Twice", include_all: false})
-      {:ok, alpha} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Alpha")})
-      {:ok, beta} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Beta")})
-
-      assert :ok =
-               Buckets.set_view_buckets(
-                 Actor.owner_ui(),
-                 view,
-                 [alpha.id, alpha.id],
-                 [beta.id, beta.id, beta.id]
-               )
-
-      assert {:ok, %{include: [alpha_id], exclude: [beta_id]}} = Buckets.view_filter(view.id)
-      assert alpha_id == alpha.id
-      assert beta_id == beta.id
+    for {name, message} <- [{"", "can't be blank"}, {taken, "has already been taken"}] do
+      assert {:error, changeset} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
+      assert {name, errors_on(changeset)} == {name, %{name: [message]}}
     end
   end
 
@@ -582,190 +82,291 @@ defmodule Portfolixir.BucketsTest do
   # so that scoped totals keep adding up while free tag buckets stay overlapping.
   #
   # Acceptance criteria:
-  # - A bucket carries a dimension: "tag" (default, overlapping) or "scope"
-  #   (exclusive); anything else is rejected.
-  # - The dimension is fixed at creation — flipping it later could silently
-  #   break the at-most-one-scope-bucket invariant on existing assignments.
-  # - A depot or cash account carries AT MOST ONE scope bucket; assigning a
-  #   second returns a clear context error instead of writing.
-  # - Tag buckets stay unrestricted (any number, alongside the scope bucket).
-  # User story (fix round, matches-nothing views):
-  # As a local portfolio maintainer,
-  # I want a view whose resolution matches zero accounts to be detectable,
-  # so that the UI can hint "matches no accounts" instead of showing a
-  # silent 0 total.
+  # - A bucket is a "tag" unless it is made a "scope"; no other dimension is
+  #   accepted.
+  # - The dimension is fixed at creation: flipping it later could silently
+  #   break the at-most-one-scope-bucket invariant on existing assignments. A
+  #   rename that names the dimension it has goes through.
+  test "a bucket's dimension is chosen when it is made, and stays" do
+    create = &Buckets.create_bucket(Actor.owner_ui(), Map.put(&1, :name, unique("Main")))
+
+    assert {:ok, %{dimension: "tag"} = tag} = create.(%{})
+    assert {:ok, %{dimension: "scope"}} = create.(%{dimension: "scope"})
+    assert {:error, changeset} = create.(%{dimension: "layer"})
+    assert errors_on(changeset) == %{dimension: ["is invalid"]}
+
+    assert {:error, changeset} =
+             Buckets.update_bucket(Actor.owner_ui(), tag, %{dimension: "scope"})
+
+    assert errors_on(changeset) == %{dimension: ["cannot be changed after creation"]}
+
+    renamed = unique("Primary")
+
+    assert {:ok, %{name: ^renamed, dimension: "tag"}} =
+             Buckets.update_bucket(Actor.owner_ui(), tag, %{name: renamed, dimension: "tag"})
+  end
+
+  # User story (#770):
+  # As the operator,
+  # I want a bucket colour accepted only as a six-digit hex value,
+  # so that a stored value, which lands in a style attribute, can never carry
+  # CSS declarations onto the page.
   #
   # Acceptance criteria:
-  # - A view whose only include bucket was deleted matches nothing.
-  # - A view with `include_all` or with a still-assigned include bucket
-  #   matches; the unscoped Everything scope always matches.
-  describe "scope_matches_any_account?/1 (fix round)" do
-    test "a view whose only include bucket was deleted matches no accounts",
-         %{depot: depot} do
-      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Orphan")})
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Orphaned", include_all: false})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
+  # - "#RRGGBB" in either case passes; blank passes (no colour).
+  # - Anything else, including a value with a semicolon or url(), is refused.
+  test "a colour is six hex digits or none" do
+    refused = %{color: ["must be a #RRGGBB colour"]}
 
-      assert Buckets.scope_matches_any_account?(Buckets.load_global_scope(view.id))
-
-      # Deleting the bucket cascades it out of the view's include set.
-      {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), bucket)
-
-      refute Buckets.scope_matches_any_account?(Buckets.load_global_scope(view.id))
-    end
-
-    test "include_all views and the Everything scope always match" do
-      {:ok, view} =
-        Buckets.create_view(Actor.owner_ui(), %{name: view_name("All"), include_all: true})
-
-      assert Buckets.scope_matches_any_account?(Buckets.load_global_scope(view.id))
-      assert Buckets.scope_matches_any_account?(:unscoped)
-    end
-
-    test "a position override alone keeps a view matching", %{depot: depot, security: security} do
-      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Solo")})
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "SoloView", include_all: false})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-
-      refute Buckets.scope_matches_any_account?(Buckets.load_global_scope(view.id))
-
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [bucket.id])
-
-      assert Buckets.scope_matches_any_account?(Buckets.load_global_scope(view.id))
-    end
-
-    # An explicit-empty override deliberately assigns no buckets, so it can
-    # never make a view match — and it must not crash the check either.
-    test "an explicit-empty override does not make a view match", %{
-      depot: depot,
-      security: security
-    } do
-      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Solo")})
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "SoloView", include_all: false})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [])
-
-      refute Buckets.scope_matches_any_account?(Buckets.load_global_scope(view.id))
+    for {color, errors} <- [
+          {"#12ab3F", %{}},
+          {"#000000", %{}},
+          {nil, %{}},
+          {"", %{}},
+          {"red", refused},
+          {"#fff", refused},
+          {"#12ab3Fzz", refused},
+          {"red;position:fixed;inset:0", refused},
+          {"url(https://x)", refused}
+        ] do
+      changeset = Bucket.changeset(%Bucket{}, %{name: "B", color: color})
+      assert {color, errors_on(changeset)} == {color, errors}
     end
   end
 
-  describe "exclusive scope dimension" do
-    test "buckets default to the tag dimension and accept scope at creation" do
-      {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Krypto")})
-      assert tag.dimension == "tag"
+  # User story (ADR-0024, epic story 5; fix round, tag/scope dimension safety):
+  # As a local portfolio maintainer importing a PP export,
+  # I want a tag I enter to reuse the tag bucket of that name or make one, and
+  # refused where the name is a scope bucket's,
+  # so that the exclusive scope dimension is never silently reused as a tag.
+  #
+  # Acceptance criteria:
+  # - The name counts trimmed; a bucket made for it is journaled under the
+  #   import.
+  # - A name the text rule refuses is answered as the name's error before it is
+  #   looked up (K13).
+  # - Neither refusal writes anything.
+  test "an import's tag makes a tag bucket or finds the one of its name" do
+    name = unique("PP Import")
+    mark = journal_mark()
 
-      {:ok, scope} =
-        Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Main"), dimension: "scope"})
+    assert {:ok, %{name: ^name, dimension: "tag"} = bucket} =
+             Buckets.ensure_tag_bucket(Actor.import_session(), "  #{name}  ")
 
-      assert scope.dimension == "scope"
+    assert [%{operation: :create, actor_type: :import_session, resource_type: "bucket"} = entry] =
+             entries_since(mark)
 
-      assert {:error, changeset} =
-               Buckets.create_bucket(Actor.owner_ui(), %{
-                 name: bucket_name("Bad"),
-                 dimension: "layer"
-               })
+    assert entry.resource_id == to_string(bucket.id)
 
-      assert %{dimension: ["is invalid"]} = errors_on(changeset)
+    assert {:ok, reused} = Buckets.ensure_tag_bucket(Actor.import_session(), name)
+    assert reused.id == bucket.id
+    assert length(Buckets.list_buckets()) == 1
+  end
+
+  test "an import's tag is refused where the name is a scope bucket's" do
+    scope = bucket!("Haushalt", "scope")
+    mark = journal_mark()
+
+    assert Buckets.ensure_tag_bucket(Actor.import_session(), "  #{scope.name} ") ==
+             {:error, :name_taken_by_scope_bucket}
+
+    assert Buckets.list_buckets() == [scope]
+    assert entries_since(mark) == []
+  end
+
+  test "an import's tag with a control character is the name's error" do
+    mark = journal_mark()
+
+    assert {:error, changeset} = Buckets.ensure_tag_bucket(Actor.import_session(), "Tag\u0000")
+
+    assert errors_on(changeset) ==
+             %{name: ["must not contain control characters or line breaks"]}
+
+    assert Buckets.list_buckets() == []
+    assert entries_since(mark) == []
+  end
+
+  # User story (fix round; E25 S4, G17 and G24, #889):
+  # As a local portfolio maintainer importing a PP export,
+  # I want a tag that cannot be used refused in the preview,
+  # so that my import never aborts at the very end with an opaque dump.
+  #
+  # Acceptance criteria:
+  # - Each row: a name and what the pre-check says, as the apply would.
+  # - The bound of 100 counts code points, the unit the database counts, not
+  #   the characters a reader sees.
+  test "a tag's name is checked before the import writes" do
+    # One character, three code points.
+    marked = "e\u0301\u0301"
+
+    for {what, name, answer} <- [
+          {"a new name", "PP Import 2026-07-12", :ok},
+          {"a tag bucket's", bucket!("Krypto").name, :ok},
+          {"a scope bucket's", bucket!("Firma", "scope").name,
+           {:error, :name_taken_by_scope_bucket}},
+          {"100 code points", String.duplicate("x", 100), :ok},
+          {"101 code points", String.duplicate("x", 101), {:error, :name_too_long}},
+          {"33 characters of 99 code points", String.duplicate(marked, 33), :ok},
+          {"34 characters of 102 code points", String.duplicate(marked, 34),
+           {:error, :name_too_long}},
+          {"a NUL", "PP\u0000Import", {:error, {:text, :control_characters}}}
+        ] do
+      assert {what, Buckets.validate_tag_bucket_name(name)} == {what, answer}
     end
+  end
 
-    test "the dimension cannot be changed after creation" do
-      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Main")})
+  # User story (E25 S6, F45, G29, T-10):
+  # As the operator whose policy rule reads a view,
+  # I want deleting a bucket that the view includes or excludes to leave the
+  # view's prior sets in the journal,
+  # so that the rule's changed finding is traceable to the delete.
+  #
+  # Acceptance criteria:
+  # - The bucket leaves the set it stood in through the journaled set writer:
+  #   a `view` entry holds the prior and the new sets, the other set unchanged.
+  # - The bucket's own delete entry names every view it was removed from.
+  # - No new refusal: the delete succeeds although a rule reads the view.
+  test "deleting a bucket takes it out of a view's sets, journaled" do
+    world = base_world()
+    security = create_security!(name: "Kestrel Industrial Group NV", ticker: nil)
 
-      assert {:error, changeset} =
-               Buckets.update_bucket(Actor.owner_ui(), bucket, %{dimension: "scope"})
+    cap = %{
+      subject_type: "security",
+      security_id: security.id,
+      measure: "weight",
+      kind: "cap",
+      threshold: "10",
+      severity: "hard"
+    }
 
-      assert %{dimension: ["cannot be changed after creation"]} = errors_on(changeset)
+    for side <- [:include, :exclude] do
+      [%{id: kept}, %{id: other}] = [bucket!("Core"), bucket!("Family")]
+      leaving = bucket!("Tactical")
+      view = view!("Long term", [])
 
-      # A no-op dimension value alongside a rename still goes through.
-      new_name = bucket_name("Primary")
+      {include, exclude} =
+        if side == :include,
+          do: {[kept, leaving.id], [other]},
+          else: {[kept], [other, leaving.id]}
 
-      assert {:ok, renamed} =
-               Buckets.update_bucket(Actor.owner_ui(), bucket, %{
-                 name: new_name,
-                 dimension: "tag"
-               })
+      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, include, exclude)
+      policy_rule!(world, "Single name at most 10 %, #{side}", cap, view_id: view.id)
+      mark = journal_mark()
 
-      assert renamed.name == new_name
+      assert {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), leaving)
+
+      assert [edited, deleted] = entries_since(mark)
+      sets = &{&1["include_bucket_ids"], &1["exclude_bucket_ids"]}
+
+      assert {side, edited.operation, edited.resource_type, edited.resource_id} ==
+               {side, :update, "view", to_string(view.id)}
+
+      assert {side, sets.(edited.before)} == {side, {include, exclude}}
+      assert {side, sets.(edited.after)} == {side, {[kept], [other]}}
+
+      assert {side, deleted.operation, deleted.resource_id, deleted.before["name"]} ==
+               {side, :delete, to_string(leaving.id), leaving.name}
+
+      memberships = deleted.before["memberships"]
+
+      assert {side, memberships["view_include"], memberships["view_exclude"]} ==
+               if(side == :include, do: {side, [view.id], []}, else: {side, [], [view.id]})
     end
+  end
 
-    test "a depot carries at most one scope bucket; tag buckets stay unrestricted",
-         %{depot: depot} do
-      {:ok, scope_a} =
-        Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("A"), dimension: "scope"})
+  # User story (E25 S6, G19, T-10):
+  # As the operator who gave a position its own buckets,
+  # I want a position whose only specific bucket is deleted to stay at
+  # "no buckets (excluded)",
+  # so that it does not silently start inheriting its depot's buckets and
+  # appear in views that did not contain it.
+  #
+  # Acceptance criteria:
+  # - An override that loses its last bucket is explicit-empty afterwards,
+  #   not inherit; one that keeps another bucket keeps it.
+  # - The depot's default set and the cash account's set lose the bucket.
+  # - Each affected owner gets its own journal entry, and the bucket's delete
+  #   entry names them.
+  test "an override that loses its last bucket stays without one, each owner journaled" do
+    %{depot: depot, cash: cash} = base_world()
+    only = create_security!(name: "Harbor Light Utilities SE", ticker: nil)
+    both = create_security!(name: "Kestrel Industrial Group NV", ticker: nil)
+    tactical = bucket!("Tactical")
+    %{id: kept} = bucket!("Long term")
 
-      {:ok, scope_b} =
-        Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("B"), dimension: "scope"})
+    owner = Actor.owner_ui()
+    :ok = Buckets.set_depot_default_buckets(owner, depot, [tactical.id, kept])
+    :ok = Buckets.set_cash_account_buckets(owner, cash, [tactical.id])
+    :ok = Buckets.set_position_override(owner, depot, only, [tactical.id])
+    :ok = Buckets.set_position_override(owner, depot, both, [tactical.id, kept])
+    mark = journal_mark()
 
-      {:ok, tag_x} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("X")})
-      {:ok, tag_y} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Y")})
+    assert {:ok, _} = Buckets.delete_bucket(owner, tactical)
 
-      assert {:error, :exclusive_bucket_conflict} =
-               Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [
-                 scope_a.id,
-                 scope_b.id
-               ])
+    assert Buckets.position_override(depot.id, only.id) == :explicit_empty
+    assert Buckets.position_override(depot.id, both.id) == {:explicit, [kept]}
+    assert Buckets.depot_default_bucket_ids(depot.id) == [kept]
+    assert Buckets.cash_account_bucket_ids(cash.id) == []
 
-      assert Buckets.depot_default_bucket_ids(depot.id) == []
+    entries = entries_since(mark)
 
-      assert :ok =
-               Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [
-                 scope_a.id,
-                 tag_x.id,
-                 tag_y.id
-               ])
+    assert Enum.frequencies_by(entries, &{&1.resource_type, &1.operation}) == %{
+             {"depot_bucket_assignment", :update} => 1,
+             {"cash_account_bucket_assignment", :update} => 1,
+             {"position_bucket_override", :update} => 2,
+             {"bucket", :delete} => 1
+           }
 
-      assert Buckets.depot_default_bucket_ids(depot.id) |> Enum.sort() ==
-               Enum.sort([scope_a.id, tag_x.id, tag_y.id])
-    end
+    assert List.last(entries).before["memberships"] == %{
+             "view_include" => [],
+             "view_exclude" => [],
+             "depot_defaults" => [depot.id],
+             "cash_accounts" => [cash.id],
+             "position_overrides" => [
+               %{"securities_account_id" => depot.id, "security_id" => only.id},
+               %{"securities_account_id" => depot.id, "security_id" => both.id}
+             ]
+           }
+  end
 
-    # Fix round: the override path enforces the same invariant as the account
-    # paths — otherwise a position override could double-count a position
-    # into two scope-scoped totals.
-    test "a position override carries at most one scope bucket",
-         %{depot: depot, security: security} do
-      {:ok, scope_a} =
-        Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("OA"), dimension: "scope"})
+  # User story (E25 S6 review round, G19/T-10):
+  # As the operator whose sets were stored before the exclusive scope rule
+  # held for them,
+  # I want deleting an unrelated tag bucket to go through,
+  # so that a set the rule would refuse today never blocks a delete that
+  # only removes a bucket from it.
+  #
+  # Acceptance criteria:
+  # - The delete succeeds; the override, the depot's, the cash account's and
+  #   the view's set keep their other buckets.
+  # - Today's writers still refuse such a set.
+  test "a stored set with two scope buckets does not block another bucket's delete" do
+    %{depot: depot, cash: cash} = base_world()
+    security = create_security!(name: "Harbor Light Utilities SE", ticker: nil)
+    kept = for name <- ["Scope one", "Scope two"], do: bucket!(name, "scope").id
+    tag = bucket!("Tag")
+    view = view!("Both", [%{id: hd(kept)}, %{id: List.last(kept)}, tag])
 
-      {:ok, scope_b} =
-        Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("OB"), dimension: "scope"})
+    for {schema, set_owner} <- [
+          {SecuritiesAccountBucket, %{securities_account_id: depot.id}},
+          {CashAccountBucket, %{cash_account_id: cash.id}},
+          {PositionBucketOverride, %{securities_account_id: depot.id, security_id: security.id}}
+        ],
+        do:
+          Repo.insert_all(
+            schema,
+            for(id <- kept ++ [tag.id], do: Map.put(set_owner, :bucket_id, id))
+          )
 
-      {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("OTag")})
+    assert {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), tag)
 
-      assert {:error, :exclusive_bucket_conflict} =
-               Buckets.set_position_override(Actor.owner_ui(), depot, security, [
-                 scope_a.id,
-                 scope_b.id
-               ])
+    assert Buckets.position_override(depot.id, security.id) == {:explicit, kept}
+    assert Buckets.depot_default_bucket_ids(depot.id) == kept
+    assert Buckets.cash_account_bucket_ids(cash.id) == kept
+    assert {:ok, %{include: included}} = Buckets.view_filter(view.id)
+    assert Enum.sort(included) == kept
 
-      # Nothing was written: the position still inherits.
-      assert Buckets.position_override(depot.id, security.id) == :inherit
-
-      # One scope bucket plus tags stays fine.
-      assert :ok =
-               Buckets.set_position_override(Actor.owner_ui(), depot, security, [
-                 scope_a.id,
-                 tag.id
-               ])
-
-      assert {:explicit, ids} = Buckets.position_override(depot.id, security.id)
-      assert Enum.sort(ids) == Enum.sort([scope_a.id, tag.id])
-    end
-
-    test "a cash account carries at most one scope bucket", %{cash: cash} do
-      {:ok, scope_a} =
-        Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("A"), dimension: "scope"})
-
-      {:ok, scope_b} =
-        Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("B"), dimension: "scope"})
-
-      assert {:error, :exclusive_bucket_conflict} =
-               Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [scope_a.id, scope_b.id])
-
-      assert Buckets.cash_account_bucket_ids(cash.id) == []
-
-      assert :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [scope_a.id])
-      assert Buckets.cash_account_bucket_ids(cash.id) == [scope_a.id]
-    end
+    assert Buckets.set_position_override(Actor.owner_ui(), depot, security, kept) ==
+             {:error, :exclusive_bucket_conflict}
   end
 end

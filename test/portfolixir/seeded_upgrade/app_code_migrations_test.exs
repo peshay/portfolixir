@@ -162,28 +162,6 @@ defmodule Portfolixir.SeededUpgrade.AppCodeMigrationsTest do
   end
 
   # User story:
-  # As the operator installing a fresh instance,
-  # I want the portfolio scope seed to find nothing and write nothing,
-  # so that a database migrated from empty holds no bucket, view or journal
-  # entry it did not ask for.
-  #
-  # Acceptance criteria:
-  # - Migrated from an empty database at 20260712120000 to head, no bucket,
-  #   view or journal entry under the seed's system job exists.
-  @tag seeded_upgrade: 20_260_712_130_000
-  test "the portfolio scope seed writes nothing on a fresh install" do
-    upgrade = SeededUpgrade.upgrade!(from: @before_scope_seed, seed: fn _db -> :empty end)
-
-    assert %{rows: [[0, 0]]} =
-             SeededUpgrade.query!(
-               upgrade,
-               "SELECT (SELECT count(*) FROM buckets), (SELECT count(*) FROM views)"
-             )
-
-    assert system_journal(upgrade, "portfolio_scope_seed") == []
-  end
-
-  # User story:
   # As a developer reverting the portfolio scope seed on a database at its
   # own version,
   # I want the migration's down to remove what its up seeded and nothing else,

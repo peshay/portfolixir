@@ -14,6 +14,8 @@ defmodule Portfolixir.JournalTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.Security
+  alias Portfolixir.Journal
   alias Portfolixir.Journal.Serializer
   alias Portfolixir.Portfolios
 
@@ -104,6 +106,29 @@ defmodule Portfolixir.JournalTest do
       assert {^what, {:error, %Ecto.Changeset{}}} = {what, write.()}
       assert {what, fingerprint()} == {what, before}
     end
+  end
+
+  # User story (ADR-0017):
+  # As an operator who trusts the journal to be complete,
+  # I want a write whose entry cannot be stored to fail with it,
+  # so that no change of my data stands without a record of it.
+  #
+  # Acceptance criteria:
+  # - A security is written under an entry that names no kind of record: the
+  #   answer is the entry's refusal, and neither of the two is stored.
+  test "a write whose entry is refused is taken back with it" do
+    attrs = %{name: "Unrecorded Co", currency_code: "EUR", asset_class: "equity"}
+    before = fingerprint()
+
+    answer =
+      Ecto.Multi.new()
+      |> Ecto.Multi.insert(:security, Security.changeset(%Security{}, attrs))
+      |> Journal.record(agent(), resource_type: "", operation: :create, source: :security)
+      |> Repo.transaction()
+
+    assert {:error, :journal_entry, refused, %{security: _written}} = answer
+    assert errors_on(refused) == %{resource_type: ["can't be blank"]}
+    assert fingerprint() == before
   end
 
   describe "the bulk asset class" do

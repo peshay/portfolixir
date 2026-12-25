@@ -159,6 +159,30 @@ defmodule Portfolixir.Input.TextTest do
     assert_received {:answer, {:error, :too_long}}
   end
 
+  # User story (E25 S4, G17, #889):
+  # As an operator whose plan or portfolio has a long name,
+  # I want a name derived from it cut to its bound between two characters,
+  # so that a copy or a seeded bucket is stored under a name I can read.
+  #
+  # Acceptance criteria:
+  # - The bound counts code points, and what is left out is never part of a
+  #   character.
+  test "a text is cut to its bound without splitting a character" do
+    combined = "e" <> c(0x0301) <> c(0x0301)
+
+    for {what, text, max, cut} <- [
+          {"short enough", "Growth", 120, "Growth"},
+          {"as long as the bound", "Growth", 6, "Growth"},
+          {"one too long", "Growth", 5, "Growt"},
+          {"a character that fits", "a" <> combined, 4, "a" <> combined},
+          {"one that fits in part", String.duplicate(combined, 10), 10,
+           String.duplicate(combined, 3)},
+          {"no room", "Growth", 0, ""}
+        ] do
+      assert {what, Text.truncate(text, max)} == {what, cut}
+    end
+  end
+
   # User story (E25 S4, G24):
   # As an agent storing attributes of its own on a security,
   # I want every key and every text of them judged, however deep it stands,

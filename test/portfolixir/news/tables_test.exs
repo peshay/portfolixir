@@ -250,6 +250,8 @@ defmodule Portfolixir.News.TablesTest do
              :category_id},
             {%{class: "regulatory", category_id: category.id}, :security_id},
             {%{class: "thematic", security_id: security.id}, :category_id},
+            {%{class: "thematic", security_id: security.id, category_id: category.id},
+             :security_id},
             {%{class: "aggregator", security_id: security.id}, :security_id},
             {%{class: "aggregator", category_id: category.id}, :category_id}
           ] do
@@ -268,6 +270,7 @@ defmodule Portfolixir.News.TablesTest do
             %{class: "regulatory", category_id: category.id},
             %{class: "thematic"},
             %{class: "thematic", security_id: security.id},
+            %{class: "thematic", security_id: security.id, category_id: category.id},
             %{class: "aggregator", security_id: security.id},
             %{class: "aggregator", category_id: category.id}
           ] do

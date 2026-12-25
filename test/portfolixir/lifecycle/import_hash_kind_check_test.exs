@@ -7,13 +7,12 @@ defmodule Portfolixir.Lifecycle.ImportHashKindCheckTest do
   # hashed row to `balance_adjustment` and keep its hash. A validated CHECK
   # would then stop the upgrade on that instance.
   #
-  # The migrator cannot be driven under the SQL sandbox, so, like
-  # target_plans_migration_test.exs, this test rebuilds the state before the
-  # migration inside the sandbox transaction (the constraint dropped, a legacy
-  # row seeded the way the old writer made it) and runs the migration's own
-  # step on it. Everything rolls back at the end of the test. The report of the
-  # migration that later refused retiring a held hash is read here the same
-  # way, over an instance with nothing to report.
+  # The migrator cannot be driven under the SQL sandbox, so this test rebuilds
+  # the state before the migration inside the sandbox transaction (the
+  # constraint dropped, a legacy row seeded the way the old writer made it) and
+  # runs the migration's own step on it. Everything rolls back at the end of
+  # the test. The report of the migration that later refused retiring a held
+  # hash is read here the same way, over an instance with nothing to report.
   #
   # async: false — the test drops and re-adds a constraint on `transactions`,
   # which takes a lock every concurrent test on the ledger would wait on.

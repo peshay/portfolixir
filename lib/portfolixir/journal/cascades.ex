@@ -23,9 +23,10 @@ defmodule Portfolixir.Journal.Cascades do
   `test/invariants/cascade_removals_test.exs` enumerates the real foreign keys
   from `pg_constraint` and fails, naming it, on a cascading key missing here,
   listed twice, gone, reshaped or pointing at a function that does not exist.
-  The behaviour is pinned per parent in
-  `test/portfolixir/journal/cascade_removals_test.exs` and
-  `test/portfolixir/buckets/view_definition_journal_test.exs`.
+  The behaviour is pinned per parent: a classification, a category and a view
+  in `test/portfolixir/dry_run_delete_test.exs`, a plan version in
+  `test/portfolixir/journal/cascade_removals_test.exs`, a bucket in
+  `test/portfolixir/buckets_test.exs`.
   """
 
   alias Portfolixir.Buckets

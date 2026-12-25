@@ -1,8 +1,9 @@
 defmodule Portfolixir.Portfolios.PricingContextTest do
+  # The market data one read loads and hands to every valuation inside it
+  # (ADR-0035), against the lookups it replaces. The rates loaded in bulk stand
+  # in fx_test.exs.
   use Portfolixir.DataCase, async: true
 
-  # Market data loaded once for a read (`PricingContext`) against the lookups it
-  # replaces: whatever context a read is handed, its answer is the same.
   import Portfolixir.Assertions, only: [digits: 1]
 
   import Portfolixir.WorldFixtures,
@@ -26,143 +27,90 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
     ]
 
   alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Fx
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Allocation
   alias Portfolixir.Portfolios.PricingContext
   alias Portfolixir.Portfolios.Valuation
 
-  # A multi-portfolio, multi-currency, quote/trade-price-mixed fixture.
-  #
-  #   * 5 portfolios: two EUR-based, one USD-based, one kept in pence (GBX,
-  #     which triangulates through GBP and the hub) and one without an account.
-  #   * cash accounts in EUR, USD, GBX and NOK (NOK has no stored rate on
-  #     purpose).
-  #   * securities quoted in EUR, USD and GBX, one priced only by an own trade,
-  #     one with no price at all, one whose currency has no rate path, and two
-  #     whose newest close is older than their splits.
-  #   * a security no portfolio holds.
-  defp world do
-    put_rates()
-
-    eur_a = base_world(name: "Synthetic Portfolio A", currency: "EUR")
-    usd_b = base_world(name: "Synthetic Portfolio B", currency: "USD")
-    eur_c = base_world(name: "Synthetic Portfolio C", currency: "EUR")
-    pence = base_world(name: "Synthetic Pence Portfolio", currency: "GBX")
-
-    nok_pair = further_depot(eur_c, "Synthetic NOK", "NOK")
-    securities = securities()
-
-    seed_eur_a(eur_a, securities)
-    seed_usd_b(usd_b, securities)
-    seed_eur_c(eur_c, nok_pair, securities)
-    seed_pence(pence, securities)
-
-    put_quotes(securities)
-
-    %{
-      eur_a: eur_a,
-      usd_b: usd_b,
-      eur_c: eur_c,
-      pence: pence,
-      empty: portfolio!("Synthetic Empty Portfolio"),
-      securities: securities,
-      unheld: create_security!(name: "Synthetic Unheld", ticker: nil, currency: "NOK")
-    }
-  end
-
-  defp put_rates do
-    put_rate!("USD", ~D[2026-01-05], "1.05")
+  # Five portfolios: A and C in EUR, B in USD, P in pence, whose base is itself
+  # converted through the pound, and one without an account. They hold eight
+  # securities: four quoted (in EUR, USD, pence and NOK), two whose newest close
+  # is older than their splits, one priced only by its own buy, one priced by
+  # nothing. The NOK has no rate, here, in C's second cash account and for the
+  # security nobody holds. One euro is 1.25 USD, 0.80 GBP and 0.95 CHF; the 1.05
+  # USD is an older rate.
+  setup do
+    put_rate!("USD", ~D[2026-03-11], "1.05")
 
     for {currency, rate} <- [{"USD", "1.25"}, {"GBP", "0.80"}, {"CHF", "0.95"}],
-        do: put_rate!(currency, ~D[2026-06-05], rate)
-  end
+        do: put_rate!(currency, ~D[2026-04-17], rate)
 
-  defp securities do
-    for {key, name, currency} <- [
-          {:eur, "Synthetic EUR ETF", "EUR"},
-          {:usd, "Synthetic USD Equity", "USD"},
-          {:gbx, "Synthetic GBX Equity", "GBX"},
-          {:traded, "Synthetic Trade-Priced Equity", "USD"},
-          {:unpriced, "Synthetic Unpriced Equity", "EUR"},
-          {:norate, "Synthetic NOK Equity", "NOK"},
-          {:split, "Synthetic Split Equity", "EUR"},
-          {:split_twice, "Synthetic Twice Split Equity", "USD"}
-        ],
-        into: %{},
-        do: {key, create_security!(name: name, ticker: nil, currency: currency)}
-  end
+    securities =
+      for {key, currency} <- [
+            eur: "EUR",
+            usd: "USD",
+            gbx: "GBX",
+            nok: "NOK",
+            split: "EUR",
+            split_twice: "USD",
+            traded: "USD",
+            unpriced: "EUR"
+          ],
+          into: %{},
+          do: {key, create_security!(name: "Fund #{key}", ticker: nil, currency: currency)}
 
-  # Portfolio A: EUR base, a EUR holding, a cross-currency USD holding booked
-  # per ADR-0015 (native price + settlement leg), a GBX holding, and the two
-  # that split since they were quoted.
-  defp seed_eur_a(world, securities) do
-    deposit!(world, "50000", ~D[2026-01-02])
-    buy!(world, securities.eur, quantity: "40", price: "125.50", date: ~D[2026-01-06])
-    buy!(world, securities.split, quantity: "10", price: "100", date: ~D[2026-01-06])
-    bought_across!(world, securities.split_twice, "10", "100", "800", ~D[2026-01-06])
-    bought_across!(world, securities.usd, "30", "88.25", "2118", ~D[2026-01-07])
-    bought_across!(world, securities.gbx, "12", "1234.5", "185.175", ~D[2026-02-10])
+    a = base_world(name: "A", currency: "EUR")
+    deposit!(a, "50000", ~D[2026-01-02])
+    buy!(a, securities.eur, quantity: "40", price: "125.50", date: ~D[2026-01-06])
+    buy!(a, securities.split, quantity: "10", price: "100", date: ~D[2026-01-06])
+    bought_across!(a, securities.split_twice, "10", "100", "800", ~D[2026-01-06])
+    bought_across!(a, securities.usd, "30", "88.25", "2118", ~D[2026-01-07])
+    bought_across!(a, securities.gbx, "12", "1234.5", "185.175", ~D[2026-02-10])
 
+    # 20 units of the one, 75 of the other.
     split!(securities.split, ~D[2026-03-01], {2, 1})
     split!(securities.split_twice, ~D[2026-02-01], {3, 1})
     split!(securities.split_twice, ~D[2026-04-01], {5, 2})
-  end
 
-  # Portfolio B: USD base, one USD holding plus a security that has no quote at
-  # all, so its price falls back to this own trade (price_source :trade).
-  defp seed_usd_b(world, securities) do
-    deposit!(world, "20000", ~D[2026-01-02], currency: "USD")
+    b = base_world(name: "B", currency: "USD")
+    deposit!(b, "20000", ~D[2026-01-02], currency: "USD")
+    bought = [date: ~D[2026-01-08], currency: "USD"]
+    buy!(b, securities.usd, [quantity: "10", price: "90"] ++ bought)
+    buy!(b, securities.traded, [quantity: "25", price: "40"] ++ bought)
 
-    buy!(world, securities.usd,
-      quantity: "10",
-      price: "90",
-      date: ~D[2026-01-08],
-      currency: "USD"
-    )
+    c = base_world(name: "C", currency: "EUR")
+    deposit!(c, "10000", ~D[2026-01-02])
+    buy!(c, securities.eur, quantity: "10", price: "120", date: ~D[2026-01-09])
+    deliver_untraded!(c, securities.unpriced, "7", date: ~D[2026-01-10])
 
-    buy!(world, securities.traded,
-      quantity: "25",
-      price: "40",
-      date: ~D[2026-03-03],
-      currency: "USD"
-    )
-  end
+    krone = further_depot(c, "Krone", "NOK")
+    deposit!(krone, "5000", ~D[2026-01-02], currency: "NOK")
+    bought = [date: ~D[2026-01-11], currency: "NOK"]
+    buy!(krone, securities.nok, [quantity: "15", price: "210"] ++ bought)
 
-  # Portfolio C: EUR base, a delivered holding with no price at all
-  # (unvalued_reason :no_price), a NOK-quoted holding with no rate path
-  # (unvalued_reason :missing_fx), and a NOK cash account with no rate path.
-  defp seed_eur_c(world, nok_pair, securities) do
-    deposit!(world, "10000", ~D[2026-01-02])
-    buy!(world, securities.eur, quantity: "10", price: "120", date: ~D[2026-01-09])
-    deliver_untraded!(world, securities.unpriced, "7", date: ~D[2026-01-10])
+    p = base_world(name: "P", currency: "GBX")
+    deposit!(p, "100000", ~D[2026-01-02], currency: "GBX")
+    bought_across!(p, securities.eur, "5", "100", "40000", ~D[2026-01-06])
+    bought_across!(p, securities.usd, "3", "50", "9600", ~D[2026-01-07])
 
-    deposit!(nok_pair, "5000", ~D[2026-01-02], currency: "NOK")
+    for {key, close} <- [eur: "131.25", usd: "94.60", gbx: "1310.5", nok: "225.75"],
+        do: put_quote!(securities[key], ~D[2026-06-30], close)
 
-    buy!(nok_pair, securities.norate,
-      quantity: "15",
-      price: "210",
-      date: ~D[2026-01-11],
-      currency: "NOK"
-    )
-  end
-
-  # The pence portfolio: a EUR and a USD holding, paid in pence.
-  defp seed_pence(world, securities) do
-    deposit!(world, "100000", ~D[2026-01-02], currency: "GBX")
-    bought_across!(world, securities.eur, "5", "100", "40000", ~D[2026-01-06])
-    bought_across!(world, securities.usd, "3", "50", "9600", ~D[2026-01-07])
-  end
-
-  defp put_quotes(securities) do
-    put_quote!(securities.eur, ~D[2026-06-30], "131.25")
-    put_quote!(securities.usd, ~D[2026-06-30], "94.60")
-    put_quote!(securities.gbx, ~D[2026-06-30], "1310.5")
-    put_quote!(securities.norate, ~D[2026-06-30], "225.75")
-    # Both before the splits: 100 and 40 of today's units.
+    # Both from before the splits: 100 and 40 for a unit of today.
     put_quote!(securities.split, ~D[2026-02-15], "200")
     put_quote!(securities.split_twice, ~D[2026-01-15], "300")
-    # `securities.traded` and `securities.unpriced` deliberately have no quote.
+
+    %{
+      portfolios: %{
+        "A" => a.portfolio,
+        "B" => b.portfolio,
+        "C" => c.portfolio,
+        "P" => p.portfolio,
+        "the empty one" => portfolio!("Empty")
+      },
+      securities: securities,
+      unheld: create_security!(name: "Fund unheld", ticker: nil, currency: "NOK")
+    }
   end
 
   # Bought in the security's currency, `settled` in the account's.
@@ -176,314 +124,267 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
     )
   end
 
-  defp position(valuation, security_id) do
-    Enum.find(valuation.positions, &(&1.security_id == security_id))
+  # The holdings by the letter of their portfolio and the key of their
+  # security, whichever read they come from.
+  defp keyed(rows, letter, securities) do
+    keys = Map.new(securities, fn {key, security} -> {security.id, key} end)
+    Map.new(rows, &{{letter, keys[&1.security_id]}, &1})
   end
 
-  # User story (ADR-0035, issue #619):
+  # User story:
   # As a local portfolio maintainer,
-  # I want the market data a page needs (securities, quotes, own trade prices
-  # and exchange rates) loaded once per read and reused by every valuation in
-  # that read,
-  # so that opening the dashboard stops asking the database the same handful of
-  # questions hundreds of times, without any number on the page changing.
+  # I want the market data a page needs loaded once per read and reused by
+  # every valuation and allocation in it,
+  # so that opening the dashboard stops asking the database the same questions
+  # hundreds of times, without any number on the page changing.
   #
   # Acceptance criteria (ADR-0035 hard requirements 1 and 4):
-  # - Every read answers exactly what it answers without a context, scales
-  #   included, whichever context it is handed: one of every portfolio, of one,
-  #   of one security and of nothing. What a context lacks is looked up, never
-  #   read as absent.
-  # - So do a portfolio kept in pence, whose base itself triangulates, one
-  #   without an account, base currencies no context covers, holdings split
-  #   since their last close, and a security no portfolio holds.
-  test "a read answers the same through any context" do
-    w = world()
+  # - Every read answers with a shared context exactly what it answers alone,
+  #   scale of the decimals included, whichever context it is handed: one of
+  #   every portfolio, of one, of one security and of nothing. What a context
+  #   lacks is looked up, never read as absent.
+  # - So do a portfolio kept in pence, one without an account, base currencies
+  #   no context covers, holdings split since their last close, and a security
+  #   nobody holds.
+  # - Through the context a holding priced by its own buy still says so, and
+  #   one without a price or without a rate still says which of them it lacks:
+  #   a key the context does not hold is never read as "no price".
+  test "every read answers with a shared context what it answers alone", w do
+    %{portfolios: %{"A" => a, "P" => pence} = portfolios, securities: securities} = w
+    tree = tree!("Strategy")
+    [core, satellite] = Enum.map(["Core", "Satellite"], &category!(tree, &1))
+
+    for {key, security} <- securities,
+        do: assign!(security, if(key in [:eur, :usd], do: core, else: satellite))
+
+    for {_letter, portfolio} <- portfolios,
+        do: put_targets!(%{portfolio: portfolio}, [{core, "0.7"}, {satellite, "0.3"}])
+
+    instance_wide = PricingContext.for_all_portfolios("EUR")
 
     contexts = [
-      {"every portfolio", PricingContext.for_all_portfolios("EUR")},
-      {"portfolio A", PricingContext.for_portfolio(w.eur_a.portfolio.id, "EUR")},
-      {"one security", PricingContext.for_securities([w.securities.eur.id])},
+      {"every portfolio", instance_wide},
+      {"portfolio A", PricingContext.for_portfolio(a.id, "EUR")},
+      {"one security", PricingContext.for_securities([securities.eur.id])},
       {"nothing", PricingContext.for_securities([])}
     ]
 
-    portfolios = for key <- [:eur_a, :usd_b, :eur_c, :pence], do: w[key].portfolio
+    whole =
+      for base <- ["EUR", "CHF"] do
+        {"the whole instance in #{base}", &Valuation.for_view(nil, [base_currency: base] ++ &1)}
+      end ++ [{"the holdings by security", &Valuation.holdings_by_security/1}]
 
-    reads =
-      for portfolio <- [w.empty | portfolios] do
-        {portfolio.name, &Valuation.for_portfolio(portfolio.id, &1)}
-      end ++
-        for base <- ~w(GBX NOK) do
-          {"portfolio A in #{base}",
-           &Valuation.for_portfolio(w.eur_a.portfolio.id, [base_currency: base] ++ &1)}
-        end ++
-        for base <- ~w(EUR CHF) do
-          {"all portfolios in #{base}", &Valuation.for_view(nil, [base_currency: base] ++ &1)}
-        end ++
-        for security <- [w.unheld | Map.values(w.securities)] do
-          {"#{security.name}'s status",
-           &Valuation.security_status(security.id, ~w(EUR USD GBX CHF NOK), &1)}
-        end ++ [{"the holdings by security", &Valuation.holdings_by_security/1}]
+    per_portfolio =
+      for {letter, %{id: id}} <- portfolios,
+          {name, read} <- [
+            {"valuation", &Valuation.for_portfolio(id, &1)},
+            {"allocation", &Allocation.for_portfolio(id, tree.id, &1)}
+          ],
+          do: {"the #{name} of #{letter}", read}
 
-    answers = for {read, answer} <- reads, do: {read, answer, answer.([])}
+    rebased =
+      for base <- ["GBX", "NOK"] do
+        {"the valuation of A in #{base}",
+         &Valuation.for_portfolio(a.id, [base_currency: base] ++ &1)}
+      end
+
+    per_security =
+      for {key, %{id: id}} <- Map.put(securities, :unheld, w.unheld),
+          bases <- [["EUR"], ["EUR", "USD", "GBX", "CHF", "NOK"]] do
+        {"the status of #{key} in #{Enum.join(bases, " and ")}",
+         &Valuation.security_status(id, bases, &1)}
+      end
+
+    answers =
+      for {name, read} <- whole ++ per_portfolio ++ rebased ++ per_security,
+          do: {name, read, read.([])}
 
     differing =
-      for {read, answer, alone} <- answers,
+      for {name, read, alone} <- answers,
           {covers, context} <- contexts,
-          answer.(pricing_context: context) != alone,
-          do: {read, "handed the context of " <> covers}
+          read.(pricing_context: context) != alone,
+          do: {name, "handed the context of " <> covers}
 
     assert differing == []
 
-    # 5 x 131.25 EUR and 3 x 94.60 USD at 1.25, a euro being 80 pence.
-    assert digits(Valuation.for_portfolio(w.pence.portfolio.id).total_value) == "70663.2"
-    assert Valuation.security_status(w.unheld.id, ["EUR"]).price_currency == "NOK"
-  end
+    # The same answers in figures: 12116.975 in A, 1946 USD in B, 1312.5 in C
+    # and in P 5 x 131.25 EUR and 3 x 94.60 USD, a euro being 80 pence.
+    shared = Valuation.for_view(nil, base_currency: "EUR", pricing_context: instance_wide)
+    assert digits(shared.total_value) == "15869.565"
+    in_pence = Valuation.for_portfolio(pence.id, pricing_context: instance_wide)
+    assert digits(in_pence.total_value) == "70663.2"
 
-  test "Allocation.for_portfolio/3 returns Decimal-identical results with and without a context" do
-    w = world()
-    tree = steering_tree(w)
-    context = PricingContext.for_all_portfolios("EUR")
+    said =
+      for {{_, key}, position} <- keyed(shared.positions, nil, securities) do
+        {key, digits(position.latest_price), position.price_currency, position.price_source,
+         if(position.valued, do: :valued, else: position.unvalued_reason)}
+      end
 
-    for portfolio <- [w.eur_a.portfolio, w.usd_b.portfolio, w.eur_c.portfolio] do
-      {:ok, without} = Allocation.for_portfolio(portfolio.id, tree.id)
+    assert Enum.sort(said) == [
+             {:eur, "131.25", "EUR", :quote, :valued},
+             {:gbx, "1310.5", "GBX", :quote, :valued},
+             {:nok, "225.75", "NOK", :quote, :missing_fx},
+             {:split, "100", "EUR", :quote, :valued},
+             {:split_twice, "40", "USD", :quote, :valued},
+             {:traded, "40", "USD", :trade, :valued},
+             {:unpriced, nil, "EUR", nil, :no_price},
+             {:usd, "94.6", "USD", :quote, :valued}
+           ]
 
-      {:ok, with_context} =
-        Allocation.for_portfolio(portfolio.id, tree.id, pricing_context: context)
+    cash = Enum.map(shared.cash_balances, &{&1.currency, &1.valued, digits(&1.base_value)})
 
-      assert without == with_context
-    end
-  end
+    assert Enum.sort(cash) == [
+             {"EUR", true, "40876.825"},
+             {"EUR", true, "8800"},
+             {"GBX", true, "630"},
+             {"NOK", false, nil},
+             {"USD", true, "14480"}
+           ]
 
-  # A tree every security is filed in, with targets in portfolios A, B and C.
-  defp steering_tree(w) do
-    tree = tree!("Synthetic Strategy")
-
-    [core, satellite] =
-      for name <- ["Core", "Satellite"], do: category!(tree, "Synthetic #{name}")
-
-    for {key, security} <- w.securities,
-        do: assign!(security, if(key in [:eur, :usd], do: core, else: satellite))
-
-    for world <- [w.eur_a, w.usd_b, w.eur_c],
-        do: put_targets!(world, [{core, "0.7"}, {satellite, "0.3"}])
-
-    tree
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want a position whose price or exchange rate is missing to say so exactly
-  # as before when the page preloads its market data,
-  # so that a preloaded map's absent key can never be silently read as
-  # "no price" (or hide one that exists).
-  #
-  # Acceptance criteria:
-  # - A quote-less but traded security keeps `price_source: :trade`.
-  # - A security with neither quote nor trade reports `unvalued_reason:
-  #   :no_price`.
-  # - A priced security with no rate path reports `unvalued_reason:
-  #   :missing_fx` and keeps its native `latest_price` / `price_currency`.
-  test "the honesty paths behave identically through a preloaded context" do
-    w = world()
-    context = PricingContext.for_all_portfolios("EUR")
-
-    trade_priced =
-      Valuation.for_portfolio(w.usd_b.portfolio.id, pricing_context: context)
-      |> position(w.securities.traded.id)
-
-    assert trade_priced.price_source == :trade
-    assert trade_priced.valued
-    assert Decimal.equal?(trade_priced.latest_price, Decimal.new("40"))
-
-    eur_c = Valuation.for_portfolio(w.eur_c.portfolio.id, pricing_context: context)
-
-    unpriced = position(eur_c, w.securities.unpriced.id)
-    refute unpriced.valued
-    assert unpriced.unvalued_reason == :no_price
-    assert is_nil(unpriced.latest_price)
-    assert is_nil(unpriced.price_source)
-
-    norate = position(eur_c, w.securities.norate.id)
-    refute norate.valued
-    assert norate.unvalued_reason == :missing_fx
-    assert norate.price_source == :quote
-    assert norate.price_currency == "NOK"
-    assert Decimal.equal?(norate.latest_price, Decimal.new("225.75"))
-
-    # The NOK cash account has no rate path either and stays out of the total.
-    nok_cash = Enum.find(eur_c.cash_balances, &(&1.currency == "NOK"))
-    refute nok_cash.valued
-    assert is_nil(nok_cash.base_value)
+    unheld = Valuation.security_status(w.unheld.id, ["EUR"], pricing_context: instance_wide)
+    assert {unheld.price_currency, unheld.unvalued_reason} == {"NOK", :no_price}
   end
 
   # User story:
   # As a local portfolio maintainer,
-  # I want a read handed market data that does not cover everything it needs to
-  # fall back to the lookup it replaced instead of guessing,
+  # I want a read handed market data that does not cover what it needs to look
+  # the rest up itself,
   # so that a narrower context can never turn a priced position into an
-  # unvalued one or a rate path into a missing one.
+  # unvalued one or a stored rate into a missing one.
   #
   # Acceptance criteria:
-  # - A context says that it lacks a security, positions, cash accounts or
-  #   balances. The table above holds that the read then answers the same.
-  test "a context says what it does not cover, and the read looks it up" do
-    w = world()
+  # - A context says that it lacks a portfolio's positions, cash accounts or
+  #   balances, a security, its quote or its price. The table above holds that
+  #   the read then answers the same.
+  # - A holding outside the context that only its own buy prices is still
+  #   priced by it.
+  test "what a context does not cover is looked up, not guessed", w do
+    %{portfolios: %{"A" => a, "B" => b, "C" => c}, securities: securities} = w
+    only_a = PricingContext.for_portfolio(a.id, "EUR")
+    only_eur = PricingContext.for_securities([securities.eur.id])
 
-    # Built for portfolio A only: it carries neither B's positions and cash nor
-    # the securities B holds but A does not.
-    narrow = PricingContext.for_portfolio(w.eur_a.portfolio.id, "EUR")
+    assert Enum.uniq([
+             PricingContext.positions(only_a, b.id),
+             PricingContext.cash_accounts(only_a, b.id),
+             PricingContext.cash_balances(only_a, b.id),
+             PricingContext.security(only_a, securities.traded.id),
+             PricingContext.quote_row(only_a, securities.traded.id),
+             PricingContext.price(only_a, securities.traded.id),
+             PricingContext.positions(only_eur, c.id),
+             PricingContext.cash_accounts(only_eur, c.id),
+             PricingContext.cash_balances(only_eur, :all)
+           ]) == [:miss]
 
-    assert :miss = PricingContext.positions(narrow, w.usd_b.portfolio.id)
-    assert :miss = PricingContext.security(narrow, w.securities.traded.id)
+    held = Valuation.for_portfolio(b.id, pricing_context: only_a).positions
+    traded = keyed(held, "B", securities)[{"B", :traded}]
+    assert {traded.price_source, traded.valued} == {:trade, true}
+  end
 
-    # The quote-less, trade-priced holding outside the narrow context's coverage
-    # is still priced from its own trade, not reported as unpriced.
-    fallback =
-      Valuation.for_portfolio(w.usd_b.portfolio.id, pricing_context: narrow)
-      |> position(w.securities.traded.id)
+  # User story:
+  # As a local portfolio maintainer reading the holdings beside the total they
+  # add up to,
+  # I want a holding's row priced and converted as the valuation does it,
+  # so that the holdings read, which takes no context, never states another
+  # price, source or worth than the total counts (ADR-0010, ADR-0033).
+  test "a holding's row has the price and the worth the valuation counts", w do
+    # {price, source, worth in the portfolio's currency}
+    table = %{
+      {"A", :eur} => {"131.25", :quote, "5250"},
+      {"A", :usd} => {"94.6", :quote, "2270.4"},
+      {"A", :gbx} => {"1310.5", :quote, "196.575"},
+      {"A", :split} => {"100", :quote, "2000"},
+      {"A", :split_twice} => {"40", :quote, "2400"},
+      {"B", :usd} => {"94.6", :quote, "946"},
+      {"B", :traded} => {"40", :trade, "1000"},
+      {"C", :eur} => {"131.25", :quote, "1312.5"},
+      {"C", :nok} => {"225.75", :quote, nil},
+      {"C", :unpriced} => {nil, nil, nil},
+      {"P", :eur} => {"131.25", :quote, "52500"},
+      {"P", :usd} => {"94.6", :quote, "18163.2"}
+    }
 
-    assert fallback.price_source == :trade
-    assert fallback.valued
+    counted =
+      for {letter, portfolio} <- w.portfolios,
+          {key, position} <-
+            keyed(Valuation.for_portfolio(portfolio.id).positions, letter, w.securities),
+          into: %{} do
+        {key,
+         {digits(position.latest_price), position.price_source, digits(position.market_value)}}
+      end
 
-    # A securities-only context carries no positions, cash accounts or balances
-    # at all.
-    securities_only = PricingContext.for_securities([w.securities.eur.id])
+    assert counted == table
 
-    assert :miss = PricingContext.positions(securities_only, w.eur_c.portfolio.id)
-    assert :miss = PricingContext.cash_accounts(securities_only, w.eur_c.portfolio.id)
-    assert :miss = PricingContext.cash_balances(securities_only, :all)
+    stated =
+      for {letter, portfolio} <- w.portfolios,
+          {key, row} <-
+            keyed(Ledger.holdings_for_portfolio(portfolio.id), letter, w.securities),
+          into: %{} do
+        # What was paid and what it returned since, both in that currency.
+        worth = row.decomposed && Decimal.add(row.base_cost, row.total_return_base_abs)
+        {key, {digits(row.latest_price), row.price_source, digits(worth || nil)}}
+      end
+
+    assert stated == table
   end
 
   # User story:
   # As a local portfolio maintainer,
-  # I want the batched market-data loaders to resolve prices and rates exactly
-  # like the per-row lookups they replace,
-  # so that the ADR-0033 price/currency decomposition on the holdings surfaces
-  # keeps reporting the same figures and the same honest unavailability.
-  test "batched quotes and hub rates feed the ADR-0033 decomposition identically" do
-    w = world()
+  # I want the shared market data to live for one read,
+  # so that a page never counts at a price an earlier page loaded: nothing is
+  # stored, so nothing can go stale (ADR-0035).
+  test "the next read sees a newer price and rate, the read before keeps its own", w do
+    %{id: id} = w.portfolios["A"]
+    worth = &digits(Valuation.for_portfolio(id, &1).total_value)
+    earlier = PricingContext.for_all_portfolios("EUR")
+    assert worth.(pricing_context: earlier) == "12116.975"
 
-    for portfolio <- [w.eur_a.portfolio, w.usd_b.portfolio, w.eur_c.portfolio] do
-      context = PricingContext.for_portfolio(portfolio.id, portfolio.base_currency_code)
+    put_quote!(w.securities.eur, ~D[2026-07-01], "140")
+    put_rate!("USD", ~D[2026-04-18], "1.2")
 
-      without = Ledger.holdings_for_portfolio(portfolio.id)
-
-      with_batched =
-        Ledger.holdings_for_portfolio(portfolio.id,
-          prices: batched_quote_prices(context),
-          fx_rates: batched_base_rates(context, portfolio.base_currency_code)
-        )
-
-      assert without == with_batched
-
-      for row <- with_batched do
-        assert Map.has_key?(row, :price_return_abs)
-        assert Map.has_key?(row, :currency_return_abs)
-        assert Map.has_key?(row, :decomposed)
-      end
-    end
+    # 40 x 140, 2838 and 3000 USD at 1.2, the pence and the 2000 as before.
+    assert worth.([]) == "12661.575"
+    assert worth.(pricing_context: PricingContext.for_all_portfolios("EUR")) == "12661.575"
+    assert worth.(pricing_context: earlier) == "12116.975"
   end
 
-  test "the context is plain read-scoped data, not stored state" do
-    _w = world()
-
-    first = PricingContext.for_all_portfolios("EUR")
-    second = PricingContext.for_all_portfolios("EUR")
-
-    assert %PricingContext{} = first
-    assert first == second
-  end
-
-  # Without this, the identical-output tests above would still pass if every
-  # lookup silently fell back to the per-row query the context is meant to
-  # replace: the win would be zero and nothing would say so.
-  test "the instance-wide context actually covers every held security and currency" do
-    w = world()
+  # Without this the equal answers above would also hold if every lookup fell
+  # back to the query the context is meant to replace: nothing would be saved,
+  # and nothing would say so.
+  test "the instance-wide context covers every held security, account and currency", w do
     context = PricingContext.for_all_portfolios("EUR")
 
-    for {key, security} <- w.securities do
-      assert {:ok, %{id: id}} = PricingContext.security(context, security.id)
-      assert id == security.id
-
-      case key do
-        key when key in [:traded, :unpriced] ->
-          assert {:ok, nil} = PricingContext.quote_row(context, security.id)
-
-        _quoted ->
-          assert {:ok, %{close: %Decimal{}} = loaded} =
-                   PricingContext.quote_row(context, security.id)
-
-          assert {key, loaded} == {key, Quotes.adjusted_latest(security.id)}
+    covered =
+      for {key, %{id: id}} <- w.securities, into: %{} do
+        assert {:ok, %{id: ^id}} = PricingContext.security(context, id)
+        assert {:ok, quote} = PricingContext.quote_row(context, id)
+        assert {:ok, price} = PricingContext.price(context, id)
+        # Loaded with the others, a close is the one the single read answers.
+        assert {key, quote} == {key, Quotes.adjusted_latest(id)}
+        {key, {digits(quote && quote.close), digits(price && price.close)}}
       end
+
+    # The newest close, and the price it or the own buy gives.
+    assert covered == %{
+             eur: {"131.25", "131.25"},
+             usd: {"94.6", "94.6"},
+             gbx: {"1310.5", "1310.5"},
+             nok: {"225.75", "225.75"},
+             split: {"100", "100"},
+             split_twice: {"40", "40"},
+             traded: {nil, "40"},
+             unpriced: {nil, nil}
+           }
+
+    for {_letter, %{id: id}} <- w.portfolios do
+      assert {:ok, _held} = PricingContext.positions(context, id)
+      assert {:ok, _accounts} = PricingContext.cash_accounts(context, id)
+      assert {:ok, _balances} = PricingContext.cash_balances(context, id)
     end
 
-    # 200 before a split of 2:1, 300 before one of 3:1 and one of 5:2.
-    for {key, close} <- [split: "100", split_twice: "40"] do
-      {:ok, loaded} = PricingContext.quote_row(context, w.securities[key].id)
-      assert {key, digits(loaded.close)} == {key, close}
-    end
-
-    assert {:ok, _} = PricingContext.positions(context, w.eur_a.portfolio.id)
-    assert {:ok, _} = PricingContext.cash_accounts(context, w.usd_b.portfolio.id)
-    assert {:ok, _} = PricingContext.cash_balances(context, w.eur_c.portfolio.id)
-
-    # NOK is covered and has no rate: absent from the map is the answer, not a
-    # coverage miss.
-    assert {:error, :no_rate} = PricingContext.rate(context, "NOK", "EUR")
     assert {:ok, usd} = PricingContext.rate(context, "USD", "EUR")
-    assert Decimal.equal?(usd, Decimal.div(Decimal.new(1), Decimal.new("1.25")))
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want the bulk hub-rate loader to answer exactly what the per-row rate
-  # lookup answers, including the GBX/GBP pence case and the EUR-hub
-  # triangulation, so that converting from a preloaded map cannot change a
-  # single converted figure.
-  test "Fx.hub_rates/1 matches the per-row rate lookups, GBX and hub included" do
-    put_rates()
-
-    rates = Fx.hub_rates(["EUR", "USD", "GBP", "GBX", "NOK"])
-
-    assert Decimal.equal?(rates["EUR"], Decimal.new(1))
-    assert Decimal.equal?(rates["USD"], Decimal.new("1.25"))
-    assert Decimal.equal?(rates["GBP"], Decimal.new("0.80"))
-    assert Decimal.equal?(rates["GBX"], Decimal.new("80.00"))
-    refute Map.has_key?(rates, "NOK")
-
-    for from <- ["EUR", "USD", "GBP", "GBX", "NOK"], to <- ["EUR", "USD", "GBP", "GBX", "NOK"] do
-      amount = Decimal.new("1234.5678")
-
-      assert Fx.rate_from_hub_rates(from, to, rates) == Fx.rate(from, to),
-             "rate #{from}->#{to} differs"
-
-      assert Fx.convert_with_hub_rates(amount, from, to, rates) == Fx.convert(amount, from, to),
-             "convert #{from}->#{to} differs"
-    end
-  end
-
-  # `Ledger.holdings_for_portfolio/2` is deliberately left on the per-row path
-  # (ADR-0035 names only Valuation, Allocation, Fx and the two callers), so the
-  # context carries no production adapter for its `:prices` / `:fx_rates`
-  # options. These two helpers build those maps here instead, which is what
-  # lets the test above prove the batch loaders equal the per-row lookups.
-  defp batched_quote_prices(context) do
-    for {security_id, %{close: %Decimal{} = close}} <- context.quotes,
-        into: %{},
-        do: {security_id, close}
-  end
-
-  defp batched_base_rates(context, base_currency) do
-    context.securities
-    |> Map.values()
-    |> Enum.map(& &1.currency_code)
-    |> Enum.filter(&is_binary/1)
-    |> Enum.uniq()
-    |> Enum.reduce(%{}, fn currency, acc ->
-      case PricingContext.rate(context, currency, base_currency) do
-        {:ok, rate} -> Map.put(acc, currency, rate)
-        {:error, :no_rate} -> acc
-      end
-    end)
+    assert digits(usd) == "0.8"
+    # Covered, and there is none.
+    assert PricingContext.rate(context, "NOK", "EUR") == {:error, :no_rate}
+    assert MapSet.member?(context.currencies, "NOK")
   end
 end
