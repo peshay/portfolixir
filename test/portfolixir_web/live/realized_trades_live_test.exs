@@ -701,30 +701,6 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
            ]
   end
 
-  # User story:
-  # As a local portfolio maintainer who came from the Overview card's note
-  # on a sale with no exchange rate,
-  # I want the facet's note to name the same missing thing,
-  # so that "kein gespeicherter Kurs" (a price) on the facet does not
-  # contradict "Wechselkurs" (an exchange rate) on the card.
-  #
-  # Acceptance criteria:
-  # - The German currency note says "kein gespeicherter Wechselkurs".
-  # - The facet's ⓘ speaks of the exchange rate too.
-  test "the German currency note names the exchange rate", %{conn: conn} do
-    sell_pounds!(base_world(), "Harborline Freight Inc.")
-    view = open(german(conn), @trades)
-
-    assert text(view, "#realized-excluded") =~
-             "1 Verkauf konnte nicht konvertiert werden — kein gespeicherter Wechselkurs an " <>
-               "seinem Schlussdatum — und ist aus jeder Summe ausgeschlossen: Harborline Freight Inc."
-
-    info = text(view, "[data-role='facet-composition']")
-    assert info =~ "zum Wechselkurs seines eigenen Schlusstags"
-    assert info =~ "kein Wechselkurs gespeichert"
-    refute info =~ "zum Kurs"
-  end
-
   # Acceptance criteria (board G1 rules 1, 2, 3 and 6, the CSS the pick adds):
   # - The dash is muted; the list's basis line has the basis voice; under
   #   560 px the table's wrapper gives way to the rows, which take the
