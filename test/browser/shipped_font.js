@@ -13,8 +13,8 @@
 //   `local()`, a page that declares none, and a page whose face names a
 //   file the app does not serve are each refused.
 // - faces: a letter only one face covers, asked for in its style, is drawn
-//   by that face alone: what the browser read of its `font-display` and its
-//   weights, and the file it fetched for it.
+//   by that face alone: what the browser read of its `font-display`, its
+//   weights and all the characters it covers, and the file it fetched for it.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} with what each case
 // found, or {"ok": false, "error": "..."}; the exit status is 0 either way
@@ -129,6 +129,7 @@ async function facesCase(browser) {
         style,
         letter,
         faces: faces.map((face) => [face.style, face.weight, face.display, face.status].join("; ")),
+        characters: faces.map((face) => face.unicodeRange),
         fetched: after.filter((path) => !before.includes(path))
       });
       before = after;

@@ -82,8 +82,9 @@ defmodule PortfolixirWeb.ShippedFontTest do
   end
 
   # Acceptance criteria:
-  # - app.css names each shipped woff2 once, at the pinned version, and no
-  #   other font file. What each face says of itself, its weights, its
+  # - app.css's faces name each shipped woff2 once, at the pinned version,
+  #   and nothing else: no other file, of any format, and no font of the
+  #   reader's machine. What each face says of itself, its weights, its
   #   characters and that a slow file never hides text, is read in a browser
   #   (test/browser/shipped_font_test.exs).
   # - `--font-sans` keeps Inter first and the fallback stack after it.
@@ -94,9 +95,10 @@ defmodule PortfolixirWeb.ShippedFontTest do
           do: "/fonts/#{file}?vsn=#{@version}"
 
     named =
-      ~r{url\(\s*["']?([^"')]*woff[^"')]*)}
-      |> Regex.scan(Stylesheet.css(), capture: :all_but_first)
-      |> List.flatten()
+      for {"@font-face", face} <- Stylesheet.rules(),
+          [source] <-
+            Regex.scan(~r{(?:url|local)\(\s*["']?([^"')]+)}, face, capture: :all_but_first),
+          do: source
 
     assert Enum.sort(named) == Enum.sort(shipped)
 
