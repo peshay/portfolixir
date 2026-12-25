@@ -309,6 +309,35 @@ defmodule PortfolixirWeb.ApiV1ValuationTest do
     assert Map.drop(everything, scope) == Map.drop(total, scope)
   end
 
+  # User story (ADR-0003):
+  # As the agent quoting what the positions are worth,
+  # I want a total that is their sum, no digit rounded away,
+  # so that it is the figure anyone gets who adds the positions up.
+  #
+  # Acceptance criteria:
+  # - 3 at 10.1234 and 1 at 0.0011 are worth 30.3713 in every form.
+  test "a total keeps every digit of its positions, in every form" do
+    world = base_world()
+
+    for {name, shares, close} <- [{"Fine Co.", "3", "10.1234"}, {"Penny Co.", "1", "0.0011"}] do
+      security = create_security!(name: name)
+      deliver_untraded!(world, security, shares)
+      put_quote!(security, ~D[2026-06-01], close)
+    end
+
+    for path <- [
+          "/api/v1/portfolios/#{world.portfolio.id}/valuation",
+          "/api/v1/views/#{view!("Everything", :all).id}/valuation",
+          "/api/v1/valuation"
+        ] do
+      data = api_data(path)
+      values = data["positions"] |> Enum.map(& &1["market_value"]) |> Enum.sort()
+
+      assert {path, values, data["total_value"], data["total_with_cash"]} ==
+               {path, ["0.0011", "30.3702"], "30.3713", "30.3713"}
+    end
+  end
+
   # User story (#1081, D-3, the agent's half):
   # As the agent reading the routine total with include_positions=false,
   # I want the valuation to say that unvalued cash is not in total_cash, and
