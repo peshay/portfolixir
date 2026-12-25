@@ -1,9 +1,10 @@
 defmodule PortfolixirWeb.Components.VersionFootTest do
   # FR-55 (#1429), Sprint 28 V2, board
   # `ux-design-2026-11-08-sprint28/04-version` (plan D-6): the version at the
-  # foot of the sidebar, which on a phone is the bottom of the menu sheet. How
-  # it looks is measured by test/browser/rail_persists_test.exs; that nothing
-  # in the app calls out for it, test/invariants/scope_b2_outbound_chokepoint_test.exs.
+  # foot of the sidebar, wherever the sidebar is the menu. A phone's menu, the
+  # tab bar's sheet „Mehr“, carries no version yet. How the foot looks is
+  # measured by test/browser/rail_persists_test.exs; that nothing in the app
+  # calls out for it, test/invariants/scope_b2_outbound_chokepoint_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
@@ -81,15 +82,14 @@ defmodule PortfolixirWeb.Components.VersionFootTest do
   end
 
   # User story (FR-55, board 04 ① and ②):
-  # As the operator on any page, on a desk or on a phone,
+  # As the operator on any page whose menu is the sidebar,
   # I want the foot in the menu itself, under „Abmelden“ when the login is
   # on, and not in the top bar,
-  # so that it is where the board puts it and the phone's menu sheet shows
-  # it at its bottom.
+  # so that it is where the board puts it.
   #
   # Acceptance criteria:
   # - A shell page renders the compiled version's foot as the sidebar's last
-  #   child; the phone's menu is that sidebar opened, so it is there too.
+  #   child, and none in the top bar.
   test "the shell carries the compiled version at the sidebar's foot", %{conn: conn} do
     page = conn |> open("/") |> document()
     current = BuildVersion.current()
