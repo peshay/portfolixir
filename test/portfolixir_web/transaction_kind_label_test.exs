@@ -26,37 +26,44 @@ defmodule PortfolixirWeb.TransactionKindLabelTest do
   #   the values that are English words as they stand.
   # - There is no fallback clause: a value outside the set is refused, not
   #   printed.
-  # - The German catalog carries the labels: one word of each set is spelt
-  #   out, and the English name of a stated balance.
+  # - The German catalog carries every label: it differs from the English one
+  #   but for the values that are one word in both, and one word of each set is
+  #   spelt out. The English name of a stated balance is, too.
   test "every value of a closed set reads as a word, and one outside it is refused" do
     sets = [
-      # {label, the set, the values that are their own English word,
-      #  {a value, its German word}}
-      {&TransactionKindLabel.label/1, Transaction.kinds(), [],
+      # {label, the set, the values that are their own English word, those that
+      #  are one word in both languages, {a value, its German word}}
+      {&TransactionKindLabel.label/1, Transaction.kinds(), [], ~w(split),
        {"balance_adjustment", "Saldo gesetzt"}},
-      {&SecurityEventLabel.kind/1, SecurityEvent.kinds(), [], {"earnings", "Geschäftszahlen"}},
-      {&SecurityEventLabel.timing/1, SecurityEvent.timings(), [], {"estimated", "Geschätzt"}},
-      {&PolicyRuleLabel.measure/1, PolicyRuleVersion.measures(), [], {:weight, "Gewicht"}},
-      {&PolicyRuleLabel.subject_type/1, PolicyRuleVersion.subject_types(), [],
+      {&SecurityEventLabel.kind/1, SecurityEvent.kinds(), [], ~w(halving),
+       {"earnings", "Geschäftszahlen"}},
+      {&SecurityEventLabel.timing/1, SecurityEvent.timings(), [], [], {"estimated", "Geschätzt"}},
+      {&PolicyRuleLabel.measure/1, PolicyRuleVersion.measures(), [], ~w(drift),
+       {:weight, "Gewicht"}},
+      {&PolicyRuleLabel.subject_type/1, PolicyRuleVersion.subject_types(), [], ~w(cash),
        {:category, "Kategorie"}},
-      {&PolicyRuleLabel.kind/1, PolicyRuleVersion.kinds(), [], {:cap, "Obergrenze"}},
-      {&PolicyRuleLabel.severity/1, PolicyRuleVersion.severities(), [], {:warn, "Warnung"}},
-      {&PolicyRuleLabel.window/1, PolicyRuleVersion.windows(), [], {"30d", "30 Tage"}},
-      {&PolicyRuleLabel.state/1, PolicyFindings.states(), ~w(breached undetermined),
+      {&PolicyRuleLabel.kind/1, PolicyRuleVersion.kinds(), [], ~w(band), {:cap, "Obergrenze"}},
+      {&PolicyRuleLabel.severity/1, PolicyRuleVersion.severities(), [], [], {:warn, "Warnung"}},
+      {&PolicyRuleLabel.window/1, PolicyRuleVersion.windows(), [], [], {"30d", "30 Tage"}},
+      {&PolicyRuleLabel.state/1, PolicyFindings.states(), ~w(breached undetermined), [],
        {:undetermined, "nicht bestimmbar"}},
       {&PolicyRuleLabel.status/1, Ecto.Enum.values(PolicyRule, :status), ~w(scheduled retired),
-       {:in_force, "gilt"}},
+       [], {:in_force, "gilt"}},
       # The reasons a finding gives, which no set in the code holds.
       {&PolicyRuleLabel.reason/1,
        ~w(insufficient_data undefined no_active_plan no_target empty_basis unvalued
-          subject_not_found not_measured), [], {"no_target", "kein Ziel im Plan"}}
+          subject_not_found not_measured), [], [], {"no_target", "kein Ziel im Plan"}}
     ]
 
-    for {label, values, own_words, {sample, german}} <- sets do
+    for {label, values, own_words, one_word, {sample, german}} <- sets do
+      said = fn locale, value ->
+        Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn -> label.(value) end)
+      end
+
       assert values != []
 
       for locale <- ["en", "de"], value <- values do
-        text = Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn -> label.(value) end)
+        text = said.(locale, value)
         own? = locale == "en" and to_string(value) in own_words
 
         assert is_binary(text) and text != "", "#{inspect(label)} #{value} in #{locale}"
@@ -66,7 +73,9 @@ defmodule PortfolixirWeb.TransactionKindLabelTest do
                "#{inspect(label)} #{value} in #{locale}: #{text}"
       end
 
-      assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> label.(sample) end) == german
+      same = for value <- values, said.("de", value) == said.("en", value), do: to_string(value)
+      assert {label, same} == {label, one_word}
+      assert said.("de", sample) == german
       assert_raise FunctionClauseError, fn -> label.("bogus_value") end
     end
 
