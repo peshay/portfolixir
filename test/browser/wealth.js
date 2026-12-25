@@ -338,12 +338,12 @@ function measureContributionRows(page) {
           getComputedStyle(row).borderTopColor
         ].join(" ")
       })),
-      more: { height: more.getBoundingClientRect().height, ring: ring.outline + " " + ring.outlineOffset },
+      more: { height: more.getBoundingClientRect().height, ring: [ring.outlineWidth, ring.outlineStyle, ring.outlineColor, ring.outlineOffset].join(" ") },
       plain: plain.getBoundingClientRect().height,
       expected: {
         band: computed("background-color", "var(--color-bg-muted)"),
         strong: computed("color", "var(--color-border-strong)"),
-        ring: computed("color", "var(--color-accent)") + " solid 2px 2px"
+        ring: "2px solid " + computed("color", "var(--color-accent)") + " 2px"
       }
     };
     plain.remove();

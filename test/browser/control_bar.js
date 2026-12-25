@@ -133,7 +133,7 @@ function readOptions(page) {
     const accent = computed("var(--color-accent)");
     const track = document.querySelector("[data-role='period-tokens']");
     return {
-      ring: accent + " solid 2px 2px",
+      ring: "2px solid " + accent + " 2px",
       fill: computed("var(--color-on-accent)") + " on " + accent,
       options: [...track.querySelectorAll(".segmented-control__option")].map((option) => {
         const look = getComputedStyle(option);
@@ -142,7 +142,7 @@ function readOptions(page) {
           chosen: option.getAttribute("aria-pressed") === "true",
           width: option.getBoundingClientRect().width,
           fill: look.color + " on " + look.backgroundColor,
-          ring: look.outline + " " + look.outlineOffset
+          ring: [look.outlineWidth, look.outlineStyle, look.outlineColor, look.outlineOffset].join(" ")
         };
       })
     };
