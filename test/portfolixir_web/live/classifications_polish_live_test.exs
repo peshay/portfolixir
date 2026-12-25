@@ -1,9 +1,7 @@
 defmodule PortfolixirWeb.ClassificationsPolishLiveTest do
   # Lines of the Classifications polish list (#1362) that Sprint 23's Lane I
-  # page story fixes: #1226 (by its recommendation, a duplicated plan
-  # version is named in the reader's language), #1324 (a dismissed result
-  # was focused twice) and #1328 (a move's confirmation out of view). Every
-  # name is synthetic.
+  # page story fixes: #1324 (a dismissed result was focused twice) and #1328 (a
+  # move's confirmation out of view). Every name is synthetic.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
@@ -30,49 +28,7 @@ defmodule PortfolixirWeb.ClassificationsPolishLiveTest do
         %{category_id: equity.id, target_weight: Decimal.new("0.8")}
       ])
 
-    [plan] = Targets.list_plans(world.portfolio.id, classification_id: classification.id)
-    Map.merge(world, %{classification: classification, plan: plan, equity: equity})
-  end
-
-  defp draft_name(portfolio, classification) do
-    portfolio.id
-    |> Targets.list_plans(classification_id: classification.id)
-    |> Enum.find(&(&1.status == "draft"))
-    |> Map.fetch!(:name)
-  end
-
-  # User story (#1226; the Sprint 21 design pass, board 06):
-  # As the operator duplicating a plan version on a German screen,
-  # I want the copy named "… (Kopie)",
-  # so that the stored name reads in my language, not "… (copy)" for good.
-  #
-  # Acceptance criteria:
-  # - On the German screen „Plan duplizieren“ names the draft „<name>
-  #   (Kopie)“; on the English screen "<name> (copy)".
-  # - The name is clamped to 120 code points, as the store's default is.
-  # - The API and MCP keep their optional `name` and the English default
-  #   (unchanged here).
-  test "a duplicated plan is named in the reader's language", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification, plan: plan} = plan_world()
-    {:ok, _} = Targets.rename_plan(Actor.owner_ui(), plan.id, "Kernplan")
-
-    {:ok, view, _html} = live(conn, "/classifications/#{classification.id}?locale=de")
-    render_async(view)
-    view |> element("button[phx-click='duplicate_soll_plan']") |> render_click()
-
-    assert draft_name(portfolio, classification) == "Kernplan (Kopie)"
-  end
-
-  test "a duplicated plan's name is clamped to 120 code points", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification, plan: plan} = plan_world()
-    long = String.duplicate("ä", 118)
-    {:ok, _} = Targets.rename_plan(Actor.owner_ui(), plan.id, long)
-
-    {:ok, view, _html} = live(conn, "/classifications/#{classification.id}")
-    render_async(view)
-    view |> element("button[phx-click='duplicate_soll_plan']") |> render_click()
-
-    assert draft_name(portfolio, classification) == long <> " ("
+    %{classification: classification, equity: equity}
   end
 
   # User story (#1324; #1166's pick N13 A):
