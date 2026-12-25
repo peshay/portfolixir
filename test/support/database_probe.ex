@@ -9,7 +9,12 @@ defmodule Portfolixir.DatabaseProbe do
   alias Portfolixir.Journal
   alias Portfolixir.Repo
 
-  @type query :: %{query: String.t(), params: list(), rows: non_neg_integer() | nil}
+  @type query :: %{
+          query: String.t(),
+          params: list(),
+          rows: non_neg_integer() | nil,
+          pid: pid()
+        }
 
   @doc """
   Runs `fun` and answers `{its result, the queries this process sent}`, in
@@ -24,9 +29,9 @@ defmodule Portfolixir.DatabaseProbe do
 
   @doc """
   As `capture_queries/1`, with the queries of the processes `fun` starts too:
-  a task, a LiveView and its reads. What two of them send at the same time
-  has no order. A page has sent all of its own once it is settled
-  (`PortfolixirWeb.PageHelpers.open/2`).
+  a task, a LiveView and its reads; a query's `:pid` says which of them sent
+  it. What two of them send at the same time has no order. A page has sent all
+  of its own once it is settled (`PortfolixirWeb.PageHelpers.open/2`).
   """
   @spec capture_all_queries((-> result)) :: {result, [query()]} when result: term()
   def capture_all_queries(fun) when is_function(fun, 0) do
@@ -34,7 +39,7 @@ defmodule Portfolixir.DatabaseProbe do
     capture(fun, fn -> self() == test_pid or test_pid in Process.get(:"$callers", []) end)
   end
 
-  # `mine?` is asked in the process that sent the query.
+  # The handler runs in the process that sent the query.
   defp capture(fun, mine?) do
     test_pid = self()
     ref = make_ref()
@@ -117,7 +122,7 @@ defmodule Portfolixir.DatabaseProbe do
         _other -> nil
       end
 
-    %{query: query, params: params, rows: rows}
+    %{query: query, params: params, rows: rows, pid: self()}
   end
 
   defp collect(ref, queries) do

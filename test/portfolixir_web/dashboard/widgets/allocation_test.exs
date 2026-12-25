@@ -2,15 +2,31 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   # The module of the section „Allokation“, drawn without a page, as Wealth
   # and a dashboard draw it, on maps in the shape
   # `Portfolixir.Portfolios.Allocation.for_portfolio/3` answers; the way to a
-  # plan, which differs by whose tree it is, on trees that are stored. Its
-  # figures are test/portfolixir/portfolios/allocation_test.exs, its reads and
-  # its controls test/portfolixir_web/live/dashboard_allocation_widgets_test.exs.
-  use Portfolixir.DataCase, async: true
+  # plan, which differs by whose tree it is, and a holding below zero on trees
+  # that are stored. Its figures are
+  # test/portfolixir/portfolios/allocation_test.exs, its reads and its controls
+  # test/portfolixir_web/live/dashboard_allocation_widgets_test.exs.
+  #
+  # group: :builtin_classifications -- the hint of a tree without a plan is read
+  # on a built-in tree, whose key is unique (see Portfolixir.ClassificationsTest).
+  use Portfolixir.DataCase, async: true, group: :builtin_classifications
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, category!: 2, deposit!: 3, tree!: 1, view!: 2]
+    only: [
+      assign!: 2,
+      base_world: 0,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      day: 1,
+      delivery!: 5,
+      deposit!: 3,
+      put_quote!: 3,
+      tree!: 1,
+      view!: 2
+    ]
 
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, classes: 2, document: 1, node!: 2, text: 1, text: 2, texts: 2]
@@ -127,11 +143,32 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     )
   end
 
+  # The section over what the read of `tree` answers, every category open.
+  defp read_and_draw(view_id, tree) do
+    read = Allocation.read(view_id, tree.id)
+
+    render_component(
+      &Allocation.body/1,
+      Allocation.initial_state()
+      |> Map.merge(read)
+      |> Map.put(:expanded, Allocation.toggle_all(read.allocation, MapSet.new()))
+      |> Map.take(~w(allocation mode classification_id selected_segment expanded parent_map
+           parents_with_children min_drift_pp flat_sort view_id view_name)a)
+    )
+  end
+
   # Every row of the tree opened, down to the positions, and the flat list.
   defp tree(allocation, state \\ []),
     do: body(allocation, [expanded: Allocation.toggle_all(allocation, MapSet.new())] ++ state)
 
   defp flat(allocation, state \\ []), do: body(allocation, [mode: :flat] ++ state)
+
+  # What `selector` says, and whether it wears the colour of targets that do not
+  # fit.
+  defp toned(drawn, selector) do
+    warns = if "is-target-mismatch" in classes(drawn, selector), do: :warns, else: :plain
+    {text(drawn, selector), warns}
+  end
 
   # The cells of the one row `selector` names, or nil where it is not drawn.
   defp cells(drawn, selector) do
@@ -141,35 +178,98 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     end
   end
 
+  # User story (ADR-0040 §2 and §3, amendment of 2026-12-05):
+  # As the operator whose plan does not add up to 100 %,
+  # I want the section to say what its drift is measured against, with one worked
+  # figure, and a sum above 100 % to stand out,
+  # so that the target, the actual weight and the drift reconcile.
+  #
+  # Acceptance criteria:
+  # - The plan's sum warns only above 100 %; below, which is a choice, it names
+  #   the basis its drifts are measured against.
+  # - The drift's ⓘ then says what is scaled up, and one target as it is stored
+  #   and as it counts; a cash target is compared as it was entered.
+  test "the plan's sum says what the drift is measured against" do
+    portion = %{
+      "en" => "— drift against the allocated portion",
+      "de" => "— Abweichung gegen den verteilten Anteil"
+    }
+
+    # The basis the read answers, the plan's sum, the cash target, and the
+    # category's target as stored and as compared; then the sum's clause, its
+    # tone and what the drift's ⓘ adds.
+    rows = [
+      {"as stored", "full_plan", {"1", nil, "0.4", "0.4"}, "en", {"100.0%", :plain, nil}},
+      {"cash alone", "full_plan", {"0.1", "0.1", nil, nil}, "en", {"10.0%", :plain, nil}},
+      {"above 100 %", "full_plan", {"1.2", nil, "0.6", "0.6"}, "en", {"120.0%", :warns, nil}},
+      {"a portion", "allocated_portion", {"0.8", nil, "0.4", "0.5"}, "en",
+       {"80.0% #{portion["en"]}", :plain,
+        "The plan allocates 80.0%: each target is scaled up to that portion before the " <>
+          "comparison, so 40.0% counts as 50.0%. The unallocated rest does not show as drift."}},
+      {"a portion", "allocated_portion", {"0.8", nil, "0.4", "0.5"}, "de",
+       {"80,0% #{portion["de"]}", :plain,
+        "Der Plan verteilt 80,0%: Jedes Soll wird vor dem Vergleich auf diesen Anteil " <>
+          "hochgerechnet, 40,0% zählen als 50,0%. Der unverteilte Rest erscheint nicht als " <>
+          "Abweichung."}},
+      {"a portion beside cash", "allocated_portion", {"0.9", "0.1", "0.4", "0.45"}, "en",
+       {"90.0% #{portion["en"]}", :plain,
+        "The plan allocates 90.0%, 10.0% of it as the cash target: each category and " <>
+          "position target is scaled up to fill what the cash target leaves before the " <>
+          "comparison, so 40.0% counts as 45.0%. The cash target is compared as entered. " <>
+          "The unallocated rest does not show as drift."}},
+      {"a portion beside cash", "allocated_portion", {"0.9", "0.1", "0.4", "0.45"}, "de",
+       {"90,0% #{portion["de"]}", :plain,
+        "Der Plan verteilt 90,0%, davon 10,0% als Cash-Ziel: Jedes Kategorie- und " <>
+          "Positions-Soll wird vor dem Vergleich auf das hochgerechnet, was das Cash-Ziel " <>
+          "übrig lässt, 40,0% zählen als 45,0%. Das Cash-Ziel wird wie eingegeben " <>
+          "verglichen. Der unverteilte Rest erscheint nicht als Abweichung."}}
+    ]
+
+    label = %{"en" => "Σ target top level: ", "de" => "Σ Soll oberste Ebene: "}
+
+    for {name, basis, plan, locale, {said, tone, tip}} <- rows do
+      Gettext.put_locale(PortfolixirWeb.Gettext, locale)
+      {sum, cash_target, target, compared} = plan
+      core = category("Core", target: target, drift: "0", drift_target_weight: decimal(compared))
+
+      drawn =
+        body(
+          allocation([core],
+            cash: cash(value: "0", share: "0", target: cash_target, drift: "0"),
+            drift_basis: basis,
+            top_level_target_sum: Decimal.new(sum)
+          )
+        )
+
+      at = {name, locale}
+      total = {label[locale] <> said, tone}
+      assert {at, toned(drawn, "[data-role='target-sum-top-level']")} == {at, total}
+
+      tips = texts(drawn, "#tip-soll-ist [data-role='drift-basis-tip']")
+      assert {at, tips} == {at, List.wrap(tip)}
+    end
+  end
+
   # User story (issue 319; ADR-0040 §3, DESIGN.md D3, #875; ADR-0040's
   # amendment of 2026-12-05, points 2 and 3):
   # As the operator setting target weights across a tree,
-  # I want the plan's sum above the table, and beside a parent what its
-  # children's targets add up to,
+  # I want beside a parent what its children's targets add up to,
   # so that I spot targets that do not fit without being kept from saving
   # them.
   #
   # Acceptance criteria:
-  # - The plan's sum warns only above 100 %; below, which is a choice, it
-  #   names the basis its drifts are measured against.
   # - A parent's hint compares the children's sum with its own target, a
   #   stored 0 % too, and warns where the two differ; a parent without a
   #   weight of its own is compared with nothing.
-  test "the plan's sum and a parent's children say whether the targets fit" do
-    allocated = " — drift against the allocated portion"
-
-    for {name, {sum, basis}, {target, source, children}, header, hint} <- [
-          {"children short of their parent", {"0.6", "allocated_portion"}, {"0.6", :own, "0.5"},
-           {"60.0%" <> allocated, :plain}, {"subcategories: 50.0% of 60.0%", :warns}},
-          {"children that add up", {"1", "full_plan"}, {"1", :own, "1"}, {"100.0%", :plain},
-           {"subcategories: 100.0% of 100.0%", :plain}},
-          {"a plan set deeper in the tree", {"0.8", "allocated_portion"},
-           {"0.8", :children, "0.8"}, {"80.0%" <> allocated, :plain},
+  test "a parent's hint says whether its children's targets fit" do
+    for {name, {target, source, children}, hint} <- [
+          {"children short of their parent", {"0.6", :own, "0.5"},
+           {"subcategories: 50.0% of 60.0%", :warns}},
+          {"children that add up", {"1", :own, "1"}, {"subcategories: 100.0% of 100.0%", :plain}},
+          {"a plan set deeper in the tree", {"0.8", :children, "0.8"},
            {"subcategories Σ 80.0% (no own weight)", :plain}},
-          {"a parent held at 0 %", {"1", "full_plan"}, {"0", :own, "0.3"}, {"100.0%", :plain},
-           {"subcategories: 30.0% of 0.0%", :warns}},
-          {"a plan over 100 %", {"1.1", "full_plan"}, {"1.1", :own, "1.1"}, {"110.0%", :warns},
-           {"subcategories: 110.0% of 110.0%", :plain}}
+          {"a parent held at 0 %", {"0", :own, "0.3"}, {"subcategories: 30.0% of 0.0%", :warns}},
+          {"a plan over 100 %", {"1.1", :own, "1.1"}, {"subcategories: 110.0% of 110.0%", :plain}}
         ] do
       parent =
         category("Core",
@@ -179,21 +279,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
           child_target_sum: Decimal.new(children)
         )
 
-      drawn =
-        body(allocation([parent], top_level_target_sum: Decimal.new(sum), drift_basis: basis))
-
-      read = fn role ->
-        selector = "[data-role='#{role}']"
-        warns = if "is-target-mismatch" in classes(drawn, selector), do: :warns, else: :plain
-        {text(drawn, selector), warns}
-      end
-
-      {sum_text, sum_tone} = header
-
-      assert {name, read.("target-sum-top-level")} ==
-               {name, {"Σ target top level: " <> sum_text, sum_tone}}
-
-      assert {name, read.("target-consistency-hint")} == {name, hint}
+      drawn = body(allocation([parent], top_level_target_sum: Decimal.new(target)))
+      assert {name, toned(drawn, "[data-role='target-consistency-hint']")} == {name, hint}
     end
   end
 
@@ -250,18 +337,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
              "Plan für diese Ansicht anlegen", ["/classifications/#{own.id}?view=#{view.id}"]}
         ] do
       Gettext.put_locale(PortfolixirWeb.Gettext, locale)
-      read = Allocation.read(view_id, tree.id)
 
-      drawn =
-        render_component(
-          &Allocation.body/1,
-          Allocation.initial_state()
-          |> Map.merge(read)
-          |> Map.take(~w(allocation mode classification_id selected_segment expanded parent_map
-               parents_with_children min_drift_pp flat_sort view_id view_name)a)
-        )
+      hint =
+        view_id |> read_and_draw(tree) |> node!("[data-role='no-plan-hint'][role='status']")
 
-      hint = node!(drawn, "[data-role='no-plan-hint'][role='status']")
       row = {tree.name, view_id, locale}
       assert {row, text(hint)} == {row, words}
       assert {row, hint |> Floki.find("a") |> Floki.attribute("href")} == {row, links}
@@ -416,6 +495,33 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
         assert {at, texts(row, "td")} == {at, cells}
         assert {at, texts(row, "td:first-child > span + span")} == {at, chips}
         assert {at, row |> Floki.find("[title]") |> Floki.attribute("title")} == {at, titles}
+      end
+    end
+  end
+
+  # User story (ADR-0023):
+  # As the operator working the list position by position,
+  # I want no hint where its quantity rounds to nothing,
+  # so that I am never asked to sell 0.00 units; the drift stays.
+  test "a hint says what it asks for, or is absent where that rounds to nothing" do
+    for {quantity, hint} <- [
+          {"0.005", " Sell ≈ 0.01 units"},
+          {"0.0049", ""},
+          {"0", ""},
+          {"-0.0049", ""},
+          {"-0.005", " Buy ≈ 0.01 units"},
+          {nil, ""}
+        ] do
+      row = [value: "100", share: "0.1", target: "0.2", drift: "92"]
+      held = position("World ETF", row ++ [trade: quantity])
+      allocation = allocation([category("Core", row ++ [positions: [held]])])
+
+      for {mode, drawn, selector} <- [
+            {:tree, tree(allocation), "[data-role='allocation-position']"},
+            {:flat, flat(allocation), "[data-role='flat-position']"}
+          ] do
+        at = {quantity, mode}
+        assert {at, drawn |> cells(selector) |> List.last()} == {at, "92.00 EUR" <> hint}
       end
     end
   end
@@ -630,4 +736,82 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     refute text(without) =~ "Unassigned"
     assert document(without) |> Floki.find("[data-role='unassigned-hint']") == []
   end
+
+  # User story:
+  # As the operator reading an allocation that holds import debris,
+  # I want a category an oversold holding takes below zero to stay in the table,
+  # so that I find the debris and the healthy holding beside it, while the
+  # sunburst stays a picture of what can be drawn.
+  describe "a category an oversold holding takes below zero" do
+    test "stays in the table and out of the picture" do
+      # 500 − 520 = −20 beside 2 000 and 500 cash.
+      drawn = debris(13, 20, 500)
+
+      assert values(drawn) == [{"Satellites", "-20.00"}, {"Core", "2,000.00"}]
+
+      marked =
+        for row <- Floki.find(drawn, "tr[data-role='allocation-position']"),
+            do:
+              {text(row, "[data-role='position-name']"),
+               texts(row, "[data-role='negative-holding']")}
+
+      assert marked == [
+               {"Sound Co.", []},
+               {"Doomed Co.", ["negative quantity"]},
+               {"Core Test Fund", []}
+             ]
+
+      assert slices(drawn) == ["Core", "Cash", "Core Test Fund"]
+      assert texts(drawn, ".donut-legend .legend-name") == ["Core", "Cash"]
+
+      # The next category starts at twelve o'clock, the middle of the figure's
+      # 140 units.
+      assert "M 70.0 " <> _ = attribute(drawn, "path.sunburst-seg[data-label='Core']", "d")
+    end
+
+    test "draws nothing where the whole total is below zero" do
+      # 500 − 1 200 = −700 beside 400: the total is −300, a share of which says
+      # nothing.
+      drawn = debris(30, 4, 0)
+
+      assert values(drawn) == [{"Satellites", "-700.00"}, {"Core", "400.00"}]
+      assert slices(drawn) == []
+      assert texts(drawn, ".donut-legend .legend-name") == []
+    end
+  end
+
+  # Satellites holds Sound Co., 10 at 50, beside `oversold` shares of Doomed Co.
+  # at 40 that left a depot which never held them; Core holds `core` at 100. The
+  # deposit leaves `cash`.
+  defp debris(oversold, core, cash) do
+    world = base_world()
+    deposit!(world, "#{500 + core * 100 + cash}", day(-9))
+
+    [sound, doomed, fund] =
+      for {name, close} <- [{"Sound Co.", "50"}, {"Doomed Co.", "40"}, {"Core Test Fund", "100"}] do
+        security = create_security!(name: name)
+        put_quote!(security, day(0), close)
+        security
+      end
+
+    buy!(world, sound, quantity: "10", price: "50", date: day(-8))
+    buy!(world, fund, quantity: "#{core}", price: "100", date: day(-8))
+    delivery!(world, "outbound_delivery", doomed, "#{oversold}", day(-7))
+
+    tree = tree!("Steering")
+    satellites = category!(tree, "Satellites")
+    assign!(sound, satellites)
+    assign!(doomed, satellites)
+    assign!(fund, category!(tree, "Core"))
+
+    nil |> read_and_draw(tree) |> document()
+  end
+
+  defp values(drawn) do
+    for row <- Floki.find(drawn, "tr[data-role='allocation-category']"),
+        do: {attribute(row, "tr", "data-name"), row |> texts("td") |> Enum.at(1)}
+  end
+
+  defp slices(drawn),
+    do: drawn |> Floki.find("path.sunburst-seg") |> Floki.attribute("data-label")
 end

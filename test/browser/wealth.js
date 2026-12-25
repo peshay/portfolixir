@@ -20,8 +20,10 @@
 //   beside its legend at 1200 px (board 02 ②) and on a phone at 390 px
 //   (since Sprint 38 K3: the chart language's gutter at every width). On
 //   the phone's page also the rows of „Beitrag je Position“.
-// - `touch_tooltip`: a tapped sunburst slice leaves no floating tooltip; in
-//   the flat list of the same section the sort controls read as heads.
+// - `allocation_tab`: on a phone, a tapped sunburst slice leaves no floating
+//   tooltip, „Daten als Tabelle“ stays open when its categories unfold (#1339),
+//   and the switch „Baum | Positionen“ shows its focus whole (#875); in the
+//   flat list of the same section the sort controls read as heads.
 // - `warm_switch` (I34 step 2, Sprint 31 P2): a switch to a period whose
 //   stack the memo holds draws the chart without the "computing"
 //   skeleton; a switch to one it does not hold still shows it.
@@ -614,7 +616,60 @@ function sortHeadErrors(heads) {
   return errors;
 }
 
-async function touchTooltip(browser) {
+// Opens the table and unfolds its categories: the patch that brings their rows
+// leaves the table open.
+async function tableStaysOpen(page) {
+  await page.click("#allocation-disclosure > summary");
+  await page.click("[data-role='toggle-all-categories']");
+  await page.waitForSelector("tr[data-role='allocation-position']", { state: "attached" });
+  await settle(page);
+  const open = await page.$eval("#allocation-disclosure", (details) => details.open);
+  return open ? [] : ["the table folds shut when its categories unfold"];
+}
+
+// The switch by keyboard: the option in focus wears the accent ring whole, above
+// its neighbour, with no box around it that cuts the ring off. The outer options
+// round their own corners, since the track does not clip them.
+async function switchFocus(page) {
+  await page.focus("[data-role='allocation-mode-tree']");
+  await page.keyboard.press("Tab");
+  const accent = await token(page, "--color-accent");
+  const seen = await page.evaluate(() => {
+    const option = document.activeElement;
+    const s = getComputedStyle(option);
+    const reach = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+    const r = option.getBoundingClientRect();
+    const cuts = (box) => {
+      const b = box.getBoundingClientRect();
+      return (
+        getComputedStyle(box).overflow !== "visible" &&
+        (r.left - reach < b.left || r.right + reach > b.right || r.top - reach < b.top || r.bottom + reach > b.bottom)
+      );
+    };
+    const around = [];
+    for (let box = option.parentElement; box !== document.body; box = box.parentElement) around.push(box);
+    const track = getComputedStyle(option.parentElement);
+    const [first, last] = [option.parentElement.firstElementChild, option.parentElement.lastElementChild].map((o) => getComputedStyle(o));
+    return {
+      role: option.dataset.role,
+      ring: [s.outlineWidth, s.outlineStyle, s.outlineColor, s.outlineOffset].join(" "),
+      above: s.position !== "static" && Number(s.zIndex) > 0,
+      cutBy: around.filter(cuts).map((box) => box.className),
+      inner: parseFloat(track.borderTopLeftRadius) - parseFloat(track.borderTopWidth),
+      corners: [first.borderTopLeftRadius, first.borderBottomLeftRadius, last.borderTopRightRadius, last.borderBottomRightRadius].map(parseFloat)
+    };
+  });
+  const errors = [];
+  if (seen.role !== "allocation-mode-flat") errors.push("Tab goes from „Baum“ to " + seen.role);
+  if (seen.ring !== "2px solid " + accent + " 2px") errors.push("the option in focus draws " + seen.ring);
+  if (!seen.above) errors.push("the option in focus stands under its neighbours");
+  if (seen.cutBy.length > 0) errors.push("the focus ring is cut off by " + seen.cutBy.join(", "));
+  if (!(seen.inner > 0) || seen.corners.some((c) => c !== seen.inner))
+    errors.push("the switch's corners are " + seen.corners.join(", ") + " px in a track of " + seen.inner + " px");
+  return errors;
+}
+
+async function allocationTab(browser) {
   const ctx = await context(browser, 390, "de");
   const page = await ctx.newPage();
   await open(page, "/portfolio?tab=allocation");
@@ -641,6 +696,7 @@ async function touchTooltip(browser) {
   );
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
   if (await tooltipShown(page)) errors.push("the tooltip stays once the selection is cleared");
+  errors.push(...(await tableStaysOpen(page)), ...(await switchFocus(page)));
 
   await open(page, "/portfolio?tab=allocation&alloc=positions");
   await page.waitForSelector("[data-role='flat-positions']", { state: "attached" });
@@ -912,7 +968,7 @@ async function countUp(browser) {
 const CASES = {
   holdings,
   stack_gutter: stackGutter,
-  touch_tooltip: touchTooltip,
+  allocation_tab: allocationTab,
   warm_switch: warmSwitch,
   note_clamp: noteClamp,
   count_up: countUp

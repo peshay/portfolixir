@@ -186,17 +186,22 @@ defmodule PortfolixirWeb.Browser.WealthTest do
     walk!("stack_gutter", base_url)
   end
 
-  # User story (#1366; Sprint 24 P1's build on #1388):
-  # As the operator tapping the allocation's sunburst on a phone,
-  # I want no floating tooltip left behind by a tap,
-  # so that the centre, which reads the tapped slice, is the one answer and
-  # nothing stays over the chart once the selection clears.
+  # User story (#875, #1339, #1366):
+  # As the operator reading the allocation on a phone,
+  # I want no floating tooltip left behind by a tap on the sunburst, the table
+  # to stay open while I unfold a category in it, and the switch between tree
+  # and positions to show which option has the focus,
+  # so that the centre is the one answer to a tap, the rows I read do not fold
+  # shut under me, and tabbing to „Positionen“ is not a step into nothing.
   #
   # Acceptance criteria (the review seed, /portfolio?tab=allocation, 390 px,
   # touch):
-  # - A tap on a slice selects it (the centre reads it) and shows no
-  #   floating tooltip.
-  # - Escape clears the selection and no tooltip shows.
+  # - A tap on a slice selects it (the centre reads it) and shows no floating
+  #   tooltip; Escape clears the selection and no tooltip shows.
+  # - „Daten als Tabelle“ is still open once its categories are unfolded.
+  # - The option in focus wears the 2 px accent ring at 2 px, above its
+  #   neighbour and cut off by nothing around it; the outer options follow the
+  #   track's corners.
   #
   # And (issue 634), in the flat list of the same section:
   # As a maintainer scanning the positions to rebalance,
@@ -206,9 +211,9 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   # Acceptance criteria:
   # - A sort control has no ground, border or shadow of its own and its
   #   head's type.
-  test "a tapped slice leaves no tooltip, and the flat list's sort controls read as heads",
+  test "the allocation tab answers a tap, keeps its table open and its focus in sight",
        %{base_url: base_url} do
-    walk!("touch_tooltip", base_url)
+    walk!("allocation_tab", base_url)
   end
 
   # User story (I34 step 2, Sprint 31 P2; M6: every warm switch rendered
