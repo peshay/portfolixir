@@ -66,6 +66,38 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
     assert Ledger.get_transaction(buy.id) == nil
   end
 
+  # User story (#766):
+  # As the operator whose agent writes bookings over the API,
+  # I want an import hash in a booking's body refused,
+  # so that no caller can stand in for the importer.
+  #
+  # Acceptance criteria:
+  # - A POST and a PATCH that name one answer 422 on the field.
+  test "an import hash in the body is refused" do
+    world = base_world()
+    booking = deposit!(world, "1000", ~D[2026-01-01])
+    forged = %{"import_hash" => "sha256-forged"}
+
+    deposit = %{
+      "portfolio_id" => world.portfolio.id,
+      "cash_account_id" => world.cash.id,
+      "type" => "deposit",
+      "date" => "2026-01-02",
+      "currency_code" => "EUR",
+      "gross_amount" => "10"
+    }
+
+    for answer <- [
+          post_transaction(Map.merge(deposit, forged)),
+          patch_transaction(booking.id, forged)
+        ],
+        do:
+          assert(
+            json_response(answer, 422) ==
+              %{"errors" => %{"import_hash" => ["is set by the importer"]}}
+          )
+  end
+
   # User story:
   # As an API/MCP client booking a USD security through a EUR cash account,
   # I want to create a cross-currency buy with the settlement FX fields,

@@ -1,316 +1,153 @@
 defmodule PortfolixirWeb.ApiV1MoversTest do
-  # Sprint 30 Lane T, T2 (FR-59, idea I32; ADR-0061 §9): the tops and flops
-  # over the API, `GET /api/v1/views/:view_id/movers` and `GET
-  # /api/v1/movers`, each the answer of
-  # `Portfolixir.Portfolios.Performance.Movers.read/3` for the same window,
-  # every figure a string and every date ISO 8601.
+  # The tops and flops over the API (FR-59; ADR-0061 §9): `GET
+  # /api/v1/views/:view_id/movers` and `GET /api/v1/movers`, each
+  # `Portfolixir.Portfolios.Performance.Movers.read/3`'s answer for the same
+  # window. The rankings and their basis are held by
+  # test/portfolixir/portfolios/performance/movers_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2, view!: 2]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1]
+
   alias Portfolixir.Clock
   alias Portfolixir.Portfolios.Performance.Movers
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
+  # Three securities priced every day of the last 40, each moving by its own
+  # step a day, so every short window has a figure and the halves are 2 and 1;
+  # a fourth has no close at all and is counted, never ranked.
+  defp world do
     today = Clock.today()
-    world = base_world(name: "Movers API")
+    world = base_world()
     deposit!(world, "10000", Date.add(today, -60))
 
-    # Three securities priced every day of the last 40, each on its own
-    # slope, so every short window has a figure and the halves are 2 and 1;
-    # a fourth has no close at all and is counted, never ranked.
-    climber = create_security!(name: "Movers Climber", ticker: "MVC")
-    steady = create_security!(name: "Movers Steady", ticker: "MVS")
-    faller = create_security!(name: "Movers Faller", ticker: "MVF")
-    unpriced = create_security!(name: "Movers Unpriced", ticker: "MVU")
+    held =
+      for {key, step} <- [climber: "1.5", steady: "0.25", faller: "-0.75", unpriced: nil],
+          into: %{} do
+        security = create_security!(name: "Movers #{key}")
 
-    for {security, step} <- [{climber, "1.5"}, {steady, "0.25"}, {faller, "-0.75"}] do
-      put_quotes!(
-        security,
-        for(back <- 40..0//-1, do: {Date.add(today, -back), price(step, 40 - back)})
-      )
-    end
+        if step do
+          step = Decimal.new(step)
+          close = &(step |> Decimal.mult(&1) |> Decimal.add(100))
+          put_quotes!(security, for(day <- 0..40, do: {Date.add(today, day - 40), close.(day)}))
+        end
 
-    for security <- [climber, steady, faller, unpriced],
-        do: buy!(world, security, quantity: "3", price: "100", date: Date.add(today, -30))
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Movers view"})
-
-    %{
-      conn: conn,
-      today: today,
-      view: view,
-      climber: climber,
-      steady: steady,
-      faller: faller,
-      unpriced: unpriced
-    }
-  end
-
-  # 100 + step × day: a close that moves by `step` every day.
-  defp price(step, day), do: step |> Decimal.new() |> Decimal.mult(day) |> Decimal.add(100)
-
-  defp get_data(conn, path, status \\ 200),
-    do: conn |> get(path) |> json_response(status) |> then(&(&1["data"] || &1))
-
-  defp errors(conn, path), do: conn |> get(path) |> json_response(422) |> Map.fetch!("errors")
-
-  defp string(%Decimal{} = decimal),
-    do: decimal |> Decimal.normalize() |> Decimal.to_string(:normal)
-
-  defp iso(nil), do: nil
-  defp iso(%Date{} = date), do: Date.to_iso8601(date)
-
-  # The API's half against the read's, entry by entry and in order: the same
-  # security, the same figure to the last digit, the same dates.
-  defp assert_same_price_half(api, read) do
-    assert length(api) == length(read)
-
-    for {from_api, from_read} <- Enum.zip(api, read) do
-      assert from_api["security"]["id"] == from_read.security.id
-      assert from_api["security"]["name"] == from_read.security.name
-      assert from_api["return"] == string(from_read.return)
-      assert from_api["start"]["date"] == iso(from_read.start.date)
-      assert from_api["end"]["date"] == iso(from_read.end.date)
-      assert from_api["start"]["close"] == string(from_read.start.close)
-      assert from_api["end"]["close"] == string(from_read.end.close)
-      assert from_api["start"]["eur_value"] == string(from_read.start.eur_value)
-      assert from_api["end"]["eur_value"] == string(from_read.end.eur_value)
-    end
-  end
-
-  defp assert_same_contribution_half(api, read) do
-    assert length(api) == length(read)
-
-    for {from_api, from_read} <- Enum.zip(api, read) do
-      assert from_api["security"]["id"] == from_read.security.id
-
-      for term <- ~w(contribution start_value end_value net_flows income costs)a do
-        assert from_api[Atom.to_string(term)] == string(Map.fetch!(from_read, term)),
-               Atom.to_string(term)
+        buy!(world, security, quantity: "3", price: "100", date: Date.add(today, -30))
+        {key, security.id}
       end
 
-      assert from_api["held_at_end"] == from_read.held_at_end
-      assert from_api["unvalued_days"] == from_read.unvalued_days
-    end
+    Map.merge(held, %{today: today, view: view!("Movers view", :all)})
   end
 
-  # A round figure too: the climber's three at 160 today are "480", which a
-  # normalized decimal alone writes "4.8E+2".
-  defp assert_plain_figures(value) when is_map(value),
-    do: Enum.each(value, fn {_key, nested} -> assert_plain_figures(nested) end)
+  # The read's answer as JSON has to carry it: a figure is a plain decimal
+  # string, a date is ISO 8601 and a name is a string.
+  defp wire(%Decimal{} = figure),
+    do: figure |> Decimal.normalize() |> Decimal.to_string(:normal)
 
-  defp assert_plain_figures(value) when is_list(value),
-    do: Enum.each(value, &assert_plain_figures/1)
+  defp wire(%Date{} = date), do: Date.to_iso8601(date)
+  defp wire(value) when is_boolean(value) or is_nil(value), do: value
+  defp wire(value) when is_atom(value), do: Atom.to_string(value)
+  defp wire(list) when is_list(list), do: Enum.map(list, &wire/1)
+  defp wire(%{} = map), do: Map.new(map, fn {key, value} -> {wire(key), wire(value)} end)
+  defp wire(value), do: value
 
-  defp assert_plain_figures(value) do
-    refute is_float(value), "a float: #{inspect(value)}"
-    if is_binary(value), do: refute(value =~ ~r/^-?\d+(\.\d+)?[eE][+-]?\d+$/, value)
-  end
-
-  defp assert_same_answer(api, read) do
-    assert_plain_figures(api)
-
-    assert api["view_id"] == read.view_id
-    assert api["window"] == read.window
-    assert api["start_on"] == iso(read.start_on)
-    assert api["end_on"] == iso(read.end_on)
-    assert api["limit"] == read.limit
-
-    for side <- [:price_return, :contribution] do
-      from_api = api[Atom.to_string(side)]
-      from_read = Map.fetch!(read, side)
-
-      assert from_api["answered"] == from_read.answered
-
-      assert from_api["unanswered"] ==
-               Map.new(from_read.unanswered, fn {reason, n} -> {Atom.to_string(reason), n} end)
-
-      assert from_api["computation_basis"]["window"]["key"] == read.window
-      assert Map.has_key?(from_api["computation_basis"], "reference")
-      assert from_api["computation_basis"]["reference"] == nil
-    end
-
-    assert_same_price_half(api["price_return"]["highest"], read.price_return.highest)
-    assert_same_price_half(api["price_return"]["lowest"], read.price_return.lowest)
-    assert_same_contribution_half(api["contribution"]["highest"], read.contribution.highest)
-    assert_same_contribution_half(api["contribution"]["lowest"], read.contribution.lowest)
-  end
+  defp ids(rows), do: Enum.map(rows, & &1["security"]["id"])
 
   # User story (FR-59, ADR-0061 §9):
-  # As the operator's agent asking what moved this week in a view, or in
-  # everything,
+  # As the operator's agent asking what moved in a view, or in everything,
   # I want both rankings over the API, every figure as the read derives it,
   # so that I tell the operator the same tops and flops the screen shows.
   #
   # Acceptance criteria:
-  # - GET /api/v1/views/:view_id/movers and GET /api/v1/movers answer
-  #   view_id, window, start_on, end_on, limit, price_return and
-  #   contribution, each ranking with highest, lowest, answered, unanswered
-  #   and computation_basis; the view read echoes its view.
-  # - For the same window every figure equals Movers.read/3's to the last
-  #   digit, as a string without an exponent, and no value is a float; every
-  #   date is ISO 8601.
-  # - include_unanswered=true adds unanswered_entries with each reason.
-  # - A position whose contribution is exactly 0 (the unpriced one, valued
-  #   at its trade price every day) is counted zero_contribution, in
-  #   neither half (board 04 ②; ADR-0061's amendment of 2026-11-19).
-  test "both reads answer Movers.read/3's figures, as strings", %{
-    conn: conn,
-    view: view,
-    today: today,
-    climber: climber,
-    steady: steady,
-    faller: faller,
-    unpriced: unpriced
-  } do
-    for window <- Movers.windows() do
-      view_api = get_data(conn, "/api/v1/views/#{view.id}/movers?window=#{window}")
-      assert {:ok, view_read} = Movers.read(view.id, window, today: today)
-      assert_same_answer(view_api, view_read)
-      assert view_api["view"]["id"] == view.id
-      refute Map.has_key?(view_api["price_return"], "unanswered_entries")
+  # - For every window each route answers the read's own figures, as strings
+  #   without an exponent; the view's route names its view.
+  # - `include_unanswered=true` adds each security without a figure with its
+  #   reason: no close at the start, or a contribution of exactly 0, which
+  #   stands in neither half (ADR-0061's amendment of 2026-11-19).
+  test "both routes answer the read's rankings for every window" do
+    world = world()
 
-      total_api = get_data(conn, "/api/v1/movers?window=#{window}")
-      assert {:ok, total_read} = Movers.read(nil, window, today: today)
-      assert_same_answer(total_api, total_read)
-      assert total_api["view_id"] == nil
-      refute Map.has_key?(total_api, "view")
+    for window <- Movers.windows(),
+        {path, view_id} <- [
+          {"/api/v1/views/#{world.view.id}/movers", world.view.id},
+          {"/api/v1/movers", nil}
+        ] do
+      {:ok, read} = Movers.read(view_id, window, today: world.today)
+      {view, data} = Map.pop(api_data("#{path}?window=#{window}"), "view")
+
+      assert {path, window, view["id"]} == {path, window, view_id}
+      assert data == wire(read), "#{path} #{window}"
     end
 
-    # The week by hand: three securities answered, split two and one, the
-    # one without a close counted under its reason.
-    week = get_data(conn, "/api/v1/movers?window=week&include_unanswered=true")
+    week = api_data("/api/v1/movers?window=week&include_unanswered=true")
+    prices = week["price_return"]
+    assert ids(prices["highest"]) == [world.climber, world.steady]
+    assert ids(prices["lowest"]) == [world.faller]
+    assert {prices["answered"], prices["unanswered"]["no_close_at_start"]} == {3, 1}
 
-    assert Enum.map(week["price_return"]["highest"], & &1["security"]["id"]) == [
-             climber.id,
-             steady.id
-           ]
+    # The climber's three at 160 today.
+    money = week["contribution"]
+    assert [%{"end_value" => "480"} | _] = money["highest"]
+    assert money["unanswered"] == %{"no_valuation" => 0, "zero_contribution" => 1}
 
-    assert Enum.map(week["price_return"]["lowest"], & &1["security"]["id"]) == [faller.id]
-    assert week["price_return"]["answered"] == 3
-    assert week["price_return"]["unanswered"]["no_close_at_start"] == 1
-
-    assert [%{"security" => %{"id" => unpriced_id}, "reason" => "no_close_at_start"}] =
-             week["price_return"]["unanswered_entries"]
-
-    assert unpriced_id == unpriced.id
-
-    assert week["contribution"]["answered"] == 3
-    assert week["contribution"]["unanswered"] == %{"no_valuation" => 0, "zero_contribution" => 1}
-
-    assert [%{"security" => %{"id" => ^unpriced_id}, "reason" => "zero_contribution"}] =
-             week["contribution"]["unanswered_entries"]
-
-    assert week["start_on"] == iso(Movers.start_on("week", today))
-    assert week["end_on"] == iso(today)
-    assert is_binary(hd(week["price_return"]["highest"])["return"])
-    assert is_binary(hd(week["contribution"]["highest"])["contribution"])
+    for {ranking, reason} <- [{prices, "no_close_at_start"}, {money, "zero_contribution"}] do
+      assert [%{"reason" => ^reason} = entry] = ranking["unanswered_entries"]
+      assert ids([entry]) == [world.unpriced]
+    end
   end
 
-  # Acceptance criteria (ADR-0061 §4, §9; the limit family's contract, #771):
-  # - Without window the read answers the day, the window the Overview
-  #   reads; without limit it answers five per half.
-  # - A limit above 50 is capped at 50 and echoed; an empty one is the
-  #   default.
-  test "the defaults and the limit's cap", %{conn: conn, view: view} do
-    plain = get_data(conn, "/api/v1/views/#{view.id}/movers")
-    assert plain["window"] == "day"
-    assert plain["start_on"] == nil
-    assert plain["limit"] == Movers.default_limit()
+  # Acceptance criteria (ADR-0061 §4, §9; #771):
+  # - Without a window the read answers the day, the one the Overview shows;
+  #   without a limit five per half.
+  # - A limit above 50 is cut to 50, and the answer says the limit it used.
+  test "without a window it answers the day, and a limit is cut to 50" do
+    world = world()
+    plain = api_data("/api/v1/views/#{world.view.id}/movers")
+    assert {plain["window"], plain["start_on"], plain["limit"]} == {"day", nil, 5}
 
-    assert get_data(conn, "/api/v1/movers?limit=999")["limit"] == Movers.max_limit()
-    assert get_data(conn, "/api/v1/movers?limit=")["limit"] == Movers.default_limit()
+    for {limit, used} <- [{"", 5}, {"999", 50}],
+        do: assert(api_data("/api/v1/movers?limit=#{limit}")["limit"] == used, limit)
 
-    one = get_data(conn, "/api/v1/movers?window=month&limit=1")
+    one = api_data("/api/v1/movers?window=month&limit=1")
     assert one["limit"] == 1
-    assert length(one["price_return"]["highest"]) == 1
-    assert length(one["price_return"]["lowest"]) == 1
+
+    assert {ids(one["price_return"]["highest"]), ids(one["price_return"]["lowest"])} ==
+             {[world.climber], [world.faller]}
   end
 
   # User story (ADR-0061 §9):
   # As the operator's agent that misspelt a window or a parameter,
-  # I want the read refused with a 422 naming what it does not take,
+  # I want the read refused, naming what it does not take and what it does,
   # so that a typo costs one round trip and never answers another window.
   #
   # Acceptance criteria:
-  # - An unknown window, a limit of zero or text, an include_unanswered other
-  #   than true or false, and any parameter the read does not take answer
-  #   422 naming it, on both routes.
-  # - A view that does not exist, or an id that is no id, answers 404.
-  test "an unknown window, a bad limit or an unknown field answers 422 naming it", %{
-    conn: conn,
-    view: view
-  } do
-    for base <- ["/api/v1/views/#{view.id}/movers", "/api/v1/movers"] do
-      assert %{"window" => [window]} = errors(conn, base <> "?window=fortnight")
-      assert window =~ "day, week, month, quarter, ytd or 1y"
-      assert %{"window" => [_]} = errors(conn, base <> "?window[]=week")
-      assert %{"limit" => [_]} = errors(conn, base <> "?limit=0")
-      assert %{"limit" => [_]} = errors(conn, base <> "?limit=five")
-      assert %{"include_unanswered" => [_]} = errors(conn, base <> "?include_unanswered=yes")
-      assert %{"as_of" => [unknown]} = errors(conn, base <> "?window=week&as_of=2026-01-01")
-      assert unknown =~ "window, limit, include_unanswered"
-      assert %{"view_id" => [_]} = errors(conn, base <> "?view_id=#{view.id}")
-    end
+  # - Both routes name the windows, the limit's bound, the two values of
+  #   `include_unanswered` and, for any other parameter, the three they take.
+  # - A view that does not exist, or an id that is none, answers 404.
+  test "what it does not take is refused by name, an unknown view not found" do
+    view = view!("Refusals", :all)
+    window = "is invalid: day, week, month, quarter, ytd or 1y"
+    limit = "is invalid: a positive integer, at most 50"
+    unknown = "is unknown: this read takes only window, limit, include_unanswered"
 
-    for path <- [
-          "/api/v1/views/0/movers",
-          "/api/v1/views/abc/movers",
-          "/api/v1/views/999999999/movers"
+    for base <- ["/api/v1/views/#{view.id}/movers", "/api/v1/movers"],
+        {query, field, message} <- [
+          {"window=fortnight", "window", window},
+          {"window[]=week", "window", window},
+          {"limit=0", "limit", limit},
+          {"limit=five", "limit", limit},
+          {"include_unanswered=yes", "include_unanswered", "is invalid: true or false"},
+          {"window=week&as_of=2026-01-01", "as_of", unknown},
+          {"view_id=#{view.id}", "view_id", unknown}
         ] do
-      assert %{"errors" => %{"detail" => "not found"}} =
-               conn |> get(path) |> json_response(404),
-             path
-    end
-  end
-
-  # User story (ADR-0061 §5; Sprint 30 closing act, agent's lens, finding 1):
-  # As the operator's agent reading why the money ranking is what it is,
-  # I want the contribution ranking's basis to describe this ranking only,
-  # so that it never tells me there is no rank, that the rows are sorted
-  # largest first, or that they sum to a total the answer does not carry.
-  #
-  # Acceptance criteria:
-  # - The contribution basis no longer nests ADR-0051's whole table basis:
-  #   no `table_basis`, and none of that table's claims about its own shape
-  #   (one list largest first, no share, rank or label, totals.result).
-  # - It still states the computation basis whole: the input series, the
-  #   window, the figure (its terms, in EUR), the reference and the gaps,
-  #   prices and rates carried forward included.
-  test "the contribution basis says nothing the movers payload contradicts", %{conn: conn} do
-    data = get_data(conn, "/api/v1/movers?window=week")
-    basis = data["contribution"]["computation_basis"]
-    text = Jason.encode!(basis)
-
-    refute Map.has_key?(data["contribution"], "totals")
-    refute Map.has_key?(basis, "table_basis")
-
-    for claim <- [
-          "there is no share, rank or label",
-          "Positions are sorted by contribution, largest first",
-          "sum to totals.result"
-        ] do
-      refute text =~ claim,
-             "the movers' contribution basis says #{inspect(claim)}, which its own payload " <>
-               "(highest descending, lowest ascending, no totals) contradicts"
+      path = "#{base}?#{query}"
+      assert {path, api_errors(path)} == {path, %{field => [message]}}
     end
 
-    for key <- ["input_series", "window", "figure", "currency", "gaps"],
-        do: assert(is_binary(basis[key]) or is_map(basis[key]), key)
-
-    assert Map.has_key?(basis, "reference") and basis["reference"] == nil
-    assert basis["figure"] =~ "net_flows"
-    assert basis["figure"] =~ "income"
-    assert basis["figure"] =~ "costs"
-    assert basis["gaps"] =~ "most recent stored point on or before each day"
+    for id <- ["0", "abc", "999999999"] do
+      answer = api_conn() |> get("/api/v1/views/#{id}/movers") |> json_response(404)
+      assert {id, answer} == {id, %{"errors" => %{"detail" => "not found"}}}
+    end
   end
 end

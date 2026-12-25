@@ -72,6 +72,39 @@ defmodule Portfolixir.CatalogTest do
     end
   end
 
+  # User story (#766):
+  # As the operator whose securities carry a stored logo,
+  # I want an update of a security's attributes to change the keys it names,
+  # so that an edit neither wipes what a provider wrote nor takes the logo's
+  # own bookkeeping.
+  #
+  # Acceptance criteria:
+  # - Named keys merge into the stored map; null removes the key it is given
+  #   for, and in place of the whole map replaces nothing.
+  # - The `logo_*` keys are the logo's: an update neither sets nor changes one.
+  test "an update merges the attributes and leaves the logo's own" do
+    actor = Portfolixir.Actor.owner_ui()
+    sector = %{"sector" => "Technology", "region" => "EU"}
+
+    {:ok, security} =
+      Catalog.create_security(actor, %{name: "Attr Co", currency_code: "EUR", attributes: sector})
+
+    logo = %{"logo_path" => "/security_logos/attr.png", "logo_source" => "wikipedia"}
+    {:ok, security} = Catalog.put_logo_attributes(security, logo)
+
+    forged = %{"logo_path" => "logos/other.png", "logo_source" => "manual", "logo_locked" => true}
+    named = %{"sector" => "Health", "region" => nil}
+
+    assert {:ok, security} =
+             Catalog.update_security(actor, security, %{attributes: Map.merge(forged, named)})
+
+    merged = Map.put(logo, "sector", "Health")
+    assert security.attributes == merged
+
+    assert {:ok, %{attributes: ^merged}} =
+             Catalog.update_security(actor, security, %{attributes: nil})
+  end
+
   describe "list_securities/1" do
     setup do
       create!(%{

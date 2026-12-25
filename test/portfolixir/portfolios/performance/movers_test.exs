@@ -1111,6 +1111,10 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   #   scope, universe, currency, ties, halves and gaps, and reference null.
   # - The window names its key and the dates its rows stand on, the scope its
   #   view or that there is none; day names its per-row rule and D.
+  # - The contribution's figure names its terms and its gaps say that prices
+  #   and rates are carried forward; it claims nothing the ranking does not do:
+  #   not ADR-0051's table basis, nor its one list, largest first, that sums
+  #   to a total.
   # - No key of the payload contains a word the no-verdict invariant
   #   forbids.
   test "each ranking states its basis and carries no verdict key" do
@@ -1151,6 +1155,18 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
       assert Map.take(money.computation_basis.window, [:from, :to]) ==
                Map.take(money, [:from, :to]),
              window
+
+      for term <- ~w(net_flows income costs),
+          do: assert(money.computation_basis.figure =~ term, term)
+
+      assert money.computation_basis.gaps =~ "most recent stored point on or before each day"
+      refute Map.has_key?(money.computation_basis, :table_basis)
+      refute Map.has_key?(money, :totals)
+
+      stated = inspect(money.computation_basis, limit: :infinity, printable_limit: :infinity)
+
+      for claim <- ["no share, rank or label", "largest first", "totals.result"],
+          do: refute(stated =~ claim, claim)
 
       offenders =
         read
