@@ -1,22 +1,32 @@
 defmodule PortfolixirWeb.ApiV1ValuationTest do
-  # A portfolio's valuation over the API: its figures as text, the cash beside
-  # them, and why a position has no value. The arithmetic is held by
-  # test/portfolixir/portfolios/valuation_test.exs.
+  # The valuation of a portfolio, of a view and of everything over the API: its
+  # figures as text, what it counted and what it left out. The arithmetic is
+  # held by valuation_test.exs and view_valuation_test.exs of
+  # test/portfolixir/portfolios, the read without position rows by
+  # api_v1_read_ergonomics_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
+      base_world: 1,
+      bucket!: 1,
       buy!: 3,
+      cash!: 2,
+      cash!: 3,
       create_security!: 1,
       deliver_untraded!: 3,
       deposit!: 3,
       put_quote!: 3,
-      view!: 2
+      view!: 2,
+      view_over!: 2
     ]
 
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1]
 
+  alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog.DataQuality
   alias Portfolixir.Clock
 
@@ -147,4 +157,201 @@ defmodule PortfolixirWeb.ApiV1ValuationTest do
 
   defp prices(rows),
     do: Map.new(rows, &{&1["security_id"], {&1["price_source"], &1["price_date"]}})
+
+  # Alpha holds 100 in shares and 200 in cash, Beta 50 and 400, and a further
+  # account of Alpha's 50 in cash.
+  defp two_portfolios! do
+    alpha = base_world(name: "Alpha")
+    beta = base_world(name: "Beta")
+    apart = %{alpha | cash: cash!(alpha.portfolio, "Set Apart")}
+    security = create_security!(name: "World Co.")
+    put_quote!(security, ~D[2026-06-01], "10")
+
+    deposit!(alpha, "300", ~D[2026-01-01])
+    buy!(alpha, security, quantity: "10", price: "10")
+    deposit!(beta, "500", ~D[2026-01-01])
+    buy!(beta, security, quantity: "5", price: "20")
+    deposit!(apart, "50", ~D[2026-01-01])
+
+    %{alpha: alpha, beta: beta, apart: apart}
+  end
+
+  # What a valuation holds: each position by its depot, each account's balance.
+  defp positions(valuation),
+    do: Map.new(valuation["positions"], &{&1["securities_account_id"], &1["market_value"]})
+
+  defp balances(valuation),
+    do: Map.new(valuation["cash_balances"], &{&1["cash_account_id"], &1["balance"]})
+
+  # User story (ADR-0024):
+  # As an API client (and the LLM I connect over MCP),
+  # I want a view's total wealth across all portfolios from one endpoint,
+  # so that views are the trustworthy aggregation scope without client-side
+  # summing over portfolios.
+  #
+  # Acceptance criteria:
+  # - The answer counts the view's accounts over every portfolio, one in two of
+  #   its buckets once, and no account outside it; decimals are strings.
+  # - It names those in two buckets under `overlap`, for a badge, and echoes
+  #   the view.
+  # - An unknown view is a 404, and so is an id that is none.
+  test "a view's valuation counts each of its accounts once, over every portfolio" do
+    %{alpha: alpha, beta: beta} = two_portfolios!()
+    [mine, household] = for name <- ["Mine", "Household"], do: bucket!(name)
+
+    for {world, buckets} <- [{alpha, [mine.id, household.id]}, {beta, [household.id]}] do
+      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, buckets)
+      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, buckets)
+    end
+
+    view = view!("Both", [mine, household])
+    valuation = api_data("/api/v1/views/#{view.id}/valuation")
+    today = Date.to_iso8601(Date.utc_today())
+
+    assert %{
+             "as_of" => ^today,
+             "base_currency" => "EUR",
+             "total_value" => "150",
+             "total_cash" => "600",
+             "total_with_cash" => "750",
+             "matches_no_accounts" => false
+           } = valuation
+
+    assert positions(valuation) == %{alpha.depot.id => "100", beta.depot.id => "50"}
+    assert balances(valuation) == %{alpha.cash.id => "200", beta.cash.id => "400"}
+
+    assert valuation["overlap"] == %{
+             "overlapping" => true,
+             "securities_account_ids" => [alpha.depot.id],
+             "cash_account_ids" => [alpha.cash.id]
+           }
+
+    assert {valuation["view_id"], valuation["view"]} ==
+             {view.id, %{"id" => view.id, "name" => view.name}}
+
+    assert valuation["valuation_note"] =~
+             "each account matching the view counts exactly once, however many included buckets"
+
+    for id <- [view.id + 1_000_000, "abc"] do
+      assert api_conn() |> get("/api/v1/views/#{id}/valuation") |> json_response(404) ==
+               %{"errors" => %{"detail" => "not found"}}
+    end
+  end
+
+  # User story (#1007; Sprint 18 plan D-5):
+  # As the agent meeting a fresh instance,
+  # I want the total across every portfolio in one read,
+  # so that my first answer does not need a structural write (a catch-all
+  # view) or a client-side sum of portfolios.
+  #
+  # Acceptance criteria:
+  # - GET /api/v1/valuation answers every account of every portfolio, each
+  #   counted once, in EUR, without any view existing.
+  # - It has the view valuation's shape with view_id null and no view echo,
+  #   financial decimals as strings, and a valuation_note naming the scope.
+  # - The note claims the dashboard's figure only under the conditions that
+  #   make it true (PR beta review): the dashboard values its card in the
+  #   first portfolio's base currency and follows the default view, while
+  #   this read is always EUR over every account.
+  # - A view that narrows nothing answers the same figures.
+  test "the valuation without a view is the total across every portfolio" do
+    %{alpha: alpha, beta: beta, apart: apart} = two_portfolios!()
+    assert Buckets.list_views() == []
+
+    total = api_data("/api/v1/valuation")
+    today = Date.to_iso8601(Date.utc_today())
+
+    assert %{
+             "as_of" => ^today,
+             "base_currency" => "EUR",
+             "view_id" => nil,
+             "total_value" => "150",
+             "total_cash" => "650",
+             "counting_cash" => "650",
+             "total_with_cash" => "800",
+             "cash_quote" => "0.8125",
+             "matches_no_accounts" => false
+           } = total
+
+    refute Map.has_key?(total, "view")
+    assert positions(total) == %{alpha.depot.id => "100", beta.depot.id => "50"}
+
+    assert balances(total) ==
+             %{alpha.cash.id => "200", apart.cash.id => "50", beta.cash.id => "400"}
+
+    for sentence <- [
+          "across ALL portfolios and every account, each counted once, with no view",
+          "It equals the dashboard's total when the first portfolio's base currency " <>
+            "is EUR and no default view is set."
+        ],
+        do: assert(total["valuation_note"] =~ sentence)
+
+    scope = ~w(view view_id valuation_note)
+    everything = api_data("/api/v1/views/#{view!("Everything", :all).id}/valuation")
+    assert Map.drop(everything, scope) == Map.drop(total, scope)
+  end
+
+  # User story (#1081, D-3, the agent's half):
+  # As the agent reading the routine total with include_positions=false,
+  # I want the valuation to say that unvalued cash is not in total_cash, and
+  # how many accounts hold it,
+  # so that the roll-up read does not hide the gap the Overview now names.
+  #
+  # Acceptance criteria:
+  # - Every form, of a portfolio, of a view and of everything, carries
+  #   unvalued_cash_count: the cash accounts in its scope with valued: false
+  #   and a non-zero balance, with and without include_positions.
+  # - An empty account with no rate is listed with valued: false and not
+  #   counted.
+  # - total_cash and total_with_cash hold no such account; each form's
+  #   valuation_note states the rule.
+  # - A view without such an account counts none.
+  test "every form counts the cash it could not value and says it is not in the total" do
+    world = base_world()
+    security = create_security!(name: "World Co.")
+    put_quote!(security, ~D[2026-06-01], "10")
+    deposit!(world, "300", ~D[2026-01-01])
+    buy!(world, security, quantity: "10", price: "10")
+
+    # No rate from the dollar into the euro is stored.
+    [settlement, broker, _empty] =
+      for name <- ["Settlement", "Broker", "Empty"], do: cash!(world.portfolio, name, "USD")
+
+    stated_balance!(settlement, "1850", ~D[2026-01-05])
+    stated_balance!(broker, "60", ~D[2026-01-05])
+
+    everything = view!("Everything", :all)
+    in_euros = view_over!([world.depot], [world.cash])
+    dollars = [{"Broker", "60"}, {"Empty", "0"}, {"Settlement", "1850"}]
+
+    for {path, count, unvalued} <- [
+          {"/api/v1/portfolios/#{world.portfolio.id}/valuation", 2, dollars},
+          {"/api/v1/views/#{everything.id}/valuation", 2, dollars},
+          {"/api/v1/valuation", 2, dollars},
+          {"/api/v1/views/#{in_euros.id}/valuation", 0, []}
+        ],
+        query <- ["", "?include_positions=false"] do
+      form = path <> query
+      valuation = api_data(form)
+
+      assert {form, valuation["unvalued_cash_count"]} == {form, count}
+
+      left_out =
+        for balance <- valuation["cash_balances"],
+            not balance["valued"],
+            do: {balance["name"], balance["balance"]}
+
+      assert {form, Enum.sort(left_out)} == {form, unvalued}
+
+      # 300 paid in less the 100 of the buy, and the shares worth 100.
+      assert {valuation["total_cash"], valuation["total_with_cash"]} == {"200", "300"}, form
+
+      for sentence <- [
+            "is left out of total_cash and total_with_cash",
+            "unvalued_cash_count counts such accounts in scope that hold a non-zero balance",
+            "lists each with valued: false"
+          ],
+          do: assert(valuation["valuation_note"] =~ sentence, form)
+    end
+  end
 end
