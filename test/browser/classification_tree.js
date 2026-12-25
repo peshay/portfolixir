@@ -234,14 +234,15 @@ async function run(browser) {
 
   for (const summary of await page.$$(".cat-node:not(.unsorted-node) > .cat-summary .cat-name")) await summary.click();
   // At 620 px a security's row has the least room for one line, and nothing
-  // else of the tree changes.
+  // else of the tree changes. At 1200 px every count fits beside its name, so
+  // none gives way.
   for (const width of [1200, 1024, 620, 390]) {
     await resize(page, width);
     await settle(page);
     await eachFont(page, async (font) => {
       const at = width + " px in " + font.name;
       const ask = (name, question) => step(name, at, async (report) => (await question()).forEach(report));
-      if (width !== 1024) await ask("securities", () => securities(page, width < 600));
+      await ask("securities", () => securities(page, width < 600));
       if (width === 620) return;
       await ask("columns", () => columns(page));
       if (width < 1200) await ask("names", () => names(page, width < 600));

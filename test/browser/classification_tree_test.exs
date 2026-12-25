@@ -49,21 +49,22 @@ defmodule PortfolixirWeb.Browser.ClassificationTreeTest do
   # so that no figure is taken for another one, no name is guessed from
   # "Sta…", and I never look for what the page said under the top bar.
   #
-  # Acceptance criteria, at 1200, 1024 and 390 px, a security's row at 620 px
-  # as well, in Inter and in the fallback font:
+  # Acceptance criteria, in Inter and in the fallback font, at 1200, 1024 and
+  # 390 px where a line names no others:
   # - columns: a category's figures end where the column their head names
   #   does, each on one line inside it; its buttons stand beside its name.
-  # - names: the count of a category's hidden positions drops under its name
-  #   before the name is cut, which on the phone it never is; its colour keeps
-  #   its size.
+  # - names (1024 and 390 px; at 1200 px they have room): the count of a
+  #   category's hidden positions drops under its name before the name is cut,
+  #   which on the phone it never is; its colour keeps its size.
   # - notes: the count of what a value or a result leaves out stands under the
   #   figure, muted, a result's in the percentage's size; the dash of a figure
   #   that cannot be computed is muted and light; the row of what
   #   the plan leaves unallocated is muted; the note on the positions left out
   #   keeps its distance from the basis line.
-  # - securities: a security's row is one line down to 620 px. On the phone the
-  #   name, which wraps, stands over the ticker and the currency beside it, and
-  #   the value over the quantity with its unit. No row reaches past the list.
+  # - securities (at 620 px as well): a security's row is one line down to
+  #   620 px. On the phone the name, which wraps, stands over the ticker and
+  #   the currency beside it, and the value over the quantity with its unit.
+  #   No row reaches past the list.
   # - checkbox: „Current positions only“ is a box of 14 px in the app's colour
   #   beside its words, on one line.
   # - focus: arriving at the plan its heading has the focus; a refused plan
