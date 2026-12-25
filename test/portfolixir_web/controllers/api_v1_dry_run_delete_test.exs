@@ -17,6 +17,8 @@ defmodule PortfolixirWeb.ApiV1DryRunDeleteTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Classifications
+  alias Portfolixir.Classifications.Category
+  alias Portfolixir.Repo
 
   defp tree_path(t), do: "/api/v1/classifications/#{t.tree.id}"
   defp category_path(t), do: tree_path(t) <> "/categories/#{t.root.id}"
@@ -72,7 +74,8 @@ defmodule PortfolixirWeb.ApiV1DryRunDeleteTest do
   # so that a dry run never promises a delete that would not happen.
   #
   # Acceptance criteria:
-  # - A built-in classification: 422, the same body as the delete's.
+  # - A built-in classification and a category of it: 422, the same body as
+  #   the delete's.
   # - A category and a view a policy rule reads: 409 naming the rules, the
   #   same body as the delete's.
   # - An unknown id: 404, the same body.
@@ -81,6 +84,7 @@ defmodule PortfolixirWeb.ApiV1DryRunDeleteTest do
     t = cascade_world!()
     Classifications.ensure_builtins()
     asset = Classifications.get_classification_by_key("asset_class")
+    equity = Repo.get_by!(Category, key: "equity")
 
     policy_rule!(t, "Offshore wind in band", %{
       "subject_type" => "category",
@@ -110,6 +114,7 @@ defmodule PortfolixirWeb.ApiV1DryRunDeleteTest do
 
     for {path, status} <- [
           {"/api/v1/classifications/#{asset.id}", 422},
+          {"/api/v1/classifications/#{asset.id}/categories/#{equity.id}", 422},
           {tree_path(t), 409},
           {category_path(t), 409},
           {view_path(t), 409},
