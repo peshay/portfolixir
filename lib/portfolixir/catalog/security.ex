@@ -354,11 +354,7 @@ defmodule Portfolixir.Catalog.Security do
   # a reference added later — research notes (ADR-0044 §3), events
   # (ADR-0048), rule versions (ADR-0049 §8) — is a 409, never a 500.
 
-  def asset_classes, do: AssetClasses.codes()
   def providers, do: @providers
-
-  @doc "The coupon payment frequencies a bond's master data may name (ADR-0052 §1)."
-  def coupon_frequencies, do: @coupon_frequencies
 
   # ADR-0056 §2: the CIK as its 10 digits, zero-padded; each alias checked by
   # `Portfolixir.News.Alias`; at most 50, no token twice.

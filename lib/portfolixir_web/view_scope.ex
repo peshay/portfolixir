@@ -56,9 +56,6 @@ defmodule PortfolixirWeb.ViewScope do
   @doc "The session key the LiveView on_mount reads the active view id from."
   def session_key, do: @session_key
 
-  @doc "The cookie name the active view id is persisted under (over plain HTTP)."
-  def cookie_name, do: @cookie
-
   @doc """
   The choice a raw `?view=` value names, in the shape the session holds: a
   positive integer id, `"total"` (an explicit Everything), or `nil` (unset,

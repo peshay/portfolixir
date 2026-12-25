@@ -128,10 +128,6 @@ defmodule Portfolixir.News.Parser do
   @spec max_items() :: pos_integer()
   def max_items, do: @max_items
 
-  @doc "The code-point cap of an item's guid."
-  @spec guid_max() :: pos_integer()
-  def guid_max, do: @guid_max
-
   @doc "Every reason a refusal can carry."
   @spec refusal_reasons() :: [reason()]
   def refusal_reasons, do: @refusal_reasons

@@ -53,10 +53,6 @@ defmodule Portfolixir.News.Feed do
     timestamps(type: :utc_datetime_usec)
   end
 
-  @doc "The default interval in minutes of each class (§5)."
-  @spec default_intervals() :: %{atom() => pos_integer()}
-  def default_intervals, do: @default_intervals
-
   @doc "Casts and checks what a feed's registration states."
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(feed, attrs) do

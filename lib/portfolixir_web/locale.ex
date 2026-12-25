@@ -38,8 +38,6 @@ defmodule PortfolixirWeb.Locale do
     |> maybe_store_locale(if remember?, do: locale)
   end
 
-  def supported_locales, do: @supported_locales
-
   @doc """
   The supported locale a raw value names — trimmed, lower-cased, a region
   dropped (`"DE-de"` is `"de"`) — or `nil`.

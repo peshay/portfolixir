@@ -635,8 +635,8 @@ msgstr "Notiz"
 msgid "Online source"
 msgstr "Online-Quelle"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:173
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:478
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:169
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:474
 #: lib/portfolixir_web/live/journal/row.ex:68
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:395
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:842
@@ -5547,9 +5547,9 @@ msgid "No fees or taxes booked yet."
 msgstr "Noch keine Gebühren oder Steuern gebucht."
 
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:403
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:173
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:484
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:494
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:169
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:480
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:490
 #: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:252
 #: lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex:311
 #: lib/portfolixir_web/live/journal/row.ex:69
@@ -6916,12 +6916,12 @@ msgstr "Durchschnittliche Haltedauer"
 msgid "Bought → sold"
 msgstr "Gekauft → verkauft"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:294
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:351
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:359
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:419
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:433
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:455
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:290
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:347
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:355
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:415
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:429
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:451
 #: lib/portfolixir_web/live/income_live.ex:578
 #, elixir-autogen, elixir-format
 msgid "Hit rate"
@@ -7384,7 +7384,7 @@ msgstr "weniger"
 msgid "A rule that has been in force keeps its subject as part of its history. Retiring the security hides it from the active list and keeps both."
 msgstr "Eine Regel, die gegolten hat, behält ihren Bezug als Teil ihrer Geschichte. Stilllegen blendet das Wertpapier aus der aktiven Liste aus und behält beides."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:348
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:344
 #: lib/portfolixir_web/policy_rule_label.ex:36
 #, elixir-autogen, elixir-format
 msgid "Band"
@@ -7718,7 +7718,7 @@ msgid "Versions"
 msgstr "Versionen"
 
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:895
-#: lib/portfolixir_web/live/risk/policy_rule_format.ex:132
+#: lib/portfolixir_web/live/risk/policy_rule_format.ex:116
 #, elixir-autogen, elixir-format
 msgid "View “%{name}”"
 msgstr "Ansicht „%{name}“"
@@ -14431,7 +14431,7 @@ msgctxt "journal kind"
 msgid "Tax profile"
 msgstr "Steuerprofil"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:173
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:169
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:146
 #: lib/portfolixir_web/live/journal_live.ex:269
 #, elixir-autogen, elixir-format
@@ -14850,7 +14850,7 @@ msgid_plural "the target is named by %{count} predictions, and a prediction is n
 msgstr[0] "Das Ziel wird von %{count} Prognose genannt, und eine Prognose wird nie verschoben oder gelöscht."
 msgstr[1] "Das Ziel wird von %{count} Prognosen genannt, und eine Prognose wird nie verschoben oder gelöscht."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:609
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:605
 #: lib/portfolixir_web/live/risk/crash_section.ex:865
 #: lib/portfolixir_web/prediction_label.ex:181
 #, elixir-autogen, elixir-format
@@ -14928,7 +14928,7 @@ msgstr "Übertrifft %{rate} p. a. bis %{date}"
 msgid "Predictions"
 msgstr "Prognosen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:585
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:581
 #: lib/portfolixir_web/live/securities/predictions_tab.ex:82
 #: lib/portfolixir_web/live/securities/predictions_tab.ex:89
 #, elixir-autogen, elixir-format
@@ -15049,19 +15049,19 @@ msgid_plural "%{count} days left"
 msgstr[0] "noch %{count} Tag"
 msgstr[1] "noch %{count} Tage"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:444
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:440
 #, elixir-autogen, elixir-format
 msgid "%{count} resolved · sharpness %{sharpness} · mean stated %{mean}"
 msgid_plural "%{count} resolved · sharpness %{sharpness} · mean stated %{mean}"
 msgstr[0] "%{count} aufgelöst · Schärfe %{sharpness} · Ø angegeben %{mean}"
 msgstr[1] "%{count} aufgelöst · Schärfe %{sharpness} · Ø angegeben %{mean}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:309
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:305
 #, elixir-autogen, elixir-format
 msgid "%{open} open and %{unresolved} not resolved count in no score"
 msgstr "%{open} offen und %{unresolved} nicht aufgelöst zählen in keinem Score"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:379
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:375
 #, elixir-autogen, elixir-format
 msgid "A hit rate per band shows from %{minimum} resolved predictions in the band; none has reached %{minimum} yet. Until then the Brier score with its standard error carries the finding."
 msgstr "Eine Trefferquote je Band zeigt sich erst ab %{minimum} aufgelösten Prognosen im Band; bisher erreicht keines %{minimum}. Bis dahin trägt der Brier-Score mit seinem Standardfehler die Aussage."
@@ -15071,35 +15071,35 @@ msgstr "Eine Trefferquote je Band zeigt sich erst ab %{minimum} aufgelösten Pro
 msgid "All predictions"
 msgstr "Alle Prognosen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:170
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:414
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:166
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:410
 #, elixir-autogen, elixir-format
 msgid "Author"
 msgstr "Urheber"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:317
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:313
 #, elixir-autogen, elixir-format
 msgid "Basis: every resolved prediction once, its probability and outcome as on the security's Predictions tab."
 msgstr "Grundlage: jede aufgelöste Prognose einmal, Wahrscheinlichkeit und Ergebnis wie im Tab „Prognosen“ des Wertpapiers."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:276
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:417
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:431
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:272
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:413
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:427
 #, elixir-autogen, elixir-format
 msgid "Brier score"
 msgstr "Brier-Score"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:116
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:112
 #, elixir-autogen, elixir-format
 msgid "Brier score: the mean of (p − o)² over the resolved predictions, p the stated probability, o 1 for a hit and 0 otherwise. The reference %{reference} is the score of “always 50 %”."
 msgstr "Brier-Score: Mittel von (p − o)² über die aufgelösten Prognosen, p die angegebene Wahrscheinlichkeit, o 1 bei Treffer und 0 sonst. Die Referenz %{reference} ist der Score von „immer 50 %“."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:405
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:401
 #, elixir-autogen, elixir-format
 msgid "By author and model"
 msgstr "Nach Urheber und Modell"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:338
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:334
 #, elixir-autogen, elixir-format
 msgid "By probability"
 msgstr "Nach Wahrscheinlichkeit"
@@ -15114,12 +15114,12 @@ msgstr "Kalibrierung"
 msgid "Filter by status"
 msgstr "Nach Stand filtern"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:168
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:164
 #, elixir-autogen, elixir-format
 msgid "Filter the predictions"
 msgstr "Prognosen filtern"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:126
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:122
 #, elixir-autogen, elixir-format
 msgid "Hit rate: hits divided by n, beside the mean stated probability, which a calibrated hit rate matches."
 msgstr "Trefferquote: Treffer durch n, neben der mittleren angegebenen Wahrscheinlichkeit, der eine kalibrierte Quote entspricht."
@@ -15134,21 +15134,21 @@ msgstr "Wie gut die festgehaltenen Prognosen getroffen haben · über alle Wertp
 msgid "Made · author"
 msgstr "Abgegeben · Urheber"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:350
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:358
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:420
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:434
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:346
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:354
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:416
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:430
 #, elixir-autogen, elixir-format
 msgid "Mean stated"
 msgstr "Ø angegeben"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:184
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:415
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:180
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:411
 #, elixir-autogen, elixir-format
 msgid "Model"
 msgstr "Modell"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:584
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:580
 #, elixir-autogen, elixir-format
 msgid "No prediction is recorded yet."
 msgstr "Noch ist keine Prognose festgehalten."
@@ -15163,7 +15163,7 @@ msgstr "Keine Prognose passt zu diesem Filter."
 msgid "Not resolved"
 msgstr "Nicht aufgelöst"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:129
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:125
 #, elixir-autogen, elixir-format
 msgid "Open and unresolved predictions count in no score; they are counted."
 msgstr "Offene und nicht aufgelöste Prognosen zählen in keinem Score; sie werden gezählt."
@@ -15173,12 +15173,12 @@ msgstr "Offene und nicht aufgelöste Prognosen zählen in keinem Score; sie werd
 msgid "Prob."
 msgstr "Wahrsch."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:130
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:126
 #, elixir-autogen, elixir-format
 msgid "Resolved as on a security's Predictions tab; price return only, closes at most %{days} days old."
 msgstr "Auflösung wie im Tab „Prognosen“ des Wertpapiers; nur Kursrendite, Schlusskurse höchstens %{days} Tage alt."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:385
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:381
 #, elixir-autogen, elixir-format
 msgid "Resolved per band:"
 msgstr "Aufgelöst je Band:"
@@ -15188,34 +15188,34 @@ msgstr "Aufgelöst je Band:"
 msgid "Security · claim"
 msgstr "Wertpapier · Aussage"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:287
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:418
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:432
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:283
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:414
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:428
 #, elixir-autogen, elixir-format
 msgid "Sharpness"
 msgstr "Schärfe"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:123
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:119
 #, elixir-autogen, elixir-format
 msgid "Sharpness: the mean of p − 0.50. Whoever always says 50 % is perfectly calibrated and says nothing."
 msgstr "Schärfe: Mittel von p − 0,50. Wer immer 50 % sagt, ist perfekt kalibriert und sagt nichts."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:120
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:116
 #, elixir-autogen, elixir-format
 msgid "Standard error: the sample standard deviation of the squared errors, divided by √n; for the hit rate, that of the hits."
 msgstr "Standardfehler: die Standardabweichung der quadrierten Fehler in der Stichprobe, geteilt durch √n; bei der Trefferquote die der Treffer."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:485
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:481
 #, elixir-autogen, elixir-format
 msgid "all models"
 msgstr "alle Modelle"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:290
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:286
 #, elixir-autogen, elixir-format
 msgid "mean distance of the probability from 0.50 · 0 = always 50 %"
 msgstr "Ø Abstand der Wahrscheinlichkeit von 0,50 · 0 = immer 50 %"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:362
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:358
 #, elixir-autogen, elixir-format
 msgid "too few · %{count} of %{minimum}"
 msgid_plural "too few · %{count} of %{minimum}"
@@ -15227,12 +15227,12 @@ msgstr[1] "zu wenige · %{count} von %{minimum}"
 msgid "waiting for the close"
 msgstr "wartet auf Schlusskurs"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:299
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:295
 #, elixir-autogen, elixir-format
 msgid "± %{se} pp standard error · mean stated %{mean}"
 msgstr "± %{se} Pp Standardfehler · Ø angegeben %{mean}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:281
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:277
 #, elixir-autogen, elixir-format
 msgid "± standard error · reference %{reference} = always 50 % · lower is better"
 msgstr "± Standardfehler · Referenz %{reference} = immer 50 % · niedriger ist besser"
@@ -15243,11 +15243,11 @@ msgctxt "prediction status"
 msgid "Open"
 msgstr "Offen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:306
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:349
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:357
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:416
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:430
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:302
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:345
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:353
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:412
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:426
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:149
 #, elixir-autogen, elixir-format
 msgctxt "prediction status"
@@ -15659,7 +15659,7 @@ msgstr "keine"
 msgid "Hide amounts"
 msgstr "Beträge verbergen"
 
-#: lib/portfolixir_web/privacy_mode.ex:126
+#: lib/portfolixir_web/privacy_mode.ex:123
 #, elixir-autogen, elixir-format
 msgid "hidden"
 msgstr "verborgen"
@@ -21108,12 +21108,12 @@ msgctxt "widget kind"
 msgid "Recorded statements"
 msgstr "Erfasste Abrechnungen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:249
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:245
 #, elixir-autogen, elixir-format
 msgid "%{resolved} resolved · %{open} open · %{unresolved} not resolved"
 msgstr "%{resolved} aufgelöst · %{open} offen · %{unresolved} nicht aufgelöst"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:549
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:545
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:380
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the predictions."
@@ -21129,7 +21129,7 @@ msgstr "Abgegeben"
 msgid "The predictions of GET /api/v1/predictions, newest first, each resolved at read from stored closes: open, resolved as a hit or a miss with its excess over the benchmark, or not resolved with its reason. Due: open, its day on or before today."
 msgstr "Die Prognosen aus GET /api/v1/predictions, die neueste zuerst, jede beim Lesen aus gespeicherten Schlusskursen aufgelöst: offen, aufgelöst als getroffen oder verfehlt mit ihrer Überrendite gegenüber der Benchmark, oder nicht aufgelöst mit ihrem Grund. Fällig: offen, ihr Tag heute oder früher."
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:578
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:574
 #, elixir-autogen, elixir-format
 msgid "all securities · independent of the view"
 msgstr "alle Wertpapiere · unabhängig von der Ansicht"
@@ -21158,7 +21158,7 @@ msgctxt "dashboard template"
 msgid "Predictions"
 msgstr "Prognosen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:571
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:567
 #, elixir-autogen, elixir-format
 msgid "figures of the previous filter · loading"
 msgstr "Zahlen des vorigen Filters · wird geladen"

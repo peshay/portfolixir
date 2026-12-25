@@ -51,10 +51,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
 
   # -- the filters ------------------------------------------------------------------
 
-  @doc "The filters a widget or the page starts with: every author, every model."
-  @spec no_filters() :: %{author: nil, model: nil}
-  def no_filters, do: %{author: nil, model: nil}
-
   @doc """
   An author as the filter takes it: `"operator"` or `"agent"`, matched as
   text and handed on as text (the context turns it into its atom, so no

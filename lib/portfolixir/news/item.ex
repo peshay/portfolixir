@@ -97,10 +97,6 @@ defmodule Portfolixir.News.Item do
   @spec title_max() :: pos_integer()
   def title_max, do: @title_max
 
-  @doc "The longest excerpt an item stores, in characters (§4)."
-  @spec excerpt_max() :: pos_integer()
-  def excerpt_max, do: @excerpt_max
-
   @doc """
   Casts and checks an item; derives `published_at` from the claim and
   `first_seen_at` (B4).

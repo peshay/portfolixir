@@ -48,6 +48,7 @@ defmodule Portfolixir.Chains do
   alias Portfolixir.Chains.Registry
   alias Portfolixir.Repo
 
+  # The seconds a chain waits between two runs on demand.
   @refresh_seconds 600
   # One difficulty period: the span of the recent mean block time (§6).
   @period 2016
@@ -57,10 +58,6 @@ defmodule Portfolixir.Chains do
           %{status: :ok, host: String.t(), tip: non_neg_integer(), securities: non_neg_integer()}
           | %{status: :unbound}
           | %{status: :failed, error: String.t() | nil}
-
-  @doc "The seconds a chain waits between two runs on demand: 600."
-  @spec refresh_seconds() :: pos_integer()
-  def refresh_seconds, do: @refresh_seconds
 
   @doc "Every registered chain's entry at `now` (see the moduledoc)."
   @spec list(DateTime.t()) :: [map()]

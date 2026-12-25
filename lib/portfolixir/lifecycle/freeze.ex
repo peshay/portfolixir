@@ -57,10 +57,6 @@ defmodule Portfolixir.Lifecycle.Freeze do
     "security_quotes" => {"quote", "quotes"}
   }
 
-  @doc "The fields that freeze on each of the three schemas."
-  @spec frozen_fields() :: %{module() => [atom()]}
-  def frozen_fields, do: @frozen_fields
-
   @doc """
   Attaches the freeze to `changeset` when it changes a frozen field of a
   stored row; a new row, or a changeset that leaves the frozen fields alone,

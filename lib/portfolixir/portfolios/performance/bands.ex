@@ -136,18 +136,6 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   @one Decimal.new("1")
   @empty_day %{securities: %{}, cash: Decimal.new("0"), flows: %{}, round_trips: %{}, basis: %{}}
 
-  @doc "The levels a stack groups by."
-  def levels, do: @levels
-
-  @doc "The orders the bands are answered in."
-  def sorts, do: @sorts
-
-  @doc "The most bands one answer carries."
-  def max_bands, do: @max_bands
-
-  @doc "The scales a read answers in: the values, or each band's own TTWROR."
-  def scales, do: @scales
-
   @doc """
   The bands of one portfolio over a period.
 

@@ -44,16 +44,6 @@ defmodule Portfolixir.Catalog.LogoDiscovery do
     }
   end
 
-  def enqueue_security(security_or_id, name \\ __MODULE__)
-
-  def enqueue_security(%Security{id: id}, name) do
-    enqueue_security_ids([id], name)
-  end
-
-  def enqueue_security(id, name) when is_integer(id) do
-    enqueue_security_ids([id], name)
-  end
-
   def enqueue_security_ids(ids, name \\ __MODULE__) when is_list(ids) do
     if enabled?() do
       safe_cast(name, {:enqueue, Enum.filter(ids, &is_integer/1)})

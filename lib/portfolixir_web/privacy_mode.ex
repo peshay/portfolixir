@@ -80,9 +80,6 @@ defmodule PortfolixirWeb.PrivacyMode do
   @spec text() :: String.t()
   def text, do: @text
 
-  @doc "The cookie the mode is remembered under (over plain HTTP)."
-  def cookie_name, do: @cookie
-
   @doc """
   A text that may carry hidden figures (an interpolated sentence, a label),
   escaped for markup, each hidden figure drawn as the bar.

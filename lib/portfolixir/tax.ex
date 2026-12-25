@@ -608,9 +608,6 @@ defmodule Portfolixir.Tax do
   @tax_relevant_kinds ["sell", "dividend", "interest", "tax", "tax_refund"]
   @staleness_age_threshold_days 90
 
-  @doc "The transaction kinds the staleness assessment counts."
-  def tax_relevant_kinds, do: @tax_relevant_kinds
-
   @doc """
   The activity-aware staleness assessment for a recorded statement's `as_of`
   (issue #667): staleness as a function of activity, not only of the

@@ -140,9 +140,6 @@ defmodule Portfolixir.Portfolios.PolicyRuleVersion do
   @doc "The ADR-0047 windows a metric rule reads, as strings."
   def windows, do: Enum.map(@windows, &Atom.to_string/1)
 
-  @doc "The closed author set, as strings."
-  def authors, do: Enum.map(@authors, &Atom.to_string/1)
-
   @doc """
   The author of a version written by `actor` (E25 S7, G30, T-8): `:agent`
   for an API or MCP token, read-write or read-only, named or not; `:operator`

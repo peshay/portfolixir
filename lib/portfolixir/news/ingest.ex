@@ -37,7 +37,7 @@ defmodule Portfolixir.News.Ingest do
        the feed's items by `first_seen_at`, read under the feed's row lock,
        leaves room for the first items in the feed's order; the rest are
        counted `dropped_cap`. This is the one order that decides (B3), and
-       it belongs to the feed that floods. **And at `tier_keys_max/0` tier
+       it belongs to the feed that floods. **And at `@tier_keys_max` tier
        locks an answer** (512, N-11): the items are admitted in the same
        order only while the tier locks of their domains (below; one per
        suffix of a domain) fit that number; the rest is counted
@@ -145,13 +145,6 @@ defmodule Portfolixir.News.Ingest do
   @doc "The most items a feed stores in 24 hours (A3)."
   @spec cap() :: pos_integer()
   def cap, do: @cap
-
-  @doc """
-  The most tier locks one answer takes (`Portfolixir.News.Sources.lock_ingest/1`):
-  its items are admitted in the feed's order while their domains' locks fit.
-  """
-  @spec tier_keys_max() :: pos_integer()
-  def tier_keys_max, do: @tier_keys_max
 
   @doc """
   The most rows one feed keeps in the drop record (`news_feed_drops`) for

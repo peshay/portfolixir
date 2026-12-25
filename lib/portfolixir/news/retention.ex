@@ -91,10 +91,6 @@ defmodule Portfolixir.News.Retention do
   @spec days() :: pos_integer()
   def days, do: Ingest.retention_days()
 
-  @doc "How many server days of `news_feed_days` rows are kept before today."
-  @spec feed_days_kept() :: pos_integer()
-  def feed_days_kept, do: @feed_days_kept
-
   @doc """
   Runs the retention at the server's clock `now`; see the moduledoc.
   `{:ok, summary}`: the items deleted, the stories deleted because they

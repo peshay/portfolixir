@@ -12,10 +12,6 @@ defmodule Portfolixir.News.Pace do
 
   @spacing_ms 100
 
-  @doc "The least time between two requests to one paced host."
-  @spec spacing_ms() :: pos_integer()
-  def spacing_ms, do: @spacing_ms
-
   @doc "Starts the pace; `name: nil` starts an unnamed one (for a test)."
   def start_link(opts) do
     case Keyword.get(opts, :name, __MODULE__) do
