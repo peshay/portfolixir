@@ -338,6 +338,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:period_label, :string, required: true)
   attr(:view_id, :integer, default: nil, doc: "the page's view; nil: across all portfolios")
 
+  attr(:unrated, :boolean,
+    default: false,
+    doc: "whether the period has value without an exchange rate, `KeyFigures.unrated_value?/1`"
+  )
+
   @doc """
   The benchmark card beside Wealth's key figures (ADR-0046 §4): one row for
   each comparison, the savings plan's delta as the figure with the
@@ -429,6 +434,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
             :if={Enum.any?(@comparisons, &mwr_without_money?(&1, :benchmark_mwr_reason))}
             class="benchmark-costs__info"
           ><%= KeyFigures.days_without_money_rule() %></span>
+          <span :if={@unrated} class="benchmark-costs__info"><%= KeyFigures.unrated_value_rule() %></span>
           <%!-- S40 V2 (ADR-0046's amendment of 2026-12-12, point 5):
                a late benchmark is bought once on its first close. --%>
           <span

@@ -4381,7 +4381,19 @@ Beispiel-Payloads für Konten:
   Position ohne Kurs an einem Tag zählt an diesem Tag null, darum geht ihr
   erster Kurs in `result` ein; die Beitragsabfrage nennt eine solche Position
   (`unvalued_reason` `no_price`). `computation_basis.assumptions` nennt beides
-  (#1604). Neben `ttwror` trägt die
+  (#1604). `unrated_value` (ein Decimal-String, in den meisten Fenstern `0`)
+  ist der Teil von `result`, der in die Summe kam, abzüglich dessen, was sie
+  verließ, weil ein Wechselkurs fehlte; er steht außerhalb jeder Rendite
+  (#1690, Ergänzung zu ADR-0010 vom 2026-12-24): Was in einer Währung gehalten
+  wird, kommt am Tag ihres ersten Wechselkurses zu Preis und Kurs dieses Tages
+  hinzu, und was ein Handel, ein Übertrag oder eine Lieferung in eine Währung
+  ohne Kurs bewegt, geht zu seinem gebuchten Wert ab. `ttwror` liest beides
+  weder als Gewinn noch als Verlust, `irr` und `mwr` lesen es als eingezahltes
+  und entnommenes Geld, und `invested_capital` ist `start_value +
+  net_external_flows + unrated_value`. 1.000,00 EUR neben 1.000,00 USD, deren
+  erster Wechselkurs 1,25 im Fenster kommt, enden bei 1.800,00 EUR und lesen
+  `result` und `unrated_value` `"800"`, `ttwror` `"0"` und `wealth_multiple`
+  `"1"`. Neben `ttwror` trägt die
   Antwort auch die **geldgewichtete Rendite** `irr` — die einzelne annualisierte
   Rate, die die datierten externen Flüsse und den Endwert des Zeitraums auf null
   abzinst (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), die Zahl, die Portfolio
@@ -4431,7 +4443,8 @@ Beispiel-Payloads für Konten:
   Verrechnungskonto in einer Fremdwährung zählt an
   jedem Tag null, an dem es Geld hält, während seine Währung keinen Kurspfad
   zur Basiswährung hat, und am Tag des ersten Kurses kommt sein ganzer Saldo
-  in den Endwert, ohne ein Fluss zu sein: `unvalued_cash_accounts` nennt jedes
+  in den Endwert, ohne ein Fluss zu sein, als `unrated_value`:
+  `unvalued_cash_accounts` nennt jedes
   solche Konto des Scopes, das an einem Fenstertag oder am Tag vor dem
   Fenster, dessen Schluss der Anfangswert ist, null zählte (#1055, ADR-0051
   §10) — `cash_account_id`, `name`, `currency_code`, `balance` (sein nativer
@@ -4492,7 +4505,9 @@ Beispiel-Payloads für Konten:
   Chart-Overlay. `savings_plan` ist flussgleich: `invested_capital`,
   `portfolio_end_value` und `benchmark_end_value` — Anfangswert des Fensters
   und jeder externe Fluss zum Kurs jenes Tages in die Benchmark investiert
-  (fester Zins: zu pari) — `end_value_delta` (real minus synthetisch, die
+  (fester Zins: zu pari), ebenso was mangels Wechselkurs hinzukam oder abging
+  (`unrated_value` des Performance-Endpunkts, #1690) — `end_value_delta` (real
+  minus synthetisch, die
   Zahl, die die Frage beantwortet), `portfolio_irr` und `benchmark_irr` (der
   XIRR von ADR-0034 auf identischen datierten Flüssen), `portfolio_mwr` und
   `benchmark_mwr` (die nicht annualisierten Periodenraten, die ein Fenster
@@ -4518,10 +4533,11 @@ Beispiel-Payloads für Konten:
   Benchmark ohne Kurs im Fenster antwortet mit `null`-Werten,
   `window.start_date: null` und jedem Fluss in `excluded_flows`. Ein
   Verrechnungskonto, dessen Saldo vor dem ersten Wechselkurs seiner Währung
-  null zählte — der Sprung, den dieser Kurs bringt, steckt in
-  `portfolio_ttwror` und `end_value_delta` —, wird in
+  null zählte, wird in
   `unvalued_cash_accounts` genannt, den Einträgen des Performance-Endpunkts
-  für das abgedeckte Fenster (`[]` ohne eines; #1055). `costs_paid`
+  für das abgedeckte Fenster (`[]` ohne eines; #1055); was dieser Kurs
+  hinzubringt, steckt weder in `portfolio_ttwror` noch in `end_value_delta`.
+  `costs_paid`
   (ADR-0046, ergänzt am 2026-11-04) nennt, was die reibungsfreie Benchmark
   nie zahlt: die `fees` (Gebühren) und `taxes` (Steuern), die das reale
   Portfolio im `requested_window` gebucht hat, beide Tage eingeschlossen,
@@ -4562,9 +4578,12 @@ Beispiel-Payloads für Konten:
   `held_at_start`, `held_at_end`, `unvalued_days` und `unvalued_reason`
   (`no_price`, `no_rate` oder `null`). `costs` sind die Gebühren und Steuern
   der eigenen Käufe und Verkäufe der Position, umgerechnet aus der Währung des
-  Verrechnungskontos des jeweiligen Handels, in der sie erfasst sind (#1051);
-  ein Handel ohne Kurs für seine Preiswährung fließt mit seinem Geldbetrag
-  abzüglich dieser Kosten zu. Unter einer View zählen die Kosten eines
+  Verrechnungskontos des jeweiligen Handels, in der sie erfasst sind (#1051).
+  Eine Position, deren Währung noch keinen Wechselkurs hat, hat keinen
+  Nettofluss: Sie beginnt mit dem ersten Wechselkurs ihrer Währung, dann ist
+  ihr Wert dieses Tages ihr Nettofluss, und was ein Handel vorher für sie
+  gezahlt hat, steht in `remainder.unrated_value` (#1690; Berechnungsversion
+  9). Unter einer View zählen die Kosten eines
   Handels, wenn seine Anteile in der View liegen, gleich wo sein
   Verrechnungskonto liegt: Ein Kauf in ein Depot der View, bezahlt von einem
   Konto außerhalb, fließt mit seinem Geldbetrag abzüglich seiner Gebühren und
@@ -4577,7 +4596,7 @@ Beispiel-Payloads für Konten:
   Kurspfad hat, zählt null, wie im Walk; die Position bleibt in der Summe und
   wird mit ihren Tagen in `unvalued_days` benannt: der Tag vor dem Fenster,
   dessen Schlusswert der Startwert ist, eingeschlossen, sodass eine
-  Position, deren erster Preis oder erster Wechselkurs am ersten Tag des
+  Position, deren erster Preis am ersten Tag des
   Fensters kam, benannt und nicht als glatter Gewinn gelesen wird (#1472,
   Amendment von ADR-0051 vom 2026-11-19). Ein gespeicherter Schlusskurs von
   0 oder darunter, wie ihn ein älteres Release speichern konnte, ist auch für
@@ -4587,7 +4606,7 @@ Beispiel-Payloads für Konten:
   Amendment von ADR-0051 vom 2026-11-21; Berechnungsversion 7). Ein
   Fremdwährungssaldo vor dem ersten
   Wechselkurs seiner Währung zählt ebenso null, und der erste Wechselkurs
-  bringt seinen ganzen Wert in `cash_currency_effect`:
+  bringt seinen ganzen Wert in `remainder.unrated_value`:
   `unvalued_cash_accounts` nennt das Konto, genau wie der
   Performance-Endpunkt desselben Scopes und Fensters, mit seinem nativen
   `balance`, seinen `unvalued_days` (der Tag vor dem Fenster eingeschlossen),
@@ -4597,11 +4616,14 @@ Beispiel-Payloads für Konten:
   Ausgleichsposten: `interest` (die Zinsbuchungen ohne Wertpapier:
   Kontozinsen und jeder Kupon, der ohne seine Anleihe gebucht ist),
   `standalone_fees_and_taxes` (Gebühren-, Steuer- und
-  Steuererstattungsbuchungen, die kein Trade trägt) und
+  Steuererstattungsbuchungen, die kein Trade trägt),
   `cash_currency_effect` (die Neubewertung von Fremdwährungsguthaben, die
   Abrechnungsdifferenz eines Trades zwischen seinem Geldbein und Preis ×
   Stückzahl plus Kosten und was ein Geldübertrag zwischen Währungen
-  hinterlässt). `totals` trägt `result` (`end_value − start_value −
+  hinterlässt) und `unrated_value` (was mangels Wechselkurs in die Summe kam,
+  abzüglich dessen, was sie verließ, das gleichnamige Feld des
+  Performance-Endpunkts; #1690). `totals` trägt `result` (`end_value −
+  start_value −
   net_external_flows` des Performance-Endpunkts über dasselbe Fenster, sein
   `result`),
   `positions` und `remainder`, und `positions + remainder = result`, exakt in
@@ -4658,7 +4680,10 @@ Beispiel-Payloads für Konten:
   `net_flows`, `share` (am letzten Tag, ein Nettoanteil: über 1 oder
   negativ, wenn ein Band negativ ist) und `change` (`(end_value −
   start_value − net_flows) / start_value`, `null` ohne positiven Startwert;
-  die Nettoflüsse eines Wertpapiers sind die aus ADR-0051). Mehr als acht
+  die Nettoflüsse eines Wertpapiers sind die aus ADR-0051, und die des
+  Bargelds tragen den Rest der externen Nettoflüsse und `unrated_value`,
+  sodass die Änderungen der Bänder `result` abzüglich dieses Werts ergeben).
+  Mehr als acht
   Bänder fassen die kleinsten zu `other` (mit `members`) zusammen, bei
   Gleichstand nach Name, nie nach ID; `cash` und `unclassified` bleiben
   eigene Bänder, und `other` ist immer das letzte Band, oben im Stapel,
@@ -7744,7 +7769,7 @@ Wertpapier, dessen Überlebender eine Benchmark ist, mit `merged_into` (#959).
 `portfolixir.portfolios.contribution` und `portfolixir.views.contribution`
 sind die Zwillinge der beiden Beitragsendpunkte (FR-41, ADR-0051): die
 Zeitraum- und View-Parameter sind die der Performance-Tools (ein `series`
-gibt es nicht), und die Antwort trägt den Beitrag jeder Position, die drei
+gibt es nicht), und die Antwort trägt den Beitrag jeder Position, die vier
 Restzeilen, die Summen — `positions` plus `remainder` ist `result`, das
 Geldergebnis des Performance-Endpunkts — und die Berechnungsbasis mit ihren
 benannten Annahmen. Beide sind Lesezugriffe, also listet jedes Profil sie.

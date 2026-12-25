@@ -438,8 +438,8 @@ defmodule Portfolixir.Portfolios.SnapshotComparison do
     }
   end
 
-  # `Performance.day_factor/2` is `value / (prev + flow + basis)`. An external
-  # outflow of `cost` shrinks the base the day's return is measured against,
+  # `Performance.day_factor/2` divides by `prev`, the day's flow and what else
+  # the day starts from. An external outflow of `cost` shrinks the base the day's return is measured against,
   # exactly as a withdrawal does — the value already fell by the fee, and this
   # says the fall was money leaving rather than a loss.
   defp pre_cost_day_factor(point, prev, cost) do

@@ -2138,10 +2138,13 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       # net_external_flows, as the walk's summary answers it; the basis's
       # assumptions say so.
       result: decimal(result.result),
+      # #1690 (ADR-0010, amendment of 2026-12-24): the part of it that entered
+      # the total less what left it for want of an exchange rate, in no return.
+      unrated_value: decimal(result.unrated_value),
       ttwror: decimal(result.ttwror),
       irr: decimal(result.irr),
-      # #568 (ADR-0034): invested capital (opening value + net period flows),
-      # the wealth multiple (null when net invested is not positive) and the
+      # #568 (ADR-0034): invested capital (opening value + net period flows +
+      # unrated_value), the wealth multiple (null when net invested is not positive) and the
       # non-annualized period MWR — windows under a year should read `mwr`;
       # `mwr_reason` says why there is none (its amendment of 2026-12-24).
       invested_capital: decimal(result.invested_capital),
@@ -2532,7 +2535,8 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       remainder: %{
         interest: decimal(result.remainder.interest),
         standalone_fees_and_taxes: decimal(result.remainder.standalone_fees_and_taxes),
-        cash_currency_effect: decimal(result.remainder.cash_currency_effect)
+        cash_currency_effect: decimal(result.remainder.cash_currency_effect),
+        unrated_value: decimal(result.remainder.unrated_value)
       },
       totals: %{
         result: decimal(result.totals.result),

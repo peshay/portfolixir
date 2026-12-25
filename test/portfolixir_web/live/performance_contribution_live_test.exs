@@ -15,10 +15,13 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
       book_cash!: 4,
       book_cash!: 5,
       buy!: 3,
+      cash!: 3,
       create_security!: 1,
       day: 1,
       deposit!: 3,
+      deposit!: 4,
       put_quotes!: 2,
+      put_rate!: 3,
       sell!: 3,
       view_over!: 2
     ]
@@ -35,15 +38,17 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   # Invented names and figures only; every date is relative to the page's own
   # today (`Clock.today/0`), so the default 1Y period covers the bookings.
 
-  # Three positions and two remainder lines, all inside the default 1Y window
+  # Three positions and three remainder lines, all inside the default 1Y window
   # (the walk starts in it, so every start value is 0):
   #
   #   Alpha  10 @ 100, fees 5; quoted 120 today      →  1200 − 1000 − 5 = +195
   #   Gamma   5 @ 200, fees 2; sold 5 @ 220, fees 3  →  1100 − 1000 − 5 =  +95
   #   Beta   20 @ 50; dividend 30; quoted 45 today   →  900 − 1000 + 30 =  −70
   #   interest 12, a standalone fee 7                                  +12, −7
+  #   2,000 CHF paid in 18 days before the franc's first rate,
+  #   0.8 a euro                                                       +2500
   #
-  # The period's money result is 10225 − 0 − 10000 = +225. Alpha and Beta bear
+  # The period's money result is 12725 − 0 − 10000 = +2725. Alpha and Beta bear
   # one name.
   defp sum_world do
     world = base_world(name: "Contribution World", cash_name: "Giro", depot_name: "Depot")
@@ -64,6 +69,10 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     put_quotes!(alpha, [{d0, "100"}, {day(0), "120"}])
     put_quotes!(beta, [{d0, "50"}, {day(0), "45"}])
     put_quotes!(gamma, [{Date.add(d0, 5), "200"}, {Date.add(d0, 20), "220"}])
+
+    francs = %{world | cash: cash!(world.portfolio, "Tagesgeld CHF", "CHF")}
+    deposit!(francs, "2000", Date.add(d0, 2), currency: "CHF")
+    put_rate!("CHF", Date.add(d0, 20), "0.8")
   end
 
   # Twelve positions, each one unit bought at 100 and named by what it moved:
@@ -148,7 +157,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   end
 
   # User story (FR-41, ADR-0051 §1–§3 and §12, board pick A; Sprint 40 P3,
-  # #1603, R-048, the parity pin; #1154):
+  # #1603, R-048, the parity pin; #1154; #1690):
   # As a local portfolio maintainer reading my period result on Wealth,
   # I want a table directly under the performance chart that says which
   # position made how much of it, with what no position owns listed apart,
@@ -161,7 +170,9 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   # - Under the chart stands the read of the section's period, 1Y, and view
   #   (`GET /api/v1/performance/contribution?period=1y`): its positions in its
   #   order, largest contribution first, a position sold inside the period
-  #   too, then its three remainder lines.
+  #   too, then its remainder lines. The franc account's 2,500.00 stand in the
+  #   fourth, value without an exchange rate, beside its mark, and none of
+  #   them in the currency effect.
   # - Each of start value, flows, income, costs and end value in the sum row
   #   is the read's `positions[]` summed over that column, its contribution
   #   `totals.result`, which is the badge's money figure to the cent.
@@ -199,10 +210,19 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     assert Enum.map(rows(view, "contribution-row"), &tl/1) ==
              Enum.map(read["positions"], &(figures.(&1) ++ [signed(&1["contribution"])]))
 
-    lines = ~w(interest standalone_fees_and_taxes cash_currency_effect)
+    lines = ~w(interest standalone_fees_and_taxes cash_currency_effect unrated_value)
 
     assert Enum.map(rows(view, "contribution-remainder"), &List.last/1) ==
              Enum.map(lines, &signed(read["remainder"][&1]))
+
+    francs = "#{@table} tr[data-line='unrated_value'] td"
+    assert text(view, francs <> ":last-child") == "+2,500.00"
+
+    assert texts(view, "#{@table} .contribution-unvalued-mark") ==
+             texts(view, francs <> ":first-child .contribution-unvalued-mark")
+
+    assert text(view, francs <> ":first-child .contribution-unvalued-mark") ==
+             "Tagesgeld CHF: 18 days at zero"
 
     summed =
       for column <- ~w(start_value net_flows income costs end_value), into: %{} do
@@ -214,8 +234,8 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     assert sums == figures.(summed) ++ [signed(read["totals"]["result"]) <> " EUR"]
 
     # The world's own figures, so an empty read cannot pass by matching.
-    assert sums == ["0.00", "+1,900.00", "+30.00", "10.00", "2,100.00", "+225.00 EUR"]
-    assert sum_and_badge(view) == {"+225.00 EUR", "+225.00 EUR"}
+    assert sums == ["0.00", "+1,900.00", "+30.00", "10.00", "2,100.00", "+2,725.00 EUR"]
+    assert sum_and_badge(view) == {"+2,725.00 EUR", "+2,725.00 EUR"}
 
     refute conn |> open("/portfolio?tab=allocation") |> has_element?("#performance-contribution")
   end

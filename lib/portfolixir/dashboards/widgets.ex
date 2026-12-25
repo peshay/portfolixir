@@ -684,8 +684,8 @@ defmodule Portfolixir.Dashboards.Widgets do
           "Wealth's key figures: the total, the securities, the cash and the cash quote of " <>
             "the valuation read; result (end_value - start_value - net_external_flows), " <>
             "ttwror, irr (mwr under a year), the bridge start_value + net_external_flows " <>
-            "+ result = end_value and wealth_multiple of the performance read with the " <>
-            "period's parameters."
+            "+ result = end_value, wealth_multiple and unrated_value of the performance " <>
+            "read with the period's parameters."
       },
       period: @performance_period,
       scope: :view,

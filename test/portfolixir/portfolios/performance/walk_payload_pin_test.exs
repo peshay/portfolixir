@@ -25,6 +25,7 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
       deposit!: 4,
       put_quote!: 3,
       put_quotes!: 2,
+      put_rate!: 3,
       security_transfer!: 6,
       sell!: 3,
       split!: 3,
@@ -248,45 +249,46 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   ]
 
   # {scope, period}, then its result, its remainder (interest, fees and taxes
-  # of no trade, currency effect on cash) and each position's contribution.
+  # of no trade, currency effect on cash, value without an exchange rate) and
+  # each position's contribution.
   @contributions [
     {{"portfolio", "max"},
-     {"54.9717", ["4.2682", "-25.75", "-225.4367"],
+     {"54.9717", ["4.2682", "-25.75", "-225.4367", "0"],
       "Alpha 47.25 Beta 72.4 Delta -45 Epsilon 15 Eta 200 Gamma 22 Iota 6.75 Theta 1.4902 Zeta -18"}},
     {{"portfolio", "ytd"},
-     {"-213.0204", ["0", "0", "-40.2288"],
+     {"-213.0204", ["0", "0", "-40.2288", "0"],
       "Alpha -7.5 Eta -100 Gamma -2 Iota -7 Theta -5.7915 Zeta -50.5"}},
     {{"portfolio", {:year, 2023}},
-     {"656.1751", ["3.1", "-7.25", "27.3109"],
+     {"656.1751", ["3.1", "-7.25", "27.3109", "0"],
       "Alpha 36 Beta 72.4 Delta 60 Epsilon 15 Eta 375 Gamma 14 Iota 10 Theta 25.6142 Zeta 25"}},
     {{"portfolio", {:year, 2024}},
-     {"-388.183", ["1.1682", "-18.5", "-212.5187"],
+     {"-388.183", ["1.1682", "-18.5", "-212.5187", "0"],
       "Alpha 18.75 Delta -105 Eta -75 Gamma 10 Iota 3.75 Theta -18.3325 Zeta 7.5"}},
     {{"portfolio", @half},
-     {"-51.0258", ["3.1", "-7.25", "-44.9236"],
+     {"-51.0258", ["3.1", "-7.25", "-44.9236", "0"],
       "Alpha -5 Beta -12.6 Delta 42 Epsilon 15 Eta -50 Gamma -20 Iota 10 Theta -6.3522 Zeta 25"}},
     {{"portfolio", @june},
-     {"-957.5454", ["1.1682", "0", "-44.0839"],
+     {"-957.5454", ["1.1682", "0", "-44.0839", "0"],
       "Alpha 18.75 Eta -900 Gamma 5 Iota 6.25 Theta 0.3703 Zeta -45"}},
-    {{"later portfolio", {:year, 2024}}, {"35", ["0", "0", "0"], "Alpha 24.5 Beta 10.5"}},
-    {{"later portfolio", @june}, {"12.5", ["0", "0", "0"], "Alpha 8.75 Beta 3.75"}},
+    {{"later portfolio", {:year, 2024}}, {"35", ["0", "0", "0", "0"], "Alpha 24.5 Beta 10.5"}},
+    {{"later portfolio", @june}, {"12.5", ["0", "0", "0", "0"], "Alpha 8.75 Beta 3.75"}},
     {{"portfolio in the view", "max"},
-     {"246.4671", ["3.1", "-25.75", "-16.773"],
+     {"246.4671", ["3.1", "-25.75", "-16.773", "0"],
       "Alpha 31.25 Beta 72.4 Delta -45 Epsilon 15 Eta 200 Gamma 22 Iota 6.75 Theta 1.4902 Zeta -18"}},
     {{"portfolio in the view", {:year, 2024}},
-     {"-194.8325", ["0", "-18.5", "0"],
+     {"-194.8325", ["0", "-18.5", "0", "0"],
       "Alpha 0.75 Delta -105 Eta -75 Gamma 10 Iota 3.75 Theta -18.3325 Zeta 7.5"}},
     {{"view", "max"},
-     {"276.4671", ["3.1", "-25.75", "-16.773"],
+     {"276.4671", ["3.1", "-25.75", "-16.773", "0"],
       "Alpha 52.25 Beta 81.4 Delta -45 Epsilon 15 Eta 200 Gamma 22 Iota 6.75 Theta 1.4902 Zeta -18"}},
     {{"view", {:year, 2024}},
-     {"-159.8325", ["0", "-18.5", "0"],
+     {"-159.8325", ["0", "-18.5", "0", "0"],
       "Alpha 25.25 Beta 10.5 Delta -105 Eta -75 Gamma 10 Iota 3.75 Theta -18.3325 Zeta 7.5"}},
     {{"everything", "max"},
-     {"84.9717", ["4.2682", "-25.75", "-225.4367"],
+     {"84.9717", ["4.2682", "-25.75", "-225.4367", "0"],
       "Alpha 68.25 Beta 81.4 Delta -45 Epsilon 15 Eta 200 Gamma 22 Iota 6.75 Theta 1.4902 Zeta -18"}},
     {{"everything", {:year, 2024}},
-     {"-353.183", ["1.1682", "-18.5", "-212.5187"],
+     {"-353.183", ["1.1682", "-18.5", "-212.5187", "0"],
       "Alpha 43.25 Beta 10.5 Delta -105 Eta -75 Gamma 10 Iota 3.75 Theta -18.3325 Zeta 7.5"}}
   ]
 
@@ -361,22 +363,22 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
     assert changed == [], "figures moved:\n" <> Enum.map_join(changed, "\n", &inspect/1)
 
     assert Map.new(Registry.analytics(), &{&1, Registry.computation_version!(&1)}) == %{
-             performance_analysis: 6,
-             performance_view_analysis: 6,
-             performance_contribution: 8,
-             performance_view_contribution: 8,
-             performance_bands: 5,
-             performance_view_bands: 5,
-             benchmark_comparison: 8,
-             portfolio_metrics: 4,
-             policy_findings: 7,
+             performance_analysis: 7,
+             performance_view_analysis: 7,
+             performance_contribution: 9,
+             performance_view_contribution: 9,
+             performance_bands: 6,
+             performance_view_bands: 6,
+             benchmark_comparison: 9,
+             portfolio_metrics: 5,
+             policy_findings: 8,
              security_metrics: 1,
              security_cycles: 1
            }
   end
 
   defp remainder(read) do
-    for line <- [:interest, :standalone_fees_and_taxes, :cash_currency_effect],
+    for line <- [:interest, :standalone_fees_and_taxes, :cash_currency_effect, :unrated_value],
         do: digits(read.remainder[line], 4)
   end
 
@@ -392,7 +394,8 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   # The ledger beside one more portfolio, which no pinned figure reads: dollar
   # trades through the euro account that carry fees and taxes, two buys of
   # one share on one day, one of them through the dollar account; a franc
-  # account without a rate; a share bought at another price than its close
+  # account and a franc share (Nu) bought before the franc's first rate, in May
+  # and inside June, in which that rate comes (#1690); a share bought at another price than its close
   # (Kappa), and one delivered before its first close (Lambda). Its scopes
   # are the four ways a walk is scoped: this portfolio, whole and in a view,
   # and all portfolios, in the ledger's view and everything.
@@ -409,6 +412,22 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
     deposit!(usd, "1000", ~D[2024-05-06], currency: "USD")
     francs = cash!(world.portfolio, "Cross CHF", "CHF")
     deposit!(%{world | cash: francs}, "500", ~D[2024-05-06], currency: "CHF")
+
+    nu = create_security!(name: "Nu", ticker: nil, currency: "CHF")
+    put_quotes!(nu, [{~D[2024-05-20], "50"}, {~D[2024-06-10], "53"}, {~D[2024-06-24], "51"}])
+
+    for date <- [~D[2024-05-20], ~D[2024-06-03]],
+        do:
+          cross_trade!(world, nu,
+            quantity: "3",
+            price: "50",
+            settled: "155",
+            gross: "155",
+            date: date
+          )
+
+    put_rate!("CHF", ~D[2024-06-10], "0.96")
+    put_rate!("CHF", ~D[2024-06-19], "0.93")
 
     [kappa, lambda] =
       for name <- ~w(Kappa Lambda), do: create_security!(name: name, ticker: nil)

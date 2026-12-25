@@ -279,9 +279,11 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     # The seed's own figures, so that the tile and the route cannot be wrong
     # together: Depot Süd's euro deposit counts as a flow, while the dollar
-    # shares it bought have no rate and are left out of the value.
+    # shares it bought have no rate and are left out of the value. What a
+    # rate brought into the result or its want took out of it is no return
+    # (#1690): 5,980.99 EUR of the 6,548.65 were earned.
     assert drawn["total_value"].companions["total-result"] == {"Ergebnis · 1J", "+6.548,65 EUR"}
-    assert drawn["total_value"].companions["total-irr"] == {"IRR · 1J", "+8,4%"}
+    assert drawn["total_value"].companions["total-irr"] == {"IRR · 1J", "+7,6%"}
 
     assert shown(tile(m, "snapshots", "M"), "[data-slot='line'] [data-name-slot]") ==
              latest["name"]

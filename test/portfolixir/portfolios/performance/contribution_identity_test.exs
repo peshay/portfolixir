@@ -240,8 +240,12 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
     end
   end
 
-  # Interest, standalone fees and taxes, currency effect on cash.
+  # Interest, standalone fees and taxes, currency effect on cash. Every
+  # currency that counts has a rate from its first booking on, so the fourth
+  # line is zero (unrated_value_test.exs has the others).
   defp lines(%{remainder: remainder}) do
+    assert digits(remainder.unrated_value) == "0"
+
     {digits(remainder.interest), digits(remainder.standalone_fees_and_taxes),
      digits(remainder.cash_currency_effect)}
   end

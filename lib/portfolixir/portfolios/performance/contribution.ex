@@ -7,7 +7,7 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
 
       contribution = end value − start value − net flows + income − costs
 
-  The positions plus three remainder lines sum **exactly in `Decimal`** to
+  The positions plus four remainder lines sum **exactly in `Decimal`** to
   the period's money result, `end value − start value − net external flows`,
   the "+x EUR in the period" figure beside the TTWROR (ADR-0051 §1, §3, I1).
 
@@ -24,9 +24,11 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
       the walk starts inside the window (the walk's baseline rule, §4);
     * **end value** — its value at the window's last day; `0` when sold out;
     * **net flows** — a buy `+ price × quantity`, a sell `− price × quantity`,
-      each at the booking day's rate (a trade with no rate for its price
-      currency that day: its cash leg less its fees and taxes, which are its
-      costs); a delivery `±` the value the walk's
+      each at the booking day's rate; in a currency without a rate `0`, until
+      its first rate brings the position's value of that day in (the
+      amendment of 2026-12-24, #1690); a trade priced in such a currency, of
+      a position that has a value, its cash leg less its fees and taxes,
+      which are its costs; a delivery `±` the value the walk's
       external flow gives it (its booked price, else the day's price, #779);
       a split and a transfer inside the scope `0`; a leg crossing a view's
       boundary the boundary flow the walk books for it (ADR-0019, §6);
@@ -54,7 +56,12 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
       currencies, plus the settlement difference of a trade between its cash
       leg and its security leg plus costs on the booking day (ADR-0015,
       ADR-0033), plus whatever an internal cash transfer between accounts of
-      different currencies leaves in the base currency.
+      different currencies leaves in the base currency. A balance enters it
+      the day after its currency's first rate;
+    * `unrated_value` — what entered the total less what left it for want of
+      an exchange rate (ADR-0010, amendment of 2026-12-24): a position and a
+      balance on the day of their currency's first rate, and what a trade, a
+      transfer or a delivery moved into such a currency or out of it.
 
   Deposits, removals, the value of deliveries and the residual jump of a
   balance snapshot are external flows: they never reach the result, so they
@@ -82,20 +89,17 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
   Missing data contributes zero, as it does in the walk, and the affected
   positions are named (§10), the baseline day's close, the start value,
   among their days (§10 as amended 2026-11-19, #1472): a position whose
-  first price or first rate arrives on the window's first day reads its
-  whole value as its contribution, so it is named too. A trade priced in a
-  currency with no rate path on its booking day flows into its position at
-  its cash leg, so the position is not credited with its whole value when a
-  rate arrives (§5, as amended 2026-10-03). A foreign-currency cash balance held before its
-  currency's first rate counts zero too, and the first rate brings its whole
-  value into the currency effect on cash; the account is named with its days
-  (#1055, the amendment's last item).
+  first price arrives on the window's first day reads its whole value as its
+  contribution, so it is named too. What a first rate brings in is no
+  contribution of a position and no currency effect: it is `unrated_value`
+  (§3 and §5, as amended 2026-12-24), and the account or the position that
+  counted zero before it is named with its days (#1055).
 
   Nothing is persisted (§12). Each read runs its own walk with a window, and
   the table is a derived value of its own (ADR-0039): the
   `:performance_contribution` analytic under the portfolio's basis, and
   `:performance_view_contribution` under the global basis for a view across
-  portfolios, computation version 8, lifetime `:request` by default, keyed
+  portfolios, computation version 9, lifetime `:request` by default, keyed
   by scope, walk end date and period. The stored walk analytics never carry
   the per-position figures.
   """
@@ -151,7 +155,8 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
           remainder: %{
             interest: Decimal.t(),
             standalone_fees_and_taxes: Decimal.t(),
-            cash_currency_effect: Decimal.t()
+            cash_currency_effect: Decimal.t(),
+            unrated_value: Decimal.t()
           },
           totals: %{result: Decimal.t(), positions: Decimal.t(), remainder: Decimal.t()},
           unvalued_cash_accounts: [unvalued_cash_account()],
@@ -215,13 +220,14 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
   included), whether it still counted zero on the window's last day and,
   when it arrived inside the window while the account held money at zero,
   the date of the first rate, the day the whole balance entered
-  `cash_currency_effect`.
+  `unrated_value`.
 
-  `remainder` carries `interest`, `standalone_fees_and_taxes` and
-  `cash_currency_effect`. `totals.result` is `end value − start value − net
+  `remainder` carries `interest`, `standalone_fees_and_taxes`,
+  `cash_currency_effect` and `unrated_value`, the performance read's field of
+  that name. `totals.result` is `end value − start value − net
   external flows` exactly as the performance read chains it,
   `totals.positions` the sum of the contributions, and `totals.remainder` the
-  sum of the three lines; `totals.positions + totals.remainder ==
+  sum of the four lines; `totals.positions + totals.remainder ==
   totals.result` (ADR-0051 I1).
 
   A window holding no walked day — a future year, a range before the
@@ -392,7 +398,8 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
       remainder: %{
         interest: @zero,
         standalone_fees_and_taxes: @zero,
-        cash_currency_effect: @zero
+        cash_currency_effect: @zero,
+        unrated_value: @zero
       },
       totals: %{result: money_result(summary), positions: @zero, remainder: @zero},
       unvalued_cash_accounts: [],
@@ -428,7 +435,8 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
           "walked day is empty: start_date null and no positions, never a table of zeros " <>
           "(ADR-0051 §4). A foreign-currency cash balance likewise counts zero on a day " <>
           "its currency has no rate path; when the first rate arrives, the balance's whole " <>
-          "value enters cash_currency_effect, and the account is listed in " <>
+          "value enters unrated_value, as a position's does, whose net_flows it is too, and " <>
+          "the account is listed in " <>
           "unvalued_cash_accounts with its native balance, its days (the day before the " <>
           "window, the start value, included), unvalued_through_end when it still counted " <>
           "zero on the window's last day and, when it arrived inside the window while the " <>
@@ -439,8 +447,10 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
           "close of the last day the walk covers before the window (0 when not held then, " <>
           "or when the walk starts inside it) and end_value the window's last day (0 when " <>
           "sold out); net_flows counts a buy + price × quantity and a sell − price × " <>
-          "quantity at the booking day's rate (a trade priced in a currency with no rate " <>
-          "path that day: its cash leg less its fees and taxes, which are its costs), a " <>
+          "quantity at the booking day's rate (0 while the position's currency has no rate " <>
+          "path, then its value on the day of the first rate; a trade priced in such a " <>
+          "currency, of a position that has a value: its cash leg less its fees and taxes, " <>
+          "which are its costs), a " <>
           "delivery ± the value the walk's external flow gives it, a split and a transfer " <>
           "inside the scope 0, and a leg crossing a view's edge as its boundary flow " <>
           "(ADR-0019), a trade's units less the trade's fees and taxes, which are then " <>
@@ -464,7 +474,10 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
           "the fee, tax and tax refund bookings no trade carries; cash_currency_effect the " <>
           "revaluation of foreign-currency cash, plus the settlement difference of a trade " <>
           "between its cash leg and price × quantity plus costs on the booking day, plus " <>
-          "what a cash transfer between currencies leaves. Every figure is in the base " <>
+          "what a cash transfer between currencies leaves; unrated_value what entered the " <>
+          "total with a currency's first rate, or from one without a rate, less what left it " <>
+          "for one: no gain or loss of any position, and in no return (ADR-0010, amendment " <>
+          "of 2026-12-24). Every figure is in the base " <>
           "currency, currency move included: a foreign-currency position's contribution " <>
           "is its money result in the base currency, not split into price and currency " <>
           "(ADR-0051 §7). Exact in " <>

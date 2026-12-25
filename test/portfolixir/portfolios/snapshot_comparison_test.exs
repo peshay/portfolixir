@@ -11,6 +11,7 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
       base_world: 1,
       buy!: 3,
       create_security!: 1,
+      cross_trade!: 3,
       deposit!: 3,
       deposit!: 4,
       depot!: 3,
@@ -168,6 +169,47 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
              {"0", "0"}
 
     assert Enum.uniq(Enum.map(comparison.series, &digits(&1.real_indexed))) == ["1"]
+  end
+
+  # User story (#1690; ADR-0010, amendment of 2026-12-24):
+  # As a local portfolio maintainer who bought dollar shares before the
+  # instance held a dollar rate,
+  # I want the real side to earn nothing by the purchase or by the first rate,
+  # so that my changes are credited with no market move that was none.
+  #
+  # Acceptance criteria:
+  # - 400 of 1,400 euros spent on dollar shares after the snapshot's day, whose
+  #   500 dollars read 400 euros at the first rate, 1.25: the real return is 0
+  #   on every day, before the trades' costs too, though the real value falls
+  #   to 1,000 and rises to 1,400 again.
+  # - The dollar share, not held on the snapshot's day, is on no other side.
+  test "a purchase before the currency's first rate is no return on the real side" do
+    world = base_world()
+    fund = create_security!(name: "Quoted Fund", ticker: nil)
+    dollar = create_security!(name: "Dollar Share", ticker: nil, currency: "USD")
+
+    deposit!(world, "1400", ~D[2026-01-02])
+    buy!(world, fund, quantity: "10", price: "100", date: ~D[2026-01-05])
+    put_quotes!(fund, [{~D[2026-01-05], "100"}])
+
+    cross_trade!(world, dollar,
+      quantity: "5",
+      price: "100",
+      settled: "400",
+      gross: "400",
+      date: ~D[2026-02-20]
+    )
+
+    put_quotes!(dollar, [{~D[2026-02-20], "100"}])
+    put_rate!("USD", ~D[2026-03-02], "1.25")
+
+    comparison = compare!(world, snapshot!(@as_of))
+
+    assert {digits(comparison.real_ttwror), digits(comparison.real_ttwror_before_costs)} ==
+             {"0", "0"}
+
+    assert Enum.uniq(Enum.map(comparison.series, &digits(&1.real_indexed))) == ["1"]
+    assert digits(comparison.current_value) == "1000"
   end
 
   # User story (ADR-0027; #1473, ADR-0051's amendment of 2026-11-21, item 1):

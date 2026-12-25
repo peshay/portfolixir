@@ -21,6 +21,21 @@ defmodule Portfolixir.Portfolios.Performance do
   (ADR-0011). Nothing is stored — like holdings and the valuation, the series
   is derived on read (ADR-0004, ADR-0010).
 
+  **What has no exchange rate stands outside the return** (ADR-0010, amendment
+  of 2026-12-24, #1690). Money in a currency without a rate path to the base
+  counts zero in the day's value until the first rate comes. What crosses the
+  edge between the two is neither a gain nor a loss:
+
+      r_d = (V_d + L_d) / (V_{d−1} + F_d + B_d + E_d) − 1
+
+  `E_d` is what entered on the day, at its start: a balance and a position
+  carried into the day in a currency that has its first rate path today, at
+  the day's price and rate, and what a booking brought from the side without
+  a rate. `L_d` is what left, at the day's end. A point carries both under
+  `:unrated`, only on a day on which something crossed, and a summary their
+  difference over the window as `unrated_value`. The money facts stay as
+  booked, so the period's `result` contains it.
+
   The price on a day is ADR-0010's one rule (the amendment of 2026-12-03,
   `Portfolixir.Ledger.PriceOnDay`), the rule the valuation reads for today:
   the newest observation dated on or before the day wins — a stored close
@@ -93,6 +108,7 @@ defmodule Portfolixir.Portfolios.Performance do
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance.IRR
+  alias Portfolixir.Portfolios.Performance.Unrated
 
   @zero Decimal.new("0")
   @one Decimal.new("1")
@@ -115,8 +131,11 @@ defmodule Portfolixir.Portfolios.Performance do
   non-annualized period companion `mwr` with `mwr_reason` (why there is none,
   `nil` beside one: `Portfolixir.Portfolios.Performance.IRR`), `start_value`/`end_value`,
   `net_external_flows`, `result` (`end_value − start_value −
-  net_external_flows`, the period's money result), `invested_capital`
-  (opening value + net period flows) with the `wealth_multiple` (`Decimal.t() | nil`, #568/ADR-0034),
+  net_external_flows`, the period's money result), `unrated_value` (the part
+  of it that entered the total less what left it for want of an exchange rate,
+  in no return: ADR-0010, amendment of 2026-12-24), `invested_capital`
+  (opening value + net period flows + `unrated_value`) with the
+  `wealth_multiple` (`Decimal.t() | nil`, #568/ADR-0034),
   the daily `series` of `%{date, value, flow, cumulative_ttwror}` for the
   period, and `unvalued_cash_accounts`, the cash accounts that counted zero
   on some day of it for want of a rate path (`unvalued_cash_accounts/3`,
@@ -134,7 +153,8 @@ defmodule Portfolixir.Portfolios.Performance do
   @doc """
   The expensive, period-independent part: one full daily walk.
 
-  Returns a map with the raw `daily` series (`%{date, value, flow, basis}`),
+  Returns a map with the raw `daily` series (`%{date, value, flow, basis}`,
+  and `unrated` on a day on which value entered or left for want of a rate),
   `first_date`/`today`, the base currency, and `suspect_dates` (dates of
   bookings older than #{inspect(@earliest_plausible)}, applied on the first
   plausible day). Feed it to `summarise/2` once per period.
@@ -565,7 +585,14 @@ defmodule Portfolixir.Portfolios.Performance do
         end)
       end)
 
-    zero = %{value: @zero, flow: @zero, basis: @zero, trade_costs: @zero, unvalued_cash: %{}}
+    zero = %{
+      value: @zero,
+      flow: @zero,
+      basis: @zero,
+      trade_costs: @zero,
+      unvalued_cash: %{},
+      unrated: Unrated.none()
+    }
 
     Enum.map(Date.range(first, today), fn date ->
       slice = Map.get(sums, date, zero)
@@ -577,6 +604,8 @@ defmodule Portfolixir.Portfolios.Performance do
         basis: slice.basis,
         trade_costs: slice.trade_costs
       }
+
+      point = Unrated.put(point, slice.unrated)
 
       if slice.unvalued_cash == %{},
         do: point,
@@ -590,7 +619,8 @@ defmodule Portfolixir.Portfolios.Performance do
       flow: point.flow,
       basis: basis_of(point),
       trade_costs: trade_costs_of(point),
-      unvalued_cash: unvalued_cash_of(point)
+      unvalued_cash: unvalued_cash_of(point),
+      unrated: Unrated.of(point)
     }
   end
 
@@ -600,7 +630,8 @@ defmodule Portfolixir.Portfolios.Performance do
       flow: Decimal.add(slice.flow, point.flow),
       basis: Decimal.add(slice.basis, basis_of(point)),
       trade_costs: Decimal.add(slice.trade_costs, trade_costs_of(point)),
-      unvalued_cash: Map.merge(slice.unvalued_cash, unvalued_cash_of(point))
+      unvalued_cash: Map.merge(slice.unvalued_cash, unvalued_cash_of(point)),
+      unrated: Unrated.add(slice.unrated, Unrated.of(point))
     }
   end
 
@@ -701,6 +732,7 @@ defmodule Portfolixir.Portfolios.Performance do
       view_id: Map.get(analysis, :view_id),
       period: period,
       base_currency: analysis.base_currency,
+      unrated_value: series |> Enum.map(&Unrated.value(Unrated.of(&1))) |> sum(),
       start_date: start_date,
       end_date: end_date,
       start_value: start_value,
@@ -829,7 +861,13 @@ defmodule Portfolixir.Portfolios.Performance do
           "it still counted zero on the window's last day and, when it arrived " <>
           "inside the window while the account held money at zero, the date of its " <>
           "currency's first rate, the day the whole balance entered the result " <>
-          "(ADR-0051 §10). irr (per year) and mwr (the same rate over the window's own " <>
+          "(ADR-0051 §10). Money without a rate path stands outside the return: what " <>
+          "is held in a currency enters on the day of its first rate, at that day's " <>
+          "price and rate, and what a trade, a transfer or a delivery moves into one " <>
+          "without a rate leaves at its booked value; neither is a gain or a loss of " <>
+          "ttwror, irr and mwr read them as money put in and taken out, and " <>
+          "unrated_value is what entered less what left in the window (ADR-0010, " <>
+          "amendment of 2026-12-24). irr (per year) and mwr (the same rate over the window's own " <>
           "days) are both null when the solver settles on no rate for the window's " <>
           "cashflows: fewer than two, one shared date, no sign change (a total loss among " <>
           "them), no root in the solver's range and budget (several rates can solve flows " <>
@@ -854,7 +892,9 @@ defmodule Portfolixir.Portfolios.Performance do
       assumptions:
         "result = end_value − start_value − net_external_flows over the window, in the " <>
           "base currency: the money result beside the TTWROR, in which a deposit or a " <>
-          "removal never reads as performance; start_value is the close of the last " <>
+          "removal never reads as performance; it contains unrated_value, and " <>
+          "invested_capital = start_value + net_external_flows + unrated_value; " <>
+          "start_value is the close of the last " <>
           "walked day before the window (0 when the walk starts inside it). It is the " <>
           "contribution read's totals.result for the same scope and window, exactly " <>
           "(ADR-0051 §3), and 0 for a window holding no walked day. A held position " <>
@@ -875,11 +915,15 @@ defmodule Portfolixir.Portfolios.Performance do
   end
 
   # Money companions to TTWROR/IRR (#568, ADR-0034): the invested capital the
-  # period actually saw and the honest wealth multiple. Opening value and net
-  # period flows stay two separate numbers in the summary — this only adds
-  # their sum.
+  # period actually saw and the honest wealth multiple. Opening value, net
+  # period flows and what entered less what left for want of a rate (its
+  # amendment of 2026-12-24, #1690) stay separate numbers in the summary —
+  # this only adds their sum.
   defp wealth_metrics(summary) do
-    invested = Decimal.add(summary.start_value, summary.net_external_flows)
+    invested =
+      summary.start_value
+      |> Decimal.add(summary.net_external_flows)
+      |> Decimal.add(summary.unrated_value)
 
     %{
       invested_capital: invested,
@@ -921,6 +965,7 @@ defmodule Portfolixir.Portfolios.Performance do
       end_value: @zero,
       net_external_flows: @zero,
       result: @zero,
+      unrated_value: @zero,
       invested_capital: @zero,
       wealth_multiple: nil,
       ttwror: @zero,
@@ -1078,35 +1123,203 @@ defmodule Portfolixir.Portfolios.Performance do
   defp leg_security_id({:scale, %{security_id: security_id}}), do: security_id
   defp leg_security_id({_account_id, security_id, _delta}), do: security_id
 
-  defp walk_day(by_day, day, {acc, state, context}) do
-    {pricing, steps} = advance_pricing(context.pricing, day)
-    carried_fx = context.fx
+  defp walk_day(by_day, day, {acc, state, yesterday}) do
+    {pricing, steps} = advance_pricing(yesterday.pricing, day)
+    carried_fx = yesterday.fx
 
-    context = %{context | pricing: pricing, fx: advance_map(context.fx, day, &advance_rate/2)}
+    context = %{yesterday | pricing: pricing, fx: advance_map(carried_fx, day, &advance_rate/2)}
 
     context = Map.put(context, :day, day)
     day_txs = by_day |> Map.get(day, []) |> sort_within_day()
     # The quantities held *before* the day's bookings: the sleeve a basis step
     # restates. Captured here because `apply_transactions/3` mutates them.
     opening = state.qty
-    {closing, flow, legs} = apply_transactions(day_txs, state, context)
+    {closing, flow, booked, legs} = apply_transactions(day_txs, state, context)
     value = portfolio_value(closing, context)
+    carried = carried_crossings(state, legs, context, yesterday)
+    steps = rated_steps(steps, carried, context)
     basis = basis_adjustment(steps, opening, legs, context, carried_fx)
 
     point =
-      put_unvalued_cash(
-        %{
-          date: day,
-          value: value,
-          flow: flow,
-          basis: basis,
-          trade_costs: trade_costs(day_txs, context)
-        },
-        closing.cash,
-        context
-      )
+      %{
+        date: day,
+        value: value,
+        flow: flow,
+        basis: basis,
+        trade_costs: trade_costs(day_txs, context)
+      }
+      |> Unrated.put(Unrated.add(carried.crossed, booked))
+      |> put_unvalued_cash(closing.cash, context)
 
-    {[point | acc], keep_day(closing, state, context, carried_fx, {steps, legs}), context}
+    {[point | acc], keep_day(closing, state, context, carried_fx, {steps, legs, carried}),
+     context}
+  end
+
+  # -- what has no exchange rate (ADR-0010, amendment of 2026-12-24, #1690) ----
+  #
+  # The currencies with a rate path to the base and those without one have an
+  # edge between them, and what crosses it is neither a gain nor a loss. Two
+  # things cross: what the walk carried into the day in a currency that has
+  # its first path today (`carried_crossings/4`), and what a booking moved
+  # from one side to the other (`crossing/4`).
+
+  # A held position enters where the total did not count it yesterday for want
+  # of a rate and counts it today: at today's price and rate, a split of the
+  # day applied. It leaves, at yesterday's value, where its price is stated in
+  # a currency without a path from today on. A balance enters with its
+  # currency's first path; none ever leaves, as a rate is carried on. Answers
+  # the sum of both with the terms it is made of, which the contribution keeps
+  # against each position (ADR-0051 §5).
+  defp carried_crossings(opening, legs, context, yesterday) do
+    positions =
+      for {security_id, quantity} <- opening.qty,
+          value = position_crossing(security_id, quantity, legs, context, yesterday),
+          into: %{},
+          do: {security_id, value}
+
+    cash =
+      for {account_id, balance} <- opening.cash,
+          currency = Map.get(context.currencies, account_id),
+          rate_path?(currency, context.base, context.fx),
+          not rate_path?(currency, context.base, yesterday.fx),
+          reduce: @zero,
+          do: (sum -> Decimal.add(sum, to_base(balance, currency, context)))
+
+    crossed =
+      Enum.reduce(positions, %{Unrated.none() | entered: cash}, fn
+        {_security_id, {side, value}}, crossed ->
+          Map.update!(crossed, side, &Decimal.add(&1, value))
+      end)
+
+    %{positions: positions, cash: cash, crossed: crossed}
+  end
+
+  # `{:entered, value}`, `{:left, value}` or `nil`. A position without a price
+  # yesterday was not counted for want of a rate where today's price is in a
+  # currency that had none; with a path there, it is its first price, a basis
+  # step (issue #545).
+  defp position_crossing(security_id, quantity, legs, context, yesterday) do
+    today = price_currency(security_id, context)
+    before = price_currency(security_id, yesterday) || today
+    rated? = today != nil and rate_path?(today, context.base, context.fx)
+    was_rated? = before != nil and rate_path?(before, context.base, yesterday.fx)
+
+    cond do
+      rated? == was_rated? or is_nil(today) ->
+        nil
+
+      rated? ->
+        held = scaled_by_day(quantity, Map.get(legs, security_id, []))
+        {:entered, security_value(security_id, held, context)}
+
+      true ->
+        {:left, security_value(security_id, quantity, yesterday)}
+    end
+  end
+
+  defp price_currency(security_id, context) do
+    case Map.get(context.pricing, security_id) do
+      %{price: %{currency: currency}} -> currency
+      _unpriced -> nil
+    end
+  end
+
+  # A split replays first within the day (ADR-0028 §3), so it scales what was
+  # carried in.
+  defp scaled_by_day(quantity, legs) do
+    for {:scale, ratio} <- legs, reduce: quantity do
+      held -> Projection.scale_quantity(held, ratio)
+    end
+  end
+
+  # The day's basis steps (issue #545) of what the total counted on both ends
+  # of the step. A price in a currency without a path is in no value, so it
+  # restates none; and a position that enters today does so at today's price,
+  # so its carried sleeve makes no step.
+  defp rated_steps(steps, _carried, _context) when map_size(steps) == 0, do: steps
+
+  defp rated_steps(steps, carried, context) do
+    for {security_id, {from, to}} <- steps,
+        rate_path?(to.currency, context.base, context.fx),
+        into: %{} do
+      from = if is_map_key(carried.positions, security_id), do: to, else: from
+      {security_id, {from, to}}
+    end
+  end
+
+  # Only these bookings have two sides that can lie across the edge. A
+  # dividend, interest, a fee or a tax moves cash alone; a deposit or a
+  # removal is a flow of 0 where its currency has no rate; and the two legs of
+  # a depot transfer are units of one security.
+  @two_sided ~w(buy sell cash_transfer inbound_delivery outbound_delivery)
+
+  # What a booking moved across the edge, or `nil` where every side of it has a
+  # rate path: `units`, the kept units the total counts at the value they were
+  # booked at, `cost`, the trade's fees and taxes, and `amount`, what the
+  # booking brought into the total (negative: took out of it) beyond its flow
+  # and that cost. Read from the kept legs with the day's `flow` of this
+  # booking, so a view's edge and this one are never counted twice: a trade
+  # whose cash is outside the view is a flow at its cash, and what its units
+  # do not count of it left.
+  defp crossing(%{type: type} = tx, legs, flow, context) when type in @two_sided do
+    if one_side_unrated?(tx, legs.effect, context) do
+      units =
+        for {_account_id, security_id, delta} <- legs.quantities,
+            do: {security_id, counted_units(tx, security_id, delta, context)}
+
+      cost = trade_cost(tx, context)
+
+      amount =
+        legs.cash
+        |> total_add_cash_base(tx, context)
+        |> Decimal.add(sum_leg_values(units))
+        |> Decimal.sub(flow)
+        |> Decimal.add(cost || @zero)
+
+      %{units: units, cost: cost, amount: amount}
+    end
+  end
+
+  defp crossing(_tx, _legs, _flow, _context), do: nil
+
+  # Every leg of the booking is asked, also one outside the view: a flow over
+  # the view's edge is worth what the cash outside it was, and 0 where that
+  # cash has no rate.
+  defp one_side_unrated?(tx, effect, context) do
+    Enum.any?(effect.cash, fn {account_id, _op} ->
+      account_id != nil and
+        not rate_path?(
+          Map.get(context.currencies, account_id, tx.currency_code),
+          context.base,
+          context.fx
+        )
+    end) or
+      Enum.any?(effect.quantities, fn {_account_id, security_id, _delta} ->
+        unrated_units?(security_id, context)
+      end) or
+      (effect.external and tx.price != nil and
+         not rate_path?(tx.currency_code, context.base, context.fx))
+  end
+
+  defp unrated_units?(security_id, context) do
+    currency = price_currency(security_id, context)
+    currency != nil and not rate_path?(currency, context.base, context.fx)
+  end
+
+  # Moved units as the total counts them: nothing without a rate path for
+  # their price today, else at the price they were booked at, or the day's
+  # where the booking states none that converts.
+  defp counted_units(tx, security_id, delta, context) do
+    cond do
+      unrated_units?(security_id, context) ->
+        @zero
+
+      tx.price != nil and rate_path?(tx.currency_code, context.base, context.fx) ->
+        to_base(Decimal.mult(delta, tx.price), tx.currency_code, context)
+
+      true ->
+        security_value(security_id, delta, context)
+    end
   end
 
   # The accounts `portfolio_value/2` just counted zero although they held
@@ -1125,8 +1338,14 @@ defmodule Portfolixir.Portfolios.Performance do
     if unvalued == %{}, do: point, else: Map.put(point, :unvalued_cash, unvalued)
   end
 
-  # Whether `to_base/3` converts from `from` to `to` today.
-  defp rate_path?(from, to, fx), do: match?({:ok, _rate}, conversion_rate(from, to, fx))
+  # Whether `to_base/3` converts from `from` to `to` today: `conversion_rate/3`
+  # without its division, as it is asked for every holding on every day.
+  defp rate_path?(same, same, _fx), do: true
+  defp rate_path?(from, to, fx), do: hub_rate?(from, fx) and hub_rate?(to, fx)
+
+  defp hub_rate?(@hub, _fx), do: true
+  defp hub_rate?("GBX", fx), do: hub_rate?("GBP", fx)
+  defp hub_rate?(currency, fx), do: match?(%{^currency => %{rate: %Decimal{}}}, fx)
 
   # The fees and taxes carried BY A TRADE, per day, in the base currency
   # (ADR-0027's 2026-08-15 amendment §1, issue #708). Nothing here changes the
@@ -1210,22 +1429,27 @@ defmodule Portfolixir.Portfolios.Performance do
     Enum.sort_by(transactions, &{Projection.intra_day_order(&1), &1.id})
   end
 
-  # Returns the day's state, its net external flow and the day's quantity legs
+  # Returns the day's state, its net external flow, what its bookings moved to
+  # or from a currency without a rate (`crossing/4`) and the day's quantity legs
   # per security, **in replay order**. The trade-price basis step (issue #545)
   # needs the individual legs, not their net: a day can carry several trades at
   # different prices, and what a leg did with the quantity it moved — paid cash
   # for it, delivered it out, netted it against the same day's own purchase —
   # decides whether its re-pricing is return or basis.
   defp apply_transactions(transactions, state, context) do
-    {state, flow, legs} =
-      Enum.reduce(transactions, {state, @zero, %{}}, fn tx, {state, flow, legs} ->
-        {state, tx_flow, tx_legs} = apply_transaction(tx, state, context)
-        {state, Decimal.add(flow, tx_flow), merge_legs(legs, tx_legs)}
+    {state, flow, crossed, legs} =
+      Enum.reduce(transactions, {state, @zero, Unrated.none(), %{}}, fn
+        tx, {state, flow, crossed, legs} ->
+          {state, tx_flow, crossing, tx_legs} = apply_transaction(tx, state, context)
+          {state, Decimal.add(flow, tx_flow), cross(crossed, crossing), merge_legs(legs, tx_legs)}
       end)
 
-    {state, flow,
+    {state, flow, crossed,
      Map.new(legs, fn {security_id, booked} -> {security_id, Enum.reverse(booked)} end)}
   end
+
+  defp cross(crossed, nil), do: crossed
+  defp cross(crossed, %{amount: amount}), do: Unrated.book(crossed, amount)
 
   defp merge_legs(legs, booked) do
     Enum.reduce(booked, legs, fn {security_id, leg}, acc ->
@@ -1246,7 +1470,7 @@ defmodule Portfolixir.Portfolios.Performance do
 
   defp quantity_leg(_tx, delta), do: {:mark, delta}
 
-  # -- canonical effects (ADR-0011): {new_state, external_flow_in_base} -------
+  # -- canonical effects (ADR-0011): {new_state, external_flow_in_base, …} ----
 
   # Applies the transaction's effect from the single per-kind reducer. When
   # the projection marks the booking external, the applied cash deltas (for a
@@ -1267,7 +1491,7 @@ defmodule Portfolixir.Portfolios.Performance do
       straddle?: false
     }
 
-    {keep_booking(state, tx, kept_legs, context), Decimal.add(cash_flow, qty_flow), legs}
+    keep_applied(state, tx, kept_legs, Decimal.add(cash_flow, qty_flow), legs, context)
   end
 
   # Scoped walk (#444, ADR-0019): only in-view legs touch the state, so the daily
@@ -1318,7 +1542,15 @@ defmodule Portfolixir.Portfolios.Performance do
       straddle?: not effect.external and straddles?(effect, kept_cash, kept_qty)
     }
 
-    {keep_booking(state, tx, kept_legs, context), flow, Enum.reverse(legs)}
+    keep_applied(state, tx, kept_legs, flow, Enum.reverse(legs), context)
+  end
+
+  # One applied booking as the day adds it up: its state, its flow, what it
+  # moved to or from a currency without a rate, and its quantity legs.
+  defp keep_applied(state, tx, kept_legs, flow, legs, context) do
+    crossing = crossing(tx, kept_legs, flow, context)
+    state = keep_booking(state, tx, Map.put(kept_legs, :crossing, crossing), context)
+    {state, flow, crossing, legs}
   end
 
   defp apply_kept_cash(legs, tx, state, context) do
@@ -1866,8 +2098,9 @@ defmodule Portfolixir.Portfolios.Performance do
   # so it converts at yesterday's rates — converting it at today's would cancel
   # the retained sleeve's own currency move out of the return. A currency whose
   # series starts today has no carried rate and falls back to today's, so the
-  # step is still converted instead of collapsing to zero on the walk's first
-  # day.
+  # step of what is bought today is still converted instead of collapsing to
+  # zero. What was held in it before enters today and makes no step
+  # (`rated_steps/3`).
   defp carried_rates_context(context, carried_fx) do
     fx =
       Map.new(context.fx, fn {currency, entry} ->
@@ -1908,8 +2141,12 @@ defmodule Portfolixir.Portfolios.Performance do
      delivered}
   end
 
-  defp place_leg({:trade, delta, price}, acc, mark),
-    do: settle_leg(acc, delta, price, false, mark)
+  # A trade at a price in a currency without a rate states no basis that
+  # converts: its units join at the day's price, as a price-less delivery's do.
+  defp place_leg({:trade, delta, price}, acc, %{context: context} = mark) do
+    basis = if rate_path?(price.currency, context.base, context.fx), do: price, else: mark.price
+    settle_leg(acc, delta, basis, false, mark)
+  end
 
   defp place_leg({:mark, delta}, acc, mark), do: settle_leg(acc, delta, mark.price, true, mark)
 
@@ -2270,11 +2507,12 @@ defmodule Portfolixir.Portfolios.Performance do
   @doc """
   One day's return factor `1 + r_d` against the previous day's value.
 
-  `r_d = V_d / (V_{d−1} + F_d + B_d) − 1`, with the day's external flow `F_d`
-  and its trade-price basis step `B_d` (issue #545) both assumed at the start
-  of the day. A day whose base is zero or negative (nothing meaningfully
-  invested) contributes no return — a near-zero base would otherwise explode
-  the chain.
+  `r_d = (V_d + L_d) / (V_{d−1} + F_d + B_d + E_d) − 1`, with the day's
+  external flow `F_d`, its trade-price basis step `B_d` (issue #545) and what
+  entered with an exchange rate `E_d` assumed at the start of the day, and
+  what left for want of one `L_d` at its end (#1690). A day whose base is zero
+  or negative (nothing meaningfully invested) contributes no return — a
+  near-zero base would otherwise explode the chain.
 
   Public so every chaining caller shares one definition; `SnapshotComparison`
   chains the same daily points from the as-of date.
@@ -2297,14 +2535,20 @@ defmodule Portfolixir.Portfolios.Performance do
   """
   @spec return_factor(map(), Decimal.t()) :: {:ok, Decimal.t()} | :no_return
   def return_factor(point, prev) do
-    denominator = prev |> Decimal.add(point.flow) |> Decimal.add(basis_of(point))
+    base = prev |> Decimal.add(point.flow) |> Decimal.add(basis_of(point))
+    {base, worth} = with_unrated(point, base)
 
-    if Decimal.compare(denominator, @zero) == :gt do
-      {:ok, Decimal.div(point.value, denominator)}
+    if Decimal.compare(base, @zero) == :gt do
+      {:ok, Decimal.div(worth, base)}
     else
       :no_return
     end
   end
+
+  defp with_unrated(%{unrated: %{entered: entered, left: left}} = point, base),
+    do: {Decimal.add(base, entered), Decimal.add(point.value, left)}
+
+  defp with_unrated(point, base), do: {base, point.value}
 
   defp basis_of(point), do: Map.get(point, :basis, @zero)
 
@@ -2345,7 +2589,8 @@ defmodule Portfolixir.Portfolios.Performance do
   @no_lines %{
     interest: Decimal.new("0"),
     standalone_fees_and_taxes: Decimal.new("0"),
-    cash_currency_effect: Decimal.new("0")
+    cash_currency_effect: Decimal.new("0"),
+    unrated_value: Decimal.new("0")
   }
 
   # The window a contribution is kept over: exactly the window `do_summarise/2`
@@ -2426,36 +2671,58 @@ defmodule Portfolixir.Portfolios.Performance do
 
   # The day's observations, made after its bookings: the close of the
   # baseline day gives the start values, the window's last day the end values.
-  defp keep_day(%{kept: kept} = closing, opening, context, carried_fx, basis_terms) do
+  defp keep_day(%{kept: kept} = closing, opening, context, carried_fx, {steps, legs, carried}) do
     kept =
       kept
       |> observe_day(closing.qty, context)
-      |> observe_bands(closing, context, {basis_terms, opening.qty, carried_fx})
+      |> keep_carried(carried, context)
+      |> observe_bands(closing, context, {{steps, legs}, opening.qty, carried_fx})
       |> revalue_cash(opening.cash, context, carried_fx)
 
     %{closing | kept: kept}
   end
 
-  defp keep_day(closing, _opening, _context, _carried_fx, _basis_terms), do: closing
+  defp keep_day(closing, _opening, _context, _carried_fx, _day_terms), do: closing
+
+  # What the walk carried into the day and counts from today on, or no longer
+  # (`carried_crossings/4`): a position's is a flow into it or out of it, so
+  # its contribution starts with its currency's first rate (ADR-0051 §5), and
+  # all of it is the line "value without an exchange rate" (§3).
+  defp keep_carried(kept, carried, context) do
+    if in_window?(kept.window, context.day) do
+      flows =
+        for {security_id, {side, value}} <- carried.positions,
+            do: {security_id, if(side == :entered, do: value, else: Decimal.negate(value))}
+
+      kept
+      |> add_flows(flows)
+      |> add_line(:unrated_value, Unrated.value(carried.crossed))
+    else
+      kept
+    end
+  end
 
   # The currency effect on cash (ADR-0051 §3): each in-scope account's balance
   # carried in from yesterday, valued at today's rate minus at yesterday's --
   # the rates `portfolio_value/2` valued it at on each day. The day's bookings
   # are converted at today's rate where they are kept, so the two together
   # are the account's whole change in base value. A balance in the base
-  # currency revalues by exactly zero.
+  # currency revalues by exactly zero. One whose currency had no rate path
+  # yesterday has no value to revalue: it enters today (`keep_carried/3`).
   defp revalue_cash(kept, opening_cash, context, carried_fx) do
     if in_window?(kept.window, context.day) do
       yesterday = %{context | fx: carried_fx}
 
       revaluation =
-        Enum.reduce(opening_cash, @zero, fn {account_id, balance}, acc ->
-          currency = Map.get(context.currencies, account_id)
-
-          acc
-          |> Decimal.add(to_base(balance, currency, context))
-          |> Decimal.sub(to_base(balance, currency, yesterday))
-        end)
+        for {account_id, balance} <- opening_cash,
+            currency = Map.get(context.currencies, account_id),
+            rate_path?(currency, context.base, carried_fx),
+            reduce: @zero do
+          acc ->
+            acc
+            |> Decimal.add(to_base(balance, currency, context))
+            |> Decimal.sub(to_base(balance, currency, yesterday))
+        end
 
       add_line(kept, :cash_currency_effect, revaluation)
     else
@@ -2640,6 +2907,16 @@ defmodule Portfolixir.Portfolios.Performance do
   # Nothing of the booking is inside the scope.
   defp keep_legs(kept, _tx, %{cash: [], quantities: []}, _context), do: kept
 
+  # A booking with one side in a currency without a rate (`crossing/4`): the
+  # units the total counts are the position's flow, the trade's fees and taxes
+  # its costs, and what crossed is the line of its own. Units that count
+  # nothing yet are no flow: their position starts with the first rate
+  # (ADR-0051 §5, as amended 2026-12-24).
+  defp keep_legs(kept, tx, %{crossing: %{units: units, cost: cost, amount: amount}}, _context) do
+    kept = kept |> add_flows(units) |> add_line(:unrated_value, amount)
+    if cost, do: add_to_position(kept, tx.security_id, :costs, cost), else: kept
+  end
+
   # An external booking moved money or units across the portfolio's edge, and
   # its value is in the day's flow. A delivery's units are a flow into (or
   # out of) the position at exactly the value the walk's flow gives them: the
@@ -2745,16 +3022,13 @@ defmodule Portfolixir.Portfolios.Performance do
   defp add_line(kept, line, amount),
     do: %{kept | lines: Map.update!(kept.lines, line, &Decimal.add(&1, amount))}
 
-  # A trade priced in a currency with no rate path to the base on its
-  # booking day would bring its units in at zero, and the position would be
-  # credited with its whole value the day a rate arrives while the currency
-  # line booked the purchase as a loss (review round). Its one unit leg
-  # takes the cash leg instead: its flow is the cash leg less its fees and
-  # taxes, which are its costs as on any trade (§1, #708's trade costs kept
-  # per security), so no settlement difference is left. Before #1051 those
-  # costs converted to zero by accident, read in the price currency that has
-  # no rate; they are read in the account's currency now, like the cash. The
-  # position counts zero until a rate arrives and is named for it (§10).
+  # A trade priced in a currency with no rate path to the base on its booking
+  # day, of units the day's price does value (else it is a `crossing/4`),
+  # would bring them in at zero, and the currency line would book the purchase
+  # as a loss (review round). Its one unit leg takes the cash leg instead: its
+  # flow is the cash leg less its fees and taxes, which are its costs as on
+  # any trade (§1, #708's trade costs kept per security), so no settlement
+  # difference is left.
   #
   # Returns the trade's flows into its positions and the costs they carry.
   defp trade_flows([{_account_id, security_id, _delta}] = quantities, tx, cash, context) do

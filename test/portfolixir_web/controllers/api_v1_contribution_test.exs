@@ -34,6 +34,13 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
 
   @totals %{"result" => "371", "positions" => "366", "remainder" => "5"}
 
+  @no_remainder %{
+    "interest" => "0",
+    "standalone_fees_and_taxes" => "0",
+    "cash_currency_effect" => "0",
+    "unrated_value" => "0"
+  }
+
   # All in EUR, the year before this one (`year`):
   #
   #   01-02  deposit 10000; buy Alpha Fund 10 @ 100, fees 2 (closes 100,
@@ -115,7 +122,8 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
                "remainder" => %{
                  "interest" => "12",
                  "standalone_fees_and_taxes" => "-7",
-                 "cash_currency_effect" => "0"
+                 "cash_currency_effect" => "0",
+                 "unrated_value" => "0"
                },
                "totals" => @totals,
                "unvalued_cash_accounts" => [],
@@ -214,7 +222,7 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
       data = api_data(path)
       assert {path, data["start_date"], data["positions"]} == {path, nil, []}
       assert {path, data["computation_basis"]["window"]["start_date"]} == {path, nil}
-      assert {path, data["remainder"] |> Map.values() |> Enum.uniq()} == {path, ["0"]}
+      assert {path, data["remainder"]} == {path, @no_remainder}
       assert {path, data["totals"] |> Map.values() |> Enum.uniq()} == {path, ["0"]}
       assert is_binary(data["end_date"]), path
 
@@ -340,8 +348,8 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
   # As the operator's agent reading a period that holds a deposit made before
   # the instance had any rate for its currency,
   # I want the performance and the contribution reads to name the account,
-  # so that I do not report the jump in cash_currency_effect as a currency
-  # gain.
+  # so that I report what its first rate brought into the result neither as a
+  # currency gain nor as a return.
   #
   # Acceptance criteria:
   # - 2000 TRY paid in on 07-14, the first rate (0.8 a euro) stored for 08-01:
@@ -349,7 +357,10 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
   #   18 days it counted zero, and the first rate's date.
   # - A window that ends before the first rate answers first_rate_date null
   #   and unvalued_through_end true.
-  # - The figures are what they were: 2500, all of it in cash_currency_effect.
+  # - The result is 2500, all of it in remainder.unrated_value and none of it in
+  #   cash_currency_effect. Every form of the performance read names the same
+  #   amount as unrated_value beside a ttwror of 0, and its basis says so
+  #   (#1690).
   test "names a cash account held before its first rate, on both reads and in both forms" do
     year = Clock.today().year - 1
     world = base_world(cash_name: "Giro")
@@ -386,9 +397,19 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
     end
 
     contribution = api_data(of_portfolio(world) <> "?year=#{year}")
-    assert contribution["remainder"]["cash_currency_effect"] == "2500"
+    assert contribution["remainder"] == %{@no_remainder | "unrated_value" => "2500"}
     assert contribution["totals"]["result"] == "2500"
     assert contribution["positions"] == []
+
+    for path <- [of_portfolio(world, "?"), of_view(view, "?"), "/api/v1/performance?"] do
+      performance = api_data(path <> "year=#{year}")
+      figures = ~w(result unrated_value invested_capital wealth_multiple ttwror)
+
+      assert {path, Enum.map(figures, &performance[&1])} ==
+               {path, ["2500", "2500", "3500", "1", "0"]}
+
+      assert performance["computation_basis"]["gaps"] =~ "unrated_value", path
+    end
   end
 
   # User story (FR-41, ADR-0051 §6):

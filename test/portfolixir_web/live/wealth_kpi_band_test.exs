@@ -10,10 +10,13 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
       base_world: 1,
       book_cash!: 4,
       buy!: 3,
+      cash!: 3,
       create_security!: 1,
       day: 1,
       deposit!: 3,
+      deposit!: 4,
       put_quotes!: 2,
+      put_rate!: 3,
       view!: 2
     ]
 
@@ -165,6 +168,47 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
 
     assert text(page, "[data-role='benchmark-irr']") == "MWR: " <> words
     assert text(page, "#tip-benchmark") =~ rule
+  end
+
+  # User story (#1690; ADR-0010, amendment of 2026-12-24; ADR-0034 and
+  # ADR-0046, amended the same day):
+  # As the operator whose franc account was filled before the franc had an
+  # exchange rate, in the language I read,
+  # I want the band to name what came into the total with that rate,
+  # so that a result of 2,500 beside a return of nothing is no fault, and the
+  # 2,500 are no gain.
+  #
+  # Acceptance criteria:
+  # - The TTWROR is zero beside a result of 2,500.00. The card of the opening
+  #   value and the net flows states the 2,500.00 as a third figure, and the
+  #   multiple counts them as money put in: ×1.00.
+  # - The ⓘ of that card and the comparison's say what the figure is.
+  test "the band names what came in with a currency's first exchange rate", %{conn: conn} do
+    world = base_world(name: "Francs", cash_name: "Giro", depot_name: "Depot")
+    deposit!(world, "1000", day(-60))
+
+    francs = %{world | cash: cash!(world.portfolio, "Tagesgeld CHF", "CHF")}
+    deposit!(francs, "2000", day(-59), currency: "CHF")
+    put_rate!("CHF", day(-45), "0.8")
+
+    for {conn, rate, result, flows, unrated, multiple, rule} <- [
+          {conn, "0.0%", "+2,500.00 EUR in the period", "net flows +1,000.00 EUR",
+           "without an exchange rate +2,500.00 EUR", "×1.00",
+           "Value without an exchange rate came into the total with its currency's first rate"},
+          {german(conn), "0,0%", "+2.500,00 EUR im Zeitraum", "Nettoflüsse +1.000,00 EUR",
+           "ohne Wechselkurs +2.500,00 EUR", "×1,00",
+           "Wert ohne Wechselkurs kam mit dem ersten Wechselkurs seiner Währung in die Summe"}
+        ] do
+      page = open(conn, "/portfolio?benchmark_rate=2")
+
+      assert text(page, "#kpi-ttwror strong") == rate
+      assert text(page, "#kpi-ttwror .stat__sub") == result
+      assert texts(page, "#kpi-invested .stat__sub") == [flows, unrated]
+      assert text(page, "#kpi-multiple strong") == multiple
+
+      for tip <- ["#tip-invested", "#tip-benchmark"],
+          do: assert(text(page, tip) =~ rule, tip)
+    end
   end
 
   # User story (#797):

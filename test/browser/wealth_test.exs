@@ -114,11 +114,11 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   #
   # Acceptance criteria:
   # - The bar stands 110 px wide under its figure, right edge on right edge.
-  # - The remainder's head and its three lines stand on one muted band,
+  # - The remainder's head and its lines stand on one muted band,
   #   whatever stripe the row above has; the sum row is bold under a strong
   #   2 px rule.
   # - The mark of days counted zero is a dashed pill in the warning colour,
-  #   on a position's row and on the currency line alike.
+  #   on a position's row and on a line of the remainder alike.
   # - At 820 px the table fits its scroller in Inter. In one too narrow for
   #   it no figure and no word of a name breaks, and the name column keeps
   #   14ch; the page hyphenates in its own language.

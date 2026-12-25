@@ -53,7 +53,8 @@ flows, income, costs and end value beside its contribution: end value − start
 value − flows + income − costs, in the base currency with the currency move
 included, so each row can be checked by hand. What no position owns is listed
 apart, each line summed from its own bookings: interest, standalone fees and
-taxes, and the currency effect on cash. The positions and those three lines
+taxes, the currency effect on cash and, where there is any, value that came in
+or went out without an exchange rate. The positions and those lines
 add up exactly to the period's money result, the "+x EUR in the period" beside
 the TTWROR, and none of them is a balancing figure. The table follows the
 section's period control and the page's view, and a position that counted zero

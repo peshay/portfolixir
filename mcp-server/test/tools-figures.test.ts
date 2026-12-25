@@ -391,6 +391,8 @@ describe("the tools of a portfolio's and a view's figures", () => {
   // - A return comes with its companions in money, each with its formula, and
   //   with the reasons a rate is null; a benchmark with both comparisons, the
   //   flows it left out and the costs beside the gap.
+  // - What a missing exchange rate kept out of the return is named, and that
+  //   the invested capital and the savings plan contain it (#1690).
   // - A contribution states its definition, its remainder and the identity of
   //   its totals; a band, what it holds and that the bands sum to the series.
   // - The risk lens names one scale for each figure, its bounds, and that it
@@ -419,7 +421,9 @@ describe("the tools of a portfolio's and a view's figures", () => {
         /mwr, the same rate not annualized: .*mwr_reason says why it is null: days_without_money if over 1 day in 20 held none/,
       "what was made":
         /result \(end_value - start_value - net_external_flows; contribution's totals\.result\)/,
-      "what went in": /invested_capital \(start_value \+ net_external_flows\)/,
+      "what a missing rate kept out of the return":
+        /unrated_value \(its part that entered or left for want of an exchange rate, in no return\)/,
+      "what went in": /invested_capital \(start_value \+ net_external_flows \+ unrated_value\)/,
       "when the multiple is null": /wealth_multiple \(end_value \/ invested_capital; null unless that is positive\)/,
       ...FRESHNESS,
       ...BASIS,
@@ -427,7 +431,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
     },
     [VIEW_PERFORMANCE]: {
       "that it reads as the portfolio's": [
-        /result, invested_capital, wealth_multiple, mwr \(read it under a year\), mwr_reason,/,
+        /result, unrated_value, invested_capital, wealth_multiple, mwr \(read it under a year\), mwr_reason,/,
         /read as in portfolixir\.portfolios\.performance/
       ],
       ...FRESHNESS,
@@ -437,6 +441,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
     [BENCHMARK]: {
       "that the benchmark is required": /benchmark is required/,
       "what the gap is": /end_value_delta = real minus synthetic/,
+      "what the plan invests": /the opening value, every flow and unrated_value bought at the day's price/,
       "when its period rates are null": /portfolio_mwr and benchmark_mwr \(read under a year\), each with its _reason if null/,
       "which close it starts from": /window\.rebase_day the close the benchmark is rebased to/,
       "which flows it left out": /listed in excluded_flows/,
@@ -464,7 +469,8 @@ describe("the tools of a portfolio's and a view's figures", () => {
       "when a position was held": /held_at_start, held_at_end/,
       "what an unvalued day counts": /unvalued_days and unvalued_reason \(no_price\|no_rate: such a day counts zero/,
       "its order": /largest first/,
-      "what no position made": /interest, standalone_fees_and_taxes and cash_currency_effect/,
+      "what no position made":
+        /interest, standalone_fees_and_taxes, cash_currency_effect and unrated_value \(the performance read's\)/,
       "that its totals add up": /totals\.positions \+ totals\.remainder = totals\.result/,
       "what an empty window answers": /start_date null/,
       ...FRESHNESS,

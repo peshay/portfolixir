@@ -5,6 +5,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.StoredRows, only: [store_booking!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -66,14 +67,15 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   defp held(result), do: Map.new(result.positions, &{&1.name, {&1.held_at_start, &1.held_at_end}})
 
   # The positions' sum; interest, standalone fees and taxes, currency effect
-  # on cash; the money result.
+  # on cash, value without an exchange rate; the money result.
   defp foot(%{totals: totals, remainder: remainder}) do
     {digits(totals.positions),
      {digits(remainder.interest), digits(remainder.standalone_fees_and_taxes),
-      digits(remainder.cash_currency_effect)}, digits(totals.result)}
+      digits(remainder.cash_currency_effect), digits(remainder.unrated_value)},
+     digits(totals.result)}
   end
 
-  @no_remainder {"0", "0", "0"}
+  @no_remainder {"0", "0", "0", "0"}
 
   # 10 Euro Fund at 100 EUR and 5 Dollar Fund at 80 USD bought before 2026,
   # 2000 EUR and 600 USD left in cash, EUR/USD at 1.25.
@@ -213,7 +215,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
              {"Euro Fund", "1000", "0", "0", "0", "1100", "100"}
            ]
 
-    assert foot(unmoved) == {"61.25", {"0", "0", "-105"}, "-43.75"}
+    assert foot(unmoved) == {"61.25", {"0", "0", "-105", "0"}, "-43.75"}
 
     for {name, book!} <- [
           {"a deposit", &deposit!(&1, "700", ~D[2026-02-02])},
@@ -393,7 +395,9 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   # - `valued_days` counts the window days on which the walk gave it a value;
   #   a day held in two portfolios counts once.
   # - Its figures stay in the sum as the walk counts them, from a start value
-  #   of 0. The read of a view agrees with the portfolio's.
+  #   of 0; one whose first rate comes starts with its value of that day
+  #   (amendment of 2026-12-24, #1690). The read of a view agrees with the
+  #   portfolio's.
   test "a position that counted zero keeps its place and carries its days (I7)" do
     world = base_world(name: "First", cash_name: "First Cash", depot_name: "First Depot")
     other = base_world(name: "Second", cash_name: "Second Cash", depot_name: "Second Depot")
@@ -447,15 +451,15 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
              {"First priced on the 1st", "0", "0", "0", "0", "63", "63"},
              # 4 x 31 sold; worth 0 at both ends.
              {"First priced on the 3rd, sold on the 5th", "0", "-124", "0", "0", "0", "124"},
-             # 53 GBP / 0.8.
-             {"First rated on the 1st", "0", "0", "0", "0", "66.25", "66.25"},
+             # 50 GBP / 0.8 with the first rate, then 53 GBP / 0.8.
+             {"First rated on the 1st", "0", "62.5", "0", "0", "66.25", "3.75"},
              {"Never priced, delivered on the 3rd", "0", "0", "0", "0", "0", "0"},
              {"Never priced, in both portfolios", "0", "0", "0", "0", "0", "0"},
              {"Never rated, in both portfolios", "0", "0", "0", "0", "0", "0"},
              {"Priced, in both portfolios", "200", "0", "0", "0", "202", "2"}
            ]
 
-    assert foot(in_portfolio) == {"257.25", @no_remainder, "257.25"}
+    assert foot(in_portfolio) == {"194.75", {"0", "0", "0", "62.5"}, "257.25"}
 
     assert rows(in_view) ==
              List.replace_at(
@@ -464,7 +468,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
                {"Priced, in both portfolios", "300", "0", "0", "0", "303", "3"}
              )
 
-    assert foot(in_view) == {"258.25", @no_remainder, "258.25"}
+    assert foot(in_view) == {"195.75", {"0", "0", "0", "62.5"}, "258.25"}
 
     for {scope, read} <- [portfolio: in_portfolio, view: in_view] do
       assert {scope, days(read)} ==
@@ -493,23 +497,28 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     end
   end
 
-  # User story (FR-41 review round, ADR-0051 §5 and §10; #1051, §1 and the
-  # 2026-10-03 amendment's no-rate row):
+  # User story (FR-41 review round, ADR-0051 §5 and §10; #1051, §1; the
+  # amendment of 2026-12-24, #1690):
   # As a local portfolio maintainer who buys a security priced in a currency
   # the instance holds no rate for yet,
-  # I want the trade to bring its units in at the cash it cost and its fees to
-  # be the position's costs, counted once,
-  # so that the position is not credited with its whole value the day a rate
-  # arrives, and the currency line does not book the purchase as a loss.
+  # I want the position to start with the currency's first rate and the trade's
+  # fees to be its costs, counted once,
+  # so that the position is credited neither with its own purchase nor with
+  # its whole value the day a rate arrives, and the currency line does not book
+  # the purchase as a loss.
   #
   # Acceptance criteria:
-  # - Such a trade flows into its position at its cash leg less its fees and
-  #   taxes, and those, in the account's currency, are its costs, the walk's
-  #   trade costs that day; the currency line holds no settlement difference.
-  # - Once the first rate arrives, the position contributes its value against
-  #   that cost; if none ever arrives, it contributes minus what it cost, and
-  #   it is named as unvalued with its days (I7).
-  test "a trade whose price currency has no rate yet flows in at its cash leg" do
+  # - Such a trade is no flow into its position, whose units count nothing
+  #   yet; its fees and taxes, in the account's currency, are its costs, the
+  #   walk's trade costs that day. The cash less those costs left for want of
+  #   a rate.
+  # - Once the first rate arrives, the position flows in at its value of that
+  #   day; if none ever arrives, it contributes minus its costs, and it is
+  #   named as unvalued with its days (I7).
+  # - A trade stored in a third currency without a rate, of a security that has
+  #   a close in a rated one, flows in at its cash less those costs: its units
+  #   count from the first day, and no settlement difference is left.
+  test "a trade whose price currency has no rate yet costs its fees alone" do
     world = base_world()
     deposit!(world, "1000", ~D[2025-12-01])
 
@@ -532,29 +541,46 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       put_quotes!(security, [{~D[2026-02-03], price}])
     end
 
+    third = create_security!(name: "Third currency", ticker: nil)
+    put_quotes!(third, [{~D[2026-02-03], "7"}])
+
+    store_booking!(world, third, %{
+      type: "buy",
+      date: ~D[2026-02-03],
+      quantity: Decimal.new("10"),
+      price: Decimal.new("50"),
+      fees: Decimal.new("4"),
+      gross_amount: Decimal.new("70"),
+      currency_code: "CHF"
+    })
+
     put_rate!("JPY", ~D[2026-04-01], "160")
 
     result = contribution!(world)
 
     assert rows(result) == [
-             {"Never rated", "0", "65", "0", "0", "0", "-65"},
-             {"Never rated, with fees", "0", "65", "0", "3", "0", "-68"},
+             {"Never rated", "0", "0", "0", "0", "0", "0"},
+             {"Never rated, with fees", "0", "0", "0", "3", "0", "-3"},
              # 10 x 1000 JPY / 160.
-             {"Rated later", "0", "62", "0", "0", "62.5", "0.5"}
+             {"Rated later", "0", "62.5", "0", "0", "62.5", "0"},
+             # 70 paid less 4, for units worth 70.
+             {"Third currency", "0", "66", "0", "4", "70", "0"}
            ]
 
     # To 30 June, and to 31 March.
     assert days(result) == %{
              "Never rated" => {148, :no_rate, 0},
              "Never rated, with fees" => {148, :no_rate, 0},
-             "Rated later" => {57, :no_rate, 91}
+             "Rated later" => {57, :no_rate, 91},
+             "Third currency" => {0, nil, 148}
            }
 
-    assert foot(result) == {"-132.5", @no_remainder, "-132.5"}
+    # 62 + 65 + 65 left, 62.5 entered.
+    assert foot(result) == {"-3", {"0", "0", "0", "-129.5"}, "-132.5"}
 
     walk = Performance.analysis(world.portfolio.id, today: @today)
     day = Enum.find(walk.daily, &(&1.date == ~D[2026-02-03]))
-    assert digits(Performance.trade_costs_of(day)) == "3"
+    assert digits(Performance.trade_costs_of(day)) == "7"
   end
 
   # User story (ADR-0051 section 1 and its amendment of 2026-10-09):
@@ -612,9 +638,9 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
     for {scope, view_id, row, foot} <- [
           {"the portfolio", nil, {"9900", "0", "400", "0", "10025", "525"},
-           {"525", {"1.1", "0", "0"}, "526.1"}},
+           {"525", {"1.1", "0", "0", "0"}, "526.1"}},
           {"the account alone", account.id, {"0", "0", "400", "0", "0", "400"},
-           {"400", {"1.1", "0", "0"}, "401.1"}},
+           {"400", {"1.1", "0", "0", "0"}, "401.1"}},
           {"the depot alone", depot.id, {"9900", "0", "0", "0", "10025", "125"},
            {"125", @no_remainder, "125"}}
         ] do

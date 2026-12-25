@@ -12,10 +12,12 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   The cashflow vector is derived from a period summary: the value at the start
   of the period is the first outflow, each external `flow` on its date is an
   outflow (money put in) or inflow (money taken out), and the period's
-  `end_value` is the final inflow. The sign convention mirrors the series'
-  `flow` (positive = money entering the portfolio), so a contribution is a
-  negative cashflow from the investor's point of view and the terminal value is
-  a positive one.
+  `end_value` is the final inflow. What entered or left the total that day for
+  want of an exchange rate counts with the flow (`Unrated.money_in/1`;
+  ADR-0034, amendment of 2026-12-24, #1690). The sign convention mirrors the
+  series' `flow` (positive = money entering the portfolio), so a contribution
+  is a negative cashflow from the investor's point of view and the terminal
+  value is a positive one.
 
   ## Decimal vs. float
 
@@ -79,6 +81,8 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   either method within `max_iterations`, an annual rate above 1000. The solver
   never raises; `solve/2` names the reason (E25 S4, G12).
   """
+
+  alias Portfolixir.Portfolios.Performance.Unrated
 
   @type cashflow :: {Date.t(), Decimal.t()}
   @type reason ::
@@ -303,14 +307,11 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
 
   defp initial_flow(_date, _start_value), do: []
 
-  # A day's external flow is money entering (+) or leaving (−) the portfolio;
-  # from the investor's side that is a contribution (−) or a withdrawal (+).
-  defp flow_cashflow(%{date: %Date{} = date, flow: %Decimal{} = flow}) do
-    if Decimal.equal?(flow, @zero) do
-      []
-    else
-      [{date, Decimal.negate(flow)}]
-    end
+  # A day's money is entering (+) or leaving (−) the portfolio; from the
+  # investor's side that is a contribution (−) or a withdrawal (+).
+  defp flow_cashflow(%{date: %Date{} = date, flow: %Decimal{}} = point) do
+    money = Unrated.money_in(point)
+    if Decimal.equal?(money, @zero), do: [], else: [{date, Decimal.negate(money)}]
   end
 
   defp flow_cashflow(_point), do: []

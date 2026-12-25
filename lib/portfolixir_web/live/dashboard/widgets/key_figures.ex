@@ -55,6 +55,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.Portfolio.CategoryColors
+  alias PortfolixirWeb.PrivacyMode
 
   # -- the read -----------------------------------------------------------------
 
@@ -177,6 +178,22 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   defp cents(%Decimal{} = value), do: Decimal.round(value, 2)
 
+  @doc """
+  Whether value entered the period's total or left it for want of an exchange
+  rate, by the read's own `unrated_value` (ADR-0010, amendment of 2026-12-24).
+  """
+  @spec unrated_value?(map() | nil) :: boolean()
+  def unrated_value?(%{unrated_value: %Decimal{} = value}), do: not Decimal.equal?(value, 0)
+  def unrated_value?(_performance), do: false
+
+  @doc "What `unrated_value?/1`'s value is, a line of the ⓘ of each figure that reads it."
+  @spec unrated_value_rule() :: String.t()
+  def unrated_value_rule do
+    gettext(
+      "Value without an exchange rate came into the total with its currency's first rate, or left it for a currency without one. It is in the result but in no return: IRR, MWR, wealth multiple and savings plan read it as money put in or taken out."
+    )
+  end
+
   # -- the widget ---------------------------------------------------------------
 
   attr(:item, :map, required: true)
@@ -225,6 +242,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       <:info :if={@item.size != "S" && days_without_money?(@performance)}><%= days_without_money_rule() %></:info>
       <:info>
         <%= gettext("The bridge: start value + net flows + result = end value of the same read, each figure rounded to the cent; where the rounded figures do not add up, the gap is shown and no figure is changed. Multiple: end value ÷ invested capital (start value + net flows).") %>
+      </:info>
+      <:info :if={@item.size == "row" && unrated_value?(@performance)}>
+        <%= PrivacyMode.html(
+          gettext("Value without an exchange rate in the period: %{amount} %{currency}. It counts as invested capital.",
+            amount: Format.signed_decimal(@performance.unrated_value, 2),
+            currency: @performance.base_currency
+          )
+        ) %> <%= unrated_value_rule() %>
       </:info>
       <:warning :if={@apart} role="key-figures-apart">
         <%= gettext("Today by the performance read %{end}, the total %{total}: %{gap} apart",

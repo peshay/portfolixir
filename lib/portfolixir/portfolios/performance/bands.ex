@@ -59,7 +59,11 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   band's net flows are the scope's net external flows less every position's
   net flows, so the bands' money changes (`end − start − net flows`) add up
   exactly to the period's money result; the total band's are the net
-  external flows. No change (`nil`) without a positive start value.
+  external flows. What enters with a currency's first rate, or leaves for a
+  currency without one, is among the net flows of the band it moves, and
+  `unrated_value` with those of the scope (ADR-0010, amendment of 2026-12-24,
+  #1690): the bands' money changes then add up to the money result less it.
+  No change (`nil`) without a positive start value.
 
   **Share**: a band's value on the window's last day over the sum of the
   answered bands' values that day (the category's value when drilled into
@@ -108,7 +112,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   day (ADR-0051, note of 2026-10-28). The answer is a derived value of its
   own (ADR-0039, I34 step 1): the `:performance_bands` analytic under the
   portfolio's basis, and `:performance_view_bands` under the global basis
-  for a view across portfolios, computation version 5, lifetime `:request`
+  for a view across portfolios, computation version 6, lifetime `:request`
   by default, keyed as the contribution table is (scope, walk end date,
   period, and the base currency across portfolios) plus the request's level,
   sort, scale, category filter and classification. Only the fixed periods
@@ -603,7 +607,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
       tree_index: nil,
       values: Enum.map(summary.series, & &1.value),
       start_value: summary.start_value,
-      net_flows: summary.net_external_flows,
+      net_flows: scope_flows(summary),
       members: []
     }
   end
@@ -641,10 +645,13 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
     end
   end
 
+  # What came into the scope and is no change of it: its net external flows
+  # and what entered less what left for want of an exchange rate (#1690).
+  defp scope_flows(summary), do: Decimal.add(summary.net_external_flows, summary.unrated_value)
+
   # The cash: each day's balances in the base currency, the baseline day's
-  # as its start value, and as its net flows the scope's net external flows
-  # less every position's, so the bands' money changes add up to the
-  # period's money result.
+  # as its start value, and as its net flows the scope's less every
+  # position's, so the bands' money changes add up to the scope's own.
   defp cash_leaf(summary, kept, days) do
     position_flows = kept.positions |> Map.values() |> Enum.map(& &1.net_flows) |> sum()
 
@@ -657,7 +664,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
       tree_index: nil,
       values: Enum.map(days, & &1.cash),
       start_value: kept.cash_start,
-      net_flows: Decimal.sub(summary.net_external_flows, position_flows),
+      net_flows: Decimal.sub(scope_flows(summary), position_flows),
       members: []
     }
   end
@@ -1084,7 +1091,8 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
           "rates carry the most recent stored point forward (ADR-0010; a stored close of 0 " <>
           "or below is not a price), so a band counts " <>
           "zero only before its securities' first price or rate, and its line starts on " <>
-          "its first day with a value; a security's first quote after trade prices is a " <>
+          "its first day with a value: what a first rate brings in is a flow of the band " <>
+          "(ADR-0010, amendment of 2026-12-24); a security's first quote after trade prices is a " <>
           "basis step, not return. A day whose base (V_prev + inflow + B) is not " <>
           "positive contributes no return, the walk's rule; nor does a day whose opening " <>
           "value (V_prev + B) is not positive, so an inflow netting against a negative " <>
@@ -1156,11 +1164,14 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
           "the window (0 when not held then, or when the walk starts inside the window) " <>
           "and its net_flows ADR-0051's (a buy + price × quantity and a sell − price × " <>
           "quantity at the booking day's rate, a delivery ± the value the walk's flow " <>
-          "gives it, a leg crossing a view's edge its boundary flow); a group's are its " <>
-          "members' sums; the cash band's net_flows are the scope's net external flows " <>
-          "less every position's net flows, and the total band's the net external flows, " <>
+          "gives it, a leg crossing a view's edge its boundary flow, and the value it " <>
+          "enters with on the day of its currency's first rate); a group's are its " <>
+          "members' sums; the total band's net_flows are the scope's net external flows " <>
+          "plus the performance read's unrated_value, what entered less what left for " <>
+          "want of an exchange rate (ADR-0010, amendment of 2026-12-24), and the cash " <>
+          "band's the same less every position's net flows, " <>
           "so the bands' end_value − start_value − net_flows add up to the period's money " <>
-          "result. share = the band's value on the window's last day over the sum of the " <>
+          "result less unrated_value. share = the band's value on the window's last day over the sum of the " <>
           "answered bands' values that day, null when that sum is 0; a net share, so when " <>
           "a band is negative (an overdrawn cash account) a share can exceed 1 or be " <>
           "negative. Exact in Decimal " <>
@@ -1174,7 +1185,8 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   defp parent_text(%{filter: nil}),
     do:
       "the view's own TTWROR, exactly the performance read's cumulative series; the " <>
-        "view's line counts every flow at the day's start, 1 + r = V / (V_prev + F + B); " <>
+        "view's line counts every flow at the day's start, 1 + r = (V + L) / (V_prev + F " <>
+        "+ B + E), E and L what entered and what left for want of an exchange rate; " <>
         "the bands count an outflow at the day's end, so a band that holds the whole " <>
         "view can differ from it on a day with a sale"
 

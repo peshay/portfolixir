@@ -22,7 +22,8 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
   #
   # Acceptance criteria:
   # - Every figure is a Decimal string: ttwror, irr, mwr, the end value, the net
-  #   flows, the invested capital and the wealth multiple.
+  #   flows, the invested capital and the wealth multiple, and the value
+  #   without an exchange rate (#1690), "0" where every currency has a rate.
   # - The period is named as asked; the series comes only when requested.
   test "answers a period's returns and totals, the series on request" do
     today = Clock.today()
@@ -41,6 +42,7 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
       "mwr" => "0.1",
       "end_value" => "1100",
       "net_external_flows" => "1000",
+      "unrated_value" => "0",
       "invested_capital" => "1000",
       "wealth_multiple" => "1.1"
     }

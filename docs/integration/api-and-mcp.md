@@ -3991,7 +3991,19 @@ Example account payloads:
   last digit, and `0` for a window holding no walked day. A held position
   with no price on a day counts zero on that day, so its first price enters
   `result`; the contribution read names such a position (`unvalued_reason`
-  `no_price`). `computation_basis.assumptions` states both (#1604). Alongside `ttwror` the response also carries the
+  `no_price`). `computation_basis.assumptions` states both (#1604).
+  `unrated_value` (a Decimal string, `0` in most windows) is the part of
+  `result` that entered the total less what left it for want of an exchange
+  rate, and it stands outside every return (#1690, ADR-0010's amendment of
+  2026-12-24): what is held in a currency enters on the day of its first
+  rate, at that day's price and rate, and what a trade, a transfer or a
+  delivery moves into a currency without a rate leaves at its booked value.
+  `ttwror` reads neither as a gain nor as a loss, `irr` and `mwr` read them
+  as money put in and taken out, and `invested_capital` is `start_value +
+  net_external_flows + unrated_value`. 1,000.00 EUR beside 1,000.00 USD whose
+  first rate, 1.25, comes inside the window end at 1,800.00 EUR and read
+  `result` and `unrated_value` `"800"`, `ttwror` `"0"` and `wealth_multiple`
+  `"1"`. Alongside `ttwror` the response also carries the
   **money-weighted return** `irr` — the single annualised rate that discounts
   the period's dated external flows and terminal value back to zero
   (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), the figure Portfolio Performance
@@ -4036,7 +4048,8 @@ Example account payloads:
   is. A cash account in a foreign currency
   counts zero on every day it holds money while its currency has no rate
   path to the base currency, and the day the first rate arrives its whole
-  balance enters the end value without being a flow: `unvalued_cash_accounts`
+  balance enters the end value without being a flow, as `unrated_value`:
+  `unvalued_cash_accounts`
   names each such account of the scope that counted zero on a window day or
   on the day before the window, whose close is the start value (#1055,
   ADR-0051 §10) — `cash_account_id`, `name`, `currency_code`, `balance` (its
@@ -4092,7 +4105,9 @@ Example account payloads:
   chart overlay. `savings_plan` is flow-matched: `invested_capital`,
   `portfolio_end_value` and `benchmark_end_value` — the window's opening
   value and every external flow invested into the benchmark at that day's
-  price (a fixed rate: at par) — `end_value_delta` (real minus synthetic,
+  price (a fixed rate: at par), and what entered or left for want of an
+  exchange rate like them (`unrated_value` on the performance read, #1690) —
+  `end_value_delta` (real minus synthetic,
   the figure that answers the question), `portfolio_irr` and
   `benchmark_irr` (ADR-0034's XIRR on identical dated flows),
   `portfolio_mwr` and `benchmark_mwr` (the non-annualized period rates a
@@ -4117,10 +4132,10 @@ Example account payloads:
   is `422`; a portfolio with nothing to walk, or a benchmark without a quote
   in the window, answers `null` figures with `window.start_date: null` and
   every flow named in `excluded_flows`. A cash account whose balance counted
-  zero before its currency's first rate — the jump that rate brings sits in
-  `portfolio_ttwror` and `end_value_delta` — is named in
+  zero before its currency's first rate is named in
   `unvalued_cash_accounts`, the performance read's entries for the covered
-  window (`[]` without one; #1055). `costs_paid` (ADR-0046, amended
+  window (`[]` without one; #1055); what that rate brings in is in neither
+  `portfolio_ttwror` nor `end_value_delta`. `costs_paid` (ADR-0046, amended
   2026-11-04) reports what the frictionless benchmark never pays: the
   `fees` and the `taxes` the real portfolio booked in the
   `requested_window`, both days included, as Decimal strings in the base
@@ -4156,8 +4171,10 @@ Example account payloads:
   plus `held_at_start`, `held_at_end`, `unvalued_days` and `unvalued_reason`
   (`no_price`, `no_rate` or `null`). `costs` are the fees and taxes of the
   position's own trades, converted from each trade's cash account currency,
-  the currency they are recorded in (#1051); a trade with no rate for its
-  price currency flows in at its cash leg less those costs. Under a view, a
+  the currency they are recorded in (#1051). A position whose currency has no
+  rate yet has no net flow: it starts with its currency's first rate, whose
+  day's value is its net flow then, and what a trade paid for it before is in
+  `remainder.unrated_value` (#1690; computation version 9). Under a view, a
   trade's costs count when its shares are in the view, wherever its cash
   account is: a buy into an in-view depot paid from an account outside the
   view flows in at its cash leg less its fees and taxes, and those are its
@@ -4169,7 +4186,7 @@ Example account payloads:
   position has no price or no rate path counts zero, as in the walk, and the
   position stays in the sum, named with its days in `unvalued_days`: the
   day before the window, whose close is the start value, included, so a
-  position whose first price or first rate arrived on the window's first
+  position whose first price arrived on the window's first
   day is named rather than read as a clean gain (#1472, ADR-0051's
   amendment of 2026-11-19). A stored close of 0 or below, which an older
   release could store, is no price for the walk itself: the last positive
@@ -4177,7 +4194,7 @@ Example account payloads:
   no positive close yet counts zero with `no_price` (#1473, ADR-0051's
   amendment of 2026-11-21; computation version 7). A foreign-currency cash
   balance held before its currency's first rate counts zero the same way,
-  and the first rate brings its whole value into `cash_currency_effect`:
+  and the first rate brings its whole value into `remainder.unrated_value`:
   `unvalued_cash_accounts` names the account, exactly as the performance
   read of the same scope and window does, with its native `balance`, its
   `unvalued_days` (the day before the window included),
@@ -4187,9 +4204,11 @@ Example account payloads:
   never a plug: `interest` (the interest bookings that name no security:
   account interest, and every coupon stored without its bond),
   `standalone_fees_and_taxes` (fee, tax and tax-refund bookings no trade
-  carries) and `cash_currency_effect` (the revaluation of foreign-currency
+  carries), `cash_currency_effect` (the revaluation of foreign-currency
   cash, a trade's settlement difference between its cash leg and price ×
-  quantity plus costs, and what a cash transfer between currencies leaves).
+  quantity plus costs, and what a cash transfer between currencies leaves)
+  and `unrated_value` (what entered the total less what left it for want of
+  an exchange rate, the performance read's field of that name; #1690).
   `totals` carries `result` (`end_value −
   start_value − net_external_flows` of the performance read over the same
   window, that read's `result`), `positions` and `remainder`, and `positions + remainder =
@@ -4243,7 +4262,9 @@ Example account payloads:
   `start_value`, `end_value`, `net_flows`, `share` (of the last day, a net
   share: above 1 or negative when a band is negative) and
   `change` (`(end_value − start_value − net_flows) / start_value`, `null`
-  without a positive start value; a security's net flows are ADR-0051's).
+  without a positive start value; a security's net flows are ADR-0051's, and
+  the cash's hold the rest of the net external flows and `unrated_value`, so
+  the bands' changes add up to `result` less that value).
   More than eight bands merge the smallest into `other` (with its
   `members`), ties by name, never by id; `cash` and `unclassified` keep
   their own, and `other` is always the last band, on top of the stack,
@@ -7072,7 +7093,7 @@ benchmark (#959).
 `portfolixir.portfolios.contribution` and `portfolixir.views.contribution`
 are the twins of the two contribution reads (FR-41, ADR-0051): the period and
 view parameters are the performance tools' (there is no `series`), and the
-response carries each position's contribution, the three remainder lines, the
+response carries each position's contribution, the four remainder lines, the
 totals — `positions` plus `remainder` is `result`, the performance read's
 money result — and the computation basis with its assumptions stated. Both
 are reads, so every profile lists them. The view tool without an `id` reads

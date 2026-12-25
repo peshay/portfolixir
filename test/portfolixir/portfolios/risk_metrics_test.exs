@@ -9,6 +9,7 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
       book_cash!: 4,
       buy!: 3,
       create_security!: 1,
+      cross_trade!: 3,
       deposit!: 3,
       put_quotes!: 2,
       put_rate!: 3,
@@ -64,6 +65,37 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
 
     # The 365d window reads every walked day that had a return base: 101
     # walked days, and the first one's base is its opening deposit.
+    assert metrics.volatility["365d"].observations == 101
+  end
+
+  # Acceptance criteria (#1690; ADR-0010, amendment of 2026-12-24):
+  # - I1 holds across a currency's first exchange rate: 400 of 1,000 euros
+  #   spent on dollar shares 50 days ago, worth 440 euros from the first rate
+  #   30 days ago on, have volatility and maximum drawdown exactly 0. What
+  #   leaves the total and what enters it is no day of the return.
+  test "I1 holds where a currency gets its first rate inside the window" do
+    world = base_world()
+    security = create_security!(name: "Dollar Flat Co", ticker: "DFL", currency: "USD")
+    deposit!(world, "1000", day(-100))
+
+    cross_trade!(world, security,
+      quantity: "5",
+      price: "100",
+      settled: "400",
+      gross: "400",
+      date: day(-50)
+    )
+
+    daily_closes(security, -50, fn _ -> "110" end)
+    put_rate!("USD", day(-30), "1.25")
+
+    metrics = RiskMetrics.for_portfolio(world.portfolio.id, [security.id], as_of: @as_of)
+
+    for window <- ~w(90d 365d) do
+      assert_decimal_text(metrics.volatility[window].value, "0.000000")
+      assert_decimal_text(metrics.max_drawdown[window].value, "0.000000")
+    end
+
     assert metrics.volatility["365d"].observations == 101
   end
 

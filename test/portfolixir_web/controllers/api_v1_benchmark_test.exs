@@ -290,12 +290,14 @@ defmodule PortfolixirWeb.ApiV1BenchmarkTest do
   # As the operator's agent comparing a portfolio with a benchmark,
   # I want the comparison to name a cash account whose balance counted zero
   # before its currency's first rate,
-  # so that I do not credit the portfolio with the jump that first rate brings
-  # into portfolio_ttwror and end_value_delta.
+  # so that I know what the comparison invested for it on that day.
   #
   # Acceptance criteria:
   # - The portfolio and the view comparison carry the entries the performance
   #   read of the same window answers, and their basis names the field.
+  # - The balance is worth nothing to either side by itself: the plan invests
+  #   its 2500 euros the day they enter, so a 0 % plan ends where the portfolio
+  #   does, and both returns read 0 (#1690).
   # - A portfolio with nothing booked names none.
   test "both comparisons name a cash account held before its first rate" do
     world = base_world(cash_name: "Giro")
@@ -324,6 +326,20 @@ defmodule PortfolixirWeb.ApiV1BenchmarkTest do
       data = api_data(path)
       assert {path, data["unvalued_cash_accounts"]} == {path, [named]}
       assert data["computation_basis"]["gaps"] =~ "unvalued_cash_accounts", path
+    end
+
+    for path <- [of_portfolio(world), of_view(view)] do
+      data = api_data(path, benchmark: "rate:0")
+
+      assert {path, data["bought_once"]} ==
+               {path, %{"portfolio_ttwror" => "0", "benchmark_return" => "0"}}
+
+      assert %{
+               "invested_capital" => "3500",
+               "benchmark_end_value" => "3500",
+               "portfolio_end_value" => "3500",
+               "end_value_delta" => "0"
+             } = data["savings_plan"]
     end
 
     nothing_booked = base_world(name: "Nothing Booked")

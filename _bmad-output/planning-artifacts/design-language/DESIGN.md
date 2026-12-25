@@ -4650,6 +4650,15 @@ of the contribution read (`Performance.Contribution.for_view/2`), and it is
   "Currency effect on cash" — "Foreign-currency balances and the settlement
   differences of buys and sells". All three lines always render, a zero
   included: the anatomy does not change with the data.
+
+  *Amended 2026-12-24 (#1690; ADR-0051 §3):* a fourth line, the last of the
+  group, **Wert ohne Wechselkurs** — "Kam mit dem ersten Wechselkurs einer
+  Währung in die Summe oder verließ sie in eine Währung ohne Kurs; in keiner
+  Rendite" ("Value without an exchange rate"). It renders where it is not
+  zero or where an account that counted zero is named, and it carries that
+  account's mark. The second sentence of the account's note below names this
+  line, not the currency effect: "… kam sein ganzer Saldo in den Posten „Wert
+  ohne Wechselkurs“ und damit ins Ergebnis — …".
 - **The sum row** "Summe = Ergebnis im Zeitraum", 700 under a 2 px
   {colors.border-strong} rule: Anfangswert, Zu-/Abflüsse, Erträge, Kosten
   and Endwert summed over **all** positions; the Beitrag is the period's

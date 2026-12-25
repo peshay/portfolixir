@@ -42,8 +42,9 @@ including a dollar share bought from a euro account — the instance
 fetches the ECB's historical series by itself, once, in the background:
 after it starts (right after the day's rates) and after an import. Nothing
 has to be pressed, and the import does not wait for it. Once it has run, the
-history is valued from its first day, and no first rate lands in the result
-as a jump. It cannot when there is no network, when background fetches are
+history is valued from its first day, and nothing is left out of the return
+until a first rate comes (see *Performance (TTWROR)*). It cannot when there is
+no network, when background fetches are
 off (`PORTFOLIXIR_BACKGROUND_FETCH=off`), for a currency the ECB does not
 publish, or for a booking before 1999, where the ECB's series begins. Such a
 balance then counts zero until its currency's first rate and is named under
