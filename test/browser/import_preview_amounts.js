@@ -410,6 +410,10 @@ async function picker(page, report) {
   const counted = await pickerGap(page);
   if (Math.abs(counted.gap - counted.rowGap) > 0.5) report("the picker's count takes room: " + JSON.stringify(counted));
   if (!(await listOpen())) report("the list of new securities closed on a search");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  if (await page.$(".import-done")) return report("Enter in the search confirmed the import");
+  if (!(await arrives(LIST + " " + REMAP + " input[type=search]"))) report("after Enter in the search the focus is on " + (await focused()));
 
   await page.keyboard.press("Tab");
   await browse(page, report, LIST + " fieldset.merge-targets");

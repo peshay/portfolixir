@@ -132,7 +132,8 @@ defmodule PortfolixirWeb.Browser.ImportPreviewAmountsTest do
   #   list the picker stands in stays open while I search and pick.
   # - In a picker and among a decision's candidates, the arrow keys, Home and
   #   End move the focus from card to card, over either end, and check none;
-  #   Enter picks the focused card and never confirms the import.
+  #   Enter picks the focused card. Neither there nor in the search field does
+  #   Enter confirm the import.
   # - The search's status adds no row to the picker at rest and with only its
   #   count; the line that says the list is cut takes a row of its own.
   # - 390 px: the note of a name two accounts carry takes its full width.

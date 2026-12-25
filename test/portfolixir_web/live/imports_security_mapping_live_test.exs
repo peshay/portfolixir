@@ -335,6 +335,10 @@ defmodule PortfolixirWeb.ImportsSecurityMappingLiveTest do
   # my strategy configuration,
   # I want to confirm that creation on its own row,
   # so that a rename never leaves my targets behind without a word.
+  #
+  # Acceptance criteria:
+  # - The confirm waits for another security or the acknowledgment. One sent
+  #   without either is refused by name and writes nothing.
   test "a creation that would strand configuration waits for its acknowledgment", %{conn: conn} do
     kept = configured!(%{name: "Kept Fund", currency_code: "USD"})
 
@@ -358,6 +362,12 @@ defmodule PortfolixirWeb.ImportsSecurityMappingLiveTest do
 
     choose(view, "Kept Fund", %{"choice" => "create"})
     assert has_element?(view, "#pp-import-confirm[disabled]")
+    confirm(view)
+
+    assert text(view, "p.alert-error[role='alert']") ==
+             "Confirm the flagged creation of security Kept Fund."
+
+    assert {Catalog.count_securities(), Ledger.count_transactions()} == {1, 0}
 
     choose(view, "Kept Fund", %{"ack" => "true"})
     assert has_element?(view, row <> " input[type='checkbox'][name$='[ack]'][checked]")
@@ -522,7 +532,8 @@ defmodule PortfolixirWeb.ImportsSecurityMappingLiveTest do
     #
     # Acceptance criteria:
     # - The cards are the candidates and the creation, none chosen; the step
-    #   lists nothing else of the catalog. The confirm waits for a card.
+    #   lists nothing else of the catalog. The confirm waits for a card; one
+    #   sent without is refused by name and writes nothing.
     # - The search lists only what the cards do not show, and says when
     #   nothing else is left.
     # - A security picked from the search joins the cards.
@@ -543,6 +554,14 @@ defmodule PortfolixirWeb.ImportsSecurityMappingLiveTest do
 
       assert has_element?(view, "#pp-import-confirm[disabled]")
       assert text(view, "#import-missing-hint") == "Still to map before import: security: #{name}"
+
+      securities = Catalog.count_securities()
+      confirm(view)
+
+      assert text(view, "p.alert-error[role='alert']") ==
+               "Decide how to import security #{name}."
+
+      assert {Catalog.count_securities(), Ledger.count_transactions()} == {securities, 0}
 
       choose(view, name, %{"choice" => "existing:#{first}"})
       assert has_element?(view, cards <> " input[value='existing:#{first}'][checked]")
@@ -733,14 +752,12 @@ defmodule PortfolixirWeb.ImportsSecurityMappingLiveTest do
 
   defp row(view, name), do: "#{@step} [data-security-row='#{key(view, name)}']"
 
-  # The search field belongs to a form of its own, so typing in it searches
-  # and never submits the import.
+  # Types into the picker's search field, through the form the field names as
+  # its own; without that it would belong to the import's form around it.
   defp search(view, name, words) do
     key = key(view, name)
-
-    view
-    |> element("form#remap-search-#{key}")
-    |> render_change(%{"remap" => %{key => %{"q" => words}}})
+    form = attribute(view, "#{@step} input[name='remap[#{key}][q]']", "form")
+    view |> element("form##{form}") |> render_change(%{"remap" => %{key => %{"q" => words}}})
   end
 
   defp choose(view, name, choice) do
