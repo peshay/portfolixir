@@ -311,6 +311,72 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
              PortfolioPerformance.parse(json(depots), filename: "d.json")
   end
 
+  # User story (security review 2026-10-12, H58):
+  # As an operator importing an export whose bookings carry long texts,
+  # I want the preview to hold the texts it keeps, never the whole file once
+  # per text,
+  # so that a background task, or a later visit of the page, can take it over
+  # without a file of mine ending it.
+  #
+  # Acceptance criteria:
+  # - What a copy of the preview refers to outside its process's heap is the
+  #   length of the texts longer than 64 bytes, in both formats and wherever
+  #   in the row they stand; a shorter one lies on the heap.
+  test "a preview handed to another process brings its own texts, never the file" do
+    rows = 20
+    long = &String.duplicate(&1, 100)
+
+    noted = fn bytes ->
+      note = String.duplicate("n", bytes)
+      csv(List.duplicate("2024-01-15;Einlage;;;;10,00;;;10,00;Test-Cash;;#{note};", rows))
+    end
+
+    buy =
+      Enum.join(
+        ["2024-01-15;Kauf", long.("S"), "1;10,00;10,00;;;10,00"] ++
+          [long.("D"), long.("C"), long.("n"), ""],
+        ";"
+      )
+
+    purchase =
+      Map.merge(base_tx(), %{
+        "security" => %{"name" => long.("S"), "currency" => "EUR"},
+        "portfolio" => long.("D"),
+        "account" => long.("C"),
+        "note" => long.("n")
+      })
+
+    table = [
+      {"CSV, notes of 64 bytes", noted.(64), 0},
+      {"CSV, notes of 65 bytes", noted.(65), 65},
+      {"CSV, four texts of 100 bytes", csv(List.duplicate(buy, rows)), 400},
+      {"JSON, four texts of 100 bytes", json(List.duplicate(purchase, rows)), 400}
+    ]
+
+    held =
+      for {name, body, _expected} <- table do
+        assert {:ok, %Preview{errors: []} = preview} = PortfolioPerformance.parse(body)
+        {name, length(preview.entries), off_heap_bytes(preview)}
+      end
+
+    assert held == for({name, _body, expected} <- table, do: {name, rows, rows * expected})
+  end
+
+  # The bytes a process that is handed `preview` refers to outside its heap.
+  defp off_heap_bytes(preview) do
+    parent = self()
+
+    spawn_link(fn ->
+      {:binary, held} = Process.info(self(), :binary)
+      bytes = Enum.sum(for {_id, bytes, _refs} <- held, do: bytes)
+      # Names the preview after the count, so that the process holds it until then.
+      send(parent, {:off_heap, bytes, preview})
+    end)
+
+    assert_receive {:off_heap, bytes, ^preview}, 5_000
+    bytes
+  end
+
   # A file whose last line ends without a line break.
   defp unbroken(csv), do: String.trim_trailing(csv, "\n")
 

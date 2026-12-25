@@ -3,6 +3,18 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
 
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
+  import Portfolixir.PPExport, only: [csv: 1]
+
+  import PortfolixirWeb.ImportsPage,
+    only: [
+      choose_file: 3,
+      hold_refine!: 0,
+      mapping_row: 2,
+      release_refine!: 0,
+      upload: 3
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [settle: 1, text: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports.PortfolioPerformance
@@ -26,48 +38,7 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
     %{conn: init_test_session(conn, %{"_csrf_token" => @session_token})}
   end
 
-  # Drops one file on /imports. Answers the page, how the upload call ended,
-  # whether the page's process went down, and the log captured meanwhile.
-  defp drop(conn, name, content, type) do
-    {:ok, view, _html} = live(conn, "/imports")
-    ref = Process.monitor(view.pid)
-    started = System.monotonic_time(:millisecond)
-
-    {outcome, log} =
-      with_log(fn ->
-        try do
-          html =
-            view
-            |> file_input("#pp-import-form", :pp_file, [
-              %{name: name, content: content, type: type, last_modified: 1_700_000_000_000}
-            ])
-            |> render_upload(name)
-
-          {:ok, html}
-        catch
-          :exit, reason -> {:exit, reason}
-        end
-      end)
-
-    down =
-      receive do
-        {:DOWN, ^ref, :process, _pid, reason} -> {:down, reason}
-      after
-        1_000 -> :alive
-      end
-
-    elapsed = System.monotonic_time(:millisecond) - started
-    %{view: view, outcome: outcome, down: down, log: log, ms: elapsed}
-  end
-
   defp excerpt(log), do: log |> String.replace("\n", " ") |> String.slice(0, 400)
-
-  defp assert_page_answered(%{outcome: outcome, down: down, log: log, ms: ms}, what) do
-    assert down == :alive and match?({:ok, _html}, outcome),
-           "#{what}: the Imports page process ended (#{inspect(down)}) after #{ms} ms " <>
-             "instead of answering a named file error; upload call: " <>
-             "#{outcome |> inspect(limit: 6) |> String.slice(0, 200)}; log: #{excerpt(log)}"
-  end
 
   # The page parses in its own process, which HeapCap caps at mount. A
   # process capped the same way, holding the same body, stands in for it.
@@ -115,10 +86,9 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
   describe "control: below the bounds the guards answer as before" do
     test "1 MB of empty lines is refused with the row cap, and the page lives", %{conn: conn} do
       body = @csv_header <> "\n" <> String.duplicate("\n", 1_000_000)
-      result = drop(conn, "rows.csv", body, "text/csv")
+      {:ok, view, _html} = live(conn, "/imports")
 
-      assert_page_answered(result, "1 MB of empty lines")
-      assert render(result.view) =~ "sized for at most"
+      assert upload(view, "rows.csv", body) =~ "sized for at most"
     end
 
     test "a deposit row with a short note previews, a 20,000-character note is a row error" do
@@ -135,6 +105,36 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
   end
 
   describe "through /imports" do
+    # User story (security review 2026-10-12, H58):
+    # As the operator dropping an export whose bookings carry notes,
+    # I want the Imports page to preview it and count what it books,
+    # so that an ordinary file of mine can be previewed and applied.
+    #
+    # Acceptance criteria:
+    # - An export of 2,000 deposits, each with a note of 100 bytes, previews,
+    #   and the dry run behind the preview answers for all of them: the
+    #   account's row says by how much its balance moves.
+    test "an export of 2,000 bookings with a long note each previews and is counted",
+         %{conn: conn} do
+      note = String.duplicate("n", 100)
+
+      rows =
+        for day <- 1..2_000,
+            do: "#{Date.add(~D[2015-01-01], day)};Einlage;;;;10,00;;;10,00;Test-Cash;;#{note};"
+
+      {:ok, view, _html} = live(conn, "/imports")
+
+      # The page and its dry run share the test's one connection: the run
+      # starts once the page has read what it shows.
+      hold_refine!()
+      choose_file(view, "noted.csv", csv(rows))
+      release_refine!()
+      settle(view)
+
+      assert text(view, mapping_row("cash", "Test-Cash") <> " [data-role='mapping-cash']") ==
+               "Balance moves by +20,000.00 EUR"
+    end
+
     # User story (security review 2026-10-12, H59):
     # As the operator dropping a file on the Imports page,
     # I want a CSV file with more rows than the import is sized for refused
@@ -148,10 +148,9 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
     test "a CSV of 6 MB of empty lines is refused with the row cap, and the page lives",
          %{conn: conn} do
       body = @csv_header <> "\n" <> String.duplicate("\n", 6_000_000)
-      result = drop(conn, "rows.csv", body, "text/csv")
+      {:ok, view, _html} = live(conn, "/imports")
 
-      assert_page_answered(result, "6 MB CSV of empty lines")
-      assert render(result.view) =~ "sized for at most"
+      assert upload(view, "rows.csv", body) =~ "sized for at most"
     end
 
     # User story (security review 2026-10-12, H59):
@@ -167,10 +166,9 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
     test "a JSON export of 11 MB of empty transactions is refused with the row cap, and the page lives",
          %{conn: conn} do
       body = ~s({"version":1,"transactions":[) <> String.duplicate("{},", 3_600_000) <> "{}]}"
-      result = drop(conn, "x.json", body, "application/json")
+      {:ok, view, _html} = live(conn, "/imports")
 
-      assert_page_answered(result, "11 MB JSON of empty transactions")
-      assert render(result.view) =~ "sized for at most"
+      assert upload(view, "x.json", body) =~ "sized for at most"
     end
   end
 

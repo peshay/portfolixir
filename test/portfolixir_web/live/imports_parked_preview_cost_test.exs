@@ -37,7 +37,8 @@ defmodule PortfolixirWeb.ImportsParkedPreviewCostTest do
   #
   # Acceptance criteria:
   # - Under a heap cap a fresh session's GET /imports fits, the GET of a
-  #   session with a parked preview fits too.
+  #   session with a parked preview fits too, 20,000 bookings with a long
+  #   note each in it.
   test "a plain GET /imports needs no more heap under a session with a parked preview",
        %{conn: conn} do
     parked_token = session_token()
@@ -129,16 +130,19 @@ defmodule PortfolixirWeb.ImportsParkedPreviewCostTest do
     }
   end
 
-  # Portfolio Performance CSV buy rows; every cell short.
+  # Portfolio Performance CSV buy rows, each with a note of 100 bytes, which
+  # stands outside the heap of the process that holds it.
   defp synthetic_csv(rows) do
     header =
       "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n"
+
+    note = String.duplicate("n", 100)
 
     body =
       for i <- 1..rows do
         date = ~D[2000-01-01] |> Date.add(rem(i, 9000)) |> Date.to_iso8601()
 
-        "#{date} 10:01;Kauf;Synthetic Security 1;1,123456;12,345678;13,86;1,00;0,50;15,36;Depot A;Cash A;;\n"
+        "#{date} 10:01;Kauf;Synthetic Security 1;1,123456;12,345678;13,86;1,00;0,50;15,36;Depot A;Cash A;#{note};\n"
       end
 
     IO.iodata_to_binary([header | body])
