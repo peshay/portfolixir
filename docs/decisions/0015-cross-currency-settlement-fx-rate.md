@@ -26,6 +26,10 @@ description: Decision to allow booking a security in its own currency while sett
   its settlement figures stated anew when its quantity, price, fees, taxes
   or cash change (#1669). See "Amendment (2026-12-24)" below. Owner,
   2026-12-24: the recommended option.
+- **Amended:** 2026-12-24: so has a row priced in its security's currency,
+  and a delivery (#1698, #1699). See "Second amendment (2026-12-24)" below.
+  Decided under the owner's standing word of that day to take the recommended
+  option.
 
 ## Context
 
@@ -696,5 +700,35 @@ the old size of a corrected trade.
 **The rate** stays the ratio of the two amounts, as the decision above has it,
 also where an update changes one of them alone and states no rate.
 
-**What does not change:** a trade that stays priced in its security's
-currency, and the derivation of missing legs.
+**What does not change:** the derivation of missing legs. A trade that stays
+priced in its security's currency is the second amendment's, below.
+
+## Second amendment (2026-12-24): the security amount is quantity × price in the security's currency
+
+**Status:** adopted on 2026-12-24 under the owner's standing word of that day
+to take the recommended option, for #1698, #1699 and #1700. Risk tier (how a
+stored booking is corrected, ADR-0036).
+
+**The rule.** On a buy or a sell priced in its security's currency the
+security amount is quantity × price, within the roundings of a statement: on
+a new booking, and on an update that changes one of the three or the booking
+currency. An update that changes the quantity, the price or the booking
+currency states the cash and the settlement amount with it. A delivery that
+stores a settlement states it the same way, and a booking of any kind states
+its security amount anew when its security changes to one in another currency.
+The rule, its refusals and its reason are in
+[ADR-0053](0053-a-pp-csv-books-its-gesamtpreis.html), third amendment of
+2026-12-24.
+
+**The example** (synthetic). 10 at 200.00 USD with 2,000.00 USD = 1,818.18
+EUR. A security amount of 1,000.00 USD beside these figures is refused, and a
+quantity corrected to 5 states 1,000.00 USD = 909.09 EUR.
+
+**Why here.** The rate is the ratio of the two amounts. The cost of a holding
+reads quantity × price, the closed trade converts its fees at that rate. With
+a security amount of another size the two read two trades.
+
+**What does not change:** a stored rate without one or both of the two
+amounts, which a trade with a stated cash may carry (the cash is then held at
+that rate), and the settlement guard, which holds the cash against the
+settlement amount.
