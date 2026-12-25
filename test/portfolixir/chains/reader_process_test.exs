@@ -7,7 +7,7 @@ defmodule Portfolixir.Chains.ReaderProcessTest do
 
   import Portfolixir.Assertions, only: [wait_until: 1]
   import Portfolixir.CycleFixtures, only: [chain_coin!: 0]
-  import Portfolixir.EsploraFixtures, only: [serve: 1]
+  import Portfolixir.EsploraFixtures, only: [reading: 1, serve: 1]
 
   alias Portfolixir.Catalog.QuoteSync
   alias Portfolixir.Chains.Reader
@@ -35,6 +35,8 @@ defmodule Portfolixir.Chains.ReaderProcessTest do
   # - An enabled reader's tick reads the chain and writes a bound security's
   #   halvings; a disabled reader never ticks. (That a run with nothing bound
   #   asks no host is reader_test.exs.)
+  # - An enabled reader ticks by itself, first and then again after every
+  #   interval, also when the last run was still going at a tick.
   test "it is enabled exactly where the quote sync is, every 6 hours" do
     saved = Application.get_env(:portfolixir, QuoteSync, [])
     assert saved[:enabled?] == false
@@ -79,5 +81,24 @@ defmodule Portfolixir.Chains.ReaderProcessTest do
     start_reader!(enabled?: false, first_tick_ms: 0)
 
     refute_receive {:esplora, _host, _path}, 100
+  end
+
+  test "an enabled reader starts its first run and every later one by itself" do
+    chain_coin!()
+    test = self()
+
+    read = fn heights_for, opts ->
+      send(test, :asked)
+      reading(870_000).(heights_for, opts)
+    end
+
+    # A run takes longer than a millisecond, so ticks find it going and skip.
+    opts = [enabled?: true, first_tick_ms: 0, interval_ms: 1, run_opts: [read: read]]
+    start_supervised!({Reader, [name: nil] ++ opts})
+    for _run <- 1..3, do: assert_receive(:asked, 5_000)
+
+    # The run going on when the reader stops ends inside the test's sandbox.
+    :ok = stop_supervised(Reader)
+    wait_until(fn -> Task.Supervisor.children(Portfolixir.Chains.Tasks) == [] end)
   end
 end
