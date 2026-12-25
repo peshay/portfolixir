@@ -333,41 +333,64 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   #   /api/v1/views/:view_id/category-results, for every category it
   #   reports a cost for, and the note names exactly its excluded_members.
   # - Under "Everything", the same holds against GET /api/v1/category-results.
+  # - So it does after an edit of the tree on the page, which reads the result
+  #   again.
   test "the screen shows what the API's category-result read answers for the same scope",
        %{conn: conn, tree: tree, view: view} = world do
-    held!(world)
+    outside = held!(world)
 
     for {scope, read} <- [
           {view, "/api/v1/views/#{view.id}/category-results"},
           {:everything, "/api/v1/category-results"}
         ] do
-      answer = api_data(read <> "?classification_id=#{tree.id}")
-      page = open(conn, tree, scope)
+      # Held on both sides of the view, and filed nowhere yet.
+      tern = security!("Tern Anleihe 2031")
+      for side <- [world, outside], do: buy!(side, tern, quantity: "5", price: "98")
+      put_quote!(tern, day(0), "99")
 
-      assert answer["base_currency"] == "EUR"
+      page = open(conn, tree, scope)
+      before = assert_answers(page, tree, read)
       assert basis(page) =~ "in EUR"
 
-      assert Enum.sort(Enum.map(answer["categories"], & &1["name"])) ==
-               ["Kern global", "Plattformen", "Wachstum"]
+      render_hook(page, "assign_security", %{
+        "security_id" => tern.id,
+        "classification_id" => tree.id,
+        "category_id" => world.core.id
+      })
 
-      for category <- answer["categories"] do
-        summary = tree_row_node(page, category["name"])
-
-        assert {text(summary, "[data-role='category-invested']"),
-                text(summary, "[data-role='category-result'] > b"),
-                text(summary, "[data-role='category-result'] > small")} ==
-                 {money(category["invested"]),
-                  Format.signed_decimal(Decimal.new(category["result_abs"]), 2),
-                  signed_percent(category["result_pct"])},
-               "#{read}: #{category["name"]}"
-      end
-
-      assert Enum.map(answer["excluded_members"], & &1["security_name"]) ==
-               ["Harborline Freight Inc"]
-
-      assert texts(page, "[data-role='category-result-excluded'] bdi") ==
-               ["Harborline Freight Inc"]
+      settle(page)
+      assert assert_answers(page, tree, read) != before, read
     end
+  end
+
+  # Each category's cost, result and percentage on the page, and the members it
+  # leaves out, are those `read` answers for `tree`; answers its categories.
+  defp assert_answers(page, tree, read) do
+    answer = api_data(read <> "?classification_id=#{tree.id}")
+    assert answer["base_currency"] == "EUR"
+
+    assert Enum.sort(Enum.map(answer["categories"], & &1["name"])) ==
+             ["Kern global", "Plattformen", "Wachstum"]
+
+    for category <- answer["categories"] do
+      name = category["name"]
+      summary = tree_row_node(page, name)
+
+      assert {read, name, text(summary, "[data-role='category-invested']"),
+              text(summary, "[data-role='category-result'] > b"),
+              text(summary, "[data-role='category-result'] > small")} ==
+               {read, name, money(category["invested"]),
+                Format.signed_decimal(Decimal.new(category["result_abs"]), 2),
+                signed_percent(category["result_pct"])}
+    end
+
+    assert Enum.map(answer["excluded_members"], & &1["security_name"]) ==
+             ["Harborline Freight Inc"]
+
+    assert texts(page, "[data-role='category-result-excluded'] bdi") ==
+             ["Harborline Freight Inc"]
+
+    answer["categories"]
   end
 
   # Acceptance criteria (#1091, review round; the closing act of PR γ):
@@ -444,6 +467,8 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   #   no-view plan is untouched.
   # - The head reads "Target plan" and "for view <name>" ("for view
   #   Everything" with no view).
+  # - "Create plan" under a view without a plan gives that view an empty one
+  #   and leaves the other plans as they are.
   # - "Copy from another view…" lists the no-view plan as "Everything".
   # - An old `?soll_view=` link opens on the active view and is otherwise
   #   ignored.
@@ -459,6 +484,16 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     assert has_element?(page, "#soll-copy-form option[value='total']", "Everything")
 
     type_weight(page, core, "45")
+    assert Enum.sort(stored(portfolio, tree)) == Enum.sort([{nil, "0.8"}, {view.id, "0.45"}])
+
+    planless = view!("Ruhestand", :all)
+    page = open(conn, tree, planless)
+    press(page, "create_soll_plan")
+    assert text(page, "#classifications-result-status .data-note__body") =~ "Plan created"
+    assert text(page, "[data-role='soll-editor-scope']") == "for view #{planless.name}"
+
+    plans = Targets.list_plans(portfolio.id, classification_id: tree.id)
+    assert Enum.sort(Enum.map(plans, & &1.view_id)) == [view.id, planless.id, nil]
     assert Enum.sort(stored(portfolio, tree)) == Enum.sort([{nil, "0.8"}, {view.id, "0.45"}])
 
     for query <- ["view=total", "soll_view=#{view.id}"] do
