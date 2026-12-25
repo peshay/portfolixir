@@ -416,7 +416,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
       assert {target_chain, Map.new(preview.events.dropped, &{&1.id, &1.reason})} ==
                {target_chain, Map.new(ids, &{&1, :chain_differs})}
 
-      assert {target_chain, Events.count_halvings(ctx.target.id)} == {target_chain, 0}
+      assert {target_chain, Events.list_for_security(ctx.target.id)} == {target_chain, []}
 
       assert {target_chain, entries(mark, "security_event")} ==
                {target_chain, for(id <- Enum.sort(ids), do: {:delete, id})}

@@ -107,36 +107,9 @@ defmodule Portfolixir.Predictions.Prediction do
   @spec authors() :: [String.t()]
   def authors, do: Enum.map(@authors, &Atom.to_string/1)
 
-  @doc "The smallest probability a call states: `0.50`."
-  @spec min_probability() :: Decimal.t()
-  def min_probability, do: @min_probability
-
-  @doc "The largest probability a call states: `0.99`."
-  @spec max_probability() :: Decimal.t()
-  def max_probability, do: @max_probability
-
-  @doc """
-  The largest fixed rate a prediction's `rate:` benchmark names: `1`, a
-  fraction (100 % a year; ADR-0055 amendment of 2026-11-05, §3).
-  """
-  @spec max_rate() :: Decimal.t()
-  def max_rate, do: @max_rate
-
-  @doc "The fewest days `resolves_on` lies after the UTC day of `made_at`: 7."
-  @spec min_days() :: pos_integer()
-  def min_days, do: @min_days
-
-  @doc "The most days `resolves_on` lies after the UTC day of `made_at`: 1,830."
-  @spec max_days() :: pos_integer()
-  def max_days, do: @max_days
-
   @doc "The longest `model` in characters: 100."
   @spec model_max() :: pos_integer()
   def model_max, do: @model_max
-
-  @doc "The longest `rationale` in characters: 4,000."
-  @spec rationale_max() :: pos_integer()
-  def rationale_max, do: @rationale_max
 
   @doc """
   The benchmark as `benchmark=` spells it (ADR-0046 §4):

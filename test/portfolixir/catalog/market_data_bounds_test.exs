@@ -273,7 +273,7 @@ defmodule Portfolixir.Catalog.MarketDataBoundsTest do
   #
   # Acceptance criteria:
   # - A stored quote dated past the bound is not the latest quote, in the
-  #   single, bulk, last-two and catalog-metrics reads.
+  #   single, bulk and catalog-metrics reads.
   # - The day change goes from the older plausible close to the newer one:
   #   9 to 10 is +1, exactly one ninth.
   # - A security whose newest plausible quote is stale stays in stale_quote.
@@ -289,7 +289,6 @@ defmodule Portfolixir.Catalog.MarketDataBoundsTest do
     assert %{date: ^old} = Quotes.adjusted_latest(security.id)
     latest = Quotes.latest_by_security_ids([security.id])
     assert %Quote{date: ^old} = latest[security.id]
-    assert [%Quote{date: ^old}, %Quote{date: ^older}] = Quotes.latest_two(security.id)
 
     [%{metrics: metrics}] = Quotes.attach_metrics([security])
     assert {metrics.latest_price_date, digits(metrics.latest_price)} == {old, "10"}

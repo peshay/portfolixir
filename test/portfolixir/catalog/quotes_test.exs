@@ -55,17 +55,6 @@ defmodule Portfolixir.Catalog.QuotesTest do
       assert row(Quotes.latest(security.id)) == {~D[2026-05-15], "120", "manual"}
     end
 
-    test "the latest two come newest first, one alone where one is stored",
-         %{security: security} do
-      put_quotes!(security, [{~D[2026-05-14], "110"}])
-      assert Enum.map(Quotes.latest_two(security.id), & &1.date) == [~D[2026-05-14]]
-
-      put_quotes!(security, [{~D[2026-05-13], "100"}, {~D[2026-05-15], "120"}])
-
-      assert Enum.map(Quotes.latest_two(security.id), & &1.date) ==
-               [~D[2026-05-15], ~D[2026-05-14]]
-    end
-
     test "the quote standing for a day is the closest one on or before it",
          %{security: security} do
       put_quotes!(security, [{~D[2026-05-01], "100"}, {~D[2026-05-10], "110"}])

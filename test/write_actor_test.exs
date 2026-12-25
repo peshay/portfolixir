@@ -111,8 +111,6 @@ defmodule Portfolixir.WriteActorTest do
     instance_state: %{
       {Portfolixir.Settings, :dismiss_migration_notice, 0} =>
         {[], "the one-time portfolio-migration notice's dismissal"},
-      {Portfolixir.Settings, :reset_migration_notice, 0} =>
-        {[], "the seed rollback's reset of that dismissal"},
       {Portfolixir.Settings, :add_fx_history_sought, 1} =>
         {[], "the currencies a completed FX history backfill sought (#1120)"}
     },

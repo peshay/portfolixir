@@ -72,7 +72,7 @@ defmodule Portfolixir.Chains.ReaderProcessTest do
     assert_receive {:esplora, "mempool.space", _path}, 2_000
     wait_until(fn -> :sys.get_state(reader).running == nil end)
 
-    assert Events.count_halvings(security.id) == 5
+    assert length(Events.list_for_security(security.id)) == 5
   end
 
   test "a disabled reader never ticks" do
