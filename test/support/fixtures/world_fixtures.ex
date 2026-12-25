@@ -17,6 +17,7 @@ defmodule Portfolixir.WorldFixtures do
   """
 
   import Ecto.Query
+  import Portfolixir.Assertions, only: [digits: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -665,6 +666,20 @@ defmodule Portfolixir.WorldFixtures do
       Targets.set_targets(Actor.owner_ui(), portfolio.id, tree_id, entries, opts)
 
     targets
+  end
+
+  @doc """
+  The targets stored for `portfolio`, the categories' own before the
+  positions', each as `{category id, security id or nil, weight}`. `opts` name
+  the plan as they do in `put_targets!/3`; `classification_id:` narrows them to
+  one tree.
+  """
+  def stored_targets(portfolio, opts \\ []) do
+    rows =
+      Targets.list_targets(portfolio.id, opts) ++
+        Targets.list_position_targets(portfolio.id, opts)
+
+    for row <- rows, do: {row.category_id, row.security_id, digits(row.target_weight)}
   end
 
   @doc """

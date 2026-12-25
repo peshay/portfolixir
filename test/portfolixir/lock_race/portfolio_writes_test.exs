@@ -24,6 +24,7 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
       create_security!: 1,
       portfolio!: 1,
       put_targets!: 2,
+      stored_targets: 2,
       tree!: 1,
       unique: 1,
       view!: 2
@@ -219,9 +220,8 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
   # the category's own and the position's.
   defp versions(%{portfolio: portfolio, tree: tree}) do
     for plan <- Targets.list_plans(portfolio.id, classification_id: tree.id), into: %{} do
-      own = Targets.list_targets(portfolio.id, plan: plan.id)
-      positions = Targets.list_position_targets(portfolio.id, plan: plan.id)
-      {plan.name, {plan.status, for(row <- own ++ positions, do: digits(row.target_weight))}}
+      weights = for {_, _, weight} <- stored_targets(portfolio, plan: plan.id), do: weight
+      {plan.name, {plan.status, weights}}
     end
   end
 

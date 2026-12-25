@@ -9,7 +9,15 @@ defmodule Portfolixir.Portfolios.TargetsEditPlanTest do
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
 
   import Portfolixir.WorldFixtures,
-    only: [assign!: 2, category!: 2, create_security!: 1, portfolio!: 1, tree!: 1, view!: 2]
+    only: [
+      assign!: 2,
+      category!: 2,
+      create_security!: 1,
+      portfolio!: 1,
+      stored_targets: 1,
+      tree!: 1,
+      view!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Portfolios.Targets
@@ -39,8 +47,9 @@ defmodule Portfolixir.Portfolios.TargetsEditPlanTest do
 
   # The plan's stored rows as `{category_id, security_id | nil} => weight`.
   defp stored_rows(%{portfolio: portfolio}) do
-    rows = Targets.list_targets(portfolio.id) ++ Targets.list_position_targets(portfolio.id)
-    Map.new(rows, &{{&1.category_id, &1.security_id}, digits(&1.target_weight)})
+    for {category_id, security_id, weight} <- stored_targets(portfolio),
+        into: %{},
+        do: {{category_id, security_id}, weight}
   end
 
   defp save(world, form, opts \\ []),

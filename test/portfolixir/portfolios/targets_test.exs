@@ -16,6 +16,8 @@ defmodule Portfolixir.Portfolios.TargetsTest do
       category!: 3,
       create_security!: 1,
       portfolio!: 1,
+      stored_targets: 1,
+      stored_targets: 2,
       tree!: 1,
       view!: 2
     ]
@@ -60,15 +62,6 @@ defmodule Portfolixir.Portfolios.TargetsTest do
   defp set(%{portfolio: portfolio, tree: tree}, entries, opts \\ []),
     do: Targets.set_targets(owner(), portfolio.id, tree.id, entries, opts)
 
-  # A plan's targets, the categories' own before the positions'.
-  defp stored(portfolio, opts \\ []) do
-    rows =
-      Targets.list_targets(portfolio.id, opts) ++
-        Targets.list_position_targets(portfolio.id, opts)
-
-    for row <- rows, do: {row.category_id, row.security_id, digits(row.target_weight)}
-  end
-
   defp refusal({:error, %Ecto.Changeset{} = changeset}), do: errors_on(changeset)
   defp refusal({:error, reason}), do: reason
   defp refusal(accepted), do: accepted
@@ -87,10 +80,10 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     assert {:ok, [_]} = set(%{world | tree: regions}, [entry(europe, "0.9")])
 
     strategy = [{core.id, nil, "0.6"}, {satellite.id, nil, "0.4"}]
-    assert stored(portfolio) == strategy ++ [{europe.id, nil, "0.9"}]
-    assert stored(portfolio, classification_id: tree.id) == strategy
-    assert stored(portfolio, classification_id: @unknown) == []
-    assert stored(portfolio!("Another")) == []
+    assert stored_targets(portfolio) == strategy ++ [{europe.id, nil, "0.9"}]
+    assert stored_targets(portfolio, classification_id: tree.id) == strategy
+    assert stored_targets(portfolio, classification_id: @unknown) == []
+    assert stored_targets(portfolio!("Another")) == []
   end
 
   # User story:
@@ -192,7 +185,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
       overwrite!(plan, cash_target_weight: Decimal.new("0.0500001"))
     end
 
-    assert stored(world.portfolio) == [{world.core.id, nil, "0.123456"}]
+    assert stored_targets(world.portfolio) == [{world.core.id, nil, "0.123456"}]
   end
 
   # User story:
@@ -244,10 +237,10 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     mark = journal_mark()
 
     assert {:ok, [_]} = set(world, [entry(core, "0.7")])
-    assert stored(portfolio) == [{core.id, nil, "0.7"}, {core.id, alpha.id, "0.3"}]
+    assert stored_targets(portfolio) == [{core.id, nil, "0.7"}, {core.id, alpha.id, "0.3"}]
 
     assert {:ok, [_]} = set(world, [entry(core, alpha, "0.4")])
-    assert stored(portfolio) == [{core.id, nil, "0.7"}, {core.id, alpha.id, "0.4"}]
+    assert stored_targets(portfolio) == [{core.id, nil, "0.7"}, {core.id, alpha.id, "0.4"}]
 
     assert for(
              entry <- entries_since(mark),
@@ -269,7 +262,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
                }
              ])
 
-    assert stored(portfolio) == [{core.id, nil, "0.5"}, {core.id, alpha.id, "0.4"}]
+    assert stored_targets(portfolio) == [{core.id, nil, "0.5"}, {core.id, alpha.id, "0.4"}]
   end
 
   # User story:
@@ -292,10 +285,10 @@ defmodule Portfolixir.Portfolios.TargetsTest do
       assert {bad, write.(bad)} == {bad, {:error, :invalid_security_id}}
     end
 
-    assert stored(portfolio) == [{core.id, nil, "0.6"}]
+    assert stored_targets(portfolio) == [{core.id, nil, "0.6"}]
 
     assert {:ok, [_]} = write.(nil)
-    assert stored(portfolio) == [{core.id, nil, "0.3"}]
+    assert stored_targets(portfolio) == [{core.id, nil, "0.3"}]
   end
 
   # Acceptance criteria (ADR-0030, #481 slice 1):
@@ -315,7 +308,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
 
     for {where, filed_under, named, taken?} <- placed do
       security = security!(filed_under, "Filed #{where}")
-      before = stored(portfolio)
+      before = stored_targets(portfolio)
       row = {named.id, security.id, "0.1"}
 
       {answer, rows} =
@@ -329,7 +322,8 @@ defmodule Portfolixir.Portfolios.TargetsTest do
           refused -> refusal(refused)
         end
 
-      assert {where, got, Enum.sort(stored(portfolio))} == {where, answer, Enum.sort(rows)}
+      assert {where, got, Enum.sort(stored_targets(portfolio))} ==
+               {where, answer, Enum.sort(rows)}
     end
   end
 
@@ -351,7 +345,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     for {where, second} <- [{"the same category", tech}, {"the one above it", core}] do
       batch = [entry(tech, alpha, "0.3"), entry(second, alpha, "0.2")]
 
-      assert {where, set(world, batch), stored(portfolio)} ==
+      assert {where, set(world, batch), stored_targets(portfolio)} ==
                {where, {:error, {:duplicate_position, alpha.id}}, []}
     end
   end
@@ -364,10 +358,10 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     assert set(world, [entry(core, alpha, "0.2")]) ==
              {:error, {:duplicate_position, alpha.id}}
 
-    assert stored(portfolio) == [{tech.id, alpha.id, "0.3"}]
+    assert stored_targets(portfolio) == [{tech.id, alpha.id, "0.3"}]
 
     assert {:ok, [_]} = set(world, [entry(tech, alpha, "0.4")])
-    assert stored(portfolio) == [{tech.id, alpha.id, "0.4"}]
+    assert stored_targets(portfolio) == [{tech.id, alpha.id, "0.4"}]
   end
 
   # Acceptance criteria (ADR-0030, #481 slice 1):
@@ -401,7 +395,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
            target.conflict}
 
       assert {name, got} == {name, effective}
-      assert {name, length(stored(portfolio))} == {name, length(entries)}
+      assert {name, length(stored_targets(portfolio))} == {name, length(entries)}
 
       # The read of the whole plan lists the categories with positions only.
       listed = if target && target.position_sum, do: [target], else: []
@@ -457,7 +451,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
 
     assert {:ok, [_]} = set(world, [entry(core, "0.3")], view: stocks.id)
     assert {:ok, [_]} = set(world, [entry(satellite, "1")], view: crypto)
-    assert stored(portfolio) == []
+    assert stored_targets(portfolio) == []
     assert {:ok, [_]} = set(world, [entry(core, "0.6")])
 
     reads = [
@@ -481,7 +475,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
             weight,
             do: {category.id, nil, weight}
 
-      assert {name, stored(portfolio, opts), target.(core), target.(satellite)} ==
+      assert {name, stored_targets(portfolio, opts), target.(core), target.(satellite)} ==
                {name, listed, of_core, of_satellite}
     end
   end
@@ -606,7 +600,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     {:ok, active} = Targets.duplicate_plan(owner(), archived)
     {:ok, _} = Targets.activate_plan(owner(), active)
 
-    rows = fn plan -> stored(portfolio, plan: plan.id) end
+    rows = fn plan -> stored_targets(portfolio, plan: plan.id) end
     both = [{core.id, alpha.id, "0.3"}, {core.id, beta.id, "0.2"}]
     assert {rows.(archived), rows.(active)} == {both, both}
     mark = journal_mark()

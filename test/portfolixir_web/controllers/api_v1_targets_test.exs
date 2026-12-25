@@ -6,7 +6,6 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
   # api_v1_allocation_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
 
   import Portfolixir.WorldFixtures,
@@ -20,6 +19,7 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
       portfolio!: 1,
       put_targets!: 2,
       put_targets!: 3,
+      stored_targets: 1,
       tree!: 1,
       view!: 2
     ]
@@ -71,16 +71,6 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
 
   # The status and the body of an answer.
   defp answer(conn), do: {conn.status, Jason.decode!(conn.resp_body)}
-
-  # The targets stored for the whole portfolio or by `opts`, each as
-  # `{category id, security id, weight}`.
-  defp stored(%{portfolio: portfolio}, opts \\ []) do
-    rows =
-      Targets.list_targets(portfolio.id, opts) ++
-        Targets.list_position_targets(portfolio.id, opts)
-
-    for row <- rows, do: {row.category_id, row.security_id, digits(row.target_weight)}
-  end
 
   defp active_plan!(%{portfolio: portfolio, tree: tree}, view \\ nil) do
     [plan | _] = Targets.list_plans(portfolio.id, classification_id: tree.id, view: view)
@@ -228,7 +218,7 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
 
     assert Enum.reject(answers, fn {_what, got, expected} -> got == expected end) == []
     assert entries_since(mark) == []
-    assert stored(world) == [{core.id, nil, "0.6"}]
+    assert stored_targets(world.portfolio) == [{core.id, nil, "0.6"}]
   end
 
   # User story:
@@ -278,7 +268,7 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
     stored!(world, [row(core, security, "0.3")])
 
     refuse_each.("the position has a row")
-    assert stored(world) == [{core.id, security.id, "0.3"}]
+    assert stored_targets(world.portfolio) == [{core.id, security.id, "0.3"}]
   end
 
   # User story (ADR-0020, reusing #445's view parameter):
@@ -414,7 +404,7 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
     delete = "#{positions}/#{core.id}/#{security.id}"
     assert answer(api_request(:delete, delete)) == {200, %{"data" => %{"deleted" => 1}}}
     assert %{"position_targets" => [], "effective_targets" => []} = api_data(positions)
-    assert stored(world) == [{core.id, nil, "0.6"}]
+    assert stored_targets(world.portfolio) == [{core.id, nil, "0.6"}]
   end
 
   # User story (Sprint 37 closing act, A; #1185, Sprint 21 β2; ADR-0040,
