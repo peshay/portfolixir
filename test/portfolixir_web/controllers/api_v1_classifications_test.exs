@@ -4,7 +4,11 @@ defmodule PortfolixirWeb.ApiV1ClassificationsTest do
   # positions and texts are refused varies in
   # classifications/category_parent_test.exs and
   # classifications/category_test.exs.
-  use PortfolixirWeb.ConnCase, async: true
+  #
+  # group: :builtin_classifications -- seeds the built-in trees, whose
+  # classification key is unique; the async modules that seed them never run
+  # at the same time (#1047, see Portfolixir.ClassificationsTest).
+  use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
 

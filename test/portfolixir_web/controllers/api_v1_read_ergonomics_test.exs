@@ -38,7 +38,7 @@ defmodule PortfolixirWeb.ApiV1ReadErgonomicsTest do
   # - An empty `fields=` is no selection.
   test "fields= answers the fields it names, with their values" do
     world = base_world()
-    security = create_security!(name: "Sparse AG", isin: "DEEXMPL30018")
+    security = create_security!(name: "Sparse AG", isin: "DESPARSE0015")
     buy!(world, security, quantity: "10", price: "50")
     put_quote!(security, ~D[2026-06-01], "60")
     holdings = "/api/v1/portfolios/#{world.portfolio.id}/holdings"
@@ -117,7 +117,7 @@ defmodule PortfolixirWeb.ApiV1ReadErgonomicsTest do
     slim = %{
       "name" => "Slim Equity",
       "ticker_symbol" => "SLIM",
-      "isin" => "DEEXMPL30018",
+      "isin" => "DESPARSE0015",
       "wkn" => "IDENT7",
       "currency_code" => "EUR",
       "asset_class" => "equity"
