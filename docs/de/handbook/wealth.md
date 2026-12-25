@@ -482,6 +482,13 @@ zählen als Geld, das hereinkam und hinausging: Für 1.000,00 gekaufte und für
 auch wenn sie dazwischen in ein anderes Depot der Ansicht übertragen wurden.
 Hielt das Depot schon vorher welche, gelten diese als zuerst verkauft.
 
+**Ein Tag, der unter null beginnt, hat keine Rendite** (Issue #1710): ein
+überzogenes Konto oder leer verkaufte Aktien in einer Ansicht, die nur das Depot
+umfasst. Was an diesem Tag hereinkommt, bezahlt zuerst die Schuld, und der Rest
+sagt nichts darüber, was gearbeitet hat. Ein Minus von 900,00, das mit 905,00
+ausgeglichen wird, davon 5,00 Gebühr, trägt darum nichts zur Rendite bei. Sie
+geht mit dem nächsten Tag weiter, der nicht unter null beginnt.
+
 **Positionen ohne Kurshistorie** werden mit ihrem eigenen letzten Handelspreis
 bewertet (derselbe Rückfall, den die Datenqualitäts-Karte auflistet). Eine
 solche Position liegt zwischen zwei Trades flach, und an dem Tag, an dem ein
@@ -549,7 +556,11 @@ die Rate eines Jahres über das ganze Fenster; die Rate der Tage mit Geld würde
 sonst auf die Tage ohne Geld hochgerechnet. Eine Ansicht, deren 1.000,00 am
 19. Dezember eingingen und am 22. bei 1.010,00 stehen, zeigt für das laufende
 Jahr ein Ergebnis von 10,00 und eine TTWROR von 1 %, aber keine MWR: Sie läse
-sich als +224,6 %. Genau vier
+sich als +224,6 %. Ein Zeitraum, der unter null beginnt, mit einem überzogenen
+Konto, zählt diese Schuld als Geld, das am ersten Tag empfangen wurde (Issue
+#1710). Er hat weder IRR noch MWR, wenn mehr als einer von zwanzig dieser Tage
+ohne Geld endete, wie lang er auch ist, denn die Rate dieser Tage ist die Rate
+der Schuld. Genau vier
 Buchungsarten zählen als externe
 Flüsse — Einzahlung, Entnahme, Ein- und Auslieferung (zum vollen
 Transaktionswert) — plus der Sprung einer Saldo-Anpassung; alles andere
@@ -745,14 +756,17 @@ zählt zu Tagesbeginn, ein Abfluss am Tagesende), und Dividenden und Zinsen
 sind kein Fluss und in keiner Linie, eine Linie ist also die Rendite des
 Marktwerts ihres Bandes. Die **fette** Linie ist die TTWROR der Ansicht
 selbst, die Zahl über dem Diagramm, oder mit Filter die Linie der
-gefilterten Kategorie. Die Linie der Ansicht zählt ihre Flüsse ebenso. In
-ihr stehen auch die Gebühren und Steuern von Trades, die in keiner Linie
-eines Bandes stehen, sodass ein Band, das die ganze Ansicht hält, um sie von
-der fetten Linie abweichen kann. Ein Band, das erst im Zeitraum Wert bekommt, etwa
+gefilterten Kategorie. Die Linie der Ansicht zählt ihre Flüsse ebenso. Ein
+Band, das die ganze Ansicht hält, kann trotzdem von der fetten Linie
+abweichen, aus zwei Gründen: In ihr stehen auch die Gebühren und Steuern von
+Trades, die in keiner Linie eines Bandes stehen, und sie hat eine Rendite an
+einem Tag, der bei null beginnt, wenn nach einem vollständigen Verkauf wieder
+gekauft wird. Ein Band, das erst im Zeitraum Wert bekommt, etwa
 durch den ersten Kauf in einer neuen Kategorie, beginnt an diesem Tag bei
 0 %, markiert durch einen Punkt, und seine Legendenzeile sagt, ab wann. Ein
-Tag, an dem ein Band bei null oder darunter beginnt, etwa ein im Zeitraum
-eröffneter Leerverkauf, trägt keine Rendite bei: seine Linie wartet, bis das
+Tag, an dem ein Band bei null oder darunter beginnt, weil alles verkauft ist
+oder im Zeitraum leer verkauft wurde, trägt keine Rendite bei: seine Linie
+wartet, bis das
 Band wieder über null liegt, sodass das Eindecken nie auslöscht, was das
 Band zuvor verdient hat. Es
 stehen höchstens acht Linien da, die größten nach Wert am Ende des

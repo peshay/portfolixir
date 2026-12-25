@@ -482,6 +482,9 @@ defmodule Portfolixir.Portfolios.Performance.UnratedValueTest do
   # - Shares bought with crowns that have a rate leave with the crowns, and
   #   enter with their own currency's first rate.
   # - A first rate on the history's last day enters beside that day's return.
+  # - What enters was there at the open: money that enters beside a debt of less
+  #   makes the day one that opens above zero, and a debt that enters beside less
+  #   money one that opens below it, which has no return (#1710).
   test "on the day of the first rate only what was carried into it enters" do
     rates!()
     put_rate!("SEK", @between, "10")
@@ -503,7 +506,27 @@ defmodule Portfolixir.Portfolios.Performance.UnratedValueTest do
       end
     end
 
+    # The euros and the dollars there before, then the euros of the day.
+    in_two_currencies = fn {euros, dollars}, bookings ->
+      fn ->
+        world = base_world()
+        account = further_depot(world, "Further", "USD")
+        for {type, amount} <- euros, do: book_cash!(world, to_string(type), amount, @first)
+        for {type, amount} <- bookings, do: book_cash!(world, to_string(type), amount, @rated)
+
+        for {type, amount} <- dollars,
+            do: book_cash!(account, to_string(type), amount, @first, currency_code: "USD")
+
+        world
+      end
+    end
+
     table = [
+      # 7 on 700.
+      {"800 enter beside a debt of 100", {"0.01", "807", "800"},
+       in_two_currencies.({[removal: "100"], [deposit: "1000"]}, interest: "7")},
+      {"a debt of 400 enters beside 100", {"0", "-393", "-400"},
+       in_two_currencies.({[deposit: "100"], [removal: "500"]}, deposit: "1000", interest: "7")},
       # 8 on 1,800.
       {"interest of 10 USD", {"0.004444", "808", "800"},
        fn -> beside_euros.("USD", dollars.("interest", "10")) end},

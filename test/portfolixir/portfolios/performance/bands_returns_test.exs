@@ -11,6 +11,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
       add_depot: 2,
       assign!: 2,
       base_world: 1,
+      book_days!: 3,
       buy!: 3,
       category!: 2,
       create_security!: 1,
@@ -643,6 +644,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
   #   0 / 10 would take the whole chain to −100 %. A day that opens at or
   #   below zero adds no return: Value's line ends at +10 %, Bank SE's sale.
   # - Short Ltd's line stays at 0 %: it never opened a day above zero.
+  # - The line of a view of the depot alone counts the cover day as its bands do
+  #   (#1710): Bank SE's sale, and nothing after it.
   # - The basis states the rule in gaps and start_rule.
   test "a short covered inside the window does not wipe out its band's line" do
     world = base_world(name: "Short", cash_name: "Cash", depot_name: "Depot")
@@ -662,11 +665,41 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
     by_category = lines!(world, level: :category, classification_id: tree.id)
     assert returns(band(by_category, "Value")) == ["0.1", "0.1", "0.1", "0.1", "0.1", nil]
 
-    assert returns(band(lines!(world, level: :security), "Short Ltd")) ==
-             [nil, "0", "0", "0", "0", nil]
+    by_security = lines!(world, level: :security, view: view_over!([world.depot], []).id)
+    assert returns(band(by_security, "Short Ltd")) == [nil, "0", "0", "0", "0", nil]
+    assert returns(by_security.parent) == ["0.1", "0.1", "0.1", "0.1", "0.1", "0.1"]
 
     basis = by_category.computation_basis
     assert basis.gaps =~ "opening value (V_prev + B) is not positive"
     assert basis.start_rule =~ "a day opening at or below zero adds no return"
+  end
+
+  # User story (#1710; ADR-0010, amendment of 2026-12-25):
+  # As the operator who sold a share whole and bought it again later,
+  # I want its line to go on from the close of the day I bought it,
+  # so that the move from my price to that close stands in the bold line alone.
+  #
+  # Acceptance criteria:
+  # - Ten bought at 100 and sold at 110 on the 28th read +10 %. Ten bought again
+  #   at 100 on the 30th, which close at 120 that day and at 126 on the 2nd: the
+  #   band adds nothing on the 30th, and 5 % on the 2nd.
+  # - The line of a view of the depot alone, the same shares, has the 20 % of the
+  #   30th as well.
+  test "a band bought again goes on from that day's close" do
+    world = base_world(name: "Again", cash_name: "Cash", depot_name: "Depot")
+    share = create_security!(name: "Again Ltd")
+    deposit!(world, "5000", ~D[2026-04-01])
+
+    book_days!(world, share, [
+      {~D[2026-04-01], buy: {"10", "100"}, close: "100"},
+      {~D[2026-04-28], sell: {"10", "110"}, close: "110"},
+      {~D[2026-04-30], buy: {"10", "100"}, close: "120"},
+      {~D[2026-05-02], close: "126"}
+    ])
+
+    lines = lines!(world, level: :security, view: view_over!([world.depot], []).id)
+
+    assert returns(band(lines, "Again Ltd")) == ["0.1", nil, "0.1", "0.1", "0.155", "0.155"]
+    assert returns(lines.parent) == ["0.1", "0.1", "0.32", "0.32", "0.386", "0.386"]
   end
 end

@@ -592,6 +592,37 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     unless price == "0", do: book_cash!(world, "removal", "#{price}0", ~D[2026-01-04])
   end
 
+  # User story (#1710; ADR-0034, amendment of 2026-12-25):
+  # As the operator comparing a period that opens with an overdraft,
+  # I want the debt among the flows of both sides,
+  # so that a plan that earns nothing reads 0 %, and my own rate stands beside it.
+  #
+  # Acceptance criteria:
+  # - 900 owed at the open, then 1,792.20, 538.70 and 810.00 paid in: at 0 % the
+  #   plan ends at the 2,240.90 put in and reads 0 %. The portfolio, 421.02 up,
+  #   reads the rate of the same flows.
+  test "a period that opens below zero reads the debt on both sides" do
+    world = base_world(name: "Overdrawn", cash_name: "Cash", depot_name: "Depot")
+
+    for {type, amount, date} <- [
+          {"removal", "900", ~D[2026-03-01]},
+          {"deposit", "1792.20", ~D[2026-03-02]},
+          {"deposit", "538.70", ~D[2026-03-04]},
+          {"deposit", "810", ~D[2026-03-05]},
+          {"interest", "421.02", ~D[2026-03-05]}
+        ],
+        do: book_cash!(world, type, amount, date)
+
+    period = {:range, ~D[2026-03-02], ~D[2026-03-05]}
+    cmp = compare!(world, {:rate, d("0")}, today: ~D[2026-03-05], period: period)
+    plan = cmp.savings_plan
+    assert cmp.computation_basis.gaps =~ "A window that opens below zero reads so at any length"
+
+    assert {digits(plan.portfolio_mwr), digits(plan.benchmark_mwr), digits(plan.invested_capital),
+            digits(plan.benchmark_end_value), digits(plan.portfolio_end_value)} ==
+             {"0.400195", "0", "2240.9", "2240.9", "2661.92"}
+  end
+
   # User story (#572, ADR-0046):
   # As the operator comparing where there is nothing to compare,
   # I want an empty comparison that names what it left out,

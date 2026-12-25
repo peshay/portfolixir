@@ -3979,7 +3979,8 @@ Example account payloads:
   2026-12-25). Units bought and sold on one day paid for no purchase of it, so
   they count as money in and money out, the units held before the day being
   sold first; two depots of the scope between which a security was transferred
-  that day count as one for it.
+  that day count as one for it. A day that opens below zero, an overdraft or a
+  short in a view of the depot, has no return, whatever comes in on it (#1710).
   A view of a depot without its cash account therefore reads a sale
   by what the shares earned: ten shares held at 100 and all sold at 90 read
   `ttwror` `"-0.1"`. Optional query params: `period`
@@ -4040,7 +4041,12 @@ Example account payloads:
   `no_root`, `amount_out_of_range`); it is `null` beside an `mwr`. Both
   returns are `null` in the solver's cases, and for `days_without_money` where
   the year's rate lies above 1000 too: 6 % in the last three days of a year to
-  date. A security's price on each day is ADR-0010's one rule, the one
+  date. A `start_value` below zero is money received on the first day, as one
+  above zero is money put in (#1710, ADR-0034's amendment of 2026-12-25). A
+  window that opens so, of any length, has neither return where more than one in
+  twenty of the days before its last ended without money, with
+  `days_without_money`: the rate of those days is the rate of the debt. A
+  security's price on each day is ADR-0010's one rule, the one
   the valuation reads for today (see the valuation endpoint), from the
   walked portfolio's own bookings; `computation_basis.gaps` states it.
   Unknown portfolios return
@@ -4306,10 +4312,12 @@ Example account payloads:
   last point); `sort=change` orders the lines by `ttwror`. `parent` is the
   line one level up: the view's own TTWROR (the performance read's
   `cumulative_ttwror` series, exactly) without `category_id`, the filter's
-  band with it. The view's line counts a day's flows as the bands do. A
+  band with it. The view's line counts a day's flows as the bands do, and has
+  no return on a day that opens below zero either. A
   band that holds the whole view can differ from it by the fees and taxes of
-  trades, which are in the view's line and in no band's, and by the band's
-  first day with a value, its 0 %; `computation_basis.reference` says
+  trades, which are in the view's line and in no band's, and by a day it opens
+  at zero, its first with a value or a later one, on which the view's line has
+  a return and the band's has none; `computation_basis.reference` says
   so; `null` with `scale=value`. `computation_basis` names
   `flows`, `start_rule` and `selection_rule` in place of `merge_rule`. An
   unknown `level`, `sort` or `scale`, a

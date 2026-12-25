@@ -4368,7 +4368,9 @@ Beispiel-Payloads für Konten:
   des Tages bezahlt und zählen darum als Geld, das hereinkommt, und als Geld,
   das hinausgeht; die vor dem Tag gehaltenen Stücke gelten als zuerst verkauft.
   Zwei Depots des Umfangs, zwischen denen ein Wertpapier an diesem Tag
-  übertragen wurde, zählen dafür als eines.
+  übertragen wurde, zählen dafür als eines. Ein Tag, der unter null beginnt,
+  ein überzogenes Konto oder ein Leerverkauf in einer Ansicht des Depots, hat
+  keine Rendite, was an ihm auch hereinkommt (#1710).
   Eine Ansicht mit einem Depot ohne sein Verrechnungskonto liest
   einen Verkauf darum nach dem, was die Aktien verdient haben: Zehn Aktien,
   gehalten zu 100 und alle zu 90 verkauft, ergeben `ttwror` `"-0.1"`. Optionale Query-Parameter: `period` (ein Schlüssel des
@@ -4433,7 +4435,12 @@ Beispiel-Payloads für Konten:
   `single_date`, `no_sign_change`, `no_root`, `amount_out_of_range`); neben
   einer `mwr` ist es `null`. Beide Renditen sind `null` in den Fällen des
   Solvers, und bei `days_without_money`, wo auch die Rate eines Jahres über
-  1000 liegt: 6 % in den letzten drei Tagen des laufenden Jahres. Der Preis
+  1000 liegt: 6 % in den letzten drei Tagen des laufenden Jahres. Ein
+  `start_value` unter null ist am ersten Tag empfangenes Geld, so wie einer über
+  null eingezahltes ist (#1710, Ergänzung zu ADR-0034 vom 2026-12-25). Ein
+  Fenster, das so beginnt, hat bei jeder Länge keine der beiden Renditen, wenn
+  mehr als einer von zwanzig Tagen vor seinem letzten ohne Geld endete, mit
+  `days_without_money`: Die Rate dieser Tage ist die Rate der Schuld. Der Preis
   eines Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
   Bewertung für heute liest (siehe den Bewertungs-Endpunkt), aus den
   eigenen Buchungen des gelaufenen Portfolios; `computation_basis.gaps`
@@ -4710,7 +4717,9 @@ Beispiel-Payloads für Konten:
   Tages werden wie in der Performance-Abfrage verrechnet und gezählt,
   `1 + r = (V + out) / (V_vor + in + B)`, `B` der Basissprung des Tages aus
   Handelspreisen wie im Walk, und ein Tag ohne positive Basis trägt keine
-  Rendite bei. Ein Band mit Wert zum Schluss des Tages vor dem Fenster
+  Rendite bei, ebenso wenig einer, dessen Eröffnungswert `V_vor + B` nicht
+  positiv ist (die Linie wartet, bis das Band wieder über null beginnt). Ein
+  Band mit Wert zum Schluss des Tages vor dem Fenster
   verkettet ab dort, wie die Linie der Ansicht; sonst beginnt seine Linie
   bei 0 % an seinem ersten Tag mit Wert. Nach dem Start hat ein Tag, an dem
   es nichts hält und nichts bewegt, keinen Punkt, also endet ein im
@@ -4727,10 +4736,13 @@ Beispiel-Payloads für Konten:
   `ttwror`. `parent` ist die Linie eine Ebene darüber: ohne `category_id`
   die TTWROR der Ansicht selbst (genau die Reihe `cumulative_ttwror` der
   Performance-Abfrage), mit ihr das Band des Filters. Die Linie der Ansicht
-  zählt die Flüsse eines Tages wie die Bänder. Ein Band, das die ganze
+  zählt die Flüsse eines Tages wie die Bänder und hat an einem Tag, der unter
+  null beginnt, auch keine Rendite. Ein Band, das die ganze
   Ansicht hält, kann von ihr um die Gebühren und Steuern von Trades abweichen,
-  die in der Linie der Ansicht stehen und in keiner eines Bandes, und um den
-  ersten Tag des Bandes mit Wert, seine 0 %; `computation_basis.reference`
+  die in der Linie der Ansicht stehen und in keiner eines Bandes, und um einen
+  Tag, an dem es bei null beginnt, sein erster mit Wert oder ein späterer: An ihm
+  hat die Linie der Ansicht eine Rendite und die des Bandes keine;
+  `computation_basis.reference`
   sagt es. `null` bei `scale=value`. `computation_basis` nennt `flows`, `start_rule` und
   `selection_rule` statt `merge_rule`. Ein unbekanntes `level`, `sort`
   oder `scale`, eine fehlerhafte oder unbekannte `classification_id` oder `category_id`

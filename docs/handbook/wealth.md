@@ -438,6 +438,12 @@ went out, so shares bought for 1,000.00 and sold for 900.00 read -10 % in a view
 that holds nothing else, also when they were moved to another depot of the view
 in between. If the depot held some before, those count as sold first.
 
+**A day that opens below zero has no return** (issue #1710): an overdraft, or
+shares sold short in a view of the depot alone. What comes in on it pays the debt
+first, and what is left says nothing about what was at work. An overdraft of
+900.00 repaid with 905.00, 5.00 of it a fee, therefore adds nothing to the
+return. The return goes on with the next day that does not open below zero.
+
 **Holdings without quote history** are valued at their own last trade price
 (the same fallback the data-quality panel lists). Such a position sits flat
 between trades, and the day a new trade sets a different price the whole
@@ -499,7 +505,10 @@ rate over the whole window, so the rate of the days with money would be
 stretched over the days without. A view whose 1,000.00 came in on
 19 December and stand at 1,010.00 on the 22nd reads a result of 10.00 and a
 TTWROR of 1 % for the year to date, and no MWR: it would read +224.6 %.
-Exactly four
+A period that opens below zero, with an overdraft, counts that debt as money
+received on its first day (issue #1710). It has neither IRR nor MWR where more
+than one in twenty of those days ended without money, however long it is, because
+the rate of those days is the rate of the debt. Exactly four
 transaction kinds count as external flows — deposit, removal, inbound and
 outbound delivery (at full transaction value) — plus the balance
 adjustment's jump; everything else (dividends, interest, fees, taxes,
@@ -675,13 +684,14 @@ deliveries (an inflow counts at the day's start, an outflow at its end), and
 dividends and interest are no flow and in no line, so a line is the return
 of the band's market value. The **bold** line is the view's own TTWROR, the
 figure above the chart, or under a filter the filtered category's line.
-The view's line counts its flows the same way. It also contains the fees and
-taxes of trades, which no band's line does, so a band that holds the whole view
-can differ from the bold line by them. A
+The view's line counts its flows the same way. A band that holds the whole view
+can still differ from the bold line, by two things: the bold line also contains
+the fees and taxes of trades, which no band's line does, and it has a return on a
+day that opens at zero, when shares are bought again after all were sold. A
 band that gains its first value inside the period, a first buy into a new
 category, starts at 0 % on that day, marked by a dot, and its legend row
-says from when. A day on which a band opens at or below zero, a short sold
-inside the period, adds no return: its line waits until the band is above
+says from when. A day on which a band opens at or below zero, all sold or a short
+sold inside the period, adds no return: its line waits until the band is above
 zero again, so covering the short never wipes out what the band earned
 before. At most eight lines are drawn, the largest by value at the
 period's end; cash and the unassigned rest have none. The legend lists the

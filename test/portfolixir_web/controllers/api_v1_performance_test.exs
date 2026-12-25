@@ -147,7 +147,7 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
   # - as_of, stale, computation_basis and unvalued_cash_accounts are there for an
   #   empty portfolio too.
   # - The basis says when a day's flows count (#1706; ADR-0010, amendment of
-  #   2026-12-25).
+  #   2026-12-25), and what a day and a window that open below zero read (#1710).
   test "an empty portfolio's answer has no rates and still states its basis" do
     data = api_data(path(base_world()))
 
@@ -175,6 +175,8 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
              "netted first; in, what comes in less what goes out and never below zero"
 
     assert assumptions =~ "units that came in and went out on one day"
+    assert assumptions =~ "nor does one that opens below zero, V_prev + B + E"
+    assert gaps =~ "A start_value below zero is money received on the first day"
   end
 
   # User story (#563):

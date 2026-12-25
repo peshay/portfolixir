@@ -93,13 +93,12 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   group's the sum), netted and counted as the walk counts the day's
   (`Performance.day_factor/2`): `1 + r = (V + out) / (V_prev + in + B)`,
   `B` the day's trade-price basis step of its securities (#545) and a day
-  without a positive base no return. A day whose opening value `V_prev + B` is not
-  positive (a short, a band at zero) contributes no return either, so an
-  inflow that nets against a negative opening value never chains a factor
-  of 0: the line waits until the band opens above zero again (the closing
-  act's money lens, ML1). A band with a value at the baseline's close
-  chains from it; else its line starts at 0 % on its first day with a
-  value. After its start a day on which it holds nothing and moved nothing
+  without a positive base, or that opens below zero (a short), no return. A
+  day a band opens at zero, `V_prev + B`, adds none either, where the view's
+  line has one: the line waits until the band opens above zero again (the
+  closing act's money lens, ML1; #1710). A band with a value at the
+  baseline's close chains from it; else its line starts at 0 % on its first
+  day with a value. After its start a day on which it holds nothing and moved nothing
   has no point, so a band sold out inside the window ends at the sale day.
   At most eight lines, by value on the window's last day (ties by name,
   never by id), without cash and `unclassified` beside the categories and
@@ -955,14 +954,13 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
     end
   end
 
-  # One day's factor 1 + r is the walk's (`Performance.day_factor/2`), except on
-  # a day whose opening value `V_prev + B` is not positive (ML1). It adds no
-  # return: a cover's inflow netting against a short's negative value would
-  # make the base positive and the factor 0, wiping out the band's whole chain.
+  # One day's factor 1 + r is the walk's (`Performance.day_factor/2`), which has
+  # none for a day that opens below zero. A band adds none on a day it opens at
+  # zero either: as on its line's first day, that day's close is where it starts.
   defp day_factor(point, prev) do
-    if prev |> Decimal.add(point.basis) |> Decimal.gt?(@zero),
-      do: Performance.day_factor(point, prev),
-      else: @one
+    if prev |> Decimal.add(point.basis) |> Decimal.equal?(@zero),
+      do: @one,
+      else: Performance.day_factor(point, prev)
   end
 
   defp sort_lines(lines, :size), do: sort(lines, :size)
@@ -1090,8 +1088,9 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
           "positive contributes no return, the walk's rule; nor does a day whose opening " <>
           "value (V_prev + B) is not positive, so an inflow netting against a negative " <>
           "opening value (a short covered) is no return and the line waits until the band " <>
-          "opens above zero again. A window holding no walked " <>
-          "day is empty: start_date null, no dates, no lines and parent null",
+          "opens above zero again. For a value below zero that is the walk's rule too; on " <>
+          "a day that opens at zero the view's own line has a return. A window holding no " <>
+          "walked day is empty: start_date null, no dates, no lines and parent null",
       category_change:
         "a classification is stored as it is today, without a history: a security is " <>
           "drawn in its category of today on every day of the window (Sprint 27 plan D-5)",
@@ -1183,7 +1182,8 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
         "and L what entered and what left for want of an exchange rate (ADR-0010, " <>
         "amendment of 2026-12-25); a band that holds the whole view can differ from it by " <>
         "the fees and taxes of trades, which are in the view's line and in no band's, and " <>
-        "by the first day it holds a value, its 0 %"
+        "by a day it opens at zero, the first it holds a value or a later one: the view's " <>
+        "line has a return on it, the band's has none"
 
   defp parent_text(%{filter: :unclassified}),
     do: "the unclassified band's line, the filter's"

@@ -46,7 +46,7 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   @entries [
     %{
       version: 46,
-      # What the daily return counts as return (#1690, #1706).
+      # What the returns count as return (#1690, #1706, #1710).
       date: ~D[2026-12-25],
       summary:
         Enum.join(
@@ -60,6 +60,10 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "where both counted at the start. Units bought and sold on one day count on " <>
               "both sides. Figures move only for windows that hold a day on which more left " <>
               "than came in, or units came in and went out.",
+            "#1710 (ADR-0010 and ADR-0034, amendments of 2026-12-25): a day that opens " <>
+              "below zero has no return, whatever comes in on it, and an opening value " <>
+              "below zero is money received in irr and mwr, where it was left out. Figures " <>
+              "move only for windows that open, or hold a day that opens, below zero.",
             "No endpoint or tool is added and nothing stored is touched."
           ],
           " "
@@ -83,7 +87,12 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "of one day are netted first, except that units bought and sold on that day " <>
           "count as money in and out: ten bought at 100 and sold at 90 in an empty view " <>
           ~s(read "-0.1" where they read "-1"; computation_basis.assumptions states the ) <>
-          "rule. " <>
+          "rule. A short of five sold at 100 and covered at 110 the next day reads " <>
+          ~s("0" in that view, where it read "-1". irr and mwr count a start_value ) <>
+          "below zero as money received: 900 owed, 1792.2, 538.7 and 810 paid in on days " <>
+          ~s(1, 3 and 4 and an end_value of 2661.92 read an mwr of "0.400195" where they ) <>
+          ~s(read "-0.240876"; both are null, for days_without_money, where such a window ) <>
+          "held no money on more than one in twenty of its days, whatever its length. " <>
           "start_value, end_value, net_external_flows and result are the ones they were",
         "GET /api/v1/portfolios/:portfolio_id/performance/contribution, GET " <>
           "/api/v1/views/:view_id/performance/contribution and GET " <>
@@ -97,20 +106,23 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "(portfolixir.portfolios.benchmark, portfolixir.views.benchmark), no field added: " <>
           "the savings plan invests what entered and takes out what left on its day, and " <>
           "savings_plan.invested_capital contains it. bought_once.portfolio_ttwror and its " <>
-          "series are the performance read's",
+          "series are the performance read's. The irr and mwr pairs count a window's " <>
+          "opening value below zero as money received",
         "GET /api/v1/portfolios/:portfolio_id/performance/bands, GET " <>
           "/api/v1/views/:view_id/performance/bands and GET /api/v1/performance/bands " <>
           "(portfolixir.portfolios.bands, portfolixir.views.bands), no field added: what " <>
           "entered or left is among net_flows, so change and the lines of scale=ttwror hold " <>
           "none of it. parent, the view's own line, counts a sale at the end of the day, as " <>
           "the bands did before, and units bought and sold on one day count in both as " <>
-          "money in and out",
+          "money in and out. parent has no return on a day that opens below zero, as the " <>
+          "bands had none before",
         "volatility, max_drawdown and risk_adjusted_return of GET " <>
           "/api/v1/portfolios/:portfolio_id/risk (portfolixir.portfolios.risk), the policy " <>
           "findings read from them, and real_ttwror and real_ttwror_before_costs of GET " <>
           "/api/v1/portfolios/:portfolio_id/snapshots/:id/comparison " <>
           "(portfolixir.snapshots.comparison) follow that return, no field added. A day on " <>
-          "which everything was sold and its money left is an observation. The " <>
+          "which everything was sold and its money left is an observation, one that opens " <>
+          "below zero is none. The " <>
           "computation versions of the analytics that read the walk moved, so no stored value " <>
           "of the old rule is served"
       ],

@@ -367,6 +367,7 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
           {"flows", "1 + r = (V + out) / (V_prev + in + B)"},
           {"flows", "units brought that came in the same day is not taken off in"},
           {"reference", "it nets and counts the day's flows as the bands do"},
+          {"reference", "the view's line has a return on it, the band's has none"},
           {"reference",
            "a band that holds the whole view can differ from it by the fees and taxes of trades"}
         ] do

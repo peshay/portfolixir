@@ -546,7 +546,8 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
           "days_without_money where the window is under a year and held no money on more than " <>
           "one in twenty of the days before its last, each side by the money it held at the " <>
           "end of a day, and benchmark_mwr also where portfolio_mwr is null for " <>
-          "days_without_money: the same payments took the plan's money out. A comparison " <>
+          "days_without_money: the same payments took the plan's money out. A window that " <>
+          "opens below zero reads so at any length, and has no irr then either. A comparison " <>
           "that covers no day (window.start_date null) names too_few_cashflows for both",
       assumptions:
         "the synthetic portfolio is frictionless — no fees, no taxes, every flow invested " <>

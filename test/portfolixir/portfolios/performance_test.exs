@@ -741,6 +741,82 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     assert_decimal(result.ttwror, "0")
   end
 
+  # User story (#1710; ADR-0010, amendment of 2026-12-25):
+  # As a maintainer whose account is overdrawn or whose shares are sold short,
+  # I want a day that opens below zero to add no return, whatever comes in on it,
+  # so that paying a debt back never reads as a total loss.
+  #
+  # Acceptance criteria:
+  # - An overdraft repaid with more than was owed, a short covered in a view of
+  #   the depot, and one covered with more than was short add nothing.
+  # - The opening value counts the day's own price for shares without a close.
+  # - The return goes on with the next day that opens above zero.
+  # - A day that opens at zero has its return, as a first day has.
+  #
+  # Each world opens the 2nd as the row says. On the 3rd it holds something, and
+  # on the 4th that earns the row's return; the share closes at 100, 110 and 121.
+  test "a day that opens below zero adds no return, whatever comes in on it" do
+    [first, second, third, last] = for day <- 1..4, do: Date.new!(2026, 1, day)
+
+    in_cash = fn day_one, day_two ->
+      fn world, _share ->
+        for {date, bookings} <- [{first, day_one}, {second, day_two}],
+            {type, amount} <- bookings,
+            do: book_cash!(world, to_string(type), amount, date)
+
+        deposit!(world, "100", third)
+        book_cash!(world, "interest", "10", last)
+      end
+    end
+
+    in_shares = fn days ->
+      fn world, share ->
+        put_quotes!(share, [{first, "100"}, {second, "110"}, {last, "121"}])
+        book_days!(world, share, Enum.zip([first, second, third], days))
+      end
+    end
+
+    # What is booked, whether the figures are the depot's alone, and the return,
+    # the result and the end value.
+    table = [
+      {"an overdraft repaid, 5 of it a fee", in_cash.([removal: "900"], deposit: "905", fee: "5"),
+       :whole, {"0.1", "5", "110"}},
+      {"a short covered",
+       in_shares.([[sell: {"5", "100"}], [buy: {"5", "110"}], [buy: {"1", "110"}]]), :depot,
+       {"0.1", "-39", "121"}},
+      # 660 came in, 500 of it owed, for one share worth 110.
+      {"one more bought than was short",
+       in_shares.([[sell: {"5", "100"}], [buy: {"6", "110"}], []]), :depot,
+       {"0.1", "-39", "121"}},
+      # Ten shares at 100 against a debt of 500. The one bought at 40 on the 2nd
+      # says what the ten are worth, 400, and the 4 of interest are no return.
+      {"shares re-priced below the debt",
+       fn world, share ->
+         book_cash!(world, "removal", "500", first)
+         deposit!(world, "1000", first)
+         buy!(world, share, quantity: "10", price: "100", date: first)
+         buy!(world, share, quantity: "1", price: "40", date: second)
+         deposit!(world, "500", second)
+         book_cash!(world, "interest", "4", second)
+         book_cash!(world, "interest", "40.4", last)
+       end, :whole, {"0.1", "-555.6", "444.4"}},
+      # The ten bought at 100 close at 110 on the first day already.
+      {"a day that opens at zero", in_shares.([[], [buy: {"10", "100"}], []]), :depot,
+       {"0.21", "210", "1210"}}
+    ]
+
+    read =
+      for {name, book!, scope, _figures} <- table do
+        world = base_world(name: name)
+        book!.(world, create_security!(name: "Share", ticker: nil))
+        view = if scope == :depot, do: view_over!([world.depot], []).id
+        result = performance!(world, today: last, view: view)
+        {name, {digits(result.ttwror, 6), digits(result.result), digits(result.end_value)}}
+      end
+
+    assert read == for({name, _, _, figures} <- table, do: {name, figures})
+  end
+
   # User story (#563):
   # As a local portfolio maintainer,
   # I want the performance over a named period, a single year or a range of

@@ -60,7 +60,8 @@ defmodule Portfolixir.Portfolios.Performance do
       applied on the first plausible day instead of walking centuries of
       empty days, and the dates are reported as `suspect_dates`.
     * A day whose return base (`V_{d−1} + in_d`) is zero or negative
-      contributes no return.
+      contributes no return, nor does a day that opens below zero, whatever
+      comes in on it (#1710).
     * A **trade-price basis step** is neutralised like a flow (issue #545).
       A position held at its own last trade price sits flat between trades;
       the day a new price lands, the whole previously-held quantity re-prices
@@ -896,7 +897,11 @@ defmodule Portfolixir.Portfolios.Performance do
           "rate of the days with money would be compounded over the days without, and 1 % in " <>
           "three days would read 224.6 % for a year to date (ADR-0034, amendment of " <>
           "2026-12-24). In a window of a year or more the same holds only where the year's " <>
-          "rate lies above 1000 or below -0.999999. Where both are null, mwr_reason names " <>
+          "rate lies above 1000 or below -0.999999. A start_value below zero is money " <>
+          "received on the first day, as one above zero is money put in; a window that " <>
+          "opens so, of any length, has neither figure where more than one in twenty of " <>
+          "those days ended without money, for days_without_money: their rate is the " <>
+          "debt's (ADR-0034, amendment of 2026-12-25). Where both are null, mwr_reason names " <>
           "the solver's case (too_few_cashflows, single_date, no_sign_change, no_root or " <>
           "amount_out_of_range), or days_without_money where the year's rate lies above " <>
           "1000 and the window had such days; it is null beside an mwr. " <>
@@ -912,7 +917,8 @@ defmodule Portfolixir.Portfolios.Performance do
           "purchase of it, so what they brought is not taken off in (depots between " <>
           "which the security was transferred that day count as one); B is " <>
           "the day's trade-price basis step, E and L what entered and what left for want " <>
-          "of an exchange rate; a day whose base is zero or below adds no return " <>
+          "of an exchange rate; a day whose base is zero or below adds no return, nor " <>
+          "does one that opens below zero, V_prev + B + E, whatever comes in " <>
           "(ADR-0010, amendment of 2026-12-25). " <>
           "result = end_value − start_value − net_external_flows over the window, in the " <>
           "base currency: the money result beside the TTWROR, in which a deposit or a " <>
@@ -2603,7 +2609,9 @@ defmodule Portfolixir.Portfolios.Performance do
   exchange rate `E_d`; at its end what went out after they are (`out_d`, #1706)
   and what left for want of a rate `L_d` (#1690). A day whose
   base is zero or negative (nothing meaningfully invested) contributes no
-  return — a near-zero base would otherwise explode the chain.
+  return — a near-zero base would otherwise explode the chain. Nor does a day
+  that opens below zero, `V_{d−1} + B_d + E_d < 0`: what comes in on it pays a
+  debt first, and what is left is no base (#1710).
 
   Public so every chaining caller shares one definition: `SnapshotComparison`
   chains the same daily points from the as-of date, `Performance.Bands` the
@@ -2629,13 +2637,11 @@ defmodule Portfolixir.Portfolios.Performance do
   def return_factor(point, prev) do
     {came_in, went_out} = netted(point)
     {entered, left} = unrated_of(point)
-
-    base =
-      prev |> Decimal.add(came_in) |> Decimal.add(basis_of(point)) |> Decimal.add(entered)
-
+    opening = prev |> Decimal.add(basis_of(point)) |> Decimal.add(entered)
+    base = Decimal.add(opening, came_in)
     worth = point.value |> Decimal.add(went_out) |> Decimal.add(left)
 
-    if Decimal.compare(base, @zero) == :gt do
+    if Decimal.gt?(base, @zero) and not Decimal.negative?(opening) do
       {:ok, Decimal.div(worth, base)}
     else
       :no_return
