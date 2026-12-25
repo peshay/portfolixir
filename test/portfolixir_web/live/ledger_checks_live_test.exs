@@ -76,9 +76,9 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
       read: "/api/v1/transactions/cross_currency_transfer",
       role: "dq-cross-currency-transfer",
       severity: "problem",
-      count: 1,
-      finding: "one cash transfer between accounts of two currencies",
-      note: "Filtered: 1 cash transfer between accounts of two currencies"
+      count: 2,
+      finding: "2 cash transfers between accounts of two currencies",
+      note: "Filtered: 2 cash transfers between accounts of two currencies"
     },
     %{
       check: "dated_ahead",
@@ -161,7 +161,8 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
     })
   end
 
-  # A transfer between accounts of two currencies, stored before the refusal.
+  # A transfer of 100 EUR between accounts of two currencies, stored before the
+  # refusal.
   defp across!(%{portfolio: portfolio}, from, to, date) do
     store_past_changeset!(%Transaction{
       portfolio_id: portfolio.id,
@@ -205,7 +206,11 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
       "rate_only" =>
         for(date <- [~D[2026-06-05], ~D[2026-06-07]], do: rate_only!(world, larkspur, date)),
       "incomplete_split" => [split_row!(world.portfolio, wexmoor, ~D[2026-04-16], {2, 1})],
-      "cross_currency_transfer" => [across!(world, dollars, world.cash, ~D[2026-03-02])],
+      # Booked in the receiving account's currency, and in the sending one's.
+      "cross_currency_transfer" => [
+        across!(world, dollars, world.cash, ~D[2026-03-02]),
+        across!(world, world.cash, dollars, ~D[2026-03-03])
+      ],
       "dated_ahead" => [deposit!(world, "500.00", day(5))]
     }
   end
@@ -240,7 +245,13 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
     do: ["settlement amount at its own rate 0.93: 1,860.00 EUR"]
 
   defp second_line("incomplete_split", _booking), do: []
-  defp second_line("cross_currency_transfer", _booking), do: ["leaves in USD, arrives in EUR"]
+
+  defp second_line("cross_currency_transfer", %{date: ~D[2026-03-02]}),
+    do: ["leaves in USD, arrives in EUR"]
+
+  defp second_line("cross_currency_transfer", %{date: ~D[2026-03-03]}),
+    do: ["leaves in EUR, arrives in USD"]
+
   defp second_line("dated_ahead", booking), do: ["counts from " <> Format.date(booking.date)]
 
   defp ids(rows), do: rows |> Enum.map(& &1.id) |> Enum.sort()
