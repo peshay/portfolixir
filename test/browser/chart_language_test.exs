@@ -18,27 +18,28 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   # only, no external network: the browser talks to 127.0.0.1.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use ExUnit.Case, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
   import Phoenix.Component, only: [sigil_H: 2]
-  import Phoenix.LiveViewTest
+  import Phoenix.LiveViewTest, only: [rendered_to_string: 1]
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
-  alias Ecto.Adapters.SQL.Sandbox
+  import PortfolixirWeb.BrowserWalk,
+    only: [hold_sandbox!: 2, keep_derived!: 0, run!: 2, serve!: 0]
+
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Dashboards.Widgets
-  alias Portfolixir.Repo
   alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Components.SecurityChart
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
   @moduletag timeout: 900_000
 
   @script Path.expand("chart_language.js", __DIR__)
-  @seed "priv/demo/finding_surfaces_seed.exs"
 
   # The tiles whose plots a later story of Sprint 38 rebuilds on the
   # language, measured and not yet failed (the walk's `pending`: a kind,
@@ -47,26 +48,10 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   # criterion 1).
   @pending []
 
-  setup %{sandbox_owner: owner} do
-    # The seed and the walk hold the shared connection for longer than the
-    # sandbox's two-minute ownership timeout: a fresh owner with room for
-    # both replaces the case's.
-    Portfolixir.DataCase.stop_sandbox(owner)
-    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 1_800_000)
-    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
-
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    seed!()
+  setup_all do
+    hold_sandbox!(setup_sandbox(%{async: false}), 900_000)
+    base_url = serve!()
+    ReviewSeedBoard.load_seed!()
 
     starters =
       for template <- Templates.starters() do
@@ -74,9 +59,16 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
         dashboard.id
       end
 
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}", ids: starters ++ every_kind!()}
+    args = %{
+      base_url: base_url,
+      ids: starters ++ every_kind!(),
+      pending: @pending,
+      attack_html: attack_html(),
+      attack_section_html: attack_section_html()
+    }
+
+    keep_derived!()
+    %{found: run!(@script, args)}
   end
 
   # User story (board 02 A; the plan's D-1, exit criteria 1 and 3):
@@ -114,14 +106,10 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #   against its ground, and so does its swatch; a box's name is set in
   #   proportional figures.
   # - `@pending` is the build's own and empty at the sprint's end.
-  test "every plot on the starter dashboards and the gallery speaks the chart language", %{
-    base_url: base_url,
-    ids: ids
-  } do
-    result = run!(%{base_url: base_url, ids: ids, mode: "walk", pending: @pending})
-    assert result["ok"] == true, result["error"] || inspect(result)
+  test "every plot on the starter dashboards and the gallery speaks the chart language",
+       %{found: %{"measured" => measured, "failures" => failures}} do
+    assert failures == []
 
-    measured = Map.delete(result["measured"], "failures")
     plots = measured |> Enum.map(fn {_key, m} -> m["plots"] end) |> Enum.sum()
     off_grid = measured |> Enum.map(fn {_key, m} -> m["off_grid"] end) |> Enum.sum()
 
@@ -205,23 +193,7 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #   monospace are named (Sprint 39 A1), and so is a value 2 px under
   #   its neighbour (the closing act).
   test "the walk names small type, a foreign face, a label across a rule, a short plot, a block, a second weight and a plot off its height off the grid",
-       %{base_url: base_url, ids: [first | _more]} do
-    result =
-      run!(%{
-        base_url: base_url,
-        ids: [first],
-        mode: "attack",
-        attack_html: attack_html(),
-        attack_section_html: attack_section_html()
-      })
-
-    assert result["ok"] == true, result["error"] || inspect(result)
-
-    faults =
-      result["measured"]
-      |> Map.delete("failures")
-      |> Enum.flat_map(fn {_key, measured} -> measured["faults"] end)
-
+       %{found: %{"attacked" => faults}} do
     for named <- [
           "type under 12 px",
           "type not in the interface's type",
@@ -294,18 +266,6 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
     """)
   end
 
-  defp run!(args) do
-    {output, status} =
-      System.cmd("node", [@script, Jason.encode!(args)], stderr_to_stdout: true)
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    output
-    |> String.split("\n", trim: true)
-    |> List.last()
-    |> Jason.decode!()
-  end
-
   # Every kind in every grid size it takes, one under the other, split at
   # the layout's item cap (as widget_anatomy_test.exs stores them).
   defp every_kind! do
@@ -332,16 +292,5 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
 
       dashboard.id
     end)
-  end
-
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
   end
 end
