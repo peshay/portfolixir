@@ -257,7 +257,6 @@ async function classification(page) {
       return answer === "yes" ? question.accept() : question.dismiss();
     });
     await page.click("[data-unassign-selected]");
-    await page.waitForTimeout(300);
     await settle(page);
   };
   await page.$eval(category, (el) => (el.open = true));

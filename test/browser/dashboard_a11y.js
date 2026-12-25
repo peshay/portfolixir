@@ -28,14 +28,11 @@ async function open(page, path) {
   if (!(state.connected && state.settled)) throw new Error(path + " did not settle: " + JSON.stringify(state));
 }
 
-// Waits until the page has answered the last event: no element carries
-// LiveView's loading class, and the focus has had a frame to move.
+// Waits until the page has answered the last event: the server has nothing more
+// to say, so the focus stands where its answer puts it.
 async function answered(page) {
-  await page.waitForFunction(() => document.querySelector(".phx-click-loading, .phx-keydown-loading") === null, null, {
-    timeout: 5000,
-    polling: 50
-  });
-  await page.waitForTimeout(150);
+  const state = await settle(page);
+  if (!state.settled) throw new Error("no answer: " + JSON.stringify(state));
 }
 
 // Where the focus is: the element, its role and label, whether it is drawn
@@ -127,11 +124,12 @@ async function tabStops(browser) {
 
 // Y3: the focus after „Bearbeiten“, „Weiter bearbeiten“ and the closing
 // steps lands on a control, never on <body>. A second page saves first, so
-// this page's save is refused as stale and offers „Weiter bearbeiten“.
+// this page's save is refused as stale and offers „Weiter bearbeiten“; it has a
+// context of its own (settle.js).
 async function editFocus(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
   const page = await ctx.newPage();
-  const other = await ctx.newPage();
+  const other = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   await open(page, board);
   await page.focus("[data-role='edit-start']");
   await page.keyboard.press("Enter");

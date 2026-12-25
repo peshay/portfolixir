@@ -144,10 +144,8 @@ async function awayAndBack(page) {
       await pickRange(page2);
 
       await awayAndBack(page2);
-      // Nothing is to happen: the server's answer to a restore arrives
-      // within milliseconds of the connect, so a short settle shows its
-      // absence.
-      await page2.waitForTimeout(750);
+      // Nothing is to happen: the server has answered all the page asked it
+      // (`settle`), a restore too.
       check(await oneYear(page2), "with storage " + name + " the return did not open at 1 year");
       check(
         !(await page2.evaluate(() => /[?&](from|to|year|period)=/.test(location.search))),

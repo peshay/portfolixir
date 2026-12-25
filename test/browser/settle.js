@@ -11,7 +11,9 @@
 //
 // - `settle(page)` waits until the page is connected and nothing on it is
 //   busy, and answers {connected, settled, pending}; the privacy walk reads
-//   a page only once it has settled.
+//   a page only once it has settled. It waits for frames, and a page behind
+//   another one of its context draws one a second: two pages open at once
+//   have a context each.
 // - `visit(page, url)` leaves the page's current document once it has
 //   settled, then goes to `url` (Playwright's `goto`).
 // - `draw(page, html)` the same, then writes `html` as the page's document
