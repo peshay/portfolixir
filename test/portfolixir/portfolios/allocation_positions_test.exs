@@ -22,6 +22,7 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
       put_quotes!: 2,
       put_rate!: 3,
       put_targets!: 2,
+      split_row!: 4,
       tree!: 1
     ]
 
@@ -121,7 +122,9 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   #   value and weight 0 and the full underweight drift — it tells the owner
   #   "this needs buying". The indicative ADR-0023 quantity is taken at the
   #   price the caller gave, else at the latest stored quote, whose date
-  #   (`quote_date`) the entry then names, converted at the stored rate.
+  #   (`quote_date`) the entry then names, converted at the stored rate. A
+  #   quote from before a split counts as what it is worth after it
+  #   (ADR-0028).
   # - Without a price, without a rate to convert it, or at a price of 0 no
   #   quantity is invented, for a held position as for any other; the drift
   #   still shows.
@@ -130,10 +133,11 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
     held = hold!(world, core, "Held", "1000")
     held_at_zero = hold!(world, core, "Held at a price of 0", "100")
 
-    [given, quoted, dollars, no_rate, no_price, worthless] =
+    [given, quoted, split, dollars, no_rate, no_price, worthless] =
       for {name, currency} <- [
             {"Price given", "EUR"},
             {"Quoted", "EUR"},
+            {"Quoted before a split", "EUR"},
             {"Quoted in dollars", "USD"},
             {"Quoted without a rate", "CHF"},
             {"No price", "EUR"},
@@ -142,6 +146,8 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
           do: assign_to!(core, fund!(name, currency))
 
     put_quotes!(quoted, [{~D[2026-07-01], "40"}, {~D[2026-07-18], "25"}])
+    put_quote!(split, ~D[2026-07-14], "110")
+    split_row!(world.portfolio, split, ~D[2026-07-15], {10, 1})
     put_quote!(dollars, ~D[2026-07-17], "50")
     put_rate!("USD", ~D[2026-05-23], "1.25")
     put_quote!(no_rate, ~D[2026-07-16], "50")
@@ -149,8 +155,9 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
     put_targets!(world, [
       {core, held, "0.25"},
       {core, held_at_zero, "0.05"},
-      {core, given, "0.2"},
+      {core, given, "0.09"},
       {core, quoted, "0.15"},
+      {core, split, "0.11"},
       {core, dollars, "0.12"},
       {core, no_rate, "0.1"},
       {core, no_price, "0.08"},
@@ -193,11 +200,13 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
            ) == [
              # position, target, drift, drift in EUR, units to buy, the date
              # of the stored quote they are priced at
-             {"Price given", "0.2", "-0.2", "-200", "-4", nil},
              {"Quoted", "0.15", "-0.15", "-150", "-6", ~D[2026-07-18]},
              # 50 dollars at 1.25 are 40 EUR.
              {"Quoted in dollars", "0.12", "-0.12", "-120", "-3", ~D[2026-07-17]},
+             # 110 before a split of ten for one are 11.
+             {"Quoted before a split", "0.11", "-0.11", "-110", "-10", ~D[2026-07-14]},
              {"Quoted without a rate", "0.1", "-0.1", "-100", nil, ~D[2026-07-16]},
+             {"Price given", "0.09", "-0.09", "-90", "-1.8", nil},
              {"No price", "0.08", "-0.08", "-80", nil, nil},
              {"Price given as 0", "0.05", "-0.05", "-50", nil, nil}
            ]
