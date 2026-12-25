@@ -53,20 +53,20 @@ defmodule Portfolixir.Clock do
   @doc """
   The name of the zone the host clock runs in: `TZ` when it names a zone
   (as `Europe/Berlin`, `:Europe/Berlin` or a `zoneinfo` path), otherwise the
-  zone `/etc/localtime` links to, or `/etc/timezone` names. `nil` when none
+  zone the system's `link` points to, or its zone `file` names. `nil` when none
   of them names a zone — a POSIX rule string in `TZ` included.
   """
-  @spec zone() :: String.t() | nil
-  def zone do
+  @spec zone(Path.t(), Path.t()) :: String.t() | nil
+  def zone(link \\ "/etc/localtime", file \\ "/etc/timezone") do
     case System.get_env("TZ") do
       tz when is_binary(tz) and tz != "" -> zone_name(tz)
-      _unset -> system_zone()
+      _unset -> system_zone(link, file)
     end
   end
 
-  defp system_zone do
-    with {:error, _} <- zone_from_link("/etc/localtime"),
-         {:ok, content} <- File.read("/etc/timezone") do
+  defp system_zone(link, file) do
+    with {:error, _} <- zone_from_link(link),
+         {:ok, content} <- File.read(file) do
       zone_name(content)
     else
       {:ok, zone} -> zone
