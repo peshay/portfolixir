@@ -40,11 +40,11 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
 
   defp stored_bookings, do: Transaction |> Repo.all() |> Enum.sort_by(& &1.id)
 
-  # A buy of 10 as a database may hold it from before the ledger's rules.
-  defp stored_buy!(world, security, date, currency, amounts) do
-    buy = %{type: "buy", date: date, quantity: Decimal.new("10"), currency_code: currency}
+  # A trade as a database may hold it from before the ledger's rules.
+  defp stored_trade!(world, security, {type, quantity}, date, currency, amounts) do
     amounts = Map.new(amounts, fn {field, amount} -> {field, Decimal.new(amount)} end)
-    store_booking!(world, security, Map.merge(buy, amounts))
+    trade = %{type: type, date: date, quantity: Decimal.new(quantity), currency_code: currency}
+    store_booking!(world, security, Map.merge(trade, amounts))
   end
 
   # User story (#1292):
@@ -94,7 +94,7 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
     security = create_security!(name: "US Rate Co", ticker: "URC", currency: "USD")
 
     amounts = %{price: "200.00", fees: "4.90", settlement_fx_rate: "1.000004"}
-    row = stored_buy!(world, security, ~D[2026-04-01], "USD", amounts)
+    row = stored_trade!(world, security, {"buy", "10"}, ~D[2026-04-01], "USD", amounts)
     says = [note: "settlement rate", remedy: "PATCH /api/v1/transactions/:id"]
 
     assert check("transactions/rate_only", says)["rows"] == [
@@ -134,6 +134,7 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
   #   the row's tolerance (a cent and 10 × 0.005, the price's own rounding);
   #   a settlement amount beside it, on a trade booked in one currency, takes
   #   it off no list.
+  # - A sell of 4 × 90.00 - 3.00 - 2.50 = 354.50 is listed with its own cash.
   # - A cash within the tolerance, none stored, and a trade priced in another
   #   currency than its account's, the settlement check's, are not listed.
   # - A trade of a dollar security booked in its account's euros is listed with
@@ -144,21 +145,31 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
     world = base_world()
     euro = create_security!(name: "Cash Mismatch Co", ticker: "CMC")
     dollar = create_security!(name: "Cash Mismatch Inc.", ticker: "CMI", currency: "USD")
-    buy = %{price: "81.00", fees: "5.00", taxes: "1.00"}
+
+    figures = %{
+      "buy" => {"10", %{price: "81.00", fees: "5.00", taxes: "1.00"}},
+      "sell" => {"4", %{price: "90.00", fees: "3.00", taxes: "2.50"}}
+    }
+
     settled = %{gross_amount: "806.00", settlement_amount: "800.00"}
     halved = %{quantity: "5", price: "181.818", fees: "0", taxes: "0", gross_amount: "1818.18"}
     halved = Map.merge(halved, %{settlement_amount: "1818.18", security_amount: "2000.00"})
 
-    [edited, past_the_rule, in_euros | _unlisted] =
-      for {date, security, currency, cash} <- [
-            {~D[2026-04-15], euro, "EUR", %{gross_amount: "806.00"}},
-            {~D[2026-04-16], euro, "EUR", settled},
-            {~D[2026-04-20], dollar, "EUR", halved},
-            {~D[2026-04-17], euro, "EUR", %{gross_amount: "816.01"}},
-            {~D[2026-04-18], euro, "EUR", %{}},
-            {~D[2026-04-19], dollar, "USD", settled}
-          ],
-          do: stored_buy!(world, security, date, currency, Map.merge(buy, cash))
+    [edited, past_the_rule, sold, in_euros | _unlisted] =
+      for {date, type, security, currency, cash} <- [
+            {~D[2026-04-15], "buy", euro, "EUR", %{gross_amount: "806.00"}},
+            {~D[2026-04-16], "buy", euro, "EUR", settled},
+            {~D[2026-04-17], "sell", euro, "EUR", %{gross_amount: "369.50"}},
+            {~D[2026-04-22], "buy", dollar, "EUR", halved},
+            {~D[2026-04-18], "sell", euro, "EUR", %{gross_amount: "354.50"}},
+            {~D[2026-04-19], "buy", euro, "EUR", %{gross_amount: "816.01"}},
+            {~D[2026-04-20], "buy", euro, "EUR", %{}},
+            {~D[2026-04-21], "buy", dollar, "USD", settled}
+          ] do
+        {quantity, amounts} = figures[type]
+        amounts = Map.merge(amounts, cash)
+        stored_trade!(world, security, {type, quantity}, date, currency, amounts)
+      end
 
     report =
       check("transactions/cash_mismatch",
@@ -171,18 +182,44 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
             "and security_amount with it. Nothing is changed automatically."
       )
 
-    {rows, abroad} = Enum.split(report["rows"], 2)
+    bought = %{
+      "portfolio_id" => world.portfolio.id,
+      "security_id" => euro.id,
+      "security_name" => "Cash Mismatch Co",
+      "cash_account_id" => world.cash.id,
+      "type" => "buy",
+      "currency_code" => "EUR",
+      "quantity" => "10",
+      "price" => "81",
+      "fees" => "5",
+      "taxes" => "1",
+      "stored_cash" => "806",
+      "derived_cash" => "816",
+      "difference" => "-10",
+      "tolerance" => "0.06"
+    }
 
-    assert abroad == [
-             %{
+    assert report["rows"] == [
+             Map.merge(bought, %{"id" => edited.id, "date" => "2026-04-15"}),
+             Map.merge(bought, %{"id" => past_the_rule.id, "date" => "2026-04-16"}),
+             Map.merge(bought, %{
+               "id" => sold.id,
+               "date" => "2026-04-17",
+               "type" => "sell",
+               "quantity" => "4",
+               "price" => "90",
+               "fees" => "3",
+               "taxes" => "2.5",
+               "stored_cash" => "369.5",
+               "derived_cash" => "354.5",
+               "difference" => "15",
+               "tolerance" => "0.03"
+             }),
+             Map.merge(bought, %{
                "id" => in_euros.id,
-               "portfolio_id" => world.portfolio.id,
+               "date" => "2026-04-22",
                "security_id" => dollar.id,
                "security_name" => "Cash Mismatch Inc.",
-               "cash_account_id" => world.cash.id,
-               "date" => "2026-04-20",
-               "type" => "buy",
-               "currency_code" => "EUR",
                "quantity" => "5",
                "price" => "181.818",
                "fees" => "0",
@@ -191,31 +228,8 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
                "derived_cash" => "909.09",
                "difference" => "909.09",
                "tolerance" => "0.0125"
-             }
+             })
            ]
-
-    assert rows ==
-             for(
-               {row, date} <- [{edited, "2026-04-15"}, {past_the_rule, "2026-04-16"}],
-               do: %{
-                 "id" => row.id,
-                 "portfolio_id" => world.portfolio.id,
-                 "security_id" => euro.id,
-                 "security_name" => "Cash Mismatch Co",
-                 "cash_account_id" => world.cash.id,
-                 "date" => date,
-                 "type" => "buy",
-                 "currency_code" => "EUR",
-                 "quantity" => "10",
-                 "price" => "81",
-                 "fees" => "5",
-                 "taxes" => "1",
-                 "stored_cash" => "806",
-                 "derived_cash" => "816",
-                 "difference" => "-10",
-                 "tolerance" => "0.06"
-               }
-             )
   end
 
   # User story (#1490, N-02):
