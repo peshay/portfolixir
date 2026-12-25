@@ -8,6 +8,7 @@ description: Decision to track cash with periodic absolute-balance snapshots (pl
 
 - **Status:** Accepted
 - **Date:** 2026-06-09
+- **Amended:** 2026-12-24. The sections below state the rules as amended.
 
 ## Context
 
@@ -53,20 +54,24 @@ ledger.
   **cash truth comes from the snapshot**, not from deriving the account out of
   trades — so an account that is both a depot settlement account and a daily
   current account does not have to be reconciled by hand.
-- **"Counts toward the cash quote" flag.** Each cash account can be marked as
-  counting toward the cash quote (`counts_toward_cash_quote`, default on), or as
-  reference-only — so a business account can be visible without distorting the
-  private cash quote. A reference-only account stays listed and inside the total
-  cash; only the quote is computed as if it did not exist.
+- **What counts toward the cash quote.** Each cash account has a
+  `liquidity_role`: `free_cash` (the default), `credit_line` or `reserve`. Only
+  a `free_cash` account whose balance is not negative counts. A reserve, such as
+  a business account, stays visible without distorting the private cash quote.
+  Every account stays listed and inside the total cash. *Why not a yes or no:*
+  that could not say that a drawn credit line is a debt and that its unused part
+  is no cash.
 - **Cash quote in the valuation.** The valuation reports
-  `cash_quote = total_cash / total_with_cash` next to the existing totals, so the
-  figure does not have to be re-derived by every caller.
+  `cash_quote = counting_cash / (total_value + counting_cash)` next to the
+  existing totals, so the figure does not have to be re-derived by every caller.
+  `counting_cash` is the cash that counts and `total_value` the securities, so
+  the quote is computed as if the other accounts did not exist.
 
 Delivery is incremental: the **cash quote** shipped first (computable from the
 totals that already exist), then the **balance-snapshot** kind (the
 `balance_adjustment` transaction, `POST /api/v1/cash_accounts/:id/balance`, and
-the anchored balance derivation), then the **counts-toward** flag as its own
-small story.
+the anchored balance derivation), then what counts toward the quote as its
+own small story.
 
 ## Consequences
 
@@ -81,5 +86,11 @@ small story.
   export, or a read-only bank API) writes the same snapshots through the API — so
   manual-now and automated-later use one model, with no payments or orders and no
   live banking integration.
-- New surface: a snapshot transaction kind, a cash-account flag, and a cash-quote
+- New surface: a snapshot transaction kind, a cash account's role, and a cash-quote
   field, each with API/MCP coverage, tests, and user documentation.
+
+## Amendments
+
+- **2026-12-24:** the `liquidity_role` replaced a yes-or-no flag, and the quote
+  leaves out what does not count on both sides. Built on 2026-06-15; the record
+  had kept the first form.

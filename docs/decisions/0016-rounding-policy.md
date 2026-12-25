@@ -8,6 +8,7 @@ description: Decision to carry full Decimal precision through all computation an
 
 - **Status:** Accepted
 - **Date:** 2026-06-14
+- **Amended:** 2026-12-24. The sections below state the rules as amended.
 
 ## Context
 
@@ -55,13 +56,30 @@ Constraints that apply:
    full-precision stored/computed `Decimal` as `:normal` strings. The consumer
    decides how to present. (Reaffirms [ADR-0002](0002-thin-mcp-over-json-api.html).)
 
+   This holds for money, quantities, prices and exchange rates as they are stored,
+   and for whatever is summed or converted from them. Two things may be cut:
+   - **A computed ratio, mean or projected price,** to a fixed number of places as
+     it leaves its computation: 6 for the money-weighted return, the derived
+     metrics, bond figures, projected prices and the ratio of an implausible quote,
+     4 for the wealth multiple, the hit rate and a news feed's yield, 2 for the
+     seconds a block takes, and whole days for a holding period. *Why:* a quotient
+     mostly does not end, so its last digits come from the division and not from
+     the ledger. No stored amount is computed from one of them.
+   - **An amount compared with one stated in cents,** to the cent: the tax expected
+     of a recorded statement (ADR-0031 §4) and the amount named as expected when a
+     booking is refused (ADR-0053 §9).
+
 4. **Human boundary (LiveView/SVG UI and human-facing exports) — round here, and
    only here**, with scale per value class and mode `:half_up` (kaufmännische
    Rundung, matching the broker and tax statements users reconcile against; also the
    `Decimal` default context):
    - **Money:** 2 decimal places (currency minor unit; 2 is the baseline — see
      open refinement below).
-   - **Percentages** (weights, P&L %, allocation drift): 2 decimal places.
+   - **Computed percentages** (weights, P&L %, allocation drift): 1 decimal place,
+     and 2 where one would hide the figure: a prediction's returns and excess, a
+     bond's yields, and a yearly rate named in a sentence or a legend.
+   - **Entered percentages** (a plan's weights, a fixed rate, a coupon): every
+     digit stored. *Why:* a form must read what it saved.
    - **FX rates:** 6 decimal places.
    - **Quantities:** up to 6 decimal places, trailing zeros trimmed.
 
@@ -92,5 +110,11 @@ handled in [ADR-0007](0007-currency-conversion-with-exchange-rates.html)) are a
 later refinement, not part of this decision.
 
 **Off-limits.** Rounding intermediate results; persisting presentation-rounded
-amounts; rounding inside the JSON API/MCP responses; using float tolerance anywhere
-in money math (assertions stay Decimal-exact, [ADR-0003](0003-decimal-for-money.html)).
+amounts; rounding inside the JSON API/MCP responses (except as §3 says); using
+float tolerance anywhere in money math (assertions stay Decimal-exact, [ADR-0003](0003-decimal-for-money.html)).
+
+## Amendments
+
+- **2026-12-24:** what a payload may cut (§3), and percentages with one decimal
+  (§4, which had said two). Both as built: the pages had shown one decimal since
+  before this record.

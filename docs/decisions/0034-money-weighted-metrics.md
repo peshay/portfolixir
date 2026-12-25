@@ -1,307 +1,166 @@
 ---
 layout: docs
 title: "ADR-0034: money-weighted metrics — net invested capital, wealth multiple, and a hand-rolled XIRR next to TTWROR"
-description: 'Design decision for issue #568, consolidating the 2026-07-12 design session and the owner sign-off given the same day. Exactly four transaction kinds are external flows (deposit, removal, inbound delivery, outbound delivery, plus balance_adjustment as a signed external flow); the flow classifier is parameterized by scope so the benchmark comparison (#572) can reuse it. XIRR is hand-rolled with float64 confined to the solver and Decimal everywhere else, nothing persisted. Net invested at or below zero renders "n/a", never a negative multiple, and period-scoped invested capital is shown as two labeled numbers.'
+description: "Invested capital, the wealth multiple and the money-weighted return stand beside the time-weighted return. Deposits, removals, deliveries and balance adjustments are external flows. Floats stay inside one solver. A window under a year is never annualized, and no rate is invented."
 ---
 
 # ADR-0034: money-weighted metrics — net invested capital, wealth multiple, and a hand-rolled XIRR next to TTWROR
 
-- **Status:** Accepted (owner sign-off 2026-07-12 on
-  [#568](https://github.com/peshay/portfolixir/issues/568); this record
-  consolidates the design-session memo and that sign-off — decision gate per
-  [ADR-0026](0026-epic-batch-workflow.html))
-- **Date:** 2026-08-02
-- **Amended:**
-  - 2026-10-02, §2's tolerance: the solver scales large flows before it
-    tests it (see "Amendment (2026-10-02)" below). Adopted by the merge of
-    the Sprint 18 planning PR.
-  - 2026-12-24, §2's period MWR: a window under a year that had days without
-    money states none, and says why (#1670; see "Amendment (2026-12-24)"
-    below). Owner, 2026-12-24: the recommended option.
-  - 2026-12-24, §1's flows and §3's invested capital: value that enters or
-    leaves the total for want of an exchange rate counts as money put in or
-    taken out (#1690; see the last amendment).
+- **Status:** Accepted on 2026-07-12, recorded on 2026-08-02
+- **Amended:** 2026-10-02, 2026-12-24 (twice) and 2026-12-25, each folded into
+  its section.
+- **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/0ec6b4ceccd26c421be36aa92b70d6f0b6ee220a/docs/decisions/0034-money-weighted-metrics.md)
 
 ## Context
 
-The performance surface leads with TTWROR
-([ADR-0010](0010-ttwror-performance-series.html)). TTWROR is cashflow-neutral:
-it answers "how did the investments perform, as if deposits and withdrawals
-never happened". For a portfolio with heavy later contributions, a max-period
-TTWROR reads as a wealth multiple it is not — a cumulative percentage in the
-thousands can coexist with a real wealth multiple in the single digits.
-Portfolio Performance shows TTWROR and IRR side by side; Portfolixir should
-too, with a one-line explanation of what each answers.
-
-Issue [#568](https://github.com/peshay/portfolixir/issues/568) asks for three
-figures next to TTWROR:
-
-- **Net invested capital** — external inflows minus outflows over the period.
-- **Wealth multiple** — current value divided by net invested capital.
-- **Money-weighted return (IRR/XIRR)** — per annum for the period.
-
-The engine prerequisite is settled:
-[#545](https://github.com/peshay/portfolixir/issues/545) (trade-price
-re-pricing inflating long-period TTWROR) was fixed and closed on 2026-07-25,
-so the metric set explains numbers that are no longer about to change.
+The time-weighted return (TTWROR, ADR-0010) says how the investments performed,
+as if deposits and withdrawals had never happened. If most of the money came
+late, it is easily misread as the growth of that money: a TTWROR in the
+thousands of percent can stand beside a portfolio worth only a few times what
+was paid in. Portfolio Performance shows a second figure beside it, the
+internal rate of return (IRR, or XIRR for irregular dates). This yearly rate
+counts when money came and went.
 
 ## Decision
 
-Owner-confirmed on 2026-07-12, recorded here verbatim in substance:
+Three figures stand beside TTWROR: the net invested capital, the wealth
+multiple and the money-weighted return. TTWROR keeps its definition. The page
+explains what TTWROR and the money-weighted return each answer. The API and the
+MCP companion give the figures as decimal strings and say why a rate is
+missing.
 
-### 1. Flow definition — PP-compatible, classifier parameterized by scope
+### 1. Flow definition: as in Portfolio Performance, with the scope as a parameter
 
-At portfolio scope, exactly **four** transaction kinds are external flows:
-`deposit`, `removal`, `inbound_delivery`, `outbound_delivery` — deliveries at
-full transaction value, per the Portfolio Performance manual. Everything else
-is internal: dividends and interest raise performance, fees and taxes reduce
-it, buys/sells and transfers between own accounts net to zero.
-`balance_adjustment` is an **external signed flow** — it fabricates value with
-no internal counterpart.
+Exactly four transaction kinds bring money or securities into a portfolio or
+out of it, and are its external flows: `deposit`, `removal`, `inbound_delivery`
+and `outbound_delivery`. A delivery counts with its full transaction value. A
+`balance_adjustment` counts as an external flow too, with its sign, because no
+other booking balances the value it adds or removes.
 
-The classifier takes the **scope as a parameter**: at per-security scope,
-buy/sell/dividend invert their roles and taxes drop out (PP semantics).
-Per-security IRR itself is deferred; the parameterization exists so the
-benchmark comparison ([#572](https://github.com/peshay/portfolixir/issues/572))
-and a later per-security view consume the same classifier instead of forking
-the flow definition.
+Everything else is internal. Dividends and interest raise the return, and fees
+and taxes lower it. Buys, sells and transfers between the operator's own
+accounts net to zero. For a single view, value that crosses the view's edge is
+a flow as well (ADR-0019).
 
-### 2. XIRR — hand-rolled, float64 confined to the solver
+**Value without an exchange rate.** What enters the total with a currency's
+first rate counts as money put in on that day, and what leaves the total for
+want of a rate as money taken out (ADR-0010 §5). It is no external flow, and
+those stay as booked. *Why:* each figure here says what became of the money
+that was there. Otherwise a portfolio that earned nothing would show a gain on
+the day a rate appears.
 
-Existing Elixir XIRR packages are float-based and unmaintained; the solver is
-hand-rolled (on the order of a hundred lines):
+**An opening value below zero,** such as an overdraft, is money received on the
+first day, as one above zero is money put in. *Why:* left out, a period that
+made a gain could show a loss.
 
-- Newton's method from initial guess `0.1` with the analytic derivative,
-  falling back to bracketed bisection on `(−0.999999, +10]`.
-- Day-count Act/365; convergence tolerance `1e-7` (Excel-compatible);
-  iteration cap ~200.
-- All flows of one sign → the metric renders "n/a"; no root is invented.
-- Windows shorter than one year show the **non-annualized period MWR** —
-  annualizing a short window explodes the figure (a known PP complaint).
+The classification exists once, takes the scope as a parameter and also serves
+the benchmark comparison (ADR-0046). *Why:* every figure then reads the same
+flows, and none brings a definition of its own.
 
-**Precision policy — the explicit exception:** `Decimal` end-to-end for
-flows, net invested capital, and the wealth multiple
-([ADR-0003](0003-decimal-for-money.html)); **float64 only inside the XIRR
-solver**, whose result returns as a rounded `Decimal` and is never persisted.
-Matching Excel and Portfolio Performance (both float64) is the correctness
-criterion; a pure-Decimal exp/ln implementation is complexity for
-sub-display-precision benefit. The exception is documented in the solver's
-module doc and ends at the solver boundary.
+**Put off: the return of a single security.** There, buys, sells and dividends
+would turn from internal into external flows, and taxes would drop out, as in
+Portfolio Performance. This scope is not built, and no condition is set that
+reopens it. If it comes, it uses this classification and not a second one.
 
-### 3. Denominator semantics and honest rendering
+### 2. XIRR: hand-rolled, with float64 only inside the solver
 
-- Net invested capital at or below zero → wealth multiple and "% on invested"
-  render **"n/a"**, never a negative or infinite multiple.
-- Period-scoped invested capital is shown as **two labeled numbers** —
-  opening value and net period flows — not one merged figure (PP's combined
-  widget confuses its own forum).
-- Multi-currency: each flow converts at flow-date FX through the EUR hub
-  ([ADR-0007](0007-currency-conversion-with-exchange-rates.html)); the result
-  is the EUR-investor IRR including FX, and the surface says so.
+**The solver is our own.** *Why:* the existing Elixir packages for XIRR are
+float-based and not maintained. It uses Newton's method from a guess of 10 %,
+and if that fails, bisection between −99.9999 % and 1,000 %. A year has 365
+days (Act/365).
 
-### Surface copy
+**One exception to `Decimal`** (ADR-0003). Flows, invested capital and the
+wealth multiple are `Decimal` throughout. Only the solver computes in float64.
+Its result comes back as a `Decimal` rounded to six places and is never stored.
+*Why:* the solver is correct when it matches Excel and Portfolio Performance,
+which both use float64. Pure `Decimal` would be more complex and only improve
+digits that are never shown.
 
-> TTWROR: how well the investments performed, as if deposits and withdrawals
-> never happened. IRR: how well the money actually grew, including when it
-> was added or removed.
+**No rate is invented.** If all flows have the same sign, or the solver finds
+no rate, none is given. A yearly rate above 100,000 % is not given either. No
+rate is ever at or below −1, a loss of 100 %. One that rounds there reads
+−0.999999.
 
-Presented per the microcopy standard (impersonal, terse; explanation in the
-ⓘ tooltip, not in the sightline).
+**Large flows are scaled first.** If the largest flow is above one million, all
+flows are multiplied, in `Decimal`, so that the largest is one million. Up to
+that amount nothing is scaled. *Why:* the solver's tolerance is an absolute
+amount, `1e-7` to agree with Excel, which floats cannot reach for very large
+flows, and scaling does not change the rate. A relative tolerance was rejected,
+because it could also move the figures of small portfolios.
+
+**A window shorter than a year is not annualized.** It shows the money-weighted
+return of the period itself (MWR) instead of the IRR. Shorter than a year means
+fewer than 365 days, the first and the last one counted. *Why:* a few good
+days, stretched to a year, give an absurd rate. For the same reason, a closed
+trade held for under 365 days has no yearly return.
+
+**No MWR over days without money.** In a window shorter than a year, the MWR is
+null when the window held no money on more than one in twenty of its days.
+
+- A day without money is one at whose end the value is zero or below. Here the
+  window's last day counts neither as an empty day nor as a day of the window,
+  because money that leaves on it was there on every day that the return
+  covers.
+- The reason, `days_without_money`, stands beside the empty figure, and the
+  page says it in words.
+- Where the yearly rate lies beyond the solver's range, above 100,000 % or
+  below −99.9999 %, a window can still have an MWR. The same limit applies to
+  it there, however long the window is.
+- The rule takes no IRR away, with one exception. A window of any length that
+  opens below zero and has that many days without money has neither figure.
+  *Why:* the rate of those days is the rate of the debt. An overdraft that only
+  grows by its interest would read as a gain.
+- The yearly return of a single trade is not affected.
+
+*Why:* the MWR is the yearly rate compounded over every day of the window. If
+the money came in three days before the end, the rate of those days would be
+stretched over the empty ones and show a return that nobody made. The result
+and the TTWROR beside it say what those days made. *Why a share of the days:*
+one empty day hardly changes the return of a window of 355 days, but it doubles
+that of a window of two. *Why one in twenty:* the day before the year's first
+deposit, or a day between a sale and the next purchase, must not take the
+figure away. Counting only the days with money was rejected, because two
+windows of one portfolio would no longer compare. So was keeping the stretched
+figure with a note, because it says nothing.
+
+**In the benchmark comparison** (ADR-0046) each side is asked about its own
+money, so a portfolio that lost everything leaves the benchmark's plan its MWR.
+Where the portfolio has none for days without money, the plan has none either.
+*Why:* the same payment took the plan's money out, and what is left in it is
+only the difference between the two. A comparison that covers no day has no MWR
+on either side.
+
+### 3. The denominator, and when a figure reads "n/a"
+
+- **Net invested capital** is the value at the start of the period plus the net
+  external flows, plus what entered less what left for want of an exchange rate
+  (§1). It is shown as these labeled numbers, the third only where it is not
+  zero. *Why:* a single merged figure confuses the users of Portfolio
+  Performance.
+- **The wealth multiple** is the value at the end of the period divided by the
+  net invested capital. It is never a negative or infinite number: if that
+  capital is zero or below, or the value at the end is below zero, it reads
+  "n/a". The same holds for a gain in percent of the invested capital, which is
+  not built.
+- **Several currencies:** Each flow is converted through EUR at the exchange
+  rate of its own day (ADR-0007). The money-weighted return is therefore that
+  of an investor who counts in euros, with all currency moves included, and the
+  surface says so.
 
 ## Consequences
 
-- A flow classifier lives in the performance context, parameterized by scope,
-  shared by net invested capital, XIRR, and later #572.
-- The Wealth view shows net invested capital, wealth multiple, and IRR next
-  to TTWROR, each with its tooltip explanation; API and MCP expose the same
-  figures as strings (AGENTS.md coverage rule).
-- Deterministic `Decimal` test fixtures pin: the flow classification per
-  kind, the XIRR solver against Excel-verified synthetic cases, the "n/a"
-  paths (net invested ≤ 0, all-same-sign flows), the short-window
-  non-annualized rendering, and flow-date FX conversion.
-- [ADR-0010](0010-ttwror-performance-series.html) is untouched: TTWROR keeps
-  its definition; these metrics are additions beside it.
-- Implementation is ledger/money-domain math and therefore **risk-tier**
-  ([ADR-0026](0026-epic-batch-workflow.html)): its own small PR with real
-  human review.
+- The rule on days without money asks whether money was there, not how much. A
+  window that held a tiny amount until a large deposit came in near its end
+  still shows a stretched MWR.
 
-## Amendment (2026-10-02): the solver scales large flows before it tests its tolerance
+## Amendments
 
-**Why.** §2 accepts a root when `|NPV|` is below `1e-7` in absolute terms.
-The solver's one float step cannot meet that once the amounts run to about
-`1e8`: the closing act of Sprint 17's PR gamma measured no rate for 16 of 80
-synthetic trades at about `1e8` and for 48 of 80 at about `1e9`, where a
-rate exists. That PR fixed the per-trade figure only, inside
-`Ledger.TradeReturn`, by scaling a trade's flows to a cost of one million
-before solving (#1031). The two other callers, the portfolio and view
-money-weighted return and the benchmark's IRR (both through
-`IRR.for_summary/2`), still pass unscaled flows. A large portfolio in a
-high-nominal currency (KRW, IDR, HUF, a large JPY book) can therefore read
-"n/a" where a rate exists.
-
-**What changes.** One sentence of §2's method:
-
-- Before the float step, if the largest absolute cashflow exceeds
-  `1,000,000`, `solve/2` multiplies every cashflow by
-  `1,000,000 ÷ that largest absolute amount`, in `Decimal`. The tolerance
-  `1e-7` is then tested on the scaled `NPV`. The rate is scale-free, so the
-  root is the same root.
-- Below that threshold nothing is scaled, so **every figure for flows up to
-  a million is byte-identical by construction**, not by measurement.
-- `Ledger.TradeReturn`'s own scaling is removed, because the solver now does
-  it for every caller.
-- `finalize/1` never returns a rate at or below `−1`: a Newton root that
-  rounds to `−1.000000` returns `−0.999999`, the bisection bracket's own
-  floor. This is unreachable today and becomes a stated property.
-
-**What does not change:** Newton from `0.1`, the bisection bracket
-`(−0.999999, +10]`, Act/365, the iteration cap, the six-decimal rounding, the
-degenerate reasons, and the float exception's boundary. Scaling happens in
-`Decimal` before the boundary; the float exception is not widened.
-
-**Why scaling and not a relative tolerance.** A relative tolerance moves the
-acceptance test for small amounts as well, so every stored fixture's
-last digit would have to be re-proven. Scaling above a threshold leaves
-everything under it untouched, and it is the shape of the fix the
-per-trade figure already ships with (that one scales to the trade's cost;
-the solver scales to its largest flow, which works for every caller).
-
-**The identities the building story pins** (risk-tier, ADR-0036):
-
-1. Every existing solver, walk, benchmark and trade fixture returns the same
-   rate, byte for byte. A trade fixture over a million whose rate moves in
-   the sixth decimal (its scale factor changes from cost-based to
-   largest-flow-based) is reported as a finding, never re-baselined
-   silently.
-2. The synthetic trades and portfolios that read "n/a" at about `1e8` and
-   `1e9` return the rate the same flows return at one millionth of the
-   amounts, within the six-decimal rounding.
-3. No rate is ever at or below `−1`.
-
-The mutation check for identity 2: removing the scaling turns the test red.
-
-## Amendment (2026-12-24): a window under a year that had days without money states no MWR
-
-**Status:** adopted. Owner, 2026-12-24: the recommended option, (b), for
-#1670. It changes the last point of §2 and leaves the rest of the record.
-
-**The rule.** The money-weighted return (MWR) of a window shorter than a year
-is null where the window held no money on more than one in twenty of its days.
-Its reason, `days_without_money`, stands beside it in the read, and the page
-says it in words.
-
-- A day without money is one at whose end the scope's value is zero or below.
-  The window's last day is neither asked nor counted: money that leaves on it
-  was there on every day the return is worked out over.
-- Up to one day in twenty does not count. The day before the first deposit of
-  a year to date and the day between a sale and the next purchase take no
-  figure from a window in which the money was there. The share is what counts
-  and not the day: one day without money stretches the return of a window of
-  355 days from 10.0 % to 10.03 %, that of a window of two days from 10 % to
-  21 %. At the limit it reads 10.6 % for 10 %.
-- A window is shorter than a year as the pages read it: fewer than 365 days,
-  the first and the last one counted.
-- #1647 withholds the MWR for the same reason where the yearly rate lies
-  beyond the solver's range, in a window of any length. There the same share
-  is allowed now, where a single day without money was enough.
-
-**The example** (synthetic). A view's money comes in three days before the end
-of a year to date: 1,000.00 on 19 December stand at 1,010.00 on the 22nd. The
-result is 10.00 and the TTWROR 1.0 %.
-
-- Before, the MWR beside them read +224.6 %.
-- Now it is null: the window held no money on 352 of the 355 days before its
-  last.
-
-**The benchmark comparison** (ADR-0046) asks each side about its own money:
-the portfolio about its value, the replayed plan about what its units are
-worth at the end of the day.
-
-- A portfolio that lost everything leaves the plan its MWR. 1,000.00 paid in
-  on 1 January are gone in a fee on the 4th: the plan at 2 % a year still
-  holds them and reads 0.49 % on 1 April. The portfolio has no MWR because
-  nothing came back, the solver's own case.
-- Where the portfolio has none for days without money, the plan has none
-  either. The same payment took the plan's money out, and what is left is the
-  difference between the two: 200.00 where 1,000.00 fell to 800.00 and were
-  paid out. Its rate would be stretched over the empty days as well.
-- A comparison that covers no day has no MWR on either side, and says
-  `too_few_cashflows`.
-
-**Why.** §2 shows a short window's own rate because annualizing it explodes
-the figure. The MWR is the yearly rate compounded over every day of the
-window, the days without money among them. Three days at 1 % are 235.6 % a
-year, and over 355 days that is the same explosion under the other name, a
-return nobody made. The result and the TTWROR beside it say what the three
-days made.
-
-**Not taken:** (a), compounding over the days with money alone. The MWR would
-have a second meaning, and two windows of one portfolio would no longer
-compare. (c), keeping the figure and calling it stretched in the basis. It
-would stay on the page where it says nothing.
-
-**What does not change.** Every IRR. The MWR of a window that held money
-throughout. A window of a year or more: the pages show its IRR, and its MWR in
-the read is worked out as before, apart from the share that #1647's case is
-now allowed. The return of a single trade, which has its own rule. Nothing is
-stored, so nothing is rewritten.
-
-**A limit.** The rule asks whether money was there, not how much. A window
-that held 5.00 until 1,000.00 came in three days before its end keeps its
-stretched MWR.
-
-## Amendment (2026-12-24): value that enters without an exchange rate is money put in (#1690)
-
-[ADR-0010](0010-ttwror-performance-series.html)'s amendment of the same day
-says which value enters or leaves the total because a currency has no exchange
-rate yet, and on which day.
-
-1. **IRR and MWR** read what enters as money put in on that day and what leaves
-   as money taken out. The external flows of §1 stay the four kinds, and the
-   net external flows stay as booked.
-2. **The invested capital** is the opening value plus the net external flows
-   plus what entered less what left (`unrated_value`). The wealth multiple is
-   the end value divided by it. The page names the third number beside the two
-   of §3 where it is not zero.
-
-**Why.** Each of these figures says what became of the money that was there.
-1,000.00 EUR and 2,000.00 CHF paid in, the franc first rated two weeks later at
-1.25 EUR, end at 3,500.00 EUR with nothing earned. Without the rule they read a
-multiple of ×3.5 beside a TTWROR of 0 %.
-
-## Amendment (2026-12-25): a period that opens below zero opens with money received (#1710)
-
-Decided on 2026-12-25 under the owner's standing word to take the recommended
-option, here the repair #1710 recommends. The paragraph on days without money
-was added while building it.
-
-**What was wrong.** An opening value above zero is the first money put in. One
-below zero was left out of the cash flows. A period that opened with an overdraft
-of 900.00, was paid 1,792.20 on its first day, 538.70 two days later and 810.00
-the day after, its last, and ended at 2,661.92 made 421.02. Its MWR read -24.1 %.
-
-**The rule.** An opening value below zero is money received on the first day, as
-one above zero is money put in. The period reads +40.0 %.
-
-**Days without money.** A period that opens below zero has no IRR either where
-more than one in twenty of its days before the last ended without money, and no
-MWR, whatever its length. *Why:* the rate of those days is the rate of the debt.
-An overdraft of 900.00 that interest takes to 950.00 in a year lost 50.00 and
-would read +5.6 %.
-
-The benchmark's plan opens with the same value and is asked about its own days.
-The invested capital counted such an opening value before, and stays.
-
-## References
-
-- Issue [#568](https://github.com/peshay/portfolixir/issues/568) — problem
-  statement, design-session memo, and owner sign-off (2026-07-12)
-- `_bmad-output/planning-artifacts/design-session-results-2026-07-12.md`,
-  Session B — the underlying research memo
-- [#572](https://github.com/peshay/portfolixir/issues/572) — benchmark
-  comparison, the second consumer of the flow classifier
-- [#545](https://github.com/peshay/portfolixir/issues/545) — the sequencing
-  prerequisite, closed 2026-07-25
-- [ADR-0003](0003-decimal-for-money.html), [ADR-0007](0007-currency-conversion-with-exchange-rates.html),
-  [ADR-0010](0010-ttwror-performance-series.html),
-  [ADR-0026](0026-epic-batch-workflow.html)
+- **2026-10-02:** the solver scales all flows, for every caller, when the
+  largest is above one million, and no rate is at or below −1 (§2).
+- **2026-12-24:** the MWR is null when more than one day in twenty held no
+  money, and the reason stands beside it (§2).
+- **2026-12-24** (#1690): (1) value that enters or leaves for want of an
+  exchange rate counts as money put in or taken out (§1); (2) it is part of the
+  invested capital and so of the wealth multiple (§3).
+- **2026-12-25** (#1710): an opening value below zero is money received (§1).
+  Such a period with too many days without money has no IRR either (§2).

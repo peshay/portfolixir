@@ -38,15 +38,15 @@ from the valuation entirely and the totals stop matching reality.
 This is the security-side sibling of the cash-account problem solved in
 [ADR-0009](0009-cash-as-balance-snapshots.html): there a reference-only cash
 account stays listed and inside the total cash, but the **cash quote** is
-computed as if it did not exist (`counts_toward_cash_quote`). The forces are the
+computed as if it did not exist (its `liquidity_role`). The forces are the
 same — a position must stay visible in the totals while one specific ratio is
 computed without it — so the solution mirrors that pattern.
 
 ## Decision
 
 Add a per-security boolean **`excluded_from_allocation_targets`** (default
-`false`, non-null), cast and validated on the security changeset exactly like the
-cash account's `counts_toward_cash_quote`.
+`false`, non-null), cast and validated on the security changeset like the cash
+account's `liquidity_role`.
 
 - **Allocation only.** The flag changes only the allocation view. The steering
   basis (the 100%) is the valued positions' total **minus** flagged positions;
