@@ -29,7 +29,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
     ]
 
   import PortfolixirWeb.BrowserWalk,
-    only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
+    only: [assert_answers: 2, hold_sandbox!: 2, keep_derived!: 0, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -47,6 +47,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
     hold_sandbox!(setup_sandbox(%{async: false}), 240_000)
     base_url = serve!()
     ReviewSeedBoard.load_seed!()
+    keep_derived!()
 
     args = %{
       base_url: base_url,
