@@ -160,7 +160,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
             "each account, GET /api/v1/cash_accounts balance after − before (no read " <>
             "answers a correction before it is confirmed); balances as of today",
         pin:
-          {"test/portfolixir_web/live/imports_correction_live_test.exs",
+          {"test/portfolixir_web/live/imports_correction_confirm_live_test.exs",
            "the total per account is each account's balance change across the confirm"}
       ],
     {"lib/portfolixir_web/live/classifications_live.ex",

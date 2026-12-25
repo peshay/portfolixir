@@ -124,6 +124,9 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `session/1`, `upload/3`, `choose_file/3`, `mapping_params/1`, `choose/2`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it, in a browser session of the test's own. |
 | `mapping_row/2`, `chosen/3`, `counted/3`, `moves/1`, `waits?/1` | `PortfolixirWeb.ImportsPage` | An account's row in the mapping: its choice, its count, its balance's move; whether the confirm waits for a choice. |
 | `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |
+| `gross_csv/0`, `refund_csv/0`, `sales/1`, `trade/5`, `units/1`, `arbolia/0`, `drifted/1` | `PortfolixirWeb.ImportCorrection` | Files whose rows an earlier version of the import booked with another amount. |
+| `import_earlier!/2`, `with_refused/1`, `booked/2,3`, `edit!/2,3`, `balance/1` | `PortfolixirWeb.ImportCorrection` | Such a file booked as that version did, its bookings, and what they leave on an account. |
+| `drop!/3`, `open_dialog/1`, `correct/1`, `figures/2`, `state/2`, `subject/1`, `said/2` | `PortfolixirWeb.ImportCorrection` | The file dropped again, the correction confirmed, and what its section and its dialog say. |
 | `csv/1` | `Portfolixir.ImportBenchFile` | An export of any size. |
 | **Locks and races** | | |
 | `database!/0`, `race!/3,4`, `lock?/1`, `locks?/1,2`, `updates?/1`, `query?/1` | `Portfolixir.LockRace` | Two writers on two real connections, the first held after a query. |
