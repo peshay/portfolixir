@@ -5,8 +5,11 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
   # (test/portfolixir/ledger).
   use PortfolixirWeb.ConnCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 3]
+
   import Portfolixir.WorldFixtures,
     only: [
+      account_trade!: 5,
       add_depot: 2,
       base_world: 0,
       base_world: 1,
@@ -21,7 +24,9 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
   import PortfolixirWeb.ConnCase,
     only: [api_data: 1, api_errors: 1, api_request: 2, api_request: 3]
 
+  alias Portfolixir.Journal
   alias Portfolixir.Ledger
+  alias Portfolixir.MergeWorlds
 
   @path "/api/v1/transactions"
 
@@ -110,7 +115,8 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
   # - security_amount, settlement_amount and settlement_fx_rate round-trip as
   #   Decimal strings.
   # - A cash amount that is not the settlement plus the fees answers 422 with
-  #   the amount it must be (#395).
+  #   the amount it must be (#395), a rate with neither amount 422 asking for
+  #   the cash (H35); neither is booked.
   test "creates a cross-currency buy with settlement FX fields" do
     world = base_world()
     dollar = create_security!(name: "US Equity", ticker: "USX", currency: "USD")
@@ -140,14 +146,186 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
            } = attrs |> post_transaction() |> json_response(201)
 
     unpaid_fee = Map.merge(attrs, %{"fees" => "4.90", "gross_amount" => "1818.18"})
+    rate_only = Map.drop(attrs, ["security_amount", "settlement_amount", "gross_amount"])
 
-    assert unpaid_fee |> post_transaction() |> json_response(422) == %{
+    for {refused, reason} <- [
+          {unpaid_fee,
+           "must equal the settlement amount plus fees and taxes (1823.081818), within 0.01"},
+          {rate_only, "is required for a cross-currency trade without a settlement amount"}
+        ] do
+      assert %{"errors" => %{"gross_amount" => [message]} = errors} =
+               refused |> post_transaction() |> json_response(422)
+
+      assert map_size(errors) == 1
+      assert message =~ reason
+    end
+
+    assert cash_balances([world.cash]) == ["-1818.181818"]
+  end
+
+  # User story (E25 S4, G16):
+  # As the operator's agent booking an amount with more decimals than the
+  # ledger keeps,
+  # I want what I am answered, what is stored and what the journal records to
+  # be the one rounded number,
+  # so that no two reads of a booking disagree.
+  test "an amount past the ledger's scale is stored, answered and journaled alike" do
+    world = base_world()
+
+    booked =
+      %{
+        "portfolio_id" => world.portfolio.id,
+        "securities_account_id" => world.depot.id,
+        "security_id" => create_security!().id,
+        "type" => "buy",
+        "date" => "2026-01-02",
+        "quantity" => "1.0000000000005",
+        "price" => "10.1234565",
+        "currency_code" => "EUR"
+      }
+      |> post_transaction()
+      |> json_response(201)
+      |> Map.fetch!("data")
+
+    stored = Ledger.get_transaction(booked["id"])
+    [entry] = Journal.list_entries(resource_type: "transaction")
+
+    for {field, rounded} <- [quantity: "1.000000000001", price: "10.123457"] do
+      name = to_string(field)
+      assert booked[name] == rounded
+      assert_decimal(Map.fetch!(stored, field), rounded, name)
+      assert_decimal(Decimal.new(entry.after[name]), rounded, name)
+    end
+  end
+
+  # User story (#1371; ADR-0053, amendment of 2026-11-02, the identity):
+  # As an API client correcting an imported buy (and the LLM I connect over
+  # MCP),
+  # I want a PATCH of its price refused unless it states the cash too, and
+  # every reading to follow the cash stated,
+  # so that the cash balance, the holding's cost and the lot read one cost.
+  #
+  # Acceptance criteria (10 at 80.00, fees 5.00, taxes 1.00, cash 806.00):
+  # - A price of 81.00 alone, or beside the cash the old figures gave, answers
+  #   422 on gross_amount; the booking and the balance stay.
+  # - Beside 816.00 it is stored. The balance reads -816, the holding's cost
+  #   810 (quantity × price by its own rule, ADR-0033), the open lot carries
+  #   the fees and the taxes, and a sale at 90 closes it on a basis of 816.
+  test "a corrected buy states its cash, and every reading follows it" do
+    world = base_world()
+    security = create_security!()
+
+    buy =
+      MergeWorlds.import_row!(
+        %{
+          portfolio_id: world.portfolio.id,
+          securities_account_id: world.depot.id,
+          cash_account_id: world.cash.id,
+          security_id: security.id,
+          type: "buy",
+          date: ~D[2026-04-15],
+          quantity: "10",
+          price: "80.00",
+          fees: "5.00",
+          taxes: "1.00",
+          currency_code: "EUR",
+          gross_amount: "806.00"
+        },
+        "stated-cash"
+      )
+
+    assert cash_balances([world.cash]) == ["-806"]
+    booked = Ledger.get_transaction(buy.id)
+
+    for {attrs, message} <- [
+          {%{"price" => "81.00"},
+           "is required when quantity, price, fees, taxes or buy/sell change on a booking " <>
+             "that stores its cash"},
+          {%{"price" => "81.00", "gross_amount" => "806.00"},
+           "does not match quantity × price, fees and taxes — expected 816.00"}
+        ] do
+      assert buy.id |> patch_transaction(attrs) |> json_response(422) ==
+               %{"errors" => %{"gross_amount" => [message]}}
+    end
+
+    assert Ledger.get_transaction(buy.id) == booked
+    assert cash_balances([world.cash]) == ["-806"]
+
+    assert %{"data" => %{"price" => "81", "gross_amount" => "816"}} =
+             buy.id
+             |> patch_transaction(%{"price" => "81.00", "gross_amount" => "816.00"})
+             |> json_response(200)
+
+    assert cash_balances([world.cash]) == ["-816"]
+
+    assert [%{"cost_basis" => "810"}] =
+             api_data("/api/v1/portfolios/#{world.portfolio.id}/holdings")
+
+    trades = fn -> api_data("/api/v1/securities/#{security.id}/trades") end
+
+    assert [%{"buy_price" => "81", "buy_fees" => "5", "buy_taxes" => "1"}] =
+             trades.()["open_lots"]
+
+    sell!(world, security, quantity: "10", price: "90", date: ~D[2026-05-04])
+    assert [%{"basis" => "816", "realized_pnl_abs" => "84"}] = trades.()["closed_trades"]
+  end
+
+  # User story (ADR-0053, second amendment of 2026-12-24; ADR-0015, #1669):
+  # As the operator whose agent corrects an imported trade of a dollar security
+  # paid from my euro account over the API (and over MCP, whose
+  # portfolixir.transactions.update sends this same PATCH),
+  # I want the PATCH refused until it states the euros the account moved and the
+  # dollars they bought beside the new figure,
+  # so that the balance, the cost and the shares keep telling of one trade.
+  #
+  # Acceptance criteria (a buy of 10 at 181.818 EUR, 1,818.18 EUR = 2,000.00
+  # USD):
+  # - Quantity 5 alone answers 422 on each of the three amounts; the booking and
+  #   the balance stay.
+  # - Beside 909.09, 909.09 and 1,000.00 it is stored: the balance reads -909.09
+  #   and the rate is the two amounts'.
+  test "a trade booked in its account's currency states its settlement with its cash" do
+    world = base_world()
+    dollar = create_security!(name: "Legs Stated Inc.", ticker: "LSI", currency: "USD")
+
+    buy =
+      account_trade!(world, "buy", dollar, ~D[2026-04-15],
+        quantity: "10",
+        price: "181.818",
+        gross_amount: "1818.18",
+        settlement_amount: "1818.18",
+        security_amount: "2000.00"
+      )
+
+    booked = Ledger.get_transaction(buy.id)
+    settlement = "is required when quantity, price, fees, taxes, buy/sell or the cash change on "
+    settlement = settlement <> "a booking that stores its settlement"
+
+    assert buy.id |> patch_transaction(%{"quantity" => "5"}) |> json_response(422) == %{
              "errors" => %{
                "gross_amount" => [
-                 "must equal the settlement amount plus fees and taxes (1823.081818), within 0.01"
-               ]
+                 "is required when quantity, price, fees, taxes or buy/sell change on a " <>
+                   "booking that stores its cash"
+               ],
+               "settlement_amount" => [settlement],
+               "security_amount" => [settlement]
              }
            }
+
+    assert Ledger.get_transaction(buy.id) == booked
+    assert cash_balances([world.cash]) == ["-1818.18"]
+
+    halved = %{
+      "quantity" => "5",
+      "gross_amount" => "909.09",
+      "settlement_amount" => "909.09",
+      "security_amount" => "1000"
+    }
+
+    assert %{"data" => data} = buy.id |> patch_transaction(halved) |> json_response(200)
+    halved = Map.put(halved, "settlement_fx_rate", "0.90909")
+    assert Map.take(data, Map.keys(halved)) == halved
+    assert cash_balances([world.cash]) == ["-909.09"]
   end
 
   # User story (docs/integration/api-and-mcp.md, "Ids"):

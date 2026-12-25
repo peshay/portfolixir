@@ -1,20 +1,51 @@
 defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
+  # The read-only checks of what the ledger stores, over the API: one case a
+  # check, its rows whole. Each answer says the day it was read on, what it
+  # lists and the remedy, and rewrites nothing. What a check lists and leaves
+  # out is the ledger's (test/portfolixir/ledger).
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.StoredRows, only: [store_booking!: 3, store_past_changeset!: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Ledger
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      base_world: 1,
+      book!: 3,
+      buy!: 3,
+      cash!: 3,
+      create_security!: 0,
+      create_security!: 1,
+      deposit!: 3,
+      split_row!: 4
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  alias Portfolixir.Clock
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Repo
 
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
+  # Reads a check, which leaves the ledger as it was, states its day and says
+  # the `phrases` of itself, each under its key.
+  defp check(path, phrases) do
+    before = stored_bookings()
+    report = api_data("/api/v1/#{path}")
+    assert stored_bookings() == before
+
+    assert report["as_of"] == Date.to_iso8601(Clock.today())
+    for {key, phrase} <- phrases, do: assert(report[to_string(key)] =~ phrase, "#{key}")
+    report
   end
 
-  defp transaction_count, do: Repo.aggregate(Transaction, :count)
+  defp stored_bookings, do: Transaction |> Repo.all() |> Enum.sort_by(& &1.id)
+
+  # A buy of 10 as a database may hold it from before the ledger's rules.
+  defp stored_buy!(world, security, date, currency, amounts) do
+    buy = %{type: "buy", date: date, quantity: Decimal.new("10"), currency_code: currency}
+    amounts = Map.new(amounts, fn {field, amount} -> {field, Decimal.new(amount)} end)
+    store_booking!(world, security, Map.merge(buy, amounts))
+  end
 
   # User story (#1292):
   # As an API client (and the LLM I connect over MCP),
@@ -22,241 +53,134 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
   # API,
   # so that a portfolio whose lots a split scales while its holding stays
   # unscaled is visible without a console.
-  #
-  # Acceptance criteria:
-  # - GET /api/v1/splits/incomplete lists each such event with the security,
-  #   the date, the integer ratio parts, the booked rows' portfolios and
-  #   transaction ids, and each missing portfolio with its quantity entering
-  #   the date as a Decimal string.
-  # - The response is self-describing (as_of, note, remedy) and the read
-  #   writes nothing; without such an event the list is empty.
-  test "GET /api/v1/splits/incomplete lists the event and the missing portfolio",
-       %{conn: conn} do
-    security = create_security!(name: "Split Gap Co", ticker: "SGC", asset_class: "equity")
-    a = base_world(name: "Portfolio A", cash_name: "A Cash", depot_name: "A Depot")
-    b = base_world(name: "Portfolio B", cash_name: "B Cash", depot_name: "B Depot")
+  test "a split missing a portfolio is listed with the portfolio and its quantity" do
+    security = create_security!(name: "Split Gap Co", ticker: "SGC", isin: "XX0000000016")
+    [a, b] = for name <- ["Portfolio A", "Portfolio B"], do: base_world(name: name)
     buy!(a, security, quantity: "10", price: "100", date: ~D[2026-01-02])
     buy!(b, security, quantity: "7.5", price: "100", date: ~D[2026-01-02])
+    split = split_row!(a.portfolio, security, ~D[2026-02-02], {2, 1})
 
-    {:ok, split_a} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: a.portfolio.id,
-          security_id: security.id,
-          type: "split",
-          date: ~D[2026-02-02],
-          currency_code: "EUR",
-          split_ratio_numerator: 2,
-          split_ratio_denominator: 1
-        },
-        split_flow: true
-      )
+    report = check("splits/incomplete", note: "FIFO lots", remedy: "POST /api/v1/splits")
 
-    before = transaction_count()
-
-    data =
-      conn
-      |> api_conn()
-      |> get("/api/v1/splits/incomplete")
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert data["as_of"] =~ ~r/^\d{4}-\d{2}-\d{2}$/
-    assert data["note"] =~ "FIFO lots"
-    assert data["remedy"] =~ "POST /api/v1/splits"
-
-    assert [event] = data["rows"]
-
-    assert event == %{
-             "security_id" => security.id,
-             "security_name" => "Split Gap Co",
-             "isin" => nil,
-             "date" => "2026-02-02",
-             "ratio_numerator" => 2,
-             "ratio_denominator" => 1,
-             "booked_portfolio_ids" => [a.portfolio.id],
-             "transaction_ids" => [split_a.id],
-             "missing_portfolios" => [
-               %{
-                 "portfolio_id" => b.portfolio.id,
-                 "portfolio_name" => "Portfolio B",
-                 "quantity_before" => "7.5"
-               }
-             ]
-           }
-
-    assert transaction_count() == before
-  end
-
-  test "GET /api/v1/splits/incomplete answers an empty list without such an event",
-       %{conn: conn} do
-    data =
-      conn
-      |> api_conn()
-      |> get("/api/v1/splits/incomplete")
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert data["rows"] == []
+    assert report["rows"] == [
+             %{
+               "security_id" => security.id,
+               "security_name" => "Split Gap Co",
+               "isin" => "XX0000000016",
+               "date" => "2026-02-02",
+               "ratio_numerator" => 2,
+               "ratio_denominator" => 1,
+               "booked_portfolio_ids" => [a.portfolio.id],
+               "transaction_ids" => [split.id],
+               "missing_portfolios" => [
+                 %{
+                   "portfolio_id" => b.portfolio.id,
+                   "portfolio_name" => "Portfolio B",
+                   "quantity_before" => "7.5"
+                 }
+               ]
+             }
+           ]
   end
 
   # User story (#1290):
   # As an API client (and the LLM I connect over MCP),
   # I want the stored cross-currency trades with a settlement rate and
   # neither amount over the API,
-  # so that T-19's rows have an operator surface beside the console.
-  #
-  # Acceptance criteria:
-  # - GET /api/v1/transactions/rate_only lists each such trade with its
-  #   figures, the cash booked, the cash its rate implies and the
-  #   difference, every financial figure a Decimal string, whatever the
-  #   size of the gap.
-  # - The response is self-describing (as_of, note, remedy) and the read
-  #   writes nothing; GET /api/v1/transactions/:id still answers a booking.
-  test "GET /api/v1/transactions/rate_only lists the stored rate-only trades", %{conn: conn} do
-    world = base_world(name: "Rate World", cash_name: "EUR Cash", depot_name: "Rate Depot")
-    usd = create_security!(name: "US Rate Co", ticker: "URC", currency: "USD")
-    row = insert_rate_only!(world, usd, ~D[2026-04-01], "1.000004")
-    before = transaction_count()
+  # so that the cash each books and the cash its rate implies are visible
+  # without a console, and a booking is still read by its id beside them.
+  test "a trade with a rate and no cash is listed with the cash its rate implies" do
+    world = base_world()
+    security = create_security!(name: "US Rate Co", ticker: "URC", currency: "USD")
 
-    data =
-      conn
-      |> api_conn()
-      |> get("/api/v1/transactions/rate_only")
-      |> json_response(200)
-      |> Map.fetch!("data")
+    amounts = %{price: "200.00", fees: "4.90", settlement_fx_rate: "1.000004"}
+    row = stored_buy!(world, security, ~D[2026-04-01], "USD", amounts)
+    says = [note: "settlement rate", remedy: "PATCH /api/v1/transactions/:id"]
 
-    assert data["as_of"] =~ ~r/^\d{4}-\d{2}-\d{2}$/
-    assert data["note"] =~ "settlement rate"
-    assert data["remedy"] =~ "PATCH /api/v1/transactions/:id"
+    assert check("transactions/rate_only", says)["rows"] == [
+             %{
+               "id" => row.id,
+               "portfolio_id" => world.portfolio.id,
+               "security_id" => security.id,
+               "security_name" => "US Rate Co",
+               "cash_account_id" => world.cash.id,
+               "cash_account_currency_code" => "EUR",
+               "date" => "2026-04-01",
+               "type" => "buy",
+               "currency_code" => "USD",
+               "quantity" => "10",
+               "price" => "200",
+               "fees" => "4.9",
+               "taxes" => "0",
+               "settlement_fx_rate" => "1.000004",
+               "booked_cash" => "2004.9",
+               "expected_cash" => "2004.908",
+               "difference" => "-0.008"
+             }
+           ]
 
-    assert [listed] = data["rows"]
-
-    assert listed == %{
-             "id" => row.id,
-             "portfolio_id" => world.portfolio.id,
-             "security_id" => usd.id,
-             "security_name" => "US Rate Co",
-             "cash_account_id" => world.cash.id,
-             "cash_account_currency_code" => "EUR",
-             "date" => "2026-04-01",
-             "type" => "buy",
-             "currency_code" => "USD",
-             "quantity" => "10",
-             "price" => "200",
-             "fees" => "4.9",
-             "taxes" => "0",
-             "settlement_fx_rate" => "1.000004",
-             "booked_cash" => "2004.9",
-             "expected_cash" => "2004.908",
-             "difference" => "-0.008"
-           }
-
-    assert transaction_count() == before
-
-    assert conn
-           |> api_conn()
-           |> get("/api/v1/transactions/#{row.id}")
-           |> json_response(200)
-           |> get_in(["data", "id"]) == row.id
+    assert api_data("/api/v1/transactions/#{row.id}")["id"] == row.id
   end
 
-  # User story (#1371; ADR-0053, amendment of 2026-11-02, point 4):
+  # User story (#1371; ADR-0053, amendment of 2026-11-02, point 4; #1493):
   # As an API client (and the LLM I connect over MCP),
   # I want the stored buys and sells whose cash misses quantity × price ±
-  # fees and taxes by more than a cent over the API,
+  # fees and taxes over the API,
   # so that a row edited before the rule, whose cash balance and lot read
   # two costs, is visible and the operator can state its cash.
   #
-  # Acceptance criteria:
-  # - GET /api/v1/transactions/cash_mismatch lists each such row with its
-  #   figures, stored_cash, derived_cash and difference, every financial
-  #   figure a Decimal string, and the row's tolerance (0.01 plus 10 ×
-  #   0.005, the price's own rounding).
-  # - A row within a cent, a row without a stored cash and a cross-currency
-  #   row priced in its security's currency (the settlement check's) are not
-  #   listed.
-  # - A row booked in its cash account's currency while its security has
-  #   another one is listed with its settlement amount: its cash and its
-  #   figures are in one currency (ADR-0053, second amendment of 2026-12-24,
-  #   #1669). The example is the buy whose quantity was corrected from 10 to
-  #   5 alone. The remedy names its settlement figures.
-  # - The response is self-describing (as_of, note, remedy) and the read
-  #   writes nothing.
-  test "GET /api/v1/transactions/cash_mismatch lists the stored cash that misses its figures",
-       %{conn: conn} do
-    world = base_world(name: "Cash World", cash_name: "CW Cash", depot_name: "CW Depot")
-    security = create_security!(name: "Cash Mismatch Co", ticker: "CMC", currency: "EUR")
-
-    # #1371's example, its price edited to 81.00 before the rule: cash 806.00.
-    edited = insert_trade!(world, security, ~D[2026-04-15], %{gross_amount: "806.00"})
-    # Within a cent: 10 × 81.00 + 5.00 + 1.00 = 816.00, stored 816.01.
-    _within = insert_trade!(world, security, ~D[2026-04-16], %{gross_amount: "816.01"})
-    # No stored cash: the ledger books the figures.
-    _derived = insert_trade!(world, security, ~D[2026-04-17], %{gross_amount: nil})
-    # A USD security paid from the EUR account: booked in USD it is the
-    # settlement check's row, booked in EUR this check's.
-    usd = create_security!(name: "Cash Mismatch Inc.", ticker: "CMI", currency: "USD")
+  # Acceptance criteria (10 × 81.00 + 5.00 + 1.00 = 816.00):
+  # - A cash of 806.00 is listed with the cash derived, the difference and
+  #   the row's tolerance (a cent and 10 × 0.005, the price's own rounding);
+  #   a settlement amount beside it, on a trade booked in one currency, takes
+  #   it off no list.
+  # - A cash within the tolerance, none stored, and a trade priced in another
+  #   currency than its account's, the settlement check's, are not listed.
+  # - A trade of a dollar security booked in its account's euros is listed with
+  #   its settlement amount (ADR-0053, second amendment of 2026-12-24, #1669):
+  #   a buy whose quantity alone went from 10 to 5. The remedy names the
+  #   settlement's two amounts.
+  test "a stored cash that misses its trade's figures is listed" do
+    world = base_world()
+    euro = create_security!(name: "Cash Mismatch Co", ticker: "CMC")
+    dollar = create_security!(name: "Cash Mismatch Inc.", ticker: "CMI", currency: "USD")
+    buy = %{price: "81.00", fees: "5.00", taxes: "1.00"}
     settled = %{gross_amount: "806.00", settlement_amount: "800.00"}
-    _in_dollars = insert_trade!(world, usd, ~D[2026-04-18], Map.put(settled, :currency, "USD"))
+    halved = %{quantity: "5", price: "181.818", fees: "0", taxes: "0", gross_amount: "1818.18"}
+    halved = Map.merge(halved, %{settlement_amount: "1818.18", security_amount: "2000.00"})
 
-    halved =
-      insert_trade!(world, usd, ~D[2026-04-19], %{
-        gross_amount: "1818.18",
-        settlement_amount: "1818.18",
-        security_amount: "2000.00",
-        quantity: "5",
-        price: "181.818",
-        costs: "0"
-      })
+    [edited, past_the_rule, in_euros | _unlisted] =
+      for {date, security, currency, cash} <- [
+            {~D[2026-04-15], euro, "EUR", %{gross_amount: "806.00"}},
+            {~D[2026-04-16], euro, "EUR", settled},
+            {~D[2026-04-20], dollar, "EUR", halved},
+            {~D[2026-04-17], euro, "EUR", %{gross_amount: "816.01"}},
+            {~D[2026-04-18], euro, "EUR", %{}},
+            {~D[2026-04-19], dollar, "USD", settled}
+          ],
+          do: stored_buy!(world, security, date, currency, Map.merge(buy, cash))
 
-    before = transaction_count()
+    report =
+      check("transactions/cash_mismatch",
+        note: "quantity × price",
+        tolerance_rule: "half a unit of the price's last digit",
+        remedy:
+          "State the cash in the booking form (Edit) or as gross_amount with PATCH " <>
+            "/api/v1/transactions/:id: the amount settled, or the one the figures give. " <>
+            "A trade that stores its settlement in two currencies states settlement_amount " <>
+            "and security_amount with it. Nothing is changed automatically."
+      )
 
-    data =
-      conn
-      |> api_conn()
-      |> get("/api/v1/transactions/cash_mismatch")
-      |> json_response(200)
-      |> Map.fetch!("data")
+    {rows, abroad} = Enum.split(report["rows"], 2)
 
-    assert data["as_of"] =~ ~r/^\d{4}-\d{2}-\d{2}$/
-    assert data["note"] =~ "quantity × price"
-    assert data["tolerance_rule"] =~ "half a unit of the price's last digit"
-
-    assert data["remedy"] ==
-             "State the cash in the booking form (Edit) or as gross_amount with PATCH " <>
-               "/api/v1/transactions/:id: the amount settled, or the one the figures give. " <>
-               "A trade that stores its settlement in two currencies states " <>
-               "settlement_amount and security_amount with it. Nothing is changed " <>
-               "automatically."
-
-    assert data["rows"] == [
+    assert abroad == [
              %{
-               "id" => edited.id,
+               "id" => in_euros.id,
                "portfolio_id" => world.portfolio.id,
-               "security_id" => security.id,
-               "security_name" => "Cash Mismatch Co",
-               "cash_account_id" => world.cash.id,
-               "date" => "2026-04-15",
-               "type" => "buy",
-               "currency_code" => "EUR",
-               "quantity" => "10",
-               "price" => "81",
-               "fees" => "5",
-               "taxes" => "1",
-               "stored_cash" => "806",
-               "derived_cash" => "816",
-               "difference" => "-10",
-               "tolerance" => "0.06"
-             },
-             %{
-               "id" => halved.id,
-               "portfolio_id" => world.portfolio.id,
-               "security_id" => usd.id,
+               "security_id" => dollar.id,
                "security_name" => "Cash Mismatch Inc.",
                "cash_account_id" => world.cash.id,
-               "date" => "2026-04-19",
+               "date" => "2026-04-20",
                "type" => "buy",
                "currency_code" => "EUR",
                "quantity" => "5",
@@ -270,107 +194,163 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
              }
            ]
 
-    assert transaction_count() == before
+    assert rows ==
+             for(
+               {row, date} <- [{edited, "2026-04-15"}, {past_the_rule, "2026-04-16"}],
+               do: %{
+                 "id" => row.id,
+                 "portfolio_id" => world.portfolio.id,
+                 "security_id" => euro.id,
+                 "security_name" => "Cash Mismatch Co",
+                 "cash_account_id" => world.cash.id,
+                 "date" => date,
+                 "type" => "buy",
+                 "currency_code" => "EUR",
+                 "quantity" => "10",
+                 "price" => "81",
+                 "fees" => "5",
+                 "taxes" => "1",
+                 "stored_cash" => "806",
+                 "derived_cash" => "816",
+                 "difference" => "-10",
+                 "tolerance" => "0.06"
+               }
+             )
   end
 
-  # User story (#1493; the security review of 2026-11-11, N-05):
+  # User story (#1490, N-02):
   # As an API client (and the LLM I connect over MCP),
-  # I want the cash-mismatch check to list a trade booked in one currency
-  # whose cash misses its figures even when it carries a settlement amount,
-  # so that a row an update stored past the stated-cash rule before Sprint
-  # 35 is visible and the operator can state its cash.
-  #
-  # Acceptance criteria (Sprint 35 L1):
-  # - A buy whose security, cash account and booking are all EUR, stored
-  #   with gross_amount 806.00 and settlement_amount 800.00 against 10 ×
-  #   81.00 + 5.00 + 1.00, is listed with stored_cash 806, derived_cash 816
-  #   and difference -10.
-  # - The read writes nothing: the row keeps its settlement amount.
-  test "GET /api/v1/transactions/cash_mismatch lists a one-currency trade past the rule",
-       %{conn: conn} do
-    world = base_world(name: "Past Rule", cash_name: "PR Cash", depot_name: "PR Depot")
-    security = create_security!(name: "Past Rule Co", ticker: "PRC", currency: "EUR")
+  # I want the stored cash transfers between two currencies over the API,
+  # with both accounts and the settlement amount where one is stored,
+  # so that a transfer booked before the refusal is visible without a
+  # console and the remedy's removal and deposit can name the cash meant.
+  test "a stored transfer between two currencies is listed with both accounts" do
+    world = base_world(cash_name: "Euro Cash")
+    dollars = cash!(world.portfolio, "Dollar Cash", "USD")
 
-    stored =
-      insert_trade!(world, security, ~D[2026-04-15], %{
-        gross_amount: "806.00",
-        settlement_amount: "800.00"
-      })
+    transfers =
+      for {date, settlement} <- [{~D[2026-03-02], nil}, {~D[2026-03-03], Decimal.new("110.00")}] do
+        store_past_changeset!(%Transaction{
+          portfolio_id: world.portfolio.id,
+          type: "cash_transfer",
+          date: date,
+          cash_account_id: dollars.id,
+          counter_cash_account_id: world.cash.id,
+          gross_amount: Decimal.new("100.00"),
+          currency_code: "EUR",
+          settlement_fx_rate: Decimal.new("1.1"),
+          settlement_amount: settlement
+        })
+      end
 
-    data =
-      conn
-      |> api_conn()
-      |> get("/api/v1/transactions/cash_mismatch")
-      |> json_response(200)
-      |> Map.fetch!("data")
+    says = [note: "two currencies", remedy: "DELETE /api/v1/transactions/:id"]
+    report = check("transactions/cross_currency_transfer", says)
 
-    assert [listed] = data["rows"]
-    assert listed["id"] == stored.id
-    assert listed["currency_code"] == "EUR"
+    row = %{
+      "portfolio_id" => world.portfolio.id,
+      "currency_code" => "EUR",
+      "gross_amount" => "100",
+      "settlement_fx_rate" => "1.1",
+      "cash_account_id" => dollars.id,
+      "cash_account_name" => "Dollar Cash",
+      "cash_account_currency_code" => "USD",
+      "counter_cash_account_id" => world.cash.id,
+      "counter_cash_account_name" => "Euro Cash",
+      "counter_cash_account_currency_code" => "EUR"
+    }
 
-    assert {listed["stored_cash"], listed["derived_cash"], listed["difference"]} ==
-             {"806", "816", "-10"}
+    [plain, settled] = Enum.map(transfers, & &1.id)
 
-    assert Decimal.equal?(Repo.get!(Transaction, stored.id).settlement_amount, Decimal.new("800"))
+    assert report["rows"] == [
+             Map.merge(row, %{
+               "id" => plain,
+               "date" => "2026-03-02",
+               "settlement_amount" => nil
+             }),
+             Map.merge(row, %{
+               "id" => settled,
+               "date" => "2026-03-03",
+               "settlement_amount" => "110"
+             })
+           ]
   end
 
-  # A buy stored before ADR-0053's amendment of 2026-11-02 (an old edit),
-  # inserted below the ledger the way the rate-only rows are.
-  defp insert_trade!(world, security, date, money) do
-    decimal = fn field, default ->
-      with text when is_binary(text) <- Map.get(money, field, default), do: Decimal.new(text)
-    end
+  # User story (#1509, R-002; ADR-0004's amendment of 2026-12-03, point 2):
+  # As an API client (and the LLM I connect over MCP),
+  # I want every booking dated after today over the API,
+  # so that I can tell a value-dated booking from a mistyped date, and
+  # know why the balance and the holdings do not show it yet.
+  test "a booking dated after today is listed with the days it is ahead" do
+    world = base_world()
+    ahead = Date.add(Clock.today(), 5)
+    deposit!(world, "40.00", Clock.today())
+    stored = deposit!(world, "500.00", ahead)
 
-    {:ok, row} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+    says = [note: "counts from its date", remedy: "PATCH /api/v1/transactions/:id"]
+    report = check("transactions/dated_ahead", says)
+    assert report["time_zone"] == Clock.zone()
 
-        Repo.insert!(%Transaction{
-          portfolio_id: world.portfolio.id,
-          securities_account_id: world.depot.id,
-          cash_account_id: world.cash.id,
-          security_id: security.id,
-          type: "buy",
-          date: date,
-          quantity: decimal.(:quantity, "10"),
-          price: decimal.(:price, "81.00"),
-          fees: decimal.(:costs, "5.00"),
-          taxes: decimal.(:costs, "1.00"),
-          currency_code: Map.get(money, :currency, "EUR"),
-          gross_amount: decimal.(:gross_amount, nil),
-          settlement_amount: decimal.(:settlement_amount, nil),
-          security_amount: decimal.(:security_amount, nil)
-        })
-      end)
-
-    row
+    assert report["rows"] == [
+             %{
+               "id" => stored.id,
+               "portfolio_id" => world.portfolio.id,
+               "type" => "deposit",
+               "date" => Date.to_iso8601(ahead),
+               "days_ahead" => 5,
+               "currency_code" => "EUR",
+               "gross_amount" => "500",
+               "quantity" => nil,
+               "price" => nil,
+               "security_id" => nil,
+               "security_name" => nil,
+               "cash_account_id" => world.cash.id,
+               "securities_account_id" => nil
+             }
+           ]
   end
 
-  # A row stored before the guard refused the shape (H35), inserted below
-  # the ledger the way the guard's own test stores one.
-  defp insert_rate_only!(world, security, date, rate) do
-    {:ok, row} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+  # User story (#570):
+  # As an API client (and the LLM I connect over MCP),
+  # I want the negative holdings over the API,
+  # so that import debris from an unmodeled corporate action is visible to
+  # automation as the Wealth page reports it: per depot, and in total over
+  # every depot, so a transfer's debris is told from a sale of shares never
+  # held.
+  test "a negative holding is listed per depot and in total" do
+    world = base_world(depot_name: "Main Depot")
+    second = base_world(name: "Second")
+    doomed = create_security!(name: "Doomed Co.", ticker: "DOOM", isin: "XX0000000024")
+    buy!(world, create_security!(), quantity: "10")
+    buy!(second, doomed, quantity: "150")
 
-        Repo.insert!(%Transaction{
-          portfolio_id: world.portfolio.id,
-          securities_account_id: world.depot.id,
-          cash_account_id: world.cash.id,
-          security_id: security.id,
-          type: "buy",
-          date: date,
-          quantity: Decimal.new("10"),
-          price: Decimal.new("200.00"),
-          fees: Decimal.new("4.90"),
-          taxes: Decimal.new("0"),
-          currency_code: "USD",
-          settlement_fx_rate: Decimal.new(rate)
-        })
-      end)
+    book!(world, "outbound_delivery", %{
+      securities_account_id: world.depot.id,
+      security_id: doomed.id,
+      date: ~D[2026-02-02],
+      quantity: "500"
+    })
 
-    row
+    report = check("holdings/negative", note: "negative")
+
+    assert report["rows"] == [
+             %{
+               "portfolio_id" => world.portfolio.id,
+               "securities_account_id" => world.depot.id,
+               "depot_name" => "Main Depot",
+               "security_id" => doomed.id,
+               "security_name" => "Doomed Co.",
+               "isin" => "XX0000000024",
+               "quantity" => "-500",
+               "total_quantity" => "-350"
+             }
+           ]
+
+    assert report["totals"] == [
+             %{
+               "security_id" => doomed.id,
+               "security_name" => "Doomed Co.",
+               "total_quantity" => "-350"
+             }
+           ]
   end
 end
