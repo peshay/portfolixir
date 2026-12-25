@@ -309,6 +309,23 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     # py: days [365, 366] from 2012-08-01
     assert range(ll.window) == {~D[2013-08-01], ~D[2013-08-02]}
 
+    # An older window whose low is 2.5: the factors are 4, 1, 1.5, and the
+    # widest of all three is taken, not of the last two.
+    # py: min_max over [4.000000, 1.000000, 1.500000]; 15 × … = 15.000000, 60.000000
+    older = [
+      {~D[2009-01-01], "5"},
+      {~D[2009-04-01], "20"},
+      {~D[2009-08-01], "2.5"},
+      {~D[2009-12-01], "5"}
+    ]
+
+    halvings = [confirmed(420_000, ~D[2009-01-01]) | halvings_b()]
+    wide = Cycles.compute(series(older ++ rows_b()), halvings).projection.next_low
+    wide = part(wide, :low_to_low)
+    assert {wide.price_rule, wide.price_reason, wide.n_price} == {:min_max, :no_log_step, 3}
+    assert Enum.map(wide.factors_used, &Decimal.to_string/1) == ["1.000000", "4.000000"]
+    assert range(wide.price) == {"15.000000", "60.000000"}
+
     tl = part(low, :top_to_low)
 
     # py: factors [0.25, 0.125, 0.125] → step 0.125^1.0 = 0.125: 25..25; days 122 → 2013-08-01 twice
@@ -365,6 +382,42 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
 
     for part <- low.parts ++ top.parts do
       assert {part.window, part.price} == {nil, nil}
+    end
+  end
+
+  # User story (ADR-0060 §4):
+  # As the operator reading a band with a part missing,
+  # I want the part to say what it has nothing to start from,
+  # so that I know whether a halving is not stored yet or the cycle has not
+  # come that far.
+  #
+  # Acceptance criteria:
+  # - The open window's top is anchored and no next halving is stored:
+  #   `halving_to_top` answers `no_next_halving`, every other part as with it.
+  # - No window has a final low yet, and none an anchored top: the parts that
+  #   start there answer `no_anchor`, and `halving_to_top`, which borrows
+  #   top → top's price side, with it.
+  # - No halving at all: the same, `halving_to_top` for want of a window.
+  test "a part without its start says which start is missing" do
+    [first, second, third, fourth, _next] = halvings_a()
+    begun = Enum.take(rows_a(), 2)
+
+    rows = [
+      {"no next halving stored", rows_a(), [first, second, third, fourth],
+       [nil, nil, :no_next_halving, nil, :low_not_final]},
+      {"the first window, before its first fall", begun, [first],
+       [:no_top_yet, :no_anchor, :no_anchor, :no_anchor, :no_anchor]},
+      {"no halving", rows_a(), [], [:no_top_yet, :no_anchor, :no_anchor, :no_anchor, :no_anchor]}
+    ]
+
+    relations = [:top_to_low, :low_to_low, :halving_to_top, :top_to_top, :low_to_top]
+
+    for {name, closes, halvings, reasons} <- rows do
+      projection = Cycles.compute(series(closes), halvings).projection
+      parts = projection.next_low.parts ++ projection.next_top.parts
+
+      assert {name, Enum.map(parts, &{&1.relation, &1.reason})} ==
+               {name, Enum.zip(relations, reasons)}
     end
   end
 
@@ -496,6 +549,20 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
 
     assert {low.low_so_far.date, Decimal.to_string(low.low_so_far.close)} ==
              {~D[2020-06-01], "350"}
+
+    # The range's own ends, 300 and 382.926, count; a close just outside not.
+    for {close, expected} <- [
+          {"299.99", :running},
+          {"300", :reached},
+          {"382.926", :reached},
+          {"382.927", :running}
+        ] do
+      at = Cycles.compute(series(rows_a() ++ [{~D[2020-06-01], close}]), halvings_a())
+      low = at.projection.next_low
+
+      assert {close, state(low), state(part(low, :top_to_low))} ==
+               {close, {expected, nil, false}, {expected, nil, false}}
+    end
 
     # The open top on 2020-02-01, after the low band starts (2019-12-29,
     # from low → low): the band's own anchor lies inside its window.
