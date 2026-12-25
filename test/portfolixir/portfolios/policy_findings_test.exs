@@ -20,6 +20,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
       delivery!: 5,
       policy_rule!: 4,
       put_quote!: 3,
+      put_quotes!: 2,
       put_targets!: 2,
       tree!: 1,
       view!: 2
@@ -31,6 +32,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
   alias Portfolixir.Portfolios.Allocation
   alias Portfolixir.Portfolios.PolicyFindings
   alias Portfolixir.Portfolios.Risk
+  alias Portfolixir.Portfolios.RiskMetrics
   alias Portfolixir.Portfolios.Targets
 
   # A young portfolio (five days of history, so every portfolio metric
@@ -176,6 +178,88 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
     # The pass list never carries an undetermined finding: `status=ok` is how
     # an agent asks "what passes", and undetermined is never a pass (§4).
     assert findings(world, status: [:ok]).findings == []
+  end
+
+  # User story (ADR-0049 §2, §4):
+  # As the operator whose portfolio holds nothing yet, or nothing any more,
+  # I want a rule over it to say that there was nothing to measure,
+  # so that no limit reads as kept where no share of anything exists.
+  #
+  # Acceptance criteria:
+  # - Over a portfolio without a booking every weight, the HHI and a drift are
+  #   `undetermined` with reason `empty_basis`, none 0 % and `ok`; the summary
+  #   counts no `ok`.
+  test "over an empty portfolio every share is undetermined",
+       %{alpha: alpha, tree: tree, growth: growth} do
+    empty = base_world(name: "Empty")
+    alpha_target = Map.put(security(alpha), :classification_id, tree.id)
+
+    rows = [
+      {"a security's weight", security(alpha), "weight", at_most("10")},
+      {"a category's weight", category(growth), "weight", at_most("10")},
+      {"the cash weight", %{subject_type: "cash"}, "weight", at_least("5")},
+      {"a view's weight", view(view!("Everything", :all)), "weight", at_most("50")},
+      {"the HHI", %{subject_type: "basis"}, "hhi", at_most("2000")},
+      {"a category's drift", category(growth), "drift", near_target()},
+      {"a security's drift", alpha_target, "drift", near_target()}
+    ]
+
+    rules =
+      for {name, subject, measure, line} <- rows,
+          do: {name, rule!(empty, subject, measure, line)}
+
+    result = findings(empty)
+
+    for {name, rule} <- rules do
+      finding = finding(result, rule)
+
+      assert {name, finding.state, finding[:reason], finding.value} ==
+               {name, :undetermined, :empty_basis, nil}
+    end
+
+    assert result.summary == %{breached: 0, undetermined: length(rows), ok: 0}
+  end
+
+  # User story (ADR-0049 §2; ADR-0047):
+  # As the operator with a limit on how far my portfolio may swing,
+  # I want the rule to compare the figure the risk read shows, in percent,
+  # so that a portfolio at 95 % volatility is not taken for one at 0.95 %.
+  #
+  # Acceptance criteria:
+  # - A security closing at 100 and 110 in turn on 40 days, held alone: its
+  #   30-day volatility is above a cap of 15, its 30-day drawdown, from 110 to
+  #   100, below a floor of -5; both are breached.
+  # - Each value is the risk read's ratio × 100, the drawdown negative.
+  test "a volatility and a drawdown rule compare the risk read's figure in percent" do
+    world = base_world(name: "Swinging")
+    swinging = create_security!(name: "Swing Pendulum SA", ticker: "SWP")
+    deposit!(world, "1000", day(-40))
+    buy!(world, swinging, quantity: "10", price: "100", date: day(-40))
+
+    put_quotes!(
+      swinging,
+      for(offset <- -40..0, do: {day(offset), if(rem(offset, 2) == 0, do: "100", else: "110")})
+    )
+
+    basis = %{subject_type: "basis", window: "30d"}
+    volatility = rule!(world, basis, "volatility", at_most("15"))
+    drawdown = rule!(world, basis, "max_drawdown", at_least("-5"))
+
+    result = findings(world)
+    metrics = RiskMetrics.for_portfolio(world.portfolio.id, [], as_of: day(0))
+
+    for {name, rule, served} <- [
+          {"volatility", volatility, metrics.volatility["30d"].value},
+          {"drawdown", drawdown, metrics.max_drawdown["30d"].value}
+        ] do
+      finding = finding(result, rule)
+
+      assert {name, finding.state, digits(finding.value)} ==
+               {name, :breached, digits(Decimal.mult(served, 100))}
+    end
+
+    # 100 / 110 − 1, at the metric's scale 6.
+    assert digits(finding(result, drawdown).value) == "-9.0909"
   end
 
   # User story (ADR-0049 §2; ADR-0040, amendment of 2026-12-05, points 1 and
