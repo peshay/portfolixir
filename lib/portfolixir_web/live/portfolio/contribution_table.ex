@@ -28,14 +28,15 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
       position;
     * the remainder under its own head — interest, standalone fees and
       taxes, the currency effect on cash — each from its own bookings, never
-      a plug (ADR-0051 §3);
+      a plug (ADR-0051 §3), and, where value entered or left the total for
+      want of an exchange rate, that value (#1690);
     * the sum row: every column summed over all positions; in the
       contribution column the period's result itself, which the positions
       and the remainder lines add up to (I1);
     * the basis line (UX-DR11) and, where a position or a cash account
       counted zero, the attention note naming each one (UX-DR25); an account
-      also marks the currency-effect line, which holds the jump its first
-      rate brings (#1055, board J2 A);
+      also marks the line „Value without an exchange rate“, which holds what
+      its first rate brings in (#1055, board J2 A; #1690);
     * under 560 px two-line rows beside the table (UX-DR27).
 
   An empty window is the empty-state sentence, never a table of zeros
@@ -58,6 +59,11 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   @bar_reach 45
 
   @lines [:interest, :standalone_fees_and_taxes, :cash_currency_effect]
+
+  # The fourth line of ADR-0051 §3 is drawn where it says something: most
+  # instances hold a rate for every currency from the first booking on, and
+  # there it is always zero.
+  @unrated_line :unrated_value
 
   @doc """
   The rows the table shows: every position, or — above ten and not opened —
@@ -510,11 +516,11 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
       total: length(positions),
       hidden: length(positions) - length(shown),
       largest: positions |> Enum.map(&Decimal.abs(&1.contribution)) |> max_decimal(),
-      lines: @lines,
+      lines: lines(contribution),
       remainder: contribution.remainder,
       remainder_total: contribution.totals.remainder,
       # The walk's own result, which the badge's walk reads too (I9): the
-      # positions and the three lines add up to it (I1), but a rate whose
+      # positions and the remainder lines add up to it (I1), but a rate whose
       # reciprocal does not terminate leaves a residue near the 34th digit
       # that could tip a cent the badge does not round the same way.
       sum: contribution.totals.result,
@@ -525,13 +531,23 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
     }
   end
 
+  # The lines as drawn: the three, and the value without an exchange rate
+  # where some entered or left, or where an account that has none is named.
+  defp lines(contribution) do
+    if moved?(contribution.remainder, @unrated_line) or contribution.unvalued_cash_accounts != [],
+      do: @lines ++ [@unrated_line],
+      else: @lines
+  end
+
+  defp moved?(remainder, line), do: Decimal.compare(remainder[line], 0) != :eq
+
   # The walk's honest emptiness (no walked day in the window), or a window
   # in which nothing was held and no remainder line moved: either way the
   # table would be all zeros.
   defp empty?(%{start_date: nil}), do: true
 
   defp empty?(%{positions: [], remainder: remainder}),
-    do: Enum.all?(@lines, &(Decimal.compare(remainder[&1], 0) == :eq))
+    do: not Enum.any?([@unrated_line | @lines], &moved?(remainder, &1))
 
   defp empty?(_contribution), do: false
 
@@ -606,12 +622,12 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   # Where the balance went when its first exchange rate came inside the
   # period: the board's sentence for one account; for several, each account
   # whose rate came is named with its date. No rate inside the period: no
-  # sentence. It says the jump is in the result (closing act, UAT: "kam in
+  # sentence. It says the balance is in the result (closing act, UAT: "kam in
   # den Währungseffekt" alone read as outside it), and that it is no
   # currency gain.
   defp first_rate_sentence([%{first_rate_date: %Date{} = date} = account]) do
     gettext(
-      "With the first exchange rate on %{date}, its whole balance entered the “Currency effect on cash”, and so the result — %{clause}.",
+      "With the first exchange rate on %{date}, its whole balance entered the line “Value without an exchange rate”, and so the result — %{clause}.",
       date: Format.date(date),
       clause: no_currency_result([account])
     )
@@ -626,8 +642,8 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
 
       dated ->
         ngettext(
-          "With its first exchange rate, the whole balance of %{names} entered the “Currency effect on cash”, and so the result — %{clause}.",
-          "With their first exchange rates, the whole balances of %{names} entered the “Currency effect on cash”, and so the result — %{clause}.",
+          "With its first exchange rate, the whole balance of %{names} entered the line “Value without an exchange rate”, and so the result — %{clause}.",
+          "With their first exchange rates, the whole balances of %{names} entered the line “Value without an exchange rate”, and so the result — %{clause}.",
           length(dated),
           names:
             Enum.map_join(
@@ -640,7 +656,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
     end
   end
 
-  # The jump is the balance itself, so its sign is the balance's: a deposit
+  # What entered is the balance itself, so its sign is the balance's: a deposit
   # reads as no gain, an overdraft as no loss.
   defp no_currency_result(accounts) do
     case accounts |> Enum.map(&Decimal.negative?(&1.balance)) |> Enum.uniq() do
@@ -650,10 +666,10 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
     end
   end
 
-  # The currency-effect line holds the jump a first rate brings, so it
-  # carries each account's marker, as a position row carries its own; the
-  # marker names the account, because the line itself is not the account.
-  defp line_accounts(:cash_currency_effect, accounts), do: accounts
+  # The line that holds what a first rate brings in carries each account's
+  # marker, as a position row carries its own; the marker names the account,
+  # because the line itself is not the account.
+  defp line_accounts(@unrated_line, accounts), do: accounts
   defp line_accounts(_line, _accounts), do: []
 
   defp account_mark(account) do
@@ -666,6 +682,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   defp line_label(:interest), do: gettext("Interest")
   defp line_label(:standalone_fees_and_taxes), do: gettext("Standalone fees and taxes")
   defp line_label(:cash_currency_effect), do: gettext("Currency effect on cash")
+  defp line_label(@unrated_line), do: gettext("Value without an exchange rate")
 
   defp line_note(:interest),
     do:
@@ -679,6 +696,12 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   defp line_note(:cash_currency_effect),
     do: gettext("Foreign-currency balances and the settlement differences of buys and sells")
 
+  defp line_note(@unrated_line),
+    do:
+      gettext(
+        "Came into the total with a currency's first exchange rate, or left it for a currency without one; in no return"
+      )
+
   defp phone_rest(:interest, amount),
     do: gettext("Interest %{amount}", amount: signed_money(amount))
 
@@ -687,6 +710,9 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
 
   defp phone_rest(:cash_currency_effect, amount),
     do: gettext("Currency %{amount}", amount: signed_money(amount))
+
+  defp phone_rest(@unrated_line, amount),
+    do: gettext("Without a rate %{amount}", amount: signed_money(amount))
 
   # The phone row's second line: the two ends (or, held at one end or
   # neither, the words for it), the flows, the income and the costs where

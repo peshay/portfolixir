@@ -16,7 +16,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
     * **Zeile** — Wealth's table: the ten largest positions, „Alle
       anzeigen“ for the rest, the remainder and the sum row;
     * **L** — the period's result as the figure (the read's
-      `totals.result`, which the positions and the three remainder lines
+      `totals.result`, which the positions and the remainder lines
       sum to), its basis on the line, and the six largest contributions
       as rows with their signed bar, one line counting the rest (Sprint 38
       C3; board 03 of `ux-design-2026-12-08-sprint38/`; board 01, finding

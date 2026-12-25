@@ -207,7 +207,8 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
   # - Read for 11 and 12 November; the start value's day, the 10th, counts
   #   among the unvalued days.
   # - No price comes before no rate; a close above 0 without a rate is
-  #   no_rate, also with a 0 stored after it.
+  #   no_rate, also with a 0 stored after it, and the position contributes
+  #   from its currency's first rate on.
   # - An acquisition booked at 0 is no price; a sale at 0, a write-off, is one
   #   and values the units kept at 0 (ADR-0010). Both keep the mark until the
   #   first close.
@@ -222,12 +223,12 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
        closes: [{~D[2026-11-09], "10"}],
        placeholder: ~D[2026-11-11],
        row: {"0", "0", "0", 3, :no_rate, 0}},
-      # 10 HKD / 2 = 5 EUR on the 12th.
+      # 10 HKD / 2 = 5 EUR on the 12th, which enter with the rate (#1690).
       {"a close and then a 0, before the currency's first rate",
        currency: "HKD",
        closes: [{~D[2026-11-09], "10"}],
        placeholder: ~D[2026-11-11],
-       row: {"5", "0", "5", 2, :no_rate, 1}},
+       row: {"0", "0", "5", 2, :no_rate, 1}},
       {"booked at 0 until its first close",
        booked_at: "0", closes: [{~D[2026-11-12], "10"}], row: {"10", "0", "10", 2, :no_price, 1}},
       # 6 of 10 units are kept.

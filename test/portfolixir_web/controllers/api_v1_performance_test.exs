@@ -22,7 +22,8 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
   #
   # Acceptance criteria:
   # - Every figure is a Decimal string: ttwror, irr, mwr, the end value, the net
-  #   flows, the invested capital and the wealth multiple.
+  #   flows, the invested capital and the wealth multiple, and the value
+  #   without an exchange rate (#1690), "0" where every currency has a rate.
   # - The period is named as asked; the series comes only when requested.
   test "answers a period's returns and totals, the series on request" do
     today = Clock.today()
@@ -41,6 +42,7 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
       "mwr" => "0.1",
       "end_value" => "1100",
       "net_external_flows" => "1000",
+      "unrated_value" => "0",
       "invested_capital" => "1000",
       "wealth_multiple" => "1.1"
     }
@@ -144,6 +146,8 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
   #   multiple is null, never negative.
   # - as_of, stale, computation_basis and unvalued_cash_accounts are there for an
   #   empty portfolio too.
+  # - The basis says when a day's flows count (#1706; ADR-0010, amendment of
+  #   2026-12-25), and what a day and a window that open below zero read (#1710).
   test "an empty portfolio's answer has no rates and still states its basis" do
     data = api_data(path(base_world()))
 
@@ -159,11 +163,20 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
              "input_series" => input_series,
              "window" => %{"start_date" => _, "end_date" => _},
              "reference" => nil,
-             "gaps" => gaps
+             "gaps" => gaps,
+             "assumptions" => assumptions
            } = data["computation_basis"]
 
     assert is_binary(input_series)
     assert gaps =~ "unvalued_cash_accounts"
+    assert assumptions =~ "1 + r = (V + out + L) / (V_prev + in + B + E)"
+
+    assert assumptions =~
+             "netted first; in, what comes in less what goes out and never below zero"
+
+    assert assumptions =~ "units that came in and went out on one day"
+    assert assumptions =~ "nor does one that opens below zero, V_prev + B + E"
+    assert gaps =~ "A start_value below zero is money received on the first day"
   end
 
   # User story (#563):

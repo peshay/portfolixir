@@ -10,8 +10,9 @@ defmodule Portfolixir.Engines.PortfolioMetrics do
   ## What each metric is measured over
 
   **Volatility, drawdown and the risk-adjusted return read the TTWROR chain's
-  flow-adjusted daily return factors** (§2) — `1 + r_d` with
-  `r_d = V_d / (V_{d−1} + F_d + B_d) − 1` — and never the day-over-day change of
+  flow-adjusted daily return factors** (§2) — `1 + r_d` as
+  `Portfolixir.Portfolios.Performance.return_factor/2` states it, ADR-0010's
+  rule for a day's flows — and never the day-over-day change of
   the portfolio's value. A deposit moves the value and the return by nothing;
   a volatility over the value series would score it as movement, and the error
   would grow with how actively the operator saves. That is the invariant this

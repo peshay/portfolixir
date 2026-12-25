@@ -313,8 +313,9 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
   # As the operator's agent comparing how the parts of a view did,
   # I want each band's own TTWROR as a line, the line one level up beside them
   # and how both count a flow,
-  # so that I tell the operator what the chart's TTWROR mode shows, and never
-  # report a difference on a day with a sale as an error.
+  # so that I tell the operator what the chart's TTWROR mode shows, and name the
+  # fee of a trade as the reason where a band that holds the view differs from
+  # the view's line.
   #
   # Acceptance criteria:
   # - A line carries `returns` aligned with `dates`, null before its first
@@ -324,7 +325,9 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
   # - `parent` is the scope's own line, the performance read's series.
   # - At the category level cash and unclassified have no line.
   # - The basis names the flows, the start, the selection and the gaps, and
-  #   where the parent's flows differ from the bands'.
+  #   that the parent counts a day's flows as the bands do, a sale at the day's
+  #   end (#1706; ADR-0010, amendment of 2026-12-25), with the two differences
+  #   from a band that holds the whole view.
   test "scale=ttwror answers each band's own TTWROR as a line" do
     w = world!()
     path = w.of_portfolio <> "&scale=ttwror"
@@ -359,11 +362,17 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
         do: assert(is_binary(basis[key]), key)
 
     refute Map.has_key?(basis, "merge_rule")
-    assert basis["reference"] =~ "the view's line counts every flow at the day's start"
 
-    assert basis["reference"] =~
-             "the bands count an outflow at the day's end, so a band that holds the whole " <>
-               "view can differ from it on a day with a sale"
+    for {key, says} <- [
+          {"flows", "1 + r = (V + out) / (V_prev + in + B)"},
+          {"flows", "units brought that came in the same day is not taken off in"},
+          {"reference", "it nets and counts the day's flows as the bands do"},
+          {"reference", "the view's line has a return on it, the band's has none"},
+          {"reference",
+           "a band that holds the whole view can differ from it by the fees and taxes of trades"}
+        ] do
+      assert basis[key] =~ says, "#{key} does not say: #{says}"
+    end
   end
 
   # User story (I23, FR-53):

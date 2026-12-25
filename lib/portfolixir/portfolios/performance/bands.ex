@@ -59,7 +59,11 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   band's net flows are the scope's net external flows less every position's
   net flows, so the bands' money changes (`end − start − net flows`) add up
   exactly to the period's money result; the total band's are the net
-  external flows. No change (`nil`) without a positive start value.
+  external flows. What enters with a currency's first rate, or leaves for a
+  currency without one, is among the net flows of the band it moves, and
+  `unrated_value` with those of the scope (ADR-0010, amendment of 2026-12-24,
+  #1690): the bands' money changes then add up to the money result less it.
+  No change (`nil`) without a positive start value.
 
   **Share**: a band's value on the window's last day over the sum of the
   answered bands' values that day (the category's value when drilled into
@@ -86,17 +90,15 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   `scale: :ttwror` answers each band as a line, its own time-weighted
   return over the window, not stacked, since returns do not add up. A
   band's flows are ADR-0051's net flows of its securities kept per day (a
-  group's the sum); the day's net flow counts at the day's start when it is
-  an inflow, `1 + r = V / (V_prev + F + B)`, and at its end when an
-  outflow, `1 + r = (V − F) / (V_prev + B)`, `B` the day's trade-price
-  basis step of its securities (#545) and a day without a positive base no
-  return, as in the walk. A day whose opening value `V_prev + B` is not
-  positive (a short, a band at zero) contributes no return either, so an
-  inflow that nets against a negative opening value never chains a factor
-  of 0: the line waits until the band opens above zero again (the closing
-  act's money lens, ML1). A band with a value at the baseline's close
-  chains from it; else its line starts at 0 % on its first day with a
-  value. After its start a day on which it holds nothing and moved nothing
+  group's the sum), netted and counted as the walk counts the day's
+  (`Performance.day_factor/2`): `1 + r = (V + out) / (V_prev + in + B)`,
+  `B` the day's trade-price basis step of its securities (#545) and a day
+  without a positive base, or that opens below zero (a short), no return. A
+  day a band opens at zero, `V_prev + B`, adds none either, where the view's
+  line has one: the line waits until the band opens above zero again (the
+  closing act's money lens, ML1; #1710). A band with a value at the
+  baseline's close chains from it; else its line starts at 0 % on its first
+  day with a value. After its start a day on which it holds nothing and moved nothing
   has no point, so a band sold out inside the window ends at the sale day.
   At most eight lines, by value on the window's last day (ties by name,
   never by id), without cash and `unclassified` beside the categories and
@@ -108,7 +110,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   day (ADR-0051, note of 2026-10-28). The answer is a derived value of its
   own (ADR-0039, I34 step 1): the `:performance_bands` analytic under the
   portfolio's basis, and `:performance_view_bands` under the global basis
-  for a view across portfolios, computation version 5, lifetime `:request`
+  for a view across portfolios, computation version 6, lifetime `:request`
   by default, keyed as the contribution table is (scope, walk end date,
   period, and the base currency across portfolios) plus the request's level,
   sort, scale, category filter and classification. Only the fixed periods
@@ -132,7 +134,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   @scales [:value, :ttwror]
   @max_bands 8
   @one Decimal.new("1")
-  @empty_day %{securities: %{}, cash: Decimal.new("0"), flows: %{}, basis: %{}}
+  @empty_day %{securities: %{}, cash: Decimal.new("0"), flows: %{}, round_trips: %{}, basis: %{}}
 
   @doc "The levels a stack groups by."
   def levels, do: @levels
@@ -603,7 +605,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
       tree_index: nil,
       values: Enum.map(summary.series, & &1.value),
       start_value: summary.start_value,
-      net_flows: summary.net_external_flows,
+      net_flows: scope_flows(summary),
       members: []
     }
   end
@@ -635,16 +637,20 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
         # at each day's close, and its flows and basis step of the day.
         held: Enum.map(days, &Map.has_key?(&1.securities, id)),
         flows: Enum.map(days, &Map.get(&1.flows, id, @zero)),
+        round_trips: Enum.map(days, &Map.get(&1.round_trips, id, @zero)),
         basis: Enum.map(days, &Map.get(&1.basis, id, @zero)),
         members: []
       }
     end
   end
 
+  # What came into the scope and is no change of it: its net external flows
+  # and what entered less what left for want of an exchange rate (#1690).
+  defp scope_flows(summary), do: Decimal.add(summary.net_external_flows, summary.unrated_value)
+
   # The cash: each day's balances in the base currency, the baseline day's
-  # as its start value, and as its net flows the scope's net external flows
-  # less every position's, so the bands' money changes add up to the
-  # period's money result.
+  # as its start value, and as its net flows the scope's less every
+  # position's, so the bands' money changes add up to the scope's own.
   defp cash_leaf(summary, kept, days) do
     position_flows = kept.positions |> Map.values() |> Enum.map(& &1.net_flows) |> sum()
 
@@ -657,7 +663,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
       tree_index: nil,
       values: Enum.map(days, & &1.cash),
       start_value: kept.cash_start,
-      net_flows: Decimal.sub(summary.net_external_flows, position_flows),
+      net_flows: Decimal.sub(scope_flows(summary), position_flows),
       members: []
     }
   end
@@ -785,7 +791,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   # flows, and their day's flows and basis steps; a group is held on a day
   # when any member is.
   defp combine([first | rest]) do
-    terms = [:values, :start_value, :net_flows, :held, :flows, :basis]
+    terms = [:values, :start_value, :net_flows, :held, :flows, :round_trips, :basis]
 
     Enum.reduce(rest, Map.take(first, terms), fn leaf, acc ->
       %{
@@ -794,6 +800,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
         net_flows: Decimal.add(acc.net_flows, leaf.net_flows),
         held: Enum.zip_with(acc.held, leaf.held, &(&1 or &2)),
         flows: Enum.zip_with(acc.flows, leaf.flows, &Decimal.add/2),
+        round_trips: Enum.zip_with(acc.round_trips, leaf.round_trips, &Decimal.add/2),
         basis: Enum.zip_with(acc.basis, leaf.basis, &Decimal.add/2)
       }
     end)
@@ -927,44 +934,33 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
     start =
       if Decimal.equal?(band.start_value, @zero), do: :waiting, else: {@one, band.start_value}
 
-    [band.values, band.flows, band.basis, band.held]
+    [band.values, band.flows, band.round_trips, band.basis, band.held]
     |> Enum.zip()
     |> Enum.map_reduce(start, &chain_day/2)
     |> elem(0)
   end
 
-  defp chain_day({value, _flow, _basis, _held}, :waiting) do
+  defp chain_day({value, _flow, _trip, _basis, _held}, :waiting) do
     if Decimal.equal?(value, @zero), do: {nil, :waiting}, else: {@zero, {@one, value}}
   end
 
-  defp chain_day({value, flow, basis, held}, {growth, prev}) do
+  defp chain_day({value, flow, trip, basis, held}, {growth, prev}) do
     if not held and Enum.all?([prev, value, flow], &Decimal.equal?(&1, @zero)) do
       {nil, {growth, value}}
     else
-      growth = Decimal.mult(growth, day_factor(value, flow, basis, prev))
+      point = %{value: value, flow: flow, round_trip: trip, basis: basis}
+      growth = Decimal.mult(growth, day_factor(point, prev))
       {Decimal.sub(growth, @one), {growth, value}}
     end
   end
 
-  # One day's factor 1 + r: the day's net flow at its start when it is an
-  # inflow, `V / (V_prev + F + B)`, and at its end when an outflow,
-  # `(V − F) / (V_prev + B)`, so a sale's proceeds are measured against the
-  # value they left. `B` is the day's trade-price basis step (#545), as in
-  # `Performance.day_factor/2`; a day whose base is not positive contributes
-  # no return, the walk's rule. Nor does a day whose opening value
-  # `V_prev + B` is not positive (ML1): a cover's inflow netting against a
-  # short's negative value would make the base positive and the factor 0,
-  # wiping out the band's whole chain.
-  defp day_factor(value, flow, basis, prev) do
-    {inflow, outflow} =
-      if Decimal.negative?(flow), do: {@zero, Decimal.negate(flow)}, else: {flow, @zero}
-
-    opening = Decimal.add(prev, basis)
-    base = Decimal.add(opening, inflow)
-
-    if Decimal.gt?(opening, @zero) and Decimal.gt?(base, @zero),
-      do: Decimal.div(Decimal.add(value, outflow), base),
-      else: @one
+  # One day's factor 1 + r is the walk's (`Performance.day_factor/2`), which has
+  # none for a day that opens below zero. A band adds none on a day it opens at
+  # zero either: as on its line's first day, that day's close is where it starts.
+  defp day_factor(point, prev) do
+    if prev |> Decimal.add(point.basis) |> Decimal.equal?(@zero),
+      do: @one,
+      else: Performance.day_factor(point, prev)
   end
 
   defp sort_lines(lines, :size), do: sort(lines, :size)
@@ -1054,10 +1050,12 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
           "price × quantity and a sell − price × quantity at the booking day's rate, a " <>
           "delivery ± the value the walk's flow gives it (its booked price, else the " <>
           "day's price), a leg crossing a view's edge its boundary flow; a group's are " <>
-          "its members' sums per day. The day's net flow counts at the day's start when " <>
-          "an inflow, 1 + r = V / (V_prev + F + B), at its end when an outflow, 1 + r = " <>
-          "(V − F) / (V_prev + B), so a sale's proceeds are measured against the value " <>
-          "they left; B is the day's trade-price basis step of its securities (#545), as " <>
+          "its members' sums per day. They are netted and counted as in the performance " <>
+          "read, 1 + r = (V + out) / (V_prev + in + B): in, what comes in less what goes " <>
+          "out and never below zero, at the day's start, out, the rest of what goes out, " <>
+          "at its end, so a sale's proceeds are measured against the value they left; what " <>
+          "units brought that came in the same day is not taken off in; " <>
+          "B is the day's trade-price basis step of its securities (#545), as " <>
           "in the walk. Dividends, interest and trade fees and taxes are no flow and not " <>
           "in a line: they move cash, which has none, so a line is the return of the " <>
           "band's market value",
@@ -1084,13 +1082,15 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
           "rates carry the most recent stored point forward (ADR-0010; a stored close of 0 " <>
           "or below is not a price), so a band counts " <>
           "zero only before its securities' first price or rate, and its line starts on " <>
-          "its first day with a value; a security's first quote after trade prices is a " <>
+          "its first day with a value: what a first rate brings in is a flow of the band " <>
+          "(ADR-0010, amendment of 2026-12-24); a security's first quote after trade prices is a " <>
           "basis step, not return. A day whose base (V_prev + inflow + B) is not " <>
           "positive contributes no return, the walk's rule; nor does a day whose opening " <>
           "value (V_prev + B) is not positive, so an inflow netting against a negative " <>
           "opening value (a short covered) is no return and the line waits until the band " <>
-          "opens above zero again. A window holding no walked " <>
-          "day is empty: start_date null, no dates, no lines and parent null",
+          "opens above zero again. For a value below zero that is the walk's rule too; on " <>
+          "a day that opens at zero the view's own line has a return. A window holding no " <>
+          "walked day is empty: start_date null, no dates, no lines and parent null",
       category_change:
         "a classification is stored as it is today, without a history: a security is " <>
           "drawn in its category of today on every day of the window (Sprint 27 plan D-5)",
@@ -1156,11 +1156,14 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
           "the window (0 when not held then, or when the walk starts inside the window) " <>
           "and its net_flows ADR-0051's (a buy + price × quantity and a sell − price × " <>
           "quantity at the booking day's rate, a delivery ± the value the walk's flow " <>
-          "gives it, a leg crossing a view's edge its boundary flow); a group's are its " <>
-          "members' sums; the cash band's net_flows are the scope's net external flows " <>
-          "less every position's net flows, and the total band's the net external flows, " <>
+          "gives it, a leg crossing a view's edge its boundary flow, and the value it " <>
+          "enters with on the day of its currency's first rate); a group's are its " <>
+          "members' sums; the total band's net_flows are the scope's net external flows " <>
+          "plus the performance read's unrated_value, what entered less what left for " <>
+          "want of an exchange rate (ADR-0010, amendment of 2026-12-24), and the cash " <>
+          "band's the same less every position's net flows, " <>
           "so the bands' end_value − start_value − net_flows add up to the period's money " <>
-          "result. share = the band's value on the window's last day over the sum of the " <>
+          "result less unrated_value. share = the band's value on the window's last day over the sum of the " <>
           "answered bands' values that day, null when that sum is 0; a net share, so when " <>
           "a band is negative (an overdrawn cash account) a share can exceed 1 or be " <>
           "negative. Exact in Decimal " <>
@@ -1173,10 +1176,14 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
 
   defp parent_text(%{filter: nil}),
     do:
-      "the view's own TTWROR, exactly the performance read's cumulative series; the " <>
-        "view's line counts every flow at the day's start, 1 + r = V / (V_prev + F + B); " <>
-        "the bands count an outflow at the day's end, so a band that holds the whole " <>
-        "view can differ from it on a day with a sale"
+      "the view's own TTWROR, exactly the performance read's cumulative series; it " <>
+        "nets and counts the day's flows as the bands do, 1 + r = (V + out + L) / (V_prev " <>
+        "+ in + B + E), E " <>
+        "and L what entered and what left for want of an exchange rate (ADR-0010, " <>
+        "amendment of 2026-12-25); a band that holds the whole view can differ from it by " <>
+        "the fees and taxes of trades, which are in the view's line and in no band's, and " <>
+        "by a day it opens at zero, the first it holds a value or a later one: the view's " <>
+        "line has a return on it, the band's has none"
 
   defp parent_text(%{filter: :unclassified}),
     do: "the unclassified band's line, the filter's"

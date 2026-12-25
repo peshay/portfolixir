@@ -274,6 +274,48 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
       end
     end
 
+    # User story (#1710, ADR-0034, amendment of 2026-12-25):
+    # As the operator reading a period that opens with an overdraft,
+    # I want the debt among the flows, as money I had received,
+    # so that a period that made money never reads as a loss.
+    #
+    # Acceptance criteria:
+    # - An opening value below zero is the mirror of one above it. What is paid in
+    #   on the first day pays it back.
+    # - A period that opens below zero has neither figure where more than one in
+    #   twenty of its days were without money, whatever its length: their rate is
+    #   the debt's, and a debt that grew would read as a gain.
+    # - One that opens above zero keeps the irr it had.
+    #
+    # The rates are the roots of the flows, worked out in decimals.
+    test "an opening value below zero is money received" do
+      grown = %{0 => "-900", 365 => "-950"}
+
+      for {name, start, days, values, flows, read} <- [
+            # 900 - 1,792.20 - 538.70 / 1.400195^(2/3) - 810 / 1.400195
+            #   + 2,661.92 / 1.400195 = 0
+            {"an overdraft repaid on the first day", "-900", 3,
+             %{0 => "1150.20", 1 => "1169.34", 2 => "1761.92", 3 => "2661.92"},
+             %{0 => "1792.20", 2 => "538.70", 3 => "810"}, {nil, "0.400195", nil}},
+            {"the same over a year", "-100", 365, %{0 => "1000", 365 => "1100"}, %{0 => "1100"},
+             {"0.100000", "0.100000", nil}},
+            {"repaid on day 18 of a year", "-100", 365,
+             %{0 => "-100", 18 => "1000", 365 => "1100"}, %{18 => "1100"},
+             {"0.106032", "0.106032", nil}},
+            {"repaid on day 19", "-100", 365, %{0 => "-100", 19 => "1000", 365 => "1100"},
+             %{19 => "1100"}, {nil, nil, :days_without_money}},
+            {"a debt that grew for a year", "-900", 365, grown, %{},
+             {nil, nil, :days_without_money}},
+            {"the same from an opening value of zero", "0", 365, grown, %{0 => "-900"},
+             {"0.055556", "0.055556", nil}}
+          ] do
+        window = %{walked(days, values, flows) | start_value: dec(start)}
+        %{irr: irr, mwr: mwr, mwr_reason: reason} = IRR.for_summary(window)
+        written = &(&1 && Decimal.to_string(&1))
+        assert {name, {written.(irr), written.(mwr), reason}} == {name, read}
+      end
+    end
+
     # The irr of such a window is the year's rate, as it always was.
     test "days without money leave the irr as it was" do
       late = walked(355, %{352 => "1000", 355 => "1010"}, %{352 => "1000"})

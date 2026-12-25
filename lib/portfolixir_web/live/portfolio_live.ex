@@ -1927,7 +1927,8 @@ defmodule PortfolixirWeb.PortfolioLive do
               </small>
             </article>
             <%!-- Invested capital as two labeled numbers — opening value and
-                 net period flows, never one merged figure (ADR-0034 §3). --%>
+                 net period flows, never one merged figure (ADR-0034 §3) — and
+                 a third where value came in without an exchange rate (#1690). --%>
             <article id="kpi-invested" class="stat stat--compact" role="group" aria-describedby="tip-invested">
               <div class="stat__head">
                 <span>
@@ -1942,6 +1943,7 @@ defmodule PortfolixirWeb.PortfolioLive do
                   <summary aria-label={gettext("Invested capital info")}>ⓘ</summary>
                   <p id="tip-invested" role="tooltip">
                     <%= gettext("Invested capital for the period: value at the period start plus net external flows (deposits minus withdrawals, deliveries at transaction value). Basis of the wealth multiple.") %>
+                    <span :if={KeyFiguresWidget.unrated_value?(@performance)} class="benchmark-costs__info"><%= KeyFiguresWidget.unrated_value_rule() %></span>
                   </p>
                 </details>
               </div>
@@ -1964,6 +1966,14 @@ defmodule PortfolixirWeb.PortfolioLive do
                     @performance.net_external_flows,
                     2
                   ) %></b> <%= @performance.base_currency %>
+              </small>
+              <small
+                :if={KeyFiguresWidget.unrated_value?(@performance)}
+                class="stat__sub"
+                data-role="unrated-value"
+              >
+                <%= gettext("without an exchange rate") %>
+                <b><%= Format.signed_decimal(@performance.unrated_value, 2) %></b> <%= @performance.base_currency %>
               </small>
             </article>
             <article id="kpi-multiple" class="stat stat--compact" role="group" aria-describedby="tip-multiple">
@@ -2001,6 +2011,7 @@ defmodule PortfolixirWeb.PortfolioLive do
             computing={is_nil(@performance) and not @performance_failed}
             period_label={period_label(@period)}
             view_id={@active_view_id}
+            unrated={KeyFiguresWidget.unrated_value?(@performance)}
           />
         </section>
         <% else %>

@@ -215,7 +215,7 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   # Acceptance criteria:
   # - The figure is GET /api/v1/performance/contribution?period=1y's
   #   totals.result with the base currency, and that is the read's sum:
-  #   every position's contribution plus the three remainder lines.
+  #   every position's contribution plus the remainder lines.
   # - Its line reads „Result of the period · sum of all contributions“.
   # - The six largest contributions by their amount stand as rows, each with
   #   its figure and its bar, as long as its amount against the largest

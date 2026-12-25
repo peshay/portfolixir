@@ -11,6 +11,7 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
       base_world: 1,
       buy!: 3,
       create_security!: 1,
+      cross_trade!: 3,
       deposit!: 3,
       deposit!: 4,
       depot!: 3,
@@ -168,6 +169,47 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
              {"0", "0"}
 
     assert Enum.uniq(Enum.map(comparison.series, &digits(&1.real_indexed))) == ["1"]
+  end
+
+  # User story (#1690; ADR-0010, amendment of 2026-12-24):
+  # As a local portfolio maintainer who bought dollar shares before the
+  # instance held a dollar rate,
+  # I want the real side to earn nothing by the purchase or by the first rate,
+  # so that my changes are credited with no market move that was none.
+  #
+  # Acceptance criteria:
+  # - 400 of 1,400 euros spent on dollar shares after the snapshot's day, whose
+  #   500 dollars read 400 euros at the first rate, 1.25: the real return is 0
+  #   on every day, before the trades' costs too, though the real value falls
+  #   to 1,000 and rises to 1,400 again.
+  # - The dollar share, not held on the snapshot's day, is on no other side.
+  test "a purchase before the currency's first rate is no return on the real side" do
+    world = base_world()
+    fund = create_security!(name: "Quoted Fund", ticker: nil)
+    dollar = create_security!(name: "Dollar Share", ticker: nil, currency: "USD")
+
+    deposit!(world, "1400", ~D[2026-01-02])
+    buy!(world, fund, quantity: "10", price: "100", date: ~D[2026-01-05])
+    put_quotes!(fund, [{~D[2026-01-05], "100"}])
+
+    cross_trade!(world, dollar,
+      quantity: "5",
+      price: "100",
+      settled: "400",
+      gross: "400",
+      date: ~D[2026-02-20]
+    )
+
+    put_quotes!(dollar, [{~D[2026-02-20], "100"}])
+    put_rate!("USD", ~D[2026-03-02], "1.25")
+
+    comparison = compare!(world, snapshot!(@as_of))
+
+    assert {digits(comparison.real_ttwror), digits(comparison.real_ttwror_before_costs)} ==
+             {"0", "0"}
+
+    assert Enum.uniq(Enum.map(comparison.series, &digits(&1.real_indexed))) == ["1"]
+    assert digits(comparison.current_value) == "1000"
   end
 
   # User story (ADR-0027; #1473, ADR-0051's amendment of 2026-11-21, item 1):
@@ -483,6 +525,12 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
   #   trade's.
   # - The recovery is read off the return before those costs, so a view behind
   #   its frozen holdings through idle cash is not recovered.
+  # - The costs leave at the end of the day, with the money of a sale (#1706,
+  #   ADR-0010's amendment of 2026-12-25): shares sold whole at 90 lost 10 %,
+  #   and 10.5 % with the fee.
+  # - Shares bought and sold on one day read before costs what they would without
+  #   them: the fee of their sale is taken out of what it brought. Of a sale of
+  #   shares held before as well, that is the part of the ones bought that day.
   #
   # Each world holds 10 A at 100 in Depot and the rest of its deposit in Cash
   # on the snapshot's day, 14 March 2026. A closes again on the 15th; on the
@@ -492,6 +540,14 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
     trade = [date: ~D[2026-03-16], fees: "5"]
     buy_outside = fn price -> &buy!(&1.other, &1.b, [price: price] ++ trade) end
     top_up = &buy!(&1, &1.a, [quantity: "2", price: "100"] ++ trade)
+    sell_all = &sell!(&1, &1.a, [quantity: "10", price: "90"] ++ trade)
+
+    round_trip = fn key, bought, price ->
+      fn world ->
+        buy!(world, world[key], [quantity: bought, price: price] ++ trade)
+        sell!(world, world[key], [quantity: bought, price: "90"] ++ trade)
+      end
+    end
 
     # 1 - 1,200 / 1,205.
     fee = "0.0041493775933609958506224066390041"
@@ -509,7 +565,19 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
        buy_outside.("400"),
        {idle, idle, "0", "0.01", :not_recovered, "0.003333333333333333333333333333333"}},
       {"cash outside it pays for its shares", [:depot], "1205", "100", top_up,
-       {"-" <> fee, "0", "5", "0", :partly_recovered, fee}}
+       {"-" <> fee, "0", "5", "0", :partly_recovered, fee}},
+      # 895 out, and 900 before the fee, of 1,000.
+      {"its shares are sold, the cash outside it", [:depot], "1205", "100", sell_all,
+       {"-0.105", "-0.1", "5", "0", :not_recovered, "0.105"}},
+      # 1,000 that did not move: 1,005 in and 895 out, 1,000 and 900 without fees.
+      {"others bought and sold on one day", [:depot], "3000", "100", round_trip.(:b, "10", "100"),
+       {"-0.054862842892768079800498753117207", "-0.05", "10", "0", :not_recovered,
+        "0.054862842892768079800498753117207"}},
+      # Ten of the twenty sold were held: 1,000, 907.50 in and
+      # 897.50 out; 900 and 900 without fees.
+      {"the same shares bought and sold", [:depot], "4000", "100", round_trip.(:a, "20", "90"),
+       {"-0.057667103538663171690694626474443", "-0.0526315789473684210526315789473684", "10",
+        "0", :not_recovered, "0.057667103538663171690694626474443"}}
     ]
 
     read =

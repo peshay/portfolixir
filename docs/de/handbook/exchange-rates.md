@@ -44,8 +44,9 @@ einem Euro-Konto gekauften Dollar-Aktie —, holt die Instanz die
 historische EZB-Reihe von selbst, einmal, im Hintergrund: nach dem Start
 (direkt nach den Kursen des Tages) und nach einem Import. Niemand muss etwas
 drücken, und der Import wartet nicht darauf. Ist sie gelaufen, wird die
-Historie ab ihrem ersten Tag bewertet, und kein erster Kurs landet als
-Sprung im Ergebnis. Das geht nicht ohne Netzwerk, nicht bei abgeschalteten
+Historie ab ihrem ersten Tag bewertet, und nichts bleibt bis zu einem ersten
+Kurs außerhalb der Rendite (siehe *Performance (TTWROR)*). Das geht nicht ohne
+Netzwerk, nicht bei abgeschalteten
 Hintergrund-Downloads (`PORTFOLIXIR_BACKGROUND_FETCH=off`), nicht für eine
 Währung, die die EZB nicht veröffentlicht, und nicht für eine Buchung vor
 1999, wo die Reihe der EZB beginnt. Ein solcher Saldo zählt dann bis zum

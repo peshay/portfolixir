@@ -615,7 +615,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   # - The lines: each band's own time-weighted return; its flows; no
   #   dividend; the start of a late one; a day opening below zero (ML1); how
   #   many are shown; their order; which line is bold, and that the view's
-  #   counts an outflow at the day's start, the bands at its end (ML2).
+  #   counts its flows as the bands do and holds the fees and taxes of trades
+  #   besides (#1706).
   test "the ⓘ holds the method of what is drawn" do
     view = line("total", nil, ["0", "0", "0", "0", "0"])
     flat = answer([band("category:1", "Growth", [100, 100, 100, 100, 100])])
@@ -625,7 +626,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     click = "A click on a category filters the stack to it and keeps the level"
     click_line = "A click on a category filters the lines to it and keeps the level"
     below_zero = "Below zero a band is drawn under the zero line"
-    view_flows = "The view's line counts every flow at the day's start"
+    view_flows = "The view's line counts its flows the same way."
 
     for {name, doc, says, silent} <- [
           {"a stack by size", stack(flat, drill),
@@ -649,7 +650,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
              "At most eight lines, the largest by value at the window's end; none for the cash or the unassigned rest.",
              "then the lines by value at the window's end",
              "The bold line is the view's own TTWROR.",
-             view_flows <> "; the bands count an outflow at the day's end",
+             view_flows <>
+               " It also contains the fees and taxes of trades, which no band's line does.",
              click_line
            ], ["by TTWROR, largest first"]},
           {"a filter's lines by change", lines(%{income_lines() | sort: :change}),

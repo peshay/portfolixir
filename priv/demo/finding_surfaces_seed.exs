@@ -1420,10 +1420,10 @@ seed_quotes.(corvid, [%{date: Date.add(today, -9), close: "64.20"}])
 
 # 16a. M3 (#1055): "Tagesgeld CHF" receives 2,000.00 CHF four weeks before
 #      CHF's first stored rate, counts zero until that rate, and then brings
-#      its whole balance into "Currency effect on cash". Wealth's contribution
-#      table names it for any period covering both days (the default, one
-#      year): "zählte an einigen Tagen … null" and "Mit dem ersten
-#      Wechselkurs am …". The first rate is stored here, sixteen weeks back,
+#      its whole balance into "Value without an exchange rate" (#1690).
+#      Wealth's contribution table names it for any period covering both days
+#      (the default, one year): "zählte an einigen Tagen … null" and "Mit dem
+#      ersten Wechselkurs am …". The first rate is stored here, sixteen weeks back,
 #      before step 12's; a database seeded long ago that already holds an
 #      older CHF rate keeps it, and the deposit moves before that one.
 if cash_named.("Tagesgeld CHF") == nil do

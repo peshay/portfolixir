@@ -375,23 +375,21 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
            "#{label}: expected #{expected}, got #{actual}"
   end
 
-  # The jump #1120 names, as the reads carry it on a history whose rates
+  # What #1120 is about, as the reads carry it on a history whose rates
   # never arrived: the dollars count zero from 2024-10-01 to 2026-09-28
   # (728 days), and on 2026-09-29 the whole balance, 9,000 USD = 5,625.00
-  # EUR, enters the currency effect on cash, and the share, 1,000 USD =
-  # 625.00 EUR, its contribution: a result of 6,250.00 EUR, none of it
-  # earned. The account is named with the day its first rate came.
-  defp assert_first_rate_jump(portfolio_id) do
+  # EUR, and the share, 1,000 USD = 625.00 EUR, come in as value without an
+  # exchange rate: a result of 6,250.00 EUR, none of it earned, and a return
+  # of 0 since #1690. The account is named with the day its first rate came.
+  defp assert_enters_with_the_first_rate(portfolio_id) do
     {performance, contribution} = reads(portfolio_id)
     [position] = contribution.positions
 
-    assert_eur(
-      contribution.remainder.cash_currency_effect,
-      "5625",
-      "remainder.cash_currency_effect"
-    )
-
-    assert_eur(position.contribution, "625", "position.contribution")
+    assert_eur(contribution.remainder.unrated_value, "6250", "remainder.unrated_value")
+    assert_eur(contribution.remainder.cash_currency_effect, "0", "cash_currency_effect")
+    assert_eur(position.net_flows, "625", "position.net_flows")
+    assert_eur(position.contribution, "0", "position.contribution")
+    assert_eur(performance.ttwror, "0", "performance.ttwror")
     assert_eur(contribution.totals.result, "6250", "totals.result")
     assert_eur(performance.net_external_flows, "0", "performance.net_external_flows")
     assert_eur(performance.end_value, "6250", "performance.end_value")
@@ -409,8 +407,8 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
   # As a switcher whose fresh instance gets a two-year history with a USD
   # security and a USD cash account,
   # I want the historical rates to arrive without my pressing anything,
-  # so that the history is valued from its first day and no first-rate jump
-  # sits in the result as a gain I did not make.
+  # so that the history is valued from its first day and nothing I did not
+  # earn sits in the result.
   #
   # Acceptance criteria:
   # - After the import's apply, the history backfill runs by itself in the
@@ -422,8 +420,8 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
   #   EUR (9,000 USD at 0.80, then 1.00, then 0.625 EUR), the share's
   #   contribution -175.00 EUR, the result -1,750.00 EUR, and
   #   `unvalued_cash_accounts` is empty on both reads.
-  # - Before A4 the same reads carried the jump (assert_first_rate_jump/1):
-  #   that was this test's red run.
+  # - Before A4 the dollars came in with the first rate on the same reads
+  #   (assert_enters_with_the_first_rate/1): that was this test's red run.
   describe "the round trip (D-1 criterion 2.3)" do
     test "a fresh instance's two-year dollar history is valued from its first day, untouched" do
       fresh_instance!()
@@ -838,7 +836,7 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
       assert await_history_run(500) == :no_history_run
       refute_received {:fetched, _feed, _provider}
       assert HistoryGaps.due() == %{"USD" => ~D[2024-10-01]}
-      assert_first_rate_jump(portfolio.id)
+      assert_enters_with_the_first_rate(portfolio.id)
     end
 
     test "without a network the import applies and the backfill fails quietly" do
@@ -854,7 +852,7 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
 
       assert log =~ "fx history fetch failed via #{inspect(HistoryFeed)}"
       assert HistoryGaps.sought() == []
-      assert_first_rate_jump(portfolio.id)
+      assert_enters_with_the_first_rate(portfolio.id)
     end
   end
 end

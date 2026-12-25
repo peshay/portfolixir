@@ -33,7 +33,8 @@ defmodule Portfolixir.Portfolios.PerformanceUnvaluedCashTest do
   #
   # The walk counts the CHF balance zero from 07-14 to 07-31 (18 days) and
   # at 2500 EUR from 08-01, so the money result of the whole history is
-  # 3500 − 0 − 1000 = 2500, all of it in the currency effect on cash.
+  # 3500 − 0 − 1000 = 2500, all of it value that came without an exchange
+  # rate (ADR-0010, amendment of 2026-12-24, #1690).
   defp franc_world(name \\ "Franc World") do
     world = base_world(name: name, cash_name: "Giro", depot_name: "Depot")
     franc = franc_account!(world.portfolio, "Tagesgeld CHF")
@@ -72,15 +73,16 @@ defmodule Portfolixir.Portfolios.PerformanceUnvaluedCashTest do
   # the instance held any CHF rate,
   # I want both period reads to name that account, with its balance in its
   # own currency, the days it counted zero and the date its first rate came,
-  # so that the jump in the currency effect on cash reads as a deposit that
-  # became visible, not as a currency gain.
+  # so that what came into my total that day reads as a deposit that became
+  # visible, not as a currency gain or a return.
   #
   # Acceptance criteria:
   # - The performance and the contribution read both carry the account in
   #   `unvalued_cash_accounts`: its native balance, 18 days without a value,
   #   the reason, not through the window's end, and the first rate's date.
-  # - Every figure stays the walk's: the jump is in the end value, the return
-  #   and the currency effect on cash.
+  # - The balance is in the end value and the money result, as value without an
+  #   exchange rate; the return and the currency effect on cash hold none of
+  #   it (corrected by #1690: they read 2.5 and 2500).
   # - The walk records the account on the days it counted zero and on no other;
   #   the analysis names the account and its currency's first rate date.
   # - `computation_basis.gaps` of both reads says where such accounts are named.
@@ -100,9 +102,11 @@ defmodule Portfolixir.Portfolios.PerformanceUnvaluedCashTest do
     assert_decimal(performance.start_value, "0")
     assert_decimal(performance.end_value, "3500")
     assert_decimal(performance.net_external_flows, "1000")
-    assert_decimal(performance.ttwror, "2.5")
+    assert_decimal(performance.ttwror, "0")
+    assert_decimal(performance.unrated_value, "2500")
     assert contribution.positions == []
-    assert_decimal(contribution.remainder.cash_currency_effect, "2500")
+    assert_decimal(contribution.remainder.unrated_value, "2500")
+    assert_decimal(contribution.remainder.cash_currency_effect, "0")
     assert_decimal(contribution.remainder.interest, "0")
     assert_decimal(contribution.remainder.standalone_fees_and_taxes, "0")
     assert_decimal(contribution.totals.result, "2500")
@@ -127,14 +131,14 @@ defmodule Portfolixir.Portfolios.PerformanceUnvaluedCashTest do
   # As a local portfolio maintainer switching periods,
   # I want the account named exactly when the period holds days it counted
   # zero, and its first rate's date only when that rate arrived inside it,
-  # so that the note changes with the period, as the jump does.
+  # so that the note changes with the period, as the result does.
   #
   # Acceptance criteria:
   # - A window that ends before the first rate names no rate date: the account
   #   still counts zero through its end.
   # - The day before the window, whose close is the start value, counts among
   #   the days, so a window that opens on the first rate's day, and holds the
-  #   whole jump in its result, names the account with that one day.
+  #   whole balance in its result, names the account with that one day.
   # - A window that starts after the first rate, one before the history and one
   #   without a walked day name nothing.
   test "the accounts named follow the window" do
@@ -171,7 +175,7 @@ defmodule Portfolixir.Portfolios.PerformanceUnvaluedCashTest do
       assert {read, answered} == {read, table}
     end
 
-    assert_decimal(reads(pid, opening)[:contribution].remainder.cash_currency_effect, "2500")
+    assert_decimal(reads(pid, opening)[:contribution].remainder.unrated_value, "2500")
     assert Performance.unvalued_cash_accounts(Performance.analysis(pid), nil, nil) == []
   end
 

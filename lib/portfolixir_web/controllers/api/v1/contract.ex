@@ -45,6 +45,93 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 46,
+      # What the returns count as return (#1690, #1706, #1710).
+      date: ~D[2026-12-25],
+      summary:
+        Enum.join(
+          [
+            "#1690 (ADR-0010, ADR-0034, ADR-0046 and ADR-0051, amendments of 2026-12-24): " <>
+              "value that moves into a currency without an exchange rate, and what is held in " <>
+              "it when its first rate comes, stands outside the return. Figures move only for " <>
+              "windows that hold such a day.",
+            "#1706 (ADR-0010, amendment of 2026-12-25): in the daily return, money that " <>
+              "comes in counts at the start of the day, and money that goes out at its end, " <>
+              "where both counted at the start. Units bought and sold on one day count on " <>
+              "both sides. Figures move only for windows that hold a day on which more left " <>
+              "than came in, or units came in and went out.",
+            "#1710 (ADR-0010 and ADR-0034, amendments of 2026-12-25): a day that opens " <>
+              "below zero has no return, whatever comes in on it, and an opening value " <>
+              "below zero is money received in irr and mwr, where it was left out. Figures " <>
+              "move only for windows that open, or hold a day that opens, below zero.",
+            "No endpoint or tool is added and nothing stored is touched."
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        "GET /api/v1/portfolios/:portfolio_id/performance, GET " <>
+          "/api/v1/views/:view_id/performance and GET /api/v1/performance " <>
+          "(portfolixir.portfolios.performance, portfolixir.views.performance): ttwror " <>
+          "counts what is held in a currency from the day of its first exchange rate on, at " <>
+          "that day's price and rate, and what a trade, a transfer or a delivery moved into " <>
+          "a currency without one leaves without being a loss, where 1000 USD spent on " <>
+          "shares nine days before the first rate read \"5\", 500 %. irr and mwr read both " <>
+          "as money put in and taken out. Added: unrated_value, what entered less what left " <>
+          "in the window, a part of result; invested_capital is start_value + " <>
+          "net_external_flows + unrated_value, and wealth_multiple follows. " <>
+          "ttwror counts what goes out at the end of the day: a view of a depot without " <>
+          "its cash account whose ten shares, held at 100, are all sold at 90 reads " <>
+          ~s("-0.1" where it read "-1", and at 110 "0.1" where it read "0". The flows ) <>
+          "of one day are netted first, except that units bought and sold on that day " <>
+          "count as money in and out: ten bought at 100 and sold at 90 in an empty view " <>
+          ~s(read "-0.1" where they read "-1"; computation_basis.assumptions states the ) <>
+          "rule. A short of five sold at 100 and covered at 110 the next day reads " <>
+          ~s("0" in that view, where it read "-1". irr and mwr count a start_value ) <>
+          "below zero as money received: 900 owed, 1792.2, 538.7 and 810 paid in on days " <>
+          ~s(1, 3 and 4 and an end_value of 2661.92 read an mwr of "0.400195" where they ) <>
+          ~s(read "-0.240876"; both are null, for days_without_money, where such a window ) <>
+          "held no money on more than one in twenty of its days, whatever its length. " <>
+          "start_value, end_value, net_external_flows and result are the ones they were",
+        "GET /api/v1/portfolios/:portfolio_id/performance/contribution, GET " <>
+          "/api/v1/views/:view_id/performance/contribution and GET " <>
+          "/api/v1/performance/contribution (portfolixir.portfolios.contribution, " <>
+          "portfolixir.views.contribution): added: remainder.unrated_value, the fourth " <>
+          "line, the performance read's figure of that name. A position starts with its " <>
+          "currency's first rate, its value of that day in net_flows, and a balance enters " <>
+          "the line and no longer cash_currency_effect. The tops and flops read these rows",
+        "GET /api/v1/portfolios/:portfolio_id/performance/benchmark, GET " <>
+          "/api/v1/views/:view_id/performance/benchmark and GET /api/v1/performance/benchmark " <>
+          "(portfolixir.portfolios.benchmark, portfolixir.views.benchmark), no field added: " <>
+          "the savings plan invests what entered and takes out what left on its day, and " <>
+          "savings_plan.invested_capital contains it. bought_once.portfolio_ttwror and its " <>
+          "series are the performance read's. The irr and mwr pairs count a window's " <>
+          "opening value below zero as money received",
+        "GET /api/v1/portfolios/:portfolio_id/performance/bands, GET " <>
+          "/api/v1/views/:view_id/performance/bands and GET /api/v1/performance/bands " <>
+          "(portfolixir.portfolios.bands, portfolixir.views.bands), no field added: what " <>
+          "entered or left is among net_flows, so change and the lines of scale=ttwror hold " <>
+          "none of it. parent, the view's own line, counts a sale at the end of the day, as " <>
+          "the bands did before, and units bought and sold on one day count in both as " <>
+          "money in and out. parent has no return on a day that opens below zero, as the " <>
+          "bands had none before",
+        "volatility, max_drawdown and risk_adjusted_return of GET " <>
+          "/api/v1/portfolios/:portfolio_id/risk (portfolixir.portfolios.risk), the policy " <>
+          "findings read from them, and real_ttwror and real_ttwror_before_costs of GET " <>
+          "/api/v1/portfolios/:portfolio_id/snapshots/:id/comparison " <>
+          "(portfolixir.snapshots.comparison) follow that return, no field added. A day on " <>
+          "which everything was sold and its money left is an observation, one that opens " <>
+          "below zero is none. The " <>
+          "computation versions of the analytics that read the walk moved, so no stored value " <>
+          "of the old rule is served"
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 45,
       # The decisions of 2026-12-24 on what a booking states and a figure counts.
       # Each item stands between its own markers.

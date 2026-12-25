@@ -66,7 +66,8 @@ Ziele" wiederholt das Band nicht: er trägt eine Zeile — Gesamt, Cashquote,
 TTWROR — mit Link zurück zu Bestände. Unter den Nebenkennzahlen stehen das
 **eingesetzte Kapital** — immer zwei beschriftete Zahlen, der Wert zum Periodenbeginn und
 die externen Nettoflüsse (Einzahlungen minus Entnahmen, Einlieferungen zum
-Transaktionswert), nie eine zusammengelegte Zahl — und der
+Transaktionswert), nie eine zusammengelegte Zahl, und eine dritte, „ohne
+Wechselkurs“, wo Geld mit dem ersten Kurs einer Währung hinzukam — und der
 **Vermögens-Multiplikator**: Endwert ÷ eingesetztes Kapital, das ehrliche
 „was aus dem eingezahlten Geld geworden ist". Bei eingesetztem Kapital von
 null oder darunter zeigt der Multiplikator `n/a` — nie einen negativen
@@ -467,6 +468,27 @@ verkettet. Das Ergebnis misst, wie gut die **Investitionen** abgeschnitten haben
 unabhängig davon, wann Geld bewegt wurde — Dividenden, Zinsen, Gebühren und
 Steuern zählen als Teil der Rendite.
 
+**Geld, das hereinkommt, zählt zu Beginn des Tages, Geld, das hinausgeht, an
+seinem Ende** (Issue #1706). Was hinausgeht, war da, während sich die Kurse
+bewegten. In einer Ansicht mit einem Depot ohne sein Verrechnungskonto ist ein
+Verkauf Geld, das hinausgeht, und ein Kauf Geld, das hereinkommt. Zehn Aktien,
+gehalten zu 100,00 und alle zu 90,00 verkauft, zeigen dort -10 %, wie in einem
+Portfolio, das sonst nichts hält. Die Flüsse eines Tages werden zuerst
+verrechnet: Kauft die Ansicht von diesem Erlös am selben Tag andere Aktien, kam
+kein Geld herein und keines ging hinaus. Aktien, die am selben Tag gekauft und
+wieder verkauft werden, können keinen Kauf dieses Tages bezahlt haben. Sie
+zählen als Geld, das hereinkam und hinausging: Für 1.000,00 gekaufte und für
+900,00 verkaufte Aktien zeigen -10 % in einer Ansicht, die sonst nichts hält,
+auch wenn sie dazwischen in ein anderes Depot der Ansicht übertragen wurden.
+Hielt das Depot schon vorher welche, gelten diese als zuerst verkauft.
+
+**Ein Tag, der unter null beginnt, hat keine Rendite** (Issue #1710): ein
+überzogenes Konto oder leer verkaufte Aktien in einer Ansicht, die nur das Depot
+umfasst. Was an diesem Tag hereinkommt, bezahlt zuerst die Schuld, und der Rest
+sagt nichts darüber, was gearbeitet hat. Ein Minus von 900,00, das mit 905,00
+ausgeglichen wird, davon 5,00 Gebühr, trägt darum nichts zur Rendite bei. Sie
+geht mit dem nächsten Tag weiter, der nicht unter null beginnt.
+
 **Positionen ohne Kurshistorie** werden mit ihrem eigenen letzten Handelspreis
 bewertet (derselbe Rückfall, den die Datenqualitäts-Karte auflistet). Eine
 solche Position liegt zwischen zwei Trades flach, und an dem Tag, an dem ein
@@ -489,6 +511,21 @@ der €-Gewinn neben dem Prozentwert bleiben unberührt — sie melden das Geld
 weiterhin so, wie es gebucht wurde. Ein rein handelspreisbewertetes Portfolio
 kann daher einen deutlichen €-Gewinn neben einer TTWROR nahe null zeigen.
 
+**Was keinen Wechselkurs hat, steht außerhalb der Rendite** (Issue #1690).
+Solange für eine Währung kein Kurs zur Basiswährung gespeichert ist, zählt
+null, was in ihr gehalten wird. Kommt der erste Kurs, kommen die Wertpapiere
+und das Bargeld in dieser Währung zu Preis und Kurs dieses Tages hinzu, und
+ihre Rendite beginnt dort. Was ein Kauf oder ein Übertrag in eine solche
+Währung bewegt, geht zum gebuchten Betrag ab. Beides ist weder Gewinn noch
+Verlust. 1.000,00 USD, eingezahlt und für zehn Aktien ausgegeben, zeigen am Tag
+des ersten Dollarkurses neun Tage später eine TTWROR von 0 %, gleich, was die
+Aktien wert sind. Das Geldergebnis enthält, was hinzukam, denn die Summe ist um
+diesen Betrag gestiegen. Die Seite nennt ihn neben den Nettoflüssen, „ohne
+Wechselkurs“, und IRR, Vermögens-Multiplikator und Sparplan lesen ihn als
+eingezahltes Geld. Was die Aktien zwischen dem Kauf und dem ersten Kurs
+verdient haben, steht in keiner Rendite. Eine Lücke nach dem ersten Kurs ist
+etwas anderes: Über sie gilt der letzte Kurs weiter.
+
 Daneben zeigt Portfolixir die **geldgewichtete Rendite (IRR)** — die einzelne
 annualisierte Rate, die die datierten Einzahlungen, Auszahlungen und den Endwert
 des Zeitraums auf null abzinst, die Zahl, die Portfolio Performance neben TTWROR
@@ -503,7 +540,8 @@ ist (sie sagt, was aus einer Einheit vom ersten Tag geworden wäre, nicht, was
 das tatsächliche Geld getan hat), trägt dieselbe Auswertung auch die
 geldgewichteten Begleiter
 ([ADR-0034](/decisions/0034-money-weighted-metrics.html)): das **eingesetzte
-Kapital** (Wert zum Periodenbeginn plus externe Nettoflüsse), den
+Kapital** (Wert zum Periodenbeginn plus externe Nettoflüsse, plus was ohne
+Wechselkurs hinzukam, abzüglich dessen, was so abging), den
 **Vermögens-Multiplikator** (Endwert ÷ eingesetztes Kapital; `n/a` bei
 eingesetztem Kapital von null oder darunter — nie ein negativer
 Multiplikator) und die **Perioden-MWR**, die nicht annualisierte Form des
@@ -518,7 +556,11 @@ die Rate eines Jahres über das ganze Fenster; die Rate der Tage mit Geld würde
 sonst auf die Tage ohne Geld hochgerechnet. Eine Ansicht, deren 1.000,00 am
 19. Dezember eingingen und am 22. bei 1.010,00 stehen, zeigt für das laufende
 Jahr ein Ergebnis von 10,00 und eine TTWROR von 1 %, aber keine MWR: Sie läse
-sich als +224,6 %. Genau vier
+sich als +224,6 %. Ein Zeitraum, der unter null beginnt, mit einem überzogenen
+Konto, zählt diese Schuld als Geld, das am ersten Tag empfangen wurde (Issue
+#1710). Er hat weder IRR noch MWR, wenn mehr als einer von zwanzig dieser Tage
+ohne Geld endete, wie lang er auch ist, denn die Rate dieser Tage ist die Rate
+der Schuld. Genau vier
 Buchungsarten zählen als externe
 Flüsse — Einzahlung, Entnahme, Ein- und Auslieferung (zum vollen
 Transaktionswert) — plus der Sprung einer Saldo-Anpassung; alles andere
@@ -527,7 +569,8 @@ Transaktionswert) — plus der Sprung einer Saldo-Anpassung; alles andere
 gespeicherten Kurs des Flussdatums über den EUR-Hub umgerechnet; das
 Ergebnis ist die Rendite des EUR-Anlegers inklusive Währungseffekt. Die
 API-Antwort und beide Performance-MCP-Tools liefern `invested_capital`,
-`wealth_multiple` und `mwr` als Decimal-Strings neben `ttwror` und `irr`.
+`unrated_value`, `wealth_multiple` und `mwr` als Decimal-Strings neben
+`ttwror` und `irr`.
 
 Die Performance wird auf der Vermögensseite gezeigt und ist je Zeitraum
 verfügbar — laufendes Jahr, ein, drei oder fünf Jahre, seit der ersten
@@ -583,7 +626,8 @@ später als der Beginn des Zeitraums. Eine Benchmark, die den Zeitraum
 abdeckt, nennt kein Datum.
 **Sparplan** — Eröffnungswert des Zeitraums und jede Einzahlung oder Entnahme
 am selben Tag zum Kurs jenes Tages in die Benchmark investiert, ohne Gebühren
-und Steuern — ergibt einen Endwert; der Vergleichsblock neben TTWROR/IRR
+und Steuern, ebenso was ohne Wechselkurs hinzukam oder abging — ergibt einen
+Endwert; der Vergleichsblock neben TTWROR/IRR
 zeigt den realen Endwert minus diesem Wert als Kennzahl, daneben das
 Einmal-gekauft-Paar und die beiden IRRs auf identischen Flüssen, unter einem
 Jahr die beiden MWRs. Jede Seite wird nach ihren eigenen Tagen ohne Geld
@@ -712,14 +756,17 @@ zählt zu Tagesbeginn, ein Abfluss am Tagesende), und Dividenden und Zinsen
 sind kein Fluss und in keiner Linie, eine Linie ist also die Rendite des
 Marktwerts ihres Bandes. Die **fette** Linie ist die TTWROR der Ansicht
 selbst, die Zahl über dem Diagramm, oder mit Filter die Linie der
-gefilterten Kategorie. Die Linie der Ansicht zählt jeden Fluss zu
-Tagesbeginn, die Bänder einen Verkauf am Tagesende, sodass ein Band, das
-die ganze Ansicht hält, an einem Tag mit einem Verkauf von der fetten Linie
-abweichen kann. Ein Band, das erst im Zeitraum Wert bekommt, etwa
+gefilterten Kategorie. Die Linie der Ansicht zählt ihre Flüsse ebenso. Ein
+Band, das die ganze Ansicht hält, kann trotzdem von der fetten Linie
+abweichen, aus zwei Gründen: In ihr stehen auch die Gebühren und Steuern von
+Trades, die in keiner Linie eines Bandes stehen, und sie hat eine Rendite an
+einem Tag, der bei null beginnt, wenn nach einem vollständigen Verkauf wieder
+gekauft wird. Ein Band, das erst im Zeitraum Wert bekommt, etwa
 durch den ersten Kauf in einer neuen Kategorie, beginnt an diesem Tag bei
 0 %, markiert durch einen Punkt, und seine Legendenzeile sagt, ab wann. Ein
-Tag, an dem ein Band bei null oder darunter beginnt, etwa ein im Zeitraum
-eröffneter Leerverkauf, trägt keine Rendite bei: seine Linie wartet, bis das
+Tag, an dem ein Band bei null oder darunter beginnt, weil alles verkauft ist
+oder im Zeitraum leer verkauft wurde, trägt keine Rendite bei: seine Linie
+wartet, bis das
 Band wieder über null liegt, sodass das Eindecken nie auslöscht, was das
 Band zuvor verdient hat. Es
 stehen höchstens acht Linien da, die größten nach Wert am Ende des
@@ -760,9 +807,12 @@ zugeordnet“: Zinsen ohne Wertpapier (Kontozinsen und ein Kupon, der ohne
 seine Anleihe gebucht ist, wie der Hinweis darunter sagt), einzelne Gebühren
 und Steuern sowie der Währungseffekt
 auf Bargeld (die Neubewertung von Fremdwährungskonten und die
-Abrechnungsdifferenzen von Käufen und Verkäufen). Jeder Posten wird aus seinen
+Abrechnungsdifferenzen von Käufen und Verkäufen). Kam Geld mit dem ersten
+Wechselkurs einer Währung in die Summe oder verließ es sie in eine Währung ohne
+Kurs, steht es in einem vierten Posten, „Wert ohne Wechselkurs“: Keine Position
+hat es verdient, und es steht in keiner Rendite. Jeder Posten wird aus seinen
 eigenen Buchungen summiert, und keiner ist ein Ausgleichsbetrag. Die Positionen
-und diese drei Posten ergeben zusammen genau das Geldergebnis des Zeitraums:
+und diese Posten ergeben zusammen genau das Geldergebnis des Zeitraums:
 die Summenzeile ist genau der Betrag im Abzeichen („+x EUR im Zeitraum“) neben
 der TTWROR. Einzahlungen und Entnahmen sind kein Ergebnis und stehen
 deshalb nirgends.
@@ -774,8 +824,12 @@ wurde, weil kein Kurs oder kein Wechselkurs gespeichert war, behält ihren Platz
 in der Tabelle und in der Summe, trägt die Zahl dieser Tage in ihrer Zeile und
 wird in einem Hinweis unter der Tabelle genannt. Der Tag vor dem Zeitraum zählt
 zu diesen Tagen, weil sein Schlusswert der Anfangswert ist: Eine Position,
-deren erster Kurs oder Wechselkurs am ersten Tag des Zeitraums kam, beginnt bei
-null, und ihr ganzer Wert ist ihr Beitrag, also sagt ihre Zeile es. Ein Zeitraum ohne Inhalt zeigt
+deren erster Kurs am ersten Tag des Zeitraums kam, beginnt bei
+null, und ihr ganzer Wert ist ihr Beitrag, also sagt ihre Zeile es. Eine
+Position, deren Währung noch keinen Wechselkurs hatte, beginnt mit dem ersten:
+Ihr Wert dieses Tages ist ein Fluss in sie hinein, und ihr Beitrag ist, was sie
+von da an verdient hat, abzüglich der Gebühren ihres Kaufs. Ein Zeitraum ohne
+Inhalt zeigt
 einen Satz statt einer Tabelle voller Nullen, und auf dem Telefon, oder wo das
 Fenster der Tabelle zu wenig Platz für ihre Spalten lässt, wird die Tabelle zu
 zweizeiligen Einträgen. Dort nennt ein Eintrag die Richtung seines
@@ -797,18 +851,19 @@ Depots liegen; und die Prüfung umfasst alle Positionen, auch die hinter
 Auch ein Verrechnungskonto in einer Fremdwährung zählt an jedem Tag null, an
 dem es Geld hält, während für seine Währung noch kein Wechselkurs zur
 Basiswährung gespeichert ist. Am Tag des ersten Wechselkurses kommt sein
-ganzer Saldo auf einmal ins Ergebnis des Zeitraums und in den Währungseffekt
-auf Bargeld: Geld, das sichtbar wurde, kein Währungsgewinn (bei einem
-überzogenen Konto kein Währungsverlust). Der Hinweis unter der Tabelle nennt
+ganzer Saldo auf einmal ins Ergebnis des Zeitraums und in den Posten „Wert ohne
+Wechselkurs“: Geld, das sichtbar wurde, kein Währungsgewinn (bei einem
+überzogenen Konto kein Währungsverlust). Der Währungseffekt auf Bargeld beginnt
+am Tag danach. Der Hinweis unter der Tabelle nennt
 ein solches Konto wie eine Position — mit seinem Saldo in der eigenen
 Währung, den Tagen, an denen es null zählte (der Tag vor dem Zeitraum, dessen
 Schluss der Anfangswert ist, eingeschlossen), und dem Grund — und sagt, wenn
 der erste Wechselkurs im Zeitraum kam, während das Konto noch Geld hielt, an
-welchem Tag der Saldo in den Währungseffekt kam; diese Zeile trägt den
+welchem Tag der Saldo in diesen Posten kam; seine Zeile trägt den
 Vermerk des Kontos („Tagesgeld CHF: 18 Tage mit 0 bewertet“). Ein Konto, das
 am letzten Tag des Zeitraums noch keinen Wechselkurs hat, „zählt bis zum Ende
 des Zeitraums null“. Bei einem Zeitraum, der nach dem Tag des ersten
-Wechselkurses beginnt, verschwindet das Konto wie der Sprung aus Tabelle und
+Wechselkurses beginnt, verschwindet das Konto samt seinem Posten aus Tabelle und
 Hinweis. Weil die historischen Wechselkurse von selbst kommen (siehe
 *Wechselkurse und Bewertung*), bleibt ein solches Konto nur, wo sie es nicht
 konnten: bei einer Währung, die die EZB nicht veröffentlicht, bei Geld vor
@@ -1255,8 +1310,8 @@ Wenn Handelsgeschäfte tatsächlich etwas gekostet haben, erscheinen daher drei
 weitere Kennzahlen gemeinsam:
 
 - **Echte TTWROR vor Transaktionskosten** — derselbe Tageslauf, bei dem die
-  Handelsgebühren und -steuern des Zeitfensters als abfließendes Geld statt
-  als Verlust gewertet werden;
+  Handelsgebühren und -steuern des Zeitfensters als Geld, das am Ende des
+  Tages hinausgeht, statt als Verlust gewertet werden;
 - **Transaktionskosten** — deren Summe in der Basiswährung;
 - **Wieder eingespielt?** — *Ja*, wenn die echte Rendite bereits vor der
   eingefrorenen liegt; *Noch nicht*, mit dem verbleibenden Abstand, wenn sie

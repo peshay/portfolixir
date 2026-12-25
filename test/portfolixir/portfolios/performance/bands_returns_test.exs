@@ -3,7 +3,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
   # time-weighted return over the window.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1, digits: 2]
   import Portfolixir.BandReads, only: [band: 2, bands!: 2]
 
   import Portfolixir.WorldFixtures,
@@ -11,6 +11,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
       add_depot: 2,
       assign!: 2,
       base_world: 1,
+      book_days!: 3,
       buy!: 3,
       category!: 2,
       create_security!: 1,
@@ -22,11 +23,13 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
       put_quotes!: 2,
       put_rate!: 3,
       sell!: 3,
-      tree!: 1
+      tree!: 1,
+      view_over!: 2
     ]
 
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Bands
+  alias Portfolixir.Portfolios.Performance.Contribution
 
   @today ~D[2026-06-30]
 
@@ -440,6 +443,133 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
     assert basis.gaps =~ "counts zero"
   end
 
+  # User story (#1706; ADR-0010, amendment of 2026-12-25):
+  # As an operator reading a view of a depot without its cash account,
+  # I want its bold line and its bands to count a sale by one rule,
+  # so that what the bands earned on the day adds up to what the view reads.
+  #
+  # Acceptance criteria:
+  # - A band that is the whole view reads the view's own return, but for the fee
+  #   of a trade, which is in the view's line and in no band's.
+  # - Each band's return on what it opened with, summed, is the money the view's
+  #   line made before that fee, and the contribution's positions sum to it less
+  #   the fee.
+  #
+  # Ten Alpha at 100 and, in the last world, ten Bravo at 50; on the last day
+  # four Alpha are sold at 110, where Alpha closes, and Bravo closes at 60.
+  test "on the day of a sale a view's line is what its bands made together" do
+    {bought, sold} = {~D[2026-04-01], ~D[2026-04-10]}
+    alpha = {"Alpha", "100", "110"}
+    bravo = {"Bravo", "50", "60"}
+
+    # What is held and the sale's fee, then the view's return, each band's, what
+    # the bands made and what the positions contributed.
+    table = [
+      # 660 held and 440 out, of 1,000.
+      {"one band", [alpha], "0", {"0.1", %{"Alpha" => "0.1"}, "100", "100"}},
+      # 660 held and 430 out, of 1,000.
+      {"one band, a fee", [alpha], "10", {"0.09", %{"Alpha" => "0.1"}, "100", "90"}},
+      # 1,260 held and 440 out, of 1,500.
+      {"two bands", [alpha, bravo], "0",
+       {"0.1333333333", %{"Alpha" => "0.1", "Bravo" => "0.2"}, "200", "200"}}
+    ]
+
+    read =
+      for {name, holdings, fee, _figures} <- table do
+        world = base_world(name: name)
+        deposit!(world, "1500", bought)
+
+        [first | _] =
+          for {title, price, close} <- holdings do
+            security = create_security!(name: title, ticker: nil)
+            buy!(world, security, quantity: "10", price: price, date: bought)
+            put_quotes!(security, [{bought, price}, {sold, close}])
+            security
+          end
+
+        sell!(world, first, quantity: "4", price: "110", fees: fee, date: sold)
+
+        opts = [
+          view: view_over!([world.depot], []).id,
+          period: {:range, Date.add(bought, 1), sold},
+          today: sold
+        ]
+
+        lines = bands!(world, [scale: :ttwror, level: :security] ++ opts)
+        {:ok, money} = Contribution.for_portfolio(world.portfolio.id, opts)
+
+        made =
+          for line <- lines.bands,
+              reduce: Decimal.new(0),
+              do: (sum -> Decimal.add(sum, Decimal.mult(line.ttwror, line.start_value)))
+
+        {name,
+         {digits(lines.parent.ttwror, 10), Map.new(lines.bands, &{&1.name, digits(&1.ttwror)}),
+          digits(made), digits(money.totals.positions)}}
+      end
+
+    assert read == for({name, _holdings, _fee, figures} <- table, do: {name, figures})
+  end
+
+  # User story (#1706; ADR-0010, amendment of 2026-12-25):
+  # As an operator who buys and sells the same shares on one day,
+  # I want the shares' line, their category's and the view's to count the
+  # purchase as money that came in,
+  # so that a band does not read more than its shares earned.
+  #
+  # Acceptance criteria:
+  # - A band of one security, a band of a category and the view of the depot
+  #   take the same step; the read over all portfolios says the same.
+  # - The positions still contribute the view's money result.
+  #
+  # Each of two portfolios holds ten Alpha and one Bravo at 100. On the last day
+  # it buys ten Bravo at 100 and sells all eleven at 110.
+  test "units bought and sold on one day came into their band with new money" do
+    {bought, traded} = {~D[2026-04-01], ~D[2026-04-10]}
+    both = category!(tree!("Sleeves"), "Both")
+
+    [alpha, bravo] =
+      for title <- ["Alpha", "Bravo"] do
+        security = create_security!(name: title, ticker: nil)
+        put_quotes!(security, [{bought, "100"}])
+        assign!(security, both)
+        security
+      end
+
+    [world, other] =
+      for name <- ["One", "Other"] do
+        world = base_world(name: name)
+        deposit!(world, "5000", bought)
+        buy!(world, alpha, quantity: "10", price: "100", date: bought)
+        buy!(world, bravo, quantity: "1", price: "100", date: bought)
+        buy!(world, bravo, quantity: "10", price: "100", date: traded)
+        sell!(world, bravo, quantity: "11", price: "110", date: traded)
+        world
+      end
+
+    view = view_over!([world.depot, other.depot], []).id
+    opts = [view: view, period: {:range, Date.add(bought, 1), traded}, today: traded]
+    in_tree = [scale: :ttwror, classification_id: both.classification_id]
+    lines = fn result -> Map.new(result.bands, &{&1.name, digits(&1.ttwror, 6)}) end
+
+    by_security = bands!(world, [level: :security] ++ in_tree ++ opts)
+    by_category = bands!(world, [level: :category] ++ in_tree ++ opts)
+
+    # Bravo: 1,100 out, of 100 and the 890 its share of the open did not pay.
+    assert lines.(by_security) == %{"Alpha" => "0", "Bravo" => "0.111111"}
+    # 1,000 held and 1,100 out, of 1,100 and 890.
+    assert lines.(by_category) == %{"Both" => "0.055276"}
+    assert digits(by_security.parent.ttwror, 6) == "0.055276"
+
+    {:ok, across} =
+      Bands.for_view(view, [level: :security] ++ in_tree ++ Keyword.delete(opts, :view))
+
+    assert lines.(across) == lines.(by_security)
+
+    {:ok, money} = Contribution.for_portfolio(world.portfolio.id, opts)
+    assert {digits(money.totals.positions), digits(money.totals.result)} == {"110", "110"}
+  end
+
   # User story (FR-57; Sprint 28 plan D-8 item 5, the order lens):
   # As the operator's agent,
   # I want the same lines whatever order the categories were created in,
@@ -514,6 +644,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
   #   0 / 10 would take the whole chain to −100 %. A day that opens at or
   #   below zero adds no return: Value's line ends at +10 %, Bank SE's sale.
   # - Short Ltd's line stays at 0 %: it never opened a day above zero.
+  # - The line of a view of the depot alone counts the cover day as its bands do
+  #   (#1710): Bank SE's sale, and nothing after it.
   # - The basis states the rule in gaps and start_rule.
   test "a short covered inside the window does not wipe out its band's line" do
     world = base_world(name: "Short", cash_name: "Cash", depot_name: "Depot")
@@ -533,11 +665,41 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
     by_category = lines!(world, level: :category, classification_id: tree.id)
     assert returns(band(by_category, "Value")) == ["0.1", "0.1", "0.1", "0.1", "0.1", nil]
 
-    assert returns(band(lines!(world, level: :security), "Short Ltd")) ==
-             [nil, "0", "0", "0", "0", nil]
+    by_security = lines!(world, level: :security, view: view_over!([world.depot], []).id)
+    assert returns(band(by_security, "Short Ltd")) == [nil, "0", "0", "0", "0", nil]
+    assert returns(by_security.parent) == ["0.1", "0.1", "0.1", "0.1", "0.1", "0.1"]
 
     basis = by_category.computation_basis
     assert basis.gaps =~ "opening value (V_prev + B) is not positive"
     assert basis.start_rule =~ "a day opening at or below zero adds no return"
+  end
+
+  # User story (#1710; ADR-0010, amendment of 2026-12-25):
+  # As the operator who sold a share whole and bought it again later,
+  # I want its line to go on from the close of the day I bought it,
+  # so that the move from my price to that close stands in the bold line alone.
+  #
+  # Acceptance criteria:
+  # - Ten bought at 100 and sold at 110 on the 28th read +10 %. Ten bought again
+  #   at 100 on the 30th, which close at 120 that day and at 126 on the 2nd: the
+  #   band adds nothing on the 30th, and 5 % on the 2nd.
+  # - The line of a view of the depot alone, the same shares, has the 20 % of the
+  #   30th as well.
+  test "a band bought again goes on from that day's close" do
+    world = base_world(name: "Again", cash_name: "Cash", depot_name: "Depot")
+    share = create_security!(name: "Again Ltd")
+    deposit!(world, "5000", ~D[2026-04-01])
+
+    book_days!(world, share, [
+      {~D[2026-04-01], buy: {"10", "100"}, close: "100"},
+      {~D[2026-04-28], sell: {"10", "110"}, close: "110"},
+      {~D[2026-04-30], buy: {"10", "100"}, close: "120"},
+      {~D[2026-05-02], close: "126"}
+    ])
+
+    lines = lines!(world, level: :security, view: view_over!([world.depot], []).id)
+
+    assert returns(band(lines, "Again Ltd")) == ["0.1", nil, "0.1", "0.1", "0.155", "0.155"]
+    assert returns(lines.parent) == ["0.1", "0.1", "0.32", "0.32", "0.386", "0.386"]
   end
 end

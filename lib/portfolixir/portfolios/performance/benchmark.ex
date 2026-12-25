@@ -25,7 +25,9 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
       answers "did my selection beat the index";
     * **savings plan** — the window's opening value and every external flow
       of the walk (ADR-0034 §1 at the same scope) invested into the
-      benchmark at that day's price (a fixed rate: at par). The synthetic
+      benchmark at that day's price (a fixed rate: at par), and so is what
+      entered or left the total for want of an exchange rate (ADR-0046,
+      amendment of 2026-12-24). The synthetic
       end value against the real one is the figure that answers "was the
       effort worth it", beside the two IRRs `Portfolixir.Portfolios.Performance.IRR`
       solves on identical flows.
@@ -70,6 +72,7 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
   alias Portfolixir.Portfolios.Costs
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.IRR
+  alias Portfolixir.Portfolios.Performance.Unrated
 
   @zero Decimal.new("0")
   @one Decimal.new("1")
@@ -384,16 +387,18 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
 
     opening_units = Decimal.div(summary.start_value, rebase_price)
 
-    # The plan's series: the walk's days and flows, each day's value the units
-    # bought so far at that day's price.
+    # The plan's series: the walk's days and the money of each, the value the
+    # units bought so far at that day's price.
     {plan_series, units} =
       Enum.map_reduce(summary.series, opening_units, fn point, held ->
         price = Map.fetch!(prices, point.date)
 
+        money = Unrated.money_in(point)
+
         units =
-          if Decimal.equal?(point.flow, @zero),
+          if Decimal.equal?(money, @zero),
             do: held,
-            else: Decimal.add(held, Decimal.div(point.flow, price))
+            else: Decimal.add(held, Decimal.div(money, price))
 
         {%{point | value: Decimal.mult(units, price)}, units}
       end)
@@ -432,9 +437,8 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
         benchmark_mwr_reason: benchmark_rates.mwr_reason,
         benchmark_units: units
       },
-      # #1055: the walk's portfolio figures above hold the jump a first rate
-      # brings into a balance that counted zero; the accounts are named for
-      # the covered window, as the performance read names them.
+      # #1055: the accounts that counted zero, named for the covered window
+      # as the performance read names them.
       unvalued_cash_accounts: summary.unvalued_cash_accounts,
       computation_basis: computation_basis(benchmark, window, excluded)
     }
@@ -529,9 +533,12 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
           "(#{length(excluded)} listed); window states the days the comparison covers and the " <>
           "portfolio figures are chained over the same window. A cash account whose non-zero " <>
           "balance counted zero for want of a rate path on a covered day or on the day before " <>
-          "them, and whose first rate brings its whole value into portfolio_ttwror and " <>
-          "end_value_delta, is listed in unvalued_cash_accounts as on the performance read " <>
-          "(#1055, ADR-0051 §10). The irr and mwr pairs are " <>
+          "them is listed in unvalued_cash_accounts as on the performance read (#1055, " <>
+          "ADR-0051 §10). What enters the portfolio's total with a currency's first rate, " <>
+          "or leaves it for a currency without one (unrated_value on the performance read), " <>
+          "is no gain and no loss of portfolio_ttwror; the plan invests it or takes it out " <>
+          "on its day, and invested_capital contains it (ADR-0046, amendment of " <>
+          "2026-12-24). The irr and mwr pairs are " <>
           "null as on the performance read, whose computation_basis.gaps names the cases, an " <>
           "irr above 1000 (100,000 % a year) among them, and never " <>
           "read at or below -1: a rate that rounds there reads -0.999999, the solver's floor; " <>
@@ -539,7 +546,8 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
           "days_without_money where the window is under a year and held no money on more than " <>
           "one in twenty of the days before its last, each side by the money it held at the " <>
           "end of a day, and benchmark_mwr also where portfolio_mwr is null for " <>
-          "days_without_money: the same payments took the plan's money out. A comparison " <>
+          "days_without_money: the same payments took the plan's money out. A window that " <>
+          "opens below zero reads so at any length, and has no irr then either. A comparison " <>
           "that covers no day (window.start_date null) names too_few_cashflows for both",
       assumptions:
         "the synthetic portfolio is frictionless — no fees, no taxes, every flow invested " <>

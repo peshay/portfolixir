@@ -65,7 +65,9 @@ summary line — total, cash quote, TTWROR — with a link back to Holdings.
 Among the supporting figures sit the **invested capital** —
 always two labeled numbers, the value at the period start and the net
 external flows (deposits minus withdrawals, deliveries at transaction
-value), never one merged figure — and the **wealth multiple**: end value ÷
+value), never one merged figure, and a third, "without an exchange rate",
+where money came in with a currency's first rate — and the **wealth multiple**:
+end value ÷
 invested capital, the honest "what the money put in has become". When net
 invested capital is zero or negative the multiple reads `n/a` — never a
 negative multiple. For windows shorter than a year the money-weighted KPI
@@ -424,6 +426,24 @@ balance-snapshot jumps) is neutralised, and the daily returns are chained. The
 result measures how well the **investments** performed, regardless of when cash
 moved — dividends, interest, fees and taxes count as part of the return.
 
+**Money that comes in counts at the start of the day, money that goes out at
+its end** (issue #1706). What leaves was there while the prices moved. In a view
+of a depot without its cash account a sale is money that goes out, a purchase
+money that comes in. Ten shares held at 100.00 and all sold at 90.00 read
+-10 % there, as in a portfolio that holds nothing else. The flows of one day are
+netted first: if the view buys other shares with those proceeds on the same day,
+no money came in and none went out. Shares bought and sold again on the same day
+cannot have paid for a purchase of that day. They count as money that came in and
+went out, so shares bought for 1,000.00 and sold for 900.00 read -10 % in a view
+that holds nothing else, also when they were moved to another depot of the view
+in between. If the depot held some before, those count as sold first.
+
+**A day that opens below zero has no return** (issue #1710): an overdraft, or
+shares sold short in a view of the depot alone. What comes in on it pays the debt
+first, and what is left says nothing about what was at work. An overdraft of
+900.00 repaid with 905.00, 5.00 of it a fee, therefore adds nothing to the
+return. The return goes on with the next day that does not open below zero.
+
 **Holdings without quote history** are valued at their own last trade price
 (the same fallback the data-quality panel lists). Such a position sits flat
 between trades, and the day a new trade sets a different price the whole
@@ -444,6 +464,20 @@ gain beside the percentage are unaffected — they keep reporting the money as
 booked, so a trade-price-valued portfolio can show a substantial € gain next to
 a near-zero TTWROR.
 
+**What has no exchange rate stands outside the return** (issue #1690). While
+no rate to the base currency is stored for a currency, what is held in it
+counts zero in the total. When the first rate comes, the shares and the cash in
+that currency come in at that day's price and rate, and their return starts
+there. What a purchase or a transfer moves into such a currency goes out at the
+amount booked. Neither is a gain or a loss. 1,000.00 USD paid in and spent on
+ten shares, with the first dollar rate nine days later, read a TTWROR of 0 % on
+the day of that rate, whatever the shares are worth. The money result still
+contains what came in, since the total rose by it. The page names that amount
+beside the net flows, "without an exchange rate", and the IRR, the wealth
+multiple and the savings plan read it as money put in. What the shares made
+between the purchase and the first rate is in no return. A gap after the first
+rate is different: the last rate is carried over it.
+
 Next to it Portfolixir shows the **money-weighted return (IRR)** — the single
 annualised rate that discounts the period's dated deposits, withdrawals and the
 terminal value back to zero, the figure Portfolio Performance shows beside
@@ -456,7 +490,8 @@ Because a max-period TTWROR in the thousands is *not* a wealth multiple (it
 says what one unit from day one would have become, not what the actual money
 did), the same summary also carries the money-weighted companions
 ([ADR-0034](/decisions/0034-money-weighted-metrics.html)): **invested
-capital** (period opening value plus net external flows), the **wealth
+capital** (period opening value plus net external flows, plus what came in
+less what went out without an exchange rate), the **wealth
 multiple** (end value ÷ invested capital; `n/a` at zero or negative net
 invested — never a negative multiple) and the **period MWR**, the
 non-annualized form of the IRR that short windows display. A window of a few
@@ -470,7 +505,10 @@ rate over the whole window, so the rate of the days with money would be
 stretched over the days without. A view whose 1,000.00 came in on
 19 December and stand at 1,010.00 on the 22nd reads a result of 10.00 and a
 TTWROR of 1 % for the year to date, and no MWR: it would read +224.6 %.
-Exactly four
+A period that opens below zero, with an overdraft, counts that debt as money
+received on its first day (issue #1710). It has neither IRR nor MWR where more
+than one in twenty of those days ended without money, however long it is, because
+the rate of those days is the rate of the debt. Exactly four
 transaction kinds count as external flows — deposit, removal, inbound and
 outbound delivery (at full transaction value) — plus the balance
 adjustment's jump; everything else (dividends, interest, fees, taxes,
@@ -478,8 +516,8 @@ buys/sells, internal transfers) is performance, not flow. Multi-currency
 flows convert at the flow date's stored rate through the EUR hub, so the
 result is the EUR-investor's return including currency effects. The API
 response and both performance MCP tools expose `invested_capital`,
-`wealth_multiple` and `mwr` as Decimal strings alongside `ttwror` and
-`irr`.
+`unrated_value`, `wealth_multiple` and `mwr` as Decimal strings alongside
+`ttwror` and `irr`.
 
 Performance is shown on the Wealth page and available per period —
 year-to-date, one, three, or five years, since the first transaction, a
@@ -531,7 +569,8 @@ section's ⓘ says that the benchmark is bought on its first close, later
 than the period's start. A benchmark that covers the period names no
 date. **Savings plan** — the period's opening value
 and every deposit or withdrawal invested into the benchmark on the same day
-at that day's price, without fees or taxes — gives an end value; the
+at that day's price, without fees or taxes, and what came in or went out
+without an exchange rate like them — gives an end value; the
 comparison block next to TTWROR/IRR shows the real end value minus it as the
 figure, beside the bought-once pair and the two IRRs on identical flows,
 under a year the two MWRs. Each side is asked about its own days without
@@ -645,13 +684,14 @@ deliveries (an inflow counts at the day's start, an outflow at its end), and
 dividends and interest are no flow and in no line, so a line is the return
 of the band's market value. The **bold** line is the view's own TTWROR, the
 figure above the chart, or under a filter the filtered category's line.
-The view's line counts every flow at the day's start, the bands count a
-sale at the day's end, so a band that holds the whole view can differ from
-the bold line on a day with a sale. A
+The view's line counts its flows the same way. A band that holds the whole view
+can still differ from the bold line, by two things: the bold line also contains
+the fees and taxes of trades, which no band's line does, and it has a return on a
+day that opens at zero, when shares are bought again after all were sold. A
 band that gains its first value inside the period, a first buy into a new
 category, starts at 0 % on that day, marked by a dot, and its legend row
-says from when. A day on which a band opens at or below zero, a short sold
-inside the period, adds no return: its line waits until the band is above
+says from when. A day on which a band opens at or below zero, all sold or a short
+sold inside the period, adds no return: its line waits until the band is above
 zero again, so covering the short never wipes out what the band earned
 before. At most eight lines are drawn, the largest by value at the
 period's end; cash and the unassigned rest have none. The legend lists the
@@ -687,8 +727,11 @@ interest that names no security (account interest, and a coupon stored
 without its bond, which its note says), standalone fees and taxes, and the
 currency effect on cash (the
 revaluation of foreign-currency balances and the settlement differences of
-buys and sells). Each line is summed from its own bookings, and none is a
-balancing figure. The positions and those three lines add up exactly to the
+buys and sells). Where money came into the total with a currency's first
+exchange rate, or left it for a currency without one, a fourth line, "Value
+without an exchange rate", holds it: no position earned it, and it is in no
+return. Each line is summed from its own bookings, and none is a
+balancing figure. The positions and those lines add up exactly to the
 period's money result, so the sum row equals the money figure in the badge
 ("+x EUR in the period") beside the TTWROR. Deposits and removals are no
 result and appear nowhere.
@@ -699,9 +742,12 @@ position. A position that counted zero on some days of the period, because
 no price or no exchange rate was stored, keeps its place in the table and in
 the sum, carries the number of those days on its row, and is named in a note
 under the table. The day before the period counts among those days, since
-its close is the start value: a position whose first price or exchange rate
+its close is the start value: a position whose first price
 came on the period's first day starts at zero, and its whole value is its
-contribution, so its row says so. A period with nothing in it shows a sentence instead of a
+contribution, so its row says so. A position whose currency had no exchange
+rate starts with the first one: its value of that day is a flow into it, and
+its contribution is what it made from then on, less the fees of its
+purchase. A period with nothing in it shows a sentence instead of a
 table of zeros, and on a phone, or wherever the window leaves the table too
 little room for its columns, the table becomes two-line rows. There a
 row's flow names its side — "inflow into the position 2,000.00", "outflow
@@ -721,17 +767,18 @@ covers every position, the ones behind **Show all N** included.
 A cash account in a foreign currency counts zero, too, on every day it holds
 money while its currency has no stored exchange rate to the base currency.
 The day the first rate arrives, its whole balance enters the period's result
-and the currency effect on cash at once: money that became visible, not a
-currency gain (for an overdraft, not a currency loss). The note under the
+and the line "Value without an exchange rate" at once: money that became
+visible, not a currency gain (for an overdraft, not a currency loss). The
+currency effect on cash starts the day after. The note under the
 table names such an account the way it names a position — its balance in its
 own currency, the days it counted zero (the day before the period, whose
 close is the start value, included) and the reason — and, when the first
 rate arrived inside the period while the account still held money, says on
-which day the balance entered the currency effect; that line carries the
+which day the balance entered that line, which carries the
 account's marker ("Tagesgeld CHF: 18 days at zero"). An account still
 without a rate on the period's last day is said to count zero until the end
 of the period. Pick a period that starts after the first rate's day and the
-account, like the jump, is gone from the table and the note. Since the
+account and its line are gone from the table and the note. Since the
 historical rates arrive by themselves (see *Exchange Rates and Valuation*),
 such an account is left only where they could not: a currency the ECB does
 not publish, money held before 1999, or an instance that has not fetched
@@ -1134,8 +1181,8 @@ this comparison is usually read.
 So when trades actually cost something, three more figures appear together:
 
 - **Real TTWROR before transaction costs** — the same daily walk with the
-  window's trade fees and taxes reclassified as money leaving rather than as a
-  loss;
+  window's trade fees and taxes reclassified as money leaving at the end of the
+  day rather than as a loss;
 - **Transaction costs** — their total, in the base currency;
 - **Earned back?** — *yes* when the real return is already ahead of the frozen
   one; *not yet*, with the remaining gap, when it is ahead before costs but not

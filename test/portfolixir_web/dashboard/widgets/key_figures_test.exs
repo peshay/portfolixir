@@ -12,6 +12,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   alias Portfolixir.Clock
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures
+  alias PortfolixirWeb.PrivacyMode
 
   # „Kennzahlen“ at `size` over a year, its figures replaced by `changes`.
   defp draw(size, changes) do
@@ -161,6 +162,44 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
           refute text(other, short) == words, name
           refute text(other, "[data-role='section-info']") =~ rule, name
         end
+      end)
+    end
+  end
+
+  # User story (#1690; ADR-0034, amendment of 2026-12-24):
+  # As the operator who reads „Kennzahlen“ over a period in which a currency
+  # got its first exchange rate,
+  # I want the ⓘ to say what came in with it,
+  # so that a result beside a return of nothing does not look like a fault.
+  #
+  # Acceptance criteria:
+  # - The „Zeile“, which draws the bridge to the result, says the amount and
+  #   the rule behind its ⓘ, in English and in German; the amount is masked in
+  #   the privacy mode, as every amount is.
+  # - A period in which none came in or went out says neither.
+  test "a period with value without an exchange rate says so behind the ⓘ" do
+    info = "[data-role='section-info']"
+
+    for {language, amount, rule} <- [
+          {"en", "Value without an exchange rate in the period: +2,500.00 EUR",
+           "It is in the result but in no return"},
+          {"de", "Wert ohne Wechselkurs im Zeitraum: +2.500,00 EUR",
+           "Er steht im Ergebnis, aber in keiner Rendite"}
+        ] do
+      Gettext.with_locale(PortfolixirWeb.Gettext, language, fn ->
+        entered = %{unrated_value: Decimal.new("2500")}
+        page = draw("row", entered)
+        assert text(page, info) =~ amount
+        assert text(page, info) =~ rule
+
+        PrivacyMode.put(true)
+        hidden = text(draw("row", entered), info)
+        PrivacyMode.put(false)
+        assert hidden =~ rule
+        refute hidden =~ "500"
+
+        for none <- [%{}, %{unrated_value: Decimal.new("0")}],
+            do: refute(text(draw("row", none), info) =~ rule)
       end)
     end
   end

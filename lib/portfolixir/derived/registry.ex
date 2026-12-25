@@ -62,9 +62,16 @@ defmodule Portfolixir.Derived.Registry do
   # under the view's key for a portfolio narrowed by a view and from
   # `performance_view_analysis` across portfolios. An unscoped walk does not
   # move, but its rows share the analytic's version.
+  # v7 (#1690, ADR-0010's amendment of 2026-12-24): a point on which value
+  # entered or left the total for want of an exchange rate carries `unrated`,
+  # which the return chain reads, and its `basis` no longer holds a step of
+  # what enters that day. A v6 point reads the first rate as a gain. Every point
+  # carries `round_trip` (#1706, the amendment of 2026-12-25), what went out for
+  # units that came in the same day, and one of a single portfolio's walk
+  # `round_trip_costs`, the trade costs in it. A v6 point has neither.
   @analytics %{
-    performance_analysis: %{computation_version: 6, default_lifetime: :request},
-    performance_view_analysis: %{computation_version: 6, default_lifetime: :request},
+    performance_analysis: %{computation_version: 7, default_lifetime: :request},
+    performance_view_analysis: %{computation_version: 7, default_lifetime: :request},
     # The contribution analysis (FR-41, ADR-0051 §12, Sprint 18 PR β): the
     # walk keeping each position apart inside a period's window. Its own
     # analytic per scope and period, keyed like the two walk analytics plus
@@ -105,8 +112,12 @@ defmodule Portfolixir.Derived.Registry do
     # not carries its fees and taxes as its position's `costs`, and its
     # `net_flows` are the boundary flow less them; a v7 row kept the whole
     # boundary flow and no cost. A position's contribution does not move.
-    performance_contribution: %{computation_version: 8, default_lifetime: :request},
-    performance_view_contribution: %{computation_version: 8, default_lifetime: :request},
+    # v9 (#1690, ADR-0051's amendment of 2026-12-24): the table carries the
+    # line `unrated_value`, and a position starts with its currency's first
+    # rate; a v8 table held that value in the currency effect on cash, in a
+    # position's contribution and in its net flows.
+    performance_contribution: %{computation_version: 9, default_lifetime: :request},
+    performance_view_contribution: %{computation_version: 9, default_lifetime: :request},
     # The stacked value chart's bands (FR-53, I34 step 1, Sprint 29 P1): the
     # contribution walk keeping each window day's terms apart, grouped into
     # bands. Its own analytic per scope, period and request, keyed as the
@@ -131,8 +142,11 @@ defmodule Portfolixir.Derived.Registry do
     # v5 (ADR-0010's amendment of 2026-09-15): on scale=ttwror a band written
     # off whole at price 0 has its point of -100 % on that day; a v4 line
     # stopped the day before, without the loss.
-    performance_bands: %{computation_version: 5, default_lifetime: :request},
-    performance_view_bands: %{computation_version: 5, default_lifetime: :request},
+    # v6 (#1690): what enters with a currency's first rate, or leaves for want
+    # of one, is among a band's net flows; a v5 band read it as its change.
+    # And `parent` counts a sale at the day's end (#1706).
+    performance_bands: %{computation_version: 6, default_lifetime: :request},
+    performance_view_bands: %{computation_version: 6, default_lifetime: :request},
     # The benchmark comparison (ADR-0046 §5, Sprint 11 Lane B): a read model
     # over a walk and a benchmark's price series, keyed under the global
     # basis because a benchmark the portfolio never held is outside the
@@ -159,7 +173,11 @@ defmodule Portfolixir.Derived.Registry do
     # days without money states no MWR, each side judged by the money it held,
     # and the comparison carries why; a v7 payload stretched the pair and lacks
     # the two reasons.
-    benchmark_comparison: %{computation_version: 8, default_lifetime: :request},
+    # v9 (#1690, ADR-0046's amendment of 2026-12-24): the plan invests what
+    # entered the total with a currency's first rate and takes out what left
+    # it; a v8 gap held it, and its TTWROR and MWR read it as a gain. And the
+    # TTWROR counts what goes out at the day's end (#1706).
+    benchmark_comparison: %{computation_version: 9, default_lifetime: :request},
     # The per-security derived metrics (ADR-0047 §8, Sprint 13 Lane A1).
     # `:none` is the DEFAULT WITH A REASON, not a placeholder. The portfolio
     # radius of a quote write is empty for a security no portfolio has ever
@@ -194,7 +212,10 @@ defmodule Portfolixir.Derived.Registry do
     # takes no split dated after today in a provider-adjusted close's
     # as-traded basis; a v3 volatility or drawdown read the series that did.
     # --- S33 D5 end ---
-    portfolio_metrics: %{computation_version: 4, default_lifetime: :request},
+    # v5 (#1690): the daily returns read the walk's `unrated`; a v4 volatility
+    # or drawdown holds the day of a currency's first rate as a move, and
+    # judges a day on which money went out by what was left (#1706).
+    portfolio_metrics: %{computation_version: 5, default_lifetime: :request},
     # The policy findings (ADR-0049 §5, Sprint 15 Lane A2): the operator's
     # rules evaluated over the reads above. `:request`, keyed under the
     # global basis AND the portfolio's rules counter (carried in the entry
@@ -242,7 +263,9 @@ defmodule Portfolixir.Derived.Registry do
     # v7 (ADR-0049 §2): the weight of a category without a target is the
     # allocation row's when an oversold holding takes it below zero; a v6
     # finding read 0 %, as for a category that holds nothing.
-    policy_findings: %{computation_version: 7, default_lifetime: :request}
+    # v8 (#1690): the volatility and drawdown measures read the portfolio
+    # metrics of v5 (#1706 too); a v7 finding evaluated the first rate as a move.
+    policy_findings: %{computation_version: 8, default_lifetime: :request}
   }
 
   @doc "All registered analytic ids."

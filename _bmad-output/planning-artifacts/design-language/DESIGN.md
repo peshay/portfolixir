@@ -4650,6 +4650,15 @@ of the contribution read (`Performance.Contribution.for_view/2`), and it is
   "Currency effect on cash" — "Foreign-currency balances and the settlement
   differences of buys and sells". All three lines always render, a zero
   included: the anatomy does not change with the data.
+
+  *Amended 2026-12-24 (#1690; ADR-0051 §3):* a fourth line, the last of the
+  group, **Wert ohne Wechselkurs** — "Kam mit dem ersten Wechselkurs einer
+  Währung in die Summe oder verließ sie in eine Währung ohne Kurs; in keiner
+  Rendite" ("Value without an exchange rate"). It renders where it is not
+  zero or where an account that counted zero is named, and it carries that
+  account's mark. The second sentence of the account's note below names this
+  line, not the currency effect: "… kam sein ganzer Saldo in den Posten „Wert
+  ohne Wechselkurs“ und damit ins Ergebnis — …".
 - **The sum row** "Summe = Ergebnis im Zeitraum", 700 under a 2 px
   {colors.border-strong} rule: Anfangswert, Zu-/Abflüsse, Erträge, Kosten
   and Endwert summed over **all** positions; the Beitrag is the period's
@@ -9979,8 +9988,8 @@ last day.
   late band starts at 0 % at a dot; a day opening at or below zero (a
   short) adds no return (closing act, ML1); at most eight lines by value, none for
   the cash or the unassigned rest; the legend's order; which line is bold,
-  and that the view's line counts every flow at the day's start while the
-  bands count an outflow at its end (closing act, ML2);
+  that it counts its flows the same way and also contains the fees and taxes
+  of trades, which no band's line does (#1706);
   what a click does; and with a benchmark chosen, that benchmarks stand
   over the view's own line at *Total* without a filter.
 - **The privacy mode** changes nothing here: every figure is a percentage

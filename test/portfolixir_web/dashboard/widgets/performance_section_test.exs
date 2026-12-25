@@ -294,6 +294,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     end
   end
 
+  # User story (#1690; ADR-0046, amended 2026-12-24):
+  # As the operator beside a savings plan, in the language I read,
+  # I want the ⓘ to say what value without an exchange rate is, in a period
+  # that has some,
+  # so that I know why the plan ends above what I paid in.
+  #
+  # Acceptance criteria:
+  # - The sentence stands in the ⓘ of such a period and of no other.
+  test "the card's ⓘ explains value without an exchange rate where there is any" do
+    for {language, rule} <- [
+          {"en", "read it as money put in or taken out"},
+          {"de", "lesen ihn als eingezahltes oder entnommenes Geld"}
+        ] do
+      Gettext.with_locale(PortfolixirWeb.Gettext, language, fn ->
+        for unrated <- [true, false] do
+          drawn = card([comparison()], unrated: unrated)
+          assert {language, text(drawn, "#tip-benchmark") =~ rule} == {language, unrated}
+        end
+      end)
+    end
+  end
+
   # User story (#572, UX-DR13):
   # As the operator comparing against an index whose history starts after my
   # first deposit, in the language I read,

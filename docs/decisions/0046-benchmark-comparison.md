@@ -6,8 +6,8 @@ description: "A portfolio, a view or every account is compared with a fixed rate
 
 # ADR-0046: benchmark comparison — a benchmark is a price series the portfolio's own flows are replayed into
 
-- **Status:** Accepted on 2026-09-07, amended on 2026-11-04, 2026-11-07 and
-  2026-12-12
+- **Status:** Accepted on 2026-09-07, amended on 2026-11-04, 2026-11-07,
+  2026-12-12 and 2026-12-24
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0046-benchmark-comparison.md)
 
 ## Context
@@ -54,6 +54,9 @@ Portfolio Performance shows both, and its users expect them.
 - **Savings plan:** the portfolio's value at the start of the period and every
   external flow after it are invested in the benchmark at that day's price.
   ADR-0034 §1 says what an external flow is for the scope that is compared.
+  Value that enters or leaves the portfolio's total for want of an exchange
+  rate is invested or taken out on its day like a flow (ADR-0010, amendment of
+  2026-12-24).
   The result is the gap, which is the real end value minus the benchmark's, and
   the IRR of each side. *Why:* the same money on the same days is what the
   operator's question is about.
@@ -165,3 +168,13 @@ out and named.
    benchmark's return for each row goes with it.
 5. The help text says that the benchmark is bought on the period's first day,
    or on its own first close when that is later.
+
+## Amendment (2026-12-24): value without an exchange rate is replayed as a flow (#1690)
+
+1. The savings plan invests what enters and takes out what leaves (§2). *Why:*
+   the gap would else hold money that no one earned.
+2. The net invested capital of the first identity contains that value
+   (ADR-0034, amendment of the same day), so the identity holds as it stands.
+3. What entered before the benchmark's first quote counts in the value at which
+   the covered days begin, as the excluded flows do. It is no external flow, so
+   the list of those does not name it.

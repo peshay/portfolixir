@@ -10,12 +10,15 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
       NPV(r) = Σ cf_i / (1 + r) ^ (days_i / 365) = 0
 
   The cashflow vector is derived from a period summary: the value at the start
-  of the period is the first outflow, each external `flow` on its date is an
+  of the period is the first outflow, or an inflow where it is below zero, as a
+  debt is money received (#1710), each external `flow` on its date is an
   outflow (money put in) or inflow (money taken out), and the period's
-  `end_value` is the final inflow. The sign convention mirrors the series'
-  `flow` (positive = money entering the portfolio), so a contribution is a
-  negative cashflow from the investor's point of view and the terminal value is
-  a positive one.
+  `end_value` is the final inflow. What entered or left the total that day for
+  want of an exchange rate counts with the flow (`Unrated.money_in/1`;
+  ADR-0034, amendment of 2026-12-24, #1690). The sign convention mirrors the
+  series' `flow` (positive = money entering the portfolio), so a contribution
+  is a negative cashflow from the investor's point of view and the terminal
+  value is a positive one.
 
   ## Decimal vs. float
 
@@ -70,7 +73,9 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   the MWR is `nil`, with `:days_without_money` as its reason, where more than
   one in twenty of the window's days were without money: in every window under
   a year (`under_a_year?/1`), and in a window of any length where only the
-  second solve found the rate. The irr is not touched.
+  second solve found the rate. The irr is not touched, but for a window that
+  opens below zero: with that many days without money it has neither figure,
+  because their rate is the debt's (amendment of 2026-12-25, #1710).
 
   There is no rate in every degenerate case: fewer than two cashflows, all
   flows the same sign, one shared date, an amount outside the range the one
@@ -79,6 +84,8 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   either method within `max_iterations`, an annual rate above 1000. The solver
   never raises; `solve/2` names the reason (E25 S4, G12).
   """
+
+  alias Portfolixir.Portfolios.Performance.Unrated
 
   @type cashflow :: {Date.t(), Decimal.t()}
   @type reason ::
@@ -124,7 +131,7 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   `Decimal.t()` or `nil`. `irr` alone is `nil` where the year's rate lies
   above 1000; `mwr` alone is `nil`, for `:days_without_money`, where the
   `value`s of the `series` say that the window held no money on more than one
-  in twenty of its days.
+  in twenty of its days, and both are where it opens below zero as well.
 
   Options (all injectable for deterministic tests):
 
@@ -140,10 +147,19 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
           mwr_reason: mwr_reason() | nil
         }
   def for_summary(summary, opts \\ []) when is_map(summary) do
-    case root(cashflows(summary), opts) do
-      {:ok, root} -> root |> period(summary) |> Map.put(:irr, annual(root))
+    with {:ok, root} <- root(cashflows(summary), opts), :ok <- judged_by_money(summary) do
+      root |> period(summary) |> Map.put(:irr, annual(root))
+    else
       {:error, reason} -> %{irr: nil, mwr: nil, mwr_reason: reason}
     end
+  end
+
+  # A window that opens below zero and stays there for more than a few days has
+  # the rate of its debt (ADR-0034, amendment of 2026-12-25).
+  defp judged_by_money(%{start_value: start_value} = summary) do
+    if Decimal.negative?(start_value) and idle?(summary),
+      do: {:error, :days_without_money},
+      else: :ok
   end
 
   @doc """
@@ -161,11 +177,10 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   # would be stretched over days without money (ADR-0034, amendment of
   # 2026-12-24).
   defp period({_rate, unit} = root, summary) do
-    days = Date.diff(summary.end_date, summary.start_date)
-
-    if (unit != @days_per_year or under_a_year?(summary)) and idle?(summary, days) do
+    if (unit != @days_per_year or under_a_year?(summary)) and idle?(summary) do
       %{mwr: nil, mwr_reason: :days_without_money}
     else
+      days = Date.diff(summary.end_date, summary.start_date)
       mwr = root |> rate_over(days) |> finalize()
       %{mwr: mwr, mwr_reason: if(is_nil(mwr), do: :no_root)}
     end
@@ -173,7 +188,7 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
 
   # Without money at the end of more than one in twenty of the days before the
   # window's last: the money may leave, or be lost, on the last day itself.
-  defp idle?(%{series: series, end_date: end_date}, days) do
+  defp idle?(%{series: series, start_date: start_date, end_date: end_date}) do
     idle_days =
       Enum.count(series, fn
         %{date: ^end_date} -> false
@@ -181,7 +196,7 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
         _without_value -> false
       end)
 
-    idle_days * @days_per_idle_day > days
+    idle_days * @days_per_idle_day > Date.diff(end_date, start_date)
   end
 
   @doc """
@@ -293,24 +308,18 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
 
   def cashflows(_summary), do: []
 
+  # The opening value was put in; one below zero, a debt, was received (#1710).
   defp initial_flow(%Date{} = date, %Decimal{} = start_value) do
-    if Decimal.compare(start_value, @zero) == :gt do
-      [{date, Decimal.negate(start_value)}]
-    else
-      []
-    end
+    if Decimal.equal?(start_value, @zero), do: [], else: [{date, Decimal.negate(start_value)}]
   end
 
   defp initial_flow(_date, _start_value), do: []
 
-  # A day's external flow is money entering (+) or leaving (−) the portfolio;
-  # from the investor's side that is a contribution (−) or a withdrawal (+).
-  defp flow_cashflow(%{date: %Date{} = date, flow: %Decimal{} = flow}) do
-    if Decimal.equal?(flow, @zero) do
-      []
-    else
-      [{date, Decimal.negate(flow)}]
-    end
+  # A day's money is entering (+) or leaving (−) the portfolio; from the
+  # investor's side that is a contribution (−) or a withdrawal (+).
+  defp flow_cashflow(%{date: %Date{} = date, flow: %Decimal{}} = point) do
+    money = Unrated.money_in(point)
+    if Decimal.equal?(money, @zero), do: [], else: [{date, Decimal.negate(money)}]
   end
 
   defp flow_cashflow(_point), do: []

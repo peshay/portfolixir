@@ -74,7 +74,12 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   defp answer(positions, fields \\ []) do
     remainder =
       Map.merge(
-        %{interest: d("0"), standalone_fees_and_taxes: d("0"), cash_currency_effect: d("0")},
+        %{
+          interest: d("0"),
+          standalone_fees_and_taxes: d("0"),
+          cash_currency_effect: d("0"),
+          unrated_value: d("0")
+        },
         Map.new(fields[:remainder] || [])
       )
 
@@ -115,6 +120,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
   @row "#contribution-table tr[data-role='contribution-row']"
   @phone_row "#contribution-phone-rows li[data-role='contribution-row']"
+  @unrated_row "#contribution-table tr[data-line='unrated_value']"
 
   defp ids(html, rows), do: html |> Floki.find(rows) |> Floki.attribute("data-security-id")
 
@@ -179,7 +185,9 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     table = [
       {"no walked day", answer([], start_date: nil), true},
       {"nothing held, no line moved", answer([]), true},
-      {"interest alone", answer([], remainder: [interest: d("12")]), false}
+      {"interest alone", answer([], remainder: [interest: d("12")]), false},
+      {"value that left for a currency without a rate alone",
+       answer([], remainder: [unrated_value: d("-400")]), false}
     ]
 
     for {row, answer, empty?} <- table do
@@ -389,6 +397,68 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       assert cells(html, "#contribution-table tr[data-role='contribution-sum']") == reads.sum
       assert texts(html, "#contribution-phone-rows > li") == reads.phone
       assert text(html, "[data-role='contribution-basis']") == reads.basis
+    end
+  end
+
+  # User story (#1690; ADR-0051 §3, amendment of 2026-12-24):
+  # As a local portfolio maintainer whose dollar shares count from the
+  # dollar's first exchange rate on,
+  # I want what came in with that rate to stand on a line of its own that
+  # says it is no return,
+  # so that I look for it neither in a position nor in the currency effect,
+  # and see no such line where every currency always had a rate.
+  #
+  # Acceptance criteria:
+  # - The line is the last of the remainder: its name, its note and its
+  #   figure, in the page's language; the phone's row names it after the
+  #   three.
+  # - It is drawn where value came in or went out, also in a window that held
+  #   no position, and where an account that counted zero is named; beside the
+  #   three lines alone it is not.
+  test "value without an exchange rate has its own line, where there is any" do
+    three = ~w(interest standalone_fees_and_taxes cash_currency_effect)
+    four = three ++ ["unrated_value"]
+    held = [position(1, "5")]
+    francs = [account(7, "Tagesgeld CHF")]
+
+    note =
+      " Came into the total with a currency's first exchange rate, or left it for a currency " <>
+        "without one; in no return"
+
+    german =
+      " Kam mit dem ersten Wechselkurs einer Währung in die Summe oder verließ sie in eine " <>
+        "Währung ohne Kurs; in keiner Rendite"
+
+    table = [
+      {"none", "en", {held, "0", []}, three, [],
+       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00"},
+      {"some came in", "en", {held, "480", []}, four,
+       ["Value without an exchange rate" <> note, "+480.00"],
+       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00 · Without a rate +480.00"},
+      {"some came in", "de", {held, "480", []}, four,
+       ["Wert ohne Wechselkurs" <> german, "+480,00"],
+       "Zinsen 0,00 · Gebühren/Steuern 0,00 · Währung 0,00 · Ohne Kurs +480,00"},
+      {"some left, nothing held", "en", {[], "-400", []}, four,
+       ["Value without an exchange rate" <> note, "-400.00"],
+       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00 · Without a rate -400.00"},
+      {"an account counted zero", "en", {held, "0", francs}, four,
+       ["Value without an exchange rate Tagesgeld CHF: 18 days at zero" <> note, "0.00"],
+       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00 · Without a rate 0.00 · " <>
+         "Tagesgeld CHF: 18 days at zero"}
+    ]
+
+    for {row, language, {positions, unrated, accounts}, lines, line, phone} <- table do
+      remainder = [unrated_value: d(unrated)]
+      html = draw_in(language, answer(positions, remainder: remainder, accounts: accounts))
+      drawn = Floki.find(html, "#contribution-table tr[data-role='contribution-remainder']")
+
+      assert {row, language, Floki.attribute(drawn, "data-line")} == {row, language, lines}
+
+      assert {row, language, texts(html, "#{@unrated_row} td") -- List.duplicate("—", 5)} ==
+               {row, language, line}
+
+      assert {row, language, text(html, "[data-role='contribution-phone-rest'] .phone-row__ids")} ==
+               {row, language, phone}
     end
   end
 
@@ -658,18 +728,19 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # instance had a CHF rate,
   # I want the note under the table to name the account the way it names a
   # position, and to say what its first rate did to the result,
-  # so that the jump in the currency line reads as a deposit that became
-  # visible, not as a currency gain.
+  # so that what stands in the line of value without an exchange rate reads
+  # as a deposit that became visible, not as a currency gain (#1690).
   #
   # Acceptance criteria:
   # - The positions first, the accounts after them, in one note; each account
   #   with its balance in its own currency, its days and the reason; one the
   #   walk could not name as "—"; a balance below a cent keeps its digits.
   # - An account whose first rate came inside the period: the day it came, and
-  #   that its whole balance entered the currency line and the result, "that
-  #   is no currency gain", for an overdraft "no currency loss", for both
-  #   signs neither. An account emptied before its rate came: no such
-  #   sentence, so the note never claims a jump the period does not hold.
+  #   that its whole balance entered the line “Value without an exchange rate”
+  #   and the result, "that is no currency gain", for an overdraft "no
+  #   currency loss", for both signs neither. An account emptied before its
+  #   rate came: no such sentence, so the note never claims a balance the
+  #   period does not hold.
   # - An account still at zero on the last day counts zero "until the end of
   #   the period"; an empty window names it too.
   # - In German a rate is a "Wechselkurs": "Kurs" is a security's price.
@@ -685,7 +756,8 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
          "rate stored). It stays in the sum, as in the result above. One cash account counted " <>
          "zero on some days of the period: Tagesgeld CHF (2,000.00 CHF, 18 days, no exchange " <>
          "rate stored). With the first exchange rate on 2026-03-02, its whole balance entered " <>
-         "the “Currency effect on cash”, and so the result — that is no currency gain."},
+         "the line “Value without an exchange rate”, and so the result — that is no currency " <>
+         "gain."},
       {"two positions", "en", {[position(4, "-15", no_rate), position(5, "-20", no_rate)], []},
        "2 positions counted zero on some days of the period: Position 4 (12 days, no exchange " <>
          "rate stored), Position 5 (12 days, no exchange rate stored). They stay in the sum, as " <>
@@ -708,14 +780,15 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       {"an overdraft", "en", {[], [account(7, "Konto CHF", balance: d("-500"))]},
        "One cash account counted zero on some days of the period: Konto CHF (-500.00 CHF, 18 " <>
          "days, no exchange rate stored). With the first exchange rate on 2026-03-02, its whole " <>
-         "balance entered the “Currency effect on cash”, and so the result — that is no currency " <>
-         "loss."},
+         "balance entered the line “Value without an exchange rate”, and so the result — that " <>
+         "is no currency loss."},
       {"one rate came, one account was emptied", "en",
        {[], [account(7, "Tagesgeld CHF"), account(8, "Leer CHF", emptied)]},
        "2 cash accounts counted zero on some days of the period: Tagesgeld CHF (2,000.00 CHF, 18 " <>
          "days, no exchange rate stored), Leer CHF (2,000.00 CHF, 18 days, no exchange rate " <>
          "stored). With its first exchange rate, the whole balance of Tagesgeld CHF (2026-03-02) " <>
-         "entered the “Currency effect on cash”, and so the result — that is no currency gain."},
+         "entered the line “Value without an exchange rate”, and so the result — that is no " <>
+         "currency gain."},
       {"both signs, and one still at zero", "en",
        {[position(1, "5")],
         [
@@ -730,26 +803,26 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
        "2 cash accounts counted zero on some days of the period: Sparkonto CHF (400.00 CHF, 11 " <>
          "days, no exchange rate stored), Overdraft CHF (-0.004 CHF, 18 days, no exchange rate " <>
          "stored). With their first exchange rates, the whole balances of Sparkonto CHF " <>
-         "(2026-03-02), Overdraft CHF (2026-03-02) entered the “Currency effect on cash”, and so " <>
-         "the result — that is neither a currency gain nor a currency loss. One cash account " <>
+         "(2026-03-02), Overdraft CHF (2026-03-02) entered the line “Value without an exchange " <>
+         "rate”, and so the result — that is neither a currency gain nor a currency loss. One cash account " <>
          "counts zero until the end of the period: USD Settlement (1,850.00 USD, 30 days, no " <>
          "exchange rate stored)."},
       {"a gain", "de", {[], [account(7, "Tagesgeld CHF")]},
        "Ein Verrechnungskonto zählte an einigen Tagen des Zeitraums null: Tagesgeld CHF " <>
          "(2.000,00 CHF, 18 Tage, kein Wechselkurs gespeichert). Mit dem ersten Wechselkurs am " <>
-         "02.03.2026 kam sein ganzer Saldo in den „Währungseffekt auf Bargeld“ und damit ins " <>
+         "02.03.2026 kam sein ganzer Saldo in den Posten „Wert ohne Wechselkurs“ und damit ins " <>
          "Ergebnis — das ist kein Währungsgewinn."},
       {"an overdraft", "de", {[], [account(7, "Konto CHF", balance: d("-500"))]},
        "Ein Verrechnungskonto zählte an einigen Tagen des Zeitraums null: Konto CHF (-500,00 " <>
          "CHF, 18 Tage, kein Wechselkurs gespeichert). Mit dem ersten Wechselkurs am 02.03.2026 " <>
-         "kam sein ganzer Saldo in den „Währungseffekt auf Bargeld“ und damit ins Ergebnis — das " <>
-         "ist kein Währungsverlust."},
+         "kam sein ganzer Saldo in den Posten „Wert ohne Wechselkurs“ und damit ins Ergebnis — " <>
+         "das ist kein Währungsverlust."},
       {"two rates came", "de", {[], [account(7, "Tagesgeld CHF"), account(8, "Sparkonto CHF")]},
        "2 Verrechnungskonten zählten an einigen Tagen des Zeitraums null: Tagesgeld CHF " <>
          "(2.000,00 CHF, 18 Tage, kein Wechselkurs gespeichert), Sparkonto CHF (2.000,00 CHF, 18 " <>
          "Tage, kein Wechselkurs gespeichert). Mit ihren ersten Wechselkursen kamen die ganzen " <>
          "Salden von Tagesgeld CHF (02.03.2026), Sparkonto CHF (02.03.2026) in den " <>
-         "„Währungseffekt auf Bargeld“ und damit ins Ergebnis — das ist kein Währungsgewinn."},
+         "Posten „Wert ohne Wechselkurs“ und damit ins Ergebnis — das ist kein Währungsgewinn."},
       {"an account still at zero", "de", {[], [account(7, "Tagesgeld CHF", still)]},
        "Ein Verrechnungskonto zählt bis zum Ende des Zeitraums null: Tagesgeld CHF (2.000,00 " <>
          "CHF, 18 Tage, kein Wechselkurs gespeichert)."},
@@ -770,29 +843,30 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   end
 
   # User story (#1055, board J2 A; the α closing act's UAT):
-  # As a local portfolio maintainer reading the currency line,
+  # As a local portfolio maintainer reading the line of value without an
+  # exchange rate (#1690),
   # I want each account that counted zero marked on it, in words,
-  # so that the line a jump stands in says whose jump it is.
+  # so that the line its balance came in on says whose balance it is.
   #
   # Acceptance criteria:
-  # - The currency line carries a mark per account, "Tagesgeld CHF: 18 days
-  #   at zero", "… 18 Tage mit 0 bewertet"; the other two lines carry none.
-  # - The phone's remainder names the same accounts after its three lines.
-  test "the currency line marks each account that counted zero" do
+  # - That line carries a mark per account, "Tagesgeld CHF: 18 days at zero",
+  #   "… 18 Tage mit 0 bewertet"; the other three carry none.
+  # - The phone's remainder names the same accounts after its four lines.
+  test "the line of value without a rate marks each account that counted zero" do
     accounts = [account(7, "Tagesgeld CHF"), account(8, "USD Settlement", unvalued_days: 1)]
     answer = answer([position(1, "5")], accounts: accounts)
 
     table = [
       {"en", ["Tagesgeld CHF: 18 days at zero", "USD Settlement: 1 day at zero"],
-       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00"},
+       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00 · Without a rate 0.00"},
       {"de", ["Tagesgeld CHF: 18 Tage mit 0 bewertet", "USD Settlement: 1 Tag mit 0 bewertet"],
-       "Zinsen 0,00 · Gebühren/Steuern 0,00 · Währung 0,00"}
+       "Zinsen 0,00 · Gebühren/Steuern 0,00 · Währung 0,00 · Ohne Kurs 0,00"}
     ]
 
     for {language, marks, lines} <- table do
       html = draw_in(language, answer)
       mark = ".contribution-unvalued-mark"
-      line = "#contribution-table tr[data-line='cash_currency_effect'] "
+      line = @unrated_row <> " "
 
       assert texts(html, line <> mark) == marks
       assert texts(html, "#contribution-table #{mark}") == marks

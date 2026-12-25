@@ -57,8 +57,9 @@ neben ihrem Beitrag: Endwert − Anfangswert − Zu-/Abflüsse + Erträge − Ko
 in der Basiswährung und einschließlich der Währungsbewegung, sodass sich jede
 Zeile von Hand nachprüfen lässt. Was keiner Position gehört, steht getrennt,
 jeder Posten aus seinen eigenen Buchungen summiert: Zinsen, einzelne Gebühren
-und Steuern sowie der Währungseffekt auf Bargeld. Die Positionen und diese drei
-Posten ergeben zusammen genau das Geldergebnis des Zeitraums, den Betrag
+und Steuern, der Währungseffekt auf Bargeld und, wo es ihn gibt, Wert, der ohne
+Wechselkurs hinzukam oder abging. Die Positionen und diese Posten ergeben
+zusammen genau das Geldergebnis des Zeitraums, den Betrag
 „+x EUR im Zeitraum“ neben der TTWROR, und keiner von ihnen ist ein
 Ausgleichsbetrag. Die Tabelle folgt der Zeitraum-Steuerung des Abschnitts und
 der Ansicht der Seite, und eine Position, die an einigen Tagen null gezählt

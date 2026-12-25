@@ -47,11 +47,13 @@ geometrically, the way Portfolio Performance computes TTWROR.
   bookings. Dividends, interest, fees and taxes are **internal** (they are
   return); buys, sells, cash transfers and security transfers only move money
   inside the portfolio.
-- Daily return and chaining, with flows at the start of the day:
+- Daily return and chaining, with money that comes in at the start of the day
+  and money that goes out at its end (amendment of 2026-12-25):
 
-      r_d = V_d / (V_{d−1} + F_d) − 1        TTWROR = ∏(1 + r_d) − 1
+      r_d = (V_d + out_d) / (V_{d−1} + in_d) − 1        TTWROR = ∏(1 + r_d) − 1
 
-  A day with nothing invested contributes no return.
+  `in_d` and `out_d` are the day's external flows after they are netted; the
+  amendment says how. A day with nothing invested contributes no return.
 - **Periods**: `ytd`, `1y`, `3y`, `5y`, `max`. A period chains only its own
   days, starting from the value just before the period.
 - Surfaces: `GET /api/v1/portfolios/:id/performance` (period and optional
@@ -66,9 +68,11 @@ geometrically, the way Portfolio Performance computes TTWROR.
   personal portfolio this is cheap; a cache can come later without changing
   the contract.
 - Accepted trade-offs: a security with no usable quote or rate path
-  contributes zero value until one exists, and the later jump counts as
-  return; deliveries without a quote enter as zero-valued flows. Both mirror
-  how the live valuation treats unpriceable positions.
+  contributes zero value until one exists; deliveries without a quote enter
+  as zero-valued flows. Both mirror how the live valuation treats unpriceable
+  positions. The value that comes with the first price or the first rate is
+  no return: the first price restates a basis (amendment of 2026-07-24), and
+  the first rate is where the return starts (amendment of 2026-12-24).
 - The money-weighted return (IRR), which PP shows next to TTWROR, is a natural
   follow-up on the same series and stays out of scope here.
 
@@ -91,8 +95,9 @@ against all three without changing the method:
   importers additionally reject such rows per-row with a clear message, so
   the fix happens in the source and re-import stays idempotent.
 - **Zero-or-negative return base.** `r_d` is only chained when
-  `V_{d−1} + F_d > 0`; otherwise the day contributes no return instead of
-  dividing by a meaningless base.
+  `V_{d−1} + in_d > 0`; otherwise the day contributes no return instead of
+  dividing by a meaningless base. A day that opens below zero has none either
+  (amendment of 2026-12-25).
 
 Performance work in the same change, contract untouched: the expensive daily
 walk (`analysis/2`) is computed once and every period is a pure `summarise/2`
@@ -140,7 +145,7 @@ not a market move: nothing was observed except the price of the portfolio's own
 trade. It is therefore neutralised the way an external flow already is, as a
 third component `B_d` of the return base:
 
-    r_d = V_d / (V_{d−1} + F_d + B_d) − 1
+    r_d = (V_d + out_d) / (V_{d−1} + in_d + B_d) − 1
 
 `B_d` is decided by **one gate** and then measured by **replaying the day**.
 Both work off explicitly threaded price provenance
@@ -191,7 +196,9 @@ rate would cancel the retained sleeve's own exchange-rate move out of the
 return: a position whose currency halved on the same day a buy re-priced it read
 −47.6 % instead of the correct −50 %. A currency whose rate series starts today
 has no carried rate and falls back to today's, so the step is still converted
-rather than collapsing to zero on the walk's first day.
+rather than collapsing to zero on the walk's first day. This holds for what is
+bought on that day. What was held in the currency before makes no step on it,
+it enters (amendment of 2026-12-24).
 
 `B_d` enters the return chain only. `value`, `start_value`, `end_value` and
 `net_external_flows` are untouched, so the money facts and the €-gain derived
@@ -394,3 +401,145 @@ done so before; point 1 made the valuation do it too.
    booking, which it valued at 0 from that day; point 2 of the amendment
    above ("the walk's history does not move") does not hold for those
    positions. The contract entry and the release note name the move.
+
+## Amendment (2026-12-24): what has no exchange rate stands outside the return (#1690)
+
+Decided on 2026-12-24 under the owner's standing word to take the recommended
+option, here (c) of #1690.
+
+**What was wrong.** Money in a currency without an exchange rate to the base
+currency counts zero until the first rate comes. The walk read the value that
+appeared on that day as a gain, and the money spent on a share in such a
+currency as a loss. 1,000.00 USD paid in and spent on shares nine days before
+the first dollar rate read +500 %. 400.00 EUR spent on dollar shares read
+-100 %.
+
+**The rule.** The edge between the currencies that have a rate and those that
+have none is an edge of the return, as the edge of a view is
+([ADR-0019](0019-view-scoped-performance-boundary-flows.html)). What crosses it
+changes the base of the day's return and is neither a gain nor a loss:
+
+    r_d = (V_d + out_d + L_d) / (V_{d−1} + in_d + B_d + E_d) − 1
+
+1. `E_d` is the value that enters on the day. It counts at the day's start.
+   `L_d` is the value that leaves. It counts at the day's end. *Why:* money
+   that leaves was there until it left, so a purchase that takes all of it
+   reads 0 %, less its fee, and not -100 %.
+2. When a currency gets its first rate, all that is held in it enters at that
+   day's price and rate, the shares and the cash. Its return starts there.
+3. A trade, a transfer between two accounts or a delivery with one side in a
+   currency without a rate crosses at the value it was booked at. The fees and
+   taxes of a trade stay in the return, as they do in a view.
+4. A share whose price comes to be stated in a currency without a rate leaves
+   at its value of the day before.
+5. A dividend, interest, a fee or a tax crosses nothing. It is booked on one
+   side only, and in a view it is return as well, wherever the share is.
+6. A gap after the first rate is no such case. The last rate is carried over
+   it, as before.
+7. A deposit or a removal in a currency without a rate stays a flow of 0. What
+   it brought enters with the first rate.
+
+**What stays as booked.** The total still counts such money zero and names it,
+and `V_d`, the start value, the end value and the net external flows are the
+ones they were. The money result is still end value minus start value minus net
+external flows, so it contains what entered less what left. That amount is
+stated beside it as `unrated_value`, and the contribution carries it as a line
+of its own ([ADR-0051](0051-contribution-analysis.html) §3). The
+money-weighted figures, the wealth multiple and the benchmark's savings plan
+read it as money put in or taken out
+([ADR-0034](0034-money-weighted-metrics.html),
+[ADR-0046](0046-benchmark-comparison.html)).
+
+**Why.** The missing rate is a gap in the stored data. The operator neither
+earned nor lost anything on the day it ends, and a return that says so cannot
+be compared with anything.
+
+**Not taken:** correcting only the day on which the first rate and a price step
+fall together. The case with no other money would read 0 %, but beside other
+money the value that enters would still read as a gain.
+
+**A limit.** What a share in such a currency gains between its purchase and the
+first rate is in no return. It is in `unrated_value`, together with the
+purchase.
+
+## Amendment (2026-12-25): what comes in counts at the start of the day, what goes out at its end (#1706)
+
+Decided on 2026-12-25 under the owner's standing word to take the recommended
+option, here the repair #1706 recommends.
+
+**What was wrong.** The daily return counted money that leaves at the start of
+the day. In a view of a depot without its cash account a sale is money that
+leaves. Ten shares held at 100.00 and all sold at 90.00 read -100 % there, and
+sold at 110.00 they read 0 %. The portfolio read -10 % and +10 %.
+
+**The rule.** Money that comes in counts at the start of the day, money that
+goes out at its end, as the
+[Portfolio Performance manual](https://help.portfolio-performance.info/en/concepts/performance/time-weighted/)
+states it for the day's net flows:
+
+    r_d = (V_d + out_d) / (V_{d−1} + in_d) − 1
+
+    in_d = max(0, I_d − H_d)        out_d = in_d − F_d
+
+`I_d` is all that comes in on the day over the accounts the figure covers, and
+`F_d` that less all that goes out. `H_d` is what goes out, except for units that
+came in the same day: per depot and security, the units that go out beyond those
+held at the day's open, at most as many as came in, at their share of what the
+day's outgoing units are worth. Units bought with the figure's own cash came in
+as well. A transfer between two depots the figure covers is no such move, and on
+its day the two count as one depot for that security.
+
+*Why:* money that a sale releases and a purchase spends on the same day was at
+work once. Counted in and out, it would thin the return. But a sale of units
+bought the same day cannot have paid for that purchase.
+
+A view of a depot alone, everything bought at 100.00:
+
+| Held at the open | On the day | in | out | Return |
+| --- | --- | ---: | ---: | ---: |
+| ten A | all sold at 110.00, B bought for the 1,100.00 | 0 | 0 | +10 % |
+| nothing | ten B bought, sold at 90.00 | 1,000 | 900 | -10 % |
+| nothing | ten B bought, sold at 110.00 | 1,000 | 1,100 | +10 % |
+| nothing | ten B bought, moved to a second depot of the view, sold there at 90.00 | 1,000 | 900 | -10 % |
+| 100.00 that did not move | the same at 90.00 or at 110.00 | 1,000 | 900 or 1,100 | -9.1 % or +9.1 % |
+| 1,000.00 that did not move | the same at 90.00 or at 110.00 | 1,000 | 900 or 1,100 | -5 % or +5 % |
+| five B | ten B bought, twelve sold at 110.00, where B closes | 450 | 770 | +15.8 % |
+
+In the last row seven of the twelve came in that day. The other five brought
+550.00 of the 1,000.00.
+
+`E_d` and `L_d` are not netted with the flows. What enters with a rate was there
+at the open, and what is left without one is still there at the close. 800.00
+that get their first rate on the day they are taken out, beside 100.00 that rise
+to 110.00, read (110 + 800) / (100 + 800) − 1 = +1.1 %, as with a rate all
+along. Netted, they would read +10 %.
+
+**A day that opens below zero has no return** (#1710), whatever comes in on it:
+`V_{d−1} + B_d + E_d < 0`. *Why:* what comes in pays the debt first, and what is
+left of it is no measure of what was at work. Five shares sold short at 100.00
+and bought back at 110.00 the next day lost 50.00. A view of the depot alone read
+-100 %, because 550.00 came in and 500.00 were owed. An overdraft of 900.00
+repaid with 905.00, 5.00 of it a fee, read the same. A day that opens at zero
+keeps its return, as a first day has one: what comes in is all that is at work.
+
+**What follows.** Every read of the daily return follows. The bold line of the
+stacked chart counts a day as its bands do, except that a band adds no return on
+a day it opens at zero. The snapshot comparison's return before transaction costs
+takes the costs out with the day's flow
+([ADR-0027](0027-plan-versions-and-depot-snapshots.html) §2), and a sale's out of
+what it brought for units that came in the same day: 1,005.00 paid and 895.00
+received, 5.00 of each a fee, read -10 %. The values, the flows, the money
+result and the invested capital stay as they are. So do the IRR and the MWR,
+except for a period that opens below zero
+([ADR-0034](0034-money-weighted-metrics.html), amendment of the same day). A
+total loss booked out at 0 still reads -100 %.
+
+**A limit.** The same money can stand in a day's base more than once. A bought
+for 1,000.00 and sold for 900.00, and B then bought for the 900.00 on the same
+day, read -5.3 %: 1,900.00 came in.
+
+**A limit.** A deposit and a removal on one day are netted, so money that is
+paid in, traded and paid out again on the same day is judged against what else
+the portfolio holds: beside 100.00 in cash, 1,000.00 paid in, spent on shares,
+sold for 1,100.00 and all taken out read +100 %, the 100.00 earned over the
+100.00 that were there.
