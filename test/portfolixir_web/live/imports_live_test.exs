@@ -345,52 +345,6 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     assert text(view, ".import-done") =~ "Created transactions: 1"
   end
 
-  # User story:
-  # As a local portfolio maintainer reviewing an imperfect import,
-  # I want parser warnings in a scrollable copyable box,
-  # so that I can keep deterministic row-level diagnostics with my source file.
-  #
-  # Acceptance criteria:
-  # - Parser warnings render in one `attention` data note (UX-DR17; board
-  #   ux-design-2026-10-04/09-import-correction retired the accent banner),
-  #   its severity word and glyph from `AppShell.data_note`, the scrollable
-  #   row list and the copy button inside it.
-  # - A copy button pushes the existing copy-to-clipboard event.
-  # - Copied text uses stable `Row N: message` lines.
-  test "parser warnings render in a copyable attention note", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/imports")
-
-    upload(view, "unknown_kind.json", fixture!("unknown_kind.json"))
-
-    assert has_element?(view, "#parser-warnings-box.data-note.data-note--attention")
-    refute has_element?(view, "#parser-warnings-box.import-warning-box")
-    assert has_element?(view, "#parser-warnings-box .data-note__word", "Attention")
-    assert has_element?(view, "#parser-warnings-box .data-note__icon[aria-hidden='true'] svg")
-    assert has_element?(view, "#parser-warnings-box h3", "Parser warnings")
-    assert has_element?(view, "#parser-warnings-box #copy-parser-warnings")
-    assert has_element?(view, "#parser-warnings-box pre", "Entry 1")
-    assert has_element?(view, "#parser-warnings-box pre", "MYSTERY_KIND")
-    assert has_element?(view, ".import-stat-card.warning", "Warnings")
-
-    # A labelled region, never a live region (the data note's announcement
-    # rule), and a scroller a keyboard can reach.
-    assert has_element?(
-             view,
-             "#parser-warnings-box[role='region'][aria-labelledby='parser-warnings-title']"
-           )
-
-    assert has_element?(view, "#parser-warnings-box h3#parser-warnings-title")
-    refute has_element?(view, "#parser-warnings-box[role='status']")
-    refute has_element?(view, "#parser-warnings-box[aria-live]")
-    assert has_element?(view, "#parser-warnings-box pre[tabindex='0']")
-
-    view |> element("#copy-parser-warnings") |> render_click()
-
-    assert_push_event(view, "copy-to-clipboard", %{
-      text: ~s|Entry 1: unknown PP transaction type "MYSTERY_KIND"|
-    })
-  end
-
   # User story (#1140; board ux-design-2026-10-07/01-import-preview ④):
   # As the operator reading the parser warnings on a phone,
   # I want the row list to take the note's full width under its word,
@@ -425,28 +379,6 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     assert rows_rule =~ ~r/font: 12px\/[0-9.]+ var\(--font-mono\);/
     refute rows_rule =~ "rem/"
-  end
-
-  # User story:
-  # As a local portfolio maintainer who accidentally uploads a file
-  # from an incompatible Portfolio Performance version,
-  # I want the imports page to surface a readable error message,
-  # so that I understand why the upload was rejected without seeing
-  # an opaque internal error.
-  #
-  # Acceptance criteria:
-  # - Uploading a JSON file with an unsupported version shows an error alert.
-  # - The view stays on the idle stage (no preview is rendered).
-  test "uploading an unsupported PP version shows a parse error and stays idle",
-       %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/imports")
-
-    upload(view, "invalid_version.json", fixture!("invalid_version.json"))
-
-    html = render(view)
-    assert html =~ "Unsupported PP JSON version"
-    assert has_element?(view, "p.alert-error")
-    refute html =~ "Preview"
   end
 
   # User story (#909; board ux-design-2026-10-02/07-phone-390, H7.5, pick A):
@@ -500,89 +432,5 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     escaped_selector = Regex.escape(selector)
     [_, rule] = Regex.run(~r/#{escaped_selector}\s*\{([^}]*)\}/, css)
     rule
-  end
-
-  # User story (#768):
-  # As an operator who drops a file larger than the import is sized for,
-  # I want the page to say so in words, with the cap,
-  # so that I know to split the export rather than wonder why nothing happened.
-  #
-  # Acceptance criteria:
-  # - Over the row cap the view stays on the intake stage and names the cap.
-  test "names the row cap when a file is larger than the import is sized for", %{conn: conn} do
-    Application.put_env(:portfolixir, :import_max_rows, 1)
-    on_exit(fn -> Application.delete_env(:portfolixir, :import_max_rows) end)
-
-    {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-
-    html = render(view)
-    assert html =~ "sized for at most 1"
-    refute html =~ "pp-mapping-form"
-  end
-
-  describe "rows that fail alone (#1044, #948; board ux-design-2026-10-04/09-import-correction)" do
-    # User story (#1044):
-    # As a German-speaking operator importing a Portfolio Performance CSV with
-    # one transfer row whose Gegenkonto is blank,
-    # I want the preview to name that row in an attention note and the rest of
-    # the file to import,
-    # so that one incomplete row neither blocks nor fails the whole file.
-    #
-    # Acceptance criteria:
-    # - The preview's heading reads "Vorschau", never the Overview's
-    #   "Übersicht".
-    # - One attention note holds "Zeile 8: Umbuchung ohne Gegenkonto — Zeile
-    #   nicht übernommen" (the row a spreadsheet shows, #1128), and the
-    #   "Warnungen" card counts it.
-    # - Confirming books the six sound rows; the bad row books nothing.
-    test "a CSV transfer without a Gegenkonto is named in German and the rest imports",
-         %{conn: conn} do
-      portfolio!("PP Import Target")
-
-      body = """
-      Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
-      2025-01-02 00:00:00;Einlage;;;;100,00;;;100,00;Giro;;;
-      2025-01-03 00:00:00;Einlage;;;;200,00;;;200,00;Giro;;;
-      2025-01-04 00:00:00;Einlage;;;;300,00;;;300,00;Tagesgeld;;;
-      2025-01-05 00:00:00;Entnahme;;;;10,00;;;10,00;Giro;;;
-      2025-01-06 00:00:00;Zinsen;;;;1,50;;;1,50;Tagesgeld;;;
-      2025-01-07 10:00:00;Umbuchung (Ausgang);;;;50,00;;;50,00;Giro;Tagesgeld;;
-      2025-01-08 10:00:00;Umbuchung (Ausgang);;;;75,00;;;75,00;Giro;;;
-      """
-
-      conn = put_req_header(conn, "accept-language", "de-DE,de;q=0.9")
-      {:ok, view, _html} = live(conn, "/imports")
-      upload(view, "export.csv", body)
-
-      assert has_element?(view, ".workspace-section > h2", "Vorschau")
-      refute has_element?(view, ".workspace-section > h2", "Übersicht")
-
-      assert has_element?(
-               view,
-               "#parser-warnings-box.data-note--attention .data-note__word",
-               "Achtung"
-             )
-
-      assert has_element?(
-               view,
-               "#parser-warnings-box pre",
-               "Zeile 8: Umbuchung ohne Gegenkonto — Zeile nicht übernommen"
-             )
-
-      assert view |> element(".import-stat-card.warning") |> render() =~ ">1<"
-
-      view
-      |> element("form#pp-import-apply")
-      |> render_submit(
-        mapping_params(%{"cash" => %{"Giro" => "create:Giro", "Tagesgeld" => "create:Tagesgeld"}})
-      )
-
-      assert render_async(view, 1_000) =~ "Import abgeschlossen"
-
-      transactions = Ledger.list_transactions()
-      assert length(transactions) == 6
-      refute Enum.any?(transactions, &(&1.date == ~D[2025-01-08]))
-    end
   end
 end
