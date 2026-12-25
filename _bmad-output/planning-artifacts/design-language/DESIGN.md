@@ -13747,7 +13747,7 @@ statement's finding is its words alone.
 - **`test/portfolixir_web/live/dashboard_prediction_widgets_test.exs`**:
   both kinds registered, the filters each widget's own, the page's
   address answering as before.
-- **`tax_form_address_test.exs`**, **`snapshots_form_address_test.exs`**
+- **`tax_form_address_test.exs`**, **`snapshots_live_test.exs`**
   and **`allocation_drift_edit_link_test.exs`**: each address opens its
   form, asks for the focus on its element and writes nothing; the
   unknown values open the page as it is.
