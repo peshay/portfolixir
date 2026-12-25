@@ -79,12 +79,14 @@ defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
   # so that no path around the context can backdate or re-parent a standard.
   #
   # Acceptance criteria:
-  # - A raw UPDATE of a scheduled version's valid_from, policy_rule_id, id or
-  #   predicate raises restrict_violation.
+  # - A raw UPDATE of a scheduled version's valid_from, policy_rule_id or id,
+  #   or of any column of its predicate, raises restrict_violation; every
+  #   column of the table is one of them, or one named below that may move.
   # - So does one that moves the end of a version closed days ago, or that
   #   closes the version in force on a day long past.
   # - A scheduled version's valid_until and updated_at stay writable: that is
-  #   how the context closes a version.
+  #   how the context closes a version. Its author, fixed once known, is
+  #   policy_rule_author_test.exs.
   test "a raw update of a version's identity, predicate or past period is refused",
        %{world: world, security: security} do
     scheduled_rule = rule!(world, security, day(30))
@@ -101,7 +103,19 @@ defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
       {"a scheduled version's start", scheduled, "valid_from", day(-400), fixed},
       {"its rule", scheduled, "policy_rule_id", other_rule.id, fixed},
       {"its id", scheduled, "id", scheduled.id + 1_000_000, fixed},
+      {"what it is about", scheduled, "subject_type", "basis", fixed},
+      {"its security", scheduled, "security_id", security.id + 1_000_000, fixed},
+      {"its tree", scheduled, "classification_id", 1, fixed},
+      {"its category", scheduled, "category_id", 1, fixed},
+      {"its view", scheduled, "subject_view_id", 1, fixed},
+      {"its measure", scheduled, "measure", "drift", fixed},
+      {"a cap made a floor", scheduled, "kind", "floor", fixed},
       {"its line", scheduled, "threshold", Decimal.new("12"), fixed},
+      {"its lower end", scheduled, "lower", Decimal.new("1"), fixed},
+      {"its upper end", scheduled, "upper", Decimal.new("12"), fixed},
+      {"its window", scheduled, "metric_window", "30d", fixed},
+      {"its severity", scheduled, "severity", "warn", fixed},
+      {"its note", scheduled, "note", "Changed", fixed},
       {"a closed version's end", closed, "valid_until", day(-9), "closed period"},
       {"a closed version opened again", closed, "valid_until", nil, "closed period"},
       {"the end of the version in force", open, "valid_until", day(-4), "backdated end"}
@@ -113,6 +127,11 @@ defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
       end
 
     assert got == for({name, _version, _column, _value, _said} <- rows, do: {name, :refused})
+
+    # A column added later is refused here or named as one that may move.
+    %{columns: columns} = Repo.query!("SELECT * FROM policy_rule_versions LIMIT 0")
+    refused = for {_name, _version, column, _value, ^fixed} <- rows, do: column
+    assert Enum.sort(columns -- refused) == ~w(author inserted_at updated_at valid_until)
 
     assert set("policy_rule_versions", scheduled.id, "valid_until", day(90)) == :written
 
