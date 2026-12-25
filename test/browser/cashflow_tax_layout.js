@@ -13,7 +13,7 @@
 const { launchChromium } = require("./launch");
 const { settle, visit, follow, leave } = require("./settle");
 const { eachFont } = require("./fonts");
-const { token } = require("./walk");
+const { token, resize } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const [LAPTOP, PHONE] = [1280, 375];
@@ -48,16 +48,6 @@ function readers() {
   };
   window.color = (el) => getComputedStyle(el).color;
   window.label = (el) => el.textContent.trim().replace(/\s+/g, " ");
-}
-
-// The window at another width, once the sidebar has slid to its place there.
-async function width(page, width) {
-  await page.setViewportSize({ width, height: 900 });
-  await page.evaluate(async () => {
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const sliding = document.getAnimations().filter((a) => a instanceof CSSTransition);
-    await Promise.all(sliding.map((a) => a.finished.catch(() => {})));
-  });
 }
 
 const pageIsWider = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -119,9 +109,9 @@ async function charts(page) {
       if (wider > 0) errors.push(at + "the page is " + wider + " px wider than the window");
     });
 
-  await width(page, LAPTOP);
+  await resize(page, LAPTOP);
   await read("income-chart", "the years on a laptop", false);
-  await width(page, PHONE);
+  await resize(page, PHONE);
   await read("income-chart", "the years on a phone", true);
   await page.click("#income-chart button[data-year='2025']");
   await page.waitForSelector("#income-month-chart");
@@ -150,7 +140,7 @@ async function trades(page) {
   await page.waitForSelector("#realized-trades-table", { state: "attached" });
   await settle(page);
 
-  await width(page, LAPTOP);
+  await resize(page, LAPTOP);
   await eachFont(page, async (font) => {
     const m = await page.evaluate(() => {
       const table = document.querySelector("#realized-trades-table");
@@ -180,7 +170,7 @@ async function trades(page) {
   const size = await page.$eval("#realized-trades > .summary-basis", (el) => getComputedStyle(el).fontSize);
   if (size !== "12px") errors.push("the basis line is " + size + " high");
 
-  await width(page, PHONE);
+  await resize(page, PHONE);
   await eachFont(page, async (font) => {
     const m = await page.evaluate(() => {
       const rows = [...document.querySelectorAll("#realized-trades-phone-rows .phone-row")].filter(drawn);
@@ -217,7 +207,7 @@ async function trades(page) {
 // --- The allowance orders (security review 2026-10-12, K12) ----------------
 
 async function tax(page) {
-  await width(page, PHONE);
+  await resize(page, PHONE);
   await visit(page, args.base_url + "/tax?holder=Owner&year=2025&locale=de");
   await settle(page);
   await page.click("[data-role='orders'] > summary");
