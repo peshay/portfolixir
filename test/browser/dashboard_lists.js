@@ -12,12 +12,14 @@
 // the base URL, the dashboard's path and the mode as JSON in the only
 // argument.
 //
-// mode "walk" measures, in Inter and in DejaVu Sans (fonts.js):
+// mode "walk" measures, on one load of the dashboard, one of its „Day“ and one in
+// English, in Inter and in DejaVu Sans (fonts.js):
 // - at 1200 x 900, where an L is 462 x 448 and the grid gives its body
 //   its height: „Tops und Flops“ draws seven rows a half in each ranking
 //   (the switch set to each in turn), „Beitrag je Position“ six, every
 //   row whole inside its tile's body and its figure inside its row, and
-//   the line under them whole;
+//   the line under them whole; each ranking's halves side by side; the same
+//   in English, there and at 393 px;
 // - on „Day“ (`?period=1d`), where each price row keeps its two dates on
 //   a second line: four price rows a half, each whole, at 1200 x 900 and
 //   at 760 x 580;
@@ -76,13 +78,17 @@
 // mode "three", after the test removed the window no fund answers: the
 // three newest windows all answer, so three columns, three rows each at L
 // and seven at XL, measured as above.
-// mode "attack" is the walk's own check: the rows of „Tops und Flops“
+//
+// Mode "walk" is its own check too (`attack`, `attackOffGrid`), each defect
+// drawn on the page it walks and taken back: the rows of „Tops und Flops“
 // made 12 px taller, so the last rows of a half no longer fit, the names
 // of „Abstand zum Hoch“ let wrap, „Erholer nach Crashes“ XL given the
 // three fixed tracks of before Sprint 39 R2 (two windows fill two
-// thirds), „Abstand zum Hoch“ L given the phone's two-line rows on the
-// grid at 834 x 1112, its L and XL rows read in the markup's order of
-// before at 393 px and their head's columns in that order at 1200 px, „Erholer nach Crashes“ L given the row of before
+// thirds), „Tops und Flops“' halves one under the other, „Abstand zum
+// Hoch“ L given the phone's two-line rows on the grid at 834 x 1112, its L
+// and XL rows read in the markup's order of before at 393 px and their
+// head's columns in that order at 1200 px, „Erholer nach Crashes“ L given
+// the row of before
 // the closing act (every row
 // marked „mehrfach“ inline, columns of 131 px: a name narrower than its
 // floor, a figure off its name's line), and its L's columns kept side by
@@ -104,6 +110,7 @@ const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 const path = require("path");
 const { eachFont } = require("./fonts");
+const { resize, undone } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
@@ -175,8 +182,8 @@ function check(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-async function open(page, query = "") {
-  await visit(page, base + board + "?locale=de" + query);
+async function open(page, query = "", locale = "de") {
+  await visit(page, base + board + "?locale=" + locale + query);
   const state = await settle(page);
   check(state.connected && state.settled, board + " did not settle: " + JSON.stringify(state));
   for (const selector of [
@@ -192,20 +199,6 @@ async function open(page, query = "") {
       throw new Error(selector + " was not drawn");
     }
   }
-}
-
-// A resize starts the shell's transitions: measure once they ran
-// (dashboard_widths.js).
-async function resize(page, size) {
-  await page.setViewportSize(size);
-  await page.waitForFunction(
-    () =>
-      document
-        .getAnimations()
-        .every((a) => a.playState !== "running" || a.effect.getTiming().iterations === Infinity),
-    null,
-    { timeout: 5000, polling: 50 }
-  );
 }
 
 // The ranking the head's switch shows.
@@ -268,7 +261,12 @@ function measure(page) {
       side: side && side.dataset.role.replace("movers-", ""),
       // Every ranking drawn: one, the switch's (Sprint 39 W3).
       sides: sides.map((el) => el.dataset.role.replace("movers-", "")),
-      halves: side ? [...side.querySelectorAll("[data-half]")].map((half) => ({ half: half.dataset.half, rows: rows(half, "[data-role='movers-row']", movers) })) : [],
+      halves: side
+        ? [...side.querySelectorAll("[data-half]")].map((half) => {
+            const { left, right, top } = half.getBoundingClientRect();
+            return { half: half.dataset.half, left, right, top, rows: rows(half, "[data-role='movers-row']", movers) };
+          })
+        : [],
       moversLine: side ? line(side.querySelector("[data-role='movers-rest']"), movers) : null,
       contribution: rows(contribution.querySelector("[data-form='wide']"), "[data-role='contribution-item']", contribution),
       contributionLine: line(contribution.querySelector("[data-role='contribution-widget-more']"), contribution),
@@ -288,6 +286,8 @@ function broken(m, at, want) {
     for (const r of h.rows) if (!r.clear) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + ", the name „" + r.name + "“ runs over its figure");
   }
   if (m.halves.length !== 2) errors.push(at + ": „Tops und Flops“ draws " + m.halves.length + " halves");
+  const [first, second] = m.halves;
+  if (want.beside && second && (Math.abs(second.top - first.top) > 1 || second.left < first.right)) errors.push(at + ": „Tops und Flops“ " + m.side + " does not stand its halves side by side");
   if (m.moversLine === false) errors.push(at + ": „Tops und Flops“'s line under the rows is not whole");
   if (want.contribution) {
     if (m.contribution.length !== CONTRIBUTION) errors.push(at + ": „Beitrag je Position“ draws " + m.contribution.length + " rows, not " + CONTRIBUTION);
@@ -842,14 +842,14 @@ function offGridBroken(m, at) {
 // Both rankings off the grid at one window, each in both fonts: the
 // grid's rules (`broken`) and the off-grid rules. Names how many rows and
 // names it measured.
-async function offGrid(page, size) {
+async function offGrid(page, size, note = "") {
   const errors = [];
   const measured = [];
   await resize(page, size);
   for (const side of ["return", "contribution"]) {
     await rank(page, side);
     const results = await eachFont(page, async (font) => ({
-      at: size.width + " x " + size.height + " " + side + " (" + font.name + ")",
+      at: size.width + " x " + size.height + note + " " + side + " (" + font.name + ")",
       m: await measure(page),
       o: await measureOffGrid(page)
     }));
@@ -896,86 +896,90 @@ async function shoot(page, name) {
 async function walk(browser) {
   const errors = [];
   const measured = [];
+  const caught = [];
   const context = await browser.newContext({ viewport: DESK });
   const page = await context.newPage();
   const add = (r) => {
     errors.push(...r.errors);
     measured.push(...r.measured);
   };
+  const name = (size) => size.width + " x " + size.height;
+  const whole = { movers: MOVERS, contribution: true };
+  const markedAt = async (size) => errors.push(...(await undone(page, () => marks(page, "the marks at " + name(size)))));
 
   await open(page);
   await shoot(page, "1200");
   const tile = (await measure(page)).tile;
   if (Math.abs(tile.width - TILE.width) > 1 || Math.abs(tile.height - TILE.height) > 1)
     errors.push("1200 x 900: „Tops und Flops“ L is " + tile.width + " x " + tile.height + ", not " + TILE.width + " x " + TILE.height);
-  add(await both(page, "1200 x 900", { movers: MOVERS, contribution: true }));
+  add(await both(page, "1200 x 900", { ...whole, beside: true }));
   add(await distance(page, "1200 x 900"));
   add(await rebounders(page, "1200 x 900", REBOUND_WANT.walk));
+  await markedAt(DESK);
+  await undone(page, async () => {
+    await narrow(page, NARROW);
+    await shoot(page, "body-" + NARROW);
+    add(await both(page, "a body of " + NARROW + " px", whole));
+  });
+  caught.push(...(await attack(page, DESK)));
 
   for (const size of NARROWER) {
     await resize(page, size);
     await shoot(page, String(size.width));
-    add(await both(page, size.width + " x " + size.height, { movers: MOVERS, contribution: true }));
-    add(await distance(page, size.width + " x " + size.height));
-    add(await rebounders(page, size.width + " x " + size.height, REBOUND_WANT.walk));
+    add(await both(page, name(size), whole));
+    add(await distance(page, name(size)));
+    add(await rebounders(page, name(size), REBOUND_WANT.walk));
+    caught.push(...(await attack(page, size)));
   }
+  await markedAt(NARROWER[1]);
 
   await resize(page, BESIDE);
   await shoot(page, String(BESIDE.width));
-  add(await distance(page, BESIDE.width + " x " + BESIDE.height + " beside the sidebar"));
+  add(await distance(page, name(BESIDE) + " beside the sidebar"));
 
   for (const size of [...PHONES].reverse()) {
     await resize(page, size);
     await shoot(page, String(size.width));
-    add(await distance(page, size.width + " x " + size.height));
-    add(await rebounders(page, size.width + " x " + size.height, REBOUND_WANT.walk));
+    add(await distance(page, name(size)));
+    add(await rebounders(page, name(size), REBOUND_WANT.walk));
+    add(await offGrid(page, size));
+    // In a body of 288 px, where the tile grows with its rows: „Erholer nach
+    // Crashes“ at 700 px (two units), whose windows stand one under the
+    // other; „Abstand zum Hoch“ at 393 px (one column), as on the grid, where
+    // the tile's height is fixed, an L is never under 440 px wide (a
+    // dashboard of 900 px gives it 449 px), so its rows are one line there.
+    const at = "a body of " + NARROW + " px at " + size.width + " px";
+    await undone(page, async () => {
+      if (size === PHONES[1]) {
+        await narrow(page, NARROW, [REBOUNDERS.L, REBOUNDERS.XL]);
+        await shoot(page, "rebounders-body-" + NARROW);
+        add(await rebounders(page, at, REBOUND_WANT.walk));
+      } else {
+        await narrow(page, NARROW);
+        await shoot(page, "body-" + NARROW + "-393");
+        add(await distance(page, at));
+      }
+    });
+    caught.push(...(await attack(page, size)));
   }
-
-  // „Erholer nach Crashes“ in a body of 288 px at 700 px (two units, a
-  // tile that grows with its rows), where its windows stand one under the
-  // other.
-  await resize(page, PHONES[1]);
-  await narrow(page, NARROW, [REBOUNDERS.L, REBOUNDERS.XL]);
-  await shoot(page, "rebounders-body-" + NARROW);
-  add(await rebounders(page, "a body of " + NARROW + " px at " + PHONES[1].width + " px", REBOUND_WANT.walk));
-  await resize(page, PHONES[0]);
-  await open(page);
-
-  // „Abstand zum Hoch“ in a body of 288 px where its tile grows with its
-  // rows (one column): on the grid, where the tile's height is fixed, an L
-  // is never under 440 px wide (a dashboard of 900 px gives it 449 px), so
-  // its rows are one line there.
-  await narrow(page, NARROW);
-  await shoot(page, "body-" + NARROW + "-393");
-  add(await distance(page, "a body of " + NARROW + " px at " + PHONES[0].width + " px"));
+  const off = await attackOffGrid(page, PHONES[0]);
 
   await resize(page, DESK);
-  await open(page);
-  await narrow(page, NARROW);
-  await shoot(page, "body-" + NARROW);
-  add(await both(page, "a body of " + NARROW + " px", { movers: MOVERS, contribution: true }));
-
   await open(page, "&period=1d");
   await shoot(page, "day");
-  add(await both(page, "1200 x 900 on „Day“", { movers: DAY, contributionSide: MOVERS, contribution: false }));
+  const day = { movers: DAY, contributionSide: MOVERS, contribution: false };
+  add(await both(page, "1200 x 900 on „Day“", day));
   await resize(page, NARROWER[1]);
-  add(await both(page, "760 x 580 on „Day“", { movers: DAY, contributionSide: MOVERS, contribution: false }));
+  add(await both(page, "760 x 580 on „Day“", day));
 
-  for (const size of [DESK, NARROWER[1]]) {
-    await resize(page, size);
-    await open(page);
-    errors.push(...(await marks(page, "the marks at " + size.width + " x " + size.height)));
-  }
-
-  for (const size of OFF_GRID) {
-    await resize(page, size);
-    await open(page);
-    await shoot(page, String(size.width));
-    add(await offGrid(page, size));
-  }
+  await resize(page, DESK);
+  await open(page, "", "en");
+  add(await both(page, "1200 x 900 in English", { ...whole, beside: true }));
+  await resize(page, PHONES[0]);
+  add(await offGrid(page, PHONES[0], " in English"));
 
   await leave(context);
-  return { errors, measured };
+  return { errors, measured, caught, off };
 }
 
 // Mode "three": „Erholer nach Crashes“ alone, its three newest windows
@@ -1004,106 +1008,142 @@ async function three(browser) {
   return { errors, measured };
 }
 
-async function attack(browser) {
-  const context = await browser.newContext({ viewport: DESK });
-  const page = await context.newPage();
-  await open(page);
-  await page.addStyleTag({ content: "#dashboard-movers [data-role='movers-row'] { padding-bottom: 12px !important; }" });
-  const m = await measure(page);
-  const caught = broken(m, "attack at 1200 x 900", { movers: MOVERS, contribution: false }).filter((e) => e.includes("is not whole inside the body"));
-  // The names of „Abstand zum Hoch“ let wrap as they did before Sprint 39
-  // R1 (three lines at 462 px, board 01 of ux-design-2026-12-08-sprint38).
-  await page.addStyleTag({
-    content: "#dashboard-distance .widget-distance-table__label-one-line { width: auto !important; white-space: normal !important; }"
-  });
-  const d = await measureDistance(page);
-  // „Erholer nach Crashes“ XL with the three fixed tracks of before
-  // Sprint 39 R2, where two windows filled two thirds of the tile.
-  await page.addStyleTag({
-    content:
-      "#" + REBOUNDERS.XL + " .widget-rebounders { grid-auto-flow: row !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }"
-  });
-  const fixed = reboundersBroken(await measureRebounders(page), "attack at 1200 x 900", REBOUND_WANT.walk);
-  // Its L given the row of before the closing act of Sprint 39 (a flex
-  // row, the name `flex: 1 1 0`, „mehrfach“ inline between the name and
-  // the figure), every row marked, in a body of 278 px: columns of 131 px,
-  // as an L of three windows has at 1200 px.
-  await page.evaluate((id) => {
-    for (const row of document.querySelectorAll("#" + id + " [data-role='rebounder']")) {
-      const mark = document.createElement("span");
-      mark.className = "widget-rebounders__repeated";
-      mark.dataset.role = "rebounder-repeated";
-      mark.textContent = "mehrfach";
-      row.insertBefore(mark, row.querySelector("[data-role='rebounder-return']"));
-    }
-  }, REBOUNDERS.L);
-  await narrow(page, 278, [REBOUNDERS.L]);
-  const L = "#" + REBOUNDERS.L + " .widget-rebounders__rows > li";
-  await page.addStyleTag({
-    content:
+// The defects drawn on the grid and in the two units, by the window each is
+// drawn at: `draw` breaks the page, `read` answers the breaks named, of which
+// only those that name this defect count.
+const ATTACKS = [
+  {
+    // The rows of „Tops und Flops“ 12 px taller.
+    size: DESK,
+    css: "#dashboard-movers [data-role='movers-row'] { padding-bottom: 12px !important; }",
+    read: async (page, at) => broken(await measure(page), at, { movers: MOVERS, contribution: false }),
+    names: ["is not whole inside the body"]
+  },
+  {
+    // Its halves one under the other.
+    size: DESK,
+    css: "#dashboard-movers .movers-l__halves { grid-template-columns: minmax(0, 1fr) !important; }",
+    read: async (page, at) => broken(await measure(page), at, { movers: MOVERS, contribution: false, beside: true }),
+    names: ["does not stand its halves side by side"]
+  },
+  {
+    // The names of „Abstand zum Hoch“ let wrap as they did before Sprint 39
+    // R1 (three lines at 462 px, board 01 of ux-design-2026-12-08-sprint38).
+    size: DESK,
+    css: "#dashboard-distance .widget-distance-table__label-one-line { width: auto !important; white-space: normal !important; }",
+    read: async (page, at) => distanceBroken(await measureDistance(page), at),
+    names: ["taller than one line"]
+  },
+  {
+    // „Erholer nach Crashes“ XL with the three fixed tracks of before
+    // Sprint 39 R2, where two windows filled two thirds of the tile.
+    size: DESK,
+    css: "#" + REBOUNDERS.XL + " .widget-rebounders { grid-auto-flow: row !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }",
+    read: async (page, at) => reboundersBroken(await measureRebounders(page), at, REBOUND_WANT.walk),
+    names: ["„Erholer nach Crashes“ XL's 2 columns fill"]
+  },
+  {
+    // Its L given the row of before the closing act of Sprint 39 (a flex
+    // row, the name `flex: 1 1 0`, „mehrfach“ inline between the name and
+    // the figure), every row marked, in a body of 278 px: columns of 131 px,
+    // as an L of three windows has at 1200 px.
+    size: DESK,
+    css: ((L) =>
       L + " { display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; } " +
       L + " > .widget-rebounders__name { flex: 1 1 0; } " +
       L + " > .num { flex: none; margin: 0 !important; } " +
       L + " > .widget-rebounders__bar { flex: 1 0 100%; margin: 0 !important; } " +
       L + " > .widget-rebounders__repeated { flex: none; width: auto !important; height: auto !important; margin: 0 !important; " +
-      "padding: 0 4px !important; overflow: visible !important; color: inherit !important; text-indent: 0 !important; }"
-  });
-  const before = reboundersBroken(await measureRebounders(page), "attack at 1200 x 900", REBOUND_WANT.walk);
-  // „Abstand zum Hoch“ L at 834 x 1112, on the 12-column grid, given the
-  // phone's two-line rows, as its rule did before the closing act of
-  // Sprint 39 when it asked the tile's width alone.
-  await resize(page, NARROWER[0]);
-  await page.addStyleTag({
-    content:
+      "padding: 0 4px !important; overflow: visible !important; color: inherit !important; text-indent: 0 !important; }")(
+      "#" + REBOUNDERS.L + " .widget-rebounders__rows > li"
+    ),
+    draw: async (page) => {
+      await page.evaluate((id) => {
+        for (const row of document.querySelectorAll("#" + id + " [data-role='rebounder']")) {
+          const mark = document.createElement("span");
+          mark.className = "widget-rebounders__repeated";
+          mark.dataset.role = "rebounder-repeated";
+          mark.textContent = "mehrfach";
+          row.insertBefore(mark, row.querySelector("[data-role='rebounder-return']"));
+        }
+      }, REBOUNDERS.L);
+      await narrow(page, 278, [REBOUNDERS.L]);
+    },
+    read: async (page, at) => reboundersBroken(await measureRebounders(page), at, REBOUND_WANT.walk).filter((e) => e.includes("„Erholer nach Crashes“ L, ")),
+    names: [" em wide in a column of ", "is not on its name's line"]
+  },
+  {
+    // On the grid the head's columns of „Abstand zum Hoch“ in the markup's
+    // order of before the closing act of Sprint 39 (the high before the
+    // distance), while the cells follow the new one.
+    size: DESK,
+    draw: (page) =>
+      page.evaluate((ids) => {
+        for (const id of ids) {
+          const head = document.querySelector("#" + id + " thead tr");
+          head.insertBefore(head.querySelector(".widget-distance-table__high"), head.querySelector(".widget-distance-table__value"));
+        }
+      }, DISTANCE_TILES),
+    read: async (page, at) => distanceOrderBroken(await measureDistanceOrder(page), at),
+    names: ["stands under another column's head"]
+  },
+  {
+    // Its L at 834 x 1112, on the 12-column grid, given the phone's two-line
+    // rows, as its rule did before the closing act of Sprint 39 when it asked
+    // the tile's width alone.
+    size: NARROWER[0],
+    css:
       "#dashboard-distance .widget-distance-table, #dashboard-distance .widget-distance-table > tbody { display: block !important; } " +
       "#dashboard-distance .widget-distance-table > thead { display: none !important; } " +
       "#dashboard-distance .widget-distance-table tbody > tr { display: flex !important; flex-wrap: wrap; } " +
-      "#dashboard-distance .widget-distance-table tbody > tr > th { flex: 1 0 100%; }"
-  });
-  const twoLines = distanceBroken(await measureDistance(page), "attack at " + NARROWER[0].width + " x " + NARROWER[0].height);
-  // Its rows read in the markup's order of before the closing act of
-  // Sprint 39 (the high before the distance) at 393 x 852, where a row is
-  // two lines; and on the grid at 1200 x 900 its head's columns left in
-  // that order while the cells follow the new one.
-  await resize(page, PHONES[0]);
-  await open(page);
-  await page.evaluate((ids) => {
-    for (const id of ids)
-      for (const row of document.querySelectorAll("#" + id + " [data-role='distance-row']"))
-        row.insertBefore(row.querySelector(".widget-distance-table__high"), row.querySelector(".widget-distance-table__value"));
-  }, DISTANCE_TILES);
-  const misread = distanceOrderBroken(await measureDistanceOrder(page), "attack at " + PHONES[0].width + " x " + PHONES[0].height);
-  await resize(page, DESK);
-  await open(page);
-  await page.evaluate((ids) => {
-    for (const id of ids) {
-      const head = document.querySelector("#" + id + " thead tr");
-      head.insertBefore(head.querySelector(".widget-distance-table__high"), head.querySelector(".widget-distance-table__value"));
-    }
-  }, DISTANCE_TILES);
-  const misheaded = distanceOrderBroken(await measureDistanceOrder(page), "attack at 1200 x 900");
-  // Its L's columns kept side by side in a 288 px body (700 px, where the
-  // tile grows with its rows), as no rule under 440 px would.
-  await resize(page, PHONES[1]);
-  await narrow(page, NARROW, [REBOUNDERS.L]);
-  await page.addStyleTag({
-    content: "#" + REBOUNDERS.L + " .widget-rebounders { display: grid !important; } #" + REBOUNDERS.L + " .widget-rebounders__list { display: grid !important; }"
-  });
-  const side = reboundersBroken(await measureRebounders(page), "attack at " + PHONES[1].width + " px", REBOUND_WANT.walk);
-  caught.push(
-    ...distanceBroken(d, "attack at 1200 x 900").filter((e) => e.includes("taller than one line")),
-    ...misread.filter((e) => e.includes("is read in another order than drawn")),
-    ...misheaded.filter((e) => e.includes("stands under another column's head")),
-    ...twoLines.filter((e) => e.includes("px on the grid, more than the grid's L") || e.includes("head columns in a body of")),
-    ...fixed.filter((e) => e.includes("„Erholer nach Crashes“ XL's 2 columns fill")),
-    ...before.filter((e) => e.includes("„Erholer nach Crashes“ L, ") && (e.includes(" em wide in a column of ") || e.includes("is not on its name's line"))),
-    ...side.filter((e) => e.includes("„Erholer nach Crashes“ L's columns stand side by side"))
-  );
+      "#dashboard-distance .widget-distance-table tbody > tr > th { flex: 1 0 100%; }",
+    read: async (page, at) => distanceBroken(await measureDistance(page), at),
+    names: ["px on the grid, more than the grid's L", "head columns in a body of"]
+  },
+  {
+    // The columns of „Erholer nach Crashes“ L kept side by side in a 288 px
+    // body (700 px, where the tile grows with its rows), as no rule under
+    // 440 px would.
+    size: PHONES[1],
+    css: "#" + REBOUNDERS.L + " .widget-rebounders { display: grid !important; } #" + REBOUNDERS.L + " .widget-rebounders__list { display: grid !important; }",
+    draw: (page) => narrow(page, NARROW, [REBOUNDERS.L]),
+    read: async (page, at) => reboundersBroken(await measureRebounders(page), at, REBOUND_WANT.walk),
+    names: ["„Erholer nach Crashes“ L's columns stand side by side"]
+  },
+  {
+    // The rows of „Abstand zum Hoch“ read in the markup's order of before at
+    // 393 x 852, where a row is two lines.
+    size: PHONES[0],
+    draw: (page) =>
+      page.evaluate((ids) => {
+        for (const id of ids)
+          for (const row of document.querySelectorAll("#" + id + " [data-role='distance-row']"))
+            row.insertBefore(row.querySelector(".widget-distance-table__high"), row.querySelector(".widget-distance-table__value"));
+      }, DISTANCE_TILES),
+    read: async (page, at) => distanceOrderBroken(await measureDistanceOrder(page), at),
+    names: ["is read in another order than drawn"]
+  }
+];
 
-  // Off the grid (Sprint 39 W3): each new rule broken on purpose at
-  // 393 x 852, the page reloaded between the breaks.
-  const phone = OFF_GRID[0];
-  const at = "attack at " + phone.width + " x " + phone.height;
+// The defects of the page's window, each drawn, read and taken back.
+async function attack(page, size) {
+  const at = "attack at " + size.width + " x " + size.height;
+  const caught = [];
+  for (const { css, draw, read, names } of ATTACKS.filter((one) => one.size === size)) {
+    const errors = await undone(page, async () => {
+      if (draw) await draw(page);
+      if (css) await page.addStyleTag({ content: css });
+      return read(page, at);
+    });
+    caught.push(...errors.filter((e) => names.some((words) => e.includes(words))));
+  }
+  return caught;
+}
+
+// Off the grid (Sprint 39 W3): each rule of `offGrid` broken on purpose, all
+// that is then named by the break.
+async function attackOffGrid(page, size) {
+  const at = "attack at " + size.width + " x " + size.height;
   const breaks = {
     both: "#dashboard-movers [data-role='movers-contribution'] { display: grid !important; }",
     beside: "#dashboard-movers .movers-l__halves { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }",
@@ -1115,42 +1155,27 @@ async function attack(browser) {
     m:
       "#dashboard-movers-2 .movers-m__half > * { grid-column: 1 !important; } " +
       "#dashboard-movers-2 .movers-m__half + .movers-m__half > * { grid-column: 2 !important; } " +
-      "#dashboard-movers-2 .movers-m__head { grid-row: 1 !important; } #dashboard-movers-2 .movers-m__half > .widget-mlist { grid-row: 2 !important; }"
+      "#dashboard-movers-2 .movers-m__head { grid-row: 1 !important; } #dashboard-movers-2 .movers-m__half > .widget-mlist { grid-row: 2 !important; }",
+    // A row left out: the last of the highest half.
+    fewer: "#dashboard-movers [data-role='movers-return'] [data-half='highest'] li:last-child { display: none !important; }"
   };
   const off = {};
-  await resize(page, phone);
   for (const [name, css] of Object.entries(breaks)) {
-    await open(page);
-    await rank(page, "return");
-    await page.addStyleTag({ content: css });
-    off[name] = broken(await measure(page), at, { movers: MOVERS, contribution: true, side: "return" }).concat(offGridBroken(await measureOffGrid(page), at));
+    off[name] = await undone(page, async () => {
+      await page.addStyleTag({ content: css });
+      const named = broken(await measure(page), at, { movers: MOVERS, contribution: true, side: "return" });
+      return named.concat(offGridBroken(await measureOffGrid(page), at));
+    });
   }
-  // A row left out: the last of the highest half taken from the page.
-  await open(page);
-  await rank(page, "return");
-  await page.evaluate(() => {
-    const rows = document.querySelectorAll("#dashboard-movers [data-role='movers-return'] [data-half='highest'] li");
-    rows[rows.length - 1].remove();
-  });
-  off.fewer = broken(await measure(page), at, { movers: MOVERS, contribution: true, side: "return" });
-  await leave(context);
-  return { caught, off };
+  return off;
 }
 
 (async () => {
   const browser = await launchChromium();
   try {
-    if (mode === "attack") {
-      const { caught, off } = await attack(browser);
-      process.stdout.write(JSON.stringify({ ok: true, caught, off }) + "\n");
-    } else {
-      const { errors, measured } = mode === "three" ? await three(browser) : await walk(browser);
-      if (errors.length > 0) {
-        process.stdout.write(JSON.stringify({ ok: false, error: errors.join("\n"), measured }) + "\n");
-      } else {
-        process.stdout.write(JSON.stringify({ ok: true, measured }) + "\n");
-      }
-    }
+    const { errors, ...rest } = mode === "three" ? await three(browser) : await walk(browser);
+    const result = errors.length > 0 ? { ok: false, error: errors.join("\n"), ...rest } : { ok: true, ...rest };
+    process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {
     process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
   } finally {

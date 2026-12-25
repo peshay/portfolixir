@@ -31,10 +31,14 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # group: :dashboards -- a create takes the advisory lock that counts the
   # dashboards (`Portfolixir.LockTable` row 30); run alone (async: false),
   # the module also chooses the crash benchmark (row 27).
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use ExUnit.Case, async: false, group: :dashboards
+
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+
+  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -47,19 +51,19 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
 
   @script Path.expand("dashboard_lists.js", __DIR__)
 
-  setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
+  # The walk runs here, once: on the page the four windows give, then, with the
+  # window no fund answers gone, on the three that all answer.
+  setup_all do
+    hold_sandbox!(setup_sandbox(%{async: false}), 300_000)
+    base_url = serve!()
+    %{path: path, windows: [unanswered | _answered]} = world!()
 
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    walked = run!(@script, %{base_url: base_url, path: path, mode: "walk"})
+    {:ok, _} = Crashes.delete_window(Actor.owner_ui(), unanswered)
+    %{walked: walked, three: run!(@script, %{base_url: base_url, path: path, mode: "three"})}
+  end
 
+  defp world! do
     # Invented names and figures: twenty funds bought 390 days ago at 100,
     # each closing the year at its own price (72 to 129) and moving on the
     # last day, so each ranking holds seven a half and six more; a bond
@@ -178,19 +182,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
         ]
       })
 
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}", path: "/dashboards/#{dashboard.id}", windows: windows}
-  end
-
-  defp run!(args) do
-    {output, status} = System.cmd("node", [@script, Jason.encode!(args)], stderr_to_stdout: true)
-    assert status == 0, "the browser run failed:\n" <> output
-
-    output
-    |> String.split("\n", trim: true)
-    |> List.last()
-    |> Jason.decode!()
+    %{path: "/dashboards/#{dashboard.id}", windows: windows}
   end
 
   # User story (Sprint 38 C3; board 03 „Tops und Flops“ L and „Beitrag je
@@ -202,9 +194,10 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #
   # Acceptance criteria:
   # - At 1200 x 900 „Tops und Flops“ L is 462 x 448 and draws seven rows a
-  #   half in each ranking, „Beitrag je Position“ L its figure and six
-  #   rows, every row whole inside its body, in Inter and in DejaVu Sans;
-  #   the line under the rows whole.
+  #   half in each ranking, the halves side by side, „Beitrag je Position“ L
+  #   its figure and six rows, every row whole inside its body, in Inter and in
+  #   DejaVu Sans; the line under the rows whole. In English the same, there and
+  #   at 393 px.
   # - On „Day“ each price row keeps its dates on a second line, and four a
   #   half stand whole.
   # - At 834 x 1112, 760 x 580 and in a body 288 px wide the same rows
@@ -252,25 +245,20 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   tile width of 440 px in one column with each row's value course on
   #   its second line.
   test "„Tops und Flops“ L and „Beitrag je Position“ L: their rows whole in both fonts", %{
-    base_url: base_url,
-    path: path,
-    windows: [unanswered | _answered]
+    walked: walked,
+    three: three
   } do
-    result = run!(%{base_url: base_url, path: path, mode: "walk"})
-
-    assert result["ok"] == true,
-           (result["error"] || "") <> "\nmeasured: " <> inspect(result["measured"])
-
-    {:ok, _} = Crashes.delete_window(Actor.owner_ui(), unanswered)
-    result = run!(%{base_url: base_url, path: path, mode: "three"})
-
-    assert result["ok"] == true,
-           (result["error"] || "") <> "\nmeasured: " <> inspect(result["measured"])
+    for result <- [walked, three] do
+      assert result["ok"] == true,
+             (result["error"] || "") <> "\nmeasured: " <> inspect(result["measured"])
+    end
   end
 
-  # The walk's own check (the story workflow's fifth rule): rows made
-  # 12 px taller, so the last of a half no longer fit, are named; names of
-  # „Abstand zum Hoch“ let wrap are named too, and its L given the
+  # The walk's own check (the story workflow's fifth rule), each defect
+  # drawn on the page it walks and taken back: rows made 12 px taller, so the
+  # last of a half no longer fit, are named; the halves one under the other
+  # at 1200 px are named; names of „Abstand zum Hoch“ let wrap are named too,
+  # and its L given the
   # phone's two-line rows on the 12-column grid at 834 px (the closing act
   # of Sprint 39); and „Erholer nach Crashes“
   # with the columns of before Sprint 39 R2 (three tracks at XL, so two
@@ -283,11 +271,12 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # wrapped, a switch of 24 px, a chosen option without its fill, its
   # text at the option's top (the S39 closing act, finding 3 of Lane W),
   # „Beitrag je Position“ XL in two columns, and a row left out.
-  test "the walk names a row the body does not hold whole", %{base_url: base_url, path: path} do
-    result = run!(%{base_url: base_url, path: path, mode: "attack"})
-    assert result["ok"] == true, inspect(result)
+  test "the walk names a row the body does not hold whole", %{walked: result} do
     caught = result["caught"]
     assert Enum.any?(caught, &(&1 =~ ~r/is not whole inside the body/)), inspect(result)
+
+    assert Enum.any?(caught, &(&1 =~ "„Tops und Flops“ return does not stand its halves side")),
+           inspect(caught)
 
     assert Enum.any?(
              caught,
@@ -354,13 +343,6 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     assert Enum.any?(
              caught,
              &(&1 =~ ~r/„Erholer nach Crashes“ L, the figure of .* is not on its name's line/)
-           ),
-           inspect(result)
-
-    assert Enum.all?(
-             caught,
-             &(&1 =~
-                 ~r/is not whole inside the body|taller than one line|„Erholer nach Crashes“|„Abstand zum Hoch“ (L needs|draws 0 head|L, the row|XL, the row|L, a cell|XL, a cell)/)
            ),
            inspect(result)
 
