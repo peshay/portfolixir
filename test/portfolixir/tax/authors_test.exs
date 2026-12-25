@@ -5,6 +5,8 @@ defmodule Portfolixir.Tax.AuthorsTest do
   # trim budget says which institutions rest on the agent's statement.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StoredRows, only: [overwrite!: 2, store_past_changeset!: 1]
+
   alias Ecto.Multi
   alias Portfolixir.Actor
   alias Portfolixir.Journal
@@ -181,15 +183,8 @@ defmodule Portfolixir.Tax.AuthorsTest do
     order = order!(Actor.api_token_rw("mcp"), "Bank A", "400")
     untraced = untraced_statement!("Bank C")
 
-    for {table, id} <- [
-          {"tax_statement_snapshots", by_agent.id},
-          {"tax_statement_snapshots", normalised.id},
-          {"tax_statement_snapshots", agent_last.id},
-          {"tax_statement_snapshots", operator_last.id},
-          {"allowance_orders", order.id}
-        ] do
-      clear_authors!(table, id)
-    end
+    for row <- [by_agent, normalised, agent_last, operator_last, order],
+        do: overwrite!(row, author: nil, corrected_by: nil)
 
     backfill_entries = fn ->
       [actor_type: :system_job, operation: :update, limit: 1000]
@@ -251,29 +246,11 @@ defmodule Portfolixir.Tax.AuthorsTest do
 
   # A statement stored before the table was journal-armed: no entry at all.
   defp untraced_statement!(institution) do
-    raw!(fn ->
-      Repo.insert!(%StatementSnapshot{
-        institution: institution,
-        holder: "Owner",
-        tax_year: 2025,
-        as_of: ~D[2025-12-31]
-      })
-    end)
-  end
-
-  defp clear_authors!(table, id) do
-    raw!(fn ->
-      Repo.query!("UPDATE #{table} SET author = NULL, corrected_by = NULL WHERE id = $1", [id])
-    end)
-  end
-
-  defp raw!(fun) do
-    {:ok, result} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'system_job', true)")
-        fun.()
-      end)
-
-    result
+    store_past_changeset!(%StatementSnapshot{
+      institution: institution,
+      holder: "Owner",
+      tax_year: 2025,
+      as_of: ~D[2025-12-31]
+    })
   end
 end

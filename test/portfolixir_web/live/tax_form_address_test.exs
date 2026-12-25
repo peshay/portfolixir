@@ -6,7 +6,9 @@ defmodule PortfolixirWeb.TaxFormAddressTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.TaxFixtures, only: [statement!: 4]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, open: 2, text: 2, texts: 2]
 
   alias Portfolixir.Repo
   alias Portfolixir.Tax.AllowanceOrder

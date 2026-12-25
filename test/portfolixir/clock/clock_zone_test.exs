@@ -9,6 +9,7 @@ defmodule Portfolixir.ClockZoneTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.BootConfig
@@ -27,9 +28,7 @@ defmodule Portfolixir.ClockZoneTest do
   # - Without TZ the system's link names it, else the system's zone file; where
   #   neither does, there is no zone.
   test "the host clock's zone is read from TZ, else from the system's link or zone file" do
-    dir = Path.join(System.tmp_dir!(), "portfolixir-zone-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
+    dir = scratch_dir!("zone")
 
     [tokyo, elsewhere, berlin, missing] =
       Enum.map(~w(link-to-a-zone link-elsewhere zone-file missing), &Path.join(dir, &1))

@@ -4,7 +4,23 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      classes: 2,
+      document: 1,
+      lines: 2,
+      node!: 2,
+      open: 2,
+      settle: 1,
+      text: 1,
+      text: 2,
+      text: 3,
+      texts: 2,
+      texts: 3
+    ]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import Portfolixir.StoredRows, only: [store_booking!: 3]

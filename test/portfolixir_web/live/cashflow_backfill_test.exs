@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.CashflowBackfillTest do
 
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, settle: 1, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import Portfolixir.WorldFixtures,
@@ -95,8 +95,7 @@ defmodule PortfolixirWeb.CashflowBackfillTest do
     clicking = view |> element("#fx-backfill-button") |> render_click()
     assert clicking =~ "Backfilling…"
 
-    render_async(view)
-    html = render_async(view)
+    settle(view)
 
     # The sale converted: the note is gone, the February figure is on screen.
     refute has_element?(view, "#realized-excluded")
@@ -106,7 +105,7 @@ defmodule PortfolixirWeb.CashflowBackfillTest do
     expected = Decimal.mult(Decimal.new("40"), Decimal.div(Decimal.new(1), Decimal.new("0.85")))
     [%{months: months}] = RealizedGains.report().annual
     assert Decimal.equal?(months[2], expected)
-    assert html =~ "47.06"
+    assert render(view) =~ "47.06"
   end
 
   test "a failed backfill is named in the note, nothing else changes", %{conn: conn} do
@@ -117,7 +116,7 @@ defmodule PortfolixirWeb.CashflowBackfillTest do
     log =
       capture_log(fn ->
         view |> element("#fx-backfill-button") |> render_click()
-        render_async(view)
+        settle(view)
       end)
 
     assert log =~ "fx history fetch failed via #{inspect(Fake)}: :boom"
@@ -132,7 +131,7 @@ defmodule PortfolixirWeb.CashflowBackfillTest do
     view = open(conn, @trades)
 
     view |> element("#fx-backfill-button") |> render_click()
-    render_async(view)
+    settle(view)
 
     note = text(view, "#realized-excluded")
     assert note =~ "Pound Equity"
@@ -244,7 +243,7 @@ defmodule PortfolixirWeb.CashflowBackfillTest do
     publish!(~D[2026-02-19], "0.90")
     view = open(german, "/cashflow?tab=costs")
     view |> element("#fx-backfill-button") |> render_click()
-    render_async(view)
+    settle(view)
 
     assert text(view, "[data-role='fx-backfill-result']") ==
              "Nachladen hat 1 Wechselkurs gespeichert."

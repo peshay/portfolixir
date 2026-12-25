@@ -113,6 +113,8 @@ defmodule Portfolixir.Tax.SeedTest do
            ]
   end
 
+  # Acceptance criteria (both stories above: the history that is there without
+  # typing it, and the journal entry each row leaves):
   # - The years are 2009 to 2026: the allowance is 801 and 1,602 up to 2022 and
   #   1,000 and 2,000 from 2023; the 2021 change of the Soli left the rates as
   #   they were.

@@ -9,7 +9,21 @@ defmodule PortfolixirWeb.TaxLiveTest do
   import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.TaxFixtures, only: [allowance_order!: 4, statement!: 4]
   import Portfolixir.WorldFixtures, only: [base_world: 0, book_cash!: 4, day: 1]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      classes: 2,
+      document: 1,
+      free_paragraphs: 1,
+      node!: 2,
+      open: 2,
+      text: 1,
+      text: 2,
+      text: 3,
+      texts: 2
+    ]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

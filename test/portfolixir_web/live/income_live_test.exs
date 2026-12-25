@@ -7,7 +7,20 @@ defmodule PortfolixirWeb.IncomeLiveTest do
 
   import Phoenix.LiveViewTest
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      document: 1,
+      free_paragraphs: 1,
+      money: 1,
+      node!: 2,
+      open: 2,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import Portfolixir.WorldFixtures,
