@@ -26,7 +26,9 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
       purchase: 5
     ]
 
-  import Portfolixir.WorldFixtures, only: [cash!: 2, portfolio!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [account!: 2, cash!: 2, merge_cash!: 2, portfolio!: 1, rename_account!: 2]
+
   import PortfolixirWeb.ImportsPage, only: [confirm: 1, confirm: 2, mapping_params: 1, upload: 3]
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2, text: 3, texts: 3]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
@@ -35,8 +37,6 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Ledger
-  alias Portfolixir.Lifecycle
-  alias Portfolixir.Portfolios
   alias PortfolixirWeb.ImportsLive
 
   # User story (#1207 (2), Sprint 21 γ7; board 07 ⑨; #1179):
@@ -161,8 +161,7 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
     end
 
     apply!(parse!(json(history)), portfolio)
-    savings = Enum.find(Portfolios.list_cash_accounts(), &(&1.name == "Tagesgeld"))
-    {:ok, _} = Portfolios.update_cash_account(Actor.owner_ui(), savings, %{name: "Tagesgeld Neu"})
+    rename_account!(account!("cash", "Tagesgeld"), "Tagesgeld Neu")
     stored = Enum.find(Catalog.list_securities(), &(&1.isin == "DE0001234565"))
     {:ok, _} = Catalog.record_isin_change(Actor.owner_ui(), stored, "DE0007654329")
 
@@ -353,7 +352,7 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
     end
 
     apply!(parse!(file.("5.00")), portfolio)
-    merge_cash!(stored_cash!("Savings (old)"), stored_cash!("Savings"))
+    merge_cash!(account!("cash", "Savings (old)"), account!("cash", "Savings"))
 
     for {conn, export, entries, heading, groups} <- [
           {conn, file.("5.0"), "5", "Skipped 5 records already booked:",
@@ -498,19 +497,6 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
       assert Enum.sort(texts(view, "[data-role='skipped-entries'] li", sep: "")) == records
     end
   end
-
-  # --- the world ---------------------------------------------------------------
-
-  defp stored_cash!(name), do: Enum.find(Portfolios.list_cash_accounts(), &(&1.name == name))
-
-  defp merge_cash!(source, target) do
-    {:ok, %{plan_digest: digest}} = Lifecycle.preview_cash_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_cash_account(Actor.owner_ui(), source.id, target.id, %{plan_digest: digest})
-  end
-
-  # --- the page ----------------------------------------------------------------
 
   # The groups of the records already booked: the layer, whether it stands
   # open, its count with the reason, and its records.

@@ -15,7 +15,7 @@ defmodule PortfolixirWeb.ImportsFileErrorsTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, portfolio!: 1]
 
-  import PortfolixirWeb.ImportsPage, only: [confirm: 1, upload: 3]
+  import PortfolixirWeb.ImportsPage, only: [confirm: 1, session: 1, upload: 3]
   import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -272,14 +272,5 @@ defmodule PortfolixirWeb.ImportsFileErrorsTest do
              refused <>
                "2 gespeicherte Buchungen passen: #{booked}; #{booked}. " <>
                "Die Buchung nicht noch einmal erfassen." <> unbooked
-  end
-
-  # One browser session, and the key its preview is parked under for its later
-  # visits.
-  defp session(conn) do
-    token = "CCCCCCCCCCCCCCCCCCCCCCCC"
-    key = PreviewStore.key_for(token)
-    on_exit(fn -> PreviewStore.delete(key) end)
-    {init_test_session(conn, %{"_csrf_token" => token}), key}
   end
 end

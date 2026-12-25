@@ -33,7 +33,9 @@ defmodule Portfolixir.WorldFixtures do
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Portfolios.PolicyRules
+  alias Portfolixir.Portfolios.SecuritiesAccount
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Repo
 
@@ -488,6 +490,41 @@ defmodule Portfolixir.WorldFixtures do
     type = %{deliver_in: "inbound_delivery", deliver_out: "outbound_delivery"}[kind]
     attrs = [price: price, currency_code: security.currency_code]
     delivery!(world, type, security, quantity, date, attrs)
+  end
+
+  @doc """
+  The one cash account or depot named `name`; `kind` is `"cash"` or `"depot"`.
+  """
+  def account!(kind, name) do
+    accounts =
+      case kind do
+        "cash" -> Portfolios.list_cash_accounts()
+        "depot" -> Portfolios.list_securities_accounts()
+      end
+
+    [account] = Enum.filter(accounts, &(&1.name == name))
+    account
+  end
+
+  @doc "Renames a cash account or a depot; answers it under its new name."
+  def rename_account!(%CashAccount{} = cash, name) do
+    {:ok, renamed} = Portfolios.update_cash_account(Actor.owner_ui(), cash, %{name: name})
+    renamed
+  end
+
+  def rename_account!(%SecuritiesAccount{} = depot, name) do
+    {:ok, renamed} = Portfolios.update_securities_account(Actor.owner_ui(), depot, %{name: name})
+    renamed
+  end
+
+  @doc "Merges the cash account `source` into `target` as previewed; answers the merge record."
+  def merge_cash!(source, target) do
+    {:ok, %{plan_digest: digest}} = Lifecycle.preview_cash_merge(source.id, target.id)
+
+    {:ok, record, :applied} =
+      Lifecycle.merge_cash_account(Actor.owner_ui(), source.id, target.id, %{plan_digest: digest})
+
+    record
   end
 
   @doc "Merges the security `source` into `target` as previewed; answers the merge record."

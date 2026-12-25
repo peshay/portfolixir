@@ -14,8 +14,9 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
     only: [
       choose_file: 3,
       hold_refine!: 0,
-      mapping_row: 2,
+      moves: 1,
       release_refine!: 0,
+      session: 1,
       upload: 3
     ]
 
@@ -25,18 +26,12 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.PreviewStore
 
-  # One browser session, whose preview is parked for its later visits: 24
-  # characters of base64url, or the CSRF protection puts a token of its own in
-  # its place.
-  @token "HHHHHHHHHHHHHHHHHHHHHH45"
-
   # A page of a file at a cap, in bytes.
   @page_bound 2_000_000
 
   setup %{conn: conn} do
-    key = PreviewStore.key_for(@token)
-    on_exit(fn -> PreviewStore.delete(key) end)
-    %{conn: init_test_session(conn, %{"_csrf_token" => @token}), key: key}
+    {conn, key} = session(conn)
+    %{conn: conn, key: key}
   end
 
   # User story (security review 2026-10-12, H58):
@@ -66,7 +61,7 @@ defmodule PortfolixirWeb.ImportsUploadSizeBoundsTest do
     release_refine!()
     settle(view)
 
-    assert text(view, mapping_row("cash", "Test-Cash") <> " [data-role='mapping-cash']") ==
+    assert text(view, moves("Test-Cash")) ==
              "Balance moves by +20,000.00 EUR"
   end
 

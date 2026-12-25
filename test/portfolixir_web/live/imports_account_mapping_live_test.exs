@@ -28,22 +28,39 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     ]
 
   import Portfolixir.StoredRows, only: [store_cash!: 2, store_depot!: 3]
-  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3, portfolio!: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      account!: 2,
+      cash!: 2,
+      depot!: 3,
+      merge_cash!: 2,
+      portfolio!: 1,
+      rename_account!: 2
+    ]
 
   import PortfolixirWeb.ImportsPage,
-    only: [confirm: 1, confirm: 2, mapping_params: 1, mapping_row: 2, upload: 3]
+    only: [
+      choose: 2,
+      chosen: 3,
+      confirm: 1,
+      confirm: 2,
+      counted: 3,
+      mapping_params: 1,
+      mapping_row: 2,
+      upload: 3,
+      waits?: 1
+    ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [document: 1, open: 2, settle: 1, text: 2, text: 3, texts: 2, texts: 3]
+    only: [attribute: 3, document: 1, open: 2, settle: 1, text: 2, text: 3, texts: 2, texts: 3]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports.Mapping
   alias Portfolixir.Ledger
-  alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.AccountNames
-  alias Portfolixir.Portfolios
   alias Portfolixir.Repo
 
   @fund %{"name" => "Example Fund", "isin" => "DE000EXMPL17", "currency" => "EUR"}
@@ -78,7 +95,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     ]
 
     apply!(parse!(json(history)), portfolio)
-    test_cash = stored("cash", "Test-Cash")
+    test_cash = account!("cash", "Test-Cash")
 
     # A depot whose rows name no cash account, and a name mapped onto another
     # account without remembering it.
@@ -107,9 +124,9 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
           {"a name two accounts carry", "cash", "Tagesgeld", one, [""]},
           {"a name no account carries", "cash", "Savings", one, ["create:Savings"]},
           {"a known depot", "depot", "Depot Muster", one,
-           ["existing:#{stored("depot", "Depot Muster").id}", "pp:Test-Cash"]},
+           ["existing:#{account!("depot", "Depot Muster").id}", "pp:Test-Cash"]},
           {"a depot without a cash account in the file", "depot", "Depot Zwei", one,
-           ["existing:#{stored("depot", "Depot Zwei").id}", ""]}
+           ["existing:#{account!("depot", "Depot Zwei").id}", ""]}
         ] do
       assert {row, selects(view, kind, name)} == {row, []}
       assert {row, sent(view, kind, name)} == {row, Enum.zip(fields(kind, name), sent)}
@@ -196,7 +213,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     refute has_element?(view, "[data-role='nothing-to-import']")
     assert has_element?(view, "#import-bucket-tag input[name='bucket_tag']")
 
-    linked = "existing:#{stored("cash", "Test-Cash").id}"
+    linked = "existing:#{account!("cash", "Test-Cash").id}"
     choose(view, %{"depot" => %{"Depot Muster" => %{"cash" => linked}}})
     assert selects(view, "cash", "Test-Cash") == []
     assert target(view, "cash", "Test-Cash") == @nothing_new
@@ -214,7 +231,8 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     rows = [deposit("Giro", "10.00", "2025-01-02"), delivery("Depot Zwei")]
     upload(view, "delivery.json", json(rows))
 
-    assert chosen(view, "depot", "Depot Zwei") == ["create:Depot Zwei", ""]
+    assert chosen(view, "depot", "Depot Zwei") == "create:Depot Zwei"
+    assert settles_on(view, "Depot Zwei") == ""
 
     assert text(view, "#import-missing-hint") ==
              "Still to map before import: cash account for depot: Depot Zwei"
@@ -226,7 +244,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     refute waits?(view)
 
     assert confirm(view) =~ "Created transactions: 2"
-    assert stored("depot", "Depot Zwei").cash_account_id == stored("cash", "Giro").id
+    assert account!("depot", "Depot Zwei").cash_account_id == account!("cash", "Giro").id
   end
 
   # User story (#884; ADR-0050 §4):
@@ -274,7 +292,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
            "2 depots are named “Sparplan” (with Giro; with Tagesgeld), so there is no prefill."}
         ] do
       row = mapping_row(kind, name)
-      assert {name, hd(chosen(view, kind, name))} == {name, ""}
+      assert {name, chosen(view, kind, name)} == {name, ""}
       assert {name, text(view, row <> " option[value=''][selected]")} == {name, "Decide…"}
 
       for {account, label} <- options,
@@ -292,7 +310,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
 
     assert waits?(view)
 
-    for cash <- [stored("cash", "Tagesgeld"), cash_b] do
+    for cash <- [account!("cash", "Tagesgeld"), cash_b] do
       choose(view, %{
         "cash" => %{"Verrechnung" => "existing:#{cash.id}"},
         "depot" => %{"Sparplan" => %{"target" => "existing:#{depot_b.id}"}}
@@ -306,7 +324,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     assert confirm(view) =~ "Created transactions: 2"
 
     booked = Enum.map(Ledger.list_transactions(), &{&1.cash_account_id, &1.securities_account_id})
-    assert Enum.sort(booked) == [{cash_b.id, nil}, {stored("cash", "Giro").id, depot_b.id}]
+    assert Enum.sort(booked) == [{cash_b.id, nil}, {account!("cash", "Giro").id, depot_b.id}]
   end
 
   # User story (#884; ADR-0050 §4):
@@ -317,7 +335,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     conn: conn,
     portfolio: portfolio
   } do
-    rename!(cash!(portfolio, "Giro"), "Main account")
+    rename_account!(cash!(portfolio, "Giro"), "Main account")
     cash!(portfolio, "Tagesgeld")
     for _twin <- 1..2, do: store_cash!(portfolio, "Zwilling")
 
@@ -359,7 +377,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     # Three names of the file go onto Household: one no account carries, one
     # that is the former name of Main account, one that is Tagesgeld's name.
     setup %{conn: conn, portfolio: portfolio} do
-      main = rename!(cash!(portfolio, "Giro"), "Main account")
+      main = rename_account!(cash!(portfolio, "Giro"), "Main account")
       tagesgeld = cash!(portfolio, "Tagesgeld")
       household = cash!(portfolio, "Household")
 
@@ -465,12 +483,12 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     ]
 
     apply!(parse!(json(history)), portfolio)
-    main = rename!(stored("cash", "Giro"), "Main account")
+    main = rename_account!(account!("cash", "Giro"), "Main account")
 
     newer = for name <- ["Giro", "Tagesgeld"], do: deposit(name, "25.00", "2025-02-01")
     view = open(conn, "/imports")
     upload(view, "newer.json", json(history ++ newer))
-    assert chosen(view, "cash", "Giro") == ["existing:#{main.id}"]
+    assert chosen(view, "cash", "Giro") == "existing:#{main.id}"
     assert counted(view, "cash", "Giro") == "1 booking already imported · 1 new"
 
     # The one line that explains a prefill is this row's.
@@ -484,7 +502,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     {:ok, _account} = AccountNames.remove_former_name(agent, main, "Giro")
 
     assert confirm(view) =~ "Created transactions: 2"
-    tagesgeld = stored("cash", "Tagesgeld")
+    tagesgeld = account!("cash", "Tagesgeld")
 
     assert Enum.sort(Enum.map(Ledger.list_transactions(), & &1.cash_account_id)) ==
              Enum.sort([main.id, main.id, tagesgeld.id, tagesgeld.id])
@@ -505,14 +523,14 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
 
     view = open(conn, "/imports")
     upload(view, "stale.json", json([deposit("Savings (old)", "100.00", "2025-01-02")]))
-    assert chosen(view, "cash", "Savings (old)") == ["existing:#{old.id}"]
-    merge!(old, survivor)
+    assert chosen(view, "cash", "Savings (old)") == "existing:#{old.id}"
+    merge_cash!(old, survivor)
 
     assert confirm(view) =~
              "An account mapped in this preview was merged or deleted since it was opened"
 
     assert Ledger.list_transactions() == []
-    assert chosen(view, "cash", "Savings (old)") == ["existing:#{survivor.id}"]
+    assert chosen(view, "cash", "Savings (old)") == "existing:#{survivor.id}"
 
     assert confirm(view) =~ "Created transactions: 1"
     assert Enum.map(Ledger.list_transactions(), & &1.cash_account_id) == [survivor.id]
@@ -540,7 +558,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     end
 
     apply!(parse!(export.("00")), portfolio)
-    merge!(stored("cash", "Tagesgeld"), stored("cash", "Giro"))
+    merge_cash!(account!("cash", "Tagesgeld"), account!("cash", "Giro"))
 
     view = open(conn, "/imports")
     upload(view, "resaved.json", export.("0"))
@@ -597,10 +615,14 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     |> render_change()
 
     settle(view)
-    assert chosen(view, "cash", "Victim") == ["create:Victim"]
-    assert chosen(view, "cash", "Victim][x") == [main]
-    assert chosen(view, "depot", "D1") == ["create:D1", main]
-    assert chosen(view, "depot", "D1][cash") == ["create:D1][cash", "pp:Victim"]
+    assert chosen(view, "cash", "Victim") == "create:Victim"
+    assert chosen(view, "cash", "Victim][x") == main
+
+    for {depot, cash} <- [{"D1", main}, {"D1][cash", "pp:Victim"}],
+        do:
+          assert(
+            {chosen(view, "depot", depot), settles_on(view, depot)} == {"create:#{depot}", cash}
+          )
   end
 
   # --- the world -----------------------------------------------------------------
@@ -618,33 +640,10 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     }
   end
 
-  defp stored("cash", name), do: named(Portfolios.list_cash_accounts(), name)
-  defp stored("depot", name), do: named(Portfolios.list_securities_accounts(), name)
-  defp named(accounts, name), do: Enum.find(accounts, &(&1.name == name))
-
   defp former_names(accounts),
     do: for(account <- accounts, do: Repo.reload!(account).former_names)
 
-  defp rename!(cash, name) do
-    {:ok, renamed} = Portfolios.update_cash_account(Actor.owner_ui(), cash, %{name: name})
-    renamed
-  end
-
-  defp merge!(source, target) do
-    {:ok, %{plan_digest: digest}} = Lifecycle.preview_cash_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_cash_account(Actor.owner_ui(), source.id, target.id, %{plan_digest: digest})
-  end
-
   # --- the page ------------------------------------------------------------------
-
-  # Changes the mapping, written with the file's own names, and waits for the
-  # recount.
-  defp choose(view, mapping) do
-    view |> element("form#pp-import-apply") |> render_change(mapping_params(mapping))
-    settle(view)
-  end
 
   # The form fields of a name: its account, and a depot's cash account.
   defp fields("cash", name), do: ["cash[#{Mapping.row_key("cash", name)}]"]
@@ -654,14 +653,14 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     ["depot[#{key}][target]", "depot[#{key}][cash]"]
   end
 
-  # The names of a row's selects, and the option each of them has selected.
+  # The names of a row's selects.
   defp selects(view, kind, name),
     do: view |> document() |> Floki.attribute(mapping_row(kind, name) <> " select", "name")
 
-  defp chosen(view, kind, name) do
-    view
-    |> document()
-    |> Floki.attribute(mapping_row(kind, name) <> " select option[selected]", "value")
+  # The cash account a depot's row settles on.
+  defp settles_on(view, depot) do
+    select = mapping_row("depot", depot) <> " select[name$='[cash]']"
+    attribute(view, select <> " option[selected]", "value")
   end
 
   defp option(view, kind, name, value),
@@ -679,9 +678,6 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
   # Everything a row says under its name's select, or in its place.
   defp target(view, kind, name), do: text(view, mapping_row(kind, name) <> " .mapping-target")
 
-  defp counted(view, kind, name),
-    do: text(view, mapping_row(kind, name) <> " [data-role='mapping-count']", sep: "")
-
   # The box that remembers a changed row's choice: its label, its state and
   # the sentence under it.
   defp remember(view, name) do
@@ -691,8 +687,4 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     {text(view, box <> " label"), if(ticked?, do: :ticked, else: :unticked),
      text(view, box <> " small")}
   end
-
-  # Whether the confirm waits, described by the hint that says for what.
-  defp waits?(view),
-    do: has_element?(view, "#pp-import-confirm[disabled][aria-describedby='import-missing-hint']")
 end

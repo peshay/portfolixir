@@ -7,14 +7,31 @@ defmodule PortfolixirWeb.ImportsPage do
   import ExUnit.Assertions, only: [assert_receive: 2]
   import ExUnit.Callbacks, only: [on_exit: 1]
   import Phoenix.LiveViewTest
+  import Plug.Test, only: [init_test_session: 2]
 
   alias Phoenix.LiveViewTest.View
   alias Portfolixir.Imports.Mapping
+  alias Portfolixir.Imports.PreviewStore
   alias PortfolixirWeb.PageHelpers
 
   @endpoint PortfolixirWeb.Endpoint
 
   @types %{".json" => "application/json", ".csv" => "text/csv"}
+
+  @doc """
+  Gives `conn` a browser session of its own, whose later visits find the
+  preview it parked. Answers it with the key the preview is parked under; the
+  preview goes with the test.
+  """
+  @spec session(Plug.Conn.t()) :: {Plug.Conn.t(), String.t()}
+  def session(conn) do
+    # 24 characters of base64url, or the CSRF protection puts a token of its
+    # own in its place.
+    token = Base.url_encode64(:crypto.strong_rand_bytes(18))
+    key = PreviewStore.key_for(token)
+    on_exit(fn -> PreviewStore.delete(key) end)
+    {init_test_session(conn, %{"_csrf_token" => token}), key}
+  end
 
   @doc "Chooses the file `name` (`.json` or `.csv`) with `content`; does not wait for its preview."
   @spec choose_file(View.t(), String.t(), String.t()) :: String.t()
@@ -68,6 +85,41 @@ defmodule PortfolixirWeb.ImportsPage do
         other
     end)
   end
+
+  @doc "Changes the mapping, `mapping` written as for `mapping_params/1`, and waits for the recount."
+  @spec choose(View.t(), map()) :: View.t()
+  def choose(view, mapping) do
+    view |> element("form#pp-import-apply") |> render_change(mapping_params(mapping))
+    PageHelpers.settle(view)
+  end
+
+  @doc """
+  What the row of `name` sends for its account: its select's option, or its
+  hidden input on a row with no new booking, which shows no select.
+  """
+  @spec chosen(View.t(), String.t(), String.t()) :: String.t() | nil
+  def chosen(view, kind, name) do
+    field = if kind == "depot", do: "[name$='[target]']", else: "[name^='cash[']"
+    row = mapping_row(kind, name)
+
+    if has_element?(view, row <> " select" <> field),
+      do: PageHelpers.attribute(view, row <> " select#{field} option[selected]", "value"),
+      else: PageHelpers.attribute(view, row <> " input[type='hidden']" <> field, "value")
+  end
+
+  @doc "What the row of `name` says of its bookings: how many are imported already, how many new."
+  @spec counted(View.t(), String.t(), String.t()) :: String.t()
+  def counted(view, kind, name),
+    do: PageHelpers.text(view, mapping_row(kind, name) <> " [data-role='mapping-count']")
+
+  @doc "The selector of the line that says by how much the balance of the cash account `name` moves."
+  @spec moves(String.t()) :: String.t()
+  def moves(name), do: mapping_row("cash", name) <> " [data-role='mapping-cash']"
+
+  @doc "Whether the confirm waits, described by the hint that says for what."
+  @spec waits?(View.t()) :: boolean()
+  def waits?(view),
+    do: has_element?(view, "#pp-import-confirm[disabled][aria-describedby='import-missing-hint']")
 
   @doc """
   Holds the dry run behind the next preview, so a test reads the page before

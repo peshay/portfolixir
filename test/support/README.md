@@ -67,6 +67,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `hold!/3,4` | `Portfolixir.WorldFixtures` | Ten units of a new fund bought and filed under a category, worth a given value. |
 | `cascade_world!/0` | `Portfolixir.CascadeWorld` | A tree, a category and a view whose deletes take plans, targets, assignments and a snapshot with them. |
 | `research_note!/1,2` | `Portfolixir.WorldFixtures` | An entry of a security's research log. |
+| `account!/2`, `rename_account!/2`, `merge_cash!/2` | `Portfolixir.WorldFixtures` | A cash account or a depot found by its name, renamed; a cash account merged away. |
 | `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
@@ -120,7 +121,8 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `apply!/2`, `apply_beside!/2`, `attempt/2`, `redrop!/2` | `Portfolixir.PPExport` | A preview applied; applied although another portfolio holds equal rows; its answer, a refusal too, beside what it wrote; applied again, which must book nothing, with the layer that recognised each row. |
 | `prefilled/1` | `Portfolixir.PPExport` | The mapping the import page prefills for a preview. |
 | `deposit/3,4`, `interest/3,4`, `purchase/4,5`, `num/1`, `isin/2` | `Portfolixir.PPExport` | The rows of an export, an exact number, a valid synthetic ISIN. |
-| `upload/3`, `choose_file/3`, `mapping_row/2`, `mapping_params/1`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it. |
+| `session/1`, `upload/3`, `choose_file/3`, `mapping_params/1`, `choose/2`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it, in a browser session of the test's own. |
+| `mapping_row/2`, `chosen/3`, `counted/3`, `moves/1`, `waits?/1` | `PortfolixirWeb.ImportsPage` | An account's row in the mapping: its choice, its count, its balance's move; whether the confirm waits for a choice. |
 | `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |
 | `csv/1` | `Portfolixir.ImportBenchFile` | An export of any size. |
 | **Locks and races** | | |

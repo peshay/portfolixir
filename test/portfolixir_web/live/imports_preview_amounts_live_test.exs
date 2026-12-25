@@ -31,6 +31,7 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
       confirm: 1,
       hold_refine!: 0,
       mapping_row: 2,
+      moves: 1,
       release_refine!: 0,
       upload: 3
     ]
@@ -47,7 +48,6 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
   @books "#import-books"
 
   defp rows(view), do: texts(view, "#{@books} tbody tr")
-  defp moves(name), do: mapping_row("cash", name) <> " [data-role='mapping-cash']"
 
   # User story (the security triage of 2026-11-11, N-03 and D-3; board
   # ux-design-2026-12-04-sprint35/01 A):

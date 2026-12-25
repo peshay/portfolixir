@@ -23,7 +23,7 @@ defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
   import Portfolixir.WorldFixtures, only: [cash!: 2, portfolio!: 1]
 
   import PortfolixirWeb.ImportsPage,
-    only: [confirm: 1, mapping_params: 1, mapping_row: 2, upload: 3]
+    only: [choose: 2, confirm: 1, mapping_row: 2, session: 1, upload: 3]
 
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, settle: 1, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
@@ -36,10 +36,6 @@ defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
   alias Portfolixir.LoweredHeapCap
   alias Portfolixir.Portfolios
 
-  # One browser session: 24 characters of base64url, or the CSRF protection
-  # puts a token of its own in its place.
-  @token "HHHHHHHHHHHHHHHHHHHHHH08"
-
   # Stored under the reading before ADR-0053, the purchase and the interest
   # differ from what the file books today: the page lists them to correct.
   @export [
@@ -49,14 +45,8 @@ defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
   ]
 
   setup %{conn: conn} do
-    key = PreviewStore.key_for(@token)
-    on_exit(fn -> PreviewStore.delete(key) end)
-
-    %{
-      conn: init_test_session(conn, %{"_csrf_token" => @token}),
-      key: key,
-      portfolio: portfolio!("Import target")
-    }
+    {conn, key} = session(conn)
+    %{conn: conn, key: key, portfolio: portfolio!("Import target")}
   end
 
   # User story (security review 2026-10-12, H07 and H58):
@@ -78,8 +68,7 @@ defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
     entries = for row <- 2..20_001, do: %{entry | source_row: row}
     :ok = PreviewStore.put(key, %{preview | entries: entries}, %{})
 
-    nothing_parked =
-      init_test_session(build_conn(), %{"_csrf_token" => "HHHHHHHHHHHHHHHHHHHHHH07"})
+    {nothing_parked, _key} = session(build_conn())
 
     # The words of 16 MiB. Each load is the first act of a process of its own,
     # as a request is, and answers the cap it ran under.
@@ -300,9 +289,7 @@ defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
     assert attribute(page, "select[name='#{settles}'] option[selected]", "value") ==
              "pp:Tagesgeld"
 
-    onto_reserve = mapping_params(%{"cash" => %{"Girokonto" => "existing:#{reserve.id}"}})
-    page |> element("#pp-import-apply") |> render_change(onto_reserve)
-    settle(page)
+    choose(page, %{"cash" => %{"Girokonto" => "existing:#{reserve.id}"}})
     assert confirm(page) =~ "Import abgeschlossen"
 
     names = Map.new(Portfolios.list_cash_accounts(), &{&1.id, &1.name})

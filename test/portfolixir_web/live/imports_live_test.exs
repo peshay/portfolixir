@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     only: [bucket!: 2, cash!: 3, depot!: 3, portfolio!: 1]
 
   import PortfolixirWeb.ImportsPage,
-    only: [confirm: 1, confirm: 2, mapping_params: 1, mapping_row: 2, upload: 3]
+    only: [confirm: 1, confirm: 2, mapping_params: 1, mapping_row: 2, session: 1, upload: 3]
 
   import PortfolixirWeb.PageHelpers,
     only: [open: 2, settle: 1, text: 1, text: 2, text: 3, texts: 2]
@@ -105,8 +105,8 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     Application.put_env(:portfolixir, :imports_apply_gate, self())
     on_exit(fn -> Application.delete_env(:portfolixir, :imports_apply_gate) end)
 
-    session_token = "L3L3L3L3L3L3L3L3L3L3L3L3"
-    view = conn |> init_test_session(%{"_csrf_token" => session_token}) |> open("/imports")
+    {conn, key} = session(conn)
+    view = open(conn, "/imports")
     upload_sample(view)
 
     form = element(view, "form#pp-import-apply")
@@ -126,7 +126,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # `test/browser/control_states_test.exs` measures it.
     assert text(view, "#pp-import-discard:not([class])[disabled]") == "Discard"
     refute has_element?(view, "#pp-import-form")
-    assert {_preview, _mapping} = PreviewStore.get(PreviewStore.key_for(session_token))
+    assert {_preview, _mapping} = PreviewStore.get(key)
 
     # A second confirm would wait at the gate for a release of its own.
     send(task, {:imports_apply_gate, :release})

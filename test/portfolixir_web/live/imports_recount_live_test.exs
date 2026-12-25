@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
   import Portfolixir.PPExport,
     only: [apply!: 2, deposit: 3, interest: 3, isin: 2, json: 1, num: 1, parse!: 1, purchase: 5]
 
-  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
+  import Portfolixir.WorldFixtures, only: [account!: 2, portfolio!: 1]
 
   import PortfolixirWeb.ImportsPage,
     only: [
@@ -22,17 +22,17 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
       hold_refine!: 0,
       mapping_params: 1,
       mapping_row: 2,
+      moves: 1,
       release_refine!: 0,
       release_refine!: 1,
+      session: 1,
       upload: 3
     ]
 
   import PortfolixirWeb.PageHelpers, only: [open: 2, settle: 1, text: 2, texts: 2]
 
   alias Phoenix.LiveView.Channel
-  alias Portfolixir.Imports.PreviewStore
   alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
 
   @renamed "Tagesgeld Extra"
 
@@ -44,8 +44,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
   # Performance then renamed Tagesgeld and exported the history again.
   setup do
     "PP Import Target" |> portfolio!() |> then(&apply!(parse!(json(history("Tagesgeld"))), &1))
-    [tagesgeld] = Enum.filter(Portfolios.list_cash_accounts(), &(&1.name == "Tagesgeld"))
-    %{tagesgeld: tagesgeld}
+    %{tagesgeld: account!("cash", "Tagesgeld")}
   end
 
   defp history(savings) do
@@ -72,13 +71,12 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
   defp one_more, do: json(history(@renamed) ++ [interest(@renamed, "1.40", "2026-03-31")])
 
   # Puts the renamed account's row on `choice`; does not wait for the count.
-  defp choose(view, choice) do
+  defp pick(view, choice) do
     params = mapping_params(%{"cash" => %{@renamed => choice}})
     view |> element("form#pp-import-apply") |> render_change(params)
   end
 
   defp count(name), do: mapping_row("cash", name) <> " [data-role='mapping-count']"
-  defp moves(name), do: mapping_row("cash", name) <> " [data-role='mapping-cash']"
   defp books(view), do: texts(view, "#import-books tbody tr")
 
   # User story (#1180; board 07 of 2026-10-09, pick N20 A; board
@@ -115,7 +113,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
            ]
 
     hold_refine!()
-    choose(view, "existing:#{tagesgeld.id}")
+    pick(view, "existing:#{tagesgeld.id}")
 
     dimmed = [
       count(@renamed) <> "[aria-busy='true'] .stale-value",
@@ -168,7 +166,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     refute has_element?(view, "[data-role='nothing-to-import']")
     assert has_element?(view, note)
 
-    choose(view, "existing:#{tagesgeld.id}")
+    pick(view, "existing:#{tagesgeld.id}")
     settle(view)
 
     assert text(view, count(@renamed)) == @booked <> " · nothing to create"
@@ -177,11 +175,11 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     assert text(view, "[data-role='import-books-empty']") ==
              "Nothing: the confirm books no new booking."
 
-    assert has_element?(view, chosen(tagesgeld))
+    assert has_element?(view, selected(tagesgeld))
     assert has_element?(view, note)
   end
 
-  defp chosen(account),
+  defp selected(account),
     do:
       mapping_row("cash", @renamed) <> " select option[selected][value='existing:#{account.id}']"
 
@@ -195,26 +193,23 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     conn: conn,
     tagesgeld: tagesgeld
   } do
-    session_token = "RRRRRRRRRRRRRRRRRRRRRR80"
-    on_exit(fn -> PreviewStore.delete(PreviewStore.key_for(session_token)) end)
-    conn = init_test_session(conn, %{"_csrf_token" => session_token})
-
+    {conn, _key} = session(conn)
     view = open(conn, "/imports")
     upload(view, "synthetic.json", one_more())
-    choose(view, "existing:#{tagesgeld.id}")
+    pick(view, "existing:#{tagesgeld.id}")
     settle(view)
 
     visit = open(conn, "/imports")
     assert text(visit, count(@renamed)) == @booked <> " · 1 new"
-    assert has_element?(visit, chosen(tagesgeld))
+    assert has_element?(visit, selected(tagesgeld))
 
     # Another choice, counted, then the first one again, held uncounted.
-    choose(view, "create:#{@renamed}")
+    pick(view, "create:#{@renamed}")
     settle(view)
     assert text(view, count(@renamed)) == "4 bookings new"
 
     hold_refine!()
-    choose(view, "existing:#{tagesgeld.id}")
+    pick(view, "existing:#{tagesgeld.id}")
 
     # The visit counts the parked choice itself: two dry runs wait.
     {:ok, visit, _html} = live(conn, "/imports")
@@ -239,8 +234,8 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     choose_file(view, "synthetic.json", one_more())
     assert {:ok, [_dry_run] = running} = Channel.async_pids(view.pid)
 
-    choose(view, "create:#{@renamed}")
-    choose(view, "existing:#{tagesgeld.id}")
+    pick(view, "create:#{@renamed}")
+    pick(view, "existing:#{tagesgeld.id}")
     assert Channel.async_pids(view.pid) == {:ok, running}
 
     release_refine!()

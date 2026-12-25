@@ -5,26 +5,20 @@ defmodule PortfolixirWeb.ImportsMalformedMappingTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Portfolixir.PPExport, only: [fixture!: 1]
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
+  import PortfolixirWeb.ImportsPage, only: [session: 1, upload: 3]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Mapping
   alias Portfolixir.Imports.PreviewStore
-  alias Portfolixir.Portfolios
 
-  @fixtures Path.expand("../../support/fixtures/portfolio_performance", __DIR__)
   @past_bigint "99999999999999999999999"
-  @session_token "BBBBBBBBBBBBBBBBBBBBBBBB"
 
   setup %{conn: conn} do
-    {:ok, _portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "PP Import Target",
-        base_currency_code: "EUR"
-      })
-
-    on_exit(fn -> PreviewStore.delete(PreviewStore.key_for(@session_token)) end)
-    %{conn: init_test_session(conn, %{"_csrf_token" => @session_token})}
+    portfolio!("PP Import Target")
+    {conn, key} = session(conn)
+    %{conn: conn, key: key}
   end
 
   # User story (E25 S4, F17):
@@ -42,12 +36,12 @@ defmodule PortfolixirWeb.ImportsMalformedMappingTest do
   # - After all of them, /imports remounts on the parked preview.
   # - A security row under a key the preview did not hand out is never
   #   parked (E25 S5 review round, F42).
-  test "malformed mapping events leave the preview alive and remountable", %{conn: conn} do
+  test "malformed mapping events leave the preview alive and remountable",
+       %{conn: conn, key: key} do
     Process.flag(:trap_exit, true)
 
     {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-    assert render(view) =~ "Preview"
+    assert upload(view, "sample.json", fixture!("sample.json")) =~ "Preview"
 
     # E25 S5 (F42): rows are addressed by their opaque key, so the malformed
     # shapes below reach the rows the page knows.
@@ -86,7 +80,7 @@ defmodule PortfolixirWeb.ImportsMalformedMappingTest do
       assert Process.alive?(view.pid)
     end
 
-    assert {preview, mapping} = PreviewStore.get(PreviewStore.key_for(@session_token))
+    assert {preview, mapping} = PreviewStore.get(key)
     assert is_binary(mapping.bucket_tag)
     assert Enum.all?(mapping.cash, fn {name, choice} -> is_binary(name) and is_binary(choice) end)
     # A key the preview did not hand out, or a bare file name, addresses no row.
@@ -120,20 +114,5 @@ defmodule PortfolixirWeb.ImportsMalformedMappingTest do
 
     assert has_element?(view, "form#pp-import-form.import-drop-zone")
     refute has_element?(view, ".alert-error[role=alert]")
-  end
-
-  defp upload_sample(view) do
-    file_input(view, "#pp-import-form", :pp_file, [
-      %{
-        name: "sample.json",
-        content: File.read!(Path.join(@fixtures, "sample.json")),
-        type: "application/json",
-        last_modified: 1_700_000_000_000
-      }
-    ])
-    |> render_upload("sample.json")
-
-    # The counts are refined in the background (the closing act, EH-1).
-    render_async(view)
   end
 end
