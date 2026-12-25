@@ -20,14 +20,18 @@ defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
       purchase: 4
     ]
 
-  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
-  import PortfolixirWeb.ImportsPage, only: [confirm: 1, mapping_row: 2, upload: 3]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, portfolio!: 1]
+
+  import PortfolixirWeb.ImportsPage,
+    only: [confirm: 1, mapping_params: 1, mapping_row: 2, upload: 3]
+
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, settle: 1, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Mapping
   alias Portfolixir.Imports.PreviewStore
+  alias Portfolixir.Ledger
   alias Portfolixir.LockRace
   alias Portfolixir.LoweredHeapCap
   alias Portfolixir.Portfolios
@@ -266,14 +270,19 @@ defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
   # User story:
   # As a local portfolio maintainer mid-way through mapping an import,
   # I want to switch the language without losing my preview or my mapping,
+  # and to go on mapping on the page I opened again,
   # so that I can confirm in my preferred language without uploading the file
-  # again.
+  # again, and what the confirm books is what I chose last.
   #
   # Acceptance criteria:
   # - After an upload and a changed mapping, the page opened in German in the
   #   same browser session shows the preview with that mapping.
-  # - The confirm there books it, and the parked preview is gone.
-  test "the mapping survives a change of language until the import", %{conn: conn, key: key} do
+  # - A cash account changed there is the one the confirm books on; what was
+  #   mapped before the change of language holds, and the parked preview is
+  #   gone.
+  test "the mapping survives a change of language, and is changed there, until the import",
+       %{conn: conn, key: key, portfolio: portfolio} do
+    reserve = cash!(portfolio, "Reserve")
     {:ok, view, _html} = live(conn, "/imports")
     upload(view, "export.csv", csv(@export))
 
@@ -291,10 +300,19 @@ defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
     assert attribute(page, "select[name='#{settles}'] option[selected]", "value") ==
              "pp:Tagesgeld"
 
+    onto_reserve = mapping_params(%{"cash" => %{"Girokonto" => "existing:#{reserve.id}"}})
+    page |> element("#pp-import-apply") |> render_change(onto_reserve)
+    settle(page)
     assert confirm(page) =~ "Import abgeschlossen"
 
+    names = Map.new(Portfolios.list_cash_accounts(), &{&1.id, &1.name})
+    booked = Enum.map(Ledger.list_transactions(), &{&1.type, names[&1.cash_account_id]})
+
+    assert Enum.sort(booked) ==
+             [{"buy", "Reserve"}, {"deposit", "Reserve"}, {"interest", "Tagesgeld"}]
+
     [depot] = Portfolios.list_securities_accounts()
-    assert Portfolios.get_cash_account(depot.cash_account_id).name == "Tagesgeld"
+    assert names[depot.cash_account_id] == "Tagesgeld"
     refute PreviewStore.parked?(key)
   end
 end

@@ -116,10 +116,10 @@ defmodule PortfolixirWeb.ImportsLive do
   # (`maybe_assign_preview_pp_names/2`, `assign_security_resolutions/2`,
   # `assign_account_states/2`, `assign_corrections/2`) is either listed here
   # or re-read by `reread_assigns/2`: a remount from the summary runs none
-  # of them, so an assign a helper gains and this list lacks is never set,
-  # and the page fails on every remount until the preview expires. The test
-  # "a visit shows the preview the upload showed" compares what the page
-  # shows on both paths.
+  # of them. One that this list lacks fails every remount, or empties a part
+  # of its page; `:row_names`, which only the events read, has an empty
+  # default, and without it every choice made after a remount is dropped
+  # without a word. The remount tests read the page, and book such a choice.
   @parked_assigns [
     :cash_pp_names,
     :depot_pp_names,

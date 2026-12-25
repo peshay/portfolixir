@@ -31,7 +31,7 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
   import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3, portfolio!: 1]
 
   import PortfolixirWeb.ImportsPage,
-    only: [confirm: 1, mapping_params: 1, mapping_row: 2, upload: 3]
+    only: [confirm: 1, confirm: 2, mapping_params: 1, mapping_row: 2, upload: 3]
 
   import PortfolixirWeb.PageHelpers,
     only: [document: 1, open: 2, settle: 1, text: 2, text: 3, texts: 2, texts: 3]
@@ -64,7 +64,9 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
   #   the page's language, that nothing is created; no bucket tag is offered.
   # - Each row shows one line in its selects' place, whatever it would ask
   #   otherwise, and sends under their names what was prefilled.
-  # - The confirm waits for nothing and changes nothing in the database.
+  # - The confirm waits for nothing and changes nothing in the database, also
+  #   where a page from before the bookings were imported still sends "+ Create
+  #   new" for the names, those that accounts carry by now among them.
   test "a file with nothing new leads with it, asks for nothing and books nothing", %{
     conn: conn,
     portfolio: portfolio
@@ -141,6 +143,18 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
 
     assert target(view, "cash", "Test-Cash") ==
              "Keine Zuordnung nötig: Der Import bucht unter diesem Namen nichts."
+
+    create = fn names -> Map.new(names, &{&1, "create:" <> &1}) end
+
+    outdated = %{
+      "cash" => create.(["Test-Cash", "Tagesgeld", "Savings"]),
+      "depot" => %{
+        "Depot Muster" => %{"target" => "create:Depot Muster", "cash" => "pp:Test-Cash"}
+      }
+    }
+
+    assert confirm(view, mapping_params(outdated)) =~ "Erzeugte Transaktionen: 0"
+    assert fingerprint() == before
   end
 
   # User story (#1168):
