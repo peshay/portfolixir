@@ -44,7 +44,8 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
   # - Under 100 % the sum has no mark and no warning, and a last row "Not
   #   allocated", muted, carries 100 less the sum, without a field.
   # - At exactly 100 % the sum reads "100% ✓", above it "✗" with the warning's
-  #   class; neither has the row.
+  #   class; neither has the row. The smallest weight a plan stores, 0.0001 %,
+  #   is enough for either side.
   # - Saving the cash target, which has its own button (S37 L1), moves the sum
   #   and leaves the typed weights as they are.
   test "the sum is marked from 100 % on, and under it the gap is a row", %{conn: conn} = ctx do
@@ -54,7 +55,9 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
     # and the gap read.
     for {equity, bonds, cash, sum, gap} <- [
           {"55", "25", "12", "92%", ["Not allocated 8%"]},
+          {"55", "24.9999", "20", "99.9999%", ["Not allocated 0.0001%"]},
           {"55", "25", "20", "100% ✓", []},
+          {"55", "25.0001", "20", "100.0001% ✗", []},
           {"55", "29", "20", "104% ✗", []}
         ] do
       type(view, [{ctx.equity, equity}, {ctx.bonds, bonds}])
