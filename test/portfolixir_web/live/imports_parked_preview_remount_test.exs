@@ -1,370 +1,300 @@
 defmodule PortfolixirWeb.ImportsParkedPreviewRemountTest do
-  use PortfolixirWeb.ConnCase
+  # What a browser session's parked preview costs and shows on a later visit
+  # of the Imports page. async: false, since the preview store, the heap cap
+  # and a call trace belong to the whole instance.
+  use PortfolixirWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
+  import Portfolixir.DatabaseProbe, only: [capture_all_queries: 1]
 
-  alias Phoenix.LiveViewTest.ClientProxy
+  import Portfolixir.PPExport,
+    only: [
+      apply!: 2,
+      csv: 1,
+      deposit: 3,
+      isin: 2,
+      json: 1,
+      old_reading: 1,
+      parse!: 2,
+      purchase: 4
+    ]
+
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
+  import PortfolixirWeb.ImportsPage, only: [confirm: 1, mapping_row: 2, upload: 3]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, settle: 1, text: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
   alias Portfolixir.Imports
+  alias Portfolixir.Imports.Mapping
   alias Portfolixir.Imports.PreviewStore
+  alias Portfolixir.LockRace
+  alias Portfolixir.LoweredHeapCap
+  alias Portfolixir.Portfolios
 
-  @moduletag timeout: 170_000
-
-  # One browser session: a distinct, valid 24-character CSRF token.
+  # One browser session: 24 characters of base64url, or the CSRF protection
+  # puts a token of its own in its place.
   @token "HHHHHHHHHHHHHHHHHHHHHH08"
 
-  # The passes over every entry the upload computes what the preview shows
-  # with (the account-state counts run in the background as well, so they are
-  # not counted here).
-  @upload_passes [
-    {Imports, :resolve_securities, 1},
-    {Imports, :resolve_accounts, 1},
-    {Imports, :cash_corrections, 1}
+  # Stored under the reading before ADR-0053, the purchase and the interest
+  # differ from what the file books today: the page lists them to correct.
+  @export [
+    "2024-01-02;Einlage;;;;10.000,00;;;10.000,00;Girokonto;;;",
+    "2024-01-15;Kauf;Nordwind Industrie AG;10;150,00;1.500,00;2,50;;1.502,50;Depot;Girokonto;;",
+    "2024-06-30;Zinsen;;;;5,75;;1,20;4,55;Tagesgeld;;;"
   ]
 
-  defp synthetic_csv(rows) do
-    header =
-      "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n"
+  setup %{conn: conn} do
+    key = PreviewStore.key_for(@token)
+    on_exit(fn -> PreviewStore.delete(key) end)
 
-    body =
-      for i <- 1..rows do
-        date = ~D[2000-01-01] |> Date.add(rem(i, 9_000)) |> Date.to_iso8601()
-
-        "#{date} 10:01;Kauf;Synthetic Security 1;1,123456;12,345678;13,86;1,00;0,50;15,36;Depot A;Cash A;;\n"
-      end
-
-    IO.iodata_to_binary([header | body])
+    %{
+      conn: init_test_session(conn, %{"_csrf_token" => @token}),
+      key: key,
+      portfolio: portfolio!("Import target")
+    }
   end
 
-  defp now_ms, do: System.monotonic_time(:millisecond)
+  # User story (security review 2026-10-12, H07 and H58):
+  # As the operator of an instance whose UI anyone on the host can reach,
+  # I want a plain load of the Imports page to cost the same whatever its
+  # browser session has parked,
+  # so that repeated loads of a session with a parked preview cannot exhaust
+  # the node's memory, nor lock the page for that session.
+  #
+  # Acceptance criteria:
+  # - Under a heap cap that the load of a session with nothing parked fits,
+  #   the load of a session fits too that has 20,000 bookings parked, each
+  #   with a note long enough to stand outside the heap.
+  test "a plain load costs no more heap with a preview parked", %{conn: conn, key: key} do
+    note = String.duplicate("n", 100)
+    booking = "2024-01-15;Kauf;Synthetic AG;1;10,00;10,00;;;10,00;Depot;Girokonto;#{note};"
+    preview = parse!(csv([booking]), "large.csv")
+    [entry] = preview.entries
+    entries = for row <- 2..20_001, do: %{entry | source_row: row}
+    :ok = PreviewStore.put(key, %{preview | entries: entries}, %{})
 
-  defp wait_until(deadline_ms, fun) do
-    cond do
-      fun.() ->
-        true
+    nothing_parked =
+      init_test_session(build_conn(), %{"_csrf_token" => "HHHHHHHHHHHHHHHHHHHHHH07"})
 
-      now_ms() > deadline_ms ->
-        false
+    # The words of 16 MiB. Each load is the first act of a process of its own,
+    # as a request is, and answers the cap it ran under.
+    bytes = 16 * 1_048_576
+    words = div(bytes, :erlang.system_info(:wordsize))
 
-      true ->
-        Process.sleep(100)
-        wait_until(deadline_ms, fun)
-    end
+    {loads, _log} =
+      with_log(fn ->
+        LoweredHeapCap.run(bytes, fn ->
+          for {name, conn} <- [{"nothing parked", nothing_parked}, {"a preview parked", conn}],
+              do: {name, load_in_own_process(conn)}
+        end)
+      end)
+
+    assert loads == [{"nothing parked", {200, words}}, {"a preview parked", {200, words}}]
   end
 
-  # live/2 runs the dead render in the calling process, and the HeapCap plug
-  # caps it; the test process itself never holds the preview, so lift it.
-  defp lift_cap, do: Process.flag(:max_heap_size, 0)
-
-  # A reload, a locale switch or a second tab: GET /imports under the
-  # session, in a process of its own, capped by the HeapCap plug as a
-  # request process is in production.
-  defp reload(conn) do
+  defp load_in_own_process(conn) do
     {pid, ref} =
       spawn_monitor(fn ->
-        conn = get(conn, "/imports")
-        exit({:shutdown, {:status, conn.status}})
+        %{status: status} = get(conn, "/imports")
+        {:max_heap_size, %{size: cap}} = Process.info(self(), :max_heap_size)
+        exit({:shutdown, {status, cap}})
       end)
 
     receive do
-      {:DOWN, ^ref, :process, ^pid, {:shutdown, {:status, status}}} -> {:status, status}
-      {:DOWN, ^ref, :process, ^pid, reason} -> {:died, reason}
+      {:DOWN, ^ref, :process, ^pid, {:shutdown, answer}} -> answer
+      {:DOWN, ^ref, :process, ^pid, reason} -> reason
     after
-      100_000 ->
-        Process.exit(pid, :kill)
-        :timeout
+      30_000 -> flunk("GET /imports did not answer")
     end
   end
 
-  # A live navigation to /imports from another page of the live_session:
-  # only the connected mount runs, in a new LiveView process capped by the
-  # live_session's HeapCap on_mount hook.
-  defp navigate(conn) do
-    {:ok, other, _html} = live(conn, "/buckets")
-    lift_cap()
-
-    try do
-      case live_redirect(other, to: "/imports") do
-        {:ok, view, html} ->
-          ClientProxy.stop(elem(view.proxy, 2), {:shutdown, :closed})
-          {:mounted, html =~ "Preview"}
-
-        other ->
-          {:other, other}
-      end
-    catch
-      :exit, {reason, {Phoenix.LiveViewTest, :live, _}} -> {:died, reason}
-      :exit, reason -> {:died, reason}
-    end
-  end
-
-  # Counts the calls of each upload pass in any process from now on.
-  defp count_upload_passes do
-    Code.ensure_loaded!(Imports)
-    for mfa <- @upload_passes, do: assert(:erlang.trace_pattern(mfa, true, [:call_count]) == 1)
-
-    on_exit(fn ->
-      for mfa <- @upload_passes, do: :erlang.trace_pattern(mfa, false, [:call_count])
-    end)
-  end
-
-  defp restart_counts,
-    do: for(mfa <- @upload_passes, do: :erlang.trace_pattern(mfa, :restart, [:call_count]))
-
-  defp upload_pass_calls do
-    Map.new(@upload_passes, fn {_module, function, _arity} = mfa ->
-      {:call_count, count} = :erlang.trace_info(mfa, :call_count)
-      {function, count}
-    end)
-  end
-
-  # User story (security review 2026-10-12, H08):
+  # User story (security review 2026-10-12, H08 and H53):
   # As the operator who previewed a large export of mine,
-  # I want the Imports page to open again in my browser session with that
-  # preview, by reload and by navigation, showing what the upload computed,
-  # so that a preview the page could show once never locks the page.
+  # I want the Imports page to open again with that preview, by reload and by
+  # navigation, showing what the upload computed,
+  # so that a preview the page could show once never locks the page, and no
+  # visit judges the whole file again.
   #
   # Acceptance criteria:
-  # - A preview that rendered on upload is parked.
-  # - A reload of /imports in the session answers 200.
-  # - A live navigation to /imports in the session mounts with the preview.
-  # - Neither runs again the passes over every entry the upload ran.
-  test "a parked preview remounts, by reload and by live navigation, without its upload passes",
-       %{conn: conn} do
-    count_upload_passes()
-
-    conn = init_test_session(conn, %{"_csrf_token" => @token})
-    key = PreviewStore.key_for(@token)
-    PreviewStore.delete(key)
-    on_exit(fn -> PreviewStore.delete(key) end)
-
-    csv = synthetic_csv(20_000)
-
-    Process.flag(:trap_exit, true)
-
-    {observed, _log} =
-      with_log(fn ->
-        # 1. The operator drops the export on the page, as the browser does.
-        {:ok, page, _html} = live(conn, "/imports")
-        lift_cap()
-
-        upload =
-          file_input(page, "#pp-import-form", :pp_file, [
-            %{
-              name: "export.csv",
-              content: csv,
-              type: "text/csv",
-              last_modified: 1_700_000_000_000
-            }
-          ])
-
-        # The test client stops waiting after a few seconds; the page keeps
-        # parsing, as it does for a browser.
-        try do
-          render_upload(upload, "export.csv")
-        catch
-          :exit, _client_gave_up -> :ok
-        end
-
-        # render/1 pings the page, so it answers once the page has parsed,
-        # rendered and handled its park message.
-        rendered_preview? =
-          try do
-            render(page) =~ "Preview"
-          catch
-            :exit, _page_gone -> false
-          end
-
-        parked? = wait_until(now_ms() + 10_000, fn -> :ets.member(PreviewStore, key) end)
-
-        restart_counts()
-
-        # 2. A reload (or a locale switch, or a second tab): the dead render.
-        reload_result = reload(conn)
-
-        # 3. A live navigation to /imports from another page: connected mount.
-        nav_result = navigate(conn)
-        remount_passes = upload_pass_calls()
-
-        if Process.alive?(page.pid),
-          do: ClientProxy.stop(elem(page.proxy, 2), {:shutdown, :closed})
-
-        # Let the runtime's reports reach this capture.
-        Process.sleep(1_000)
-
-        %{
-          upload_rendered_preview: rendered_preview?,
-          parked_after_upload: parked?,
-          reload: reload_result,
-          live_navigation: nav_result,
-          remount_passes: remount_passes
-        }
-      end)
-
-    flush_exits()
-
-    assert observed.upload_rendered_preview and observed.parked_after_upload,
-           "control: the upload did not render and park its preview: #{inspect(observed)}"
-
-    assert match?(
-             %{reload: {:status, 200}, live_navigation: {:mounted, true}},
-             observed
-           ),
-           """
-           A preview that rendered on upload was parked, but its remounts did not answer.
-           Reload (dead render): #{inspect(observed.reload)}
-           Live navigation (connected mount): #{inspect(observed.live_navigation)}
-           """
-
-    assert Enum.all?(observed.remount_passes, fn {_pass, calls} -> calls == 0 end),
-           "the remounts ran the upload's passes over every entry again: " <>
-             inspect(observed.remount_passes)
-  end
-
-  # A Portfolio Performance CSV whose rows carry fees or taxes, so its
-  # Gesamtpreis differs from its Betrag: stored under the older reading, it
-  # lists bookings to correct.
-  @correctable_csv """
-  Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
-  2024-01-02 00:00:00;Einlage;;;;10.000,00;;;10.000,00;Girokonto;;;
-  2024-01-15 10:01:00;Kauf;Nordwind Industrie AG;10;150,00;1.500,00;2,50;;1.502,50;Depot;Girokonto;;
-  2024-06-30 00:00:00;Zinsen;;;;5,75;;1,20;4,55;Tagesgeld;;;
-  """
-
-  # User story (security review 2026-10-12, H08):
-  # As the operator who corrected the bookings a parked preview listed,
-  # I want a remount of the page to show the preview as it is after the
-  # correction,
-  # so that what the upload computed never brings back what I already did.
-  #
-  # Acceptance criteria:
-  # - After the correction, a remount in the session shows the preview with
-  #   no booking left to correct.
-  test "a remount after a correction shows the parked preview as it is now", %{conn: conn} do
-    conn = init_test_session(conn, %{"_csrf_token" => @token})
-    key = PreviewStore.key_for(@token)
-    on_exit(fn -> PreviewStore.delete(key) end)
-
-    {:ok, portfolio} =
-      Portfolixir.Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "Correction target",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, preview} =
-      Imports.parse_portfolio_performance(@correctable_csv, filename: "export.csv")
-
-    old =
-      Enum.map(preview.entries, fn entry ->
-        %{entry | gross_amount: entry.hash_amount, price: entry.hash_price || entry.price}
-      end)
-
-    {:ok, _result} = Imports.apply(%{preview | entries: old}, %{portfolio_id: portfolio.id})
-
+  # - Once the upload's dry run has answered, a reload of /imports and a live
+  #   navigation to it show the preview with its counts, and run neither the
+  #   passes over every entry the upload ran nor the dry run.
+  test "a later visit shows the parked preview without computing it again", %{conn: conn} do
+    count_calls!()
     {:ok, view, _html} = live(conn, "/imports")
+    upload(view, "export.csv", csv(@export))
+    assert Enum.filter(calls(), fn {_pass, calls} -> calls == 0 end) == []
+    count_calls!()
 
-    view
-    |> file_input("#pp-import-form", :pp_file, [
-      %{
-        name: "export.csv",
-        content: @correctable_csv,
-        type: "text/csv",
-        last_modified: 1_700_000_000_000
-      }
-    ])
-    |> render_upload("export.csv")
+    assert conn |> get("/imports") |> html_response(200)
+    reloaded = open(conn, "/imports")
 
-    render_async(view)
-    assert has_element?(view, "#import-correction")
-    assert PreviewStore.parked?(key)
+    {:ok, other, _html} = live(conn, "/buckets")
+    {:ok, navigated, _html} = live_redirect(other, to: "/imports")
 
-    view |> element("#import-correction-open") |> render_click()
-    view |> element("#import-correction-confirm") |> render_click()
-    render_async(view)
-    refute has_element?(view, "#import-correction")
+    for {visit, view} <- [reload: reloaded, navigation: settle(navigated)] do
+      count = text(view, mapping_row("cash", "Girokonto") <> " [data-role='mapping-count']")
+      assert {visit, count} == {visit, "2 bookings new"}
+    end
 
-    {:ok, remounted, html} = live(conn, "/imports")
-    render_async(remounted)
-    assert html =~ "Preview"
-    refute has_element?(remounted, "#import-correction")
+    assert Enum.reject(calls(), fn {_pass, calls} -> calls == 0 end) == []
   end
 
-  # The assigns a mounted Imports page holds, by name.
-  defp assign_keys(view) do
-    %{socket: socket} = :sys.get_state(view.pid)
-    socket.assigns |> Map.keys() |> MapSet.new()
+  # The passes over every entry an upload makes, the dry run the last.
+  @passes [
+    {Imports, :resolve_securities, 1},
+    {Imports, :resolve_accounts, 2},
+    {Imports, :cash_corrections, 2},
+    {Imports, :reimport_counts, 2}
+  ]
+
+  # Counts the calls of each pass, in any process, from now on.
+  defp count_calls! do
+    Code.ensure_loaded!(Imports)
+    for pass <- @passes, do: 1 = :erlang.trace_pattern(pass, true, [:call_count])
+    on_exit(fn -> for pass <- @passes, do: :erlang.trace_pattern(pass, false, [:call_count]) end)
   end
+
+  defp calls do
+    for {_module, function, _arity} = pass <- @passes do
+      {:call_count, calls} = :erlang.trace_info(pass, :call_count)
+      {function, calls}
+    end
+  end
+
+  # User story (security review 2026-10-12, H53):
+  # As the operator who drops a file on the Imports page, and reopens the
+  # page while its preview is parked,
+  # I want neither to wait for a lock or write anything before I confirm,
+  # so that looking at a file never holds up my agent's writes.
+  #
+  # Acceptance criteria:
+  # - Dropping a file of new accounts, new securities with an ISIN and new
+  #   bookings asks for no lock and writes no row, although its dry run
+  #   judges all of them; a later visit of the page does neither.
+  test "a preview takes no lock and writes nothing before the confirm", %{conn: conn} do
+    security = &%{"name" => "Synthetic Fund #{&1}", "isin" => isin("XS", &1), "currency" => "EUR"}
+    accounts = {"Synthetic Depot", "Synthetic Cash"}
+
+    rows =
+      for n <- 1..3,
+          do: purchase(accounts, security.(n), {"1", "100.25"}, "2024-01-1#{n}")
+
+    file = json([deposit("Synthetic Cash", "1000.00", "2024-01-10") | rows])
+
+    {view, on_upload} =
+      capture_all_queries(fn ->
+        {:ok, view, _html} = live(conn, "/imports")
+        upload(view, "synthetic.json", file)
+        view
+      end)
+
+    # Only the dry run knows it: it ran, and is among the queries.
+    moves = mapping_row("cash", "Synthetic Cash") <> " [data-role='mapping-cash']"
+    assert text(view, moves) == "Balance moves by +699.25 EUR"
+
+    {_view, on_visit} = capture_all_queries(fn -> open(conn, "/imports") end)
+
+    for {step, queries} <- [upload: on_upload, visit: on_visit] do
+      held = for %{query: sql} = query <- queries, writes?(sql) or LockRace.lock?(query), do: sql
+      assert {step, held} == {step, []}
+    end
+  end
+
+  defp writes?(sql), do: sql =~ ~r/\b(INSERT INTO|UPDATE|DELETE FROM)\b/
 
   # User story (security review 2026-10-12, H08):
   # As the operator who reloads the Imports page with a preview parked,
-  # I want the remount to hold everything the upload showed the preview with,
-  # so that a remount from what was parked never fails on something the
-  # upload computed and the parked summary left out.
+  # I want it to show what the upload showed,
+  # so that a visit never fails on, or hides, something the upload computed
+  # and the parked summary left out.
   #
   # Acceptance criteria:
-  # - A remount from the parked summary holds the same assigns as the page
-  #   that uploaded the file, and as a remount that computes them again,
-  #   with the same values.
-  test "a remount from the parked summary sets every assign the upload set", %{conn: conn} do
-    conn = init_test_session(conn, %{"_csrf_token" => @token})
-    key = PreviewStore.key_for(@token)
-    on_exit(fn -> PreviewStore.delete(key) end)
+  # - The preview reads the same on the page that uploaded the file, on a
+  #   visit that takes over the parked summary and on one that computes it
+  #   again, the bookings to correct among it.
+  test "a visit shows the preview the upload showed", %{conn: conn, key: key} = world do
+    uploaded = upload_correctable!(world)
+    summarised = open(conn, "/imports")
 
-    {:ok, page, _html} = live(conn, "/imports")
-
-    page
-    |> file_input("#pp-import-form", :pp_file, [
-      %{
-        name: "export.csv",
-        content: @correctable_csv,
-        type: "text/csv",
-        last_modified: 1_700_000_000_000
-      }
-    ])
-    |> render_upload("export.csv")
-
-    render_async(page)
-    assert PreviewStore.parked?(key)
-    uploaded = assign_keys(page)
-
-    {:ok, remounted, _html} = live(conn, "/imports")
-    render_async(remounted)
-    from_summary = assign_keys(remounted)
-
-    # The same preview parked without a summary: the remount computes again.
     {preview, mapping} = PreviewStore.get(key)
     :ok = PreviewStore.put(key, preview, mapping)
-    {:ok, recomputed, _html} = live(conn, "/imports")
-    render_async(recomputed)
-    from_recompute = assign_keys(recomputed)
+    computed = open(conn, "/imports")
 
-    assert MapSet.difference(uploaded, from_summary) == MapSet.new(),
-           "the remount from the parked summary lacks assigns the upload set"
-
-    assert MapSet.difference(from_recompute, from_summary) == MapSet.new(),
-           "the remount from the parked summary lacks assigns a recomputing remount sets"
-
-    # And holds them as computed: every assign but the page's own upload
-    # handle and its background-count token reads as the recomputing remount
-    # reads it, the database being unchanged in between.
-    %{socket: %{assigns: summary_assigns}} = :sys.get_state(remounted.pid)
-    %{socket: %{assigns: recompute_assigns}} = :sys.get_state(recomputed.pid)
-
-    differing =
-      for {name, value} <- recompute_assigns,
-          name not in [:uploads, :counts_token],
-          Map.get(summary_assigns, name) != value,
-          do: name
-
-    assert differing == [],
-           "the remount from the parked summary holds other values for #{inspect(differing)}"
+    assert has_element?(uploaded, "#import-correction")
+    assert tags(summarised) == tags(uploaded)
+    assert tags(computed) == tags(uploaded)
   end
 
-  defp flush_exits do
-    receive do
-      {:EXIT, _pid, _reason} -> flush_exits()
-    after
-      0 -> :ok
-    end
+  # The page tag by tag, so that a failure shows the ones that differ.
+  defp tags(view),
+    do: view |> element("#imports-workspace") |> render() |> String.split(~r/(?=<)/)
+
+  # User story (security review 2026-10-12, H08):
+  # As the operator who corrected the bookings a parked preview listed,
+  # I want a later visit to show the preview as it is after the correction,
+  # so that what the upload computed never brings back what I already did.
+  #
+  # Acceptance criteria:
+  # - After the correction, a visit shows the preview with no booking left to
+  #   correct.
+  test "a visit after a correction lists nothing left to correct", %{conn: conn} = world do
+    view = upload_correctable!(world)
+    assert has_element?(view, "#import-correction")
+
+    view |> element("#import-correction-open") |> render_click()
+    view |> element("#import-correction-confirm") |> render_click()
+    settle(view)
+    refute has_element?(view, "#import-correction")
+
+    visit = open(conn, "/imports")
+    assert has_element?(visit, "form#pp-import-apply")
+    refute has_element?(visit, "#import-correction")
+  end
+
+  # The page of an upload whose bookings are stored under the older reading.
+  defp upload_correctable!(%{conn: conn, portfolio: portfolio}) do
+    file = csv(@export)
+    file |> parse!("export.csv") |> old_reading() |> apply!(portfolio)
+
+    {:ok, view, _html} = live(conn, "/imports")
+    upload(view, "export.csv", file)
+    view
+  end
+
+  # User story:
+  # As a local portfolio maintainer mid-way through mapping an import,
+  # I want to switch the language without losing my preview or my mapping,
+  # so that I can confirm in my preferred language without uploading the file
+  # again.
+  #
+  # Acceptance criteria:
+  # - After an upload and a changed mapping, the page opened in German in the
+  #   same browser session shows the preview with that mapping.
+  # - The confirm there books it, and the parked preview is gone.
+  test "the mapping survives a change of language until the import", %{conn: conn, key: key} do
+    {:ok, view, _html} = live(conn, "/imports")
+    upload(view, "export.csv", csv(@export))
+
+    # The file settles the depot on "Girokonto".
+    settles = "depot[#{Mapping.row_key("depot", "Depot")}][cash]"
+
+    view
+    |> form("#pp-import-apply", %{"bucket_tag" => "Kept tag", settles => "pp:Tagesgeld"})
+    |> render_change()
+
+    page = open(german(conn), "/imports")
+    assert text(page, "#import-books-title") == "Was die Bestätigung bucht"
+    assert attribute(page, "input[name='bucket_tag']", "value") == "Kept tag"
+
+    assert attribute(page, "select[name='#{settles}'] option[selected]", "value") ==
+             "pp:Tagesgeld"
+
+    assert confirm(page) =~ "Import abgeschlossen"
+
+    [depot] = Portfolios.list_securities_accounts()
+    assert Portfolios.get_cash_account(depot.cash_account_id).name == "Tagesgeld"
+    refute PreviewStore.parked?(key)
   end
 end

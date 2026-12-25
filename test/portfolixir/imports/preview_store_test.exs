@@ -120,11 +120,14 @@ defmodule Portfolixir.Imports.PreviewStoreTest do
     # so that the store's memory is fixed whatever the files parked in it.
     #
     # Acceptance criteria:
+    # - The budget is 256 MiB unless the instance sets another.
     # - Past the byte budget the oldest-touched entries are evicted, and the
     #   newest entry is retrievable.
     # - A preview larger than one entry's share is not parked, and the entry
     #   its key held before is dropped, so a remount never shows an older file.
     test "evicts past the byte budget and refuses a preview past one entry's share" do
+      assert PreviewStore.max_bytes() == 256 * 1024 * 1024
+
       Application.put_env(:portfolixir, :import_preview_max_bytes, 8 * 1024 * 1024)
       on_exit(fn -> Application.delete_env(:portfolixir, :import_preview_max_bytes) end)
 

@@ -118,8 +118,8 @@ defmodule PortfolixirWeb.ImportsLive do
   # or re-read by `reread_assigns/2`: a remount from the summary runs none
   # of them, so an assign a helper gains and this list lacks is never set,
   # and the page fails on every remount until the preview expires. The test
-  # "a remount from the parked summary sets every assign the upload set"
-  # compares both paths.
+  # "a visit shows the preview the upload showed" compares what the page
+  # shows on both paths.
   @parked_assigns [
     :cash_pp_names,
     :depot_pp_names,
