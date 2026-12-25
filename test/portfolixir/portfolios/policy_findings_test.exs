@@ -2,7 +2,11 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
   # ADR-0049 §§2-5: the operator's rules evaluated over the figures the other
   # reads serve. The derived layer is off here; that an answer kept in it is
   # never an old one is policy_findings_memo_test.exs.
-  use Portfolixir.DataCase, async: true
+  #
+  # group: :builtin_classifications -- seeds the built-in trees, whose
+  # classification key is unique; the async modules that seed them never run
+  # at the same time (#1047, see Portfolixir.ClassificationsTest).
+  use Portfolixir.DataCase, async: true, group: :builtin_classifications
 
   import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
 
