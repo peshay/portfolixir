@@ -169,39 +169,26 @@ defmodule PortfolixirWeb.FloorSecondPassLiveTest do
   end
 
   # User story (#1064, J7 = A):
-  # As the operator creating a bucket, a category or a rule,
+  # As the operator creating a category or a rule,
   # I want each page's answer to carry its word and its dismiss,
   # so that no page tells its outcome by colour alone.
   #
   # Acceptance criteria:
-  # - Buckets, Classifications and Risk answer a success as a note in their
-  #   result slot (`#buckets-result`, `#classifications-result`,
-  #   `#policy-rules-result`, each an `.inline-result--page`), with the
-  #   dismiss, and render no `.alert-success`.
+  # - Classifications and Risk answer a success as a note in their result slot
+  #   (`#classifications-result`, `#policy-rules-result`, each an
+  #   `.inline-result--page`), with the dismiss, and render no
+  #   `.alert-success`. The page of buckets and views is buckets_live_test.
   # - Each dismiss empties its slot (every page has a catch-all handler, so a
   #   missing one would fail silently).
   # - The "new classification" page answers a refused name as a problem in
   #   its own slot.
-  test "Buckets, Classifications and Risk answer with a note", %{conn: conn} do
+  test "Classifications and Risk answer with a note", %{conn: conn} do
     world = base_world(name: "Regeln")
     security = create_security!(name: "Nordic Timber Holdings AB", ticker: "NTH")
     start = Date.add(Date.utc_today(), -5)
     deposit!(world, "1000", start)
     buy!(world, security, quantity: "2", price: "100", date: start)
     put_quote!(security, start, "100")
-
-    {:ok, buckets, _html} = live(conn, "/buckets")
-    buckets |> form("#bucket-form", bucket: %{name: "Altersvorsorge"}) |> render_submit()
-
-    assert buckets
-           |> element("#buckets-result.inline-result--page .data-note--note")
-           |> render()
-           |> text() =~
-             "Note Bucket created"
-
-    refute has_element?(buckets, ".alert-success")
-    buckets |> element("#buckets-result .inline-result__dismiss") |> render_click()
-    refute has_element?(buckets, "#buckets-result .data-note")
 
     {:ok, tree} =
       Portfolixir.Classifications.create_classification(Actor.owner_ui(), %{name: "Strategie"})
@@ -243,50 +230,6 @@ defmodule PortfolixirWeb.FloorSecondPassLiveTest do
     refute has_element?(risk, ".alert-success")
     risk |> element("#policy-rules-result .inline-result__dismiss") |> render_click()
     refute has_element?(risk, "#policy-rules-result .data-note")
-  end
-
-  # User story (#1064; the closing act of PR γ, the design critic's #8):
-  # As the operator on the German Buckets page,
-  # I want a refused name to read in German, with the field named as the
-  # form names it,
-  # so that the problem U5 put in the page's slot does not say "name has
-  # already been taken" in an otherwise German screen.
-  #
-  # Acceptance criteria:
-  # - A bucket or view name that is taken, or blank, is refused in the
-  #   page's language through the app's changeset message
-  #   (`FieldLabel.changeset_message/1`, the `errors` domain): "Name ist
-  #   bereits vergeben", "Name darf nicht leer sein".
-  # - Creating and renaming answer alike, as a problem in `#buckets-result`.
-  test "a Buckets refusal reads in the page's language", %{conn: conn} do
-    {:ok, _taken} = Portfolixir.Buckets.create_bucket(Actor.owner_ui(), %{name: "Kern"})
-    {:ok, _taken} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Langfrist"})
-
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-    {:ok, buckets, _html} = live(conn, "/buckets")
-    buckets |> form("#bucket-form", bucket: %{name: "Kern"}) |> render_submit()
-
-    problem = fn ->
-      buckets
-      |> element("#buckets-result #buckets-result-alert .data-note--problem")
-      |> render()
-      |> text()
-    end
-
-    assert problem.() =~ "Problem Name ist bereits vergeben"
-    refute problem.() =~ "has already been taken"
-
-    buckets |> form("#view-form", view: %{name: "Langfrist"}) |> render_submit()
-    assert problem.() =~ "Problem Name ist bereits vergeben"
-
-    buckets |> form("#view-form", view: %{name: ""}) |> render_submit()
-    assert problem.() =~ "Problem Name darf nicht leer sein"
   end
 
   # User story (#1085, J7.2 = A; board 07.4 (a)):
