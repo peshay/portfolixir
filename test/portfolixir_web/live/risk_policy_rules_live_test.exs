@@ -650,6 +650,9 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
       assert text(view, "#policy-rules-#{list} li .muted") =~
                ~r/ · 5\.0\x{A0}% · Version by: Agent$/u,
              list
+
+      assert text(view, "#policy-rules-#{list} li .muted .visually-hidden") == "Version by:",
+             list
     end
 
     edit(view, shared)
@@ -663,8 +666,14 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     assert text(view, "[data-role='policy-rule-version-note']") =~
              "Saving creates version 3. Version 2 (4.0\u00A0%) is in force since today"
 
-    assert conn |> german() |> open("/risk") |> words.(shared) ==
+    german = conn |> german() |> open("/risk")
+
+    assert words.(german, shared) ==
              "Gewicht · Cash · Untergrenze · Warnung · Version in Kraft von: Agent"
+
+    lead = row(shared) <> " [data-role='policy-rule-author'] .visually-hidden"
+    assert text(view, lead) == "Version in force by:"
+    assert text(german, lead) == "Version in Kraft von:"
   end
 
   # User story (security review 2026-10-12, H14; T-16; board 03):
@@ -674,9 +683,10 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   # so that I do not read the agent's label as mine.
   #
   # Acceptance criteria:
-  # - A rule a token renamed carries "Named by: Agent" beside its name and
-  #   at the head of its dialog, while its words line and its version list
-  #   keep the operator as the version's author.
+  # - A rule a token renamed carries "Agent", preceded by the hidden "Named
+  #   by:", beside its name, and "Named by: Agent" in full at the head of its
+  #   dialog, while its words line and its version list keep the operator as
+  #   the version's author.
   # - A rule the operator renamed last carries no mark in either place.
   test "a name an API token gave is marked as the agent's, the operator's is not", %{conn: conn} do
     world = rules_world()
@@ -709,5 +719,8 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
       assert texts(dialog, "[data-role='policy-rule-version-author']") == ["· Operator"], name
       press(view, "Cancel")
     end
+
+    lead = row(agents) <> " [data-role='policy-rule-name-author'] .visually-hidden"
+    assert text(view, lead) == "Named by:"
   end
 end
