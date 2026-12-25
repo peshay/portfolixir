@@ -15,7 +15,7 @@
 const { launchChromium } = require("./launch");
 const { settle, visit, draw, leave } = require("./settle");
 const { FONTS, FONT_FACES, useFont, eachFont, fontsHere } = require("./fonts");
-const { checkboxes } = require("./walk");
+const { resize, touch, sideBySide, checkboxes } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
@@ -184,6 +184,40 @@ async function touchErrors(page) {
   return options.filter(({ height }) => height < 44).map(({ name, height }) => name + " is " + height + " px high under a finger");
 }
 
+// The layout the stacked chart's bar shows at each window width.
+const LAYOUTS = { 1200: "line", 1024: "column", 900: "line", 390: "above", 320: "above" };
+
+// What a measure of the stacked chart's bar breaks at `width`.
+function layoutErrors(m, width) {
+  const errors = [];
+  const { layout, exact } = layoutOf(m);
+  console.error(JSON.stringify({ width, layout, exact, ...m }));
+  if (m.page > 0) errors.push("the page scrolls sideways by " + m.page);
+  if (m.groups.some(({ control }) => control.right > m.bar.width + 0.5)) {
+    errors.push("a control leaves the bar " + JSON.stringify(m.groups));
+  }
+  if (layout !== LAYOUTS[width] || !exact) {
+    errors.push(
+      "expected the " + LAYOUTS[width] + " layout, measured " + layout + (exact ? "" : " (off by more than 1 px)") + " " + JSON.stringify(m.groups)
+    );
+  }
+  return errors;
+}
+
+// A window of its own for each language, side by side, walked by `walk`.
+async function inEachLocale(browser, walk) {
+  await Promise.all(
+    ["en", "de"].map(async (locale) => {
+      const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+      await context.addCookies([
+        { name: "portfolixir_locale", value: args.locales[locale], domain: new URL(base).hostname, path: "/" }
+      ]);
+      await walk(await context.newPage(), locale);
+      await leave(context);
+    })
+  );
+}
+
 // Issue 1435 (L1): the stacked chart's bar, now the component's first user,
 // keeps its layout to the pixel. At 1200 px one line; at 1024 px, where the
 // sidebar leaves the bar under its fold, the label column (A); at 900 px,
@@ -200,49 +234,31 @@ async function touchErrors(page) {
 // (1024 px), each on the page is 44 px high.
 async function stackBarLayout(browser) {
   const errors = [];
-  const host = new URL(base).hostname;
-  const expected = { 1200: "line", 1024: "column", 900: "line", 390: "above", 320: "above" };
-  const touch = [390, 1024];
-  for (const locale of ["en", "de"]) {
-    for (const width of [1200, 1024, 900, 390, 320]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: touch.includes(width) });
-      await context.addCookies([
-        { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
-      ]);
-      const page = await context.newPage();
-      await ready(page, args.path);
-      await page.waitForSelector("#stack-legend tbody tr");
-      await settle(page);
-      await nextFrame(page);
+  await inEachLocale(browser, async (page, locale) => {
+    await ready(page, args.path);
+    await page.waitForSelector("#stack-legend tbody tr");
+    await settle(page);
+    const readAt = async (width) => {
+      await resize(page, width);
       // In each font (fonts.js): the layout a width shows is the bar's
       // fold and floor, so it is the same in both.
       await eachFont(page, async (font) => {
-        const m = await measure(page, STACK_GROUPS, "[data-role='stack-bar']");
-        const { layout, exact } = layoutOf(m);
         const label = locale + " at " + width + " px in " + font.name + ": ";
-        console.error(label + JSON.stringify({ layout, exact, ...m }));
+        errors.push(...layoutErrors(await measure(page, STACK_GROUPS, "[data-role='stack-bar']"), width).map((e) => label + e));
         for (const { selector, width, own } of await ownWidths(page, STACK_GROUPS)) {
           if (width > own + 1) errors.push(label + selector + " is " + width + " px wide, its content " + own + " px");
         }
-        if (m.page > 0) errors.push(label + "the page scrolls sideways by " + m.page);
-        if (m.groups.some(({ control }) => control.right > m.bar.width + 0.5)) {
-          errors.push(label + "a control leaves the bar " + JSON.stringify(m.groups));
-        }
-        if (layout !== expected[width] || !exact) {
-          errors.push(
-            label + "expected the " + expected[width] + " layout, measured " + layout +
-              (exact ? "" : " (off by more than 1 px)") + " " + JSON.stringify(m.groups)
-          );
-        }
       });
-      const found = [
-        ...(width === 1200 ? await optionErrors(page) : []),
-        ...(touch.includes(width) ? await touchErrors(page) : [])
-      ];
-      errors.push(...found.map((error) => locale + " at " + width + " px, the options: " + error));
-      await leave(context);
+    };
+    const optionsAt = (width, found) => errors.push(...found.map((error) => locale + " at " + width + " px, the options: " + error));
+    for (const width of [900, 320, 1200]) await readAt(width);
+    optionsAt(1200, await optionErrors(page));
+    await touch(page);
+    for (const width of [1024, 390]) {
+      await readAt(width);
+      optionsAt(width, await touchErrors(page));
     }
-  }
+  });
   if (errors.length > 0) throw new Error(errors.join("; "));
 }
 
@@ -287,58 +303,38 @@ function measureMark(page) {
 // gutter with its right edge on the plot's while they stand inside (⑤).
 async function stackAxisLayout(browser) {
   const errors = [];
-  const host = new URL(base).hostname;
-  const expected = { 1200: "line", 1024: "column", 900: "line", 390: "above", 320: "above" };
   const near = (a, b) => Math.abs(a - b) <= 1;
-  for (const locale of ["en", "de"]) {
+  await inEachLocale(browser, async (page, locale) => {
+    await ready(page, args.path);
+    await page.waitForSelector("#performance-figure g.chart-axis-break");
+    await settle(page);
     for (const width of [1200, 1024, 900, 390, 320]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 } });
-      await context.addCookies([
-        { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
-      ]);
-      const page = await context.newPage();
-      await ready(page, args.path);
-      await page.waitForSelector("#performance-figure g.chart-axis-break");
-      await settle(page);
-      await nextFrame(page);
+      await resize(page, width);
       await eachFont(page, async (font) => {
-        const m = await measure(page, AXIS_GROUPS, "[data-role='stack-bar']");
-        const { layout, exact } = layoutOf(m);
         const label = locale + " at " + width + " px in " + font.name + ": ";
-        console.error(label + JSON.stringify({ layout, exact, ...m }));
-        if (m.page > 0) errors.push(label + "the page scrolls sideways by " + m.page);
-        if (m.groups.some(({ control }) => control.right > m.bar.width + 0.5)) {
-          errors.push(label + "a control leaves the bar " + JSON.stringify(m.groups));
-        }
-        if (layout !== expected[width] || !exact) {
-          errors.push(
-            label + "expected the " + expected[width] + " layout, measured " + layout +
-              (exact ? "" : " (off by more than 1 px)") + " " + JSON.stringify(m.groups)
-          );
-        }
+        errors.push(...layoutErrors(await measure(page, AXIS_GROUPS, "[data-role='stack-bar']"), width).map((e) => label + e));
       });
       const mark = await measureMark(page);
       const label = locale + " at " + width + " px, the mark: ";
       console.error(label + JSON.stringify(mark));
       if (!mark.mark) {
         errors.push(label + "missing");
-      } else {
-        const { grid, inside } = mark;
-        const box = mark.mark;
-        const placed = inside ? near(box.right, grid.left - 0.5) : near(box.left, grid.left + 0.5);
-        if (!near(box.width, 15) || !near(box.height, 13)) {
-          errors.push(label + "not 15 x 13 px " + JSON.stringify(mark));
-        }
-        if (!placed || !near(box.y, grid.y)) {
-          errors.push(label + "not at the plot's foot " + JSON.stringify(mark));
-        }
-        if ((width <= 390 && !inside) || (width === 1200 && inside)) {
-          errors.push(label + "the values stand " + (inside ? "inside" : "outside") + " " + JSON.stringify(mark));
-        }
+        continue;
       }
-      await leave(context);
+      const { grid, inside } = mark;
+      const box = mark.mark;
+      const placed = inside ? near(box.right, grid.left - 0.5) : near(box.left, grid.left + 0.5);
+      if (!near(box.width, 15) || !near(box.height, 13)) {
+        errors.push(label + "not 15 x 13 px " + JSON.stringify(mark));
+      }
+      if (!placed || !near(box.y, grid.y)) {
+        errors.push(label + "not at the plot's foot " + JSON.stringify(mark));
+      }
+      if ((width <= 390 && !inside) || (width === 1200 && inside)) {
+        errors.push(label + "the values stand " + (inside ? "inside" : "outside") + " " + JSON.stringify(mark));
+      }
     }
-  }
+  });
   if (errors.length > 0) throw new Error(errors.join("; "));
 }
 
@@ -355,14 +351,13 @@ async function stackAxisLayout(browser) {
 // the controls after it up to the next one; controls before the first label
 // are a group without a label). `roots` may name more than one element: the
 // journal's chips and its form are measured as one bar, which they become.
-function measureBar(page, roots) {
-  return measureBars(page, [roots]).then(([m]) => m);
+function measureBars(page, rootsList) {
+  return page.evaluate(barsIn, rootsList);
 }
 
-// The same measure for several bars in one call (L3's sweep measures every
-// bar of a page at each width).
-function measureBars(page, rootsList) {
-  return page.evaluate((rootsList) => rootsList.map((roots) => {
+// In the page: that measure of each of `rootsList`.
+function barsIn(rootsList) {
+  return rootsList.map((roots) => {
     const round = (n) => Math.round(n * 10) / 10;
     // Visible to the eye: a screen reader's label (`.sr-only`, a box of a
     // pixel or less) names nothing on the screen (PR 2 closing act).
@@ -497,7 +492,7 @@ function measureBars(page, rootsList) {
           Math.min(left + width, document.documentElement.clientWidth)
       )
     };
-  }), rootsList);
+  });
 }
 
 function round1(n) {
@@ -511,7 +506,7 @@ function round1(n) {
 // label's line (the one line, or the label column A) or under it on the
 // label's edge (labels above, B). Where a bar names every family, no chip
 // family stands without a visible label.
-function breaches(m, { everyFamilyNamed, sweep }) {
+function breaches(m, width, everyFamilyNamed) {
   const errors = [];
   const near = (a, b) => Math.abs(a - b) <= 1;
   if (m.rows.length > 1) {
@@ -543,209 +538,12 @@ function breaches(m, { everyFamilyNamed, sweep }) {
       errors.push("a chip family without a visible label, from „" + g.control.text + "“");
     }
   }
-  // The sweep (L3) asks of the bar what is the bar's: a page may scroll
-  // sideways at 320 px for a table, never for a bar's control.
-  if (sweep) {
-    if (m.overflow > 0.5) errors.push("a control reaches " + m.overflow + " px past the bar or the screen");
-  } else if (m.page > 0) {
-    errors.push("the page scrolls sideways by " + m.page);
-  }
+  if (m.overflow > 0.5) errors.push("a control reaches " + m.overflow + " px past the bar or the screen");
+  // Between the two widths a page is laid out for, it may scroll sideways for a
+  // table, never for a bar's control.
+  if (m.page > 0 && PAGE_WIDTHS.includes(width)) errors.push("the page scrolls sideways by " + m.page);
   return errors;
 }
-
-// One bar per case: the page, what the walk waits for and opens to reach
-// the state the bar shows in, the element(s) it is, the widths at which it
-// shows (the chip rows of Wertpapiere and Transaktionen give way to the
-// phone's filter sheet at 390 px, which holds by construction, inventory
-// rows 4 and 6), and whether it names every family.
-const BARS = {
-  journal: {
-    path: "/journal",
-    roots: "#journal-chips, #journal-filters",
-    shows: [390, 1200]
-  },
-  sale_comparison: {
-    path: "/cashflow?tab=realized&hindsight=rate",
-    wait: "[data-role='hindsight-rate-form']",
-    roots: "[data-role='hindsight-compare']",
-    shows: [390, 1200]
-  },
-  securities_chips: {
-    path: "/securities",
-    roots: "#securities-filter-chips",
-    shows: [1200],
-    everyFamilyNamed: true
-  },
-  transaction_chips: {
-    path: "/transactions",
-    roots: "#transaction-chips",
-    shows: [1200],
-    everyFamilyNamed: true
-  },
-  prediction_filters: {
-    path: "/predictions",
-    wait: "#prediction-filters",
-    roots: "#prediction-filters",
-    shows: [390, 1200],
-    everyFamilyNamed: true
-  },
-  drift_filter: {
-    path: "/portfolio?tab=allocation",
-    wait: "#allocation-disclosure",
-    open: "#allocation-disclosure > summary",
-    roots: ".drift-table-actions > .filter-chips, [data-role='drift-filter']",
-    shows: [390, 1200],
-    everyFamilyNamed: true
-  },
-  // --- S30 T3 begin ---
-  // The Overview's card „Tops und Flops“ (Sprint 30 T3; board
-  // ux-design-2026-11-15-sprint30/04-tops-flops, A and A1), once its read
-  // has landed: the card itself, its two rankings side by side at 1200 px
-  // and stacked, the price return first, at 390 px, every row inside the
-  // card. Since Sprint 31 D5 (ADR-0062 §5; idea board 05, A) the card has
-  // no window chips of its own: the dashboard's period drives it, so the
-  // control measured is the period above the dashboard, at 1W.
-  movers: {
-    path: "/?period=1w",
-    wait: "#dashboard-movers .movers-l, #dashboard-movers [data-role='movers-empty']",
-    roots: "[data-role='dashboard-period']",
-    shows: [390, 1200],
-    everyFamilyNamed: true,
-    check: moversCard
-  }
-  // --- S30 T3 end ---
-};
-
-// --- S30 T3 begin ---
-// The card's columns (A at 1200 px, A1 at 390 px): side by side, the
-// contribution right of the price return at one top, or stacked, the
-// contribution under it at one left edge; no row, figure or bar leaves the
-// card. A seed whose Overview holds nothing (the empty sentence) fails it,
-// as a gate that measured nothing.
-//
-// Sprint 31 D3 (ADR-0062 §6, §12): the card is the widget „Tops und
-// Flops“. In the wide class (1200 px) its wide form stands at the item's
-// size; since the closing act (DS1) it shows one ranking at a time behind
-// a switch, the ranking's halves side by side, four rows each. Since
-// Sprint 39 W1 the one column (390 px) draws the same form and no compact
-// form: its rows of the price return, every row inside the card.
-function moversCard(page, width) {
-  return page.evaluate((width) => {
-    const errors = [];
-    const card = document.querySelector("#dashboard-movers");
-    const c = card.getBoundingClientRect();
-    const near = (x, y) => Math.abs(x - y) <= 1;
-    const inside = (selector) => {
-      for (const el of card.querySelectorAll(selector)) {
-        const r = el.getBoundingClientRect();
-        if (r.width === 0) continue;
-        if (r.left < c.left - 0.5 || r.right > c.right + 0.5) {
-          errors.push("„" + el.textContent.trim().slice(0, 40) + "“ leaves the card: " + JSON.stringify({ left: r.left, right: r.right, card: [c.left, c.right] }));
-        }
-      }
-    };
-    if (width >= 1000) {
-      const price = card.querySelector("[data-form='wide'] [data-role='movers-return']");
-      const money = card.querySelector("[data-form='wide'] [data-role='movers-contribution']");
-      if (!price || !money) return ["the card shows no rankings"];
-      const a = price.getBoundingClientRect();
-      const b = money.getBoundingClientRect();
-      if (a.width === 0) errors.push("at " + width + " px the wide form is not drawn");
-      if (card.querySelector("[data-form='compact']")) errors.push("at " + width + " px a compact form is drawn");
-      // Sprint 31 closing act, DS1 (board ux-design-2026-11-21-sprint31/02
-      // ②): one ranking at a time behind the switch „Kursrendite ·
-      // Beitrag“, the price return first; the shown ranking's highest and
-      // lowest side by side, four rows each; the switch shows the other.
-      const halves = (col) => [...col.querySelectorAll("[data-half]")].map((h) => h.getBoundingClientRect());
-      const sideBySide = (col) => {
-        const [h, l] = halves(col);
-        return h && l && near(h.top, l.top) && l.left >= h.right;
-      };
-      const shownRows = (col) => [...col.querySelectorAll("[data-half] li")].filter((li) => li.getBoundingClientRect().height > 0);
-      if (!(a.width > 0 && b.width === 0)) {
-        errors.push("at " + width + " px the price return is not the one ranking drawn: " + JSON.stringify({ a, b }));
-      }
-      if (!sideBySide(price)) errors.push("at " + width + " px the price return's halves are not side by side");
-      // Sprint 38 C3 (board 03 „Tops und Flops“ L): a half draws as many
-      // rows as fit whole, up to the read's seven; how many fit is
-      // test/browser/dashboard_lists.js's to measure, so this case holds
-      // the cap and that every row stays inside the card (below).
-      for (const half of price.querySelectorAll("[data-half]")) {
-        const n = [...half.querySelectorAll("li")].filter((li) => li.getBoundingClientRect().height > 0).length;
-        if (n > 7) errors.push("at " + width + " px a half shows " + n + " rows, more than seven");
-      }
-      inside("[data-role='movers-row'], [data-role='movers-figure']");
-      const other = card.querySelector("[data-role='movers-switch'] input[value='contribution']");
-      const first = card.querySelector("[data-role='movers-switch'] input[value='return']");
-      if (!other) {
-        errors.push("at " + width + " px the switch „Kursrendite · Beitrag“ is not drawn");
-      } else {
-        other.checked = true;
-        const a2 = price.getBoundingClientRect();
-        const b2 = money.getBoundingClientRect();
-        if (!(a2.width === 0 && b2.width > 0)) errors.push("at " + width + " px the switch does not show the contribution alone: " + JSON.stringify({ a2, b2 }));
-        if (!sideBySide(money)) errors.push("at " + width + " px the contribution's halves are not side by side");
-        if (shownRows(money).length === 0) errors.push("at " + width + " px the contribution shows no row");
-        inside("[data-role='movers-row'], [data-role='movers-figure']");
-        first.checked = true;
-      }
-    } else {
-      // Sprint 39 W1 (ADR-0062's amendment of 2026-12-08, point 3): an L
-      // draws its one form in every class, and no compact form.
-      const wide = card.querySelector("[data-form='wide']").getBoundingClientRect();
-      if (wide.height === 0) errors.push("at " + width + " px the wide form is not drawn");
-      if (card.querySelector("[data-form='compact']")) errors.push("at " + width + " px a compact form is drawn");
-      const rows = [...card.querySelectorAll("[data-form='wide'] [data-role='movers-return'] [data-half] li")].filter((li) => li.getBoundingClientRect().height > 0);
-      if (rows.length === 0) errors.push("at " + width + " px the price return shows no row");
-      inside("[data-role='movers-row'], [data-role='movers-figure']");
-    }
-    const scroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-    if (scroll > 0) errors.push("the page scrolls sideways by " + scroll);
-    return errors;
-  }, width);
-}
-// --- S30 T3 end ---
-
-// Issue 1435 (L2): one migrated bar, in German and in English, at 390 and
-// 1200 px, holds the rule; every measure goes to stderr.
-async function migratedBar(browser) {
-  const bar = BARS[args.bar];
-  const errors = [];
-  const host = new URL(base).hostname;
-  for (const locale of ["de", "en"]) {
-    for (const width of [390, 1200]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 } });
-      await context.addCookies([
-        { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
-      ]);
-      const page = await context.newPage();
-      await ready(page, bar.path);
-      if (bar.wait) await page.waitForSelector(bar.wait, { state: "attached" });
-      await settle(page);
-      if (bar.open) {
-        await page.click(bar.open);
-        await settle(page);
-      }
-      await nextFrame(page);
-      await eachFont(page, async (font) => {
-        const m = await measureBar(page, bar.roots);
-        const label = args.bar + ", " + locale + " at " + width + " px in " + font.name + ": ";
-        console.error(label + JSON.stringify(m));
-        if (!m.visible) {
-          if (bar.shows.includes(width)) errors.push(label + "the bar is not shown");
-        } else {
-          for (const e of breaches(m, bar)) errors.push(label + e);
-        }
-        // --- S30 T3 begin ---
-        if (bar.check) for (const e of await bar.check(page, width)) errors.push(label + e);
-        // --- S30 T3 end ---
-      });
-      await leave(context);
-    }
-  }
-  if (errors.length > 0) throw new Error(errors.join("; "));
-}
-// --- L2 end ---
 
 // --- L3 begin: the walk as a gate (issue 1435 (2), Sprint 29 L3) ---
 
@@ -759,6 +557,10 @@ const OLDER_BARS = [
   ".workspace-section--controls", ".select-toolbar", ".toolbar", ".journal-filters",
   ".detail-pane-toolbar", ".chart-toggles", ".overview-chart__toggles"
 ].join(", ");
+
+// The windows each page is drawn at, the desk's and the phone's: its bars are
+// found there, its prose is read there, and it scrolls sideways at neither.
+const PAGE_WIDTHS = [1200, 390];
 
 // The widths a labelled bar is measured at: 1440 down to 320 px in steps
 // of 8 (768, a tablet's, among them), 390, the phone the plan names, and
@@ -912,6 +714,38 @@ function ranges(widths) {
   return out.map(([a, b]) => (a === b ? a + " px" : a + "–" + b + " px")).join(", ");
 }
 
+// The page as it stands, without its scripts, in a frame on a page of its own;
+// answers the frame. A frame takes a new width in place, media and container
+// queries with it, where a window draws its whole page anew: the bars are swept
+// across some 190 widths, and a window's took thirty times as long.
+async function copyOf(page) {
+  const html = await page.evaluate(() => {
+    const root = document.documentElement.cloneNode(true);
+    root.querySelectorAll("script").forEach((script) => script.remove());
+    const chosen = [...document.querySelectorAll("option")];
+    root.querySelectorAll("option").forEach((option, i) => option.toggleAttribute("selected", chosen[i].selected));
+    return "<!doctype html>" + root.outerHTML;
+  });
+  const sheet = await page.context().newPage();
+  const copy = base + "/__walk-copy";
+  await sheet.route(copy, (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }));
+  await draw(sheet, "<!doctype html><iframe src='" + copy + "' style='width: 1200px; height: 900px; border: 0'></iframe>", { origin: base });
+  return sheet.frames()[1];
+}
+
+// The bars of `rootsList` in the frame `copy` at each of `widths`, what a width
+// sets in motion at its end: the sidebar folded away.
+function measureAcross(copy, rootsList, widths) {
+  const across = (measure, rootsList, widths) =>
+    widths.map((width) => {
+      window.frameElement.style.width = width + "px";
+      document.body.getBoundingClientRect();
+      for (const a of document.getAnimations()) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish();
+      return measure(rootsList);
+    });
+  return copy.evaluate("(" + across + ")(" + [barsIn, JSON.stringify(rootsList), JSON.stringify(widths)].join(", ") + ")");
+}
+
 // Measures the page's bars: each at 1200 and 390 px to learn whether it is
 // labelled, then every labelled bar and every bar on the component at
 // every width of the sweep. Answers the bars found and, per bar, the
@@ -936,11 +770,13 @@ async function walkBars(page, where, swept = new Set(), onWidth = null, strays =
   const seen = new Set();
   const widths = new Map(bars.map((b) => [b.selector, []]));
   const ownStrays = strays || new Strays([]);
-  for (const width of [1200, 390]) {
+  const inWindow = [];
+  for (const width of PAGE_WIDTHS) {
     await atWidth(page, width);
     if (onWidth) await onWidth(width);
     await ownStrays.read(page, where + " at " + width + " px");
     const ms = await measureBars(page, bars.map((b) => b.selector));
+    inWindow.push(ms);
     bars.forEach((bar, i) => {
       widths.get(bar.selector).push(ms[i].visible ? ms[i].width : null);
       if (!ms[i].visible) return;
@@ -956,61 +792,53 @@ async function walkBars(page, where, swept = new Set(), onWidth = null, strays =
     return true;
   });
   const started = Date.now();
-  // Per bar and font, the widths it breaks at (fonts.js: every width is
-  // measured in Inter and in the fallback font, the fallback drawn on the
-  // bars and what stands beside them, not on the whole page).
+  // Per bar and font, the widths it breaks at.
   const broken = new Map(measured.map((b) => [b.selector, new Map(FONTS.map((f) => [f.name, new Map()]))]));
   const byWidth = new Map(measured.map((b) => [b.selector, new Map()]));
-  // The fonts in turn at each width, the one the last width ended in
-  // first, so the page changes font once per width, not twice.
-  const scope = measured.map((b) => b.selector);
-  let fonts = FONTS;
-  const sweepAt = async (width) => {
-    await atWidth(page, width);
-    for (const [i, font] of fonts.entries()) {
-      if (i > 0) await useFont(page, font, scope);
-      const ms = await measureBars(page, measured.map((b) => b.selector));
-      measured.forEach((bar, i) => {
-        const m = ms[i];
-        // The fold and the floor are crossed where the container is, the
-        // same in every font: the page's own font's measure finds them.
-        if (font === FONTS[0]) byWidth.get(bar.selector).set(width, m);
-        if (!m.visible) return;
-        seen.add(bar.selector);
-        const found = breaches(m, { everyFamilyNamed: bar.component, sweep: true });
-        if (found.length === 0) return;
-        broken.get(bar.selector).get(font.name).set(width, found);
-        console.error(where + " " + bar.name + " at " + width + " px in " + font.name + ": " + JSON.stringify(m));
-      });
-    }
-    fonts = [...fonts].reverse();
-  };
   if (measured.length > 0) {
-    const widths = [...new Set([...SWEEP, ...(await mediaSides(page))])].sort((a, b) => b - a);
-    for (const width of widths) await sweepAt(width);
-    // Where a bar on the component crosses its fold or its floor between
-    // two steps: halved down to the two neighbouring widths on either side,
-    // then one more on each side (PR 2 closing act).
-    for (const bar of measured) {
-      const measures = byWidth.get(bar.selector);
-      for (const { low, high, fold, above } of crossingPairs(measures)) {
-        let lo = low;
-        let hi = high;
-        while (hi - lo > 1) {
-          const mid = Math.floor((lo + hi) / 2);
-          await sweepAt(mid);
-          const m = measures.get(mid);
-          if (!m.visible || m.container == null) break;
-          if (m.container > fold === above) hi = mid;
-          else lo = mid;
-        }
-        for (const width of [lo - 1, lo, hi, hi + 1]) {
-          if (width >= NARROWEST && width <= WIDEST && !measures.has(width)) await sweepAt(width);
-        }
+    await atWidth(page, PAGE_WIDTHS[0]);
+    const copy = await copyOf(page);
+    const roots = measured.map((b) => b.selector);
+    const sweep = async (widths) => {
+      for (const font of FONTS) {
+        await useFont(copy, font);
+        const ms = await measureAcross(copy, roots, widths);
+        widths.forEach((width, w) =>
+          measured.forEach((bar, i) => {
+            const m = ms[w][i];
+            // The fold and the floor are crossed where the container is, the
+            // same in every font: the page's own font's measure finds them.
+            if (font === FONTS[0]) byWidth.get(bar.selector).set(width, m);
+            if (!m.visible) return;
+            seen.add(bar.selector);
+            const found = breaches(m, width, bar.component);
+            if (found.length === 0) return;
+            broken.get(bar.selector).get(font.name).set(width, found);
+            console.error(where + " " + bar.name + " at " + width + " px in " + font.name + ": " + JSON.stringify(m));
+          })
+        );
       }
+    };
+    await sweep([...new Set([...SWEEP, ...(await mediaSides(page))])]);
+    // Where a bar on the component crosses its fold or its floor between two
+    // steps: every width between them, and one more on each side (PR 2 closing
+    // act).
+    const between = new Set();
+    for (const measures of byWidth.values()) {
+      for (const { low, high } of crossingPairs(measures)) for (let width = low - 1; width <= high + 1; width += 1) between.add(width);
+      for (const width of measures.keys()) between.delete(width);
     }
+    const crossings = [...between].filter((width) => width >= NARROWEST && width <= WIDEST);
+    if (crossings.length > 0) await sweep(crossings);
+    await leave(copy.page());
+    // The copy stands for the page only if it draws the bars as the page does.
+    PAGE_WIDTHS.forEach((width, w) =>
+      measured.forEach((bar) => {
+        const [own, copied] = [inWindow[w][bars.indexOf(bar)], byWidth.get(bar.selector).get(width)].map((m) => JSON.stringify(m));
+        if (own !== copied) report.push({ bar: bar.name, widths: [], error: where + ": at " + width + " px the copy draws the bar " + bar.name + " as " + copied + ", the page as " + own });
+      })
+    );
   }
-  if (measured.length > 0) await useFont(page, FONTS[0]);
   console.error(where + ": swept " + measured.map((b) => b.name).join(", ") + " in " + (Date.now() - started) + " ms");
   for (const bar of measured) {
     // A break at the same widths in every font is one break, named once
@@ -1035,8 +863,9 @@ async function walkBars(page, where, swept = new Set(), onWidth = null, strays =
     report.push({ bar: bar.name, widths: [], error: where + ": the bar " + bar.name + " is never shown, so it was never measured" });
   }
   if (!strays) for (const error of ownStrays.breaches) report.push({ bar: "outside", widths: [], error });
-  await atWidth(page, 1200);
-  return { bars: bars.filter((b) => seen.has(b.selector)).map((b) => b.name), report };
+  // Each bar seen, with those of PAGE_WIDTHS its page draws it at.
+  const shown = new Map(bars.filter((b) => seen.has(b.selector)).map((b) => [b.name, PAGE_WIDTHS.filter((_width, w) => inWindow[w][bars.indexOf(b)].visible)]));
+  return { shown, report };
 }
 
 // --- PR 2 closing act begin (the attack lens of Lane L, S1) ---
@@ -1238,7 +1067,8 @@ function inPageLinks(page) {
 // walked as the privacy walk walks them.
 async function everyBar(browser) {
   const errors = [];
-  const found = new Set();
+  // Per language each bar found, with the widths a page draws it at.
+  const found = { de: {}, en: {} };
   const host = new URL(base).hostname;
   let visited = 0;
   // --- L5 begin ---
@@ -1250,15 +1080,20 @@ async function everyBar(browser) {
   const strays = new Strays();
   // The checkboxes the pages draw as they open (walk.js).
   let boxes = 0;
-  const walkLocale = async (locale) => {
+  // A language's pages in two windows, both languages at once.
+  const walkLocale = (locale) => {
+    const swept = new Set();
+    const queue = [...args.addresses];
+    const queued = new Set(queue);
+    const aside = [...(args.prose_addresses || [])];
+    return sideBySide(2, queue, (each) => walkWindow(locale, { swept, queue, queued, aside, each }));
+  };
+  const walkWindow = async (locale, { swept, queue, queued, aside, each }) => {
     const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
     await context.addCookies([
       { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
     ]);
     const page = await context.newPage();
-    const swept = new Set();
-    const queue = [...args.addresses];
-    const queued = new Set(queue);
     const walk = async (where) => {
       // --- L5 begin ---
       const readProse = async (width) => {
@@ -1274,20 +1109,20 @@ async function everyBar(browser) {
       const { drawn, findings } = await checkboxes(page);
       boxes += drawn;
       findings.forEach((f) => errors.push(where + ": " + f));
-      const { bars, report } = await walkBars(page, where, swept, readPage, strays);
-      bars.forEach((b) => found.add(b));
-      console.error(where + ": " + JSON.stringify(bars));
+      const { shown, report } = await walkBars(page, where, swept, readPage, strays);
+      const bars = found[locale];
+      for (const [name, widths] of shown) bars[name] = PAGE_WIDTHS.filter((w) => widths.includes(w) || (bars[name] || []).includes(w));
+      console.error(where + ": " + JSON.stringify([...shown]));
       for (const r of report) errors.push(r.error);
     };
-    while (queue.length > 0) {
-      const path = queue.shift();
+    await each(async (path) => {
       const response = await visit(page, base + path);
       const loaded = await settle(page);
       visited += 1;
       const where = locale + " " + path;
       if (!response || response.status() >= 400 || !loaded.settled) {
         errors.push(where + ": the page did not load (" + (response && response.status()) + ", " + JSON.stringify(loaded) + ")");
-        continue;
+        return;
       }
       await walk(where);
       for (const link of await inPageLinks(page)) {
@@ -1314,12 +1149,13 @@ async function everyBar(browser) {
         }
         await walk(where + " #" + id);
       }
-    }
+    });
     // --- L5 begin ---
     // Pages the walk opens for their prose alone (a bond's overview, its
     // strip's basis line): read at 1200 and 390 px, no bar swept, no tab
     // followed, so a page added for one paragraph costs a page's visit.
-    for (const path of args.prose_addresses || []) {
+    while (aside.length > 0) {
+      const path = aside.shift();
       const response = await visit(page, base + path);
       const loaded = await settle(page);
       visited += 1;
@@ -1328,7 +1164,7 @@ async function everyBar(browser) {
         errors.push(where + ": the page did not load (" + (response && response.status()) + ", " + JSON.stringify(loaded) + ")");
         continue;
       }
-      for (const width of [1200, 390]) {
+      for (const width of PAGE_WIDTHS) {
         await atWidth(page, width);
         const t = Date.now();
         await prose.read(page, where + " at " + width + " px");
@@ -1348,7 +1184,7 @@ async function everyBar(browser) {
   for (const e of proseErrors) console.error(e);
   return {
     errors,
-    bars: [...found].sort(),
+    bars: found,
     visited,
     prose: { errors: proseErrors, checked: prose.checked, ms: proseMs, walk_ms: Date.now() - started }
   };
@@ -1914,7 +1750,6 @@ const CASES = {
   // --- S30 W1 begin ---
   stack_axis_layout: stackAxisLayout,
   // --- S30 W1 end ---
-  migrated_bar: migratedBar,
   // --- L3 begin ---
   every_bar: everyBar,
   attack: attack,

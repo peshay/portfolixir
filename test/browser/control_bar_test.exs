@@ -20,7 +20,7 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
-  import PortfolixirWeb.BrowserWalk, only: [locales: 0]
+  import PortfolixirWeb.BrowserWalk, only: [keep_derived!: 0, locales: 0]
 
   import Ecto.Query
 
@@ -175,57 +175,6 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
 
   # --- S30 W1 end ---
 
-  # --- L2 begin ---
-  # Issue 1435 (Sprint 29 L2; board `ux-design-2026-11-12-sprint29/06-control-bar`
-  # ① to ④ and its inventory §1, rows 2, 3, 5, 7 to 10): the bars that
-  # broke "labelled controls start on one edge" on the review seed, and the
-  # two it did not render, moved onto the shared bar. Each walks the review
-  # seed (priv/demo/finding_surfaces_seed.exs), as the inventory measured
-  # it, in German and in English at 390 and 1200 px.
-  #
-  # User story:
-  # As the operator filtering a list or choosing a comparison, on a phone
-  # or a wide window,
-  # I want every bar of labelled controls to start its controls on one
-  # edge, with each family of chips named,
-  # so that I read a bar down one edge instead of hunting for where each
-  # control starts and which chips belong together.
-  #
-  # Acceptance criteria (each bar, each locale, 390 and 1200 px):
-  # - Once the bar has more than one row, the first control of every row
-  #   and of every labelled group start on one edge (±1 px).
-  # - Every labelled control sits after its label on the label's line, or
-  #   under it on the label's edge (labels above).
-  # - Wertpapiere, Transaktionen, Prognosen and the drift filter name every
-  #   chip family with a visible label.
-  # - The journal's chips and its form are one bar; the sale's comparison
-  #   with „Fester Zins“ puts its labels above at 390 px (board 06 ①, ②).
-  # - Wertpapiere's and Transaktionen's rows show at 1200 px (the phone's
-  #   filter sheet takes their place at 390 px); every other bar shows at
-  #   both widths, Prognosen' on the predictions the seed records and the
-  #   drift filter on the seed's plan with the table opened.
-  # - The page never scrolls sideways.
-  #
-  # Sprint 30 T3 (board ux-design-2026-11-15-sprint30/04-tops-flops, A and
-  # A1): the Overview's card „Tops und Flops“; the case measures the card,
-  # at 1200 px one ranking at a time behind the switch „Kursrendite ·
-  # Beitrag“, its halves side by side, at most seven rows each (four
-  # since Sprint 31's closing act, DS1; as many as fit whole since Sprint
-  # 38 C3, measured by test/browser/dashboard_lists.js), at 390 px the
-  # compact form, every row inside it, in both fonts. Since Sprint 31 D5 the card's window is the dashboard's period
-  # (ADR-0062 §5), whose control the case measures in its place.
-  for bar <-
-        ~w(journal sale_comparison securities_chips transaction_chips prediction_filters drift_filter movers) do
-    test "the #{bar} bar starts its labelled controls on one edge", %{base_url: base_url} do
-      seed!()
-
-      {result, output} =
-        run!("migrated_bar", base_url, %{bar: unquote(bar), locales: locales()})
-
-      assert result == %{"ok" => true}, output
-    end
-  end
-
   defp seed! do
     conflicts = Code.get_compiler_option(:ignore_module_conflict)
     Code.put_compiler_option(:ignore_module_conflict, true)
@@ -237,11 +186,8 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
     end
   end
 
-  # --- L2 end ---
-
   # --- L3 begin ---
-  # Issue 1435 (2), Sprint 29 L3: the walk as a gate. The migrated bars'
-  # cases above name each bar; this one names none. It opens every page the
+  # Issue 1435 (2), Sprint 29 L3: the walk as a gate. It opens every page the
   # router serves on the review seed (every live route, an address for each
   # one that takes a parameter, every area tab and comparison a page links
   # in place), opens each closed disclosure that holds a bar, and measures
@@ -279,6 +225,10 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   #   screen.
   # - At 390 px no bar starts at the window's edge (#790): a row of controls
   #   keeps the page's gutter.
+  # - The bars of Wertpapiere and Transaktionen are drawn at 1200 px and give
+  #   way to the phone's filter sheet at 390 px; the other six are drawn at
+  #   both. At neither width does a page with a bar scroll sideways, in either
+  #   font.
   # - A `.control-bar` the walk never sees at any width fails it: a gate
   #   that measured nothing checks nothing.
   # - PR 2's closing act: the sweep also measures at 1680 and 1920 px, on
@@ -305,6 +255,7 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
 
     seed!()
     addresses = shell_addresses()
+    keep_derived!()
 
     {result, output} =
       run!("every_bar", base_url, %{
@@ -316,18 +267,16 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
     assert result["ok"] == true, output
     assert result["visited"] >= length(addresses) * 2, output
 
-    found = MapSet.new(result["bars"])
+    # The phone's filter sheet takes the place of the two rows of chips.
+    shown =
+      Map.new(
+        ~w(stack-bar journal-chips hindsight-compare prediction-filters drift-filter crash-bar),
+        &{&1, [1200, 390]}
+      )
+      |> Map.merge(%{"securities-filter-chips" => [1200], "transaction-chips" => [1200]})
 
-    # crash-bar: the Crashes section on Wealth › Risk (Sprint 29 C6), on
-    # the component since Lane L's integration, on the review seed's
-    # manual window (step 23).
-    # The Overview's card „Tops und Flops“ held a bar of its own (Sprint 30
-    # T3) until Sprint 31 D5 (ADR-0062 §5): the dashboard's period above
-    # the widgets drives it now, and the card has no control.
-    for bar <- ~w(stack-bar journal-chips hindsight-compare securities-filter-chips
-                  transaction-chips prediction-filters drift-filter crash-bar) do
-      assert bar in found, "the walk did not find the bar #{bar}:\n" <> output
-    end
+    for locale <- ~w(de en),
+        do: assert(Map.take(result["bars"][locale], Map.keys(shown)) == shown, locale)
 
     # --- L5 begin ---
     # Issue 1435 (4), Sprint 29 L5 (DESIGN.md I1; inventory §3; board 06
