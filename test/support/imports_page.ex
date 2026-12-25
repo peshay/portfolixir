@@ -51,6 +51,25 @@ defmodule PortfolixirWeb.ImportsPage do
     do: "#mapping-#{kind}-#{Mapping.row_key(kind, name)}"
 
   @doc """
+  The mapping form's params, written with the file's own names under `"cash"`,
+  `"depot"` and `"remember"`: each name becomes the key of its row. Any other
+  param stays as it is.
+  """
+  @spec mapping_params(map()) :: map()
+  def mapping_params(params) do
+    Map.new(params, fn
+      {kind, rows} when kind in ["cash", "depot"] ->
+        {kind, Map.new(rows, fn {name, choice} -> {Mapping.row_key(kind, name), choice} end)}
+
+      {"remember", kinds} ->
+        {"remember", mapping_params(kinds)}
+
+      other ->
+        other
+    end)
+  end
+
+  @doc """
   Holds the dry run behind the next preview, so a test reads the page before
   it answers. Sets the application's environment: for an `async: false` module.
   """

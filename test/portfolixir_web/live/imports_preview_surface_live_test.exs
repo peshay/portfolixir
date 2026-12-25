@@ -11,6 +11,7 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
 
   import Ecto.Query
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.ImportsPage, only: [mapping_params: 1, upload: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -151,7 +152,7 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
       view
       |> element("form#pp-import-apply")
       |> render_change(
-        keyed(%{"depot" => %{"Depot Muster" => %{"cash" => "existing:#{test_cash.id}"}}})
+        mapping_params(%{"depot" => %{"Depot Muster" => %{"cash" => "existing:#{test_cash.id}"}}})
       )
 
       refute has_element?(view, row("cash", "Test-Cash") <> " select")
@@ -234,137 +235,6 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
              ~r/@media \(min-width: 721px\) \{\s*\.mapping-row\.depot:has\(> \.mapping-target:last-child\) \{\s*grid-template-columns: minmax\(10rem, 1fr\) minmax\(14rem, 1\.4fr\);\s*\}\s*\}/
   end
 
-  describe "the bucket tag starts empty (#1174; board 01 ⑦, found while drawing 5)" do
-    # User story (#1174):
-    # As the operator whose import creates accounts,
-    # I want the bucket tag to start empty and to say that it is optional,
-    # so that an import never invents a group I did not name, nor labels a
-    # converted bank file as a Portfolio Performance import.
-    #
-    # Acceptance criteria:
-    # - The field starts empty and shows its placeholder, "e.g. PP Import" /
-    #   "z. B. PP Import".
-    # - The sentence over it reads "Optional: a bucket tag for the accounts
-    #   this import creates." / "Optional: ein Bucket-Tag für die Konten, die
-    #   dieser Import anlegt.", and the "No tag" checkbox is gone: the empty
-    #   field already means no tag.
-    # - Confirming with the field left empty creates the accounts and no
-    #   bucket; a tag typed into it still tags them.
-    test "the field starts empty, says it is optional, and an untouched one tags nothing",
-         %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/imports")
-      upload!(view, history())
-
-      assert has_element?(
-               view,
-               ~s(#import-bucket-tag input[name="bucket_tag"][value=""][placeholder="e.g. PP Import"])
-             )
-
-      assert text(view, "#import-bucket-tag") =~
-               "Optional: a bucket tag for the accounts this import creates."
-
-      refute text(view, "#import-bucket-tag") =~ "get the bucket tag"
-      refute has_element?(view, "input[name='bucket_skip']")
-
-      view |> element("form#pp-import-apply") |> render_submit()
-      assert render_async(view, 1_000) =~ "Import complete"
-
-      assert Portfolios.count_cash_accounts() == 2
-      assert Portfolixir.Buckets.list_buckets() == []
-
-      {:ok, view, _html} = live(german(conn), "/imports")
-      upload!(view, [interest("Reserve", "2.00", "2026-04-30")])
-
-      assert has_element?(
-               view,
-               ~s(#import-bucket-tag input[name="bucket_tag"][value=""][placeholder="z. B. PP Import"])
-             )
-
-      assert text(view, "#import-bucket-tag") =~
-               "Optional: ein Bucket-Tag für die Konten, die dieser Import anlegt."
-
-      view
-      |> element("form#pp-import-apply")
-      |> render_submit(%{"bucket_tag" => "Reserven"})
-
-      assert render_async(view, 1_000) =~ "Import abgeschlossen"
-      assert [%{name: "Reserven"} = bucket] = Portfolixir.Buckets.list_buckets()
-      reserve = named!(CashAccount, "Reserve")
-      assert Portfolixir.Buckets.cash_account_bucket_ids(reserve.id) == [bucket.id]
-    end
-  end
-
-  describe "a fresh instance's portfolio record (#1173; board 01 ⑥)" do
-    # User story (#1173):
-    # As the operator, or the agent beside me, importing into an instance that
-    # holds no portfolio record yet,
-    # I want the preview to say which portfolio record the import creates,
-    # so that nobody has to guess where the import books.
-    #
-    # Acceptance criteria:
-    # - With no portfolio record, a second muted line under the format line
-    #   reads "No portfolio record yet: the import creates “Default” (EUR) and
-    #   books into it." / "Noch kein Portfoliodatensatz: Der Import legt
-    #   „Default“ (EUR) an und bucht darin."; the name and the currency are
-    #   the ones the default portfolio is created with.
-    # - Confirming creates that record and books into it.
-    # - Once a portfolio record exists the line is gone: with one there is
-    #   nothing to say (UX-DR2).
-    # - A CSV, whose trades name no ISIN, previews without a parser warning,
-    #   and "Confirm import" is enabled with every choice the page prefilled.
-    # - The done page's "Import another file" brings the drop zone back, and
-    #   the next file is previewed and booked as if on a fresh page.
-    test "the preview names the record the import creates, and only on a fresh instance",
-         %{conn: conn} do
-      {:ok, view, _html} = live(german(conn), "/imports")
-
-      drop!(
-        view,
-        "first.csv",
-        """
-        Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
-        2026-01-02;Einlage;;;;2.000,00;;;;Test-Cash;;;
-        2026-01-15 10:00:00;Kauf;Example Fund;10;100,00;1.000,00;;;;Depot Muster;Test-Cash;;
-        """,
-        "text/csv"
-      )
-
-      refute has_element?(view, "#parser-warnings-box")
-      refute has_element?(view, "#pp-import-confirm[disabled]")
-
-      assert text(view, "[data-role='import-portfolio']") ==
-               "Noch kein Portfoliodatensatz: Der Import legt „Default“ (EUR) an und bucht darin."
-
-      {:ok, view, _html} = live(conn, "/imports")
-      upload!(view, history())
-
-      assert has_element?(
-               view,
-               ".workspace-section > h2 + p.muted + p.muted[data-role='import-portfolio']"
-             )
-
-      assert text(view, "[data-role='import-portfolio']") ==
-               "No portfolio record yet: the import creates “Default” (EUR) and books into it."
-
-      view |> element("form#pp-import-apply") |> render_submit()
-      assert render_async(view, 1_000) =~ "Import complete"
-
-      assert [%{id: id, name: "Default", base_currency_code: "EUR"}] =
-               Portfolios.list_portfolios()
-
-      assert Ledger.list_transactions() |> Enum.map(& &1.portfolio_id) |> Enum.uniq() == [id]
-
-      view |> element(".import-done button", "Import another file") |> render_click()
-      refute has_element?(view, ".import-done")
-      upload!(view, history() ++ [interest("Tagesgeld", "1.40", "2026-03-31")])
-      refute has_element?(view, "[data-role='import-portfolio']")
-
-      view |> element("form#pp-import-apply") |> render_submit()
-      assert render_async(view, 1_000) =~ "Created transactions: 1"
-      assert Portfolios.count_cash_accounts() == 2
-    end
-  end
-
   describe "the done page names a skipped row in the page's words (board 01, found while drawing 1)" do
     @refund_header "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n"
 
@@ -396,7 +266,7 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
           "2026-03-02 00:00:00;Gebühren;;;;;;-1,00;;Test-Cash;;;\n"
 
       {:ok, view, _html} = live(german(conn), "/imports")
-      drop!(view, "skips.csv", file, "text/csv")
+      upload(view, "skips.csv", file)
       view |> element("form#pp-import-apply") |> render_submit()
       assert render_async(view, 1_000) =~ "Import abgeschlossen"
 
@@ -413,11 +283,10 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
 
       {:ok, view, _html} = live(conn, "/imports")
 
-      drop!(
+      upload(
         view,
         "fee.csv",
-        @refund_header <> "2026-03-09 00:00:00;Gebühren;;;;0,00;;;0,00;Test-Cash;;;\n",
-        "text/csv"
+        @refund_header <> "2026-03-09 00:00:00;Gebühren;;;;0,00;;;0,00;Test-Cash;;;\n"
       )
 
       view |> element("form#pp-import-apply") |> render_submit()
@@ -611,13 +480,13 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
           "2026-03-16 00:00:00;Dividende;Synthetic AG;10;;20,00;;-1,00;;Test-Cash;;;\n"
 
       {:ok, view, _html} = live(conn, "/imports")
-      drop!(view, "refund.csv", file, "text/csv")
+      upload(view, "refund.csv", file)
       assert text(view, ".import-stats .import-stat-card:first-child .value") == "3"
       view |> element("form#pp-import-apply") |> render_submit()
       assert render_async(view, 1_000) =~ "Created transactions: 3"
 
       {:ok, view, _html} = live(german(conn), "/imports")
-      drop!(view, "refund.csv", file, "text/csv")
+      upload(view, "refund.csv", file)
       view |> element("form#pp-import-apply") |> render_submit()
       assert render_async(view, 1_000) =~ "Import abgeschlossen"
 
@@ -744,31 +613,11 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
 
   # The preview's counts are refined in the background once the file is
   # parsed; the page is read after that.
-  defp upload!(view, rows), do: drop!(view, "synthetic.json", body(rows), "application/json")
-
-  defp drop!(view, name, content, type) do
-    file_input(view, "#pp-import-form", :pp_file, [
-      %{name: name, content: content, type: type, last_modified: 1_700_000_000_000}
-    ])
-    |> render_upload(name)
-
-    render_async(view)
-  end
-
-  # --- reading the page --------------------------------------------------------------
+  defp upload!(view, rows), do: upload(view, "synthetic.json", body(rows))
 
   defp key(kind, name), do: Mapping.row_key(kind, name)
 
   defp row(kind, name), do: "#mapping-#{kind}-#{key(kind, name)}"
-
-  defp keyed(%{} = params) do
-    Enum.reduce(["cash", "depot"], params, fn kind, acc ->
-      case Map.get(acc, kind) do
-        %{} = rows -> Map.put(acc, kind, Map.new(rows, fn {n, v} -> {key(kind, n), v} end))
-        _other -> acc
-      end
-    end)
-  end
 
   defp text(view, selector) do
     view

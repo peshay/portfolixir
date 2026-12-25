@@ -120,7 +120,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `apply!/2`, `apply_beside!/2`, `attempt/2`, `redrop!/2` | `Portfolixir.PPExport` | A preview applied; applied although another portfolio holds equal rows; its answer, a refusal too, beside what it wrote; applied again, which must book nothing, with the layer that recognised each row. |
 | `prefilled/1` | `Portfolixir.PPExport` | The mapping the import page prefills for a preview. |
 | `deposit/3,4`, `interest/3,4`, `purchase/4,5`, `num/1`, `isin/2` | `Portfolixir.PPExport` | The rows of an export, an exact number, a valid synthetic ISIN. |
-| `upload/3`, `choose_file/3`, `mapping_row/2`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it. |
+| `upload/3`, `choose_file/3`, `mapping_row/2`, `mapping_params/1`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it. |
 | `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |
 | `csv/1` | `Portfolixir.ImportBenchFile` | An export of any size. |
 | **Locks and races** | | |

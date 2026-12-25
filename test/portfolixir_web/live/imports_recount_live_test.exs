@@ -22,6 +22,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     only: [
       choose_file: 3,
       hold_refine!: 0,
+      mapping_params: 1,
       mapping_row: 2,
       release_refine!: 0,
       release_refine!: 1,
@@ -71,7 +72,9 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
     view
     |> element("form#pp-import-apply")
-    |> render_change(keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+    |> render_change(
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     render_async(view)
 
@@ -116,7 +119,9 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
     view
     |> element("form#pp-import-apply")
-    |> render_change(keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+    |> render_change(
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     count = mapping_row("cash", "Tagesgeld Extra") <> " [data-role='mapping-count']"
     assert has_element?(view, count <> "[aria-busy='true'] .stale-value")
@@ -165,7 +170,9 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
     view
     |> element("form#pp-import-apply")
-    |> render_change(keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+    |> render_change(
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     render_async(view)
 
@@ -206,7 +213,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     conn = init_test_session(conn, %{"_csrf_token" => "RRRRRRRRRRRRRRRRRRRRRR80"})
     key = PreviewStore.key_for("RRRRRRRRRRRRRRRRRRRRRR80")
     on_exit(fn -> PreviewStore.delete(key) end)
-    choose = keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    choose = mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
 
     {:ok, view, _html} = live(conn, "/imports")
     upload(view, "synthetic.json", json(drop))
@@ -268,8 +275,16 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     assert_receive {:imports_refine_gate, first}, 5_000
 
     form = element(view, "form#pp-import-apply")
-    render_change(form, keyed(%{"cash" => %{"Tagesgeld Extra" => "create:Tagesgeld Extra"}}))
-    render_change(form, keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+
+    render_change(
+      form,
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "create:Tagesgeld Extra"}})
+    )
+
+    render_change(
+      form,
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     refute_receive {:imports_refine_gate, _second}, 300
 
@@ -306,7 +321,9 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
     view
     |> element("form#pp-import-apply")
-    |> render_change(keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+    |> render_change(
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     render_async(view)
 
@@ -348,12 +365,6 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
   defp count_text(view, kind, name),
     do: text(view, mapping_row(kind, name) <> " [data-role='mapping-count']")
-
-  defp keyed(%{} = params) do
-    Map.new(params, fn {kind, rows} ->
-      {kind, Map.new(rows, fn {name, v} -> {Mapping.row_key(kind, name), v} end)}
-    end)
-  end
 
   # --- the world -------------------------------------------------------------
 

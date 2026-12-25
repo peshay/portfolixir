@@ -1,7 +1,25 @@
 defmodule PortfolixirWeb.ImportsLiveTest do
-  use PortfolixirWeb.ConnCase
+  # The Imports page from the drop zone to the done page. async: false, since
+  # the gates that hold a dry run or an apply, and the preview store, belong to
+  # the whole instance. The cases that import without a portfolio record of
+  # their own hold the page on a fresh instance.
+  use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+
+  import Portfolixir.PPExport,
+    only: [csv: 1, deposit: 3, fixture!: 1, isin: 2, json: 1, purchase: 4]
+
+  import Portfolixir.WorldFixtures,
+    only: [bucket!: 2, cash!: 2, cash!: 3, depot!: 3, portfolio!: 1]
+
+  import PortfolixirWeb.ImportsPage,
+    only: [confirm: 1, confirm: 2, mapping_params: 1, mapping_row: 2, upload: 3]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [open: 2, settle: 1, text: 1, text: 2, text: 3, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Buckets
   alias Portfolixir.Imports.Mapping
@@ -9,76 +27,323 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle.AccountNames
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Repo
 
-  @fixtures Path.expand("../../support/fixtures/portfolio_performance", __DIR__)
+  defp upload_sample(view), do: upload(view, "sample.json", fixture!("sample.json"))
 
-  defp sample_json_path, do: Path.join(@fixtures, "sample.json")
-
-  # The preview's counts are refined in the background once the file is
-  # parsed (the closing act, EH-1); the helper answers the page after that.
-  defp upload_payload(view, name, content, type) do
-    file_input(view, "#pp-import-form", :pp_file, [
-      %{
-        name: name,
-        content: content,
-        type: type,
-        last_modified: 1_700_000_000_000
+  # What the sample leaves open: the depot of its transfer names no cash
+  # account.
+  defp sample_mapping do
+    mapping_params(%{
+      "depot" => %{
+        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
       }
-    ])
-    |> render_upload(name)
-
-    render_async(view)
-  end
-
-  defp upload_sample(view) do
-    upload_payload(view, "sample.json", File.read!(sample_json_path()), "application/json")
+    })
   end
 
   # User story:
-  # As a local portfolio maintainer,
-  # I want to drag my Portfolio Performance export onto the new
-  # /imports page, review and re-map any depots/cash accounts that
-  # don't yet exist in Portfolixir, and confirm the import,
-  # so that bulk-loading my historical bookkeeping is a single
-  # workflow without writing SQL by hand.
+  # As the operator with a Portfolio Performance export,
+  # I want to drop it onto the Imports page or choose it there, and to review
+  # what it would create before I confirm it,
+  # so that my history gets in without SQL and without a surprise.
+  test "the idle page takes a file by drop or by its button", %{conn: conn} do
+    view = open(conn, "/imports")
 
-  test "renders the dropzone in the idle state", %{conn: conn} do
-    {:ok, view, html} = live(conn, "/imports")
+    assert texts(view, "#pp-import-drop[phx-hook='PPImportDrop'][phx-drop-target] h2") ==
+             ["Drop a Portfolio Performance export here"]
 
-    assert html =~ "Imports"
-    assert has_element?(view, "form#pp-import-form.import-drop-zone")
-    assert has_element?(view, "[phx-hook='PPImportDrop']")
-    assert has_element?(view, "input[type='file']")
-    assert has_element?(view, "[data-import-file-button]")
+    assert has_element?(view, "#pp-import-form.import-drop-zone input[type='file']")
+    assert texts(view, "#pp-import-form button[data-import-file-button]") == ["Choose file"]
   end
 
-  test "auto-upload advances to preview with mapping form", %{conn: conn} do
-    _portfolio = setup_portfolio()
-    {:ok, view, _html} = live(conn, "/imports")
-
+  test "an export previews with a choice for each account and its new securities folded", %{
+    conn: conn
+  } do
+    portfolio!("PP Import Target")
+    view = open(conn, "/imports")
     upload_sample(view)
-    html = render(view)
 
-    assert html =~ "Preview"
-    assert html =~ "Buy"
-    assert html =~ "Dividend"
+    for {kind, name, choices} <- [
+          {"cash", "Test-Cash", 1},
+          {"cash", "Test-Cash-2", 1},
+          {"depot", "Test-Depot", 2},
+          {"depot", "Test-Depot-2", 2}
+        ] do
+      row = view |> element(mapping_row(kind, name)) |> render() |> Floki.parse_fragment!()
+      assert {name, length(Floki.find(row, "select"))} == {name, choices}
+    end
+
     assert has_element?(view, "form#pp-import-apply input[name='bucket_tag']")
 
-    assert has_element?(
-             view,
-             ~s(form#pp-import-apply select[name="cash[#{row_key("cash", "Test-Cash")}]"])
-           )
+    # Two securities the catalog lacks need no decision: one line, folded.
+    securities = "#import-security-mapping details[data-role='plain-creates']"
+    assert text(view, securities <> " > summary") == "2 new securities will be created"
+    refute has_element?(view, securities <> "[open]")
+    refute has_element?(view, "[data-role='security-decision']")
 
-    assert has_element?(
-             view,
-             ~s(form#pp-import-apply select[name="depot[#{row_key("depot", "Test-Depot")}][target]"])
-           )
+    assert text(view, "#import-missing-hint") =~
+             ~r/^Still to map before import: [^,]*Test-Depot-2[^,]*$/
+  end
 
-    assert has_element?(
-             view,
-             ~s(form#pp-import-apply select[name="depot[#{row_key("depot", "Test-Depot")}][cash]"])
-           )
+  # User story (#1495, N-22 of the security review of 2026-11-11):
+  # As the operator whose import is running,
+  # I want the page to show that it runs and to take neither a second confirm
+  # nor a discard until it has landed,
+  # so that no file is booked twice and the done page shows what was booked.
+  #
+  # Acceptance criteria:
+  # - The browser disables the confirm on the click itself (phx-disable-with).
+  # - While the import runs, "Importing…" and "Discard" are disabled. A
+  #   discard or a confirm sent anyway, by a stale tab or a double click,
+  #   changes nothing: the preview and its form stay, and it stays stored for
+  #   a later visit.
+  # - Once it has landed, the done page shows its counts, and the focus the
+  #   disabled buttons could not keep stands on the heading (Sprint 34's
+  #   process finding 2).
+  test "a running import holds off a second confirm and a discard, then shows its counts", %{
+    conn: conn
+  } do
+    Application.put_env(:portfolixir, :imports_apply_gate, self())
+    on_exit(fn -> Application.delete_env(:portfolixir, :imports_apply_gate) end)
+
+    session_token = "L3L3L3L3L3L3L3L3L3L3L3L3"
+    view = conn |> init_test_session(%{"_csrf_token" => session_token}) |> open("/imports")
+    upload_sample(view)
+
+    form = element(view, "form#pp-import-apply")
+    render_change(form, sample_mapping())
+    assert has_element?(view, "#pp-import-confirm[phx-disable-with='Importing…']:not([disabled])")
+    refute has_element?(view, "#pp-import-discard[disabled]")
+
+    render_submit(form)
+    assert_receive {:imports_apply_gate, task}, 5_000
+
+    render_hook(view, "reset", %{})
+    render_submit(form)
+
+    assert text(view, "#pp-import-confirm[disabled]") == "Importing…"
+
+    # The button of no class is the one that looks disabled, as
+    # `test/browser/control_states_test.exs` measures it.
+    assert text(view, "#pp-import-discard:not([class])[disabled]") == "Discard"
+    refute has_element?(view, "#pp-import-form")
+    assert {_preview, _mapping} = PreviewStore.get(PreviewStore.key_for(session_token))
+
+    # A second confirm would wait at the gate for a release of its own.
+    send(task, {:imports_apply_gate, :release})
+    settle(view)
+
+    assert text(view, "h2#import-done-heading[tabindex='-1']") == "Import complete"
+    assert_push_event(view, "focus-into-view", %{id: "import-done-heading"})
+    assert text(view, ".import-done") =~ "Created transactions: 13 · Skipped duplicates: 0"
+    assert length(Ledger.list_transactions()) == 13
+  end
+
+  # User story (#1173, board 01 ⑥; #1178, board 07 ⑨):
+  # As the operator importing into an instance that holds no portfolio record,
+  # I want the preview to name the record the import creates, and the done
+  # page to say that it was created,
+  # so that nobody has to guess where the import books.
+  #
+  # Acceptance criteria:
+  # - Both name the record as the import creates it, its name and currency,
+  #   in English and in German.
+  # - "Import another file" brings the drop zone back. The next file is
+  #   previewed and booked as on a fresh page, into the same record, and
+  #   neither page says anything about it (UX-DR2).
+  # - A CSV, whose trades name no ISIN, previews without a parser warning and
+  #   can be confirmed as the page prefilled it.
+  test "a first import names the portfolio record it creates, a later one does not", %{
+    conn: conn
+  } do
+    # Under the preview's format line, and under the done page's counts.
+    record = "[data-role='import-portfolio']"
+    in_preview = ".workspace-section > h2 + p.muted + p.muted" <> record
+    when_done = ".import-done > p.muted" <> record
+    view = open(conn, "/imports")
+    upload(view, "first.json", json([deposit("Test-Cash", "1000.00", "2026-01-02")]))
+
+    assert text(view, in_preview, sep: "") ==
+             "No portfolio record yet: the import creates “Default” (EUR) and books into it."
+
+    confirm(view)
+
+    assert text(view, when_done, sep: "") ==
+             "The import created the portfolio record “Default” (EUR) and booked into it."
+
+    assert [%{id: id, name: "Default", base_currency_code: "EUR"}] = Portfolios.list_portfolios()
+
+    view |> element(".import-done button", "Import another file") |> render_click()
+    refute has_element?(view, ".import-done")
+    upload(view, "second.json", json([deposit("Tagesgeld", "20.00", "2026-01-03")]))
+    assert text(view, ".import-stats .import-stat-card:first-child .value") == "1"
+    refute has_element?(view, record)
+
+    confirm(view)
+    assert text(view, ".import-done") =~ "Created transactions: 1"
+    refute has_element?(view, record)
+    assert Enum.map(Ledger.list_transactions(), & &1.portfolio_id) == [id, id]
+  end
+
+  test "a German first import from a CSV names the portfolio record it creates", %{conn: conn} do
+    record = "[data-role='import-portfolio']"
+    view = conn |> german() |> open("/imports")
+
+    upload(
+      view,
+      "first.csv",
+      csv([
+        "2026-01-02;Einlage;;;;2.000,00;;;;Test-Cash;;;",
+        "2026-01-15 10:00:00;Kauf;Example Fund;10;100,00;1.000,00;;;;Depot Muster;Test-Cash;;"
+      ])
+    )
+
+    assert text(view, record, sep: "") ==
+             "Noch kein Portfoliodatensatz: Der Import legt „Default“ (EUR) an und bucht darin."
+
+    refute has_element?(view, "#parser-warnings-box")
+    refute has_element?(view, "#pp-import-confirm[disabled]")
+    confirm(view)
+
+    assert text(view, record, sep: "") ==
+             "Der Import hat den Portfoliodatensatz „Default“ (EUR) angelegt und darin gebucht."
+
+    assert text(view, ".import-done") =~ "Erzeugte Transaktionen: 2"
+  end
+
+  # User story (#1174; board 01 ⑦):
+  # As the operator whose import creates accounts,
+  # I want the bucket tag to start empty and to say that it is optional,
+  # so that an import never invents a group I did not name.
+  #
+  # Acceptance criteria:
+  # - The panel offers the tag, in the page's language, over an empty field.
+  # - Confirmed untouched or blank, the import creates no bucket; a tag typed
+  #   into the field tags the accounts it creates.
+  # - A confirm that still carries the "No tag" choice of a page from before
+  #   the field started empty tags nothing.
+  test "the bucket tag is optional: only a name typed into it tags the new accounts", %{
+    conn: conn
+  } do
+    for {conn, placeholder, sentence} <- [
+          {conn, "e.g. PP Import",
+           "Bucket tag for new accounts Optional: a bucket tag for the accounts this import creates."},
+          {german(conn), "z. B. PP Import",
+           "Bucket-Tag für neue Konten Optional: ein Bucket-Tag für die Konten, die dieser Import anlegt."}
+        ] do
+      view = open(conn, "/imports")
+      upload(view, "file.json", json([deposit("Test-Cash", "1.00", "2026-01-02")]))
+      panel = element(view, "#import-bucket-tag")
+      field = "#import-bucket-tag input[name='bucket_tag'][value=''][maxlength='100']"
+      assert has_element?(view, field <> "[placeholder='#{placeholder}']"), placeholder
+      assert String.starts_with?(text(panel), sentence), text(panel)
+    end
+
+    for {row, sent, buckets} <- [
+          {"untouched", %{}, []},
+          {"blank", %{"bucket_tag" => "   "}, []},
+          {"no tag chosen", %{"bucket_tag" => "Never", "bucket_skip" => "true"}, []},
+          {"typed", %{"bucket_tag" => " Reserves "}, ["Reserves"]}
+        ] do
+      view = open(conn, "/imports")
+      upload(view, "file.json", json([deposit(row, "1.00", "2026-01-02")]))
+      confirm(view, sent)
+      account = Repo.get_by!(CashAccount, name: row)
+      tags = Buckets.cash_account_bucket_ids(account.id)
+      named = for bucket <- Buckets.list_buckets(), do: {bucket.name, bucket.id in tags}
+      assert {row, named} == {row, Enum.map(buckets, &{&1, true})}
+    end
+  end
+
+  # User story (fix round, tag pre-validation; security review 2026-10-12,
+  # K13):
+  # As the operator importing with a bucket tag,
+  # I want a tag that cannot be used refused before anything is applied, with
+  # the reason in my language,
+  # so that a bad tag never stops an import at its very end.
+  #
+  # Acceptance criteria:
+  # - A tag that names a scope bucket, one over 100 characters and one with a
+  #   control character are each refused with their reason; the page stays on
+  #   its preview, and nothing is written.
+  test "a bucket tag that cannot be used is refused before anything is applied", %{conn: conn} do
+    scope = bucket!("Household", "scope")
+    body = json([deposit("Test-Cash", "1.00", "2026-01-02")])
+
+    pages =
+      for {locale, conn} <- [en: conn, de: german(conn)], into: %{} do
+        view = open(conn, "/imports")
+        upload(view, "file.json", body)
+        {locale, view}
+      end
+
+    for {tag, locale, reason} <- [
+          {scope.name, :en,
+           "The bucket tag names an existing scope bucket. Scope buckets are exclusive and " <>
+             "cannot be used as import tags — pick a different tag name."},
+          {String.duplicate("x", 101), :en,
+           "The bucket tag is too long — bucket names carry at most 100 characters."},
+          {"PP\u0000Import", :en, "New tag must not contain control characters or line breaks."},
+          {"PP\u0000Import", :de,
+           "Neuer Tag darf keine Steuerzeichen und keine Zeilenumbrüche enthalten."}
+        ] do
+      confirm(pages[locale], %{"bucket_tag" => tag})
+      assert {tag, text(pages[locale], "p.alert-error")} == {tag, reason}
+      assert has_element?(pages[locale], "#pp-import-confirm:not([disabled])"), inspect(tag)
+    end
+
+    assert {Ledger.list_transactions(), Portfolios.list_cash_accounts()} == {[], []}
+    assert Enum.map(Buckets.list_buckets(), & &1.id) == [scope.id]
+  end
+
+  # User story:
+  # As the operator who mapped an account of the file onto one in another
+  # currency,
+  # I want the page to say in my language which row the ledger refused and
+  # why, and to stay on the preview,
+  # so that I can correct the mapping and confirm again.
+  test "a confirm the ledger refuses says why and leaves the preview to correct", %{conn: conn} do
+    portfolio = portfolio!("PP Import Target")
+    cash = cash!(portfolio, "Verrechnung", "USD")
+    depot = depot!(portfolio, cash, "Test-Depot")
+    fund = %{"name" => "Example Fund", "isin" => isin("DE", 7), "currency" => "EUR"}
+    row = purchase({"Test-Depot", "Test-Cash"}, fund, {"10", "1000.00"}, "2026-01-15")
+
+    onto_usd =
+      mapping_params(%{
+        "cash" => %{"Test-Cash" => "existing:#{cash.id}"},
+        "depot" => %{
+          "Test-Depot" => %{"target" => "existing:#{depot.id}", "cash" => "existing:#{cash.id}"}
+        }
+      })
+
+    [view, _german] =
+      for {conn, refusal} <- [
+            {conn, "Entry 1: Exchange rate is required for a cross-currency settlement"},
+            {german(conn),
+             "Eintrag 1: Wechselkurs ist für eine Abrechnung in einer anderen Währung erforderlich"}
+          ] do
+        view = open(conn, "/imports")
+        upload(view, "file.json", json([row]))
+        confirm(view, onto_usd)
+        assert text(view, "p.alert-error[role='alert']") == refusal
+        assert has_element?(view, "#pp-import-confirm:not([disabled])"), refusal
+        assert Ledger.list_transactions() == []
+        view
+      end
+
+    confirm(
+      view,
+      mapping_params(%{
+        "cash" => %{"Test-Cash" => "create:Test-Cash"},
+        "depot" => %{
+          "Test-Depot" => %{"target" => "existing:#{depot.id}", "cash" => "pp:Test-Cash"}
+        }
+      })
+    )
+
+    assert text(view, ".import-done") =~ "Created transactions: 1"
   end
 
   # User story:
@@ -96,12 +361,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   test "parser warnings render in a copyable attention note", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/imports")
 
-    upload_payload(
-      view,
-      "unknown_kind.json",
-      File.read!(Path.join(@fixtures, "unknown_kind.json")),
-      "application/json"
-    )
+    upload(view, "unknown_kind.json", fixture!("unknown_kind.json"))
 
     assert has_element?(view, "#parser-warnings-box.data-note.data-note--attention")
     refute has_element?(view, "#parser-warnings-box.import-warning-box")
@@ -168,139 +428,6 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     refute rows_rule =~ "rem/"
   end
 
-  # User story:
-  # As a local portfolio maintainer confirming a bulk import,
-  # I want the confirm button to show a busy state immediately on click
-  # and become disabled, so that I get instant feedback that the import
-  # is running and cannot accidentally submit twice.
-  #
-  # Acceptance criteria:
-  # - The confirm button carries phx-disable-with="Importing…".
-  # - After submit, the button is disabled and the view shows "Importing…".
-  # - After the async apply completes, the view renders the :done stage.
-  # - A second submit while applying is a no-op (double-submit guard).
-  test "confirm button has phx-disable-with and shows busy state while applying, then done",
-       %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-
-    submit_params = %{
-      "cash" => %{
-        "Test-Cash" => "create:Test-Cash",
-        "Test-Cash-2" => "create:Test-Cash-2"
-      },
-      "depot" => %{
-        "Test-Depot" => %{"target" => "create:Test-Depot", "cash" => "pp:Test-Cash"},
-        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
-      }
-    }
-
-    # Complete the mapping via phx-change so the confirm button becomes enabled.
-    # The auto-detected initial mapping leaves Test-Depot-2 without a linked cash
-    # account (no account field on SECURITY_TRANSFER rows), so we must supply the
-    # full mapping before checking the enabled/disabled state.
-    view |> element("form#pp-import-apply") |> render_change(keyed(submit_params))
-
-    # Before submit: confirm button is enabled and carries phx-disable-with.
-    assert has_element?(
-             view,
-             "#pp-import-confirm[phx-disable-with='Importing…']"
-           )
-
-    refute has_element?(view, "#pp-import-confirm[disabled]")
-
-    # Trigger submit; the handler sets :applying and starts the async task.
-    # render_submit returns the intermediate (applying) HTML before the task finishes.
-    applying_html = view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
-
-    # The returned HTML reflects the applying state: button text changes and disabled is set.
-    # We assert on applying_html (not `view`) because the async task may complete before
-    # has_element? queries live state, making the button no longer disabled.
-    assert applying_html =~ "Importing…"
-    assert applying_html =~ ~r/id="pp-import-confirm"[^>]*disabled/
-
-    # Wait for the async :apply_import task to complete and handle_async to fire.
-    done_html = render_async(view, 1_000)
-
-    assert done_html =~ "Import complete"
-    assert done_html =~ "Created transactions: 13"
-    assert done_html =~ "Skipped duplicates: 0"
-  end
-
-  # --- S35 L3 begin ---
-  # User story (#1495, N-22 of the security review of 2026-11-11):
-  # As a local portfolio maintainer whose import is running,
-  # I want „Discard“ to wait for it: disabled while the import applies, and
-  # a discard sent anyway (a stale tab, a double click) ignored,
-  # so that the page's double-submit guard stays up until the import has
-  # landed, and the done page shows what it booked.
-  #
-  # Acceptance criteria:
-  # - While the apply is held, #pp-import-discard is disabled beside the
-  #   disabled „Importing…“ confirm.
-  # - A "reset" sent while it applies changes nothing: the preview and its
-  #   form stay, the confirm stays disabled, the preview stays stored.
-  # - Released, the apply lands and the done page shows its counts.
-  # - The focus, which the disabled buttons could not keep, lands on the
-  #   done page's heading „Import complete“ (#import-done-heading, which
-  #   takes it), as the page's other results take it (focus-into-view;
-  #   Sprint 34's process finding 2, the closing act).
-  test "discard waits for a running import and the done page shows its counts (#1495)",
-       %{conn: conn} do
-    Application.put_env(:portfolixir, :imports_apply_gate, self())
-    on_exit(fn -> Application.delete_env(:portfolixir, :imports_apply_gate) end)
-
-    session_token = "L3L3L3L3L3L3L3L3L3L3L3L3"
-    conn = init_test_session(conn, %{"_csrf_token" => session_token})
-
-    {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-
-    submit_params = %{
-      "cash" => %{
-        "Test-Cash" => "create:Test-Cash",
-        "Test-Cash-2" => "create:Test-Cash-2"
-      },
-      "depot" => %{
-        "Test-Depot" => %{"target" => "create:Test-Depot", "cash" => "pp:Test-Cash"},
-        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
-      }
-    }
-
-    view |> element("form#pp-import-apply") |> render_change(keyed(submit_params))
-    refute has_element?(view, "#pp-import-discard[disabled]")
-
-    view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
-    assert_receive {:imports_apply_gate, task}, 5_000
-
-    # The button of no class is the one that looks disabled, as
-    # `test/browser/control_states_test.exs` measures it.
-    assert has_element?(view, "#pp-import-discard:not([class])[disabled]", "Discard")
-    assert has_element?(view, "#pp-import-confirm[disabled]", "Importing…")
-
-    render_hook(view, "reset", %{})
-
-    assert has_element?(view, "form#pp-import-apply")
-    assert has_element?(view, "#pp-import-confirm[disabled]", "Importing…")
-    assert has_element?(view, "#pp-import-discard[disabled]")
-    refute has_element?(view, "form#pp-import-form.import-drop-zone")
-    assert {_preview, _mapping} = PreviewStore.get(PreviewStore.key_for(session_token))
-
-    send(task, {:imports_apply_gate, :release})
-    done_html = render_async(view, 5_000)
-
-    assert done_html =~ "Import complete"
-    assert done_html =~ "Created transactions: 13"
-    assert done_html =~ "Skipped duplicates: 0"
-
-    # --- S35 closing act begin ---
-    assert_push_event(view, "focus-into-view", %{id: "import-done-heading"})
-    assert has_element?(view, ~s(h2#import-done-heading[tabindex="-1"]), "Import complete")
-    # --- S35 closing act end ---
-  end
-
-  # --- S35 L3 end ---
-
   # User story (#475):
   # As a maintainer mapping a PP import, I want to know exactly which mapping is
   # still missing while Confirm is disabled, so I do not have to hunt for the
@@ -327,7 +454,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     view
     |> element("form#pp-import-apply")
     |> render_change(
-      keyed(%{
+      mapping_params(%{
         "cash" => %{
           "Test-Cash" => "create:Test-Cash",
           "Test-Cash-2" => "create:Test-Cash-2"
@@ -341,195 +468,6 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     refute has_element?(view, "#pp-import-confirm[disabled]")
     refute has_element?(view, "#import-missing-hint")
-  end
-
-  # User story (fix round, tag pre-validation):
-  # As a local portfolio maintainer importing a PP export,
-  # I want a bucket tag that names an existing scope bucket — or exceeds the
-  # 100-character bucket limit — rejected BEFORE the apply starts,
-  # so that a bad tag never aborts a whole import at the very end with an
-  # opaque dump.
-  #
-  # Acceptance criteria:
-  # - A tag equal to a scope bucket's name shows a clear error and applies
-  #   nothing (no transactions, page stays on preview).
-  # - A 101-character tag is rejected the same way (the input also carries
-  #   maxlength="100" as the first line of defence).
-  test "a tag naming a scope bucket is rejected before apply", %{conn: conn} do
-    {:ok, _scope} =
-      Buckets.create_bucket(Portfolixir.Actor.owner_ui(), %{
-        name: "Haushalt",
-        dimension: "scope"
-      })
-
-    {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-
-    submit_params = %{
-      "bucket_tag" => "Haushalt",
-      "cash" => %{
-        "Test-Cash" => "create:Test-Cash",
-        "Test-Cash-2" => "create:Test-Cash-2"
-      },
-      "depot" => %{
-        "Test-Depot" => %{"target" => "create:Test-Depot", "cash" => "pp:Test-Cash"},
-        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
-      }
-    }
-
-    html = view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
-
-    refute html =~ "Import complete"
-    assert has_element?(view, "p.alert-error")
-    assert html =~ "scope bucket"
-    refute html =~ "%Ecto."
-
-    # Nothing was applied: no transactions, no accounts, no extra bucket.
-    assert Ledger.list_transactions() == []
-    assert Portfolios.list_securities_accounts() == []
-    assert [%{dimension: "scope"}] = Buckets.list_buckets()
-  end
-
-  test "a 101-character tag is rejected before apply", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-
-    # The rendered input carries the maxlength guard.
-    assert has_element?(view, "input[name='bucket_tag'][maxlength='100']")
-
-    submit_params = %{
-      "bucket_tag" => String.duplicate("x", 101),
-      "cash" => %{
-        "Test-Cash" => "create:Test-Cash",
-        "Test-Cash-2" => "create:Test-Cash-2"
-      },
-      "depot" => %{
-        "Test-Depot" => %{"target" => "create:Test-Depot", "cash" => "pp:Test-Cash"},
-        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
-      }
-    }
-
-    html = view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
-
-    refute html =~ "Import complete"
-    assert has_element?(view, "p.alert-error")
-    assert html =~ "at most 100 characters"
-
-    assert Ledger.list_transactions() == []
-    assert Buckets.list_buckets() == []
-  end
-
-  # User story (security review 2026-10-12, K13):
-  # As the operator importing a PP export with a bucket tag,
-  # I want a tag the database cannot hold named before anything is applied,
-  # so that the page says why in my language instead of stopping.
-  #
-  # Acceptance criteria:
-  # - A tag with a NUL answers "New tag <message>." in the page's language,
-  #   in English and in German, and the page stays alive on its preview.
-  # - Nothing is written: no transaction, no account, no bucket.
-  test "a tag the text rule refuses is named before apply, in English and German",
-       %{conn: conn} do
-    Process.flag(:trap_exit, true)
-
-    submit_params = %{
-      "bucket_tag" => "PP\u0000Import",
-      "cash" => %{
-        "Test-Cash" => "create:Test-Cash",
-        "Test-Cash-2" => "create:Test-Cash-2"
-      },
-      "depot" => %{
-        "Test-Depot" => %{"target" => "create:Test-Depot", "cash" => "pp:Test-Cash"},
-        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
-      }
-    }
-
-    for {locale, message} <- [
-          {"en", "New tag must not contain control characters or line breaks."},
-          {"de", "Neuer Tag darf keine Steuerzeichen und keine Zeilenumbrüche enthalten."}
-        ] do
-      {:ok, view, _html} =
-        conn
-        |> Phoenix.ConnTest.recycle()
-        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-          "portfolixir_locale",
-          locale
-        )
-        |> live("/imports")
-
-      upload_sample(view)
-
-      {html, _log} =
-        ExUnit.CaptureLog.with_log(fn ->
-          view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
-        end)
-
-      assert Process.alive?(view.pid)
-      refute html =~ "Import complete"
-
-      alert =
-        view
-        |> element("p.alert-error")
-        |> render()
-        |> Floki.parse_fragment!()
-        |> Floki.text()
-        |> String.trim()
-
-      assert alert == message, locale
-
-      assert Ledger.list_transactions() == []
-      assert Portfolios.list_securities_accounts() == []
-      assert Portfolios.list_cash_accounts() == []
-      assert Buckets.list_buckets() == []
-    end
-  end
-
-  test "a blank tag and the skip option create no bucket", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-
-    submit_params = %{
-      "bucket_tag" => "Never Created",
-      "bucket_skip" => "true",
-      "cash" => %{
-        "Test-Cash" => "create:Test-Cash",
-        "Test-Cash-2" => "create:Test-Cash-2"
-      },
-      "depot" => %{
-        "Test-Depot" => %{"target" => "create:Test-Depot", "cash" => "pp:Test-Cash"},
-        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
-      }
-    }
-
-    # Skip wins over the entered name.
-    view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
-    assert render_async(view, 1_000) =~ "Import complete"
-    assert Buckets.list_buckets() == []
-
-    for depot <- Portfolios.list_securities_accounts() do
-      assert Buckets.depot_default_bucket_ids(depot.id) == []
-    end
-  end
-
-  test "a blank tag field behaves like skip", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-
-    submit_params = %{
-      "bucket_tag" => "   ",
-      "cash" => %{
-        "Test-Cash" => "create:Test-Cash",
-        "Test-Cash-2" => "create:Test-Cash-2"
-      },
-      "depot" => %{
-        "Test-Depot" => %{"target" => "create:Test-Depot", "cash" => "pp:Test-Cash"},
-        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
-      }
-    }
-
-    view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
-    assert render_async(view, 1_000) =~ "Import complete"
-    assert Buckets.list_buckets() == []
   end
 
   # User story:
@@ -546,112 +484,12 @@ defmodule PortfolixirWeb.ImportsLiveTest do
        %{conn: conn} do
     {:ok, view, _html} = live(conn, "/imports")
 
-    upload_payload(
-      view,
-      "invalid_version.json",
-      File.read!(Path.join(@fixtures, "invalid_version.json")),
-      "application/json"
-    )
+    upload(view, "invalid_version.json", fixture!("invalid_version.json"))
 
     html = render(view)
     assert html =~ "Unsupported PP JSON version"
     assert has_element?(view, "p.alert-error")
     refute html =~ "Preview"
-  end
-
-  # User story:
-  # As a local portfolio maintainer whose import fails due to a
-  # currency mismatch between the imported transactions and an existing
-  # cash account, I want the imports page to surface a readable error
-  # message and re-enable the confirm button so that I can correct the
-  # mapping and retry, without losing my progress.
-  #
-  # Acceptance criteria:
-  # - After async apply returns {:error, reason}, the page stays on the
-  #   :preview stage (not :done).
-  # - An error alert is rendered with the per-row validation message.
-  # - The confirm button is re-enabled (applying resets to false).
-  test "async import error surfaces message and re-enables confirm button",
-       %{conn: conn} do
-    {view, html} = apply_into_usd_account(conn)
-
-    # The import must not have succeeded — we stay on preview, not done.
-    refute html =~ "Import complete"
-    refute html =~ "Created transactions"
-
-    # An error alert must be visible with the changeset message, its field
-    # named by the label, never the changeset key (board
-    # ux-design-2026-10-04/09-import-correction, found while drawing).
-    assert has_element?(view, "p.alert-error")
-    error = view |> element("p.alert-error[role='alert']") |> render()
-    assert html =~ "Entry 1"
-    assert error =~ "Exchange rate is required for a cross-currency settlement"
-    refute error =~ "settlement_fx_rate"
-
-    # The confirm button must be re-enabled (applying reset to false).
-    refute has_element?(view, "#pp-import-confirm[disabled]")
-  end
-
-  # The review round: a German page states the cross-currency refusal in
-  # German, its field and its rule alike.
-  test "the cross-currency refusal reads in German", %{conn: conn} do
-    conn = put_req_header(conn, "accept-language", "de-DE,de;q=0.9")
-    {view, _html} = apply_into_usd_account(conn)
-
-    error = view |> element("p.alert-error[role='alert']") |> render()
-
-    assert error =~
-             "Eintrag 1: Wechselkurs ist für eine Abrechnung in einer anderen Währung erforderlich"
-  end
-
-  defp apply_into_usd_account(conn) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "Error Test Portfolio",
-        base_currency_code: "EUR"
-      })
-
-    # Create a USD cash account with the same PP name as in sample.json.
-    # The sample's first transaction is a EUR buy through "Test-Cash", so
-    # mapping it to this USD account triggers the settlement_fx_rate
-    # validation failure — the applier returns {:error, reason} for the
-    # row and Imports.apply/2 returns {:ok, {:error, reason}}.
-    {:ok, usd_cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Test-Cash",
-        currency_code: "USD"
-      })
-
-    {:ok, usd_depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: usd_cash.id,
-        name: "Test-Depot"
-      })
-
-    {:ok, view, _html} = live(conn, "/imports")
-    upload_sample(view)
-
-    submit_params = %{
-      "cash" => %{
-        "Test-Cash" => "existing:#{usd_cash.id}",
-        "Test-Cash-2" => "create:Test-Cash-2"
-      },
-      "depot" => %{
-        "Test-Depot" => %{
-          "target" => "existing:#{usd_depot.id}",
-          "cash" => "existing:#{usd_cash.id}"
-        },
-        "Test-Depot-2" => %{
-          "target" => "create:Test-Depot-2",
-          "cash" => "pp:Test-Cash-2"
-        }
-      }
-    }
-
-    view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
-    {view, render_async(view, 1_000)}
   end
 
   # User story (ADR-0029 §2 — the security-mapping override step):
@@ -665,8 +503,6 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   # strategy configuration.
 
   describe "security mapping step (ADR-0029 §2)" do
-    defp fixture!(name), do: File.read!(Path.join(@fixtures, name))
-
     defp create_security!(attrs) do
       {:ok, security} =
         Portfolixir.Catalog.create_security(
@@ -710,34 +546,14 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       Enum.find(resolutions, finder).key
     end
 
-    test "plain unambiguous creations stay collapsed as a summary", %{conn: conn} do
-      _portfolio = setup_portfolio()
-      {:ok, view, _html} = live(conn, "/imports")
-      upload_sample(view)
-
-      html = render(view)
-      assert has_element?(view, "#import-security-mapping")
-      assert has_element?(view, "details[data-role='plain-creates']")
-      assert html =~ "2 new securities will be created"
-      refute has_element?(view, "[data-role='security-decision']")
-      # Plain creations demand no attention: the still-to-map hint (driven by
-      # sample.json's unmapped counter depot) lists no security rows.
-      refute html =~ "security: "
-    end
-
     test "security count summaries are grammatical for a single item (ngettext)", %{conn: conn} do
-      _portfolio = setup_portfolio()
+      portfolio!("PP Import Target")
 
       # Singular create: ambiguous_wkn.json references exactly one security and
       # nothing pre-exists to match it.
       {:ok, view, _html} = live(conn, "/imports")
 
-      upload_payload(
-        view,
-        "ambiguous_wkn.json",
-        fixture!("ambiguous_wkn.json"),
-        "application/json"
-      )
+      upload(view, "ambiguous_wkn.json", fixture!("ambiguous_wkn.json"))
 
       html = render(view)
       assert html =~ "1 new security will be created"
@@ -748,12 +564,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       create_security!(%{name: "Ambiguous Fund", wkn: "AMB001", currency_code: "EUR"})
       {:ok, view2, _html} = live(conn, "/imports")
 
-      upload_payload(
-        view2,
-        "ambiguous_wkn.json",
-        fixture!("ambiguous_wkn.json"),
-        "application/json"
-      )
+      upload(view2, "ambiguous_wkn.json", fixture!("ambiguous_wkn.json"))
 
       html2 = render(view2)
       assert html2 =~ "1 security matches existing records"
@@ -761,18 +572,13 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     end
 
     test "an ambiguous identifier requires a decision before apply", %{conn: conn} do
-      _portfolio = setup_portfolio()
+      portfolio!("PP Import Target")
       chosen = create_security!(%{name: "Share Class A", wkn: "AMB001"})
       _other = create_security!(%{name: "Share Class B", wkn: "AMB001"})
 
       {:ok, view, _html} = live(conn, "/imports")
 
-      upload_payload(
-        view,
-        "ambiguous_wkn.json",
-        fixture!("ambiguous_wkn.json"),
-        "application/json"
-      )
+      upload(view, "ambiguous_wkn.json", fixture!("ambiguous_wkn.json"))
 
       html = render(view)
       assert has_element?(view, "[data-role='security-decision']")
@@ -791,18 +597,13 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     end
 
     test "a config-at-risk creation requires the per-row acknowledgment", %{conn: conn} do
-      _portfolio = setup_portfolio()
+      portfolio!("PP Import Target")
       at_risk = create_security!(%{name: "Ambiguous Fund", currency_code: "USD"})
       attach_assignment!(at_risk)
 
       {:ok, view, _html} = live(conn, "/imports")
 
-      upload_payload(
-        view,
-        "ambiguous_wkn.json",
-        fixture!("ambiguous_wkn.json"),
-        "application/json"
-      )
+      upload(view, "ambiguous_wkn.json", fixture!("ambiguous_wkn.json"))
 
       html = render(view)
       assert has_element?(view, "[data-role='security-decision']")
@@ -834,14 +635,14 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     test "an ambiguous identifier whose bookings are all imported needs no decision", %{
       conn: conn
     } do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       rows = [ambiguous_purchase("2024-04-01")]
       apply_auto!(portfolio, rows)
       _twin = create_security!(%{name: "Share Class B", wkn: "AMB001"})
       securities = Portfolixir.Catalog.count_securities()
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "again.json", pp_json(rows), "application/json")
+      upload(view, "again.json", pp_json(rows))
 
       row = view |> element("[data-role='security-decision']") |> render()
 
@@ -879,7 +680,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     #   and the hint names both securities.
     test "rows that needed no decision fail closed when their bookings are gone, and ask again",
          %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       at_risk = create_security!(%{name: "Ambiguous Fund", currency_code: "USD"})
       attach_assignment!(at_risk)
       placeholder = create_security!(%{name: "Placeholder Fund"})
@@ -911,7 +712,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       securities = Portfolixir.Catalog.count_securities()
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "again.json", pp_json(rows), "application/json")
+      upload(view, "again.json", pp_json(rows))
       refute has_element?(view, "#pp-import-confirm[disabled]")
 
       for tx <- Ledger.list_transactions() do
@@ -942,7 +743,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     #   is not counted among the new securities: the apply never reaches it,
     #   so it creates nothing.
     test "a security whose bookings are all imported is not counted as new", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       rows = [ambiguous_purchase("2024-04-01")]
       apply_auto!(portfolio, rows)
 
@@ -955,7 +756,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         })
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "again.json", pp_json(rows), "application/json")
+      upload(view, "again.json", pp_json(rows))
 
       summary = view |> element("details[data-role='plain-creates'] summary") |> render()
       assert summary =~ "0 new securities will be created"
@@ -967,14 +768,14 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - The row reads "2 Buchungen bereits importiert · nichts anzulegen" and
     #   "Keine Entscheidung nötig: …".
     test "the all-imported security row reads as the board draws it, in German", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       rows = [ambiguous_purchase("2024-04-01"), ambiguous_purchase("2024-04-02")]
       apply_auto!(portfolio, rows)
       _twin = create_security!(%{name: "Share Class B", wkn: "AMB001"})
 
       conn = put_req_header(conn, "accept-language", "de-DE,de;q=0.9")
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "again.json", pp_json(rows), "application/json")
+      upload(view, "again.json", pp_json(rows))
 
       count = view |> element("[data-role='security-decision'] [data-role='mapping-count']")
       assert render(count) =~ ~r/2 Buchungen bereits importiert · <b>nichts anzulegen<\/b>/
@@ -991,14 +792,14 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     #   row keeps today's rule: the decision text, no basis line, Confirm
     #   disabled and the security named in the still-to-map hint.
     test "an ambiguous identifier with one new booking still requires a decision", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       apply_auto!(portfolio, [ambiguous_purchase("2024-04-01")])
       _twin = create_security!(%{name: "Share Class B", wkn: "AMB001"})
 
       rows = [ambiguous_purchase("2024-04-01"), ambiguous_purchase("2024-04-02")]
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "grown.json", pp_json(rows), "application/json")
+      upload(view, "grown.json", pp_json(rows))
 
       row = view |> element("[data-role='security-decision']") |> render()
       assert row =~ "Several existing securities share this identifier"
@@ -1018,7 +819,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     #   security with the ISIN-change box.
     # - Confirming with that choice records the ISIN change and books nothing.
     test "an ISIN change chosen on an all-imported security row is carried out", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       existing = create_security!(%{name: "Example Fund", isin: "DE000OLD0006"})
 
       rows = [
@@ -1040,7 +841,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         })
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "again.json", pp_json(rows), "application/json")
+      upload(view, "again.json", pp_json(rows))
 
       assert view |> element("[data-role='security-decision']") |> render() =~
                "nothing to create"
@@ -1083,7 +884,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     test "a config-at-risk row whose bookings are all imported needs no acknowledgment", %{
       conn: conn
     } do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       at_risk = create_security!(%{name: "Ambiguous Fund", currency_code: "USD"})
       attach_assignment!(at_risk)
       placeholder = create_security!(%{name: "Placeholder Fund"})
@@ -1102,7 +903,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       securities = Portfolixir.Catalog.count_securities()
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "again.json", pp_json(rows), "application/json")
+      upload(view, "again.json", pp_json(rows))
 
       row = view |> element("[data-role='security-decision']") |> render()
       assert row =~ "nothing to create"
@@ -1128,7 +929,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     test "the pre-apply inverse check lists configured securities the import misses",
          %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       leftover = create_security!(%{name: "Leftover AG", isin: "DE000LEFT003"})
       attach_assignment!(leftover)
 
@@ -1191,7 +992,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     #   list of notes that carry a list.
     test "the leftover-configuration list is an attention data note linking each security",
          %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       leftover = create_security!(%{name: "Leftover AG", isin: "DE000LEFT003"})
       attach_assignment!(leftover)
 
@@ -1264,7 +1065,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - An incremental file renders no leftover panel.
     # - It renders the reason instead of nothing at all.
     test "an incremental file skips the leftover check and says so", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
 
       # Six transacted, configured securities the sample file does not touch:
       # below half coverage AND above the noise floor, so the check is skipped.
@@ -1297,7 +1098,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - The matched row notes the file's name and says the stored one is kept.
     # - The stored security is unchanged.
     test "a matched row notes a name that differs in the file", %{conn: conn} do
-      _portfolio = setup_portfolio()
+      portfolio!("PP Import Target")
       stored = create_security!(%{name: "Renamed Long Ago AG", isin: "USEXMPL10014"})
 
       {:ok, view, _html} = live(conn, "/imports")
@@ -1348,18 +1149,13 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # WKN; the preview now resolves the second row onto the first row's
     # creation, as the apply does, so it asks for no decision there.)
     defp force_duplicate_isin_create(conn) do
-      _portfolio = setup_portfolio()
+      portfolio!("PP Import Target")
       _a = create_security!(%{name: "Share Class A", isin: "DE000COLL006"})
       _b = create_security!(%{name: "Share Class B", wkn: "AMB001"})
 
       {:ok, view, _html} = live(conn, "/imports")
 
-      upload_payload(
-        view,
-        "duplicate_isin_create.json",
-        fixture!("duplicate_isin_create.json"),
-        "application/json"
-      )
+      upload(view, "duplicate_isin_create.json", fixture!("duplicate_isin_create.json"))
 
       decision_key =
         resolution_key!("duplicate_isin_create.json", &(&1.status == :needs_decision))
@@ -1372,8 +1168,8 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         "security" => %{decision_key => %{"choice" => "create"}}
       }
 
-      view |> element("form#pp-import-apply") |> render_change(keyed(mapping))
-      view |> element("form#pp-import-apply") |> render_submit(keyed(mapping))
+      view |> element("form#pp-import-apply") |> render_change(mapping_params(mapping))
+      view |> element("form#pp-import-apply") |> render_submit(mapping_params(mapping))
 
       {view, render_async(view, 1_000)}
     end
@@ -1404,16 +1200,15 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     test "remapping onto an existing security can record the ISIN change end-to-end",
          %{conn: conn} do
-      _portfolio = setup_portfolio()
+      portfolio!("PP Import Target")
       acme = create_security!(%{name: "Acme AG", isin: "DE000ACME016", wkn: "ACM111"})
 
       {:ok, view, _html} = live(conn, "/imports")
 
-      upload_payload(
+      upload(
         view,
         "wrong_ordering_new_identity.json",
-        fixture!("wrong_ordering_new_identity.json"),
-        "application/json"
+        fixture!("wrong_ordering_new_identity.json")
       )
 
       assert has_element?(view, "[data-role='security-decision']")
@@ -1474,12 +1269,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     {:ok, view, _html} = live(conn, "/imports?locale=de")
 
-    upload_payload(
-      view,
-      "zero_amount_tax.json",
-      File.read!(Path.join(@fixtures, "zero_amount_tax.json")),
-      "application/json"
-    )
+    upload(view, "zero_amount_tax.json", fixture!("zero_amount_tax.json"))
 
     assert view |> element(".import-stats") |> render() =~
              ~s(<span class="label">#{soft}</span>)
@@ -1489,8 +1279,8 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       "depot" => %{"Depot" => %{"target" => "create:Depot", "cash" => "pp:Cash"}}
     }
 
-    view |> element("form#pp-import-apply") |> render_change(keyed(submit_params))
-    view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
+    view |> element("form#pp-import-apply") |> render_change(mapping_params(submit_params))
+    view |> element("form#pp-import-apply") |> render_submit(mapping_params(submit_params))
     done_html = render_async(view, 1_000)
 
     assert done_html =~ "Import abgeschlossen"
@@ -1501,49 +1291,10 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     {:ok, view, _html} = live(conn, "/imports?locale=en")
 
-    upload_payload(
-      view,
-      "zero_amount_tax.json",
-      File.read!(Path.join(@fixtures, "zero_amount_tax.json")),
-      "application/json"
-    )
+    upload(view, "zero_amount_tax.json", fixture!("zero_amount_tax.json"))
 
     assert view |> element(".import-stats") |> render() =~
              ~s(<span class="label">Cash accounts</span>)
-  end
-
-  defp row_key(kind, name), do: Mapping.row_key(kind, name)
-
-  defp keyed(%{} = params) do
-    params
-    |> key_rows("cash", "cash")
-    |> key_rows("depot", "depot")
-    |> Map.update("remember", nil, fn
-      %{} = remember -> remember |> key_rows("cash", "cash") |> key_rows("depot", "depot")
-      other -> other
-    end)
-    |> Enum.reject(fn {_field, value} -> is_nil(value) end)
-    |> Map.new()
-  end
-
-  defp key_rows(params, field, kind) do
-    case Map.get(params, field) do
-      %{} = rows ->
-        Map.put(params, field, Map.new(rows, fn {name, v} -> {row_key(kind, name), v} end))
-
-      _other ->
-        params
-    end
-  end
-
-  defp setup_portfolio do
-    {:ok, p} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "PP Import Target",
-        base_currency_code: "EUR"
-      })
-
-    p
   end
 
   defp css_rule(css, selector) do
@@ -1589,12 +1340,12 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     {:ok, view, _html} = live(conn, "/imports")
     upload_sample(view)
-    view |> element("form#pp-import-apply") |> render_submit(keyed(mapping))
+    view |> element("form#pp-import-apply") |> render_submit(mapping_params(mapping))
     assert render_async(view, 1_000) =~ "Created transactions: 13"
 
     {:ok, view, _html} = live(conn, "/imports")
     upload_sample(view)
-    view |> element("form#pp-import-apply") |> render_change(keyed(mapping))
+    view |> element("form#pp-import-apply") |> render_change(mapping_params(mapping))
     html = view |> element("form#pp-import-apply") |> render_submit()
     html = if html =~ "Import complete", do: html, else: render_async(view, 1_000)
 
@@ -1619,7 +1370,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   # - The result lists the internal transfer with its row, kind, date and the
   #   two file names.
   test "the result lists an internal transfer instead of failing", %{conn: conn} do
-    portfolio = setup_portfolio()
+    portfolio = portfolio!("PP Import Target")
 
     {:ok, main} =
       Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
@@ -1641,12 +1392,12 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       ])
 
     {:ok, view, _html} = live(conn, "/imports")
-    upload_payload(view, "transfer.json", body, "application/json")
+    upload(view, "transfer.json", body)
 
     view
     |> element("form#pp-import-apply")
     |> render_submit(
-      keyed(%{
+      mapping_params(%{
         "cash" => %{"Giro" => "existing:#{main.id}", "Tagesgeld" => "existing:#{main.id}"}
       })
     )
@@ -1669,7 +1420,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   # Acceptance criteria:
   # - The internal transfer's line reads its day "01.02.2025".
   test "the German result names a skipped transfer's day as DD.MM.YYYY", %{conn: conn} do
-    portfolio = setup_portfolio()
+    portfolio = portfolio!("PP Import Target")
 
     {:ok, main} =
       Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
@@ -1691,12 +1442,12 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       ])
 
     {:ok, view, _html} = live(conn, "/imports?locale=de")
-    upload_payload(view, "transfer.json", body, "application/json")
+    upload(view, "transfer.json", body)
 
     view
     |> element("form#pp-import-apply")
     |> render_submit(
-      keyed(%{
+      mapping_params(%{
         "cash" => %{"Giro" => "existing:#{main.id}", "Tagesgeld" => "existing:#{main.id}"}
       })
     )
@@ -1718,7 +1469,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   # - The row whose content hash a merge retired is listed among the records
   #   already booked, with the retired-hash reason in German.
   test "a row a merge removed is named as such, in German", %{conn: conn} do
-    portfolio = setup_portfolio()
+    portfolio = portfolio!("PP Import Target")
 
     body =
       pp_json([
@@ -1766,7 +1517,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     conn = put_req_header(conn, "accept-language", "de-DE,de;q=0.9")
     {:ok, view, _html} = live(conn, "/imports")
-    upload_payload(view, "transfer.json", body, "application/json")
+    upload(view, "transfer.json", body)
     html = view |> element("form#pp-import-apply") |> render_submit()
     html = if html =~ "Import abgeschlossen", do: html, else: render_async(view, 1_000)
 
@@ -1791,7 +1542,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - The name's select offers "Decide…", selected, and prefills nothing.
     # - Confirm is disabled and the hint names the cash account.
     test "an ambiguous name is not prefilled and holds the import", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       legacy_cash_account!(portfolio, "Giro")
       legacy_cash_account!(portfolio, "Giro")
 
@@ -1806,11 +1557,11 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "ambiguous.json", body, "application/json")
+      upload(view, "ambiguous.json", body)
 
       assert has_element?(
                view,
-               ~s(select[name="cash[#{row_key("cash", "Giro")}]"] option[value=""][selected])
+               ~s(select[name="cash[#{Mapping.row_key("cash", "Giro")}]"] option[value=""][selected])
              )
 
       assert has_element?(view, "#pp-import-confirm[disabled]")
@@ -1835,15 +1586,15 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     test "a remap that moves another account's former name says so, and moves it", %{
       conn: conn
     } do
-      portfolio = setup_portfolio()
-      giro = cash_account!(portfolio, "Giro")
+      portfolio = portfolio!("PP Import Target")
+      giro = cash!(portfolio, "Giro")
 
       {:ok, main} =
         Portfolios.update_cash_account(Portfolixir.Actor.owner_ui(), giro, %{
           name: "Main account"
         })
 
-      household = cash_account!(portfolio, "Household")
+      household = cash!(portfolio, "Household")
 
       body =
         pp_json([
@@ -1851,21 +1602,21 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "move.json", body, "application/json")
+      upload(view, "move.json", body)
 
       view
       |> element("form#pp-import-apply")
-      |> render_change(keyed(%{"cash" => %{"Giro" => "existing:#{household.id}"}}))
+      |> render_change(mapping_params(%{"cash" => %{"Giro" => "existing:#{household.id}"}}))
 
-      remember = view |> element(row("cash", "Giro") <> " [data-role='mapping-remember']")
+      remember = view |> element(mapping_row("cash", "Giro") <> " [data-role='mapping-remember']")
 
       assert render(remember) =~
                "“Giro” becomes a former name of Household and is then no longer a former name of Main account."
 
       assert has_element?(
                view,
-               row("cash", "Giro") <>
-                 ~s( input[type="checkbox"][name="remember[cash][#{row_key("cash", "Giro")}]"][checked])
+               mapping_row("cash", "Giro") <>
+                 ~s( input[type="checkbox"][name="remember[cash][#{Mapping.row_key("cash", "Giro")}]"][checked])
              )
 
       view |> element("form#pp-import-apply") |> render_submit()
@@ -1883,20 +1634,20 @@ defmodule PortfolixirWeb.ImportsLiveTest do
              |> Floki.text() =~
                "“Giro” is now a former name of Household and no longer of Main account."
 
-      assert Repo.get!(Portfolixir.Portfolios.CashAccount, main.id).former_names == []
-      assert Repo.get!(Portfolixir.Portfolios.CashAccount, household.id).former_names == ["Giro"]
+      assert Repo.get!(CashAccount, main.id).former_names == []
+      assert Repo.get!(CashAccount, household.id).former_names == ["Giro"]
     end
 
     test "unticked, a remap leaves another account's former name where it is", %{conn: conn} do
-      portfolio = setup_portfolio()
-      giro = cash_account!(portfolio, "Giro")
+      portfolio = portfolio!("PP Import Target")
+      giro = cash!(portfolio, "Giro")
 
       {:ok, main} =
         Portfolios.update_cash_account(Portfolixir.Actor.owner_ui(), giro, %{
           name: "Main account"
         })
 
-      household = cash_account!(portfolio, "Household")
+      household = cash!(portfolio, "Household")
 
       body =
         pp_json([
@@ -1904,25 +1655,27 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "move.json", body, "application/json")
+      upload(view, "move.json", body)
 
       params =
-        keyed(%{
+        mapping_params(%{
           "cash" => %{"Giro" => "existing:#{household.id}"},
           "remember" => %{"cash" => %{"Giro" => "false"}}
         })
 
       view |> element("form#pp-import-apply") |> render_change(params)
 
-      assert view |> element(row("cash", "Giro") <> " [data-role='mapping-remember']") |> render() =~
+      assert view
+             |> element(mapping_row("cash", "Giro") <> " [data-role='mapping-remember']")
+             |> render() =~
                "Holds for this import only. A future import suggests “Main account” again."
 
       view |> element("form#pp-import-apply") |> render_submit()
       assert render_async(view, 1_000) =~ "Created transactions: 1"
       refute has_element?(view, "[data-role='remembered-names']")
 
-      assert Repo.get!(Portfolixir.Portfolios.CashAccount, main.id).former_names == ["Giro"]
-      assert Repo.get!(Portfolixir.Portfolios.CashAccount, household.id).former_names == []
+      assert Repo.get!(CashAccount, main.id).former_names == ["Giro"]
+      assert Repo.get!(CashAccount, household.id).former_names == []
     end
 
     # User story:
@@ -1938,8 +1691,8 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     test "an unchanged prefill is never remembered, so a removal made meanwhile holds", %{
       conn: conn
     } do
-      portfolio = setup_portfolio()
-      giro = cash_account!(portfolio, "Giro")
+      portfolio = portfolio!("PP Import Target")
+      giro = cash!(portfolio, "Giro")
 
       {:ok, main} =
         Portfolios.update_cash_account(Portfolixir.Actor.owner_ui(), giro, %{
@@ -1952,11 +1705,11 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "prefill.json", body, "application/json")
+      upload(view, "prefill.json", body)
 
       assert has_element?(
                view,
-               ~s(select[name="cash[#{row_key("cash", "Giro")}]"] option[value="existing:#{main.id}"][selected])
+               ~s(select[name="cash[#{Mapping.row_key("cash", "Giro")}]"] option[value="existing:#{main.id}"][selected])
              )
 
       {:ok, _} =
@@ -1969,7 +1722,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       view |> element("form#pp-import-apply") |> render_submit()
 
       assert render_async(view, 1_000) =~ "Created transactions: 1"
-      assert Repo.get!(Portfolixir.Portfolios.CashAccount, main.id).former_names == []
+      assert Repo.get!(CashAccount, main.id).former_names == []
     end
 
     # User story:
@@ -1982,9 +1735,9 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - The apply writes nothing and the page names the cause.
     # - The account mapping is recomputed from the current accounts.
     test "a mapping that names an account merged away since is refreshed", %{conn: conn} do
-      portfolio = setup_portfolio()
-      old = cash_account!(portfolio, "Savings (old)")
-      survivor = cash_account!(portfolio, "Savings")
+      portfolio = portfolio!("PP Import Target")
+      old = cash!(portfolio, "Savings (old)")
+      survivor = cash!(portfolio, "Savings")
 
       body =
         pp_json([
@@ -1997,11 +1750,11 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "stale.json", body, "application/json")
+      upload(view, "stale.json", body)
 
       assert has_element?(
                view,
-               ~s|select[name="cash[#{row_key("cash", "Savings (old)")}]"] option[value="existing:#{old.id}"][selected]|
+               ~s|select[name="cash[#{Mapping.row_key("cash", "Savings (old)")}]"] option[value="existing:#{old.id}"][selected]|
              )
 
       {:ok, _} =
@@ -2027,7 +1780,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
       assert has_element?(
                view,
-               ~s|select[name="cash[#{row_key("cash", "Savings (old)")}]"] option[value="create:Savings (old)"][selected]|
+               ~s|select[name="cash[#{Mapping.row_key("cash", "Savings (old)")}]"] option[value="create:Savings (old)"][selected]|
              )
     end
   end
@@ -2048,7 +1801,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - A whole file already imported says once, above the confirm, that the
     #   import creates nothing; the confirm stays enabled.
     test "counts per row, the former-name prefill, and a file with nothing new", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
 
       rows = [
         %{"type" => "DEPOSIT", "account" => "Giro", "date" => "2025-01-02", "amount" => "100.00"},
@@ -2061,7 +1814,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       ]
 
       apply_auto!(portfolio, rows)
-      giro = Repo.get_by!(Portfolixir.Portfolios.CashAccount, name: "Giro")
+      giro = Repo.get_by!(CashAccount, name: "Giro")
 
       {:ok, _} =
         Portfolios.update_cash_account(Portfolixir.Actor.owner_ui(), giro, %{
@@ -2080,24 +1833,32 @@ defmodule PortfolixirWeb.ImportsLiveTest do
           ]
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "newer.json", pp_json(newer), "application/json")
+      upload(view, "newer.json", pp_json(newer))
 
-      assert view |> element(row("cash", "Giro") <> " [data-role='mapping-count']") |> render() =~
+      assert view
+             |> element(mapping_row("cash", "Giro") <> " [data-role='mapping-count']")
+             |> render() =~
                ~r/1 booking already imported\s*·\s*<b>1 new<\/b>/
 
       assert view
-             |> element(row("cash", "Tagesgeld") <> " [data-role='mapping-count']")
+             |> element(mapping_row("cash", "Tagesgeld") <> " [data-role='mapping-count']")
              |> render() =~
                ~r/1 booking already imported\s*·\s*<b>nothing to create<\/b>/
 
-      assert view |> element(row("cash", "Giro") <> " [data-role='mapping-basis']") |> render() =~
+      assert view
+             |> element(mapping_row("cash", "Giro") <> " [data-role='mapping-basis']")
+             |> render() =~
                "matched by a former name — Main account, formerly “Giro”"
 
-      refute has_element?(view, row("cash", "Tagesgeld") <> " [data-role='mapping-basis']")
+      refute has_element?(
+               view,
+               mapping_row("cash", "Tagesgeld") <> " [data-role='mapping-basis']"
+             )
+
       refute has_element?(view, "[data-role='nothing-to-import']")
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "same.json", pp_json(rows), "application/json")
+      upload(view, "same.json", pp_json(rows))
 
       assert view |> element("[data-role='nothing-to-import']") |> render() =~
                "All 2 entries are already imported. The import creates nothing: no booking, no account, no depot, no security."
@@ -2120,7 +1881,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     #   nothing, naming the dropped transfer; confirming creates nothing.
     test "after a merge, a drifted re-export counts nothing new and names the dropped transfer",
          %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
 
       rows = fn digits ->
         [
@@ -2147,8 +1908,8 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       end
 
       apply_auto!(portfolio, rows.(%{giro: "100.00", tagesgeld: "50.00", transfer: "20.00"}))
-      giro = Repo.get_by!(Portfolixir.Portfolios.CashAccount, name: "Giro")
-      tagesgeld = Repo.get_by!(Portfolixir.Portfolios.CashAccount, name: "Tagesgeld")
+      giro = Repo.get_by!(CashAccount, name: "Giro")
+      tagesgeld = Repo.get_by!(CashAccount, name: "Tagesgeld")
 
       {:ok, merge} = Portfolixir.Lifecycle.preview_cash_merge(tagesgeld.id, giro.id)
 
@@ -2165,10 +1926,10 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       drifted = rows.(%{giro: "100.0", tagesgeld: "50.0", transfer: "20.0"})
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "resaved.json", pp_json(drifted), "application/json")
+      upload(view, "resaved.json", pp_json(drifted))
 
       assert view
-             |> element(row("cash", "Tagesgeld") <> " [data-role='mapping-count']")
+             |> element(mapping_row("cash", "Tagesgeld") <> " [data-role='mapping-count']")
              |> render() =~
                ~r/1 booking already imported\s*·\s*1 internal transfer dropped\s*·\s*<b>nothing to create<\/b>/
 
@@ -2199,8 +1960,8 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     test "the remember box appears only on a changed prefill and says what it does", %{
       conn: conn
     } do
-      portfolio = setup_portfolio()
-      broker = cash_account!(portfolio, "Broker EUR")
+      portfolio = portfolio!("PP Import Target")
+      broker = cash!(portfolio, "Broker EUR")
 
       body =
         pp_json([
@@ -2213,38 +1974,42 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "remap.json", body, "application/json")
+      upload(view, "remap.json", body)
 
       refute has_element?(view, "[data-role='mapping-remember']")
 
       assert view
-             |> element(row("cash", "Cash EUR") <> " [data-role='mapping-count']")
+             |> element(mapping_row("cash", "Cash EUR") <> " [data-role='mapping-count']")
              |> render() =~
                "<b>1 booking new</b>"
 
       form = element(view, "form#pp-import-apply")
-      render_change(form, keyed(%{"cash" => %{"Cash EUR" => "existing:#{broker.id}"}}))
+      render_change(form, mapping_params(%{"cash" => %{"Cash EUR" => "existing:#{broker.id}"}}))
 
-      remember = view |> element(row("cash", "Cash EUR") <> " [data-role='mapping-remember']")
+      remember =
+        view |> element(mapping_row("cash", "Cash EUR") <> " [data-role='mapping-remember']")
 
       assert render(remember) =~
                "“Cash EUR” becomes a former name of Broker EUR; once a booking under the name has been imported, a future import maps the name by itself."
 
       assert has_element?(
                view,
-               ~s(#{row("cash", "Cash EUR")} input[type="checkbox"][name="remember[cash][#{row_key("cash", "Cash EUR")}]"][checked])
+               ~s(#{mapping_row("cash", "Cash EUR")} input[type="checkbox"][name="remember[cash][#{Mapping.row_key("cash", "Cash EUR")}]"][checked])
              )
 
-      render_change(form, keyed(%{"remember" => %{"cash" => %{"Cash EUR" => "false"}}}))
+      render_change(form, mapping_params(%{"remember" => %{"cash" => %{"Cash EUR" => "false"}}}))
 
       assert render(remember) =~
                "Holds for this import only. A future import suggests “+ Create new: Cash EUR” again."
 
-      refute has_element?(view, ~s(#{row("cash", "Cash EUR")} input[type="checkbox"][checked]))
+      refute has_element?(
+               view,
+               ~s(#{mapping_row("cash", "Cash EUR")} input[type="checkbox"][checked])
+             )
 
       render_change(
         form,
-        keyed(%{
+        mapping_params(%{
           "cash" => %{"Cash EUR" => "create:Cash EUR"},
           "remember" => %{"cash" => %{"Cash EUR" => "true"}}
         })
@@ -2252,7 +2017,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
       refute has_element?(view, "[data-role='mapping-remember']")
 
-      render_change(form, keyed(%{"cash" => %{"Cash EUR" => "existing:#{broker.id}"}}))
+      render_change(form, mapping_params(%{"cash" => %{"Cash EUR" => "existing:#{broker.id}"}}))
       view |> element("form#pp-import-apply") |> render_submit()
       assert render_async(view, 1_000) =~ "Created transactions: 1"
 
@@ -2276,9 +2041,9 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     #   choice holds for this import only, and names the remedy.
     # - Confirming books the row on the chosen account and remembers nothing.
     test "a remap of another account's live name is not offered, and says why", %{conn: conn} do
-      portfolio = setup_portfolio()
-      _tagesgeld = cash_account!(portfolio, "Tagesgeld")
-      reserve = cash_account!(portfolio, "Reserve")
+      portfolio = portfolio!("PP Import Target")
+      _tagesgeld = cash!(portfolio, "Tagesgeld")
+      reserve = cash!(portfolio, "Reserve")
 
       body =
         pp_json([
@@ -2291,22 +2056,24 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "live.json", body, "application/json")
+      upload(view, "live.json", body)
 
       view
       |> element("form#pp-import-apply")
-      |> render_change(keyed(%{"cash" => %{"Tagesgeld" => "existing:#{reserve.id}"}}))
+      |> render_change(mapping_params(%{"cash" => %{"Tagesgeld" => "existing:#{reserve.id}"}}))
 
       refute has_element?(view, "[data-role='mapping-remember']")
 
-      note = view |> element(row("cash", "Tagesgeld") <> " [data-role='mapping-not-remembered']")
+      note =
+        view
+        |> element(mapping_row("cash", "Tagesgeld") <> " [data-role='mapping-not-remembered']")
 
       assert render(note) =~
                "“Tagesgeld” is already the name of another account; the choice holds for this import only. Merging or renaming that account changes this:"
 
       assert has_element?(
                view,
-               row("cash", "Tagesgeld") <>
+               mapping_row("cash", "Tagesgeld") <>
                  " [data-role='mapping-not-remembered'] a[href='/portfolios']"
              )
 
@@ -2314,7 +2081,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       assert render_async(view, 1_000) =~ "Created transactions: 1"
       assert [%{cash_account_id: cash_id}] = Ledger.list_transactions()
       assert cash_id == reserve.id
-      assert Repo.get!(Portfolixir.Portfolios.CashAccount, reserve.id).former_names == []
+      assert Repo.get!(CashAccount, reserve.id).former_names == []
     end
 
     # User story (#884 F1, F7; board 04b):
@@ -2333,7 +2100,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     test "same-named accounts are told apart, and creating that name is shown as impossible", %{
       conn: conn
     } do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
       first = legacy_cash_account!(portfolio, "Verrechnungskonto")
       second = legacy_cash_account!(portfolio, "Verrechnungskonto")
       depot!(portfolio, first, "Depot 1")
@@ -2352,9 +2119,9 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "twins.json", body, "application/json")
+      upload(view, "twins.json", body)
 
-      select = ~s(select[name="cash[#{row_key("cash", "Verrechnungskonto")}]"])
+      select = ~s(select[name="cash[#{Mapping.row_key("cash", "Verrechnungskonto")}]"])
 
       assert view |> element(select <> ~s( option[value="existing:#{first.id}"])) |> render() =~
                "Verrechnungskonto · at Depot 1, Sparplan"
@@ -2368,7 +2135,8 @@ defmodule PortfolixirWeb.ImportsLiveTest do
                "+ Create new: Verrechnungskonto — not possible: the name of 2 accounts"
 
       note =
-        view |> element(row("cash", "Verrechnungskonto") <> " [data-role='mapping-ambiguous']")
+        view
+        |> element(mapping_row("cash", "Verrechnungskonto") <> " [data-role='mapping-ambiguous']")
 
       assert render(note) =~
                "2 cash accounts are named “Verrechnungskonto” (at Depot 1, Sparplan; at Depot 2, Sparplan), so there is no prefill."
@@ -2377,7 +2145,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
       render_change(
         element(view, "form#pp-import-apply"),
-        keyed(%{"cash" => %{"Verrechnungskonto" => "create:Verrechnungskonto"}})
+        mapping_params(%{"cash" => %{"Verrechnungskonto" => "create:Verrechnungskonto"}})
       )
 
       assert has_element?(view, "#pp-import-confirm[disabled]")
@@ -2387,16 +2155,16 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     end
 
     test "same-named depots carry their cash account in the depot lists", %{conn: conn} do
-      portfolio = setup_portfolio()
-      giro = cash_account!(portfolio, "Giro")
-      tagesgeld = cash_account!(portfolio, "Tagesgeld")
+      portfolio = portfolio!("PP Import Target")
+      giro = cash!(portfolio, "Giro")
+      tagesgeld = cash!(portfolio, "Tagesgeld")
       a = legacy_depot!(portfolio, giro, "Depot")
       b = legacy_depot!(portfolio, tagesgeld, "Depot")
 
       {:ok, view, _html} = live(conn, "/imports")
       upload_sample(view)
 
-      select = ~s(select[name="depot[#{row_key("depot", "Test-Depot")}][target]"])
+      select = ~s(select[name="depot[#{Mapping.row_key("depot", "Test-Depot")}][target]"])
 
       assert view |> element(select <> ~s( option[value="existing:#{a.id}"])) |> render() =~
                "Depot · with Giro"
@@ -2417,15 +2185,15 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - A live name: "… — not possible: an account already has this name".
     # - A create choice for such a name, sent anyway, counts as not made.
     test "creating a name the guard refuses is disabled with its reason", %{conn: conn} do
-      portfolio = setup_portfolio()
-      giro = cash_account!(portfolio, "Giro")
+      portfolio = portfolio!("PP Import Target")
+      giro = cash!(portfolio, "Giro")
 
       {:ok, _main} =
         Portfolios.update_cash_account(Portfolixir.Actor.owner_ui(), giro, %{
           name: "Main account"
         })
 
-      _tagesgeld = cash_account!(portfolio, "Tagesgeld")
+      _tagesgeld = cash!(portfolio, "Tagesgeld")
 
       body =
         pp_json([
@@ -2439,17 +2207,17 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "taken.json", body, "application/json")
+      upload(view, "taken.json", body)
 
       assert view
              |> element(
-               ~s(select[name="cash[#{row_key("cash", "Giro")}]"] option[value="create:Giro"][disabled])
+               ~s(select[name="cash[#{Mapping.row_key("cash", "Giro")}]"] option[value="create:Giro"][disabled])
              )
              |> render() =~ "+ Create new: Giro — not possible: a former name of Main account"
 
       assert view
              |> element(
-               ~s(select[name="cash[#{row_key("cash", "Tagesgeld")}]"] option[value="create:Tagesgeld"][disabled])
+               ~s(select[name="cash[#{Mapping.row_key("cash", "Tagesgeld")}]"] option[value="create:Tagesgeld"][disabled])
              )
              |> render() =~
                "+ Create new: Tagesgeld — not possible: an account already has this name"
@@ -2458,7 +2226,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
       render_change(
         element(view, "form#pp-import-apply"),
-        keyed(%{"cash" => %{"Giro" => "create:Giro"}})
+        mapping_params(%{"cash" => %{"Giro" => "create:Giro"}})
       )
 
       assert has_element?(view, "#pp-import-confirm[disabled]")
@@ -2475,7 +2243,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - The row says nothing is to be created and carries no attention note.
     # - The confirm is enabled, and confirming creates nothing.
     test "an ambiguous name whose bookings are all imported needs no decision", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
 
       rows = [
         %{"type" => "DEPOSIT", "account" => "Giro", "date" => "2025-01-02", "amount" => "100.00"}
@@ -2485,9 +2253,11 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       legacy_cash_account!(portfolio, "Giro")
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "again.json", pp_json(rows), "application/json")
+      upload(view, "again.json", pp_json(rows))
 
-      assert view |> element(row("cash", "Giro") <> " [data-role='mapping-count']") |> render() =~
+      assert view
+             |> element(mapping_row("cash", "Giro") <> " [data-role='mapping-count']")
+             |> render() =~
                "nothing to create"
 
       refute has_element?(view, "[data-role='mapping-ambiguous']")
@@ -2509,9 +2279,9 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - The result lists the row with its kind, date, amount and file
     #   account, and the set balance of the survivor that absorbs it.
     test "the result lists a booking behind a set balance a merge adjusted", %{conn: conn} do
-      portfolio = setup_portfolio()
-      old = cash_account!(portfolio, "Savings (old)")
-      survivor = cash_account!(portfolio, "Savings")
+      portfolio = portfolio!("PP Import Target")
+      old = cash!(portfolio, "Savings (old)")
+      survivor = cash!(portfolio, "Savings")
 
       {:ok, _anchor} =
         Ledger.set_cash_balance(Portfolixir.Actor.owner_ui(), old, %{
@@ -2546,7 +2316,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "behind.json", body, "application/json")
+      upload(view, "behind.json", body)
       view |> element("form#pp-import-apply") |> render_submit()
       assert render_async(view, 1_000) =~ "Created transactions: 2"
 
@@ -2571,9 +2341,9 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # Acceptance criteria:
     # - The line reads the booking "15.04.2025" and the balance "31.05.2025".
     test "the German result names both days of a booking behind a set balance", %{conn: conn} do
-      portfolio = setup_portfolio()
-      old = cash_account!(portfolio, "Savings (old)")
-      survivor = cash_account!(portfolio, "Savings")
+      portfolio = portfolio!("PP Import Target")
+      old = cash!(portfolio, "Savings (old)")
+      survivor = cash!(portfolio, "Savings")
 
       {:ok, _anchor} =
         Ledger.set_cash_balance(Portfolixir.Actor.owner_ui(), old, %{
@@ -2602,7 +2372,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
         ])
 
       {:ok, view, _html} = live(conn, "/imports?locale=de")
-      upload_payload(view, "behind.json", body, "application/json")
+      upload(view, "behind.json", body)
       view |> element("form#pp-import-apply") |> render_submit()
       render_async(view, 1_000)
 
@@ -2624,7 +2394,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     #   identical-row group closed, the others open.
     # - Each row names its kind, date, amount and file account.
     test "the result groups the skipped bookings by layer", %{conn: conn} do
-      portfolio = setup_portfolio()
+      portfolio = portfolio!("PP Import Target")
 
       rows = [
         %{"type" => "DEPOSIT", "account" => "Giro", "date" => "2025-01-02", "amount" => "100.00"},
@@ -2634,7 +2404,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       apply_auto!(portfolio, rows)
 
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "again.json", pp_json(rows), "application/json")
+      upload(view, "again.json", pp_json(rows))
       view |> element("form#pp-import-apply") |> render_submit()
       render_async(view, 1_000)
 
@@ -2657,25 +2427,12 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     end
   end
 
-  defp row(kind, name), do: "#mapping-#{kind}-#{row_key(kind, name)}"
-
   # Imports `rows` once through the auto-resolving path, so their content
   # hashes are held and their accounts exist.
   defp apply_auto!(portfolio, rows) do
     {:ok, preview} = Portfolixir.Imports.parse_portfolio_performance(pp_json(rows))
     {:ok, _result} = Portfolixir.Imports.apply(preview, %{portfolio_id: portfolio.id})
     :ok
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
   end
 
   # A duplicate depot name from before the name guard, inserted the way the
@@ -2701,17 +2458,6 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     account
   end
 
-  defp cash_account!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
   # A duplicate name from before the name guard, inserted the way the old
   # writer did.
   defp legacy_cash_account!(portfolio, name) do
@@ -2719,7 +2465,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       Ecto.Multi.new()
       |> Ecto.Multi.insert(
         :account,
-        Ecto.Changeset.change(%Portfolixir.Portfolios.CashAccount{}, %{
+        Ecto.Changeset.change(%CashAccount{}, %{
           portfolio_id: portfolio.id,
           name: name,
           currency_code: "EUR"
@@ -2766,7 +2512,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     # - Confirming books the six sound rows; the bad row books nothing.
     test "a CSV transfer without a Gegenkonto is named in German and the rest imports",
          %{conn: conn} do
-      _portfolio = setup_portfolio()
+      portfolio!("PP Import Target")
 
       body = """
       Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
@@ -2781,7 +2527,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
       conn = put_req_header(conn, "accept-language", "de-DE,de;q=0.9")
       {:ok, view, _html} = live(conn, "/imports")
-      upload_payload(view, "export.csv", body, "text/csv")
+      upload(view, "export.csv", body)
 
       assert has_element?(view, ".workspace-section > h2", "Vorschau")
       refute has_element?(view, ".workspace-section > h2", "Übersicht")
@@ -2803,7 +2549,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       view
       |> element("form#pp-import-apply")
       |> render_submit(
-        keyed(%{"cash" => %{"Giro" => "create:Giro", "Tagesgeld" => "create:Tagesgeld"}})
+        mapping_params(%{"cash" => %{"Giro" => "create:Giro", "Tagesgeld" => "create:Tagesgeld"}})
       )
 
       assert render_async(view, 1_000) =~ "Import abgeschlossen"
@@ -2827,7 +2573,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   #   lists one security to create and one matched "via name" onto "Bar
   #   Holding"; the confirm creates one security and two bookings on it.
   test "a row matched onto the file's own creation is confirmed as previewed", %{conn: conn} do
-    _portfolio = setup_portfolio()
+    portfolio!("PP Import Target")
 
     bar = %{"name" => "Bar Holding", "currency" => "EUR"}
 
@@ -2848,7 +2594,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
       end
 
     {:ok, view, _html} = live(conn, "/imports")
-    upload_payload(view, "synthetic.json", pp_json(rows), "application/json")
+    upload(view, "synthetic.json", pp_json(rows))
 
     assert view |> element("[data-role='plain-creates'] summary") |> render() =~
              "1 new security will be created"

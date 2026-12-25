@@ -20,6 +20,7 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
 
   import Ecto.Query
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.ImportsPage, only: [mapping_params: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -98,7 +99,11 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
     assert counts() == before
 
     form = element(view, "form#pp-import-apply")
-    render_change(form, keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+
+    render_change(
+      form,
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     assert note(view, "cash", "Tagesgeld Extra") == @cash_note
 
@@ -158,7 +163,11 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
            )
 
     form = element(view, "form#pp-import-apply")
-    render_change(form, keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+
+    render_change(
+      form,
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     assert has_element?(
              view,
@@ -205,7 +214,11 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
     refute has_element?(view, row("cash", "Tagesgeld Extra") <> " [data-role='mapping-basis']")
 
     form = element(view, "form#pp-import-apply")
-    render_change(form, keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{festgeld.id}"}}))
+
+    render_change(
+      form,
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{festgeld.id}"}})
+    )
 
     refute has_element?(view, row("cash", "Tagesgeld Extra") <> " [data-role='mapping-basis']")
     assert note(view, "cash", "Tagesgeld Extra") == @cash_note
@@ -351,7 +364,11 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
     assert has_element?(view, "#pp-import-confirm[disabled]")
 
     form = element(view, "form#pp-import-apply")
-    render_change(form, keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+
+    render_change(
+      form,
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     marker = max_transaction_id()
     view |> element("form#pp-import-apply") |> render_submit()
@@ -468,7 +485,7 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
     view
     |> element("form#pp-import-apply")
     |> render_change(
-      keyed(%{
+      mapping_params(%{
         "depot" => %{
           "Depot Muster" => %{"target" => "existing:#{zwei.id}", "cash" => "pp:Test-Cash"}
         }
@@ -590,7 +607,7 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
 
     tab2
     |> element("form#pp-import-apply")
-    |> render_change(keyed(%{"cash" => %{"Second Cash" => "existing:#{test_cash.id}"}}))
+    |> render_change(mapping_params(%{"cash" => %{"Second Cash" => "existing:#{test_cash.id}"}}))
 
     send(held, {:imports_refine_gate, :release})
     render_async(tab1)
@@ -635,7 +652,7 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
     # them over deliberately, as the twin's history is the test's own.
     render_change(
       form,
-      keyed(%{"cash" => %{"Tagesgeld Extra" => "create:Tagesgeld Extra"}})
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "create:Tagesgeld Extra"}})
       |> Map.put("include_portfolio", %{"#{twin.id}" => "true"})
     )
 
@@ -779,7 +796,7 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
 
     render_change(
       form,
-      keyed(%{"depot" => %{"Depot Muster Neu" => %{"target" => "existing:#{depot.id}"}}})
+      mapping_params(%{"depot" => %{"Depot Muster Neu" => %{"target" => "existing:#{depot.id}"}}})
     )
 
     assert has_element?(
@@ -915,7 +932,11 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
              "Vor dem Import noch zuzuordnen: Verrechnungskonto: Tagesgeld Extra"
 
     form = element(view, "form#pp-import-apply")
-    render_change(form, keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
+
+    render_change(
+      form,
+      mapping_params(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
+    )
 
     assert has_element?(
              view,
@@ -1243,22 +1264,6 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
     |> Floki.text()
     |> String.replace(~r/\s+/, " ")
     |> String.trim()
-  end
-
-  defp keyed(%{} = params) do
-    params
-    |> key_rows("cash")
-    |> key_rows("depot")
-  end
-
-  defp key_rows(params, kind) do
-    case Map.get(params, kind) do
-      %{} = rows ->
-        Map.put(params, kind, Map.new(rows, fn {name, v} -> {row_key(kind, name), v} end))
-
-      _other ->
-        params
-    end
   end
 
   # --- the world -------------------------------------------------------------
