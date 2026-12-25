@@ -10,14 +10,7 @@ defmodule PortfolixirWeb.Api.V1.IncomeWithoutRateTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios.Income
   alias Portfolixir.WorldFixtures
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
 
   defp dividend!(portfolio, cash, security, net, currency, date) do
     {:ok, tx} =
@@ -61,80 +54,6 @@ defmodule PortfolixirWeb.Api.V1.IncomeWithoutRateTest do
     dividend!(world.portfolio, twd.cash, twd_payer, "3300", "TWD", ~D[2025-03-14])
 
     %{portfolio: world.portfolio, twd_payer: twd_payer}
-  end
-
-  test "control: the TWD payment has no rate path and is flagged", %{portfolio: portfolio} do
-    report = Income.for_portfolio(portfolio.id)
-
-    assert report.base_currency == "EUR"
-    assert report.unconverted_count == 1
-
-    assert [%{converted: false, currency: "TWD"}] =
-             Enum.reject(report.transactions, & &1.converted)
-  end
-
-  # User story (security review 2026-10-12, K07):
-  # As the operator or the agent reading the income report,
-  # I want a payment with no rate path to the base currency left out of
-  # every base-currency total and named, with its currency,
-  # so that a total never adds two currencies one to one.
-  #
-  # Acceptance criteria:
-  # - The year's totals, the months and the per-position rows count the
-  #   EUR payment only; the TWD payer has no per-position row.
-  # - excluded names the count and the currency with its security; the
-  #   per-transaction detail keeps the payment, flagged converted false.
-  # - The payload carries computation_basis, whose gaps say a payment
-  #   without a rate is excluded and named; the conversion note says so.
-  test "API: a payment without a rate path is excluded from every total and named",
-       %{conn: conn, portfolio: portfolio, twd_payer: twd_payer} do
-    data =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/#{portfolio.id}/income")
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert data["base_currency"] == "EUR"
-    assert data["unconverted_count"] == 1
-
-    [year] = data["annual"]
-
-    assert year["total"] == "100",
-           "the 2025 income total is #{year["total"]} EUR (100 EUR + 3300 TWD counted 1:1)"
-
-    assert year["dividends_total"] == "100"
-    assert year["months"]["3"]["dividends"] == "100"
-    refute Enum.any?(data["positions"], &(&1["security_id"] == twd_payer.id))
-
-    assert data["excluded"] == %{
-             "count" => 1,
-             "currencies" => [
-               %{
-                 "currency_code" => "TWD",
-                 "count" => 1,
-                 "securities" => ["Synthetic Taipei Payer"],
-                 "interest_count" => 0
-               }
-             ]
-           }
-
-    assert [%{"converted" => false, "currency" => "TWD"} = unconverted] =
-             Enum.reject(data["transactions"], & &1["converted"])
-
-    # Its base-currency figures are null, never its native amount at parity;
-    # the native figures stay.
-    assert unconverted["gross"] == nil
-    assert unconverted["tax"] == nil
-    assert unconverted["net"] == nil
-    assert unconverted["native_gross"] == "3300"
-    assert unconverted["native_net"] == "3300"
-
-    basis = data["computation_basis"]
-    assert is_map(basis), "income payload keys: #{inspect(data |> Map.keys() |> Enum.sort())}"
-    assert basis["gaps"] =~ "excluded"
-    assert basis["reference"] =~ "on or before"
-    assert data["conversion_note"] =~ "excluded"
   end
 
   # User story (security review 2026-10-12, K07):

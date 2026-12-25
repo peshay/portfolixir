@@ -1,12 +1,38 @@
 defmodule Portfolixir.Portfolios.IncomeTest do
+  # Every name and figure is synthetic. A rate is one row per pair and day: the
+  # days with a rate here are this file's own.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
 
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      book_cash!: 4,
+      book_cash!: 5,
+      cash!: 3,
+      create_security!: 1,
+      put_rate!: 3
+    ]
+
   alias Portfolixir.Portfolios.Income
-  alias Portfolixir.WorldFixtures
+
+  # `world` paid into a cash account of its own in `currency`.
+  defp paid_in(world, currency),
+    do: %{world | cash: cash!(world.portfolio, "#{currency} Cash", currency)}
+
+  # The figures of a payment or a position in the portfolio's currency, and in
+  # the currency they were paid in.
+  defp base(row), do: {digits(row.gross), digits(row.tax), digits(row.net)}
+  defp native(row), do: {digits(row.native_gross), digits(row.native_tax), digits(row.native_net)}
+
+  # The months of a year that hold a payment: dividends and interest.
+  defp paid_months(year) do
+    for month <- 1..12,
+        %{dividends: dividends, interest: interest} = Map.fetch!(year.months, month),
+        not (Decimal.equal?(dividends, 0) and Decimal.equal?(interest, 0)),
+        do: {month, digits(dividends), digits(interest)}
+  end
 
   # User story:
   # As a local portfolio maintainer,
@@ -16,192 +42,217 @@ defmodule Portfolixir.Portfolios.IncomeTest do
   # so that I can see what my holdings actually paid without leaving the app.
   #
   # Acceptance criteria:
-  # - The annual matrix splits dividends and interest per month with a yearly
-  #   total, all as Decimal amounts in the portfolio base currency.
+  # - A booking holds the cash credited and the tax withheld: every payment
+  #   reads net = the cash, gross = net + tax, a taxed interest booking and a
+  #   bond's coupon as a dividend; without tax gross is the net. The newest
+  #   payment leads.
+  # - The annual matrix splits dividends and interest per month, before tax,
+  #   with a yearly total; the newest year leads.
   # - The per-position table reports security, gross, withheld tax, net, number
-  #   of payments and the last payment date; gross = net + withheld tax.
-  # - Interest that names a security, a bond's coupon, stands on that
-  #   security's row, other interest on a row without one; the matrix counts
-  #   both as interest (#928, ADR-0051's amendment of 2026-10-09).
-  # - Foreign-currency income is converted via the EUR hub at the booking date's
-  #   stored rate while the original currency stays visible.
+  #   of payments and the last one, the highest payer first. Interest that names
+  #   a security, a bond's coupon, stands on that security's row, other interest
+  #   on a row without one; the matrix counts both as interest.
+  test "a year of payments reads as its months, its positions and its payments" do
+    world = base_world()
+    payer = create_security!(name: "Payer Inc", ticker: "PAY")
+    bond = create_security!(name: "Rail Bond 2031", ticker: "RLB", asset_class: "bond")
 
-  defp dividend!(%{portfolio: portfolio, cash: cash}, security, opts) do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        security_id: WorldFixtures.security_id_for(security),
-        type: "dividend",
-        date: Keyword.fetch!(opts, :date),
-        gross_amount: Keyword.fetch!(opts, :net),
-        taxes: Keyword.get(opts, :tax, "0"),
-        currency_code: Keyword.get(opts, :currency, "EUR")
-      })
+    book_cash!(world, "dividend", "40", ~D[2024-09-16], security_id: payer.id)
+    book_cash!(world, "dividend", "73.62", ~D[2025-03-14], security_id: payer.id, taxes: "26.38")
+    book_cash!(world, "interest", "73.62", ~D[2025-06-30], taxes: "26.38")
+    book_cash!(world, "interest", "36.81", ~D[2025-09-15], security_id: bond.id, taxes: "13.19")
+    book_cash!(world, "dividend", "90", ~D[2025-09-19], security_id: payer.id, taxes: "10")
+    book_cash!(world, "interest", "15.00", ~D[2025-12-31])
 
-    tx
-  end
+    report = Income.for_portfolio(world.portfolio.id)
 
-  defp interest!(%{portfolio: portfolio, cash: cash}, opts) do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        type: "interest",
-        date: Keyword.fetch!(opts, :date),
-        gross_amount: Keyword.fetch!(opts, :amount),
-        currency_code: Keyword.get(opts, :currency, "EUR")
-      })
+    assert {report.portfolio_id, report.base_currency} == {world.portfolio.id, "EUR"}
+    assert {report.unconverted_count, report.excluded} == {0, %{count: 0, currencies: []}}
 
-    tx
-  end
-
-  test "aggregates dividends and interest into an annual matrix in the base currency" do
-    world = WorldFixtures.base_world(currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-    dividend!(world, security, date: ~D[2025-03-15], net: "80", tax: "20")
-    dividend!(world, security, date: ~D[2025-09-15], net: "90", tax: "10")
-    interest!(world, date: ~D[2025-06-30], amount: "15")
-    dividend!(world, security, date: ~D[2024-03-15], net: "40", tax: "0")
-
-    income = Income.for_portfolio(world.portfolio.id)
-
-    assert income.base_currency == "EUR"
-    assert income.conversion_note =~ "EUR"
-
-    years = Map.new(income.annual, &{&1.year, &1})
-
-    y2025 = years[2025]
-    # March + September dividends, gross of withheld tax: (80+20)+(90+10) = 200
-    assert Decimal.equal?(y2025.dividends_total, Decimal.new("200"))
-    assert Decimal.equal?(y2025.interest_total, Decimal.new("15"))
-    assert Decimal.equal?(y2025.total, Decimal.new("215"))
-    assert Decimal.equal?(y2025.months[3].dividends, Decimal.new("100"))
-    assert Decimal.equal?(y2025.months[6].interest, Decimal.new("15"))
-    assert Decimal.equal?(y2025.months[9].dividends, Decimal.new("100"))
-
-    y2024 = years[2024]
-    assert Decimal.equal?(y2024.dividends_total, Decimal.new("40"))
-  end
-
-  test "per-position table reports gross, withheld tax, net, count and last payment" do
-    world = WorldFixtures.base_world(currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-    bond = WorldFixtures.create_security!(name: "Rail Bond 2031", ticker: nil)
-
-    dividend!(world, security, date: ~D[2025-03-15], net: "80", tax: "20")
-    dividend!(world, security, date: ~D[2025-09-15], net: "90", tax: "10")
-    WorldFixtures.book_cash!(world, "interest", "150", ~D[2026-04-15], security_id: bond.id)
-    interest!(world, date: ~D[2026-03-31], amount: "1.10")
-
-    income = Income.for_portfolio(world.portfolio.id)
-
-    assert for(p <- income.positions, do: {p.security_name, digits(p.gross), digits(p.tax)}) == [
-             {"Payer Inc", "200", "30"},
-             {"Rail Bond 2031", "150", "0"},
-             {nil, "1.1", "0"}
+    assert for(p <- report.transactions, do: {p.date, p.kind, p.security_name, base(p)}) == [
+             {~D[2025-12-31], "interest", nil, {"15", "0", "15"}},
+             {~D[2025-09-19], "dividend", "Payer Inc", {"100", "10", "90"}},
+             {~D[2025-09-15], "interest", "Rail Bond 2031", {"50", "13.19", "36.81"}},
+             {~D[2025-06-30], "interest", nil, {"100", "26.38", "73.62"}},
+             {~D[2025-03-14], "dividend", "Payer Inc", {"100", "26.38", "73.62"}},
+             {~D[2024-09-16], "dividend", "Payer Inc", {"40", "0", "40"}}
            ]
 
-    assert for(p <- income.positions, do: {p.security_id, digits(p.net)}) ==
-             [{security.id, "170"}, {bond.id, "150"}, {nil, "1.1"}]
+    assert Enum.map(report.transactions, & &1.year) == List.duplicate(2025, 5) ++ [2024]
 
-    assert for(p <- income.positions, do: {p.payment_count, p.last_payment}) ==
-             [{2, ~D[2025-09-15]}, {1, ~D[2026-04-15]}, {1, ~D[2026-03-31]}]
+    assert for(
+             year <- report.annual,
+             do:
+               {year.year, digits(year.dividends_total), digits(year.interest_total),
+                digits(year.total), paid_months(year)}
+           ) == [
+             {2025, "200", "165", "365",
+              [{3, "100", "0"}, {6, "0", "100"}, {9, "100", "50"}, {12, "0", "15"}]},
+             {2024, "40", "0", "40", [{9, "40", "0"}]}
+           ]
 
-    assert [year] = Enum.filter(income.annual, &(&1.year == 2026))
-    assert {digits(year.interest_total), digits(year.dividends_total)} == {"151.1", "0"}
+    assert for(
+             p <- report.positions,
+             do: {p.security_id, p.security_name, base(p), p.payment_count, p.last_payment}
+           ) == [
+             {payer.id, "Payer Inc", {"240", "36.38", "203.62"}, 3, ~D[2025-09-19]},
+             {nil, nil, {"115", "26.38", "88.62"}, 2, ~D[2025-12-31]},
+             {bond.id, "Rail Bond 2031", {"50", "13.19", "36.81"}, 1, ~D[2025-09-15]}
+           ]
+
+    assert report.computation_basis.series =~
+             "read alike on a dividend and on an interest booking, a bond's coupon included"
   end
 
-  test "converts a foreign-currency dividend via the EUR hub at the booking date" do
-    # 1 EUR = 1.25 USD on the booking date.
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2025-04-03],
-          rate: "1.25",
-          source: "manual"
-        }
-      ])
+  # User story:
+  # As the operator or the agent of a portfolio paid in several currencies,
+  # I want each payment converted at its own booking date's rate and each
+  # position's row in one payment currency, the converted figures beside,
+  # so that a figure never stands under a currency it is not in.
+  #
+  # Acceptance criteria:
+  # - A payment converts at the last rate stored on or before its day: at 1.25
+  #   USD per EUR in April and 1.10 in October, taxed interest as a dividend.
+  # - A security paid into a USD and a EUR account has two position rows, each
+  #   with its native figures; `security_currency` is the security's own, and
+  #   the payment's on the row of the interest that names none.
+  test "a payment converts at its own day's rate, a position has a row per payment currency" do
+    put_rate!("USD", ~D[2025-04-02], "1.25")
+    put_rate!("USD", ~D[2025-10-08], "1.10")
 
-    world = WorldFixtures.base_world(currency: "EUR", cash_currency: "USD")
-    security = WorldFixtures.create_security!(name: "US Payer", ticker: "USP", currency: "USD")
+    euros = base_world()
+    dollars = paid_in(euros, "USD")
+    payer = create_security!(name: "US Payer", ticker: "USP", currency: "USD")
+    usd = %{currency_code: "USD"}
+    dividend = Map.put(usd, :security_id, payer.id)
 
-    # 100 USD net + 25 USD tax => 125 USD gross => /1.25 = 100 EUR gross.
-    dividend!(world, security, date: ~D[2025-04-03], net: "100", tax: "25", currency: "USD")
+    book_cash!(dollars, "dividend", "100", ~D[2025-04-15], Map.put(dividend, :taxes, "25"))
+    book_cash!(euros, "dividend", "30", ~D[2025-06-02], security_id: payer.id)
+    book_cash!(dollars, "interest", "17.60", ~D[2025-10-08], Map.put(usd, :taxes, "4.40"))
+    book_cash!(dollars, "dividend", "44", ~D[2025-10-15], Map.put(dividend, :taxes, "11"))
 
-    income = Income.for_portfolio(world.portfolio.id)
+    report = Income.for_portfolio(euros.portfolio.id)
 
-    row = Enum.find(income.positions, &(&1.security_id == security.id))
-    assert row.security_currency == "USD"
-    assert Decimal.equal?(row.gross, Decimal.new("100"))
-    assert Decimal.equal?(row.tax, Decimal.new("20"))
-    assert Decimal.equal?(row.net, Decimal.new("80"))
+    assert for(p <- report.transactions, do: {p.date, p.currency, native(p), base(p)}) == [
+             {~D[2025-10-15], "USD", {"55", "11", "44"}, {"50", "10", "40"}},
+             {~D[2025-10-08], "USD", {"22", "4.4", "17.6"}, {"20", "4", "16"}},
+             {~D[2025-06-02], "EUR", {"30", "0", "30"}, {"30", "0", "30"}},
+             {~D[2025-04-15], "USD", {"125", "25", "100"}, {"100", "20", "80"}}
+           ]
 
-    years = Map.new(income.annual, &{&1.year, &1})
-    assert Decimal.equal?(years[2025].dividends_total, Decimal.new("100"))
+    assert Enum.all?(report.transactions, & &1.converted)
+
+    assert for(
+             p <- report.positions,
+             do:
+               {p.security_name, p.security_currency, p.currency, native(p), base(p),
+                p.payment_count, p.last_payment}
+           ) == [
+             {"US Payer", "USD", "USD", {"180", "36", "144"}, {"150", "30", "120"}, 2,
+              ~D[2025-10-15]},
+             {"US Payer", "USD", "EUR", {"30", "0", "30"}, {"30", "0", "30"}, 1, ~D[2025-06-02]},
+             {nil, "USD", "USD", {"22", "4.4", "17.6"}, {"20", "4", "16"}, 1, ~D[2025-10-08]}
+           ]
+
+    assert [%{year: 2025, excluded_count: 0} = year] = report.annual
+
+    assert {digits(year.dividends_total), digits(year.interest_total), digits(year.total)} ==
+             {"180", "20", "200"}
+
+    assert report.computation_basis.reference ==
+             "EUR hub rates, the most recent stored on or before each booking date"
+
+    assert report.computation_basis.positions =~ "one row per security and payment currency"
   end
 
-  # Security review 2026-10-12, K07: a booking with no rate path stays out
-  # of every base-currency total and is named, as the sibling Cash-flow
-  # facets do; it is never counted at parity.
-  test "excludes and names an unconvertible booking when no rate exists" do
-    # No EUR/GBP rate is stored, so the GBP dividend cannot be converted.
-    world = WorldFixtures.base_world(currency: "EUR", cash_currency: "GBP")
-    security = WorldFixtures.create_security!(name: "UK Payer", ticker: "UKP", currency: "GBP")
+  # User story (security review 2026-10-12, K07; #1293):
+  # As the operator or the agent reading the income report,
+  # I want a payment with no rate path to the base currency left out of every
+  # base-currency total and named, and a year of such payments kept as a year,
+  # so that a total never adds two currencies one to one and every payment the
+  # excluded note counts has a year to be found in.
+  #
+  # Acceptance criteria:
+  # - A payment without a rate on or before its day, a later rate stored or not,
+  #   is in no total and no position; its row keeps the native figures and has
+  #   no figure in the base currency.
+  # - `excluded` counts per currency, names the securities and counts the
+  #   interest that names none.
+  # - A year without a converted payment keeps its row with zero totals; every
+  #   year says how many of its payments are excluded.
+  test "a payment without a rate is in no total, named, and keeps its year" do
+    put_rate!("GBP", ~D[2025-06-20], "0.80")
 
-    dividend!(world, security, date: ~D[2025-05-01], net: "100", tax: "0", currency: "GBP")
+    euros = base_world()
+    pounds = paid_in(euros, "GBP")
+    francs = paid_in(euros, "CHF")
+    payer = create_security!(name: "Payer Inc", ticker: "PAY")
+    uk = create_security!(name: "UK Payer", ticker: "UKP", currency: "GBP")
+    albion = create_security!(name: "Albion Payer", ticker: "ALB", currency: "GBP")
+    gbp = %{currency_code: "GBP"}
 
-    income = Income.for_portfolio(world.portfolio.id)
+    book_cash!(pounds, "dividend", "20", ~D[2024-03-01], Map.put(gbp, :security_id, uk.id))
+    book_cash!(pounds, "dividend", "40", ~D[2024-05-02], Map.put(gbp, :security_id, albion.id))
+    book_cash!(pounds, "interest", "5", ~D[2024-09-30], gbp)
+    book_cash!(francs, "interest", "7", ~D[2024-12-31], currency_code: "CHF")
+    book_cash!(euros, "dividend", "30", ~D[2025-05-02], security_id: payer.id)
 
-    assert income.unconverted_count == 1
-    refute Enum.any?(income.positions, &(&1.security_id == security.id))
-    # #1293: the year keeps its row, with zero totals and its excluded count.
-    assert [%{year: 2025, excluded_count: 1} = year] = income.annual
-    assert Decimal.equal?(year.total, Decimal.new("0"))
+    book_cash!(
+      pounds,
+      "dividend",
+      "85",
+      ~D[2025-05-02],
+      Map.merge(gbp, %{security_id: uk.id, taxes: "15"})
+    )
 
-    assert income.excluded == %{
-             count: 1,
+    report = Income.for_portfolio(euros.portfolio.id)
+
+    assert report.unconverted_count == 5
+
+    assert report.excluded == %{
+             count: 5,
              currencies: [
-               %{currency_code: "GBP", count: 1, securities: ["UK Payer"], interest_count: 0}
+               %{currency_code: "CHF", count: 1, securities: [], interest_count: 1},
+               %{
+                 currency_code: "GBP",
+                 count: 4,
+                 securities: ["Albion Payer", "UK Payer"],
+                 interest_count: 1
+               }
              ]
            }
 
-    [detail] = Enum.filter(income.transactions, &(&1.year == 2025))
-    refute detail.converted
-    assert Decimal.equal?(detail.native_gross, Decimal.new("100"))
-    # No base-currency figure: never the native amount at parity.
-    assert detail.gross == nil
-    assert detail.tax == nil
-    assert detail.net == nil
-  end
+    assert for(
+             year <- report.annual,
+             do:
+               {year.year, digits(year.dividends_total), digits(year.interest_total),
+                digits(year.total), paid_months(year), year.excluded_count}
+           ) == [{2025, "30", "0", "30", [{5, "30", "0"}], 1}, {2024, "0", "0", "0", [], 4}]
 
-  test "lists per-transaction detail for a year drilldown" do
-    world = WorldFixtures.base_world(currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
+    assert for(p <- report.positions, do: {p.security_name, base(p)}) ==
+             [{"Payer Inc", {"30", "0", "30"}}]
 
-    dividend!(world, security, date: ~D[2025-03-15], net: "80", tax: "20")
-    interest!(world, date: ~D[2025-06-30], amount: "15")
+    none = {nil, nil, nil}
 
-    income = Income.for_portfolio(world.portfolio.id)
+    assert for(
+             p <- report.transactions,
+             do: {p.date, p.currency, native(p), base(p), p.converted}
+           ) ==
+             [
+               {~D[2025-05-02], "GBP", {"100", "15", "85"}, none, false},
+               {~D[2025-05-02], "EUR", {"30", "0", "30"}, {"30", "0", "30"}, true},
+               {~D[2024-12-31], "CHF", {"7", "0", "7"}, none, false},
+               {~D[2024-09-30], "GBP", {"5", "0", "5"}, none, false},
+               {~D[2024-05-02], "GBP", {"40", "0", "40"}, none, false},
+               {~D[2024-03-01], "GBP", {"20", "0", "20"}, none, false}
+             ]
 
-    detail = Enum.filter(income.transactions, &(&1.year == 2025))
-    assert length(detail) == 2
-
-    dividend_detail = Enum.find(detail, &(&1.kind == "dividend"))
-    assert Decimal.equal?(dividend_detail.gross, Decimal.new("100"))
-    assert Decimal.equal?(dividend_detail.tax, Decimal.new("20"))
-    assert Decimal.equal?(dividend_detail.net, Decimal.new("80"))
-    assert dividend_detail.security_name == "Payer Inc"
-
-    interest_detail = Enum.find(detail, &(&1.kind == "interest"))
-    assert Decimal.equal?(interest_detail.gross, Decimal.new("15"))
+    assert report.computation_basis.gaps =~ "is excluded from every total"
+    assert report.computation_basis.gaps =~ "keeps its annual row with zero totals"
   end
 
   # User story (the ADR-0015 amendment of 2026-10-07, the income report's
-  # sibling of #1107, found while triaging it):
+  # sibling of #1107):
   # As a maintainer whose USD security pays its dividend into my EUR account,
   # I want the income report to read the euros credited as euros,
   # so that the dividend is the cash that arrived, not that cash converted a
@@ -214,51 +265,43 @@ defmodule Portfolixir.Portfolios.IncomeTest do
   #   (before the amendment 80.00, 16.00 and 64.00, read as dollars).
   # - Its detail names the currency its native amounts are in, the
   #   account's: EUR, native gross 100.00.
-  # - The per-position row keeps the booking's currency, USD.
+  # - The per-position row keeps the security's currency, USD.
+  # - `conversion_note` and the basis say in whose currency the cash is read,
+  #   and what happens without a rate.
   test "a dividend credited to an account in another currency is read in that account's currency" do
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2025-07-01],
-          rate: "1.25",
-          source: "manual"
-        }
-      ])
+    put_rate!("USD", ~D[2025-07-16], "1.25")
 
-    world = WorldFixtures.base_world(currency: "EUR", cash_currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Cross Payer", ticker: "CRP", currency: "USD")
+    world = base_world()
+    payer = create_security!(name: "Cross Payer", ticker: "CRP", currency: "USD")
 
-    {:ok, _dividend} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        type: "dividend",
-        date: ~D[2025-07-01],
-        gross_amount: "80.00",
-        taxes: "20.00",
-        currency_code: "USD",
-        settlement_fx_rate: "0.8"
-      })
+    book_cash!(world, "dividend", "80.00", ~D[2025-07-16],
+      security_id: payer.id,
+      taxes: "20.00",
+      currency_code: "USD",
+      settlement_fx_rate: "0.8"
+    )
 
-    income = Income.for_portfolio(world.portfolio.id)
+    report = Income.for_portfolio(world.portfolio.id)
+    figures = {"100", "20", "80"}
 
-    assert [detail] = income.transactions
-    assert Decimal.equal?(detail.gross, Decimal.new("100.00"))
-    assert Decimal.equal?(detail.tax, Decimal.new("20.00"))
-    assert Decimal.equal?(detail.net, Decimal.new("80.00"))
-    assert detail.currency == "EUR"
-    assert Decimal.equal?(detail.native_gross, Decimal.new("100.00"))
+    assert for(p <- report.transactions, do: {p.currency, native(p), base(p), p.converted}) ==
+             [{"EUR", figures, figures, true}]
 
-    assert [row] = income.positions
-    assert row.security_currency == "USD"
-    assert Decimal.equal?(row.gross, Decimal.new("100.00"))
-    assert Decimal.equal?(row.net, Decimal.new("80.00"))
+    assert for(p <- report.positions, do: {p.security_currency, p.currency, native(p), base(p)}) ==
+             [{"USD", "EUR", figures, figures}]
 
-    years = Map.new(income.annual, &{&1.year, &1})
-    assert Decimal.equal?(years[2025].dividends_total, Decimal.new("100.00"))
-    assert income.unconverted_count == 0
+    assert for(year <- report.annual, do: {year.year, digits(year.dividends_total)}) ==
+             [{2025, "100"}]
+
+    assert report.unconverted_count == 0
+
+    assert report.conversion_note ==
+             "Amounts converted to EUR via the EUR hub at the most recent stored rate on or " <>
+               "before each booking date; a payment with no such rate is excluded from every " <>
+               "total and named in excluded, never counted at parity. Original currency " <>
+               "retained. A booking's cash and withheld tax are read in its cash account's " <>
+               "currency, the currency they were credited in."
+
+    assert report.computation_basis.currency =~ "read in its cash account's currency"
   end
 end

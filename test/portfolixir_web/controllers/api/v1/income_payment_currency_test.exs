@@ -16,27 +16,7 @@ defmodule PortfolixirWeb.Api.V1.IncomePaymentCurrencyTest do
   alias Portfolixir.Actor
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios.Income
   alias Portfolixir.WorldFixtures
-
-  defp dec(value), do: Decimal.new(value)
-
-  defp assert_dec(actual, expected, label) do
-    assert %Decimal{} = actual, "#{label}: expected a Decimal, got #{inspect(actual)}"
-    assert Decimal.equal?(actual, dec(expected)), "#{label}: expected #{expected}, got #{actual}"
-  end
-
-  # The API carries financial decimals as strings (ADR-0003).
-  defp assert_api_dec(value, expected, label) do
-    assert is_binary(value), "#{label}: expected a decimal string, got #{inspect(value)}"
-    assert_dec(dec(value), expected, label)
-  end
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
 
   defp book!(portfolio, cash, attrs) do
     {:ok, tx} =
@@ -134,104 +114,7 @@ defmodule PortfolixirWeb.Api.V1.IncomePaymentCurrencyTest do
       gross_amount: "5.00"
     })
 
-    %{portfolio: world.portfolio, payer: payer}
-  end
-
-  # User story (#1274, #1293):
-  # As the operator or the agent reading the income report,
-  # I want each per-position row in one payment currency, with its own
-  # gross, tax and net in that currency and the converted figures beside,
-  # and a year whose payments are all unconverted kept as a year,
-  # so that a figure never stands under a currency it is not in, and every
-  # payment the excluded note counts has a year to be found in.
-  #
-  # Acceptance criteria:
-  # - The USD security paid into a USD and a EUR account has two position
-  #   rows: USD 180.00 / 36.00 / 144.00 native and 150 / 30 / 120 EUR
-  #   (two dates, two rates), and EUR 30.00 / 0 / 30.00 both ways.
-  # - 2024 is an annual row with zero totals and excluded_count 2; 2025's
-  #   excluded_count is 0.
-  # - excluded names USD with its security and its one interest payment.
-  test "the report: one position row per payment currency, and a year of unconverted payments",
-       %{portfolio: portfolio, payer: payer} do
-    report = Income.for_portfolio(portfolio.id)
-
-    assert [usd_row, eur_row] = report.positions
-
-    assert usd_row.security_id == payer.id
-    assert usd_row.currency == "USD"
-    assert usd_row.security_currency == "USD"
-    assert_dec(usd_row.native_gross, "180.00", "USD row native gross")
-    assert_dec(usd_row.native_tax, "36.00", "USD row native tax")
-    assert_dec(usd_row.native_net, "144.00", "USD row native net")
-    assert_dec(usd_row.gross, "150", "USD row base gross")
-    assert_dec(usd_row.tax, "30", "USD row base tax")
-    assert_dec(usd_row.net, "120", "USD row base net")
-    assert usd_row.payment_count == 2
-    assert usd_row.last_payment == ~D[2025-10-15]
-
-    assert eur_row.security_id == payer.id
-    assert eur_row.currency == "EUR"
-    assert eur_row.security_currency == "USD"
-    assert_dec(eur_row.native_gross, "30.00", "EUR row native gross")
-    assert_dec(eur_row.native_tax, "0", "EUR row native tax")
-    assert_dec(eur_row.native_net, "30.00", "EUR row native net")
-    assert_dec(eur_row.net, "30.00", "EUR row base net")
-    assert eur_row.payment_count == 1
-
-    assert [y2025, y2024] = report.annual
-    assert y2025.year == 2025
-    assert_dec(y2025.total, "180", "2025 total")
-    assert y2025.excluded_count == 0
-
-    assert y2024.year == 2024
-    assert_dec(y2024.total, "0", "2024 total")
-    assert_dec(y2024.dividends_total, "0", "2024 dividends")
-    assert_dec(y2024.interest_total, "0", "2024 interest")
-    assert_dec(y2024.months[3].dividends, "0", "2024 March")
-    assert y2024.excluded_count == 2
-
-    assert report.excluded == %{
-             count: 2,
-             currencies: [
-               %{
-                 currency_code: "USD",
-                 count: 2,
-                 securities: ["Synthetic Dollar Payer"],
-                 interest_count: 1
-               }
-             ]
-           }
-  end
-
-  test "the API serves the per-currency position rows and the unconverted year", %{
-    conn: conn,
-    portfolio: portfolio
-  } do
-    data =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/#{portfolio.id}/income")
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert [usd_row, eur_row] = data["positions"]
-    assert usd_row["currency"] == "USD"
-    assert usd_row["security_currency"] == "USD"
-    assert_api_dec(usd_row["native_gross"], "180.00", "API USD native gross")
-    assert_api_dec(usd_row["native_tax"], "36.00", "API USD native tax")
-    assert_api_dec(usd_row["native_net"], "144.00", "API USD native net")
-    assert_api_dec(usd_row["net"], "120", "API USD base net")
-    assert eur_row["currency"] == "EUR"
-    assert_api_dec(eur_row["native_net"], "30.00", "API EUR native net")
-
-    assert [%{"year" => 2025, "excluded_count" => 0}, y2024] = data["annual"]
-    assert y2024["year"] == 2024
-    assert y2024["excluded_count"] == 2
-    assert_api_dec(y2024["total"], "0", "API 2024 total")
-
-    assert [%{"currency_code" => "USD", "interest_count" => 1}] = data["excluded"]["currencies"]
-    assert data["computation_basis"]["gaps"] =~ "keeps its annual row"
+    %{portfolio: world.portfolio}
   end
 
   # User story (#1274, board 02 ③):
