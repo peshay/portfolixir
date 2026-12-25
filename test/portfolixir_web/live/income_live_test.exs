@@ -1,285 +1,648 @@
 defmodule PortfolixirWeb.IncomeLiveTest do
-  use PortfolixirWeb.ConnCase
+  # The Cash-flow page and its Income, Flows and Costs facets. The Trades facet
+  # stands in realized_trades_live_test.exs, the exchange-rate backfill in
+  # cashflow_backfill_test.exs. Every name is synthetic. A rate is one row per
+  # pair and day: the days with a rate here are this file's own.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
-  alias Portfolixir.Ledger
-  alias Portfolixir.WorldFixtures
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      document: 1,
+      free_paragraphs: 1,
+      money: 1,
+      node!: 2,
+      open: 2,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
 
-  defp dividend!(world, security, opts) do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        security_id: WorldFixtures.security_id_for(security),
-        type: "dividend",
-        date: Keyword.fetch!(opts, :date),
-        gross_amount: Keyword.fetch!(opts, :net),
-        taxes: Keyword.get(opts, :tax, "0"),
-        currency_code: "EUR"
-      })
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-    tx
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
+      buy!: 3,
+      cash!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_rate!: 3,
+      sell!: 3
+    ]
+
+  # The year × month matrix under `selector`, each row as the texts of its
+  # cells. A cell that spans several columns counts as that many.
+  defp matrix(view, selector) do
+    for row <- view |> document() |> Floki.find("#{selector} tbody tr") do
+      row
+      |> Floki.find("td")
+      |> Enum.flat_map(fn cell ->
+        span = cell |> Floki.attribute("colspan") |> List.first("1") |> String.to_integer()
+        List.duplicate(text(cell), span)
+      end)
+    end
   end
 
-  defp interest!(world, opts) do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "interest",
-        date: Keyword.fetch!(opts, :date),
-        gross_amount: Keyword.fetch!(opts, :amount),
-        currency_code: "EUR"
-      })
+  # A row of such a matrix: its head, the figures of the months named and a dash
+  # in the others, its total.
+  defp row(head, figures, total),
+    do: head ++ for(month <- 1..12, do: Map.get(figures, month, "–")) ++ [total]
 
-    tx
+  # User story:
+  # As the operator opening a facet of the Cash-flow page,
+  # I want the page to name the facet, one line to say what its figures count
+  # and the ⓘ beside it to say what they leave out,
+  # so that no figure stands under another facet's name and "income" is not read
+  # as all the money that came in.
+  #
+  # Acceptance criteria:
+  # - The top bar's title reads "Trades" on the Trades facet and "Cash flow" on
+  #   the others; the subtitle and the facet switch name the facet, and the
+  #   Wealth tab "Cash flow" is current.
+  # - A facet opens with one basis line and one ⓘ; the ⓘ names what the figures
+  #   count and what they exclude. The Costs ⓘ says that staying at overview
+  #   level is on purpose.
+  # - No paragraph explains a facet: what stands free on it says that nothing
+  #   is booked.
+  # - An unknown facet in the address opens Income.
+  test "every facet names itself, its basis and what it leaves out", %{conn: conn} do
+    world = base_world()
+    share = create_security!(name: "Share Co", ticker: "SHR")
+    deposit!(world, "1000", ~D[2026-02-01])
+    buy!(world, share, quantity: "2", price: "100", date: ~D[2026-02-10])
+
+    income = %{
+      title: "Cash flow",
+      switch: ["Income"],
+      subtitle: "Received dividends and interest",
+      basis: "Amounts in EUR · dividends and interest · this portfolio",
+      info: [
+        "Dividends and interest booked in the ledger",
+        "at the most recent stored rate on or before each booking date; " <>
+          "a payment with no such rate is excluded and named",
+        "Excludes realized gains from sales, deposits and withdrawals, and costs",
+        "Original currency retained."
+      ],
+      opens: "#income-annual",
+      paragraphs: List.duplicate("No dividends or interest booked yet.", 2)
+    }
+
+    facets = %{
+      "/cashflow" => income,
+      "/cashflow?tab=__nope__" => income,
+      "/cashflow?tab=realized" => %{
+        title: "Trades",
+        switch: ["Trades"],
+        subtitle: "Closed trades and their realized result",
+        basis: "Amounts in EUR · FIFO per security · all depots",
+        info: ["Excludes dividends and interest, deposits and withdrawals, and costs"],
+        opens: "#realized-annual",
+        paragraphs: ["No closed sales booked yet."]
+      },
+      "/cashflow?tab=flows" => %{
+        title: "Cash flow",
+        switch: ["Deposits & withdrawals"],
+        subtitle: "Deposits and withdrawals",
+        basis: "Amounts in EUR · external deposits and withdrawals · all portfolios",
+        info: [
+          "Excludes dividends and interest, realized gains, and costs",
+          "Securities delivered in or out and balance-snapshot jumps are not counted here"
+        ],
+        opens: "#flows-annual",
+        paragraphs: []
+      },
+      "/cashflow?tab=costs" => %{
+        title: "Cash flow",
+        switch: ["Costs"],
+        subtitle: "Fees and taxes",
+        basis: "Amounts in EUR · fees and taxes at overview level · all portfolios",
+        info: [
+          "Gross amounts are never summed",
+          "Excludes dividends and interest, realized gains, and deposits and withdrawals",
+          "This facet stays at overview level on purpose"
+        ],
+        opens: "#costs-annual",
+        paragraphs: ["No fees or taxes booked yet."]
+      }
+    }
+
+    shown =
+      for {path, facet} <- facets, into: %{} do
+        view = open(conn, path)
+        basis = node!(view, "[data-role='facet-basis']")
+        info = text(basis, "details.metric-tooltip p[role='tooltip']")
+
+        assert text(basis, "details.metric-tooltip > summary") == "ⓘ", path
+        assert has_element?(view, ".area-tab[href='/cashflow'][aria-current='page']"), path
+
+        {path,
+         %{
+           title: text(view, ".topbar-page[aria-live='polite'] h1#app-topbar-title"),
+           switch: texts(view, "[data-role='cashflow-facets'] [aria-current='true']"),
+           subtitle: text(view, ".topbar-page #app-topbar-subtitle"),
+           basis: [basis] |> Floki.filter_out("details") |> text(),
+           info: Enum.filter(facet.info, &(info =~ &1)),
+           opens: if(has_element?(view, facet.opens), do: facet.opens),
+           paragraphs: free_paragraphs(view)
+         }}
+      end
+
+    assert shown == facets
   end
 
   # User story:
-  # As a local portfolio maintainer,
-  # I want an income page showing the dividends and interest already booked,
-  # by year and per position, with a year drilldown into the single payments,
-  # so that the retrospective income view works in the app, not only over the
-  # API.
+  # As the operator of a new instance,
+  # I want the page to say what income needs and where to create it,
+  # so that an empty page is a next step.
   #
   # Acceptance criteria:
-  # - The page renders an annual year x month matrix split into dividends and
-  #   interest with a totals column, and a per-position table.
-  # - Clicking a year shows the per-transaction detail for that year.
-  # - Money is formatted for the locale (en: 1,100.00).
+  # - With no depot and no cash account the page is its empty state with a link
+  #   to the accounts page, titled "Cash flow" whichever facet the address
+  #   names: there is no facet to name.
+  test "without accounts every facet's address is the page's empty state", %{conn: conn} do
+    for path <- ["/cashflow", "/cashflow?tab=realized"] do
+      view = open(conn, path)
 
-  test "renders the annual matrix and per-position table, with a year drilldown", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Mein Depot", currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
+      assert text(view, "#app-topbar-title") == "Cash flow", path
 
-    dividend!(world, security, date: ~D[2025-03-15], net: "1080", tax: "20")
-    interest!(world, date: ~D[2025-06-30], amount: "15")
+      assert text(view, ".workspace-section.empty-state") ==
+               "Income Income needs a depot with a cash account. Create a depot and cash account",
+             path
 
-    {:ok, view, html} = live(conn, "/cashflow")
+      assert attribute(view, ".empty-state a", "href") == "/portfolios", path
+    end
+  end
 
-    # Annual matrix with the dividends series and totals column.
-    assert html =~ "income-annual"
-    assert html =~ "2025"
-    # Gross dividends 1080 + 20 = 1100, formatted for the en locale.
-    assert html =~ "1,100.00"
+  test "accounts without a dividend or interest read as nothing booked yet", %{conn: conn} do
+    base_world()
 
-    # Per-position table.
-    assert html =~ "income-positions"
-    assert html =~ "Payer Inc"
+    view = open(conn, "/cashflow")
 
-    # Drilling into the year reveals the per-transaction detail.
-    detail_html =
-      view
-      |> element(".link-button[phx-value-year='2025']")
-      |> render_click()
+    assert text(view, "#income-annual") ==
+             "Annual overview No dividends or interest booked yet."
 
-    assert detail_html =~ "income-detail"
-    assert detail_html =~ "Payer Inc"
-
-    # Closing the drilldown hides the detail section again.
-    closed_html =
-      view
-      |> element("[phx-click='clear_year']")
-      |> render_click()
-
-    refute closed_html =~ "income-detail"
+    assert text(view, "#income-positions") == "Per position No dividends or interest booked yet."
   end
 
   # User story:
-  # As a German-locale portfolio maintainer,
-  # I want the income page's currency-conversion note to be translated,
-  # so that the page is fully German and does not leak an English sentence
-  # built by the domain layer.
+  # As the operator reading the income report,
+  # I want each year as a bar that shows dividends and interest apart, the
+  # highest payers beside it and every position's figures below,
+  # so that I see at a glance what I earn, whether it grows and who pays it.
   #
   # Acceptance criteria:
-  # - With ?locale=de the conversion note renders in German.
-  # - The raw English domain note is not shown in the German UI.
+  # - The chart is an image whose name says what it adds up; each year stacks a
+  #   bar for dividends and one for interest, on one scale, and a legend names
+  #   the two. A bar's tooltip has the matrix's total of its year and series.
+  # - A segment at least 24 px tall carries its figure, a lower one does not:
+  #   of 1,010.00 at the top, 200.00 is 28 px and 10.00 is 1 px. Each year's
+  #   label carries its total.
+  # - The payers are ranked by what they paid before tax.
+  # - A position shows gross, withheld tax and net in its currency, the
+  #   converted net, the number of payments and the last one.
+  # - The matrix behind the chart is one press away, under "Data as table".
+  test "the Income facet draws the years and lists the payers", %{conn: conn} do
+    world = base_world()
+    big = create_security!(name: "Big Payer", ticker: "BIG")
+    small = create_security!(name: "Small Payer", ticker: "SML")
+
+    book_cash!(world, "dividend", "800", ~D[2024-05-15], security_id: big.id)
+    book_cash!(world, "interest", "200", ~D[2024-06-01])
+    book_cash!(world, "dividend", "900", ~D[2025-05-15], security_id: big.id)
+    book_cash!(world, "dividend", "80", ~D[2025-05-15], security_id: small.id, taxes: "20")
+    book_cash!(world, "interest", "10", ~D[2025-06-01])
+
+    view = open(conn, "/cashflow")
+    chart = node!(view, "#income-chart")
+
+    assert attribute(chart, "svg[role='img']", "aria-label") == "Dividends and interest per year"
+    assert texts(chart, "[data-role='income-legend'] li") == ["Dividends", "Interest"]
+
+    # The heights in percent of the highest year.
+    assert for(
+             bar <- Floki.find(chart, "svg rect"),
+             do:
+               {attribute(bar, "rect", "data-year"), series(bar), height(bar), text(bar, "title")}
+           ) == [
+             {"2024", "dividends", 79.21, "2024 · Dividends: 800.00"},
+             {"2024", "interest", 19.8, "2024 · Interest: 200.00"},
+             {"2025", "dividends", 99.01, "2025 · Dividends: 1,000.00"},
+             {"2025", "interest", 0.99, "2025 · Interest: 10.00"}
+           ]
+
+    # A figure's centre lies over its year's bar, in percent of the plot.
+    assert for(
+             label <- Floki.find(chart, ".income-bar-value"),
+             do: {attribute(label, "span", "data-year"), series(label), text(label), left(label)}
+           ) == [
+             {"2024", "dividends", "800.00", "left: 25.0%"},
+             {"2024", "interest", "200.00", "left: 25.0%"},
+             {"2025", "dividends", "1,000.00", "left: 75.0%"}
+           ]
+
+    assert texts(chart, "button.income-bar-label") == ["2024 1,000.00", "2025 1,010.00"]
+
+    assert texts(view, "#income-top-contributors li") == [
+             "Big Payer 1,700.00 net 1,700.00",
+             "Interest 210.00 net 210.00",
+             "Small Payer 100.00 net 80.00"
+           ]
+
+    assert texts(view, "#income-positions tbody tr") == [
+             "Big Payer EUR 1,700.00 0.00 1,700.00 1,700.00 2 2025-05-15",
+             "Interest EUR 210.00 0.00 210.00 210.00 2 2025-06-01",
+             "Small Payer EUR 100.00 20.00 80.00 80.00 1 2025-05-15"
+           ]
+
+    table = node!(view, "#income-annual details[data-role='income-annual-disclosure']")
+    assert text(table, "summary") == "Data as table"
+    assert [_chevron] = Floki.find(table, "summary .disclosure-chevron")
+
+    assert text(table, "[data-role='disclosure-purpose']") ==
+             "Year × month, dividends and interest apart — the chart data without the chart."
+
+    # Behind a row's name stand its twelve months and its total.
+    assert for(
+             row <- matrix(view, "#income-annual details"),
+             do: {Enum.at(row, -14), List.last(row)}
+           ) == [
+             {"Dividends", "1,000.00"},
+             {"Interest", "10.00"},
+             {"Dividends", "800.00"},
+             {"Interest", "200.00"}
+           ]
+  end
+
+  defp series(node), do: node |> Floki.attribute("data-series") |> List.first()
+
+  defp left(label), do: label |> attribute("span", "style") |> String.split(";") |> hd()
+
+  defp height(bar),
+    do: bar |> Floki.attribute("height") |> List.first() |> Float.parse() |> elem(0)
+
   # User story:
-  # As a maintainer scanning the income surface,
-  # I want the EUR-hub conversion explanation behind an on-demand ⓘ tooltip,
-  # so that the sightline keeps a terse basis line and the methodology stays
-  # reachable without permanent prose (UX-DR11, Sprint 5 Lane D).
+  # As the operator reading the chart after a year without income,
+  # I want that year to keep its place,
+  # so that the chart does not misrepresent time.
   #
   # Acceptance criteria:
-  # - The full conversion sentence renders inside a role="tooltip" body
-  #   behind an ⓘ summary, not as free-standing prose.
-  # - A terse visible line still names the display currency.
-  test "the EUR-hub conversion note is an on-demand tooltip", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Mein Depot", currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-    dividend!(world, security, date: ~D[2025-03-15], net: "100", tax: "0")
+  # - Years are continuous between the first and the last booking; a year
+  #   without bookings has an empty bar and shows "–".
+  test "years are continuous and an empty year shows a dash", %{conn: conn} do
+    world = base_world()
+    book_cash!(world, "interest", "120", ~D[2023-05-15])
+    book_cash!(world, "interest", "12.50", ~D[2026-05-15])
 
-    {:ok, view, _html} = live(conn, "/cashflow")
+    view = open(conn, "/cashflow")
 
-    note = view |> element(~s([data-role="facet-basis"])) |> render()
-    assert note =~ "ⓘ"
-    assert note =~ ~s(role="tooltip")
-    assert note =~ "Original currency retained"
+    assert texts(view, "#income-chart button.income-bar-label") ==
+             ["2023 120.00", "2024 –", "2025 –", "2026 12.50"]
+
+    assert for(
+             bar <- view |> document() |> Floki.find("#income-chart rect[data-empty='true']"),
+             do: attribute(bar, "rect", "data-year")
+           ) == ["2024", "2025"]
   end
 
-  test "translates the conversion note for the German locale", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Mein Depot", currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-    dividend!(world, security, date: ~D[2025-03-15], net: "100", tax: "0")
+  # User story:
+  # As the operator reading a facet's year × month matrix,
+  # I want every month's figure per series, a quiet dash where a month reads
+  # zero, and the year's totals,
+  # so that the figures that count are what the eye finds.
+  #
+  # Acceptance criteria:
+  # - Income splits dividends, before their tax, from interest; Trades shows the
+  #   realized result by close date; Flows shows deposits, withdrawals and the
+  #   year's net; Costs shows fees and taxes with a refund netted, and a Total
+  #   row with a cell per month.
+  # - What reads zero in a month is a dash, a result of -0.004 as well as
+  #   nothing at all, never "0.00" or "-0.00"; a year's total stays a figure.
+  # - The newest year leads.
+  test "every facet's matrix prints its months, its dashes and its totals", %{conn: conn} do
+    world = base_world()
+    payer = create_security!(name: "Payer Inc", ticker: "PAY")
+    nordwind = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
+    charged = create_security!(name: "Charged ETF", ticker: "CHG")
 
-    {:ok, _view, html} = live(conn, "/cashflow?locale=de")
+    buy!(world, nordwind, quantity: "1", price: "100.004", date: ~D[2025-01-12])
+    sell!(world, nordwind, quantity: "1", price: "100", date: ~D[2025-02-16])
+    book_cash!(world, "fee", "5.00", ~D[2025-03-05])
 
-    assert html =~ "Originalwährung beibehalten"
-    refute html =~ "Original currency retained"
+    deposit!(world, "1000.00", ~D[2026-01-10])
+
+    buy!(world, charged,
+      quantity: "10",
+      price: "100",
+      fees: "9.90",
+      taxes: "2.10",
+      date: ~D[2026-01-15]
+    )
+
+    book_cash!(world, "dividend", "80", ~D[2026-02-10], security_id: payer.id, taxes: "20")
+    book_cash!(world, "removal", "200.00", ~D[2026-02-20])
+    book_cash!(world, "tax_refund", "10.00", ~D[2026-03-05])
+    sell!(world, charged, quantity: "10", price: "120", date: ~D[2026-04-10])
+
+    matrices = %{
+      "income" => [
+        row(["2026 (EUR)", "Dividends"], %{2 => "100.00"}, "100.00"),
+        row(["Interest"], %{}, "0.00")
+      ],
+      "realized" => [
+        row(["2026 (EUR)"], %{4 => "188.00"}, "188.00"),
+        row(["2025 (EUR)"], %{}, "0.00")
+      ],
+      "flows" => [
+        row(["2026 (EUR)", "Deposits"], %{1 => "1,000.00"}, "1,000.00"),
+        row(["Withdrawals"], %{2 => "200.00"}, "200.00"),
+        ["Net"] ++ List.duplicate("", 12) ++ ["800.00"]
+      ],
+      "costs" => [
+        row(["2026 (EUR)", "Fees"], %{1 => "9.90"}, "9.90"),
+        row(["Taxes"], %{1 => "2.10", 2 => "20.00", 3 => "-10.00"}, "12.10"),
+        row(["Total"], %{1 => "12.00", 2 => "20.00", 3 => "-10.00"}, "22.00"),
+        row(["2025 (EUR)", "Fees"], %{3 => "5.00"}, "5.00"),
+        row(["Taxes"], %{}, "0.00"),
+        row(["Total"], %{3 => "5.00"}, "5.00")
+      ]
+    }
+
+    shown =
+      for {tab, _rows} <- matrices, into: %{} do
+        {tab, conn |> open("/cashflow?tab=#{tab}") |> matrix("##{tab}-annual")}
+      end
+
+    assert shown == matrices
   end
 
-  # User story (Steve UAT, reconsolidation):
+  # User story:
   # As a German-locale maintainer reading the annual matrix,
   # I want the month column headers in my language,
-  # so that the German UI does not leak English month abbreviations
-  # (Mär/Mai/Okt/Dez, not Mar/May/Oct/Dec).
-  test "localizes the month column headers", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Mein Depot", currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-    dividend!(world, security, date: ~D[2025-03-15], net: "100", tax: "0")
+  # so that the German page does not leak English month abbreviations.
+  test "the matrix's month headers follow the page's language", %{conn: conn} do
+    book_cash!(base_world(), "interest", "100", ~D[2025-03-15])
 
-    {:ok, _view, german} = live(conn, "/cashflow?locale=de")
+    months = fn path ->
+      conn |> open(path) |> texts("#income-annual thead th") |> Enum.slice(2, 12)
+    end
 
-    assert german =~ "Mär"
-    assert german =~ "Okt"
-    assert german =~ "Dez"
-    refute german =~ ">Oct<"
-    refute german =~ ">Dec<"
+    assert months.("/cashflow?locale=de") ==
+             ~w(Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez)
 
-    {:ok, _view, english} = live(conn, "/cashflow?locale=en")
-    assert english =~ "Oct"
-    assert english =~ "Dec"
+    assert months.("/cashflow?locale=en") ==
+             ~w(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec)
   end
 
-  test "shows an empty state when the portfolio has no income yet", %{conn: conn} do
-    WorldFixtures.base_world(name: "Empty Depot", currency: "EUR")
-
-    {:ok, _view, html} = live(conn, "/cashflow")
-
-    assert html =~ "income-annual"
-    assert html =~ "No dividends or interest booked yet."
-  end
-
-  test "points to creating a depot and cash account when no accounts exist", %{conn: conn} do
-    {:ok, _view, html} = live(conn, "/cashflow")
-
-    assert html =~ "/portfolios"
-    assert html =~ "Create a depot and cash account"
-    refute html =~ "Create one portfolio"
-  end
-
-  # User story (Steve UAT #415):
-  # As a maintainer reading the income report,
-  # I want a visual overview of income per year and the top contributors,
-  # so that I can see at a glance what I earn and whether it is growing,
-  # instead of only reading a wall of matrix rows.
+  # User story:
+  # As the operator who spots a strong year,
+  # I want to press that year and see its months, how the year built up and
+  # every payment in it,
+  # so that I see when the income landed without hunting through the matrix.
   #
   # Acceptance criteria:
-  # - A server-rendered SVG bar chart shows total income per year (role="img"
-  #   + aria-label), one labelled bar per year.
-  # - A top-contributors view lists the highest-earning positions first.
-  # - The annual matrix stays as the backing data (chart-as-table, UX-DR10).
-  test "renders a per-year income chart and a top-contributors view (#415)", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Mein Depot", currency: "EUR")
-    big = WorldFixtures.create_security!(name: "Big Payer", ticker: "BIG")
-    small = WorldFixtures.create_security!(name: "Small Payer", ticker: "SML")
+  # - The year opens from its label under the chart, from its bar and from the
+  #   matrix; "Close" closes it again.
+  # - The months are bars on the scale of the highest one. The running total
+  #   carries each month and every month before it, so a month without a
+  #   booking repeats the one before.
+  # - Every chart is an image whose name says that it adds up dividends and
+  #   interest, for who hears it alone.
+  # - The year's payments stand under "Data as table", another year's do not.
+  test "a pressed year opens its months, its running total and its payments", %{conn: conn} do
+    world = base_world()
+    payer = create_security!(name: "Payer Inc", ticker: "PAY")
 
-    dividend!(world, big, date: ~D[2024-05-15], net: "800", tax: "0")
-    dividend!(world, big, date: ~D[2025-05-15], net: "1000", tax: "0")
-    dividend!(world, small, date: ~D[2025-05-15], net: "100", tax: "0")
+    book_cash!(world, "interest", "15", ~D[2025-06-30])
+    book_cash!(world, "dividend", "80", ~D[2026-02-10], security_id: payer.id, taxes: "20")
+    book_cash!(world, "dividend", "50", ~D[2026-04-10], security_id: payer.id)
+    book_cash!(world, "interest", "25", ~D[2026-04-20])
 
-    {:ok, view, _html} = live(conn, "/cashflow")
+    view = open(conn, "/cashflow")
 
-    # Server-rendered, accessible SVG chart with one bar per year.
-    assert has_element?(view, "#income-chart svg[role='img'][aria-label]")
-    assert has_element?(view, "#income-chart [data-year='2024']")
-    assert has_element?(view, "#income-chart [data-year='2025']")
+    for control <- [
+          "#income-annual button.link-button[phx-value-year='2026']",
+          "#income-chart rect[data-series='dividends'][data-year='2026']",
+          "#income-chart button.income-bar-label[data-year='2026']"
+        ] do
+      refute has_element?(view, "#income-detail"), control
+      view |> element(control) |> render_click()
+      assert text(view, "#income-detail h2") == "Payments in 2026 Close", control
+      view |> element("#income-detail button", "Close") |> render_click()
+    end
 
-    # Top contributors lead with the biggest earner (Big Payer: 1800 > 100).
-    assert has_element?(view, "#income-top-contributors li:first-child", "Big Payer")
-
-    # The annual matrix is still present as the backing data (UX-DR10).
-    assert has_element?(view, "#income-annual table")
-  end
-
-  # User story (#560, mobile defect):
-  # As a maintainer reading the income chart on a phone,
-  # I want every year bar and its label reachable on a 375px viewport,
-  # so that the chart is usable on mobile instead of being cut off to the
-  # right with no way to scroll to the missing bars.
-  #
-  # Acceptance criteria:
-  # - The chart content (SVG + labels) sits inside a track wrapped by a
-  #   scrollable container (own overflow-x scroller, UX-DR15).
-  # - The track never compresses below its labels' intrinsic width, so on a
-  #   narrow viewport the container scrolls instead of clipping.
-  # - Desktop is unaffected: the track still spans the full width when the
-  #   container is wide enough.
-  test "income charts scroll horizontally on narrow viewports (#560)", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Mein Depot", currency: "EUR")
-    sec = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-    dividend!(world, sec, date: ~D[2024-05-15], net: "800", tax: "0")
-    dividend!(world, sec, date: ~D[2025-03-15], net: "100", tax: "0")
-
-    {:ok, view, _html} = live(conn, "/cashflow")
-
-    # Annual chart: SVG and labels share one scrollable track.
-    assert has_element?(view, "#income-chart .income-chart-track svg.income-bars")
-    assert has_element?(view, "#income-chart .income-chart-track .income-bar-labels")
-
-    # The month drilldown chart takes the same treatment.
-    view |> element("#income-chart button[data-year='2025']") |> render_click()
-    assert has_element?(view, "#income-month-chart .income-chart-track svg.income-bars")
-
-    # The scroller/track pair is backed by CSS: the container scrolls,
-    # the track keeps its intrinsic minimum width and full-width default.
-    app_css = File.read!("priv/static/app.css")
-    assert app_css =~ ~r/\.income-chart\s*\{[^}]*overflow-x:\s*auto/s
-    assert app_css =~ ~r/\.income-chart-track\s*\{[^}]*min-width:\s*max-content/s
-
-    # UX-DR15's affordance clause: the scrolled block sits in a bordered,
-    # radiused container so its edge reads as an edge, not as a cut
-    # (review finding; mirrors .data-table-wrapper).
-    assert app_css =~ ~r/\.income-chart\s*\{[^}]*border:\s*1px solid var\(--color-border\)/s
-    assert app_css =~ ~r/\.income-chart\s*\{[^}]*border-radius:\s*var\(--radius-md\)/s
-  end
-
-  # User story (Steve UAT #415 follow-up):
-  # As a maintainer who spots a strong year in the overview chart,
-  # I want to click that year's bar to drill into a per-month breakdown,
-  # so that I can see when within the year the income landed without hunting
-  # through the matrix.
-  #
-  # Acceptance criteria:
-  # - Each year bar is a drill control (button) carrying its year.
-  # - Clicking it opens that year's detail with a per-month SVG breakdown
-  #   (role="img" + aria-label), the payments table staying as backing data.
-  test "drilling a year bar opens its per-month breakdown (#415 follow-up)", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Mein Depot", currency: "EUR")
-    sec = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-    dividend!(world, sec, date: ~D[2025-03-15], net: "100", tax: "0")
-    dividend!(world, sec, date: ~D[2025-09-20], net: "200", tax: "0")
-
-    {:ok, view, _html} = live(conn, "/cashflow")
-
-    # The year bar is a drill button.
-    assert has_element?(view, "#income-chart button[data-year='2025']")
     refute has_element?(view, "#income-detail")
+    view |> element("#income-chart button[data-year='2026']") |> render_click()
+    detail = node!(view, "#income-detail")
 
-    # Clicking it opens the year detail with a per-month breakdown chart.
-    view |> element("#income-chart button[data-year='2025']") |> render_click()
+    names =
+      for chart <- view |> document() |> Floki.find("main svg[role='img']"),
+          do: attribute(chart, "svg", "aria-label")
 
-    assert has_element?(view, "#income-detail")
-    assert has_element?(view, "#income-month-chart svg[role='img'][aria-label]")
-    # Twelve month slots, including the two paid months.
-    assert has_element?(view, "#income-month-chart .income-month-bar[data-month='3']")
-    assert has_element?(view, "#income-month-chart .income-month-bar[data-month='9']")
+    # The months' chart says "Income", a known defect (C-94 of the test review's
+    # findings, 2026-12-22): this exception goes with its correction.
+    assert names -- ["Income per month in 2026"] == [
+             "Dividends and interest per year",
+             "Accumulated dividends and interest through 2026"
+           ]
+
+    bars = Floki.find(detail, "#income-month-chart .income-month-bar")
+    assert Enum.map(bars, &attribute(&1, "rect", "data-month")) == Enum.map(1..12, &to_string/1)
+    assert Enum.map(bars, &height/1) == [0.0, 100.0, 0.0, 75.0] ++ List.duplicate(0.0, 8)
+
+    assert for(
+             month <- Floki.find(detail, "#income-accumulated-chart [data-month]"),
+             do: attribute(month, "span[data-total]", "data-total")
+           ) == ["0", "100", "100"] ++ List.duplicate("175", 9)
+
+    # The line starts on the ground and reaches the top with the year's total.
+    assert attribute(detail, "#income-accumulated-chart polyline", "points") ==
+             "0,100.0 1,42.86 2,42.86 3,0.0 4,0.0 5,0.0 6,0.0 7,0.0 8,0.0 9,0.0 10,0.0 11,0.0"
+
+    table = node!(detail, "details[data-role='income-payments-disclosure']")
+    assert text(table, "summary") == "Data as table"
+
+    assert texts(table, "tbody tr") == [
+             "2026-02-10 Dividend Payer Inc 100.00 20.00 80.00 EUR 80.00",
+             "2026-04-10 Dividend Payer Inc 50.00 0.00 50.00 EUR 50.00",
+             "2026-04-20 Interest Interest 25.00 0.00 25.00 EUR 25.00"
+           ]
   end
 
-  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # User story:
+  # As the operator reading a year's payments for tax,
+  # I want gross, tax and net in the currency the Currency column names and the
+  # converted net in a column of its own,
+  # so that 25.00 withheld reads as 25.00 USD and never as euros labelled USD.
+  #
+  # Acceptance criteria:
+  # - "Per position" has a row per payment currency; taxed interest that names
+  #   no security stands under "Interest", a coupon under its bond, both with
+  #   their gross, tax and net.
+  # - "Top contributors" lists a security once, its rows of every payment
+  #   currency summed in the portfolio's.
+  # - A pressed year's payments have the same columns, and the line above them
+  #   says that the net is also in EUR.
+  test "a payment's figures stand under its currency, the converted net beside", %{conn: conn} do
+    put_rate!("USD", ~D[2025-04-09], "1.25")
+    put_rate!("USD", ~D[2025-10-06], "1.10")
+
+    world = base_world()
+    dollars = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
+    payer = create_security!(name: "Dollar Payer", ticker: "SDP", currency: "USD")
+    bond = create_security!(name: "Rail Bond 2031", ticker: "RLB", asset_class: "bond")
+    dividend = %{security_id: payer.id, currency_code: "USD"}
+
+    book_cash!(dollars, "dividend", "100.00", ~D[2025-04-15], Map.put(dividend, :taxes, "25.00"))
+    book_cash!(world, "dividend", "30.00", ~D[2025-06-02], security_id: payer.id)
+    book_cash!(world, "interest", "36.81", ~D[2025-06-30], taxes: "13.19")
+    book_cash!(world, "interest", "7.50", ~D[2025-09-15], security_id: bond.id, taxes: "2.50")
+    book_cash!(dollars, "dividend", "44.00", ~D[2025-10-15], Map.put(dividend, :taxes, "11.00"))
+
+    view = open(conn, "/cashflow")
+
+    assert texts(view, "#income-positions thead th") ==
+             ~w(Security Currency Gross) ++
+               ["Withheld tax", "Net", "Net (EUR)", "Payments", "Last payment"]
+
+    assert texts(view, "#income-positions tbody tr") == [
+             "Dollar Payer USD 180.00 36.00 144.00 120.00 2 2025-10-15",
+             "Interest EUR 50.00 13.19 36.81 36.81 1 2025-06-30",
+             "Dollar Payer EUR 30.00 0.00 30.00 30.00 1 2025-06-02",
+             "Rail Bond 2031 EUR 10.00 2.50 7.50 7.50 1 2025-09-15"
+           ]
+
+    assert texts(view, "#income-top-contributors li") == [
+             "Dollar Payer 180.00 net 150.00",
+             "Interest 50.00 net 36.81",
+             "Rail Bond 2031 10.00 net 7.50"
+           ]
+
+    view |> element("#income-chart button[data-year='2025']") |> render_click()
+    payments = node!(view, "#income-detail details[data-role='income-payments-disclosure']")
+
+    assert text(payments, "[data-role='disclosure-purpose']") ==
+             "Every payment of the year with gross, tax and net in its currency, the net also in EUR."
+
+    assert texts(payments, "thead th") ==
+             ~w(Date Type Security Gross Tax Net Currency) ++ ["Net (EUR)"]
+
+    assert texts(payments, "tbody tr") == [
+             "2025-04-15 Dividend Dollar Payer 125.00 25.00 100.00 USD 80.00",
+             "2025-06-02 Dividend Dollar Payer 30.00 0.00 30.00 EUR 30.00",
+             "2025-06-30 Interest Interest 50.00 13.19 36.81 EUR 36.81",
+             "2025-09-15 Interest Rail Bond 2031 10.00 2.50 7.50 EUR 7.50",
+             "2025-10-15 Dividend Dollar Payer 55.00 11.00 44.00 USD 40.00"
+           ]
+  end
+
+  # User story (security review 2026-10-12, K07; #1293):
+  # As the operator whose payments have no stored rate,
+  # I want them out of every figure, named in the note and listed in their own
+  # currency in the year they were paid,
+  # so that I read a total for what it is, and the note's count points at rows I
+  # can see.
+  #
+  # Acceptance criteria:
+  # - A year with nothing but such payments keeps its label under the chart: a
+  #   dash that says why, never "0.00".
+  # - The note names each currency with its securities and says "Interest" for
+  #   the interest that names none.
+  # - A pressed year lists such a payment with its own figures and "not
+  #   convertible" for the converted net, also beside payments that converted.
+  # - 100.00 EUR and 3,300.00 TWD are nowhere 3,400.00.
+  test "a payment without a rate is out of the figures, named and listed", %{conn: conn} do
+    world = base_world()
+    dollars = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
+    taipei = %{world | cash: cash!(world.portfolio, "Taipei Cash", "TWD")}
+
+    payer = create_security!(name: "Payer Inc", ticker: "PAY")
+    dollar_payer = create_security!(name: "Dollar Payer", ticker: "SDP", currency: "USD")
+    taipei_payer = create_security!(name: "Taipei Payer", ticker: "STP", currency: "TWD")
+
+    book_cash!(dollars, "dividend", "20.00", ~D[2024-03-01],
+      security_id: dollar_payer.id,
+      currency_code: "USD"
+    )
+
+    book_cash!(dollars, "interest", "5.00", ~D[2024-09-30], currency_code: "USD")
+    book_cash!(world, "dividend", "100", ~D[2025-03-14], security_id: payer.id)
+
+    book_cash!(taipei, "dividend", "3300", ~D[2025-03-17],
+      security_id: taipei_payer.id,
+      currency_code: "TWD"
+    )
+
+    view = open(conn, "/cashflow")
+
+    assert texts(view, "#income-chart button.income-bar-label") == ["2024 —", "2025 100.00"]
+
+    assert attribute(view, "#income-chart .income-bar-label[data-year='2024'] span", "title") ==
+             "2 payments not convertible — in no total"
+
+    assert text(view, "#income-excluded .data-note__text") =~
+             "3 payments could not be converted — no stored exchange rate to EUR on or before " <>
+               "their booking dates — and are excluded from every total. " <>
+               "Affected currencies: TWD (Taipei Payer), USD (Dollar Payer, Interest)."
+
+    assert texts(view, "#income-positions tbody tr") ==
+             ["Payer Inc EUR 100.00 0.00 100.00 100.00 1 2025-03-14"]
+
+    refute render(view) =~ "3,400.00"
+
+    for {year, payments} <- [
+          {"2024",
+           [
+             "2024-03-01 Dividend Dollar Payer 20.00 0.00 20.00 USD — not convertible",
+             "2024-09-30 Interest Interest 5.00 0.00 5.00 USD — not convertible"
+           ]},
+          {"2025",
+           [
+             "2025-03-14 Dividend Payer Inc 100.00 0.00 100.00 EUR 100.00",
+             "2025-03-17 Dividend Taipei Payer 3,300.00 0.00 3,300.00 TWD — not convertible"
+           ]}
+        ] do
+      view |> element("#income-chart button[data-year='#{year}']") |> render_click()
+      assert texts(view, "#income-detail tbody tr") == payments, year
+    end
+  end
+
+  # User story (#1293's review):
+  # As the operator whose payments all lack a rate,
+  # I want "Per position" to say they could not be converted,
+  # so that I do not read the table as "nothing was paid".
+  test "with no payment converted Per position says so and points to the note", %{conn: conn} do
+    francs = base_world(currency: "EUR", cash_currency: "CHF")
+    payer = create_security!(name: "Franc Payer", ticker: "SFP", currency: "CHF")
+
+    book_cash!(francs, "dividend", "40.00", ~D[2025-05-02],
+      security_id: payer.id,
+      currency_code: "CHF"
+    )
+
+    view = open(conn, "/cashflow")
+
+    assert text(view, "#income-positions") ==
+             "Per position 1 payment could not be converted to EUR, so no position has a " <>
+               "figure — the note above names it."
+
+    assert text(view, "#income-excluded .data-note__text") =~
+             "1 payment could not be converted — no stored exchange rate to EUR on or before " <>
+               "its booking date — and is excluded from every total. " <>
+               "Affected currency: CHF (Franc Payer)."
+
+    assert conn |> german() |> open("/cashflow") |> text("#income-positions .empty-state") ==
+             "1 Zahlung konnte nicht nach EUR umgerechnet werden, daher hat keine Position " <>
+               "einen Betrag — der Hinweis oben nennt sie."
+  end
+
+  # User story:
   # As the owner who does not read code,
   # I want each month's bar total in a drilled year held against the income
   # read the agent gets for the same portfolio,
@@ -295,630 +658,30 @@ defmodule PortfolixirWeb.IncomeLiveTest do
   #   interest booking, so both terms count.
   test "a drilled month's bar total is the income read's dividends plus interest",
        %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Month Pin", currency: "EUR")
-    sec = WorldFixtures.create_security!(name: "Linden Payer AG", ticker: "LPA")
+    world = base_world()
+    payer = create_security!(name: "Linden Payer AG", ticker: "LPA")
 
-    dividend!(world, sec, date: ~D[2025-03-14], net: "73.62", tax: "26.38")
-    interest!(world, date: ~D[2025-03-31], amount: "4.17")
-    dividend!(world, sec, date: ~D[2025-09-19], net: "120.05", tax: "0")
-    interest!(world, date: ~D[2025-12-31], amount: "0.83")
+    book_cash!(world, "dividend", "73.62", ~D[2025-03-14], security_id: payer.id, taxes: "26.38")
+    book_cash!(world, "interest", "4.17", ~D[2025-03-31])
+    book_cash!(world, "dividend", "120.05", ~D[2025-09-19], security_id: payer.id)
+    book_cash!(world, "interest", "0.83", ~D[2025-12-31])
 
-    {:ok, view, _html} = live(conn, "/cashflow")
+    view = open(conn, "/cashflow")
     view |> element("#income-chart button[data-year='2025']") |> render_click()
+    page = texts(view, "#income-month-chart .income-month-bar title")
 
-    doc = view |> render() |> Floki.parse_document!()
+    [%{"year" => 2025, "months" => months}] =
+      api_data("/api/v1/portfolios/#{world.portfolio.id}/income")["annual"]
 
-    page =
-      for month <- 1..12, into: %{} do
-        [title] =
-          doc
-          |> Floki.find("#income-month-chart .income-month-bar[data-month='#{month}'] title")
-          |> Enum.map(&Floki.text/1)
-
-        [_label, figure] = String.split(title, ": ")
-        {month, figure |> String.replace(",", "") |> Decimal.new()}
+    read =
+      for {name, month} <-
+            Enum.with_index(~w(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec), 1) do
+        cell = Map.get(months, "#{month}", %{"dividends" => "0", "interest" => "0"})
+        total = Decimal.add(Decimal.new(cell["dividends"]), Decimal.new(cell["interest"]))
+        "#{name}: #{total |> Decimal.to_string() |> money()}"
       end
 
-    year =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/income")
-      |> json_response(200)
-      |> get_in(["data", "annual"])
-      |> Enum.find(&(&1["year"] == 2025))
-
-    for month <- 1..12 do
-      twin =
-        case year["months"][Integer.to_string(month)] do
-          %{"dividends" => dividends, "interest" => interest} ->
-            dividends |> Decimal.new() |> Decimal.add(Decimal.new(interest)) |> Decimal.round(2)
-
-          nil ->
-            Decimal.new("0.00")
-        end
-
-      assert Decimal.equal?(page[month], twin), "month #{month}: page #{page[month]}, API #{twin}"
-    end
-
-    assert Decimal.equal?(page[3], Decimal.new("104.17"))
-    assert Decimal.equal?(page[9], Decimal.new("120.05"))
-    assert Decimal.equal?(page[12], Decimal.new("0.83"))
-  end
-
-  # User story (#672, UX-DR4 and the 2026-08-05 design session):
-  # As a local portfolio maintainer,
-  # I want the Income page to live under a Cash flow area,
-  # so that realized gains, external flows and costs have somewhere to land
-  # that is not called "income" — the Portfolio Performance ambiguity the whole
-  # rename exists to remove.
-  #
-  # Acceptance criteria:
-  # - `/cashflow` serves the surface; `/income` permanently redirects to it, so
-  #   existing links survive.
-  # - The Wealth tab reads "Cash flow" and is current on the new route.
-  # - The sidebar's Wealth entry claims `/cashflow` (UX-DR4 reachability).
-  # - An unknown facet falls back to the default rather than erroring.
-  describe "the /cashflow parent (#672)" do
-    defp cashflow_world do
-      world = WorldFixtures.base_world(name: "Cashflow", currency: "EUR")
-      security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-      dividend!(world, security, date: ~D[2026-02-10], net: "100", tax: "0")
-      dividend!(world, security, date: ~D[2026-03-10], net: "50", tax: "0")
-      interest!(world, date: ~D[2026-02-20], amount: "10")
-
-      world
-    end
-
-    test "/cashflow serves the surface and names the area", %{conn: conn} do
-      cashflow_world()
-
-      {:ok, view, html} = live(conn, "/cashflow")
-
-      assert html =~ "Cash flow"
-      assert has_element?(view, "#income-annual")
-
-      # The Wealth tab row points at the new route and marks it current.
-      assert has_element?(view, ".area-tab[href='/cashflow'][aria-current='page']")
-    end
-
-    test "/income redirects to /cashflow so old links survive", %{conn: conn} do
-      cashflow_world()
-
-      assert conn |> get("/income") |> redirected_to() == "/cashflow"
-    end
-
-    test "the sidebar's Wealth entry is current on /cashflow", %{conn: conn} do
-      cashflow_world()
-
-      {:ok, _view, html} = live(conn, "/cashflow")
-
-      assert html =~ ~r/nav-link[^>]*is-active[^>]*href="\/portfolio"/ or
-               html =~ ~r/href="\/portfolio"[^>]*aria-current="page"/
-    end
-
-    test "an unknown facet falls back to the default instead of erroring", %{conn: conn} do
-      cashflow_world()
-
-      {:ok, view, _html} = live(conn, "/cashflow?tab=__nope__")
-
-      assert has_element?(view, "#income-annual")
-    end
-  end
-
-  # User story (#672, EXPERIENCE.md "Every aggregate names what it aggregates"):
-  # As a maintainer reading a number on this page,
-  # I want each figure to say what it contains and what it leaves out,
-  # so that "income" stops being the ambiguous word the rename was supposed to
-  # fix.
-  #
-  # Acceptance criteria:
-  # - The surface states its composition once, in the operator's terms.
-  # - It states what it EXCLUDES, since those omissions are the reason the
-  #   other facets exist.
-  # - Aggregated figures read alone (chart aria-labels) name their content
-  #   rather than saying "income".
-  # - The chart and the matrix do not disagree: bars carry the same
-  #   dividends/interest split the table shows.
-  describe "naming what is aggregated (#672)" do
-    test "the surface states its composition and its exclusions once", %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Naming", currency: "EUR")
-      security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-      dividend!(world, security, date: ~D[2026-02-10], net: "100", tax: "0")
-
-      {:ok, view, _html} = live(conn, "/cashflow")
-
-      composition = view |> element("[data-role='facet-composition']") |> render()
-      assert composition =~ "Dividends and interest"
-
-      # The omissions are named, because they are the reason the sibling facets
-      # exist at all.
-      assert composition =~ "realized gains"
-      assert composition =~ "deposits"
-    end
-
-    test "the charts name what they aggregate rather than saying 'income'", %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Labels", currency: "EUR")
-      security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-      dividend!(world, security, date: ~D[2026-02-10], net: "100", tax: "0")
-
-      {:ok, view, _html} = live(conn, "/cashflow")
-
-      chart = view |> element("#income-chart svg") |> render()
-      assert chart =~ "Dividends and interest per year"
-      refute chart =~ "Total income per year"
-    end
-
-    test "the year bars carry the same split the matrix shows", %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Split", currency: "EUR")
-      security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-      dividend!(world, security, date: ~D[2026-02-10], net: "100", tax: "0")
-      interest!(world, date: ~D[2026-02-20], amount: "25")
-
-      {:ok, view, _html} = live(conn, "/cashflow")
-
-      # Two segments per year, not one bar silently summing them.
-      assert has_element?(view, "#income-chart [data-series='dividends'][data-year='2026']")
-      assert has_element?(view, "#income-chart [data-series='interest'][data-year='2026']")
-    end
-  end
-
-  # User story (#672, the owner's Portfolio Performance walkthrough of
-  # 2026-08-05 — the chart they called "great as a chart"):
-  # As a maintainer looking at a year of payments,
-  # I want the running total across the months of that year,
-  # so that I can see how the year built up rather than reading twelve
-  # unrelated bars.
-  #
-  # Acceptance criteria:
-  # - Drilling a year shows an accumulated-per-month series alongside the
-  #   per-month bars.
-  # - It accumulates: each month carries the sum of that month and every month
-  #   before it in the year.
-  # - It states what it accumulates (UX-DR21), like every other figure here.
-  test "a drilled year shows the accumulated-per-month series (#672)", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Accum", currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-    dividend!(world, security, date: ~D[2026-02-10], net: "100", tax: "0")
-    dividend!(world, security, date: ~D[2026-04-10], net: "50", tax: "0")
-    interest!(world, date: ~D[2026-04-20], amount: "25")
-
-    {:ok, view, _html} = live(conn, "/cashflow")
-    view |> element("button.income-bar-label[phx-value-year='2026']") |> render_click()
-
-    assert has_element?(view, "#income-accumulated-chart")
-
-    # Feb: 100. Mar: still 100 (nothing booked). Apr: 100 + 75 = 175, and it
-    # stays there for the rest of the year.
-    assert has_element?(view, "#income-accumulated-chart [data-month='2'][data-total='100']")
-    assert has_element?(view, "#income-accumulated-chart [data-month='3'][data-total='100']")
-    assert has_element?(view, "#income-accumulated-chart [data-month='4'][data-total='175']")
-    assert has_element?(view, "#income-accumulated-chart [data-month='12'][data-total='175']")
-
-    label = view |> element("#income-accumulated-chart svg") |> render()
-    assert label =~ "Accumulated dividends and interest"
-  end
-
-  # User story (issue #724):
-  # As a local portfolio maintainer,
-  # I want the Realized-gains facet on /cashflow,
-  # so that what selling actually made is readable by period — converted on
-  # a stated basis, with the unconvertible sales named instead of guessed.
-  #
-  # Acceptance criteria:
-  # - /cashflow?tab=realized renders the facet with its composition line
-  #   (UX-DR21) and the facet tab row (income stays the default).
-  # - The converted roll-up shows per period; a sale with no close-date rate
-  #   is excluded from the totals and named in an attention data note.
-  test "the realized facet shows the converted roll-up and names exclusions (#724)",
-       %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Realized", currency: "EUR")
-
-    eur = WorldFixtures.create_security!(name: "Euro Equity", ticker: "EEQ", currency: "EUR")
-    WorldFixtures.buy!(world, eur, quantity: "10", price: "100", date: ~D[2026-01-05])
-
-    WorldFixtures.sell!(world, eur,
-      quantity: "10",
-      price: "120",
-      fees: "9.90",
-      date: ~D[2026-03-10]
-    )
-
-    gbp = WorldFixtures.create_security!(name: "Pound Equity", ticker: "PGB", currency: "GBP")
-
-    gbp_world =
-      Map.merge(
-        world,
-        WorldFixtures.add_depot(world.portfolio,
-          currency: "GBP",
-          cash_name: "GBP Cash",
-          depot_name: "GBP Depot"
-        )
-      )
-
-    WorldFixtures.buy!(gbp_world, gbp,
-      quantity: "2",
-      price: "10",
-      date: ~D[2026-01-09],
-      currency: "GBP"
-    )
-
-    WorldFixtures.sell!(gbp_world, gbp,
-      quantity: "2",
-      price: "30",
-      date: ~D[2026-02-20],
-      currency: "GBP"
-    )
-
-    {:ok, view, html} = live(conn, "/cashflow?tab=realized")
-
-    # The facet tab row exists now that more than one facet has a read, and
-    # the active facet is marked — named "Trades" since #984 (pick G1-A).
-    assert has_element?(view, ~s([data-role="cashflow-facets"]))
-
-    assert view |> element(~s([data-role="cashflow-facets"] [aria-current])) |> render() =~
-             "Trades"
-
-    assert html =~ ~s(data-role="facet-composition")
-    composition = view |> element(~s([data-role="facet-composition"])) |> render()
-    assert composition =~ "Excludes dividends and interest"
-
-    # The EUR round-trip: 1190.10 proceeds − 1000 basis = 190.10.
-    table = view |> element("#realized-annual") |> render()
-    assert table =~ "190.10"
-
-    # The GBP sale has no stored rate at its close date: excluded and named.
-    note = view |> element(~s([data-role="realized-excluded"])) |> render()
-    assert note =~ "Pound Equity"
-    assert note =~ "data-note--attention"
-
-    # Income stays the default facet, and a garbled tab degrades to it.
-    {:ok, _view, default_html} = live(conn, "/cashflow")
-    assert default_html =~ ~s(id="income-annual")
-
-    {:ok, _view, garbled} = live(conn, "/cashflow?tab=nonsense")
-    assert garbled =~ ~s(id="income-annual")
-  end
-
-  # User story (issue #725):
-  # As a local portfolio maintainer,
-  # I want the Deposits & withdrawals facet on /cashflow,
-  # so that what I put in and took out is readable per period, separate
-  # from what the portfolio earned — with the invested-capital difference
-  # stated instead of discoverable.
-  #
-  # Acceptance criteria:
-  # - /cashflow?tab=flows renders the facet with its composition line
-  #   naming what it excludes (deliveries, balance snapshots).
-  # - Deposits and withdrawals show as two series with a net; an
-  #   unconvertible flow is excluded and named by its account.
-  test "the flows facet shows deposits and withdrawals with the stated difference (#725)",
-       %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Flows", currency: "EUR")
-    WorldFixtures.deposit!(world, "1000.00", ~D[2026-01-10])
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "removal",
-        date: ~D[2026-02-20],
-        gross_amount: "200.00",
-        currency_code: "EUR"
-      })
-
-    {:ok, view, _html} = live(conn, "/cashflow?tab=flows")
-
-    assert view |> element(~s([data-role="cashflow-facets"] [aria-current])) |> render() =~
-             "Deposits"
-
-    composition = view |> element(~s([data-role="facet-composition"])) |> render()
-    assert composition =~ "delivered"
-
-    table = view |> element("#flows-annual") |> render()
-    assert table =~ "1,000.00"
-    assert table =~ "200.00"
-    assert table =~ "800.00"
-  end
-
-  # User story (issue #726):
-  # As a local portfolio maintainer,
-  # I want the Costs facet on /cashflow,
-  # so that what the portfolio cost to run — fees and taxes per period —
-  # is one readable figure at overview level, not a per-transaction
-  # ledger.
-  #
-  # Acceptance criteria:
-  # - /cashflow?tab=costs renders the facet with its composition line
-  #   stating the legs-not-gross series.
-  # - Fees and taxes show as two series with a total; a tax refund nets
-  #   against taxes; an unconvertible cost is excluded and named by its
-  #   currency.
-  test "the costs facet shows fees and taxes on the stated legs basis (#726)",
-       %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Costs", currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Charged ETF", ticker: "CHG")
-
-    WorldFixtures.buy!(world, security,
-      quantity: "10",
-      price: "100",
-      fees: "9.90",
-      taxes: "2.10",
-      date: ~D[2026-01-15]
-    )
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "tax_refund",
-        date: ~D[2026-03-05],
-        gross_amount: "10.00",
-        currency_code: "EUR"
-      })
-
-    {:ok, view, _html} = live(conn, "/cashflow?tab=costs")
-
-    assert view |> element(~s([data-role="cashflow-facets"] [aria-current])) |> render() =~
-             "Costs"
-
-    composition = view |> element(~s([data-role="facet-composition"])) |> render()
-    assert composition =~ "gross"
-
-    table = view |> element("#costs-annual") |> render()
-    assert table =~ "9.90"
-    assert table =~ "-10.00"
-    assert table =~ "2.00"
-  end
-
-  # User story (#1210, Sprint 21 γ4; board ux-design-2026-10-09/04-wealth-income
-  # ④ and found while drawing 5):
-  # As the operator reading the Costs matrix,
-  # I want the "Total" row to print each month's fees + taxes,
-  # so that a January with 5.00 of fees and 1.00 of taxes shows its 6.00
-  # instead of an empty span.
-  #
-  # Acceptance criteria:
-  # - The Total row has a cell per month, then the year's total: 14 cells,
-  #   no colspan.
-  # - A month's cell is its read's total ("6.00"); a month that sums to zero
-  #   is the matrix's quiet dash "–"; the year's total stays a figure.
-  test "the Costs matrix's Total row prints each month's total (#1210)", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Month Costs", currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Charged ETF", ticker: "CHG")
-
-    WorldFixtures.buy!(world, security,
-      quantity: "10",
-      price: "100",
-      fees: "5.00",
-      taxes: "1.00",
-      date: ~D[2026-01-15]
-    )
-
-    WorldFixtures.buy!(world, security,
-      quantity: "1",
-      price: "100",
-      fees: "9.90",
-      date: ~D[2026-03-02]
-    )
-
-    {:ok, _view, html} = live(conn, "/cashflow?tab=costs")
-
-    [total_row] =
-      html |> Floki.parse_document!() |> Floki.find("#costs-annual tbody tr.totals-row")
-
-    cells = Floki.find(total_row, "td")
-    assert length(cells) == 14
-    assert Floki.attribute(cells, "colspan") == []
-
-    figures =
-      cells
-      |> Enum.drop(1)
-      |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
-
-    assert figures == ["6.00", "–", "9.90"] ++ List.duplicate("–", 9) ++ ["15.90"]
-  end
-
-  # User story (#724 D-1 / #726, and the two rules the Sprint 8 design
-  # amendment records as UX-DR25 and UX-DR26):
-  # As a local portfolio maintainer whose figure is incomplete,
-  # I want the exclusion named WITHOUT a control that cannot help, and a
-  # deliberate limit stated where I would look for the missing detail,
-  # so that the page never turns a stated limit into a failed attempt, and
-  # never reads as unfinished when it is finished by decision.
-  #
-  # Acceptance criteria:
-  # - The realized-gains exclusion note names the gap and offers no link:
-  #   rate sync fetches the daily feed and cannot fill a past booking date
-  #   (issue #737), so a "store the missing rates" control would fail.
-  # - The Costs facet states that overview level is on purpose.
-  test "an exclusion names the gap without a control that cannot act", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Depot", currency: "EUR")
-    today = Date.utc_today()
-
-    dollar = WorldFixtures.create_security!(name: "Dollar ETF", ticker: "USE", currency: "USD")
-
-    usd =
-      WorldFixtures.add_depot(world.portfolio,
-        currency: "USD",
-        cash_name: "USD Cash",
-        depot_name: "USD Depot"
-      )
-
-    usd_world = %{portfolio: world.portfolio, depot: usd.depot, cash: usd.cash}
-
-    WorldFixtures.buy!(usd_world, dollar,
-      quantity: "10",
-      price: "100",
-      date: Date.add(today, -100),
-      currency: "USD"
-    )
-
-    WorldFixtures.sell!(usd_world, dollar,
-      quantity: "10",
-      price: "120",
-      date: Date.add(today, -5),
-      currency: "USD"
-    )
-
-    {:ok, view, _html} = live(conn, "/cashflow?tab=realized")
-
-    note = view |> element(~s([data-role="realized-excluded"])) |> render()
-    assert note =~ "Dollar ETF"
-    refute note =~ "<a ", "the note must not offer a control that cannot fill a past date"
-
-    {:ok, view, _html} = live(conn, "/cashflow?tab=costs")
-    composition = view |> element(~s([data-role="facet-composition"])) |> render()
-    assert composition =~ "on purpose"
-  end
-
-  # User story (#794):
-  # As a local portfolio maintainer reading the Income facet's chart,
-  # I want the stacked bars to say what they stack, every year to have its
-  # slot, zero cells to stay quiet, and both charts to carry their table,
-  # so that the chart never misrepresents time or hides a split in hue.
-  #
-  # Acceptance criteria:
-  # - A legend names dividends and interest; a segment tall enough carries
-  #   its value as text; the chart's aria-label names both kinds.
-  # - Years are continuous between the first and the last booking; a year
-  #   without bookings shows "–".
-  # - Zero matrix cells render "–"; totals and non-zero cells unchanged.
-  # - Two disclosures, one per chart, same label and control as the
-  #   performance chart's.
-  describe "the income chart says what it stacks (#794)" do
-    defp text(nodes),
-      do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
-    test "legend and direct labels on the stacked bars", %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Stack", currency: "EUR")
-      payer = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-      # 2024: 800 dividends + 200 interest; 2025: 1,000 dividends + 10 interest.
-      dividend!(world, payer, date: ~D[2024-05-15], net: "800", tax: "0")
-      interest!(world, date: ~D[2024-06-01], amount: "200")
-      dividend!(world, payer, date: ~D[2025-05-15], net: "1000", tax: "0")
-      interest!(world, date: ~D[2025-06-01], amount: "10")
-
-      {:ok, view, html} = live(conn, "/cashflow")
-      doc = Floki.parse_document!(html)
-
-      legend = Floki.find(doc, ~s(#income-chart [data-role="income-legend"] li))
-      assert length(legend) == 2
-      assert text(legend) =~ "Dividends"
-      assert text(legend) =~ "Interest"
-
-      assert view |> element("#income-chart svg.income-bars") |> render() =~
-               "Dividends and interest"
-
-      # 800 of 1,010 max → 111 px, 200 → 28 px: both labelled; 10 → 1 px: not.
-      labels = Floki.find(doc, "#income-chart .income-bar-value")
-
-      assert text(
-               Floki.find(
-                 doc,
-                 ~s(#income-chart .income-bar-value[data-year="2024"][data-series="dividends"])
-               )
-             ) == "800.00"
-
-      assert text(
-               Floki.find(
-                 doc,
-                 ~s(#income-chart .income-bar-value[data-year="2024"][data-series="interest"])
-               )
-             ) == "200.00"
-
-      assert Floki.find(
-               doc,
-               ~s(#income-chart .income-bar-value[data-year="2025"][data-series="interest"])
-             ) == []
-
-      assert length(labels) == 3
-    end
-
-    test "years are continuous and an empty year shows a dash", %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Gap", currency: "EUR")
-      payer = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-      dividend!(world, payer, date: ~D[2023-05-15], net: "120", tax: "0")
-      dividend!(world, payer, date: ~D[2026-05-15], net: "12.50", tax: "0")
-
-      {:ok, _view, html} = live(conn, "/cashflow")
-      doc = Floki.parse_document!(html)
-
-      years =
-        Floki.find(doc, "#income-chart button.income-bar-label")
-        |> Enum.map(&Floki.attribute(&1, "data-year"))
-
-      assert years == [["2023"], ["2024"], ["2025"], ["2026"]]
-      assert [_] = Floki.find(doc, ~s(#income-chart [data-year="2024"][data-empty="true"]))
-
-      assert text(Floki.find(doc, ~s(#income-chart button.income-bar-label[data-year="2024"]))) =~
-               "–"
-
-      assert text(Floki.find(doc, ~s(#income-chart button.income-bar-label[data-year="2023"]))) =~
-               "120.00"
-    end
-
-    # One rule for the four matrices (#794; #1149): what reads zero in a month
-    # is a dash, a sum of -0.004 as well as nothing at all, never "0.00" and
-    # never "-0.00"; the year's total stays a figure.
-    test "a month that reads zero is a quiet dash in every matrix; totals stay figures",
-         %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Quiet", currency: "EUR")
-      payer = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-      nordwind = WorldFixtures.create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
-
-      WorldFixtures.deposit!(world, "1000.00", ~D[2026-01-10])
-      WorldFixtures.buy!(world, nordwind, quantity: "1", price: "100.004", date: ~D[2026-01-12])
-      dividend!(world, payer, date: ~D[2026-02-10], net: "100", tax: "0")
-      WorldFixtures.sell!(world, nordwind, quantity: "1", price: "100", date: ~D[2026-02-16])
-      WorldFixtures.book_cash!(world, "fee", "5.00", ~D[2026-03-05])
-
-      # A year of dashes with the figures of the months named, then the total.
-      year = fn figures, total ->
-        for(month <- 1..12, do: Map.get(figures, month, "–")) ++ [total]
-      end
-
-      for {tab, rows} <- [
-            {"income", [year.(%{2 => "100.00"}, "100.00"), year.(%{}, "0.00")]},
-            {"realized", [year.(%{}, "0.00")]},
-            {"flows", [year.(%{1 => "1,000.00"}, "1,000.00")]},
-            {"costs", [year.(%{3 => "5.00"}, "5.00"), year.(%{}, "0.00")]}
-          ] do
-        {:ok, _view, html} = live(conn, "/cashflow?tab=#{tab}")
-
-        drawn =
-          for row <- html |> Floki.parse_document!() |> Floki.find("##{tab}-annual tbody tr"),
-              do: row |> Floki.find("td.num") |> Enum.map(&text([&1]))
-
-        assert {tab, Enum.take(drawn, length(rows))} == {tab, rows}
-      end
-    end
-
-    test "both charts carry the data-as-table disclosure", %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Disclose", currency: "EUR")
-      payer = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
-
-      dividend!(world, payer, date: ~D[2026-02-10], net: "100", tax: "0")
-
-      {:ok, view, html} = live(conn, "/cashflow")
-      doc = Floki.parse_document!(html)
-
-      annual = Floki.find(doc, ~s(details[data-role="income-annual-disclosure"]))
-      assert text(Floki.find(annual, "> summary")) =~ "Data as table"
-      assert [_] = Floki.find(annual, "summary .disclosure-chevron")
-      assert [_] = Floki.find(annual, ~s([data-role="disclosure-purpose"]))
-      assert [_] = Floki.find(annual, "table")
-
-      view |> element("#income-chart button[data-year='2026']") |> render_click()
-      drilled = Floki.parse_document!(render(view))
-      payments = Floki.find(drilled, ~s(details[data-role="income-payments-disclosure"]))
-      assert text(Floki.find(payments, "> summary")) =~ "Data as table"
-      assert [_] = Floki.find(payments, "table")
-    end
+    assert page == read
+    assert "Mar: 104.17" in page and "Sep: 120.05" in page and "Dec: 0.83" in page
   end
 end

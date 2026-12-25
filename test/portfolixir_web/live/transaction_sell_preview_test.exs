@@ -209,6 +209,8 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
   # - Without a price of its own, a last trade in euros prices nothing: no
   #   line above the lots names a price.
   # - With one, a lot booked in euros alone has no cost in dollars.
+  # - The German reason calls the missing rate "Wechselkurs", never "Kurs",
+  #   which is a security's price (#1150).
   test "a gain no stored rate can state is a dash that says why",
        %{conn: conn, world: world, dollar_security: unpriced} do
     in_dollars = booking(~D[2026-01-05], "10", "100")
@@ -219,20 +221,32 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     in_euros!(world, "buy", without_cost, ~D[2026-01-05], "80", nil)
 
     {:ok, view, _html} = live(conn, "/transactions")
+    {:ok, german_view, _html} = live(conn, "/transactions?locale=de")
 
-    for {security, price, cost, reason} <- [
-          {unpriced, "", "100.00 USD", "No price is available for this security."},
+    for {security, price, cost, english, german} <- [
+          {unpriced, "", "100.00 USD", "No price is available for this security.",
+           "Für dieses Wertpapier ist kein Preis verfügbar."},
           {without_cost, "110", "—",
            "No security-currency cost is derivable from the recorded booking (no settlement " <>
-             "legs, no stored rate at the booking date)."}
+             "legs, no stored rate at the booking date).",
+           "Aus der erfassten Buchung ist kein Einstand in Wertpapierwährung ableitbar (keine " <>
+             "Abrechnungsbeine, kein gespeicherter Wechselkurs am Buchungstag)."}
         ] do
       sale = [quantity: "10", price: price, date: "2026-03-05"]
       enter(view, world, security, sale)
 
       assert lot_rows(view) == [["2026-01-05", "10", cost, "—", "—", "—", "—"]], security.name
       assert text(view, @total) == "—", security.name
-      assert has_element?(view, ~s(#sell-lot-preview-table td[title="#{reason}"]), "—"), reason
       refute has_element?(view, @hint)
+
+      enter(german_view, world, security, sale)
+
+      for {page, reason} <- [{view, english}, {german_view, german}],
+          do:
+            assert(
+              has_element?(page, ~s(#sell-lot-preview-table td[title="#{reason}"]), "—"),
+              reason
+            )
     end
   end
 

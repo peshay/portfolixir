@@ -7,7 +7,9 @@
 //
 // `args` are the walk's own (`base_url`, and `locales`, the language cookie's
 // value for each language); `found` holds a list of findings per case.
-// `token(page, name)` reads a colour of the page's theme.
+// `token(page, name)` reads a colour of the page's theme; `drawn(page)` waits
+// for the transitions a change started, `resize(page, width)` for those of
+// another window width.
 "use strict";
 
 const { settle, visit } = require("./settle");
@@ -58,4 +60,19 @@ function token(page, name) {
   }, name);
 }
 
-module.exports = { walk, token };
+// Every hover, change of state and slide drawn to its end.
+function drawn(page) {
+  return page.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const running = document.getAnimations().filter((a) => a instanceof CSSTransition);
+    await Promise.all(running.map((a) => a.finished.catch(() => {})));
+  });
+}
+
+// The window `width` px wide, once the sidebar has slid to its place there.
+async function resize(page, width) {
+  await page.setViewportSize({ width, height: 900 });
+  await drawn(page);
+}
+
+module.exports = { walk, token, drawn, resize };

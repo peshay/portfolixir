@@ -5,6 +5,8 @@ defmodule Portfolixir.Ledger.TransactionKindsTest do
   # synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StoredRows, only: [under_actor!: 1]
+
   import Portfolixir.WorldFixtures,
     only: [add_depot: 2, base_world: 1, cash!: 3, create_security!: 1]
 
@@ -212,6 +214,26 @@ defmodule Portfolixir.Ledger.TransactionKindsTest do
 
   defp sign_errors(w, type, field, value),
     do: errors_on(Transaction.changeset(%Transaction{}, attrs(w, type, [{field, value}])))[field]
+
+  # User story (issue #1356):
+  # As the agent whose write reaches the database without the sign rule having
+  # run on its final value,
+  # I want the database's refusal answered as an error on `taxes`,
+  # so that I get the 422 naming the tax_refund remedy, not a 500.
+  #
+  # Acceptance criteria:
+  # - A changeset whose taxes become negative after its checks is refused by the
+  #   database, and the refusal reads as the sign rule's own.
+  test "negative taxes the database refuses are an error on the taxes", %{w: w} do
+    checked = Transaction.changeset(%Transaction{}, attrs(w, "deposit", []))
+    assert checked.valid?
+
+    negative = Ecto.Changeset.force_change(checked, :taxes, Decimal.new("-1"))
+
+    # The savepoint keeps the refusal from ending the actor's transaction.
+    assert {:error, refused} = under_actor!(fn -> Repo.insert(negative, mode: :savepoint) end)
+    assert errors_on(refused) == %{taxes: sign_errors(w, "deposit", :taxes, "-1")}
+  end
 
   # User story (issue #388, ADR-0015):
   # As a local portfolio maintainer who buys dollar securities through a

@@ -38,7 +38,7 @@
 const { launchChromium } = require("./launch");
 const { settle, leave } = require("./settle");
 const { FONTS, eachFont } = require("./fonts");
-const { walk, token } = require("./walk");
+const { walk, token, resize } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const { context: newContext, open } = walk(args);
@@ -767,18 +767,6 @@ async function syncRates(page) {
   await settle(page);
 }
 
-// The window at another width, once the menu has slid to its place there and
-// the notes beside it have their box.
-async function resize(page, width) {
-  await page.setViewportSize({ width, height: 900 });
-  await page.evaluate(async () => {
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const sliding = document.getAnimations().filter((a) => a instanceof CSSTransition);
-    await Promise.all(sliding.map((a) => a.finished.catch(() => {})));
-  });
-  await settle(page);
-}
-
 async function noteClamp(browser) {
   const errors = [];
   for (const [width, limit] of [
@@ -822,6 +810,7 @@ async function noteClamp(browser) {
     if (width === 1200) {
       // The box narrows without a reload: what no longer fits says so.
       await resize(page, 700);
+      await settle(page);
       const narrow = await measureNotes(page);
       expectNotes(errors, "narrowed to 700 px: ", narrow, limit);
       if (narrow.filter((note) => note.more).length <= notes.filter((note) => note.more).length) errors.push("no further note is cut at 700 px");
@@ -830,6 +819,7 @@ async function noteClamp(browser) {
       // it stays open.
       const holder = await page.$eval(SYNC, (el) => el.closest(".data-note").id);
       await resize(page, 420);
+      await settle(page);
       await page.click("#" + holder + " .data-note__more");
       await syncRates(page);
       const after = (await measureNotes(page)).find((note) => note.id === holder);

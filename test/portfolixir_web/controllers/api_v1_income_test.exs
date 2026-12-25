@@ -1,30 +1,20 @@
 defmodule PortfolixirWeb.ApiV1IncomeTest do
-  use PortfolixirWeb.ConnCase
+  # GET /api/v1/portfolios/:portfolio_id/income. What a payment counts for, with
+  # a rate and without one, stands in portfolios/income_test.exs. A rate is one
+  # row per pair and day: the day with a rate here is this file's own.
+  use PortfolixirWeb.ConnCase, async: true
 
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger
-  alias Portfolixir.WorldFixtures
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1, api_data: 1]
 
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, book_cash!: 5, cash!: 3, create_security!: 1, put_rate!: 3]
 
-  defp dividend!(world, security, opts) do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        security_id: WorldFixtures.security_id_for(security),
-        type: "dividend",
-        date: Keyword.fetch!(opts, :date),
-        gross_amount: Keyword.fetch!(opts, :net),
-        taxes: Keyword.get(opts, :tax, "0"),
-        currency_code: Keyword.get(opts, :currency, "EUR")
-      })
+  alias Portfolixir.Portfolios.Income
 
-    tx
+  # The twelve months of a year row, `paid` over months without a payment.
+  defp months(paid) do
+    nothing = %{"dividends" => "0", "interest" => "0"}
+    Map.merge(Map.new(1..12, &{"#{&1}", nothing}), paid)
   end
 
   # User story:
@@ -33,158 +23,143 @@ defmodule PortfolixirWeb.ApiV1IncomeTest do
   # so that the income report is available without a manual ledger query.
   #
   # Acceptance criteria:
-  # - GET /portfolios/:id/income returns the annual matrix, per-position rows
-  #   and per-transaction detail with all amounts as Decimal strings.
-  # - Foreign-currency income is converted via the EUR hub; the original
-  #   currency stays visible.
-  # - An unknown portfolio returns 404.
-  test "returns the income report with Decimal strings", %{conn: conn} do
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2025-04-01],
-          rate: "1.25",
-          source: "manual"
-        }
-      ])
+  # - GET /portfolios/:id/income returns the annual matrix with each year's
+  #   excluded payments, the per-position rows and the payments, every amount a
+  #   decimal string, in the payment's currency and in the portfolio's.
+  # - A payment no rate converts has null for its converted figures and is
+  #   counted and named in `excluded`.
+  # - The conversion note and the computation basis go with the figures.
+  test "the income report answers its years, positions and payments as decimal strings" do
+    put_rate!("USD", ~D[2025-05-07], "1.25")
 
-    world = WorldFixtures.base_world(currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
+    world = base_world()
+    dollars = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
+    payer = create_security!(name: "US Payer", ticker: "USP", currency: "USD")
+    dividend = %{security_id: payer.id, currency_code: "USD"}
 
-    fx_world =
-      WorldFixtures.add_depot(world.portfolio,
-        cash_currency: "USD",
-        cash_name: "USD Cash",
-        depot_name: "USD Depot"
-      )
+    book_cash!(dollars, "dividend", "20.00", ~D[2024-03-01], dividend)
+    book_cash!(dollars, "dividend", "100.00", ~D[2025-05-15], Map.put(dividend, :taxes, "25.00"))
+    book_cash!(world, "interest", "73.62", ~D[2025-06-30], taxes: "26.38")
 
-    usd_security =
-      WorldFixtures.create_security!(name: "US Payer", ticker: "USP", currency: "USD")
+    data = api_data("/api/v1/portfolios/#{world.portfolio.id}/income")
 
-    dividend!(world, security, date: ~D[2025-03-15], net: "80", tax: "20")
+    converted = %{
+      "security_id" => payer.id,
+      "security_name" => "US Payer",
+      "currency" => "USD",
+      "native_gross" => "125",
+      "native_tax" => "25",
+      "native_net" => "100",
+      "gross" => "100",
+      "tax" => "20",
+      "net" => "80"
+    }
 
-    dividend!(
-      %{portfolio: world.portfolio, cash: fx_world.cash},
-      usd_security,
-      date: ~D[2025-04-01],
-      net: "100",
-      tax: "25",
-      currency: "USD"
-    )
+    interest = %{
+      "security_id" => nil,
+      "security_name" => nil,
+      "currency" => "EUR",
+      "native_gross" => "100",
+      "native_tax" => "26.38",
+      "native_net" => "73.62",
+      "gross" => "100",
+      "tax" => "26.38",
+      "net" => "73.62"
+    }
 
-    data =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/income")
-      |> json_response(200)
-      |> Map.fetch!("data")
+    assert data["transactions"] == [
+             Map.merge(interest, %{
+               "kind" => "interest",
+               "date" => "2025-06-30",
+               "year" => 2025,
+               "converted" => true
+             }),
+             Map.merge(converted, %{
+               "kind" => "dividend",
+               "date" => "2025-05-15",
+               "year" => 2025,
+               "converted" => true
+             }),
+             %{
+               "kind" => "dividend",
+               "date" => "2024-03-01",
+               "year" => 2024,
+               "security_id" => payer.id,
+               "security_name" => "US Payer",
+               "currency" => "USD",
+               "native_gross" => "20",
+               "native_tax" => "0",
+               "native_net" => "20",
+               "gross" => nil,
+               "tax" => nil,
+               "net" => nil,
+               "converted" => false
+             }
+           ]
 
-    assert data["base_currency"] == "EUR"
-    assert data["conversion_note"] =~ "EUR"
+    assert Enum.sort_by(data["positions"], & &1["currency"]) == [
+             Map.merge(interest, %{
+               "security_currency" => "EUR",
+               "payment_count" => 1,
+               "last_payment" => "2025-06-30"
+             }),
+             Map.merge(converted, %{
+               "security_currency" => "USD",
+               "payment_count" => 1,
+               "last_payment" => "2025-05-15"
+             })
+           ]
 
-    [year] = data["annual"]
-    assert year["year"] == 2025
-    # 100 EUR (gross of the EUR dividend) + 100 EUR (125 USD / 1.25) = 200.
-    assert year["dividends_total"] == "200"
-    assert year["total"] == "200"
-    assert year["months"]["3"]["dividends"] == "100"
+    assert data["annual"] == [
+             %{
+               "year" => 2025,
+               "dividends_total" => "100",
+               "interest_total" => "100",
+               "total" => "200",
+               "excluded_count" => 0,
+               "months" =>
+                 months(%{
+                   "5" => %{"dividends" => "100", "interest" => "0"},
+                   "6" => %{"dividends" => "0", "interest" => "100"}
+                 })
+             },
+             %{
+               "year" => 2024,
+               "dividends_total" => "0",
+               "interest_total" => "0",
+               "total" => "0",
+               "excluded_count" => 1,
+               "months" => months(%{})
+             }
+           ]
 
-    usd_row = Enum.find(data["positions"], &(&1["security_id"] == usd_security.id))
-    assert usd_row["security_currency"] == "USD"
-    assert usd_row["gross"] == "100"
-    assert usd_row["tax"] == "20"
-    assert usd_row["net"] == "80"
-    assert usd_row["payment_count"] == 1
-    assert usd_row["last_payment"] == "2025-04-01"
-
-    assert is_list(data["transactions"])
-    assert Enum.any?(data["transactions"], &(&1["kind"] == "dividend"))
-
-    missing =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/999999/income")
-      |> json_response(404)
-
-    assert missing == %{"errors" => %{"detail" => "not found"}}
-  end
-
-  # User story (the ADR-0015 amendment of 2026-10-07, the income report's
-  # sibling of #1107):
-  # As the operating LLM agent,
-  # I want a dividend credited to an account in another currency than its
-  # security's read in the account's currency,
-  # so that the native amounts I quote carry the currency they are in and the
-  # converted ones are the cash that arrived.
-  #
-  # Acceptance criteria:
-  # - A USD security's dividend credited 80.00 EUR net with 20.00 EUR withheld
-  #   to a EUR account reads gross 100, tax 20, net 80, its detail with
-  #   currency EUR and native_gross 100 (before: 80, 16 and 64, and USD).
-  # - conversion_note says the cash is read in the account's currency.
-  test "a dividend credited across currencies is read in its account's currency", %{
-    conn: conn
-  } do
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2025-07-01],
-          rate: "1.25",
-          source: "manual"
-        }
-      ])
-
-    world = WorldFixtures.base_world(currency: "EUR")
-    security = WorldFixtures.create_security!(name: "Wire Payer", ticker: "WPY", currency: "USD")
-
-    {:ok, _dividend} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        type: "dividend",
-        date: ~D[2025-07-01],
-        gross_amount: "80.00",
-        taxes: "20.00",
-        currency_code: "USD",
-        settlement_fx_rate: "0.8"
-      })
-
-    %{"data" => data} =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/income")
-      |> json_response(200)
-
-    assert [detail] = data["transactions"]
-
-    assert Map.take(detail, [
-             "currency",
-             "native_gross",
-             "native_tax",
-             "native_net",
-             "gross",
-             "tax",
-             "net",
-             "converted"
-           ]) == %{
-             "currency" => "EUR",
-             "native_gross" => "100",
-             "native_tax" => "20",
-             "native_net" => "80",
-             "gross" => "100",
-             "tax" => "20",
-             "net" => "80",
-             "converted" => true
+    assert data["excluded"] == %{
+             "count" => 1,
+             "currencies" => [
+               %{
+                 "currency_code" => "USD",
+                 "count" => 1,
+                 "securities" => ["US Payer"],
+                 "interest_count" => 0
+               }
+             ]
            }
 
-    assert [%{"security_currency" => "USD", "gross" => "100", "net" => "80"}] =
-             data["positions"]
+    assert Map.take(data, ["portfolio_id", "base_currency", "unconverted_count"]) == %{
+             "portfolio_id" => world.portfolio.id,
+             "base_currency" => "EUR",
+             "unconverted_count" => 1
+           }
 
-    assert data["conversion_note"] =~ "cash account's currency"
+    report = Income.for_portfolio(world.portfolio.id)
+    assert data["conversion_note"] == report.conversion_note
+
+    assert data["computation_basis"] ==
+             Map.new(report.computation_basis, fn {field, text} -> {"#{field}", text} end)
+  end
+
+  test "an unknown portfolio has no income report", %{conn: conn} do
+    assert conn |> api_conn() |> get("/api/v1/portfolios/999999/income") |> json_response(404) ==
+             %{"errors" => %{"detail" => "not found"}}
   end
 end

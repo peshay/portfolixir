@@ -11,6 +11,7 @@ defmodule Portfolixir.ClockZoneTest do
   import ExUnit.CaptureLog
 
   alias Portfolixir.Actor
+  alias Portfolixir.BootConfig
   alias Portfolixir.Clock
   alias Portfolixir.Portfolios.Snapshots
   alias Portfolixir.Repo.SessionZone
@@ -22,31 +23,38 @@ defmodule Portfolixir.ClockZoneTest do
   # so that the database can be told the same zone.
   #
   # Acceptance criteria:
-  # - Clock.zone/0 reads TZ (a name, a ":name" or a zoneinfo path) and
-  #   otherwise the system's zone file; anything that is not a zone name is
-  #   no zone.
-  test "the host clock's zone is read from TZ, else from the system's zone file" do
-    original = System.get_env("TZ")
+  # - TZ names it: a name, a ":name" or a zoneinfo path; anything else is no zone.
+  # - Without TZ the system's link names it, else the system's zone file; where
+  #   neither does, there is no zone.
+  test "the host clock's zone is read from TZ, else from the system's link or zone file" do
+    tokyo = {:ok, "/usr/share/zoneinfo/Asia/Tokyo"}
+    elsewhere = {:ok, "/opt/clock/localtime"}
+    berlin = {:ok, "Europe/Berlin\n"}
+    missing = {:error, :enoent}
 
-    try do
-      System.put_env("TZ", "Europe/Berlin")
-      assert Clock.zone() == "Europe/Berlin"
+    rows = [
+      {"a name", "America/New_York", tokyo, berlin, "America/New_York"},
+      {"a name behind a colon", ":America/New_York", tokyo, berlin, "America/New_York"},
+      {"a path", ":/usr/share/zoneinfo/America/New_York", tokyo, berlin, "America/New_York"},
+      {"a POSIX rule", "CET-1CEST,M3.5.0,M10.5.0/3", tokyo, berlin, nil},
+      {"no zone's name", "not a zone; at all", tokyo, berlin, nil},
+      {"no TZ, the link", nil, tokyo, berlin, "Asia/Tokyo"},
+      {"an empty TZ", "", tokyo, berlin, "Asia/Tokyo"},
+      {"a link to no zone", nil, elsewhere, berlin, "Europe/Berlin"},
+      {"no link", nil, missing, berlin, "Europe/Berlin"},
+      {"no link and no file", nil, missing, missing, nil}
+    ]
 
-      System.put_env("TZ", ":America/New_York")
-      assert Clock.zone() == "America/New_York"
+    assert for({row, tz, link, file, _zone} <- rows, do: {row, Clock.zone(tz, link, file)}) ==
+             for({row, _tz, _link, _file, zone} <- rows, do: {row, zone})
 
-      System.put_env("TZ", ":/usr/share/zoneinfo/Asia/Tokyo")
-      assert Clock.zone() == "Asia/Tokyo"
+    assert with_tz("America/New_York", &Clock.zone/0) == "America/New_York"
 
-      System.put_env("TZ", "not a zone; at all")
-      assert Clock.zone() == nil
-
-      System.delete_env("TZ")
-      assert Clock.zone() == nil or is_binary(Clock.zone())
-    after
-      if original, do: System.put_env("TZ", original), else: System.delete_env("TZ")
-    end
+    assert with_tz(nil, &Clock.zone/0) ==
+             Clock.zone(nil, File.read_link("/etc/localtime"), File.read("/etc/timezone"))
   end
+
+  defp with_tz(tz, fun), do: BootConfig.with_env(%{"TZ" => tz}, fun)
 
   # User story:
   # As the operator of an instance whose database runs in another zone than

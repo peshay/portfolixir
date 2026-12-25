@@ -584,6 +584,15 @@ before step 7; (c) the new module paths in the hand-kept list of `test/portfolix
 each move, or that check covers a tenth of the sentences it covers today. The two privacy wrappers (`income_live.ex:552`, `:1443`)
 are read by the browser privacy walk only; run it at steps 5 and 6.
 
+Since the test review of 2026-12 four of these files are gone, and the lines named in `income_live_test.exs` hold other cases. By step,
+the cases of today: "the Income facet draws the years and lists the payers" in that file (3); there too, "every facet names itself, its
+basis and what it leaves out" and "every facet's matrix prints its months, its dashes and its totals", which took over
+`cashflow_facets_live_test.exs` and the Cash-flow case of `zero_figure_unsigned_test.exs`, with the notes of Income, Flows and Costs in
+`cashflow_backfill_test.exs` (4); all of `realized_trades_live_test.exs`, which took over `cashflow_trades_exclusions_live_test.exs` (5);
+all of `income_live_test.exs`, where "with no payment converted Per position says so and points to the note" is what
+`income_unconverted_only_test.exs` held (6). Of (b), the matrix case now reads the net row over its twelve columns; of the header rows
+only the Income matrix's are read ("the matrix's month headers follow the page's language").
+
 **Do not.**
 
 - One slotted table for the four year × month tables. They differ in six places (`income_live.ex:829-833`, `:936`, `:1029-1031`,

@@ -5,6 +5,8 @@ defmodule Portfolixir.Tax.AuthorsTest do
   # trim budget says which institutions rest on the agent's statement.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StoredRows, only: [overwrite!: 2, store_past_changeset!: 1]
+
   alias Ecto.Multi
   alias Portfolixir.Actor
   alias Portfolixir.Journal
@@ -162,8 +164,8 @@ defmodule Portfolixir.Tax.AuthorsTest do
   #
   # Acceptance criteria:
   # - author comes from the creation entry, corrected_by from the last
-  #   update entry that no system job wrote; a row with neither keeps none
-  #   and is counted as untraced.
+  #   update entry that no system job wrote, whoever corrected the row before;
+  #   a row with neither keeps none and is counted as untraced.
   # - Each backfilled row is journaled under the system job it runs as; a
   #   second run writes and journals nothing.
   test "the backfill takes a stored row's authors from its journal" do
@@ -176,16 +178,13 @@ defmodule Portfolixir.Tax.AuthorsTest do
       )
 
     normalised = journaled_update!(corrected, Actor.system_job("tax_identity_backfill"))
+    agent_last = corrected_twice!("Bank D", Actor.owner_ui(), Actor.api_token_rw("mcp"))
+    operator_last = corrected_twice!("Bank E", Actor.api_token_rw("mcp"), Actor.owner_ui())
     order = order!(Actor.api_token_rw("mcp"), "Bank A", "400")
     untraced = untraced_statement!("Bank C")
 
-    for {table, id} <- [
-          {"tax_statement_snapshots", by_agent.id},
-          {"tax_statement_snapshots", normalised.id},
-          {"allowance_orders", order.id}
-        ] do
-      clear_authors!(table, id)
-    end
+    for row <- [by_agent, normalised, agent_last, operator_last, order],
+        do: overwrite!(row, author: nil, corrected_by: nil)
 
     backfill_entries = fn ->
       [actor_type: :system_job, operation: :update, limit: 1000]
@@ -194,21 +193,38 @@ defmodule Portfolixir.Tax.AuthorsTest do
     end
 
     actor = Actor.system_job("tax_author_backfill")
-    assert {:ok, %{written: 3, untraced: 1}} = AuthorBackfill.run(actor)
+    assert {:ok, %{written: 5, untraced: 1}} = AuthorBackfill.run(actor)
 
     assert authors(StatementSnapshot, by_agent.id) == {:agent, nil}
     assert authors(StatementSnapshot, normalised.id) == {:operator, :agent}
     assert authors(AllowanceOrder, order.id) == {:agent, nil}
     assert authors(StatementSnapshot, untraced.id) == {nil, nil}
-    assert backfill_entries.() == 3
+
+    assert for(
+             {row, statement} <- [agent_last: agent_last, operator_last: operator_last],
+             do: {row, authors(StatementSnapshot, statement.id)}
+           ) == [agent_last: {:operator, :agent}, operator_last: {:operator, :operator}]
+
+    assert backfill_entries.() == 5
 
     assert {:ok, %{written: 0, untraced: 1}} = AuthorBackfill.run(actor)
-    assert backfill_entries.() == 3
+    assert backfill_entries.() == 5
   end
 
   defp authors(schema, id) do
     row = Repo.get!(schema, id)
     {row.author, row.corrected_by}
+  end
+
+  # The operator's statement, corrected by one actor and then by another.
+  defp corrected_twice!(institution, first, last) do
+    recorded = statement!(Actor.owner_ui(), institution)
+
+    {:ok, once} =
+      Tax.update_snapshot(first, recorded, %{allowance_used: "5"}, today: @today)
+
+    {:ok, twice} = Tax.update_snapshot(last, once, %{allowance_used: "6"}, today: @today)
+    twice
   end
 
   # An update journaled under `actor` that changes the note only, as the
@@ -230,29 +246,11 @@ defmodule Portfolixir.Tax.AuthorsTest do
 
   # A statement stored before the table was journal-armed: no entry at all.
   defp untraced_statement!(institution) do
-    raw!(fn ->
-      Repo.insert!(%StatementSnapshot{
-        institution: institution,
-        holder: "Owner",
-        tax_year: 2025,
-        as_of: ~D[2025-12-31]
-      })
-    end)
-  end
-
-  defp clear_authors!(table, id) do
-    raw!(fn ->
-      Repo.query!("UPDATE #{table} SET author = NULL, corrected_by = NULL WHERE id = $1", [id])
-    end)
-  end
-
-  defp raw!(fun) do
-    {:ok, result} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'system_job', true)")
-        fun.()
-      end)
-
-    result
+    store_past_changeset!(%StatementSnapshot{
+      institution: institution,
+      holder: "Owner",
+      tax_year: 2025,
+      as_of: ~D[2025-12-31]
+    })
   end
 end

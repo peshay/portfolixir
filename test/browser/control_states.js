@@ -19,7 +19,7 @@
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
-const { walk, token } = require("./walk");
+const { walk, token, drawn } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const { base_url: base, ids } = args;
@@ -29,15 +29,6 @@ const { context, open, step } = walk(args, found);
 const RING = "2px solid";
 const TOUCH = 44;
 const CONTROL = 34;
-
-// Every hover and state change drawn to its end.
-function drawn(page) {
-  return page.evaluate(async () => {
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const running = document.getAnimations().filter((a) => a instanceof CSSTransition);
-    await Promise.all(running.map((a) => a.finished.catch(() => {})));
-  });
-}
 
 // The ring `drawer` draws while `control` holds the focus from the keyboard.
 async function ring(page, report, name, control, { drawer = control, inset = false } = {}) {
