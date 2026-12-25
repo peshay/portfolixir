@@ -19,7 +19,6 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
       deposit!: 3,
       hold!: 4,
       put_quote!: 3,
-      put_quotes!: 2,
       put_rate!: 3,
       put_targets!: 2,
       split_row!: 4,
@@ -117,7 +116,6 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   #
   # Acceptance criteria:
   # - The category's target is the sum of its positions' targets.
-  # - A held position with a target drifts by its own weight against it.
   # - A position with a target above 0 and no holding shows with quantity,
   #   value and weight 0 and the full underweight drift — it tells the owner
   #   "this needs buying". The indicative ADR-0023 quantity is taken at the
@@ -126,64 +124,52 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   #   quote from before a split counts as what it is worth after it
   #   (ADR-0028).
   # - Without a price, without a rate to convert it, or at a price of 0 no
-  #   quantity is invented, for a held position as for any other; the drift
-  #   still shows.
+  #   quantity is invented; the drift still shows.
+  # - They stand below the held ones, the largest target first.
   test "a targeted position that is not held shows its whole target as the drift to buy" do
-    {world, tree, [core]} = world!("1100", ["Core"])
+    {world, tree, [core]} = world!("1000", ["Core"])
     held = hold!(world, core, "Held", "1000")
-    held_at_zero = hold!(world, core, "Held at a price of 0", "100")
-
-    [given, quoted, split, dollars, no_rate, no_price, worthless] =
-      for {name, currency} <- [
-            {"Price given", "EUR"},
-            {"Quoted", "EUR"},
-            {"Quoted before a split", "EUR"},
-            {"Quoted in dollars", "USD"},
-            {"Quoted without a rate", "CHF"},
-            {"No price", "EUR"},
-            {"Price given as 0", "EUR"}
-          ],
-          do: assign_to!(core, fund!(name, currency))
-
-    put_quotes!(quoted, [{~D[2026-07-01], "40"}, {~D[2026-07-18], "25"}])
-    put_quote!(split, ~D[2026-07-14], "110")
-    split_row!(world.portfolio, split, ~D[2026-07-15], {10, 1})
-    put_quote!(dollars, ~D[2026-07-17], "50")
     put_rate!("USD", ~D[2026-05-23], "1.25")
-    put_quote!(no_rate, ~D[2026-07-16], "50")
 
-    put_targets!(world, [
-      {core, held, "0.25"},
-      {core, held_at_zero, "0.05"},
-      {core, given, "0.09"},
-      {core, quoted, "0.15"},
-      {core, split, "0.11"},
-      {core, dollars, "0.12"},
-      {core, no_rate, "0.1"},
-      {core, no_price, "0.08"},
-      {core, worthless, "0.05"}
-    ])
+    # The position and its currency; what is stored of it by day, a close or a
+    # split's `{new, old}`; the price the caller gives; its target; the drift
+    # in EUR, the units to sell and the date of the stored quote they are
+    # priced at. In the order the read lists them.
+    rows = [
+      {"Quoted", "EUR", [{~D[2026-07-01], "40"}, {~D[2026-07-18], "25"}], nil, "0.15",
+       {"-150", "-6", ~D[2026-07-18]}},
+      # 50 dollars at 1.25 are 40 EUR.
+      {"Quoted in dollars", "USD", [{~D[2026-07-17], "50"}], nil, "0.12",
+       {"-120", "-3", ~D[2026-07-17]}},
+      # 110 before a split of ten for one are 11.
+      {"Quoted before a split", "EUR", [{~D[2026-07-14], "110"}, {~D[2026-07-15], {10, 1}}], nil,
+       "0.11", {"-110", "-10", ~D[2026-07-14]}},
+      {"Quoted without a rate", "CHF", [{~D[2026-07-16], "50"}], nil, "0.1",
+       {"-100", nil, ~D[2026-07-16]}},
+      {"Price given", "EUR", [], "50", "0.09", {"-90", "-1.8", nil}},
+      {"No price", "EUR", [], nil, "0.08", {"-80", nil, nil}},
+      {"Price given as 0", "EUR", [], "0", "0.05", {"-50", nil, nil}}
+    ]
 
-    prices = %{given => "50", worthless => "0", held_at_zero => "0"}
+    wished =
+      for {name, currency, stored, price, target, _hint} <- rows do
+        security = assign_to!(core, fund!(name, currency))
+
+        for entry <- stored, do: store!(world, security, entry)
+        {security, price, Decimal.new(target)}
+      end
+
+    # The held one's target takes what is left of 100 %, so that none is
+    # scaled and a new row leaves the others as they are.
+    wishes = for {security, _price, target} <- wished, do: {core, security, target}
+    sum = Enum.reduce(wishes, Decimal.new(0), &Decimal.add(elem(&1, 2), &2))
+    put_targets!(world, [{core, held, Decimal.sub(1, sum)} | wishes])
+    prices = for {security, price, _target} <- wished, price, into: %{}, do: {security, price}
+
     assert [row] = read!(world, tree, prices).categories
     assert {row.target_source, digits(row.target_weight)} == {:positions, "1"}
     assert {row.conflict, row.has_stale} == {false, false}
-
-    {held, not_held} = Enum.split(row.positions, 2)
-
-    assert for(
-             position <- held,
-             do:
-               {position.security_name, position.held, digits(position.weight),
-                digits(position.target_weight), digits(position.drift_weight),
-                digits(position.drift_value), digits(position.rebalance_quantity),
-                position.quote_date}
-           ) == [
-             # position, held, weight, target, drift, drift in EUR, units to
-             # sell, no date of its own
-             {"Held", true, "1", "0.25", "0.75", "750", "7.5", nil},
-             {"Held at a price of 0", true, "0", "0.05", "-0.05", "-50", nil, nil}
-           ]
+    assert [%{security_name: "Held"} | not_held] = row.positions
 
     for position <- not_held do
       assert {position.security_name, position.held, digits(position.quantity),
@@ -195,20 +181,47 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
              position <- not_held,
              do:
                {position.security_name, digits(position.target_weight),
+                digits(position.drift_weight),
+                {digits(position.drift_value), digits(position.rebalance_quantity),
+                 position.quote_date}}
+           ) ==
+             for(
+               {name, _currency, _stored, _price, target, hint} <- rows,
+               do: {name, target, "-" <> target, hint}
+             )
+  end
+
+  # A close of `security` on a day, or a split in the world's portfolio.
+  defp store!(world, security, {day, {_new, _old} = ratio}),
+    do: split_row!(world.portfolio, security, day, ratio)
+
+  defp store!(_world, security, {day, close}), do: put_quote!(security, day, close)
+
+  # Acceptance criteria (ADR-0030, #481 slice 2a; ADR-0023):
+  # - A held position with a target drifts by its own weight against it, the
+  #   units taken at the price it is valued at, so no quote date is named.
+  # - At a price of 0 no quantity is invented; the drift still shows.
+  test "a targeted position that is held drifts by its own weight" do
+    {world, tree, [core]} = world!("1100", ["Core"])
+    held = hold!(world, core, "Held", "1000")
+    worthless = hold!(world, core, "Held at a price of 0", "100")
+    wish = assign_to!(core, fund!("Wish"))
+    put_targets!(world, [{core, held, "0.25"}, {core, worthless, "0.05"}, {core, wish, "0.7"}])
+
+    assert [row] = read!(world, tree, %{worthless => "0"}).categories
+
+    assert for(
+             position <- row.positions,
+             position.held,
+             do:
+               {position.security_name, digits(position.weight), digits(position.target_weight),
                 digits(position.drift_weight), digits(position.drift_value),
                 digits(position.rebalance_quantity), position.quote_date}
            ) == [
-             # position, target, drift, drift in EUR, units to buy, the date
-             # of the stored quote they are priced at
-             {"Quoted", "0.15", "-0.15", "-150", "-6", ~D[2026-07-18]},
-             # 50 dollars at 1.25 are 40 EUR.
-             {"Quoted in dollars", "0.12", "-0.12", "-120", "-3", ~D[2026-07-17]},
-             # 110 before a split of ten for one are 11.
-             {"Quoted before a split", "0.11", "-0.11", "-110", "-10", ~D[2026-07-14]},
-             {"Quoted without a rate", "0.1", "-0.1", "-100", nil, ~D[2026-07-16]},
-             {"Price given", "0.09", "-0.09", "-90", "-1.8", nil},
-             {"No price", "0.08", "-0.08", "-80", nil, nil},
-             {"Price given as 0", "0.05", "-0.05", "-50", nil, nil}
+             # position, weight, target, drift, drift in EUR, units to sell, no
+             # date of its own
+             {"Held", "1", "0.25", "0.75", "750", "7.5", nil},
+             {"Held at a price of 0", "0", "0.05", "-0.05", "-50", nil, nil}
            ]
   end
 
@@ -421,53 +434,44 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   # - A category that holds nothing stays out, a security whose depots net to
   #   no shares included.
   test "a category without a target keeps its row while it holds something" do
-    sound_and_oversold = fn quantity ->
-      fn world, category ->
-        hold!(world, category, "Sound", "500")
-        debris!(world, assign_to!(category, fund!("Doomed")), quantity, "40")
-        %{}
-      end
-    end
-
-    # what "Single names" holds, how it came there (answering the prices to
-    # read at), its value and positions or nil for no row, and the total, of
-    # which 2000 are in Core and nothing is cash
+    # What "Single names" holds; how it came there, answering the prices to
+    # read at; the rows below Core, each with its value and its positions; the
+    # total, of which 2000 are in Core and nothing is cash.
     rows = [
-      {"worth less than 0", sound_and_oversold.("30"),
-       {"-700", [{"Sound", "10"}, {"Doomed", "-30"}]}, "1300"},
-      {"worth exactly 0", sound_and_oversold.("12.5"),
-       {"0", [{"Sound", "10"}, {"Doomed", "-12.5"}]}, "2000"},
+      {"worth less than 0", &sound_and_oversold!(&1, &2, "30"),
+       [
+         {"Satellites", "-700", []},
+         {"Themes", "-700", []},
+         {"Single names", "-700", [{"Sound", "10"}, {"Doomed", "-30"}]}
+       ], "1300"},
+      {"worth exactly 0", &sound_and_oversold!(&1, &2, "12.5"),
+       [
+         {"Satellites", "0", []},
+         {"Themes", "0", []},
+         {"Single names", "0", [{"Sound", "10"}, {"Doomed", "-12.5"}]}
+       ], "2000"},
       {"a holding at a price of 0",
        fn world, category -> %{hold!(world, category, "Worthless", "500") => "0"} end,
-       {"0", [{"Worthless", "10"}]}, "2000"},
+       [
+         {"Satellites", "0", []},
+         {"Themes", "0", []},
+         {"Single names", "0", [{"Worthless", "10"}]}
+       ], "2000"},
       {"depots that net to no shares",
        fn world, category ->
          moved = hold!(world, category, "Moved", "500")
          second = add_depot(world.portfolio, depot_name: "Second Depot", cash_name: "Second Cash")
          debris!(%{world | depot: second.depot}, moved, "10", "50")
          %{}
-       end, nil, "2000"}
+       end, [], "2000"}
     ]
 
-    for {name, book, held, total} <- rows do
+    for {name, book, kept, total} <- rows do
       {world, tree, [core, satellites, _bonds]} = world!("2500", ["Core", "Satellites", "Bonds"])
       themes = category!(tree, "Themes", parent_id: satellites.id)
       single_names = category!(tree, "Single names", parent_id: themes.id)
       hold!(world, core, "World fund", "2000")
       prices = book.(world, single_names)
-
-      kept =
-        case held do
-          nil ->
-            []
-
-          {value, positions} ->
-            [
-              {"Satellites", value, []},
-              {"Themes", value, []},
-              {"Single names", value, positions}
-            ]
-        end
 
       for plan <- ["no plan", "a plan"] do
         if plan == "a plan", do: put_targets!(world, [{core, "1"}])
@@ -494,6 +498,14 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
         end
       end
     end
+  end
+
+  # Ten shares at 50 beside `quantity` delivered out at 40, both filed under
+  # `category`. The read needs no price of the caller's.
+  defp sound_and_oversold!(world, category, quantity) do
+    hold!(world, category, "Sound", "500")
+    debris!(world, assign_to!(category, fund!("Doomed")), quantity, "40")
+    %{}
   end
 
   # `quantity` shares delivered out that the depot never had, quoted at
