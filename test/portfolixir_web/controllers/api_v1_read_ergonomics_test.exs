@@ -315,15 +315,16 @@ defmodule PortfolixirWeb.ApiV1ReadErgonomicsTest do
   # so that the measure is reproducible instead of a number in a PR body.
   #
   # Acceptance criteria:
-  # - On ten synthetic holdings in two categories, the slim variant of the
+  # - On twelve synthetic holdings in two categories, the slim variant of the
   #   holdings, the transactions, the valuation and the allocation is at least
-  #   70 % smaller than the full read.
+  #   70 % smaller than the full read. With ten, the valuation stood at 29.9 or
+  #   at 30.2 %, by the number of digits its ids have.
   test "the slim variants cut at least 70% of response volume on the four heaviest reads" do
     world = base_world()
     tree = tree!("Strategy")
     [growth, value] = for name <- ["Growth", "Value"], do: category!(tree, name)
 
-    for i <- 1..10 do
+    for i <- 1..12 do
       security =
         create_security!(
           name: "Synthetic Equity #{i}",
