@@ -782,4 +782,4 @@ async function language(page) {
   }
 }
 
-survey([securities, security, wealth, accounts, classification, risk, others, snapshots, imports, language, bookings, read, everyList, everyPage]);
+survey([read, others, securities, security, wealth, accounts, classification, risk, snapshots, imports], [language, bookings, everyList, everyPage]);

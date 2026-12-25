@@ -32,7 +32,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
     ]
 
   import PortfolixirWeb.BrowserWalk,
-    only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
+    only: [assert_answers: 2, hold_sandbox!: 2, keep_derived!: 0, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -52,6 +52,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
     hold_sandbox!(setup_sandbox(%{async: false}), 300_000)
     base_url = serve!()
     ReviewSeedBoard.load_seed!()
+    keep_derived!()
     ids = world!()
 
     args = %{
