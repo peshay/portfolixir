@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.ApiV1BodyShapeTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures, only: [create_security!: 1, portfolio!: 1]
-  import PortfolixirWeb.ConnCase, only: [api_request: 3]
+  import PortfolixirWeb.ConnCase, only: [api_refused!: 3, api_request: 3]
 
   alias Portfolixir.Catalog
 
@@ -61,19 +61,22 @@ defmodule PortfolixirWeb.ApiV1BodyShapeTest do
           {:put, "/api/v1/periods/1", "period"},
           {:put, "/api/v1/periods/quick", "quick"}
         ] do
-      errors = errors!(method, path, %{key => "x"})
+      errors = api_refused!(method, path, %{key => "x"})
       assert {method, path, errors} == {method, path, %{key => @not_an_object}}
     end
 
     for value <- ["x", 42, ["x"], true, nil] do
-      assert {value, errors!(:post, "/api/v1/views", %{"view" => value})} ==
+      assert {value, api_refused!(:post, "/api/v1/views", %{"view" => value})} ==
                {value, %{"view" => @not_an_object}}
 
-      assert {value, errors!(:post, rules, %{"rule" => %{"name" => "Cap", "version" => value}})} ==
+      assert {value,
+              api_refused!(:post, rules, %{"rule" => %{"name" => "Cap", "version" => value}})} ==
                {value, %{"version" => @not_an_object}}
     end
 
-    assert errors!(:post, "/api/v1/securities/#{security.id}/isin-change", %{"isin_change" => "x"}) ==
+    assert api_refused!(:post, "/api/v1/securities/#{security.id}/isin-change", %{
+             "isin_change" => "x"
+           }) ==
              %{"isin_change" => ["is invalid"]}
 
     for {method, path, body, missing} <- [
@@ -83,15 +86,9 @@ defmodule PortfolixirWeb.ApiV1BodyShapeTest do
            ~w(capital_gains_tax_rate saver_allowance_joint saver_allowance_single
               solidarity_surcharge_rate tax_year)}
         ] do
-      errors = errors!(method, path, body)
+      errors = api_refused!(method, path, body)
       assert {path, errors} == {path, Map.new(missing, &{&1, ["can't be blank"]})}
     end
-  end
-
-  defp errors!(method, path, body) do
-    conn = api_request(method, path, body)
-    assert conn.status == 422, "#{method} #{path} #{inspect(body)}: #{conn.status}"
-    Jason.decode!(conn.resp_body)["errors"]
   end
 
   # User story (#1356):

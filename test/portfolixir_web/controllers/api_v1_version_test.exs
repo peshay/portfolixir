@@ -4,6 +4,8 @@ defmodule PortfolixirWeb.ApiV1VersionTest do
   # held for all of lib/ by test/invariants/scope_b2_outbound_chokepoint_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
   alias Portfolixir.BuildVersion
 
   # User story:
@@ -16,14 +18,8 @@ defmodule PortfolixirWeb.ApiV1VersionTest do
   # Acceptance criteria:
   # - GET /api/v1/version answers the compiled version as BuildVersion.json/1
   #   gives it: kind, value, url, tag, branch, commit, date, source and a note.
-  test "answers the compiled version", %{conn: conn} do
-    data =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/version")
-      |> json_response(200)
-      |> Map.fetch!("data")
+  test "answers the compiled version" do
+    data = api_data("/api/v1/version")
 
     expected =
       BuildVersion.current()

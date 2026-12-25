@@ -16,13 +16,14 @@ defmodule PortfolixirWeb.ApiV1DeltaReadsTest do
       create_security!: 1,
       deposit!: 3,
       put_targets!: 2,
+      research_note!: 1,
+      research_note!: 2,
       tree!: 1
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.Portfolios.TargetPlan
@@ -51,26 +52,6 @@ defmodule PortfolixirWeb.ApiV1DeltaReadsTest do
   end
 
   defp ids(rows), do: rows |> Enum.map(& &1["id"]) |> Enum.sort()
-
-  defp append_note!(security, attrs) do
-    {:ok, note} =
-      Knowledge.append_note(
-        Actor.owner_ui(),
-        Map.merge(
-          %{
-            security_id: security.id,
-            author: "agent",
-            kind: "evidence",
-            body: "new finding",
-            source_quality: "primary",
-            as_of: ~D[2026-08-01]
-          },
-          attrs
-        )
-      )
-
-    note
-  end
 
   defp event!(security, date) do
     {:ok, event} =
@@ -162,7 +143,7 @@ defmodule PortfolixirWeb.ApiV1DeltaReadsTest do
         |> store_past_changeset!()
       end
 
-    new = append_note!(security, %{})
+    new = research_note!(security)
 
     delta = changed(path, "by their inserted_at, oldest first. The log is append-only")
     assert ids(delta["entries"]) == [new.id]
@@ -259,14 +240,13 @@ defmodule PortfolixirWeb.ApiV1DeltaReadsTest do
     buy!(base_world(), security, quantity: "1", price: "10")
     today = Portfolixir.Clock.today()
 
-    append_note!(security, %{as_of: Date.add(today, -200), source_quality: "awareness"})
+    research_note!(security, as_of: Date.add(today, -200), source_quality: "awareness")
 
-    append_note!(security, %{
+    research_note!(security,
       kind: "decision",
-      body: "no adds",
       as_of: Date.add(today, -200),
       valid_until: Date.add(today, 4)
-    })
+    )
 
     for days <- [5, -5], do: event!(security, Date.add(today, days))
 

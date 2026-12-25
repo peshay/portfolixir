@@ -5,7 +5,24 @@ defmodule PortfolixirWeb.ApiV1BenchmarkTest do
   # stand as a benchmark `Portfolixir.Catalog.BenchmarkSecurityTest`'s.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      base_world: 1,
+      book_cash!: 4,
+      buy!: 3,
+      cash!: 2,
+      cash!: 3,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      deposit!: 4,
+      put_quotes!: 2,
+      put_rate!: 3,
+      view!: 2,
+      view_over!: 2
+    ]
+
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_data: 2, api_errors: 2]
 
   alias Portfolixir.Actor

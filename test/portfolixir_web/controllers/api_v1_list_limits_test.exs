@@ -19,6 +19,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
       put_quote!: 4,
       put_quotes!: 2,
       put_rate!: 3,
+      research_note!: 2,
       sell!: 3
     ]
 
@@ -26,7 +27,6 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios.Snapshots
@@ -154,7 +154,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
     # to lapse: a security's log, the uncorroborated and the expiring queues.
     for days <- [5, 12],
         do:
-          note!(noted,
+          research_note!(noted,
             kind: "decision",
             source_quality: "awareness",
             as_of: day(0),
@@ -240,11 +240,17 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
     put_quotes!(security, for(day <- 1..5, do: {Date.new!(2026, 1, day), "1#{day}"}))
 
     # The thesis is the oldest entry, so the cut leaves it out.
-    note!(security, kind: "thesis", as_of: ~D[2026-03-01], invalidation_condition: "a condition")
-    for day <- 2..3, do: note!(security, kind: "evidence", as_of: Date.new!(2026, 3, day))
+    research_note!(security,
+      kind: "thesis",
+      body: "synthetic thesis",
+      as_of: ~D[2026-03-01],
+      invalidation_condition: "a condition"
+    )
+
+    for day <- 2..3, do: research_note!(security, as_of: Date.new!(2026, 3, day))
 
     for days <- [20, 5, 12],
-        do: note!(blocked, kind: "decision", as_of: day(0), valid_until: day(days))
+        do: research_note!(blocked, kind: "decision", as_of: day(0), valid_until: day(days))
 
     for {name, date} <- [
           {"older", ~D[2026-01-05]},
@@ -336,18 +342,6 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
     assert %{"errors" => %{"quotes" => [message]}} = json_response(refused, 422)
     assert message =~ Integer.to_string(cap)
     assert Quotes.range(security.id, ~D[1990-01-01], ~D[2100-01-01]) == []
-  end
-
-  defp note!(security, attrs) do
-    note =
-      Enum.into(attrs, %{
-        security_id: security.id,
-        author: "agent",
-        body: "synthetic #{attrs[:kind]}",
-        source_quality: "primary"
-      })
-
-    {:ok, _} = Knowledge.append_note(Actor.owner_ui(), note)
   end
 
   defp snapshot!(name, date) do

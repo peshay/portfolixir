@@ -4,7 +4,27 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
   # `Portfolixir.Portfolios.Performance.ContributionTest`'s.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
+      buy!: 3,
+      cash!: 2,
+      cash!: 3,
+      create_security!: 1,
+      day: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      deposit!: 4,
+      put_quotes!: 2,
+      put_rate!: 3,
+      sell!: 3,
+      view!: 2,
+      view_over!: 2
+    ]
+
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1]
 
   alias Portfolixir.Actor

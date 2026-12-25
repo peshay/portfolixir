@@ -15,6 +15,7 @@ defmodule PortfolixirWeb.Api.V1.LifecycleDeleteControllerTest do
       deposit!: 3,
       depot!: 3,
       put_quote!: 3,
+      research_note!: 1,
       sell!: 2
     ]
 
@@ -25,25 +26,12 @@ defmodule PortfolixirWeb.Api.V1.LifecycleDeleteControllerTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Journal
-  alias Portfolixir.Knowledge
   alias Portfolixir.Portfolios
   alias Portfolixir.Predictions
 
   # The errors of a delete that is refused for what references the row.
   defp refused(path),
     do: :delete |> api_request(path) |> json_response(409) |> Map.fetch!("errors")
-
-  defp note!(security) do
-    {:ok, _note} =
-      Knowledge.append_note(Actor.owner_ui(), %{
-        security_id: security.id,
-        author: "agent",
-        kind: "evidence",
-        body: "a dated finding",
-        source_quality: "primary",
-        as_of: ~D[2026-08-01]
-      })
-  end
 
   defp predict!(security, benchmark, direction) do
     {:ok, _prediction} =
@@ -125,7 +113,7 @@ defmodule PortfolixirWeb.Api.V1.LifecycleDeleteControllerTest do
     buy!(world, booked)
     quoted = named.("Quoted ETF")
     noted = named.("Noted ETF")
-    note!(noted)
+    research_note!(noted)
     called = named.("Called ETF")
     index = named.("Index ETF")
 

@@ -6,12 +6,12 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
   # api_v1_read_param_bounds_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, buy!: 3, create_security!: 1, research_note!: 2]
 
   import PortfolixirWeb.ConnCase,
     only: [api_conn: 0, api_data: 1, api_request: 2, api_request: 3]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge
@@ -30,20 +30,6 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
 
   defp posted!(security, attrs),
     do: security |> post_note(attrs) |> json_response(201) |> Map.fetch!("data")
-
-  defp append!(security, attrs) do
-    base = %{
-      security_id: security.id,
-      author: "agent",
-      kind: "evidence",
-      body: "finding",
-      source_quality: "primary",
-      as_of: ~D[2026-08-01]
-    }
-
-    {:ok, note} = Knowledge.append_note(Actor.owner_ui(), Map.merge(base, attrs))
-    note
-  end
 
   # User story (ADR-0044 §§2–4, §7.1; #750):
   # As the operating agent,
@@ -210,12 +196,12 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
     assert basis =~ "research log"
 
     thesis =
-      append!(security, %{
+      research_note!(security,
         kind: "thesis",
         body: "compounder",
         conviction: "medium",
         time_stop: ~D[2027-01-01]
-      })
+      )
 
     assert Map.delete(api_data(path)["thesis_state"], "basis") == %{
              "status" => "intact",
@@ -252,9 +238,11 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
 
     today = Clock.today()
     last = Date.add(today, -200)
-    append!(stale, %{as_of: last})
-    rumour = append!(fresh, %{as_of: Date.add(today, -3), source_quality: "awareness"})
-    block = append!(fresh, %{kind: "decision", body: "no adds", valid_until: Date.add(today, 4)})
+    research_note!(stale, as_of: last)
+    rumour = research_note!(fresh, as_of: Date.add(today, -3), source_quality: "awareness")
+
+    block =
+      research_note!(fresh, kind: "decision", body: "no adds", valid_until: Date.add(today, 4))
 
     unreviewed = api_data("/api/v1/notes/unreviewed?days=90")
     assert {unreviewed["days"], unreviewed["as_of"]} == {90, Date.to_iso8601(today)}
@@ -300,9 +288,9 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
   test "a review says the days, the security and the entries it covered" do
     edge = create_security!(name: "Edge Co.")
     other = create_security!(name: "Other Co.")
-    first = append!(edge, %{source_quality: "unverified"})
-    second = append!(edge, %{source_quality: "unverified", supersedes_id: first.id})
-    third = append!(other, %{source_quality: "unverified"})
+    first = research_note!(edge, source_quality: "unverified")
+    second = research_note!(edge, source_quality: "unverified", supersedes_id: first.id)
+    third = research_note!(other, source_quality: "unverified")
 
     for query <- ["", "?days="] do
       assert api_data("/api/v1/notes/unreviewed" <> query)["days"] == 90

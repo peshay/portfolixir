@@ -41,7 +41,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `answer/3` | `PortfolixirWeb.MergeFlowsCase` | A choice of a merge dialog, answered by the card that says it. |
 | `events/1`, `param_keys/1`, `catch_all_event?/1`, `event_names/1` | `PortfolixirWeb.LiveSource` | The events a LiveView's source handles, and their names however its clauses spell them. |
 | **API** | | |
-| `api_conn/0,1,2`, `api_data/1,2`, `api_errors/1,2`, `api_request/2,3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the `errors` of a refused one, the answer to a write. |
+| `api_conn/0,1,2`, `api_data/1,2`, `api_errors/1,2`, `api_request/2,3`, `api_refused!/3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the `errors` of a refused one, the answer to a write, the `errors` of a refused write. |
 | `recorded/1`, `requests/0`, `send_json/2,3`, `send_as/3,4` | `Portfolixir.StubPlug` | An outside host's answers for an adapter's `req:` option, and the requests it got. |
 | `all/0` | `Portfolixir.Net.AdapterCalls` | Every request an outbound adapter makes, as a call that takes request options. |
 | `start!/1` | `PortfolixirWeb.TestListener` | A real HTTP listener that stops with the test. |
@@ -61,6 +61,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `tree!/1`, `category!/2,3`, `assign!/2`, `put_targets!/2,3`, `stored_targets/1,2`, `policy_rule!/3,4` | `Portfolixir.WorldFixtures` | A classification tree, its members, a target plan, the targets a plan holds, a policy rule. |
 | `hold!/3,4` | `Portfolixir.WorldFixtures` | Ten units of a new fund bought and filed under a category, worth a given value. |
 | `cascade_world!/0` | `Portfolixir.CascadeWorld` | A tree, a category and a view whose deletes take plans, targets, assignments and a snapshot with them. |
+| `research_note!/1,2` | `Portfolixir.WorldFixtures` | An entry of a security's research log. |
 | `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |

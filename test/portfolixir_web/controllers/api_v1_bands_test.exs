@@ -5,7 +5,21 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
   # `BandsFilterTest` and `BandsReturnsTest` beside it.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      buy!: 3,
+      cash!: 2,
+      category!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      put_rate!: 3,
+      tree!: 1,
+      view_over!: 2
+    ]
+
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1]
 
   alias Portfolixir.Clock

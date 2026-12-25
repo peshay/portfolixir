@@ -8,7 +8,7 @@ defmodule PortfolixirWeb.ApiV1BoundedDatesTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, book!: 3, buy!: 3, create_security!: 1, day: 1, policy_rule!: 3]
 
-  import PortfolixirWeb.ConnCase, only: [api_request: 3]
+  import PortfolixirWeb.ConnCase, only: [api_refused!: 3, api_request: 3]
 
   alias Portfolixir.Input.BoundedDate
   alias Portfolixir.Journal
@@ -150,7 +150,7 @@ defmodule PortfolixirWeb.ApiV1BoundedDatesTest do
     stored = fingerprint()
 
     for {method, path, body, field, _good, refused, message} <- writes do
-      errors = refused!(method, path, body.(refused))
+      errors = api_refused!(method, path, body.(refused))
 
       # A new rule names the errors of its version under it.
       assert {path, field, errors["version"] || errors} == {path, field, %{field => [message]}}
@@ -188,12 +188,6 @@ defmodule PortfolixirWeb.ApiV1BoundedDatesTest do
   end
 
   defp iso(offset), do: offset |> day() |> Date.to_iso8601()
-
-  defp refused!(method, path, body) do
-    conn = api_request(method, path, body)
-    assert conn.status == 422, "#{method} #{path} #{inspect(body)}: #{conn.status}"
-    Jason.decode!(conn.resp_body)["errors"]
-  end
 
   defp written!(method, path, body) do
     conn = api_request(method, path, body)

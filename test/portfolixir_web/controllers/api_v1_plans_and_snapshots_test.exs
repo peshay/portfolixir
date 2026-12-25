@@ -6,36 +6,28 @@ defmodule PortfolixirWeb.ApiV1PlansAndSnapshotsTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3]
+    only: [
+      base_world: 0,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      deposit!: 3,
+      put_quote!: 3,
+      put_targets!: 2,
+      tree!: 1
+    ]
 
   import PortfolixirWeb.ConnCase,
     only: [api_conn: 0, api_data: 1, api_request: 2, api_request: 3]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios.Targets
-
   # A portfolio with one plan, 80 % in one category.
   defp plan_world do
     world = base_world()
-    actor = Actor.owner_ui()
-
-    {:ok, classification} =
-      Classifications.create_classification(actor, %{name: "Strategy"})
-
-    {:ok, category} =
-      Classifications.create_category(actor, %{
-        classification_id: classification.id,
-        name: "Equity"
-      })
-
-    {:ok, _} =
-      Targets.set_targets(actor, world.portfolio.id, classification.id, [
-        %{category_id: category.id, target_weight: Decimal.new("0.8")}
-      ])
+    tree = tree!("Strategy")
+    put_targets!(world, [{category!(tree, "Equity"), "0.8"}])
 
     Map.merge(world, %{
-      classification: classification,
+      classification: tree,
       plans: "/api/v1/portfolios/#{world.portfolio.id}/plans",
       cash_target: "/api/v1/portfolios/#{world.portfolio.id}/cash_target"
     })
