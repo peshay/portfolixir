@@ -1162,7 +1162,8 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   # so that "Ansicht" and "Alles" mean one thing across the app.
   #
   # Acceptance criteria:
-  # - The editor's head reads "für Ansicht Langfrist", the basis line
+  # - The editor's head reads "Soll-Plan" and "für Ansicht Langfrist", its
+  #   button for a view without a plan "Plan anlegen", the basis line
   #   "Ansicht Langfrist · in EUR · …", the hidden count "+2 nicht in der
   #   Ansicht".
   # - Nothing on the classification screen says "Sicht" or "Gesamt".
@@ -1180,8 +1181,12 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     {_lv, html} = live_drained(conn, path(world, "view=#{world.view.id}&locale=de"))
 
+    assert text(find(html, "#soll-editor .soll-editor__head h2")) == "Soll-Plan"
+
     assert text(find(html, ~s(#soll-editor [data-role="soll-editor-scope"]))) ==
              "für Ansicht Langfrist"
+
+    assert text(find(html, "button[phx-click='create_soll_plan']")) == "Plan anlegen"
 
     assert basis(html) ==
              "Ansicht Langfrist · in EUR · Ergebnis: heutige Zusammensetzung, keine Periodenrendite" <>

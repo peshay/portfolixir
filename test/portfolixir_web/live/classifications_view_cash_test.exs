@@ -159,9 +159,10 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
              "Delete this view's plan? The view's cash target (5 %) stays and keeps steering."
            ]
 
-    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+    view |> element("button[phx-click='delete_soll_plan']", "Delete plan") |> render_click()
 
     refute Targets.plan_exists?(world.portfolio.id, world.tree.id, view: nil)
+    assert has_element?(view, "button[phx-click='create_soll_plan']", "Create plan")
 
     # The row, with its field, its label, its note and its own save.
     assert has_element?(view, "#soll-view-cash-form input#soll-cash-target[value='5']")
@@ -284,7 +285,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     assert journal_count() == journal
 
     # With a plan: "Save plan" has no cash field and does not write it.
-    view |> element("button[phx-click='create_soll_plan']") |> render_click()
+    view |> element("button[phx-click='create_soll_plan']", "Create plan") |> render_click()
     refute has_element?(view, "#soll-plan-form [name='cash_target']")
     assert has_element?(view, "#soll-plan-form button[type='submit']", "Save plan")
 
@@ -499,6 +500,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
     view |> form("#soll-plan-form") |> render_submit()
     assert Decimal.equal?(stored_cash(world, view: named.id), d("0.12"))
+    assert Decimal.equal?(stored_cash(world), d("0.05"))
   end
 
   # A built-in tree has no plan section (S37 L3's note stands where it would

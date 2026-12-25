@@ -3,6 +3,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
 
   import Phoenix.LiveViewTest
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1]
 
   alias Portfolixir.Actor
@@ -384,13 +385,21 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
            }
   end
 
-  # Acceptance criteria (closing act, UAT persona): copying another view's plan
-  # copies its position targets too — the rows show open with the source's
-  # values, and saving writes them into this view's plan.
+  # User story (#467; closing act, UAT persona):
+  # As a maintainer building a view's plan from scratch,
+  # I want to copy another view's plan for the same tree,
+  # so that I start from an existing plan instead of entering it again.
+  #
+  # Acceptance criteria:
+  # - A view without a plan says so, whatever plan another view has.
+  # - "Copy from another view…" fills its editor with the source's category
+  #   weights and position targets, the position rows open.
+  # - Saving writes both into this view's plan; the source keeps its own.
   test "copying a plan from another view carries its position targets", %{conn: conn} = ctx do
     {:ok, _} =
       Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, [
         %{category_id: ctx.equity.id, target_weight: "0.3"},
+        %{category_id: ctx.bonds.id, target_weight: "0.7"},
         %{category_id: ctx.equity.id, security_id: ctx.timber.id, target_weight: "0.1"},
         %{category_id: ctx.equity.id, security_id: ctx.solar.id, target_weight: "0.2"}
       ])
@@ -401,9 +410,14 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     {:ok, view, _html} = live(conn, "/classifications/#{ctx.tree.id}?view=#{named.id}")
     render_async(view)
 
+    assert has_element?(view, "button[phx-click='create_soll_plan']", "Create plan")
+    refute has_element?(view, "#soll-plan-form")
+
     view
     |> element("form[phx-change='copy_soll_plan']")
     |> render_change(%{"copy_from" => "total"})
+
+    assert has_element?(view, ~s(input[name="weights[#{ctx.bonds.id}]"][value="70"]))
 
     timber_input = ~s(input[name="positions[#{ctx.equity.id}][#{ctx.timber.id}]"][value="10"])
     assert has_element?(view, timber_input)
@@ -411,14 +425,18 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
 
     view |> form("#soll-plan-form") |> render_submit(%{})
 
-    copied =
-      ctx.portfolio.id
-      |> Targets.list_position_targets(classification_id: ctx.tree.id, view: named.id)
-      |> Map.new(&{&1.security_id, &1.target_weight})
+    for view_id <- [named.id, nil] do
+      in_view = [classification_id: ctx.tree.id, view: view_id]
 
-    assert Decimal.equal?(copied[ctx.timber.id], Decimal.new("0.1"))
-    assert Decimal.equal?(copied[ctx.solar.id], Decimal.new("0.2"))
+      assert ctx.portfolio.id |> Targets.list_targets(in_view) |> weights(:category_id) ==
+               %{ctx.equity.id => "0.3", ctx.bonds.id => "0.7"}
+
+      assert ctx.portfolio.id |> Targets.list_position_targets(in_view) |> weights(:security_id) ==
+               %{ctx.timber.id => "0.1", ctx.solar.id => "0.2"}
+    end
   end
+
+  defp weights(rows, key), do: Map.new(rows, &{Map.fetch!(&1, key), digits(&1.target_weight)})
 
   # Acceptance criteria (closing act): a security filed under a sub-category
   # shows a row there and under the parent that carries its stored target —

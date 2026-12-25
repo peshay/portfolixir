@@ -19,7 +19,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 3]
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 3, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -47,6 +47,13 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
   defp sum_cell(view), do: text(view, "[data-role='soll-sum']", sep: "")
 
   defp remainder(view), do: text(view, "[data-role='soll-remainder']", sep: "")
+
+  # The categories the editor warns of: a target, and no position under it.
+  defp warned(view) do
+    view
+    |> texts("#soll-plan-form .soll-row__name")
+    |> Enum.filter(&(&1 =~ "no assigned positions"))
+  end
 
   defp delete_category!(view, category) do
     view
@@ -84,6 +91,8 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
   # - A category moved under another parent is summed where it now sits.
   # - A security assigned on the page is offered as a position row, and no
   #   longer once it is unassigned.
+  # - A category with a target and no position says so, since no booking can
+  #   reach the target (#501); the warning goes and comes with the position.
   test "a targeted category deleted on the page leaves the plan's sum",
        %{conn: conn} = ctx do
     view = open_tree(conn, ctx.tree)
@@ -146,6 +155,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     refute has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}")
     # The note above the tree that asks to file the unsorted ones.
     assert has_element?(view, "[data-role='assignment-nudge']")
+    assert warned(view) == ["Equity no assigned positions", "Bonds no assigned positions"]
 
     render_hook(view, "assign_security", %{
       "security_id" => timber.id,
@@ -156,6 +166,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     assert has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}", "Position (1)")
     assert has_element?(view, "#soll-position-#{ctx.equity.id}-#{timber.id}")
     refute has_element?(view, "[data-role='assignment-nudge']")
+    assert warned(view) == ["Bonds no assigned positions"]
 
     render_hook(view, "unassign", %{
       "security_id" => timber.id,
@@ -164,6 +175,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
     refute has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}")
     refute has_element?(view, "#soll-position-#{ctx.equity.id}-#{timber.id}")
+    assert warned(view) == ["Equity no assigned positions", "Bonds no assigned positions"]
   end
 
   # User story (#1521, the second half of the row):

@@ -1,126 +1,95 @@
 defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
-  # Sprint 18 pick H8.4 = A (#969; board ux-design-2026-10-02/08-dialogs-copy;
-  # ADR-0040 §3, DESIGN.md D3): a plan that allocates less than 100 % is a
-  # choice, not a mistake. The plan editor's Σ carries no mark under 100 %,
-  # and the gap is the table's last row, "Not allocated", muted and not
-  # editable. ✓ means exactly 100 %; ✗ and the warning colour stay above it.
+  # The plan editor's sum row, its mark and the row of what is not allocated.
+  # What a plan sums to is test/portfolixir/portfolios/plan_sum_test, and that
+  # the editor shows that sum for any plan is
+  # classifications_plan_sum_property_test.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.WorldFixtures, only: [base_world: 0]
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, category!: 2, category!: 3, tree!: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Classifications
+  import PortfolixirWeb.PageHelpers, only: [classes: 2, open: 2, text: 2, text: 3, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  defp live_drained(conn, path) do
-    {:ok, view, html} = live(conn, path)
-    render_async(view)
-    {:ok, view, html}
+  setup do
+    base_world()
+    tree = tree!("Strategy")
+    %{tree: tree, equity: category!(tree, "Equity"), bonds: category!(tree, "Bonds")}
   end
 
-  defp plan_world do
-    world = base_world()
-
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
-
-    [equity, bonds] =
-      for name <- ["Equity", "Bonds"] do
-        {:ok, category} =
-          Classifications.create_category(Actor.owner_ui(), %{
-            classification_id: classification.id,
-            name: name
-          })
-
-        category
-      end
-
-    Map.merge(world, %{classification: classification, equity: equity, bonds: bonds})
-  end
-
-  # The cash target is saved in its own row (S37 L1) and counted in the Σ;
-  # the two weights are typed into the plan form.
-  defp type(view, equity, bonds, {e, b, cash}) do
-    view |> form("#soll-view-cash-form", %{"cash_target" => cash}) |> render_submit()
-
-    view
-    |> element("#soll-plan-form")
-    |> render_change(%{"weights" => %{"#{equity.id}" => e, "#{bonds.id}" => b}})
-
+  # A view without a plan, its empty plan just created.
+  defp open_new_plan(conn, tree) do
+    view = open(conn, "/classifications/#{tree.id}")
+    view |> element("button[phx-click='create_soll_plan']") |> render_click()
     view
   end
 
-  defp sum_row(view), do: view |> element("tr.soll-row--sum") |> render()
+  defp type(view, weights) do
+    typed = Map.new(weights, fn {category, percent} -> {"#{category.id}", percent} end)
+    view |> element("#soll-plan-form") |> render_change(%{"weights" => typed})
+  end
 
-  # User story (#969; pick H8.4 = A, board 08-dialogs-copy):
-  # As the operator keeping part of a plan deliberately unallocated,
-  # I want the plan editor to show the gap as a plain remainder row instead
-  # of an error,
-  # so that a deliberate choice does not render like a mistake (ADR-0040 §3).
+  # User story (#969; pick H8.4 = A, board 08-dialogs-copy; ADR-0040 §3):
+  # As the operator typing a plan's weights, and keeping part of it
+  # deliberately unallocated,
+  # I want the sum of the categories and the view's cash target beside them,
+  # marked only when it is exactly 100 % or above it, and the gap as a plain
+  # row,
+  # so that I see at once whether the plan adds up, and a deliberate choice
+  # does not read like a mistake.
   #
   # Acceptance criteria:
-  # - Under 100 % the Σ shows the sum with no glyph and no warning class,
-  #   and a last row "Not allocated" carries 100 − Σ, muted, in the same
-  #   tabular slot, with no input.
-  # - At exactly 100 % the Σ reads "100% ✓" and there is no remainder row.
-  # - Above 100 % nothing changes: the warning class and ✗, no remainder row.
-  # - On a German page the row reads "Nicht verteilt" and the figure "4,5%".
-  test "a sum under 100 % shows a muted remainder row and no mark", %{conn: conn} do
-    %{classification: classification, equity: equity, bonds: bonds} = plan_world()
+  # - Under 100 % the sum has no mark and no warning, and a last row "Not
+  #   allocated", muted, carries 100 less the sum, without a field.
+  # - At exactly 100 % the sum reads "100% ✓", above it "✗" with the warning's
+  #   class; neither has the row.
+  # - Saving the cash target, which has its own button (S37 L1), moves the sum
+  #   and leaves the typed weights as they are.
+  test "the sum is marked from 100 % on, and under it the gap is a row", %{conn: conn} = ctx do
+    view = open_new_plan(conn, ctx.tree)
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-    view |> element("button[phx-click='create_soll_plan']") |> render_click()
+    # Typed for Equity and Bonds, saved as the cash target, and what the sum
+    # and the gap read.
+    for {equity, bonds, cash, sum, gap} <- [
+          {"55", "25", "12", "92%", ["Not allocated 8%"]},
+          {"55", "25", "20", "100% ✓", []},
+          {"55", "29", "20", "104% ✗", []}
+        ] do
+      type(view, [{ctx.equity, equity}, {ctx.bonds, bonds}])
+      view |> form("#soll-view-cash-form", %{"cash_target" => cash}) |> render_submit()
 
-    # 55 + 25 + 12 = 92 → 8 % not allocated.
-    type(view, equity, bonds, {"55", "25", "12"})
-
-    sum = sum_row(view)
-    assert sum =~ "92%"
-    refute sum =~ "is-target-mismatch"
-    refute sum =~ "soll-bad"
-    refute sum =~ "soll-ok"
-
-    assert has_element?(view, "tfoot tr.soll-row--remainder:last-child")
-    remainder = view |> element("tr.soll-row--remainder") |> render()
-    assert remainder =~ "Not allocated"
-    assert view |> element("[data-role='soll-remainder']") |> render() =~ "8%"
-    refute remainder =~ "<input"
-    refute remainder =~ "is-target-mismatch"
-
-    # Exactly 100 → ✓, no remainder row.
-    type(view, equity, bonds, {"55", "25", "20"})
-    assert sum_row(view) =~ "soll-ok"
-    refute sum_row(view) =~ "is-target-mismatch"
-    refute has_element?(view, "tr.soll-row--remainder")
-
-    # Above 100 → the warning, unchanged, and no remainder row.
-    type(view, equity, bonds, {"55", "29", "20"})
-    assert sum_row(view) =~ "104%"
-    assert sum_row(view) =~ "is-target-mismatch"
-    assert sum_row(view) =~ "soll-bad"
-    refute has_element?(view, "tr.soll-row--remainder")
+      assert text(view, "[data-role='soll-sum']") == sum
+      warned? = "is-target-mismatch" in classes(view, "tr.soll-row--sum")
+      assert warned? == String.contains?(sum, "✗"), sum
+      assert texts(view, "tfoot tr.soll-row--remainder:last-child") == gap, sum
+      refute has_element?(view, "tr.soll-row--remainder input"), sum
+    end
 
     css = File.read!("priv/static/app.css")
     assert css =~ ~r/\.soll-row--remainder th\s*\{[^}]*color:\s*var\(--color-text-muted\)/
   end
 
-  test "the remainder row reads in German, in the page's number format", %{conn: conn} do
-    %{classification: classification, equity: equity, bonds: bonds} = plan_world()
+  # User story (closing-act finding UAT-8):
+  # As a maintainer reading the plan editor in German,
+  # I want its running sums in the page's number format,
+  # so that the editor and the Allocation basis line print one plan's sum the
+  # same way.
+  #
+  # Acceptance criteria:
+  # - The sum, a parent's sum of its children and the gap carry a decimal
+  #   comma. The parent counts with its own weight; its children's stays a
+  #   hint.
+  test "the sums read in German, in the page's number format", %{conn: conn} = ctx do
+    large = category!(ctx.tree, "Large caps", parent_id: ctx.equity.id)
+    view = open_new_plan(german(conn), ctx.tree)
 
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
+    type(view, [{ctx.equity, "55.5"}, {large, "31.5"}, {ctx.bonds, "40"}])
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-    view |> element("button[phx-click='create_soll_plan']") |> render_click()
-
-    type(view, equity, bonds, {"55.5", "30", "10"})
-
-    assert view |> element("tr.soll-row--remainder") |> render() =~ "Nicht verteilt"
-    assert view |> element("[data-role='soll-remainder']") |> render() =~ "4,5%"
+    assert text(view, "[data-role='soll-editor-scope']") == "für Ansicht Alles"
+    assert text(view, "[data-role='soll-sum']") == "95,5%"
+    assert text(view, "[data-role='soll-child-hint']", sep: "") == "Kinder Σ 31,5%"
+    assert text(view, "tr.soll-row--remainder") == "Nicht verteilt 4,5%"
   end
 end
