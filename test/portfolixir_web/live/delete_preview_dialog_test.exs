@@ -4,12 +4,10 @@ defmodule PortfolixirWeb.DeletePreviewDialogTest do
   # rules refuse it. A page's own part, from the button to the delete, is
   # dashboard_delete_test.exs and delete_preview_dialog_live_test.exs, the
   # dialog's focus in a browser test/browser/dashboard_edit_test.exs.
-  # group: :dashboards -- the test stores dashboards, and a create takes the
-  # count lock (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1, template_copy!: 1]
 
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, node!: 2, text: 1, text: 2, text: 3, texts: 3]
@@ -17,11 +15,6 @@ defmodule PortfolixirWeb.DeletePreviewDialogTest do
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
   alias PortfolixirWeb.DeletePreviewDialog
-
-  defp copy!(template) do
-    {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), template, %{})
-    dashboard
-  end
 
   # The dialog as the page draws it for `dashboard`, in German.
   defp drawn(dashboard) do
@@ -85,9 +78,9 @@ defmodule PortfolixirWeb.DeletePreviewDialogTest do
         "legt es aus der Galerie neu an."
 
     for {dashboard, name, ids, kept} <- [
-          {copy!("snapshots"), "Snapshots", "2 Widgets · Start-Dashboard „Snapshots“",
+          {template_copy!("snapshots"), "Snapshots", "2 Widgets · Start-Dashboard „Snapshots“",
            stays <> gone},
-          {copy!("pullbacks"), "Rücksetzer", "6 Widgets · Vorlage „Rücksetzer“", stays},
+          {template_copy!("pullbacks"), "Rücksetzer", "6 Widgets · Vorlage „Rücksetzer“", stays},
           {dashboard!("Eigenes", stacked([{"due", "S"}])), "Eigenes", "1 Widget", stays}
         ] do
       html = drawn(dashboard)

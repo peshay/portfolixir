@@ -12,12 +12,10 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   # test/portfolixir_web/dashboard/widgets/risk_lens_test.exs. No verdict
   # (ADR-0047 §7; metrics_carry_no_verdict_test.exs walks the kinds).
   # Synthetic data only.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
@@ -29,7 +27,6 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Clock
   alias Portfolixir.Crashes
-  alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Dashboard
   alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Repo
@@ -283,15 +280,8 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       {:ok, scope} =
         Buckets.create_view(Actor.owner_ui(), %{name: "Leer", include_all: false})
 
-      {:ok, _} =
-        Dashboards.create_dashboard(Actor.owner_ui(), %{
-          "name" => "Ansicht",
-          "view_id" => scope.id,
-          "layout" => [
-            %{"kind" => "concentration", "size" => "row", "col" => 1, "row" => 1},
-            %{"kind" => "own_rules", "size" => "row", "col" => 1, "row" => 5}
-          ]
-        })
+      layout = [item("concentration", "row", 1, 1), item("own_rules", "row", 1, 5)]
+      dashboard!("Ansicht", layout, scope.id)
 
       page = conn |> open("/") |> document()
 

@@ -10,9 +10,9 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   # no kind draws a second, compact form is
   # test/invariants/widget_one_form_own_ids_test.exs's.
   #
-  # async: false, group: :dashboards -- the review seed and the stored
-  # dashboards share the count lock (LockTable row 30).
-  use ExUnit.Case, async: false, group: :dashboards
+  # async: false -- the cases read through the one connection `setup_all`
+  # opened, which only a shared sandbox gives them.
+  use ExUnit.Case, async: false
 
   import Phoenix.ConnTest, only: [build_conn: 0, get: 2]
   import Phoenix.LiveViewTest, only: [live: 2]

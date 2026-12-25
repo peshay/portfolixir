@@ -5,11 +5,9 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   # its order with the distances that route answers. What the module draws
   # from a row is test/portfolixir_web/dashboard/widgets/distance_to_high_test.exs.
   # Synthetic data only.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, dashboard!: 3, item: 4]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -30,9 +28,7 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Classifications
   alias Portfolixir.Clock
-  alias Portfolixir.Dashboards
   alias PortfolixirWeb.Format
 
   defp percent(nil), do: "—"
@@ -171,7 +167,6 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   # - The footer's line counts no rest („Kurse in EUR“ alone); the footer
   #   names the view.
   test "L reads the dashboard's view, ties by name, the refused last", %{conn: conn} do
-    Classifications.ensure_builtins()
     home = base_world(name: "Home", cash_name: "Home Cash", depot_name: "Home Depot")
 
     overseas =
@@ -200,12 +195,7 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
     {:ok, scope} = Buckets.create_view(Actor.owner_ui(), %{name: "Overseas", include_all: false})
     :ok = Buckets.set_view_buckets(Actor.owner_ui(), scope, [bucket.id], [])
 
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Übersee",
-        "view_id" => scope.id,
-        "layout" => [item("distance_to_high", "L", 1, 1)]
-      })
+    dashboard = dashboard!("Übersee", [item("distance_to_high", "L", 1, 1)], scope.id)
 
     view = conn |> german() |> open("/dashboards/#{dashboard.id}")
 

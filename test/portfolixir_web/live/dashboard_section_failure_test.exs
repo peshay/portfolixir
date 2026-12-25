@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
   # @failures.
   #
   # async: false -- the renames lock the tables until the test ends.
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest, only: [live: 2, render_async: 1]

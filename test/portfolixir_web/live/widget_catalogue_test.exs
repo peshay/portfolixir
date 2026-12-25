@@ -13,6 +13,7 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
@@ -190,14 +191,9 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
   #   actor; lock_version rises by one; the other dashboard is untouched.
   # - The page says where it went and links the dashboard.
   test "„hinzufügen“ adds the widget at the first free place, journaled", %{conn: conn} do
-    {:ok, first} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Kurzfristig",
-        "layout" => [item("total_value", "S", 1, 1), item("due", "S", 4, 1)]
-      })
+    first = dashboard!("Kurzfristig", [item("total_value", "S", 1, 1), item("due", "S", 4, 1)])
 
-    {:ok, second} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Langfristig", "layout" => []})
+    second = dashboard!("Langfristig", [])
 
     before = length(journal())
 
@@ -243,11 +239,7 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
   #   409: nothing is added, nothing more is journaled, the dialog says so
   #   and lists the dashboards as now stored; choosing again adds it.
   test "a dashboard changed since the dialog read it is not written over", %{conn: conn} do
-    {:ok, board} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Kurzfristig",
-        "layout" => [item("total_value", "S", 1, 1)]
-      })
+    board = dashboard!("Kurzfristig", [item("total_value", "S", 1, 1)])
 
     {:ok, view, _html} = live(conn, "/widgets?locale=de")
     view |> element("[data-widget-kind='due'] [data-role='add-widget']") |> render_click()
@@ -286,13 +278,9 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
   #   404: nothing is stored or journaled, the dialog says „… gibt es
   #   nicht mehr“ by its name and no longer offers it; the other stays.
   test "a dashboard deleted since the dialog read it is said gone", %{conn: conn} do
-    {:ok, board} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Verworfen",
-        "layout" => [item("total_value", "S", 1, 1)]
-      })
+    board = dashboard!("Verworfen", [item("total_value", "S", 1, 1)])
 
-    {:ok, other} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Bleibt"})
+    other = dashboard!("Bleibt", [])
 
     {:ok, view, _html} = live(conn, "/widgets?locale=de")
     view |> element("[data-widget-kind='due'] [data-role='add-widget']") |> render_click()
@@ -326,8 +314,7 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
   test "a full dashboard is refused in the dialog", %{conn: conn} do
     forty = for row <- 1..40, do: item("due", "S", 1, 2 * row - 1)
 
-    {:ok, board} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Voll", "layout" => forty})
+    board = dashboard!("Voll", forty)
 
     before = length(journal())
     {:ok, view, _html} = live(conn, "/widgets?locale=de")

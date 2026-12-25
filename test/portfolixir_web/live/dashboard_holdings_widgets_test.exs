@@ -6,12 +6,10 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # draws both, and every figure it draws is compared with its route's
   # for the same scope and period. What a module draws from its read alone
   # is in test/portfolixir_web/dashboard/widgets/. Synthetic data only.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4, stacked: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -46,7 +44,6 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
-  alias Portfolixir.Dashboards
   alias Portfolixir.Repo
   alias PortfolixirWeb.Format
 
@@ -323,12 +320,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     {:ok, scope} =
       Buckets.create_view(Actor.owner_ui(), %{name: "Alles drin", include_all: true})
 
-    {:ok, _} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Beitrag",
-        "view_id" => scope.id,
-        "layout" => [item("contribution", "L", 1, 1), item("contribution", "row", 1, 5)]
-      })
+    layout = [item("contribution", "L", 1, 1), item("contribution", "row", 1, 5)]
+    dashboard!("Beitrag", layout, scope.id)
 
     read = api_data("/api/v1/performance/contribution?period=1y&view_id=#{scope.id}")
 

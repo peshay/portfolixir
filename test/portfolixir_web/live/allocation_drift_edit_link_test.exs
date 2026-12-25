@@ -5,9 +5,9 @@ defmodule PortfolixirWeb.AllocationDriftEditLinkTest do
   # the window, clear of the bars, is test/browser/widget_links_arrive_test.
   # Synthetic data only.
   #
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  # group: :builtin_classifications -- a test seeds the built-in trees, whose
+  # keys are unique (see test/portfolixir/classifications_test.exs).
+  use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
 
   import Phoenix.LiveViewTest
 

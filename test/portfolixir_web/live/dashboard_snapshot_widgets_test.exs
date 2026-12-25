@@ -5,9 +5,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
   # and deleted on the tab: snapshots_live_test.exs. The positions a
   # comparison leaves out are
   # test/portfolixir/portfolios/snapshot_comparison_test.exs.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]

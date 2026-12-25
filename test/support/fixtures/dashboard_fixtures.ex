@@ -13,17 +13,23 @@ defmodule Portfolixir.DashboardFixtures do
   as the first dashboard, so `/` opens it. Since Sprint 34 C5 the template
   draws „Gesamtwert“ and „Fällig“ at M; the tests that pin them at S read
   them from `overview_until_sprint33!/0`, the layout an earlier copy keeps.
-  A module that calls either from an async test joins `group: :dashboards`
-  (`Portfolixir.LockTable` row 30).
+
+  Each stores its row with the context's changeset and journal entry, but
+  without the lock under which a create of the context counts the dashboards
+  (`Portfolixir.LockTable` row 30): a sandboxed test holds a lock until it
+  ends, and every other test that creates one would wait for it.
   """
 
   import Portfolixir.StoredRows, only: [under_actor!: 1]
 
+  alias Ecto.Multi
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Dashboard
   alias Portfolixir.Dashboards.Layout
+  alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Dashboards.Widgets
+  alias Portfolixir.Journal
   alias Portfolixir.Repo
 
   @doc """
@@ -78,12 +84,42 @@ defmodule Portfolixir.DashboardFixtures do
     height
   end
 
-  @doc "Stores a dashboard called `name` with `layout`, a list of `item/5`."
-  def dashboard!(name, layout) when is_list(layout) do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
+  @doc """
+  Stores a dashboard called `name` with `layout`, a list of `item/5`, last in
+  the menu; `view_id`, if given, is its own view.
+  """
+  def dashboard!(name, layout, view_id \\ nil) when is_list(layout) do
+    %Dashboard{}
+    |> Dashboard.changeset(%{"name" => name, "layout" => layout})
+    |> Dashboard.scope_changeset(%{"view_id" => view_id})
+    |> store!()
+  end
 
-    dashboard
+  @doc "Stores a copy of the template `key` under its title, last in the menu."
+  def template_copy!(key) do
+    {:ok, template} = Templates.fetch(key)
+
+    %Dashboard{}
+    |> Dashboard.changeset(%{"name" => Templates.title(key), "layout" => template.layout})
+    |> Dashboard.origin_changeset(key)
+    |> store!()
+  end
+
+  defp store!(changeset) do
+    last = Repo.aggregate(Dashboard, :max, :position) || 0
+    position = min(last + 1, Dashboard.max_position())
+
+    {:ok, %{dashboard: dashboard}} =
+      Multi.new()
+      |> Multi.insert(:dashboard, Ecto.Changeset.put_change(changeset, :position, position))
+      |> Journal.record(Actor.owner_ui(),
+        resource_type: "dashboard",
+        operation: :create,
+        source: :dashboard
+      )
+      |> Repo.transaction()
+
+    Dashboards.as_read(dashboard)
   end
 
   @doc """
@@ -124,10 +160,7 @@ defmodule Portfolixir.DashboardFixtures do
         %{"kind" => kind, "size" => size, "col" => col, "row" => row}
       end)
 
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Overview", "layout" => layout})
-
-    dashboard
+    dashboard!("Overview", layout)
   end
 
   # „Überblick“ as the template was from Sprint 32 E4 to Sprint 33: four
@@ -155,15 +188,7 @@ defmodule Portfolixir.DashboardFixtures do
   template is, and returns it: the tests that pin those two at S open `/`
   on it.
   """
-  def overview_until_sprint33! do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Overview",
-        "layout" => overview_until_sprint33_layout()
-      })
-
-    dashboard
-  end
+  def overview_until_sprint33!, do: dashboard!("Overview", overview_until_sprint33_layout())
 
   @doc """
   The layout of „Überblick“ from Sprint 32 E4 to Sprint 33, each item as

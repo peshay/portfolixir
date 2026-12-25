@@ -4,9 +4,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   # names, groups, counts and shortens is
   # test/portfolixir_web/valuation_notes_test.exs; a total over the default
   # view dashboard_test.exs.
-  # group: :dashboards -- every test stores a dashboard, and a create takes
-  # the count lock (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]

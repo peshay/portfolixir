@@ -6,13 +6,10 @@ defmodule PortfolixirWeb.MenuTest do
   # window, the tab bar with „Mehr“ and the dashboard switcher in the
   # title. Which layout shows is CSS's choice by the window's size
   # (test/browser/tab_bar_test.exs measures it); this file holds the markup.
-  #
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable`); every module that creates one
-  # joins this group.
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2]
   import PortfolixirWeb.PageHelpers, only: [document: 1, texts: 2]
 
   alias Portfolixir.Actor
@@ -97,9 +94,9 @@ defmodule PortfolixirWeb.MenuTest do
   # - On / the first is the current entry; on /dashboards/:id that one,
   #   and no other.
   test "stored dashboards in their order, the one read marked", %{conn: conn} do
-    {:ok, alpha} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Alpha"})
-    {:ok, beta} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Beta"})
-    {:ok, gamma} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Gamma"})
+    alpha = dashboard!("Alpha", [])
+    beta = dashboard!("Beta", [])
+    gamma = dashboard!("Gamma", [])
     {:ok, _} = Dashboards.reposition_dashboard(Actor.owner_ui(), gamma.id, 1)
     {:ok, _} = Dashboards.reposition_dashboard(Actor.owner_ui(), alpha.id, 2)
     {:ok, _} = Dashboards.reposition_dashboard(Actor.owner_ui(), beta.id, 3)
@@ -207,8 +204,8 @@ defmodule PortfolixirWeb.MenuTest do
   #   one read marked, then „Neues Dashboard“.
   # - Another page's title is no switcher.
   test "the dashboard switcher in the title", %{conn: conn} do
-    {:ok, alpha} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Alpha"})
-    {:ok, beta} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Beta"})
+    alpha = dashboard!("Alpha", [])
+    beta = dashboard!("Beta", [])
 
     {:ok, view, _html} = live(conn, "/dashboards/#{beta.id}?locale=de")
 

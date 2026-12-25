@@ -3,9 +3,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
   # figure in the sale's currency (ADR-0015, the amendment of 2026-10-09, point
   # 3), as the three places that show closed trades say it: the security's
   # Trades tab, the Trades facet of Cash flow and the Overview's sale review.
-  # group: :dashboards -- the sale review stands on a stored dashboard, and a
-  # create takes the count lock (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.StoredRows, only: [store_booking!: 3]

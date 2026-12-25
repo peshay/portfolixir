@@ -5,9 +5,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # leads to what a widget, which is one read, cannot do, a form or a worklist,
   # and is named for it. Each such link is registered here with its reason; a
   # row's link to its security, named by the security, is none.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, every_kind_stacked: 0]
   import Portfolixir.RegistryAssertions, only: [assert_registry: 3]

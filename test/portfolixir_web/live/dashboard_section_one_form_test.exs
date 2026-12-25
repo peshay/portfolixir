@@ -14,11 +14,12 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   # and dashboard_risk_widgets_test.exs; the width class by the number of
   # picked columns is test/portfolixir_web/dashboard/widgets/positions_test.exs.
   #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  # group: :crash_benchmark -- the review seed chooses the crash benchmark, one
+  # settings row for the instance (`Portfolixir.LockTable` row 27).
+  use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest, only: [element: 2, live: 2, render_click: 1]
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1, template_copy!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -35,10 +36,8 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
 
   import PortfolixirWeb.PageHelpers, only: [document: 1, pairs: 1, text: 1, text: 2, texts: 2]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
-  alias Portfolixir.Dashboards
   alias PortfolixirWeb.ReviewSeedBoard
 
   # Of each section on the review seed: its starter, its item, what its rows
@@ -90,7 +89,7 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
 
     pages =
       Map.new(~w(holdings allocation_targets snapshots risk), fn key ->
-        {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), key, %{})
+        dashboard = template_copy!(key)
         query = URI.encode_query(%{"benchmark[]" => "security:#{benchmark.id}"})
         {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?" <> query)
         ReviewSeedBoard.render_board(view)

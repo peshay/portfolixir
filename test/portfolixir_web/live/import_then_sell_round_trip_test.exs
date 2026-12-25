@@ -3,9 +3,7 @@ defmodule PortfolixirWeb.ImportThenSellRoundTripTest do
   # the booking drawer sells it in the security's currency (the ADR-0015
   # amendment of 2026-10-09, identity 1, and its note of 2026-10-31). What each
   # step does alone stands with the importer, the drawer and the matcher.
-  # group: :dashboards -- the sale review stands on a stored dashboard, and a
-  # create takes the count lock (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1, digits: 2]
 

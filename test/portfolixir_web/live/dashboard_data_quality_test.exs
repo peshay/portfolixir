@@ -4,10 +4,7 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
   # worded is dashboard_live_components_test.exs; which securities a set holds
   # test/portfolixir/catalog/data_quality_test.exs; the M
   # dashboard_anatomy_kinds_test.exs.
-  #
-  # group: :dashboards -- every test stores a dashboard, and a create takes
-  # the count lock (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [has_element?: 2]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]

@@ -7,9 +7,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # dashboard_line_test.exs, the tile enlarged dashboard_full_size_test.exs,
   # and where a period's link leads
   # test/portfolixir_web/dashboard/widgets/performance_test.exs.
-  # group: :dashboards -- every test stores a dashboard, and a create takes
-  # the count lock (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [has_element?: 2, render_component: 2]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
