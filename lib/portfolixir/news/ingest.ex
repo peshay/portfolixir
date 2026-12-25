@@ -142,10 +142,6 @@ defmodule Portfolixir.News.Ingest do
           items: [Item.t()]
         }
 
-  @doc "The most items a feed stores in 24 hours (A3)."
-  @spec cap() :: pos_integer()
-  def cap, do: @cap
-
   @doc """
   The most rows one feed keeps in the drop record (`news_feed_drops`) for
   one server day, over every reason together (N-13).

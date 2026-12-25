@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.LiveSocket do
     listener's `max_fragmented_message_size` (config/config.exs), the same
     figure for a message sent in fragments;
   - `handle_in/2` refuses a message past that size, or a text message nested
-    past `PortfolixirWeb.JsonDepth.max_depth/0`, before the serializer
+    past the bound of `PortfolixirWeb.JsonDepth`, before the serializer
     decodes it, and closes the socket;
   - `init/1` puts the transport process under the heap cap, as the plug does
     for every request process.

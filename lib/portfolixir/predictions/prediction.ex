@@ -107,10 +107,6 @@ defmodule Portfolixir.Predictions.Prediction do
   @spec authors() :: [String.t()]
   def authors, do: Enum.map(@authors, &Atom.to_string/1)
 
-  @doc "The longest `model` in characters: 100."
-  @spec model_max() :: pos_integer()
-  def model_max, do: @model_max
-
   @doc """
   The benchmark as `benchmark=` spells it (ADR-0046 §4):
   `"security:<id>"` or `"rate:<decimal>"`.

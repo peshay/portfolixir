@@ -120,14 +120,6 @@ defmodule Portfolixir.News.Parser do
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes
 
-  @doc "The deepest nesting a feed may have."
-  @spec max_depth() :: pos_integer()
-  def max_depth, do: @max_depth
-
-  @doc "The most items one feed answer may carry."
-  @spec max_items() :: pos_integer()
-  def max_items, do: @max_items
-
   @doc "Every reason a refusal can carry."
   @spec refusal_reasons() :: [reason()]
   def refusal_reasons, do: @refusal_reasons

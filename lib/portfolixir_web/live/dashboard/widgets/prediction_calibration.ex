@@ -46,7 +46,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   # in the privacy mode (P1): `Format.plain_decimal/2`, never the masked
   # `Format.decimal/2`.
   @authors ~w(operator agent)
-  # A model is stored at up to 100 characters (Prediction.model_max/0).
+  # A model is stored at up to 100 characters (`Prediction.changeset/3`).
   @model_max 100
 
   # -- the filters ------------------------------------------------------------------

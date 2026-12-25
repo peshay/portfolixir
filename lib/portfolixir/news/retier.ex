@@ -74,11 +74,8 @@ defmodule Portfolixir.News.Retier do
           items_kept_promoted: non_neg_integer()
         }
 
+  # The counts of a write that re-rated nothing.
   @zero %{items_rerated: 0, items_removed: 0, items_kept_promoted: 0}
-
-  @doc "The counts of a write that re-rated nothing."
-  @spec zero() :: counts()
-  def zero, do: @zero
 
   @doc """
   Re-rates the items the written row `source` now decides, its prior row

@@ -31,10 +31,6 @@ defmodule Portfolixir.Engines.Statistics do
   # double without overflow or underflow (DBL_MAX ~ 1.8e308, DBL_MIN ~ 2.2e-308).
   @float_exponent_bound 307
 
-  @doc "The scale every metric is rounded to on the way out (ADR-0047 §4)."
-  @spec scale() :: pos_integer()
-  def scale, do: @scale
-
   @doc "Rounds a figure to the metric scale; `nil` stays `nil`."
   @spec round_scale(Decimal.t() | nil) :: Decimal.t() | nil
   def round_scale(nil), do: nil

@@ -15,13 +15,9 @@ defmodule PortfolixirWeb.JsonDepth do
   @max_depth 100
 
   defmodule TooDeepError do
-    @moduledoc "Raised for a JSON text nested past `PortfolixirWeb.JsonDepth.max_depth/0`."
+    @moduledoc "Raised for a JSON text nested past the bound of `PortfolixirWeb.JsonDepth`."
     defexception message: "JSON nested deeper than the server's bound"
   end
-
-  @doc "The deepest nesting of arrays and objects a JSON text may carry."
-  @spec max_depth() :: pos_integer()
-  def max_depth, do: @max_depth
 
   @doc """
   Decodes `json` with the endpoint's JSON library once its nesting is within

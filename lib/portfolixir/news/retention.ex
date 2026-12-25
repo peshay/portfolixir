@@ -40,7 +40,7 @@ defmodule Portfolixir.News.Retention do
   question 2) whose last confirmation — or, never confirmed, creation:
   the row's `updated_at`, which only a confirmation moves — is more than
   90 days before `now` are deleted. *Why:* the server keeps at most 32
-  consumers (`Portfolixir.News.DigestCursor.cap/0`) and nothing else
+  consumers (`Portfolixir.News.DigestCursor`) and nothing else
   removes one, so names an agent stopped using would hold the cap shut for
   good. A consumer that has not confirmed for 90 days has read nothing it
   kept; named again, it starts as a new one, 24 hours back.

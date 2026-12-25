@@ -36,10 +36,6 @@ defmodule Portfolixir.Lifecycle.MergeRecord do
     timestamps(updated_at: false, type: :utc_datetime_usec)
   end
 
-  @doc "The closed set of entities a merge exists for."
-  @spec kinds() :: [atom()]
-  def kinds, do: @kinds
-
   @doc """
   The changeset for a new record. The actor comes from the writer's `Actor`,
   never from the attributes.

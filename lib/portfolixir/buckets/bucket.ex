@@ -25,6 +25,7 @@ defmodule Portfolixir.Buckets.Bucket do
 
   @type t :: %__MODULE__{}
 
+  # The closed bucket-dimension taxonomy (ADR-0024).
   @dimensions ~w(tag scope)
 
   schema "buckets" do
@@ -35,9 +36,6 @@ defmodule Portfolixir.Buckets.Bucket do
 
     timestamps()
   end
-
-  @doc "The closed bucket-dimension taxonomy (ADR-0024)."
-  def dimensions, do: @dimensions
 
   def changeset(bucket, attrs) do
     bucket

@@ -16,10 +16,6 @@ defmodule PortfolixirWeb.Api.V1.TextParam do
 
   @max 255
 
-  @doc "The longest text filter a read accepts, in code points."
-  @spec max() :: pos_integer()
-  def max, do: @max
-
   @doc """
   `{:ok, nil}` when `key` is absent or blank, `{:ok, text}` for one-line
   text within the bound, `:error` for anything else.

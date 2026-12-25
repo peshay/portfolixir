@@ -93,10 +93,6 @@ defmodule Portfolixir.News.Item do
     timestamps(type: :utc_datetime_usec)
   end
 
-  @doc "The longest title an item stores, in characters (§4)."
-  @spec title_max() :: pos_integer()
-  def title_max, do: @title_max
-
   @doc """
   Casts and checks an item; derives `published_at` from the claim and
   `first_seen_at` (B4).

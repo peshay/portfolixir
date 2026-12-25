@@ -46,7 +46,7 @@ defmodule Portfolixir.News.DigestCursor do
       restart;
     * **a new consumer starts 24 hours back**, the stateless digest's
       default window, and its start counts as confirmed;
-    * **at most 32 consumers** (`cap/0`): each is a row kept until the
+    * **at most 32 consumers**: each is a row kept until the
       daily retention removes it, 90 days after its last confirmation or,
       never confirmed, its creation (`Portfolixir.News.Retention`; S28 N3's
       open question 2), written by a read; an agent that names a fresh
@@ -73,10 +73,6 @@ defmodule Portfolixir.News.DigestCursor do
   # The consumers' creation lock (one at a time, so the cap holds), distinct
   # from the app's other advisory locks.
   @create_lock 727_228_003
-
-  @doc "The most consumers the server keeps."
-  @spec cap() :: pos_integer()
-  def cap, do: @cap
 
   @doc "Whether `name` is a consumer's name: a label's identifier shape."
   @spec name?(term()) :: boolean()
