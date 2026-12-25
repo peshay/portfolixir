@@ -86,6 +86,32 @@ defmodule PortfolixirWeb.TransactionKindLabelTest do
            end) == "Balance snapshot"
   end
 
+  # Acceptance criterion: the German labels are Portfolio Performance's own
+  # words for the kinds its export has, and "Saldo gesetzt" for the ledger's
+  # own.
+  test "a kind's German label is Portfolio Performance's own word" do
+    Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+    german = %{
+      "buy" => "Kauf",
+      "sell" => "Verkauf",
+      "dividend" => "Dividende",
+      "interest" => "Zinsen",
+      "deposit" => "Einlage",
+      "removal" => "Entnahme",
+      "fee" => "Gebühren",
+      "tax" => "Steuern",
+      "tax_refund" => "Steuererstattung",
+      "cash_transfer" => "Umbuchung",
+      "inbound_delivery" => "Einlieferung",
+      "outbound_delivery" => "Auslieferung",
+      "security_transfer" => "Wertpapierumbuchung",
+      "balance_adjustment" => "Saldo gesetzt"
+    }
+
+    assert Map.new(Map.keys(german), &{&1, TransactionKindLabel.label(&1)}) == german
+  end
+
   # A set with a fallback (#785), as the feeds have (catalog/feeds_test.exs):
   # an import can carry a code from outside it, which reads as words, never as
   # the stored value.

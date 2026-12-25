@@ -2,7 +2,8 @@ defmodule Portfolixir.Imports.GoldenMasterTest do
   @moduledoc """
   Golden-master regression of the Portfolio Performance import.
 
-  Imports the checked-in synthetic exports through the real `Portfolixir.Imports`
+  Imports the checked-in synthetic exports, and the two examples of the MCP
+  companion's `import_converter` prompt, through the real `Portfolixir.Imports`
   flow and asserts Decimal-exact derived outputs -- cash balances, positions and
   the portfolio valuation -- against figures derived by hand from the files. If
   import, projection, holdings or valuation behaviour drifts, the comparisons
@@ -11,7 +12,7 @@ defmodule Portfolixir.Imports.GoldenMasterTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
-  import Portfolixir.PPExport, only: [apply!: 2, fixture!: 1, isin: 2]
+  import Portfolixir.PPExport, only: [apply!: 2, fixture!: 1, isin: 2, parse!: 2, redrop!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports
@@ -176,5 +177,94 @@ defmodule Portfolixir.Imports.GoldenMasterTest do
              {"Example-Depot", fund} => "6",
              {"Example-Depot-2", fund} => "6"
            }
+  end
+
+  # The example that stands between the markers `name` in the companion's
+  # `import_converter` prompt, the format a user's agent writes a converter for.
+  defp example!(name) do
+    source = File.read!("mcp-server/src/prompts.ts")
+
+    case Regex.run(~r/\/\/ BEGIN #{name}\n[^`]*`(.*?)`;\n\/\/ END #{name}/s, source) do
+      [_, body] -> body
+      nil -> flunk("the prompt carries no #{name} block")
+    end
+  end
+
+  # User story (A4, #983):
+  # As the operator whose agent wrote a converter from my bank's export,
+  # I want the CSV the import_converter prompt teaches to be read without an
+  # error and to book the cash the prompt says it books,
+  # so that the file I drop is the file I meant, and dropping it twice books
+  # nothing twice.
+  #
+  # Acceptance criteria:
+  # - Every row is read, into the kinds the prompt names; the one warning is
+  #   the CSV's documented missing ISIN.
+  # - Betrag is each row's cash effect: a buy's includes its fees and taxes, a
+  #   sell's is net of them, a dividend's is net of the withheld tax; the
+  #   example keeps quantity × price consistent with it to the cent.
+  # - Applied with every account created, the cash balances and positions are
+  #   exact. Applied again, it books nothing.
+  test "the import_converter prompt's CSV example: exact cash and positions, booked once", %{
+    portfolio: portfolio
+  } do
+    preview = parse!(example!("PP CSV V1 EXAMPLE"), "converted.csv")
+    assert Enum.all?(preview.entries, &(&1.warnings in [[], ["csv-without-isin"]]))
+
+    assert Enum.map(preview.entries, & &1.kind) ==
+             ~w(deposit buy buy dividend sell interest fee cash_transfer)
+
+    for %{kind: kind} = entry when kind in ["buy", "sell"] <- preview.entries do
+      trade = Decimal.mult(entry.quantity, entry.price)
+      costs = Decimal.add(entry.fees, entry.taxes)
+      cash = if kind == "buy", do: Decimal.add(trade, costs), else: Decimal.sub(trade, costs)
+      assert {entry.source_row, digits(entry.gross_amount)} == {entry.source_row, digits(cash)}
+    end
+
+    assert [{"7.36", "2.64"}] =
+             for(
+               %{kind: "dividend"} = entry <- preview.entries,
+               do: {digits(entry.gross_amount), digits(entry.taxes)}
+             )
+
+    assert apply!(preview, portfolio).created_transactions == 8
+
+    # 10,000.00 − 3,221.00 − 501.50 + 7.36 + 612.50 + 3.10 − 4.90 − 1,000.00
+    assert cash(portfolio) == %{"Example Bank Cash" => "5895.56", "Example Savings" => "1000"}
+
+    # Sample Industrial Corp: 10 bought, 10 sold.
+    assert positions(portfolio) ==
+             %{{"Example Broker Depot", "Example World Equity Fund"} => "40"}
+
+    redrop!(preview, portfolio)
+  end
+
+  # User story (A4, #983):
+  # As the operator whose export carries another currency or ISINs,
+  # I want the JSON v1 variant the prompt describes to import as well,
+  # so that a foreign-currency account and its securities keep what the CSV
+  # cannot carry.
+  test "the import_converter prompt's JSON example: its currency, its ISIN and exact cash", %{
+    portfolio: portfolio
+  } do
+    preview = parse!(example!("PP JSON V1 EXAMPLE"), "converted.json")
+
+    assert Enum.map(preview.entries, &{&1.kind, &1.currency_code}) == [
+             {"deposit", "USD"},
+             {"buy", "USD"}
+           ]
+
+    assert [%{price: price, security: %{isin: "XXEXAMPLE019"}}] =
+             Enum.filter(preview.entries, &(&1.kind == "buy"))
+
+    assert digits(price) == "60"
+
+    assert apply!(preview, portfolio).created_transactions == 2
+
+    assert [%{name: "Example USD Cash", currency_code: "USD"}] =
+             Portfolios.list_cash_accounts_for_portfolio(portfolio.id)
+
+    # 2,000.00 − 1,203.00
+    assert cash(portfolio) == %{"Example USD Cash" => "797"}
   end
 end

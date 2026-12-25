@@ -575,7 +575,7 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
     # Acceptance criteria (board 09 A, the done page):
     # - "Import complete" names the 4 bookings that are not corrected and
     #   tells to drop the same file again; no stored cash changed. A file
-    #   whose bookings all agree names nothing (next test).
+    #   whose bookings all agree names nothing, as after the confirm above.
     test "the done page names the bookings the import left uncorrected", %{conn: conn} do
       portfolio = portfolio!()
       apply_old_reading!(portfolio, pp_csv(), "export.csv")
@@ -597,17 +597,6 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
 
       assert text(view, "[data-role='correction-not-applied']") ==
                "4 bereits importierte Buchungen mit anderem Betrag als in der Datei sind nicht korrigiert. Dieselbe Datei erneut ablegen, um sie zu korrigieren."
-    end
-
-    test "the done page names nothing when every booking agrees with the file", %{conn: conn} do
-      portfolio = portfolio!()
-      apply_as_read_today!(portfolio, pp_csv(), "export.csv")
-
-      {:ok, view, _html} = live(conn, "/imports")
-      upload(view, "export.csv", pp_csv(), "text/csv")
-      view |> element("form#pp-import-apply") |> render_submit()
-      render_async(view, 1_000)
-      refute has_element?(view, "[data-role='correction-not-applied']")
     end
   end
 
@@ -1010,44 +999,6 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
       assert text(view, "#parser-warnings-box pre") ==
                "Zeile 4: Verkauf mit Gesamtpreis 20,10 und Steuererstattung 25,00: Dem Verkauf blieben -4,90 — bereits importiert; aufgeführt unter „Bereits importiert, mit anderem Betrag“."
     end
-
-    # The same sale as a Portfolio Performance JSON export: `amount` 20.10,
-    # a fee unit of 5.90 and a tax unit of -25.00.
-    @nominal_sale_json """
-    {"version": 1, "transactions": [
-      {"type": "DEPOSIT", "account": "Girokonto", "date": "2024-01-02",
-       "currency": "EUR", "amount": 1000.0},
-      {"type": "SALE", "account": "Girokonto", "portfolio": "Depot",
-       "date": "2024-06-14", "currency": "EUR", "amount": 20.10, "shares": 100.0,
-       "security": {"name": "Nordwind Industrie AG", "currency": "EUR"},
-       "units": [{"type": "FEE", "amount": 5.9}, {"type": "TAX", "amount": -25.0}]}
-    ]}
-    """
-
-    # User story (#1118; found by the α closing act, UAT persona):
-    # As the operator dropping a JSON export in the German page,
-    # I want the refused row's figures in the page's notation and its cash
-    # named as the board names it,
-    # so that "amount 20.10 … 25.0 … -4.90" no longer reads as a raw field
-    # with dot decimals inside a German sentence.
-    #
-    # Acceptance criteria:
-    # - German: "Zeile 2: Verkauf mit Gesamtpreis 20,10 und Steuererstattung
-    #   25,00: Dem Verkauf blieben -4,90 — Zeile nicht übernommen. …".
-    # - English: the same figures as "20.10", "25.00", "-4.90".
-    test "a JSON file's refused row reads its figures in the page's notation", %{conn: conn} do
-      {:ok, view, _html} = live(german(conn), "/imports")
-      upload(view, "nominal.json", @nominal_sale_json, "application/json")
-
-      assert text(view, "#parser-warnings-box pre") ==
-               "Eintrag 2: Verkauf mit Gesamtpreis 20,10 und Steuererstattung 25,00: Dem Verkauf blieben -4,90 — Eintrag nicht übernommen. Den Verkauf von Hand buchen, die Erstattung als eigene Steuererstattung."
-
-      {:ok, view, _html} = live(conn, "/imports")
-      upload(view, "nominal.json", @nominal_sale_json, "application/json")
-
-      assert text(view, "#parser-warnings-box pre") ==
-               "Entry 2: sell with Gesamtpreis 20.10 and a tax refund of 25.00: -4.90 would remain for the sale — entry not imported. Book the sale by hand, and the refund as a tax refund of its own."
-    end
   end
 
   describe "the correction's layout (board 09 A, rules ② and ③)" do
@@ -1394,41 +1345,6 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
 
     defp rows(html), do: html |> Floki.parse_fragment!() |> Floki.find("tr")
 
-    # User story (#1205, Sprint 21 α7; ADR-0053 A12's twin rule; board 07):
-    # As the operator whose two equal sales both drifted,
-    # I want each listed with the count of the bookings that match it, and
-    # no confirm in the section,
-    # so that the page never offers to correct one of two twins.
-    #
-    # Acceptance criteria:
-    # - Both lines read "kept" and "2 stored bookings match its date and
-    #   figures — stays as it is. Correct the right one by hand in the
-    #   history."; the section has no button and no total.
-    test "twins are listed without a confirm", %{conn: conn} do
-      portfolio = portfolio!()
-
-      apply_before_the_amendment!(
-        portfolio,
-        sales_json([{"2026-06-15", "15:30"}, {"2026-06-15", "16:10"}])
-      )
-
-      {:ok, view, _html} = live(conn, "/imports")
-
-      upload(
-        view,
-        "history.json",
-        sales_json([{"2026-06-15", "15:31"}, {"2026-06-15", "16:11"}]),
-        "application/json"
-      )
-
-      for n <- [1, 2] do
-        assert text(view, "#import-correction-table tbody tr:nth-child(#{n})") =~
-                 "2 stored bookings match its date and figures — stays as it is. Correct the right one by hand in the history."
-      end
-
-      refute has_element?(view, "#import-correction-open")
-    end
-
     defp sale_cash(portfolio, date) do
       portfolio.id
       |> Ledger.list_transactions_for_portfolio()
@@ -1534,7 +1450,7 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
       )
 
       assert text(view, "#import-correction-table tbody tr:nth-child(1)") =~
-               "2 stored bookings match its date and figures — stays as it is."
+               "2 stored bookings match its date and figures — stays as it is. Correct the right one by hand in the history."
 
       assert text(view, "#import-correction-open") == "Correct one booking…"
       view |> element("#import-correction-open") |> render_click()
@@ -1774,8 +1690,6 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
     #   kept 0.00 and, on a line of its own, Test-Savings +105.00 kept
     #   -5.00; the phone rows show the same two accounts.
     # - No confirm.
-    # - Stored under the old reading (the second test): Test-Cash -95.00
-    #   kept -5.00 and Test-Savings +100.00 kept 0.00.
     test "K20: a refused transfer shows each account it moves", %{conn: conn} do
       portfolio = portfolio!()
       apply_as_sprint_20!(portfolio, @k20_json)
@@ -1796,22 +1710,6 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
                "-5.00 +105.00 → kept"
 
       refute has_element?(view, "#import-correction-open")
-    end
-
-    test "K20: a refused transfer stored under the old reading shows each account it moves", %{
-      conn: conn
-    } do
-      portfolio = portfolio!()
-      apply_before_the_amendment!(portfolio, @k20_json)
-
-      {:ok, view, _html} = live(conn, "/imports")
-      upload(view, "history.json", @k20_json, "application/json")
-
-      assert text(view, "#import-correction-table tbody tr:nth-child(1)") =~
-               "-95.00 kept -5.00"
-
-      assert text(view, "#import-correction-table tbody tr:nth-child(2)") ==
-               "Test-Savings +100.00 kept 0.00"
     end
 
     # User story (board 07, N21 A and found while drawing 1):

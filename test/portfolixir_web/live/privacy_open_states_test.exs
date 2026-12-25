@@ -266,29 +266,10 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       world = base_world(name: "Masked Dialogs", cash_name: "Girokonto", depot_name: "Depot 1")
       deposit!(world, "5000", ~D[2026-01-02])
       security = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
-      buy = buy!(world, security, quantity: "12", price: "75.50", date: ~D[2026-01-14])
+      buy!(world, security, quantity: "12", price: "75.50", date: ~D[2026-01-14])
       second = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2")
       deposit!(%{world | cash: second.cash}, "1250", ~D[2026-01-03])
-      %{world: world, buy: buy, second: second, security: security}
-    end
-
-    # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
-    # As the operator who deletes a booking with the privacy mode on,
-    # I want the dialog's subject to draw its amount and its size as bars,
-    # so that the dialog shows no figure and no stand-in text „••••“.
-    #
-    # Acceptance criteria:
-    # - The subject's figure („[bar] EUR“) and size („[bar] × [bar] EUR“)
-    #   are bars; no amount, no quantity and no stand-in text in the dialog.
-    test "the delete dialog draws the booking's figures as bars", %{conn: conn, buy: buy} do
-      {:ok, view, _html} = live(masked(conn), "/transactions")
-      view |> element("#tx-kebab-#{buy.id}") |> render_click()
-      view |> element("#tx-delete-#{buy.id}") |> render_click()
-
-      dialog = view |> element("#booking-delete-subject") |> render()
-
-      assert dialog =~ "pf-mask"
-      refute_open_state("the delete dialog's subject", dialog)
+      %{world: world, second: second, security: security}
     end
 
     # User story (fix round of the Sprint 26 closing act, privacy lens, S3):

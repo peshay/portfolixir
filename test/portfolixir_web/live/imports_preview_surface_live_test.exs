@@ -169,25 +169,30 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
     # Acceptance criteria (#1168's report: "Vor dem Import noch zuzuordnen:
     # Verrechnungskonto für Depot …" for a depot that now exists):
     # - The depot's row shows no select and no still-to-map hint names it.
-    # - "Confirm import" is enabled, and confirming books nothing.
+    # - A name whose bookings were imported onto an account of another name,
+    #   which nobody asked to remember, is prefilled "+ Create new": its row
+    #   says that nothing is booked, and sends that choice as a hidden field.
+    # - "Confirm import" is enabled, and confirming creates and books nothing.
     test "a depot whose file names no cash account is not asked for one", %{conn: conn} do
       portfolio = portfolio!()
       applied!(portfolio, history())
       test_cash = named!(CashAccount, "Test-Cash")
 
-      {:ok, preview} =
-        Imports.parse_portfolio_performance(body([delivery("Depot Zwei")]), filename: "d.json")
+      more = [delivery("Depot Zwei"), interest("Savings", "1.35", "2026-03-31")]
+
+      {:ok, preview} = Imports.parse_portfolio_performance(body(more), filename: "d.json")
 
       {:ok, _result} =
         Imports.apply(preview, %{
           portfolio: {:existing, portfolio.id},
-          cash_accounts: %{},
+          cash_accounts: %{"Savings" => {:existing, test_cash.id}},
           depots: %{
             "Depot Zwei" => %{target: {:create, "Depot Zwei"}, cash: {:existing, test_cash.id}}
-          }
+          },
+          remember: %{cash_accounts: %{"Savings" => false}}
         })
 
-      rows = history() ++ [delivery("Depot Zwei")]
+      rows = history() ++ more
 
       {:ok, view, _html} = live(conn, "/imports")
       upload!(view, rows)
@@ -195,6 +200,14 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
       refute has_element?(view, row("depot", "Depot Zwei") <> " select")
 
       assert text(view, row("depot", "Depot Zwei") <> " [data-role='mapping-nothing-new']") ==
+               @nothing_new
+
+      assert has_element?(
+               view,
+               ~s(#{row("cash", "Savings")} input[type="hidden"][name="cash[#{key("cash", "Savings")}]"][value="create:Savings"])
+             )
+
+      assert text(view, row("cash", "Savings") <> " [data-role='mapping-nothing-new']") ==
                @nothing_new
 
       refute has_element?(view, "#import-missing-hint")
@@ -297,10 +310,27 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
     # - Confirming creates that record and books into it.
     # - Once a portfolio record exists the line is gone: with one there is
     #   nothing to say (UX-DR2).
+    # - A CSV, whose trades name no ISIN, previews without a parser warning,
+    #   and "Confirm import" is enabled with every choice the page prefilled.
+    # - The done page's "Import another file" brings the drop zone back, and
+    #   the next file is previewed and booked as if on a fresh page.
     test "the preview names the record the import creates, and only on a fresh instance",
          %{conn: conn} do
       {:ok, view, _html} = live(german(conn), "/imports")
-      upload!(view, history())
+
+      drop!(
+        view,
+        "first.csv",
+        """
+        Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
+        2026-01-02;Einlage;;;;2.000,00;;;;Test-Cash;;;
+        2026-01-15 10:00:00;Kauf;Example Fund;10;100,00;1.000,00;;;;Depot Muster;Test-Cash;;
+        """,
+        "text/csv"
+      )
+
+      refute has_element?(view, "#parser-warnings-box")
+      refute has_element?(view, "#pp-import-confirm[disabled]")
 
       assert text(view, "[data-role='import-portfolio']") ==
                "Noch kein Portfoliodatensatz: Der Import legt „Default“ (EUR) an und bucht darin."
@@ -324,58 +354,14 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
 
       assert Ledger.list_transactions() |> Enum.map(& &1.portfolio_id) |> Enum.uniq() == [id]
 
-      {:ok, view, _html} = live(conn, "/imports")
+      view |> element(".import-done button", "Import another file") |> render_click()
+      refute has_element?(view, ".import-done")
       upload!(view, history() ++ [interest("Tagesgeld", "1.40", "2026-03-31")])
       refute has_element?(view, "[data-role='import-portfolio']")
-    end
-  end
 
-  describe "the counts by kind add up to the entries (board 01, found while drawing 2)" do
-    # User story:
-    # As the operator reading a preview whose dividend splits off a tax
-    # refund,
-    # I want the counts by kind to add up to the "Entries" card,
-    # so that two figures of one preview never disagree.
-    #
-    # Acceptance criteria:
-    # - The refund split off a row counts under its own kind: "Einträge 3"
-    #   over "Einlage 1", "Dividende 1" and "Steuererstattung 1".
-    # - Since Sprint 35 P3 the counts by kind are the table „Was die
-    #   Bestätigung bucht“, which counts what the confirm books: for a file
-    #   none of whose rows is imported yet, every entry.
-    test "a refund split off a row counts under its own kind", %{conn: conn} do
-      {:ok, view, _html} = live(german(conn), "/imports")
-
-      drop!(
-        view,
-        "refund.csv",
-        """
-        Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
-        2026-01-02 00:00:00;Einlage;;;;1.000,00;;;1.000,00;Test-Cash;;;
-        2026-03-16 00:00:00;Dividende;Synthetic AG;10;;20,00;;-1,00;;Test-Cash;;;
-        """,
-        "text/csv"
-      )
-
-      assert text(view, ".import-stats .import-stat-card:first-child .label") == "Einträge"
-      assert text(view, ".import-stats .import-stat-card:first-child .value") == "3"
-
-      kinds =
-        view
-        |> element("#import-books tbody")
-        |> render()
-        |> Floki.parse_fragment!()
-        |> Floki.find("tr")
-        |> Enum.map(fn row ->
-          {Floki.find(row, "th") |> Floki.text() |> String.trim(),
-           Floki.find(row, "td:first-of-type")
-           |> Floki.text()
-           |> String.trim()
-           |> String.to_integer()}
-        end)
-        |> Map.new()
-
-      assert kinds == %{"Einlage" => 1, "Dividende" => 1, "Steuererstattung" => 1}
+      view |> element("form#pp-import-apply") |> render_submit()
+      assert render_async(view, 1_000) =~ "Created transactions: 1"
+      assert Portfolios.count_cash_accounts() == 2
     end
   end
 
@@ -616,6 +602,8 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
     # - The refund split off the dividend in row 3 reads "Zeile 3
     #   (Steuererstattung): Steuererstattung 16.03.2026 · Synthetic AG · 1,00
     #   EUR · Test-Cash" among the identical rows.
+    # - It is an entry of its own: the preview's "Entries" card counts it, as
+    #   the counts by kind and the confirm do.
     test "a refund already booked is named by its row and its kind", %{conn: conn} do
       file =
         @refund_header <>
@@ -624,6 +612,7 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
 
       {:ok, view, _html} = live(conn, "/imports")
       drop!(view, "refund.csv", file, "text/csv")
+      assert text(view, ".import-stats .import-stat-card:first-child .value") == "3"
       view |> element("form#pp-import-apply") |> render_submit()
       assert render_async(view, 1_000) =~ "Created transactions: 3"
 

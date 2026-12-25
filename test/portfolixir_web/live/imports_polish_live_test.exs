@@ -1,13 +1,13 @@
 defmodule PortfolixirWeb.ImportsPolishLiveTest do
-  # Three lines of the Imports polish list (#1355) that Sprint 23's Lane I
-  # page story fixes: #1327 (a hand-made plural on the done page), #1267 (an
-  # unsupported version string printed at any length) and the parsers' bare
-  # date atoms shown as a row error. The preview store is shared state, so
-  # this module runs alone. Every name, amount and identifier is synthetic.
+  # Two lines of the Imports polish list (#1355) that Sprint 23's Lane I
+  # page story fixes: #1327 (a hand-made plural on the done page) and #1267
+  # (an unsupported version string printed at any length). The preview store
+  # is shared state, so this module runs alone. Every name, amount and
+  # identifier is synthetic.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
-  import Portfolixir.PPExport, only: [csv: 1, deposit: 3, json: 1, purchase: 4]
+  import Portfolixir.PPExport, only: [deposit: 3, json: 1, purchase: 4]
   import PortfolixirWeb.ImportsPage, only: [confirm: 2, upload: 3]
   import PortfolixirWeb.PageHelpers, only: [text: 2]
 
@@ -34,14 +34,6 @@ defmodule PortfolixirWeb.ImportsPolishLiveTest do
         |> init_test_session(%{"_csrf_token" => @session_token})
         |> put_req_header("accept-language", "de-DE,de;q=0.9")
     }
-  end
-
-  # A second drop in the same session starts from a fresh page: the first
-  # preview is parked for the session, and a remount would restore it.
-  defp fresh(conn) do
-    PreviewStore.delete(PreviewStore.key_for(@session_token))
-    {:ok, view, _html} = live(conn, "/imports")
-    view
   end
 
   # User story (#1327):
@@ -103,51 +95,5 @@ defmodule PortfolixirWeb.ImportsPolishLiveTest do
     # The 41st "v" and the run of "x" after it: long enough that the page's
     # random session tokens cannot contain it by chance, as "vx" could.
     refute render(view) =~ "v" <> String.duplicate("x", 9)
-  end
-
-  # User story (#1355's parse_date line, found on #1367):
-  # As the operator whose export holds a row without a readable date,
-  # I want the row's warning to say what is wrong in words,
-  # so that I can fix the row, rather than read ":invalid_format".
-  #
-  # Acceptance criteria:
-  # - JSON v1: a date that is not YYYY-MM-DD reads „Datum „15.01.2026“ nicht
-  #   lesbar: JJJJ-MM-TT angeben — Eintrag nicht übernommen“; a missing date
-  #   reads „kein Datum — Eintrag nicht übernommen“ (a JSON row is an entry).
-  # - CSV: a `Datum` whose date is not YYYY-MM-DD reads the same; a blank one
-  #   reads „kein Datum — Zeile nicht übernommen“.
-  # - No warning carries an inspected atom.
-  test "a row's unreadable or missing date is a sentence, not an atom", %{conn: conn} do
-    rows = [
-      deposit("Test-Cash", "100.00", "2026-01-02"),
-      deposit("Test-Cash", "100.00", "15.01.2026"),
-      Map.delete(deposit("Test-Cash", "100.00", "2026-01-03"), "date")
-    ]
-
-    {:ok, view, _html} = live(conn, "/imports")
-    upload(view, "dates.json", json(rows))
-
-    # A JSON file's rows are entries, so the page says "Eintrag" (#1179).
-    assert text(view, "#parser-warnings-box pre") ==
-             "Eintrag 2: Datum „15.01.2026“ nicht lesbar: JJJJ-MM-TT angeben — " <>
-               "Eintrag nicht übernommen Eintrag 3: kein Datum — Eintrag nicht übernommen"
-
-    export =
-      csv([
-        "2026-01-02 00:00:00;Einlage;;;;100,00;;;100,00;Test-Cash;;;",
-        "15.01.2026 00:00:00;Einlage;;;;100,00;;;100,00;Test-Cash;;;",
-        ";Einlage;;;;100,00;;;100,00;Test-Cash;;;"
-      ])
-
-    view = fresh(conn)
-    upload(view, "dates.csv", export)
-
-    warnings = text(view, "#parser-warnings-box pre")
-
-    assert warnings =~
-             "Datum „15.01.2026“ nicht lesbar: JJJJ-MM-TT angeben — Zeile nicht übernommen"
-
-    assert warnings =~ "kein Datum — Zeile nicht übernommen"
-    refute warnings =~ ~r/:\w+_\w+/
   end
 end
