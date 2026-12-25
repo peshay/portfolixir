@@ -18,13 +18,16 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # only, no external network: the browser talks to 127.0.0.1.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use ExUnit.Case, async: false, group: :dashboards
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5]
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
+
+  import PortfolixirWeb.BrowserWalk,
+    only: [hold_sandbox!: 2, keep_derived!: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
-  alias PortfolixirWeb.BrowserWalk
   alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
@@ -32,13 +35,13 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
 
   @script Path.expand("widget_anatomy.js", __DIR__)
 
-  setup %{sandbox_owner: owner} do
-    # The seed and the walk hold the shared connection for longer than the
-    # sandbox's two-minute ownership timeout.
-    BrowserWalk.hold_sandbox!(owner, 900_000)
-    base_url = BrowserWalk.serve!()
+  setup_all do
+    hold_sandbox!(setup_sandbox(%{async: false}), 600_000)
+    base_url = serve!()
     ReviewSeedBoard.load_seed!()
-    %{base_url: base_url, dashboards: every_kind!()}
+    ids = Enum.map(every_kind!(), & &1.id)
+    keep_derived!()
+    %{found: run!(@script, %{base_url: base_url, ids: ids})}
   end
 
   # User story (board 07 ②, 1, 2 and 6; board 10 D):
@@ -88,23 +91,15 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   #   as wide as its share.
   # - In the edit mode at 1200 and 834 px every widget's outline dashed and its
   #   handle, × and size switch inside its cell.
-  test "every widget in every size keeps the anatomy on one surface", %{
-    base_url: base_url,
-    dashboards: dashboards
-  } do
+  test "every widget in every size keeps the anatomy on one surface", %{found: found} do
+    assert found["errors"] == []
+
     # The kinds in their sizes outgrew one layout's 40 items (Sprint 32
     # W1): each dashboard is walked, and together they hold every one.
-    results =
-      for dashboard <- dashboards do
-        result = run!(base_url, dashboard, "walk")
-        assert result["ok"] == true, result["error"] || inspect(result)
-        result
-      end
-
     count = length(grid_items()) + 1
 
-    for width <- ~w(1200 393) do
-      drawn = fn what -> results |> Enum.map(& &1["measured"][width][what]) |> Enum.sum() end
+    for width <- ~w(1200 834 393) do
+      drawn = fn what -> Enum.sum_by(Map.values(found["measured"]), & &1[width][what]) end
 
       assert drawn.("widgets") == count
       assert drawn.("bars") > 20 and drawn.("headlines") > 20
@@ -144,13 +139,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # - A widget without its hairline, one with 8 px inside, a headline figure
   #   at 31 px, a hidden bar and a bar whose fill is hidden: each named.
   test "the walk names a wrapped head, a cut figure, a warning box, a card border, a gap and a handle outside its cell",
-       %{base_url: base_url, dashboards: [dashboard | _more]} do
-    result = run!(base_url, dashboard, "attack")
-    assert result["ok"] == true, result["error"] || inspect(result)
-
-    wide = result["measured"]["1200"]["caught"]
-    narrow = result["measured"]["393"]["caught"]
-
+       %{found: %{"caught" => %{"1200" => wide, "393" => narrow}}} do
     assert Enum.any?(wide, &(&1 =~ "title wraps")), inspect(wide)
     assert Enum.any?(wide, &(&1 =~ "head wraps: widget-period")), inspect(wide)
     assert Enum.any?(narrow, &(&1 =~ "title is cut")), inspect(narrow)
@@ -218,9 +207,6 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
     assert Enum.any?(wide, &(&1 =~ "tile cuts a row")), inspect(wide)
     assert Enum.any?(wide, &(&1 =~ "handle stands outside its cell")), inspect(wide)
   end
-
-  defp run!(base_url, dashboard, mode),
-    do: BrowserWalk.run!(@script, %{base_url: base_url, id: dashboard.id, mode: mode})
 
   # Every kind in every grid size it takes, one under the other in the
   # registry's order (board 07's contact sheets).
