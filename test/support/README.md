@@ -40,7 +40,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `fields/1`, `input/2`, `choices/2`, `said/1` | `PortfolixirWeb.BookingDrawer` | The fields its form has, what one holds, what a select offers; what the page says after a save. |
 | `item/4,5`, `stacked/1`, `every_kind_stacked/0`, `dashboard!/2,3`, `template_copy!/1` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, every kind in every size on such layouts, a stored dashboard with or without a view of its own, a stored copy of a template. |
 | `fill_menu!/1` | `Portfolixir.DashboardFixtures` | A number of dashboards without a widget, up to the most an instance keeps. |
-| `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
+| `overview_until_sprint33_layout/0` | `Portfolixir.DashboardFixtures` | The Overview's layout as releases up to Sprint 33 stored it. |
 | `load_seed!/0,1`, `seed_output!/0,1`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, what it printed, also as a run on another day, and the wait for a dashboard drawn over it. |
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
 | `answer/3` | `PortfolixirWeb.MergeFlowsCase` | A choice of a merge dialog, answered by the card that says it. |
@@ -68,7 +68,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `cascade_world!/0` | `Portfolixir.CascadeWorld` | A tree, a category and a view whose deletes take plans, targets, assignments and a snapshot with them. |
 | `research_note!/1,2` | `Portfolixir.WorldFixtures` | An entry of a security's research log. |
 | `account!/2`, `rename_account!/2`, `merge_cash!/2` | `Portfolixir.WorldFixtures` | A cash account or a depot found by its name, renamed; a cash account merged away. |
-| `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
+| `merge_security!/2,3`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a name nothing else holds. |
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
 | `note!/1,2`, `prediction!/1,2`, `weight_cap/1` | `Portfolixir.MergeWorlds` | The records that keep a security from being merged away: a research entry, a prediction, the version of a policy rule for `policy_rule!/3`. |
@@ -91,7 +91,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
 | `cycle_closes/0`, `cycle_halvings/0`, `series/1`, `confirmed/2` | `Portfolixir.CycleFixtures` | Four halving windows as the cycle engine takes them, without a database. |
 | `png/0`, `jpeg/0`, `webp/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, the first bytes of the two other types, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |
-| `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
+| `put_response/1,2`, `clear_response/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
 | `scratch_dir!/1` | `Portfolixir.ScratchDir` | A folder of the test's own, outside the checkout, gone with the test. |
 | `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
 | `mark!/0`, `marked?/1`, `unmarked/1`, `figures/1`, `entries/0` | `Portfolixir.MemoProbe` | Whether an answer came from the derived layer's memo, what two answers have in common, and what the memo holds. |

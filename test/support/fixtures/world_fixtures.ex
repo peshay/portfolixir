@@ -584,12 +584,6 @@ defmodule Portfolixir.WorldFixtures do
   def rate_day,
     do: Date.add(~D[1971-01-01], rem(System.unique_integer([:positive, :monotonic]), 6_900))
 
-  @doc """
-  Resolves a security struct, struct id or string id to its id, for tests that
-  book non-trade kinds (e.g. dividends) against a security directly.
-  """
-  def security_id_for(security), do: security_id(security)
-
   defp security_id(%{id: id}), do: id
   defp security_id(id), do: id
 

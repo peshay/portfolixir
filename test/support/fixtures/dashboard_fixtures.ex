@@ -2,18 +2,6 @@ defmodule Portfolixir.DashboardFixtures do
   @moduledoc """
   Stored dashboards for the tests of the dashboard page (Sprint 31 D4).
 
-  The template „Überblick“ drew „Gesamtwert“ and „Datenqualität“ at S
-  (planning board 01 ①; „Datenqualität“ still is): the total with its
-  period's change, and each
-  data-quality finding as a short counted line. The tests that pin the
-  value card's exclusion line, its change and the data-quality line's
-  full sentences read them at L (Sprint 31's M, read as L since Sprint 32
-  E4), the size that draws them, from `overview_at_m!/0`: the template's
-  widgets with those two at L, stored
-  as the first dashboard, so `/` opens it. Since Sprint 34 C5 the template
-  draws „Gesamtwert“ and „Fällig“ at M; the tests that pin them at S read
-  them from `overview_until_sprint33!/0`, the layout an earlier copy keeps.
-
   Each stores its row with the context's changeset and journal entry, but
   without the lock under which a create of the context counts the dashboards
   (`Portfolixir.LockTable` row 30): a sandboxed test holds a lock until it
@@ -133,36 +121,6 @@ defmodule Portfolixir.DashboardFixtures do
     end)
   end
 
-  # Sprint 32 E4: on Apple's families. Sprint 31's M of the two is L (the
-  # figure with its course; the list of findings), the rest as the
-  # template reads them.
-  @layout [
-    {"total_value", "L", 1, 1},
-    {"data_quality", "L", 7, 1},
-    {"due", "S", 1, 5},
-    {"off_target", "S", 4, 5},
-    {"performance", "XL", 1, 7},
-    {"allocation_drift", "L", 1, 11},
-    {"movers", "L", 7, 11},
-    {"crashes", "L", 1, 15},
-    {"bitcoin_cycle", "L", 7, 15},
-    {"sale_review", "L", 1, 19},
-    {"snapshots", "S", 7, 19}
-  ]
-
-  @doc """
-  Stores „Überblick“ with „Gesamtwert“ and „Datenqualität“ at L as the
-  first dashboard, named as the template is, and returns it.
-  """
-  def overview_at_m! do
-    layout =
-      Enum.map(@layout, fn {kind, size, col, row} ->
-        %{"kind" => kind, "size" => size, "col" => col, "row" => row}
-      end)
-
-    dashboard!("Overview", layout)
-  end
-
   # „Überblick“ as the template was from Sprint 32 E4 to Sprint 33: four
   # S in the first row, Snapshots S beside the sale review. Sprint 34 C5
   # gave the template board 04's layout of the I63 set (ADR-0062's
@@ -183,14 +141,6 @@ defmodule Portfolixir.DashboardFixtures do
   ]
 
   @doc """
-  Stores „Überblick“ as an instance up to Sprint 33 stored it, with
-  „Gesamtwert“ and „Fällig“ at S, as the first dashboard, named as the
-  template is, and returns it: the tests that pin those two at S open `/`
-  on it.
-  """
-  def overview_until_sprint33!, do: dashboard!("Overview", overview_until_sprint33_layout())
-
-  @doc """
   The layout of „Überblick“ from Sprint 32 E4 to Sprint 33, each item as
   a read gives it back (its `settings` empty).
   """
@@ -198,11 +148,5 @@ defmodule Portfolixir.DashboardFixtures do
     Enum.map(@until_sprint33, fn {kind, size, col, row} ->
       %{"kind" => kind, "size" => size, "col" => col, "row" => row, "settings" => %{}}
     end)
-  end
-
-  @doc "`overview_at_m!/0` as an ExUnit `setup` callback."
-  def overview_at_m(_context) do
-    overview_at_m!()
-    :ok
   end
 end

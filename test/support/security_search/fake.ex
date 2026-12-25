@@ -40,13 +40,6 @@ defmodule Portfolixir.Catalog.SecuritySearch.Fake do
     :ok
   end
 
-  @doc "Test helper. Removes a per-process override."
-  def clear_responses do
-    Process.get_keys()
-    |> Enum.filter(&match?({__MODULE__, _}, &1))
-    |> Enum.each(&Process.delete/1)
-  end
-
   defp get_override(normalized), do: Process.get({__MODULE__, normalized})
 
   defp canned("arbolia"),

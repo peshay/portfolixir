@@ -80,4 +80,23 @@ defmodule Portfolixir.SharedRowsTest do
       end
     end
   end
+
+  # User story:
+  # As the author of an async test that ends on a refused statement,
+  # I want the check to ask nothing where the connection answers nothing,
+  # so that I read my test's own failure and not the check's.
+  #
+  # Acceptance criterion:
+  # - After a statement the database refused, inside its transaction, the
+  #   check finds nothing held and raises nothing.
+  test "a connection that answers no query holds nothing" do
+    {:error, held} =
+      Repo.transaction(fn ->
+        Settings.set_default_view(@owner, nil)
+        {:error, _refused} = Repo.query("SELECT no_such_column")
+        Repo.rollback(SharedRows.held())
+      end)
+
+    assert held == []
+  end
 end
