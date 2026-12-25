@@ -9,10 +9,12 @@ defmodule PortfolixirWeb.ApiV1CashflowFacetsTest do
     only: [
       add_depot: 2,
       base_world: 0,
+      book_cash!: 4,
       buy!: 3,
       create_security!: 1,
       deliver_untraded!: 4,
       deposit!: 3,
+      deposit!: 4,
       sell!: 3
     ]
 
@@ -115,24 +117,41 @@ defmodule PortfolixirWeb.ApiV1CashflowFacetsTest do
   #
   # Acceptance criteria:
   # - A month states its deposits and withdrawals, a year their totals and
-  #   the net; the basis says which currency a flow is read in (ADR-0015).
-  test "deposits and withdrawals are served by month with their basis" do
-    deposit!(base_world(), "1000.00", ~D[2026-01-10])
+  #   the net.
+  # - A flow without a rate on its day is in no total; its account is named.
+  # - The basis states the series, the window, the reference and the gaps, and
+  #   which currency a flow is read in (ADR-0015).
+  test "deposits and withdrawals are served by month, with what was left out and the basis" do
+    world = base_world()
+    deposit!(world, "1000.00", ~D[2026-01-10])
+    book_cash!(world, "removal", "250.00", ~D[2026-02-03])
+
+    pounds =
+      add_depot(world.portfolio, currency: "GBP", depot_name: "GBP Depot", cash_name: "GBP Cash")
+
+    deposit!(Map.merge(world, pounds), "80.00", ~D[2026-02-05], currency: "GBP")
+
     data = api_data("/api/v1/external_flows")
 
     assert data["base_currency"] == "EUR"
-    assert data["excluded"] == %{"count" => 0, "accounts" => []}
+    assert data["excluded"] == %{"count" => 1, "accounts" => ["GBP Cash"]}
     assert [%{"year" => 2026} = year] = data["annual"]
 
     assert {year["deposits_total"], year["withdrawals_total"], year["net_total"]} ==
-             {"1000", "0", "1000"}
+             {"1000", "250", "750"}
 
     assert year["months"]["1"] == %{"deposits" => "1000", "withdrawals" => "0"}
+    assert year["months"]["2"] == %{"deposits" => "0", "withdrawals" => "250"}
 
-    basis = data["computation_basis"]
-    assert basis["series"] =~ "deposit"
-    assert basis["excludes"] =~ "invested-capital"
-    assert basis["currency"] =~ "cash account's currency"
+    for {key, said} <- [
+          {"series", "deposit and removal"},
+          {"window", "full ledger history, grouped by booking date"},
+          {"reference", "EUR hub"},
+          {"gaps", "excluded from the totals and named"},
+          {"excludes", "invested-capital"},
+          {"currency", "cash account's currency"}
+        ],
+        do: assert(data["computation_basis"][key] =~ said, key)
   end
 
   # User story (#726, #1210):
