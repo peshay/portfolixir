@@ -1,15 +1,12 @@
 defmodule PortfolixirWeb.ImportsExplanationsLiveTest do
-  # The two notes of the import preview that a long file could push the
+  # The parser warnings of the import preview, which a long file could push the
   # mapping down with (board ux-design-2026-11-03-sprint23-i1). async: false,
   # since the preview store belongs to the whole instance.
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.PPExport,
-    only: [apply!: 2, deposit: 3, json: 1, num: 1, parse!: 1, purchase: 4]
-
-  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
+  import Portfolixir.PPExport, only: [deposit: 3, json: 1, num: 1]
   import PortfolixirWeb.ImportsPage, only: [upload: 3]
   import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
@@ -17,40 +14,18 @@ defmodule PortfolixirWeb.ImportsExplanationsLiveTest do
   # User story (Sprint 23, Lane I, Imports; board
   # ux-design-2026-11-03-sprint23-i1 ③ ⑦):
   # As the operator previewing a Portfolio Performance export,
-  # I want each note cut to two lines with its remedy in view,
-  # so that the mapping stays near the top and nothing a note says is lost.
+  # I want the parser warnings cut to two lines with their remedy in view,
+  # so that the mapping stays near the top and nothing they say is lost.
   #
   # Acceptance criteria:
-  # - „Alle 2 Einträge sind bereits importiert. …“ (`nothing-to-import`)
-  #   clamps: `data-note--clamped`, an id, the sentence in its text.
-  # - The parser warnings clamp the same way: the heading and the rows in
-  #   the text, the copy button in the actions.
-  # - „Quellformat: JSON“ stays.
+  # - The heading and the rows stand in the clamped text, the copy button in
+  #   the actions.
   #
-  # The note of the configured securities a file misses clamps too; it is read
-  # in `PortfolixirWeb.ImportsSecurityMappingLiveTest`.
-  test "the preview's notes clamp with their remedy in view", %{conn: conn} do
-    fund = %{"name" => "Example Fund", "isin" => "DE000EXMPL17", "currency" => "EUR"}
-
-    history =
-      json([
-        deposit("Test-Cash", "2000.00", "2026-01-02"),
-        purchase({"Depot Muster", "Test-Cash"}, fund, {"10", "1000.00"}, "2026-01-15")
-      ])
-
-    apply!(parse!(history), portfolio!("PP Import Target"))
-
-    view = open(german(conn), "/imports")
-    upload(view, "history.json", history)
-
-    assert has_element?(view, "p.muted", "Quellformat: JSON")
-
-    nothing = "#nothing-to-import-note.data-note--clamped[data-role='nothing-to-import']"
-
-    assert text(view, nothing <> " .data-note__text") ==
-             "Alle 2 Einträge sind bereits importiert. Der Import legt nichts an: " <>
-               "keine Buchung, kein Konto, kein Depot, kein Wertpapier."
-
+  # The notes that nothing is new and that configured securities are missing
+  # clamp too; they are read with their steps, in
+  # `PortfolixirWeb.ImportsAccountMappingLiveTest` and
+  # `PortfolixirWeb.ImportsSecurityMappingLiveTest`.
+  test "the parser warnings clamp with their remedy in view", %{conn: conn} do
     # A delivery with a tax refund: a parser warning, the rest previews.
     delivery = %{
       "type" => "INBOUND_DELIVERY",
