@@ -3396,8 +3396,8 @@ const newsSourcePutZ = z.object({ domain: z.string(), tier: z.enum(newsTiers) })
 // --- Sprint 27 N8 end ---
 
 // --- Sprint 27 N7 begin ---
-// The news layer's reads (ADR-0056 §9, §11): closed, as the API is, so a
-// label parameter of Sprint 28 is refused, never taken for a filter that ran.
+// The news layer's reads (ADR-0056 §9, §11): closed, as the API is, so an
+// unknown parameter is refused, never taken for a filter that ran.
 const newsReadTiers = ["primary", "secondary", "awareness"] as const;
 const newsSelectors = ["security_id", "category_id", "cluster_id", "assignment"] as const;
 
