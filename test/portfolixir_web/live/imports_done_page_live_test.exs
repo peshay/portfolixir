@@ -3,17 +3,22 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
   # when work remains after a step that reads as done — the lead note above
   # a correction section (#1207 (1)) — and what the done page names after
   # the apply: the rows the preview refused (#1207 (2)), the bookings that
-  # reached an account through a former name (#962) and the outline secondary
-  # action (#1181). Every name, amount and identifier is synthetic.
+  # reached an account through a former name (#962), the records no security
+  # resolves for and the outline secondary action (#1181). Every name, amount
+  # and identifier is synthetic.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
-  import Portfolixir.PPExport, only: [json: 1, num: 1, old_reading: 1, parse!: 1]
+
+  import Portfolixir.PPExport,
+    only: [deposit: 3, json: 1, num: 1, old_reading: 1, parse!: 1, purchase: 5]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
+  alias PortfolixirWeb.ImportsLive
 
   @fund %{"name" => "Wrenfield Gardens AG", "isin" => "DE000EXMPL17", "currency" => "EUR"}
 
@@ -197,6 +202,131 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
 
     assert text(german, matches <> " p") == "Eine Buchung über einen früheren Namen gebucht:"
     assert texts(german, matches <> " li") == ["„Tagesgeld“, jetzt Tagesgeld Neu · 1 Buchung"]
+  end
+
+  # User story:
+  # As the operator reading which records no security could be found for,
+  # I want each reason in my language, naming the securities by name,
+  # so that I know what to decide when I import the file again, without the
+  # applier's English, its record numbers or its ADR references.
+  #
+  # Acceptance criteria:
+  # - Every cause the apply reports has its sentence. Which row meets which
+  #   cause is pinned in `Portfolixir.Imports.ApplierSecurityLadderTest`.
+  test "every cause no security resolves for has its reason in English and German" do
+    foo = %{id: 4711, name: "Foo AG"}
+    bar = %{id: 4712, name: "Bar Holding"}
+
+    for {cause, english, german} <- [
+          {{:ambiguous, :wkn, 2}, "2 existing securities share this identifier: WKN",
+           "2 bestehende Wertpapiere teilen diesen Identifikator: WKN"},
+          {{:ambiguous, :ticker, 3},
+           "3 existing securities share this identifier: ticker and currency",
+           "3 bestehende Wertpapiere teilen diesen Identifikator: Ticker und Währung"},
+          {{:ambiguous, :name, 2},
+           "2 existing securities share this identifier: name and currency",
+           "2 bestehende Wertpapiere teilen diesen Identifikator: Name und Währung"},
+          {{:identifier_veto, foo},
+           "a likely match, “Foo AG”, differs on a stronger identifier — possibly an ISIN " <>
+             "change not recorded yet",
+           "ein wahrscheinlicher Treffer, „Foo AG“, weicht bei einem stärkeren Identifikator " <>
+             "ab — möglicherweise ein noch nicht erfasster ISIN-Wechsel"},
+          {{:cross_tier, [foo, bar]},
+           "different identifiers point at different existing securities: “Foo AG” and “Bar " <>
+             "Holding”",
+           "verschiedene Identifikatoren zeigen auf verschiedene bestehende Wertpapiere: „Foo " <>
+             "AG“ und „Bar Holding“"},
+          {{:config_at_risk, [foo]},
+           "creating it would leave strategy configuration (category assignments or position " <>
+             "targets) stranded on: “Foo AG”",
+           "das Anlegen würde Strategie-Konfiguration (Kategorie-Zuordnungen oder " <>
+             "Positionsziele) stranden lassen auf: „Foo AG“"}
+        ],
+        {locale, words} <- [{"en", english}, {"de", german}] do
+      reason =
+        Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
+          ImportsLive.unresolved_reason(%{cause: cause})
+        end)
+
+      assert {cause, reason} == {cause, words}
+    end
+  end
+
+  # User story:
+  # As the operator whose confirm could not book every record,
+  # I want the records it left out counted and listed with their reasons,
+  # so that no row is dropped silently.
+  #
+  # Acceptance criteria:
+  # - The preview asks for one decision a file, answered "+ Create new"; the
+  #   security it creates is in the way of a later row, which only the apply
+  #   can tell.
+  # - One record is counted in words, two in digits.
+  test "the done page lists the records no security resolves for", %{conn: conn} do
+    bought = fn name, identifiers, day ->
+      security = Map.merge(%{"name" => name, "currency" => "EUR"}, identifiers)
+      time = %{"time" => "10:00"}
+      accounts = {"Depot Muster", "Test-Cash"}
+      purchase(accounts, security, {"10", "100.00"}, "2026-01-#{day}", time)
+    end
+
+    veto =
+      "ein wahrscheinlicher Treffer, „Foo AG“, weicht bei einem stärkeren Identifikator ab — " <>
+        "möglicherweise ein noch nicht erfasster ISIN-Wechsel"
+
+    for {conn, stored, rows, heading, records} <- [
+          {german(conn), [%{name: "Foo Holding", isin: "XS000SYNTH43", wkn: "FOO025"}],
+           [
+             deposit("Test-Cash", "1000.00", "2026-01-02"),
+             bought.("Foo AG", %{"isin" => "DE000EXMPL25", "wkn" => "FOO025"}, 15),
+             bought.("Foo AG", %{"isin" => "DE000EXMPL33"}, 16),
+             bought.("Foo AG", %{"isin" => "DE000EXMPL33"}, 17)
+           ],
+           "2 Datensätze konnten keinem Wertpapier zugeordnet werden und wurden nicht importiert:",
+           ["Eintrag 3: " <> veto, "Eintrag 4: " <> veto]},
+          {german(conn),
+           [
+             %{name: "Bar Holding", ticker_symbol: "BARH"},
+             %{name: "Foo Ticker", isin: "XS000SYNTH68", wkn: "FTK001", ticker_symbol: "FNEU"}
+           ],
+           [
+             deposit("Test-Cash", "1000.00", "2026-01-03"),
+             bought.("Foo Neu AG", %{"wkn" => "SYN001", "ticker" => "FNEU"}, 18),
+             bought.("Bar Holding", %{"wkn" => "SYN001", "ticker" => "BARH"}, 19)
+           ],
+           "Ein Datensatz konnte keinem Wertpapier zugeordnet werden und wurde nicht importiert:",
+           [
+             "Eintrag 3: verschiedene Identifikatoren zeigen auf verschiedene bestehende " <>
+               "Wertpapiere: „Foo Neu AG“ und „Bar Holding“"
+           ]},
+          {conn, [%{name: "Ticker Fund", isin: "XS000SYNTH27", ticker_symbol: "TCKA"}],
+           [
+             deposit("Test-Cash", "1000.00", "2026-01-04"),
+             bought.("Ticker Fund Neu", %{"isin" => "DE000EXMPL74", "ticker" => "TCKA"}, 20),
+             bought.("Ticker Fund Other", %{"ticker" => "TCKA"}, 21)
+           ], "One record could not be resolved to a security and was not imported:",
+           ["Entry 3: 2 existing securities share this identifier: ticker and currency"]}
+        ] do
+      for attrs <- stored do
+        attrs = Map.put(attrs, :currency_code, "EUR")
+        {:ok, _security} = Catalog.create_security(Actor.owner_ui(), attrs)
+      end
+
+      body = json(rows)
+      %{resolutions: resolutions} = Imports.resolve_securities(parse!(body))
+      [decision] = for %{status: :needs_decision, key: key} <- resolutions, do: key
+      create = %{"security" => %{decision => %{"choice" => "create"}}}
+
+      {:ok, view, _html} = live(conn, "/imports")
+      upload(view, "synthetic.json", body)
+      view |> element("form#pp-import-apply") |> render_change(create)
+      view |> element("form#pp-import-apply") |> render_submit(create)
+      render_async(view, 2_000)
+
+      unresolved = "[data-role='unresolved-entries']"
+      assert text(view, unresolved <> " p") == heading
+      assert texts(view, unresolved <> " li") == records
+    end
   end
 
   # User story (#1181, Sprint 21 γ7; board 07 ⑨): As the operator on the

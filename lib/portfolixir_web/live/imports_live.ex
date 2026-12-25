@@ -4370,10 +4370,10 @@ defmodule PortfolixirWeb.ImportsLive do
     end
   end
 
-  # Why no security resolves for a row, in the page's words rather than the
-  # applier's (the α closing act, A5's leftover): the securities by name,
-  # never by record number, and no ADR reference.
-  defp unresolved_reason(%{cause: {:ambiguous, tier, count}}) do
+  # Why no security resolves for a row, in the page's words, not the applier's:
+  # the securities by name, never by record number. Public for its table test.
+  @doc false
+  def unresolved_reason(%{cause: {:ambiguous, tier, count}}) do
     ngettext(
       "one existing security shares this identifier: %{identifier}",
       "%{count} existing securities share this identifier: %{identifier}",
@@ -4382,20 +4382,20 @@ defmodule PortfolixirWeb.ImportsLive do
     )
   end
 
-  defp unresolved_reason(%{cause: {:identifier_veto, %{name: name}}}) do
+  def unresolved_reason(%{cause: {:identifier_veto, %{name: name}}}) do
     gettext(
       "a likely match, %{name}, differs on a stronger identifier — possibly an ISIN change not recorded yet",
       name: quoted(name)
     )
   end
 
-  defp unresolved_reason(%{cause: {:cross_tier, securities}}) do
+  def unresolved_reason(%{cause: {:cross_tier, securities}}) do
     gettext("different identifiers point at different existing securities: %{names}",
       names: quoted_names(securities)
     )
   end
 
-  defp unresolved_reason(%{cause: {:config_at_risk, securities}}) do
+  def unresolved_reason(%{cause: {:config_at_risk, securities}}) do
     gettext(
       "creating it would leave strategy configuration (category assignments or position targets) stranded on: %{names}",
       names: quoted_names(securities)
