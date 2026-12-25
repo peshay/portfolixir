@@ -9,6 +9,7 @@ defmodule Portfolixir.AgentEntryDocsTest do
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
+  alias Portfolixir.ComposeFile
   alias Portfolixir.DocsHandbook
 
   @site "https://portfolixir.app"
@@ -560,10 +561,11 @@ defmodule Portfolixir.AgentEntryDocsTest do
   # Acceptance criteria:
   # - Each carries a stdio configuration (node and the built dist/index.js,
   #   the API base URL and token, the profile) and an HTTP one (the /mcp URL
-  #   and the bearer header with PORTFOLIXIR_MCP_TOKEN).
-  # - Every companion variable they name is one the companion reads, and
-  #   every default the companion's source gives a variable is the default
-  #   both pages state for it.
+  #   and the bearer header with the companion's own token,
+  #   PORTFOLIXIR_MCP_TOKEN). Both are read as the client reads them: parsed.
+  # - Every variable they name, in a block or in a sentence, is one the
+  #   companion reads, and every default the companion's source gives a
+  #   variable is the default both pages state for it.
   test "the Connect an agent page carries copy-paste configurations in EN and DE" do
     sources = "mcp-server/src/*.ts" |> Path.wildcard() |> Enum.map_join("\n", &File.read!/1)
 
@@ -585,13 +587,7 @@ defmodule Portfolixir.AgentEntryDocsTest do
       DocsHandbook.states!([
         {path,
          says: [
-           ~s("command": "node"),
-           "mcp-server/dist/index.js",
-           ~s("PORTFOLIXIR_API_BASE_URL": "http://127.0.0.1:4000"),
-           ~s("PORTFOLIXIR_MCP_PROFILE": "book"),
-           "http://127.0.0.1:4001/mcp",
-           "Authorization: Bearer",
-           "PORTFOLIXIR_MCP_TOKEN",
+           "Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>",
            "first_setup",
            "import_converter",
            "position_review"
@@ -599,15 +595,38 @@ defmodule Portfolixir.AgentEntryDocsTest do
          ]}
       ])
 
-      named =
-        ~r/PORTFOLIXIR_(?:MCP_[A-Z_]+|API_BASE_URL)/
-        |> Regex.scan(File.read!(path))
-        |> List.flatten()
-        |> Enum.uniq()
+      page = File.read!(path)
 
-      assert {path, named -- read} == {path, []}, "variables the companion does not read"
+      assert {path, variables(page) -- read} == {path, []},
+             "variables the companion does not read"
+
+      # What is copied: the first block starts the companion, the second
+      # reaches the one Compose runs.
+      blocks = Regex.scan(~r/^```json\n(.*?)^```$/ms, page, capture: :all_but_first)
+
+      assert [stdio, http] =
+               Enum.map(blocks, fn [json] -> Jason.decode!(json)["mcpServers"]["portfolixir"] end)
+
+      assert %{"command" => "node", "args" => [script], "env" => env} = stdio
+      assert String.ends_with?(script, "/mcp-server/dist/index.js")
+
+      assert {path, %{env | "PORTFOLIXIR_API_TOKEN" => "the instance's"}} ==
+               {path,
+                %{
+                  "PORTFOLIXIR_API_BASE_URL" => "http://127.0.0.1:4000",
+                  "PORTFOLIXIR_API_TOKEN" => "the instance's",
+                  "PORTFOLIXIR_MCP_PROFILE" => "book"
+                }}
+
+      assert %{"url" => "http://127.0.0.1:4001/mcp", "headers" => headers} = http
+      assert %{"Authorization" => "Bearer " <> token} = headers
+      assert {path, variables(token)} == {path, ["PORTFOLIXIR_MCP_TOKEN"]}
     end
   end
+
+  # The companion's and the instance's variables a text names.
+  defp variables(text),
+    do: ~r/PORTFOLIXIR_[A-Z_]+/ |> Regex.scan(text) |> List.flatten() |> Enum.uniq()
 
   # User story (found by Sprint 20's launch test at the close-out):
   # As the operator copying .env.example to .env,
@@ -615,22 +634,47 @@ defmodule Portfolixir.AgentEntryDocsTest do
   # so that changing a line changes something.
   #
   # Acceptance criteria:
-  # - .env.example carries no PORT line: both Compose files set PORT: 4000
-  #   for the application themselves and read no env_file, and mix reads no
-  #   .env, so a PORT in .env changed nothing.
+  # - Each setting in .env.example changes what one of the two Compose files
+  #   starts: they are the only reader, since neither names an env_file and
+  #   mix reads no .env. A setting both fix themselves, such as the port the
+  #   application listens on, is no line of it.
   # - Its comment says where the published host port is changed instead.
-  test ".env.example carries no PORT line, which nothing reads" do
+  test "every setting in .env.example is one a Compose file takes from it" do
     env_example = File.read!(".env.example")
+    assert idle(env_example) == []
 
-    refute env_example =~ ~r/^PORT=/m
+    for name <- ~w(PORT PHX_BIND_ALL MIX_ENV PORTFOLIXIR_MCP_TRANSPORT PORTFOLIXIR_API_BASE_URL),
+        do: assert(idle(env_example <> "\n#{name}=synthetic\n") == [name])
 
     assert String.replace(env_example, ~r/\s+/, " ") =~
              "docker-compose.yml publishes it on 127.0.0.1:4000"
 
-    for compose <- ["docker-compose.yml", "docker-compose.dev.yml"] do
-      body = File.read!(compose)
-      assert body =~ ~r/^\s+PORT: 4000$/m, compose
-      refute body =~ "env_file", compose
+    for path <- ComposeFile.paths() do
+      services = ComposeFile.read!(path)["services"]
+      assert ComposeFile.environment(services["app"])["PORT"] == "4000", path
+      for {name, service} <- services, do: refute(Map.has_key?(service, "env_file"), name)
     end
   end
+
+  # The settings of an `.env` text that change nothing in what the Compose
+  # files start, whether they are left out or hold one value or another.
+  defp idle(env) do
+    values = ComposeFile.paths() |> Enum.flat_map(&values(ComposeFile.read!(&1), &1)) |> Map.new()
+
+    for name <- env |> ComposeFile.dotenv() |> Map.keys() |> Enum.sort(),
+        started =
+          &ComposeFile.variables(values, fn set -> if set == name, do: &1, else: "set" end),
+        match?([_same], Enum.uniq([started.(nil), started.("one"), started.("two")])),
+        do: name
+  end
+
+  # Every value a Compose file holds, under its place in the file.
+  defp values(map, at) when is_map(map),
+    do: Enum.flat_map(map, fn {key, value} -> values(value, "#{at} #{key}") end)
+
+  defp values(list, at) when is_list(list),
+    do:
+      list |> Enum.with_index() |> Enum.flat_map(fn {value, n} -> values(value, "#{at} #{n}") end)
+
+  defp values(value, at), do: [{at, value}]
 end
