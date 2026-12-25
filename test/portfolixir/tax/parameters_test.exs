@@ -1,6 +1,8 @@
 defmodule Portfolixir.Tax.ParametersTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Journal
   alias Portfolixir.Tax
@@ -47,11 +49,18 @@ defmodule Portfolixir.Tax.ParametersTest do
     {:ok, updated} =
       Tax.upsert_parameters(
         Actor.owner_ui(),
-        %{attrs | saver_allowance_single: Decimal.new("1200.00")}
+        %{
+          attrs
+          | saver_allowance_single: Decimal.new("1200.00"),
+            solidarity_surcharge_rate: Decimal.new("0")
+        }
       )
 
     assert updated.id == created.id
-    assert Decimal.equal?(updated.saver_allowance_single, Decimal.new("1200.00"))
+
+    # A rate of zero is a law too: a Soli that is no longer levied.
+    assert {digits(updated.saver_allowance_single), digits(updated.solidarity_surcharge_rate)} ==
+             {"1200", "0"}
 
     entries =
       Journal.list_entries(resource_type: "tax_parameters", resource_id: to_string(created.id))
@@ -79,15 +88,23 @@ defmodule Portfolixir.Tax.ParametersTest do
   #
   # Acceptance criteria:
   # - Each refusal names its field alone, and nothing is stored.
+  # - A rate is a fraction from 0 to below 1: 0.25, not 25.
   # - A year or a jurisdiction no column can hold is refused before the year's
   #   row is looked up.
   test "refused parameters name their field and store nothing" do
     stored = Tax.list_parameters()
     out_of_range = ["must be less than or equal to 2200"]
+    no_fraction = ["must be a fraction between 0 and 1 (0.25, not 25)"]
+    capital_gains = %{capital_gains_tax_rate: no_fraction}
+    solidarity = %{solidarity_surcharge_rate: no_fraction}
 
     refused = [
-      {"a rate as a percentage", %{capital_gains_tax_rate: "25"},
-       %{capital_gains_tax_rate: ["must be a fraction between 0 and 1 (0.25, not 25)"]}},
+      {"the tax as a percentage", %{capital_gains_tax_rate: "25"}, capital_gains},
+      {"the whole gain as the tax", %{capital_gains_tax_rate: "1"}, capital_gains},
+      {"a tax below zero", %{capital_gains_tax_rate: "-0.25"}, capital_gains},
+      {"the Soli as a percentage", %{solidarity_surcharge_rate: "5.5"}, solidarity},
+      {"the whole tax as the Soli", %{solidarity_surcharge_rate: "1"}, solidarity},
+      {"a Soli below zero", %{solidarity_surcharge_rate: "-0.055"}, solidarity},
       {"a church-tax rate as a percentage", %{church_tax_rates: ["0.08", "9"]},
        %{church_tax_rates: ["must all be fractions between 0 and 1 (0.09, not 9)"]}},
       {"the year 3000", %{tax_year: 3000}, %{tax_year: out_of_range}},
