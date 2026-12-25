@@ -1,13 +1,35 @@
 defmodule PortfolixirWeb.ApiV1ContractMetaTest do
   # ADR-0044 §8 (issue #752): the manifest is tied to the router and the MCP
   # tool inventory in both directions, so a surface change without a
-  # manifest entry fails the build.
+  # manifest entry fails the build; and an entry that shipped is closed, so
+  # the change stands where a consumer that polls `since=` is told of it.
   use ExUnit.Case, async: true
   @moduletag :sweep
 
   alias PortfolixirWeb.Api.V1.Contract
 
   @lists ~w(endpoints tools parameters prompts removed_endpoints removed_tools removed_prompts)a
+
+  # What the author of the next entry does; the failures below say it.
+  @next_entry "The author of a new entry dates it at least a day after the entry before it " <>
+                "and appends that entry's fingerprint, which this file prints once it is " <>
+                "missing, to @shipped."
+
+  # The fingerprints of the entries below the newest, version 1 first, eight to
+  # a row. An entry that stops being the newest appends its own; none changes.
+  @shipped ~w(
+    b7f0158c cc66e1ff f03c4f42 94c1b16c 817b146a 3ca7d3b2 12ad4646 1e6d9801
+    27bfb210 1e14a61e 952fddfd 1960137b bcbab956 d3b18632 9b769cae f01bf895
+    a22eafda 91d3310b e3a769c9 8dd0aee6 42891d16 f7a021ce 393803e1 3d748a1b
+    0743de76 13c13cb2 ca6244d9 6590b7e5 78dbb3af 68f6a51c 9fd7904e cab88d29
+    4901c4fc ad3febc2 9168bfcf fe299dbb be3afbdc f640f802 b70b357d bbec2f25
+    560194c9 b253f7bd 31da32ca 2d279be4
+  )
+
+  # The pairs that shipped on one day before this check stood. A day a consumer
+  # stored cannot be changed afterwards: a poll with a pair's day hears of its
+  # second entry with the first entry that is dated later.
+  @same_day [{1, 2}, {11, 12}, {16, 17}, {34, 35}, {40, 41}, {44, 45}]
 
   # User story (ADR-0044 §8, issue #752):
   # As the operating agent that cached its tool descriptions at connect time,
@@ -22,9 +44,9 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
   #   inventory exactly (both directions).
   # - The union of the manifest's tools equals the MCP companion's tool
   #   inventory exactly (both directions).
-  # - Versions are strictly increasing newest first, dates are never in the
-  #   future relative to the newest, and every entry has a summary and names
-  #   what moved: an endpoint, a tool, a prompt or a parameter.
+  # - Versions are strictly increasing newest first, and every entry has a
+  #   summary and names what moved: an endpoint, a tool, a prompt or a
+  #   parameter.
   test "the manifest's endpoints are exactly the router's /api/v1 inventory" do
     router =
       PortfolixirWeb.Router.__routes__()
@@ -105,10 +127,6 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
     assert versions == Enum.sort(versions, :desc)
     assert versions == Enum.uniq(versions)
 
-    for [newer, older] <- Enum.chunk_every(entries, 2, 1, :discard) do
-      assert Date.compare(newer.date, older.date) in [:gt, :eq]
-    end
-
     for entry <- entries do
       named = for list <- @lists, do: Map.fetch!(entry, list)
 
@@ -119,5 +137,81 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
 
     assert Contract.version() == hd(entries).version
     assert Contract.last_changed_at() == hd(entries).date
+  end
+
+  # User story (ADR-0044 §8, issue #752):
+  # As the operating agent that stored the day of the last change it was told of,
+  # I want every change of the surface to stand in an entry I have not been
+  # served yet, dated after the day I stored,
+  # so that "changed: false" means that nothing moved.
+  #
+  # Acceptance criteria:
+  # - An entry below the newest keeps its day, the names it lists and the
+  #   number of parameters it states: what comes later stands in a new entry, a
+  #   removal under removed_*. A word of its text may still be corrected.
+  # - Polling with the day of any entry answers every later entry.
+  test "an entry below the newest names what it named when it shipped" do
+    [_newest | shipped] = entries = Contract.entries()
+    now = Map.new(entries, &{&1.version, fingerprint(&1)})
+
+    rewritten =
+      for {print, version} <- Enum.with_index(@shipped, 1), now[version] != print, do: version
+
+    assert rewritten == [],
+           "the entries of versions #{Enum.join(rewritten, ", ")} shipped with other names, another day " <>
+             "or other parameters, and a consumer that stored a later day is not told: put the " <>
+             "change into a new entry at the head, a removal under removed_*"
+
+    unpinned = for entry <- shipped, entry.version > length(@shipped), do: entry
+
+    assert unpinned == [],
+           "no longer the newest, to append to @shipped: " <>
+             "#{Enum.map_join(Enum.reverse(unpinned), " ", &fingerprint/1)}. #{@next_entry}"
+  end
+
+  test "the fingerprint notices each list and the day, and no corrected word" do
+    baseline = List.last(Contract.entries())
+    add = fn names -> ["new" | names] end
+
+    filed =
+      for list <- @lists, do: {"one more of #{list}", &Map.update!(&1, list, add), true}
+
+    rows =
+      filed ++
+        [
+          {"a route struck", &Map.update!(&1, :endpoints, fn [_struck | rest] -> rest end), true},
+          {"another day", &%{&1 | date: Date.add(&1.date, 1)}, true},
+          {"a corrected summary", &%{&1 | summary: "In other words."}, false}
+        ]
+
+    noticed =
+      for {name, change, _expected} <- rows,
+          do: {name, fingerprint(change.(baseline)) != fingerprint(baseline)}
+
+    assert noticed == for({name, _change, expected} <- rows, do: {name, expected})
+  end
+
+  test "polling with the day of any entry answers every later entry" do
+    entries = Contract.entries()
+
+    unheard =
+      for older <- entries,
+          newer <- entries,
+          newer.version > older.version,
+          newer not in Contract.entries_since(older.date),
+          do: {older.version, newer.version}
+
+    assert Enum.sort(unheard) == @same_day,
+           "a consumer that stored the first entry's day is not told of the second: " <>
+             "#{inspect(Enum.sort(unheard) -- @same_day)}; registered but told: " <>
+             "#{inspect(@same_day -- unheard)}. #{@next_entry}"
+  end
+
+  # What a consumer was told by an entry; the wording is left out.
+  defp fingerprint(entry) do
+    names = for list <- @lists -- [:parameters], do: Enum.sort(Map.fetch!(entry, list))
+    told = Jason.encode!([entry.version, entry.date, length(entry.parameters) | names])
+
+    :crypto.hash(:sha256, told) |> Base.encode16(case: :lower) |> binary_part(0, 8)
   end
 end
