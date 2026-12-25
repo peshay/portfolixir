@@ -416,7 +416,7 @@ the first dollar rate read +500 %. 400.00 EUR spent on dollar shares read
 
 **The rule.** The edge between the currencies that have a rate and those that
 have none is an edge of the return, as the edge of a view is
-([ADR-0019](0019-view-performance-boundary-flows.html)). What crosses it
+([ADR-0019](0019-view-scoped-performance-boundary-flows.html)). What crosses it
 changes the base of the day's return and is neither a gain nor a loss:
 
     r_d = (V_d + out_d + L_d) / (V_{d−1} + in_d + B_d + E_d) − 1
