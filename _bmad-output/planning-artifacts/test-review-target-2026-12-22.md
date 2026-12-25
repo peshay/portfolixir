@@ -1799,7 +1799,7 @@ Unchanged (2): `portfolixir_web/controllers/api/v1/json_freshness_meta_test.exs`
 | `portfolixir_web/live/imports_parked_preview_remount_test.exs` | A parked preview: cost of a later visit, remount, dry run not repeated, removal | 6 | Table: GET under a lowered heap cap with 20,000 short rows or long notes, parked directly. Singles: remount cost, summary restored, rendered page equal, mapping kept until the import, dry run takes no write lock and never runs twice. |
 | `portfolixir_web/live/privacy_open_states_test.exs` | Privacy mode in opened states: warnings, drawers and dialogs draw figures as bars | 7 | As today without the booking delete dialog, whose subject is read by the masked case of transaction_delete_consequence_live_test.exs. The refused-purchase world comes from the support module. |
 | `portfolixir_web/import_reasons_test.exs` (new) | The sentence for a record no security resolves for | 1 | Table over causes: identifier veto, crossed identifiers, configuration at risk, shared WKN, ticker, name. Each row names its cause and gives the English and German sentence; no internal id. No database. |
-| `browser/import_preview_amounts_test.exs` | Layout and keyboard on the Imports page at 1200 and 390 px | 3 | Existing amounts walk also measures warnings note, summary cards and mapping rows. New: correction section and its bottom sheet; security picker focus and arrow keys, then the done page's button. One upload per walk, both fonts. |
+| `browser/imports_page_test.exs` | Layout and keyboard on the Imports page at 1200 and 390 px | 3 | Existing amounts walk also measures warnings note, summary cards and mapping rows. New: correction section and its bottom sheet; security picker focus and arrow keys, then the done page's button. One upload per walk, both fonts. |
 
 Unchanged (2): `portfolixir_web/live/imports_held_back_live_test.exs`, `portfolixir_web/live/imports_malformed_mapping_test.exs`.
 
@@ -1814,11 +1814,11 @@ Unchanged (2): `portfolixir_web/live/imports_held_back_live_test.exs`, `portfoli
 | `portfolixir_web/live/imports_parked_preview_cost_test.exs` | `portfolixir_web/live/imports_parked_preview_remount_test.exs`, `portfolixir/imports/preview_store_test.exs` |
 | `portfolixir_web/live/imports_polish_live_test.exs` | `portfolixir_web/live/imports_security_mapping_live_test.exs`, `portfolixir_web/live/imports_file_errors_test.exs`, `portfolixir/imports/portfolio_performance/json_parser_test.exs`, `portfolixir/imports/portfolio_performance/csv_parser_test.exs` |
 | `portfolixir_web/live/imports_preview_dry_run_test.exs` | `portfolixir_web/live/imports_parked_preview_remount_test.exs` |
-| `portfolixir_web/live/imports_preview_surface_live_test.exs` | `portfolixir_web/live/imports_live_test.exs`, `portfolixir_web/live/imports_account_mapping_live_test.exs`, `portfolixir_web/live/imports_done_page_live_test.exs`, `portfolixir_web/import_reasons_test.exs`, `portfolixir/imports/preview_amounts_test.exs`, `browser/import_preview_amounts_test.exs` |
+| `portfolixir_web/live/imports_preview_surface_live_test.exs` | `portfolixir_web/live/imports_live_test.exs`, `portfolixir_web/live/imports_account_mapping_live_test.exs`, `portfolixir_web/live/imports_done_page_live_test.exs`, `portfolixir_web/import_reasons_test.exs`, `portfolixir/imports/preview_amounts_test.exs`, `browser/imports_page_test.exs` |
 | `portfolixir_web/live/imports_refund_row_errors_live_test.exs` | `portfolixir/imports/portfolio_performance/json_parser_test.exs`, `portfolixir/imports/portfolio_performance/csv_parser_test.exs` |
 | `portfolixir_web/live/imports_refused_booked_live_test.exs` | `portfolixir_web/live/imports_file_errors_test.exs` |
 | `portfolixir_web/live/imports_security_mapping_bound_test.exs` | `portfolixir_web/live/imports_upload_size_bounds_test.exs` |
-| `portfolixir_web/live/imports_security_picker_live_test.exs` | `portfolixir_web/live/imports_security_mapping_live_test.exs`, `browser/import_preview_amounts_test.exs` |
+| `portfolixir_web/live/imports_security_picker_live_test.exs` | `portfolixir_web/live/imports_security_mapping_live_test.exs`, `browser/imports_page_test.exs` |
 
 ### Steps
 

@@ -1,8 +1,8 @@
 // The Imports page laid out and worked by keyboard at 1200 and 390 px in a
-// real browser, driven by test/browser/import_preview_amounts_test.exs,
-// which boots the endpoint and passes the base URL, the signed locale
-// cookies, the three files to drop and the long account name as JSON in the
-// only argument. Each finding is filed under the case it breaks:
+// real browser, driven by test/browser/imports_page_test.exs, which boots the
+// endpoint and passes the base URL, the signed locale cookies, the three files
+// to drop and the long account name as JSON in the only argument. Each finding
+// is filed under the case it breaks:
 //
 // - `amounts`: the table „Was die Bestätigung bucht“, each account's „Saldo
 //   bewegt sich um …“, the summary cards, the refused rows' note and the
@@ -23,7 +23,7 @@
 const { launchChromium } = require("./launch");
 const { settle, leave } = require("./settle");
 const { eachFont } = require("./fonts");
-const { walk, token } = require("./walk");
+const { walk, token, drawn } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const found = { amounts: [], correction: [], picker: [] };
@@ -366,6 +366,8 @@ function pickerGap(page) {
   });
 }
 
+// Searches for `words`, sent once the typing rests, and waits for `arrived`,
+// which the page must not show before the answer.
 async function search(page, words, arrived) {
   await page.fill(LIST + " input[type=search]", words);
   await page.waitForSelector(LIST + " " + arrived, { state: "attached" });
@@ -406,7 +408,7 @@ async function picker(page, report) {
   await search(page, "Water Works", "[data-role='remap-cut']");
   const cut = await pickerGap(page);
   if (cut.height < 10 || cut.gap < cut.height + 2 * cut.rowGap - 0.5) report("the line that says the list is cut takes no row: " + JSON.stringify(cut));
-  await search(page, "Larkspur", REMAP + " .merge-target[data-id]:nth-of-type(3)");
+  await search(page, "Larkspur", REMAP + " .merge-target[data-id]:has-text('Larkspur Rail AG')");
   const counted = await pickerGap(page);
   if (Math.abs(counted.gap - counted.rowGap) > 0.5) report("the picker's count takes room: " + JSON.stringify(counted));
   if (!(await listOpen())) report("the list of new securities closed on a search");
@@ -470,6 +472,7 @@ async function donePage(page, report) {
   seen.forEach(report);
   const second = ".import-done .actions a.button-secondary";
   await page.hover(second);
+  await drawn(page);
   const hover = await token(page, "--color-hover");
   const under = await page.$eval(second, (node) => getComputedStyle(node).backgroundColor);
   if (under !== hover) report("under the pointer the second action is " + under + ", not " + hover);

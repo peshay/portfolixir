@@ -12383,7 +12383,7 @@ are the bookings' own cash.
   lines as the bar. The kinds and the counts stay.
 - **The done page is unchanged.**
 
-Measured by `test/browser/import_preview_amounts.js` at 1200 and 390 px,
+Measured by `test/browser/imports_page.js` at 1200 and 390 px,
 in Inter and in DejaVu Sans, with a 13-digit deposit, a kind in two
 currencies and a long account name.
 

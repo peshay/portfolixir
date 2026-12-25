@@ -1,9 +1,9 @@
-defmodule PortfolixirWeb.Browser.ImportPreviewAmountsTest do
+defmodule PortfolixirWeb.Browser.ImportsPageTest do
   # The Imports page as it is laid out and worked by keyboard, at 1200 and
   # 390 px in a real browser. LiveViewTest lays nothing out and moves no
   # focus, so the file boots the endpoint once and drops three files on the
-  # page in Chromium through `import_preview_amounts.js` with Playwright;
-  # each case reads its own findings.
+  # page in Chromium through `imports_page.js` with Playwright; each case
+  # reads its own findings.
   #
   # Excluded from the test job (test/test_helper.exs); run it with
   #
@@ -44,7 +44,7 @@ defmodule PortfolixirWeb.Browser.ImportPreviewAmountsTest do
   @moduletag :browser
   @moduletag timeout: 180_000
 
-  @script Path.expand("import_preview_amounts.js", __DIR__)
+  @script Path.expand("imports_page.js", __DIR__)
 
   # A long account name, one long compound word in it, and a 13-digit
   # deposit: the widest figures and the longest name the walk can seed.

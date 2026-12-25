@@ -2,9 +2,9 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
   # The preview's table "What the confirm books" and each cash account's line
   # "Balance moves by" (risk tier, import idempotency). The figures are the
   # dry run's; `Portfolixir.Imports.PreviewAmountsTest` pins that they equal
-  # what the confirm books, and test/browser/import_preview_amounts_test.exs
-  # measures how both are drawn. async: false, since the gate that holds a dry
-  # run belongs to the whole instance.
+  # what the confirm books, and test/browser/imports_page_test.exs measures how
+  # both are drawn. async: false, since the gate that holds a dry run belongs to
+  # the whole instance.
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
