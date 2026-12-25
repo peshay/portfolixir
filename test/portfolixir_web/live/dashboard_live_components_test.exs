@@ -106,6 +106,50 @@ defmodule PortfolixirWeb.DashboardLiveComponentsTest do
        [
          "2 gehaltene Wertpapiere, deren gespeicherte Anlageklasse keine der Klassen ist"
        ]},
+      {"one booking of each ledger check",
+       [
+         cash_mismatch: 1,
+         rate_only: 1,
+         incomplete_split: 1,
+         cross_currency_transfer: 1,
+         dated_ahead: 1
+       ],
+       [
+         "one booking whose amount misses its quantity × price, fees and taxes",
+         "one cross-currency buy or sell with a rate and no cash amount",
+         "one split missing a portfolio that held the security",
+         "one cash transfer between accounts of two currencies",
+         "one booking dated after today"
+       ],
+       [
+         "eine Buchung, deren Betrag nicht zu Menge × Preis, Gebühren und Steuern passt",
+         "ein Kauf oder Verkauf in Fremdwährung mit Wechselkurs, aber ohne Betrag",
+         "ein Split, dem ein Portfolio fehlt, das das Wertpapier hielt",
+         "eine Umbuchung zwischen Konten zweier Währungen",
+         "eine Buchung mit Datum nach heute"
+       ]},
+      {"several bookings of each ledger check",
+       [
+         cash_mismatch: 2,
+         rate_only: 3,
+         incomplete_split: 4,
+         cross_currency_transfer: 5,
+         dated_ahead: 6
+       ],
+       [
+         "2 bookings whose amount misses their quantity × price, fees and taxes",
+         "3 cross-currency buys or sells with a rate and no cash amount",
+         "4 splits each missing a portfolio that held the security",
+         "5 cash transfers between accounts of two currencies",
+         "6 bookings dated after today"
+       ],
+       [
+         "2 Buchungen, deren Betrag nicht zu Menge × Preis, Gebühren und Steuern passt",
+         "3 Käufe oder Verkäufe in Fremdwährung mit Wechselkurs, aber ohne Betrag",
+         "4 Splits, denen je ein Portfolio fehlt, das das Wertpapier hielt",
+         "5 Umbuchungen zwischen Konten zweier Währungen",
+         "6 Buchungen mit Datum nach heute"
+       ]},
       {"nothing", [], [], []}
     ]
 
@@ -138,7 +182,13 @@ defmodule PortfolixirWeb.DashboardLiveComponentsTest do
         {"1 quote series against its bookings", "2 quote series against their bookings"},
       asset_class_outside_set:
         {"1 security with an asset class outside the set",
-         "2 securities with an asset class outside the set"}
+         "2 securities with an asset class outside the set"},
+      cash_mismatch: {"1 booking with mismatched cash", "2 bookings with mismatched cash"},
+      rate_only: {"1 booking with a rate and no cash", "2 bookings with a rate and no cash"},
+      incomplete_split: {"1 incomplete split", "2 incomplete splits"},
+      cross_currency_transfer:
+        {"1 transfer across two currencies", "2 transfers across two currencies"},
+      dated_ahead: {"1 booking dated ahead", "2 bookings dated ahead"}
     ]
 
     said =
@@ -160,8 +210,9 @@ defmodule PortfolixirWeb.DashboardLiveComponentsTest do
   # Acceptance criteria:
   # - The two scales, the currency and the quotes against the bookings say
   #   their effect on the total, without "if held": every security they count
-  #   is in it. A class outside the set says what the allocation does with it;
-  #   a quote, a class and a logo say nothing.
+  #   is in it. A class outside the set says what the allocation does with it,
+  #   a ledger check what the ledger does with the booking; a quote, a class
+  #   and a logo say nothing.
   # - The catalogue's count and its list stand with a finding whose held count
   #   differs from it, and with no other.
   test "what a finding does to the total, and the catalogue's count beside it" do
@@ -184,6 +235,20 @@ defmodule PortfolixirWeb.DashboardLiveComponentsTest do
        "— die Aufteilung nach Anlageklasse ordnet es keiner Klasse zu"},
       {[asset_class_outside_set: 2], "— the allocation by asset class files them under no class",
        "— die Aufteilung nach Anlageklasse ordnet sie keiner Klasse zu"},
+      {[cash_mismatch: 1], "— so the cash balance and the cost read different amounts",
+       "— Kontostand und Einstand lesen daher verschiedene Beträge"},
+      {[rate_only: 1], "— it books quantity × price to the account unconverted",
+       "— er bucht Menge × Preis ohne Umrechnung aufs Konto"},
+      {[rate_only: 2], "— they book quantity × price to the account unconverted",
+       "— sie buchen Menge × Preis ohne Umrechnung aufs Konto"},
+      {[incomplete_split: 1], "— there the lots are split and the holding is not",
+       "— dort sind die Lots geteilt, der Bestand nicht"},
+      {[cross_currency_transfer: 1], "— it moves one amount in two currencies",
+       "— sie bewegt einen Betrag in zwei Währungen"},
+      {[cross_currency_transfer: 2], "— they move one amount in two currencies",
+       "— sie bewegen einen Betrag in zwei Währungen"},
+      {[dated_ahead: 1], "— it counts from its date", "— sie zählt ab ihrem Datum"},
+      {[dated_ahead: 2], "— they count from their dates", "— sie zählen ab ihrem Datum"},
       {[without_quote: 1], nil, nil},
       {[without_class: 1], nil, nil},
       {[without_logo: 1], nil, nil}

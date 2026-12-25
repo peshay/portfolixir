@@ -177,6 +177,48 @@ async function journal(page) {
   return errors;
 }
 
+// A ledger check's line on a phone row of the history stands on a line of
+// its own, from the row's start to under the amount, set to the right; it
+// wraps where the row is narrower than it. As a figure beside the date and
+// the kind it did not, and broke the kind in the middle of the word
+// (Sprint 33's closing act).
+async function checkLine(page) {
+  const m = await page.evaluate(() => {
+    const row = document.querySelector("#transaction-phone-rows li[data-transaction]");
+    const box = (selector) => row.querySelector(selector).getBoundingClientRect();
+    const lines = (selector) => {
+      const range = document.createRange();
+      range.selectNodeContents(row.querySelector(selector));
+      return [...range.getClientRects()].filter((r) => r.width > 0);
+    };
+    const measure = () => {
+      const [note, name, amount] = [".phone-row__note", ".phone-row__name", ".phone-row__figures"].map(box);
+      const texts = lines(".phone-row__note");
+      return {
+        below: note.top >= Math.max(name.bottom, amount.bottom) - 0.5,
+        starts: note.left - name.left,
+        ends: Math.max(...texts.map((r) => r.right)) - amount.right,
+        lines: new Set(texts.map((r) => Math.round(r.top))).size
+      };
+    };
+    const kind = new Set(lines(".phone-row__name").map((r) => Math.round(r.top))).size;
+    const wide = measure();
+    row.style.width = "200px";
+    const narrow = measure();
+    row.style.width = "";
+    return { kind, wide, narrow };
+  });
+  const errors = [];
+  if (m.kind !== 1) errors.push("the date and the kind take " + m.kind + " lines");
+  if (m.narrow.lines < 2) errors.push("in a row of 200 px the check's line does not wrap");
+  for (const [where, at] of [["at the page's width", m.wide], ["in a row of 200 px", m.narrow]]) {
+    if (!at.below) errors.push(where + " the check's line stands beside the figures");
+    if (Math.abs(at.starts) > 1) errors.push(where + " the check's line starts " + at.starts + " px from the row's start");
+    if (Math.abs(at.ends) > 1) errors.push(where + " the check's line ends " + at.ends + " px from the amount's end");
+  }
+  return errors;
+}
+
 // P1: at 390 px, beside the privacy switch, the top bar's title shows
 // whole on the pages with the longest German titles.
 async function topbarTitles(browser) {
@@ -222,6 +264,7 @@ async function topbarTitles(browser) {
     if (wide.scroll > wide.client || wide.page > 0) {
       errors.push(path + ": in a wide font the title is cut " + JSON.stringify(wide));
     }
+    if (path.startsWith("/transactions")) errors.push(...(await checkLine(page)).map((e) => path + ": " + e));
     if (path === "/journal") errors.push(...(await journal(page)).map((e) => path + ": " + e));
   }
   await leave(context);
