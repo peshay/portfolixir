@@ -229,6 +229,8 @@ defmodule PortfolixirWeb.TaxLiveTest do
   #   label being the field's own on the form; the field carries aria-invalid and
   #   points at the note.
   # - The form shows what was posted, not its defaults, and nothing is stored.
+  # - A figure typed with the paper's minus is refused in the same way; the page
+  #   never drops the sign and stores the rest.
   # - A correction is refused the same way and leaves the statement as it was.
   test "a refused statement names its field, keeps what was typed and stores nothing", %{
     conn: conn
@@ -261,6 +263,14 @@ defmodule PortfolixirWeb.TaxLiveTest do
                typed
     end
 
+    view = open(conn, @page)
+    send_form(view, "statement", %{typed | "loss_pot_equities" => "-2500.00"})
+
+    assert text(view, "#tax-form-error .data-note__body") ==
+             "Loss pot, equities: is recorded as a positive magnitude — enter the amount " <>
+               "without its sign"
+
+    assert attribute(view, input.("loss_pot_equities"), "value") == "-2500.00"
     assert Tax.list_snapshots() == []
 
     {:ok, stored} = Tax.fetch_snapshot(record!().id)
@@ -438,6 +448,8 @@ defmodule PortfolixirWeb.TaxLiveTest do
   #   colouring) with the composition beside it, which names each part of the
   #   budget: both loss pots and the allowance that is left (ADR-0031,
   #   amendment of 2026-12-24).
+  # - A taxpayer the address spells in another case is one entry of the switch,
+  #   in the address's spelling and current.
   # - Both forms are closed disclosures; the orders list sits behind a
   #   disclosure carrying its purpose line.
   # - What stands free on the page is the basis line of the budget and of each
@@ -455,6 +467,10 @@ defmodule PortfolixirWeb.TaxLiveTest do
     assert texts(page, "[data-role='tax-holders'] a") == ["Owner", "Partner"]
     assert text(page, "[data-role='tax-holders'] a[aria-current='true']") == "Owner"
     assert text(page, "[data-role='tax-years'] a[aria-current='true']") == "2025"
+
+    respelled = conn |> open("/tax?holder=OWNER&year=2025") |> document()
+    assert texts(respelled, "[data-role='tax-holders'] a") == ["OWNER", "Partner"]
+    assert text(respelled, "[data-role='tax-holders'] a[aria-current='true']") == "OWNER"
 
     # 640 of 1,000 used; what is left, 2,500 + 300 + 360, is the value.
     meter = node!(page, "[data-role='budget-meter']")
