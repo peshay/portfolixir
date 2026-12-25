@@ -55,6 +55,7 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # - `:in_dollars`: 10 at 200.00 USD, as the drawer books it: 1,818.18 EUR =
   #   2,000.00 USD.
   # - `:credited`: a dividend of the USD security, 806.00 EUR = 900.00 USD.
+  # - `:coupon`: an interest of the same amounts, which may name no security.
   # - `:delivered`: a delivery of 10 of it at 181.818 EUR, 1,818.18 EUR =
   #   2,000.00 USD.
   defp stored!(:buy, w), do: import_trade!(w, w.security, "buy", ~w(10 80.00 5.00 1.00 806.00))
@@ -89,16 +90,19 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     import_trade!(w, w.foreign, "buy", ["10", "181.818", "0", "0", nil], legs)
   end
 
-  defp stored!(:credited, %{world: world} = w) do
-    legs = settled("806.00", "900.00", "0.895556")
-    fields = Map.put(legs, :gross_amount, "806.00")
-    book!(world, "dividend", Map.merge(trade_attrs(world, w.foreign), fields))
-  end
+  defp stored!(:credited, w), do: credit!(w, "dividend")
+  defp stored!(:coupon, w), do: credit!(w, "interest")
 
   defp stored!(:delivered, %{world: world} = w) do
     legs = settled("1818.18", "2000.00", "0.90909")
     fields = Map.merge(legs, %{quantity: "10", price: "181.818", gross_amount: "1818.18"})
     book!(world, "inbound_delivery", Map.merge(trade_attrs(world, w.foreign), fields))
+  end
+
+  defp credit!(%{world: world, foreign: foreign}, kind) do
+    legs = settled("806.00", "900.00", "0.895556")
+    fields = Map.put(legs, :gross_amount, "806.00")
+    book!(world, kind, Map.merge(trade_attrs(world, foreign), fields))
   end
 
   defp settled(settlement, security, rate),
@@ -372,8 +376,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     end
   end
 
-  # A row names the security it moves a trade to by its key in the context.
-  defp of_security(%{"security_id" => key} = attrs, context),
+  # A row names the security it moves a trade to by its key in the context,
+  # none by nil.
+  defp of_security(%{"security_id" => key} = attrs, context) when not is_nil(key),
     do: %{attrs | "security_id" => Map.fetch!(context, key).id}
 
   defp of_security(attrs, _context), do: attrs
@@ -691,6 +696,135 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     assert outcomes == rows
   end
 
+  # User story (ADR-0053, third amendment of 2026-12-24, point 2; #1699):
+  # As the agent correcting a delivery of a dollar security into a euro
+  # account,
+  # I want each amount it stores asked for with a changed quantity, price or
+  # booking currency,
+  # so that one share never costs the 2,000.00 USD of ten.
+  #
+  # Acceptance criteria:
+  # - An inbound and an outbound delivery refuse a changed quantity, price or
+  #   currency alone on the cash, the settlement amount and the security
+  #   amount, and one that leaves out one of them on that one; so does a buy
+  #   turned into a delivery of another size. The booking is as it was.
+  # - Stated, the amounts are stored as they are, with their rate: a delivery
+  #   moves no cash, so they are held against nothing. An amount set to null
+  #   goes.
+  # - A note, a date, a fee, the other side and a delivery without a settlement
+  #   ask for nothing.
+  test "a delivery states the settlement it stores with its figures", context do
+    all = ~w(gross_amount settlement_amount security_amount)a
+    one = Map.put(legs("181.82", "181.82", "200"), "quantity", "1")
+    out = &Map.put(&1, "type", "outbound_delivery")
+    none = legs(nil, nil, nil)
+
+    refused = [
+      {:delivered, %{"quantity" => "1"}, all},
+      {:delivered, %{"price" => "190"}, all},
+      {:delivered, %{"currency_code" => "USD"}, all},
+      {:delivered, out.(%{"quantity" => "1"}), all},
+      {:delivered, Map.delete(one, "security_amount"), [:security_amount]},
+      {:delivered, Map.delete(one, "settlement_amount"), [:settlement_amount]},
+      {:in_dollars, out.(%{"quantity" => "1"}), all}
+    ]
+
+    outcomes =
+      for {stored, attrs, _fields} <- refused,
+          do: {stored, attrs, refusals(stored, attrs, context)}
+
+    assert outcomes ==
+             for(
+               {stored, attrs, fields} <- refused,
+               do: {stored, attrs, Map.new(fields, &{&1, [@anew]})}
+             )
+
+    kept = ~w(1818.18 1818.18 2000 0.90909)
+
+    taken = [
+      {:delivered, one, ~w(181.82 181.82 200 0.9091)},
+      {:delivered, Map.merge(one, legs("181.82", "190", "210")), ~w(181.82 190 210 0.904762)},
+      {:delivered, Map.merge(one, none), [nil, nil, nil, "0.90909"]},
+      {:delivered, %{"notes" => "checked", "date" => ~D[2026-03-03], "fees" => "5"}, kept},
+      {:delivered, out.(%{"quantity" => "10"}), kept}
+    ]
+
+    assert amounts_after(taken, context) == taken
+
+    world = context.world
+    fields = %{quantity: "10", price: "80"}
+    plain = Map.merge(trade_attrs(world, context.security), fields)
+    row = book!(world, "inbound_delivery", plain)
+    assert {:ok, _updated} = edit(row, %{"quantity" => "1", "price" => "81"})
+  end
+
+  # What each edit leaves in the three amounts and the rate.
+  defp amounts_after(rows, context) do
+    for {stored, attrs, _amounts} <- rows do
+      row = stored!(stored, context)
+      result = edit(row, of_security(attrs, context))
+      assert {stored, attrs, {:ok, _updated}} = {stored, attrs, result}
+      fields = ~w(gross_amount settlement_amount security_amount settlement_fx_rate)
+      {stored, attrs, Enum.map(fields, &figures(row)[&1])}
+    end
+  end
+
+  # User story (ADR-0053, third amendment of 2026-12-24, point 2; ADR-0015;
+  # #1699):
+  # As the agent giving a stored booking the right security,
+  # I want its amount in the old security's currency asked for in the new
+  # one's, whatever the booking's kind,
+  # so that 900.00 USD of a dividend are never read as pounds.
+  #
+  # Acceptance criteria:
+  # - A dividend, an interest and a delivery refuse a pound security without its
+  #   `security_amount`, naming both currencies; so does each of them, and a
+  #   buy, a security in the account's own currency.
+  # - Stated in the new currency it is stored; stated as null it goes.
+  # - Another dollar security, and a booking that stores none, ask nothing;
+  #   nor does an interest that names no security any more: no currency reads
+  #   its amount.
+  test "a new security in another currency asks for the security amount of every kind",
+       context do
+    to = &%{"security_id" => &1}
+    in_euros = "is stored in USD: state it in EUR"
+
+    refused = [
+      {:credited, to.(:pound), %{security_amount: [@in_pounds]}},
+      {:delivered, to.(:pound), %{security_amount: [@in_pounds]}},
+      {:credited, to.(:security), %{security_amount: [in_euros]}},
+      {:delivered, to.(:security), %{security_amount: [in_euros]}},
+      {:abroad, to.(:security), %{security_amount: [in_euros]}},
+      {:coupon, to.(:pound), %{security_amount: [@in_pounds]}}
+    ]
+
+    outcomes =
+      for {stored, attrs, _errors} <- refused,
+          do: {stored, attrs, refusals(stored, attrs, context)}
+
+    assert outcomes == refused
+
+    pounds = Map.put(to.(:pound), "security_amount", "700")
+
+    taken = [
+      {:credited, pounds, ~w(806 806 700 1.151429)},
+      {:credited, Map.put(pounds, "security_amount", nil), ["806", "806", nil, "0.895556"]},
+      {:delivered, pounds, ~w(1818.18 1818.18 700 2.5974)},
+      {:credited, to.(:twin), ~w(806 806 900 0.895556)},
+      {:delivered, to.(:twin), ~w(1818.18 1818.18 2000 0.90909)},
+      {:coupon, to.(nil), ~w(806 806 900 0.895556)},
+      {:abroad, Map.put(to.(:security), "security_amount", nil),
+       ["1818.18", "1818.18", nil, "0.90909"]}
+    ]
+
+    assert amounts_after(taken, context) == taken
+
+    fields = %{gross_amount: "100.00"}
+    plain = Map.merge(trade_attrs(context.world, context.foreign), fields)
+    row = book!(context.world, "dividend", plain)
+    assert {:ok, _updated} = edit(row, %{"security_id" => context.pound.id})
+  end
+
   # User story:
   # As the operator noting something on a trade,
   # I want its stored cash kept without stating it,
@@ -754,6 +888,8 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   #   price's rounding is stored and one beyond it refused; one without a
   #   cash that states none follows its figures.
   # - A kept cash the new figures give needs no statement.
+  # - A dividend turned into a buy that names no quantity and no price is
+  #   refused on those: it has no figures to name a cash from.
   test "another kind turned into a trade states a cash its figures give",
        %{world: world, security: security} do
     buy = %{"type" => "buy", "quantity" => "10", "price" => "81"}
@@ -768,6 +904,7 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {%{type: "dividend", gross_amount: "100.00"}, Map.put(buy, "gross_amount", "810"),
        {:stored, "810"}},
       {%{type: "dividend", gross_amount: "810.00"}, buy, {:stored, "810"}},
+      {%{type: "dividend", gross_amount: "100.00"}, %{"type" => "buy"}, {:refused, nil}},
       {Map.put(delivered, :gross_amount, "500.00"), %{"type" => "buy"}, mismatch("800.00")},
       {Map.put(delivered, :gross_amount, "500.00"),
        %{"type" => "buy", "gross_amount" => "800.07"}, mismatch("800.00")},

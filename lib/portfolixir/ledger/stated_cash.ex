@@ -104,13 +104,19 @@ defmodule Portfolixir.Ledger.StatedCash do
   in. A stored row that contradicts itself keeps its note, its date and its
   fees editable; `report/0` lists it.
 
+  **A delivery** (point 2 of that amendment; #1699) that stores a settlement
+  states each amount it stores when its quantity, its price or its booking
+  currency changes: the holding's cost reads the security amount, so one share
+  kept the cost of ten. Its amounts are held against nothing, since it moves no
+  cash and its value is what the statement says, and one stated as null goes.
+
   **A cash account in another currency** (ADR-0015: the settlement amount,
   the cash, the fees and the taxes are in the cash account's currency). An
   update that moves a booking onto one states each of these it stores anew,
   or it is refused on every one it leaves out (`validate_new_currency/2`):
   no rate converts a stored amount, and kept it would be read as that many
-  units of the new account's currency. So is the security amount of a trade
-  that gets a security in a third currency.
+  units of the new account's currency. So is the security amount of a booking
+  of any kind that gets a security in another currency.
 
   **Risk tier (ADR-0036):** how a stored booking is corrected. Nothing here
   rewrites a stored row; `report/0` is read-only.
@@ -128,6 +134,7 @@ defmodule Portfolixir.Ledger.StatedCash do
   alias Portfolixir.Repo
 
   @trade_types ["buy", "sell"]
+  @delivery_types ["inbound_delivery", "outbound_delivery"]
   @figure_fields [:quantity, :price, :fees, :taxes]
   @priced_fields [:quantity, :price, :currency_code]
   # The trade amount in the account's and in the security's currency (ADR-0015).
@@ -398,11 +405,13 @@ defmodule Portfolixir.Ledger.StatedCash do
   figure and keeps its own rounding (`tolerance/2`): the import correction's.
   """
   @spec validate(Ecto.Changeset.t(), map(), keyword()) :: Ecto.Changeset.t()
-  def validate(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs, opts \\ [])
+  def validate(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs, opts)
       when is_map(attrs) do
-    changeset
-    |> validate_stated(applied?(stored, changeset), attrs, opts)
-    |> validate_security_amount()
+    changeset = validate_stated(changeset, applied?(stored, changeset), attrs, opts)
+
+    # An amount kept across two currencies is asked for, not compared
+    # (`validate_new_currency/2`).
+    if kept_across(changeset, attrs), do: changeset, else: validate_security_amount(changeset)
   end
 
   defp validate_stated(%{data: stored} = changeset, applied?, attrs, opts) do
@@ -417,7 +426,7 @@ defmodule Portfolixir.Ledger.StatedCash do
       applied? and (resized?(changeset) or changed?(changeset, :price)) ->
         check(changeset, attrs, opts)
 
-      priced_anew?(changeset) ->
+      priced_anew?(changeset) or delivered_anew?(changeset) ->
         ask(changeset, attrs, [:gross_amount | @legs], @anew_message)
 
       applied? ->
@@ -441,8 +450,25 @@ defmodule Portfolixir.Ledger.StatedCash do
       priced_in_security_currency?(changeset) and crosses_currencies?(changeset)
   end
 
+  # A delivery that stores a settlement, with another quantity, price or
+  # booking currency (the same amendment, point 2, #1699). It moves no cash, so
+  # its amounts are asked for and held against nothing.
+  defp delivered_anew?(%{data: stored} = changeset) do
+    get_field(changeset, :type) in @delivery_types and
+      Enum.any?(@legs, &Map.fetch!(stored, &1)) and changed_any?(changeset, @priced_fields)
+  end
+
   defp priced_in_security_currency?(changeset),
     do: security_in?(get_field(changeset, :security_id), get_field(changeset, :currency_code))
+
+  # A booking without a security, an interest or a deposit, is in none's.
+  defp security_in?(security_id, currency_code),
+    do: currency_of(Security, security_id) in [nil, currency_code]
+
+  defp currency_of(_schema, nil), do: nil
+
+  defp currency_of(schema, id),
+    do: Repo.one(from(row in schema, where: row.id == ^id, select: row.currency_code))
 
   defp changed_any?(changeset, fields), do: Enum.any?(fields, &changed?(changeset, &1))
 
@@ -604,20 +630,18 @@ defmodule Portfolixir.Ledger.StatedCash do
   defp required_message(:gross_amount), do: @required_message
   defp required_message(_leg), do: @settlement_message
 
-  # An empty amount states none, but for the cash of a trade worth nothing:
-  # none moves, and the ledger stores no cash of 0.
+  # An empty amount states none of a trade, but for the cash of one worth
+  # nothing: none moves, and the ledger stores no cash of 0. (The cash is only
+  # asked of a stored trade, which has a quantity and a price: an emptied one
+  # is refused and reads as stored.) A delivery moves
+  # no cash at all, so an amount it no longer has goes.
   defp given?(changeset, attrs, field) do
     stated?(attrs, field) and
-      (not is_nil(get_field(changeset, field)) or
+      (not is_nil(get_field(changeset, field)) or not trade?(changeset) or
          (field == :gross_amount and moves_nothing?(changeset)))
   end
 
-  defp moves_nothing?(changeset) do
-    case derived_from(changeset) do
-      %Decimal{} = derived -> Decimal.equal?(derived, 0)
-      nil -> false
-    end
-  end
+  defp moves_nothing?(changeset), do: changeset |> derived_from() |> Decimal.equal?(0)
 
   # The settlement the row stores beside its cash, while the trade the update
   # stores crosses two currencies (#1669); in one they convert nothing.
@@ -627,28 +651,11 @@ defmodule Portfolixir.Ledger.StatedCash do
   end
 
   # Whether the security's currency is another one than the cash account's,
-  # whichever of the two the update books in (the booking's own without one).
+  # whichever of the two the update books in.
   defp crosses_currencies?(changeset) do
-    currency =
-      account_currency(get_field(changeset, :cash_account_id)) ||
-        get_field(changeset, :currency_code)
-
-    not security_in?(get_field(changeset, :security_id), currency)
+    account = currency_of(CashAccount, get_field(changeset, :cash_account_id))
+    not security_in?(get_field(changeset, :security_id), account)
   end
-
-  defp account_currency(id) when is_integer(id),
-    do: Repo.one(from(c in CashAccount, where: c.id == ^id, select: c.currency_code))
-
-  defp account_currency(_none), do: nil
-
-  defp security_in?(security_id, currency_code)
-       when is_integer(security_id) and is_binary(currency_code) do
-    Repo.exists?(
-      from(s in Security, where: s.id == ^security_id and s.currency_code == ^currency_code)
-    )
-  end
-
-  defp security_in?(_security_id, _currency_code), do: true
 
   defp derived_from(changeset) do
     derived_cash(
@@ -687,10 +694,10 @@ defmodule Portfolixir.Ledger.StatedCash do
   update names, between two accounts of that currency. A booking currency
   already refused is said alone, since the price's follows it.
 
-  A buy or a sell that gets a security in a third currency, neither the old
-  security's nor its account's, states its `security_amount` the same way
-  (ADR-0053, second amendment of 2026-12-24): the stored one is money of the
-  old security's currency.
+  A booking of any kind that gets a security in another currency states its
+  `security_amount` the same way (ADR-0053, second and third amendment of
+  2026-12-24, #1669 and #1699): the stored one is money of the old security's
+  currency. Stated as null it goes, where no other rule asks for it.
   """
   @spec validate_new_currency(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
   def validate_new_currency(%Ecto.Changeset{data: %Transaction{}} = changeset, attrs)
@@ -700,25 +707,26 @@ defmodule Portfolixir.Ledger.StatedCash do
     |> validate_new_security_currency(attrs)
   end
 
-  defp validate_new_security_currency(%{data: stored} = changeset, attrs) do
-    with true <- changed?(changeset, :security_id) and trade?(changeset),
-         true <- amount?(stored.security_amount) and not stated?(attrs, :security_amount),
-         [from, to] when is_binary(from) and is_binary(to) and from != to <-
-           Enum.map(
-             [stored.security_id, get_field(changeset, :security_id)],
-             &security_currency/1
-           ),
-         true <- crosses_currencies?(changeset) do
-      refuse_kept(changeset, :security_amount, stored_currency: from, currency: to)
-    else
-      _the_same_currency_or_stated -> changeset
+  defp validate_new_security_currency(changeset, attrs) do
+    case kept_across(changeset, attrs) do
+      {from, to} -> refuse_kept(changeset, :security_amount, stored_currency: from, currency: to)
+      nil -> changeset
     end
   end
 
-  defp security_currency(id) when is_integer(id),
-    do: Repo.one(from(s in Security, where: s.id == ^id, select: s.currency_code))
-
-  defp security_currency(_none), do: nil
+  # The currencies of the old and the new security where the update keeps the
+  # stored security amount from one to the other, else `nil`.
+  defp kept_across(%{data: stored} = changeset, attrs) do
+    with true <- changed?(changeset, :security_id),
+         true <- amount?(stored.security_amount) and not stated?(attrs, :security_amount),
+         from when is_binary(from) <- currency_of(Security, stored.security_id),
+         to when is_binary(to) and to != from <-
+           currency_of(Security, get_field(changeset, :security_id)) do
+      {from, to}
+    else
+      _the_same_currency_or_stated -> nil
+    end
+  end
 
   defp validate_new_account_currency(%{data: stored} = changeset, attrs) do
     with true <- changed?(changeset, :cash_account_id),
