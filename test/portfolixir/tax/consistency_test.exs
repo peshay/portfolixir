@@ -58,22 +58,24 @@ defmodule Portfolixir.Tax.ConsistencyTest do
 
   defp order(amount), do: %{amount_granted: Decimal.new(amount)}
 
-  # The law of 2025, no other statement, no order, a single assessment.
-  defp evaluate(statement, context \\ %{}) do
-    law = %Parameters{
+  defp law(soli \\ "0.055", single \\ "1000.00") do
+    %Parameters{
       jurisdiction: "DE",
       tax_year: 2025,
       capital_gains_tax_rate: Decimal.new("0.25"),
-      solidarity_surcharge_rate: Decimal.new("0.055"),
-      saver_allowance_single: Decimal.new("1000.00"),
+      solidarity_surcharge_rate: Decimal.new(soli),
+      saver_allowance_single: Decimal.new(single),
       saver_allowance_joint: Decimal.new("2000.00")
     }
+  end
 
+  # The law of 2025, no other statement, no order, a single assessment.
+  defp evaluate(statement, context \\ %{}) do
     Consistency.evaluate(
       statement,
       Map.merge(
         %{
-          parameters: law,
+          parameters: law(),
           earlier_snapshots: [],
           allowance_order: nil,
           holder_orders: [],
@@ -211,12 +213,25 @@ defmodule Portfolixir.Tax.ConsistencyTest do
   end
 
   # AR-2: the engine takes the year's law as an argument and hardcodes nothing.
-  test "without the year's law the checks that need it are skipped, not guessed" do
-    statement = statement(%{solidarity_surcharge_withheld: "999.00"})
-    orders = %{holder_orders: [order("1200.00")]}
+  test "the Soli and the allowance are the year's own, and nothing is guessed without them" do
+    # 4 % of the 2,550.00 withheld.
+    statement = statement(%{solidarity_surcharge_withheld: "102.00"})
+    orders = [order("1200.00")]
 
-    assert for(finding <- evaluate(statement, orders), do: finding.code) == [:c4, :c8]
-    assert evaluate(statement, Map.put(orders, :parameters, nil)) == []
+    rows = [
+      {"the law of 2025", law(),
+       [
+         {:c4, :solidarity_surcharge_withheld, "102", "140.25", "38.25"},
+         {:c8, :allowance_granted, "1200", "1000", "200"}
+       ]},
+      {"a Soli of 4 % and an allowance of 1,200.00", law("0.04", "1200.00"), []},
+      {"no law stored for the year", nil, []}
+    ]
+
+    assert for(
+             {row, law, _findings} <- rows,
+             do: {row, read(evaluate(statement, %{parameters: law, holder_orders: orders}))}
+           ) == for({row, _law, findings} <- rows, do: {row, findings})
   end
 
   # No advisory blocks a save, and none proposes a corrected value.
