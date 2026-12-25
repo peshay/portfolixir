@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.Securities.PredictionsTab do
   adds its figures — the return, the benchmark return, the excess in
   percentage points and the dates of the closes used — and nothing else
   does: an open or unresolved call's claim line says all there is. A miss
-  is muted, never red; the excess keeps its sign colour beside it.
+  is muted, never red; the excess carries its sign and no colour.
 
   The entries come from `Portfolixir.Predictions.list_with_resolution/2`,
   the read `GET /api/v1/predictions?security_id=` answers from, so the tab

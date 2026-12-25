@@ -17,7 +17,9 @@ defmodule Portfolixir.Catalog.Security do
   @providers ~w(portfolio_performance coingecko manual)
 
   # #330 (ADR-0052 §1): a bond's master data. Kept whatever the asset class,
-  # read only for the two bond classes (`Portfolixir.Portfolios.Bonds`).
+  # read only for what `Portfolixir.Portfolios.Bonds.bond?/1` takes for a
+  # bond: the two bond classes, and a security without a class that carries
+  # a maturity date or a coupon rate.
   @coupon_frequencies ~w(annual semi_annual)
   @coupon_rate_column {9, 6}
   @face_value_column {20, 6}

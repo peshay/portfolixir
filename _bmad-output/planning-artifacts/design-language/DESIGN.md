@@ -5280,8 +5280,8 @@ messages; each part names what was built.
 
 - **One numbering, the label.** Each entry of "Versions" starts with
   "Version n", the label the version note above the list ("Saving creates
-  version 4. Version 3 (7.5 %) is in force since …") and the retire
-  confirmation name. The `<ol>` keeps its order but loses the browser's marker and indent:
+  version 4. Version 3 (7.5 %) is in force since …") names. The `<ol>`
+  keeps its order but loses the browser's marker and indent:
   `.policy-rule-versions { list-style: none; padding-left: 0 }`, the one
   `app.css` rule of the part. Keeping "1." and dropping the label would have
   left the note's "Version 3" without a counterpart in the list.

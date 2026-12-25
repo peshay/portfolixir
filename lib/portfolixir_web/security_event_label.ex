@@ -6,8 +6,8 @@ defmodule PortfolixirWeb.SecurityEventLabel do
 
   Every element of `Portfolixir.Knowledge.SecurityEvent.kinds/0` and
   `timings/0` has a clause and there is deliberately **no fallback**: an
-  unknown value fails loudly in `security_event_label_test.exs`, which pins the
-  coverage against the enum, instead of printing its slug on a page. The rule
+  unknown value fails loudly in `transaction_kind_label_test.exs`, which pins
+  the coverage against the enum, instead of printing its slug on a page. The rule
   applies here from the first commit rather than being added after a review
   found a slug on a screen.
   """

@@ -2823,10 +2823,10 @@ defmodule PortfolixirWeb.PortfolioLive do
   def handle_event("clear_segment", _params, socket),
     do: {:noreply, assign(socket, :selected_segment, nil)}
 
-  # #1366 (the lifecycle audit's #32; ADR-0059 §9: busy is one encoding,
-  # with a server-side guard): the disabled button is the page's only brake
-  # a client sees, so a sync_rates pushed while the sync runs is refused
-  # here, as the securities page refuses a second sync_now.
+  # #1366 (the lifecycle audit's #32; DESIGN.md → inline-result.busy: while
+  # the action runs, its button is busy): the disabled button is the page's
+  # only brake a client sees, so a sync_rates pushed while the sync runs is
+  # refused here, as the securities page refuses a second sync_now.
   def handle_event("sync_rates", _params, %{assigns: %{fx_syncing: true}} = socket),
     do: {:noreply, socket}
 

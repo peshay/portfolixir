@@ -22,11 +22,13 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   cached its tool descriptions at connect time.
 
   Maintaining it: append a new entry at the **head** of `@entries` with the
-  next integer `version`, today's date, a one-sentence `summary`, the
-  `endpoints` ("VERB /api/v1/path"), `tools` and `prompts` it adds, and
-  `parameters` (free text, one per changed read) for a parameter added to an
-  existing surface. Removals are listed under `removed_endpoints` /
-  `removed_tools` / `removed_prompts` so the union stays exact.
+  next integer `version`, a `date` at least a day after the previous entry's,
+  a one-sentence `summary`, the `endpoints` ("VERB /api/v1/path"), `tools` and
+  `prompts` it adds, and `parameters` (free text, one per changed read) for a
+  parameter added to an existing surface. Removals are listed under
+  `removed_endpoints` / `removed_tools` / `removed_prompts` so the union stays
+  exact. The previous entry is closed with it: the meta-test prints its
+  fingerprint, to append to the test's `@shipped`.
   """
 
   @type entry :: %{

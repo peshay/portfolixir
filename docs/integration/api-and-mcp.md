@@ -5411,8 +5411,9 @@ The measures are read, never computed: the risk lens's single-name weight and
 HHI, the allocation breakdown's category and cash weight and the drift of the
 active plan (fractions × 100), the valuation for a view's share, and the
 portfolio metrics' volatility and maximum drawdown at the rule's window
-(ratios × 100). The read is memoised under the portfolio's data version and
-its rules counter, so an edited cap is evaluated on the very next read.
+(ratios × 100). The read is memoised under the data version of the whole
+instance and the portfolio's rules counter, so an edited cap is evaluated on
+the very next read.
 
 **What this surface is not.** A rule is a standard, never an instruction, and
 a finding carries **no action** — no quantity, no trade verb, no suggestion; a

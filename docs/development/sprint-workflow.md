@@ -58,8 +58,8 @@ which has no plan and no close-out.
   ADR-0026, amendment of 2026-10-08).
 - **A sprint has one theme and about 40 commits**, the closing act's fixes
   counted in. The plan estimates the count; a plan that expects more cuts
-  the work into two sprints and says where. A stack of PRs (each under 100
-  commits, merged in order in one sitting, branches named
+  the work into two sprints and says where. A stack of PRs (at most 90
+  commits in each, merged in order in one sitting, branches named
   `<its branch>-<lane group>`; `AGENTS.md`, Branches) is the exception, for
   a theme that cannot be cut, and the plan argues it.
   *Why:* the size made the rework. Sprint 31's closing act took 58 commits
