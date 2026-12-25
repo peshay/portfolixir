@@ -11,6 +11,8 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
 
+  import PortfolixirWeb.PageHelpers, only: [settle: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Classifications
@@ -97,7 +99,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
     %{alpha: alpha, bravo: bravo, board: board, view: view} = seed()
 
     {:ok, lv, _html} = live(conn, "/dashboards/#{board.id}?scope=#{view.id}")
-    render_async(lv)
+    settle(lv)
     before = doc(lv)
 
     footers = texts(before, ~s([data-role="widget-scope"]))
@@ -112,8 +114,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
     {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
 
     render_patch(lv, "/dashboards/#{board.id}?scope=#{view.id}&period=max")
-    render_async(lv)
-    render_async(lv)
+    settle(lv)
     after_delete = doc(lv)
 
     footers = texts(after_delete, ~s([data-role="widget-scope"]))
@@ -175,7 +176,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
     {:ok, board} = Dashboards.copy_template(Actor.owner_ui(), "allocation_targets", %{})
 
     {:ok, lv, _html} = live(conn, "/dashboards/#{board.id}?scope=#{view.id}")
-    render_async(lv)
+    settle(lv)
     before = doc(lv)
 
     footers = texts(before, ~s([data-role="widget-scope"]))
@@ -198,8 +199,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
     |> form(select <> "-form", %{"classification_id" => other})
     |> render_change()
 
-    render_async(lv)
-    render_async(lv)
+    settle(lv)
     after_delete = doc(lv)
 
     footers = texts(after_delete, ~s([data-role="widget-scope"]))
