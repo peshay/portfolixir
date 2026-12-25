@@ -116,6 +116,20 @@ async function waitFor(page, predicate, arg, message) {
     await page.click("[data-accent-control] summary");
     await page.click("[data-accent-control] [data-accent-choice='teal']");
     await waitFor(page, () => document.documentElement.dataset.accent === "teal", null, "the accent control did not apply teal");
+    // What the accent colours follows it, the marked entry of the menu here.
+    await waitFor(
+      page,
+      () => {
+        const probe = document.createElement("i");
+        probe.style.color = "var(--color-accent-teal)";
+        document.body.append(probe);
+        const teal = getComputedStyle(probe).color;
+        probe.remove();
+        return getComputedStyle(document.querySelector(".nav-link.is-active .nav-marker")).backgroundColor === teal;
+      },
+      null,
+      "the chosen accent does not colour the menu's marked entry"
+    );
 
     // A LiveView update re-syncs the controls: they keep showing the choice
     // the page shows, not the default an unreadable storage would give.

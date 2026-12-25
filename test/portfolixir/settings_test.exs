@@ -1,5 +1,7 @@
 defmodule Portfolixir.SettingsTest do
-  use Portfolixir.DataCase, async: true
+  # group: :settings -- the keys are the instance's: one row each, which a
+  # sandboxed test holds until it ends (see view_scope_test.exs).
+  use Portfolixir.DataCase, async: true, group: :settings
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets

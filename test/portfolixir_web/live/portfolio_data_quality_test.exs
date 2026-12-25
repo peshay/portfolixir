@@ -1,607 +1,204 @@
 defmodule PortfolixirWeb.PortfolioDataQualityTest do
-  use PortfolixirWeb.ConnCase
+  # The section "Data quality" on Wealth → Holdings (/portfolio), on a world
+  # that has every finding a page can show at once. Which holdings a finding
+  # names is test/portfolixir_web/dashboard/widgets/data_notes_test.exs; the
+  # bonds on two scales, the quotes that contradict their bookings and the
+  # days before 1970 are bond_master_data_live_test.exs,
+  # implausible_quote_live_test.exs and displayed_dates_live_test.exs.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.DataQuality
-  alias Portfolixir.Classifications
-  alias Portfolixir.Ledger
-  alias Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      buy!: 3,
+      cash!: 3,
+      create_security!: 1,
+      day: 1,
+      deliver_untraded!: 4,
+      delivery!: 5,
+      deposit!: 3,
+      deposit!: 4,
+      depot!: 3,
+      put_quote!: 3
+    ]
 
-  defp seed_world do
-    world = WorldFixtures.base_world(name: "Mein Depot", cash_name: "Giro", depot_name: "Depot")
+  import PortfolixirWeb.PageHelpers,
+    only: [classes: 2, controls: 1, document: 1, open: 2, text: 1, text: 2, texts: 2]
 
-    {:ok, _} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-    security = WorldFixtures.create_security!(name: "World ETF", ticker: "WLD")
-    WorldFixtures.deposit!(world, "1000", Date.add(Date.utc_today(), -10))
-    WorldFixtures.buy!(world, security, quantity: "8", price: "100")
-    WorldFixtures.put_quote!(security, Date.utc_today(), "110")
+  alias Portfolixir.Clock
 
-    Map.put(world, :security, security)
-  end
+  @notes "#portfolio-data-quality [role='status'][data-role='dq-notes']"
 
-  defp deliver!(world, security, quantity, currency) do
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: security.id,
-        type: "inbound_delivery",
-        date: Date.add(Date.utc_today(), -5),
-        quantity: quantity,
-        currency_code: currency
-      })
-  end
+  defp security!(name, opts \\ []), do: create_security!([name: name, ticker: nil] ++ opts)
 
-  # User story (#406):
-  # As a local portfolio maintainer,
-  # I want the data-quality warning to distinguish "no price at all" from
-  # "price known, but no exchange rate to EUR stored",
-  # so that the warning tells the truth: a priced USD position is not claimed
-  # to have "no price at all" while its detail page shows one.
+  # User story (#406, #561, #570, #703, #779, #792; UX-DR17; #1351, board 01
+  # ③ ④ ⑤ and pick Q1):
+  # As a local portfolio maintainer looking at a total that may be wrong,
+  # I want each finding as a note at its own severity that says what it does to
+  # the total, names what it found and holds its remedy: the problems first,
+  # then what the totals leave out, and what only qualifies them folded into
+  # one line,
+  # so that I read what is wrong or missing at once, and a count is a path to
+  # act.
   #
   # Acceptance criteria:
-  # - A position with no resolvable price is listed under "no price at all".
-  # - A position with a native price but no FX path is listed separately,
-  #   showing the price with its currency (owner decision 2026-07-31).
-  # - Neither position appears in the other list.
-  test "distinguishes no-price from missing-FX positions in the data-quality warning",
-       %{conn: conn} do
-    world = seed_world()
+  # - A negative holding is a problem: each depot's quantity, the total across
+  #   the depots, and a link to the security's transactions, outside the
+  #   clamped text. No repair is offered (ADR-0028).
+  # - A position without any price and one whose price has no rate to EUR are
+  #   told apart; the second and a cash account without a rate say the amount
+  #   in their own currency, nothing converted (UX-DR25). They clamp and never
+  #   fold.
+  # - The rates are fetched from the note that needs them, from no other place.
+  # - A position valued at its last trade price and one at an old quote are
+  #   named, the second with the day of its price.
+  # - The cash table marks the account it leaves out in its own row.
+  test "every finding is a note at its severity, with what it names and its remedy", %{conn: conn} do
+    world = base_world()
+    second = %{world | depot: depot!(world.portfolio, world.cash, "Second Depot")}
+    deposit!(world, "5000", day(-60))
 
-    # No price at all: delivered, never quoted, never traded.
-    {:ok, dark} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Delivered Co.",
-        ticker_symbol: "DLVR",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
+    fresh = security!("World ETF")
+    buy!(world, fresh, quantity: "8", price: "100")
+    put_quote!(fresh, Clock.today(), "110")
 
-    deliver!(world, dark, "3", "EUR")
+    doomed = security!("Doomed Co.")
+    delivery!(world, "outbound_delivery", doomed, "400", day(-2))
+    delivery!(second, "inbound_delivery", doomed, "100", day(-5))
 
-    # Priced (quote) but no USD->EUR rate stored.
-    {:ok, spacey} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Space Exploration Co.",
-        ticker_symbol: "SPACE",
-        currency_code: "USD",
-        asset_class: "equity"
-      })
+    deliver_untraded!(world, security!("Delivered Co."), "3", date: day(-5))
+    foreign = security!("Space Exploration Co.", currency: "USD")
+    deliver_untraded!(world, foreign, "5", date: day(-5))
+    put_quote!(foreign, day(-1), "120")
+    dollars = %{world | cash: cash!(world.portfolio, "USD Cash", "USD")}
+    deposit!(dollars, "500", day(-2), currency: "USD")
 
-    deliver!(world, spacey, "5", "USD")
-    WorldFixtures.put_quote!(spacey, Date.add(Date.utc_today(), -1), "120")
+    buy!(world, security!("Traded Co."), quantity: "2", price: "30")
+    old = security!("Old Quote Co.")
+    buy!(world, old, quantity: "3", price: "20")
+    put_quote!(old, day(-40), "21")
 
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
+    page = open(conn, "/portfolio")
+    assert text(page, "#portfolio-data-quality h2") =~ "Data quality"
 
-    no_price = view |> element(~s([data-role="dq-no-price"])) |> render()
-    assert no_price =~ "no price at all"
-    assert no_price =~ "Delivered Co."
-    refute no_price =~ "Space Exploration Co."
+    assert notes(page, "#{@notes} > .data-note") == [
+             {"dq-negative-holdings", "problem",
+              "One security has an impossible negative holding quantity — likely an unmodeled corporate action from an imported history. Repair the transaction history:",
+              []},
+             {"dq-no-price", "attention",
+              "2 held positions have no price at all and are missing from the totals: Doomed Co., Delivered Co.",
+              ["/securities?dq=missing_quote&holding=held"]},
+             {"dq-missing-fx", "attention",
+              "One held position has a price but no exchange rate to EUR stored, so it is missing from the totals: Space Exploration Co. (120.00 USD).",
+              []},
+             {"dq-unvalued-cash", "attention",
+              "One cash account is not counted in the totals because there is no exchange rate to EUR: USD Cash (500.00 USD).",
+              []}
+           ]
 
-    missing_fx = view |> element(~s([data-role="dq-missing-fx"])) |> render()
-    assert missing_fx =~ "Space Exploration Co."
-    assert missing_fx =~ "120.00"
-    assert missing_fx =~ "USD"
-    assert missing_fx =~ "no exchange rate to EUR"
-    refute missing_fx =~ "Delivered Co."
+    fold = "#{@notes} > details[data-role='folded-notes']:last-child"
+    assert "data-note-group--attention" in classes(page, fold)
+    assert text(page, "#{fold} > summary") =~ ~r/1 Attention.*1 Note/
+
+    assert notes(page, "#{fold} .data-note") == [
+             {"dq-trade-priced", "note",
+              "One held position is valued at its last trade price, so the total is not current: Traded Co.",
+              ["/securities?dq=stale_quote"]},
+             {"dq-stale-priced", "attention",
+              "One held position is valued at a quote older than 7 days, so the totals may be stale — mark it retired if its listing ended, or sync its quotes: Old Quote Co. (#{day(-40)})",
+              ["/securities?dq=stale_quote&holding=held"]}
+           ]
+
+    actions = &element(page, "#{@notes} [data-role='#{&1}'] .data-note__actions")
+
+    assert text(actions.("dq-negative-holdings")) ==
+             "Doomed Co. (Main Depot: -400.00 · total across depots -300.00)"
+
+    assert controls(actions.("dq-negative-holdings")) ==
+             [{"a", ["/securities/#{doomed.id}?tab=transactions"]}]
+
+    assert text(actions.("dq-missing-fx")) == "Sync exchange rates"
+    assert [_once] = page |> document() |> Floki.find("[phx-click='sync_rates']")
+
+    unvalued = "#portfolio-cash table.cash-table tr:has([data-role='cash-unvalued'])"
+    assert texts(page, unvalued) == ["USD Cash 500.00 USD ⚠ no exchange rate"]
   end
 
-  # User story (#792, UX-DR17 — the Wealth list; Component Patterns → Data
-  # quality — Wealth):
-  # As a local portfolio maintainer reading the Wealth data-quality block,
-  # I want each finding as a data note at its own severity with its remedy
-  # inside the note,
-  # so that the exchange-rate sync sits next to the finding that needs it and
-  # not 900 px lower under a tutorial sentence.
-  #
-  # Acceptance criteria:
-  # - One role="status" region holds the notes; each condition is a data note
-  #   at its inventory severity (no price, missing FX and unvalued cash at
-  #   attention), glyph and word included.
-  # - The FX-sync control lives inside the missing-FX note; the standalone
-  #   button and the helper paragraph under the cash table are gone.
-  # - The cash table marks the unvalued account in its own row, and the
-  #   balances pointer is a plain link.
-  # - The unvalued-cash note names each account with its native balance and
-  #   currency, "USD Cash (500.00 USD)", the shape the missing-FX note
-  #   prints a native price in — nothing converted (UX-DR25 clause 2, board
-  #   J2's before/after, #1055).
-  test "the findings are data notes at their severity with the remedy inside", %{conn: conn} do
-    world = seed_world()
+  # Each note `selector` finds: what it is, its severity, what it says, and
+  # where the text itself links to. Every note clamps under an id of its own.
+  defp notes(page, selector) do
+    for note <- page |> document() |> Floki.find(selector) do
+      assert ["data-note", "data-note--" <> severity, "data-note--clamped"] =
+               classes(note, ".data-note")
 
-    {:ok, dark} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Delivered Co.",
-        ticker_symbol: "DLVR",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
+      [role] = Floki.attribute(note, "data-role")
+      assert [_id] = Floki.attribute(note, "id"), role
+      said = Floki.find(note, ".data-note__text")
 
-    deliver!(world, dark, "3", "EUR")
-
-    {:ok, spacey} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Space Exploration Co.",
-        ticker_symbol: "SPACE",
-        currency_code: "USD",
-        asset_class: "equity"
-      })
-
-    deliver!(world, spacey, "5", "USD")
-    WorldFixtures.put_quote!(spacey, Date.add(Date.utc_today(), -1), "120")
-
-    {:ok, usd_cash} =
-      Portfolixir.Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "USD Cash",
-        currency_code: "USD"
-      })
-
-    {:ok, _} =
-      Ledger.set_cash_balance(Actor.owner_ui(), usd_cash, %{
-        date: Date.add(Date.utc_today(), -2),
-        amount: "500"
-      })
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    html = render_async(view)
-
-    region = "#portfolio-data-quality [role='status']"
-
-    assert has_element?(
-             view,
-             "#{region} .data-note--attention[data-role='dq-no-price'] a[href='/securities?dq=missing_quote&holding=held']"
-           )
-
-    assert has_element?(
-             view,
-             "#{region} .data-note--attention[data-role='dq-missing-fx'] button[phx-click='sync_rates']",
-             "Sync exchange rates"
-           )
-
-    assert has_element?(
-             view,
-             "#{region} .data-note--attention[data-role='dq-unvalued-cash']",
-             "USD Cash (500.00 USD)"
-           )
-
-    assert has_element?(view, "#{region} .data-note .data-note__word", "Attention")
-    refute has_element?(view, "#portfolio-cash button[phx-click='sync_rates']")
-    refute html =~ "Fetch the latest exchange rates"
-
-    assert has_element?(
-             view,
-             "#portfolio-cash table.cash-table [data-role='cash-unvalued']",
-             "no exchange rate"
-           )
-
-    assert has_element?(
-             view,
-             "#portfolio-cash [data-role='cash-edit-pointer'] a[href='/portfolios']"
-           )
-
-    refute has_element?(view, "#portfolio-cash p.hint[data-role='cash-edit-pointer']")
+      {role, severity, text(said), said |> Floki.find("a") |> Floki.attribute("href")}
+    end
   end
 
-  # User story (#1055, board J2's before/after; UX-DR25 clause 2):
+  # User story (#1055, board J2; UX-DR25 clause 2):
   # As a local portfolio maintainer reading German, with a cash account the
   # totals leave out for want of a rate,
   # I want the note to say how much money that is, in the account's own
-  # currency and the house format, and the stacked notes not to touch,
+  # currency and the house format,
   # so that I know what the total leaves out, not only which account.
   #
   # Acceptance criteria:
-  # - The unvalued-cash note reads "USD Cash (1.850,00 USD)", and a balance
-  #   below a cent keeps its digits, "Cent USD (0,004 USD)".
-  # - An empty account in a currency without a rate holds nothing the total
-  #   leaves out: the note does not name it, as the walk does not.
-  # - The data-quality status region stacks its notes with the comparison
-  #   notes' gap: a flex column, --space-2 apart.
-  test "the unvalued-cash note prints the native balance, and the notes keep their gap",
-       %{conn: conn} do
-    world = seed_world()
-
-    {:ok, usd_cash} =
-      Portfolixir.Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "USD Cash",
-        currency_code: "USD"
-      })
-
-    {:ok, _} =
-      Ledger.set_cash_balance(Actor.owner_ui(), usd_cash, %{
-        date: Date.add(Date.utc_today(), -2),
-        amount: "1850"
-      })
-
-    {:ok, cent_cash} =
-      Portfolixir.Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Cent USD",
-        currency_code: "USD"
-      })
-
-    {:ok, _} =
-      Ledger.set_cash_balance(Actor.owner_ui(), cent_cash, %{
-        date: Date.add(Date.utc_today(), -2),
-        amount: "0.004"
-      })
-
-    {:ok, _empty} =
-      Portfolixir.Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Leer USD",
-        currency_code: "USD"
-      })
-
-    conn = get(conn, "/portfolio?locale=de")
-    {:ok, view, _html} = live(conn, "/portfolio?locale=de")
-    render_async(view)
-
-    note = "#portfolio-data-quality [data-role='dq-unvalued-cash']"
-
-    assert has_element?(view, note, "2 Verrechnungskonten zählen nicht in die Summen")
-    assert has_element?(view, note, "USD Cash (1.850,00 USD)")
-    assert has_element?(view, note, "Cent USD (0,004 USD)")
-    refute has_element?(view, note, "Leer USD")
-
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/\[data-role="dq-notes"\]\s*\{\s*display:\s*flex;\s*flex-direction:\s*column;\s*gap:\s*var\(--space-2\);/
-  end
-
-  # User story (#561):
-  # As a local portfolio maintainer reading the Wealth data-quality list,
-  # I want each finding to link to the surface where it can be fixed,
-  # so that a count is a path to act, not just a fact.
-  #
-  # Acceptance criteria:
-  # - The "no price at all" finding links to the securities list pre-filtered
-  #   to held securities without any quote (#1366: `holding=held`).
-  # - The "valued at last trade price" finding links to the securities list
-  #   pre-filtered to stale quotes.
-  test "data-quality findings link to the pre-filtered securities list", %{conn: conn} do
-    world = seed_world()
-
-    {:ok, dark} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Delivered Co.",
-        ticker_symbol: "DLVR",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    deliver!(world, dark, "3", "EUR")
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
-
-    assert has_element?(
-             view,
-             ~s([data-role="dq-no-price"] a[href="/securities?dq=missing_quote&holding=held"])
-           )
-  end
-
-  # User story (#406):
-  # As a local portfolio maintainer,
-  # I want a position that is priced only by a trade in another portfolio to
-  # be valued in the totals instead of being warned about,
-  # so that the totals and the security detail agree on the global
-  # trade-price fallback (owner decision 2026-07-31).
-  #
-  # Acceptance criteria:
-  # - A quote-less security delivered into one portfolio but traded in
-  #   another is valued (trade-priced hint), not listed as unpriced.
-  test "values a position priced only by another portfolio's trade", %{conn: conn} do
-    world = seed_world()
-
-    other = WorldFixtures.base_world(name: "Zweitdepot", cash_name: "Z Cash", depot_name: "Z")
-    ghost = WorldFixtures.create_security!(name: "Ghost Co.", ticker: "GHST")
-    WorldFixtures.deposit!(other, "500", Date.add(Date.utc_today(), -10))
-    WorldFixtures.buy!(other, ghost, quantity: "2", price: "30")
-
-    deliver!(world, ghost, "7", "EUR")
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    html = render_async(view)
-
-    # Wording updated by #703: the row now states the consequence for the total,
-    # and its count is the number of distinct securities named beneath it (the
-    # rule its siblings already follow), so this one-security fixture reads in
-    # the singular. Asserted count-independently -- the claim under test is that
-    # the position is trade-priced rather than reported as unpriced.
-    assert html =~ "last trade price"
-    assert html =~ "the total is not current"
-    refute html =~ "no price at all"
-  end
-
-  # User story (#570):
-  # As a local portfolio maintainer with an imported history,
-  # I want the data-quality report to list securities whose derived holding
-  # quantity is negative — per depot and in total — with a link to the
-  # security's transactions,
-  # so that import debris from unmodeled corporate actions is surfaced for
-  # repair instead of flowing silently into holdings and valuation.
-  #
-  # Acceptance criteria:
-  # - The data-quality section lists the negative position with its depot
-  #   name, the negative quantity and the security's total across depots.
-  # - The entry links to the security's transactions
-  #   (/securities/:id?tab=transactions). No repair wizard is offered
-  #   (rescope 2026-07-31; wizards beyond splits stay gated by ADR-0028).
-  test "lists negative holdings per depot with totals, linking to the transactions",
-       %{conn: conn} do
-    world = seed_world()
-
-    {:ok, doomed} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Doomed Co.",
-        ticker_symbol: "DOOM",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    deliver!(world, doomed, "100", "EUR")
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: doomed.id,
-        type: "outbound_delivery",
-        date: Date.add(Date.utc_today(), -2),
-        quantity: "500",
-        currency_code: "EUR"
-      })
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
-
-    negative = view |> element(~s([data-role="dq-negative-holdings"])) |> render()
-    assert negative =~ "Doomed Co."
-    assert negative =~ "Depot"
-    assert negative =~ "-400"
-    assert negative =~ ~s(href="/securities/#{doomed.id}?tab=transactions")
-    refute negative =~ "wizard"
-  end
-
-  # User story (#570):
-  # As a local portfolio maintainer,
-  # I want negative-quantity positions visibly marked on the allocation
-  # surfaces instead of blending in,
-  # so that a valued-but-impossible position is recognisable as import
-  # debris wherever its value shows up.
-  #
-  # Acceptance criteria:
-  # - The flat allocation worklist marks the negative position with a
-  #   text chip (no colour-only signal, UX-DR7).
-  test "marks negative-quantity positions in the allocation worklist", %{conn: conn} do
-    world = seed_world()
-
-    {:ok, doomed} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Doomed Co.",
-        ticker_symbol: "DOOM",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    deliver!(world, doomed, "100", "EUR")
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: doomed.id,
-        type: "outbound_delivery",
-        date: Date.add(Date.utc_today(), -2),
-        quantity: "500",
-        currency_code: "EUR"
-      })
-
-    # A quote makes the negative position valued, so it reaches allocation.
-    WorldFixtures.put_quote!(doomed, Date.utc_today(), "10")
-
-    {:ok, view, _html} = live(conn, "/portfolio?tab=allocation")
-    render_async(view)
-
-    view |> element(~s([data-role="allocation-mode-flat"])) |> render_click()
-    flat = view |> element(~s([data-role="flat-positions"])) |> render()
-
-    assert flat =~ "Doomed Co."
-    assert flat =~ ~s(data-role="negative-holding")
-    assert flat =~ "negative quantity"
-  end
-
-  # User story (#703; feedback triage 2026-08-15 F4):
-  # As a local portfolio maintainer looking at a distorted total,
-  # I want the "no current quote" finding to say what it does to the total and
-  # to name the positions doing it,
-  # so that the one row I have to act on stops being the one row that does not
-  # say what to act on.
-  #
-  # Two defects in one row, with different fixes:
-  #   * NAMING -- every other row in this list joins its entries (`no_price`,
-  #     `missing_fx`, `unvalued_cash` all name their securities). `trade_priced`
-  #     stated a count and stopped, which is a one-line inconsistency against
-  #     its own siblings.
-  #   * DUPLICATION -- the Overview and the Wealth page rendered the same
-  #     sentence linking to the same filtered list. That is not automatically
-  #     wrong: the Overview is the "does anything need me?" surface and Wealth
-  #     is where the number is distorted. So they are split by role rather than
-  #     de-duplicated by deletion -- the Overview keeps the count as the ALARM,
-  #     Wealth states the CONSEQUENCE and names the positions.
-  #
-  # Acceptance criteria:
-  # - The Wealth row names the trade-priced positions.
-  # - The Wealth row states the consequence for the total, not just the fact.
-  # - The Overview keeps its terse count and its link (since issue 1417 to
-  #   the held list).
-  test "the trade-priced finding names its positions and states the consequence",
-       %{conn: conn} do
-    world = seed_world()
-
-    other = WorldFixtures.base_world(name: "Zweitdepot", cash_name: "Z Cash", depot_name: "Z")
-    ghost = WorldFixtures.create_security!(name: "Ghost Co.", ticker: "GHST")
-    WorldFixtures.deposit!(other, "500", Date.add(Date.utc_today(), -10))
-    WorldFixtures.buy!(other, ghost, quantity: "2", price: "30")
-
-    deliver!(world, ghost, "7", "EUR")
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    html = render_async(view)
-
-    # It names the position -- the whole point of the row.
-    assert has_element?(view, ~s([data-role="dq-trade-priced"]))
-    assert html =~ "Ghost Co."
-
-    # It states what this does to the total, rather than restating the alarm.
-    assert html =~ "not current"
-
-    # ...and still links to where it is fixed.
-    assert has_element?(
-             view,
-             ~s([data-role="dq-trade-priced"] a[href="/securities?dq=stale_quote"])
-           )
-  end
-
-  test "the Overview keeps the terse alarm and its link", %{conn: conn} do
-    world = seed_world()
-
-    other = WorldFixtures.base_world(name: "Drittdepot", cash_name: "D Cash", depot_name: "D")
-    ghost = WorldFixtures.create_security!(name: "Ghost Co.", ticker: "GHST")
-    WorldFixtures.deposit!(other, "500", Date.add(Date.utc_today(), -10))
-    WorldFixtures.buy!(other, ghost, quantity: "2", price: "30")
-
-    deliver!(world, ghost, "7", "EUR")
-
-    {:ok, view, _html} = live(conn, "/")
-    html = render_async(view)
-
-    assert has_element?(
-             view,
-             ~s(a[data-role="dq-quotes"][href="/securities?dq=stale_quote&holding=held"])
-           )
-
-    # The alarm stays a count: the Overview does not name positions.
-    refute html =~ "not current"
-  end
-
-  # User story (#779 and #610, Lane X step 3 — the human half):
-  # As a local portfolio maintainer,
-  # I want the Wealth page's data-quality section to name the held positions
-  # whose quote is older than the staleness threshold, with the date each
-  # price is from and the remedy,
-  # so that I learn which holdings to mark retired — the flag the walk keys
-  # on — instead of reading a stale close as today's value.
-  #
-  # Acceptance criteria:
-  # - A held position with a quote older than the threshold is listed under
-  #   its own row, named with the date of its price.
-  # - The row names the remedy (retire, or sync quotes) and links to the
-  #   securities list pre-filtered to held, stale-quoted securities.
-  # - A freshly quoted position is not listed.
-  test "the stale-quote finding names held positions with the date of their price",
-       %{conn: conn} do
-    world = seed_world()
-    old = WorldFixtures.create_security!(name: "Old Quote Co.", ticker: "OLDQ")
-    old_day = Date.add(Date.utc_today(), -40)
-    WorldFixtures.buy!(world, old, quantity: "3", price: "20")
-    WorldFixtures.put_quote!(old, old_day, "21")
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    html = render_async(view)
-
-    assert has_element?(view, ~s([data-role="dq-stale-priced"]))
-    assert html =~ "Old Quote Co."
-    assert html =~ Date.to_iso8601(old_day)
-    assert html =~ "retired"
-    # Scoped to the note: a document-wide regex would bridge the note to any
-    # later mention of the security elsewhere on the page (the #814 positions
-    # table lists every holding, including the fresh one).
-    refute view |> element(~s([data-role="dq-stale-priced"])) |> render() =~ "World ETF"
-
-    assert has_element?(
-             view,
-             ~s([data-role="dq-stale-priced"] a[href="/securities?dq=stale_quote&holding=held"])
-           )
-  end
-
-  # Closing-act finding (UAT persona, Sprint 11): the remedy the finding
-  # names must clear it — a retired holding's stale quote is expected.
-  test "retiring the stale-quoted holding clears the finding", %{conn: conn} do
-    world = seed_world()
-    old = WorldFixtures.create_security!(name: "Old Quote Co.", ticker: "OLDQ")
-    WorldFixtures.buy!(world, old, quantity: "3", price: "20")
-    WorldFixtures.put_quote!(old, Date.add(Date.utc_today(), -40), "21")
-
-    {:ok, _retired} =
-      Portfolixir.Catalog.update_security(Portfolixir.Actor.owner_ui(), old, %{is_retired: true})
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
-
-    refute has_element?(view, ~s([data-role="dq-stale-priced"]))
-  end
-
-  # User story (PR #1102, review finding 4):
-  # As a maintainer following a Wealth data-quality row to the securities
-  # list it links to,
-  # I want the no-price and the trade-priced rows to name only what that
-  # list holds,
-  # so that retiring a holding clears the row as it clears the list.
-  #
-  # Acceptance criteria:
-  # - A held never-priced holding and a held trade-priced one are named in
-  #   their rows, and each is in the set its row links to (missing_quote,
-  #   stale_quote).
-  # - Retired, neither row names them, and neither set lists them.
-  test "retiring a no-price and a trade-priced holding clears both rows with their linked sets",
-       %{conn: conn} do
-    world = seed_world()
-
-    {:ok, dark} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Dark Retired Co.",
-        ticker_symbol: "DRKR",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    deliver!(world, dark, "3", "EUR")
-
-    traded = WorldFixtures.create_security!(name: "Traded Retired Co.", ticker: "TRDR")
-    WorldFixtures.buy!(world, traded, quantity: "2", price: "30")
-
-    set = fn id -> Enum.map(DataQuality.list(id), & &1.security.name) end
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
-
-    assert view |> element(~s([data-role="dq-no-price"])) |> render() =~ "Dark Retired Co."
-    assert "Dark Retired Co." in set.("missing_quote")
-
-    assert view |> element(~s([data-role="dq-trade-priced"])) |> render() =~
-             "Traded Retired Co."
-
-    assert "Traded Retired Co." in set.("stale_quote")
-
-    for security <- [dark, traded] do
-      {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{is_retired: true})
+  # - A balance is written "1.850,00 USD"; one below a cent keeps its digits.
+  # - An empty account holds nothing the total leaves out and is not named.
+  # - Where no position misses a rate, this note holds the control that
+  #   fetches them.
+  test "the note on cash without a rate names each balance, in German", %{conn: conn} do
+    world = base_world()
+
+    for {name, balance} <- [{"USD Cash", "1850"}, {"Cent USD", "0.004"}, {"Leer USD", nil}] do
+      account = cash!(world.portfolio, name, "USD")
+      if balance, do: deposit!(%{world | cash: account}, balance, day(-2), currency: "USD")
     end
 
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
+    page = open(german(conn), "/portfolio")
+    note = "#{@notes} > [data-role='dq-unvalued-cash']"
 
-    refute has_element?(view, ~s([data-role="dq-no-price"]))
-    refute has_element?(view, ~s([data-role="dq-trade-priced"]))
-    refute "Dark Retired Co." in set.("missing_quote")
-    refute "Traded Retired Co." in set.("stale_quote")
+    said = text(page, "#{note} .data-note__text")
+    assert said =~ "2 Verrechnungskonten zählen nicht in die Summen"
+    assert said =~ "USD Cash (1.850,00 USD)"
+    assert said =~ "Cent USD (0,004 USD)"
+    refute said =~ "Leer USD"
+
+    assert text(page, "#{note} .data-note__actions") == "Wechselkurse synchronisieren"
+  end
+
+  # User story (#1366, Sprint 29 PR 2's fixer on #1461):
+  # As the operator reading the note "no price at all",
+  # I want its link to open the securities it counts,
+  # so that the list I land on holds the positions the note named, not every
+  # unquoted security of the catalogue.
+  #
+  # Acceptance criteria:
+  # - That list shows the held security without a quote and leaves out a
+  #   watch-list security without one.
+  test "the no-price note links the held securities without a price", %{conn: conn} do
+    world = base_world()
+    deliver_untraded!(world, security!("Held Unpriced AG"), "3", date: day(-10))
+    security!("Watched Unpriced AG")
+
+    page = open(conn, "/portfolio")
+
+    [href] =
+      page
+      |> document()
+      |> Floki.find("#{@notes} [data-role='dq-no-price'] a")
+      |> Floki.attribute("href")
+
+    list = open(conn, href)
+    assert has_element?(list, "td", "Held Unpriced AG")
+    refute has_element?(list, "td", "Watched Unpriced AG")
   end
 end

@@ -23,6 +23,29 @@ defmodule PortfolixirWeb.PreferenceCookieHelpers do
   def cookie_pair(name, value), do: name <> "=" <> sign(name, value)
 
   @doc """
+  A request for `address` as a plug of the browser pipeline gets it, able to
+  write a preference cookie. Options:
+
+    * `:cookies` - remembered choices by cookie name, signed as the server
+      signs them; one that is `nil` is not sent
+    * `:headers` - header pairs, in the order sent; one that is `nil` is not sent
+    * `:session` - what the session holds from before (default: nothing)
+  """
+  @spec browser_request(String.t(), keyword()) :: Plug.Conn.t()
+  def browser_request(address, opts \\ []) do
+    opts = Keyword.validate!(opts, cookies: %{}, headers: [], session: %{})
+    headers = Enum.reject(opts[:headers], fn {_name, value} -> value == nil end)
+
+    conn =
+      for {name, value} <- opts[:cookies], value != nil, reduce: Plug.Test.conn(:get, address) do
+        conn -> put_preference_cookie(conn, name, value)
+      end
+
+    %{conn | secret_key_base: secret(), req_headers: headers ++ conn.req_headers}
+    |> Plug.Test.init_test_session(opts[:session])
+  end
+
+  @doc """
   The value a response remembered under `name`: the verified value, `:deleted`
   for a deleted cookie, `nil` when the response wrote none.
   """

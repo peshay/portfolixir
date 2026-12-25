@@ -464,6 +464,7 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
     #   series in percent do not.
     # - In the percent view of an amount, the privacy mode's included, 0 is
     #   -100 %: a floor above it has the mark and is named in percent.
+    # - The name says it in the page's language.
     test "the mark stands exactly where an axis of amounts does not start at 0" do
       price = [price_axis?: true]
       wealth = [aria_label: "Value over time"]
@@ -489,6 +490,15 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
         PrivacyMode.put(privacy?)
         assert break(chart(closes, opts)) == break, row
       end
+
+      PrivacyMode.put(false)
+
+      german =
+        in_locale("de", fn ->
+          chart(["76618", "80000", "88307"], aria_label: "Wert im Zeitverlauf")
+        end)
+
+      assert break(german) == {1, "Wert im Zeitverlauf · Achse ab 76.034, nicht ab 0"}
     end
 
     # Acceptance criteria:
@@ -540,6 +550,37 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
         assert without_id(chart(closes, opts ++ [axis_start: :zero])) ==
                  without_id(chart(closes, opts)),
                row
+      end
+    end
+
+    # User story (I43):
+    # As the operator reading „Gesamt“ at „ab 0“ in a window whose stack
+    # reaches below 0,
+    # I want the area under the line to stand on 0, not on the axis' floor,
+    # so that the shaded area reads as the amount and nothing is shaded
+    # below 0 where the total never went.
+    #
+    # Acceptance criteria (a row each):
+    # - On the stack's axis, one step below 0, the area closes at the height
+    #   of the „0“ tick.
+    # - On an axis that is cut it closes at the plot's foot, the lowest
+    #   tick's height.
+    test "the area under the line closes at 0, or at the foot of an axis without it" do
+      for {row, closes, opts, tick} <- [
+            {"the stack's axis below 0", ["5000", "8000"],
+             [axis_start: :zero, zero_axis: {-2000.0, 9000.0, 2000.0}], "0"},
+            {"a cut axis", ["76618", "88307"], [], "76,034"}
+          ] do
+        html = chart(closes, opts)
+        grid = html |> document() |> Floki.attribute("g.chart-axes line", "y1")
+        heights = Map.new(Enum.zip(values(html), grid))
+        area = attribute(html, "path.quote-area", "d")
+
+        # The path's last two vertices, before its `Z`.
+        foot = for [_vertex, y] <- Regex.scan(~r/L[\d.]+,([\d.]+)/, area), do: String.to_float(y)
+
+        for y <- Enum.take(foot, -2),
+            do: assert_in_delta(y, String.to_float(heights[tick]), 0.01, row)
       end
     end
   end

@@ -14,8 +14,7 @@ defmodule PortfolixirWeb.AccountPortfolioTwinsTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures, only: [add_depot: 2, base_world: 1, deposit!: 3]
-
-  alias Portfolixir.Classifications
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2, texts: 2]
 
   setup do
     main =
@@ -33,15 +32,6 @@ defmodule PortfolixirWeb.AccountPortfolioTwinsTest do
     %{main: main, bonds: bonds, demo_cash: demo_cash, demo_depot: demo_depot}
   end
 
-  defp text(nodes), do: nodes |> Floki.text() |> String.replace(~r/\s+/, " ") |> String.trim()
-
-  defp find(html, selector), do: html |> Floki.parse_document!() |> Floki.find(selector)
-
-  defp tag_text(html, selector), do: html |> find(selector <> " .twin-id--portfolio") |> text()
-
-  defp option_text(html, select, id),
-    do: html |> find(~s(select[name="#{select}"] option[value="#{id}"])) |> text()
-
   # User story (#1333, board 03 ⑤):
   # As the operator whose two portfolios each hold an account named
   # "Coupon-Cash" and a depot named "Coupon-Depot",
@@ -55,75 +45,72 @@ defmodule PortfolixirWeb.AccountPortfolioTwinsTest do
   # - The unique "Demo Depot" and "Demo Cash" carry none.
   test "the Accounts page names the portfolio of each twin account, and only of twins",
        %{conn: conn, main: main, bonds: bonds, demo_depot: demo_depot} do
-    {:ok, _view, html} = live(conn, "/portfolios")
+    page = open(conn, "/portfolios")
 
-    main_band = "#account-row-depot-#{main.depot.id}"
-    bonds_band = "#account-row-depot-#{bonds.depot.id}"
+    for {%{depot: depot}, tag} <- [
+          {main, "Portfolio Hauptportfolio"},
+          {bonds, "Portfolio Anleihen"}
+        ],
+        cell <- [".cell-name--depot", ".cell-name--cash"] do
+      assert text(page, "#account-row-depot-#{depot.id} #{cell} .twin-id--portfolio") == tag
+    end
 
-    assert tag_text(html, main_band <> " .cell-name--depot") == "Portfolio Hauptportfolio"
-    assert tag_text(html, main_band <> " .cell-name--cash") == "Portfolio Hauptportfolio"
-    assert tag_text(html, bonds_band <> " .cell-name--depot") == "Portfolio Anleihen"
-    assert tag_text(html, bonds_band <> " .cell-name--cash") == "Portfolio Anleihen"
-
-    assert find(html, "#account-row-depot-#{demo_depot.id} .twin-id--portfolio") == []
-    assert html |> find(".twin-id--portfolio") |> length() == 4
+    assert texts(page, "#account-row-depot-#{demo_depot.id} .twin-id--portfolio") == []
+    assert length(texts(page, ".twin-id--portfolio")) == 4
   end
 
-  # User story (#1333, board 03 ⑤):
-  # As the operator filtering the history by account,
-  # I want the two "Coupon-Cash" chips to name their portfolios,
-  # so that I filter on the account I mean.
+  # User story (#1333, board 03 ⑤ and D-9's finding for U2):
+  # As the operator filtering the history by account, or booking a buy or a
+  # deposit in the drawer,
+  # I want two same-named accounts to name their portfolios wherever I pick
+  # one,
+  # so that I filter on, and book into, the account I mean.
   #
   # Acceptance criteria:
-  # - The chip of each twin reads "Coupon-Cash Portfolio <its portfolio>"
-  #   (the word "Portfolio" visually hidden); "Demo Cash" reads its name.
-  test "the history's account chips name the portfolio of each twin",
-       %{conn: conn, main: main, bonds: bonds, demo_cash: demo_cash} do
-    {:ok, _view, html} = live(conn, "/transactions")
-
-    chip = fn id -> html |> find("#transaction-chips #tx-chip-account-#{id}") |> text() end
-
-    assert chip.(main.cash.id) == "Coupon-Cash Portfolio Hauptportfolio"
-    assert chip.(bonds.cash.id) == "Coupon-Cash Portfolio Anleihen"
-    assert chip.(demo_cash.id) == "Demo Cash"
-  end
-
-  # User story (#1333, D-9's finding for U2):
-  # As the operator booking a buy or a deposit in the drawer,
-  # I want the depot and cash account options of two same-named accounts to
-  # name their portfolios,
-  # so that I book into the account I mean.
-  #
-  # Acceptance criteria:
-  # - The depot select reads "Coupon-Depot · Anleihen (Coupon-Cash)" and
-  #   "Coupon-Depot · Hauptportfolio (Coupon-Cash)"; "Demo Depot (Demo Cash)"
-  #   is unchanged.
-  # - The cash form's account select reads "Coupon-Cash · Anleihen (EUR)";
-  #   "Demo Cash (EUR)" is unchanged.
-  test "the booking drawer's depot and cash account selects name the portfolio of each twin",
+  # - A twin's chip reads "Coupon-Cash Portfolio <its portfolio>" (the word
+  #   "Portfolio" visually hidden).
+  # - The depot select names each depot's cash account, which the form asks
+  #   for no more than for a currency; the cash form's select names each
+  #   account's currency.
+  # - The unique "Demo Cash" and "Demo Depot" read their name alone.
+  test "the history's chips and the drawer's selects name the portfolio of each twin",
        %{conn: conn, main: main, bonds: bonds, demo_cash: demo_cash, demo_depot: demo_depot} do
-    {:ok, view, _html} = live(conn, "/transactions")
-    html = render_click(view, "open_booking", %{})
+    view = open(conn, "/transactions")
 
-    depot = "transaction[securities_account_id]"
-    assert option_text(html, depot, bonds.depot.id) == "Coupon-Depot · Anleihen (Coupon-Cash)"
+    for {account, chip} <- [
+          {main.cash, "Coupon-Cash Portfolio Hauptportfolio"},
+          {bonds.cash, "Coupon-Cash Portfolio Anleihen"},
+          {demo_cash, "Demo Cash"}
+        ] do
+      assert text(view, "#transaction-chips #tx-chip-account-#{account.id}") == chip
+    end
 
-    assert option_text(html, depot, main.depot.id) ==
-             "Coupon-Depot · Hauptportfolio (Coupon-Cash)"
+    view |> element("#open-booking") |> render_click()
 
-    assert option_text(html, depot, demo_depot.id) == "Demo Depot (Demo Cash)"
+    for {depot, option} <- [
+          {main.depot, "Coupon-Depot · Hauptportfolio (Coupon-Cash)"},
+          {bonds.depot, "Coupon-Depot · Anleihen (Coupon-Cash)"},
+          {demo_depot, "Demo Depot (Demo Cash)"}
+        ] do
+      assert text(view, select("securities_account_id") <> " option[value='#{depot.id}']") ==
+               option
+    end
 
-    html =
-      render_change(view, "form_changed", %{
-        "_target" => ["transaction", "type"],
-        "transaction" => %{"type" => "deposit", "date" => "2026-10-08"}
-      })
+    refute has_element?(view, select("cash_account_id"))
+    refute has_element?(view, "#transaction-form [name='transaction[currency_code]']")
 
-    cash = "transaction[cash_account_id]"
-    assert option_text(html, cash, bonds.cash.id) == "Coupon-Cash · Anleihen (EUR)"
-    assert option_text(html, cash, main.cash.id) == "Coupon-Cash · Hauptportfolio (EUR)"
-    assert option_text(html, cash, demo_cash.id) == "Demo Cash (EUR)"
+    view |> form("#transaction-form", transaction: %{type: "deposit"}) |> render_change()
+
+    for {account, option} <- [
+          {main.cash, "Coupon-Cash · Hauptportfolio (EUR)"},
+          {bonds.cash, "Coupon-Cash · Anleihen (EUR)"},
+          {demo_cash, "Demo Cash (EUR)"}
+        ] do
+      assert text(view, select("cash_account_id") <> " option[value='#{account.id}']") == option
+    end
   end
+
+  defp select(field), do: "#transaction-form select[name='transaction[#{field}]']"
 
   # User story (#1333, D-9's finding for U2):
   # As the operator reading Wealth's cash accounts,
@@ -134,14 +121,14 @@ defmodule PortfolixirWeb.AccountPortfolioTwinsTest do
   # - The twin rows carry "Portfolio Anleihen" and "Portfolio
   #   Hauptportfolio"; "Demo Cash" carries none.
   test "Wealth's cash table names the portfolio of each twin", %{conn: conn} do
-    Classifications.ensure_builtins()
-    {:ok, view, _html} = live(conn, "/portfolio")
-    html = render_async(view)
+    page = open(conn, "/portfolio")
 
-    tags = html |> find("#portfolio-cash .twin-id--portfolio") |> Enum.map(&text/1)
-    assert Enum.sort(tags) == ["Portfolio Anleihen", "Portfolio Hauptportfolio"]
+    assert page |> texts("#portfolio-cash .twin-id--portfolio") |> Enum.sort() ==
+             ["Portfolio Anleihen", "Portfolio Hauptportfolio"]
 
-    rows = html |> find("#portfolio-cash tbody tr") |> Enum.map(&text/1)
-    assert Enum.any?(rows, &String.starts_with?(&1, "Demo Cash 2,899.90 EUR"))
+    assert Enum.any?(
+             texts(page, "#portfolio-cash tbody tr"),
+             &String.starts_with?(&1, "Demo Cash 2,899.90 EUR")
+           )
   end
 end

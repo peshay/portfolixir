@@ -124,6 +124,41 @@ defmodule PortfolixirWeb.PageHelpers do
         do: {name, text(cell)}
   end
 
+  @doc """
+  What a reader can set off inside `source`: each kind of control and of
+  element with an event, once, as `{tag, what it sends or opens}`, for example
+  `{"button", ["click:sync_rates", "button"]}`.
+  """
+  @spec controls(source()) :: [{String.t(), [String.t()]}]
+  def controls(source) do
+    for {tag, attributes, _children} <- source |> document() |> Floki.find("*"),
+        events = for({"phx-" <> name, event} <- attributes, acting?(name), do: "#{name}:#{event}"),
+        targets = for({name, to} <- attributes, name in ~w(href action type), do: to),
+        tag in ~w(a button form input select textarea option object iframe) or events != [],
+        uniq: true,
+        do: {tag, events ++ targets}
+  end
+
+  # `phx-value-*` says what an event carries, not that there is one.
+  defp acting?(name), do: not String.starts_with?(name, "value-")
+
+  @doc """
+  What the pointer reads on the one chart of `source`, or of what `within`
+  selects in it: the JSON of its `script[data-chart-payload]`, decoded.
+  """
+  @spec chart_payload(source(), String.t()) :: map()
+  def chart_payload(source, within \\ "") do
+    {"script", _attributes, json} = node!(source, within <> " script[data-chart-payload]")
+    json |> Enum.join() |> Jason.decode!()
+  end
+
+  @doc "The vertices the `d` of a chart's path names, as `{x, y}`."
+  @spec path_points(String.t()) :: [{float(), float()}]
+  def path_points(d) do
+    for [_vertex, x, y] <- Regex.scan(~r/[ML]\s*(-?[\d.]+),(-?[\d.]+)/, d),
+        do: {String.to_float(x), String.to_float(y)}
+  end
+
   @doc "An amount the API answers (`\"1234.5\"`), as a page writes it, without its currency."
   @spec money(String.t()) :: String.t()
   def money(amount), do: Format.money(Decimal.new(amount))

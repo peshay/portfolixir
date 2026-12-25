@@ -1,184 +1,152 @@
 defmodule PortfolixirWeb.PerformancePeriodControlTest do
-  use PortfolixirWeb.ConnCase
+  # The period control above Wealth's performance: the tokens, the chart's
+  # unit beside them, and the popover "Custom range…" with the walked years
+  # and a from/to pair (#669, #721, #563, #801). What each period does to the
+  # address is wealth_period_address_live_test.exs; how the options look,
+  # focus and size is measured by test/browser/control_bar_test.exs, and that
+  # a load does not fold the popover by benchmark_picker_layout_test.exs.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
-  defp seed_accounts do
-    Classifications.ensure_builtins()
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, document: 1, open: 2, text: 1, text: 2, texts: 2]
 
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Main", base_currency_code: "EUR"})
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Giro",
-        currency_code: "EUR"
-      })
-
-    {:ok, _depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot"
-      })
-
-    portfolio
-  end
-
-  defp cash_account_id(portfolio) do
-    Portfolios.list_cash_accounts()
-    |> Enum.find(&(&1.portfolio_id == portfolio.id))
-    |> Map.fetch!(:id)
-  end
+  alias Portfolixir.Clock
 
   # User story (#669, DESIGN.md → Components → segmented control /
   # {components.period-control}):
   # As a local portfolio maintainer picking a performance period,
-  # I want the period selector and chart-series toggle to be the app's
-  # segmented control and the custom range to sit behind a disclosure,
-  # so that the performance surface uses the one control vocabulary instead
-  # of bare text controls as permanent chrome.
+  # I want the period and the chart's unit to be one named group of options
+  # each, the chosen one marked,
+  # so that the performance surface uses the one control vocabulary.
   #
   # Acceptance criteria:
-  # - The period tokens and the €/% series toggle render as segmented
-  #   controls with aria-pressed state.
-  # - The previous-year select and the from/to custom range sit behind a
-  #   "Custom range…" disclosure, not as permanent chrome.
-  # - Date entry stays ISO (text input, YYYY-MM-DD pattern) per issue 641.
-  # - The segmented option class carries the focus treatment and the
-  #   coarse-pointer target floor (UX-DR6).
-  describe "performance period control (#669)" do
-    test "period tokens and series toggle are segmented controls", %{conn: conn} do
-      seed_accounts()
+  # - Each group has a name, and each of its options says whether it is pressed
+  #   ("true" or "false"); exactly one is, the one that looks active, and a pick
+  #   moves both.
+  # - An instance without a booking offers no year: a labelled group with
+  #   nothing in it says nothing.
+  test "the period and the unit are named groups with one pressed option", %{conn: conn} do
+    base_world(name: "Control World")
+    view = open(conn, "/portfolio")
 
-      {:ok, view, _html} = live(conn, "/portfolio")
+    for {role, name, options, first, second} <- [
+          {"period-tokens", "Period", ["YTD", "1Y", "3Y", "5Y", "Max"], "1Y", "YTD"},
+          {"chart-series", "Chart series", ["% (TTWROR)", "Value (EUR)"], "% (TTWROR)",
+           "Value (EUR)"}
+        ] do
+      group = "#portfolio-performance [data-role='#{role}'][role='group']"
+      assert attribute(view, group, "aria-label") == name
 
-      assert has_element?(
-               view,
-               ~s(#portfolio-performance [data-role="period-tokens"].segmented-control button.segmented-control__option[aria-pressed])
-             )
+      for {pressed, others} <- [{first, second}, {second, first}] do
+        assert states(view, group) ==
+                 Enum.map(options, &{&1, "#{&1 == pressed}", &1 == pressed})
 
-      assert has_element?(
-               view,
-               ~s(#portfolio-performance [data-role="chart-series"].segmented-control button.segmented-control__option[aria-pressed])
-             )
-
-      refute has_element?(view, "#portfolio-performance .button-mini[phx-click='select_period']")
+        view |> element("#{group} button", others) |> render_click()
+      end
     end
 
-    test "the custom range sits behind a disclosure with ISO date fields", %{conn: conn} do
-      portfolio = seed_accounts()
+    refute has_element?(view, "[data-role='period-year']")
+  end
 
-      {:ok, view, _html} = live(conn, "/portfolio")
+  # A group's options: name, what a screen reader is told, whether it looks
+  # active.
+  defp states(view, group) do
+    for option <- view |> document() |> Floki.find("#{group} button") do
+      {text(option), attribute(option, "button", "aria-pressed"),
+       "is-active" in classes(option, "button")}
+    end
+  end
 
-      assert has_element?(view, ~s(#portfolio-performance details[data-role="period-custom"]))
+  # User story (#563; #721, D5; #801, review C5, variant A):
+  # As a local portfolio maintainer asking how last year or a period of my
+  # own went,
+  # I want the walked years and a labelled from/to pair in a popover on the
+  # trigger "Custom range…", which shows the applied period in the control
+  # and reports a mistake on the field that can fix it,
+  # so that the control always answers "what am I looking at", and opening
+  # the range moves neither the heading nor the chart.
+  #
+  # Acceptance criteria:
+  # - The popover offers exactly the years with data, dates typed as
+  #   YYYY-MM-DD under a visible label each (issue 641), Cancel and Apply.
+  # - A year, or a range clamped to the history, re-chains the analysis,
+  #   stands in the control as its one pressed option, and closes the popover,
+  #   which then shows it too: the year pressed, the range in its fields.
+  # - A backwards range is refused on "To", a date that is none on its own
+  #   field; the popover stays open and the shown period keeps.
+  test "a year or a custom range is applied, a wrong one refused on its field", %{conn: conn} do
+    today = Clock.today()
+    last_year = today.year - 1
+    start = Date.new!(last_year, 1, 10)
+    year_end = Date.new!(last_year, 12, 31)
 
-      disclosure =
-        view |> element(~s(#portfolio-performance details[data-role="period-custom"])) |> render()
+    # Last year: 1000 in at 100, closing at 110 (+10 %). This year: 121.
+    world = base_world(name: "Range World", cash_name: "Giro", depot_name: "Depot")
+    security = create_security!(name: "Range Synthetic ETF")
+    deposit!(world, "1000", start)
+    buy!(world, security, quantity: "10", price: "100", date: start)
+    put_quotes!(security, [{start, "100"}, {year_end, "110"}, {today, "121"}])
 
-      assert disclosure =~ "Custom range"
+    view = open(conn, "/portfolio")
+    popover = "#portfolio-performance details#period-custom[phx-hook='PopoverDisclosure']"
 
-      # ISO date entry survives (issue 641): text inputs with the ISO pattern.
-      assert disclosure =~ ~s(id="performance-from")
-      assert disclosure =~ ~s(placeholder="YYYY-MM-DD")
-      assert disclosure =~ ~s(pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}")
+    assert text(view, popover <> " > summary") == "Custom range…"
 
-      # The year re-chain stays available inside the disclosure — as a group
-      # of chips, and only where the walk has a calendar year to offer (a
-      # labelled group with nothing in it says nothing).
-      refute disclosure =~ ~s(data-role="period-year")
+    assert texts(view, popover <> " .period-popover button") ==
+             ["#{today.year}", "#{last_year}", "Cancel", "Apply"]
 
-      Portfolixir.Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash_account_id(portfolio),
-        type: "deposit",
-        date: ~D[2026-01-05],
-        gross_amount: "1000",
-        currency_code: "EUR"
-      })
+    for {field, name} <- [{"from", "From"}, {"to", "To"}] do
+      input = "#{popover} input[name='#{field}'][type='text']"
+      id = attribute(view, input, "id")
 
-      {:ok, view, _html} = live(conn, "/portfolio")
-      render_async(view)
-
-      assert view
-             |> element(~s(#portfolio-performance details[data-role="period-custom"]))
-             |> render() =~ ~s(data-role="period-year")
+      assert text(view, "#{popover} label[for='#{id}']:not(.visually-hidden)") == name
+      assert attribute(view, input, "placeholder") == "YYYY-MM-DD"
+      assert attribute(view, input, "pattern") == "[0-9]{4}-[0-9]{2}-[0-9]{2}"
     end
 
-    # User story (issue #721, D5):
-    # As a local portfolio maintainer picking a custom period,
-    # I want a labelled from/to pair that validates as a range and shows the
-    # applied range in the period control,
-    # so that the surface can always answer "what am I looking at" and a
-    # mistake is reported against the field that can fix it.
-    #
-    # Acceptance criteria:
-    # - The from/to inputs carry visible labels (not two anonymous fields).
-    # - An applied range echoes into the segmented period group as an active
-    #   chip carrying the resolved dates.
-    # - from > to is refused with the violation on the `to` field; an
-    #   unparsable date is flagged on its own field. The shown period keeps.
-    test "the custom range is labelled, validates as a range, and echoes as a chip",
-         %{conn: conn} do
-      seed_accounts()
-
-      {:ok, view, _html} = live(conn, "/portfolio")
-
-      disclosure =
-        view |> element(~s(#portfolio-performance details[data-role="period-custom"])) |> render()
-
-      assert disclosure =~ ~s(<label for="performance-from")
-      assert disclosure =~ ~s(<label for="performance-to")
-      refute disclosure =~ ~s(class="visually-hidden" for="performance-from")
-
-      view
-      |> element(~s(form[data-role="period-range"]))
-      |> render_submit(%{"from" => "2026-01-01", "to" => "2026-03-31"})
-
-      chip = view |> element(~s([data-role="custom-period-chip"])) |> render()
-      assert chip =~ "2026-01-01"
-      assert chip =~ "2026-03-31"
-      assert chip =~ ~s(aria-pressed="true")
-
-      # Backwards range: refused, reported on the field that can fix it,
-      # and the applied period keeps (the chip stays).
-      view
-      |> element(~s(form[data-role="period-range"]))
-      |> render_submit(%{"from" => "2026-03-31", "to" => "2026-01-01"})
-
-      assert view |> element("#performance-to") |> render() =~ ~s(aria-invalid="true")
-      assert has_element?(view, ~s([data-role="range-error"]))
-      assert has_element?(view, ~s([data-role="custom-period-chip"]))
-
-      # An unparsable from is the from field's error.
-      view
-      |> element(~s(form[data-role="period-range"]))
-      |> render_submit(%{"from" => "not-a-date", "to" => "2026-03-31"})
-
-      assert view |> element("#performance-from") |> render() =~ ~s(aria-invalid="true")
+    submit = fn from, to ->
+      view |> form("[data-role='period-range']", from: "#{from}", to: "#{to}") |> render_submit()
     end
 
-    test "the stylesheet gives segmented options focus and the coarse floor" do
-      app_css = File.read!("priv/static/app.css")
+    pressed = "[data-role='period-tokens'] button[aria-pressed='true']"
 
-      assert app_css =~
-               ~r/\.segmented-control__option:focus-visible \{[^}]*outline: 2px solid var\(--color-accent\)/s
+    # A calendar year, from the start of its data: 1000 to 1100.
+    view |> element("#period-custom button[phx-value-year='#{last_year}']") |> render_click()
+    assert_push_event(view, "close-popover", %{id: "period-custom"})
+    assert texts(view, pressed) == ["#{last_year}"]
+    assert texts(view, "#period-custom button[aria-pressed='true']") == ["#{last_year}"]
+    assert text(view, "[data-role='period-badge']") =~ ~r/^\+10\.0% .*\(#{last_year}\)$/
 
-      assert app_css =~
-               ~r/@media \(pointer: coarse\) \{\s*\.segmented-control__option \{\s*min-height: 44px/s
+    # From last year's close, 1100, to today, 1210, on the 1000 of its start.
+    submit.(year_end, today)
+    assert_push_event(view, "close-popover", %{id: "period-custom"})
+    range = "#{year_end} – #{today}"
+    assert texts(view, pressed) == [range]
+    assert text(view, "[data-role='period-badge']") =~ "+21.0%"
+    assert texts(view, "#period-custom button[aria-pressed='true']") == []
 
-      # {components.selected-segment}.option-active (design-critic fix round):
-      # active = accent fill + on-accent text, no font-weight change — the
-      # width-reserve rule (UX-DR18) demands a fixed track.
-      active = Regex.run(~r/\.segmented-control__option\.is-active \{[^}]*\}/s, app_css) |> hd()
-      assert active =~ "background: var(--color-accent)"
-      assert active =~ "color: var(--color-on-accent)"
-      refute active =~ "font-weight"
+    assert Enum.map(~w(from to), &attribute(view, "#period-custom input[name='#{&1}']", "value")) ==
+             ["#{year_end}", "#{today}"]
+
+    for {from, to, field} <- [
+          {today, year_end, "to"},
+          {"not-a-date", today, "from"},
+          {year_end, "2026-13-40", "to"}
+        ] do
+      submit.(from, to)
+      row = "from #{from} to #{to}"
+
+      invalid = view |> document() |> Floki.find("#period-custom input[aria-invalid='true']")
+      assert {row, Floki.attribute(invalid, "name")} == {row, [field]}
+      assert [described] = Floki.attribute(invalid, "aria-describedby")
+      assert attribute(view, "##{described}", "role") == "alert"
+      assert {row, texts(view, pressed)} == {row, [range]}
+      refute_push_event(view, "close-popover", %{id: "period-custom"})
     end
   end
 end

@@ -264,7 +264,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "period 1Y, view Everything",
       pin:
         {"test/portfolixir_web/live/performance_contribution_live_test.exs",
-         "the sum row's columns are the contribution read's positions, summed per column"}
+         "the table is the contribution read, and its sum the badge's figure"}
     ],
     {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.month_bars/2"} => [
       twin:
@@ -664,6 +664,19 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     problems = pin_problems(@registry)
 
     assert problems == [], "Registry rows that do not hold:\n" <> Enum.join(problems, "\n")
+  end
+
+  # The period's result has one owner, `Performance.summarise/2` (#1604). The
+  # contribution read is a context and has no row above, so its arithmetic is
+  # named here: a position's own contribution, and adding contributions up.
+  test "the contribution read takes the period's result from its owner" do
+    path = "lib/portfolixir/portfolios/performance/contribution.ex"
+    module = "Portfolixir.Portfolios.Performance.Contribution."
+
+    assert scan(path, LibSource.read!(path)) == %{
+             calls: %{{path, module <> "row/3"} => 4, {path, module <> "sum/1"} => 1},
+             refusals: []
+           }
   end
 
   # -- the attack cases ---------------------------------------------------------

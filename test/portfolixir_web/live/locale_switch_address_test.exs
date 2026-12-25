@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.LocaleSwitchAddressTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures
+  import PortfolixirWeb.PageHelpers, only: [open: 2]
 
   setup do
     world = base_world(name: "Locale Switch")
@@ -27,8 +28,8 @@ defmodule PortfolixirWeb.LocaleSwitchAddressTest do
   # - On every page both language links go to the page's own address, path
   #   and query as written (a list's repeated keys and their order
   #   included), with one `locale` set: a security's detail with its tab,
-  #   Cash flow's facet with the "After the sale" comparison, a filtered
-  #   list, the journal.
+  #   Wealth's Allocation & targets tab, Cash flow's facet with the "After
+  #   the sale" comparison, a filtered list, the journal.
   # - A `locale` already in the address is replaced, not repeated.
   # - After a patch inside the page (a detail tab) the links follow the new
   #   address.
@@ -42,12 +43,13 @@ defmodule PortfolixirWeb.LocaleSwitchAddressTest do
           "/securities/#{security.id}?tab=predictions",
           "/securities?q=Locale&holding=all",
           "/securities?cur[]=EUR&cur[]=USD&q=x",
+          "/portfolio?tab=allocation",
           "/cashflow?tab=realized&hindsight=rate&hindsight_rate=3",
           "/predictions?author=agent",
           "/journal?keep=1",
           "/?keep=1"
         ] do
-      {:ok, _view, html} = live(conn, address)
+      html = conn |> open(address) |> render()
 
       for locale <- ["en", "de"] do
         assert locale_href(html, locale) == with_locale(address, locale), address

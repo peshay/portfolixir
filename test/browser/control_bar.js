@@ -118,6 +118,71 @@ function layoutOf(m) {
   return { layout: "none", exact: false };
 }
 
+// The options of a segmented control (DESIGN.md, {components.selected-segment};
+// UX-DR6, UX-DR18), on the period's: the ring a focused one draws and what a
+// choice changes on it.
+function readOptions(page) {
+  return page.evaluate(() => {
+    const computed = (color) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = color;
+      const seen = getComputedStyle(probe).color;
+      probe.remove();
+      return seen;
+    };
+    const accent = computed("var(--color-accent)");
+    const track = document.querySelector("[data-role='period-tokens']");
+    return {
+      ring: "2px solid " + accent + " 2px",
+      fill: computed("var(--color-on-accent)") + " on " + accent,
+      options: [...track.querySelectorAll(".segmented-control__option")].map((option) => {
+        const look = getComputedStyle(option);
+        return {
+          name: option.textContent.trim(),
+          chosen: option.getAttribute("aria-pressed") === "true",
+          width: option.getBoundingClientRect().width,
+          fill: look.color + " on " + look.backgroundColor,
+          ring: [look.outlineWidth, look.outlineStyle, look.outlineColor, look.outlineOffset].join(" ")
+        };
+      })
+    };
+  });
+}
+
+async function optionErrors(page) {
+  const other = "[data-role='period-tokens'] button[phx-value-period='max']";
+  const before = await readOptions(page);
+  await page.focus(other);
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(other + "[aria-pressed='true']");
+  await nextFrame(page);
+  const { ring, fill, options } = await readOptions(page);
+  console.error(JSON.stringify({ before: before.options, after: options }));
+  const errors = [];
+  const chosen = options.filter((option) => option.chosen);
+  if (chosen.length !== 1) errors.push(chosen.length + " options are chosen");
+  for (const option of options) {
+    const was = before.options.find(({ name }) => name === option.name);
+    if (option.chosen !== (option.fill === fill)) errors.push(option.name + " is " + option.fill + (option.chosen ? ", chosen" : ""));
+    if (option.chosen !== (option.ring === ring)) errors.push(option.name + " draws the ring " + option.ring);
+    if (Math.abs(option.width - was.width) > 0.1) errors.push(option.name + " went from " + was.width + " to " + option.width + " px");
+  }
+  return errors;
+}
+
+// The options under a finger: every one the page draws, the period's, the
+// chart's unit and the bar's, whatever rule gives it its height.
+async function touchErrors(page) {
+  const options = await page.evaluate(() =>
+    [...document.querySelectorAll(".segmented-control__option")]
+      .filter((option) => option.getClientRects().length > 0)
+      .map((option) => ({ name: option.textContent.trim(), height: option.getBoundingClientRect().height }))
+  );
+  console.error(JSON.stringify({ touch: options }));
+  if (!options.some(({ name }) => name === "Max")) return ["the period's options are not drawn"];
+  return options.filter(({ height }) => height < 44).map(({ name, height }) => name + " is " + height + " px high under a finger");
+}
+
 // Issue 1435 (L1): the stacked chart's bar, now the component's first user,
 // keeps its layout to the pixel. At 1200 px one line; at 1024 px, where the
 // sidebar leaves the bar under its fold, the label column (A); at 900 px,
@@ -128,14 +193,18 @@ function layoutOf(m) {
 // container query on the bar decides, never the viewport. In English and
 // in German, whose „Klassifizierung“ is the longest label, each in Inter
 // and in DejaVu Sans (fonts.js); every control keeps the width its content
-// asks for, none leaves the bar and the page never scrolls sideways.
+// asks for, none leaves the bar and the page never scrolls sideways. On the
+// same pages the segmented options: at 1200 px one of the period's is focused
+// and chosen by keyboard; under a finger, on a phone (390 px) and on a tablet
+// (1024 px), each on the page is 44 px high.
 async function stackBarLayout(browser) {
   const errors = [];
   const host = new URL(base).hostname;
   const expected = { 1200: "line", 1024: "column", 900: "line", 390: "above", 320: "above" };
+  const touch = [390, 1024];
   for (const locale of ["en", "de"]) {
     for (const width of [1200, 1024, 900, 390, 320]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: touch.includes(width) });
       await context.addCookies([
         { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
       ]);
@@ -165,6 +234,11 @@ async function stackBarLayout(browser) {
           );
         }
       });
+      const found = [
+        ...(width === 1200 ? await optionErrors(page) : []),
+        ...(touch.includes(width) ? await touchErrors(page) : [])
+      ];
+      errors.push(...found.map((error) => locale + " at " + width + " px, the options: " + error));
       await leave(context);
     }
   }

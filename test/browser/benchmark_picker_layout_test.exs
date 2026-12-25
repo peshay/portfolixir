@@ -17,6 +17,8 @@ defmodule PortfolixirWeb.Browser.BenchmarkPickerLayoutTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
+  import PortfolixirWeb.BrowserWalk, only: [run!: 2, serve!: 0]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
 
@@ -26,18 +28,7 @@ defmodule PortfolixirWeb.Browser.BenchmarkPickerLayoutTest do
   @script Path.expand("benchmark_picker_layout.js", __DIR__)
 
   setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    %{base_url: "http://localhost:#{port}"}
+    %{base_url: serve!()}
   end
 
   # User story (#1416, B2; board 02 ① and ⑥):
@@ -53,6 +44,8 @@ defmodule PortfolixirWeb.Browser.BenchmarkPickerLayoutTest do
   #   after the first at least 12 px and larger than the gap between a label
   #   and its own options.
   # - At both widths the page never scrolls sideways.
+  # - In the comparison card's costs line no figure breaks between its amount
+  #   and its currency, however narrow the line (Sprint 24 B2).
   test "the picker's groups at 1200 and 390 px", %{base_url: base_url} do
     world = base_world()
     today = Date.utc_today()
@@ -79,18 +72,7 @@ defmodule PortfolixirWeb.Browser.BenchmarkPickerLayoutTest do
         {"benchmark[]", "security:#{watched.id}"}
       ])
 
-    args = Jason.encode!(%{url: base_url <> "/portfolio?" <> query})
-
-    {output, status} = System.cmd("node", [@script, args], stderr_to_stdout: true)
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
+    result = run!(@script, %{url: base_url <> "/portfolio?" <> query})
     assert result["ok"] == true, inspect(result)
   end
 end

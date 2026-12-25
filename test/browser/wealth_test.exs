@@ -1,11 +1,15 @@
-defmodule PortfolixirWeb.Browser.WealthPolishTest do
-  # Sprint 30 W2, the Wealth polish pass (#1366; board
-  # `mockups/ux-design-2026-11-15-sprint30/02-wealth-polish`, plan D-7):
-  # the lines whose fix is a box on the screen, measured in a real browser.
-  # LiveViewTest renders the server's markup and applies no CSS and runs no
-  # client script, so this test boots the endpoint on a free loopback port
-  # and drives Chromium through `wealth_polish.js` with Playwright, on the
-  # review seed (priv/demo/finding_surfaces_seed.exs) the board measured.
+defmodule PortfolixirWeb.Browser.WealthTest do
+  # Wealth (/portfolio) in a real browser: where its boxes land, how its
+  # tables, notes and marks are drawn, and what a tap or a period switch
+  # leaves on the screen (#1366; board
+  # `mockups/ux-design-2026-11-15-sprint30/02-wealth-polish`). LiveViewTest
+  # renders the server's markup and applies no CSS and runs no client script,
+  # so this test boots the endpoint on a free loopback port and drives
+  # Chromium through `wealth.js` with Playwright, on the review seed
+  # (priv/demo/finding_surfaces_seed.exs) the board measured.
+  #
+  # No other walk measures the contributions' rows on a phone or the heads the
+  # flat list is sorted by: a case that goes takes neither along.
   #
   # Excluded from the test job (test/test_helper.exs); run it with
   #
@@ -16,7 +20,8 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
-  import PortfolixirWeb.BrowserWalk, only: [locales: 0]
+  import PortfolixirWeb.BrowserWalk, only: [locales: 0, run!: 2, serve!: 0]
+  import PortfolixirWeb.ReviewSeedBoard, only: [load_seed!: 0]
 
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
@@ -52,58 +57,25 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   @moduletag :browser
   @moduletag timeout: 180_000
 
-  @script Path.expand("wealth_polish.js", __DIR__)
+  @script Path.expand("wealth.js", __DIR__)
 
   setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}"}
+    %{base_url: serve!()}
   end
 
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      ExUnit.CaptureIO.capture_io(fn -> Code.eval_file("priv/demo/finding_surfaces_seed.exs") end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
-  end
-
-  defp run!(case_name, base_url) do
-    argument = Jason.encode!(%{base_url: base_url, case: case_name, locales: locales()})
-    {output, status} = System.cmd("node", [@script, argument], stderr_to_stdout: true)
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
-    {result, output}
+  # Walks one case of the script over the review seed.
+  defp walk!(name, base_url) do
+    load_seed!()
+    assert run!(@script, %{base_url: base_url, case: name, locales: locales()}) == %{"ok" => true}
   end
 
   # User story (#1366; board 02 ①, plan D-7 answer A; Sprint 24's design
   # critic on #1388):
   # As the operator reading Wealth's positions at 1200 px with all eight
   # figure columns,
-  # I want a figure's note under it on one line and each depot on one line,
-  # so that a noted row is as tall as the others and the table fits its
-  # scroller.
+  # I want a figure's note under it on one line, each depot on one line and a
+  # long name wrapped in its own column,
+  # so that a noted row is as tall as the others and P&L stays in view.
   #
   # Acceptance criteria (the review seed, /portfolio at 1200 px, the eight
   # columns of #1322, German and English, in Inter and in DejaVu Sans):
@@ -113,12 +85,71 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   unless its name alone, wrapping in its column, asks for more.
   # - Every depot cell is one line, a name past 7rem cut with an ellipsis
   #   and whole in its title.
-  # - In Inter the table fits its scroller (no sideways scroll); in DejaVu
-  #   Sans, the fallback, the scroller stays the fallback it always was.
-  test "the holdings' notes and depots are one line each at 1200 px", %{base_url: base_url} do
-    seed!()
-    {result, output} = run!("holdings", base_url)
-    assert result == %{"ok" => true}, output
+  # - No figure breaks, so a quantity keeps every digit in sight; the name
+  #   column keeps 8rem where the columns do not fit (#1322; the floor of
+  #   Sprint 32 W5).
+  # - In Inter the table fits its scroller (no sideways scroll) with a
+  #   scrollbar's width to spare, also where a name is one long word or a
+  #   note a whole sentence; in DejaVu Sans, the fallback, the scroller stays
+  #   the fallback it always was.
+  #
+  # And (#1366 line 2; the owner's report of 2026-11-04; board
+  # ux-design-2026-11-05-sprint24-p1), read on the same page:
+  # As the operator reading „Beitrag je Position“ on a phone held upright or
+  # in a narrow window,
+  # I want its two-line rows wherever the table's columns do not fit,
+  # so that „Beitrag“ is never scrolled out of view with no cue.
+  #
+  # Acceptance criteria:
+  # - From 820 px of its block the section draws its table and no rows, at
+  #   819 px its rows and no table, in a window of 1200 px both times.
+  #
+  # And (FR-41, board fr41-2026-09-25/01 pick A; its repairs R2 and R4 on
+  # board ux-review-2026-10-03/01; #1055), on the same table:
+  # As the operator reading „Beitrag je Position“ on a desktop,
+  # I want its bars, the band of the remainder and the sum row drawn as
+  # picked, and names that wrap between words,
+  # so that the table reads as one, and „Fremdwährungskonten“ never as
+  # „Fremdwährungsko“ over „nten“.
+  #
+  # Acceptance criteria:
+  # - The bar stands 110 px wide under its figure, right edge on right edge.
+  # - The remainder's head and its three lines stand on one muted band,
+  #   whatever stripe the row above has; the sum row is bold under a strong
+  #   2 px rule.
+  # - The mark of days counted zero is a dashed pill in the warning colour,
+  #   on a position's row and on the currency line alike.
+  # - At 820 px the table fits its scroller in Inter. In one too narrow for
+  #   it no figure and no word of a name breaks, and the name column keeps
+  #   14ch; the page hyphenates in its own language.
+  #
+  # And (#411; ADR-0022), on the same page:
+  # As a maintainer who picked another accent than violet,
+  # I want the performance line to follow it,
+  # so that the chart matches the rest of the app.
+  #
+  # Acceptance criteria:
+  # - Under each of the three accents the line is that accent's colour.
+  #
+  # And (Sprint 18 PR β, R1; #1149), in the badge above the chart:
+  # As a maintainer whose return and money result point different ways,
+  # I want a money figure of zero muted,
+  # so that it never reads as the gain or the loss beside it.
+  #
+  # Acceptance criteria:
+  # - It is muted in a badge in the gain's colour and in one in the loss's.
+  #
+  # And (#1055, board J2), in the section "Data quality":
+  # As a maintainer whose total has more than one finding,
+  # I want the notes not to touch,
+  # so that each reads as one finding.
+  #
+  # Acceptance criteria:
+  # - They stand one step of the spacing scale (--space-2) apart.
+  test "at 1200 px positions, contributions, chart line, badge and notes are drawn as picked", %{
+    base_url: base_url
+  } do
+    walk!("holdings", base_url)
   end
 
   # User story (#1366; board 02 ②; Sprint 27's closing act, UAT
@@ -135,11 +166,24 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   ux-design-2026-12-08-sprint38/02 ② and rule 4: the chart language's
   #   gutter at every width, where the values stood inside the plot on a
   #   phone before; #1358's open line).
-  test "the stacked chart's values stand outside the plot beside its legend",
+  #
+  # And (FR-41, UX-DR27; board ux-review-2026-10-03/01, R3 and R5; UX-DR6),
+  # on the phone's page:
+  # As the operator reading „Beitrag je Position“ on a phone,
+  # I want the figures as one right-aligned column down to the sum and
+  # „Alle … anzeigen“ as a target I can hit and a focus I can see,
+  # so that the remainder does not stand out of line and the hidden positions
+  # are one tap away.
+  #
+  # Acceptance criteria:
+  # - Every row has its figure beside its name; the remainder's name and
+  #   figure keep the other rows' edges while its muted band reaches past
+  #   them; the sum row is bold under a strong 2 px rule.
+  # - „Alle … anzeigen“ is 44 px high, a link button elsewhere is not; on
+  #   focus it draws the 2 px accent ring 2 px off.
+  test "the stack's values stand outside its plot; a phone's contribution rows keep their edges",
        %{base_url: base_url} do
-    seed!()
-    {result, output} = run!("stack_gutter", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("stack_gutter", base_url)
   end
 
   # User story (#1366; Sprint 24 P1's build on #1388):
@@ -153,10 +197,18 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # - A tap on a slice selects it (the centre reads it) and shows no
   #   floating tooltip.
   # - Escape clears the selection and no tooltip shows.
-  test "a tapped slice leaves no tooltip behind", %{base_url: base_url} do
-    seed!()
-    {result, output} = run!("touch_tooltip", base_url)
-    assert result == %{"ok" => true}, output
+  #
+  # And (issue 634), in the flat list of the same section:
+  # As a maintainer scanning the positions to rebalance,
+  # I want the heads I sort by to read as heads,
+  # so that none stands as a floating button in the head's band.
+  #
+  # Acceptance criteria:
+  # - A sort control has no ground, border or shadow of its own and its
+  #   head's type.
+  test "a tapped slice leaves no tooltip, and the flat list's sort controls read as heads",
+       %{base_url: base_url} do
+    walk!("touch_tooltip", base_url)
   end
 
   # User story (I34 step 2, Sprint 31 P2; M6: every warm switch rendered
@@ -175,9 +227,7 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
     Memo.reset()
     on_exit(&Memo.reset/0)
     DerivedConfig.enable!(lifetimes: [])
-    seed!()
-    {result, output} = run!("warm_switch", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("warm_switch", base_url)
   end
 
   # User story (I1, #1351; board ux-design-2026-11-01-sprint22/01-i1 ③, pick
@@ -199,10 +249,8 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # - The folded notes' line wears its severity's ground and reads "Show
   #   details", open "Hide details".
   test "a data note is cut where it is long, and says so", %{base_url: base_url} do
-    seed!()
     move_rates!()
-    {result, output} = run!("note_clamp", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("note_clamp", base_url)
   end
 
   # User story (#1169, Sprint 21 γ1; board 01 ①, pick N1 B):
@@ -221,10 +269,8 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   gone.
   # - Under reduced motion the new figure stands there at once.
   test "a total counts only between two received figures", %{base_url: base_url} do
-    seed!()
     move_rates!()
-    {result, output} = run!("count_up", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("count_up", base_url)
   end
 
   defp move_rates! do

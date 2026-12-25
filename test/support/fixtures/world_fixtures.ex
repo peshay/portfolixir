@@ -163,7 +163,7 @@ defmodule Portfolixir.WorldFixtures do
     * `:ticker` (default `"WLD"`; pass `nil` to omit the ticker entirely)
     * `:currency` (default `"EUR"`)
     * `:asset_class` (default `"etf"`)
-    * `:isin` (optional)
+    * `:isin` and `:wkn` (optional)
   """
   def create_security!(opts \\ []) do
     attrs =
@@ -174,6 +174,7 @@ defmodule Portfolixir.WorldFixtures do
       }
       |> maybe_put(:ticker_symbol, Keyword.get(opts, :ticker, "WLD"))
       |> maybe_put(:isin, Keyword.get(opts, :isin))
+      |> maybe_put(:wkn, Keyword.get(opts, :wkn))
 
     {:ok, security} = Catalog.create_security(Actor.owner_ui(), attrs)
     security
@@ -517,8 +518,9 @@ defmodule Portfolixir.WorldFixtures do
 
   @doc """
   Stores the EUR-hub rate of `date`: one euro is `rate` units of `currency`.
-  A currency has one rate a day, so an async module takes days of its own:
-  two open sandboxes that store the same day wait for each other.
+  A currency has one rate a day, so an async module takes days of its own
+  (`rate_day/0`): two open sandboxes that store the same day wait for each
+  other.
   """
   def put_rate!(currency, date, rate) do
     {:ok, 1} =
@@ -534,6 +536,14 @@ defmodule Portfolixir.WorldFixtures do
 
     :ok
   end
+
+  @doc """
+  A day for `put_rate!/3` that no other test stores a rate on, each call's
+  later than the one before: from 1971 to 1989, years no test writes out. A
+  rate counts until a later one, so it converts a booking of any later day.
+  """
+  def rate_day,
+    do: Date.add(~D[1971-01-01], rem(System.unique_integer([:positive, :monotonic]), 6_900))
 
   @doc """
   Resolves a security struct, struct id or string id to its id, for tests that

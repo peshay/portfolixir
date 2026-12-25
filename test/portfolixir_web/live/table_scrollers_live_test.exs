@@ -1,44 +1,50 @@
 defmodule PortfolixirWeb.TableScrollersLiveTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
-  alias Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      buy!: 3,
+      category!: 2,
+      create_security!: 0,
+      deposit!: 3,
+      put_quote!: 3,
+      tree!: 1
+    ]
 
-  # User story (#788, UX-DR15 — every wide block owns its scroller, the
-  # ≤ 5-column tail the inventory listed "for uniformity"):
+  import PortfolixirWeb.PageHelpers, only: [open: 2]
+
+  alias Portfolixir.Clock
+
+  # User story (#788, UX-DR15: every wide block owns its scroller; Sprint 7
+  # UAT):
   # As a local portfolio maintainer on a narrow screen,
   # I want every table to scroll inside its own wrapper,
   # so that the next wide column never clips a value again.
   #
   # Acceptance criteria:
-  # - The history, the cash table and the performance summary table sit in
-  #   the shared `.data-table-wrapper` (the holdings table left the
-  #   Transactions route with #803).
-  test "the transactions tables sit in the shared wrapper", %{conn: conn} do
-    world = WorldFixtures.base_world()
-    share = WorldFixtures.create_security!(name: "Share Co", ticker: "SHR")
-    WorldFixtures.deposit!(world, "1000", ~D[2026-02-01])
-    WorldFixtures.buy!(world, share, quantity: "2", price: "100", date: ~D[2026-02-10])
+  # - The history, Wealth's cash accounts, its chart as a table and its drift
+  #   table each sit in the shared `.data-table-wrapper`.
+  test "each of these tables sits in the shared wrapper", %{conn: conn} do
+    world = base_world()
+    share = create_security!()
+    today = Clock.today()
+    deposit!(world, "1000", Date.add(today, -10))
+    buy!(world, share, quantity: "2", price: "100", date: Date.add(today, -9))
+    put_quote!(share, today, "110")
+    assign!(share, category!(tree!("Strategy"), "Core"))
 
-    {:ok, view, _html} = live(conn, "/transactions")
-
-    assert has_element?(view, "#transaction-table-wrapper.data-table-wrapper > #transaction-list")
-  end
-
-  test "the Wealth cash and performance tables sit in the shared wrapper", %{conn: conn} do
-    Portfolixir.Classifications.ensure_builtins()
-    world = WorldFixtures.base_world()
-    share = WorldFixtures.create_security!(name: "Share Co", ticker: "SHR")
-    today = Date.utc_today()
-    WorldFixtures.deposit!(world, "1000", Date.add(today, -10))
-    WorldFixtures.buy!(world, share, quantity: "2", price: "100", date: Date.add(today, -9))
-    WorldFixtures.put_quote!(share, today, "110")
-
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
-
-    assert has_element?(view, ".data-table-wrapper > table.cash-table")
-    assert has_element?(view, ".data-table-wrapper > table.perf-data-table")
+    for {path, tables} <- [
+          {"/transactions", ["#transaction-list"]},
+          {"/portfolio", ["table.cash-table", "table.perf-data-table"]},
+          {"/portfolio?tab=allocation", ["table.drift-table"]}
+        ],
+        page = open(conn, path),
+        table <- tables do
+      assert has_element?(page, ".data-table-wrapper > #{table}"), "#{table} on #{path}"
+    end
   end
 end

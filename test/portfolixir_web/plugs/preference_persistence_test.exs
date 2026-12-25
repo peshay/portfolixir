@@ -1,339 +1,329 @@
 defmodule PortfolixirWeb.PreferencePersistenceTest do
-  # E25 S7, F18: the view, benchmark and locale choices arrive as query
-  # parameters on a plain GET, so any site could link the operator's browser
-  # to `/?view=…` and rewrite the stored UI scope. A choice is remembered only
-  # when the browser says the request came from this origin, from the address
-  # bar or a bookmark, or does not say where browsers always say (an older
-  # browser, a script); off loopback over plain HTTP, where no browser says,
-  # only when the Referer names the instance itself (H41).
+  # The view, the benchmarks and the language a request carries, and what the
+  # instance remembers of them, across the plugs, the login and the pages.
+  # Which requests may change it is fetch_site_test.exs, which cookie counts
+  # preference_cookie_test.exs, which values are a choice view_scope_test.exs
+  # and benchmark_scope_test.exs beside this file.
+  #
+  # Not async: the password and the allowed hosts hold for every process.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
 
+  import Portfolixir.WorldFixtures, only: [base_world: 0, view!: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers,
+    only: [put_preference_cookie: 3, remembered: 2]
+
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
-  alias Portfolixir.Portfolios
+  alias Portfolixir.Settings
   alias PortfolixirWeb.BenchmarkScope
+  alias PortfolixirWeb.HostGuard
   alias PortfolixirWeb.LiveBenchmarkScope
   alias PortfolixirWeb.LiveLocale
   alias PortfolixirWeb.LiveViewScope
   alias PortfolixirWeb.UiAuth
   alias PortfolixirWeb.ViewScope
 
-  @view_cookie "portfolixir_view"
-  @benchmark_cookie "portfolixir_benchmarks"
-  @locale_cookie "portfolixir_locale"
+  @password "correct-horse-battery-staple"
+
+  # One value for each of the three, as a link carries them.
+  @choice "view=7&benchmark[]=security:9&locale=de"
+  # And one that names none of them: a view and a rate it clears.
+  @no_choice "view=nope&benchmark_rate=&locale=xx"
+
+  setup do
+    before =
+      for key <- [:ui_password, HostGuard], do: {key, Application.get_env(:portfolixir, key)}
+
+    on_exit(fn ->
+      for {key, value} <- before, do: Application.put_env(:portfolixir, key, value)
+    end)
+  end
+
+  defp set_password(value), do: Application.put_env(:portfolixir, :ui_password, value)
 
   defp from(conn, site), do: put_req_header(conn, "sec-fetch-site", site)
 
-  # The Wealth page with its view switcher needs an account to render.
-  defp wealth_world do
-    Portfolixir.Classifications.ensure_builtins()
-
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Main", base_currency_code: "EUR"})
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Giro",
-        currency_code: "EUR"
-      })
-
-    {:ok, _depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot"
-      })
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Retirement"})
-    view
+  # The browser that remembers its operator's own three choices.
+  defp own_choices(conn) do
+    conn
+    |> put_preference_cookie("portfolixir_view", "total")
+    |> put_preference_cookie("portfolixir_benchmarks", "rate:0.02")
+    |> put_preference_cookie("portfolixir_locale", "en")
   end
 
-  # User story:
+  # What the response wrote under the three cookies; nil where it wrote none.
+  defp written(response) do
+    for name <- ~w(view benchmarks locale), do: remembered(response, "portfolixir_" <> name)
+  end
+
+  # What the next page of this browser is opened with.
+  defp session(response) do
+    for key <- [ViewScope.session_key(), BenchmarkScope.session_key(), "locale"],
+        do: get_session(response, key)
+  end
+
+  defp language(response), do: response |> html_response(200) |> attribute("html", "lang")
+
+  # User story (E25 S7, F18, and its review round, S7E-4):
   # As an operator whose browser also visits other sites,
-  # I want a link on another site to change what my page shows at most for
-  # the page it opens,
-  # so that no other site can rewrite the view, benchmarks or language my
-  # instance remembers for me.
+  # I want a view, benchmark or language in another site's link to hold for the
+  # page it opens at most,
+  # so that no other site can rewrite what my instance remembers for me.
   #
   # Acceptance criteria:
-  # - A cross-site or same-site GET carrying ?view=, ?benchmark[]= /
-  #   ?benchmark_rate= or ?locale= sets no preference cookie and deletes none;
-  #   the value applies to that request only.
-  # - It is not written into the session either (E25 S7 review round,
-  #   S7E-4): the session keeps the stored choice, which every later mount
-  #   reads.
-  # - The stored choice is what the next request without a parameter reads.
-  # - A GET whose Sec-Fetch-Site is same-origin or none still remembers the
-  #   choice; one that carries none does on loopback, or off it over plain
-  #   HTTP with the instance's own Referer (H41).
-  test "a cross-site GET applies a view, benchmark and locale to itself only", %{conn: conn} do
-    stored =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(@view_cookie, "total")
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        @benchmark_cookie,
-        "rate:0.02"
-      )
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(@locale_cookie, "en")
+  # - Such a request writes and deletes no preference cookie, also where its
+  #   value would clear one; the session keeps the stored choices, and the
+  #   next page reads them.
+  # - The page itself is answered in the language it asks for.
+  test "another site's link leaves the remembered choices as they were", %{conn: conn} do
+    for site <- ["cross-site", "same-site"],
+        {query, language} <- [{@choice, "de"}, {@no_choice, "en"}] do
+      response = conn |> own_choices() |> from(site) |> get("/?" <> query)
 
-    for site <- ["cross-site", "same-site"] do
-      response =
-        stored
-        |> from(site)
-        |> get("/?view=7&benchmark[]=security:9&locale=de")
+      assert {site, query, language(response), written(response), session(response)} ==
+               {site, query, language, [nil, nil, nil], ["total", ["rate:0.02"], "en"]}
 
-      refute Map.has_key?(response.resp_cookies, @view_cookie), site
-      refute Map.has_key?(response.resp_cookies, @benchmark_cookie), site
-      refute Map.has_key?(response.resp_cookies, @locale_cookie), site
-
-      # The request itself is answered in the choice it carried; the session
-      # keeps the stored one.
-      assert html_response(response, 200) =~ ~s(lang="de")
-      assert get_session(response, ViewScope.session_key()) == "total"
-      assert get_session(response, BenchmarkScope.session_key()) == ["rate:0.02"]
-      assert get_session(response, "locale") == "en"
+      next = response |> recycle() |> from("same-origin") |> get("/")
+      assert {language(next), session(next)} == {"en", ["total", ["rate:0.02"], "en"]}
     end
-
-    # The next request without a parameter reads the stored choices.
-    next = stored |> from("same-origin") |> get("/")
-    assert get_session(next, ViewScope.session_key()) == "total"
-    assert get_session(next, BenchmarkScope.session_key()) == ["rate:0.02"]
-    assert html_response(next, 200) =~ ~s(lang="en")
   end
 
-  test "a cross-site GET with a malformed or empty choice deletes no stored preference",
-       %{conn: conn} do
-    response =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(@view_cookie, "5")
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        @benchmark_cookie,
-        "security:3"
-      )
-      |> from("cross-site")
-      |> get("/?view=nope&benchmark_rate=")
-
-    refute Map.has_key?(response.resp_cookies, @view_cookie)
-    refute Map.has_key?(response.resp_cookies, @benchmark_cookie)
-    assert get_session(response, ViewScope.session_key()) == 5
-    assert get_session(response, BenchmarkScope.session_key()) == ["security:3"]
-  end
-
-  # User story (E25 S7 review round, S7E-4):
+  # User story (E25 S7 review round, S7E-2 and S7E-4):
   # As an operator who opened a Wealth page from another site's link,
-  # I want the view and language that link carried to stay on that page,
-  # so that the next page I open inside the app — by a live navigation too —
-  # shows the view and language I chose myself.
+  # I want its view and language to stay on that page, and the page's own links
+  # not to carry them along,
+  # so that my next click shows what I chose myself, and does not make the
+  # foreign view my remembered one.
   #
   # Acceptance criteria:
-  # - The page the link opened shows the carried view and language on its
-  #   first render and once its socket is connected: a LiveView reads a
-  #   choice its own address carries before the session's.
-  # - A live navigation from that page mounts with the session, so it shows
-  #   the remembered view and language.
-  test "a cross-site choice stays on its page, and a live navigation reads the stored one",
-       %{conn: conn} do
-    view = wealth_world()
+  # - The page shows the carried view and language also once its socket is
+  #   connected; its links name no view, on both tabs.
+  # - A live navigation from it shows the remembered view and language.
+  # - On a page whose view is the remembered one the links still carry it
+  #   (ADR-0024).
+  test "a foreign view and language end with their page", %{conn: conn} do
+    base_world()
+    view = view!("Retirement", [])
+    foreign = conn |> own_choices() |> from("cross-site")
 
-    stored =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(@view_cookie, "total")
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(@locale_cookie, "en")
-      |> from("cross-site")
+    for tab <- ["", "tab=allocation&"] do
+      page = open(foreign, "/portfolio?#{tab}view=#{view.id}&locale=de")
+      assert text(page, "[data-role='active-view']") =~ view.name
+      assert attribute(page, "nav.locale-switcher", "aria-label") == "Sprache"
+      refute attribute(page, "#locale-en", "href") =~ "view=", tab
 
-    {:ok, page, html} = live(stored, "/portfolio?view=#{view.id}&locale=de")
-    assert has_element?(page, "[data-role='active-view']", "Retirement")
-    assert html =~ ~s(aria-label="Sprache")
-    render_async(page)
-
-    {:ok, next, html} = live_redirect(page, to: "/portfolio")
-    refute has_element?(next, "[data-role='active-view']")
-    assert has_element?(next, "#view-switch-total.is-active")
-    assert html =~ ~s(aria-label="Language")
-    render_async(next)
-  end
-
-  # The three hooks read a choice the page's own address carries first, in
-  # the shape the plugs accept, and the session's otherwise (S7E-4).
-  test "the LiveView hooks prefer the address's choice to the session's" do
-    socket = %Phoenix.LiveView.Socket{}
-
-    view = wealth_world()
-    stored = %{ViewScope.session_key() => "total"}
-
-    assert {:cont, %{assigns: %{active_view_id: id}}} =
-             LiveViewScope.on_mount(:default, %{"view" => to_string(view.id)}, stored, socket)
-
-    assert id == view.id
-
-    assert {:cont, %{assigns: %{active_view_id: nil}}} =
-             LiveViewScope.on_mount(:default, %{}, stored, socket)
-
-    assert {:cont, %{assigns: %{active_view_id: nil}}} =
-             LiveViewScope.on_mount(:default, :not_mounted_at_router, stored, socket)
-
-    stored_benchmarks = %{BenchmarkScope.session_key() => ["rate:0.02"]}
-
-    assert {:cont, %{assigns: %{active_benchmark_selectors: ["security:9", "rate:0.03"]}}} =
-             LiveBenchmarkScope.on_mount(
-               :default,
-               %{"benchmark" => ["security:9"], "benchmark_rate" => "3"},
-               stored_benchmarks,
-               socket
-             )
-
-    assert {:cont, %{assigns: %{active_benchmark_selectors: ["rate:0.02"]}}} =
-             LiveBenchmarkScope.on_mount(
-               :default,
-               %{"tab" => "allocation"},
-               stored_benchmarks,
-               socket
-             )
-
-    assert {:cont, %{assigns: %{locale: "de"}}} =
-             LiveLocale.on_mount(:default, %{"locale" => "DE-de"}, %{"locale" => "en"}, socket)
-
-    assert {:cont, %{assigns: %{locale: "en"}}} =
-             LiveLocale.on_mount(:default, %{"locale" => "fr"}, %{"locale" => "en"}, socket)
-  after
-    Gettext.put_locale(PortfolixirWeb.Gettext, "en")
-  end
-
-  test "a same-origin, typed or unlabelled GET remembers the choice", %{conn: conn} do
-    unlabelled_loopback = %{conn | host: "localhost"}
-    unlabelled_own_referer = put_req_header(conn, "referer", "http://www.example.com/portfolio")
-
-    for site <- ["same-origin", "none", :loopback, :own_referer] do
-      request =
-        case site do
-          :loopback -> unlabelled_loopback
-          :own_referer -> unlabelled_own_referer
-          header -> from(conn, header)
-        end
-
-      response = get(request, "/?view=7&benchmark[]=security:9&locale=de")
-
-      assert PortfolixirWeb.PreferenceCookieHelpers.remembered(response, @view_cookie) == "7",
-             inspect(site)
-
-      assert PortfolixirWeb.PreferenceCookieHelpers.remembered(response, @benchmark_cookie) ==
-               "security:9",
-             inspect(site)
-
-      assert PortfolixirWeb.PreferenceCookieHelpers.remembered(response, @locale_cookie) == "de",
-             inspect(site)
+      {:ok, next, _html} = live_redirect(page, to: "/portfolio")
+      assert has_element?(next, "#view-switch-total.is-active")
+      assert attribute(next, "nav.locale-switcher", "aria-label") == "Language"
     end
+
+    own = conn |> from("same-origin") |> open("/portfolio?view=#{view.id}")
+    assert attribute(own, "#locale-de", "href") =~ "view=#{view.id}"
+  end
+
+  # User story (security review 2026-10-12, H41):
+  # As an operator who reaches my instance over plain HTTP at a LAN address,
+  # where no browser says which site a request came from,
+  # I want another site's link to change nothing there either,
+  # so that the pages I open afterwards are the ones I chose.
+  test "on a LAN address too, another site's link ends with its page", %{conn: conn} do
+    # RFC 5737's range for documentation stands in for the operator's address.
+    lan = "192.0.2.10"
+    hosts = Application.get_env(:portfolixir, HostGuard)[:hosts] || []
+    Application.put_env(:portfolixir, HostGuard, hosts: [lan | hosts])
+
+    base_world()
+    view = view!("Retirement", [])
+
+    attacked =
+      %{conn | host: lan, port: 4000}
+      |> own_choices()
+      |> put_req_header("referer", "http://other.example/")
+      |> get("/?view=#{view.id}&benchmark[]=security:9&locale=de")
+
+    assert language(attacked) == "de"
+    assert written(attacked) == [nil, nil, nil]
+    assert session(attacked) == ["total", ["rate:0.02"], "en"]
+
+    wealth = attacked |> recycle() |> open("/portfolio")
+    assert has_element?(wealth, "#view-switch-total.is-active")
+    assert attribute(wealth, "nav.locale-switcher", "aria-label") == "Language"
+  end
+
+  # The three hooks read a choice the page's own address carries first, in the
+  # shape the plugs accept, and the session's otherwise (S7E-4). An explicit
+  # Everything is a choice; without any the default view stands (ADR-0024).
+  test "a page mounts with its address's choice before the session's" do
+    [default, stored, asked] = for name <- ["Default", "Stored", "Asked"], do: view!(name, [])
+    :ok = Settings.set_default_view(Actor.owner_ui(), default.id)
+
+    for {params, session, id} <- [
+          {%{"view" => to_string(asked.id)}, stored.id, asked.id},
+          {%{"view" => "total"}, stored.id, nil},
+          {%{"tab" => "allocation"}, stored.id, stored.id},
+          {:not_mounted_at_router, stored.id, stored.id},
+          {%{}, "total", nil},
+          {%{}, nil, default.id}
+        ] do
+      page = mounted(LiveViewScope, params, %{ViewScope.session_key() => session})
+      assert {params, session, page.active_view_id} == {params, session, id}
+    end
+
+    for {params, selectors} <- [
+          {%{"benchmark" => ["security:9"], "benchmark_rate" => "3"},
+           ["security:9", "rate:0.03"]},
+          {%{"tab" => "allocation"}, ["rate:0.02"]}
+        ] do
+      page = mounted(LiveBenchmarkScope, params, %{BenchmarkScope.session_key() => ["rate:0.02"]})
+      assert {params, page.active_benchmark_selectors} == {params, selectors}
+    end
+
+    for {params, locale} <- [
+          {%{"locale" => "EN-us"}, "en"},
+          {%{"locale" => "fr"}, "de"},
+          {%{}, "de"}
+        ] do
+      assert {params, mounted(LiveLocale, params, %{"locale" => "de"}).locale} == {params, locale}
+    end
+  end
+
+  defp mounted(hook, params, session) do
+    {:cont, socket} = hook.on_mount(:default, params, session, %Phoenix.LiveView.Socket{})
+    socket.assigns
+  end
+
+  # User story (security review 2026-10-12, K02):
+  # As an operator who locks the UI with a password,
+  # I want a choice remembered only for a request the login lets in,
+  # so that whoever reaches the instance without the password cannot obtain a
+  # value it signed and plant it in my browser.
+  #
+  # Acceptance criteria:
+  # - Without the login a request is sent there and gets no preference cookie,
+  #   none deleted either, wherever it came from.
+  # - With it, and on an instance without a password, a request from the
+  #   instance or typed into the address bar is remembered, all three choices,
+  #   and one that names none clears the view and the benchmarks.
+  test "a choice is remembered where the login lets the request in" do
+    for {password, logged_in?, site, path, answer, remembered?} <- [
+          {nil, false, "none", "/", 200, true},
+          {nil, false, "same-origin", "/", 200, true},
+          {@password, true, "same-origin", "/", 200, true},
+          {@password, false, "same-origin", "/", "/login?to=%2F", false},
+          {@password, false, "none", "/", "/login?to=%2F", false},
+          {@password, false, "same-origin", "/portfolio", "/login?to=%2Fportfolio", false},
+          {@password, false, "cross-site", "/portfolio", "/login?to=%2Fportfolio", false}
+        ],
+        {query, choices} <- [
+          {@choice, ["7", "security:9", "de"]},
+          {@no_choice, [:deleted, :deleted, nil]}
+        ] do
+      set_password(password)
+      browser = if logged_in?, do: logged_in(), else: build_conn()
+      response = browser |> from(site) |> get(path <> "?" <> query)
+      answered = if is_binary(answer), do: redirected_to(response), else: response.status
+      cookies = if remembered?, do: choices, else: [nil, nil, nil]
+
+      row = {password, logged_in?, site, path, query}
+      assert {row, answered, written(response)} == {row, answer, cookies}
+    end
+  end
+
+  defp logged_in do
+    build_conn() |> Plug.Test.init_test_session(%{}) |> UiAuth.put_authenticated()
   end
 
   # User story (E25 S7 review round, S7E-2):
-  # As an operator with a UI password whose login has expired,
-  # I want a link from another site that sends me through the login to lose
-  # its view, benchmark and language on the way,
+  # As an operator with a password whose login has expired,
+  # I want a link that sends me through the login to lose its view, benchmark
+  # and language on the way,
   # so that logging in never turns another site's choice into my remembered
   # one.
   #
   # Acceptance criteria:
-  # - The path the login returns to carries no view, locale, benchmark or
-  #   benchmark_rate parameter, whether the login page was reached through the
-  #   redirect or by a link naming the path itself; every other parameter is
-  #   kept.
-  # - A choice redirected to the login is not remembered by that request
-  #   either (K02): before the login no preference cookie is written, so the
-  #   choice is made again once logged in.
-  describe "the login's return path" do
-    setup do
-      previous = Application.get_env(:portfolixir, :ui_password)
-      Application.put_env(:portfolixir, :ui_password, "correct-horse-battery-staple")
-      on_exit(fn -> Application.put_env(:portfolixir, :ui_password, previous) end)
-    end
+  # - Neither the redirect to the login, nor its form, nor its answer names
+  #   one of them, also where the link opens the login itself; every other
+  #   parameter is kept.
+  test "a choice does not ride through the login", %{conn: conn} do
+    set_password(@password)
+    kept = "/login?to=%2Fportfolio%3Ftab%3Dallocation"
 
-    test "drops the preference parameters and keeps the rest", %{conn: conn} do
-      redirected =
-        conn
-        |> from("cross-site")
-        |> get(
-          "/portfolio?tab=allocation&view=7&locale=de&benchmark[]=security:9&benchmark_rate=2"
-        )
+    redirected =
+      conn |> from("cross-site") |> get("/portfolio?tab=allocation&benchmark_rate=2&" <> @choice)
 
-      refute Map.has_key?(redirected.resp_cookies, @view_cookie)
-      assert redirected_to(redirected) == "/login?to=%2Fportfolio%3Ftab%3Dallocation"
+    assert redirected_to(redirected) == kept
 
-      logged_in =
-        post(conn, "/login?to=%2Fportfolio%3Ftab%3Dallocation%26view%3D7%26locale%3Dde", %{
-          "session" => %{"password" => "correct-horse-battery-staple"}
-        })
+    planted = "/login?to=" <> URI.encode_www_form("/portfolio?tab=allocation&" <> @choice)
+    form = conn |> get(planted) |> html_response(200)
+    assert attribute(form, "form", "action") == kept
 
-      assert redirected_to(logged_in) == "/portfolio?tab=allocation"
+    answer = post(conn, planted, %{"session" => %{"password" => @password}})
+    assert redirected_to(answer) == "/portfolio?tab=allocation"
+  end
 
-      html =
-        conn
-        |> get("/login?to=" <> URI.encode_www_form("/portfolio?view=7&benchmark%5B%5D=x"))
-        |> html_response(200)
-
-      assert html =~ ~s(action="/login?to=%2Fportfolio")
-    end
-
-    test "a same-origin choice is not remembered before the login", %{conn: conn} do
-      redirected = conn |> from("same-origin") |> get("/portfolio?view=7&locale=de")
-
-      assert PortfolixirWeb.PreferenceCookieHelpers.remembered(redirected, @view_cookie) == nil
-      assert PortfolixirWeb.PreferenceCookieHelpers.remembered(redirected, @locale_cookie) == nil
-      assert redirected_to(redirected) == "/login?to=%2Fportfolio"
-    end
-
-    test "is cleaned in one place" do
-      assert UiAuth.safe_return_path("/portfolio?view=7") == "/portfolio"
-      assert UiAuth.safe_return_path("/risk?view=total&x=1") == "/risk?x=1"
-
-      assert UiAuth.safe_return_path("/portfolio?benchmark%5B%5D=security%3A9&tab=allocation") ==
-               "/portfolio?tab=allocation"
-
-      assert UiAuth.safe_return_path("/?locale=de&benchmark_rate=2&view[]=1") == "/"
-
-      assert UiAuth.safe_return_path("/securities?rail=collapsed&tab=quotes") ==
-               "/securities?tab=quotes"
-
-      assert UiAuth.safe_return_path("/cashflow?year=2025&views=1") ==
-               "/cashflow?year=2025&views=1"
-
-      assert UiAuth.safe_return_path("//evil.example/?view=1") == "/"
+  # The rule behind it, one row per parameter; that the path stays on this
+  # instance is ui_auth_test.exs.
+  test "the path back after the login names no preference" do
+    for {path, back} <- [
+          {"/portfolio?view=7", "/portfolio"},
+          {"/risk?view=total&x=1", "/risk?x=1"},
+          {"/portfolio?benchmark%5B%5D=security%3A9&tab=allocation", "/portfolio?tab=allocation"},
+          {"/?locale=de&benchmark_rate=2&view[]=1", "/"},
+          {"/securities?rail=collapsed&privacy=off&tab=quotes", "/securities?tab=quotes"},
+          {"/portfolio?%76iew=7&tab=allocation", "/portfolio?tab=allocation"},
+          {"/cashflow?year=2025&views=1", "/cashflow?year=2025&views=1"},
+          {"/portfolio?%zz=1&view=7", "/portfolio?%zz=1"},
+          {"//other.example/?view=1", "/"}
+        ] do
+      assert {path, UiAuth.safe_return_path(path)} == {path, back}
     end
   end
 
-  # User story (E25 S7 review round, S7E-2):
-  # As an operator who opened a Wealth page from another site's link,
-  # I want the page's own links — the language switcher, the tabs, the way
-  # back to Holdings — not to carry that link's view along,
-  # so that my next click, a request from the instance itself, does not make
-  # the foreign view my remembered one.
+  # User story (security review 2026-10-12, K02):
+  # As an operator who runs other web apps beside my instance on the same host
+  # name,
+  # I want the choices my instance wrote read back, and one it did not write
+  # taken as none,
+  # so that no other app on that name chooses what my pages show.
   #
   # Acceptance criteria:
-  # - On a page whose ?view= came from another site, the links derived from
-  #   the page's path carry no ?view=, on the Holdings and the Allocation tab.
-  # - On a page whose ?view= is the remembered choice, they still carry it
-  #   (ADR-0024).
-  test "the page's links carry only a remembered view", %{conn: conn} do
-    view = wealth_world()
-
-    stored =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(@view_cookie, "total")
-      |> from("cross-site")
-
-    for path <- ["/portfolio", "/portfolio?tab=allocation"] do
-      separator = if path =~ "?", do: "&", else: "?"
-      {:ok, page, _html} = live(stored, path <> separator <> "view=#{view.id}")
-      render_async(page)
-
-      assert has_element?(page, "[data-role='active-view']", "Retirement")
-      refute page |> element("#locale-de") |> render() =~ "view=", path
+  # - A planted cookie leaves the default view, no benchmark and the browser's
+  #   language, on a page also behind the login.
+  # - A choice the instance wrote opens the next page.
+  test "only a choice the instance wrote opens the next page" do
+    next = fn cookies ->
+      build_conn() |> put_req_header("cookie", cookies) |> from("same-origin") |> get("/")
     end
 
-    {:ok, page, _html} = conn |> from("same-origin") |> live("/portfolio?view=#{view.id}")
-    render_async(page)
-    assert page |> element("#locale-de") |> render() =~ "view=#{view.id}"
+    chosen = build_conn() |> from("same-origin") |> get("/?" <> @choice)
+
+    own =
+      Enum.map_join(chosen.resp_cookies, "; ", fn {name, cookie} -> "#{name}=#{cookie.value}" end)
+
+    assert session(next.(own)) == [7, ["security:9"], "de"]
+
+    planted = "portfolixir_view=7; portfolixir_benchmarks=security:9; portfolixir_locale=de"
+    assert session(next.(planted)) == [nil, [], "en"]
+  end
+
+  test "Wealth opens on the default view, not on a planted one" do
+    base_world()
+    [own, planted] = for name <- ["Own", "Planted"], do: view!(name, [])
+    :ok = Settings.set_default_view(Actor.owner_ui(), own.id)
+
+    for password <- [nil, @password] do
+      set_password(password)
+
+      page =
+        logged_in()
+        |> put_req_header("cookie", "portfolixir_view=#{planted.id}")
+        |> from("none")
+        |> open("/portfolio")
+
+      assert text(page, "[data-role='active-view']") =~ own.name, inspect(password)
+    end
   end
 end

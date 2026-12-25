@@ -9786,7 +9786,7 @@ and the MCP tools answer, for the section's period and the page's view.
    board 06 ⑭; fold 780 and floor 380 since its measure in the fallback
    font, board 06 ⑮), the container `control-bar`; it
    renders the same elements and lands every label and control on the same
-   pixel as before (`stacked_chart_bar_test.exs`,
+   pixel as before (`stacked_chart_test.exs`,
    `test/browser/control_bar_test.exs`). *Amended
    2026-11-12 (the owner's report of 2026-11-11):* the breadcrumb stands on
    a line of its own above the controls, and the controls start at the
@@ -11356,7 +11356,7 @@ rate no longer moves with the calendar.
   „ISIN XS…“, the twelve-digit quantity and „60.000,00 EUR“ set the
   columns' floors); in DejaVu Sans, the fallback, 940 px, where the
   scroller stays the fallback (UX-DR15).
-  `test/browser/wealth_polish_test.exs` (`holdings`) measures it.
+  `test/browser/wealth_test.exs` (`holdings`) measures it.
 
 ### ② The stacked chart's gutter
 
@@ -12810,7 +12810,7 @@ width and at 288 px.
   (the legend and the names on the plot), `dashboard_crashes.js` (two
   lines a row, four rows whole), `dashboard_lists.js` (the rows that fit
   at 462 × 448 and in a 288 px body, in both fonts), `stacked_parts.js`
-  and `wealth_polish.js` (no value on a band, at 1200 and 390 px); and
+  and `wealth.js` (no value on a band, at 1200 and 390 px); and
   `dashboard_lines.js` and `widget_anatomy.js` still pass on every tile
   (plan D-1, criterion 6).
 

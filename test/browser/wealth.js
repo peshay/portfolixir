@@ -1,19 +1,27 @@
-// Sprint 30 W2, the Wealth polish pass (#1366; board
-// ux-design-2026-11-15-sprint30/02-wealth-polish), driven in a real
-// Chromium by test/browser/wealth_polish_test.exs, which boots the endpoint
-// on the review seed and passes the base URL, the case to run and the
-// signed locale cookies as JSON in the only argument. LiveViewTest applies
-// no CSS and runs no client script, so where a box lands and what a tap
-// leaves on the screen is measured here.
+// Wealth (/portfolio) driven in a real Chromium by
+// test/browser/wealth_test.exs, which boots the endpoint on the review seed
+// and passes the base URL, the case to run and the signed locale cookies as
+// JSON in the only argument (#1366; board
+// ux-design-2026-11-15-sprint30/02-wealth-polish). LiveViewTest applies no
+// CSS and runs no client script, so where a box lands and what a tap leaves
+// on the screen is measured here.
 //
 // - `holdings`: the positions table at 1200 px with the eight columns of
 //   #1322 (board 02 ①, answer A): every note and every depot one line, a
-//   noted row at most one note line taller than the plainest, the table in
-//   its scroller in Inter.
+//   noted row at most one note line taller than the plainest, no figure
+//   broken, the table in its scroller in Inter, also with a longer name and
+//   note, and the name column at its floor where the scroller is too narrow
+//   for the columns. On the same page „Beitrag je Position“: its table from
+//   820 px of its block, its rows below, whatever the window; and the
+//   table's bars, band, sum row, marks and names. And the performance line
+//   in each accent, the badge's money figure of zero muted, and the distance
+//   between the data-quality notes.
 // - `stack_gutter`: the stacked chart keeps its values outside the plot,
 //   beside its legend at 1200 px (board 02 ②) and on a phone at 390 px
-//   (since Sprint 38 K3: the chart language's gutter at every width).
-// - `touch_tooltip`: a tapped sunburst slice leaves no floating tooltip.
+//   (since Sprint 38 K3: the chart language's gutter at every width). On
+//   the phone's page also the rows of „Beitrag je Position“.
+// - `touch_tooltip`: a tapped sunburst slice leaves no floating tooltip; in
+//   the flat list of the same section the sort controls read as heads.
 // - `warm_switch` (I34 step 2, Sprint 31 P2): a switch to a period whose
 //   stack the memo holds draws the chart without the "computing"
 //   skeleton; a switch to one it does not hold still shows it.
@@ -33,11 +41,26 @@ const { FONTS, eachFont } = require("./fonts");
 const { walk, token } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
-const { context, open } = walk(args);
+const { context: newContext, open } = walk(args);
 
 // A classic scrollbar's width, which a window with visible scrollbars takes
 // from the page (#1366 line 1).
 const SCROLLBAR = 16;
+
+// The least width of the positions' name column, 8rem.
+const NAME_FLOOR = 128;
+
+// The columns with a figure: of the positions, and of „Beitrag je Position“.
+const FIGURE_COLUMNS = 6;
+
+// The width of its block from which „Beitrag je Position“ draws its table.
+const CONTRIBUTION_TABLE_FROM = 820;
+
+// The bar under a contribution, and the least size of a target on touch.
+const BAR = 110;
+const TOUCH = 44;
+
+const ACCENTS = ["violet", "teal", "coral"];
 
 const COLUMNS = [
   "depot",
@@ -50,26 +73,61 @@ const COLUMNS = [
   "unrealized_pnl_pct"
 ];
 
+// What the measures below read on the page itself.
+function pageHelpers() {
+  // The distinct lines boxes stand on: their tops, those within 4 px of each
+  // other one line (an element's own box and its text's differ by the font's
+  // half-leading).
+  const lines = (boxes) => {
+    const tops = boxes.filter((box) => box.width > 0).map((box) => box.top);
+    tops.sort((a, b) => a - b);
+    return tops.filter((top, i) => i === 0 || top - tops[i - 1] > 4).length;
+  };
+  // Each text of `node` as `match` cuts it, its boxes beside it; `skip`
+  // leaves out what it matches.
+  const pieces = (node, match, skip) => {
+    const found = [];
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      if (skip && text.parentElement.closest(skip)) continue;
+      for (const piece of text.textContent.matchAll(match)) {
+        const range = document.createRange();
+        range.setStart(text, piece.index);
+        range.setEnd(text, piece.index + piece[0].length);
+        found.push({ text: piece[0], boxes: Array.from(range.getClientRects()) });
+      }
+    }
+    return found;
+  };
+  window.walk = {
+    // The lines a node's text takes.
+    linesOf: (node, skip) => (node ? lines(pieces(node, /\S[^]*\S|\S/g, skip).flatMap((piece) => piece.boxes)) : 0),
+    // The words of a node that stand on more than one line; a hyphen of the
+    // text itself is a place to break.
+    brokenWords: (node) => pieces(node, /[^\s-]+-?/g).filter((word) => lines(word.boxes) > 1).map((word) => word.text),
+    // What a declaration comes to on the page, such as a colour's token.
+    computed: (property, value) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.setProperty(property, value);
+      const seen = getComputedStyle(probe).getPropertyValue(property);
+      probe.remove();
+      return seen;
+    }
+  };
+}
+
+// A window of `walk`'s, its pages with the helpers above.
+async function context(...args) {
+  const ctx = await newContext(...args);
+  await ctx.addInitScript(pageHelpers);
+  return ctx;
+}
+
 // ① Each note and each depot: the lines its text takes (the distinct tops
 // of its text's boxes), and each row's height.
 function measureHoldings(page) {
   return page.evaluate((scrollbar) => {
-    // The lines a node's text takes: its text boxes' tops, those within
-    // 4 px of each other one line (an element's own box and its text's
-    // differ by the font's half-leading).
-    const lines = (node) => {
-      if (!node) return 0;
-      const tops = [];
-      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-        if (text.textContent.trim() === "") continue;
-        const range = document.createRange();
-        range.selectNodeContents(text);
-        for (const r of range.getClientRects()) if (r.width > 0) tops.push(r.top);
-      }
-      tops.sort((a, b) => a - b);
-      return tops.filter((top, i) => i === 0 || top - tops[i - 1] > 4).length;
-    };
+    const lines = window.walk.linesOf;
     const wrapper = document.getElementById("holdings-positions-wrapper");
     const rows = Array.from(document.querySelectorAll("#holdings-positions-table tbody tr"));
     return {
@@ -84,6 +142,30 @@ function measureHoldings(page) {
         wrapper.style.width = before;
         return seen;
       })(),
+      // The table with one name a single long word and one note a sentence:
+      // both break inside their cells, so neither widens it.
+      stretched: (() => {
+        const cells = ["td.cell-name", ".cell-note"].map((s) => document.querySelector("#holdings-positions-table " + s));
+        const before = cells.map((cell) => cell.innerHTML);
+        cells[0].textContent = "W".repeat(60);
+        cells[1].append(" and more words".repeat(10));
+        const seen = { scroll: wrapper.scrollWidth, client: wrapper.clientWidth };
+        cells.forEach((cell, i) => (cell.innerHTML = before[i]));
+        return seen;
+      })(),
+      // The name column where the columns no longer fit: it would break its
+      // names letter by letter without its floor.
+      nameColumn: (() => {
+        const before = wrapper.style.width;
+        wrapper.style.width = "600px";
+        const seen = document.querySelector("#holdings-positions-table th.cell-name").getBoundingClientRect().width;
+        wrapper.style.width = before;
+        return seen;
+      })(),
+      figures: document.querySelectorAll("#holdings-positions-table tbody .num").length,
+      brokenFigures: Array.from(document.querySelectorAll("#holdings-positions-table .num"))
+        .filter((cell) => lines(cell, ".cell-note") !== 1)
+        .map((cell) => cell.textContent.replace(/\s+/g, " ").trim()),
       columns: Array.from(document.querySelectorAll("#holdings-positions-table thead th")).length,
       rows: rows.map((row) => {
         const depot = row.querySelector("td[data-column='depot']");
@@ -118,6 +200,239 @@ function measureHoldings(page) {
   }, SCROLLBAR);
 }
 
+// What „Beitrag je Position“ draws with its block `width` px wide in the
+// window as it is: its table, its rows, or both.
+function measureContribution(page, width) {
+  return page.evaluate((width) => {
+    const block = document.getElementById("performance-contribution");
+    const before = block.getAttribute("style") || "";
+    block.style.cssText = before + ";box-sizing:content-box;width:" + width + "px";
+    const drawn = Object.entries({ table: "contribution-table-wrap", rows: "contribution-phone-rows" })
+      .filter(([, id]) => document.getElementById(id).getClientRects().length > 0)
+      .map(([name]) => name);
+    block.style.cssText = before;
+    return drawn.join(" and ");
+  }, width);
+}
+
+// „Beitrag je Position“ as a table: its bars, where the columns have room to
+// spare; with its block `width` px wide, the narrowest that draws a table,
+// whether it fits, its band, its sum row and its marks; and in a scroller too
+// narrow for it, the marks out of the way, which figures and words break, and
+// how wide the name column is under names of one letter.
+function measureContributionTable(page, width) {
+  return page.evaluate((width) => {
+    const { linesOf, brokenWords, computed } = window.walk;
+    const block = document.getElementById("performance-contribution");
+    const wrapper = document.getElementById("contribution-table-wrap");
+    const kept = { style: block.getAttribute("style") || "", table: wrapper.innerHTML };
+    const widen = (px) => (block.style.cssText = kept.style + ";box-sizing:content-box;width:" + px + "px");
+    const all = (selector) => Array.from(wrapper.querySelectorAll(selector));
+    const look = (node, ...names) => names.map((name) => getComputedStyle(node).getPropertyValue(name)).join(" ");
+
+    widen(3000);
+    const bars = all("td.contribution-table__figure").map((cell) => {
+      const figure = cell.querySelector("span").getBoundingClientRect();
+      const bar = cell.querySelector(".drift-bar").getBoundingClientRect();
+      return { text: cell.textContent.trim(), width: bar.width, under: bar.top >= figure.bottom - 1, off: figure.right - bar.right };
+    });
+
+    widen(width);
+    const seen = {
+      bars,
+      scroll: wrapper.scrollWidth,
+      client: wrapper.clientWidth,
+      band: all("tr:has(> [data-role='contribution-rest-head']) td, tr[data-role='contribution-remainder'] td").map((cell) =>
+        look(cell, "background-color")
+      ),
+      sum: all("tr[data-role='contribution-sum'] td").map((cell) =>
+        look(cell, "font-weight", "border-top-width", "border-top-style", "border-top-color")
+      ),
+      marks: all("[data-role='contribution-unvalued-mark']").map((mark) => ({
+        row: mark.closest("tr").dataset.role,
+        look: look(mark, "border-top-style", "border-top-color", "color")
+      })),
+      expected: {
+        band: computed("background-color", "var(--color-bg-muted)"),
+        strong: computed("color", "var(--color-border-strong)"),
+        warning: computed("color", "var(--color-warning)")
+      }
+    };
+
+    wrapper.style.width = "500px";
+    const names = all("tbody td.contribution-table__name");
+    seen.hyphens = look(names[0], "hyphens") + " in " + document.documentElement.lang;
+    all("[data-role='contribution-unvalued-mark']").forEach((mark) => mark.remove());
+    names.forEach((cell) => (cell.style.hyphens = "manual"));
+    // Each position and each line of the remainder has a name; the sum is one
+    // row more.
+    seen.rows = names.length + 1;
+    seen.figures = all("tbody .num").length;
+    seen.brokenFigures = all(".num").filter((cell) => linesOf(cell) !== 1).map((cell) => cell.textContent.replace(/\s+/g, " ").trim());
+    seen.brokenWords = names.flatMap(brokenWords);
+    all("tr > :first-child").forEach((cell) => (cell.textContent = "a a a"));
+    const floor = names[0].appendChild(document.createElement("i"));
+    floor.style.cssText = "display:block;width:14ch;margin-right:-14ch";
+    seen.floor = floor.getBoundingClientRect().width;
+    seen.nameColumn = names[0].getBoundingClientRect().width;
+
+    wrapper.style.width = "";
+    wrapper.innerHTML = kept.table;
+    block.style.cssText = kept.style;
+    return seen;
+  }, width);
+}
+
+function contributionTableErrors(m, locale, fits) {
+  const errors = [];
+  if (fits && m.scroll > m.client) errors.push("does not fit: " + m.scroll + " in " + m.client);
+  if (m.bars.length === 0) errors.push("shows no bar");
+  for (const bar of m.bars)
+    if (Math.abs(bar.width - BAR) > 0.5 || !bar.under || Math.abs(bar.off) > 1)
+      errors.push("the bar of " + bar.text + " is not " + BAR + " px under its figure's right edge: " + JSON.stringify(bar));
+  if (m.band.length < 4 || m.band.some((color) => color !== m.expected.band))
+    errors.push("the remainder stands on " + [...new Set(m.band)].join(" and ") + ", not on one band of " + m.expected.band);
+  const strong = "700 2px solid " + m.expected.strong;
+  if (m.sum.length !== 7 || m.sum.some((look) => look !== strong))
+    errors.push("the sum row is " + [...new Set(m.sum)].join(" and ") + ", not " + strong);
+  for (const row of ["contribution-row", "contribution-remainder"])
+    if (!m.marks.some((mark) => mark.row === row)) errors.push("shows no mark on a " + row);
+  const dashed = "dashed " + m.expected.warning + " " + m.expected.warning;
+  for (const mark of m.marks) if (mark.look !== dashed) errors.push("a mark on a " + mark.row + " is " + mark.look + ", not " + dashed);
+  if (m.hyphens !== "auto in " + locale) errors.push("hyphenates " + m.hyphens);
+  if (m.nameColumn < m.floor - 0.5) errors.push("squeezed, the name column is " + m.nameColumn + " px, under " + m.floor);
+  for (const word of m.brokenWords) errors.push("the word „" + word + "“ breaks");
+  if (m.figures !== m.rows * FIGURE_COLUMNS) errors.push("shows " + m.figures + " figures in " + m.rows + " rows, not " + FIGURE_COLUMNS + " in each");
+  for (const figure of m.brokenFigures) errors.push("„" + figure + "“ breaks");
+  return errors.map((error) => "„Beitrag je Position“: " + error);
+}
+
+// The rows of „Beitrag je Position“ on a phone: each row's name and figure,
+// the remainder's band, the sum's look and the control that shows all.
+function measureContributionRows(page) {
+  return page.evaluate(() => {
+    const { computed } = window.walk;
+    const list = document.getElementById("contribution-phone-rows");
+    const box = (node) => {
+      const { left, right, top, bottom, height } = node.getBoundingClientRect();
+      return { left, right, top, bottom, height };
+    };
+    const more = list.querySelector("[data-role='contribution-show-all']");
+    more.focus({ focusVisible: true });
+    const ring = getComputedStyle(more);
+    const plain = list.appendChild(document.createElement("button"));
+    plain.className = "link-button";
+    plain.textContent = more.textContent;
+    const seen = {
+      rows: Array.from(list.querySelectorAll("li[data-role]")).map((row) => ({
+        role: row.dataset.role,
+        text: row.querySelector(".phone-row__name").textContent.trim(),
+        box: box(row),
+        name: box(row.querySelector(".phone-row__name")),
+        figure: box(row.querySelector(".phone-row__figure")),
+        background: getComputedStyle(row).backgroundColor,
+        look: [
+          getComputedStyle(row.querySelector(".phone-row__name")).fontWeight,
+          getComputedStyle(row.querySelector(".phone-row__figure")).fontWeight,
+          getComputedStyle(row).borderTopWidth,
+          getComputedStyle(row).borderTopColor
+        ].join(" ")
+      })),
+      more: { height: more.getBoundingClientRect().height, ring: [ring.outlineWidth, ring.outlineStyle, ring.outlineColor, ring.outlineOffset].join(" ") },
+      plain: plain.getBoundingClientRect().height,
+      expected: {
+        band: computed("background-color", "var(--color-bg-muted)"),
+        strong: computed("color", "var(--color-border-strong)"),
+        ring: "2px solid " + computed("color", "var(--color-accent)") + " 2px"
+      }
+    };
+    plain.remove();
+    more.blur();
+    return seen;
+  });
+}
+
+function contributionRowsErrors(m) {
+  const errors = [];
+  const positions = m.rows.filter((row) => row.role === "contribution-row");
+  const rest = m.rows.find((row) => row.role === "contribution-phone-rest");
+  const sum = m.rows.find((row) => row.role === "contribution-phone-sum");
+  if (positions.length === 0 || !rest || !sum) return ["„Beitrag je Position“ has no phone row of a kind"];
+  for (const row of m.rows) {
+    const off = [row.name.left - positions[0].name.left, row.figure.right - positions[0].figure.right];
+    if (off.some((px) => Math.abs(px) > 0.5)) errors.push("„" + row.text + "“ stands " + off.join(" and ") + " px off the other rows' edges");
+    if (row.figure.left < row.name.left || row.figure.top > row.name.bottom) errors.push("„" + row.text + "“ has its figure under its name");
+  }
+  if (rest.background !== m.expected.band) errors.push("the remainder's row stands on " + rest.background + ", not on " + m.expected.band);
+  if (rest.box.left >= positions[0].box.left || rest.box.right <= positions[0].box.right)
+    errors.push("the remainder's band ends at the other rows' edges");
+  const strong = "700 700 2px " + m.expected.strong;
+  if (sum.look !== strong) errors.push("the sum's row is " + sum.look + ", not " + strong);
+  if (m.more.height < TOUCH) errors.push("„Alle anzeigen“ is " + m.more.height + " px high on touch");
+  if (m.more.ring !== m.expected.ring) errors.push("„Alle anzeigen“ draws the focus ring " + m.more.ring + ", not " + m.expected.ring);
+  if (m.plain >= TOUCH) errors.push("every link button is " + m.plain + " px high on touch, not only „Alle anzeigen“");
+  return errors.map((error) => "„Beitrag je Position“ on a phone: " + error);
+}
+
+// The performance line's colour under each accent, beside the accent's own.
+function measureLine(page) {
+  return page.evaluate((accents) => {
+    const root = document.documentElement;
+    const chosen = root.dataset.accent;
+    const line = document.querySelector("#performance-figure .quote-line");
+    const seen = accents.map((accent) => {
+      root.dataset.accent = accent;
+      return { accent, line: getComputedStyle(line).stroke, own: window.walk.computed("color", "var(--color-accent)") };
+    });
+    root.dataset.accent = chosen;
+    return seen;
+  }, ACCENTS);
+}
+
+function lineErrors(seen) {
+  const errors = seen.filter((m) => m.line !== m.own).map((m) => "in " + m.accent + " the performance line is " + m.line + ", not " + m.own);
+  if (new Set(seen.map((m) => m.own)).size !== ACCENTS.length) errors.push("the accents are not told apart: " + JSON.stringify(seen));
+  return errors;
+}
+
+// The badge's money figure when it reads zero, in a badge of either tone.
+function measureFlatMoney(page) {
+  return page.evaluate(() => {
+    const badge = document.querySelector("[data-role='period-badge']");
+    const money = badge.querySelector("[data-role='period-badge-money']");
+    const before = [badge.className, money.className];
+    money.className = "is-flat";
+    const seen = ["is-positive", "is-negative"].map((tone) => {
+      badge.className = "perf-badge " + tone;
+      return { tone, badge: getComputedStyle(badge).color, money: getComputedStyle(money).color };
+    });
+    [badge.className, money.className] = before;
+    return { seen, muted: window.walk.computed("color", "var(--color-text-muted)") };
+  });
+}
+
+function flatMoneyErrors({ seen, muted }) {
+  return seen
+    .filter((m) => m.money !== muted || m.badge === muted)
+    .map((m) => "a money figure of zero is " + m.money + " in a badge that " + m.tone + " draws " + m.badge + ", not " + muted);
+}
+
+// The data-quality notes: the distances from each to the one under it.
+function measureNoteGaps(page) {
+  return page.evaluate(() => {
+    const boxes = Array.from(document.querySelector("[data-role='dq-notes']").children).map((note) => note.getBoundingClientRect());
+    return {
+      gaps: boxes.slice(1).map((box, i) => Math.round((box.top - boxes[i].bottom) * 10) / 10 + "px"),
+      own: window.walk.computed("padding-left", "var(--space-2)")
+    };
+  });
+}
+
+function noteGapErrors({ gaps, own }) {
+  if (gaps.length === 0) return ["fewer than two data-quality notes, so their distance is not measured"];
+  return gaps.filter((gap) => gap !== own).map((gap) => "two data-quality notes stand " + gap + " apart, not " + own);
+}
+
 async function holdings(browser) {
   const errors = [];
   for (const locale of ["de", "en"]) {
@@ -130,6 +445,7 @@ async function holdings(browser) {
     const page = await ctx.newPage();
     await open(page, "/portfolio");
     await page.waitForSelector("#holdings-positions-table td[data-column='unrealized_pnl_pct']");
+    await page.waitForSelector("#contribution-table-wrap", { state: "attached" });
     await settle(page);
     await eachFont(page, async (font) => {
       const m = await measureHoldings(page);
@@ -152,7 +468,10 @@ async function holdings(browser) {
           );
       }
       for (const row of m.rows) {
-        if (!row.depot) continue;
+        if (!row.depot) {
+          errors.push(label + row.name + " shows no depot");
+          continue;
+        }
         if (row.depot.lines !== 1) errors.push(label + "the depot „" + row.depot.text + "“ takes " + row.depot.lines + " lines");
         if (row.depot.title !== row.depot.text) errors.push(label + "the depot „" + row.depot.text + "“ has no whole title");
       }
@@ -167,8 +486,36 @@ async function holdings(browser) {
         errors.push(
           label + "the table leaves no scrollbar's headroom: " + m.narrowed.scroll + " in " + m.narrowed.client
         );
-      console.error(label + JSON.stringify({ scroll: m.scroll, client: m.client, floor, noted: noted.map((r) => r.height) }));
+      if (font === FONTS[0] && m.stretched.scroll > m.stretched.client)
+        errors.push(label + "a longer name or note widens the table: " + m.stretched.scroll + " in " + m.stretched.client);
+      if (m.nameColumn < NAME_FLOOR) errors.push(label + "squeezed, the name column is " + m.nameColumn + " px, under " + NAME_FLOOR);
+      if (m.figures !== m.rows.length * FIGURE_COLUMNS)
+        errors.push(label + m.figures + " figures in " + m.rows.length + " rows, not " + FIGURE_COLUMNS + " in each");
+      for (const figure of m.brokenFigures) errors.push(label + "„" + figure + "“ breaks");
+      console.error(
+        label +
+          JSON.stringify({
+            scroll: m.scroll,
+            client: m.client,
+            name: m.nameColumn,
+            floor,
+            noted: noted.map((r) => r.height),
+            rows: m.rows.length,
+            figures: m.figures
+          })
+      );
+      const table = await measureContributionTable(page, CONTRIBUTION_TABLE_FROM);
+      errors.push(...contributionTableErrors(table, locale, font === FONTS[0]).map((error) => label + error));
+      console.error(label + JSON.stringify(table));
     });
+    for (const [width, drawn] of [
+      [CONTRIBUTION_TABLE_FROM, "table"],
+      [CONTRIBUTION_TABLE_FROM - 1, "rows"]
+    ]) {
+      const seen = await measureContribution(page, width);
+      if (seen !== drawn) errors.push(locale + ": „Beitrag je Position“ draws its " + (seen || "nothing") + " at " + width + " px of its block, not its " + drawn);
+    }
+    if (locale === "de") errors.push(...lineErrors(await measureLine(page)), ...flatMoneyErrors(await measureFlatMoney(page)), ...noteGapErrors(await measureNoteGaps(page)));
     await leave(ctx);
   }
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
@@ -214,6 +561,11 @@ async function stackGutter(browser) {
         if (l.right > m.plotLeft + 0.5) errors.push(label + "„" + l.text + "“ reaches into the plot");
         if (l.left < m.chartLeft - 0.5) errors.push(label + "„" + l.text + "“ leaves the chart");
       }
+      if (width === 390) {
+        const rows = await measureContributionRows(page);
+        errors.push(...contributionRowsErrors(rows).map((error) => label + error));
+        console.error(label + JSON.stringify(rows));
+      }
     });
     await leave(ctx);
   }
@@ -238,6 +590,29 @@ async function slicePoint(page) {
 
 const tooltipShown = (page) =>
   page.evaluate(() => Array.from(document.querySelectorAll(".sunburst-tooltip")).some((t) => !t.hidden));
+
+// The sort controls in the heads of the section's flat list: each one's own
+// box, and its type beside that of the head it stands in.
+function measureSortHeads(page) {
+  return page.evaluate(() => {
+    const type = (node) => {
+      const { fontFamily, fontSize, fontWeight, color, textTransform, letterSpacing } = getComputedStyle(node);
+      return [fontFamily, fontSize, fontWeight, color, textTransform, letterSpacing].join(" ");
+    };
+    return Array.from(document.querySelectorAll("[data-role='flat-positions'] th button")).map((control) => {
+      const { backgroundColor, borderStyle, boxShadow } = getComputedStyle(control);
+      return { text: control.textContent.trim(), box: [backgroundColor, borderStyle, boxShadow].join(" "), type: type(control), head: type(control.closest("th")) };
+    });
+  });
+}
+
+function sortHeadErrors(heads) {
+  const none = "rgba(0, 0, 0, 0) none none";
+  const errors = heads.filter((m) => m.box !== none).map((m) => "the head „" + m.text + "“ is a box: " + m.box);
+  for (const m of heads) if (m.type !== m.head) errors.push("the head „" + m.text + "“ reads " + m.type + ", not " + m.head);
+  if (heads.length < 3) errors.push("the flat list has " + heads.length + " heads to sort by");
+  return errors;
+}
 
 async function touchTooltip(browser) {
   const ctx = await context(browser, 390, "de");
@@ -266,6 +641,10 @@ async function touchTooltip(browser) {
   );
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
   if (await tooltipShown(page)) errors.push("the tooltip stays once the selection is cleared");
+
+  await open(page, "/portfolio?tab=allocation&alloc=positions");
+  await page.waitForSelector("[data-role='flat-positions']", { state: "attached" });
+  errors.push(...sortHeadErrors(await measureSortHeads(page)));
   await leave(ctx);
   if (errors.length > 0) throw new Error(errors.join("; "));
 }

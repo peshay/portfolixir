@@ -5,27 +5,40 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # Ausschnitt · ab 0“, default „Ausschnitt“ (today's chart plus the
   # axis-break mark), „ab 0“ on the address as `axis=zero`; at „ab 0“ the
   # line meets the stack's top edge at „Kategorien“ day by day. The API is
-  # not touched: an axis is not a figure.
-  #
-  # group: :builtin_classifications -- seeds the built-in trees, whose
-  # classification key is unique; the async modules that seed them never run
-  # at the same time (#1047, see Portfolixir.ClassificationsTest).
-  use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
+  # not touched: an axis is not a figure. What the chart draws for either
+  # start is components/security_chart_test.exs.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import PortfolixirWeb.PreferenceCookieHelpers
+  import PortfolixirWeb.ConnCase, only: [api_data: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      chart_payload: 2,
+      document: 1,
+      open: 2,
+      path_points: 1,
+      settle: 1,
+      text: 1,
+      texts: 2
+    ]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
-
-  alias Portfolixir.Actor
-  alias Portfolixir.Classifications
-  alias Portfolixir.Clock
-
-  setup do
-    Classifications.ensure_builtins()
-    :ok
-  end
+    only: [
+      assign!: 2,
+      base_world: 1,
+      book_cash!: 4,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      tree!: 1
+    ]
 
   # -- the synthetic world ------------------------------------------------------
   #
@@ -34,12 +47,10 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # 1Y window at its own invented price, so the total moves inside the
   # window and its axis does not start at 0. The tree "Strategy" files
   # Alpha under Growth and Beta under Income.
-  defp today, do: Clock.today()
-  defp days_ago(days), do: Date.add(today(), -days)
 
   defp axis_world do
     world = base_world(name: "Axis World", cash_name: "Giro", depot_name: "Depot")
-    d0 = days_ago(400)
+    d0 = day(-400)
     deposit!(world, "10000", d0)
 
     alpha = create_security!(name: "Alpha Synthetic AG")
@@ -47,79 +58,50 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
     buy!(world, alpha, quantity: "10", price: "100", date: d0)
     buy!(world, beta, quantity: "20", price: "50", date: d0)
 
-    steps = Enum.to_list(0..11)
+    alphas =
+      for i <- 0..11, do: {day(30 * i - 360), Integer.to_string(100 + rem(i * 37, 61))}
 
-    put_quotes!(
-      alpha,
-      [{d0, "100"}] ++
-        Enum.map(steps, &{days_ago(360 - 30 * &1), Integer.to_string(100 + rem(&1 * 37, 61))})
-    )
+    betas = for i <- 0..11, do: {day(30 * i - 355), Integer.to_string(40 + rem(i * 23, 29))}
+    put_quotes!(alpha, [{d0, "100"} | alphas])
+    put_quotes!(beta, [{d0, "50"} | betas])
 
-    put_quotes!(
-      beta,
-      [{d0, "50"}] ++
-        Enum.map(steps, &{days_ago(355 - 30 * &1), Integer.to_string(40 + rem(&1 * 23, 29))})
-    )
-
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+    tree = tree!("Strategy")
     growth = category!(tree, "Growth")
-    income = category!(tree, "Income")
-    assign!(alpha, tree, growth)
-    assign!(beta, tree, income)
+    assign!(alpha, growth)
+    assign!(beta, category!(tree, "Income"))
 
-    %{world: world, tree: tree, growth: growth, income: income}
+    %{world: world, growth: growth}
   end
 
   # The same world with an overdraft (Sprint 30 closing act, design critic,
   # finding 1; the review seed's step 25 has one): 9,000 removed 45 days
   # back puts the cash 1,000 below 0 until 9,000 come back 43 days back, so
   # the stack draws a cash band below 0 on those two days.
-  defp overdraft_world do
-    w = axis_world()
-
-    {:ok, _} =
-      Portfolixir.Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.world.portfolio.id,
-        cash_account_id: w.world.cash.id,
-        type: "removal",
-        date: days_ago(45),
-        gross_amount: "9000",
-        currency_code: "EUR"
-      })
-
-    deposit!(w.world, "9000", days_ago(43))
-    w
+  defp overdraw!(world) do
+    book_cash!(world, "removal", "9000", day(-45))
+    deposit!(world, "9000", day(-43))
   end
 
-  defp category!(tree, name) do
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{classification_id: tree.id, name: name})
+  # -- reading the page ----------------------------------------------------------------
 
-    category
-  end
+  @axis "[data-role='stack-axis']"
+  @zero "/portfolio?level=total&axis=zero"
 
-  defp assign!(security, tree, category) do
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), security.id, tree.id, category.id)
-  end
+  defp switch?(view), do: has_element?(view, @axis)
+  defp mark?(view), do: has_element?(view, "g.chart-axis-break")
 
-  # -- reading the page and the API ---------------------------------------------------
+  # The chosen option of the axis switch.
+  defp chosen(view), do: attribute(view, "#{@axis} a.is-active", "data-axis")
 
-  defp settle(view), do: Enum.each(1..4, fn _round -> render_async(view) end)
+  defp level_link(view, level),
+    do: attribute(view, "[data-role='stack-level'] a[data-level='#{level}']", "href")
 
-  defp doc(view), do: view |> render() |> Floki.parse_document!()
+  defp press(view, selector), do: view |> element(selector) |> render_click()
 
-  defp open(conn, path) do
-    {:ok, view, _html} = live(conn, path)
-    settle(view)
-    view
-  end
+  # The chart's name without the unit it stands in.
+  defp name(view), do: attribute(view, "#performance-figure svg.security-chart", "aria-label")
 
-  defp attrs(view, selector, name),
-    do: view |> doc() |> Floki.find(selector) |> Enum.flat_map(&Floki.attribute(&1, name))
-
-  defp masked(conn), do: put_preference_cookie(conn, "portfolixir_privacy", "on")
-
+  # What the figure draws, without the ids each mount makes.
   defp figure(view) do
     view
     |> element("#performance-figure")
@@ -127,64 +109,59 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
     |> String.replace(~r/chart-[0-9a-f]{12}/, "chart-ID")
   end
 
-  defp ticks(view) do
-    view
-    |> doc()
-    |> Floki.find("#performance-figure .chart-axis-y")
-    |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
+  # The value axis: `{label, y}` per tick, from the plot's foot up. The line
+  # chart writes the height as `y`, the stack as `data-y`.
+  defp line_ticks(view), do: ticks(view, "#performance-figure .chart-axis-y", "y")
+
+  defp stack_ticks(view),
+    do: ticks(view, "#performance-figure-stack [data-role='plot-value']", "data-y")
+
+  defp ticks(view, selector, height) do
+    for tick <- view |> document() |> Floki.find(selector),
+        do: {text(tick), tick |> attribute_of(height) |> number()}
   end
 
-  defp mark?(view, scope), do: has_element?(view, "#{scope} g.chart-axis-break")
-
-  defp switch?(view), do: has_element?(view, "[data-role='stack-axis']")
-
-  defp href(view, selector), do: view |> attrs(selector, "href") |> List.first()
-
-  defp api(conn, query) do
-    conn
-    |> recycle()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get("/api/v1/performance/bands?" <> URI.encode_query(query))
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
+  defp attribute_of(node, name), do: node |> Floki.attribute(name) |> hd()
+  defp number(text), do: text |> Float.parse() |> elem(0)
 
   # The line's y per drawn day, from the chart's own payload: `[iso date,
   # display, x, y, date]` per point.
   defp line_ys(view) do
-    [json] =
-      Regex.run(
-        ~r/data-chart-payload[^>]*>(.*?)<\/script>/s,
-        view |> element("#performance-figure") |> render(),
-        capture: :all_but_first
-      )
-
-    json
-    |> Jason.decode!()
-    |> Map.fetch!("points")
-    |> Map.new(fn [date, _display, _x, y | _rest] -> {date, y} end)
+    for [date, _display, _x, y | _rest] <- chart_payload(view, "#performance-figure")["points"],
+        into: %{},
+        do: {date, y}
   end
 
-  # The stack's top edge per drawn day: the highest upper edge (the least
-  # y) of its areas above zero, read from the SVG; a path's first `points`
-  # vertices are its upper edge from left to right.
-  defp stack_top(view) do
-    [points] = attrs(view, "#performance-figure-stack svg", "data-points")
-    points = String.to_integer(points)
+  # The y of every vertex of the stack's areas above zero, or below it, one
+  # list per area: the first half its upper edge from left to right, the
+  # second its lower edge from right to left.
+  defp areas(view, selector) do
+    for path <- view |> document() |> Floki.find("#performance-figure-stack " <> selector),
+        do: path |> attribute_of("d") |> path_points() |> Enum.map(&elem(&1, 1))
+  end
 
-    view
-    |> doc()
-    |> Floki.find("#performance-figure-stack path.stack-band:not([data-part='negative'])")
-    |> Enum.map(fn path ->
-      [d] = Floki.attribute(path, "d")
+  # The stack per drawn day: the y of its top edge, the highest upper edge of
+  # its areas above zero, and how deep its areas below zero reach.
+  defp stack_days(view) do
+    days =
+      view |> attribute("#performance-figure-stack svg", "data-points") |> String.to_integer()
 
-      ~r/[ML]\s*(-?[\d.]+),(-?[\d.]+)/
-      |> Regex.scan(d)
-      |> Enum.map(fn [_, _x, y] -> String.to_float(y) end)
-      |> Enum.take(points)
-    end)
-    |> Enum.zip_with(&Enum.min/1)
+    tops =
+      view
+      |> areas("path.stack-band:not([data-part='negative'])")
+      |> Enum.map(&Enum.take(&1, days))
+      |> Enum.zip_with(&Enum.min/1)
+
+    depths =
+      view
+      |> areas("path.stack-band[data-part='negative']")
+      |> Enum.map(fn ys ->
+        {upper, lower} = Enum.split(ys, days)
+        Enum.zip_with(upper, Enum.reverse(lower), &(&2 - &1))
+      end)
+      |> Enum.zip_with(&Enum.sum/1)
+
+    Enum.zip(tops, if(depths == [], do: List.duplicate(0.0, days), else: depths))
   end
 
   # User story (I43; board 01 ④, answer C):
@@ -195,63 +172,40 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # categories to compare.
   #
   # Acceptance criteria:
-  # - At „Gesamt“ without a filter in „Wert“ the bar carries „Axis“ after
-  #   „Level“, „Window · From 0“, „Window“ chosen; the chart carries the
-  #   axis-break mark, its lowest tick above 0.
+  # - At „Gesamt“ without a filter in „Wert“ the bar offers the switch,
+  #   „Window“ chosen, and the chart carries the axis-break mark, its lowest
+  #   tick above 0; the chart's name says so.
   # - The switch is absent in „% (TTWROR)“, at a stacked level, under a
-  #   filter at „Gesamt“ and in the privacy mode; the privacy mode's percent
-  #   axis keeps the mark.
-  # - The stack, which starts at 0, carries no mark.
+  #   filter at „Gesamt“ and in the privacy mode, whose percent axis keeps
+  #   the mark at either start.
+  # - Neither the stack, which starts at 0, nor the TTWROR carries a mark.
   test "the switch stands at Total in Value only; the mark wherever the axis is cut",
        %{conn: conn} do
-    w = axis_world()
+    %{growth: growth} = axis_world()
+    masked = put_preference_cookie(conn, "portfolixir_privacy", "on")
 
-    total = open(conn, "/portfolio?level=total")
-    assert switch?(total)
-    assert has_element?(total, "[data-role='stack-axis'] a.is-active[data-axis='window']")
-    assert has_element?(total, "[data-role='stack-axis'] a[data-axis='zero']", "From 0")
-    assert has_element?(total, "#stack-axis-label", "Axis")
-    assert mark?(total, "#performance-figure")
-    refute hd(ticks(total)) == "0"
+    table = [
+      {conn, "level=total", switch: true, mark: true},
+      {conn, "level=total&scale=ttwror&axis=zero", switch: false, mark: false},
+      {conn, "level=category&axis=zero", switch: false, mark: false},
+      {conn, "level=total&category=#{growth.id}", switch: false, mark: false},
+      {masked, "level=total&axis=zero", switch: false, mark: true}
+    ]
 
-    assert attrs(total, "[data-role='stack-bar'] [data-role]", "data-role") ==
-             ["stack-level", "stack-axis"]
+    [total, _ttwror, _stack, _filtered, private] =
+      for {conn, query, expected} <- table do
+        view = open(conn, "/portfolio?" <> query)
+        assert {query, switch: switch?(view), mark: mark?(view)} == {query, expected}
+        view
+      end
 
-    for path <- [
-          "/portfolio",
-          "/portfolio?level=total&scale=ttwror",
-          "/portfolio?level=total&scale=ttwror&axis=zero",
-          "/portfolio?level=category&axis=zero",
-          "/portfolio?level=total&category=#{w.growth.id}"
-        ] do
-      view = open(conn, path)
-      refute switch?(view), path
-      refute mark?(view, "#performance-figure-stack"), path
-    end
+    assert chosen(total) == "window"
+    assert [{lowest, _y} | _] = line_ticks(total)
+    assert name(total) == "Value over time · axis from #{lowest}, not from 0"
 
-    stack = open(conn, "/portfolio?level=category")
-    assert has_element?(stack, "#performance-figure-stack")
-    refute mark?(stack, "#performance-figure-stack")
-
-    for path <- ["/portfolio?level=total", "/portfolio?level=total&axis=zero"] do
-      private = open(masked(conn), path)
-      refute switch?(private), path
-      assert mark?(private, "#performance-figure"), path
-      assert Enum.all?(ticks(private), &String.ends_with?(&1, "%")), path
-
-      assert private |> attrs("#performance-figure svg", "aria-label") |> hd() =~
-               ~r/^Value over time · axis from -?[\d.]+%, not from 0$/
-    end
-
-    german =
-      open(put_preference_cookie(conn, "portfolixir_locale", "de"), "/portfolio?level=total")
-
-    assert has_element?(german, "#stack-axis-label", "Achse")
-    assert has_element?(german, "[data-role='stack-axis'] a[data-axis='window']", "Ausschnitt")
-    assert has_element?(german, "[data-role='stack-axis'] a[data-axis='zero']", "ab 0")
-
-    assert german |> attrs("#performance-figure svg", "aria-label") |> hd() =~
-             ~r/^Wert im Zeitverlauf · Achse ab [\d.]+, nicht ab 0$/
+    assert [_ | _] = labels = texts(private, "#performance-figure .chart-axis-y")
+    assert Enum.reject(labels, &String.ends_with?(&1, "%")) == []
+    assert name(private) =~ ~r/^Value over time · axis from -?[\d.]+%, not from 0$/
   end
 
   # User story (I43; board 01 ④, „ab 0“; story workflow: a link handed over):
@@ -269,244 +223,94 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # - An unknown value falls back to „Window“, and no link carries it.
   test "From 0 rides the address, a link handed over reopens it", %{conn: conn} do
     axis_world()
-
     view = open(conn, "/portfolio?level=total")
-    window_figure = figure(view)
+    window = figure(view)
 
-    view |> element("[data-role='stack-axis'] a[data-axis='zero']") |> render_click()
-    assert_patch(view, "/portfolio?level=total&axis=zero")
+    press(view, "#{@axis} a[data-axis='zero']")
+    assert_patch(view, @zero)
     settle(view)
 
-    assert has_element?(view, "[data-role='stack-axis'] a.is-active[data-axis='zero']")
-    assert hd(ticks(view)) == "0"
-    refute mark?(view, "#performance-figure")
-    zero_figure = figure(view)
-    refute zero_figure == window_figure
+    assert chosen(view) == "zero"
+    assert [{"0", _foot} | _] = line_ticks(view)
+    refute mark?(view)
 
-    fresh = open(conn, "/portfolio?level=total&axis=zero")
-    assert figure(fresh) == zero_figure
+    fresh = open(conn, @zero)
+    assert figure(fresh) == figure(view)
 
-    assert href(fresh, "[data-role='stack-level'] a[data-level='category']") ==
-             "/portfolio?level=category&axis=zero"
+    press(fresh, "button[phx-value-period='ytd']")
+    assert_patch(fresh, @zero <> "&period=ytd")
 
-    fresh |> element("button[phx-value-period='ytd']") |> render_click()
-    assert_patch(fresh, "/portfolio?level=total&axis=zero&period=ytd")
-
-    fresh |> element("[data-role='stack-level'] a[data-level='category']") |> render_click()
+    press(fresh, "[data-role='stack-level'] a[data-level='category']")
     assert_patch(fresh, "/portfolio?level=category&axis=zero&period=ytd")
     settle(fresh)
     refute switch?(fresh)
 
-    fresh |> element("[data-role='stack-level'] a[data-level='total']") |> render_click()
-    assert_patch(fresh, "/portfolio?level=total&axis=zero&period=ytd")
+    press(fresh, "[data-role='stack-level'] a[data-level='total']")
+    assert_patch(fresh, @zero <> "&period=ytd")
     settle(fresh)
-    assert has_element?(fresh, "[data-role='stack-axis'] a.is-active[data-axis='zero']")
+    assert chosen(fresh) == "zero"
 
-    fresh |> element("[data-role='stack-axis'] a[data-axis='window']") |> render_click()
+    press(fresh, "#{@axis} a[data-axis='window']")
     assert_patch(fresh, "/portfolio?level=total&period=ytd")
 
-    for value <- ["foo", "window", "ZERO"] do
-      odd = open(conn, "/portfolio?level=total&axis=#{value}")
-      assert has_element?(odd, "[data-role='stack-axis'] a.is-active[data-axis='window']")
-      assert figure(odd) == window_figure
-
-      assert href(odd, "[data-role='stack-level'] a[data-level='category']") ==
-               "/portfolio?level=category"
-    end
+    odd = open(conn, "/portfolio?level=total&axis=ZERO")
+    assert chosen(odd) == "window"
+    assert figure(odd) == window
+    assert level_link(odd, "category") == "/portfolio?level=category"
   end
 
-  # User story (I43; D-1 criterion 2; board 01 ③):
+  # User story (I43; D-1 criterion 2; board 01 ③; Sprint 30 closing act,
+  # design critic, finding 1):
   # As the operator comparing „Gesamt“ at „ab 0“ with the stack at
-  # „Kategorien“,
-  # I want the line exactly where the stack's top edge is,
+  # „Kategorien“, also in a window with an overdrawn day,
+  # I want the line on the stack's own axis, its floor included,
   # so that the two charts of one window read the same.
   #
-  # Acceptance criteria:
-  # - For the same window (1Y), on every day both charts draw, the line's
-  #   height at `axis=zero` is the stack's top edge at `level=category`,
-  #   to a hundredth of a viewBox unit (each chart prints two places).
-  # - Both draw every day of the window the bands read answers.
-  # - The axis is the stack's: the same round ticks at the same heights.
+  # Acceptance criteria (1Y, on each day the bands read answers):
+  # - The axis is the stack's: the same round ticks at the same heights, one
+  #   step below 0 included where a band reaches below it.
+  # - The line's height is the stack's top edge, to a hundredth of a viewBox
+  #   unit (each chart prints two places); on a day with a band below 0 it
+  #   runs that band's depth below the edge (the total is the bands above 0
+  #   less the one below).
   test "at From 0 the Total line meets the stack's top edge day by day", %{conn: conn} do
-    axis_world()
+    %{world: world} = axis_world()
 
-    line = conn |> open("/portfolio?level=total&axis=zero") |> line_ys()
-    stack_view = open(conn, "/portfolio?level=category")
-    top = stack_top(stack_view)
-    dates = api(conn, %{"level" => "category", "period" => "1y"})["dates"]
+    table = [
+      {"plain", fn -> :ok end, 0, "0"},
+      {"overdrawn on two days", fn -> overdraw!(world) end, 2, "-2,500"}
+    ]
 
-    assert length(top) == length(dates)
-    assert length(dates) > 300
+    for {row, book, below, lowest} <- table do
+      book.()
+      total = open(conn, @zero)
+      stack = open(conn, "/portfolio?level=category")
+      line = line_ys(total)
 
-    pairs = for {date, edge} <- Enum.zip(dates, top), do: {date, Map.fetch!(line, date), edge}
+      dates =
+        api_data("/api/v1/performance/bands", level: "category", period: "1y")["dates"]
 
-    off = for {date, y, edge} <- pairs, abs(y - edge) > 0.01, do: {date, y, edge}
-    assert off == []
+      days = stack_days(stack)
+      assert {row, length(days)} == {row, length(dates)}
 
-    # Not a flat line: the window moves.
-    assert pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq() |> length() > 10
+      # Enough days, and no flat line: the window moves.
+      assert length(dates) > 300
+      assert dates |> Enum.map(&line[&1]) |> Enum.uniq() |> length() > 10
 
-    zero_view = open(conn, "/portfolio?level=total&axis=zero")
+      off =
+        for {date, {top, depth}} <- Enum.zip(dates, days),
+            abs(line[date] - (top + depth)) > if(depth > 0, do: 0.02, else: 0.01),
+            do: {date, line[date], top, depth}
 
-    stack_ticks =
-      for tick <-
-            stack_view
-            |> doc()
-            |> Floki.find("#performance-figure-stack [data-role='plot-value']"),
-          do: {tick |> Floki.text() |> String.trim(), tick |> Floki.attribute("data-y") |> hd()}
+      assert {row, off} == {row, []}
+      assert {row, Enum.count(days, fn {_top, depth} -> depth > 0.005 end)} == {row, below}
 
-    line_ticks =
-      for tick <- zero_view |> doc() |> Floki.find("#performance-figure .chart-axis-y"),
-          do: {tick |> Floki.text() |> String.trim(), tick |> Floki.attribute("y") |> hd()}
+      assert {row, [{^lowest, _foot} | _] = line_ticks} = {row, line_ticks(total)}
+      assert Enum.map(line_ticks, &elem(&1, 0)) == Enum.map(stack_ticks(stack), &elem(&1, 0))
 
-    assert Enum.map(line_ticks, &elem(&1, 0)) == Enum.map(stack_ticks, &elem(&1, 0))
-
-    for {{_, a}, {_, b}} <- Enum.zip(line_ticks, stack_ticks),
-        do: assert(abs(String.to_float(a) - String.to_float(b)) <= 0.01)
-  end
-
-  # The depth of the stack's bands below 0 per drawn day, in viewBox units:
-  # a negative part's path is its upper edge left to right, then its lower
-  # edge right to left, so each day's depth is the lower edge's y less the
-  # upper edge's; the parts below 0 add up.
-  defp negative_depth(view) do
-    [points] = attrs(view, "#performance-figure-stack svg", "data-points")
-    points = String.to_integer(points)
-
-    parts =
-      view
-      |> doc()
-      |> Floki.find("#performance-figure-stack path.stack-band[data-part='negative']")
-      |> Enum.map(fn path ->
-        [d] = Floki.attribute(path, "d")
-
-        ys =
-          ~r/[ML]\s*(-?[\d.]+),(-?[\d.]+)/
-          |> Regex.scan(d)
-          |> Enum.map(fn [_, _x, y] -> String.to_float(y) end)
-
-        {upper, lower} = Enum.split(ys, points)
-        Enum.zip_with(upper, Enum.reverse(lower), fn u, l -> l - u end)
-      end)
-
-    case parts do
-      [] -> List.duplicate(0.0, points)
-      parts -> Enum.zip_with(parts, &Enum.sum/1)
+      for {{label, a}, {label, b}} <- Enum.zip(line_ticks, stack_ticks(stack)),
+          do: assert_in_delta(a, b, 0.01, "#{row}: the tick #{label}")
     end
-  end
-
-  # User story (I43; D-1 criterion 2; Sprint 30 closing act, design critic,
-  # finding 1):
-  # As the operator comparing „Gesamt“ at „ab 0“ with the stack at
-  # „Kategorien“ in a window with an overdrawn day,
-  # I want the line on the stack's own axis, its floor included,
-  # so that the two charts of one window still read the same.
-  #
-  # Acceptance criteria:
-  # - The axis is the stack's: the same round ticks at the same heights,
-  #   one step below 0 included.
-  # - On every day without a band below 0, the line's height at
-  #   `axis=zero` is the stack's top edge at `level=category`, to a
-  #   hundredth of a viewBox unit.
-  # - On a day with a band below 0, the line runs that band's depth below
-  #   the top edge (the total is the bands above 0 less the one below).
-  test "at From 0 the Total line takes the stack's floor on a window with an overdraft",
-       %{conn: conn} do
-    overdraft_world()
-
-    zero_view = open(conn, "/portfolio?level=total&axis=zero")
-    line = line_ys(zero_view)
-    stack_view = open(conn, "/portfolio?level=category")
-    top = stack_top(stack_view)
-    depth = negative_depth(stack_view)
-    dates = api(conn, %{"level" => "category", "period" => "1y"})["dates"]
-
-    assert length(top) == length(dates)
-    assert length(depth) == length(dates)
-
-    rows =
-      for {date, edge, deep} <- Enum.zip([dates, top, depth]),
-          do: {date, Map.fetch!(line, date), edge, deep}
-
-    {below, clear} = Enum.split_with(rows, fn {_date, _y, _edge, deep} -> deep > 0.005 end)
-
-    # The overdraft's two days draw a band below 0.
-    assert length(below) == 2
-
-    off = for {date, y, edge, _deep} <- clear, abs(y - edge) > 0.01, do: {date, y, edge}
-    assert off == []
-
-    deep_off =
-      for {date, y, edge, deep} <- below,
-          abs(y - (edge + deep)) > 0.02,
-          do: {date, y, edge, deep}
-
-    assert deep_off == []
-
-    stack_ticks =
-      for tick <-
-            stack_view
-            |> doc()
-            |> Floki.find("#performance-figure-stack [data-role='plot-value']"),
-          do: {tick |> Floki.text() |> String.trim(), tick |> Floki.attribute("data-y") |> hd()}
-
-    line_ticks =
-      for tick <- zero_view |> doc() |> Floki.find("#performance-figure .chart-axis-y"),
-          do: {tick |> Floki.text() |> String.trim(), tick |> Floki.attribute("y") |> hd()}
-
-    assert Enum.map(line_ticks, &elem(&1, 0)) == Enum.map(stack_ticks, &elem(&1, 0))
-    assert hd(Enum.map(stack_ticks, &elem(&1, 0))) =~ ~r/^-/
-
-    for {{_, a}, {_, b}} <- Enum.zip(line_ticks, stack_ticks),
-        do: assert(abs(String.to_float(a) - String.to_float(b)) <= 0.01)
-  end
-
-  # The y at which the area under the Total line closes: the last two
-  # vertices of its path, before the `Z`.
-  defp area_baseline(view) do
-    [d] = attrs(view, "#performance-figure path.quote-area", "d")
-
-    ~r/L\s*(-?[\d.]+),(-?[\d.]+)/
-    |> Regex.scan(d)
-    |> Enum.map(fn [_, _x, y] -> String.to_float(y) end)
-    |> Enum.take(-2)
-  end
-
-  # Each value tick's label and height on the Total chart.
-  defp tick_ys(view) do
-    for tick <- view |> doc() |> Floki.find("#performance-figure .chart-axis-y"),
-        do:
-          {tick |> Floki.text() |> String.trim(),
-           tick |> Floki.attribute("y") |> hd() |> Float.parse() |> elem(0)}
-  end
-
-  # User story (I43; Sprint 30 closing act, UAT persona, finding 2):
-  # As the operator reading „Gesamt“ at „ab 0“ in a window whose stack
-  # reaches below 0,
-  # I want the area under the line to stand on 0, not on the axis' floor,
-  # so that the shaded area reads as the amount and nothing is shaded
-  # below 0 where the total never went.
-  #
-  # Acceptance criteria:
-  # - On the overdraft world at `axis=zero`, whose axis reaches one step
-  #   below 0, the area path closes at the height of the „0“ tick.
-  # - At „Ausschnitt“ the area still closes at the plot's foot, the
-  #   lowest tick's height.
-  test "at From 0 the area under the Total line stands on 0, not on the floor",
-       %{conn: conn} do
-    overdraft_world()
-
-    zero_view = open(conn, "/portfolio?level=total&axis=zero")
-    ticks = tick_ys(zero_view)
-    {_label, zero} = Enum.find(ticks, fn {label, _y} -> label == "0" end)
-    assert hd(Enum.map(ticks, &elem(&1, 0))) =~ ~r/^-/
-
-    for y <- area_baseline(zero_view), do: assert_in_delta(y, zero, 0.01)
-
-    window_view = open(conn, "/portfolio?level=total")
-    foot = window_view |> tick_ys() |> Enum.map(&elem(&1, 1)) |> Enum.max()
-
-    for y <- area_baseline(window_view), do: assert_in_delta(y, foot, 0.01)
   end
 
   # User story (I43; board 01 ④, the price chart):
@@ -519,13 +323,13 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   #   and no axis switch.
   test "a security's price chart carries the mark and no switch", %{conn: conn} do
     security = create_security!(name: "Gamma Synthetic NV")
-    put_quotes!(security, [{days_ago(60), "100"}, {days_ago(30), "160"}, {today(), "130"}])
+    put_quotes!(security, [{day(-60), "100"}, {day(-30), "160"}, {day(0), "130"}])
 
     view = open(conn, "/securities/#{security.id}?tab=chart")
-    assert mark?(view, "svg.security-chart")
+    assert mark?(view)
     refute switch?(view)
 
-    assert view |> attrs("svg.security-chart", "aria-label") |> hd() =~
+    assert attribute(view, "svg.security-chart", "aria-label") =~
              ~r/ · axis from [\d.,]+, not from 0$/
   end
 end

@@ -12,10 +12,22 @@ defmodule PortfolixirWeb.WealthAllocationExplanationsLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios.Targets
-  alias Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 1,
+      buy!: 3,
+      category!: 3,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      put_targets!: 2,
+      tree!: 1
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2]
+
   alias PortfolixirWeb.AccountNames
 
   # World ETF filed in Core, then moved to Edge: its position target stays
@@ -23,65 +35,26 @@ defmodule PortfolixirWeb.WealthAllocationExplanationsLiveTest do
   # (conflict), so Core counts its 50 % and Edge its 60 %: 110 %
   # (overshoot).
   defp seed_world do
-    world =
-      WorldFixtures.base_world(name: "Demo Portfolio", cash_name: "Giro", depot_name: "Depot")
+    world = base_world(name: "Demo Portfolio", cash_name: "Giro", depot_name: "Depot")
+    security = create_security!(name: "World ETF")
+    deposit!(world, "1000", day(-10))
+    buy!(world, security, quantity: "8", price: "100", date: day(-10))
+    put_quotes!(security, [{day(-10), "100"}, {day(0), "110"}])
 
-    security = WorldFixtures.create_security!(name: "World ETF", ticker: "WLD")
-    start = Date.add(Date.utc_today(), -10)
-
-    WorldFixtures.deposit!(world, "1000", start)
-    WorldFixtures.buy!(world, security, quantity: "8", price: "100", date: start)
-    WorldFixtures.put_quotes!(security, [{start, "100"}, {Date.utc_today(), "110"}])
-
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
-
-    [core, edge] =
-      for {name, color} <- [{"Core", "#2563eb"}, {"Edge", "#dc2626"}] do
-        {:ok, category} =
-          Classifications.create_category(Actor.owner_ui(), %{
-            classification_id: classification.id,
-            name: name,
-            color: color
-          })
-
-        category
-      end
-
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), security.id, classification.id, core.id)
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.7"},
-        %{"category_id" => edge.id, "target_weight" => "0.6"},
-        %{"category_id" => core.id, "security_id" => security.id, "target_weight" => "0.5"}
-      ])
-
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), security.id, classification.id, edge.id)
-
-    world
+    tree = tree!("Strategy")
+    core = category!(tree, "Core", color: "#2563eb")
+    edge = category!(tree, "Edge", color: "#dc2626")
+    assign!(security, core)
+    put_targets!(world, [{core, "0.7"}, {edge, "0.6"}, {core, security, "0.5"}])
+    assign!(security, edge)
   end
 
-  defp squish(text), do: text |> String.replace(~r/\s+/u, " ") |> String.trim()
-
-  defp text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> LazyHTML.from_fragment()
-    |> LazyHTML.text()
-    |> squish()
-  end
-
-  defp roles(view, selector) do
-    view
-    |> render()
-    |> LazyHTML.from_document()
-    |> LazyHTML.query(selector)
-    |> Enum.map(&(&1 |> LazyHTML.attribute("data-role") |> List.first()))
-  end
+  defp roles(view, selector),
+    do:
+      view
+      |> document()
+      |> Floki.find(selector)
+      |> Enum.flat_map(&Floki.attribute(&1, "data-role"))
 
   # User story (board `ux-design-2026-11-03-sprint23-i1`, Allokation ③ ⑤;
   # found while drawing 6):
@@ -109,8 +82,7 @@ defmodule PortfolixirWeb.WealthAllocationExplanationsLiveTest do
        %{conn: conn} do
     seed_world()
 
-    {:ok, view, _html} = live(conn, "/portfolio?tab=allocation")
-    render_async(view)
+    view = open(conn, "/portfolio?tab=allocation")
 
     region = "#portfolio-allocation [role='status'].allocation-findings"
 
@@ -120,8 +92,12 @@ defmodule PortfolixirWeb.WealthAllocationExplanationsLiveTest do
              "stale-target-note"
            ]
 
-    for role <- ["target-conflict-note", "plan-overshoot-note", "stale-target-note"] do
-      note = region <> " > .data-note--clamped[data-role='#{role}'][id]"
+    for {role, severity} <- [
+          {"target-conflict-note", "problem"},
+          {"plan-overshoot-note", "attention"},
+          {"stale-target-note", "attention"}
+        ] do
+      note = region <> " > .data-note--#{severity}.data-note--clamped[data-role='#{role}'][id]"
       assert has_element?(view, note)
       refute has_element?(view, note <> " .data-note__text a")
     end
@@ -150,8 +126,7 @@ defmodule PortfolixirWeb.WealthAllocationExplanationsLiveTest do
     assert text(view, stale <> " .data-note__actions a[href='/classifications']") ==
              "Re-file it on the Classifications page"
 
-    {:ok, de_view, _html} = live(conn, "/portfolio?tab=allocation&locale=de")
-    render_async(de_view)
+    de_view = open(conn, "/portfolio?tab=allocation&locale=de")
 
     assert text(de_view, overshoot <> " .data-note__text") ==
              "Die Top-Level-Ziele des Plans summieren sich auf 110,0 % — mehr als 100 %. Die Drift steuert weiter gegen die gespeicherten Gewichte."
@@ -181,8 +156,7 @@ defmodule PortfolixirWeb.WealthAllocationExplanationsLiveTest do
   test "„Daten als Tabelle“ keeps its open state across a patch (#1339)", %{conn: conn} do
     seed_world()
 
-    {:ok, view, _html} = live(conn, "/portfolio?tab=allocation")
-    render_async(view)
+    view = open(conn, "/portfolio?tab=allocation")
 
     disclosure =
       "details#allocation-disclosure[data-role='allocation-disclosure'][phx-hook='DisclosureState']"
