@@ -334,6 +334,8 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   version in force began today), and saving creates the version.
   # - Reopened, the dialog starts from the version just planned — its line and
   #   its date — not from the one it replaces, so the edit reads as saved.
+  #   Its version note still names the version in force, by that version's
+  #   number, not the planned one.
   # - A scheduled rule, and the scheduled change of a rule in force, are shown
   #   on the page with their start date; a scheduled rule opens its dialog.
   # - A rule scheduled for a later day has never been in force, so its
@@ -363,6 +365,10 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     edit(view, rule)
     assert field(view, "threshold") == ["45"]
     assert field(view, "valid_from") == [tomorrow]
+
+    assert text(view, "[data-role='policy-rule-version-note']") =~
+             "Saving creates version 3. Version 1 (40.0\u00A0%) is in force since today"
+
     press(view, "Cancel")
 
     assert text(view, "#policy-rules-scheduled li") =~
