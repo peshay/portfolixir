@@ -73,6 +73,24 @@ defmodule Portfolixir.Invariants.DialogRefusalsGermanTest do
     |> assert_registry(@open, "refusals without German in errors.po")
   end
 
+  # Acceptance criteria (ADR-0015):
+  # - The booking drawer and the import page show the settlement guard's
+  #   refusals: each has its German. What the API says about a stored row, a
+  #   sentence with its full stop, is no refusal.
+  test "every refusal of the settlement guard has its German" do
+    sentences =
+      "lib/portfolixir/ledger/settlement_guard.ex"
+      |> LibSource.read!()
+      |> sentences()
+      |> Enum.reject(&String.ends_with?(&1, "."))
+
+    assert length(sentences) == 7
+
+    assert "priv/gettext/de/LC_MESSAGES/errors.po"
+           |> Expo.PO.parse_file!()
+           |> without_german(sentences) == []
+  end
+
   # The check above, attacked: a refusal by each way of writing one.
   test "a refusal without its German is found however it is written" do
     source = ~S'''
