@@ -257,34 +257,27 @@ async function tileWalk(browser, at) {
   );
 
   // The S32 closing act's UAT, finding 8: „Kennzahlen“ added from the
-  // drawer at S keeps its cash quote in its tile; its note's „Rückgängig“
-  // lies clear of the open drawer; Ctrl+Z takes the add back and says so
-  // where it can be read, in the drawer's status.
+  // drawer at S keeps its last line in its tile, the cash's since Sprint 43
+  // K2; its note's „Rückgängig“ lies clear of the open drawer; Ctrl+Z takes
+  // the add back and says so where it can be read, in the drawer's status.
   await page.click("[data-role='edit-catalogue-toggle'], #dashboard-catalogue-toggle");
   await page.waitForSelector(".dashboard-catalogue.is-open", { timeout: 10000 });
   await page.click("[data-role='edit-add'][data-kind='wealth_key_figures']");
-  await page.waitForSelector("[data-widget-kind='wealth_key_figures'] [data-role='kf-cash']", { timeout: 10000 });
+  await page.waitForSelector("[data-widget-kind='wealth_key_figures'] [data-role='kf-part'][data-part='cash']", { timeout: 10000 });
   await settle(page);
-  // The review seed's figures, as the UAT read them (88.307,02 EUR, of it
-  // 69.128,26 in securities and 19.178,75 in cash, a quote of 21,7 %): the
-  // tile holds figures of that length, whatever this walk's seed books.
+  // As full as an S gets, whatever this walk's seed books: five lines, three
+  // of them with the longest class name.
   await page.evaluate(() => {
-    const w = document.querySelector("[data-widget-kind='wealth_key_figures']");
-    const set = (sel, text) => {
-      const el = w.querySelector(sel);
-      if (el) el.textContent = text;
-    };
-    set("[data-role='kf-securities'] b", "69.128,26");
-    set("[data-role='kf-cash'] b", "19.178,75");
-    set(".key-figures__quote", "Cashquote 21,7 %");
+    const legend = document.querySelector("[data-widget-kind='wealth_key_figures'] .key-figures__legend");
+    const cash = legend.querySelector("[data-part='cash']");
+    while (legend.children.length < 5) legend.insertBefore(cash.cloneNode(true), cash);
+    [...legend.children].slice(0, 3).forEach((line) => {
+      line.querySelector("[data-name-slot]").textContent = "Aktienanleihe (Reverse Convertible)";
+    });
   });
   const added = await page.evaluate(() => {
     const rect = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
     const w = document.querySelector("[data-widget-kind='wealth_key_figures']");
-    // The tile: since Sprint 34 C2 an S's parts stand in its slots, and
-    // since C3 its empty wide form is not drawn on the grid.
-    const body = w;
-    const quote = w.querySelector(".key-figures__quote");
     const undo = w.querySelector("[data-role='edit-undo']");
     const drawer = document.querySelector(".dashboard-catalogue.is-open");
     let covered = false;
@@ -293,12 +286,23 @@ async function tileWalk(browser, at) {
       const top = document.elementFromPoint(u.left + u.width / 2, u.top + u.height / 2);
       covered = top !== null && !undo.contains(top);
     }
-    return { body: rect(body), quote: rect(quote), undo: rect(undo), covered };
+    return {
+      tile: rect(w),
+      foot: rect(w.querySelector(":scope > .widget__foot")),
+      last: rect([...w.querySelectorAll("[data-role='kf-part']")].pop()),
+      shares: [...w.querySelectorAll("[data-role='kf-part'] > dd")].map(rect),
+      undo: rect(undo),
+      covered
+    };
   });
   console.error("added at S: " + JSON.stringify(added));
   check(
-    added.quote && added.quote.height > 0 && added.quote.bottom <= added.body.bottom + 0.5 && added.quote.right <= added.body.right + 0.5,
-    "„Kennzahlen“ at S cuts its cash quote out of its tile: " + JSON.stringify(added)
+    added.last.height > 0 && added.last.bottom <= added.foot.top + 0.5 && added.foot.bottom <= added.tile.bottom + 0.5,
+    "„Kennzahlen“ at S cuts its last line out of its tile: " + JSON.stringify(added)
+  );
+  check(
+    added.shares.length === 5 && added.shares.every((r) => r.width > 0 && r.right <= added.tile.right + 0.5),
+    "„Kennzahlen“ at S cuts a share at its tile's side: " + JSON.stringify(added)
   );
   check(added.undo && !added.covered, "the open drawer lies over the note's „Rückgängig“: " + JSON.stringify(added));
   await page.keyboard.press("Control+z");

@@ -37,4 +37,19 @@ defmodule PortfolixirWeb.Portfolio.CategoryColorsTest do
     assert CategoryColors.cash() not in palette
     assert CategoryColors.unassigned() not in palette
   end
+
+  # User story (ADR-0062, amendment of 2026-12-31, point 2):
+  # As the operator who reads an asset class in two widgets,
+  # I want it in one colour in both,
+  # so that I know it again without its name.
+  #
+  # Acceptance criteria:
+  # - A class takes its colour from the asset-class tree's; without a class,
+  #   or for a code the tree does not hold, it is the unclassified's grey.
+  test "an asset class takes the tree's colour, one of none the unclassified's" do
+    colors = %{"etf" => "#111111"}
+
+    assert for(code <- ["etf", nil, "unheard_of"], do: CategoryColors.asset_class(colors, code)) ==
+             ["#111111", CategoryColors.unassigned(), CategoryColors.unassigned()]
+  end
 end

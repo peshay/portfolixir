@@ -19024,11 +19024,12 @@ a.widget__menu-option {
 /* --- S32 W5 end --- */
 /* --- S32 W1 begin --- */
 /* „Kennzahlen“ (Sprint 32 W1; board ux-design-2026-11-25-sprint32/06 ①,
-   variant A): the total with its split at the left, the three returns
+   variant A): the total with its parts at the left, the three returns
    beside it, each column after a hairline; the value bridge under them
    on a muted band. The figures are the anatomy's (`Widget.figure/1`);
-   the bar draws the cash quote, decorative, the legend carries the
-   amounts. Under 720 px the returns go under the total. */
+   the bar draws the parts' shares, decorative, the legend carries them
+   (ADR-0062's amendment of 2026-12-31, points 1 and 2). Under 720 px the
+   returns go under the total. */
 .key-figures {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 2fr);
@@ -19056,27 +19057,141 @@ a.widget__menu-option {
   padding-left: var(--space-3);
 }
 
-.key-figures__split {
-  display: grid;
-  gap: var(--space-1);
-}
-
+/* The bar: a segment per part, growing by its share, a line of the tile's
+   colour between two, so two parts of one colour stay apart. */
 .key-figures__bar {
   display: flex;
   height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--color-bg-muted);
 }
 
-.key-figures__bar-securities,
-.key-figures__swatch--securities {
-  background: var(--color-accent);
+.key-figures__bar > span {
+  flex: 0 1 0;
+  min-width: 0;
 }
 
-/* The cash share takes Wealth's cash colour (`CategoryColors.cash/0`),
-   set inline, as the stacked chart's cash band does. */
+.key-figures__bar > span + span {
+  border-left: 2px solid var(--color-bg-elevated);
+}
+
+/* The legend, a part to a line: its swatch and name, its share at the
+   line's end, the name giving way with an ellipsis and the share never. At
+   „Zeile“ the parts stand side by side and wrap whole. */
 .key-figures__legend {
+  display: grid;
+  column-gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.key-figures__part {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.key-figures__part > dt {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--color-text-muted);
+}
+
+.key-figures__part > dd {
+  flex: none;
+  margin: 0;
+  color: var(--color-text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-figures__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.key-figures--row .key-figures__legend {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.key-figures--row .key-figures__part > dt {
+  flex: 0 1 auto;
+}
+
+/* The parts at S and M. On the grid they stand from the figure's track to
+   the foot (G1's rule for a part of no track of its own) and size only the
+   flexible rest between them, so a neighbour's figure and line stay where
+   they are, and a tile with less room grows instead of cutting a part. The
+   gaps are close, so that an S's five lines stand in its two units beside a
+   footer of two lines, „Gesamtwert“'s with its warning. M lists them in two
+   columns, down the first, and its companions follow after a hairline. */
+.key-figures__parts {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.key-figures__parts--m {
+  gap: var(--space-1);
+}
+
+.key-figures__parts--m .key-figures__legend {
+  display: block;
+  columns: 2;
+  column-gap: var(--space-4);
+}
+
+.key-figures__parts--m .key-figures__part {
+  break-inside: avoid;
+}
+
+.key-figures__parts--m > .widget-short__companion:has(> .widget-companions) {
+  margin-top: 0;
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border);
+}
+
+/* An S's footer: the view, and under it what the shares are of. */
+.key-figures__scope {
+  display: grid;
+  min-width: 0;
+}
+
+.key-figures__scope > [data-name-slot] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget__foot > [data-role="widget-scope"]:has(> .key-figures__scope) {
+  display: block;
+  height: auto;
+}
+
+.widget__foot > [data-role="widget-scope"]:has(> .key-figures__scope)::before {
+  content: none;
+}
+
+/* An M's warning shares the footer's line with the view, as „Gesamtwert“
+   M's does. */
+@container dashboard (width >= 720px) {
+  .dashboard-grid > .dashboard-widget[data-widget-kind="wealth_key_figures"].widget--m > .widget__foot > .widget-warning {
+    flex: 0 1 auto;
+  }
+}
+
+/* The amounts beside the parts at „Zeile“. */
+.key-figures__split {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
@@ -19085,18 +19200,19 @@ a.widget__menu-option {
   font-size: 13px;
 }
 
-.key-figures__legend b {
+.key-figures__split b {
   color: var(--color-text);
 }
 
-/* The cash quote keeps its name and figure together: where the S tile is
-   too narrow, the pair wraps as one (S32 closing act). */
+/* The cash quote keeps its name and figure together: where the line is too
+   narrow, the pair wraps as one (S32 closing act). */
 .key-figures__quote {
   white-space: nowrap;
 }
 
 .key-figures__swatch {
   display: inline-block;
+  flex: none;
   width: 10px;
   height: 10px;
   margin-right: var(--space-1);

@@ -144,6 +144,8 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   # Acceptance criteria:
   # - Each row: a kind, its title, its figure, its line, and what its
   #   companion draws.
+  # - „Kennzahlen“ draws the parts of the wealth in place of a figure and its
+  #   line, the cash last (ADR-0062, amendment of 2026-12-31, point 1).
   test "S: each kind's title, figure, line and companion", %{s: s} do
     rows = [
       {"total_value", "Gesamtwert", ~r/\A[\d.]+,\d\d EUR\z/, ~r/TTWROR/, "svg"},
@@ -154,7 +156,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
       {"movers", "Tops und Flops", ~r/%\z/, ~r/./, "[data-role='movers-row']"},
       {"snapshots", "Snapshots", ~r/%\z/, ~r/\d\d\.\d\d\.\d{4}/, "svg"},
       {"concentration", "Klumpenrisiko", ~r/\A[\d.]+\z/, ~r/./, ".risk-hhi__track"},
-      {"wealth_key_figures", "Kennzahlen", ~r/\A[\d.]+,\d\d EUR\z/, ~r/Wertpapiere.*Cash/, nil},
+      {"wealth_key_figures", "Kennzahlen", ~r/\A\z/, ~r/\A\z/, nil},
       {"cash_accounts", "Cash", ~r/\A[\d.]+,\d\d EUR\z/, ~r/Konten.*Cashquote/, nil}
     ]
 
@@ -176,6 +178,9 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     assert Enum.sort(for row <- rows, do: elem(row, 0)) == Enum.sort(kinds(s)),
            "a kind on the S board without a row"
+
+    parts = texts(tile(s, "wealth_key_figures", "S"), "[data-slot='parts'] [data-role='kf-part']")
+    assert length(parts) == 5 and List.last(parts) =~ ~r/\ACash -?[\d.]+,\d %\z/, inspect(parts)
 
     # „Datenqualität“'s line opens its most severe finding's list; „Tops und
     # Flops“ names the highest on its line and the lowest beside its return.
@@ -258,11 +263,10 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
             {"Ausgelassen", "#{length(since["gaps"]["unvalued_securities"])} Wertpapiere"}
         }
       },
+      # The parts of the wealth stand in place of the total and its line.
       "wealth_key_figures" => %{
-        figure: eur(valuation["total_with_cash"]),
-        line:
-          "Wertpapiere #{Format.money(Decimal.new(valuation["total_value"]))} · " <>
-            "Cash #{Format.money(Decimal.new(valuation["total_cash"]))}",
+        figure: "",
+        line: "",
         companions: %{
           "kf-result" => {"Ergebnis · 1J", result(key_figures)},
           "kf-ttwror" => {"TTWROR · 1J", signed_percent(key_figures["ttwror"])},

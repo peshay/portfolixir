@@ -126,6 +126,23 @@ defmodule Portfolixir.Classifications do
   end
 
   @doc """
+  The colour of each asset class by its code: the one its category carries in
+  the built-in asset-class tree, which the operator may have chosen, else the
+  default it is seeded with. The allocation draws the tree in the same colours.
+  """
+  @spec asset_class_colors() :: %{String.t() => String.t()}
+  def asset_class_colors do
+    stored =
+      from(category in Category,
+        join: tree in assoc(category, :classification),
+        where: tree.key == "asset_class" and not is_nil(category.color),
+        select: {category.key, category.color}
+      )
+
+    Map.merge(@asset_class_colors, Map.new(Repo.all(stored)))
+  end
+
+  @doc """
   Lists one classification's categories, ordered the same way as the trees.
 
   Works for built-in and custom classifications alike; built-in categories are

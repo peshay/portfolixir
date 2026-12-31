@@ -51,9 +51,11 @@ defmodule PortfolixirWeb.Api.V1.Contract do
       # What the wealth consists of (ADR-0062, amendment of 2026-12-31).
       date: ~D[2026-12-31],
       summary:
-        "Sprint 43, K1 (ADR-0062, amendment of 2026-12-31, points 2 and 6): the valuation of " <>
-          "a view and of every account answers what its total consists of, a part per asset " <>
-          "class and the cash. No endpoint or tool is added, no field and no figure is changed.",
+        "Sprint 43, K1 and K2 (ADR-0062, amendment of 2026-12-31, points 1, 2 and 6): the " <>
+          "valuation of a view and of every account answers what its total consists of, a part " <>
+          "per asset class and the cash, and the dashboard widget wealth_key_figures draws it, " <>
+          "at S and M in place of the total; no stored layout changes. No endpoint or tool is " <>
+          "added, no field and no figure is changed.",
       endpoints: [],
       tools: [],
       parameters: [

@@ -6,10 +6,14 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # draws both, and every figure it draws is compared with its route's
   # for the same scope and period. What a module draws from its read alone
   # is in test/portfolixir_web/dashboard/widgets/. Synthetic data only.
-  use PortfolixirWeb.ConnCase, async: true
+  # group: :builtin_classifications -- „Kennzahlen“'s test recolours a class of
+  # the built-in tree, whose keys are unique across the database.
+  use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
 
   import Phoenix.LiveViewTest
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1]
+
+  import Portfolixir.DashboardFixtures,
+    only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1, template_copy!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -42,8 +46,10 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.Catalog.AssetClasses
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
+  alias Portfolixir.Dashboards
   alias Portfolixir.Repo
   alias PortfolixirWeb.Format
 
@@ -167,6 +173,75 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     wealth = page(conn, "/portfolio")
     assert text(wealth, "#kpi-ttwror strong") == at.("kf-ttwror-value")
     assert text(wealth, "[data-role='period-gain'] b") == at.("kf-result-value")
+  end
+
+  # User story (ADR-0062, amendment of 2026-12-31, points 1 and 2):
+  # As the operator whose dashboard holds „Gesamtwert“ and „Kennzahlen“,
+  # I want „Kennzahlen“ to draw the parts of the wealth the agent reads too,
+  # so that the screen and the agent never name two compositions.
+  #
+  # Acceptance criteria:
+  # - At S, M and „Zeile“ the legend's lines are GET /api/v1/valuation's
+  #   by_asset_class, each class by its name with its share, the cash last; S
+  #   sums what follows the third class, five being held.
+  # - A class wears the colour the operator gave it in the asset-class tree,
+  #   as the allocation draws it.
+  # - The change moves nothing: a stored dashboard and „Überblick“ draw every
+  #   item at the size and the place stored, and the opening stores nothing.
+  test "Kennzahlen: the parts of the wealth as the API answers them, no layout moved",
+       %{conn: conn} do
+    %{home: home} = seed()
+
+    for {class, price} <- [equity: "30", crypto: "20", bond: "15", fund: "10"] do
+      security = create_security!(name: "Synthetic #{class}", asset_class: "#{class}")
+      buy!(home, security, quantity: "50", price: price, date: Date.add(Clock.today(), -20))
+    end
+
+    :ok = Classifications.ensure_builtins()
+    tree = Enum.find(Classifications.list_classifications(), &(&1.key == "asset_class"))
+    etf = Enum.find(Classifications.list_categories(tree.id), &(&1.key == "etf"))
+    {:ok, _etf} = Classifications.recolor_category(Actor.owner_ui(), etf, "#123456")
+
+    mine = dashboard!("Mine", stacked(for size <- ~w(S M row), do: {"wealth_key_figures", size}))
+    %{"classes" => classes, "cash" => cash} = api_data("/api/v1/valuation")["by_asset_class"]
+    assert length(classes) == 5
+
+    percent = &(Format.percent(Decimal.new(&1)) <> " %")
+
+    lines =
+      for part <- classes,
+          do: AssetClasses.label(part["asset_class"]) <> " " <> percent.(part["share"])
+
+    cash_line = "Cash " <> percent.(cash["share"])
+    [fourth, fifth] = for part <- Enum.drop(classes, 3), do: Decimal.new(part["share"])
+    others = "2 more classes " <> percent.(Decimal.to_string(Decimal.add(fourth, fifth)))
+
+    page = page(conn, "/dashboards/#{mine.id}")
+
+    for {size, expected} <- [
+          {"S", Enum.take(lines, 3) ++ [others, cash_line]},
+          {"M", lines ++ [cash_line]},
+          {"row", lines ++ [cash_line]}
+        ] do
+      tile = "[data-widget-kind='wealth_key_figures'][data-size='#{size}'] "
+      assert {size, texts(page, tile <> "[data-role='kf-part']")} == {size, expected}
+
+      segment = tile <> "[data-role='kf-segment'][data-part='etf']"
+      assert {size, attribute(page, segment, "style") =~ "background: #123456"} == {size, true}
+    end
+
+    for stored <- [mine, template_copy!("overview")] do
+      drawn =
+        for {_tag, attributes, _parts} <-
+              conn |> page("/dashboards/#{stored.id}") |> Floki.find("section[data-widget-kind]"),
+            at = Map.new(attributes),
+            do: Enum.map(~w(data-widget-kind data-size data-col data-row), &at[&1])
+
+      layout = for i <- stored.layout, do: [i["kind"], i["size"], "#{i["col"]}", "#{i["row"]}"]
+      assert Enum.sort(drawn) == Enum.sort(layout)
+      %{layout: layout_now, lock_version: version} = Dashboards.get_dashboard(stored.id)
+      assert {layout_now, version} == {stored.layout, stored.lock_version}
+    end
   end
 
   # User story (Sprint 32 closing act, PR 2, the correctness lens):
