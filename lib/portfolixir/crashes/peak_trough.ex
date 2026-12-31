@@ -13,8 +13,8 @@ defmodule Portfolixir.Crashes.PeakTrough do
        highs the **latest**, so the decline starts on the last day at the
        high.
     2. A window **opens** on the first close for which
-       `(peak − close) / peak ≥ 0.10`, compared exactly: as
-       `(peak − close) × 10 ≥ peak`, a `Decimal` product with no division
+       `(peak − close) / peak ≥ 0.05`, compared exactly: as
+       `(peak − close) × 20 ≥ peak`, a `Decimal` product with no division
        and no rounding before the comparison. Its `start` is the peak's date.
        A close read across a split is the fraction `stored × q / p`
        (`Portfolixir.Catalog.QuoteAdjustment.exact_close/1`), and every
@@ -28,6 +28,15 @@ defmodule Portfolixir.Crashes.PeakTrough do
        running peak, so windows never overlap.
     5. A window not recovered by the last close is **ongoing**:
        `provisional: true`, its trough the lowest close so far.
+    6. Its **depth** (the amendment of 2027-01-01, J1) is `:crash` when its
+       trough lies at least 10 % below the peak, compared as exactly
+       (`× 10`), else `:dip`. `detect/2` answers the windows from the depth
+       the caller names, the crashes alone unless it names the dips.
+
+  A window's start is the peak and its end the recovery, so neither depends
+  on a threshold: the crashes are the same windows whether the dips are
+  answered beside them or not, and a dip that falls on becomes a crash under
+  the same start.
 
   A decline in several legs with no recovery in between is one window.
   Each window names `max_gap_days`, the longest span in calendar days
@@ -45,9 +54,12 @@ defmodule Portfolixir.Crashes.PeakTrough do
   alias Portfolixir.Catalog.QuoteAdjustment
 
   @rule "peak_trough_v1"
-  @threshold "0.10"
-  # (peak − close) / peak ≥ 1/10  ⇔  (peak − close) × 10 ≥ peak, for peak > 0.
-  @threshold_inverse Decimal.new(10)
+  @thresholds %{crash: "0.10", dip: "0.05"}
+  # (peak − close) / peak ≥ 1/n  ⇔  (peak − close) × n ≥ peak, for peak > 0.
+  @inverses %{crash: Decimal.new(10), dip: Decimal.new(20)}
+
+  @typedoc "How deep a window's fall is: a crash from 10 %, a dip from 5 % to under 10 %."
+  @type depth :: :crash | :dip
 
   @typedoc """
   One close: its date and display close; an adjusted row's `stored_close`
@@ -62,6 +74,7 @@ defmodule Portfolixir.Crashes.PeakTrough do
           trough: Date.t(),
           trough_close: Decimal.t(),
           decline: Decimal.t(),
+          depth: depth(),
           recovered_on: Date.t() | nil,
           provisional: boolean(),
           max_gap_days: pos_integer()
@@ -71,9 +84,12 @@ defmodule Portfolixir.Crashes.PeakTrough do
   @spec rule() :: String.t()
   def rule, do: @rule
 
-  @doc "The fixed threshold (ADR-0058 §2), as the computation basis states it."
-  @spec threshold() :: String.t()
-  def threshold, do: @threshold
+  @doc """
+  The fixed threshold of a depth (ADR-0058 §2; the amendment of 2027-01-01,
+  J1), as the computation basis states it.
+  """
+  @spec threshold(depth()) :: String.t()
+  def threshold(depth \\ :crash), do: Map.fetch!(@thresholds, depth)
 
   @doc "A detected window's key: `d:<benchmark_security_id>:<start>` (ADR-0058 §2)."
   @spec key(pos_integer(), Date.t()) :: String.t()
@@ -83,10 +99,17 @@ defmodule Portfolixir.Crashes.PeakTrough do
   @doc """
   The windows `points` hold, oldest first. `points` is a list of
   `%{date, close}` in any order, with `stored_close` and `display_ratio`
-  when read across a split; other keys are ignored.
+  when read across a split; other keys are ignored. `min_depth` is the least
+  depth answered: `:crash`, the default, or `:dip` for the dips too.
   """
-  @spec detect([point()]) :: [window()]
-  def detect(points) when is_list(points) do
+  @spec detect([point()], depth()) :: [window()]
+  def detect(points, min_depth \\ :crash) when is_list(points) and min_depth in [:crash, :dip] do
+    windows = falls(points)
+
+    if min_depth == :crash, do: Enum.filter(windows, &(&1.depth == :crash)), else: windows
+  end
+
+  defp falls(points) do
     points
     |> Enum.filter(&positive?(&1.close))
     |> Enum.map(&%{date: &1.date, close: &1.close, exact: QuoteAdjustment.exact_close(&1)})
@@ -98,7 +121,7 @@ defmodule Portfolixir.Crashes.PeakTrough do
   defp walk([first | rest]), do: watch(rest, %{peak: first, last: first, gap: 0}, [])
 
   # No window open: the running peak moves up, or on an equal close to the
-  # later day; a close 10 % or more below it opens a window. The longest gap
+  # later day; a close 5 % or more below it opens a window. The longest gap
   # since the peak is kept, because a window's span starts at its peak.
   defp watch([], _state, windows), do: Enum.reverse(windows)
 
@@ -107,7 +130,7 @@ defmodule Portfolixir.Crashes.PeakTrough do
       at_or_above?(close, peak) ->
         watch(rest, %{peak: close, last: close, gap: 0}, windows)
 
-      opens?(peak, close) ->
+      at_least?(:dip, peak, close) ->
         fall(rest, Map.put(step(state, close), :trough, close), windows)
 
       true ->
@@ -147,6 +170,7 @@ defmodule Portfolixir.Crashes.PeakTrough do
       trough: trough.date,
       trough_close: trough.close,
       decline: decline(trough, peak),
+      depth: if(at_least?(:crash, peak, trough), do: :crash, else: :dip),
       recovered_on: recovered_on,
       provisional: is_nil(recovered_on),
       max_gap_days: open.gap
@@ -159,14 +183,14 @@ defmodule Portfolixir.Crashes.PeakTrough do
   defp compare(%{exact: {a, b}}, %{exact: {c, d}}),
     do: Decimal.compare(Decimal.mult(a, d), Decimal.mult(c, b))
 
-  # (peak − close) × 10 ≥ peak over the fractions a/b (peak) and c/d
-  # (close), both sides multiplied by b·d: (a·d − c·b) × 10 ≥ a·d.
-  defp opens?(%{exact: {a, b}}, %{exact: {c, d}}) do
+  # (peak − close) × n ≥ peak over the fractions a/b (peak) and c/d
+  # (close), both sides multiplied by b·d: (a·d − c·b) × n ≥ a·d.
+  defp at_least?(depth, %{exact: {a, b}}, %{exact: {c, d}}) do
     peak = Decimal.mult(a, d)
 
     peak
     |> Decimal.sub(Decimal.mult(c, b))
-    |> Decimal.mult(@threshold_inverse)
+    |> Decimal.mult(Map.fetch!(@inverses, depth))
     |> Decimal.compare(peak) != :lt
   end
 

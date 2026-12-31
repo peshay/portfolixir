@@ -146,6 +146,7 @@
     },
     "universe": "catalogue",
     "window": {
+      "depth": null,
       "key": "m:@manual@",
       "kind": "manual",
       "max_gap_days": null,

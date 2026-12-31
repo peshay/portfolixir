@@ -245,6 +245,82 @@ defmodule Portfolixir.Crashes.PeakTroughTest do
              detect(points ++ [point("2025-03-07", "84")])
   end
 
+  # User story (ADR-0058, amendment of 2027-01-01, J1):
+  # As the operator who wants to see more falls than the crashes,
+  # I want a fall from 5 % found by the same rule and called a dip,
+  # so that every window I know keeps its dates and its key.
+  #
+  # Acceptance criteria:
+  # - Asked for dips, the rule answers each fall of at least 5 %, every one
+  #   with its depth: crash from exactly 10 %, dip from exactly 5 % to under
+  #   10 %; 4.99 % is neither, also where a peak has no exact binary form.
+  # - Asked for crashes, or for nothing, it answers the crashes alone, each
+  #   as it stands among the dips: a lower threshold adds windows between
+  #   the known ones and moves none.
+  # - A dip that falls on is a crash with the same start.
+  test "a fall from 5 % is a dip, and no crash moves for it" do
+    falls =
+      series([
+        {"2024-01-02", "100.00"},
+        {"2024-01-03", "95.01"},
+        {"2024-01-04", "100.00"},
+        {"2024-01-05", "95.00"},
+        {"2024-01-08", "100.00"},
+        {"2024-01-09", "90.01"},
+        {"2024-01-10", "123.45"},
+        {"2024-01-11", "117.2775001"},
+        {"2024-01-12", "123.45"},
+        {"2024-01-15", "117.2775"},
+        {"2024-01-16", "123.45"},
+        {"2024-01-17", "111.105"},
+        {"2024-01-18", "124"},
+        {"2024-01-19", "117"}
+      ])
+
+    shown = fn windows ->
+      for w <- windows,
+          do: {Date.to_iso8601(w.start), Decimal.to_string(w.trough_close), w.depth}
+    end
+
+    assert shown.(PeakTrough.detect(falls, :dip)) == [
+             {"2024-01-04", "95.00", :dip},
+             {"2024-01-08", "90.01", :dip},
+             {"2024-01-12", "117.2775", :dip},
+             {"2024-01-16", "111.105", :crash},
+             {"2024-01-18", "117", :dip}
+           ]
+
+    assert [%{provisional: true, recovered_on: nil}] =
+             falls |> PeakTrough.detect(:dip) |> Enum.filter(& &1.provisional)
+
+    assert shown.(PeakTrough.detect(falls, :crash)) == [{"2024-01-16", "111.105", :crash}]
+
+    assert [%{depth: :crash, trough_close: %Decimal{}}, %{depth: :crash, provisional: true}] =
+             PeakTrough.detect(falls ++ [point("2024-01-22", "110")])
+  end
+
+  property "the crashes are the dips' windows of 10 % and more, unchanged" do
+    check all(closes <- list_of(integer(80..110), min_length: 2, max_length: 60)) do
+      points =
+        closes
+        |> Enum.with_index()
+        |> Enum.map(fn {close, i} ->
+          %{date: Date.add(~D[2024-01-01], i), close: Decimal.new(close)}
+        end)
+
+      from_dips = PeakTrough.detect(points, :dip)
+
+      assert PeakTrough.detect(points) == Enum.filter(from_dips, &(&1.depth == :crash))
+
+      for window <- from_dips do
+        fall = Decimal.mult(Decimal.sub(window.peak_close, window.trough_close), 100)
+        percent = &Decimal.mult(window.peak_close, &1)
+        assert Decimal.compare(fall, percent.(5)) != :lt
+        assert window.depth == :crash == (Decimal.compare(fall, percent.(10)) != :lt)
+      end
+    end
+  end
+
   test "no closes, one close, or no fall of 10 % detect nothing" do
     assert PeakTrough.detect([]) == []
     assert detect(series([{"2024-01-02", "100"}])) == []

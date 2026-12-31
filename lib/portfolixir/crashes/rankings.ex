@@ -506,8 +506,8 @@ defmodule Portfolixir.Crashes.Rankings do
     |> Map.put(:standing, benchmark |> BenchmarkSecurity.standing() |> Atom.to_string())
   end
 
-  # A manual window's dates are fixed; a detected one is provisional until
-  # it recovers.
+  # A manual window's dates are fixed, and it has no depth; a detected one is
+  # provisional until it recovers.
   defp provisional?(window), do: Map.get(window, :provisional, false)
 
   defp window_read(window) do
@@ -517,6 +517,7 @@ defmodule Portfolixir.Crashes.Rankings do
       name: window.name,
       start: window.start,
       trough: window.trough,
+      depth: Map.get(window, :depth),
       provisional: provisional?(window),
       recovered_on: Map.get(window, :recovered_on),
       max_gap_days: Map.get(window, :max_gap_days)
@@ -534,7 +535,7 @@ defmodule Portfolixir.Crashes.Rankings do
       reference: reference_text(benchmark),
       window: Map.take(window_read(window), [:key, :kind, :start, :trough, :provisional]),
       rule: if(window.kind == "detected", do: PeakTrough.rule(), else: nil),
-      threshold: if(window.kind == "detected", do: PeakTrough.threshold(), else: nil),
+      threshold: if(window.kind == "detected", do: PeakTrough.threshold(window.depth), else: nil),
       dates: dates_text(window.kind),
       universe: universe_text(request.universe),
       list: request.list,

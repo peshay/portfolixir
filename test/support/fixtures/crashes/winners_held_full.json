@@ -117,6 +117,7 @@
     },
     "universe": "held",
     "window": {
+      "depth": "crash",
       "key": "d:@index@:2020-02-19",
       "kind": "detected",
       "max_gap_days": 148,

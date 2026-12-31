@@ -123,6 +123,7 @@ defmodule PortfolixirWeb.Api.V1.CrashJSON do
       :trough,
       :trough_close,
       :decline,
+      :depth,
       :recovered_on,
       :provisional,
       :max_gap_days

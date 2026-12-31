@@ -8,7 +8,8 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
       benchmark's closes, each with its name; the manual windows; the names
       whose key matches no window detected now (`unmatched_names`); the
       crash benchmark, or `reason` when none is chosen; the rule's
-      computation basis. Takes no parameter.
+      computation basis. `min_depth` (`crash`, the default, or `dip` for the
+      falls from 5 % too; the amendment of 2027-01-01, J2).
     * `GET /api/v1/crashes/:key/rankings` — one list of the window `key`:
       `list` (`losers`, the default, `winners` or `rebounders`), `universe`
       (`catalogue`, the default; `held`, the securities held today in any
@@ -45,6 +46,7 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
 
   plug(PortfolixirWeb.Api.V1.BodyObject, "window" when action in [:create, :update])
 
+  @index_params ~w(min_depth)
   @rankings_params ~w(list universe limit include_unanswered projection)
   @default_limit 8
   @name_fields ~w(name)
@@ -55,8 +57,10 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
   @detected_key ~r/\Ad:[1-9][0-9]*:[0-9]{4}-[0-9]{2}-[0-9]{2}\z/
 
   def index(conn, _params) do
-    case ClosedBody.check(conn, nil, []) do
-      :ok -> json(conn, %{data: CrashJSON.windows(Crashes.list_windows())})
+    with :ok <- closed_read(conn, @index_params),
+         {:ok, min_depth} <- min_depth(conn.query_params) do
+      json(conn, %{data: CrashJSON.windows(Crashes.list_windows(min_depth: min_depth))})
+    else
       {:error, errors} -> ClosedBody.refuse(conn, errors)
     end
   end
@@ -64,7 +68,7 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
   def rankings(conn, %{"key" => key}) do
     params = conn.query_params
 
-    with :ok <- closed_read(conn),
+    with :ok <- closed_read(conn, @rankings_params),
          {:ok, opts} <- rankings_opts(params),
          {:ok, projection} <- projection(params),
          {:ok, payload} <- Crashes.rankings(key, defaulted(params, "universe", "catalogue"), opts) do
@@ -109,12 +113,22 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
 
   # --- the read's parameters ---
 
-  defp closed_read(conn) do
+  defp closed_read(conn, params) do
     body = if is_map(conn.body_params), do: conn.body_params, else: %{}
 
-    case ClosedBody.unknown(Map.merge(conn.query_params, body), @rankings_params, "this read") do
+    case ClosedBody.unknown(Map.merge(conn.query_params, body), params, "this read") do
       empty when empty == %{} -> :ok
       errors -> {:error, errors}
+    end
+  end
+
+  # The least depth a read answers (the amendment of 2027-01-01, J2): the
+  # crashes unless the caller asks from the dips.
+  defp min_depth(params) do
+    case Map.get(params, "min_depth") do
+      value when value in [nil, "", "crash"] -> {:ok, :crash}
+      "dip" -> {:ok, :dip}
+      _other -> {:error, %{min_depth: ["is invalid: crash or dip"]}}
     end
   end
 
