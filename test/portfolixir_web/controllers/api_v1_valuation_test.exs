@@ -309,6 +309,71 @@ defmodule PortfolixirWeb.ApiV1ValuationTest do
     assert Map.drop(everything, scope) == Map.drop(total, scope)
   end
 
+  # User story (ADR-0062, amendment of 2026-12-31, points 2 and 6):
+  # As the agent asked what the wealth consists of,
+  # I want the value and the share of each asset class and of the cash in the
+  # valuation I read anyway,
+  # so that I quote the composition the operator's dashboard draws and sum no
+  # positions myself.
+  #
+  # Acceptance criteria:
+  # - A view and everything answer by_asset_class: the classes, the largest
+  #   first, with their value, their share of total_with_cash and their number
+  #   of positions, then the cash, then the positions no part holds; decimals
+  #   are strings, a class nobody gave is null.
+  # - It is there without the position rows too.
+  # - Its computation_basis says what a share is a part of and what no part
+  #   holds.
+  test "a view's and everything's valuation say what the total consists of" do
+    world = base_world()
+    deposit!(world, "1000", ~D[2026-01-01])
+    coin = create_security!(name: "Synthetic Coin", ticker: nil, asset_class: "crypto")
+    fund = create_security!(name: "Synthetic Fund", ticker: nil, asset_class: "fund")
+    unnamed = create_security!(name: "Part 98", ticker: nil, asset_class: nil)
+    dark = create_security!(name: "Part 99", ticker: nil, asset_class: "fund")
+
+    buy!(world, coin, quantity: "1", price: "100")
+    buy!(world, fund, quantity: "2", price: "250")
+    buy!(world, unnamed, quantity: "1", price: "50")
+    deliver_untraded!(world, dark, "5")
+
+    for path <- ["/api/v1/valuation", "/api/v1/views/#{view!("Everything", :all).id}/valuation"],
+        query <- ["", "?include_positions=false"] do
+      form = path <> query
+      {basis, parts} = Map.pop(api_data(form)["by_asset_class"], "computation_basis")
+
+      assert {form, parts} ==
+               {form,
+                %{
+                  "classes" => [
+                    %{
+                      "asset_class" => "fund",
+                      "value" => "500",
+                      "share" => "0.5",
+                      "position_count" => 1
+                    },
+                    %{
+                      "asset_class" => "crypto",
+                      "value" => "100",
+                      "share" => "0.1",
+                      "position_count" => 1
+                    },
+                    %{
+                      "asset_class" => nil,
+                      "value" => "50",
+                      "share" => "0.05",
+                      "position_count" => 1
+                    }
+                  ],
+                  "cash" => %{"value" => "350", "share" => "0.35"},
+                  "unvalued_position_count" => 1
+                }}
+
+      assert basis["share"] =~ "value / total_with_cash"
+      assert Enum.any?(basis["gaps"], &(&1 =~ "unvalued_position_count counts such securities"))
+    end
+  end
+
   # User story (ADR-0003):
   # As the agent quoting what the positions are worth,
   # I want a total that is their sum, no digit rounded away,

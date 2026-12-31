@@ -23,6 +23,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.Allocation
   alias Portfolixir.Portfolios.{CashAccount, Portfolio, SecuritiesAccount, Target}
+  alias Portfolixir.Portfolios.Composition
   alias Portfolixir.Portfolios.Performance.SaleHindsight
   alias Portfolixir.Portfolios.Snapshot
   alias Portfolixir.Portfolios.TargetPlan
@@ -1225,7 +1226,8 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   Serializes the cross-portfolio view valuation (ADR-0024): the `for_portfolio`
   shape with `view_id` in place of `portfolio_id`, plus account-level `overlap`
   data (which depots/cash accounts carry more than one of the view's included
-  buckets — badge data; the totals are already deduplicated).
+  buckets — badge data; the totals are already deduplicated) and
+  `by_asset_class`, what the total with cash consists of.
 
   With `view_id` nil it serializes the view-less total of every account
   (`Valuation.for_view(nil)`, #1007) in the same shape, its note naming that
@@ -1252,6 +1254,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       trade_priced_count: valuation.trade_priced_count,
       stale_priced_count: valuation.stale_priced_count,
       newest_quote_date: newest_quote_date(valuation),
+      # ADR-0062, amendment of 2026-12-31, point 2: with and without the
+      # position rows, so the roll-up read says what the total consists of.
+      by_asset_class: composition(valuation.by_asset_class),
       overlap: view_overlap(valuation.overlap),
       # Whether the view's resolution matches no account at all (fix round):
       # clients can hint "matches no accounts" instead of a silent 0 total.
@@ -1310,6 +1315,23 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   # is quote-priced.
   defp newest_quote_date(%{newest_quote_date: %Date{} = date}), do: Date.to_iso8601(date)
   defp newest_quote_date(_valuation), do: nil
+
+  defp composition(%{classes: classes, cash: cash} = parts) do
+    %{
+      classes:
+        Enum.map(classes, fn part ->
+          %{
+            asset_class: part.asset_class,
+            value: decimal(part.value),
+            share: decimal(part.share),
+            position_count: part.position_count
+          }
+        end),
+      cash: %{value: decimal(cash.value), share: decimal(cash.share)},
+      unvalued_position_count: parts.unvalued_position_count,
+      computation_basis: Composition.computation_basis()
+    }
+  end
 
   defp view_overlap(overlap) do
     %{

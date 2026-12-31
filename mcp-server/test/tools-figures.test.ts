@@ -399,6 +399,8 @@ describe("the tools of a portfolio's and a view's figures", () => {
   //   evaluates nothing (ADR-0047).
   // - A payment without a rate, a category's member without a price and a
   //   position without a value are named, never counted as zero.
+  // - A view's valuation says where it answers what the total consists of
+  //   (ADR-0062, amendment of 2026-12-31).
   // - Each says that its payload carries its computation basis and writes its
   //   figures as decimal strings; a figure over a period, how fresh it is.
   const says: Says = {
@@ -412,6 +414,8 @@ describe("the tools of a portfolio's and a view's figures", () => {
       "what no id reads": /Omit id for the total of every account/,
       "when that is the dashboard's total":
         /the dashboard's total if the first portfolio is in EUR and no default view is set/,
+      "what the total consists of": /by_asset_class: value and share of total_with_cash per asset class/,
+      ...BASIS,
       ...DECIMALS
     },
     [PERFORMANCE]: {

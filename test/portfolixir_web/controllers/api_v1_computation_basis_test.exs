@@ -59,6 +59,7 @@ defmodule PortfolixirWeb.ApiV1ComputationBasisTest do
       {book <> "/income", [], @report_parts},
       {"/sales/hindsight", [], @parts},
       {"/sales/hindsight?" <> benchmark, [], @parts},
+      {"/valuation", ["by_asset_class"], @parts},
       {book <> "/performance", [], @parts},
       {book <> "/performance/benchmark?" <> benchmark, [], @parts},
       {book <> "/performance/contribution", [], @parts},
