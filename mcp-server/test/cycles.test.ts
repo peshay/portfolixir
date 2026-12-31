@@ -169,6 +169,8 @@ describe("the chain, halving and cycle tools", () => {
         ...data,
         "that a band is no forecast": /not a forecast/,
         "what goes with a figure": /n and both ends/,
+        "that the next top can rest on a low that is not final": /provisional_anchor: .* not final/,
+        "that a new high is named": /the open one's low_so_far, high_so_far/,
         "that the parts are one evidence": /parts share their data/,
         "that it reads no past day": /no as_of/,
         "what aligned adds": /include=aligned/,
@@ -176,7 +178,8 @@ describe("the chain, halving and cycle tools", () => {
       },
       [DOSSIER]: {
         "what its cycles line holds":
-          /cycles: low and top, each \[from, to, price from, price to, state, n\], .* not a forecast/
+          /cycles: low and top, each \[from, to, price from, price to, state, n\], .* not a forecast/,
+        "how it marks a top that rests on a low not final": /n\], then provisional while top's low is not final/
       },
       [EVENT]: {
         "that a coin is bound first": /422 no_halving_chain/,
