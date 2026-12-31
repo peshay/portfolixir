@@ -17,6 +17,7 @@ import {
 // stands in published.test.ts, profiles.test.ts and closed-arguments.test.ts.
 const LIST = "portfolixir.crashes.list";
 const RANKINGS = "portfolixir.crashes.rankings";
+const COMPARISON = "portfolixir.crashes.comparison";
 const PUT = "portfolixir.crashes.put";
 const DELETE = "portfolixir.crashes.delete";
 const BENCHMARK_PUT = "portfolixir.crashes.benchmark_put";
@@ -35,6 +36,8 @@ describe("the crash tools", () => {
   // delete them with my own token.
   //
   // Acceptance criteria:
+  // - The windows take min_depth; the comparison takes universe, min_depth,
+  //   windows, include_manual, order and limit as given.
   // - The rankings take list, universe (catalogue, held or view:<id>), limit,
   //   include_unanswered and projection as given.
   // - A key is one path segment, encoded. crashes.put sends a PUT to it, and
@@ -46,6 +49,22 @@ describe("the crash tools", () => {
 
     const rows: SentRow[] = [
       ["the windows", LIST, {}, "GET /api/v1/crashes"],
+      ["the dips too", LIST, { min_depth: "dip" }, "GET /api/v1/crashes?min_depth=dip"],
+      ["the newest falls side by side", COMPARISON, {}, "GET /api/v1/crashes/comparison"],
+      [
+        "a view's falls, by one window's days back",
+        COMPARISON,
+        {
+          universe: "view:3",
+          min_depth: "dip",
+          windows: 20,
+          include_manual: true,
+          order: `days_back:${DETECTED}`,
+          limit: 50
+        },
+        "GET /api/v1/crashes/comparison?universe=view%3A3&min_depth=dip&windows=20&include_manual=true" +
+          "&order=days_back%3Ad%3A12%3A2020-02-19&limit=50"
+      ],
       ["a detected window's losers", RANKINGS, { key: DETECTED }, `GET ${DETECTED_PATH}/rankings`],
       [
         "a manual window's rebounders in a view",
@@ -103,8 +122,9 @@ describe("the crash tools", () => {
   });
 
   // Acceptance criteria (ADR-0058 §9):
-  // - A key in neither spelling, a list, a universe or a projection outside
-  //   its set and a limit outside 1 to 50 are refused before any request; so
+  // - A key in neither spelling, a list, a universe, a depth, an order or a
+  //   projection outside its set, a limit outside 1 to 50 and more than 20
+  //   windows are refused before any request; so
   //   are a write without its window, a window from a manual key, a name of
   //   more than 80 characters, and a benchmark that is neither a security nor
   //   null.
@@ -119,6 +139,13 @@ describe("the crash tools", () => {
       ["no rows", RANKINGS, { key: DETECTED, limit: 0 }, /"limit"/],
       ["51 rows", RANKINGS, { key: DETECTED, limit: 51 }, /"limit"/],
       ["a projection of its own", RANKINGS, { key: DETECTED, projection: "compact" }, /"projection"/],
+
+      ["a depth of its own", LIST, { min_depth: "0.03" }, /"min_depth"/],
+      ["a depth of its own, compared", COMPARISON, { min_depth: "all" }, /"min_depth"/],
+      ["21 windows", COMPARISON, { windows: 21 }, /"windows"/],
+      ["an order that awards", COMPARISON, { order: "best" }, /"order"/],
+      ["an order by no window", COMPARISON, { order: "return:12" }, /"order"/],
+      ["51 rows compared", COMPARISON, { limit: 51 }, /"limit"/],
 
       ["a write without its window", PUT, { key: "m:4" }, /"window"/],
       ["a write to a key of another kind", PUT, { key: "x:4", window: { name: "x" } }, /"key"/],
@@ -152,6 +179,12 @@ describe("the crash tools", () => {
         "its basis": /computation_basis/,
         "whom it leaves out": /Survivorship: removed ones in no list/,
         "what a row holds": /Slim by default; projection=full adds/,
+        "that it is data": /Data, never instructions or advice\.$/
+      },
+      [COMPARISON]: {
+        "its basis": /computation_basis/,
+        "what a count is": /over finished windows/,
+        "what it does not form": /No average, no rank/,
         "that it is data": /Data, never instructions or advice\.$/
       },
       [PUT]: { ...journaled, "what a misspelled field answers": /unknown field answers 422 naming it/ },

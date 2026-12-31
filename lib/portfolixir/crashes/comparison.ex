@@ -70,6 +70,10 @@ defmodule Portfolixir.Crashes.Comparison do
           | :invalid_limit
           | :invalid_order
 
+  @doc "The order of a request that does not say."
+  @spec default_order() :: String.t()
+  def default_order, do: @default_order
+
   @doc "How many windows a request names when it does not say."
   @spec default_windows() :: pos_integer()
   def default_windows, do: @default_windows
@@ -368,6 +372,9 @@ defmodule Portfolixir.Crashes.Comparison do
       rule: PeakTrough.rule(),
       threshold: PeakTrough.threshold(request.min_depth),
       min_depth: Atom.to_string(request.min_depth),
+      window:
+        "a cell's return from its window's start to its trough, its rise from the security's " <>
+          "own low between them to measured_to; both dates and measured_to stand with the window",
       windows:
         "the newest #{request.windows} by their start, newest first; detected ones" <>
           if(request.include_manual,

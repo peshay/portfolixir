@@ -99,8 +99,9 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
        form <- ["", "/portfolios/:portfolio_id", "/views/:view_id"],
        do: form <> "/performance/bands"
      ), :bands, ~w(bands computation_basis), []},
-    {"the crash windows and rankings", ["/crashes", "/crashes/:key/rankings"], :crashes,
-     ~w(entries unanswered_entries), []},
+    {"the crash windows and rankings",
+     ["/crashes", "/crashes/comparison", "/crashes/:key/rankings"], :crashes,
+     ~w(entries unanswered_entries rows cells), []},
     {"the halving cycles and their band", ["/securities/:security_id/cycles"], :cycles,
      ~w(cycles intervals low_to_top aligned points reason projection not_a_forecast band agree
         state window_ended parts anchor factors_used cones apex low_so_far high_so_far
@@ -633,7 +634,9 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
           read
         end
 
-      [read("/api/v1/crashes") | lists]
+      {path, data} = compared = read("/api/v1/crashes/comparison?include_manual=true")
+      assert [%{"cells" => [_cell | _rest]} | _rows] = data["rows"], path
+      [read("/api/v1/crashes?min_depth=dip"), compared | lists]
     end)
   end
 

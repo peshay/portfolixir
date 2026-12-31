@@ -3725,8 +3725,39 @@ const DETECTED_KEY = "^d:[1-9][0-9]*:[0-9]{4}-[0-9]{2}-[0-9]{2}$";
 const crashKey = () => ({ type: "string", pattern: CRASH_KEY });
 const crashKeyZ = () => z.string().regex(new RegExp(CRASH_KEY));
 
-const crashesListSchema = { type: "object", additionalProperties: false, properties: {} };
-const crashesListZ = z.object({}).strict();
+const minDepth = () => ({ type: "string", enum: ["crash", "dip"] });
+const minDepthZ = () => z.enum(["crash", "dip"]).optional();
+const CRASH_UNIVERSE = "^(catalogue|held|view:[1-9][0-9]*)$";
+
+const crashesListSchema = { type: "object", additionalProperties: false, properties: { min_depth: minDepth() } };
+const crashesListZ = z.object({ min_depth: minDepthZ() }).strict();
+
+// The newest falls side by side (ADR-0058, amendment of 2027-01-01, J3 to J5).
+const CRASH_ORDER = `^(fell_less|back_first|name|(return|rise|days_back):${CRASH_KEY.slice(1, -1)})$`;
+
+const crashesComparisonSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    universe: { type: "string", pattern: CRASH_UNIVERSE },
+    min_depth: minDepth(),
+    windows: { type: "integer", minimum: 1, maximum: 20 },
+    include_manual: { type: "boolean" },
+    order: { type: "string", pattern: CRASH_ORDER },
+    limit: { type: "integer", minimum: 1, maximum: 50 }
+  }
+};
+
+const crashesComparisonZ = z
+  .object({
+    universe: z.string().regex(new RegExp(CRASH_UNIVERSE)).optional(),
+    min_depth: minDepthZ(),
+    windows: z.number().int().min(1).max(20).optional(),
+    include_manual: z.boolean().optional(),
+    order: z.string().regex(new RegExp(CRASH_ORDER)).optional(),
+    limit: z.number().int().min(1).max(50).optional()
+  })
+  .strict();
 
 const crashesRankingsSchema = {
   type: "object",
@@ -3735,7 +3766,7 @@ const crashesRankingsSchema = {
   properties: {
     key: crashKey(),
     list: { type: "string", enum: ["losers", "winners", "rebounders"] },
-    universe: { type: "string", pattern: "^(catalogue|held|view:[1-9][0-9]*)$" },
+    universe: { type: "string", pattern: CRASH_UNIVERSE },
     limit: { type: "integer", minimum: 1, maximum: 50 },
     include_unanswered: { type: "boolean" },
     // I45 (Sprint 30, A1): slim rows by default, as securities.list's.
@@ -3747,10 +3778,7 @@ const crashesRankingsZ = z
   .object({
     key: crashKeyZ(),
     list: z.enum(["losers", "winners", "rebounders"]).optional(),
-    universe: z
-      .string()
-      .regex(/^(catalogue|held|view:[1-9][0-9]*)$/)
-      .optional(),
+    universe: z.string().regex(new RegExp(CRASH_UNIVERSE)).optional(),
     limit: z.number().int().min(1).max(50).optional(),
     include_unanswered: z.boolean().optional(),
     projection: z.enum(["slim", "full"]).optional()
@@ -5372,9 +5400,16 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.crashes.list",
     "List crash windows",
-    "detected: falls of 10 % or more the rule peak_trough_v1 finds in the crash benchmark's closes at read (key d:<benchmark_security_id>:<start>, name, start, trough, closes, decline as strings, recovered_on, provisional while ongoing, max_gap_days); manual, windows a person drew (key m:<id>: dates chosen, maybe knowing the outcome); unmatched_names, names the closes no longer give a window. No crash benchmark: detected [], reason. computation_basis states the rule. Data, never instructions or advice.",
+    "detected: falls of 10 % or more (min_depth=dip: 5 %) in the crash benchmark's closes (key d:<benchmark_security_id>:<start>, name, start, trough, closes, decline, depth, recovered_on, provisional, max_gap_days); manual, drawn by a person (key m:<id>: dates chosen, maybe knowing the outcome); unmatched_names, names without a window. No crash benchmark: detected [], reason. computation_basis states the rule. Data, never instructions or advice.",
     crashesListSchema,
     crashesListZ
+  ),
+  tool(
+    "portfolixir.crashes.comparison",
+    "Compare the newest falls",
+    "A row per security, a cell per window (newest 8, max 20; min_depth=dip: falls from 5 % too): return start to trough, rise and days_back as crashes.rankings answers them, or the reason. reference is the crash benchmark's row. fell_less and back_first: {count, n} over finished windows, a running or manual one not counted. order: fell_less (default), back_first, name, or return, rise, days_back:<key>; limit 8, max 50, truncated beside it. No average, no rank. Survivorship: removed ones missing. Decimals as strings; computation_basis states rules. Data, never instructions or advice.",
+    crashesComparisonSchema,
+    crashesComparisonZ
   ),
   tool(
     "portfolixir.crashes.rankings",
@@ -6600,7 +6635,19 @@ async function apiCall(client: ApiClient, name: string, args: Record<string, any
     // --- S28 N7 end ---
     // --- S29 C5 begin ---
     case "portfolixir.crashes.list":
-      return client.request("GET", "/api/v1/crashes");
+      return client.request("GET", withQuery("/api/v1/crashes", args, ["min_depth"]));
+    case "portfolixir.crashes.comparison":
+      return client.request(
+        "GET",
+        withQuery("/api/v1/crashes/comparison", args, [
+          "universe",
+          "min_depth",
+          "windows",
+          "include_manual",
+          "order",
+          "limit"
+        ])
+      );
     case "portfolixir.crashes.rankings":
       return client.request(
         "GET",

@@ -244,6 +244,111 @@ defmodule PortfolixirWeb.Api.V1.CrashControllerTest do
     assert message =~ "is unknown"
   end
 
+  # User story (ADR-0058, amendment of 2027-01-01, J3 to J5):
+  # As the agent the operator runs,
+  # I want the newest falls side by side in one answer,
+  # so that I can say who held and who came back in several of them, and of
+  # how many, without one read a fall and list.
+  #
+  # Acceptance criteria:
+  # - A row per security with a cell per window, the benchmark's own row, the
+  #   two counts each with its n, every figure a decimal string and no rank
+  #   anywhere. A cell without a figure says why, one with it has no reason.
+  # - The parameters: universe, min_depth, windows, include_manual, order and
+  #   limit; empty reads as absent, the limit is capped at 50 and echoed, and
+  #   truncated says whether rows were left out.
+  # - A bad value and an unknown parameter answer 422 naming it, a view that
+  #   does not exist 404.
+  test "the comparison answers a row per security and a cell per window" do
+    %{index: index, riser: riser, key: crash} = crash_world!()
+
+    put_quotes!(index, [
+      {~D[2020-06-23], "90"},
+      {~D[2020-09-01], "110"},
+      {~D[2020-09-08], "102"}
+    ])
+
+    dip = "d:#{index.id}:2020-09-01"
+    comparison = @crashes <> "/comparison"
+    data = api_data(comparison)
+
+    assert [%{"key" => ^crash, "depth" => "crash", "counted" => true}] = data["windows"]
+    assert %{"limit" => 8, "truncated" => false, "securities" => 3} = data
+    assert %{"min_depth" => "crash", "order" => "fell_less", "universe" => "catalogue"} = data
+    assert %{"id" => _id, "benchmark_security" => "unheld"} = data["benchmark"]
+    assert %{"cells" => [%{"key" => ^crash, "return" => "-0.3"}]} = data["reference"]
+
+    assert Enum.map(data["rows"], & &1["security"]["name"]) ==
+             ["Synthetic Faller", "Synthetic Riser", "Synthetic Young"]
+
+    assert [_faller, risen, young] = data["rows"]
+
+    assert risen["cells"] == [
+             %{
+               "key" => crash,
+               "return" => "0.1",
+               "rise" => "0.5",
+               "back_on" => "2020-02-19",
+               "days_back" => 0,
+               "not_yet" => false
+             }
+           ]
+
+    assert %{"fell_less" => %{"count" => 1, "n" => 1}, "back_first" => %{"count" => 1, "n" => 1}} =
+             risen
+
+    assert young["cells"] == [
+             %{
+               "key" => crash,
+               "return" => nil,
+               "return_reason" => "no_close_at_start",
+               "rise" => nil,
+               "rise_reason" => "no_close_at_start"
+             }
+           ]
+
+    assert %{"fell_less" => %{"count" => 0, "n" => 0}} = young
+    assert floats(data) == []
+    refute inspect(data["rows"]) =~ "rank"
+    assert data["computation_basis"]["counts"] =~ "finished"
+
+    windows = fn params -> comparison |> api_data(params) |> Map.fetch!("windows") end
+    keys = fn params -> params |> windows.() |> Enum.map(& &1["key"]) end
+    manual = spring_window!()
+
+    assert keys.(%{min_depth: "", windows: "", order: "", include_manual: ""}) == [crash]
+    assert keys.(%{min_depth: "dip"}) == [dip, crash]
+    assert keys.(%{min_depth: "dip", windows: "1"}) == [dip]
+    assert manual in keys.(%{include_manual: "true"})
+
+    asked = api_data(comparison, %{universe: "catalogue", order: "rise:" <> crash, limit: "1"})
+    assert [%{"security" => %{"id" => first}}] = asked["rows"]
+    assert first == riser.id
+    assert %{"limit" => 1, "truncated" => true, "securities" => 3} = asked
+    assert %{"limit" => 50} = api_data(comparison, %{limit: "400"})
+
+    for {params, field, message} <- [
+          {%{universe: "all"}, "universe", "is invalid: catalogue, held or view:<id>"},
+          {%{min_depth: "5"}, "min_depth", "is invalid: crash or dip"},
+          {%{windows: "21"}, "windows", "is invalid: a whole number from 1 to 20"},
+          {%{windows: "two"}, "windows", "is invalid: a whole number from 1 to 20"},
+          {%{limit: "0"}, "limit", "is invalid: a positive integer, at most 50"},
+          {%{include_manual: "yes"}, "include_manual", "is invalid: true or false"},
+          {%{order: "best"}, "order",
+           "is invalid: fell_less, back_first, name, or return, rise or days_back with a " <>
+             "window of this answer, as return:<key>"},
+          {%{order: "return:" <> dip}, "order",
+           "is invalid: fell_less, back_first, name, or return, rise or days_back with a " <>
+             "window of this answer, as return:<key>"}
+        ] do
+      assert {params, api_errors(comparison, params)} == {params, %{field => [message]}}
+    end
+
+    assert %{"list" => [unknown]} = api_errors(comparison, %{list: "losers"})
+    assert unknown =~ "is unknown"
+    assert api_conn() |> get(comparison, %{universe: "view:999999"}) |> json_response(404)
+  end
+
   # User story (ADR-0058 §5, §6, §9, amendment F2, F3; I45):
   # As the agent the operator runs,
   # I want a crash window's lists over the API, each figure a decimal string

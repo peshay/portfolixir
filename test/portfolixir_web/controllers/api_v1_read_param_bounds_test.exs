@@ -96,8 +96,8 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     asset_class_caps consumer ack_cursor page max_rows assignment actor_type operation
     include_scenarios security_id portfolio_id
     securities_account_id classification_id category_id cluster_id plan_id view_id target_id
-    running_balance_for)
-  @numbers ~w(offset days year top_n tax_year)
+    running_balance_for min_depth include_manual order)
+  @numbers ~w(offset days year top_n tax_year windows)
   @dates ~w(from to as_of since due_before)
 
   @portfolio "/api/v1/portfolios/:portfolio_id"
@@ -169,6 +169,8 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
       min_materiality page prompt_version since view_id),
     "/api/v1/news/registry" => ~w(cursor limit),
     "/api/v1/news/unlabeled" => ~w(limit prompt_version),
+    "/api/v1/crashes" => ~w(min_depth),
+    "/api/v1/crashes/comparison" => ~w(include_manual limit min_depth order universe windows),
     "/api/v1/crashes/:key/rankings" => ~w(include_unanswered limit list projection universe),
     "/api/v1/transactions" => ~w(fields from limit portfolio_id running_balance_for
       securities_account_id security_id since to),

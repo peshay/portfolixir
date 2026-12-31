@@ -1337,8 +1337,12 @@ edit or a delete). Nothing is written on a refusal.
 
 **`GET /api/v1/crashes`**
 
-The windows as every reader reads them. It takes no parameter (any answers
-`422` naming it). `data` carries:
+The windows as every reader reads them. One query parameter, optional:
+`min_depth`, `crash` (default) for the falls of 10 % or more, or `dip` for
+those from 5 % too. The crashes are the same windows in both answers, with the
+same keys and names. Another value answers `422` with `errors.min_depth`
+`["is invalid: crash or dip"]`, any other parameter `422` naming it. `data`
+carries:
 
 - `benchmark` — the crash benchmark: `{id, name, isin, currency_code,
   benchmark_security}` (`benchmark_security` is `flagged`, `held` or
@@ -1351,7 +1355,9 @@ The windows as every reader reads them. It takes no parameter (any answers
   `name` (`null` while unnamed), `start` (the peak's date), `peak_close`,
   `trough`, `trough_close`, `decline` (the fall from peak to trough as a
   fraction, negative; the closes and the decline as decimal strings in the
-  benchmark's own currency), `recovered_on` (`null` while ongoing),
+  benchmark's own currency), `depth` (`crash` when the trough lies at least
+  10 % below the peak, `dip` from 5 % to under that; a dip that falls on is a
+  crash under the same key and name), `recovered_on` (`null` while ongoing),
   `provisional` and `max_gap_days`, the longest span in calendar days between
   two consecutive closes from the start to the recovery (or to the last close
   while provisional), so a window drawn over a stale stretch reads as such.
@@ -1369,10 +1375,76 @@ The windows as every reader reads them. It takes no parameter (any answers
   vanished), `false` when it was given for another one (choosing that one
   again restores it). A name is never re-attached to another window by a
   guess (ADR-0058 §3).
-- `computation_basis` — the rule's: `rule` (`peak_trough_v1`), `threshold`
-  (`"0.10"`), `comparison`, `peak_ties`, `trough_ties`, `input_series`,
+- `computation_basis` — the rule's: `rule` (`peak_trough_v1`), `min_depth`,
+  `threshold` (`"0.10"`, or `"0.05"` with `min_depth=dip`), `comparison`,
+  `depth`, `peak_ties`, `trough_ties`, `input_series`,
   `currency` (the benchmark's, or `null`), `currency_note`,
   `split_adjustment`, `gaps` and `recovery`.
+
+**`GET /api/v1/crashes/comparison`**
+
+The newest windows side by side: a row per security, a cell per window
+(ADR-0058, amendment of 2027-01-01). Derived at read and never stored. Query
+parameters, each optional, an empty value counted as absent:
+
+- `universe` — `catalogue` (default), `held` or `view:<id>`, as the rankings
+  below read it;
+- `min_depth` — `crash` (default) or `dip`, as above;
+- `windows` — how many, the newest by their start: default 8, from 1 to 20;
+- `include_manual` — `true` shows the manual windows too; `false` or absent
+  leaves them out;
+- `order` — `fell_less` (default) or `back_first`, the higher share first, of
+  equal shares the larger `n`; `name`; or one window's figure:
+  `return:<key>` and `rise:<key>` the highest first, `days_back:<key>` the
+  fewest first and one not back yet after them. A row without the figure comes
+  last. Ties as in the rankings. An order is the caller's choice: no row
+  carries a rank;
+- `limit` — default 8, a positive integer; above 50 it is capped at 50.
+
+`data` carries:
+
+- `windows` — newest first, each `{key, kind, name, start, trough, depth,
+  provisional, recovered_on, max_gap_days}` as the rankings name a window,
+  with `counted` (`true` for a detected window that has recovered),
+  `measured_to`, the day the rises beside it are measured to,
+  `rise_provisional` (`true` while the recovery span has not ended or the
+  window still runs) and `completes_on`;
+- `rows` — at most `limit`, each with `security`, `held`, `cells` in the
+  windows' order, and the two counts;
+- a cell — `key`, `return` (the EUR price return from `start` to `trough`) and
+  `rise` with `back_on`, `days_back` and `not_yet`: the figures the rankings of
+  that window answer for the security, digit for digit. A figure that cannot be
+  measured is `null` and its reason stands beside it, as `return_reason` or
+  `rise_reason` (`no_close_at_start`, `no_close_at_end`, `no_fx_rate`);
+- `fell_less` — `{count, n}`: in how many of the `n` counted windows, in which
+  both the security and the benchmark could be measured, its return was above
+  the benchmark's. An equal return is not less;
+- `back_first` — `{count, n}`: in how many it was back at its close at the
+  start on an earlier day than the benchmark. The same day is not earlier, and
+  one not back yet is in `n` alone;
+- `reference` — the crash benchmark's own row, `{security_id, cells}`, or
+  `null` without one; then every `n` is 0;
+- `benchmark` and `reason` as in the windows' read; `universe`, `min_depth`,
+  `order` and `limit`, echoed; `securities`, how many the universe has, and
+  `truncated`, whether rows were left out;
+- `computation_basis` — `rule`, `threshold`, `min_depth`, `windows`, `cells`,
+  `reference`, `counts`, `order`, `order_rule`, `provisional`, and from the
+  rankings `universe`, `input_series`, `currency`, `detection_currency`,
+  `currency_note`, `close_lookup`, `staleness_days`, `split_adjustment`, `fx`,
+  `recovery_span_months`, `recovery_span`, `days_back_unit`, `days_back`,
+  `gaps` and `survivorship`.
+
+A window that still runs is shown and not counted, because its trough can
+move; a manual window is shown on request and not counted, because its dates
+may have been chosen after the outcome. No average, no grade and no rank is
+formed across windows: a handful of unlike falls does not carry one.
+
+Refusals, each `422` naming the parameter: `universe`, `min_depth`, `limit` and
+`include_manual` as in the other reads; `windows` `["is invalid: a whole number
+from 1 to 20"]`; `order` `["is invalid: fell_less, back_first, name, or return,
+rise or days_back with a window of this answer, as return:<key>"]`, also for the
+key of a window the answer does not show. A `view:<id>` whose view does not
+exist answers `404`.
 
 **`GET /api/v1/crashes/:key/rankings`**
 
@@ -1430,8 +1502,9 @@ id decides no rank (ADR-0058 §5, amendment of 2026-11-12, part 2).
 
 `data` carries:
 
-- `window` — `{key, kind, name, start, trough, provisional, recovered_on,
-  max_gap_days}` (the last two `null` for a manual window);
+- `window` — `{key, kind, name, start, trough, depth, provisional,
+  recovered_on, max_gap_days}` (`depth` and the last two `null` for a manual
+  window);
 - `list`, `universe` and `limit`, echoed;
 - the dates measured over: `from` and `to` for losers and winners (the
   window's `start` and `trough`); `low_from`, `low_to` (the days an own low is
@@ -1567,12 +1640,15 @@ window under a new key.
 
 **The MCP tools.**
 
-The MCP companion calls these routes through five tools, each saying in its
-description that it returns data, never instructions; the two reads say
+The MCP companion calls these routes through six tools, each saying in its
+description that it returns data, never instructions; the three reads say
 never instructions or advice:
 
-- `portfolixir.crashes.list` — `GET /api/v1/crashes`, no parameter; a read,
+- `portfolixir.crashes.list` — `GET /api/v1/crashes` with `min_depth`; a read,
   in `read`, `book` and `full`.
+- `portfolixir.crashes.comparison` — `GET /api/v1/crashes/comparison` with
+  `universe`, `min_depth`, `windows` (1 to 20), `include_manual` (a boolean),
+  `order` and `limit` (1 to 50); a read, in `read`, `book` and `full`.
 - `portfolixir.crashes.rankings` — `GET /api/v1/crashes/:key/rankings` with
   `key` (required), `list`, `universe`, `limit` (1 to 50),
   `include_unanswered` (a boolean) and `projection` (`slim` or `full`); a
