@@ -146,10 +146,13 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #
   # Acceptance criteria:
   # - At 393 px the name field takes the bar's line; every control of the
-  #   bar is 44 px high or more and inside the window; „Dashboard löschen
+  #   bar, „Platz im Menü“ among them, is 44 px high or more and inside the
+  #   window; „Dashboard löschen
   #   …“ is the bar's last button; the page does not scroll sideways.
   # - At 1200 px the field stands on the line of „Fertig“, and the delete
   #   ends the line.
+  # - At both, Tab goes from the name to „Platz im Menü“, a digit chooses the
+  #   place, the focus staying, and „Zurücksetzen“ shows the one read again.
   # - At both, the delete opens the dialog with the focus on „Abbrechen“;
   #   Esc closes it, the focus back on „Dashboard löschen …“; nothing is
   #   deleted.
@@ -158,8 +161,8 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   61 characters; Enter) is said under the field on one line; no
   #   control of the bar moves (±1 px), on any of its lines, the bar keeps
   #   its height, the form its width, and the status line still speaks.
-  # - The walk's attack: a narrowed field and a flattened delete are both
-  #   caught, and so is the first fix's rule (the error's line drawn only
+  # - The walk's attack: a narrowed field, a flattened delete and a flattened
+  #   place are caught, and so is the first fix's rule (the error's line drawn only
   #   when it speaks), which moved „Dashboard löschen …“ down.
   test "the edit bar's name field and delete, and the dialog's focus", %{
     found: found,
@@ -170,6 +173,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
     assert Enum.any?(caught, &(&1 =~ "393 px: the name field is"))
     assert Enum.any?(caught, &(&1 =~ "393 px: dashboard-delete is"))
+    assert Enum.any?(caught, &(&1 =~ "393 px: dashboard-edit-place is"))
 
     assert Enum.any?(
              caught,

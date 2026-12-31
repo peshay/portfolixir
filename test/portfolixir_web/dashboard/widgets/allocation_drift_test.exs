@@ -107,8 +107,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
   #   listed from 5 pp on, the largest drift first, three at most; a fourth
   #   one, and one a level further down, is counted.
   # - A tree without a second level, or with one inside ±5 pp, draws no block.
-  # - Core and cash are on target, so the table gives no row an arithmetic,
-  #   not even where a row below bears the same name.
+  # - Core and cash are on target, so the table gives each an amount of zero,
+  #   also where a row below bears the same name and is off target.
   test "the block of deeper drifts lists three, counts the rest, and is absent without one" do
     for {plan, below, listed, rest} <- [
           {"no second level", [], [], []},
@@ -130,7 +130,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
       names = page |> Floki.find("[#{block}-row']") |> Floki.attribute("data-name")
 
       assert {plan, names} == {plan, listed}
-      assert {plan, texts(page, "[data-role='allocation-drift-row'] #{arithmetic}")} == {plan, []}
+
+      assert {plan, texts(page, "[data-role='allocation-drift-row'] #{arithmetic}")} ==
+               {plan, ["Core ≈ 0.00 EUR", "Cash ≈ 0.00 EUR"]}
+
       assert {plan, texts(page, "[#{block}-rest']")} == {plan, rest}
       assert {plan, Floki.find(page, "[#{block}']") == []} == {plan, listed == []}
     end

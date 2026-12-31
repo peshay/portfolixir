@@ -2213,6 +2213,14 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S34 E1 end ---
 
+  # The bar's „Platz im Menü“: the place chosen is kept in the edit, as the
+  # name is, and stored by „Fertig“; one the menu does not have changes
+  # nothing.
+  def handle_event("edit_menu_place", params, %{assigns: %{edit: %Edit{} = edit}} = socket) do
+    place = LiveParam.integer(params["place"], 1..max(edit.places, 1))
+    {:noreply, assign(socket, :edit, Edit.put_place(edit, place))}
+  end
+
   # --- S34 E2 begin ---
   # „Dashboard löschen …“ (#1567; ADR-0062's amendment of 2026-12-03,
   # point 5; board 01 A ②, ③): the app's delete dialog on the dashboard
@@ -2299,6 +2307,18 @@ defmodule PortfolixirWeb.DashboardLive do
         {:error, :not_found} ->
           {:noreply, push_navigate(socket, to: "/")}
 
+        # The place chosen is gone: a dashboard was deleted elsewhere since
+        # the edit read the menu. The select offers what there is now.
+        {:error, {:invalid_fields, %{"place" => _message}}} ->
+          {:noreply,
+           assign(socket,
+             edit: Edit.in_menu(edit, Dashboards.menu_place(edit.dashboard.id)),
+             edit_say:
+               gettext(
+                 "The menu has fewer places now, so nothing was saved; check the place, then choose “Done” again."
+               )
+           )}
+
         {:error, _refusal} ->
           {:noreply, assign(socket, :edit_say, gettext("Couldn't save the dashboard."))}
       end
@@ -2332,7 +2352,7 @@ defmodule PortfolixirWeb.DashboardLive do
     {:noreply,
      socket
      |> assign(
-       edit: Edit.rebase(edit),
+       edit: Edit.rebase(edit, Dashboards.menu_place(edit.dashboard.id)),
        edit_say: gettext("Editing continues; “Done” replaces the stored version shown before.")
      )
      |> push_event("dashboard-edit-focus", %{ids: ["dashboard-edit-done"]})}
@@ -2642,7 +2662,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # handle, else „Fertig“ (Sprint 31 closing act, Y3: the button pressed is
   # gone from the page); with the catalogue open, to its first entry.
   defp start_edit(socket, dashboard, catalogue_open) do
-    edit = Edit.start(dashboard)
+    edit = Edit.start(dashboard, Dashboards.menu_place(dashboard.id))
     socket = assign(socket, full: nil, full_shown: nil)
 
     focus =
@@ -2814,18 +2834,41 @@ defmodule PortfolixirWeb.DashboardLive do
     socket
     |> assign(edit: nil, edit_say: say, edit_note: nil, edit_name_error: nil)
     |> then(&pinned_board({:ok, dashboard}, &1))
+    |> own_address(dashboard)
     |> push_event("dashboard-edit-focus", %{ids: ["dashboard-edit-start"]})
   end
 
+  # `/` names the menu's first dashboard: where the one the page shows is no
+  # longer that, the page takes the shown one's own address, its query kept,
+  # so the next pick of a period does not open another.
+  defp own_address(%{assigns: %{live_action: :index}} = socket, %{id: id}) do
+    case Dashboards.menu_place(id) do
+      {1, _places} ->
+        socket
+
+      _further_down ->
+        address = %{URI.parse(socket.assigns.page_address) | path: "/dashboards/#{id}"}
+        push_patch(socket, to: URI.to_string(address), replace: true)
+    end
+  end
+
+  defp own_address(socket, _dashboard), do: socket
+
   # --- S34 E1 begin ---
   # „Fertig“'s one write: the name and the layout, with the lock_version
-  # the edit read (`Dashboards.replace_dashboard/3`, journaled once).
+  # the edit read (`Dashboards.replace_dashboard/4`, journaled once), and the
+  # place in the menu where another was chosen, which moves the dashboards
+  # between the two in the same transaction.
   defp save_edit(%Edit{} = edit) do
-    Dashboards.replace_dashboard(Actor.owner_ui(), edit.dashboard.id, %{
+    attrs = %{
       "name" => Edit.stored_name(edit),
       "layout" => edit.layout,
       "lock_version" => edit.dashboard.lock_version
-    })
+    }
+
+    Dashboards.replace_dashboard(Actor.owner_ui(), edit.dashboard.id, attrs,
+      place: Edit.new_place(edit)
+    )
   end
 
   # A refused save: the name's refusal at the field, in the page's
@@ -3223,6 +3266,24 @@ defmodule PortfolixirWeb.DashboardLive do
                 class="field-error"
                 role="alert"
               ><%= @edit_name_error %></p>
+            </form>
+            <%!-- The dashboard's place in the menu, stored by „Fertig“ too;
+                 a menu of one has no other place to offer. --%>
+            <form
+              :if={@edit.places > 1}
+              id="dashboard-edit-place-form"
+              class="dashboard-edit-place"
+              phx-change="edit_menu_place"
+              data-no-submit
+            >
+              <label for="dashboard-edit-place"><%= gettext("Place in the menu") %></label>
+              <select id="dashboard-edit-place" name="place" data-role="edit-place">
+                <option
+                  :for={place <- 1..@edit.places//1}
+                  value={place}
+                  selected={place == @edit.place}
+                ><%= place %></option>
+              </select>
             </form>
             <button
               type="button"

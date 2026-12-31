@@ -15,7 +15,10 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.CycleFixtures, only: [recent_shift: 1, synthetic_cycle_coin!: 1]
+
+  import Portfolixir.CycleFixtures,
+    only: [recent_shift: 1, recent_shift: 2, synthetic_cycle_coin!: 1]
+
   import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1, deposit!: 3]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
@@ -25,6 +28,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Catalog.Quote
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.SecurityCycles
   alias Portfolixir.Clock
   alias Portfolixir.Repo
@@ -56,10 +60,10 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   defp href(payload), do: "/securities/#{payload.security_id}?tab=chart&cycles=1"
 
   # The widget as the page draws it, over every security with the view.
-  defp draw(size) do
-    views = SecurityCycles.views()
+  defp draw(size), do: draw(size, SecurityCycles.views())
 
-    in_german(fn ->
+  defp draw(size, views, locale \\ "de") do
+    Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
       render_component(&Cycle.widget/1,
         item: item(size),
         views: views,
@@ -317,8 +321,8 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   #   verdict word: no „kaufen“, „verkaufen“, „halten“, „Top erreicht“,
   #   „Einstieg“, „Ausstieg“, no „buy“, „sell“, „hold“, „signal“.
   # - In the privacy mode no price stands in the tile: the bands' ends,
-  #   the last close and the axis' values are hidden; the windows and the
-  #   n stay.
+  #   the low so far, the last close and the axis' values are hidden; the
+  #   windows, the n and the low's fall stay.
   test "no verdict word, and no price in the privacy mode" do
     _coin = recent_coin!(name: "Synthetic Cycle Coin")
 
@@ -363,9 +367,116 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       refute shown =~ "5.599,50"
       refute shown =~ "1.000,00"
       assert Floki.find(tile, "[data-role='cycle-band-price'] .pf-mask") != []
+      low = Floki.find(tile, "[data-role='cycle-low-so-far']")
+      assert Floki.find(low, ".pf-mask") != []
+      assert text(low) =~ "-33,3% vom Top"
       assert Enum.all?(Floki.find(tile, ".chart-plot__value"), &(text(&1) == ""))
       assert text(Floki.find(tile, "[data-role='cycle-band-parts']")) =~ "n\u00A0=\u00A0"
     end
+  end
+
+  # The coin with `closes` written over the fixture's, given on the fixture's
+  # own calendar, whose next low's band runs from 2019-12-29 to 2020-12-31
+  # by 300 to 382.93 USD and whose open window's top is 1500 on 2019-10-01.
+  # Moved so that every close lies before today.
+  defp coin_after!(name, closes) do
+    shift = recent_shift(Clock.today(), 300)
+    coin = synthetic_cycle_coin!(name: name, shift_days: shift)
+
+    rows =
+      for {date, close} <- closes,
+          do: %{date: Date.add(date, shift), close: Decimal.new(close), source: "manual"}
+
+    {:ok, _count} = Quotes.upsert_many(coin.id, rows)
+    coin
+  end
+
+  # User story (ADR-0060 §2 and §11: every surface shows the same read):
+  # As the operator whose coin closed lower after the next low's band had
+  # ended,
+  # I want the open window's low so far by the next low's band, with its
+  # price and date, its fall from the window's top and, where the tile has
+  # room, how long after the top and after the band's end it came,
+  # so that „erreicht · Fenster vorbei“ never hides a newer, deeper low.
+  #
+  # Acceptance criteria:
+  # - The line is the read's `low_so_far` and the open cycle's
+  #   `max_drawdown`; „bisher“ marks it as not final. The band, its state
+  #   and the next top's cell stay as they are.
+  # - L: the price, the date and the fall, under the bands across the tile
+  #   (as the body's first line: in a band's cell it made the tile taller
+  #   than its four units, test/browser/dashboard_widths_test.exs). XL: in
+  #   the next low's cell, also the days after the top and, once the
+  #   window has ended and the low lies after it, the days after the
+  #   band's end.
+  # - A part without its source is left out: no fall and no days after the
+  #   top before the top is an anchor (§2), nothing after the band's end
+  #   for a low inside the band, no line without a low so far.
+  test "the open window's low so far stands by the next low's band, each part with its source" do
+    rows = [
+      {"a lower close after the band's end",
+       [{~D[2020-10-01], "350"}, {~D[2021-01-15], "250"}, {~D[2021-01-25], "320"}],
+       "erreicht · Fenster vorbei",
+       %{
+         price: "250,00 USD",
+         l: " · -83,3% vom Top",
+         xl: " · -83,3% vom Top · 472 Tage nach dem Top · 15 Tage nach dem Bandende"
+       }},
+      {"a low inside the band, its window over",
+       [{~D[2020-10-01], "350"}, {~D[2021-01-25], "400"}], "erreicht · Fenster vorbei",
+       %{
+         price: "350,00 USD",
+         l: " · -76,7% vom Top",
+         xl: " · -76,7% vom Top · 366 Tage nach dem Top"
+       }},
+      {"no anchored top yet, the band's window over",
+       [{~D[2020-05-01], "1300"}, {~D[2020-06-01], "1250"}], "verfehlt · Fenster vorbei",
+       %{price: "1.250,00 USD", l: "", xl: " · 31 Tage nach dem Bandende"}},
+      {"no low so far", [{~D[2020-05-01], "1600"}], "verfehlt · Fenster vorbei", nil}
+    ]
+
+    for {name, closes, state, line} <- rows do
+      coin = coin_after!(name, closes)
+      api = api_data("/api/v1/securities/#{coin.id}/cycles")
+      low = api["projection"]["next_low"]["low_so_far"]
+      views = Enum.filter(SecurityCycles.views(), &(&1.security_id == coin.id))
+      assert is_nil(low) == is_nil(line), name
+
+      for size <- ~w(L XL) do
+        tile = draw(size, views)
+        assert texts(tile, "[data-event='next_low'] dt") == ["Nächstes Tief · " <> state], name
+
+        place =
+          if size == "XL",
+            do: "[data-slot='body'] [data-event='next_low'] > ",
+            else: "[data-slot='body'] .widget-cycle > "
+
+        expected =
+          if line,
+            do: [
+              "Tief bisher #{line.price} am #{date(low["date"])}" <>
+                if(size == "XL", do: line.xl, else: line.l)
+            ],
+            else: []
+
+        assert {name, size, texts(tile, place <> "[data-role='cycle-low-so-far']")} ==
+                 {name, size, expected}
+
+        assert length(Floki.find(tile, "[data-role='cycle-low-so-far']")) == length(expected)
+      end
+    end
+  end
+
+  # The same line in English, the source's wording, and its singular; the
+  # story stands above.
+  test "the low so far reads in English, one day in the singular" do
+    coin = coin_after!("English Coin", [{~D[2020-10-01], "350"}, {~D[2021-01-01], "250"}])
+    low = api_data("/api/v1/securities/#{coin.id}/cycles")["projection"]["next_low"]["low_so_far"]
+
+    assert texts(draw("XL", SecurityCycles.views(), "en"), "[data-role='cycle-low-so-far']") == [
+             "Low so far 250.00 USD on #{low["date"]} · -83.3% from the top · " <>
+               "458 days after the top · 1 day after the band's end"
+           ]
   end
 
   # User story (ADR-0060 §11):

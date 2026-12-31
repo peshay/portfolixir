@@ -17,6 +17,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       is the hull of (ADR-0060 §5, §8: never a single date or price), or
       that no part has enough data, with the parts' n: at L the
       companions, at XL a column at the picture's left;
+    * the open window's low so far, not final until the next halving
+      (ADR-0060 §2): its price, its date and its fall from the window's
+      top; at L under the bands across the tile, at XL in the next low's
+      cell, there also the days after that top and, for a low after the
+      band's window, the days after the band's end;
     * the picture: the closes since that halving on a logarithmic axis,
       the halvings as rules (the next one, an estimate, dashed), the day
       as a hairline, and each band a window in time by a range in price, a
@@ -135,10 +140,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
           <%!-- The picture (board 02 ③; ADR-0062's amendment of
                2026-12-08, point 1): the closes since the halving on a log
                axis on K1's plot, the halvings as rules, the bands as
-               windows by price ranges; at XL the bands at its left. --%>
+               windows by price ranges; at XL the bands at its left. At L
+               the low so far is the body's first line: in a band's cell
+               it wrapped and made the tile taller than its four units,
+               which a body never does (Sprint 34 G1). --%>
           <div class="widget-cycle__body" data-slot="body" data-role="cycle-body">
             <div class={["widget-cycle", @xl && "widget-cycle--xl"]}>
-              <.bands :if={@xl} events={@cycle.events} currency={@payload.currency_code} />
+              <.bands :if={@xl} events={@cycle.events} low={@cycle.low} currency={@payload.currency_code} />
+              <p :if={not @xl and @cycle.low != nil} class="widget-cycle__low num" data-role="cycle-low-so-far"><.low low={@cycle.low} currency={@payload.currency_code} /></p>
               <div class="widget-cycle__picture">
                 <%= if @cycle.drawn? do %>
                   <div class="widget-cycle__plot" data-plot-slot>
@@ -180,11 +189,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   end
 
   attr(:events, :list, required: true)
+  attr(:low, :any, default: nil, doc: "`low_so_far/2`, for the next low's cell")
   attr(:currency, :string, required: true)
 
   # The two bands as companions (board 03): each its event and state over
   # both ends of its price range, its window and the n of each part it is
-  # the hull of; an event without a band says so, with each part's n.
+  # the hull of; an event without a band says so, with each part's n. At XL
+  # the next low's cell ends with the open window's low so far.
   defp bands(assigns) do
     ~H"""
     <dl class="widget-companions widget-cycle__bands" data-anatomy="companions" data-role="cycle-bands">
@@ -203,8 +214,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
           <dd class="widget-cycle__band-sub" data-role="cycle-band-reason"><%= absent_text(event.reason) %></dd>
           <dd class="widget-cycle__band-sub" data-role="cycle-band-parts"><%= parts_text(event.parts, fn _part -> true end) %></dd>
         <% end %>
+        <dd
+          :if={event.event == :next_low and @low != nil}
+          class="widget-cycle__band-sub num"
+          data-role="cycle-low-so-far"
+        ><.low low={@low} currency={@currency} /></dd>
       </div>
     </dl>
+    """
+  end
+
+  attr(:low, :map, required: true, doc: "`low_so_far/2`")
+  attr(:currency, :string, required: true)
+
+  # The low so far's line; it breaks only between its parts.
+  defp low(assigns) do
+    ~H"""
+    <%= gettext("Low so far") %> <span><%= Format.decimal(@low.close, 2) %> <%= @currency %></span> <span><%= pgettext("cycle line", "on %{date}", date: Format.date(@low.date)) %></span><%= for part <- @low.parts do %> · <span><%= part %></span><% end %>
     """
   end
 
@@ -231,6 +257,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       halving: halving,
       last: List.last(points),
       events: events,
+      low: low_so_far(payload, xl),
       drawn?: match?([_, _ | _], points),
       points: points |> thin() |> Enum.map(&%{date: &1.date, value: &1.close}),
       domain: {halving, last},
@@ -360,6 +387,55 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       do: PrivacyMode.hidden(),
       else: "#{Format.decimal(from, 2)} – #{Format.decimal(to, 2)}"
   end
+
+  # The open window's low so far as the read answers it, `nil` without one,
+  # with the parts of its line that have their source: the fall from the
+  # window's top (`max_drawdown`) and the days after it once that top is an
+  # anchor (ADR-0060 §2), and the days after the band's end where the
+  # window has ended before the low. The days stand at XL alone: at L they
+  # would take a second line from the picture.
+  defp low_so_far(%{projection: %{next_low: %{low_so_far: %{} = low} = event}} = payload, xl) do
+    open = Enum.find(payload.cycles, &(&1.kind == :open))
+
+    top_parts =
+      case open do
+        %{top: %{anchor: true} = top, max_drawdown: %Decimal{} = fall} ->
+          [gettext("%{change} from the top", change: Format.signed_percent(fall) <> "%")] ++
+            if(xl, do: [after_top(Date.diff(low.date, top.date))], else: [])
+
+        _no_anchor ->
+          []
+      end
+
+    %{
+      close: low.close,
+      date: low.date,
+      parts: top_parts ++ if(xl, do: after_band(event), else: [])
+    }
+  end
+
+  defp low_so_far(_payload, _xl), do: nil
+
+  defp after_top(days),
+    do: ngettext("%{count} day after the top", "%{count} days after the top", days)
+
+  defp after_band(%{window_ended: true, band: %{window: %{to: to}}, low_so_far: low}) do
+    case Date.diff(low.date, to) do
+      days when days > 0 ->
+        [
+          ngettext(
+            "%{count} day after the band's end",
+            "%{count} days after the band's end",
+            days
+          )
+        ]
+
+      _inside ->
+        []
+    end
+  end
+
+  defp after_band(_event), do: []
 
   # The parts, each with its time n (ADR-0060 §4). A part's own spaces do
   # not break, so a narrow column wraps between parts, never inside one

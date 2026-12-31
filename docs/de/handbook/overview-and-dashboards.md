@@ -36,7 +36,7 @@ nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
 ## Was du tun kannst
 
 - [Die Ansicht und den Zeitraum eines Dashboards wählen](#übersichts-seite)
-- [Die mitgelieferte Vorlage in ein eigenes Dashboard kopieren, eines umbenennen oder löschen](#übersichts-seite)
+- [Die mitgelieferte Vorlage in ein eigenes Dashboard kopieren, eines umbenennen, umsortieren oder löschen](#übersichts-seite)
 - [Widgets hinzufügen, verschieben, in der Größe ändern und entfernen](/de/guides/widgets.html)
 - [Einen Zeitraum für ein einzelnes Widget festpinnen oder einen eigenen Zeitraum anlegen](#übersichts-seite)
 - [Ein Widget in seiner vollen Größe zeigen oder das Formular öffnen, zu dem es führt, und zurück](#die-volle-größe)
@@ -229,6 +229,22 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   `PUT` oder `PATCH` und `DELETE /api/v1/dashboards/<id>` (zuerst
   `?dry_run=true`) und die Werkzeuge `portfolixir.dashboards.put` und
   `portfolixir.dashboards.delete` des Begleiters.
+- **Die Reihenfolge im Menü.** Sind zwei oder mehr Dashboards gespeichert,
+  trägt die Leiste des Bearbeitungsmodus neben dem Namen **Platz im
+  Menü**: eine Liste von 1 bis zur Zahl Ihrer Dashboards, die zeigt, wo
+  dieses steht. Wählen Sie einen anderen Platz, speichert **Fertig** ihn
+  mit dem Namen und dem Layout, alles oder nichts; die Dashboards zwischen
+  den beiden Plätzen rücken um einen auf oder ab, und das Menü zeigt die
+  neue Reihenfolge sofort. Das erste Dashboard im Menü ist das, das `/`
+  öffnet. **Zurücksetzen** holt den gespeicherten Platz zurück. Das Journal
+  bekommt einen Eintrag für dieses Dashboard und einen für jedes andere,
+  dessen gespeicherte Position sich änderte. Wurde das Dashboard inzwischen
+  anderswo geändert, verschiebt **Fertig** nichts, wie es auch sonst nichts
+  speichert, und **Weiter bearbeiten** behält den gewählten Platz. Auch ein
+  Dashboard, das Platz gemacht hat, gilt als geändert: Eine Bearbeitung,
+  die in einem anderen Tab noch offen ist, erfährt es bei ihrem **Fertig**.
+  Ein Start-Dashboard, das eine spätere Version mitbringt, steht direkt
+  nach dem Überblick.
 - **Die Breite entscheidet das Layout, nie das Gerät.** Sobald das
   Dashboard selbst 720 px breit ist (ein aufgeklapptes Telefon oder ein
   Tablet, und ab etwa 1000 px neben der Seitenleiste), stehen die Widgets
@@ -437,8 +453,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Kategorien im Wert öffnet. **Allokation und Drift** zeigt Ist und Soll als
   zwei Anteilsbalken, jeden Teil in der Farbe seiner Kategorie, und
   darunter jede Kategorie der obersten Ebene des Steuerungsbaums und Cash
-  mit Ist- und Sollgewicht, Drift mit Balken und, für die Kategorien ab
-  ±5 pp, in der Spalte „≈ zum Soll“ den Betrag, der jede Lücke schlösse;
+  mit Ist- und Sollgewicht, Drift mit Balken und in der Spalte „≈ zum Soll“
+  den Betrag, der die Lücke schlösse, bei einer Drift unter ±5 pp gedämpft;
   unter der Tabelle die größten Abweichungen eine Ebene tiefer, höchstens
   drei, jede mit Drift und Betrag („nur Anzeige, kein Auftrag“): die Drift
   in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; der

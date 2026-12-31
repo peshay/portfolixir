@@ -137,8 +137,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   #   23 %. Core, over the first two, is 10 pp above target, Satellite 3 pp.
   # - The table lists the top level and cash, each with the route's
   #   actual_weight, the drift_target_weight its drift is measured against
-  #   and its drift_weight; a row 5 pp or more off target its drift_value with
-  #   the sign turned, in the base currency, a row inside none.
+  #   and its drift_weight, and its drift_value with the sign turned, in the
+  #   base currency; a row 5 pp or more off target is marked, a row inside not.
   # - A row's drift bar goes from the middle of its track to the side of the
   #   drift's sign, inside its half; the largest drift's is the longest.
   # - Each share bar draws a part per row, in the table's order, of the
@@ -192,8 +192,13 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
       assert text(drawn, "[data-role='drift-points']") == points(row)
 
       assert texts(drawn, "[data-role='drift-arithmetic']") ==
-               if(beyond?(row), do: ["#{row["name"]} ≈ #{to_target(row)} EUR"], else: [])
+               ["#{row["name"]} ≈ #{to_target(row)} EUR"]
     end
+
+    assert named(
+             Floki.find(page, "#{@drift} [data-role='allocation-drift-row'][data-off-target]")
+           ) ==
+             for(row <- top, beyond?(row), do: row["name"])
 
     bars =
       for {drawn, row} <- Enum.zip(table, top) do
@@ -336,7 +341,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
           {"0.2", "0.1", "0.2",
            [
              {"Core", "53.3%", "−28.3 pp", "+1,133.33"},
-             {"Satellite", "26.7%", "−1.7 pp", nil},
+             {"Satellite", "26.7%", "−1.7 pp", "+66.67"},
              {"Cash", "20.0%", "+30.0 pp", "-1,200.00"}
            ],
            " · Σ target top level 50.0%: category targets and their drift against the " <>
@@ -344,7 +349,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
           {"0.3", "0.25", "0.45",
            [
              {"Core", "30.0%", "−5.0 pp", "+200.00"},
-             {"Satellite", "25.0%", "0.0 pp", nil},
+             {"Satellite", "25.0%", "0.0 pp", "0.00"},
              {"Cash", "45.0%", "+5.0 pp", "-200.00"}
            ], ""}
         ] do
@@ -430,7 +435,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
                if(count == 0, do: 1, else: 0)
 
       assert page
-             |> Floki.find("#{@drift} [data-role='drift-arithmetic']")
+             |> Floki.find(
+               "#{@drift} [data-off-target], #{@drift} [data-role='allocation-drift-deeper-row']"
+             )
              |> named()
              |> Enum.sort() ==
                off_target
@@ -459,6 +466,39 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   end
 
   @legacy "#{@drift} [data-role='allocation-drift-row'][data-name='Legacy']"
+
+  # User story:
+  # As the operator whose categories all sit within ±5 pp of their targets,
+  # I want „≈ zum Soll“ to give each its amount all the same,
+  # so that the column is never empty while the drift beside it is not.
+  #
+  # Acceptance criteria:
+  # - 52 % and 48 % held against 50 % each: no row counts as off target, and
+  #   each names the amount that would close its gap.
+  # - The note says once that the amounts are display only.
+  test "a drift inside ±5 pp has its amount to target too", %{conn: conn} do
+    world = world!("10000", [{"Alpha Works", 5200}, {"Beta Lines", 4800}])
+
+    plan =
+      for {security, name} <- Enum.zip(world.securities, ~w(Core Satellite)) do
+        category = category!(world.tree, name)
+        assign!(security, category)
+        {category, "0.5"}
+      end
+
+    put_targets!(world, plan)
+    dashboard!("Drift", stacked([{"allocation_drift", "L"}]))
+    page = conn |> open("/") |> document()
+
+    assert texts(page, "#{@drift} [data-role='drift-arithmetic']") ==
+             ["Core ≈ -200.00 EUR", "Satellite ≈ +200.00 EUR"]
+
+    assert Floki.find(page, "#{@drift} [data-off-target]") == []
+    assert text(page, "#{@drift} .widget__foot") =~ "0 at ±5 pp or more"
+
+    assert text(page, "#{@drift} [data-role='allocation-drift-note']") ==
+             "≈ to target: display only, no order"
+  end
 
   # User story (ADR-0023, amendment of 2026-12-05):
   # As the operator glancing at the Overview,

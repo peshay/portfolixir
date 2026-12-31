@@ -336,10 +336,14 @@ async function tileWalk(browser, at) {
 // control of the bar is 44 px high or more, inside the window; at 1200 px
 // the field stands on the line of „Fertig“ and the delete at the line's
 // end. „Dashboard löschen …“ opens the dialog with the focus on
-// „Abbrechen“, and Esc closes it with the focus back on the button. The
-// attack: the field narrowed, the delete flattened under 44 px.
+// „Abbrechen“, and Esc closes it with the focus back on the button.
+// „Platz im Menü“ is reached by Tab from the name and chosen by a key, and
+// „Zurücksetzen“ gives the select, which the browser holds itself, the place
+// read back. The attack: the field narrowed, the delete and the place
+// flattened under 44 px.
 const BAR_ATTACK = `
   .dashboard-edit-name { width: 8rem !important; }
+  .dashboard-edit-place select { min-height: 0 !important; padding-block: 0 !important; }
   .dashboard-edit-actions .button-danger { min-height: 0 !important; padding-block: 0 !important; }
 `;
 
@@ -347,7 +351,7 @@ function bar(page) {
   return page.evaluate(() => {
     const box = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
     const actions = document.querySelector(".dashboard-edit-actions--editing");
-    const controls = [...actions.querySelectorAll("button, input")]
+    const controls = [...actions.querySelectorAll("button, input, select")]
       .filter((el) => el.getBoundingClientRect().height > 0)
       .map((el) => ({ name: el.id || el.dataset.role || el.textContent.trim(), box: box(el) }));
     return {
@@ -362,6 +366,26 @@ function bar(page) {
       page: document.documentElement.scrollWidth - document.documentElement.clientWidth
     };
   });
+}
+
+async function placeByKeyboard(page, broken, at) {
+  const place = () => page.evaluate(() => {
+    const select = document.getElementById("dashboard-edit-place");
+    return { value: select.value, focused: document.activeElement === select };
+  });
+  const read = (await place()).value;
+  await page.focus("#dashboard-edit-name");
+  await page.keyboard.press("Tab");
+  if (!(await place()).focused) broken.push(at + ": Tab from the name does not reach „Platz im Menü“");
+  await page.keyboard.press("1");
+  await settle(page);
+  const chosen = await place();
+  if (read === "1" || chosen.value !== "1") broken.push(at + ": the key 1 left the place at " + chosen.value + ", read as " + read);
+  if (!chosen.focused) broken.push(at + ": the place chosen lost the focus");
+  await page.click("[data-role='edit-reset']");
+  await settle(page);
+  const reset = await place();
+  if (reset.value !== read) broken.push(at + ": „Zurücksetzen“ left the place at " + reset.value + ", not " + read);
 }
 
 async function dialogFocus(page, broken, at) {
@@ -524,6 +548,7 @@ async function barWalk(browser, at) {
     broken.push("1200 px: „Dashboard löschen …“ does not end the bar's line");
   }
   if (wide.last !== "dashboard-delete") broken.push("1200 px: the bar's last button is " + wide.last);
+  await placeByKeyboard(page, broken, "1200 px");
   await dialogFocus(page, broken, "1200 px");
   for (const viewport of [DESKTOP, { width: 834, height: 1000 }, { width: 760, height: 580 }, PHONE]) {
     await resize(page, viewport);
@@ -534,6 +559,7 @@ async function barWalk(browser, at) {
   console.error("the bar at 393 px: " + JSON.stringify(small));
   broken.push(...phoneBar(small));
   caught.push(...phoneBar(await drawnWith(page, BAR_ATTACK, bar)));
+  await placeByKeyboard(page, broken, "393 px");
   await dialogFocus(page, broken, "393 px");
   await leave(page.context());
   return { broken, caught };

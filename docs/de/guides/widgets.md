@@ -474,8 +474,9 @@ Vergleich nicht bewerten konnte und auslässt.
 Ist und Soll als zwei Anteilsbalken, jeder Teil in der Farbe seiner
 Kategorie und so breit wie ihr Gewicht; darunter jede Kategorie der obersten
 Ebene des Steuerungsbaums und Cash: Ist- und Sollgewicht, die Drift mit
-ihrem Balken und in der Spalte „≈ zum Soll“ der Betrag, der eine Lücke von
-±5 pp oder mehr schlösse — Rechnung zur Anzeige, nie ein Auftrag. Unter der
+ihrem Balken und in der Spalte „≈ zum Soll“ der Betrag, der die Lücke
+schlösse, bei einer Drift unter ±5 pp gedämpft — Rechnung zur Anzeige, nie
+ein Auftrag. Unter der
 Tabelle die größten Abweichungen eine Ebene tiefer (ab ±5 pp, höchstens
 drei), jede mit ihrer Drift und ihrem Betrag zum Soll, und eine Zeile,
 die die Kategorien abseits des Ziels unter der obersten Ebene zählt, die
@@ -535,7 +536,12 @@ Analog-Bänder des nächsten Tiefs und des nächsten Tops als Kästen, ein
 Zeitraum mal eine Preisspanne. **L** die beiden Bänder darüber als Begleiter,
 jedes mit beiden Enden seiner Spanne, seinem Zeitraum und dem n seiner Teile;
 **XL** die Bänder links vom Bild, der Name jedes Bands im Bild, wo er Platz
-hat, und der letzte Schlusskurs in der Zeile. Keine Prognose, kein Kursziel.
+hat, und der letzte Schlusskurs in der Zeile. Unter den Bändern, in XL unter
+dem des nächsten Tiefs, steht das **Tief bisher** des laufenden Zyklus, auch
+wenn es nach dem Zeitraum des Bands kam: sein Kurs, sein Datum und sein Fall
+vom Top des Zyklus, in **XL** auch die Tage nach diesem Top und nach dem
+Bandende. Es steht erst mit dem nächsten Halving fest. Keine Prognose, kein
+Kursziel.
 
 **Quelle:**
 

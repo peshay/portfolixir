@@ -17242,7 +17242,8 @@ a.widget__menu-option {
 }
 
 .dashboard-edit-actions--editing > .dashboard-edit-actions__label,
-.dashboard-edit-actions--editing > .dashboard-edit-name {
+.dashboard-edit-actions--editing > .dashboard-edit-name,
+.dashboard-edit-actions--editing > .dashboard-edit-place {
   align-self: baseline;
 }
 
@@ -17255,13 +17256,14 @@ a.widget__menu-option {
   margin: 0;
 }
 
-.dashboard-edit-name label {
+.dashboard-edit-name label,
+.dashboard-edit-place label {
   color: var(--color-text-muted);
   font-size: 13px;
 }
 
 .dashboard-edit-name input {
-  width: 16rem;
+  width: 13rem;
   max-width: 100%;
   font: inherit;
   padding: 0.35rem 0.6rem;
@@ -17299,6 +17301,30 @@ a.widget__menu-option {
 
 .dashboard-edit-name:has(> .field-error)::after {
   display: none;
+}
+
+/* „Platz im Menü“: a label and a select as wide as its longest number. */
+.dashboard-edit-place {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.dashboard-edit-place label {
+  white-space: nowrap;
+}
+
+.dashboard-edit-place select {
+  width: auto;
+}
+
+/* A finger's target in every class, the medium one's too. */
+@media (width < 600px), (pointer: coarse) {
+  .dashboard-edit-place select {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .dashboard-edit-actions__delete {
@@ -19232,6 +19258,14 @@ a.widget__menu-option {
   white-space: nowrap;
 }
 
+/* A drift inside the threshold has its amount too, muted, so the rows
+   the footer counts stand out. `:where` keeps the rule (0,2,0): over the
+   table's text colour (0,1,2), under a sign's (`.data-table td.is-negative`,
+   0,2,1), which applies in every cell of every table. */
+.widget-drift-table :where(tr:not([data-off-target])) > .widget-drift-table__to-target {
+  color: var(--color-text-muted);
+}
+
 /* An inline block drops the space its text starts with: the margin
    stands in for it. */
 .dashboard-widget .widget-drift-table__to-target small {
@@ -20317,12 +20351,24 @@ a.widget__menu-option {
   white-space: normal;
 }
 
-.widget-companions__cell > dd.widget-cycle__band-sub {
+.widget-companions__cell > dd.widget-cycle__band-sub,
+.widget-cycle__low {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: 12px;
   font-weight: 400;
   line-height: 1.35;
   white-space: normal;
+}
+
+/* The low so far (at L across the tile under the bands, at XL in the next
+   low's cell) breaks between its parts, never inside one. */
+.widget-cycle__low {
+  flex: none;
+}
+
+[data-role="cycle-low-so-far"] > span {
+  white-space: nowrap;
 }
 
 .cycle-plot__legend {

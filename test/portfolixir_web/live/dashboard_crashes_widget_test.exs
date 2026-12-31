@@ -51,7 +51,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
   #   reference.return and the lowest its first entry, of GET
   #   /api/v1/crashes/:key/rankings over universe=held for „Im Depot“ and
   #   universe=catalogue for „Katalog“; the column's head and the companion
-  #   say which.
+  #   say which; the info names the currency the route states, EUR.
   # - The figure and its companion are the newest window's, the running one;
   #   its line names the benchmark and „since <start>, running“.
   # - „Windows“ counts every window GET /api/v1/crashes answers, „Recovered“
@@ -84,7 +84,9 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
       expected =
         for key <- [keys.running, keys.dip, keys.old, manual] do
-          %{"reference" => reference, "entries" => [lowest]} = ranking(key, universe)
+          %{"reference" => reference, "entries" => [lowest]} = answer = ranking(key, universe)
+          assert answer["computation_basis"]["currency"] == "EUR"
+          assert text(drawn, @tile <> "[data-role='section-info']") =~ "; each in EUR,"
 
           {key,
            [

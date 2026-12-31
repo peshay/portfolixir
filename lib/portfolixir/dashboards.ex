@@ -36,8 +36,9 @@ defmodule Portfolixir.Dashboards do
   @max_dashboards 50
   @max_id 9_223_372_036_854_775_807
   @resource_type "dashboard"
-  # The transaction advisory lock a create takes before it counts
-  # (`Portfolixir.LockTable` row 30).
+  # The transaction advisory lock a create takes before it counts, and a
+  # save with a place in the menu before it numbers it (`Portfolixir.LockTable`
+  # row 30).
   @count_lock "dashboards|count"
 
   @typedoc """
@@ -120,6 +121,18 @@ defmodule Portfolixir.Dashboards do
     do:
       Repo.all(from(d in Dashboard, order_by: [asc: d.position, asc: d.id]))
       |> Enum.map(&as_read/1)
+
+  @doc """
+  The place of the dashboard `id` in the menu's order, from 1 (`nil` where it
+  is no longer stored), and how many places the menu has: one per stored
+  dashboard.
+  """
+  @spec menu_place(pos_integer()) :: {pos_integer() | nil, non_neg_integer()}
+  def menu_place(id) do
+    ids = Repo.all(from(d in Dashboard, order_by: [asc: d.position, asc: d.id], select: d.id))
+    at = Enum.find_index(ids, &(&1 == id))
+    {at && at + 1, length(ids)}
+  end
 
   @doc """
   A stored dashboard as every read answers it (Sprint 32 E4): its layout
@@ -320,10 +333,19 @@ defmodule Portfolixir.Dashboards do
   keys an overlap is refused, as ever; one without the other, an
   `arrange` other than `"push"` or an index that names no item answers
   `{:error, {:invalid_fields, errors}}`.
+
+  **The place in the menu**, `opts`' `place`, which the edit mode's save
+  gives: a whole number from 1 to the number of stored dashboards, or `nil`
+  for the one it has. Another place than the stored one puts the dashboard
+  there in the menu's order (`list_dashboards/0`) and numbers the menu from 1,
+  so no two dashboards share a position, in the replace's transaction: every
+  other dashboard whose position changes is an update of its own, journaled,
+  its lock_version raised by one. A place outside the menu answers
+  `{:error, {:invalid_fields, errors}}` and writes nothing.
   """
-  @spec replace_dashboard(Actor.t(), term(), map()) ::
+  @spec replace_dashboard(Actor.t(), term(), map(), place: pos_integer() | nil) ::
           {:ok, Dashboard.t()} | {:error, :stale, Dashboard.t()} | {:error, refusal()}
-  def replace_dashboard(%Actor{} = actor, id, attrs) when is_map(attrs) do
+  def replace_dashboard(%Actor{} = actor, id, attrs, opts \\ []) when is_map(attrs) do
     fields = ~w(name layout lock_version)
 
     with :ok <- closed(attrs, fields ++ ~w(arrange arranged_index), "a dashboard's replace"),
@@ -332,27 +354,98 @@ defmodule Portfolixir.Dashboards do
          {:ok, read_version} <- lock_version(attrs),
          {:ok, prior} <- fetch(id),
          {:ok, attrs} <- arranged(attrs, prior) do
-      Multi.new()
-      |> Multi.run(:current, fn _repo, changes ->
-        current = Journal.locked_row(changes)
-
-        if current.lock_version == read_version,
-          do: {:ok, current},
-          else: {:error, current}
-      end)
-      |> Multi.update(:dashboard, fn %{current: current} ->
-        current
-        |> Dashboard.changeset(Map.take(attrs, ~w(name layout)))
-        # A deleted view the dashboard held is dropped by its save, as an
-        # item's is (ADR-0062 §2; the amendment of 2026-11-25, point 4).
-        |> Dashboard.drop_dangling_view()
-      end)
-      |> journal(actor, :update, prior)
-      |> Repo.transaction()
-      |> case do
-        {:error, :current, %Dashboard{} = stored, _changes} -> {:error, :stale, as_read(stored)}
-        result -> written(result)
+      case Keyword.get(opts, :place) do
+        nil -> replace(actor, prior, attrs, read_version)
+        place -> replace_at(actor, prior, attrs, read_version, place)
       end
+    end
+  end
+
+  # `position`: the one the menu's new order gives the dashboard, or `nil`
+  # for the stored one.
+  defp replace(actor, prior, attrs, read_version, position \\ nil) do
+    Multi.new()
+    |> Multi.run(:current, fn _repo, changes ->
+      current = Journal.locked_row(changes)
+
+      if current.lock_version == read_version,
+        do: {:ok, current},
+        else: {:error, current}
+    end)
+    |> Multi.update(:dashboard, fn %{current: current} ->
+      current
+      |> Dashboard.changeset(Map.take(attrs, ~w(name layout)))
+      # A deleted view the dashboard held is dropped by its save, as an
+      # item's is (ADR-0062 §2; the amendment of 2026-11-25, point 4).
+      |> Dashboard.drop_dangling_view()
+      |> at_position(current, position || current.position)
+    end)
+    |> journal(actor, :update, prior)
+    |> Repo.transaction()
+    |> case do
+      {:error, :current, %Dashboard{} = stored, _changes} -> {:error, :stale, as_read(stored)}
+      result -> written(result)
+    end
+  end
+
+  # The replace and the menu's new numbers, all or none. The count lock keeps
+  # a dashboard from joining the menu meanwhile, the rows' locks, taken in id
+  # order, keep each from moving or leaving it (`Portfolixir.LockTable` row 30).
+  defp replace_at(actor, %{id: id} = prior, attrs, read_version, place) do
+    Repo.transaction(fn ->
+      lock_count!()
+      menu = Repo.all(from(d in Dashboard, order_by: d.id, lock: "FOR NO KEY UPDATE"))
+
+      with {:ok, positions} <- positions(menu, id, read_version, place),
+           {:ok, dashboard} <- replace(actor, prior, attrs, read_version, positions[id]) do
+        for other <- menu, other.id != id, positions[other.id] != other.position do
+          {:ok, _moved} = reposition_dashboard(actor, other.id, positions[other.id])
+        end
+
+        dashboard
+      else
+        {:error, :stale, stored} -> Repo.rollback({:stale, stored})
+        {:error, refusal} -> Repo.rollback(refusal)
+      end
+    end)
+    |> case do
+      {:error, {:stale, %Dashboard{} = stored}} -> {:error, :stale, stored}
+      result -> result
+    end
+  end
+
+  # Each dashboard's position with `id` at `place`: 1, 2, 3 … in the menu's
+  # new order, or every stored one where that is the place it has. A stale
+  # read is told as such before a place its older menu offered.
+  defp positions(menu, id, read_version, place) do
+    ordered = Enum.sort_by(menu, &{&1.position, &1.id})
+    count = length(ordered)
+
+    case Enum.find_index(ordered, &(&1.id == id)) do
+      nil ->
+        {:error, :not_found}
+
+      at ->
+        current = Enum.at(ordered, at)
+
+        cond do
+          current.lock_version != read_version ->
+            {:error, :stale, as_read(current)}
+
+          not (is_integer(place) and place in 1..count) ->
+            invalid("place", "must be a whole number from 1 to #{count}, a place in the menu")
+
+          place == at + 1 ->
+            {:ok, Map.new(ordered, &{&1.id, &1.position})}
+
+          true ->
+            {:ok,
+             ordered
+             |> List.delete_at(at)
+             |> List.insert_at(place - 1, current)
+             |> Enum.with_index(1)
+             |> Map.new(fn {dashboard, position} -> {dashboard.id, position} end)}
+        end
     end
   end
 
@@ -541,13 +634,13 @@ defmodule Portfolixir.Dashboards do
       |> Dashboard.scope_changeset(attrs)
 
     case Map.fetch(attrs, "position") do
-      {:ok, position} ->
-        Ecto.Changeset.merge(named, Dashboard.position_changeset(current, position))
-
-      :error ->
-        named
+      {:ok, position} -> at_position(named, current, position)
+      :error -> named
     end
   end
+
+  defp at_position(changeset, current, position),
+    do: Ecto.Changeset.merge(changeset, Dashboard.position_changeset(current, position))
 
   @doc """
   Deletes the dashboard `id` on behalf of `actor`, journaled as a delete
@@ -636,7 +729,7 @@ defmodule Portfolixir.Dashboards do
   # same position with a lower id.
   defp insert(actor, changeset, position) do
     Repo.transaction(fn ->
-      Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [@count_lock])
+      lock_count!()
 
       if Repo.aggregate(Dashboard, :count) >= @max_dashboards,
         do: Repo.rollback(:too_many_dashboards)
@@ -663,6 +756,9 @@ defmodule Portfolixir.Dashboards do
       end
     end)
   end
+
+  defp lock_count!,
+    do: Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [@count_lock])
 
   defp update(actor, id, build) do
     with {:ok, prior} <- fetch(id) do

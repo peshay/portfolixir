@@ -6038,6 +6038,15 @@ change racing the screen's save is never lost unseen: build on `stored`
 and send its `lock_version` (its items' `title` and `source` are ignored,
 as on every write).
 
+The menu orders the dashboards by `position`, then by `id`, and `/` opens
+the first. `position` is no place in that order: two dashboards may store
+the same one (the starters do), and then the lower `id` comes first. A
+`PATCH` changes the named dashboard alone and moves no other to make room,
+so to order the menu read the list and give each dashboard a position of
+its own. The screen's **Place in the menu** numbers all of them from 1
+instead, which raises the `lock_version` of each one whose position
+changes.
+
 **The others make room, on request** (Sprint 32; ADR-0062's amendment of
 2026-11-25, point 2). A replace may carry `"arrange": "push"` with
 `arranged_index`, the index (from 0) of the item you changed in the layout

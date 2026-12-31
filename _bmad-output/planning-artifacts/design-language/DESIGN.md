@@ -12219,16 +12219,18 @@ layout.
 
 In the edit mode of a stored dashboard the bar's actions take a line of
 their own, in this order: „Bearbeitungsmodus“ (the mode's label), the field
-„Name“, „Widget hinzufügen“, „Zurücksetzen“, „Fertig“ and, last, at the
-line's end, „Dashboard löschen …“. A template has no edit mode, so
-neither control.
+„Name“, „Platz im Menü“ (2026-12-31), „Widget hinzufügen“,
+„Zurücksetzen“, „Fertig“ and, last, at the line's end, „Dashboard löschen
+…“. A template has no edit mode, so none of these controls.
 
 - **„Name“ ①** (`form#dashboard-edit-name-form.dashboard-edit-name`): a
-  13 px muted label tied to its input, the input 16 rem wide at most,
-  1 px {colors.border-strong}, 0.5 rem corner, prefilled with the name
-  the screens show (`Dashboards.display_name/1`). „Fertig“, or Enter in
+  13 px muted label tied to its input, the input 13 rem wide at most
+  (16 rem until 2026-12-31: with „Platz im Menü“ beside it the German bar
+  no longer fitted the 924 px a 1200 px window leaves, and „Fertig“ broke
+  onto the delete's line), 1 px {colors.border-strong}, 0.5 rem corner,
+  prefilled with the name the screens show (`Dashboards.display_name/1`). „Fertig“, or Enter in
   the field, stores the name and the layout in one write
-  (`Dashboards.replace_dashboard/3`, the lock_version the edit read), one
+  (`Dashboards.replace_dashboard/4`, the lock_version the edit read), one
   journal entry; an untouched name sends the stored one, so an unrenamed
   starter stays unrenamed. „Zurücksetzen“ restores the name with the
   layout. The name's rules are the API's: **1 to 60 characters**,
@@ -12239,6 +12241,20 @@ neither control.
   the dashboard was changed elsewhere, the stale path stays as it was and
   a typed name survives it. After the save the top bar's title and the
   dashboard menu show the new name.
+- **„Platz im Menü“** (2026-12-31, a correction: the handbook promised an
+  order no screen could change;
+  `form#dashboard-edit-place-form.dashboard-edit-place`): the same 13 px
+  muted label, tied to a native select as wide as its number, with the
+  places 1 to the number of stored dashboards and the present one chosen.
+  Not drawn while one dashboard is stored. „Fertig“ stores the place in the
+  name's and the layout's transaction and numbers the menu from 1, one
+  journal entry per dashboard whose position changes; the menu and `/`
+  follow at once, and a dashboard that `/` showed and that is no longer the
+  first keeps the page at its own address. „Zurücksetzen“ restores the
+  place, the stale path moves nothing and keeps the one chosen. Where a
+  dashboard was deleted elsewhere, so that the place is gone, nothing is
+  stored, the edit's status line says so, and the select offers the places
+  left.
 - **„Dashboard löschen …“ ②**: the bar's last button, `.button-danger`,
   pushed to the line's end. It opens the app's delete dialog
   (`PortfolixirWeb.DeletePreviewDialog`, the kind `:dashboard`), the
@@ -12259,9 +12275,9 @@ neither control.
   note that the delete's answer changed. Afterwards the page opens the menu's first dashboard,
   or `/` (the template „Überblick“) when none is left. A deleted starter
   stays deleted: its seed record keeps the boot from storing it again.
-- **At 390 px** (under 600 px) the field takes the bar's line, the
-  buttons wrap under it, the delete after „Fertig“, every target 44 px
-  high. Measured by `test/browser/dashboard_edit.js` in its „bar“ mode at
+- **At 390 px** (under 600 px) the field takes the bar's line, „Platz im
+  Menü“ and the buttons wrap under it, the delete after „Fertig“, every
+  target 44 px high; the select is 44 px by touch in the wider classes too. Measured by `test/browser/dashboard_edit.js` in its „bar“ mode at
   393 and 1200 px, with its „bar-attack“ mode.
 
 ## Amendment 2026-12-04 — The import preview: what the confirm books *(Sprint 35 P3; the security triage of 2026-11-11, N-03's second half and its D-3, #1491, #1534; board `mockups/ux-design-2026-12-04-sprint35/01`, variant A, adopted by the owner's silence; `app.css` under „Imports: what the confirm books“)*
@@ -12717,13 +12733,13 @@ its other cells stand.
 | Gesamtwert (`total_value`) | L | the total and its currency (the 34 px hero) · the period's TTWROR | the M's three: the period's result, its IRR (under a year its MWR), the cash quote | the value's course with its money axis, filling the body; its last point the performance read's end value | the note in brief („Nicht alles enthalten“), the whole note in its tooltip and for a screen reader; the view; „In Vermögen →“ |
 | Wertentwicklung (`performance`) | L | the TTWROR, by its sign · „TTWROR · ‹from› – ‹to›“ | the IRR (under a year the MWR), „Zuflüsse netto“, „Endwert“ | the cumulative TTWROR's course in percent, from zero; its last point the figure | the view, „Ganze Ansicht →“ |
 | Wertentwicklung (`performance`) | XL | none · „Wert · Ebene Kategorien · ‹TTWROR› TTWROR in ‹Zeitraum›“ | — | the stacked chart (rule 2) at the body's full height, beside the legend table from a 600 px body, under it below; the basis line under the table | as before |
-| Allokation und Drift (`allocation_drift`) | L | — | — | „Ist“ and „Soll“ as two share bars (rule 2's small marks), a part per table row above zero, the rest the track; the top level's table, a swatch in each row; „Größte Abweichungen darunter“, at most three categories one level down off by ±5 pp or more, each with its drift and its „≈ zum Soll“; the note on one line, „≈ zum Soll: nur Anzeige, kein Auftrag“ | the plan, „Ziele bearbeiten →“ |
+| Allokation und Drift (`allocation_drift`) | L | — | — | „Ist“ and „Soll“ as two share bars (rule 2's small marks), a part per table row above zero, the rest the track; the top level's table, a swatch in each row, „≈ zum Soll“ in every row with a drift and muted under ±5 pp (2026-12-31); „Größte Abweichungen darunter“, at most three categories one level down off by ±5 pp or more, each with its drift and its „≈ zum Soll“; the note on one line, „≈ zum Soll: nur Anzeige, kein Auftrag“ | the plan, „Ziele bearbeiten →“ |
 | Tops und Flops (`movers`) | L | — | — | the switch „Kursrendite · Beitrag“ in the head; the highest and the lowest side by side, as many rows a half as stand whole: seven (`limit: 7` on the movers read), a row with a second line counted as one and a half (on „Tag“ four); each row a name, its figure and its signed bar; one line for the rest and for what has no figure | as before |
 | Beitrag je Position (`contribution`) | L | the period's result with its currency, by its sign · „Ergebnis der Periode · Summe aller Beiträge“ | — | the six largest contributions with their signed bars; „n weitere in der Liste“ | as before |
 | Crashes im Vergleich (`crashes`) | L | the benchmark's return in the newest window (the running one first) · the benchmark, the window and its dates | „Fenster“ (all the read answers), „Tiefstes im Depot“ or „im Katalog“, „Erholt“ („0 von 2“) | the four newest windows, two lines a row: the window's and the lowest security's name on one line each (name slots), the dates („start → low“) and the lowest's figure whole on the second | as before |
 | Crash-Chart (`crash_chart`) | L · XL | the period's last close and its currency · the benchmark, „Schlusskurs ‹date›“ | „Erster · ‹date›“, „Tief“, „Hoch“; at XL also „Fenster im Zeitraum“ | the closes as a course (rule 1), each window a span (rule 3), its name above it where it fits; under the plot the legend, the newest four windows whole with their dates and their fall beside their swatches, side by side from a 640 px body, and one line counting the older ones („2 ältere Fenster, alle unter Risiko“) | „Preise, ohne Urteil“, „Alle Fenster →“ |
-| Bitcoin-Zyklus (`bitcoin_cycle`) | L | „Tag ‹n›“, the days since the last confirmed halving · the security, „seit dem Halving vom ‹date›“ | the next low's and the next top's analog bands, each with its state, both ends of its price range, its window and each part's n (ADR-0060) | the closes since the halving on a log axis, the halvings as marks (the next, estimated, dashed), the day a hairline, the bands as boxes; a legend line under it | „Analog-Band, kein Kursziel“, „Ganze Ansicht →“ |
-| Bitcoin-Zyklus (`bitcoin_cycle`) | XL | as L, and the last close and its date on the line | — | the bands at the picture's left from a 560 px body (above it below that); the picture at the tile's size, each band's name in free room beside its box | „Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch“, „Ganze Ansicht →“ |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | L | „Tag ‹n›“, the days since the last confirmed halving · the security, „seit dem Halving vom ‹date›“ | the next low's and the next top's analog bands, each with its state, both ends of its price range, its window and each part's n (ADR-0060) | *(added 2026-12-31)* the low so far on the first line, „Tief bisher ‹price› am ‹date› · ‹fall› vom Top“; the closes since the halving on a log axis, the halvings as marks (the next, estimated, dashed), the day a hairline, the bands as boxes; a legend line under it | „Analog-Band, kein Kursziel“, „Ganze Ansicht →“ |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | XL | as L, and the last close and its date on the line | — | the bands at the picture's left from a 560 px body (above it below that), the low so far in the next low's cell, there also with „‹n› Tage nach dem Top · ‹n› Tage nach dem Bandende“ *(added 2026-12-31)*; the picture at the tile's size, each band's name in free room beside its box | „Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch“, „Ganze Ansicht →“ |
 
 *Replaced by the amendment of 2026-12-16 in every footer cell above that names „In Vermögen
 →“, „Ganze Ansicht →“ or „Alle Fenster →“; „Ziele bearbeiten →“
@@ -12756,6 +12772,21 @@ its reason in its commit; plan D-4):
   is a hairline named „heute“ in the legend; the dates under the plot are
   the halvings („≈“ for the estimated) and the period's end. An event
   without a band says that no part has enough data, with each part's n.
+  *Added 2026-12-31 (ADR-0060 §2, §11):* the open window's low so far
+  (`data-role="cycle-low-so-far"`), the read's `low_so_far` and the open
+  cycle's `max_drawdown`: a band „erreicht · Fenster vorbei“ hid a later,
+  deeper low that the security page's chart draws. „bisher“ marks it as
+  not final; the band, its state and the picture stay as they are. A part
+  without its source is left out: the fall and the days after the top
+  until that top is an anchor, the days after the band's end unless the
+  window has ended before the low. At XL it ends the next low's cell. At L
+  it is the body's first line, across the tile under the bands: in the
+  next low's cell (202 px in a 1200 px window) it took two lines, and the
+  companions, which size their track, made the tile 457 px tall in DejaVu
+  Sans, not its four units' 448; the body sizes none, so the line takes
+  its height from the plot. The days stand at XL only, where they fit; at
+  L they would take a second line from the plot. The line breaks between
+  its parts, never inside one.
 - „Allokation und Drift“ L: without an active plan, no bars, no deeper
   rows and no swatches; under a 340 px body „≈ zum Soll“ and the note
   are left out whole, under 300 px the drift bar gives way.

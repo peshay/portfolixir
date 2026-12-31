@@ -77,7 +77,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 - **Das Menü hat drei Gruppen** (Amendment von ADR-0022 vom 2026-11-21,
   ADR-0062 §9, Sprint 31):
   - **Dashboards**: Ihre Dashboards in der Reihenfolge, die Sie ihnen
-    gaben, jedes öffnet `/dashboards/<id>`; ohne gespeichertes Dashboard die
+    gaben (**Platz im Menü**, im Bearbeitungsmodus eines Dashboards), jedes öffnet `/dashboards/<id>`; ohne gespeichertes Dashboard die
     mitgelieferte Vorlage **Überblick**, markiert als **Vorlage**, die `/`
     öffnet. Zuletzt kommt **Neues Dashboard**.
   - **Entdecken**: **Vermögen** (mit seinen Reitern, bis seine Abschnitte

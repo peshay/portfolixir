@@ -364,4 +364,44 @@ defmodule Portfolixir.Dashboards.StartersTest do
     assert seeds() == Enum.sort(@starters)
     assert Starters.seed() == {:ok, %{stored: [], counted: []}}
   end
+
+  # User story:
+  # As the operator who put the menu in an order of my own,
+  # I want a starter a later release brings stored right after „Überblick“,
+  # so that an update neither moves what I ordered nor hides the new one behind
+  # my own dashboards.
+  #
+  # Acceptance criteria:
+  # - After a save moved the operator's dashboard first, which numbers the menu
+  #   without a tie, the run stores the new starters right after the stored
+  #   copy of „Überblick“, in the tabs' order; no other dashboard moves.
+  test "a new starter follows „Überblick“ in a menu the operator ordered" do
+    actor = Actor.system_job("dashboard_starters")
+    {:ok, overview} = Dashboards.copy_template(actor, "overview", %{})
+
+    for key <- tl(@until_sprint41),
+        do: Dashboards.copy_template(actor, key, %{}, position: overview.position)
+
+    {:ok, mine} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Meins"})
+    record!(@until_sprint41)
+
+    {:ok, _first} =
+      Dashboards.replace_dashboard(
+        Actor.owner_ui(),
+        mine.id,
+        %{"name" => "Meins", "layout" => [], "lock_version" => mine.lock_version},
+        place: 1
+      )
+
+    ordered = Dashboards.list_dashboards()
+
+    assert Enum.map(ordered, &{&1.template_key, &1.position}) ==
+             Enum.zip([nil | @until_sprint41], 1..6)
+
+    assert {:ok, %{stored: ["taxes", "predictions"]}} = Starters.seed()
+    assert stored() == [nil, "overview", "taxes", "predictions"] ++ tl(@until_sprint41)
+
+    assert Enum.reject(Dashboards.list_dashboards(), &(&1.template_key in ~w(taxes predictions))) ==
+             ordered
+  end
 end

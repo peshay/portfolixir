@@ -2,7 +2,8 @@ defmodule Portfolixir.LockRace.DashboardsRaceTest do
   # The writers of the stored dashboards, raced on two real connections by
   # the lock-order harness (#996; ADR-0062 §2). `Portfolixir.LockTable` row
   # 30 registers their locks: a create's and a copy's advisory lock on the
-  # count, every other write's row lock.
+  # count, every other write's row lock, and both, the count's first and then
+  # every row's, for a save that puts its dashboard at a place in the menu.
   #
   # async: false -- the races share a scratch database and the barrier's
   # limits. Every name is synthetic.
@@ -50,6 +51,14 @@ defmodule Portfolixir.LockRace.DashboardsRaceTest do
 
   defp rename(id, name),
     do: fn -> Dashboards.update_dashboard(Actor.api_token_rw("mcp"), id, %{"name" => name}) end
+
+  # The operator's save of the dashboard as stored, at `place` in the menu.
+  defp move(dashboard, place) do
+    attrs = Map.new(~w(name layout lock_version)a, &{&1, Map.fetch!(dashboard, &1)})
+    fn -> Dashboards.replace_dashboard(Actor.owner_ui(), dashboard.id, attrs, place: place) end
+  end
+
+  defp menu, do: Enum.map(Dashboards.list_dashboards(), &{&1.name, &1.position})
 
   defp delete(id), do: fn -> Dashboards.delete_dashboard(Actor.owner_ui(), id) end
 
@@ -175,5 +184,56 @@ defmodule Portfolixir.LockRace.DashboardsRaceTest do
     assert replaced == {:error, :not_found}
     assert Dashboards.get_dashboard(id) == nil
     assert entries(id, :update) == []
+  end
+
+  # User story:
+  # As the operator putting my dashboards in order while another tab, or my
+  # agent, writes one of them,
+  # I want the menu numbered once from the order both writes leave,
+  # so that no two dashboards share a place and neither write is lost.
+  #
+  # Acceptance criteria:
+  # - Two saves that move different dashboards: the second waits, then moves
+  #   its own in the menu the first left; where the first moved that one on,
+  #   its version was raised, and the second is stale and moves nothing.
+  # - A save that moves a dashboard and a create: whichever comes second waits
+  #   for the other, and the new dashboard stands last.
+  # - A save that meets a rename of another dashboard it moves, or that one's
+  #   delete, waits for it and keeps the new name, or counts one less: the last
+  #   place is then refused, and nothing moves.
+  # - A rename that meets the save waits for it and moves nothing back.
+  # - None of them deadlocks.
+  test "a save that orders the menu waits for the other writers, and they for it", %{db: db} do
+    [a, b, c, d] = for name <- ~w(A B C D), do: dashboard!(name, [])
+    now = fn dashboard -> Dashboards.get_dashboard(dashboard.id) end
+
+    assert {{:ok, _}, {:ok, _}} = race!(db, move(c, 1), @count_lock, move(d, 2))
+    assert menu() == [{"C", 1}, {"D", 2}, {"A", 3}, {"B", 4}]
+
+    assert {{:ok, _}, {:error, :stale, %{position: 2}}} =
+             race!(db, move(now.(d), 1), @count_lock, move(now.(c), 4))
+
+    assert menu() == [{"D", 1}, {"C", 2}, {"A", 3}, {"B", 4}]
+
+    assert {{:ok, %{position: 5}}, {:ok, _}} =
+             race!(db, create("E"), @count_lock, move(now.(d), 5))
+
+    assert menu() == [{"C", 1}, {"A", 2}, {"B", 3}, {"E", 4}, {"D", 5}]
+
+    assert {{:ok, _}, {:ok, %{position: 6}}} =
+             race!(db, move(now.(d), 1), @count_lock, create("F"))
+
+    assert menu() == [{"D", 1}, {"C", 2}, {"A", 3}, {"B", 4}, {"E", 5}, {"F", 6}]
+
+    assert {{:ok, _}, {:ok, _}} = race!(db, rename(a.id, "A2"), @row_lock, move(now.(d), 6))
+    assert menu() == [{"C", 1}, {"A2", 2}, {"B", 3}, {"E", 4}, {"F", 5}, {"D", 6}]
+
+    assert {{:ok, _}, {:ok, _}} = race!(db, move(now.(d), 1), @row_lock, rename(b.id, "B2"))
+    assert menu() == [{"D", 1}, {"C", 2}, {"A2", 3}, {"B2", 4}, {"E", 5}, {"F", 6}]
+
+    assert {{:ok, _}, {:error, {:invalid_fields, %{"place" => _}}}} =
+             race!(db, delete(b.id), @delete_lock, move(now.(d), 6))
+
+    assert menu() == [{"D", 1}, {"C", 2}, {"A2", 3}, {"E", 5}, {"F", 6}]
   end
 end

@@ -450,8 +450,8 @@ not value and left out.
 Actual and target as two share bars, each part in its category's colour
 and as wide as its weight; under them each top-level category of the
 steering tree and cash: actual and target weight, the drift with its bar,
-and in the column „≈ to target“ the amount that would close a gap of ±5 pp
-or more — arithmetic for display, never an order. Under the table, the
+and in the column „≈ to target“ the amount that would close the gap, muted
+for a drift under ±5 pp — arithmetic for display, never an order. Under the table, the
 largest drifts one level down (±5 pp or more, at most three), each with its
 drift and its amount to target, and a line counting the categories off
 target below the top level it leaves out. Without an active plan the table of actual
@@ -509,7 +509,11 @@ one dashed) and the next low's and the next top's analog bands as boxes, a
 window by a price range. **L** the two bands over it as companions, each
 with both ends of its range, its window and the n of its parts; **XL** the
 bands at the picture's left, each band's name on the picture where it has
-room, and the last close on the line. Not a forecast, no price target.
+room, and the last close on the line. Under the bands, at XL under the next
+low's, stands the running cycle's **low so far**, also when it came after
+the band's window: its price, its date and its fall from the cycle's top, at
+**XL** also the days after that top and after the band's end. It is not
+final until the next halving. Not a forecast, no price target.
 
 **Source:**
 
