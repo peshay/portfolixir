@@ -1476,7 +1476,9 @@ additions of 2026-12-15. Written from `PortfolixirWeb.DashboardLive` and
   not to a full size the edit may have moved. In the edit mode no head
   carries „Vergrößern“.
 - **A level or a series picked at the full size** („Wertentwicklung“'s
-  switches) is kept while it is open and never stored, as on the grid.
+  switches) is kept while it is open and never stored. On the grid a
+  „Zeile“ stores them through „Ansicht merken“ alone (the amendment of
+  2026-12-31).
 
 ### Where a link to a form stays
 
@@ -1541,7 +1543,9 @@ link to a form now opens the form, not only its page.
 ### Coming back
 
 - **The browser's back returns to the dashboard.** A widget's own switch
-  or filter is not stored, so the dashboard shows each where it starts;
+  or filter is not stored, so the dashboard shows each where it starts
+  (a section „Wertentwicklung“ with the view it keeps, the amendment of
+  2026-12-31);
   its period and view come back from its address as before.
 - **After a submit the page stays where the form is**, as it always did:
   a statement saved closes its form and shows the list for its taxpayer
@@ -1576,3 +1580,24 @@ link to a form now opens the form, not only its page.
   opens the report filtered, as the handbook documents; a dashboard
   cannot say it, which is why the page stays (ADR-0062's amendment of
   2026-12-17, point 2).
+
+## Amendment 2026-12-31 — A section keeps its view *(Sprint 43 V2, FR-60; ADR-0062's amendment of 2026-12-31, point 3; board 01 ② of `mockups/ux-design-2026-12-31-sprint43/`, as adopted)*
+
+- **A switch alone stores nothing.** The figure and the level of
+  „Wertentwicklung“ at „Zeile“ stay the page's until „Ansicht merken“ is
+  pressed; a reload opens the kept view again.
+- **„Ansicht merken“** appears beside the switches as soon as they differ
+  from the kept view and stores both with the item, by the write the
+  period's pin uses: one journal entry, the item's view and pin untouched.
+  The button leaves, the focus goes to the pressed level beside it, and a
+  status line only a screen reader hears says what the section now opens
+  with. Pressed on „% (TTWROR)“ at „Gesamt“, it removes the two settings.
+- **It holds on every device and for each section**: two sections of one
+  dashboard keep a view each.
+- **Where nothing can be kept there is no button**: on a template, in the
+  edit mode, and at the full size of a tile, whose item takes no view.
+- **A dashboard changed elsewhere meanwhile** (an agent's `put`, another
+  tab) is not overwritten: the stored one is drawn, with its view, and the
+  note that says so for a pin says that the view was not kept.
+- **A new size in the edit mode** drops the kept view with „Zeile“, the
+  only size that takes one; the undo brings it back.

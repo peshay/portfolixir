@@ -4,10 +4,11 @@ defmodule PortfolixirWeb.Browser.DashboardPeriodTest do
   # browser. LiveViewTest renders the server's markup and runs no client
   # script, so the PeriodMemory hook's storage under `dashboard.period` is
   # read here: the test boots the endpoint on a free loopback port, seeds a
-  # synthetic world and two dashboards, and drives Chromium through
+  # synthetic world and three dashboards, and drives Chromium through
   # `dashboard_period.js` with Playwright. The server half (the address, the
   # restore event, the pin) is
-  # test/portfolixir_web/live/dashboard_period_test.exs.
+  # test/portfolixir_web/live/dashboard_period_test.exs, that of the view a
+  # section keeps test/portfolixir_web/live/dashboard_holdings_widgets_test.exs.
   #
   # Excluded from the test job (test/test_helper.exs): it needs Node, the
   # Playwright test/browser/package-lock.json pins and its Chromium, which
@@ -76,11 +77,19 @@ defmodule PortfolixirWeb.Browser.DashboardPeriodTest do
     {:ok, beta} =
       Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Beta", "layout" => pinned})
 
+    # Two sections „Wertentwicklung“, neither with a kept view.
+    sections =
+      for row <- 1..2,
+          do: %{"kind" => "performance", "size" => "row", "col" => 1, "row" => row}
+
+    {:ok, kept} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Gamma", "layout" => sections})
+
     # "localhost", the endpoint's configured host, so the LiveView socket's
     # origin check passes.
     %{
       base_url: "http://localhost:#{port}",
-      paths: ["/dashboards/#{alpha.id}", "/dashboards/#{beta.id}"]
+      paths: Enum.map([alpha, beta, kept], &"/dashboards/#{&1.id}")
     }
   end
 
@@ -99,7 +108,24 @@ defmodule PortfolixirWeb.Browser.DashboardPeriodTest do
   #   page never scrolls sideways.
   # - With the browser's storage blocked, the page opens on 1J, a pick
   #   works, the next dashboard opens on 1J, with no script error.
-  test "the period is remembered per browser and kept across dashboards", %{
+  #
+  # And (Sprint 43 V2; ADR-0062's amendment of 2026-12-31, point 3): As the
+  # operator who reads the wealth by category every day, I want „Ansicht
+  # merken“ to work under my finger and my keyboard, so that the section
+  # opens with that view on my other devices.
+  #
+  # Acceptance criteria:
+  # - A switch alone is gone when the page opens again.
+  # - Pressed with the pointer, and on the second section reached by Tab
+  #   and pressed with Enter, the button leaves, its status line says what
+  #   the section opens with, and the focus stays on the level beside it.
+  # - Another browser context, the phone, opens each section with its own
+  #   view and the kept level's figure.
+  # - At 393, 600, 834, 1000, 1024 and 1200 px the button stands whole in
+  #   its section, over neither switch nor title, the title clear of the
+  #   switches, at least 44 px high off the grid, and the page never
+  #   scrolls sideways.
+  test "the period is remembered per browser and kept across dashboards, and a section's view", %{
     base_url: base_url,
     paths: paths
   } do

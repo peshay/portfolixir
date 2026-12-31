@@ -1048,17 +1048,19 @@ defmodule PortfolixirWeb.DashboardLive do
         # and its picker.
         holdings_columns: PositionsWidget.default_columns(),
         column_picker_open?: false,
-        # „Performance“ at „Zeile“: each widget's series and level, by its
-        # id suffix, the page's state, never stored (`PerformanceSection`).
+        # „Performance“ at „Zeile“: each widget's series and level as
+        # switched on this page, by its id suffix, stored by „Ansicht
+        # merken“ alone (`PerformanceSection`; Sprint 43 V2), and the
+        # suffix and the view just kept, for that section's status line.
         performance_sections: %{},
+        view_kept: nil,
         # --- S32 W1 end ---
         # --- S42 T1 begin ---
         # The tax widgets' taxpayer and year, each widget's own switch by
         # its key (`tax_key/1`: its kind and id suffix, since S42 T2 two
-        # kinds share the switch), the page's state, never stored, as
-        # „Performance“ keeps its level; where none is switched, where the
-        # page opens (`tax_default`, read once a tax widget asks). The
-        # budgets by `%{holder, year}`.
+        # kinds share the switch), the page's state, never stored; where
+        # none is switched, where the page opens (`tax_default`, read once
+        # a tax widget asks). The budgets by `%{holder, year}`.
         tax_scopes: %{},
         tax_default: nil,
         tax_budgets: %{},
@@ -1454,6 +1456,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
         socket
         |> update(:performance_sections, &Map.put(&1, uid, state))
+        |> assign(:view_kept, nil)
         |> start_widget_reads()
 
       nil ->
@@ -1488,15 +1491,64 @@ defmodule PortfolixirWeb.DashboardLive do
   defp section_key(item, _assigns), do: {item.kind, item.scope, item.period}
 
   # The section's series and level: as switched on this page, else where
-  # its full size starts (`Widget.full_item/1`, Sprint 41 F3), else
-  # „% (TTWROR)“ at „Gesamt“.
+  # its full size starts (`Widget.full_item/1`, Sprint 41 F3), else as its
+  # item keeps them, „% (TTWROR)“ at „Gesamt“ where it keeps none.
   defp performance_state(assigns, item) do
-    Map.get(
-      assigns[:performance_sections] || %{},
-      item.uid,
-      Map.get(item, :section_start, %{mode: "ttwror", level: "total"})
-    )
+    Map.get_lazy(assigns[:performance_sections] || %{}, item.uid, fn ->
+      item[:section_start] || PerformanceSection.kept_view(item.settings)
+    end)
   end
+
+  # --- S43 V2 begin ---
+  # Whether „Ansicht merken“ can store what the section `item` shows
+  # (ADR-0062's amendment of 2026-12-31, point 3): on a stored dashboard,
+  # for an item that is a „Zeile“ on the grid (a tile's full size is a
+  # section whose item takes no view), and where the switches differ from
+  # the view it keeps.
+  defp view_to_keep?(%{board: %{dashboard: %{}}} = assigns, %{size: "row"} = item),
+    do:
+      not Map.get(item, :full, false) and
+        performance_state(assigns, item) != PerformanceSection.kept_view(item.settings)
+
+  defp view_to_keep?(_assigns, _item), do: false
+
+  # Stores the view the section `uid` shows, by the write a pin uses, and
+  # draws the section from the item from then on. The button is gone where
+  # its view was stored, and where the stored dashboard is drawn instead
+  # (`pinned_board/3`), so the focus goes to the level beside it.
+  defp keep_view(socket, uid) do
+    item = Enum.find(socket.assigns.items, &(&1.kind == "performance" and &1.uid == uid))
+
+    if item && view_to_keep?(socket.assigns, item) do
+      view = performance_state(socket.assigns, item)
+      version = socket.assigns.board.dashboard.lock_version
+      socket = store_settings(socket, item.index, &PerformanceSection.keep_view(&1, view), :view)
+
+      if socket.assigns.board.dashboard.lock_version == version,
+        do: socket,
+        else: view_kept(socket, uid, view)
+    else
+      socket
+    end
+  end
+
+  defp view_kept(socket, uid, view) do
+    socket =
+      if socket.assigns.pin_error,
+        do: socket,
+        else:
+          socket
+          |> update(:performance_sections, &Map.delete(&1, uid))
+          |> assign(:view_kept, {uid, view})
+
+    levels =
+      for %{kind: "performance", uid: ^uid} = item <- socket.assigns.items,
+          do: PerformanceSection.level_id(uid, performance_state(socket.assigns, item).level)
+
+    push_event(socket, "dashboard-edit-focus", %{ids: levels ++ ["app-topbar-title"]})
+  end
+
+  # --- S43 V2 end ---
 
   defp read_section({"performance", scope, {period, mode, level}}, selectors),
     do: PerformanceSection.read({scope, period, level, mode}, selectors)
@@ -2491,10 +2543,17 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # „Performance“ at „Zeile“: its series and its level, for the widget named
-  # by its id suffix; the page's state, read again, never stored.
+  # by its id suffix; the page's state, read again, not stored by a switch.
+  # „Ansicht merken“ (Sprint 43 V2) stores the two the widget shows.
   def handle_event("set_chart_mode", %{"mode" => mode, "item" => uid}, socket)
-      when mode in ["ttwror", "value"] and is_binary(uid),
-      do: {:noreply, performance_section(socket, uid, :mode, mode)}
+      when is_binary(mode) and is_binary(uid) do
+    if mode in PerformanceSection.modes(),
+      do: {:noreply, performance_section(socket, uid, :mode, mode)},
+      else: {:noreply, socket}
+  end
+
+  def handle_event("keep_view", %{"item" => uid}, socket) when is_binary(uid),
+    do: {:noreply, keep_view(socket, uid)}
 
   def handle_event("performance_level", %{"level" => level, "item" => uid}, socket)
       when is_binary(level) and is_binary(uid) do
@@ -2962,27 +3021,32 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S31 D6 end ---
 
-  # The edit mode hides the ⋯ menu; a pin sent meanwhile would write under
-  # the edit's lock_version, so it changes nothing.
-  defp pin(%{assigns: %{edit: %Edit{}}} = socket, _index, _change), do: socket
+  defp pin(socket, index, change), do: store_settings(socket, index, change, :period)
 
-  defp pin(
+  # Stores the item `index` with its settings as `change` answers them, for
+  # `what`: its `:period`, or the `:view` it opens with (Sprint 43 V2). The
+  # edit mode hides the ⋯ menu; a pin sent meanwhile would write under
+  # the edit's lock_version, so it changes nothing.
+  defp store_settings(%{assigns: %{edit: %Edit{}}} = socket, _index, _change, _what), do: socket
+
+  defp store_settings(
          %{assigns: %{board: %{dashboard: %Dashboards.Dashboard{} = dashboard}}} = socket,
          index,
-         change
+         change,
+         what
        ) do
     with index when is_integer(index) <- layout_index(index, dashboard.layout),
          layout = List.update_at(dashboard.layout, index, &pinned(&1, change)),
          true <- layout != dashboard.layout do
       dashboard
       |> replace_layout(layout)
-      |> pinned_board(socket)
+      |> pinned_board(socket, what)
     else
       _nothing -> socket
     end
   end
 
-  defp pin(socket, _index, _change), do: socket
+  defp store_settings(socket, _index, _change, _what), do: socket
 
   defp pinned(item, change), do: Map.put(item, "settings", change.(item["settings"] || %{}))
 
@@ -3000,8 +3064,10 @@ defmodule PortfolixirWeb.DashboardLive do
   # The stored dashboard drawn in place: its items with their pins, the
   # reads it already holds kept, a movers window or a performance period
   # it has not read started (Sprint 31 D4). A refusal changes
-  # nothing on the screen but its note.
-  defp pinned_board({:ok, dashboard}, socket) do
+  # nothing on the screen but its note, which names `what` was not stored.
+  defp pinned_board(result, socket, what \\ :period)
+
+  defp pinned_board({:ok, dashboard}, socket, _what) do
     board = stored(dashboard)
 
     socket
@@ -3018,19 +3084,29 @@ defmodule PortfolixirWeb.DashboardLive do
   # Another write passed the lock_version the page read: the stored
   # dashboard is drawn and read as on arrival, since its layout may differ
   # in more than this pin.
-  defp pinned_board({:error, :stale, stored}, socket) do
+  defp pinned_board({:error, :stale, stored}, socket, what) do
     socket
     |> show(stored(stored), socket.assigns.scope_id)
-    |> assign(
-      :pin_error,
+    |> assign(:pin_error, stale_note(what))
+  end
+
+  defp pinned_board({:error, _refusal}, socket, what),
+    do: assign(socket, :pin_error, refused_note(what))
+
+  defp stale_note(:period),
+    do:
       gettext(
         "This dashboard was changed elsewhere and is shown as stored; the period was not set."
       )
-    )
-  end
 
-  defp pinned_board({:error, _refusal}, socket),
-    do: assign(socket, :pin_error, gettext("Couldn't store the widget's period."))
+  defp stale_note(:view),
+    do:
+      gettext(
+        "This dashboard was changed elsewhere and is shown as stored; the view was not kept."
+      )
+
+  defp refused_note(:period), do: gettext("Couldn't store the widget's period.")
+  defp refused_note(:view), do: gettext("Couldn't store the widget's view.")
 
   @impl true
   def render(assigns) do
@@ -3653,7 +3729,8 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   defp widget_assigns(assigns) do
-    Map.take(assigns, [
+    assigns
+    |> Map.take([
       :cards,
       :attention,
       :movers,
@@ -3701,6 +3778,7 @@ defmodule PortfolixirWeb.DashboardLive do
       :holdings_columns,
       :column_picker_open?,
       :performance_sections,
+      :view_kept,
       # --- S42 P1 begin ---
       :prediction_filters,
       :prediction_calibrations,
@@ -3716,6 +3794,7 @@ defmodule PortfolixirWeb.DashboardLive do
       :tax_statements,
       :page_address
     ])
+    |> Map.put(:editing, assigns.edit != nil)
   end
 
   # The footer's scope (ADR-0062 §2): the view the widget reads; where its
@@ -4207,7 +4286,9 @@ defmodule PortfolixirWeb.DashboardLive do
             {item.kind, item.scope, {assigns.period, state.mode, state.level}}
           ),
         action: (assigns.board && assigns.board[:path]) || "/",
-        kept: benchmark_kept(assigns.page_address)
+        kept: benchmark_kept(assigns.page_address),
+        keep: not assigns.editing and view_to_keep?(assigns, item),
+        said: assigns.view_kept == {item.uid, state}
       )
 
     ~H"""
@@ -4218,6 +4299,8 @@ defmodule PortfolixirWeb.DashboardLive do
       state={@state}
       action={@action}
       kept={@kept}
+      keep={@keep}
+      said={@said}
       scope_label={scope_label(@item, @views)}
     />
     """

@@ -6058,7 +6058,10 @@ item of the kind `performance` at the size `row` takes two more
 switches offer. Either may be sent alone; the one left out reads `ttwror`
 or `total`, as an item with neither does, and both are answered as sent.
 At another size and on another kind they are refused as `unknown_setting`,
-and a value outside its list as `unsupported_value`.
+and a value outside its list as `unsupported_value`. On the screen
+**Keep view** beside the switches stores both by this same replace, and
+removes both where they show `ttwror` and `total`; a switch alone stores
+nothing.
 
 **`PUT /api/v1/dashboards/:id`** replaces the name and the layout:
 `{"dashboard": {"name", "layout", "lock_version"}}`, all three required,

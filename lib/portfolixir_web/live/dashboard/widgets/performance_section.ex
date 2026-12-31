@@ -12,16 +12,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   table under Wealth's chart is its own widget, „Beitrag je Position“.
 
   **Its state.** On Wealth the series, the level and the filter ride the
-  address, as before. On a dashboard the series and the level are the
-  page's state for each widget (`DashboardLive`'s assigns, by the item's
-  id suffix), not stored: a layout holds what a widget shows, never a
-  passing view of it, and the dashboard's address already carries its own
-  period and scope. The benchmark selection is the operator's one
-  selection, remembered by `PortfolixirWeb.BenchmarkScope` in the session
-  and a cookie: the picker is the same GET form, sent to the dashboard's
-  own address, so Wealth and every dashboard compare against the same
-  benchmarks. Its period is the top bar's (or the widget's pin), Wealth's
-  custom range an own period (`saved:<id>`).
+  address, as before. On a dashboard the section opens with the series and
+  the level its item keeps (`kept_view/1`; ADR-0062's amendment of
+  2026-12-31, point 3). What its switches then show is the page's state for
+  each widget (`DashboardLive`'s assigns, by the item's id suffix), and a
+  switch alone stores nothing: a look at the return for a moment does not
+  change what the dashboard opens with. Where the two differ, „Ansicht
+  merken“ beside the switches stores both (`keep_view/2`). The benchmark
+  selection is the operator's one selection, remembered by
+  `PortfolixirWeb.BenchmarkScope` in the session and a cookie: the picker
+  is the same GET form, sent to the dashboard's own address, so Wealth and
+  every dashboard compare against the same benchmarks. Its period is the
+  top bar's (or the widget's pin), Wealth's custom range an own period
+  (`saved:<id>`).
 
   **One form in every width class** (ADR-0062's amendment of 2026-12-13,
   point 1; Sprint 41 N3): on a phone the section draws what it draws at
@@ -63,11 +66,45 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   alias PortfolixirWeb.StoredText
 
   @chart_max_points 400
-  @levels ~w(total category security)
 
   @doc "The levels a dashboard's „Performance“ Zeile offers: Gesamt, Kategorien, Wertpapiere."
   @spec levels() :: [String.t()]
-  def levels, do: @levels
+  def levels, do: offered("level")
+
+  @doc "The series it offers: „% (TTWROR)“ and the value."
+  @spec modes() :: [String.t()]
+  def modes, do: offered("mode")
+
+  # The registry's closed lists, which the layout checks a stored view by.
+  defp offered(setting), do: Map.fetch!(Widgets.settings("performance", "row"), setting)
+
+  @typedoc "The series and the level a section shows."
+  @type view :: %{mode: String.t(), level: String.t()}
+
+  @doc """
+  The view an item with `settings` opens with: the series and the level it
+  keeps, each the first its switch offers where none is kept.
+  """
+  @spec kept_view(map()) :: view()
+  def kept_view(settings),
+    do: %{mode: kept(settings["mode"], modes()), level: kept(settings["level"], levels())}
+
+  defp kept(value, [default | _] = offered), do: if(value in offered, do: value, else: default)
+
+  @doc """
+  `settings` with `view` kept: both the series and the level, or neither
+  where `view` is the one a section opens with anyway.
+  """
+  @spec keep_view(map(), view()) :: map()
+  def keep_view(settings, view) do
+    if view == kept_view(%{}),
+      do: Map.drop(settings, ["mode", "level"]),
+      else: Map.merge(settings, %{"mode" => view.mode, "level" => view.level})
+  end
+
+  @doc "The id of a section's button for `level`, `uid` its item's id suffix."
+  @spec level_id(String.t(), String.t()) :: String.t()
+  def level_id(uid, level), do: "dashboard-performance-level-#{level}#{uid}"
 
   # -- the read -----------------------------------------------------------------
 
@@ -1059,6 +1096,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:action, :string, required: true, doc: "the dashboard's address, for the picker")
   attr(:kept, :list, default: [], doc: "the address's other pairs, kept by the picker")
   attr(:scope_label, :string, default: nil)
+  attr(:keep, :boolean, default: false, doc: "whether „Ansicht merken“ can store `state`")
+  attr(:said, :boolean, default: false, doc: "whether `state` has just been kept")
 
   @doc "The section „Performance“ as a dashboard widget at „Zeile“."
   def widget(assigns) do
@@ -1089,21 +1128,40 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       </:info>
       <:info :for={line <- late_benchmark_lines(@comparisons)}><%= line %></:info>
       <:switch>
-        <.series_toggle
-          mode={@state.mode}
-          value_label={value_series_label(@currency || "EUR")}
-          item={@uid}
-        />
-        <div class="segmented-control" data-role="performance-level" role="group" aria-label={gettext("Level")}>
+        <div class="performance-switch">
+          <.series_toggle
+            mode={@state.mode}
+            value_label={value_series_label(@currency || "EUR")}
+            item={@uid}
+          />
+          <div class="segmented-control" data-role="performance-level" role="group" aria-label={gettext("Level")}>
+            <button
+              :for={level <- levels()}
+              type="button"
+              id={level_id(@uid, level)}
+              class={["segmented-control__option", level == @state.level && "is-active"]}
+              phx-click="performance_level"
+              phx-value-level={level}
+              phx-value-item={@uid}
+              aria-pressed={to_string(level == @state.level)}
+            ><%= level_label(level) %></button>
+          </div>
+          <%!-- „Ansicht merken“ (Sprint 43 V2; board 01 ②): there where the
+               switches differ from what the section opens with. Its status
+               line exists before the press, so what was kept is heard. --%>
           <button
-            :for={level <- levels()}
+            :if={@keep}
             type="button"
-            class={["segmented-control__option", level == @state.level && "is-active"]}
-            phx-click="performance_level"
-            phx-value-level={level}
+            class="widget__keep"
+            phx-click="keep_view"
             phx-value-item={@uid}
-            aria-pressed={to_string(level == @state.level)}
-          ><%= level_label(level) %></button>
+            data-role="keep-view"
+          ><%= gettext("Keep view") %></button>
+          <span class="visually-hidden" role="status" data-role="keep-view-status"><%= if @said do %><%= gettext(
+            "View kept: the section opens with %{series}, %{level}.",
+            series: series_label(@state.mode, @currency || "EUR"),
+            level: level_label(@state.level)
+          ) %><% end %></span>
         </div>
       </:switch>
       <:controls>
@@ -1158,6 +1216,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     </Widget.frame>
     """
   end
+
+  defp series_label("ttwror", _currency), do: gettext("% (TTWROR)")
+  defp series_label("value", currency), do: value_series_label(currency)
 
   defp level_label("total"), do: gettext("Total")
   defp level_label("category"), do: gettext("Categories")
