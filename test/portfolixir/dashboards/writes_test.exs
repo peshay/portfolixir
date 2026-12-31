@@ -36,10 +36,20 @@ defmodule Portfolixir.Dashboards.WritesTest do
   defp menu, do: Enum.map(Dashboards.list_dashboards(), &{&1.name, &1.position})
 
   # The replace a caller sends who read `dashboard`, with `more` beside it.
-  defp replace(dashboard, layout, more \\ %{}, actor \\ agent()) do
+  defp replace(dashboard, layout, more \\ %{}, actor \\ agent()),
+    do: Dashboards.replace_dashboard(actor, dashboard.id, replacement(dashboard, layout, more))
+
+  defp replacement(dashboard, layout, more) do
     read = %{"name" => dashboard.name, "lock_version" => dashboard.lock_version}
-    attrs = read |> Map.put("layout", layout) |> Map.merge(more)
-    Dashboards.replace_dashboard(actor, dashboard.id, attrs)
+    read |> Map.put("layout", layout) |> Map.merge(more)
+  end
+
+  # The operator's save of `dashboard` as it is stored, with `more` beside it,
+  # at `place` in the menu.
+  defp save_at(dashboard, place, more \\ %{}) do
+    stored = Dashboards.get_dashboard(dashboard.id)
+    attrs = replacement(stored, stored.layout, more)
+    Dashboards.replace_dashboard(owner(), stored.id, attrs, place: place)
   end
 
   defp patch(dashboard, attrs), do: Dashboards.update_dashboard(agent(), dashboard.id, attrs)
@@ -203,6 +213,63 @@ defmodule Portfolixir.Dashboards.WritesTest do
   end
 
   # User story:
+  # As the operator whose starters share one position,
+  # I want a save to put my dashboard at the place in the menu I chose,
+  # so that the one I read most comes first and `/` opens it.
+  #
+  # Acceptance criteria:
+  # - With `place:` a replace puts the dashboard there in the menu's order
+  #   (position, then id), from the last place to the first too, the others in
+  #   their order after it; the menu is numbered from 1, no position twice.
+  # - Only a dashboard whose position changes is written: one journal entry
+  #   under the actor and a lock_version one higher each. The saved one's entry
+  #   holds its name and its layout too.
+  # - The place it already has, or none, writes and journals nothing, not even
+  #   where two share a position.
+  # - A save refused for its name, or as stale, moves nothing.
+  test "a save puts the dashboard at its place in the menu and writes only what moves" do
+    # As the starters' boot leaves the menu: three at position 1, and a gap
+    # before the last.
+    [_a, b, _c, d, e] =
+      for {name, position} <- [{"A", 1}, {"B", 1}, {"C", 1}, {"D", 2}, {"E", 7}],
+          do: overwrite!(dashboard!(name, []), position: position)
+
+    tied = [{"A", 1}, {"B", 1}, {"C", 1}, {"D", 2}, {"E", 7}]
+    created = length(entries())
+
+    # The position each write since the last look moved a dashboard from and to.
+    written = fn seen ->
+      for entry <- Enum.drop(entries(), seen) do
+        assert {entry.operation, entry.actor_type} == {:update, :owner_ui}
+        assert entry.after["lock_version"] == entry.before["lock_version"] + 1
+        {entry.after["name"], entry.before["position"], entry.after["position"]}
+      end
+    end
+
+    assert {:ok, ^b} = save_at(b, 2)
+    assert {:ok, ^b} = save_at(b, nil)
+    assert refusal(save_at(e, 1, %{"name" => ""})) == :name
+    assert refusal(save_at(e, 1, %{"lock_version" => 9})) == {:stale, 1}
+    assert menu() == tied
+    assert {Dashboards.menu_place(b.id), Dashboards.menu_place(e.id)} == {{2, 5}, {5, 5}}
+    assert written.(created) == []
+
+    layout = [item("due", "S", 1, 1)]
+    assert {:ok, first} = save_at(e, 1, %{"name" => "First", "layout" => layout})
+    assert {first.name, first.layout, first.position} == {"First", layout, 1}
+    assert Dashboards.get_dashboard(e.id) == first
+    assert menu() == [{"First", 1}, {"A", 2}, {"B", 3}, {"C", 4}, {"D", 5}]
+
+    assert Enum.sort(written.(created)) ==
+             [{"A", 1, 2}, {"B", 1, 3}, {"C", 1, 4}, {"D", 2, 5}, {"First", 7, 1}]
+
+    journaled = length(entries())
+    assert {:ok, %{position: 4}} = save_at(d, 4)
+    assert menu() == [{"First", 1}, {"A", 2}, {"B", 3}, {"D", 4}, {"C", 5}]
+    assert Enum.sort(written.(journaled)) == [{"C", 4, 5}, {"D", 5, 4}]
+  end
+
+  # User story:
   # As the operator editing a dashboard while my agent edits it too,
   # I want a write built on an older read refused with what is stored,
   # so that neither my edit nor the agent's is lost unseen (ADR-0062 §2).
@@ -290,7 +357,8 @@ defmodule Portfolixir.Dashboards.WritesTest do
   #
   # Acceptance criteria:
   # - A key a write does not take and a field it lacks are named; so are a bad
-  #   name, layout, position and lock_version.
+  #   name, layout, position and lock_version, and a place in the menu that is
+  #   none of the stored dashboards' (here 1 alone).
   # - A dashboard and a template that do not exist are not found.
   # - No refused write leaves a row, a change or a journal entry.
   test "a refused write names what is wrong with it and writes nothing" do
@@ -326,6 +394,8 @@ defmodule Portfolixir.Dashboards.WritesTest do
         {"replace, name alone",
          Dashboards.replace_dashboard(agent(), stored.id, %{"name" => "X"}),
          {:missing_fields, ["layout", "lock_version"]}},
+        {"replace, place among the fields", replace(stored, layout, %{"place" => 1}),
+         {:unknown_fields, ["place"]}},
         {"replace, no such", replace(gone, layout), :not_found},
         {"update, nothing", patch(stored, %{"lock_version" => 1}),
          {:missing_fields, ["name", "position", "view_id"]}},
@@ -347,6 +417,12 @@ defmodule Portfolixir.Dashboards.WritesTest do
         for(
           position <- no_position,
           do: {{"update", position}, patch(stored, %{"position" => position}), :position}
+        ) ++
+        for(
+          place <- [0, -1, 2, 10 ** 30, "1", 1.0],
+          do:
+            {{"replace, place", place}, save_at(stored, place, %{"layout" => layout}),
+             {:invalid_fields, ["place"]}}
         ) ++
         for(
           version <- no_version,

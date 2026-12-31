@@ -23,7 +23,10 @@ defmodule Portfolixir.Dashboards.Starters do
   starter other than „Überblick“ is stored at the position of the stored
   copy of „Überblick“, so the menu, which reads by position and then id,
   lists the starters right after it and before the dashboards the
-  operator made; without such a copy, last.
+  operator made; without such a copy, last. In a menu the operator put in
+  order (`Portfolixir.Dashboards.replace_dashboard/4`'s `place`), where no
+  two share a position, it stands between „Überblick“ and the dashboard
+  after it, an earlier starter too; nothing else moves.
 
   **A read never writes**: only this step stores a starter; the page and
   the API still offer the templates while no dashboard is stored.
