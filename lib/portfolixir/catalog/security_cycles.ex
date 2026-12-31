@@ -350,8 +350,15 @@ defmodule Portfolixir.Catalog.SecurityCycles do
           "after it has been at least the anchor_threshold below it (the low at most " <>
           "0.80 × the top, exactly); a later recovery does not undo it, a deeper fall from a " <>
           "higher close replaces it. Until then the relations ending on a top answer " <>
-          "no_top_yet. Its low anchors only when final, when the window closes at the next " <>
-          "confirmed halving; until then it is low_so_far",
+          "no_top_yet. Its low is final when the window closes at the next confirmed " <>
+          "halving; until then it is low_so_far, which starts one part of the next top " <>
+          "provisionally (projection.provisional_anchor)",
+      high_so_far:
+        "the open window's highest close (the latest among equal ones) with its calendar " <>
+          "days since the halving; once the top is an anchor, only a close above that top, " <>
+          "null without one. It moves no band and no interval: it becomes the top by the " <>
+          "anchor_rule alone, once a later close is at least the anchor_threshold below it " <>
+          "and that fall is the deeper one (ADR-0060, amendment of 2026-12-31)",
       counts: result && result.counts,
       intervals:
         "per relation and window: the calendar days between its two ends and, where the " <>
@@ -387,7 +394,18 @@ defmodule Portfolixir.Catalog.SecurityCycles do
           "next_top's parts: halving_to_top from that window's halving (the next halving's " <>
           "window, ADR-0059 §6, once the open top is anchored), top_to_top from the last " <>
           "anchored top, low_to_top from the last final low with no top after it " <>
-          "(low_not_final while the open window's top is anchored and its low is not final)",
+          "(low_not_final while the open window's top is anchored and its low is not final, " <>
+          "until the provisional_anchor starts it)",
+      provisional_anchor:
+        "low_to_top's anchor while the open window's top is anchored: its low_so_far, from " <>
+          "the first stored close after the last day of next_low's band window on, and " <>
+          "until the next confirmed halving, when that window's low is final. It is not " <>
+          "final: a lower close moves it, and the part and next_top's band with it. " <>
+          "next_top.provisional_anchor names it (null without one), the anchor carries " <>
+          "final false and the part provisional true. It is no observation: no interval, " <>
+          "minimum, maximum or factor holds it, and next_low's band and state do not move. " <>
+          "Without a band for next_low there is none, and the part stays low_not_final " <>
+          "(ADR-0060, amendment of 2026-12-31)",
       time_rule: "min_max",
       time_rule_text:
         "a part's window runs from its anchor's date + the minimum to + the maximum of " <>
@@ -441,7 +459,8 @@ defmodule Portfolixir.Catalog.SecurityCycles do
       cones:
         "each line continues from its last anchor into its own relation's part, never past " <>
           "the anchor as a line: top_low into top_to_low after a top and into low_to_top " <>
-          "after a final low, top_top into top_to_top, low_low into low_to_low; " <>
+          "after a final low or the provisional_anchor, top_top into top_to_top, low_low " <>
+          "into low_to_low; " <>
           "halving_to_top has none. A cone into an absent part has no apex and carries the " <>
           "part's reason",
       not_computed:

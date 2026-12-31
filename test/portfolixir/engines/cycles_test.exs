@@ -340,6 +340,72 @@ defmodule Portfolixir.Engines.CyclesTest do
     assert_decimal_text(open.max_drawdown, "-0.307692")
   end
 
+  # User story (ADR-0060, amendment of 2026-12-31, point 5):
+  # As the operator whose coin closed above its cycle's top,
+  # I want that close named as the open window's high so far, with its date
+  # and its days since the halving,
+  # so that a new high is on the page before a fall says whether it was the
+  # top.
+  #
+  # Acceptance criteria:
+  # - With an anchored top: the highest close, once it is above that top; a
+  #   close equal to it is not. Without one, whether no close fell yet or the
+  #   fall is short of 20 %: the window's highest close.
+  # - Among equal highest closes the latest, as §2 takes a top.
+  # - It becomes the top by §2 alone: a fall of 20 % from it that is not the
+  #   deeper one leaves the old top, a deeper one replaces it, and then no
+  #   high lies above the top.
+  # - A closed window and one without a close name none.
+  test "the open window's high so far, until a deeper fall makes it the top" do
+    first = {~D[2022-01-01], "110"}
+    top = {~D[2022-03-01], "125"}
+    low = {~D[2022-05-01], "100"}
+    high = {~D[2022-08-01], "130"}
+
+    # {the case, the open window's closes, its top with `anchor`, the high};
+    # py: 2022-01-01 to 2022-03-01 is 59 days, to 2022-06-01 151, to 2022-08-01 212
+    rows = [
+      {"no close", [], nil, nil},
+      {"no fall yet", [first, top], nil, {~D[2022-03-01], "125", 59}},
+      {"a fall short of 20 %", [first, top, {~D[2022-05-01], "100.01"}],
+       {~D[2022-03-01], "125", false}, {~D[2022-03-01], "125", 59}},
+      {"a higher close after a fall short of 20 %",
+       [first, top, {~D[2022-05-01], "100.01"}, high], {~D[2022-03-01], "125", false},
+       {~D[2022-08-01], "130", 212}},
+      {"two equal highest closes", [first, top, {~D[2022-04-01], "120"}, {~D[2022-06-01], "125"}],
+       {~D[2022-03-01], "125", false}, {~D[2022-06-01], "125", 151}},
+      {"an anchored top, nothing above it", [first, top, low, {~D[2022-08-01], "124.99"}],
+       {~D[2022-03-01], "125", true}, nil},
+      {"a close equal to the top", [first, top, low, {~D[2022-08-01], "125"}],
+       {~D[2022-03-01], "125", true}, nil},
+      {"a close above the top", [first, top, low, high], {~D[2022-03-01], "125", true},
+       {~D[2022-08-01], "130", 212}},
+      # py: 90/125 − 1 = -0.28; 104/130 − 1 = -0.2, not the deeper one
+      {"fallen by 20 %, not the deeper fall",
+       [first, top, {~D[2022-05-01], "90"}, high, {~D[2022-10-01], "104"}],
+       {~D[2022-03-01], "125", true}, {~D[2022-08-01], "130", 212}},
+      # py: 90/130 − 1 = -0.307692, deeper than -0.2
+      {"the deeper fall", [first, top, low, high, {~D[2022-10-01], "90"}],
+       {~D[2022-08-01], "130", true}, nil}
+    ]
+
+    read = fn closes ->
+      open = List.last(open_case(closes).windows)
+
+      {open.top && {open.top.date, Decimal.to_string(open.top.close), open.top.anchor},
+       open[:high_so_far] &&
+         {open.high_so_far.date, Decimal.to_string(open.high_so_far.close), open.high_so_far.days}}
+    end
+
+    assert for({name, closes, _top, _high} <- rows, do: {name, read.(closes)}) ==
+             for({name, _closes, top, high} <- rows, do: {name, {top, high}})
+
+    # The 2017 window's highest close, 520 after its low, is no high so far:
+    # the window has closed (§2).
+    closed = Enum.filter(Cycles.compute(cycle_series(), halvings()).windows, & &1.final)
+    assert Enum.map(closed, & &1.high_so_far) == [nil, nil, nil]
+  end
+
   # User story (ADR-0060 §1, §2):
   # As the operator of a product listed long after its chain's last halving,
   # I want the open window's top named and anchored like any other's,

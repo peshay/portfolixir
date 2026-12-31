@@ -239,7 +239,9 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   #   have no view: the tile says „Noch kein Wertpapier mit
   #   Zyklus-Ansicht.“ and draws no figure and no plot.
   # - With one band only, the picture draws that band, and the other
-  #   event's companion says why it has none, with its parts' n.
+  #   event's companion says why it has none, with its parts' n: a coin of
+  #   three halvings, its closes read no further than the next low's band,
+  #   so its low so far starts nothing yet.
   test "no confirmed halving, no close, and one band only draw their empty states" do
     _none = synthetic_cycle_coin!(name: "No Halving Coin", halvings: 0)
     _bare = synthetic_cycle_coin!(name: "No Close Coin", closes_from: ~D[2100-01-01])
@@ -254,6 +256,8 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
     end
 
     one = recent_coin!(name: "One Band Coin", halvings: 3)
+    low = Date.add(~D[2018-05-01], recent_shift(Clock.today()))
+    Repo.delete_all(from(q in Quote, where: q.security_id == ^one.id and q.date > ^low))
     api = api_data("/api/v1/securities/#{one.id}/cycles")
     assert api["projection"]["next_low"]["band"] != nil
     assert api["projection"]["next_top"]["band"] == nil
