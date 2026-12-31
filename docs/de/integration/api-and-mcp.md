@@ -6230,6 +6230,17 @@ nicht journalisiert: Noch keine Regel kann sie lesen.
   einmal, `overlap` nennt die Konten mit mehreren eingeschlossenen Buckets,
   und `unvalued_cash_count` zählt die zur View passenden Geldkonten ohne
   Kurspfad mit einem Saldo ungleich null, wie bei der Portfolio-Bewertung.
+  `by_asset_class` sagt, woraus `total_with_cash` besteht (ADR-0062,
+  Ergänzung vom 2026-12-31): `classes`, ein Teil je Anlageklasse mit `value`,
+  `share` an `total_with_cash` und `position_count`, der größte Wert zuerst;
+  `cash`, das ganze `total_cash` als ein weiterer Teil; und
+  `unvalued_position_count`, die Wertpapiere ohne Wert, die in keinem Teil
+  stehen. `asset_class` ist der Code, den jede Position trägt, `null` für
+  Wertpapiere ohne einen. Die Werte ergeben zusammen `total_with_cash`. Ein
+  Teil unter null, etwa ein überzogenes Konto, behält sein Vorzeichen, und
+  ein `share` ist `null`, wo `total_with_cash` nicht über null liegt. Ein
+  Wertpapier in mehreren Depots ist eine Position. Die `computation_basis`
+  darin nennt die Regel. Die Portfolio-Bewertung trägt das Feld nicht.
   `include_positions=false` (FR-37, #740 — derselbe Parameter wie bei der
   Portfolio-Bewertung) liefert nur den Roll-up: Summen, Cash-Salden und
   Cash-Quote ohne die Positionszeilen; die Antwort benennt

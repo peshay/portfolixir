@@ -5676,6 +5676,17 @@ a view is not journaled: no rule can read it yet.
   `securities_account_ids`/`cash_account_ids` carrying more than one included
   bucket — the totals are already deduplicated). The active view is echoed as
   `view: {id, name}`. Unknown and malformed view ids return `404`.
+  `by_asset_class` says what `total_with_cash` consists of (ADR-0062,
+  amendment of 2026-12-31): `classes`, one part per asset class with its
+  `value`, its `share` of `total_with_cash` and its `position_count`, the
+  largest value first; `cash`, all of `total_cash` as one more part; and
+  `unvalued_position_count`, the securities without a value, which no part
+  holds. `asset_class` is the code each position carries, `null` for the
+  securities without one. The values add up to `total_with_cash`. A part
+  below zero, an overdrawn account's say, keeps its sign, and a `share` is
+  `null` where `total_with_cash` is not above zero. A security in several
+  depots is one position. Its `computation_basis` states the rule. The
+  portfolio valuation does not carry it.
   `include_positions=false` (FR-37, issue #740 — the same parameter the
   portfolio valuation has) returns the roll-up only: totals, cash balances
   and cash quote without the per-position rows, and the response states

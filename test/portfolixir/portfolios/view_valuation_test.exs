@@ -23,8 +23,11 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
       view!: 2
     ]
 
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.Catalog.AssetClasses
   alias Portfolixir.Portfolios.Valuation
 
   @no_overlap %{overlapping?: false, securities_account_ids: [], cash_account_ids: []}
@@ -201,6 +204,84 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
           do: {id, {held.valued, digits(held.market_value)}}
 
     assert held == %{quoted.id => {true, "150"}, ghost.id => {true, "270"}}
+  end
+
+  # User story (ADR-0062, amendment of 2026-12-31, point 2):
+  # As the operator who asks what the wealth consists of,
+  # I want the valuation to answer its parts per asset class and the cash,
+  # so that the bar, its legend and the agent read one composition that adds up
+  # to the total beside it.
+  #
+  # Acceptance criteria:
+  # - With every class held, one of them in dollars, and a security without a
+  #   class, the parts and the cash add up to the total with cash to the cent,
+  #   and the classes alone to the securities' total.
+  # - A security in two depots is one position of its class, its values summed;
+  #   one whose class only its name says is in that class.
+  # - An account below zero lowers the cash, not the classes' values, and every
+  #   share is of the same total.
+  # - A position without a price is counted and in no part.
+  # - A view answers the parts of what it holds.
+  test "a view's worth is its asset classes and its cash, to the cent" do
+    first = base_world(name: "Parts")
+    second = further_depot(first, "Second")
+    credit = further_depot(first, "Credit")
+    # A day of this module's own, as above.
+    put_rate!("USD", ~D[2026-05-12], "1.17")
+
+    held =
+      for {code, i} <- Enum.with_index(AssetClasses.codes(), 1), into: %{} do
+        currency = if code == "commodity", do: "USD", else: "EUR"
+        security = create_security!(name: "Part #{i}", asset_class: code, currency: currency)
+        deliver_untraded!(first, security, "3", date: ~D[2026-01-02])
+        put_quote!(security, ~D[2026-01-05], "#{100 * i}.37")
+        {code, security}
+      end
+
+    deliver_untraded!(second, held["etf"], "4", date: ~D[2026-01-02])
+    named = create_security!(name: "Synthetic World UCITS ETF", asset_class: nil)
+    unnamed = create_security!(name: "Part 98", asset_class: nil)
+    dark = create_security!(name: "Part 99", asset_class: "crypto")
+    for security <- [named, unnamed, dark], do: deliver_untraded!(first, security, "1", [])
+    for security <- [named, unnamed], do: put_quote!(security, ~D[2026-01-05], "11.11")
+
+    stated_balance!(first.cash, "900.55", ~D[2026-01-03])
+    stated_balance!(credit.cash, "-400.10", ~D[2026-01-03])
+
+    valuation = Valuation.for_view(nil)
+    %{classes: classes, cash: cash} = parts = valuation.by_asset_class
+
+    assert Enum.sort(Enum.map(classes, & &1.asset_class)) ==
+             Enum.sort([nil | AssetClasses.codes()])
+
+    sum = fn values -> values |> Enum.reduce(&Decimal.add/2) |> Decimal.round(2) |> digits() end
+    in_classes = Enum.map(classes, & &1.value)
+
+    assert sum.(in_classes) == sum.([valuation.total_value])
+    assert sum.([cash.value | in_classes]) == sum.([valuation.total_with_cash])
+    assert digits(cash.value) == "500.45"
+
+    by_class = Map.new(classes, &{&1.asset_class, &1})
+    # Seven of the second class at 200.37 and the one its name files there.
+    assert {digits(by_class["etf"].value), by_class["etf"].position_count} == {"1413.7", 2}
+    assert {digits(by_class[nil].value), by_class[nil].position_count} == {"11.11", 1}
+    assert by_class["crypto"].position_count == 1
+    assert parts.unvalued_position_count == 1
+
+    # 3 at 700.37 dollars and 1.17 to the euro.
+    assert by_class["commodity"].value |> Decimal.round(2) |> digits() == "1795.82"
+
+    for %{value: value, share: share} <- [cash | classes] do
+      assert digits(share) == digits(Decimal.div(value, valuation.total_with_cash))
+    end
+
+    bucket = bucket!("Second")
+    file!(second, [bucket])
+
+    assert %{classes: [%{asset_class: "etf", position_count: 1} = only], cash: none} =
+             Valuation.for_view(view!("Second", [bucket]).id).by_asset_class
+
+    assert {digits(only.value), digits(only.share), digits(none.value)} == {"801.48", "1", "0"}
   end
 
   # User story (ADR-0024 story 1):

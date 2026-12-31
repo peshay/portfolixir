@@ -59,6 +59,7 @@ defmodule Portfolixir.Portfolios.Valuation do
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Composition
   alias Portfolixir.Portfolios.PricingContext
 
   @zero Decimal.new("0")
@@ -450,7 +451,9 @@ defmodule Portfolixir.Portfolios.Valuation do
   The result mirrors `for_portfolio/2` with `view_id` in place of
   `portfolio_id`, plus `overlap` (`Portfolixir.Buckets.scope_overlap/1`): which
   depots/cash accounts carry more than one of the view's included buckets —
-  data for UI badges, not a correction (the totals are already deduplicated).
+  data for UI badges, not a correction (the totals are already deduplicated) —
+  and `by_asset_class`, what the total with cash consists of
+  (`Portfolixir.Portfolios.Composition`; ADR-0062, amendment of 2026-12-31).
 
   Options:
     * `:prices` – (for tests) `%{security_id => Decimal}` native prices;
@@ -531,6 +534,7 @@ defmodule Portfolixir.Portfolios.Valuation do
       trade_priced_count: Enum.count(positions, &(&1.price_source == :trade)),
       stale_priced_count: stale_priced_count(positions),
       newest_quote_date: newest_quote_date(positions),
+      by_asset_class: Composition.by_asset_class(positions, cash.total, total_with_cash),
       overlap: Buckets.scope_overlap(scope),
       # "Matches no accounts" hint data (fix round): a view whose resolution
       # matches nothing should say so instead of showing a silent 0 total.

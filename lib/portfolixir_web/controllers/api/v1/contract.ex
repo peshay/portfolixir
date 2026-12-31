@@ -47,6 +47,36 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 48,
+      # What the wealth consists of (ADR-0062, amendment of 2026-12-31).
+      date: ~D[2026-12-31],
+      summary:
+        "Sprint 43, K1 (ADR-0062, amendment of 2026-12-31, points 2 and 6): the valuation of " <>
+          "a view and of every account answers what its total consists of, a part per asset " <>
+          "class and the cash. No endpoint or tool is added, no field and no figure is changed.",
+      endpoints: [],
+      tools: [],
+      parameters: [
+        "GET /api/v1/valuation and GET /api/v1/views/:view_id/valuation " <>
+          "(portfolixir.views.valuation, whose description names it), with and without " <>
+          "include_positions, added: by_asset_class {classes, cash, unvalued_position_count, " <>
+          "computation_basis}. classes lists {asset_class, value, share, position_count}, the " <>
+          "largest value first: asset_class is the code each position carries, null for the " <>
+          "securities without one; cash is {value, share}, its value total_cash. Values are " <>
+          "in base_currency and add up to total_with_cash, each share is value / " <>
+          "total_with_cash, Decimal strings, below zero for a part below zero and null where " <>
+          "total_with_cash is not above 0. A security held in several depots is one position; " <>
+          "one without a value is in no part and counted in unvalued_position_count. 500 of a " <>
+          "fund, 150 of a stock and 350 of cash read shares of 0.5, 0.15 and 0.35. " <>
+          "computation_basis states the input, what a share is a part of and what no part " <>
+          "holds. GET /api/v1/portfolios/:portfolio_id/valuation does not carry it"
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 47,
       # Every settled booking is held to its figures (ADR-0053, third amendment
       # of 2026-12-24).
