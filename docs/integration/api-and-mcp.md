@@ -4938,8 +4938,16 @@ church tax withheld at a zero church-tax rate.
   a plan, for `unassigned` positions without their own position SOLL, and for a
   position valued at `0` without its own SOLL, which holds no share of its
   category's drift (E25 S4); the page shows "—" and sorts such a row after the
-  rows that drift. With the position rows, the payload's `computation_basis`
-  states the drift share's basis (`drift_value`) and lists these gaps.
+  rows that drift. Beside the quantity stand the price it was divided by and
+  what it rests on: `unit_price` (Decimal string, in `base_currency`; the two
+  multiply to `drift_value`) and `hint_basis`, `"own_target"` where the
+  position has a target of its own, `"category_share"` where it takes its
+  share of the category's drift. Both are `null` wherever
+  `rebalance_quantity` is. `price_date` names the day of the price a held
+  position is valued at, `quote_date` (below) the one of a position not held.
+  With the position rows, the payload's `computation_basis` states what the
+  drift share (`drift_value`), `unit_price` and `hint_basis` are, and lists
+  these gaps.
   Entries come largest first,
   securities merged across depots;
   this is what the sunburst's outermost ring renders. **Position-level SOLL

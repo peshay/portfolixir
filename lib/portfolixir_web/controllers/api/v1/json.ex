@@ -1828,6 +1828,12 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   # presence, not "valued". `stale` marks a row whose attached SOLL row no
   # longer matches the security's current category. Unassigned entries attach
   # their position SOLL too. All financial decimals are strings.
+  #
+  # `unit_price` is the price `rebalance_quantity` was divided by, in the base
+  # currency, and `hint_basis` whether the hint is the position's own or a
+  # share of its category's; both null without a hint (ADR-0062, amendment of
+  # 2026-12-31, points 4 and 6). A held row's price is of `price_date`, an
+  # unheld one's of `quote_date`.
   defp allocation_position(position) do
     %{
       security_id: position.security_id,
@@ -1842,11 +1848,18 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       drift_weight: decimal(position.drift_weight),
       drift_value: decimal(position.drift_value),
       rebalance_quantity: decimal(position.rebalance_quantity),
+      unit_price: decimal(position.unit_price),
+      hint_basis: hint_basis(position.hint_basis),
       held: position.held,
       stale: Map.get(position, :stale, false),
+      price_date: date(Map.get(position, :price_date)),
       quote_date: date(Map.get(position, :quote_date))
     }
   end
+
+  defp hint_basis(:own_target), do: "own_target"
+  defp hint_basis(:category_share), do: "category_share"
+  defp hint_basis(nil), do: nil
 
   defp allocation_unassigned(nil, _include_positions?), do: nil
 

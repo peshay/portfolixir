@@ -41,7 +41,8 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
 
   @category ~w(name target_source has_target target_weight child_target_sum market_value
                actual_weight drift_target_weight drift_weight drift_value)
-  @position ~w(security_name quantity market_value drift_value rebalance_quantity)
+  @position ~w(security_name quantity market_value drift_value rebalance_quantity unit_price
+               hint_basis price_date)
   @cash ~w(market_value actual_weight has_target target_weight drift_target_weight drift_weight
            drift_value)
   @sums ~w(total_value top_level_target_sum deep_target_sum unallocated_remainder drift_basis)
@@ -63,7 +64,9 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
   # - A row without a target serves `has_target` false and null for its drift
   #   and its positions' hints, the cash row too; a stored 0 is a target.
   # - `computation_basis` names what a position's drift is and what has none,
-  #   a position valued at 0 among them.
+  #   a position valued at 0 among them, and what `unit_price` is.
+  # - A hint carries the price it was divided by, that price's day, and
+  #   whether it is the position's own or a share of its category's.
   test "an allocation names each row's target, its source and the drift against it" do
     world = base_world()
     deposit!(world, "1000", ~D[2026-01-01])
@@ -107,15 +110,18 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
     assert fields(core_row["positions"], ["security_id"]) == [[fund_core.id], [worthless.id]]
 
     assert fields(core_row["positions"], @position) == [
-             ["Core fund", "10", "600", "60", "1"],
-             ["Worthless", "10", "0", nil, nil]
+             ["Core fund", "10", "600", "60", "1", "60", "category_share", "2026-01-02"],
+             ["Worthless", "10", "0", nil, nil, nil, nil, "2026-01-02"]
            ]
 
-    assert fields(loose_row["positions"], @position) == [["Loose fund", "10", "100", nil, nil]]
+    assert fields(loose_row["positions"], @position) ==
+             [["Loose fund", "10", "100", nil, nil, nil, nil, "2026-01-02"]]
+
     assert fields(data["cash"], @cash) == ["0", "0", false, "0", nil, nil, nil]
     assert fields(data, @sums) == ["1000", "1", "1", "0", "full_plan"]
 
     assert data["computation_basis"]["drift_value"] =~ "market value"
+    assert data["computation_basis"]["unit_price"] =~ "base currency"
     assert Enum.any?(data["computation_basis"]["gaps"], &(&1 =~ "valued at 0"))
 
     # A threshold never selects a row without a target.
@@ -133,7 +139,7 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
              ["Loose", "own", true, "0", nil, "100", "0.1", "0", "0.1", "100"]
 
     assert fields(loose_row["positions"], @position) ==
-             [["Loose fund", "10", "100", "100", "10"]]
+             [["Loose fund", "10", "100", "100", "10", "10", "category_share", "2026-01-02"]]
 
     assert fields(data["cash"], @cash) == ["0", "0", true, "0", "0", "0", "0"]
     assert selected.() == [["Core"], ["Rest"], ["Loose"]]
@@ -224,7 +230,7 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
   #   `target_weight` is the effective target (position sum wins).
   # - Each position row carries `target_weight`, `drift_weight` (strings) and
   #   `held`; a SOLL-only row reports IST 0 and the indicative quantity at the
-  #   latest quote.
+  #   latest quote, with that price and its date.
   # - A figure that does not end is served with every digit it was computed
   #   with (ADR-0016): the display rounds, the API does not.
   test "an allocation shows position targets, of positions not held yet too" do
@@ -246,15 +252,15 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
     assert fields(category, ~w(target_weight conflict has_stale)) == ["0.75", true, false]
 
     names = ~w(security_name held quantity market_value weight target_weight drift_weight
-               drift_value rebalance_quantity stale quote_date)
+               drift_value rebalance_quantity unit_price hint_basis stale quote_date)
 
     assert fields(category["positions"], names) == [
              ["Core fund", true, "10", "1200", "1", "0.5"] ++
                ["0.3333333333333333333333333333333333", "400"] ++
-               ["3.333333333333333333333333333333333", false, nil],
+               ["3.333333333333333333333333333333333", "120", "own_target", false, nil],
              ["Next Buy", false, "0", "0", "0", "0.25"] ++
                ["-0.3333333333333333333333333333333333", "-400"] ++
-               ["-6.666666666666666666666666666666667", false, "2026-06-01"]
+               ["-6.666666666666666666666666666666667", "60", "own_target", false, "2026-06-01"]
            ]
   end
 

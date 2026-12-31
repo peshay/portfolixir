@@ -130,7 +130,12 @@ defmodule Portfolixir.Portfolios.Allocation do
     **latest stored quote** converted to the base currency; the entry carries
     that quote's date as `quote_date` (nil without a stored quote) so the hint
     can state its price basis. Without a price no quantity is invented (`nil`).
-    A held entry keeps the valuation's implied unit price. A target row whose
+    A held entry keeps the valuation's implied unit price. Either way the
+    entry names that price, in the base currency, in `unit_price` and what
+    the hint rests on in `hint_basis`: `:own_target` or `:category_share`
+    (ADR-0062, amendment of 2026-12-31); both are nil where there is no
+    quantity. The price's date is `price_date` for a held entry.
+    A target row whose
     security is held under a *different* category (an ancestor filing, or a
     stale row) attaches its SOLL to the security's held entry — IST is never
     faked to zero for a security that is held — while the target keeps counting
@@ -237,6 +242,14 @@ defmodule Portfolixir.Portfolios.Allocation do
           "its category's drift_value shared by market value within the category's rolled-up " <>
           "value, and rebalance_quantity is that share at the position's implied unit price " <>
           "(market_value / quantity)",
+      unit_price:
+        "the price rebalance_quantity was divided by, in base currency: a held position's " <>
+          "implied unit price, of price_date (its latest quote, or its last own booked price " <>
+          "where that is newer or no quote exists), an unheld one's latest stored quote, of " <>
+          "quote_date; converted at the latest stored exchange rate",
+      hint_basis:
+        "own_target: the hint closes the position's own drift; category_share: it is the " <>
+          "position's share of its category's drift, by market value",
       gaps: [
         "without a plan no drift figure is computed",
         "a category or cash row without a target (has_target false) carries no drift_weight " <>
@@ -244,7 +257,8 @@ defmodule Portfolixir.Portfolios.Allocation do
           "share and no rebalance_quantity; a stored target of 0 is a target",
         "an unassigned position without its own target carries no drift share",
         "a position valued at 0 carries no drift share and no rebalance_quantity (null): it " <>
-          "holds no share of its category's value and has no implied unit price"
+          "holds no share of its category's value and has no implied unit price",
+        "unit_price and hint_basis are null wherever rebalance_quantity is"
       ]
     }
   end
@@ -710,6 +724,8 @@ defmodule Portfolixir.Portfolios.Allocation do
         drift_weight: nil,
         drift_value: nil,
         rebalance_quantity: nil,
+        unit_price: nil,
+        hint_basis: nil,
         held: true,
         stale: false,
         quote_date: nil,
@@ -810,15 +826,19 @@ defmodule Portfolixir.Portfolios.Allocation do
         drift_weight = Decimal.sub(entry.weight, drift_target)
         drift_value = Decimal.mult(drift_weight, total)
 
-        %{
-          entry
-          | target_weight: target.target_weight,
-            drift_target_weight: drift_target,
-            drift_weight: drift_weight,
-            drift_value: drift_value,
-            rebalance_quantity: implied_price_quantity(entry, drift_value),
-            stale: target.stale == true
-        }
+        put_hint(
+          %{
+            entry
+            | target_weight: target.target_weight,
+              drift_target_weight: drift_target,
+              drift_weight: drift_weight,
+              drift_value: drift_value,
+              stale: target.stale == true
+          },
+          implied_price_quantity(entry, drift_value),
+          implied_unit_price(entry),
+          :own_target
+        )
     end
   end
 
@@ -831,6 +851,27 @@ defmodule Portfolixir.Portfolios.Allocation do
     else
       drift_value |> Decimal.mult(entry.quantity) |> Decimal.div(entry.market_value)
     end
+  end
+
+  # The unit price a held entry's hint is taken at: the price it was valued
+  # at, in the base currency. Exact where the market value is a multiple of the
+  # quantity; else its last digits come from the division (ADR-0016).
+  defp implied_unit_price(entry) do
+    if Decimal.equal?(entry.quantity, @zero) or Decimal.equal?(entry.market_value, @zero),
+      do: nil,
+      else: Decimal.div(entry.market_value, entry.quantity)
+  end
+
+  # The hint and what it was computed with (ADR-0062, amendment of 2026-12-31,
+  # point 4): the quantity, its price and its basis stand together or not at
+  # all, so no price is read beside a missing quantity.
+  defp put_hint(entry, quantity, unit_price, basis) do
+    %{
+      entry
+      | rebalance_quantity: quantity,
+        unit_price: quantity && unit_price,
+        hint_basis: quantity && basis
+    }
   end
 
   # A SOLL-only row (#481: "this needs buying"): IST 0 across the board, the
@@ -863,11 +904,14 @@ defmodule Portfolixir.Portfolios.Allocation do
       drift_target_weight: drift_target,
       drift_weight: drift_weight,
       drift_value: drift_value,
-      rebalance_quantity: rebalance_quantity,
+      rebalance_quantity: nil,
+      unit_price: nil,
+      hint_basis: nil,
       held: false,
       stale: target.stale == true,
       quote_date: quote_date
     }
+    |> put_hint(rebalance_quantity, price, :own_target)
   end
 
   defp sum_quantities(positions) do
@@ -1104,14 +1148,15 @@ defmodule Portfolixir.Portfolios.Allocation do
     if Decimal.equal?(position.market_value, @zero) do
       position
     else
-      %{
-        position
-        | drift_value:
-            row.drift_value
-            |> Decimal.mult(position.market_value)
-            |> Decimal.div(row.market_value),
-          rebalance_quantity: rebalance_quantity(position, row)
-      }
+      drift_value =
+        row.drift_value |> Decimal.mult(position.market_value) |> Decimal.div(row.market_value)
+
+      put_hint(
+        %{position | drift_value: drift_value},
+        rebalance_quantity(position, row),
+        implied_unit_price(position),
+        :category_share
+      )
     end
   end
 
