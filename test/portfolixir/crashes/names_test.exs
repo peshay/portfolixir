@@ -103,6 +103,57 @@ defmodule Portfolixir.Crashes.NamesTest do
     assert deleted.after == nil
   end
 
+  # User story (ADR-0058, amendment of 2027-01-01, J1 and J2):
+  # As the operator who asks for the dips too, or the agent that never does,
+  # I want each read to say which depth it answers and a dip to be a window
+  # like any other,
+  # so that nobody reads another set of windows by surprise.
+  #
+  # Acceptance criteria:
+  # - Asked for nothing, the read answers the crashes, each with its depth;
+  #   asked from the dips, every fall of 5 % and more; the basis names the
+  #   threshold it answered from.
+  # - A dip is named, and ranked, by its key; its name never stands under
+  #   unmatched_names because the caller asked for crashes.
+  # - A dip that falls on to a crash keeps its key and its name.
+  test "a dip is asked for, named by its key, and keeps its name as a crash" do
+    index = create_security!(name: "Synthetic Dip Index", ticker: "SDI")
+    security = create_security!(name: "Synthetic Dip Share", ticker: "SDS")
+    closes = [{~D[2024-01-02], "100"}, {~D[2024-01-09], "85"}, {~D[2024-02-01], "100"}]
+    put_quotes!(index, closes ++ [{~D[2024-03-01], "110"}, {~D[2024-03-08], "104"}])
+    put_quotes!(security, [{~D[2024-03-01], "50"}, {~D[2024-03-08], "40"}])
+    choose_crash_benchmark!(index)
+    [crash, dip] = ["d:#{index.id}:2024-01-02", "d:#{index.id}:2024-03-01"]
+
+    depths = fn listing -> Enum.map(listing.detected, &{&1.key, &1.depth}) end
+
+    assert depths.(Crashes.list_windows()) == [{crash, :crash}]
+    assert %{threshold: "0.10", min_depth: "crash"} = Crashes.list_windows().basis
+
+    listing = Crashes.list_windows(min_depth: :dip)
+    assert depths.(listing) == [{crash, :crash}, {dip, :dip}]
+    assert %{threshold: "0.05", min_depth: "dip"} = listing.basis
+    assert listing.basis.comparison =~ ">= 0.05"
+
+    assert {:ok, _named} = Crashes.name_window(agent(), dip, %{"name" => "Synthetic March Dip"})
+    assert %{unmatched_names: []} = Crashes.list_windows()
+
+    assert names(Crashes.list_windows(min_depth: :dip)) ==
+             [{crash, nil}, {dip, "Synthetic March Dip"}]
+
+    assert {:ok, %{window: %{key: ^dip, depth: :dip}, entries: [entry], basis: basis}} =
+             Crashes.rankings(dip, "catalogue")
+
+    assert {entry.security.id, Decimal.to_string(entry.return)} == {security.id, "-0.2"}
+    assert basis.threshold == "0.05"
+
+    put_quotes!(index, [{~D[2024-03-11], "98"}])
+
+    assert names(Crashes.list_windows()) == [{crash, nil}, {dip, "Synthetic March Dip"}]
+    assert depths.(Crashes.list_windows()) == [{crash, :crash}, {dip, :crash}]
+    assert {:ok, %{basis: %{threshold: "0.10"}}} = Crashes.rankings(dip, "catalogue")
+  end
+
   # Acceptance criteria (ADR-0058 §2, §3):
   # - A key that names no detected window of the current crash benchmark is
   #   refused as :not_found and writes nothing: another start, another

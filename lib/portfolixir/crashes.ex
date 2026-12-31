@@ -3,7 +3,8 @@ defmodule Portfolixir.Crashes do
   Crash windows (FR-54, idea I24; ADR-0058): declines of 10 % or more in
   the stored closes of one benchmark security the operator chooses, the
   **crash benchmark** (`Portfolixir.Settings.crash_benchmark_security_id/0`,
-  §1). The rule fixes a window's dates and is derived at read, never stored
+  §1), and, for a caller who asks for them (`min_depth: :dip`), the **dips**
+  from 5 % to under 10 % (the amendment of 2027-01-01, J1, J2). The rule fixes a window's dates and is derived at read, never stored
   (§2), so every agent and the screen read the same windows.
 
   Unset, the rule detects nothing, and the read says why:
@@ -72,36 +73,37 @@ defmodule Portfolixir.Crashes do
 
   @doc """
   The windows the rule detects over the crash benchmark's closes (ADR-0058
-  §1, §2). With no crash benchmark chosen: `detected: []`, `reason:
+  §1, §2), from `min_depth` on: the crashes, or with `:dip` the dips too.
+  With no crash benchmark chosen: `detected: []`, `reason:
   "no_crash_benchmark"`, `benchmark: nil`.
   """
-  @spec detected() :: detection()
-  def detected do
+  @spec detected(PeakTrough.depth()) :: detection()
+  def detected(min_depth \\ :crash) do
     case Settings.crash_benchmark_security_id() do
-      nil -> none("no_crash_benchmark")
-      id -> detected_for(id)
+      nil -> none("no_crash_benchmark", min_depth)
+      id -> detected_for(id, min_depth)
     end
   end
 
-  defp detected_for(id) do
+  defp detected_for(id, min_depth) do
     case BenchmarkSecurity.resolve(id) do
       {:ok, security} ->
         %{
           benchmark: security,
-          detected: windows(security),
+          detected: falls(security, min_depth),
           reason: nil,
-          basis: basis(security)
+          basis: basis(security, min_depth)
         }
 
       {:error, _refusal} ->
-        none("crash_benchmark_unavailable")
+        none("crash_benchmark_unavailable", min_depth)
     end
   end
 
-  defp windows(%Security{id: id}) do
+  defp falls(%Security{id: id}, min_depth) do
     id
     |> Quotes.adjusted_range(@series_floor, Clock.today())
-    |> PeakTrough.detect()
+    |> PeakTrough.detect(min_depth)
     |> Enum.map(&Map.merge(&1, %{key: PeakTrough.key(id, &1.start), kind: "detected"}))
   end
 
@@ -138,8 +140,12 @@ defmodule Portfolixir.Crashes do
   for the crash benchmark chosen now (its window moved or vanished with the
   closes), `false` when it was given for another one (switching back
   restores it).
+
+  `opts` take `:min_depth`, `:crash` (the default) or `:dip` for the dips
+  too. A dip's name is matched either way: it is under `unmatched_names`
+  only when no fall of 5 % carries its key.
   """
-  @spec list_windows() :: %{
+  @spec list_windows(keyword()) :: %{
           benchmark: Security.t() | nil,
           detected: [map()],
           manual: [map()],
@@ -147,8 +153,9 @@ defmodule Portfolixir.Crashes do
           reason: String.t() | nil,
           basis: map()
         }
-  def list_windows do
-    detection = detected()
+  def list_windows(opts \\ []) do
+    min_depth = Keyword.get(opts, :min_depth, :crash)
+    detection = detected(:dip)
 
     stored =
       Repo.all(from(n in WindowName, order_by: [asc: n.start, asc: n.benchmark_security_id]))
@@ -157,23 +164,28 @@ defmodule Portfolixir.Crashes do
     detected_keys = MapSet.new(detection.detected, & &1.key)
 
     detected =
-      Enum.map(detection.detected, fn window ->
+      for window <- detection.detected, min_depth == :dip or window.depth == :crash do
         Map.put(window, :name, by_key |> Map.get(window.key) |> name_of())
-      end)
+      end
 
     unmatched =
       stored
       |> Enum.reject(&MapSet.member?(detected_keys, name_key(&1)))
       |> unmatched_names(Settings.crash_benchmark_security_id())
 
-    Map.merge(detection, %{detected: detected, manual: manual(), unmatched_names: unmatched})
+    Map.merge(detection, %{
+      detected: detected,
+      manual: manual(),
+      unmatched_names: unmatched,
+      basis: basis(detection.benchmark, min_depth)
+    })
   end
 
   @doc """
   The list of the window `key` over `universe` (ADR-0058 §5, §6; the
   amendment's F2, F3), as `Portfolixir.Crashes.Rankings` derives it: the
-  window (a detected one, `d:`, as the rule detects it now; a manual one,
-  `m:`), the list's entries, the crash benchmark's return beside them, the
+  window (a detected one, `d:`, crash or dip, as the rule detects it now; a
+  manual one, `m:`), the list's entries, the crash benchmark's return beside them, the
   answers counted and the computation basis. `opts` take `:list`
   (`"losers"`, the default, `"winners"` or `"rebounders"`), `:limit` (default 8, at most
   50), `:include_unanswered` and `:today`.
@@ -189,7 +201,7 @@ defmodule Portfolixir.Crashes do
           {:ok, map()} | {:error, Rankings.refusal() | :not_found | :view_not_found}
   def rankings(key, universe, opts \\ []) when is_binary(key) do
     with {:ok, request} <- Rankings.request(universe, opts) do
-      listing = list_windows()
+      listing = list_windows(min_depth: :dip)
 
       case Enum.find(listing.detected ++ listing.manual, &(&1.key == key)) do
         nil -> {:error, :not_found}
@@ -509,7 +521,7 @@ defmodule Portfolixir.Crashes do
   end
 
   defp detected_now(key) do
-    if Enum.any?(detected().detected, &(&1.key == key)), do: :ok, else: {:error, :not_found}
+    if Enum.any?(detected(:dip).detected, &(&1.key == key)), do: :ok, else: {:error, :not_found}
   end
 
   # A detected window's key, spelled exactly as the read spells it: any
@@ -579,16 +591,25 @@ defmodule Portfolixir.Crashes do
     end)
   end
 
-  defp none(reason), do: %{benchmark: nil, detected: [], reason: reason, basis: basis(nil)}
+  defp none(reason, min_depth),
+    do: %{benchmark: nil, detected: [], reason: reason, basis: basis(nil, min_depth)}
 
   # ADR-0058 §6: the parts of the computation basis the detection owns.
-  defp basis(security) do
+  defp basis(security, min_depth) do
+    threshold = PeakTrough.threshold(min_depth)
+
     %{
       rule: PeakTrough.rule(),
-      threshold: PeakTrough.threshold(),
+      threshold: threshold,
+      min_depth: Atom.to_string(min_depth),
       comparison:
-        "a window opens on the first close for which (peak - close) / peak >= 0.10, " <>
-          "compared exactly in Decimal as (peak - close) x 10 >= peak, no rounding before it",
+        "a window opens on the first close for which (peak - close) / peak >= #{threshold}, " <>
+          "compared exactly in Decimal as (peak - close) x " <>
+          "#{if min_depth == :crash, do: 10, else: 20} >= peak, no rounding before it",
+      depth:
+        "crash when the trough lies at least #{PeakTrough.threshold(:crash)} below the peak, " <>
+          "dip from #{PeakTrough.threshold(:dip)} to under that, compared as exactly; the " <>
+          "crashes alone unless min_depth is dip, and the same windows in both answers",
       peak_ties:
         "among equal highs the latest is the peak: the decline starts on the last day at the high",
       trough_ties: "among equal lows the earliest is the trough",

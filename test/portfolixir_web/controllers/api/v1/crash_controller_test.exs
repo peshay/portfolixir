@@ -175,6 +175,7 @@ defmodule PortfolixirWeb.Api.V1.CrashControllerTest do
                  "peak_close" => "100",
                  "trough_close" => "70",
                  "decline" => "-0.3",
+                 "depth" => "crash",
                  "recovered_on" => "2020-08-18",
                  "provisional" => false,
                  "max_gap_days" => 148
@@ -202,9 +203,43 @@ defmodule PortfolixirWeb.Api.V1.CrashControllerTest do
            } = unmatched
   end
 
-  # Acceptance criteria (ADR-0058 §9; the closed reads of ADR-0056 §9):
-  # - The list takes no parameter: one it is sent answers 422 naming it.
-  test "the list read refuses a parameter it does not take" do
+  # User story (ADR-0058, amendment of 2027-01-01, J1 and J2):
+  # As the agent the operator runs,
+  # I want to ask for the dips beside the crashes,
+  # so that I see more falls when I mean to, and never by surprise.
+  #
+  # Acceptance criteria:
+  # - min_depth=dip answers every fall of 5 % and more, each with its depth;
+  #   without it, empty or as crash, the read answers the crashes, and the
+  #   basis names the depth and the threshold it answered from.
+  # - A dip's key is ranked and named like a crash's.
+  # - Another value, and any other parameter, answers 422 naming it (§9; the
+  #   closed reads of ADR-0056 §9).
+  test "the dips are answered when they are asked for" do
+    %{index: index, key: crash} = crash_world!()
+    put_quotes!(index, [{~D[2020-09-01], "110"}, {~D[2020-09-08], "102"}])
+    dip = "d:#{index.id}:2020-09-01"
+
+    for {params, windows, depth, threshold} <- [
+          {%{}, [{crash, "crash"}], "crash", "0.10"},
+          {%{min_depth: ""}, [{crash, "crash"}], "crash", "0.10"},
+          {%{min_depth: "crash"}, [{crash, "crash"}], "crash", "0.10"},
+          {%{min_depth: "dip"}, [{crash, "crash"}, {dip, "dip"}], "dip", "0.05"}
+        ] do
+      data = api_data(@crashes, params)
+      assert {params, Enum.map(data["detected"], &{&1["key"], &1["depth"]})} == {params, windows}
+
+      basis = data["computation_basis"]
+      assert {params, basis["min_depth"], basis["threshold"]} == {params, depth, threshold}
+    end
+
+    assert %{"window" => %{"key" => ^dip, "depth" => "dip"}} = api_data(rankings(dip))
+    body = %{window: %{name: "Synthetic Autumn Dip"}}
+    assert :put |> api_request(path(dip), body) |> json_response(200)
+
+    assert %{"min_depth" => ["is invalid: crash or dip"]} =
+             api_errors(@crashes, %{min_depth: "0.03"})
+
     assert %{"benchmark" => [message]} = api_errors(@crashes, %{benchmark: "security:1"})
     assert message =~ "is unknown"
   end
