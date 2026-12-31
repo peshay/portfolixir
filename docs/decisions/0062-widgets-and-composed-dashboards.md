@@ -7,7 +7,7 @@ description: "Every user-visible function becomes a registered widget that draws
 # ADR-0062: Every function a widget — dashboards composed from widgets, one period above them
 
 - **Status:** Accepted. Amended on 2026-11-25, 2026-12-02, 2026-12-03,
-  2026-12-08, 2026-12-10, 2026-12-13, 2026-12-15 and 2026-12-17.
+  2026-12-08, 2026-12-10, 2026-12-13, 2026-12-15, 2026-12-17 and 2026-12-31.
 - **Date:** 2026-11-21
 - **Builds on:** 0002, 0017, 0022.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0062-widgets-and-composed-dashboards.md)
@@ -197,7 +197,7 @@ Overview's address `/` opens the first dashboard.
   rates and the choice of the default view go, and what a page with a form
   sheds: decided with the plan that removes the first page.
 - **The overlap of the key figures with the total value at S and M:** decided
-  when stored items can be migrated to another size.
+  by the amendment of 2026-12-31, point 1. No stored item had to move.
 - **The chart language on a security's page and the cycle page:** decided when
   those are reworked.
 - **A tooltip on a tile's plot:** kept as an idea. Until then a plot is a
@@ -359,3 +359,37 @@ Overview's address `/` opens the first dashboard.
 6. The API gained the four kinds and the two templates, and no route.
 7. What a removed page's address answers and where its buttons go is put off
    (§13).
+
+## Amendment: one number once, a kept view, a category opened in place (2026-12-31)
+
+1. **The key figures at S and M show what the wealth consists of, not its
+   total.** The total value has a widget of its own, and a dashboard that
+   holds both told one number twice. The bar stays and is divided by asset
+   class, cash last. The „Zeile“ keeps the total, because its bridge adds up
+   to it. *Why no migration:* a layout stores the kind and the size, never the
+   content.
+2. **The composition is one read.** The valuation answers the value and the
+   share per asset class, as the catalog holds the class of each security, and
+   all cash as one more part. The shares are parts of the same total, so the
+   bar and its legend cannot disagree. A part below zero is listed with its
+   sign and draws no segment. A position without a value is counted beside the
+   parts and stands in none.
+3. **The performance section keeps its view.** The figure (return or value)
+   and the level (total, categories, securities) can be stored with the item,
+   through „Ansicht merken“ or the API. A switch alone stores nothing. *Why:*
+   a look at the return for a moment must not change what the dashboard opens
+   with. The other sections' switches stay unstored.
+4. **The drift widget opens a category in place**, level by level, down to its
+   securities, and leads back. Which level is open is not stored. On the last
+   level each hint states its quantity, its amount, the unit price it was
+   computed with and that price's date, and says where it is a share of the
+   category's drift and not the security's own target. It stays a display
+   (ADR-0023): nothing is stored, sent or ordered.
+5. **Real estate stays outside the composition.** It has no asset class of its
+   own and no daily price. *Why:* its value changes in steps when somebody
+   estimates it, which would shrink every other weight and distort the return
+   of every view that holds it. A widget for the net worth beside the
+   portfolio is an idea (I69), not a part of this record.
+6. The API gains the composition on the valuation, the unit price and the
+   hint's basis on the allocation, and the two settings of the performance
+   item. No route is added.

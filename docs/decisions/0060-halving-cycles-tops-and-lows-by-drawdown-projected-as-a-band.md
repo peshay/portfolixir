@@ -7,7 +7,8 @@ description: "Between two halvings, a security's top and low are the peak and th
 # ADR-0060: Halving cycles — tops and lows by each window's maximum drawdown, the next ones as an analog band, never a point
 
 - **Status:** Accepted on 2026-11-12, made more precise on 2026-11-13 (§4,
-  §11).
+  §11). Amended on 2026-12-31 (§2, §4): the low so far anchors the next top
+  once the low's own band is past.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0060-halving-cycles-tops-and-lows-by-drawdown-projected-as-a-band.md)
 - **Builds on:** ADR-0047, ADR-0055, ADR-0058, ADR-0059
 
@@ -229,3 +230,47 @@ answers item 9, a chain source that has gone silent.
 
 - An analog band for another relation or security follows the same shape:
   parts, hull, n, basis, no point.
+
+## Amendment: the low so far anchors the next top once the low's band is past (2026-12-31)
+
+The operator read the cycle view after the next low's band had ended. The
+price had since closed lower than on any day inside the band, and the view
+said so nowhere. It named the band as reached and past, and the next top was
+still read from the halving and the last top alone.
+
+1. **The low so far is shown.** While the open window has an anchored top, its
+   lowest point so far (§2) is named wherever the next low's band is drawn:
+   its date, its close, the days since the top, the change from the top and,
+   where it lies after the band, the days after the band's end.
+2. **It becomes a provisional anchor for the next top.** Once the window of
+   the next low's band has ended, the low so far starts the part low to top
+   (§4). A lower close moves it, and the band of the next top moves with it.
+   The part, the band and the anchor are marked as not final until the next
+   confirmed halving. *Why this replaces „a low becomes an anchor only when
+   its window has closed“ (§2) for this one part:* waiting does cost
+   something. Until the next halving the read would hold a low that is known
+   and past its own band, and draw the next top without it.
+3. **The next low's band does not move.** It is read from past cycles alone,
+   and it keeps its state. *Why:* a band moved to where the price went would
+   be measured against the closes that moved it (§7).
+4. **It is no observation.** The low so far enters no interval (§3), no
+   minimum, no maximum and no factor. *Why:* the current cycle would otherwise
+   widen the ranges it is compared with.
+5. **A new high is shown, and the threshold decides.** A close above the open
+   window's top, or the highest close of a window without an anchored top, is
+   named as the high so far with its date and its days. It becomes the top by
+   §2 alone: once a later close is at least 20 % below it, and, where the
+   window already has a top, once that fall is the deeper one. *Why no second
+   rule:* a high has no fall yet that says it was one, while a low that is
+   past its band has already been left behind by the price.
+6. **Without a band for the next low there is no provisional anchor**, and the
+   part stays absent with `low_not_final`.
+
+**What does not change:** the band is a hull and not a forecast (§5, §8), the
+read stores nothing (§10), it refuses `as_of`, and it says nothing about what
+to do.
+
+**Consequences.** A third part can only widen the hull of the next top, never
+narrow it. An agent finds the low so far, the high so far and the
+provisional mark in the same payload as the bands, and the basis names the
+rule.
