@@ -17242,7 +17242,8 @@ a.widget__menu-option {
 }
 
 .dashboard-edit-actions--editing > .dashboard-edit-actions__label,
-.dashboard-edit-actions--editing > .dashboard-edit-name {
+.dashboard-edit-actions--editing > .dashboard-edit-name,
+.dashboard-edit-actions--editing > .dashboard-edit-place {
   align-self: baseline;
 }
 
@@ -17255,13 +17256,14 @@ a.widget__menu-option {
   margin: 0;
 }
 
-.dashboard-edit-name label {
+.dashboard-edit-name label,
+.dashboard-edit-place label {
   color: var(--color-text-muted);
   font-size: 13px;
 }
 
 .dashboard-edit-name input {
-  width: 16rem;
+  width: 13rem;
   max-width: 100%;
   font: inherit;
   padding: 0.35rem 0.6rem;
@@ -17299,6 +17301,30 @@ a.widget__menu-option {
 
 .dashboard-edit-name:has(> .field-error)::after {
   display: none;
+}
+
+/* „Platz im Menü“: a label and a select as wide as its longest number. */
+.dashboard-edit-place {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.dashboard-edit-place label {
+  white-space: nowrap;
+}
+
+.dashboard-edit-place select {
+  width: auto;
+}
+
+/* A finger's target in every class, the medium one's too. */
+@media (width < 600px), (pointer: coarse) {
+  .dashboard-edit-place select {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .dashboard-edit-actions__delete {

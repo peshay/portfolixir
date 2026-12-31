@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.DashboardRenameTest do
   # The edit mode renames (ADR-0062's amendment of 2026-12-03, point 5): on a
   # stored dashboard the edit bar carries a „Name“ field, prefilled;
   # „Fertig“ stores the name and the layout in one
-  # `Dashboards.replace_dashboard/3` with the lock_version the edit read, and
+  # `Dashboards.replace_dashboard/4` with the lock_version the edit read, and
   # a name the API's rules refuse is said at the field while nothing is
   # stored. „Zurücksetzen“ discards both: dashboard_edit_test.exs. The rules
   # of a name are test/portfolixir/dashboards/dashboard_test.exs.

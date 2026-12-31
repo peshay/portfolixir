@@ -6624,6 +6624,16 @@ zusammenfällt, nie ungesehen verloren geht: auf `stored` aufbauen und seine
 `lock_version` senden (`title` und `source` seiner Elemente werden, wie bei
 jedem Schreibzugriff, übergangen).
 
+Das Menü ordnet die Dashboards nach `position`, dann nach `id`, und `/`
+öffnet das erste. `position` ist kein Platz in dieser Reihenfolge: Zwei
+Dashboards können dieselbe speichern (die Start-Dashboards tun es), dann
+kommt die kleinere `id` zuerst. Ein `PATCH` ändert nur das genannte
+Dashboard und verschiebt kein anderes, um Platz zu machen; wer das Menü
+ordnen will, liest also die Liste und gibt jedem Dashboard eine eigene
+Position. **Platz im Menü** am Bildschirm nummeriert stattdessen alle ab 1,
+was die `lock_version` jedes Dashboards erhöht, dessen Position sich
+ändert.
+
 **Die anderen rücken nach, auf Wunsch** (Sprint 32; Ergänzung von ADR-0062
 vom 25.11.2026, Punkt 2). Ein Ersetzen darf `"arrange": "push"` mit
 `arranged_index` tragen, dem Index (ab 0) des Elements, das Sie im

@@ -75,7 +75,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   and the result under their column heads below it.
 - **The menu has three groups** (ADR-0022's amendment of 2026-11-21,
   ADR-0062 §9, Sprint 31):
-  - **Dashboards**: your dashboards in the order you gave them, each
+  - **Dashboards**: your dashboards in the order you gave them (**Place in
+    the menu**, in a dashboard's edit mode), each
     opening `/dashboards/<id>`; with none stored, the shipped template
     **Overview**, marked **Template**, which opens `/`. Last comes **New
     dashboard**.

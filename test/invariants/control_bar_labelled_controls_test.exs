@@ -241,6 +241,16 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
         @single <>
           " (the crash benchmark's form in the crash windows' disclosure: the select, then " <>
           "„Speichern“ and „Abbrechen“ and its notes under it)"
+    },
+    # The dashboard's edit bar („Platz im Menü“, DESIGN.md "The edit bar").
+    %{
+      file: "live/dashboard_live.ex",
+      match: ~s(id="dashboard-edit-place-form"),
+      reason:
+        "the dashboard's edit bar is a line of buttons with two of the dashboard's own fields " <>
+          "among them, its name and its place, stored by the line's „Fertig“: actions that " <>
+          "wrap, not a bar of controls, and the component, a bar as wide as its own container, " <>
+          "cannot stand between buttons"
     }
   ]
 

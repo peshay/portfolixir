@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   that is refused is not applied, and the step answers the sentence a
   screen reader says instead. Nothing here writes: the page saves the edit
   once, on „Fertig“, as one replace
-  (`Portfolixir.Dashboards.replace_dashboard/3`), so a drag is not a
+  (`Portfolixir.Dashboards.replace_dashboard/4`), so a drag is not a
   journal entry.
 
   Each applied step keeps the edit before it (`previous`), so „Rückgängig“
@@ -66,6 +66,12 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   with the layout in one replace; an unchanged name sends the stored one,
   so an unrenamed starter stays unrenamed. „Zurücksetzen“ restores it.
 
+  And it holds the dashboard's **place in the menu**, from 1 to the number of
+  stored dashboards (`Portfolixir.Dashboards.menu_place/1`), as the bar's
+  „Platz im Menü“ shows it. „Fertig“ sends it only where another than the
+  one read was chosen (`new_place/1`), so a save that leaves it alone never
+  undoes a move made elsewhere; „Zurücksetzen“ restores it.
+
   An edit begins from the stored layout with the items of kinds the
   registry no longer holds left out (the page draws none of them) and a
   view id that went stale dropped, as the next save would drop it (§2).
@@ -89,6 +95,9 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     :next_key,
     :name,
     :read_name,
+    :place,
+    :read_place,
+    :places,
     stale: nil,
     previous: nil,
     moved: []
@@ -102,6 +111,9 @@ defmodule PortfolixirWeb.Dashboard.Edit do
           next_key: pos_integer(),
           name: String.t(),
           read_name: String.t(),
+          place: pos_integer() | nil,
+          read_place: pos_integer() | nil,
+          places: non_neg_integer(),
           stale: Dashboard.t() | nil,
           previous:
             %{
@@ -134,9 +146,12 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   @typedoc "A step's sentence: a string, or its parts, `{:hidden, text}` for a screen reader only."
   @type say :: String.t() | [String.t() | {:hidden, String.t()}]
 
-  @doc "Begins an edit of the stored `dashboard`."
-  @spec start(Dashboard.t()) :: t()
-  def start(%Dashboard{} = dashboard) do
+  @typedoc "A dashboard's place in the menu and the menu's places (`Dashboards.menu_place/1`)."
+  @type menu :: {pos_integer() | nil, non_neg_integer()}
+
+  @doc "Begins an edit of the stored `dashboard`, which stands in the menu as `menu` says."
+  @spec start(Dashboard.t(), menu()) :: t()
+  def start(%Dashboard{} = dashboard, {place, places}) do
     layout = read_layout(dashboard)
 
     keys = Enum.to_list(1..length(layout)//1)
@@ -146,6 +161,9 @@ defmodule PortfolixirWeb.Dashboard.Edit do
       dashboard: dashboard,
       name: name,
       read_name: name,
+      place: place,
+      read_place: place,
+      places: places,
       read: layout,
       layout: layout,
       keys: keys,
@@ -164,13 +182,14 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     end
   end
 
-  @doc "The edited layout and name discarded: both as read, the edit still open."
+  @doc "The edited layout, name and place discarded: all as read, the edit still open."
   @spec reset(t()) :: t()
   def reset(%__MODULE__{} = edit) do
     %{
       edit
       | layout: edit.read,
         name: edit.read_name,
+        place: edit.read_place,
         keys: Enum.to_list(1..length(edit.read)//1),
         stale: nil,
         previous: nil,
@@ -209,12 +228,12 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   def undoable?(%__MODULE__{previous: previous}), do: not is_nil(previous)
 
   @doc """
-  Whether the edited layout or name differs from the one read: the name
-  typed, trimmed as the save trims it, against the name as shown.
+  Whether the edited layout, name or place differs from the one read: the
+  name typed, trimmed as the save trims it, against the name as shown.
   """
   @spec changed?(t()) :: boolean()
   def changed?(%__MODULE__{layout: layout, read: read} = edit),
-    do: layout != read or renamed?(edit)
+    do: layout != read or renamed?(edit) or new_place(edit) != nil
 
   # The S34 closing act (correctness lens, finding 4): „Überblick “ with a
   # space is the name as shown, no rename; the raw comparison stored it and
@@ -236,6 +255,26 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   def stored_name(%__MODULE__{name: name, dashboard: dashboard} = edit),
     do: if(renamed?(edit), do: name, else: dashboard.name)
 
+  @doc "The place chosen in the bar's „Platz im Menü“; `nil`, no place of the menu, changes nothing."
+  @spec put_place(t(), pos_integer() | nil) :: t()
+  def put_place(%__MODULE__{} = edit, nil), do: edit
+  def put_place(%__MODULE__{} = edit, place), do: %{edit | place: place}
+
+  @doc "The place „Fertig“ sends: the one chosen, or `nil` while it is the one read."
+  @spec new_place(t()) :: pos_integer() | nil
+  def new_place(%__MODULE__{place: place, read_place: place}), do: nil
+  def new_place(%__MODULE__{place: place}), do: place
+
+  @doc """
+  The edit in the menu as it stands now: a place chosen is kept, at most the
+  menu's last; an untouched one follows the stored one.
+  """
+  @spec in_menu(t(), menu()) :: t()
+  def in_menu(%__MODULE__{} = edit, {read_place, places}) do
+    place = if chosen = new_place(edit), do: min(chosen, places), else: read_place
+    %{edit | place: place, read_place: read_place, places: places}
+  end
+
   @doc """
   The save was refused as stale: `stored` is the dashboard as stored now,
   which the page shows beside the edit.
@@ -245,14 +284,15 @@ defmodule PortfolixirWeb.Dashboard.Edit do
 
   @doc """
   „Weiter bearbeiten“ after a stale save: the edit continues on the stored
-  dashboard (its lock_version; its name unless one was typed), so the next „Fertig“ replaces the
-  stored version, which the operator has seen. Its layout becomes the
+  dashboard (its lock_version; its name unless one was typed; its place in
+  `menu` unless one was chosen, `in_menu/2`), so the next „Fertig“ replaces
+  the stored version, which the operator has seen. Its layout becomes the
   layout as read, normalised as `start/1` reads one, so „Zurücksetzen“
   goes back to the stored version and „Fertig“ compares with it (Sprint
   31 closing act, order lens O1).
   """
-  @spec rebase(t()) :: t()
-  def rebase(%__MODULE__{stale: %Dashboard{} = stored} = edit) do
+  @spec rebase(t(), menu()) :: t()
+  def rebase(%__MODULE__{stale: %Dashboard{} = stored} = edit, menu) do
     read_name = Dashboards.display_name(stored)
     # A name typed before the stale save is kept; an untouched one follows
     # the stored version's.
@@ -266,9 +306,10 @@ defmodule PortfolixirWeb.Dashboard.Edit do
         read_name: read_name,
         stale: nil
     }
+    |> in_menu(menu)
   end
 
-  def rebase(%__MODULE__{} = edit), do: edit
+  def rebase(%__MODULE__{} = edit, _menu), do: edit
 
   @doc "The key of the item a page event names (a whole number or its digits), or `nil`."
   @spec key(t(), term()) :: pos_integer() | nil

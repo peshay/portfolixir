@@ -33,7 +33,7 @@ widget with nothing to report keeps its place with one quiet line.
 ## What you can do
 
 - [Choose the view and the period a dashboard reads](#overview-page)
-- [Copy the shipped template into a dashboard of your own, rename or delete one](#overview-page)
+- [Copy the shipped template into a dashboard of your own, rename, reorder or delete one](#overview-page)
 - [Add, move, resize and remove widgets](/guides/widgets.html)
 - [Pin a period on a single widget, or create an own period](#overview-page)
 - [Show a widget at its full size, or open the form it links to, and back](#the-full-size)
@@ -207,6 +207,20 @@ loss, a warning as one line rather than a box, and a footer of one line.
   `DELETE /api/v1/dashboards/<id>` (`?dry_run=true` first) and the
   companion's `portfolixir.dashboards.put` and
   `portfolixir.dashboards.delete`.
+- **The order of the menu.** With two or more dashboards stored, the edit
+  mode's bar carries **Place in the menu** beside the name: a list from 1
+  to the number of your dashboards, showing where this one stands. Choose
+  another place and **Done** stores it with the name and the layout, all
+  or nothing; the dashboards between the two places move up or down by
+  one, and the menu shows the new order at once. The first dashboard in the
+  menu is the one `/` opens. **Reset** brings back the place as stored. The
+  journal gets one entry for this dashboard and one for each other whose
+  stored position changed. Where the dashboard was changed elsewhere
+  meanwhile, **Done** moves nothing, as it stores nothing else, and **Keep
+  editing** keeps the place you chose. A dashboard that made room counts as
+  changed too: an edit of it still open in another tab is told so at its
+  **Done**. A starter that a later release brings stands directly after
+  Overview.
 - **The width decides the layout, never the device.** Once the dashboard
   itself is 720 px wide (an unfolded phone or a tablet, and from about
   1000 px beside the sidebar) the widgets stand on a 12-column grid at the

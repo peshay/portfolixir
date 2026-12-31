@@ -29,7 +29,10 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
 
   defp apply_item({kind, size, col, row}), do: item(kind, size, col, row)
 
-  defp edit(places), do: places |> dashboard() |> Edit.start()
+  # The second of three in the menu.
+  @menu {2, 3}
+
+  defp edit(places), do: places |> dashboard() |> Edit.start(@menu)
 
   defp places(%Edit{layout: layout}),
     do: Enum.map(layout, &{&1["kind"], &1["size"], &1["col"], &1["row"]})
@@ -323,29 +326,35 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
   # so that neither undoes the other write unseen.
   #
   # Acceptance criteria:
-  # - An edit counts as changed by its layout or its name, trimmed, against
-  #   what it read.
-  # - „Zurücksetzen“ brings back the layout and the name as read, with
-  #   nothing to take back.
-  # - After „Weiter bearbeiten“ both read the version stored meanwhile: the
+  # - An edit counts as changed by its layout, its name, trimmed, or its place
+  #   in the menu, against what it read; only a place that differs is sent.
+  # - „Zurücksetzen“ brings back the layout, the name and the place as read,
+  #   with nothing to take back.
+  # - After „Weiter bearbeiten“ all read the version stored meanwhile: the
   #   edit is changed where it differs from that, and a reset draws it. A
-  #   name typed is kept, an untouched one follows the stored one.
+  #   name typed and a place chosen are kept, the place at most the menu's
+  #   last; an untouched one follows the stored one.
   test "a reset and a save go by the version the edit continues on" do
     mine = dashboard(@three)
     theirs = List.replace_at(@three, 1, {"movers", "S", 7, 1})
     stored = dashboard(theirs, name: "Agent's", lock_version: 2)
 
-    started = Edit.start(mine)
+    started = Edit.start(mine, @menu)
     {:ok, moved, _say, _at} = step(started, {:move, "crashes", :right})
     typed = Edit.rename(started, "Beta")
+    placed = Edit.put_place(started, 3)
 
     changed = [
       {"as read", started, false},
       {"moved", moved, true},
       {"named", typed, true},
       {"its own name with a space", Edit.rename(started, "Alpha "), false},
+      {"placed", placed, true},
+      {"at its own place", Edit.put_place(placed, 2), false},
+      {"at no place", Edit.put_place(started, nil), false},
       {"moved, then reset", Edit.reset(moved), false},
-      {"named, then reset", Edit.reset(typed), false}
+      {"named, then reset", Edit.reset(typed), false},
+      {"placed, then reset", Edit.reset(placed), false}
     ]
 
     assert for({row, edit, expected} <- changed, Edit.changed?(edit) != expected, do: row) == []
@@ -356,7 +365,9 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
     assert layout == mine.layout
     refute Edit.undoable?(reset)
 
-    continued = moved |> Edit.stale(stored) |> Edit.rebase()
+    assert {Edit.new_place(started), Edit.new_place(placed)} == {nil, 3}
+
+    continued = moved |> Edit.stale(stored) |> Edit.rebase({1, 2})
     assert %{stale: nil, name: "Agent's", dashboard: ^stored} = continued
     assert places(continued) == places(moved)
 
@@ -370,7 +381,10 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
     assert layout == stored.layout
     refute Edit.changed?(reset)
 
-    assert (typed |> Edit.stale(stored) |> Edit.rebase()).name == "Beta"
+    assert (typed |> Edit.stale(stored) |> Edit.rebase({1, 2})).name == "Beta"
+
+    assert {continued.place, continued.places, Edit.new_place(continued)} == {1, 2, nil}
+    assert Edit.new_place(placed |> Edit.stale(stored) |> Edit.rebase({1, 2})) == 2
   end
 
   # User story:

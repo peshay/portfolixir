@@ -12219,16 +12219,18 @@ layout.
 
 In the edit mode of a stored dashboard the bar's actions take a line of
 their own, in this order: „Bearbeitungsmodus“ (the mode's label), the field
-„Name“, „Widget hinzufügen“, „Zurücksetzen“, „Fertig“ and, last, at the
-line's end, „Dashboard löschen …“. A template has no edit mode, so
-neither control.
+„Name“, „Platz im Menü“ (2026-12-31), „Widget hinzufügen“,
+„Zurücksetzen“, „Fertig“ and, last, at the line's end, „Dashboard löschen
+…“. A template has no edit mode, so none of these controls.
 
 - **„Name“ ①** (`form#dashboard-edit-name-form.dashboard-edit-name`): a
-  13 px muted label tied to its input, the input 16 rem wide at most,
-  1 px {colors.border-strong}, 0.5 rem corner, prefilled with the name
-  the screens show (`Dashboards.display_name/1`). „Fertig“, or Enter in
+  13 px muted label tied to its input, the input 13 rem wide at most
+  (16 rem until 2026-12-31: with „Platz im Menü“ beside it the German bar
+  no longer fitted the 924 px a 1200 px window leaves, and „Fertig“ broke
+  onto the delete's line), 1 px {colors.border-strong}, 0.5 rem corner,
+  prefilled with the name the screens show (`Dashboards.display_name/1`). „Fertig“, or Enter in
   the field, stores the name and the layout in one write
-  (`Dashboards.replace_dashboard/3`, the lock_version the edit read), one
+  (`Dashboards.replace_dashboard/4`, the lock_version the edit read), one
   journal entry; an untouched name sends the stored one, so an unrenamed
   starter stays unrenamed. „Zurücksetzen“ restores the name with the
   layout. The name's rules are the API's: **1 to 60 characters**,
@@ -12239,6 +12241,20 @@ neither control.
   the dashboard was changed elsewhere, the stale path stays as it was and
   a typed name survives it. After the save the top bar's title and the
   dashboard menu show the new name.
+- **„Platz im Menü“** (2026-12-31, a correction: the handbook promised an
+  order no screen could change;
+  `form#dashboard-edit-place-form.dashboard-edit-place`): the same 13 px
+  muted label, tied to a native select as wide as its number, with the
+  places 1 to the number of stored dashboards and the present one chosen.
+  Not drawn while one dashboard is stored. „Fertig“ stores the place in the
+  name's and the layout's transaction and numbers the menu from 1, one
+  journal entry per dashboard whose position changes; the menu and `/`
+  follow at once, and a dashboard that `/` showed and that is no longer the
+  first keeps the page at its own address. „Zurücksetzen“ restores the
+  place, the stale path moves nothing and keeps the one chosen. Where a
+  dashboard was deleted elsewhere, so that the place is gone, nothing is
+  stored, the edit's status line says so, and the select offers the places
+  left.
 - **„Dashboard löschen …“ ②**: the bar's last button, `.button-danger`,
   pushed to the line's end. It opens the app's delete dialog
   (`PortfolixirWeb.DeletePreviewDialog`, the kind `:dashboard`), the
@@ -12259,9 +12275,9 @@ neither control.
   note that the delete's answer changed. Afterwards the page opens the menu's first dashboard,
   or `/` (the template „Überblick“) when none is left. A deleted starter
   stays deleted: its seed record keeps the boot from storing it again.
-- **At 390 px** (under 600 px) the field takes the bar's line, the
-  buttons wrap under it, the delete after „Fertig“, every target 44 px
-  high. Measured by `test/browser/dashboard_edit.js` in its „bar“ mode at
+- **At 390 px** (under 600 px) the field takes the bar's line, „Platz im
+  Menü“ and the buttons wrap under it, the delete after „Fertig“, every
+  target 44 px high; the select is 44 px by touch in the wider classes too. Measured by `test/browser/dashboard_edit.js` in its „bar“ mode at
   393 and 1200 px, with its „bar-attack“ mode.
 
 ## Amendment 2026-12-04 — The import preview: what the confirm books *(Sprint 35 P3; the security triage of 2026-11-11, N-03's second half and its D-3, #1491, #1534; board `mockups/ux-design-2026-12-04-sprint35/01`, variant A, adopted by the owner's silence; `app.css` under „Imports: what the confirm books“)*
