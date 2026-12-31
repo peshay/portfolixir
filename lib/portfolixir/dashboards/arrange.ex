@@ -39,7 +39,8 @@ defmodule Portfolixir.Dashboards.Arrange do
 
   The answer keeps the items in the order sent (an add appended last),
   each with its fields as sent and only `"col"`, `"row"` and, for a resize,
-  `"size"` changed. `settle/2` applies steps 2 and 3 with no item acted
+  `"size"` changed, with the settings only the size before took gone
+  (`Portfolixir.Dashboards.Layout.sized/2`). `settle/2` applies steps 2 and 3 with no item acted
   on: it is how a layout read from an earlier grid is set on this one.
   """
 
@@ -107,7 +108,7 @@ defmodule Portfolixir.Dashboards.Arrange do
     with {:ok, item} <- fetch(layout, index),
          {:ok, {width, _height}} <- size_of(size, dimensions) do
       col = min(item["col"], Layout.columns() - width + 1)
-      {:ok, List.replace_at(layout, index, %{item | "size" => size, "col" => col}), index}
+      {:ok, List.replace_at(layout, index, %{Layout.sized(item, size) | "col" => col}), index}
     end
   end
 

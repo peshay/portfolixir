@@ -18396,96 +18396,112 @@ msgid "only securities the view holds today."
 msgstr "nur heute gehaltene Wertpapiere der Ansicht."
 
 #: lib/portfolixir/dashboards/widgets.ex:1175
+#: lib/portfolixir/dashboards/widgets.ex:1197
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Allocation"
 msgstr "Allokation"
 
 #: lib/portfolixir/dashboards/widgets.ex:1177
+#: lib/portfolixir/dashboards/widgets.ex:1199
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Analyses"
 msgstr "Analysen"
 
 #: lib/portfolixir/dashboards/widgets.ex:1173
+#: lib/portfolixir/dashboards/widgets.ex:1195
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Overview"
 msgstr "Überblick"
 
 #: lib/portfolixir/dashboards/widgets.ex:1174
+#: lib/portfolixir/dashboards/widgets.ex:1196
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Performance"
 msgstr "Performance"
 
 #: lib/portfolixir/dashboards/widgets.ex:1176
+#: lib/portfolixir/dashboards/widgets.ex:1198
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Risk"
 msgstr "Risiko"
 
 #: lib/portfolixir/dashboards/widgets.ex:1129
+#: lib/portfolixir/dashboards/widgets.ex:1151
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Allocation and drift"
 msgstr "Allokation und Drift"
 
 #: lib/portfolixir/dashboards/widgets.ex:1131
+#: lib/portfolixir/dashboards/widgets.ex:1153
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Bitcoin cycle"
 msgstr "Bitcoin-Zyklus"
 
 #: lib/portfolixir/dashboards/widgets.ex:1130
+#: lib/portfolixir/dashboards/widgets.ex:1152
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Crashes compared"
 msgstr "Crashes im Vergleich"
 
 #: lib/portfolixir/dashboards/widgets.ex:1123
+#: lib/portfolixir/dashboards/widgets.ex:1145
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Data quality"
 msgstr "Datenqualität"
 
 #: lib/portfolixir/dashboards/widgets.ex:1124
+#: lib/portfolixir/dashboards/widgets.ex:1146
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Due"
 msgstr "Fällig"
 
 #: lib/portfolixir/dashboards/widgets.ex:1125
+#: lib/portfolixir/dashboards/widgets.ex:1147
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Off target"
 msgstr "Abseits des Ziels"
 
 #: lib/portfolixir/dashboards/widgets.ex:1126
+#: lib/portfolixir/dashboards/widgets.ex:1148
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Performance"
 msgstr "Wertentwicklung"
 
 #: lib/portfolixir/dashboards/widgets.ex:1132
+#: lib/portfolixir/dashboards/widgets.ex:1154
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Sale review"
 msgstr "Verkaufsrückblick"
 
 #: lib/portfolixir/dashboards/widgets.ex:1128
+#: lib/portfolixir/dashboards/widgets.ex:1150
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Snapshots"
 msgstr "Snapshots"
 
 #: lib/portfolixir/dashboards/widgets.ex:1127
+#: lib/portfolixir/dashboards/widgets.ex:1149
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Tops and flops"
 msgstr "Tops und Flops"
 
 #: lib/portfolixir/dashboards/widgets.ex:1122
+#: lib/portfolixir/dashboards/widgets.ex:1144
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Total value"
@@ -19012,12 +19028,14 @@ msgid "Income and tax"
 msgstr "Einkommen und Steuer"
 
 #: lib/portfolixir/dashboards/widgets.ex:1138
+#: lib/portfolixir/dashboards/widgets.ex:1160
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Allocation"
 msgstr "Allokation"
 
 #: lib/portfolixir/dashboards/widgets.ex:1155
+#: lib/portfolixir/dashboards/widgets.ex:1177
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Contribution by position"
@@ -19746,6 +19764,7 @@ msgid "The securities the view holds today; a figure that needs more closes than
 msgstr "Die Wertpapiere, die die Ansicht heute hält; eine Zahl, die mehr Schlusskurse braucht, als gespeichert sind, zeigt —. Nach dem Abstand sortiert; sie sagt, wo ein Kurs steht, nicht mehr."
 
 #: lib/portfolixir/dashboards/widgets.ex:1133
+#: lib/portfolixir/dashboards/widgets.ex:1155
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Distance to high"
@@ -19772,6 +19791,7 @@ msgid "Too few closes of the crash benchmark in this period to draw a line."
 msgstr "Zu wenige Schlusskurse der Crash-Benchmark in diesem Zeitraum für eine Linie."
 
 #: lib/portfolixir/dashboards/widgets.ex:1134
+#: lib/portfolixir/dashboards/widgets.ex:1156
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Crash chart"
@@ -19818,6 +19838,7 @@ msgid "“several” marks a name that stands in more than one list, by its name
 msgstr "„mehrfach“ markiert einen Namen, der in mehr als einer Liste steht, nur nach seinem Namen: Über die Crashes hinweg wird nichts addiert oder gereiht. Survivorship: Ein Wertpapier, das scheiterte und entfernt wurde, steht in keiner Liste, die Listen lesen sich also besser, als der Markt war."
 
 #: lib/portfolixir/dashboards/widgets.ex:1135
+#: lib/portfolixir/dashboards/widgets.ex:1157
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Rebounders after crashes"
@@ -19957,6 +19978,7 @@ msgid "as Wealth's tab today"
 msgstr "wie der Tab in Vermögen heute"
 
 #: lib/portfolixir/dashboards/widgets.ex:1137
+#: lib/portfolixir/dashboards/widgets.ex:1159
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Key figures line"
@@ -19980,12 +20002,14 @@ msgid "Snapshots"
 msgstr "Snapshots"
 
 #: lib/portfolixir/dashboards/widgets.ex:1141
+#: lib/portfolixir/dashboards/widgets.ex:1163
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Comparison against a snapshot"
 msgstr "Vergleich gegen einen Snapshot"
 
 #: lib/portfolixir/dashboards/widgets.ex:1142
+#: lib/portfolixir/dashboards/widgets.ex:1164
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Snapshot list"
@@ -20023,36 +20047,42 @@ msgid "Risk"
 msgstr "Risiko"
 
 #: lib/portfolixir/dashboards/widgets.ex:1150
+#: lib/portfolixir/dashboards/widgets.ex:1172
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Asset-class caps"
 msgstr "Anlageklassen-Obergrenzen"
 
 #: lib/portfolixir/dashboards/widgets.ex:1149
+#: lib/portfolixir/dashboards/widgets.ex:1171
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Concentration risk"
 msgstr "Klumpenrisiko"
 
 #: lib/portfolixir/dashboards/widgets.ex:1147
+#: lib/portfolixir/dashboards/widgets.ex:1169
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Crashes"
 msgstr "Crashes"
 
 #: lib/portfolixir/dashboards/widgets.ex:1148
+#: lib/portfolixir/dashboards/widgets.ex:1170
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Largest single names"
 msgstr "Größte Einzelpositionen"
 
 #: lib/portfolixir/dashboards/widgets.ex:1145
+#: lib/portfolixir/dashboards/widgets.ex:1167
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Own rules"
 msgstr "Eigene Regeln"
 
 #: lib/portfolixir/dashboards/widgets.ex:1146
+#: lib/portfolixir/dashboards/widgets.ex:1168
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Portfolio metrics"
@@ -20069,6 +20099,7 @@ msgid "Each cash account of the view with its balance in its own currency, as We
 msgstr "Jedes Verrechnungskonto der Ansicht mit seinem Saldo in seiner eigenen Währung, wie Vermögen sie listet: die Bewertung der Ansicht, GET /api/v1/valuation und GET /api/v1/views/:id/valuation, ihre cash_balances. Eine Reserve oder ein Kreditrahmen ist gedämpft: Die Cashquote lässt sie aus."
 
 #: lib/portfolixir/dashboards/widgets.ex:1157
+#: lib/portfolixir/dashboards/widgets.ex:1179
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Cash accounts"
@@ -20169,6 +20200,7 @@ msgid "The contribution read over the widget's period, GET /api/v1/performance/c
 msgstr "Die Beitragsabfrage über den Zeitraum des Widgets, GET /api/v1/performance/contribution mit den Parametern des Zeitraums, in der Basiswährung; die Tabelle von Vermögen. Positionen und Restzeilen ergeben zusammen das Ergebnis des Zeitraums."
 
 #: lib/portfolixir/dashboards/widgets.ex:1156
+#: lib/portfolixir/dashboards/widgets.ex:1178
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Positions"
@@ -20190,12 +20222,14 @@ msgid "Why the totals can differ from what is expected, as Wealth names it: posi
 msgstr "Warum die Summen von dem abweichen können, was erwartet wird, wie Vermögen es nennt: Positionen ohne Kurs oder Wechselkurs, zum Handelspreis oder zu einem alten Kurs bewertet, Cash ohne Kurs, negative Bestände, Anleihen auf zwei Skalen, Kurse, die ihren Buchungen widersprechen, Buchungen vor 1970. Aus der Bewertung der Ansicht (GET /api/v1/valuation), der Wertentwicklung der Ansicht und den Datenqualitäts-Abfragen."
 
 #: lib/portfolixir/dashboards/widgets.ex:1154
+#: lib/portfolixir/dashboards/widgets.ex:1176
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Data notes"
 msgstr "Datenhinweise"
 
 #: lib/portfolixir/dashboards/widgets.ex:1153
+#: lib/portfolixir/dashboards/widgets.ex:1175
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Key figures"
@@ -21050,12 +21084,14 @@ msgid "Tax year %{year} · %{holder} · whatever the view"
 msgstr "Steuerjahr %{year} · %{holder} · unabhängig von der Ansicht"
 
 #: lib/portfolixir/dashboards/widgets.ex:1178
+#: lib/portfolixir/dashboards/widgets.ex:1200
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Taxes"
 msgstr "Steuern"
 
 #: lib/portfolixir/dashboards/widgets.ex:1160
+#: lib/portfolixir/dashboards/widgets.ex:1182
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Tax-free trim budget"
@@ -21092,6 +21128,7 @@ msgid "The statements of GET /api/v1/tax/statement_snapshots for the taxpayer an
 msgstr "Die Abrechnungen von GET /api/v1/tax/statement_snapshots für die hier gewählte steuerpflichtige Person und das Steuerjahr, neuestes Abrechnungsdatum zuerst, wie übertragen: jeder Betrag mit dem Vorzeichen der Abrechnung, der Verkaufsspielraum des Instituts und die Konsistenzhinweise. Erfasst, korrigiert und gelöscht wird eine Abrechnung auf der Seite „Steuern“."
 
 #: lib/portfolixir/dashboards/widgets.ex:1163
+#: lib/portfolixir/dashboards/widgets.ex:1185
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Recorded statements"
@@ -21124,12 +21161,14 @@ msgid "all securities · independent of the view"
 msgstr "alle Wertpapiere · unabhängig von der Ansicht"
 
 #: lib/portfolixir/dashboards/widgets.ex:1167
+#: lib/portfolixir/dashboards/widgets.ex:1189
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "All predictions"
 msgstr "Alle Prognosen"
 
 #: lib/portfolixir/dashboards/widgets.ex:1166
+#: lib/portfolixir/dashboards/widgets.ex:1188
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Calibration"

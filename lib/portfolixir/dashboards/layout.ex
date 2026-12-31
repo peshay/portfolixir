@@ -6,8 +6,13 @@ defmodule Portfolixir.Dashboards.Layout do
   a registered `kind` (`Portfolixir.Dashboards.Widgets`), a `size` the kind
   supports on the grid (`full` is a page, never placed), its `col` (1 to 12)
   and `row` (1 to `max_row/0`) on the 12-column wide grid, and optional
-  `settings`: `view_id` (a view that exists, on a kind that takes a view)
-  and `period` (a pin, one of the dashboard periods the kind answers).
+  `settings`: `view_id` (a view that exists, on a kind that takes a view),
+  `period` (a pin, one of the dashboard periods the kind answers) and what
+  the registry lets the kind keep at that size
+  (`Portfolixir.Dashboards.Widgets.settings/2`): `mode` and `level`, the
+  view „Wertentwicklung“ opens with at „Zeile“ (ADR-0062's amendment of
+  2026-12-31, point 3). At any other size and on any other kind these two
+  are no setting.
 
   `validate/2` refuses the **first** bad item, naming its index (0-based,
   the item's place in the list sent), the field and the reason; nothing is
@@ -86,6 +91,7 @@ defmodule Portfolixir.Dashboards.Layout do
           | :no_view
           | :no_period
           | :unsupported_period
+          | :unsupported_value
           | :no_room
           | :unknown_period
 
@@ -156,6 +162,21 @@ defmodule Portfolixir.Dashboards.Layout do
 
   defp area(col, row, width, height),
     do: for(c <- col..(col + width - 1), r <- row..(row + height - 1), do: {c, r})
+
+  @doc """
+  `item` at `size`, without the settings only its size before took
+  (`Portfolixir.Dashboards.Widgets.settings/2`): a „Wertentwicklung“ made an
+  L loses the figure and the level it kept as a section, which the layout
+  would refuse at L; its view and its pin stay. Reads nothing.
+  """
+  @spec sized(item(), String.t()) :: item()
+  def sized(%{"settings" => %{} = settings} = item, size) do
+    taken = &Map.keys(Widgets.settings(item["kind"], &1))
+    settings = Map.drop(settings, taken.(item["size"]) -- taken.(size))
+    %{item | "size" => size, "settings" => settings}
+  end
+
+  def sized(item, size), do: %{item | "size" => size}
 
   @doc """
   Validates `layout`: `{:ok, normalized}` or `{:error, refusal}` naming the
@@ -238,6 +259,13 @@ defmodule Portfolixir.Dashboards.Layout do
 
   def message(:unsupported_period),
     do: dgettext_noop("errors", "is not a period this widget kind takes")
+
+  def message(:unsupported_value),
+    do:
+      dgettext_noop(
+        "errors",
+        "is not a value this setting takes: mode is ttwror or value, level is total, category or security"
+      )
 
   def message(:no_room),
     do:
@@ -348,9 +376,13 @@ defmodule Portfolixir.Dashboards.Layout do
         {:ok, %{}}
 
       raw when is_map(raw) ->
-        with {:ok, settings} <- string_keys(raw, @setting_keys, index, &setting_key_refusal/2),
+        kept = Widgets.settings(kind.key, Map.fetch!(fields, "size"))
+        allowed = @setting_keys ++ Map.keys(kept)
+
+        with {:ok, settings} <- string_keys(raw, allowed, index, &setting_key_refusal/2),
              {:ok, settings} <- view_setting(settings, kind, views, index),
-             {:ok, settings} <- period_setting(settings, kind, views, index) do
+             {:ok, settings} <- period_setting(settings, kind, views, index),
+             :ok <- kept_settings(settings, kept, index) do
           {:ok, settings}
         end
 
@@ -405,6 +437,17 @@ defmodule Portfolixir.Dashboards.Layout do
       MapSet.member?(views.periods, id) -> {:ok, settings}
       MapSet.member?(views.stored_periods, id) -> {:ok, Map.delete(settings, "period")}
       true -> refuse(index, "settings.period", :unknown_period)
+    end
+  end
+
+  # The settings the kind keeps at its size, each one of the values its
+  # switch offers, matched as a string.
+  defp kept_settings(settings, kept, index) do
+    case Enum.find(kept, fn {key, values} ->
+           Map.has_key?(settings, key) and settings[key] not in values
+         end) do
+      nil -> :ok
+      {key, _values} -> refuse(index, "settings." <> key, :unsupported_value)
     end
   end
 

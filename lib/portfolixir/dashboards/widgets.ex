@@ -57,6 +57,11 @@ defmodule Portfolixir.Dashboards.Widgets do
       field stays as the API's catalogue answers it (point 8 of the
       amendment of 2026-12-10: no payload changes).
 
+  Besides a view and a period, which its `scope` and its `period` allow, a
+  layout item keeps the settings `settings/2` names for its kind and size:
+  the figure and the level „Wertentwicklung“ opens with at „Zeile“
+  (ADR-0062's amendment of 2026-12-31, point 3).
+
   The dashboard's periods are `periods/0`, the fixed keys of the period
   vocabulary (`Portfolixir.Periods.keys/0`; ADR-0062's amendment of
   2026-11-25, point 6; Sprint 32 T1), with `"1y"` the default as on Wealth;
@@ -79,6 +84,16 @@ defmodule Portfolixir.Dashboards.Widgets do
   @families %{"S" => "small", "M" => "medium", "L" => "large", "XL" => "extra large"}
 
   @groups ~w(overview performance allocation risk analyses tax)
+
+  # The section „Wertentwicklung“ keeps what its two switches show: the
+  # figure, the TTWROR or the value, and the level. Each list in the order
+  # the switch offers it, the first the one it opens on when none is kept.
+  @settings %{
+    {"performance", "row"} => %{
+      "mode" => ~w(ttwror value),
+      "level" => ~w(total category security)
+    }
+  }
 
   # ADR-0061's windows: 1T to Tag, 1W to Woche, 1M to Monat, 3M to Quartal,
   # YTD to YTD, 1J, 3J and Max to 1J (ADR-0062 §5); by the amendment of
@@ -942,6 +957,15 @@ defmodule Portfolixir.Dashboards.Widgets do
         nil
     end
   end
+
+  @doc """
+  The settings a layout item of the kind `key` at `size` keeps besides a
+  view and a period, each with the values it takes, the first the one that
+  counts where none is kept (ADR-0062's amendment of 2026-12-31, point 3):
+  `mode` and `level` for `performance` at `row`, and none for any other.
+  """
+  @spec settings(term(), term()) :: %{String.t() => [String.t(), ...]}
+  def settings(key, size), do: Map.get(@settings, {key, size}, %{})
 
   @doc "The sizes a kind may support: the four families, `row` and `full`."
   @spec sizes() :: [size()]

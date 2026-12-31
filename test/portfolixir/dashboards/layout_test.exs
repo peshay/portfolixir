@@ -29,6 +29,9 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     no_view: "this widget kind takes no view",
     no_period: "this widget kind takes no period",
     unsupported_period: "is not a period this widget kind takes",
+    unsupported_value:
+      "is not a value this setting takes: mode is ttwror or value, level is total, category " <>
+        "or security",
     unknown_period: "names no own period"
   }
 
@@ -290,6 +293,69 @@ defmodule Portfolixir.Dashboards.LayoutTest do
           {reason, rows} <- refused,
           {kind, size, period} = row <- rows,
           do: {row, pin.(kind, size, period), {0, "settings.period", reason}}
+        )
+    )
+  end
+
+  # User story (ADR-0062's amendment of 2026-12-31, point 3):
+  # As the operator, or the agent I run,
+  # I want the section „Wertentwicklung“ to hold the figure and the level it
+  # opens with,
+  # so that it opens as it was kept, on every device.
+  #
+  # Acceptance criteria:
+  # - `performance` at „Zeile“ takes `mode` and `level`, both or one, beside a
+  #   view and a period, each a value its switch offers, stored as sent.
+  # - Any other value is refused, and so is either setting at another size and
+  #   on every other kind, with the item's index.
+  test "the performance section keeps a figure and a level, no other widget does" do
+    view = view!("Synthetic Growth", :all)
+    section = fn settings -> [item("performance", "row", 1, 1, settings)] end
+    kept = %{"mode" => "value", "level" => "category"}
+    beside = Map.merge(kept, %{"view_id" => view.id, "period" => "max"})
+
+    for settings <- [kept, beside, %{"mode" => "value"}, %{"level" => "security"}] do
+      assert Layout.validate(section.(settings)) == {:ok, section.(settings)}
+    end
+
+    assert Layout.validate(section.(%{mode: "value", level: "category"})) ==
+             {:ok, section.(kept)}
+
+    taken = [{"mode", ~w(ttwror value)}, {"level", ~w(total category security)}]
+
+    refused =
+      [{"mode", ["category", "irr", "Value", "value "]}, {"level", ["value", "group", "Total"]}]
+      |> Enum.map(fn {key, values} -> {key, values ++ ["", nil, 1, true, ["value"], %{}]} end)
+
+    behind_a_due = fn kind, size, settings ->
+      [item("due", "S", 1, 1), item(kind, size, 1, 3, settings)]
+    end
+
+    elsewhere =
+      for kind <- Widgets.kinds(),
+          size <- kind.sizes,
+          {:ok, _dimensions} <- [Widgets.dimensions(size)],
+          {kind.key, size} != {"performance", "row"},
+          do: {kind.key, size}
+
+    assert {"performance", "XL"} in elsewhere
+    assert {"contribution", "row"} in elsewhere
+
+    assert_answers(
+      for({key, values} <- taken, value <- values, do: {value, section.(%{key => value}), :ok}) ++
+        for(
+          {key, values} <- refused,
+          value <- values,
+          do:
+            {{key, value}, behind_a_due.("performance", "row", %{key => value}),
+             {1, "settings." <> key, :unsupported_value}}
+        ) ++
+        for(
+          {kind, size} <- elsewhere,
+          {key, [value | _]} <- taken,
+          do:
+            {{kind, size, key}, behind_a_due.(kind, size, %{key => value}),
+             {1, "settings." <> key, :unknown_setting}}
         )
     )
   end

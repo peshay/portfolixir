@@ -8,7 +8,7 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
   # test/portfolixir_web/live/dashboard_edit_test.exs.
   use ExUnit.Case, async: true
 
-  import Portfolixir.DashboardFixtures, only: [item: 4]
+  import Portfolixir.DashboardFixtures, only: [item: 4, item: 5]
 
   alias Portfolixir.Dashboards.Dashboard
   alias PortfolixirWeb.Dashboard.Edit
@@ -147,6 +147,41 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
     ]
 
     assert wrong(rows, &taken/2) == []
+  end
+
+  # User story (ADR-0062's amendment of 2026-12-31, point 3):
+  # As the operator who kept a view of „Wertentwicklung“ at „Zeile“,
+  # I want to size the widget as any other,
+  # so that the kept view, which no other size takes, never blocks the edit.
+  #
+  # Acceptance criteria:
+  # - Another size, on the grid and off it, is taken: the widget loses `mode`
+  #   and `level` and keeps its view and its pinned period.
+  # - „Rückgängig“ brings the kept view back; a move and a size of another
+  #   widget leave it.
+  test "a kept view goes with the size that takes it, and comes back with an undo" do
+    pin = %{"period" => "max"}
+    kept = Map.merge(pin, %{"mode" => "value", "level" => "category"})
+    layout = [item("movers", "L", 1, 1), item("performance", "row", 1, 5, kept)]
+    edit = Edit.start(%Dashboard{id: 1, name: "Alpha", layout: layout}, @menu)
+
+    settings = fn {:ok, edit, _say, _at} ->
+      Enum.find(edit.layout, &(&1["kind"] == "performance"))["settings"]
+    end
+
+    for order <- [:grid, :reading], size <- ~w(S L XL) do
+      sized = step(edit, {:resize, "performance", size, order})
+      assert {order, size, settings.(sized)} == {order, size, pin}
+      {:ok, sized, _say, _at} = sized
+      assert settings.(Edit.undo(sized)) == kept
+    end
+
+    for step <- [
+          {:move, "performance", :down},
+          {:reorder, "performance", :up},
+          {:resize, "movers", "S"}
+        ],
+        do: assert({step, settings.(step(edit, step))} == {step, kept})
   end
 
   # User story:
