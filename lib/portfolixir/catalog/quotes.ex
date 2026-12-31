@@ -185,6 +185,23 @@ defmodule Portfolixir.Catalog.Quotes do
   end
 
   @doc """
+  The positive closes of many securities between `from` and `to` inclusive, in
+  one query: `%{security_id => [%{date, close, source}]}`, ascending by date;
+  a security without one is absent. The bulk form of `range/4` with
+  `positive: true`, for a read that measures several windows of each.
+  """
+  @spec positive_ranges([integer()], Date.t(), Date.t()) :: %{integer() => [map()]}
+  def positive_ranges(security_ids, %Date{} = from, %Date{} = to) when is_list(security_ids) do
+    SecurityQuote
+    |> where([q], q.security_id in ^security_ids and q.date >= ^from and q.date <= ^to)
+    |> positive_only(positive: true)
+    |> order_by([q], asc: q.security_id, asc: q.date)
+    |> select([q], {q.security_id, %{date: q.date, close: q.close, source: q.source}})
+    |> Repo.all()
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  @doc """
   The security-level split events (ADR-0028), ascending by effective date:
   `[%{date: Date.t(), ratio: {p, q}}]`. The per-portfolio fan-out rows of one
   booking share `(security_id, date, normalized ratio)`, so they deduplicate

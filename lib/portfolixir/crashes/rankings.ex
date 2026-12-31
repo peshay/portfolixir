@@ -87,6 +87,7 @@ defmodule Portfolixir.Crashes.Rankings do
   alias Portfolixir.Crashes.PeakTrough
   alias Portfolixir.Ledger.HeldSecurities
   alias Portfolixir.Portfolios.Performance.WindowReturn
+  alias Portfolixir.Portfolios.Performance.WindowSeries
   alias Portfolixir.Repo
 
   @lists ~w(losers winners rebounders)
@@ -144,10 +145,12 @@ defmodule Portfolixir.Crashes.Rankings do
   defp list(list) when list in @lists, do: {:ok, list}
   defp list(_list), do: {:error, :invalid_list}
 
-  defp universe("catalogue"), do: {:ok, "catalogue"}
-  defp universe("held"), do: {:ok, "held"}
+  @doc "Checks the spelling of a universe, as `request/2` names them."
+  @spec universe(term()) :: {:ok, String.t()} | {:error, :invalid_universe}
+  def universe("catalogue"), do: {:ok, "catalogue"}
+  def universe("held"), do: {:ok, "held"}
 
-  defp universe("view:" <> id_text = universe) do
+  def universe("view:" <> id_text = universe) do
     case Integer.parse(id_text) do
       {id, ""} when id > 0 and id <= @max_id ->
         if universe == "view:#{id}", do: {:ok, universe}, else: {:error, :invalid_universe}
@@ -157,7 +160,7 @@ defmodule Portfolixir.Crashes.Rankings do
     end
   end
 
-  defp universe(_universe), do: {:error, :invalid_universe}
+  def universe(_universe), do: {:error, :invalid_universe}
 
   defp limit(limit) when is_integer(limit) and limit in 1..@max_limit, do: {:ok, limit}
   defp limit(_limit), do: {:error, :invalid_limit}
@@ -216,12 +219,14 @@ defmodule Portfolixir.Crashes.Rankings do
     |> with_unanswered(unanswered, held, request.include_unanswered)
   end
 
-  # What a list measures over. Losers and winners: the window's fall, from
-  # start to trough. Rebounders: each own low within start..trough, to the
-  # end of the recovery span (trough + 3 calendar months, the last day of
-  # the month when the day does not exist), or to today while it has not
-  # ended.
-  defp span("rebounders", window, today) do
+  @doc """
+  What a list measures over, for `measure/3`. Losers and winners: the window's
+  fall, from start to trough. Rebounders: each own low within start..trough, to
+  the end of the recovery span (trough + 3 calendar months, the last day of the
+  month when the day does not exist), or to today while it has not ended.
+  """
+  @spec span(String.t(), map(), Date.t()) :: map()
+  def span("rebounders", window, today) do
     span_end = Date.shift(window.trough, month: @recovery_span_months)
     open? = Date.compare(span_end, today) == :gt
     falling? = provisional?(window)
@@ -238,7 +243,7 @@ defmodule Portfolixir.Crashes.Rankings do
     }
   end
 
-  defp span(_list, window, _today) do
+  def span(_list, window, _today) do
     %{
       kind: :fall,
       from: window.start,
@@ -255,14 +260,20 @@ defmodule Portfolixir.Crashes.Rankings do
 
   # -- the universe ------------------------------------------------------------
 
-  defp universe_securities("catalogue", benchmark) do
+  @doc """
+  The securities of `universe` without the crash benchmark (see "The
+  universe"). `{:error, :view_not_found}` for a view that does not exist.
+  """
+  @spec universe_securities(String.t(), Security.t() | nil) ::
+          {:ok, [Security.t()]} | {:error, :view_not_found}
+  def universe_securities("catalogue", benchmark) do
     {:ok, from(s in Security, where: s.is_benchmark == false) |> without(benchmark) |> Repo.all()}
   end
 
-  defp universe_securities("held", benchmark),
+  def universe_securities("held", benchmark),
     do: {:ok, listed(HeldSecurities.held_ids(), benchmark)}
 
-  defp universe_securities("view:" <> id_text, benchmark) do
+  def universe_securities("view:" <> id_text, benchmark) do
     case HeldSecurities.in_view(String.to_integer(id_text)) do
       {:error, :view_not_found} -> {:error, :view_not_found}
       {:ok, ids} -> {:ok, listed(ids, benchmark)}
@@ -280,18 +291,28 @@ defmodule Portfolixir.Crashes.Rankings do
 
   # -- the figures -------------------------------------------------------------
 
-  defp measure(security, %{kind: :fall, from: start_on, to: end_on}) do
-    case WindowReturn.price_return(security, start_on, end_on) do
+  @doc """
+  The figure of `security` over a `span/3`: its return over the fall, or its
+  rise from its own low with the day it was back; `{:error, security, reason}`
+  when it cannot be measured. `source` as `WindowReturn.price_return/4` takes
+  it: the stored rows, or a series read once for many windows.
+  """
+  @spec measure(Security.t(), map(), WindowReturn.source()) ::
+          {:ok, map()} | {:error, Security.t(), atom()}
+  def measure(security, span, source \\ :stored)
+
+  def measure(security, %{kind: :fall, from: start_on, to: end_on}, source) do
+    case WindowReturn.price_return(security, start_on, end_on, source) do
       {:ok, result} -> {:ok, figure(security, result)}
       {:error, reason} -> {:error, security, unanswered_reason(reason)}
     end
   end
 
-  defp measure(security, %{kind: :rebound} = span) do
-    with {:ok, start_close} <- pre_crash_close(security, span.low_from),
-         closes = closes_since(security, span.low_from, span.today),
+  def measure(security, %{kind: :rebound} = span, source) do
+    with {:ok, start_close} <- pre_crash_close(security, span.low_from, source),
+         closes = closes_since(security, span.low_from, span.today, source),
          {:ok, low} <- own_low(closes, span.low_to),
-         {:ok, result} <- rise(security, low.date, span.measured_to) do
+         {:ok, result} <- rise(security, low.date, span.measured_to, source) do
       back = Enum.find(closes, &back?(&1, low, start_close))
 
       {:ok,
@@ -313,8 +334,8 @@ defmodule Portfolixir.Crashes.Rankings do
     do: %{security: security, return: result.return, start: result.start, end: result.end}
 
   # The close standing for the window's start, by WindowReturn's lookup.
-  defp pre_crash_close(security, start_on) do
-    case WindowReturn.close_on_or_before(security, start_on) do
+  defp pre_crash_close(security, start_on, source) do
+    case WindowReturn.close_on_or_before(security, start_on, source) do
       {:ok, close} -> {:ok, close}
       {:error, :no_close} -> {:error, :no_close_at_start}
     end
@@ -323,11 +344,17 @@ defmodule Portfolixir.Crashes.Rankings do
   # The positive closes from the window's start to today, in the current
   # display basis, oldest first: the own low is read from them, and the
   # first close back at the pre-crash close.
-  defp closes_since(%Security{id: id}, from, today) do
-    id
-    |> Quotes.adjusted_range(from, today)
+  defp closes_since(security, from, today, source) do
+    source
+    |> closes_from(security, from, today)
     |> Enum.filter(&(Decimal.compare(&1.close, 0) == :gt))
   end
+
+  defp closes_from(:stored, %Security{id: id}, from, today),
+    do: Quotes.adjusted_range(id, from, today)
+
+  defp closes_from(%WindowSeries{} = series, _security, from, today),
+    do: WindowSeries.closes(series, from, today)
 
   # The lowest close on a day up to the trough; the earliest of equal lows.
   defp own_low(closes, low_to) do
@@ -343,8 +370,8 @@ defmodule Portfolixir.Crashes.Rankings do
     end
   end
 
-  defp rise(security, low_on, end_on) do
-    case WindowReturn.price_return(security, low_on, end_on) do
+  defp rise(security, low_on, end_on, source) do
+    case WindowReturn.price_return(security, low_on, end_on, source) do
       {:ok, result} -> {:ok, result}
       {:error, reason} -> {:error, unanswered_reason(reason)}
     end
@@ -414,14 +441,16 @@ defmodule Portfolixir.Crashes.Rankings do
 
   defp before?(a, b, direction) do
     case {Decimal.compare(a.return, b.return), direction} do
-      {:eq, _direction} -> same_figure_before?(a.security, b.security)
+      {:eq, _direction} -> tie_before?(a.security, b.security)
       {:lt, :asc} -> true
       {:gt, :desc} -> true
       _other -> false
     end
   end
 
-  defp same_figure_before?(a, b) do
+  @doc "Whether `a` stands before `b` when their figures are equal (see \"Ties\")."
+  @spec tie_before?(Security.t(), Security.t()) :: boolean()
+  def tie_before?(a, b) do
     case {tie_key(a), tie_key(b)} do
       {same, same} -> created_before?(a, b)
       {key_a, key_b} -> key_a < key_b
@@ -481,7 +510,7 @@ defmodule Portfolixir.Crashes.Rankings do
   defp with_unanswered(payload, unanswered, held, true) do
     listed =
       unanswered
-      |> Enum.sort(fn {a, _reason_a}, {b, _reason_b} -> same_figure_before?(a, b) end)
+      |> Enum.sort(fn {a, _reason_a}, {b, _reason_b} -> tie_before?(a, b) end)
       |> Enum.map(fn {security, reason} ->
         %{
           security: security_read(security),
@@ -495,22 +524,31 @@ defmodule Portfolixir.Crashes.Rankings do
 
   # -- the reads ---------------------------------------------------------------
 
-  defp security_read(%Security{} = security),
+  @doc "A security as every read of this area names it."
+  @spec security_read(Security.t()) :: map()
+  def security_read(%Security{} = security),
     do: Map.take(security, [:id, :name, :isin, :currency_code])
 
-  defp benchmark_read(nil), do: nil
+  @doc "The crash benchmark with its standing; nil without one."
+  @spec benchmark_read(Security.t() | nil) :: map() | nil
+  def benchmark_read(nil), do: nil
 
-  defp benchmark_read(%Security{} = benchmark) do
+  def benchmark_read(%Security{} = benchmark) do
     benchmark
     |> security_read()
     |> Map.put(:standing, benchmark |> BenchmarkSecurity.standing() |> Atom.to_string())
   end
 
-  # A manual window's dates are fixed, and it has no depth; a detected one is
-  # provisional until it recovers.
-  defp provisional?(window), do: Map.get(window, :provisional, false)
+  @doc """
+  Whether the window still runs: a detected one is provisional until it
+  recovers; a manual one's dates are fixed.
+  """
+  @spec provisional?(map()) :: boolean()
+  def provisional?(window), do: Map.get(window, :provisional, false)
 
-  defp window_read(window) do
+  @doc "A window as every read of this area names it; a manual one has no depth."
+  @spec window_read(map()) :: map()
+  def window_read(window) do
     %{
       key: window.key,
       kind: window.kind,
@@ -526,20 +564,17 @@ defmodule Portfolixir.Crashes.Rankings do
 
   # -- the computation basis (ADR-0058 §6) -------------------------------------
 
-  defp basis(window, benchmark, benchmark_reason, request) do
+  @doc """
+  The part of the computation basis every read of this area shares: which
+  securities and closes it reads, in which currency and basis, the recovery
+  span, the gaps and survivorship.
+  """
+  @spec shared_basis(Security.t() | nil, String.t()) :: map()
+  def shared_basis(benchmark, universe) do
     staleness = WindowReturn.staleness_days()
 
     %{
-      benchmark: benchmark_read(benchmark),
-      reason: if(benchmark, do: nil, else: benchmark_reason),
-      reference: reference_text(benchmark),
-      window: Map.take(window_read(window), [:key, :kind, :start, :trough, :provisional]),
-      rule: if(window.kind == "detected", do: PeakTrough.rule(), else: nil),
-      threshold: if(window.kind == "detected", do: PeakTrough.threshold(window.depth), else: nil),
-      dates: dates_text(window.kind),
-      universe: universe_text(request.universe),
-      list: request.list,
-      figure: figure_text(request.list),
+      universe: universe_text(universe),
       input_series:
         "each security's stored closes in the current display basis (ADR-0028 §2), " <>
           "positive closes only, each converted to EUR at the most recent stored EUR-hub " <>
@@ -577,6 +612,24 @@ defmodule Portfolixir.Crashes.Rankings do
           "no_close_at_end (none within #{staleness} days, or a security younger than the " <>
           "window), a close without a stored rate path to EUR no_fx_rate; each is counted " <>
           "under its reason and never ranked as a zero",
+      survivorship:
+        "the catalogue holds what is still tracked: a security that failed and was removed " <>
+          "is in no list, so the lists read better than the market did, and a rebound most " <>
+          "of all"
+    }
+  end
+
+  defp basis(window, benchmark, benchmark_reason, request) do
+    Map.merge(shared_basis(benchmark, request.universe), %{
+      benchmark: benchmark_read(benchmark),
+      reason: if(benchmark, do: nil, else: benchmark_reason),
+      reference: reference_text(benchmark),
+      window: Map.take(window_read(window), [:key, :kind, :start, :trough, :provisional]),
+      rule: if(window.kind == "detected", do: PeakTrough.rule(), else: nil),
+      threshold: if(window.kind == "detected", do: PeakTrough.threshold(window.depth), else: nil),
+      dates: dates_text(window.kind),
+      list: request.list,
+      figure: figure_text(request.list),
       ties:
         "equal figures are ordered by the security's name, case-folded, then by its ISIN, " <>
           "its ticker, its WKN and its currency (a security without one after those with " <>
@@ -584,12 +637,8 @@ defmodule Portfolixir.Crashes.Rankings do
           "by the security's creation time; an id decides no rank",
       provisional:
         "a window not yet recovered is provisional, its trough the lowest close so far; its " <>
-          "lists move with it and carry the flag",
-      survivorship:
-        "the catalogue holds what is still tracked: a security that failed and was removed " <>
-          "is in no list, so the lists read better than the market did, and a rebound most " <>
-          "of all"
-    }
+          "lists move with it and carry the flag"
+    })
   end
 
   defp reference_text(nil),

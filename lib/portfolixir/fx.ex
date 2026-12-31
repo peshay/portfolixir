@@ -132,6 +132,48 @@ defmodule Portfolixir.Fx do
   end
 
   @doc """
+  The EUR-hub rates of several currencies for dates from `from` to `to`, in
+  two queries however many there are: `%{currency => [{date, rate}]}`, oldest
+  first. The first entry is the rate standing for `from`, carried forward and
+  dated `from`, when one is stored on or before it. The most recent entry on or
+  before a day of the span is therefore `hub_rate/2`'s answer for that day
+  (`1` for EUR, `GBP × 100` for GBX), and a currency without one has none.
+  """
+  @spec hub_series([String.t()], Date.t(), Date.t()) :: %{
+          String.t() => [{Date.t(), Decimal.t()}]
+        }
+  def hub_series(currencies, %Date{} = from, %Date{} = to) when is_list(currencies) do
+    requested = Enum.uniq(currencies)
+    standing = hub_rates(requested, through: from)
+
+    later =
+      hub_rates_after(requested |> Enum.map(&hub_source_currency/1) |> Enum.uniq(), from, to)
+
+    Map.new(requested, fn currency ->
+      first = for {:ok, rate} <- [Map.fetch(standing, currency)], do: {from, rate}
+      {currency, first ++ hub_series_of(currency, later)}
+    end)
+  end
+
+  defp hub_series_of("GBX", later) do
+    for {date, rate} <- Map.get(later, "GBP", []), do: {date, Decimal.mult(rate, @gbx_per_gbp)}
+  end
+
+  defp hub_series_of(currency, later), do: Map.get(later, currency, [])
+
+  defp hub_rates_after(currencies, from, to) do
+    from(r in ExchangeRate,
+      where: r.base_currency == ^@hub and r.quote_currency in ^currencies,
+      where: r.date > ^from and r.date <= ^to,
+      order_by: [asc: r.date],
+      select: {r.quote_currency, r.date, r.rate}
+    )
+    |> positive()
+    |> Repo.all()
+    |> Enum.group_by(&elem(&1, 0), fn {_currency, date, rate} -> {date, rate} end)
+  end
+
+  @doc """
   The latest EUR-hub rate (units of the currency per 1 EUR) for each of
   `currencies`, in ONE query — the bulk form of the per-row lookup `rate/3`
   issues (ADR-0035).
