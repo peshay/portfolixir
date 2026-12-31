@@ -12738,8 +12738,8 @@ its other cells stand.
 | Beitrag je Position (`contribution`) | L | the period's result with its currency, by its sign · „Ergebnis der Periode · Summe aller Beiträge“ | — | the six largest contributions with their signed bars; „n weitere in der Liste“ | as before |
 | Crashes im Vergleich (`crashes`) | L | the benchmark's return in the newest window (the running one first) · the benchmark, the window and its dates | „Fenster“ (all the read answers), „Tiefstes im Depot“ or „im Katalog“, „Erholt“ („0 von 2“) | the four newest windows, two lines a row: the window's and the lowest security's name on one line each (name slots), the dates („start → low“) and the lowest's figure whole on the second | as before |
 | Crash-Chart (`crash_chart`) | L · XL | the period's last close and its currency · the benchmark, „Schlusskurs ‹date›“ | „Erster · ‹date›“, „Tief“, „Hoch“; at XL also „Fenster im Zeitraum“ | the closes as a course (rule 1), each window a span (rule 3), its name above it where it fits; under the plot the legend, the newest four windows whole with their dates and their fall beside their swatches, side by side from a 640 px body, and one line counting the older ones („2 ältere Fenster, alle unter Risiko“) | „Preise, ohne Urteil“, „Alle Fenster →“ |
-| Bitcoin-Zyklus (`bitcoin_cycle`) | L | „Tag ‹n›“, the days since the last confirmed halving · the security, „seit dem Halving vom ‹date›“ | the next low's and the next top's analog bands, each with its state, both ends of its price range, its window and each part's n (ADR-0060) | the closes since the halving on a log axis, the halvings as marks (the next, estimated, dashed), the day a hairline, the bands as boxes; a legend line under it | „Analog-Band, kein Kursziel“, „Ganze Ansicht →“ |
-| Bitcoin-Zyklus (`bitcoin_cycle`) | XL | as L, and the last close and its date on the line | — | the bands at the picture's left from a 560 px body (above it below that); the picture at the tile's size, each band's name in free room beside its box | „Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch“, „Ganze Ansicht →“ |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | L | „Tag ‹n›“, the days since the last confirmed halving · the security, „seit dem Halving vom ‹date›“ | the next low's and the next top's analog bands, each with its state, both ends of its price range, its window and each part's n (ADR-0060) | *(added 2026-12-31)* the low so far on the first line, „Tief bisher ‹price› am ‹date› · ‹fall› vom Top“; the closes since the halving on a log axis, the halvings as marks (the next, estimated, dashed), the day a hairline, the bands as boxes; a legend line under it | „Analog-Band, kein Kursziel“, „Ganze Ansicht →“ |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | XL | as L, and the last close and its date on the line | — | the bands at the picture's left from a 560 px body (above it below that), the low so far in the next low's cell, there also with „‹n› Tage nach dem Top · ‹n› Tage nach dem Bandende“ *(added 2026-12-31)*; the picture at the tile's size, each band's name in free room beside its box | „Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch“, „Ganze Ansicht →“ |
 
 *Replaced by the amendment of 2026-12-16 in every footer cell above that names „In Vermögen
 →“, „Ganze Ansicht →“ or „Alle Fenster →“; „Ziele bearbeiten →“
@@ -12772,6 +12772,21 @@ its reason in its commit; plan D-4):
   is a hairline named „heute“ in the legend; the dates under the plot are
   the halvings („≈“ for the estimated) and the period's end. An event
   without a band says that no part has enough data, with each part's n.
+  *Added 2026-12-31 (ADR-0060 §2, §11):* the open window's low so far
+  (`data-role="cycle-low-so-far"`), the read's `low_so_far` and the open
+  cycle's `max_drawdown`: a band „erreicht · Fenster vorbei“ hid a later,
+  deeper low that the security page's chart draws. „bisher“ marks it as
+  not final; the band, its state and the picture stay as they are. A part
+  without its source is left out: the fall and the days after the top
+  until that top is an anchor, the days after the band's end unless the
+  window has ended before the low. At XL it ends the next low's cell. At L
+  it is the body's first line, across the tile under the bands: in the
+  next low's cell (202 px in a 1200 px window) it took two lines, and the
+  companions, which size their track, made the tile 457 px tall in DejaVu
+  Sans, not its four units' 448; the body sizes none, so the line takes
+  its height from the plot. The days stand at XL only, where they fit; at
+  L they would take a second line from the plot. The line breaks between
+  its parts, never inside one.
 - „Allokation und Drift“ L: without an active plan, no bars, no deeper
   rows and no swatches; under a 340 px body „≈ zum Soll“ and the note
   are left out whole, under 300 px the drift bar gives way.

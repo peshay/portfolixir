@@ -17423,7 +17423,7 @@ msgstr ""
 msgid "(on a booking's day, below half or above twice the price per unit). Its comparison after the sale and its returns over the holding period are therefore wrong. Check the quote source (ticker, exchange), then the booking:"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:160
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:169
 #: lib/portfolixir_web/security_event_label.ex:29
 #, elixir-autogen, elixir-format
 msgid "Halving"
@@ -17509,7 +17509,7 @@ msgid "Halvings entered by hand · no chain source for %{chain}"
 msgstr ""
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1151
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:312
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:339
 #, elixir-autogen, elixir-format
 msgid "Low band"
 msgstr ""
@@ -17530,7 +17530,7 @@ msgid "Segments"
 msgstr ""
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1152
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:313
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:340
 #, elixir-autogen, elixir-format
 msgid "Top band"
 msgstr ""
@@ -17810,13 +17810,13 @@ msgid "Marks"
 msgstr ""
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1875
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:353
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:380
 #, elixir-autogen, elixir-format
 msgid "Next low"
 msgstr ""
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1876
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:354
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:381
 #, elixir-autogen, elixir-format
 msgid "Next top"
 msgstr ""
@@ -17887,7 +17887,7 @@ msgid "hull of the parts"
 msgstr ""
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1945
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:380
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:456
 #, elixir-autogen, elixir-format
 msgid "no part has enough data"
 msgstr ""
@@ -17958,7 +17958,7 @@ msgid "Open in chart →"
 msgstr ""
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1858
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:108
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:113
 #, elixir-autogen, elixir-format
 msgid "The range the stored cycles give from the current anchors, with its n and both ends: not a forecast."
 msgstr ""
@@ -18775,7 +18775,7 @@ msgstr ""
 msgid "No portfolio yet."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:174
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:183
 #, elixir-autogen, elixir-format
 msgid "No security shows the cycle view yet."
 msgstr ""
@@ -19549,7 +19549,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:404
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:479
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:162
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:171
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:481
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:484
 #, elixir-autogen, elixir-format
@@ -20739,63 +20739,64 @@ msgstr ""
 msgid "Below zero a band is drawn under the zero line, its edge at its foot; a band that changes sign sits next to it."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:147
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:156
 #, elixir-autogen, elixir-format
 msgid "%{name}: the closes since the halving of %{date} on a log axis, with the next low's and the next top's analog bands"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:161
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:170
 #, elixir-autogen, elixir-format
 msgid "Analog band"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:324
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:351
 #, elixir-autogen, elixir-format
 msgid "Analog band from the stored cycles, no price target · log axis"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:321
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:348
 #, elixir-autogen, elixir-format
 msgid "Analog band, no price target"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:161
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:170
 #, elixir-autogen, elixir-format
 msgid "Analog band: a window by a price range"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:159
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:168
 #, elixir-autogen, elixir-format
 msgid "Close, log axis"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:121
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:126
 #, elixir-autogen, elixir-format
 msgid "Day %{day}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:166
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:175
 #, elixir-autogen, elixir-format
 msgid "Fewer than two closes since the halving: no picture."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:160
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:169
 #, elixir-autogen, elixir-format
 msgid "Halving, dashed: estimated"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:128
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:133
 #, elixir-autogen, elixir-format
 msgid "since the halving of %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:129
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:134
 #, elixir-autogen, elixir-format
 msgctxt "cycle line"
 msgid "close"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:129
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:134
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:233
 #, elixir-autogen, elixir-format
 msgctxt "cycle line"
 msgid "on %{date}"
@@ -21447,4 +21448,28 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard_live.ex:2317
 #, elixir-autogen, elixir-format
 msgid "The menu has fewer places now, so nothing was saved; check the place, then choose “Done” again."
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:403
+#, elixir-autogen, elixir-format
+msgid "%{change} from the top"
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:426
+#, elixir-autogen, elixir-format
+msgid "%{count} day after the band's end"
+msgid_plural "%{count} days after the band's end"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:420
+#, elixir-autogen, elixir-format
+msgid "%{count} day after the top"
+msgid_plural "%{count} days after the top"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:233
+#, elixir-autogen, elixir-format
+msgid "Low so far"
 msgstr ""

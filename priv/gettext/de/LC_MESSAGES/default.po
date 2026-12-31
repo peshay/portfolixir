@@ -17433,7 +17433,7 @@ msgstr "Rendite bis Fälligkeit linear angenähert: (Kupon + (100 − Kurs) ÷ R
 msgid "(on a booking's day, below half or above twice the price per unit). Its comparison after the sale and its returns over the holding period are therefore wrong. Check the quote source (ticker, exchange), then the booking:"
 msgstr "(am Buchungstag unter der Hälfte oder über dem Doppelten des Preises je Stück). Der Vergleich nach dem Verkauf und die Renditen über die Haltedauer sind daher falsch. Die Kursquelle prüfen (Ticker, Börse), dann die Buchung:"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:160
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:169
 #: lib/portfolixir_web/security_event_label.ex:29
 #, elixir-autogen, elixir-format
 msgid "Halving"
@@ -17519,7 +17519,7 @@ msgid "Halvings entered by hand · no chain source for %{chain}"
 msgstr "Halvings von Hand · keine Kettenquelle für %{chain}"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1151
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:312
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:339
 #, elixir-autogen, elixir-format
 msgid "Low band"
 msgstr "Tief-Band"
@@ -17540,7 +17540,7 @@ msgid "Segments"
 msgstr "Strecken"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1152
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:313
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:340
 #, elixir-autogen, elixir-format
 msgid "Top band"
 msgstr "Top-Band"
@@ -17820,13 +17820,13 @@ msgid "Marks"
 msgstr "Kennzeichen"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1875
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:353
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:380
 #, elixir-autogen, elixir-format
 msgid "Next low"
 msgstr "Nächstes Tief"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1876
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:354
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:381
 #, elixir-autogen, elixir-format
 msgid "Next top"
 msgstr "Nächstes Top"
@@ -17897,7 +17897,7 @@ msgid "hull of the parts"
 msgstr "Hülle der Teile"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1945
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:380
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:456
 #, elixir-autogen, elixir-format
 msgid "no part has enough data"
 msgstr "kein Teil hat genug Daten"
@@ -17968,7 +17968,7 @@ msgid "Open in chart →"
 msgstr "Im Chart öffnen →"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1858
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:108
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:113
 #, elixir-autogen, elixir-format
 msgid "The range the stored cycles give from the current anchors, with its n and both ends: not a forecast."
 msgstr "Der Bereich, den die gespeicherten Zyklen von den heutigen Ankern aus ergeben, mit seinem n und beiden Enden: keine Prognose."
@@ -18787,7 +18787,7 @@ msgstr "Keine offenen Punkte."
 msgid "No portfolio yet."
 msgstr "Noch kein Portfolio."
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:174
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:183
 #, elixir-autogen, elixir-format
 msgid "No security shows the cycle view yet."
 msgstr "Noch kein Wertpapier mit Zyklus-Ansicht."
@@ -19561,7 +19561,7 @@ msgstr "Dieser Zeitraum wurde anderswo geändert; der Dialog zeigt ihn, wie er g
 
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:404
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:479
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:162
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:171
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:481
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:484
 #, elixir-autogen, elixir-format
@@ -20751,63 +20751,64 @@ msgstr "Der Verlauf ist die kumulierte TTWROR vom %{from} bis %{to}, Tag für Ta
 msgid "Below zero a band is drawn under the zero line, its edge at its foot; a band that changes sign sits next to it."
 msgstr "Unter null liegt ein Band unter der Nulllinie, seine Kante an seinem Fuß; ein Band, das das Vorzeichen wechselt, liegt direkt an ihr."
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:147
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:156
 #, elixir-autogen, elixir-format
 msgid "%{name}: the closes since the halving of %{date} on a log axis, with the next low's and the next top's analog bands"
 msgstr "%{name}: die Schlusskurse seit dem Halving vom %{date} auf logarithmischer Achse, mit den Analog-Bändern des nächsten Tiefs und des nächsten Tops"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:161
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:170
 #, elixir-autogen, elixir-format
 msgid "Analog band"
 msgstr "Analog-Band"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:324
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:351
 #, elixir-autogen, elixir-format
 msgid "Analog band from the stored cycles, no price target · log axis"
 msgstr "Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:321
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:348
 #, elixir-autogen, elixir-format
 msgid "Analog band, no price target"
 msgstr "Analog-Band, kein Kursziel"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:161
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:170
 #, elixir-autogen, elixir-format
 msgid "Analog band: a window by a price range"
 msgstr "Analog-Band: Zeitraum mal Preisspanne"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:159
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:168
 #, elixir-autogen, elixir-format
 msgid "Close, log axis"
 msgstr "Schlusskurs, log. Achse"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:121
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:126
 #, elixir-autogen, elixir-format
 msgid "Day %{day}"
 msgstr "Tag %{day}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:166
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:175
 #, elixir-autogen, elixir-format
 msgid "Fewer than two closes since the halving: no picture."
 msgstr "Weniger als zwei Schlusskurse seit dem Halving: kein Bild."
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:160
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:169
 #, elixir-autogen, elixir-format
 msgid "Halving, dashed: estimated"
 msgstr "Halving, gestrichelt: geschätzt"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:128
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:133
 #, elixir-autogen, elixir-format
 msgid "since the halving of %{date}"
 msgstr "seit dem Halving vom %{date}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:129
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:134
 #, elixir-autogen, elixir-format
 msgctxt "cycle line"
 msgid "close"
 msgstr "Schlusskurs"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:129
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:134
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:233
 #, elixir-autogen, elixir-format
 msgctxt "cycle line"
 msgid "on %{date}"
@@ -21460,3 +21461,27 @@ msgstr "Platz im Menü"
 #, elixir-autogen, elixir-format
 msgid "The menu has fewer places now, so nothing was saved; check the place, then choose “Done” again."
 msgstr "Das Menü hat inzwischen weniger Plätze, daher wurde nichts gespeichert; den Platz prüfen, dann noch einmal „Fertig“ wählen."
+
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:403
+#, elixir-autogen, elixir-format
+msgid "%{change} from the top"
+msgstr "%{change} vom Top"
+
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:426
+#, elixir-autogen, elixir-format
+msgid "%{count} day after the band's end"
+msgid_plural "%{count} days after the band's end"
+msgstr[0] "%{count} Tag nach dem Bandende"
+msgstr[1] "%{count} Tage nach dem Bandende"
+
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:420
+#, elixir-autogen, elixir-format
+msgid "%{count} day after the top"
+msgid_plural "%{count} days after the top"
+msgstr[0] "%{count} Tag nach dem Top"
+msgstr[1] "%{count} Tage nach dem Top"
+
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:233
+#, elixir-autogen, elixir-format
+msgid "Low so far"
+msgstr "Tief bisher"

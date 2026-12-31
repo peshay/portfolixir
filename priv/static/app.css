@@ -20349,12 +20349,24 @@ a.widget__menu-option {
   white-space: normal;
 }
 
-.widget-companions__cell > dd.widget-cycle__band-sub {
+.widget-companions__cell > dd.widget-cycle__band-sub,
+.widget-cycle__low {
+  margin: 0;
   color: var(--color-text-muted);
   font-size: 12px;
   font-weight: 400;
   line-height: 1.35;
   white-space: normal;
+}
+
+/* The low so far (at L across the tile under the bands, at XL in the next
+   low's cell) breaks between its parts, never inside one. */
+.widget-cycle__low {
+  flex: none;
+}
+
+[data-role="cycle-low-so-far"] > span {
+  white-space: nowrap;
 }
 
 .cycle-plot__legend {
