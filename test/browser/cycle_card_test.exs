@@ -16,7 +16,9 @@ defmodule PortfolixirWeb.Browser.CycleCardTest do
   # coin is bound to Bitcoin for „Jetzt lesen“, which the walk never presses.
   use PortfolixirWeb.ConnCase, async: false
 
-  import Portfolixir.CycleFixtures, only: [synthetic_cycle_coin!: 1, recent_shift: 1]
+  import Portfolixir.CycleFixtures,
+    only: [synthetic_cycle_coin!: 1, recent_shift: 1, recent_shift: 2]
+
   import PortfolixirWeb.BrowserWalk, only: [run!: 2, serve!: 0]
 
   @moduletag :browser
@@ -46,15 +48,36 @@ defmodule PortfolixirWeb.Browser.CycleCardTest do
   test "the card, the range „Zyklus“ and the question fit at 1200 and 390 px", %{
     base_url: base_url
   } do
+    walk!(base_url, "open", shift_days: recent_shift(Portfolixir.Clock.today()))
+  end
+
+  # User story (ADR-0060, amendment of 2026-12-31, point 2):
+  # As the operator whose coin closed lower after the next low's band had
+  # ended,
+  # I want the mark „vorläufig“ to fit wherever the next top's band stands,
+  # so that the longer label hides nothing on the desk or on the phone.
+  #
+  # Acceptance criteria (both themes, 1200 and 390 px):
+  # - as above, and the card's next top reads „offen · vorläufig“;
+  # - the band's label on the chart shows the mark, also at 390 px, where
+  #   its first line alone stands, and stays inside the viewport.
+  test "a next top that rests on the low so far shows its mark at 1200 and 390 px", %{
+    base_url: base_url
+  } do
+    walk!(base_url, "provisional",
+      # The day after the band's end is five days ago.
+      shift_days: recent_shift(Portfolixir.Clock.today(), 250),
+      closes_after: [{~D[2020-08-15], "250"}, {~D[2021-01-01], "320"}]
+    )
+  end
+
+  defp walk!(base_url, state, opts) do
     coin =
       synthetic_cycle_coin!(
-        name: "Synthetic Cycle Coin",
-        chain: :bitcoin,
-        shift_days: recent_shift(Portfolixir.Clock.today()),
-        next_window_days: 25
+        [name: "Synthetic Cycle Coin", chain: :bitcoin, next_window_days: 25] ++ opts
       )
 
-    result = run!(@script, [base_url, Integer.to_string(coin.id)])
+    result = run!(@script, [base_url, Integer.to_string(coin.id), state])
     assert result["ok"] == true, inspect(result)
   end
 end

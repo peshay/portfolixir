@@ -163,6 +163,8 @@ defmodule PortfolixirWeb.SecurityCycleChartTest do
   # - Each band and each of its parts with the window and the price range
   #   the API answers, each part with its time n and price n, without a
   #   price n where it borrows the price side; an absent part shows none.
+  # - After the next low's parts the open window's low so far, by the date
+  #   and the close the API answers.
   test "the tables under the chart carry the figures the API answers", %{conn: conn} do
     coin = synthetic_cycle_coin!()
     api = api_cycles(coin)
@@ -198,12 +200,20 @@ defmodule PortfolixirWeb.SecurityCycleChartTest do
                 {part["relation"], window(part["window"]), price(part["price"]),
                  part_counts(part)}
             )
-        ]
+        ] ++ low_so_far(answer["low_so_far"])
       end)
 
     assert bands == answered
-    assert length(bands) == 7
+    assert length(bands) == 8
   end
+
+  defp low_so_far(nil), do: []
+
+  defp low_so_far(%{"date" => date, "close" => close}),
+    do: [
+      {"low_so_far", Format.date(iso(date)), "#{close |> Decimal.new() |> Format.decimal(2)} USD",
+       []}
+    ]
 
   defp relation(row),
     do: hd(Floki.attribute(row, "data-row") ++ Floki.attribute(row, "data-relation"))
@@ -266,7 +276,7 @@ defmodule PortfolixirWeb.SecurityCycleChartTest do
     refute page |> Floki.find("g.cycle-layer") |> text() =~ "USD"
 
     prices = Floki.find(page, "[data-role='cycle-bands'] td[data-role='price']")
-    assert length(Floki.find(prices, ".pf-mask")) == 6
+    assert length(Floki.find(prices, ".pf-mask")) == 7
     assert text(page, "tr[data-row='next_low'] td[data-role='agree']") == "beide Wege"
     refute text(page, "[data-role='cycle-bands']") =~ "USD"
 

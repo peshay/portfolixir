@@ -28,11 +28,11 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Catalog.Quote
-  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.SecurityCycles
   alias Portfolixir.Clock
   alias Portfolixir.Repo
   alias PortfolixirWeb.Components.CycleChart
+  alias PortfolixirWeb.Components.SecurityChart
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Cycle
   alias PortfolixirWeb.Format
@@ -384,15 +384,95 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   # by 300 to 382.93 USD and whose open window's top is 1500 on 2019-10-01.
   # Moved so that every close lies before today.
   defp coin_after!(name, closes) do
-    shift = recent_shift(Clock.today(), 300)
-    coin = synthetic_cycle_coin!(name: name, shift_days: shift)
+    synthetic_cycle_coin!(
+      name: name,
+      shift_days: recent_shift(Clock.today(), 300),
+      closes_after: closes
+    )
+  end
 
-    rows =
-      for {date, close} <- closes,
-          do: %{date: Date.add(date, shift), close: Decimal.new(close), source: "manual"}
+  # User story (ADR-0060, amendment of 2026-12-31, points 2 and 3):
+  # As the operator whose coin closed lower after the next low's band had
+  # ended,
+  # I want the tile, the security's chart and the API to read the next top
+  # from the same low, each marking the band as provisional,
+  # so that the band I see on one surface is the one another names.
+  #
+  # Acceptance criteria:
+  # - The route's `provisional_anchor`, the tile's low so far and the apex of
+  #   the chart's cone are one low, by date and close.
+  # - L and XL: „vorläufig“ stands by the next top's state, its parts name
+  #   „Tief → Top“ with its n, its prices are the route's; at XL the band's
+  #   name on the plot carries the mark too. The next low's head has none.
+  # - The dossier's line for the next top ends with the mark.
+  # - On the band's last day no surface marks it.
+  test "the tile, the chart and the route read the next top from one provisional low" do
+    fallen = [{~D[2020-08-15], "250"}]
 
-    {:ok, _count} = Quotes.upsert_many(coin.id, rows)
-    coin
+    for {name, closes, low_state, marked?} <- [
+          {"Coin past the band", fallen ++ [{~D[2021-01-01], "320"}], "verfehlt", true},
+          {"Coin on the band's last day", fallen ++ [{~D[2020-12-31], "320"}], "erreicht", false}
+        ] do
+      coin = coin_after!(name, closes)
+      api = api_data("/api/v1/securities/#{coin.id}/cycles")
+      %{"next_low" => next_low, "next_top" => next_top} = api["projection"]
+      low = next_low["low_so_far"]
+      views = Enum.filter(SecurityCycles.views(), &(&1.security_id == coin.id))
+      mark = if marked?, do: " · vorläufig", else: ""
+
+      assert (next_top["provisional_anchor"] || %{}) |> Map.take(~w(date close)) ==
+               if(marked?, do: Map.take(low, ~w(date close)), else: %{}),
+             name
+
+      for size <- ~w(L XL) do
+        tile = draw(size, views)
+        assert texts(tile, "[data-event='next_top'] dt") == ["Nächstes Top · offen" <> mark]
+
+        assert texts(tile, "[data-event='next_low'] dt") ==
+                 ["Nächstes Tief · #{low_state} · Fenster vorbei"]
+
+        assert text(Floki.find(tile, "[data-role='cycle-low-so-far']")) =~
+                 "Tief bisher #{places(low["close"])} USD am #{date(low["date"])}"
+
+        [cell] = Floki.find(tile, "[data-event='next_top']")
+
+        assert text(Floki.find(cell, "[data-role='cycle-band-parts']")) =~
+                 "Tief\u00A0→\u00A0Top\u00A0n\u00A0=\u00A03" == marked?
+
+        assert texts(cell, "[data-role='cycle-band-price']") ==
+                 [
+                   "#{places(next_top["band"]["price"]["from"])} – " <>
+                     "#{places(next_top["band"]["price"]["to"])} USD"
+                 ]
+
+        if size == "XL" do
+          [_low_band, top_band] = texts(tile, "[data-role='plot-box-label']")
+          assert String.ends_with?(top_band, "USD" <> mark)
+        end
+      end
+
+      [view] = views
+
+      chart =
+        in_german(fn ->
+          render_component(&SecurityChart.chart/1,
+            quotes: Cycle.closes(views).points,
+            cycles: %{payload: view, lines: %{"top_low" => true}},
+            currency_code: "USD",
+            axis_to: Date.add(Clock.today(), 900)
+          )
+        end)
+        |> Floki.parse_document!()
+
+      assert Floki.attribute(chart, "g.cycle-cone[data-relation='low_to_top']", "data-apex") ==
+               if(marked?, do: [low["date"]], else: [])
+
+      assert text(Floki.find(chart, "text.cycle-label--band[data-event='next_top']")) =~
+               "vorläufig" == marked?
+
+      assert api_data("/api/v1/securities/#{coin.id}/dossier")["cycles"]["top"] |> List.last() ==
+               if(marked?, do: "provisional", else: 3)
+    end
   end
 
   # User story (ADR-0060 §2 and §11: every surface shows the same read):
@@ -405,8 +485,8 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   #
   # Acceptance criteria:
   # - The line is the read's `low_so_far` and the open cycle's
-  #   `max_drawdown`; „bisher“ marks it as not final. The band, its state
-  #   and the next top's cell stay as they are.
+  #   `max_drawdown`; „bisher“ marks it as not final. The band and its state
+  #   stay as they are.
   # - L: the price, the date and the fall, under the bands across the tile
   #   (as the body's first line: in a band's cell it made the tile taller
   #   than its four units, test/browser/dashboard_widths_test.exs). XL: in

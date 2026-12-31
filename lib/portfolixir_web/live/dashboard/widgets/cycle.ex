@@ -147,7 +147,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
           <div class="widget-cycle__body" data-slot="body" data-role="cycle-body">
             <div class={["widget-cycle", @xl && "widget-cycle--xl"]}>
               <.bands :if={@xl} events={@cycle.events} low={@cycle.low} currency={@payload.currency_code} />
-              <p :if={not @xl and @cycle.low != nil} class="widget-cycle__low num" data-role="cycle-low-so-far"><.low low={@cycle.low} currency={@payload.currency_code} /></p>
+              <p :if={not @xl and @cycle.low != nil} class="widget-cycle__low num" data-role="cycle-low-so-far"><CycleChart.low_line low={@cycle.low} currency={@payload.currency_code} /></p>
               <div class="widget-cycle__picture">
                 <%= if @cycle.drawn? do %>
                   <div class="widget-cycle__plot" data-plot-slot>
@@ -189,7 +189,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   end
 
   attr(:events, :list, required: true)
-  attr(:low, :any, default: nil, doc: "`low_so_far/2`, for the next low's cell")
+  attr(:low, :any, default: nil, doc: "`CycleChart.low_so_far/2`, for the next low's cell")
   attr(:currency, :string, required: true)
 
   # The two bands as companions (board 03): each its event and state over
@@ -218,19 +218,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
           :if={event.event == :next_low and @low != nil}
           class="widget-cycle__band-sub num"
           data-role="cycle-low-so-far"
-        ><.low low={@low} currency={@currency} /></dd>
+        ><CycleChart.low_line low={@low} currency={@currency} /></dd>
       </div>
     </dl>
-    """
-  end
-
-  attr(:low, :map, required: true, doc: "`low_so_far/2`")
-  attr(:currency, :string, required: true)
-
-  # The low so far's line; it breaks only between its parts.
-  defp low(assigns) do
-    ~H"""
-    <%= gettext("Low so far") %> <span><%= Format.decimal(@low.close, 2) %> <%= @currency %></span> <span><%= pgettext("cycle line", "on %{date}", date: Format.date(@low.date)) %></span><%= for part <- @low.parts do %> · <span><%= part %></span><% end %>
     """
   end
 
@@ -257,7 +247,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       halving: halving,
       last: List.last(points),
       events: events,
-      low: low_so_far(payload, xl),
+      # The days stand at XL alone: at L they would take a second line from
+      # the picture.
+      low: CycleChart.low_so_far(payload, days?: xl),
       drawn?: match?([_, _ | _], points),
       points: points |> thin() |> Enum.map(&%{date: &1.date, value: &1.close}),
       domain: {halving, last},
@@ -340,9 +332,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
         :next_top -> gettext("Top band")
       end
 
-    if PrivacyMode.on?(),
-      do: name,
-      else: name <> " " <> CycleChart.price_range(event.band.price, currency)
+    range =
+      if PrivacyMode.on?(),
+        do: "",
+        else: " " <> CycleChart.price_range(event.band.price, currency)
+
+    name <> range <> CycleChart.provisional_mark(event)
   end
 
   defp scope(false), do: gettext("Analog band, no price target")
@@ -375,7 +370,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   defp event_head(%{band: nil} = event), do: event_label(event.event)
 
   defp event_head(event),
-    do: event_label(event.event) <> " · " <> CycleChart.state_text(event)
+    do: event_label(event.event) <> " · " <> CycleChart.band_state(event)
 
   defp event_label(:next_low), do: gettext("Next low")
   defp event_label(:next_top), do: gettext("Next top")
@@ -387,55 +382,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       do: PrivacyMode.hidden(),
       else: "#{Format.decimal(from, 2)} – #{Format.decimal(to, 2)}"
   end
-
-  # The open window's low so far as the read answers it, `nil` without one,
-  # with the parts of its line that have their source: the fall from the
-  # window's top (`max_drawdown`) and the days after it once that top is an
-  # anchor (ADR-0060 §2), and the days after the band's end where the
-  # window has ended before the low. The days stand at XL alone: at L they
-  # would take a second line from the picture.
-  defp low_so_far(%{projection: %{next_low: %{low_so_far: %{} = low} = event}} = payload, xl) do
-    open = Enum.find(payload.cycles, &(&1.kind == :open))
-
-    top_parts =
-      case open do
-        %{top: %{anchor: true} = top, max_drawdown: %Decimal{} = fall} ->
-          [gettext("%{change} from the top", change: Format.signed_percent(fall) <> "%")] ++
-            if(xl, do: [after_top(Date.diff(low.date, top.date))], else: [])
-
-        _no_anchor ->
-          []
-      end
-
-    %{
-      close: low.close,
-      date: low.date,
-      parts: top_parts ++ if(xl, do: after_band(event), else: [])
-    }
-  end
-
-  defp low_so_far(_payload, _xl), do: nil
-
-  defp after_top(days),
-    do: ngettext("%{count} day after the top", "%{count} days after the top", days)
-
-  defp after_band(%{window_ended: true, band: %{window: %{to: to}}, low_so_far: low}) do
-    case Date.diff(low.date, to) do
-      days when days > 0 ->
-        [
-          ngettext(
-            "%{count} day after the band's end",
-            "%{count} days after the band's end",
-            days
-          )
-        ]
-
-      _inside ->
-        []
-    end
-  end
-
-  defp after_band(_event), do: []
 
   # The parts, each with its time n (ADR-0060 §4). A part's own spaces do
   # not break, so a narrow column wraps between parts, never inside one

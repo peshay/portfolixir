@@ -408,7 +408,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
           "Gaps in the closes are skipped, never filled; the close on a halving day belongs to the new window."
         ),
         gettext(
-          "Top and low: the peak and the trough of the largest decline in the window; an open top is an anchor from 20 % below it, a low only once the window closes."
+          "Top and low: the peak and the trough of the largest decline in the window; an open top is an anchor from 20 % below it. A low is one once the window closes; the low so far is a provisional one for the next top once the next low's band is past."
         ),
         gettext(
           "Band: time from the minimum to the maximum, price from the last factor to one log step further; the hull of the parts, no average."
@@ -546,6 +546,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
         class={["cycle-cone", "cycle-cone--#{cone.line}"]}
         data-line={cone.line}
         data-relation={cone.relation}
+        data-apex={Date.to_iso8601(cone.apex)}
       >
         <path class="cycle-cone__area" d={cone.area} />
         <line
@@ -776,6 +777,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
       %{
         line: cone.line,
         relation: cone.relation,
+        apex: cone.apex.date,
         apex_x: coord(apex_x),
         apex_y: coord(apex_y),
         corners: [{coord(near_x), coord(high_y)}, {coord(near_x), coord(low_y)}],
@@ -877,64 +879,56 @@ defmodule PortfolixirWeb.Components.CycleChart do
   end
 
   # The ▲ over a window's top and the ▼ under its low, each pointing at its
-  # close (boards 01 and 07): the open window's anchored top provisional,
-  # its low so far hollow.
+  # close (boards 01 and 07): the open window's anchored top provisional, its
+  # low so far and its high so far hollow. An open top that has not anchored
+  # is none yet (ADR-0060 §2): the high so far stands in its place.
   defp extremes(payload, scale) do
     currency = payload.currency_code
 
-    Enum.flat_map(payload.cycles, fn cycle ->
-      top =
-        case cycle.top do
-          %{date: %Date{} = date, close: %Decimal{} = close} = top ->
-            [extreme(:top, date, close, top.final == false, false, currency, scale)]
-
-          _none ->
-            []
-        end
-
-      low =
-        case {cycle.low, cycle.low_so_far} do
-          {%{date: %Date{} = date, close: %Decimal{} = close} = low, _so_far} ->
-            [extreme(:low, date, close, false, false, currency, scale, low.partial)]
-
-          {nil, %{date: %Date{} = date, close: %Decimal{} = close}} ->
-            [extreme(:low, date, close, true, true, currency, scale)]
-
-          _none ->
-            []
-        end
-
-      Enum.filter(top ++ low, & &1)
-    end)
+    for cycle <- payload.cycles,
+        {kind, status, at} <- [
+          {:top, top_status(cycle.top), cycle.top},
+          {:top, cycle.high_so_far && {:high_so_far, cycle.high_so_far.days}, cycle.high_so_far},
+          {:low, low_status(cycle), cycle.low || cycle.low_so_far}
+        ],
+        status != nil and within?(at.date, scale),
+        do: extreme(kind, status, at.date, at.close, currency, scale)
   end
 
-  defp extreme(kind, date, close, provisional?, so_far?, currency, scale, partial? \\ false) do
-    if within?(date, scale) do
-      x = scale.x.(date)
-      y = scale.y.(close)
-      lines = extreme_lines(kind, date, close, provisional?, so_far?, partial?, currency)
-      {label_x, anchor} = edge_anchor(x, scale.x0, scale.x1)
+  defp top_status(%{final: true}), do: :final
+  defp top_status(%{anchor: true}), do: :anchored
+  defp top_status(_none), do: nil
 
-      {d, label_y} =
-        case kind do
-          :top -> {triangle_down(x, y - 3), clamp(y - 16, scale.y0 + 22, scale.y1 - 4)}
-          :low -> {triangle_up(x, y + 3), low_label_y(y, length(lines), scale)}
-        end
+  defp low_status(%{low: %{partial: true}}), do: :partial
+  defp low_status(%{low: %{}}), do: :final
+  defp low_status(%{low_so_far: %{}}), do: :low_so_far
+  defp low_status(_none), do: nil
 
-      %{
-        kind: kind,
-        date: date,
-        d: d,
-        x: coord(x),
-        label_x: coord(label_x),
-        anchor: anchor,
-        y: coord(label_y),
-        provisional?: provisional?,
-        so_far?: so_far?,
-        lines: lines,
-        title: extreme_title(kind, date, close, currency)
-      }
-    end
+  defp extreme(kind, status, date, close, currency, scale) do
+    x = scale.x.(date)
+    y = scale.y.(close)
+    lines = extreme_lines(status, date, close, currency)
+    {label_x, anchor} = edge_anchor(x, scale.x0, scale.x1)
+
+    {d, label_y} =
+      case kind do
+        :top -> {triangle_down(x, y - 3), clamp(y - 16, scale.y0 + 22, scale.y1 - 4)}
+        :low -> {triangle_up(x, y + 3), low_label_y(y, length(lines), scale)}
+      end
+
+    %{
+      kind: kind,
+      date: date,
+      d: d,
+      x: coord(x),
+      label_x: coord(label_x),
+      anchor: anchor,
+      y: coord(label_y),
+      provisional?: status in [:anchored, :low_so_far],
+      so_far?: status == :low_so_far or match?({:high_so_far, _days}, status),
+      lines: lines,
+      title: extreme_title(kind, status, date, close, currency)
+    }
   end
 
   # Board 07 ⑨ item 3 (the closing act's design lens): a label near the
@@ -962,13 +956,13 @@ defmodule PortfolixirWeb.Components.CycleChart do
       else: below
   end
 
-  defp extreme_lines(kind, date, close, provisional?, so_far?, partial?, currency) do
+  defp extreme_lines(status, date, close, currency) do
     head =
       cond do
-        so_far? and PrivacyMode.on?() ->
+        status == :low_so_far and PrivacyMode.on?() ->
           gettext("so far · %{month}", month: Format.month(date))
 
-        so_far? ->
+        status == :low_so_far ->
           gettext("so far %{price} · %{month}",
             price: price(close, currency),
             month: Format.month(date)
@@ -982,21 +976,26 @@ defmodule PortfolixirWeb.Components.CycleChart do
       end
 
     note =
-      cond do
-        so_far? -> [pgettext("halving cycles", "provisional")]
-        kind == :top and provisional? -> [gettext("anchored · provisional")]
-        partial? -> [gettext("low of the partial cycle")]
-        true -> []
+      case status do
+        :low_so_far -> [pgettext("halving cycles", "provisional")]
+        {:high_so_far, days} -> [high_so_far_text(days)]
+        :anchored -> [gettext("anchored · provisional")]
+        :partial -> [gettext("low of the partial cycle")]
+        :final -> []
       end
 
     [head | note]
   end
 
-  defp extreme_title(kind, date, close, currency) do
+  defp high_so_far_text(days), do: gettext("High so far, day %{days}", days: days)
+
+  defp extreme_title(kind, status, date, close, currency) do
     what =
-      if kind == :top,
-        do: pgettext("halving cycles", "Top"),
-        else: pgettext("halving cycles", "Low")
+      case {kind, status} do
+        {:top, {:high_so_far, _days}} -> gettext("High so far")
+        {:top, _status} -> pgettext("halving cycles", "Top")
+        {:low, _status} -> pgettext("halving cycles", "Low")
+      end
 
     if PrivacyMode.on?(),
       do: what <> " · " <> Format.date(date),
@@ -1035,15 +1034,21 @@ defmodule PortfolixirWeb.Components.CycleChart do
   # right edge („(Schätz“). It takes the first place that stays inside the
   # plot and covers no label already placed: right of its line on the
   # halvings' row, left of it, then on the plot's floor away from the
-  # nearer edge; if none is clear, the first that stays inside.
+  # nearer edge, then along its line at the half and the quarters of the
+  # height (Sprint 43 B2: with the halving between the two bands both rows
+  # are taken, and it stood on the Top band's first line, over „vorläufig“);
+  # if none is clear, the first that stays inside.
   defp place_estimate(label, scale, taken) do
     x = label.x_value
     top = scale.y0 + 9
     floor = scale.y1 - 6
+    along = for part <- [2, 1, 3], do: top + (floor - top) * part / 4
     {near, far} = if x > (scale.x0 + scale.x1) / 2, do: {"end", "start"}, else: {"start", "end"}
 
     places =
-      for {y, anchor} <- [{top, "start"}, {top, "end"}, {floor, near}, {floor, far}] do
+      for {y, anchor} <-
+            [{top, "start"}, {top, "end"}, {floor, near}, {floor, far}] ++
+              for(y <- along, anchor <- [near, far], do: {y, anchor}) do
         at = if anchor == "end", do: x - 3, else: x + 3
         box = label_box(at, y, anchor, [label.text])
         {%{x: coord(at), y: coord(y), anchor: anchor}, box}
@@ -1158,7 +1163,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
         else: head <> " " <> price_range(band.price, currency)
 
     [
-      head,
+      head <> provisional_mark(event),
       Format.date(band.window.from) <> " – " <> Format.date(band.window.to),
       agree_text(event, currency),
       state_text(event)
@@ -1179,6 +1184,90 @@ defmodule PortfolixirWeb.Components.CycleChart do
     do: gettext("the ways disagree: no way leads in between")
 
   def agree_text(_event, _currency), do: ""
+
+  # --- S43 B2 begin ---
+  @doc """
+  „ · vorläufig“ for a band that rests on a low that is not final
+  (`next_top.provisional_anchor`; ADR-0060, amendment of 2026-12-31), and
+  nothing for any other: every surface that draws the band says it here.
+  """
+  @spec provisional_mark(map()) :: String.t()
+  def provisional_mark(%{provisional_anchor: %{}}),
+    do: " · " <> pgettext("halving cycles", "provisional")
+
+  def provisional_mark(_event), do: ""
+
+  @doc "A band's state in words, with its `provisional_mark/1`."
+  @spec band_state(map()) :: String.t()
+  def band_state(event), do: state_text(event) <> provisional_mark(event)
+
+  @doc """
+  The open window's low so far as the read answers it, `nil` without one,
+  with the parts of its line that have their source: the fall from the
+  window's top (`max_drawdown`) and the days after it once that top is an
+  anchor (ADR-0060 §2), and the days after the band's end where the
+  window has ended before the low. `days?: false` leaves the days out, for
+  a line that has no room for them.
+  """
+  @spec low_so_far(map(), keyword()) ::
+          %{close: Decimal.t(), date: Date.t(), parts: [String.t()]} | nil
+  def low_so_far(payload, opts \\ [])
+
+  def low_so_far(%{projection: %{next_low: %{low_so_far: %{} = low} = event}} = payload, opts) do
+    days? = Keyword.get(opts, :days?, true)
+    open = Enum.find(payload.cycles, &(&1.kind == :open))
+
+    top_parts =
+      case open do
+        %{top: %{anchor: true} = top, max_drawdown: %Decimal{} = fall} ->
+          [gettext("%{change} from the top", change: Format.signed_percent(fall) <> "%")] ++
+            if(days?, do: [after_top(Date.diff(low.date, top.date))], else: [])
+
+        _no_anchor ->
+          []
+      end
+
+    %{
+      close: low.close,
+      date: low.date,
+      parts: top_parts ++ if(days?, do: after_band(event), else: [])
+    }
+  end
+
+  def low_so_far(_payload, _opts), do: nil
+
+  defp after_top(days),
+    do: ngettext("%{count} day after the top", "%{count} days after the top", days)
+
+  defp after_band(%{window_ended: true, band: %{window: %{to: to}}, low_so_far: low}) do
+    case Date.diff(low.date, to) do
+      days when days > 0 ->
+        [
+          ngettext(
+            "%{count} day after the band's end",
+            "%{count} days after the band's end",
+            days
+          )
+        ]
+
+      _inside ->
+        []
+    end
+  end
+
+  defp after_band(_event), do: []
+
+  attr(:low, :map, required: true, doc: "`low_so_far/2`")
+  attr(:currency, :string, required: true)
+
+  @doc "The low so far's line; it breaks only between its parts."
+  def low_line(assigns) do
+    ~H"""
+    <%= gettext("Low so far") %> <span><%= Format.decimal(@low.close, 2) %> <%= @currency %></span> <span><%= pgettext("cycle line", "on %{date}", date: Format.date(@low.date)) %></span><%= for part <- @low.parts do %> · <span><%= part %></span><% end %>
+    """
+  end
+
+  # --- S43 B2 end ---
 
   @doc """
   A band's or a part's state in words (board 07 Q6): „offen“, „läuft“,
@@ -1424,7 +1513,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
 
     top =
       case cycle && cycle.top do
-        %{date: %Date{} = date, close: %Decimal{} = close} ->
+        %{date: %Date{} = date, close: %Decimal{} = close, anchor: true} ->
           days = Date.diff(date, window.start)
 
           [
@@ -1434,6 +1523,23 @@ defmodule PortfolixirWeb.Components.CycleChart do
               index: Decimal.div(close, base),
               so_far?: false,
               text: gettext("Top day %{days}", days: days)
+            }
+          ]
+
+        _none ->
+          []
+      end
+
+    high =
+      case cycle && cycle.high_so_far do
+        %{close: %Decimal{} = close, days: days} ->
+          [
+            %{
+              kind: :top,
+              days: days,
+              index: Decimal.div(close, base),
+              so_far?: true,
+              text: high_so_far_text(days)
             }
           ]
 
@@ -1473,7 +1579,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
           []
       end
 
-    top ++ low
+    top ++ high ++ low
   end
 
   defp place_mark(mark, x, y) do
@@ -1746,10 +1852,14 @@ defmodule PortfolixirWeb.Components.CycleChart do
   The disclosure „Bänder und ihre Teile“ (ADR-0060 §4, §5, §7; board 07
   ⑤, Q8): each event's band (the hull of its parts) with its window, its
   price range, where the ways agree and its state, then each part with
-  where it is read from and its n, or why it is absent. Prices are amounts:
+  where it is read from and its n, or why it is absent. Under the next low's
+  parts the open window's low so far, under the next top's its high so far
+  (ADR-0060, amendment of 2026-12-31, points 1 and 5). Prices are amounts:
   the privacy mode hides them as every amount (`Format.decimal/3`).
   """
   def bands(assigns) do
+    assigns = assign(assigns, so_far: so_far_rows(assigns.payload))
+
     ~H"""
     <details class="perf-table-disclosure cycle-bands" data-role="cycle-bands">
       <summary class="disclosure-summary">
@@ -1782,7 +1892,10 @@ defmodule PortfolixirWeb.Components.CycleChart do
             <%= for event <- events(@payload) do %>
               <tr class="cycle-bands__event" data-row={event.event}>
                 <th scope="row"><%= event_label(event.event) %></th>
-                <td data-role="origin"><%= event_origin(event) %></td>
+                <td data-role="origin">
+                  <%= event_origin(event) %>
+                  <span :if={event[:provisional_anchor]} class="badge badge--derived"><%= pgettext("halving cycles", "provisional") %></span>
+                </td>
                 <td class="num" data-role="window"><%= event.band && window_text(event.band.window) %></td>
                 <td class="num" data-role="price"><%= event.band && price_text(event.band.price, @payload.currency_code) %></td>
                 <td data-role="agree">
@@ -1794,7 +1907,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
               <tr :for={part <- event.parts} class="cycle-bands__part" data-relation={part.relation}>
                 <th scope="row"><%= relation_label(part.relation) %></th>
                 <td data-role="origin">
-                  <%= part_origin(part) %>
+                  <%= part_origin(part, @payload) %>
                   <%!-- Board 07 ⑨ item 5: a part that is absent carries no badge. --%>
                   <span :if={part.partial and is_nil(part.reason)} class="badge"><%= pgettext("halving cycles", "Part") %></span>
                   <span :if={part.provisional and is_nil(part.reason)} class="badge badge--derived"><%= pgettext("halving cycles", "provisional") %></span>
@@ -1804,12 +1917,64 @@ defmodule PortfolixirWeb.Components.CycleChart do
                 <td></td>
                 <td data-role="state"><%= if part.reason, do: "—", else: state_text(part) %></td>
               </tr>
+              <tr :if={row = @so_far[event.event]} class="cycle-bands__part" data-row={row.key}>
+                <th scope="row"><%= row.name %></th>
+                <td data-role="origin">
+                  <%= row.origin %>
+                  <span :if={row.provisional?} class="badge badge--derived"><%= pgettext("halving cycles", "provisional") %></span>
+                </td>
+                <td class="num" data-role="window"><%= Format.date(row.date) %></td>
+                <td class="num" data-role="price"><%= close_text(row.close, @payload.currency_code) %></td>
+                <td></td>
+                <td></td>
+              </tr>
             <% end %>
           </tbody>
         </table>
       </div>
     </details>
     """
+  end
+
+  # The open window's two extremes that are not final, each under the event
+  # it may become.
+  defp so_far_rows(payload) do
+    low =
+      case low_so_far(payload) do
+        nil ->
+          %{}
+
+        low ->
+          %{
+            next_low: %{
+              key: "low_so_far",
+              name: gettext("Low so far"),
+              origin: Enum.join(low.parts, " · "),
+              provisional?: true,
+              date: low.date,
+              close: low.close
+            }
+          }
+      end
+
+    case Enum.find_value(payload.cycles, & &1.high_so_far) do
+      nil ->
+        low
+
+      high ->
+        Map.put(low, :next_top, %{
+          key: "high_so_far",
+          name: gettext("High so far"),
+          origin:
+            gettext(
+              "day %{days} · becomes the top after a fall of 20 %, the window's deepest",
+              days: high.days
+            ),
+          provisional?: false,
+          date: high.date,
+          close: high.close
+        })
+    end
   end
 
   # --- S29 H8 begin ---
@@ -1819,16 +1984,19 @@ defmodule PortfolixirWeb.Components.CycleChart do
   @doc """
   The dashboard card „‹Name›-Zyklus“ (ADR-0060 §11; idea board 01, A's
   shortcut): the next low's and the next top's windows, price ranges and
-  states, each band's parts with their n, the sentence that the band is no
-  forecast, and the link that opens the security's chart with cycles on
-  and the range „Zyklus“. The prices are hidden in the privacy mode, as in
-  the disclosure; an event without a band says why.
+  states, each band's parts with their n, by the next low the open window's
+  low so far, the sentence that the band is no forecast, and the link that
+  opens the security's chart with cycles on and the range „Zyklus“. The
+  prices are hidden in the privacy mode, as in the disclosure; an event
+  without a band says why.
 
   The widget „Bitcoin-Zyklus“ no longer draws it: since Sprint 38 K5 it
   draws the cycle on the shared plot
   (`PortfolixirWeb.Dashboard.Widgets.Cycle`).
   """
   def card(assigns) do
+    assigns = assign(assigns, low: low_so_far(assigns.payload))
+
     ~H"""
     <section
       class="cycle-card workspace-section"
@@ -1847,11 +2015,12 @@ defmodule PortfolixirWeb.Components.CycleChart do
           <%= if event.band do %>
             <dd class="num" data-role="window"><%= window_text(event.band.window) %></dd>
             <dd class="num" data-role="price"><%= price_text(event.band.price, @payload.currency_code) %></dd>
-            <dd data-role="state"><%= state_text(event) %></dd>
+            <dd data-role="state"><%= band_state(event) %></dd>
             <dd class="cycle-card__parts" data-role="parts"><%= parts_text(event) %></dd>
           <% else %>
             <dd data-role="reason"><%= absent_text(event.reason, event) %></dd>
           <% end %>
+          <dd :if={event.event == :next_low and @low != nil} class="cycle-card__parts num" data-role="low-so-far"><.low_line low={@low} currency={@payload.currency_code} /></dd>
         </div>
       </dl>
       <p class="hint cycle-card__basis">
@@ -1887,6 +2056,12 @@ defmodule PortfolixirWeb.Components.CycleChart do
       else: "#{Format.decimal(from, 2)} – #{Format.decimal(to, 2)} #{currency}"
   end
 
+  defp close_text(close, currency) do
+    if PrivacyMode.on?(),
+      do: PrivacyMode.hidden(),
+      else: "#{Format.decimal(close, 2)} #{currency}"
+  end
+
   defp agree_cell(%{agree: %{} = agree}, currency) do
     if PrivacyMode.on?(),
       do: gettext("both ways"),
@@ -1895,10 +2070,16 @@ defmodule PortfolixirWeb.Components.CycleChart do
 
   defp agree_cell(event, currency), do: agree_text(event, currency)
 
-  defp part_origin(%{reason: reason} = part) when not is_nil(reason),
+  # Low → top waits for the end of the next low's band where there is one
+  # (the amendment of 2026-12-31, point 2), and for the halving where there is
+  # none (point 6).
+  defp part_origin(%{reason: :low_not_final}, %{projection: %{next_low: %{band: %{}}}}),
+    do: gettext("waits for the end of the next low's band, then starts from the low so far")
+
+  defp part_origin(%{reason: reason} = part, _payload) when not is_nil(reason),
     do: absent_text(reason, part)
 
-  defp part_origin(part) do
+  defp part_origin(part, _payload) do
     from = anchor_text(part.anchor)
 
     n =
@@ -1921,6 +2102,9 @@ defmodule PortfolixirWeb.Components.CycleChart do
 
   defp anchor_text(%{event: :top, date: date}),
     do: gettext("from the top of %{month}", month: Format.month(date))
+
+  defp anchor_text(%{event: :low, final: false, date: date}),
+    do: gettext("from the low so far of %{month}", month: Format.month(date))
 
   defp anchor_text(%{event: :low, date: date}),
     do: gettext("from the low of %{month}", month: Format.month(date))
