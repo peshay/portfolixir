@@ -19259,8 +19259,10 @@ a.widget__menu-option {
 }
 
 /* A drift inside the threshold has its amount too, muted, so the rows
-   the footer counts stand out. */
-.widget-drift-table tr:not([data-off-target]) .widget-drift-table__to-target {
+   the footer counts stand out. `:where` keeps the rule (0,2,0): over the
+   table's text colour (0,1,2), under a sign's (`.data-table td.is-negative`,
+   0,2,1), which applies in every cell of every table. */
+.widget-drift-table :where(tr:not([data-off-target])) > .widget-drift-table__to-target {
   color: var(--color-text-muted);
 }
 
