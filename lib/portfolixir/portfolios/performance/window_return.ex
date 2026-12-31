@@ -110,6 +110,7 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturn do
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Fx
   alias Portfolixir.Portfolios.Performance.Benchmark
+  alias Portfolixir.Portfolios.Performance.WindowSeries
 
   @staleness_days 7
   @eur "EUR"
@@ -161,6 +162,9 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturn do
           return: Decimal.t()
         }
 
+  @typedoc "Where the closes, splits and rates of a return come from (`price_return/4`)."
+  @type source :: :stored | WindowSeries.t()
+
   @type reason :: :invalid_window | :no_start_close | :no_end_close | :no_fx_rate
 
   @doc "The staleness bound in calendar days: a close older than this before its date is no close."
@@ -170,17 +174,15 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturn do
   @doc """
   The close that stands for `on`: the last positive stored close dated on or
   before it and at most #{@staleness_days} calendar days before it, in the
-  current display basis. `{:error, :no_close}` when there is none.
+  current display basis. `{:error, :no_close}` when there is none. `source` as
+  in `price_return/4`.
   """
-  @spec close_on_or_before(Security.t(), Date.t()) :: {:ok, close()} | {:error, :no_close}
-  def close_on_or_before(%Security{} = security, %Date{} = on) do
-    case stored_close(security, on) do
-      nil ->
-        {:error, :no_close}
-
-      row ->
-        [adjusted] = Quotes.adjust_rows([row], security)
-        {:ok, close_entry(adjusted, on)}
+  @spec close_on_or_before(Security.t(), Date.t(), source()) ::
+          {:ok, close()} | {:error, :no_close}
+  def close_on_or_before(%Security{} = security, %Date{} = on, source \\ :stored) do
+    case adjusted_closes(source, security, [on]) do
+      [nil] -> {:error, :no_close}
+      [adjusted] -> {:ok, close_entry(adjusted, on)}
     end
   end
 
@@ -219,16 +221,28 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturn do
   `{:ok, result}` (`t:result/0`) or `{:error, reason}`, the first of
   `:invalid_window`, `:no_start_close`, `:no_end_close` and `:no_fx_rate`
   that applies.
+
+  `source` is where the closes, splits and rates come from: `:stored`, the
+  default, reads the database for this one return; a
+  `Portfolixir.Portfolios.Performance.WindowSeries` of the security holds them
+  already, for a caller that measures many windows (ADR-0058, amendment of
+  2027-01-01, J3). The rules and the arithmetic are the same, so is the answer.
   """
-  @spec price_return(Security.t(), Date.t(), Date.t()) :: {:ok, result()} | {:error, reason()}
-  def price_return(%Security{} = security, %Date{} = start_on, %Date{} = end_on) do
+  @spec price_return(Security.t(), Date.t(), Date.t(), source()) ::
+          {:ok, result()} | {:error, reason()}
+  def price_return(
+        %Security{} = security,
+        %Date{} = start_on,
+        %Date{} = end_on,
+        source \\ :stored
+      ) do
     with :ok <- ordered(start_on, end_on),
-         {:ok, start_row} <- stored_close(security, start_on) |> found(:no_start_close),
-         {:ok, end_row} <- stored_close(security, end_on) |> found(:no_end_close),
-         # One read of the split events for both ends: one basis.
-         [start_adjusted, end_adjusted] <- Quotes.adjust_rows([start_row, end_row], security),
-         {:ok, opening, start_hub} <- in_eur(close_entry(start_adjusted, start_on), security),
-         {:ok, closing, end_hub} <- in_eur(close_entry(end_adjusted, end_on), security) do
+         [start_found, end_found] = adjusted_closes(source, security, [start_on, end_on]),
+         {:ok, start_adjusted} <- found(start_found, :no_start_close),
+         {:ok, end_adjusted} <- found(end_found, :no_end_close),
+         {:ok, opening, start_hub} <-
+           in_eur(close_entry(start_adjusted, start_on), security, source),
+         {:ok, closing, end_hub} <- in_eur(close_entry(end_adjusted, end_on), security, source) do
       {:ok,
        %{
          security_id: security.id,
@@ -271,6 +285,27 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturn do
   defp found(nil, reason), do: {:error, reason}
   defp found(row, _reason), do: {:ok, row}
 
+  # The close standing for each day in the display basis, nil where there is
+  # none. One read of the split events for all of them: one basis.
+  defp adjusted_closes(:stored, security, days) do
+    rows = Enum.map(days, &stored_close(security, &1))
+    adjusted = rows |> Enum.reject(&is_nil/1) |> adjust(security)
+
+    {closes, []} =
+      Enum.map_reduce(rows, adjusted, fn
+        nil, left -> {nil, left}
+        _row, [close | left] -> {close, left}
+      end)
+
+    closes
+  end
+
+  defp adjusted_closes(%WindowSeries{security_id: id} = series, %Security{id: id}, days),
+    do: Enum.map(days, &WindowSeries.standing(series, &1, @staleness_days))
+
+  defp adjust([], _security), do: []
+  defp adjust(rows, security), do: Quotes.adjust_rows(rows, security)
+
   # The candidates are the stored rows of the seven days up to
   # `on`, read through the catalogue's own range read; the last positive one
   # stands for `on`.
@@ -310,8 +345,8 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturn do
 
   # The displayed fx_rate is Fx.rate(currency, "EUR", date): 1 / the hub
   # rate, the same division rate/3 makes; EUR is exactly 1.
-  defp in_eur(entry, %Security{currency_code: currency}) do
-    case Fx.hub_rate(currency, entry.date) do
+  defp in_eur(entry, %Security{currency_code: currency}, source) do
+    case hub_rate_from(source, currency, entry.date) do
       {:ok, hub} ->
         rate = fx_rate(currency, hub)
         {:ok, Map.merge(entry, %{fx_rate: rate, eur_value: Decimal.mult(entry.close, rate)}), hub}
@@ -320,6 +355,11 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturn do
         {:error, :no_fx_rate}
     end
   end
+
+  defp hub_rate_from(:stored, currency, on), do: Fx.hub_rate(currency, on)
+
+  defp hub_rate_from(%WindowSeries{} = series, _currency, on),
+    do: WindowSeries.hub_rate(series, on)
 
   defp fx_rate(@eur, _hub), do: @one
   defp fx_rate(_currency, hub), do: Decimal.div(@one, hub)

@@ -43,6 +43,7 @@ defmodule Portfolixir.Crashes do
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
+  alias Portfolixir.Crashes.Comparison
   alias Portfolixir.Crashes.ManualWindow
   alias Portfolixir.Crashes.PeakTrough
   alias Portfolixir.Crashes.Rankings
@@ -207,6 +208,27 @@ defmodule Portfolixir.Crashes do
         nil -> {:error, :not_found}
         window -> Rankings.rank(window, listing.benchmark, listing.reason, request)
       end
+    end
+  end
+
+  @doc """
+  The newest windows side by side over `universe` (ADR-0058, amendment of
+  2027-01-01, J3 to J5), as `Portfolixir.Crashes.Comparison` derives them: a
+  row per security and a cell per window, each the figure `rankings/3` answers
+  for that window and security, the crash benchmark's own row, and per row the
+  two counts over the finished windows, each with its n. `opts` as
+  `Portfolixir.Crashes.Comparison.request/2` takes them: `:min_depth`,
+  `:windows`, `:include_manual`, `:order`, `:limit` and `:today`.
+
+  A refusal is `{:error, reason}` before anything is read, but for an order by
+  a window the answer does not show (`:invalid_order`) and a view that does not
+  exist (`:view_not_found`).
+  """
+  @spec comparison(String.t(), keyword()) ::
+          {:ok, map()} | {:error, Comparison.refusal() | :view_not_found}
+  def comparison(universe, opts \\ []) do
+    with {:ok, request} <- Comparison.request(universe, opts) do
+      [min_depth: request.min_depth] |> list_windows() |> Comparison.compare(request)
     end
   end
 

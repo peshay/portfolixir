@@ -16,6 +16,7 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturnTest do
 
   alias Portfolixir.Portfolios.Performance.Benchmark
   alias Portfolixir.Portfolios.Performance.WindowReturn
+  alias Portfolixir.Portfolios.Performance.WindowSeries
 
   defp d(value), do: Decimal.new(value)
 
@@ -369,5 +370,52 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturnTest do
     assert_raise FunctionClauseError, fn ->
       WindowReturn.fixed_rate_return(d("0.05"), ~D[2026-03-02], ~D[2026-03-01])
     end
+  end
+
+  # User story (ADR-0058, amendment of 2027-01-01, J3):
+  # As the reader of a table of many windows,
+  # I want its returns read from one bundled series,
+  # so that the table costs one read and not one for each cell, and shows the
+  # figure a single window's read shows.
+  #
+  # Acceptance criteria:
+  # - For every pair of days of the span, an answer and a refusal alike are the
+  #   stored rows' own: a pence security whose rate is GBP's and older than the
+  #   span, one in a currency without any rate, one in EUR with a split and a
+  #   close of zero, a close exactly 7 days old and one 8 days old.
+  test "a bundled series answers every window as the stored rows do" do
+    pence = quoted!("Pence Plc", "GBX", [{~D[2021-03-01], "812.5"}, {~D[2021-03-12], "790"}])
+    unrated = quoted!("Unrated Fund", "SEK", [{~D[2021-03-01], "10"}, {~D[2021-03-09], "11"}])
+    divided = quoted!("Divided Fund", "EUR", [{~D[2021-03-01], "90"}, {~D[2021-03-10], "31"}])
+    store_close!(divided, ~D[2021-03-11], "0")
+
+    put_rate!("GBP", ~D[2021-02-10], "0.8700")
+    put_rate!("GBP", ~D[2021-03-11], "0.8590")
+
+    depot = base_world(name: "Series Portfolio")
+    buy!(depot, divided, quantity: "1", price: "90", date: ~D[2021-03-01])
+    split!(divided, ~D[2021-03-05], {3, 1})
+
+    securities = [pence, unrated, divided]
+    loaded = WindowSeries.load(securities, ~D[2021-02-22], ~D[2021-03-20])
+
+    answers =
+      for security <- securities,
+          series = WindowSeries.for_security(loaded, security),
+          from <- Date.range(~D[2021-03-01], ~D[2021-03-20]),
+          to <- Date.range(from, ~D[2021-03-20]) do
+        stored = WindowReturn.price_return(security, from, to)
+
+        assert {security.name, from, to, WindowReturn.price_return(security, from, to, series)} ==
+                 {security.name, from, to, stored}
+
+        assert WindowReturn.close_on_or_before(security, to, series) ==
+                 WindowReturn.close_on_or_before(security, to)
+
+        elem(stored, if(elem(stored, 0) == :ok, do: 0, else: 1))
+      end
+
+    assert answers |> Enum.uniq() |> Enum.sort() ==
+             [:no_end_close, :no_fx_rate, :no_start_close, :ok]
   end
 end
