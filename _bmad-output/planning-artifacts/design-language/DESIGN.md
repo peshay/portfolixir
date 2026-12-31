@@ -13422,9 +13422,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 - **Where it starts.** A full form with switches of its own opens at what
   the tile drew: „Wertentwicklung nach Kategorien“ (`performance` XL) opens
   its section at the level „Kategorien“ and the series „Wert (EUR)“
-  (`section_start`); any other tile opens its section as a „Zeile“ opens.
-  A level or a series picked at the full size is kept while it is open,
-  never stored.
+  (`section_start`); any other tile opens its section as a „Zeile“
+  without a kept view opens. A level or a series picked at the full size
+  is kept while it is open, never stored: a tile's item takes no view, so
+  „Ansicht merken“ (the amendment of 2026-12-31) does not stand there.
 - **How a sized full form is arranged** (an L, an XL, an M; F3): as its
   size is in the one column, across the width: on one grid row with the
   `auto` track a „Zeile“ takes (`grid_rows/1`), so the tile is as high as
@@ -13840,3 +13841,23 @@ statement's finding is its words alone.
   **`widget_anatomy.js`** measures every registered kind, the four
   included; **`wealth_starters_menu_test.exs`** holds the menu and the
   tab bar.
+
+## Amendment 2026-12-31 — „Ansicht merken“ beside a section's switches *(Sprint 43 V2, FR-60; ADR-0062's amendment of 2026-12-31, point 3; board 01 ② of `mockups/ux-design-2026-12-31-sprint43/`, as adopted)*
+
+- **Where it stands.** „Wertentwicklung“ at „Zeile“ (`performance`,
+  `row`), in the head's switch slot, after the figure and the level; the
+  three in `.performance-switch`, a wrapping row with `--space-1` between
+  its parts, also between its lines. Drawn only where the switches differ
+  from the view the item keeps, on a stored dashboard outside its edit
+  mode.
+- **How it looks** (`.widget__keep`): the accent as outline and text on a
+  clear ground, `--color-accent-soft` under the pointer, 12 px at 600 and
+  30 px high as the switches beside it; in a dashboard under 720 px,
+  15 px and 44 px high, as they are.
+- **Where the line does not hold it** it takes the next one: under the
+  switches at their left in a dashboard under 720 px, at their right end
+  on the grid, where the title keeps its longest word and the switches
+  give way (`.section-title`, `min-width: min-content`).
+- **The gate**: `test/browser/dashboard_period.js` presses it with the
+  pointer and the keyboard and measures it at 393, 600, 834, 1000, 1024
+  and 1200 px.

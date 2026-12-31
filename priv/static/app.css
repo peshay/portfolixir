@@ -18861,6 +18861,60 @@ a.widget__menu-option {
   }
 }
 
+/* --- S43 V2 begin --- */
+/* „Ansicht merken“ beside the two switches it stores (board
+   ux-design-2026-12-31-sprint43/01 ②): outlined in the accent, in their
+   type and as high as they stand, off the grid a thumb's target as they
+   are. Where the line does not hold the three, the button takes the next,
+   on the grid under the switches' end: the title keeps its longest word
+   (at a 730 px dashboard „Wertentwicklung“ ran into them). */
+.performance-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+@container dashboard (width >= 720px) {
+  .widget__switch:has(> .performance-switch) {
+    flex: 0 1 auto;
+  }
+
+  .performance-switch {
+    justify-content: flex-end;
+  }
+
+  .dashboard-widget > .widget__head:has(> .widget__switch > .performance-switch) > .section-title {
+    min-width: min-content;
+  }
+}
+
+.widget__keep {
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-accent);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.widget__keep:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+@container dashboard (width < 720px) {
+  .widget__keep {
+    min-height: 44px;
+    font-size: 15px;
+  }
+}
+/* --- S43 V2 end --- */
+
 /* „Allokation und Drift“: „≈ zum Soll“ as the table's fifth column. */
 .widget-drift-table__to-target {
   white-space: nowrap;

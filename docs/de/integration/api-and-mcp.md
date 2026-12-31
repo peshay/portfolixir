@@ -6645,7 +6645,10 @@ die Werte, die seine beiden Schalter anbieten. Jede kann allein gesendet
 werden; die fehlende gilt als `ttwror` oder `total`, wie an einem Element
 ohne beide, und beide werden so geliefert, wie sie gesendet wurden. In einer
 anderen Größe und an einer anderen Art werden sie als `unknown_setting`
-abgelehnt, ein Wert außerhalb seiner Liste als `unsupported_value`.
+abgelehnt, ein Wert außerhalb seiner Liste als `unsupported_value`. Am
+Bildschirm speichert **Ansicht merken** neben den Schaltern beide durch
+dasselbe Ersetzen und entfernt beide, wo sie `ttwror` und `total` zeigen;
+ein Schalter allein speichert nichts.
 
 **`PUT /api/v1/dashboards/:id`** ersetzt Namen und Layout:
 `{"dashboard": {"name", "layout", "lock_version"}}`, alle drei Pflicht,

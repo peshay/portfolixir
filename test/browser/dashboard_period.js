@@ -2,10 +2,12 @@
 // dashboards (ADR-0062 §5, §6; idea board ux-design-2026-11-21-idea-i56
 // 05, A; Sprint 31 D5), driven in a real Chromium by
 // test/browser/dashboard_period_test.exs, which boots the endpoint, seeds
-// two stored dashboards and passes the base URL and their paths as JSON in
+// three stored dashboards and passes the base URL and their paths as JSON in
 // the only argument. LiveViewTest runs no client script, so this is where
 // the PeriodMemory hook's storage under `dashboard.period` is read, and
-// where the compact class's period strip is measured.
+// where the compact class's period strip is measured. The view a section
+// „Wertentwicklung“ keeps is pressed here too (Sprint 43 V2): the other
+// thing a dashboard opens with, on a third stored dashboard.
 //
 // Prints one JSON object on stdout: {"ok": true} or {"ok": false, "error":
 // "..."}; the exit status is 0 either way unless the browser itself fails.
@@ -16,7 +18,7 @@ const { settle, visit, leave } = require("./settle");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
-const [alpha, beta] = args.paths;
+const [alpha, beta, kept] = args.paths;
 const DESKTOP = { width: 1200, height: 800 };
 const PHONE = { width: 393, height: 852 };
 const KEY = "dashboard.period";
@@ -94,6 +96,152 @@ async function pick(page, period) {
   }
 }
 
+// --- S43 V2 begin ---
+// The view a section „Wertentwicklung“ keeps („Ansicht merken“; ADR-0062's
+// amendment of 2026-12-31, point 3), pressed: LiveViewTest sends what the
+// markup says, so only here is a control that a browser cannot press seen.
+const SECTION = "#dashboard-performance-section";
+const KEEP = "[data-role='keep-view']";
+
+// The figure and the level the section `id` shows pressed.
+function shown(page, id) {
+  return page.evaluate((id) => {
+    const of = (role) => document.querySelector(id + " [data-role='" + role + "'] [aria-pressed='true']");
+    return of("chart-series").getAttribute("phx-value-mode") + " " + of("performance-level").getAttribute("phx-value-level");
+  }, id);
+}
+
+async function switchTo(page, id, mode, level) {
+  await page.click(id + " [data-role='chart-series'] button[phx-value-mode='" + mode + "']");
+  await page.click(id + " [data-role='performance-level'] button[phx-value-level='" + level + "']");
+  await page.waitForSelector(id + " " + KEEP, { timeout: 10000 });
+  await settle(page);
+}
+
+// Presses „Ansicht merken“ of the section `id` with `press` and waits until
+// the button has left and its status line has said what was kept.
+async function keep(page, id, press, said) {
+  await press();
+  await page.waitForFunction(
+    ([id, keep]) =>
+      document.querySelector(id + " " + keep) === null &&
+      document.querySelector(id + " [data-role='keep-view-status']").textContent.trim() !== "",
+    [id, KEEP],
+    { timeout: 10000 }
+  );
+  await settle(page);
+  const after = await page.evaluate(
+    (id) => ({
+      said: document.querySelector(id + " [data-role='keep-view-status']").textContent.trim(),
+      focus: document.activeElement.id
+    }),
+    id
+  );
+  check(after.said === said, id + " said „" + after.said + "“ for „" + said + "“");
+  return after.focus;
+}
+
+// „Ansicht merken“ beside its switches: whole inside the section, as high
+// as `least`, over no switch, and the page no wider than the window.
+async function keepStands(page, id, least, where) {
+  const m = await page.evaluate(
+    ([id, keep]) => {
+      const box = (el) => {
+        const { left, right, top, bottom, height } = el.getBoundingClientRect();
+        return { left, right, top, bottom, height };
+      };
+      // The words as drawn, which a box too narrow for them does not hold.
+      const written = (el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return box(range);
+      };
+      const section = document.querySelector(id);
+      return {
+        section: box(section),
+        button: box(section.querySelector(keep)),
+        switches: [...section.querySelectorAll(".widget__switch .segmented-control")].map(box),
+        title: written(section.querySelector("h2")),
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth
+      };
+    },
+    [id, KEEP]
+  );
+  console.error("„Ansicht merken“ " + where + ": " + JSON.stringify(m));
+  const b = m.button;
+  const over = (o) => b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom;
+  check(m.switches.length === 2, where + ": " + m.switches.length + " switches beside the button, not 2");
+  check(m.page <= 0, where + ": the page scrolls sideways by " + m.page + " px");
+  check(b.height >= least, where + ": the button is " + b.height + " px high, under " + least);
+  check(b.left >= m.section.left && b.right <= m.section.right, where + ": the button leaves its section");
+  check(![...m.switches, m.title].some(over), where + ": the button covers a switch or the title");
+  const { right, bottom } = m.title;
+  check(
+    m.switches.every((o) => o.left >= right + 4 || o.top >= bottom),
+    where + ": the title runs into the switches: " + JSON.stringify(m)
+  );
+}
+
+async function keptViews(browser, errors) {
+  const second = SECTION + "-2";
+  const context = await browser.newContext({ viewport: DESKTOP });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => errors.push(String(error && error.message)));
+  await open(page, kept);
+  check((await page.$(KEEP)) === null, "the button stands before a switch was pressed");
+
+  // A switch alone stores nothing: the page opens again as before.
+  await switchTo(page, SECTION, "value", "category");
+  await open(page, kept);
+  check((await shown(page, SECTION)) === "ttwror total", "a switch alone was stored: " + (await shown(page, SECTION)));
+
+  // Pressed with the pointer.
+  await switchTo(page, SECTION, "value", "category");
+  await keepStands(page, SECTION, 24, DESKTOP.width + " px");
+  await keep(page, SECTION, () => page.click(SECTION + " " + KEEP), "View kept: the section opens with Value (EUR), Categories.");
+
+  // Pressed with the keyboard, the next stop after the last level; the
+  // focus stays beside where the button stood.
+  await switchTo(page, second, "ttwror", "security");
+  await page.focus(second + " [data-role='performance-level'] button:last-child");
+  await page.keyboard.press("Tab");
+  const reached = await page.evaluate(() => document.activeElement.dataset.role);
+  check(reached === "keep-view", "Tab after the levels reached " + reached + ", not the button");
+  const focus = await keep(
+    page,
+    second,
+    () => page.keyboard.press("Enter"),
+    "View kept: the section opens with % (TTWROR), Securities."
+  );
+  check(focus === "dashboard-performance-level-security-2", "after the button left, the focus is on #" + focus);
+  await leave(context);
+
+  // Another device: each section opens with its own view, and the
+  // figure drawn is the kept level's.
+  const phone = await browser.newContext({ viewport: PHONE, hasTouch: true });
+  const other = await phone.newPage();
+  other.on("pageerror", (error) => errors.push(String(error && error.message)));
+  await open(other, kept);
+  check((await shown(other, SECTION)) === "value category", "the first section opens with " + (await shown(other, SECTION)));
+  check((await shown(other, second)) === "ttwror security", "the second section opens with " + (await shown(other, second)));
+  check((await other.$(SECTION + " figure[data-level='category']")) !== null, "the kept level's figure is not drawn");
+  check((await other.$(KEEP)) === null, "the button stands on a page that shows the kept views");
+
+  // In German, whose words are the longer ones, at the widths the head
+  // changes its form at; 1000 px leaves the grid its narrowest section.
+  await open(other, kept + "?locale=de");
+  await switchTo(other, SECTION, "value", "security");
+  const label = await other.textContent(SECTION + " " + KEEP);
+  check(label.trim() === "Ansicht merken", "the button reads „" + label.trim() + "“");
+  for (const [width, least] of [[393, 44], [600, 44], [834, 24], [1000, 24], [1024, 24]]) {
+    await other.setViewportSize({ width, height: 852 });
+    await settle(other);
+    await keepStands(other, SECTION, least, width + " px");
+  }
+  await leave(phone);
+}
+// --- S43 V2 end ---
+
 (async () => {
   const browser = await launchChromium();
   try {
@@ -108,8 +256,8 @@ async function pick(page, period) {
     await onPeriod(page, alpha, "1y", "follows · 1Y");
     await pick(page, "3m");
     await onPeriod(page, alpha, "3m", "follows · 3M");
-    const kept = await page.evaluate((key) => window.localStorage.getItem(key), KEY);
-    check(kept === JSON.stringify({ period: "3m" }), "the pick was not kept under " + KEY + ": " + kept);
+    const stored = await page.evaluate((key) => window.localStorage.getItem(key), KEY);
+    check(stored === JSON.stringify({ period: "3m" }), "the pick was not kept under " + KEY + ": " + stored);
 
     await open(page, beta);
     await onPeriod(page, beta, "3m", "follows · 3M");
@@ -178,6 +326,8 @@ async function pick(page, period) {
     await open(page2, beta);
     await onPeriod(page2, beta, "1y", "follows · 1Y");
     await leave(blocked);
+
+    await keptViews(browser, errors);
 
     check(errors.length === 0, "the page raised a script error: " + errors.join(" | "));
     process.stdout.write(JSON.stringify({ ok: true }) + "\n");

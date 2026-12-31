@@ -197,7 +197,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   # the value by category, so its full size, the section, opens at the
   # level „Kategorien“ and the series „Wert (EUR)“ (Sprint 41 plan F3, the
   # owner's example; board 04 ②); any other tile opens the section as a
-  # „Zeile“ opens.
+  # „Zeile“ without a kept view opens.
   defp full_start(%{kind: "performance", size: "XL"}),
     do: %{section_start: %{mode: "value", level: "category"}}
 

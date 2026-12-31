@@ -27,6 +27,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import PortfolixirWeb.PageHelpers,
     only: [
@@ -640,7 +641,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # Switches the „Performance“ row `id` to `level`, by the button that says so;
   # answers what it then draws.
   defp level!(view, id, level) do
-    word = Map.fetch!(%{"category" => "Categories", "security" => "Securities"}, level)
+    words = %{"total" => "Total", "category" => "Categories", "security" => "Securities"}
+    word = Map.fetch!(words, level)
 
     view
     |> element("##{id} [data-role='performance-level'] button[phx-value-level='#{level}']", word)
@@ -753,5 +755,177 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
         refute attribute(page, "##{row} figure.lines-figure", "id") == "performance-figure-lines"
       end
     end
+  end
+
+  # User story (Sprint 43 V2; ADR-0062's amendment of 2026-12-31, point 3;
+  # board ux-design-2026-12-31-sprint43/01 ②):
+  # As the operator who reads the wealth by category every day,
+  # I want „Ansicht merken“ to keep the figure and the level I chose,
+  # so that the section opens with them on every device, and a short look
+  # at the return changes nothing.
+  #
+  # Acceptance criteria:
+  # - Where the switches show the kept view no button is drawn; a switch
+  #   away draws it beside them and stores nothing: a new page opens as
+  #   before.
+  # - A click stores the figure and the level beside the item's view and
+  #   pin, by one replace journaled under the UI's actor; the button
+  #   leaves, the status line says what the section opens with, and a new
+  #   page opens with it, its level's bands drawn.
+  # - The next switch empties the status line. A second section of the
+  #   dashboard keeps a view of its own.
+  # - „Ansicht merken“ on „% (TTWROR)“ at „Gesamt“ removes the two
+  #   settings, and no other.
+  test "Performance: „Ansicht merken“ stores a section's own view, a switch alone nothing",
+       %{conn: conn} do
+    seed()
+    [first, second] = stacked([{"performance", "row"}, {"performance", "row"}])
+    pin = %{"period" => "max"}
+    dashboard = dashboard!("Zwei", [Map.put(first, "settings", pin), second])
+    path = "/dashboards/#{dashboard.id}"
+    [one, two] = ~w(dashboard-performance-section dashboard-performance-section-2)
+    view = open(conn, path)
+
+    assert Enum.map([one, two], &shown(view, &1)) == List.duplicate({"ttwror", "total"}, 2)
+    refute has_element?(view, "[data-role='keep-view']")
+
+    series!(view, one, "value")
+    level!(view, one, "category")
+    assert has_element?(view, "##{one} .widget__switch [data-role='keep-view']", "Keep view")
+    refute has_element?(view, "##{two} [data-role='keep-view']")
+    assert Repo.reload!(dashboard).lock_version == dashboard.lock_version
+    assert conn |> open(path) |> shown(one) == {"ttwror", "total"}
+
+    keep!(view, one)
+    refute has_element?(view, "[data-role='keep-view']")
+
+    assert kept_settings(dashboard) == [
+             Map.merge(pin, %{"mode" => "value", "level" => "category"}),
+             %{}
+           ]
+
+    assert Repo.reload!(dashboard).lock_version == dashboard.lock_version + 1
+
+    assert [%{operation: :create}, %{operation: :update, actor_type: :owner_ui}] =
+             [resource_type: "dashboard"] |> Journal.list_entries() |> Enum.sort_by(& &1.id)
+
+    said = "##{one} [data-role='keep-view-status'][role='status']"
+    assert text(view, said) == "View kept: the section opens with Value (EUR), Categories."
+    assert text(view, "##{two} [data-role='keep-view-status']") == ""
+
+    level!(view, two, "security")
+    assert text(view, said) == ""
+    keep!(view, two)
+
+    fresh = open(conn, path)
+
+    assert Enum.map([one, two], &shown(fresh, &1)) == [
+             {"value", "category"},
+             {"ttwror", "security"}
+           ]
+
+    assert has_element?(fresh, "##{one} figure[data-level='category']")
+    refute has_element?(fresh, "[data-role='keep-view']")
+
+    series!(fresh, one, "ttwror")
+    level!(fresh, one, "total")
+    keep!(fresh, one)
+    assert kept_settings(dashboard) == [pin, %{"mode" => "ttwror", "level" => "security"}]
+  end
+
+  # What the „Performance“ row `id` shows: its pressed figure and level.
+  defp shown(view, id) do
+    section = node!(view, "##{id}")
+
+    {attribute(section, "[data-role='chart-series'] [aria-pressed='true']", "phx-value-mode"),
+     attribute(
+       section,
+       "[data-role='performance-level'] [aria-pressed='true']",
+       "phx-value-level"
+     )}
+  end
+
+  defp series!(view, id, mode) do
+    view
+    |> element("##{id} [data-role='chart-series'] button[phx-value-mode='#{mode}']")
+    |> render_click()
+
+    settle(view)
+  end
+
+  defp keep!(view, id) do
+    view |> element("##{id} [data-role='keep-view']") |> render_click()
+    settle(view)
+  end
+
+  defp kept_settings(dashboard), do: Enum.map(Repo.reload!(dashboard).layout, & &1["settings"])
+
+  # User story (Sprint 43 V2):
+  # As the operator on a page that cannot store a view, or whose dashboard
+  # my agent changed meanwhile,
+  # I want no button that would fail, and the stored dashboard shown
+  # rather than my view written over it,
+  # so that neither change is lost unseen.
+  #
+  # Acceptance criteria:
+  # - A template and the edit mode show no „Ansicht merken“, whatever the
+  #   switches show; neither does the full size of an S, whose item takes
+  #   no view. The event sent there all the same stores nothing.
+  # - On a lock_version another write has passed nothing is stored; the
+  #   page draws the stored layout, that write's view and no other, and
+  #   says in the page's language that the dashboard was changed elsewhere
+  #   and the view was not kept.
+  # - An event that names no section, or arrives with nothing to keep,
+  #   stores nothing.
+  test "Performance: „Ansicht merken“ stands only where it can store, and overwrites nothing",
+       %{conn: conn} do
+    seed()
+    id = "dashboard-performance-section"
+
+    template = open(conn, "/?full=performance")
+    level!(template, id, "security")
+    refute has_element?(template, "[data-role='keep-view']")
+    render_click(template, "keep_view", %{"item" => ""})
+    assert Dashboards.list_dashboards() == []
+
+    dashboard = dashboard!("Alpha", stacked([{"performance", "row"}, {"performance", "S"}]))
+    path = "/dashboards/#{dashboard.id}"
+    unstored = fn -> Repo.reload!(dashboard).lock_version == dashboard.lock_version end
+
+    full = open(conn, path <> "?full=performance-2")
+    level!(full, id <> "-2", "category")
+    refute has_element?(full, "[data-role='keep-view']")
+    render_click(full, "keep_view", %{"item" => "-2"})
+    assert unstored.()
+
+    view = conn |> german() |> open(path)
+    for item <- ["", "-2", "-9"], do: render_click(view, "keep_view", %{"item" => item})
+    assert unstored.()
+
+    series!(view, id, "value")
+    assert has_element?(view, "[data-role='keep-view']", "Ansicht merken")
+    view |> element("#dashboard-edit-start") |> render_click()
+    refute has_element?(view, "[data-role='keep-view']")
+    render_click(view, "keep_view", %{"item" => ""})
+    assert unstored.()
+    view |> element("[data-role='edit-done']") |> render_click()
+    assert has_element?(view, "[data-role='keep-view']")
+
+    layout = put_in(dashboard.layout, [Access.at(0), "settings"], %{"level" => "security"})
+
+    {:ok, elsewhere} =
+      Dashboards.replace_dashboard(Actor.api_token_rw("test-agent"), dashboard.id, %{
+        "name" => dashboard.name,
+        "layout" => layout,
+        "lock_version" => dashboard.lock_version
+      })
+
+    keep!(view, id)
+    assert Repo.reload!(dashboard).layout == elsewhere.layout
+    assert shown(view, id) == {"ttwror", "security"}
+    refute has_element?(view, "[data-role='keep-view']")
+    note = text(view, "#dashboard-customize-status")
+    assert note =~ "anderswo geändert"
+    assert note =~ "die Ansicht wurde nicht gemerkt"
   end
 end
