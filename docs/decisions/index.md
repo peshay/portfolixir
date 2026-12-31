@@ -98,6 +98,6 @@ to its full text as it was signed.
 | [0057](0057-what-a-switch-cost-the-purchase-the-money-went-into.html) | What a switch cost — a sale compared with the purchases its money went into, found by rule | Accepted, amended 2026-11-06 |
 | [0058](0058-crash-windows-detected-by-rule-ranked-by-price.html) | Crash windows — detected by one rule on one benchmark, named by hand, ranked by price | Accepted, last amended 2026-11-19 |
 | [0059](0059-chain-source-block-heights-and-times-for-halvings.html) | The chain source — block heights and block times read from the chain, for halvings and nothing else | Accepted; amends 0048 |
-| [0060](0060-halving-cycles-tops-and-lows-by-drawdown-projected-as-a-band.html) | Halving cycles — tops and lows by each window's maximum drawdown, the next ones as an analog band, never a point | Accepted |
+| [0060](0060-halving-cycles-tops-and-lows-by-drawdown-projected-as-a-band.html) | Halving cycles — tops and lows by each window's maximum drawdown, the next ones as an analog band, never a point | Accepted, last amended 2026-12-31 |
 | [0061](0061-tops-and-flops-per-calendar-window.html) | Tops and flops — per calendar window, by price return and by money contribution, side by side | Accepted, last amended 2026-11-21 |
-| [0062](0062-widgets-and-composed-dashboards.html) | Every function a widget — dashboards composed from widgets, one period above them | Accepted, last amended 2026-12-17 |
+| [0062](0062-widgets-and-composed-dashboards.html) | Every function a widget — dashboards composed from widgets, one period above them | Accepted, last amended 2026-12-31 |
