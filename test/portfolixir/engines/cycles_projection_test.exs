@@ -539,6 +539,209 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     assert state(part(late, :low_to_low)) == {:missed, nil, true}
   end
 
+  # Fixture A read on from the next low's band, whose last day is 2020-06-30:
+  # the closes of `more` after 2020-05-01.
+  defp read_on(more, halvings \\ cycle_halvings()),
+    do: Cycles.compute(series(cycle_closes() ++ more), halvings)
+
+  defp anchor(nil), do: nil
+  defp anchor(%{date: date, close: close}), do: {date, Decimal.to_string(close, :normal)}
+
+  # User story (ADR-0060, amendment of 2026-12-31, points 2 and 6):
+  # As the operator whose coin fell lower than on any day of the next low's
+  # band,
+  # I want the low so far to start the part low → top once that band is past,
+  # and to move with every lower close,
+  # so that the next top is not read without a low the closes already hold.
+  #
+  # Acceptance criteria:
+  # - On the band's last day the part is absent with `low_not_final`; from the
+  #   first close after that day it starts from the low so far, wherever that
+  #   low lies: inside the band, before it or after it. A recovery leaves it.
+  # - Only the closes decide: without one after the band's last day nothing
+  #   starts.
+  # - Without a band for the next low the part stays absent, though low → top
+  #   has its two observations.
+  # - A deeper fall from a higher close replaces the top (§2) and moves the
+  #   next low's band: the part waits for the new band's end.
+  # - A band without a state (an input inside its window) ends all the same.
+  test "the low so far starts low → top from the first close after the next low's band" do
+    inside = {~D[2020-06-30], "350"}
+    lower = {~D[2020-08-15], "250"}
+    three = Enum.take(cycle_halvings(), 3)
+
+    late =
+      with_open_window([
+        {~D[2019-01-10], "470"},
+        {~D[2019-06-01], "900"},
+        {~D[2020-02-01], "1500"},
+        {~D[2020-05-01], "1000"}
+      ])
+
+    rows = [
+      {"the band's last day", read_on([inside]), nil},
+      {"a day later", read_on([inside, {~D[2020-07-01], "360"}]), {~D[2020-06-30], "350"}},
+      {"a low before the band's last day", read_on([{~D[2020-07-01], "1100"}]),
+       {~D[2020-05-01], "1000"}},
+      {"a lower close", read_on([inside, lower]), {~D[2020-08-15], "250"}},
+      {"a recovery after it", read_on([inside, lower, {~D[2020-10-01], "900"}]),
+       {~D[2020-08-15], "250"}},
+      {"a still lower close", read_on([inside, lower, {~D[2020-10-01], "240"}]),
+       {~D[2020-10-01], "240"}},
+      {"no band for the next low",
+       Cycles.compute(
+         series(Enum.filter(cycle_closes(), &(Date.compare(elem(&1, 0), ~D[2019-01-10]) == :lt))),
+         three
+       ), nil},
+      {"a deeper fall from a higher close",
+       read_on([inside, lower, {~D[2020-10-01], "1600"}, {~D[2021-02-01], "200"}]), nil},
+      {"a band without a state, on its last day",
+       Cycles.compute(series(late ++ [{~D[2020-10-31], "800"}]), cycle_halvings()), nil},
+      {"a band without a state, a day later",
+       Cycles.compute(series(late ++ [{~D[2020-11-01], "800"}]), cycle_halvings()),
+       {~D[2020-11-01], "800"}}
+    ]
+
+    read = fn result ->
+      lt = part(result.projection.next_top, :low_to_top)
+      {anchor(lt.anchor), lt.reason, is_nil(lt.window)}
+    end
+
+    assert for({name, result, _start} <- rows, do: {name, read.(result)}) ==
+             for(
+               {name, _result, start} <- rows,
+               do: {name, {start, if(is_nil(start), do: :low_not_final), is_nil(start)}}
+             )
+
+    for {name, result, start} <- rows,
+        do: assert({name, anchor(result.projection.next_top.provisional_anchor)} == {name, start})
+
+    # What the rows without a start rest on: the relation has its two
+    # observations, the next low has no band; and the replaced top's band.
+    [_, _, _, _, _, _, {_, bandless, _}, {_, replaced, _} | _] = rows
+    assert {bandless.intervals.low_to_top.n, bandless.projection.next_low.band} == {2, nil}
+    # py: 2020-10-01 + 273 = 2021-07-01
+    assert replaced.projection.next_low.band.window.to == ~D[2021-07-01]
+  end
+
+  # User story (ADR-0060, amendment of 2026-12-31, point 2 and its
+  # consequences):
+  # As the operator or the agent reading the next top after such a low,
+  # I want its part read by the rule every part follows, the band the hull
+  # that takes it in, and the part, the band and the anchor marked as not
+  # final,
+  # so that the wider range traces back to one stored close, and nobody
+  # takes a low that can still move for a final one.
+  #
+  # Acceptance criteria:
+  # - Window and price from the low so far by low → top's days and factors;
+  #   the hull widens, it never narrows; where the ways agree follows.
+  # - The marks: the part `provisional`, its anchor `final: false`, the band
+  #   by `provisional_anchor`, the same anchor.
+  # - The line between tops and lows goes on from the low so far.
+  # - A low so far inside the next top's window takes the band's state (§7).
+  test "the next top's band from the low so far, its figures and its marks" do
+    top = read_on([{~D[2020-06-30], "350"}, {~D[2020-08-15], "250"}]).projection.next_top
+    lt = part(top, :low_to_top)
+
+    # py: days [547, 334, 518] → 2020-08-15 + 334 = 2021-07-15, + 547 = 2022-02-13;
+    # factors 20, 16.666667, 15; step 13.553372; 250 × … = 3388.343000, 3750.000000
+    assert range(lt.window) == {~D[2021-07-15], ~D[2022-02-13]}
+    assert range(lt.price) == {"3388.343000", "3750.000000"}
+    assert {lt.n_time, lt.n_price, lt.price_rule, lt.own_price} == {3, 3, :log_step_v1, true}
+
+    assert {lt.provisional, lt.partial, lt.inputs_until} == {true, true, ~D[2020-08-15]}
+
+    assert %{event: :low, final: false, partial: false, window_start: ~D[2019-01-10]} = lt.anchor
+    assert top.provisional_anchor == lt.anchor
+
+    # py: the hull was 2021-03-02..2022-03-12 by 4500..5599.497
+    assert band(top) == {{~D[2021-03-02], ~D[2022-03-12]}, {"3388.343000", "5599.497000"}}
+
+    assert {top.agree, top.agree_reason, state(top)} ==
+             {nil, :parts_disjoint, {:open, nil, false}}
+
+    # py: from 350: 4743.680200..5250.000000, inside top → top's range
+    higher = read_on([{~D[2020-06-30], "350"}, {~D[2020-07-01], "360"}]).projection
+
+    assert band(higher.next_top) ==
+             {{~D[2021-03-02], ~D[2022-03-12]}, {"4500.000000", "5599.497000"}}
+
+    assert range(higher.next_top.agree) == {"4743.680200", "5250.000000"}
+
+    assert Enum.map(higher.cones, &{&1.line, &1.relation, &1.reason, anchor(&1.apex)}) == [
+             {:top_low, :low_to_top, nil, {~D[2020-06-30], "350"}},
+             {:top_top, :top_to_top, nil, {~D[2019-10-01], "1500"}},
+             {:low_low, :low_to_low, nil, {~D[2018-05-01], "100"}}
+           ]
+
+    hd = hd(higher.cones)
+    lt = part(higher.next_top, :low_to_top)
+    assert {hd.window, hd.price} == {lt.window, lt.price}
+
+    inside = read_on([{~D[2020-06-30], "350"}, {~D[2021-04-01], "240"}]).projection.next_top
+    assert inside.band.inputs_until == ~D[2021-04-01]
+    assert state(inside) == {nil, :input_after_window, nil}
+  end
+
+  # User story (ADR-0060, amendment of 2026-12-31, points 3 to 5):
+  # As the operator comparing the current cycle with the stored ones,
+  # I want the low so far and a new high to change no observation and to
+  # leave the next low's band where it was,
+  # so that the band is never measured against the closes that moved it, and
+  # the current cycle never widens the ranges it is compared with.
+  #
+  # Acceptance criteria:
+  # - Read on from the band's last day, whatever closes follow: the next low
+  #   but for its `low_so_far` (its band, state, parts), every interval (n,
+  #   minimum, maximum, observations) and the two other parts of the next top
+  #   are equal to that day's.
+  # - A high above the top moves nothing more: the whole projection is the
+  #   one without it, also after a fall of 20 % from it that is not the
+  #   deeper one.
+  test "the low so far and a new high move neither the next low nor any interval" do
+    last_day = read_on([{~D[2020-06-30], "350"}])
+    next_low = last_day.projection.next_low
+
+    assert band(next_low) == {{~D[2019-12-29], ~D[2020-06-30]}, {"300.000000", "382.926000"}}
+    assert state(next_low) == {:reached, nil, true}
+
+    assert Map.new(last_day.intervals, fn {relation, i} -> {relation, {i.n, i.days}} end) == %{
+             halving_to_top: {3, %{min: 203, max: 416}},
+             top_to_low: {2, %{min: 184, max: 273}},
+             low_to_top: {3, %{min: 334, max: 547}},
+             top_to_top: {2, %{min: 518, max: 791}},
+             low_to_low: {2, %{min: 607, max: 731}},
+             low_to_next_halving: {3, %{min: 131, max: 254}}
+           }
+
+    lower = [{~D[2020-06-30], "350"}, {~D[2020-08-15], "250"}]
+    # py: 1300 / 1600 − 1 = -0.1875, 1200 / 1600 − 1 = -0.25; 250 / 1500 − 1 = -0.833333
+    high = lower ++ [{~D[2020-10-01], "1600"}]
+
+    for {name, more} <- [
+          {"a day later", [{~D[2020-06-30], "350"}, {~D[2020-07-01], "360"}]},
+          {"a lower close", lower},
+          {"a new high", high},
+          {"a new high, fallen by a fifth and more", high ++ [{~D[2020-12-01], "1200"}]}
+        ] do
+      later = read_on(more)
+      drop = &Map.delete(&1, :low_so_far)
+      others = fn event -> Enum.reject(event.parts, &(&1.relation == :low_to_top)) end
+
+      assert {name, drop.(later.projection.next_low)} == {name, drop.(next_low)}
+      assert {name, later.intervals} == {name, last_day.intervals}
+
+      assert {name, others.(later.projection.next_top)} ==
+               {name, others.(last_day.projection.next_top)}
+    end
+
+    assert read_on(high).projection == read_on(lower).projection
+
+    assert read_on(high ++ [{~D[2020-12-01], "1200"}]).projection ==
+             read_on(lower).projection
+  end
+
   # User story (ADR-0060 §6; plan row H5):
   # As the operator switching on a line between tops and lows,
   # I want it to continue as a cone from its last anchor into its own
@@ -594,8 +797,9 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
   # Acceptance criteria:
   # - Over every fixture above: every `window`, `price`, `agree` and
   #   `factor` is null or `from` < `to`, strictly.
-  # - Outside the past points (`anchor`, `apex`, `low_so_far`), no key
-  #   names a single figure (`date`, `close`, `price_target`, `point`,
+  # - Outside the past points (`anchor`, `apex`, `low_so_far`,
+  #   `provisional_anchor`), no key names a single figure (`date`, `close`,
+  #   `price_target`, `point`,
   #   `estimate`, `expected`, `mid`, `midpoint`, `center`, `mean`,
   #   `median`, `forecast`, `target`, `value`).
   # - `not_a_forecast: true` on every projection.
@@ -604,6 +808,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
       for {rows, halvings} <- [
             {cycle_closes(), cycle_halvings()},
             {cycle_closes() ++ [{~D[2020-06-01], "350"}], cycle_halvings()},
+            {cycle_closes() ++ [{~D[2020-08-15], "250"}], cycle_halvings()},
             {rows_b(), halvings_b()},
             {Enum.take(cycle_closes(), 16), Enum.take(cycle_halvings(), 3)},
             {[], cycle_halvings()},
@@ -618,7 +823,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     end
   end
 
-  @past_points [:anchor, :apex, :low_so_far]
+  @past_points [:anchor, :apex, :low_so_far, :provisional_anchor]
   @ranges [:window, :price, :agree, :factor]
   @single ~w(date close price_target point estimate expected mid midpoint center mean median forecast target value)a
 

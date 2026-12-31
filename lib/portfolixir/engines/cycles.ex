@@ -38,6 +38,10 @@ defmodule Portfolixir.Engines.Cycles do
     window's maximum drawdown so far reaches 20 %, compared exactly (the low
     at most 0.80 × the top). Its low is never final while the window is open
     and is shown as `low_so_far`.
+  - The open window's `high_so_far` (the amendment of 2026-12-31, point 5) is
+    its highest close, the latest among equal ones, with its calendar `days`
+    since the halving; once the top is an anchor, only a close **above** that
+    top. It moves nothing: it becomes the top by the rule above alone.
   - A window whose closes never fell below their running peak names no top
     and no low (`no_decline`): a decline of exactly 0 is no episode.
 
@@ -59,8 +63,17 @@ defmodule Portfolixir.Engines.Cycles do
   is the top of the first window without an anchored top: `halving_to_top`
   from that window's halving (the next halving's window once the open top
   is anchored), `top_to_top` from the last anchored top, `low_to_top` from
-  the last final low with no top after it (`low_not_final` while the open
-  window's top is anchored and its low is not).
+  the last final low with no top after it.
+
+  While the open window's top is anchored, its low is not final and
+  `low_to_top` waits (`low_not_final`), until a stored close lies after the
+  last day of the next low's band: from then on the **low so far is its
+  provisional anchor** (the amendment of 2026-12-31). A lower close moves it,
+  and the part with it. The part is `provisional`, the anchor `final: false`,
+  and the next top names it as its `provisional_anchor`. It is no
+  observation: no interval, minimum, maximum or factor holds it, and the next
+  low's band, read before it, never moves with it. Without a band for the
+  next low there is no provisional anchor.
 
   - **Time:** the anchor's date + the relation's minimum to maximum days;
     for `halving_to_top`, the halving window's first day + the minimum to
@@ -88,7 +101,8 @@ defmodule Portfolixir.Engines.Cycles do
   (a close inside the window within the price range, inclusive), `missed`,
   with `window_ended`; none (`input_after_window`) where a close that went
   into it lies inside its window. The cones continue each line from its last
-  anchor into its own relation's part. The projection is `not_a_forecast`.
+  anchor, the provisional one included, into its own relation's part. The
+  projection is `not_a_forecast`.
 
   The log step is AR-3's fourth float operation (`:math.log/1`, with the
   already named `:math.pow/2`), registered in
@@ -213,6 +227,8 @@ defmodule Portfolixir.Engines.Cycles do
         true -> :complete
       end
 
+    extremes = extremes(points, open?, partial?)
+
     Map.merge(
       %{
         start: start.date,
@@ -225,9 +241,10 @@ defmodule Portfolixir.Engines.Cycles do
         closes: length(points),
         first_close: points |> List.first() |> date_of(),
         last_close: points |> List.last() |> date_of(),
-        max_gap_days: max_gap_days(points)
+        max_gap_days: max_gap_days(points),
+        high_so_far: if(open?, do: high_so_far(points, extremes.top, start.date))
       },
-      extremes(points, open?, partial?)
+      extremes
     )
   end
 
@@ -310,6 +327,21 @@ defmodule Portfolixir.Engines.Cycles do
       final: not open?,
       anchor: not open? or anchored?(point, low)
     }
+  end
+
+  # The amendment of 2026-12-31, point 5: the open window's highest close,
+  # the latest among equal ones (§2's tie), and only above an anchored top.
+  defp high_so_far([], _top, _start), do: nil
+
+  defp high_so_far([first | rest], top, start) do
+    highest =
+      Enum.reduce(rest, first, fn point, highest ->
+        if Decimal.compare(point.close, highest.close) == :lt, do: highest, else: point
+      end)
+
+    if match?(%{anchor: true}, top) and Decimal.compare(highest.close, top.close) != :gt,
+      do: nil,
+      else: %{date: highest.date, close: highest.close, days: Date.diff(highest.date, start)}
   end
 
   # §2: the low at most (1 − 0.20) × the top, exactly — no division, no
@@ -567,22 +599,9 @@ defmodule Portfolixir.Engines.Cycles do
     last_top = windows |> Enum.reverse() |> Enum.find_value(&anchored_top/1)
     top_is_next? = not is_nil(open_top)
 
-    top_to_top = own_part(:top_to_top, last_top, intervals)
-
-    low_to_top =
-      if top_is_next?,
-        do: own_part(:low_to_top, nil, intervals, :low_not_final),
-        else: own_part(:low_to_top, last_low, intervals)
-
     low_parts = [
       own_part(:top_to_low, open_top, intervals, :no_top_yet),
       own_part(:low_to_low, last_low, intervals)
-    ]
-
-    top_parts = [
-      halving_part(halving_anchor(top_is_next?, open, next_halving), top_to_top, intervals),
-      top_to_top,
-      low_to_top
     ]
 
     next_low =
@@ -590,16 +609,45 @@ defmodule Portfolixir.Engines.Cycles do
       |> event(low_parts, closes)
       |> Map.put(:low_so_far, open && open.low_so_far)
 
-    next_top = event(:next_top, top_parts, closes)
+    provisional_low = if top_is_next?, do: provisional_low(open, next_low.band, closes)
+
+    top_to_top = own_part(:top_to_top, last_top, intervals)
+
+    low_to_top =
+      if top_is_next?,
+        do: own_part(:low_to_top, provisional_low, intervals, :low_not_final),
+        else: own_part(:low_to_top, last_low, intervals)
+
+    top_parts = [
+      halving_part(halving_anchor(top_is_next?, open, next_halving), top_to_top, intervals),
+      top_to_top,
+      low_to_top
+    ]
+
+    next_top =
+      :next_top
+      |> event(top_parts, closes)
+      |> Map.put(:provisional_anchor, if(low_to_top.window, do: provisional_low))
 
     %{
       kind: :analog_band,
       not_a_forecast: true,
       next_low: next_low,
       next_top: next_top,
-      cones: cones(next_low, next_top, last_top, last_low)
+      cones: cones(next_low, next_top, last_top, provisional_low || last_low)
     }
   end
+
+  # The amendment of 2026-12-31, points 2 and 6: the open window's low so far,
+  # once a stored close lies after the last day of the next low's band. Read
+  # from the band's own window, not from `window_ended`: that is true on the
+  # last day already, and absent where the band has no state.
+  defp provisional_low(%{low_so_far: %{} = low} = open, %{window: %{to: band_end}}, closes) do
+    if closes |> List.last() |> date_of() |> Date.after?(band_end),
+      do: low_anchor(open, low, false)
+  end
+
+  defp provisional_low(_open, _no_band, _closes), do: nil
 
   # ---------------------------------------------- the band, agree, the state
   # Sprint 29 H5: ADR-0060 §5, §7.
@@ -751,17 +799,18 @@ defmodule Portfolixir.Engines.Cycles do
 
   defp anchored_top(_window), do: nil
 
-  defp final_low(%{low: %{} = low} = w),
+  defp final_low(%{low: %{} = low} = w), do: low_anchor(w, low, true)
+  defp final_low(_window), do: nil
+
+  defp low_anchor(window, low, final?),
     do: %{
       event: :low,
-      window_start: w.start,
+      window_start: window.start,
       date: low.date,
       close: low.close,
-      final: true,
+      final: final?,
       partial: low.partial
     }
-
-  defp final_low(_window), do: nil
 
   # `halving_to_top`'s time side starts from a halving's window: the next
   # halving's (ADR-0059 §6) once the open window's top is anchored, the open

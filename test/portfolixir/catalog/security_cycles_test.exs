@@ -127,13 +127,18 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
   # - The open top 900 of 2022-06-01 is anchored: the next low is top → low
   #   alone (low → low has one observation), 2022-08-02..2022-08-31,
   #   450..636.3963, missed by the last close; the next top is the hull of
-  #   halving → top and top → top, 2023-03-28..2023-08-31, 1627.6068..1800,
-  #   open, one price relation. `projection.kind` "analog_band",
+  #   halving → top, top → top and, since the last close lies past the next
+  #   low's band, low → top from the low so far 700 of 2022-09-01, not final:
+  #   2023-03-28..2023-09-01, 1627.6068..2800, open, the two price sides
+  #   agreeing on 1678.6322..1800. `projection.kind` "analog_band",
   #   `not_a_forecast: true`.
   # - The basis states the projection's time and price rules with the log step
   #   and its fallback, the minimum data, the hull and agree, the states, the
   #   cones, the float island, and what is not computed (no point, no fit, no
   #   past cycle's band, no as_of).
+  # - It states the low so far as a provisional anchor: from when, that a
+  #   lower close moves it, that no interval holds it and the next low's band
+  #   stays; and what the high so far is and that it moves nothing.
   test "reads the cycles and the band over the split-adjusted closes, with the basis" do
     security = synthetic_coin!()
 
@@ -225,6 +230,9 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     assert basis.extremes_rule =~ "earliest"
     assert_decimal_text(basis.anchor_threshold, "0.20")
     assert basis.anchor_rule =~ "final"
+    assert basis.anchor_rule =~ "provisional_anchor"
+    assert basis.high_so_far =~ "above that top"
+    assert basis.high_so_far =~ "moves no band"
     assert basis.partial_days == 7
     assert basis.counts == %{cycles_complete: 2, cycles_partial: 0, cycle_open: true}
     assert basis.intervals =~ "calendar days"
@@ -259,13 +267,23 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
 
     # py: halving window 2023-01-05..2023-01-20, days [82, 172, 142]
     assert range(part(top, :halving_to_top).window) == {~D[2023-03-28], ~D[2023-07-11]}
-    assert part(top, :low_to_top).reason == :low_not_final
+
+    lt = part(top, :low_to_top)
+    # py: factors 9, 4; math.pow(4.0, log(4)/log(9)) → 2.398046; 700 × … =
+    # 1678.632200, 2800.000000; days [365, 273] from 2022-09-01
+    assert {range(lt.window), range(lt.price)} ==
+             {{~D[2023-06-01], ~D[2023-09-01]}, {"1678.632200", "2800.000000"}}
+
+    assert {point(lt.anchor), lt.anchor.final, lt.provisional} ==
+             {{~D[2022-09-01], "700"}, false, true}
+
+    assert top.provisional_anchor == lt.anchor
 
     assert {range(top.band.window), range(top.band.price)} ==
-             {{~D[2023-03-28], ~D[2023-08-31]}, {"1627.606800", "1800.000000"}}
+             {{~D[2023-03-28], ~D[2023-09-01]}, {"1627.606800", "2800.000000"}}
 
-    assert {top.state, top.agree_reason} == {:open, :one_price_relation}
-    assert Enum.map(projection.cones, & &1.relation) == [:top_to_low, :top_to_top, :low_to_low]
+    assert {top.state, range(top.agree)} == {:open, {"1678.632200", "1800.000000"}}
+    assert Enum.map(projection.cones, & &1.relation) == [:low_to_top, :top_to_top, :low_to_low]
 
     basis = payload.computation_basis.projection
     assert basis.kind == "analog_band"
@@ -277,6 +295,12 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
 
     assert basis.events =~
              "low_not_final while the open window's top is anchored and its low is not final"
+
+    assert basis.provisional_anchor =~ "after the last day of next_low's band window"
+    assert basis.provisional_anchor =~ "a lower close moves it"
+    assert basis.provisional_anchor =~ "no interval, minimum, maximum or factor"
+    assert basis.provisional_anchor =~ "next_low's band and state do not move"
+    assert basis.provisional_anchor =~ "until the next confirmed halving"
 
     assert basis.price_fallback =~ "rounds to 0 at scale 6"
     assert basis.minimum_data =~ "too_few_observations"
