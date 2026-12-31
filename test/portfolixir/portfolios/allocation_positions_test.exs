@@ -4,7 +4,7 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   # allocation_test.exs.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.Assertions, only: [digits: 1, digits: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -224,6 +224,87 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
              {"Held", "1", "0.25", "0.75", "750", "7.5", nil},
              {"Held at a price of 0", "0", "0.05", "-0.05", "-50", nil, nil}
            ]
+  end
+
+  # User story (ADR-0062, amendment of 2026-12-31, points 4 and 6):
+  # As the operator reading a quantity beside a drift,
+  # I want the price it was divided by, that price's day, and whether it rests
+  # on the security's own target or on its share of its category's drift,
+  # so that I can check the hint and know what it stands for.
+  #
+  # Acceptance criteria:
+  # - `unit_price` is in the base currency: a held position's is the one the
+  #   valuation priced it at, of `price_date`; an unheld one's is its stored
+  #   quote, of `quote_date`.
+  # - Quantity times price is the hint's amount, but for the division's last
+  #   digits (ADR-0016).
+  # - A position with a target of its own rests on it (`:own_target`), one
+  #   without on its category's drift (`:category_share`).
+  # - A position without a hint has no price and no basis either: valued at 0,
+  #   with a target of its own or without, not held and never quoted, in a
+  #   category without a target, or in no category.
+  test "a hint names the price it was divided by, that price's day and what it rests on" do
+    {world, tree, [core, satellite, loose]} = world!("0.01", ["Core", "Satellite", "Loose"])
+    put_rate!("USD", rate_day(), "1.1")
+
+    quoted = fn security, day, close ->
+      put_quote!(security, day, close)
+      security
+    end
+
+    hold!(world, core, "Alpha", "600") |> quoted.(~D[2026-07-17], "60")
+    dollar = assign_to!(core, fund!("Dollar", "USD"))
+    delivery!(world, "inbound_delivery", dollar, "3", ~D[2026-01-02])
+    quoted.(dollar, ~D[2026-07-16], "50")
+    worthless = hold!(world, core, "Worthless", "100")
+
+    held = hold!(world, satellite, "Held", "250") |> quoted.(~D[2026-07-15], "30")
+    worthless_too = hold!(world, satellite, "Worthless with a target", "100")
+    wish = assign_to!(satellite, fund!("Wish")) |> quoted.(~D[2026-07-18], "25")
+    never_quoted = assign_to!(satellite, fund!("Never quoted"))
+
+    hold!(world, loose, "Loose", "100")
+    buy!(world, fund!("Stray"), quantity: "5", price: "60")
+
+    put_targets!(world, [
+      {core, "0.55"},
+      {satellite, held, "0.2"},
+      {satellite, worthless_too, "0.05"},
+      {satellite, wish, "0.15"},
+      {satellite, never_quoted, "0.05"}
+    ])
+
+    allocation = read!(world, tree, %{worthless => "0", worthless_too => "0"})
+
+    positions =
+      Enum.flat_map(allocation.categories, & &1.positions) ++ allocation.unassigned.positions
+
+    assert Map.new(
+             positions,
+             &{&1.security_name,
+              {digits(&1.unit_price, 4), &1.hint_basis, &1.rebalance_quantity != nil,
+               if(&1.held, do: &1.unit_price && &1.price_date, else: &1.quote_date)}}
+           ) == %{
+             # the price in EUR, what the hint rests on, whether there is one,
+             # the price's day
+             "Alpha" => {"60", :category_share, true, ~D[2026-07-17]},
+             # 50 dollars at 1.1
+             "Dollar" => {"45.4545", :category_share, true, ~D[2026-07-16]},
+             "Worthless" => {nil, nil, false, nil},
+             "Held" => {"30", :own_target, true, ~D[2026-07-15]},
+             "Worthless with a target" => {nil, nil, false, nil},
+             "Wish" => {"25", :own_target, true, ~D[2026-07-18]},
+             "Never quoted" => {nil, nil, false, nil},
+             "Loose" => {nil, nil, false, nil},
+             "Stray" => {nil, nil, false, nil}
+           }
+
+    for %{unit_price: %Decimal{} = price} = position <- positions do
+      amount = Decimal.mult(position.rebalance_quantity, price)
+
+      assert {position.security_name, digits(amount, 20)} ==
+               {position.security_name, digits(position.drift_value, 20)}
+    end
   end
 
   # User story (ADR-0040, amendment of 2026-12-05, points 4 to 6):

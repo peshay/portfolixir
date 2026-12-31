@@ -352,6 +352,9 @@ describe("the classification, target and plan tools", () => {
   // - The drift read names each target's source, the target a drift was
   //   measured against with the formula and its two exceptions, and what a
   //   row without a target has none of.
+  // - It names the price a quantity was divided by, that price's day, and
+  //   whether the hint is the security's own or a share (ADR-0062, amendment
+  //   of 2026-12-31).
   // - A plan version carries no cash target: it is the view's, and it stays
   //   when a version is copied or deleted.
   // - The category writes say which parent is refused.
@@ -408,8 +411,13 @@ describe("the classification, target and plan tools", () => {
       "what the top level sums to":
         /top_level_target_sum is the roots' targets plus the cash target \(not on the currency tree\)/,
       "what is steered and not held": /A SOLL > 0 position not yet held appears with IST 0/,
-      "when it has no hint": /both null for one valued at 0/,
-      "where its basis is": /computation_basis \(with positions\): the share's basis and its null gaps/
+      "what a hint was computed with": [
+        /unit_price \(base currency\) is what that quantity was divided by, of price_date/,
+        /not held: the latest quote, of quote_date/,
+        /hint_basis own_target or category_share \(no own SOLL: its share by value\)/
+      ],
+      "when it has no hint": /both null without a quantity, as at value 0/,
+      "where its basis is": /computation_basis \(with positions\): the hints' basis and null gaps/
     },
 
     [PLANS]: {

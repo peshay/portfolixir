@@ -5212,10 +5212,18 @@ Beispiel-Payloads für Konten:
   sind ohne Plan, für `unassigned`-Positionen ohne eigenes Positions-Soll und
   für eine mit `0` bewertete Position ohne eigenes Soll `null`, die keinen
   Anteil an der Drift ihrer Kategorie hat (E25 S4); die Seite zeigt „—“ und
-  sortiert eine solche Zeile hinter die Zeilen mit Drift. Mit den
-  Positionszeilen nennt `computation_basis` im Payload die Grundlage des
-  Drift-Anteils (`drift_value`) und diese Lücken. Einträge kommen größte zuerst, Wertpapiere über Depots
-  zusammengeführt; das ist es, was der äußerste Ring des Sunburst rendert.
+  sortiert eine solche Zeile hinter die Zeilen mit Drift. Neben der
+  Stückzahl stehen der Preis, durch den sie geteilt wurde, und worauf sie
+  beruht: `unit_price` (Decimal-String, in `base_currency`; beide
+  multipliziert ergeben `drift_value`) und `hint_basis`, `"own_target"`, wo
+  die Position ein eigenes Ziel hat, `"category_share"`, wo sie ihren Anteil
+  an der Drift der Kategorie trägt. Beide sind `null`, wo
+  `rebalance_quantity` es ist. `price_date` nennt den Tag des Preises, zu dem
+  eine gehaltene Position bewertet ist, `quote_date` (unten) den einer
+  Position ohne Bestand. Mit den Positionszeilen nennt `computation_basis` im
+  Payload, was der Drift-Anteil (`drift_value`), `unit_price` und
+  `hint_basis` sind, und diese Lücken. Einträge kommen größte zuerst,
+  Wertpapiere über Depots zusammengeführt; das ist es, was der äußerste Ring des Sunburst rendert.
   **Positions-Soll (ADR-0030 Slice 2a):** die `positions` einer Kategorie sind
   die Vereinigung ihrer gehaltenen Positionen und der Positions-Ziel-Zeilen des
   aktiven Plans, je Wertpapier zusammengeführt. Jeder Eintrag trägt zusätzlich
