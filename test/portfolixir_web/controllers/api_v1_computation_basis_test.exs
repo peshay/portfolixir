@@ -73,7 +73,8 @@ defmodule PortfolixirWeb.ApiV1ComputationBasisTest do
       {book <> "/risk", ["metrics"], @parts},
       {book <> "/policy_findings", [], @parts},
       {"/crashes", [], ~w(input_series comparison gaps)},
-      {"/crashes/#{crash}/rankings", [], @parts}
+      {"/crashes/#{crash}/rankings", [], @parts},
+      {"/crashes/comparison", [], @parts}
     ]
 
     # Its basis is the position rows' drift share alone.

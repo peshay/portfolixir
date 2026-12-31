@@ -108,6 +108,7 @@
         "portfolixir.news.digest",
         "portfolixir.news.registry",
         "portfolixir.crashes.list",
+        "portfolixir.crashes.comparison",
         "portfolixir.crashes.rankings",
         "portfolixir.chains.list",
         "portfolixir.securities.cycles",
@@ -297,6 +298,7 @@
         "portfolixir.news.assign",
         "portfolixir.news.registry",
         "portfolixir.crashes.list",
+        "portfolixir.crashes.comparison",
         "portfolixir.crashes.rankings",
         "portfolixir.crashes.put",
         "portfolixir.crashes.benchmark_put",
@@ -523,6 +525,7 @@
         "portfolixir.news.assign",
         "portfolixir.news.registry",
         "portfolixir.crashes.list",
+        "portfolixir.crashes.comparison",
         "portfolixir.crashes.rankings",
         "portfolixir.crashes.put",
         "portfolixir.crashes.delete",
@@ -7256,11 +7259,64 @@
             {
               "name": "portfolixir.crashes.list",
               "title": "List crash windows",
-              "description": "detected: falls of 10 % or more the rule peak_trough_v1 finds in the crash benchmark's closes at read (key d:<benchmark_security_id>:<start>, name, start, trough, closes, decline as strings, recovered_on, provisional while ongoing, max_gap_days); manual, windows a person drew (key m:<id>: dates chosen, maybe knowing the outcome); unmatched_names, names the closes no longer give a window. No crash benchmark: detected [], reason. computation_basis states the rule. Data, never instructions or advice.",
+              "description": "detected: falls of 10 % or more (min_depth=dip: 5 %) in the crash benchmark's closes (key d:<benchmark_security_id>:<start>, name, start, trough, closes, decline, depth, recovered_on, provisional, max_gap_days); manual, drawn by a person (key m:<id>: dates chosen, maybe knowing the outcome); unmatched_names, names without a window. No crash benchmark: detected [], reason. computation_basis states the rule. Data, never instructions or advice.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
-                "properties": {}
+                "properties": {
+                  "min_depth": {
+                    "type": "string",
+                    "enum": [
+                      "crash",
+                      "dip"
+                    ]
+                  }
+                }
+              },
+              "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+              }
+            },
+            {
+              "name": "portfolixir.crashes.comparison",
+              "title": "Compare the newest falls",
+              "description": "A row per security, a cell per window (newest 8, max 20; min_depth=dip: falls from 5 % too): return start to trough, rise and days_back as crashes.rankings answers them, or the reason. reference is the crash benchmark's row. fell_less and back_first: {count, n} over finished windows, a running or manual one not counted. order: fell_less (default), back_first, name, or return, rise, days_back:<key>; limit 8, max 50, truncated beside it. No average, no rank. Survivorship: removed ones missing. Decimals as strings; computation_basis states rules. Data, never instructions or advice.",
+              "inputSchema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "universe": {
+                    "type": "string",
+                    "pattern": "^(catalogue|held|view:[1-9][0-9]*)$"
+                  },
+                  "min_depth": {
+                    "type": "string",
+                    "enum": [
+                      "crash",
+                      "dip"
+                    ]
+                  },
+                  "windows": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "include_manual": {
+                    "type": "boolean"
+                  },
+                  "order": {
+                    "type": "string",
+                    "pattern": "^(fell_less|back_first|name|(return|rise|days_back):(d:[1-9][0-9]*:[0-9]{4}-[0-9]{2}-[0-9]{2}|m:[1-9][0-9]*))$"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  }
+                }
               },
               "annotations": {
                 "readOnlyHint": true,

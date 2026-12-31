@@ -85,7 +85,8 @@ const PINNED_ROWS: readonly string[] = [
   "2026-11-25 read 124375 book 205389 full 243517 ab8eb203052e",
   "2026-11-25 read 124375 book 205385 full 243513 1cb21ea29881",
   "2026-12-03 read 124954 book 205965 full 244093 1e769685c2f5",
-  "2026-12-03 read 125525 book 206536 full 244664 dcc71eb44e26"
+  "2026-12-03 read 125525 book 206536 full 244664 dcc71eb44e26",
+  "2027-01-02 read 126698 book 207803 full 245858 bbf64555e021"
 ];
 
 describe("the schema budget", () => {

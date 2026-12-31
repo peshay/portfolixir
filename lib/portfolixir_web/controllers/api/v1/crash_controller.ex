@@ -10,6 +10,14 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
       crash benchmark, or `reason` when none is chosen; the rule's
       computation basis. `min_depth` (`crash`, the default, or `dip` for the
       falls from 5 % too; the amendment of 2027-01-01, J2).
+    * `GET /api/v1/crashes/comparison` — the newest windows side by side, a
+      row per security and a cell per window, with the crash benchmark's own
+      row and two counts over the finished windows, each with its n (the
+      amendment of 2027-01-01, J3 to J5). `universe` as below, `min_depth` as
+      above, `windows` (default 8, at most 20), `include_manual` (`true` shows
+      the manual windows too), `order` (`fell_less`, the default, `back_first`,
+      `name`, or `return:<key>`, `rise:<key>` or `days_back:<key>`) and `limit`
+      (default 8, capped at 50 and echoed, `truncated` beside it).
     * `GET /api/v1/crashes/:key/rankings` — one list of the window `key`:
       `list` (`losers`, the default, `winners` or `rebounders`), `universe`
       (`catalogue`, the default; `held`, the securities held today in any
@@ -38,6 +46,7 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
   use PortfolixirWeb, :controller
 
   alias Portfolixir.Crashes
+  alias Portfolixir.Crashes.Comparison
   alias Portfolixir.Crashes.Rankings
   alias PortfolixirWeb.Api.V1.ClosedBody
   alias PortfolixirWeb.Api.V1.CrashJSON
@@ -47,6 +56,7 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
   plug(PortfolixirWeb.Api.V1.BodyObject, "window" when action in [:create, :update])
 
   @index_params ~w(min_depth)
+  @comparison_params ~w(universe min_depth windows include_manual order limit)
   @rankings_params ~w(list universe limit include_unanswered projection)
   @default_limit 8
   @name_fields ~w(name)
@@ -62,6 +72,18 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
       json(conn, %{data: CrashJSON.windows(Crashes.list_windows(min_depth: min_depth))})
     else
       {:error, errors} -> ClosedBody.refuse(conn, errors)
+    end
+  end
+
+  def comparison(conn, _params) do
+    params = conn.query_params
+
+    with :ok <- closed_read(conn, @comparison_params),
+         {:ok, opts} <- comparison_opts(params),
+         {:ok, payload} <- Crashes.comparison(defaulted(params, "universe", "catalogue"), opts) do
+      json(conn, %{data: CrashJSON.comparison(payload, opts[:limit])})
+    else
+      {:error, refusal} -> refuse(conn, refusal)
     end
   end
 
@@ -132,9 +154,39 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
     end
   end
 
+  defp comparison_opts(params) do
+    with {:ok, min_depth} <- min_depth(params),
+         {:ok, windows} <- windows(params),
+         {:ok, include_manual} <- flag(params, "include_manual"),
+         {:ok, limit} <- limit(params) do
+      {:ok,
+       [
+         min_depth: min_depth,
+         windows: windows,
+         include_manual: include_manual,
+         order: defaulted(params, "order", Comparison.default_order()),
+         limit: limit
+       ]}
+    end
+  end
+
+  # How many windows stand side by side: refused above the most, not capped,
+  # because a cut would drop the falls the caller named.
+  defp windows(params) do
+    with value when value not in [nil, ""] <- Map.get(params, "windows"),
+         true <- is_binary(value),
+         {count, ""} <- Integer.parse(value),
+         true <- count in 1..Comparison.max_windows() do
+      {:ok, count}
+    else
+      absent when absent in [nil, ""] -> {:ok, Comparison.default_windows()}
+      _other -> {:error, :invalid_windows}
+    end
+  end
+
   defp rankings_opts(params) do
     with {:ok, limit} <- limit(params),
-         {:ok, include_unanswered} <- include_unanswered(params) do
+         {:ok, include_unanswered} <- flag(params, "include_unanswered") do
       {:ok,
        [
          list: defaulted(params, "list", "losers"),
@@ -153,11 +205,11 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
     end
   end
 
-  defp include_unanswered(params) do
-    case Map.get(params, "include_unanswered") do
+  defp flag(params, name) do
+    case Map.get(params, name) do
       value when value in [nil, "", "false"] -> {:ok, false}
       "true" -> {:ok, true}
-      _other -> {:error, %{include_unanswered: ["is invalid: true or false"]}}
+      _other -> {:error, %{name => ["is invalid: true or false"]}}
     end
   end
 
@@ -238,6 +290,21 @@ defmodule PortfolixirWeb.Api.V1.CrashController do
 
   defp refuse(conn, :invalid_universe),
     do: ClosedBody.refuse(conn, %{universe: ["is invalid: catalogue, held or view:<id>"]})
+
+  defp refuse(conn, :invalid_windows),
+    do:
+      ClosedBody.refuse(conn, %{
+        windows: ["is invalid: a whole number from 1 to #{Comparison.max_windows()}"]
+      })
+
+  defp refuse(conn, :invalid_order),
+    do:
+      ClosedBody.refuse(conn, %{
+        order: [
+          "is invalid: fell_less, back_first, name, or return, rise or days_back with a " <>
+            "window of this answer, as return:<key>"
+        ]
+      })
 
   defp refuse(conn, :invalid_limit),
     do: ClosedBody.refuse(conn, %{limit: ["is invalid: a positive integer, at most 50"]})

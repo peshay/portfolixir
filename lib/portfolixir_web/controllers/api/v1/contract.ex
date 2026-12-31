@@ -47,6 +47,38 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 49,
+      # Dips, and several falls side by side (ADR-0058, amendment of 2027-01-01).
+      date: ~D[2027-01-02],
+      summary:
+        "Sprint 44, E1 to E3 (ADR-0058, amendment of 2027-01-01, J1 to J5): the crash rule " <>
+          "also finds dips, falls from 5 % to under 10 %, for a caller who asks for them, " <>
+          "and one read puts the newest falls side by side, a row per security. No window, " <>
+          "key, name or figure of the crashes is changed.",
+      endpoints: ["GET /api/v1/crashes/comparison"],
+      tools: ["portfolixir.crashes.comparison"],
+      parameters: [
+        "GET /api/v1/crashes (portfolixir.crashes.list) takes min_depth: crash, the default, " <>
+          "answers the falls of 10 % or more as before, dip those from 5 % too. Each detected " <>
+          "window carries depth, crash or dip, and the computation basis min_depth and the " <>
+          "threshold answered from",
+        "GET /api/v1/crashes/:key/rankings (portfolixir.crashes.rankings) and the name's " <>
+          "PUT take a dip's key like a crash's; the answer's window carries depth, null for a " <>
+          "manual one",
+        "GET /api/v1/crashes/comparison (portfolixir.crashes.comparison) takes universe " <>
+          "(catalogue, held or view:<id>), min_depth, windows (8, at most 20), " <>
+          "include_manual, order (fell_less, back_first, name, or return, rise or days_back " <>
+          "with a window's key, as return:<key>) and limit (8, at most 50). It answers the " <>
+          "windows, newest first, the crash benchmark's own row as reference, and per " <>
+          "security a cell per window with the figures the rankings answer, plus fell_less " <>
+          "and back_first, each {count, n} over the finished detected windows"
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 48,
       # The dashboard answers the question it raises (Sprint 43).
       date: ~D[2026-12-31],

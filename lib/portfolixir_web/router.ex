@@ -545,6 +545,7 @@ defmodule PortfolixirWeb.Router do
     # and deleted, journaled. A key is d:<benchmark>:<start> or m:<id>.
     get("/crashes", CrashController, :index)
     post("/crashes", CrashController, :create)
+    get("/crashes/comparison", CrashController, :comparison)
     get("/crashes/:key/rankings", CrashController, :rankings)
     put("/crashes/:key", CrashController, :update)
     delete("/crashes/:key", CrashController, :delete)

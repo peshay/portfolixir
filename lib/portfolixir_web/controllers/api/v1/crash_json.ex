@@ -77,6 +77,38 @@ defmodule PortfolixirWeb.Api.V1.CrashJSON do
   end
 
   @doc """
+  `GET /api/v1/crashes/comparison`: `Portfolixir.Crashes.comparison/2`'s
+  answer. A cell names a reason only where the figure is missing, and the day
+  it was back only where the rise could be measured, so that the rows stay
+  short. `limit` is the one the read applied.
+  """
+  @spec comparison(map(), pos_integer()) :: map()
+  def comparison(payload, limit) do
+    {basis, payload} = Map.pop!(payload, :basis)
+
+    payload
+    |> Map.merge(%{
+      benchmark: benchmark(payload.benchmark),
+      reference: payload.reference && compared(payload.reference),
+      rows: Enum.map(payload.rows, &compared/1),
+      limit: limit,
+      truncated: payload.securities > length(payload.rows)
+    })
+    |> plain()
+    |> Map.put(:computation_basis, plain(basis))
+  end
+
+  defp compared(%{cells: cells} = row), do: %{row | cells: Enum.map(cells, &cell/1)}
+
+  defp cell(cell) do
+    missing =
+      if(cell.return, do: [:return_reason], else: []) ++
+        if(cell.rise, do: [:rise_reason], else: [:back_on, :days_back, :not_yet])
+
+    Map.drop(cell, missing)
+  end
+
+  @doc """
   A written window: a detected window's name (`WindowName`, read back as
   the detected window it names) or a manual window (`ManualWindow`), each
   under its key.

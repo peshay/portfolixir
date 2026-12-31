@@ -929,8 +929,26 @@ export const CEILING_HISTORY: readonly CeilingRow[] = [
       book: 573,
       full: 573
     }
-  }
+  },
   // --- S33 D4 end ---
+  {
+    since: "2027-01-02",
+    why:
+      "Sprint 44, E3 (ADR-0058, amendment of 2027-01-01): crashes.comparison, the newest " +
+      "falls side by side, raises each profile by its own 1,279 bytes and no more; the list's " +
+      "separator and crashes.list's min_depth are paid for by that tool's own description, " +
+      "which leaves the rule's name to the computation basis, and each ceiling is lowered " +
+      "to the figure measured: read 126,698, book 207,803 and full 245,858",
+    read: 126_698,
+    book: 207_803,
+    full: 245_858,
+    raisedBy: {
+      tools: ["portfolixir.crashes.comparison"],
+      read: 1_279,
+      book: 1_279,
+      full: 1_279
+    }
+  }
 ];
 
 const inForce = CEILING_HISTORY[CEILING_HISTORY.length - 1];

@@ -1452,8 +1452,12 @@ journalisiert (`resource_type` `crash_window_name` für einen Namen,
 
 **`GET /api/v1/crashes`**
 
-Die Fenster, wie jeder Leser sie liest. Er nimmt keinen Parameter (jeder
-ergibt `422`, das ihn nennt). `data` trägt:
+Die Fenster, wie jeder Leser sie liest. Ein Query-Parameter, optional:
+`min_depth`, `crash` (Vorgabe) für die Rückgänge ab 10 %, oder `dip` auch für
+die ab 5 %. Die Crashes sind in beiden Antworten dieselben Fenster mit
+denselben Schlüsseln und Namen. Ein anderer Wert ergibt `422` mit
+`errors.min_depth` `["is invalid: crash or dip"]`, jeder andere Parameter
+`422`, das ihn nennt. `data` trägt:
 
 - `benchmark` — der Crash-Benchmark: `{id, name, isin, currency_code,
   benchmark_security}` (`benchmark_security` ist `flagged`, `held` oder
@@ -1466,7 +1470,10 @@ ergibt `422`, das ihn nennt). `data` trägt:
   `name` (`null`, solange unbenannt), `start` (das Datum des Hochs),
   `peak_close`, `trough`, `trough_close`, `decline` (der Fall vom Hoch zum
   Tiefpunkt als Bruch, negativ; die Kurse und der Rückgang als
-  Dezimal-Strings in der eigenen Währung des Benchmarks), `recovered_on`
+  Dezimal-Strings in der eigenen Währung des Benchmarks), `depth` (`crash`,
+  wenn der Tiefpunkt mindestens 10 % unter dem Hoch liegt, `dip` ab 5 % bis
+  darunter; ein Dip, der weiter fällt, ist ein Crash unter demselben Schlüssel
+  und Namen), `recovered_on`
   (`null`, solange es läuft), `provisional` und `max_gap_days`, der längste
   Abstand in Kalendertagen zwischen zwei aufeinanderfolgenden Kursen vom
   Start bis zur Erholung (oder, solange vorläufig, bis zum letzten Kurs),
@@ -1488,9 +1495,79 @@ ergibt `422`, das ihn nennt). `data` trägt:
   anderen (wird jener wieder gewählt, kehrt er zurück). Ein Name wird nie
   geraten einem anderen Fenster zugeordnet (ADR-0058 §3).
 - `computation_basis` — die der Regel: `rule` (`peak_trough_v1`),
-  `threshold` (`"0.10"`), `comparison`, `peak_ties`, `trough_ties`,
+  `min_depth`, `threshold` (`"0.10"`, oder `"0.05"` mit `min_depth=dip`),
+  `comparison`, `depth`, `peak_ties`, `trough_ties`,
   `input_series`, `currency` (die des Benchmarks, oder `null`),
   `currency_note`, `split_adjustment`, `gaps` und `recovery`.
+
+**`GET /api/v1/crashes/comparison`**
+
+Die neuesten Fenster nebeneinander: eine Zeile je Wertpapier, eine Zelle je
+Fenster (ADR-0058, Nachtrag vom 2027-01-01). Beim Lesen abgeleitet und nie
+gespeichert. Query-Parameter, jeder optional, ein leerer Wert zählt als nicht
+gesendet:
+
+- `universe` — `catalogue` (Vorgabe), `held` oder `view:<id>`, wie die
+  Ranglisten unten es lesen;
+- `min_depth` — `crash` (Vorgabe) oder `dip`, wie oben;
+- `windows` — wie viele, die neuesten nach ihrem Start: Vorgabe 8, von 1 bis
+  20;
+- `include_manual` — `true` zeigt auch die manuellen Fenster; `false` oder
+  nicht gesendet lässt sie weg;
+- `order` — `fell_less` (Vorgabe) oder `back_first`, der höhere Anteil zuerst,
+  bei gleichem Anteil das größere `n`; `name`; oder die Zahl eines Fensters:
+  `return:<key>` und `rise:<key>` die höchste zuerst, `days_back:<key>` die
+  wenigsten zuerst und danach, wer noch nicht zurück ist. Eine Zeile ohne die
+  Zahl steht am Ende. Gleichstände wie in den Ranglisten. Eine Reihenfolge ist
+  die Wahl des Aufrufers: Keine Zeile trägt einen Rang;
+- `limit` — Vorgabe 8, eine positive ganze Zahl; über 50 wird auf 50 gekappt.
+
+`data` trägt:
+
+- `windows` — das neueste zuerst, je `{key, kind, name, start, trough, depth,
+  provisional, recovered_on, max_gap_days}`, wie die Ranglisten ein Fenster
+  nennen, dazu `counted` (`true` für ein erkanntes Fenster, das sich erholt
+  hat), `measured_to`, der Tag, bis zu dem die Anstiege daneben gemessen sind,
+  `rise_provisional` (`true`, solange die Erholungsspanne nicht zu Ende ist
+  oder das Fenster noch läuft) und `completes_on`;
+- `rows` — höchstens `limit`, je mit `security`, `held`, `cells` in der
+  Reihenfolge der Fenster und den beiden Zählungen;
+- eine Zelle — `key`, `return` (die Kursrendite in EUR von `start` bis
+  `trough`) und `rise` mit `back_on`, `days_back` und `not_yet`: die Zahlen,
+  die die Ranglisten dieses Fensters für das Wertpapier liefern, auf die
+  Ziffer genau. Eine Zahl, die sich nicht messen lässt, ist `null`, und ihr
+  Grund steht daneben, als `return_reason` oder `rise_reason`
+  (`no_close_at_start`, `no_close_at_end`, `no_fx_rate`);
+- `fell_less` — `{count, n}`: in wie vielen der `n` gezählten Fenster, in denen
+  sich Wertpapier und Benchmark messen ließen, seine Rendite über der des
+  Benchmarks lag. Eine gleiche Rendite ist nicht weniger;
+- `back_first` — `{count, n}`: in wie vielen es an einem früheren Tag als der
+  Benchmark wieder bei seinem Kurs vom Start war. Derselbe Tag ist nicht
+  früher, und wer noch nicht zurück ist, steht nur in `n`;
+- `reference` — die eigene Zeile des Crash-Benchmarks, `{security_id, cells}`,
+  oder `null` ohne ihn; dann ist jedes `n` 0;
+- `benchmark` und `reason` wie im Lesen der Fenster; `universe`, `min_depth`,
+  `order` und `limit`, zurückgegeben; `securities`, wie viele das Universum
+  hat, und `truncated`, ob Zeilen fehlen;
+- `computation_basis` — `rule`, `threshold`, `min_depth`, `windows`, `cells`,
+  `reference`, `counts`, `order`, `order_rule`, `provisional`, und aus den
+  Ranglisten `universe`, `input_series`, `currency`, `detection_currency`,
+  `currency_note`, `close_lookup`, `staleness_days`, `split_adjustment`, `fx`,
+  `recovery_span_months`, `recovery_span`, `days_back_unit`, `days_back`,
+  `gaps` und `survivorship`.
+
+Ein Fenster, das noch läuft, wird gezeigt und nicht gezählt, weil sich sein
+Tiefpunkt noch verschieben kann. Ein manuelles Fenster wird auf Wunsch gezeigt
+und nicht gezählt, weil seine Daten nach dem Ergebnis gewählt sein können. Über
+die Fenster hinweg gibt es keinen Durchschnitt, keine Note und keinen Rang:
+Eine Handvoll ungleicher Rückgänge trägt das nicht.
+
+Ablehnungen, je `422`, das den Parameter nennt: `universe`, `min_depth`,
+`limit` und `include_manual` wie in den anderen Lesezugriffen; `windows` `["is
+invalid: a whole number from 1 to 20"]`; `order` `["is invalid: fell_less,
+back_first, name, or return, rise or days_back with a window of this answer, as
+return:<key>"]`, auch für den Schlüssel eines Fensters, das die Antwort nicht
+zeigt. Ein `view:<id>`, dessen Ansicht es nicht gibt, ergibt `404`.
 
 **`GET /api/v1/crashes/:key/rankings`**
 
@@ -1554,8 +1631,9 @@ keinen Rang (ADR-0058 §5, Ergänzung vom 2026-11-12, Teil 2).
 
 `data` trägt:
 
-- `window` — `{key, kind, name, start, trough, provisional, recovered_on,
-  max_gap_days}` (die letzten beiden `null` bei einem manuellen Fenster);
+- `window` — `{key, kind, name, start, trough, depth, provisional,
+  recovered_on, max_gap_days}` (`depth` und die letzten beiden `null` für ein
+  manuelles Fenster);
 - `list`, `universe` und `limit`, zurückgegeben;
 - die gemessenen Daten: `from` und `to` bei Verlierern und Gewinnern (`start`
   und `trough` des Fensters); `low_from`, `low_to` (die Tage, aus denen ein
@@ -1701,12 +1779,16 @@ einem neuen Schlüssel.
 
 **Die MCP-Tools.**
 
-Der MCP-Begleitdienst ruft diese Routen über fünf Tools auf, die je in ihrer
-Beschreibung sagen, dass sie Daten liefern, nie Anweisungen; die beiden
+Der MCP-Begleitdienst ruft diese Routen über sechs Tools auf, die je in ihrer
+Beschreibung sagen, dass sie Daten liefern, nie Anweisungen; die drei
 Lesezugriffe sagen nie Anweisungen oder einen Rat:
 
-- `portfolixir.crashes.list` — `GET /api/v1/crashes`, kein Parameter; ein
+- `portfolixir.crashes.list` — `GET /api/v1/crashes` mit `min_depth`; ein
   Lesezugriff, in `read`, `book` und `full`.
+- `portfolixir.crashes.comparison` — `GET /api/v1/crashes/comparison` mit
+  `universe`, `min_depth`, `windows` (1 bis 20), `include_manual` (ein
+  Boolean), `order` und `limit` (1 bis 50); ein Lesezugriff, in `read`, `book`
+  und `full`.
 - `portfolixir.crashes.rankings` — `GET /api/v1/crashes/:key/rankings` mit
   `key` (Pflicht), `list`, `universe`, `limit` (1 bis 50),
   `include_unanswered` (ein Boolean) und `projection` (`slim` oder `full`);
