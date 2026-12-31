@@ -536,7 +536,12 @@ Analog-Bänder des nächsten Tiefs und des nächsten Tops als Kästen, ein
 Zeitraum mal eine Preisspanne. **L** die beiden Bänder darüber als Begleiter,
 jedes mit beiden Enden seiner Spanne, seinem Zeitraum und dem n seiner Teile;
 **XL** die Bänder links vom Bild, der Name jedes Bands im Bild, wo er Platz
-hat, und der letzte Schlusskurs in der Zeile. Keine Prognose, kein Kursziel.
+hat, und der letzte Schlusskurs in der Zeile. Unter den Bändern, in XL unter
+dem des nächsten Tiefs, steht das **Tief bisher** des laufenden Zyklus, auch
+wenn es nach dem Zeitraum des Bands kam: sein Kurs, sein Datum und sein Fall
+vom Top des Zyklus, in **XL** auch die Tage nach diesem Top und nach dem
+Bandende. Es steht erst mit dem nächsten Halving fest. Keine Prognose, kein
+Kursziel.
 
 **Quelle:**
 

@@ -509,7 +509,11 @@ one dashed) and the next low's and the next top's analog bands as boxes, a
 window by a price range. **L** the two bands over it as companions, each
 with both ends of its range, its window and the n of its parts; **XL** the
 bands at the picture's left, each band's name on the picture where it has
-room, and the last close on the line. Not a forecast, no price target.
+room, and the last close on the line. Under the bands, at XL under the next
+low's, stands the running cycle's **low so far**, also when it came after
+the band's window: its price, its date and its fall from the cycle's top, at
+**XL** also the days after that top and after the band's end. It is not
+final until the next halving. Not a forecast, no price target.
 
 **Source:**
 
