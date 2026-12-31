@@ -7,7 +7,8 @@ description: "Every user-visible function becomes a registered widget that draws
 # ADR-0062: Every function a widget — dashboards composed from widgets, one period above them
 
 - **Status:** Accepted. Amended on 2026-11-25, 2026-12-02, 2026-12-03,
-  2026-12-08, 2026-12-10, 2026-12-13, 2026-12-15, 2026-12-17 and 2026-12-31.
+  2026-12-08, 2026-12-10, 2026-12-13, 2026-12-15, 2026-12-17, 2026-12-31 and
+  2027-01-01.
 - **Date:** 2026-11-21
 - **Builds on:** 0002, 0017, 0022.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0062-widgets-and-composed-dashboards.md)
@@ -393,3 +394,24 @@ Overview's address `/` opens the first dashboard.
 6. The API gains the composition on the valuation, the unit price and the
    hint's basis on the allocation, and the two settings of the performance
    item. No route is added.
+
+## Amendment: two crash widgets become one (2027-01-01)
+
+1. **„Dips im Vergleich“ (`dips`) replaces two kinds**, the crashes compared
+   (`crashes`) and the rebounders after crashes (`rebounders`). It shows a row
+   per security and a column per fall (ADR-0058's amendment of 2027-01-01). *Why
+   one:* the first showed one figure per fall, the second three lists beside
+   each other, and both are cells of the same table. Four kinds on one subject
+   made the gallery ask the operator which of them answers a question.
+2. **A stored item moves, it is not dropped.** One migration turns each of the
+   two kinds into `dips` at its place, in its size and with its view. The
+   rebounders open in the view „Erholt“. This departs from the rule that a
+   retired kind is dropped with the next save. *Why:* that rule is for a kind
+   without a successor.
+3. **An item of the kind can keep its view:** what it shows (`mode`: `fall` or
+   `recovery`) and from which depth (`depth`: `dip` or `crash`), as the
+   performance section keeps its own (the amendment of 2026-12-31, point 3).
+4. **A layout sent with one of the two old kinds is refused** and names the new
+   one, so that an agent's stored layout does not lose a tile in silence.
+5. The crash chart keeps its kind and draws the dips too, paler than the
+   crashes and named in words.

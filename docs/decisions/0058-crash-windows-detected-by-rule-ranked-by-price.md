@@ -1,13 +1,13 @@
 ---
 layout: docs
 title: "ADR-0058: Crash windows — detected by one rule on one benchmark, named by hand, ranked by price"
-description: "A crash is a fall of 10 % or more in the closes of one chosen benchmark. One rule fixes its dates at every read. Other windows are drawn by hand and marked. Lists rank securities by price, without a verdict."
+description: "A crash is a fall of 10 % or more in the closes of one chosen benchmark, a dip one of 5 % or more. One rule fixes their dates at every read. Other windows are drawn by hand and marked. Lists rank securities by price, without a verdict."
 ---
 
 # ADR-0058: Crash windows — detected by one rule on one benchmark, named by hand, ranked by price
 
-- **Status:** Accepted on 2026-11-08, amended on 2026-11-12 (twice) and
-  2026-11-19.
+- **Status:** Accepted on 2026-11-08, amended on 2026-11-12 (twice),
+  2026-11-19 and 2027-01-01.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0058-crash-windows-detected-by-rule-ranked-by-price.md)
 - **Builds on:** ADR-0046 (as amended on 2026-11-07), ADR-0054
 
@@ -40,7 +40,8 @@ day without a close is skipped, never filled.
 
 1. The peak is the highest close so far, and among equal ones the latest.
 2. A window opens on the first close that is at least 10 % below the peak. Its
-   start is the day of the peak. The threshold is fixed, not a setting.
+   start is the day of the peak. The threshold is fixed, not a setting. A
+   second fixed threshold, 5 %, names a dip (the amendment of 2027-01-01).
 3. Its trough is the lowest close before the series is back at the peak, and
    among equal ones the earliest.
 4. The window closes on the first close at or above the peak. That close is the
@@ -150,7 +151,8 @@ them. These are levels (a) and (b) of the scope ladder in `AGENTS.md`, derived
 figures and comparisons. Level (d), backtesting, would replay a rule as if
 someone had followed it. A window is a recorded range of dates, not a forecast
 or a signal. No answer says what to buy in the next crash, no figure scores a
-decision, and nothing is added up to a score across crashes.
+decision, and nothing is added up to a score across crashes. A count over
+several windows is allowed only as the amendment of 2027-01-01 words it.
 
 ### 9. Surfaces
 
@@ -196,3 +198,48 @@ decision, and nothing is added up to a score across crashes.
 ## Amendment of 2026-11-19 — the lists answer slim by default
 
 - **H1:** The closes behind each return come only on request (§6).
+
+## Amendment of 2027-01-01 — dips, and several windows side by side
+
+The operator asked for more such moments than the rule finds, for the
+securities that hold in them and for the ones that come back soon. At 10 % a
+broad index has one window every few years, too few to see either. On the
+closes of one public world index the rule finds three windows at 10 % and
+seven at 5 %.
+
+- **J1: a second fixed threshold.** A fall of at least 10 % from its peak to
+  its trough stays a crash. One of at least 5 % and under 10 % is a **dip**.
+  Everything else in §2 is unchanged. *Why every stored name keeps its
+  window:* the start is the peak and the end is the recovery, and neither
+  depends on the threshold. A lower threshold only adds windows between the
+  known ones. A dip that falls on becomes a crash under the same key.
+- **J2: asked for, never by surprise.** Every answer carries a window's depth,
+  `crash` or `dip`. The API and the companion list crashes alone unless the
+  caller asks for falls from 5 %. *Why:* a caller of today gets the same
+  windows as before. Two values and no free one, because of §1's reason: two
+  agents must not read different windows. A dip can be named like a crash, and
+  its name never appears as unmatched because the caller asked for crashes.
+- **J3: several windows in one answer.** For each security and each of the
+  newest windows, the answer holds the return of the losers' list and the rise,
+  the days back and the open state of the rebounders' list. They are the same
+  figures from the same functions, digit for digit, next to the benchmark's.
+  A security without a close or a rate states its reason in that window's
+  place.
+- **J4: two counts, each with its n.** Over the finished windows in which both
+  could be measured, a security states in how many it fell less than the
+  benchmark, and in how many it was back at its close at the start on an
+  earlier day than the benchmark. A window that still runs is shown and not
+  counted, because its trough can move. *Why a count and no more:* it repeats
+  what the row already shows and can be checked by eye. An average, a grade or
+  a weight would turn a handful of unlike falls into one figure, and that
+  stays out (§8). A manual window is shown on request and not counted, because
+  its dates may have been chosen after the outcome (§7).
+- **J5: an order is chosen, not awarded.** The rows can be sorted by the name,
+  by any window and by either count. Two counts compare by their share, then by
+  the larger n, then by §5's order of ties. No answer carries a rank across
+  windows.
+- **J6: what stays out.** A dip inside a crash that has not recovered is not a
+  window of its own, because there is one peak. A rule for fast falls (at least
+  X % within N days) would find it, and is a rule of its own with two more
+  numbers to defend. A sector's falls need a benchmark per sector. Both stay
+  ideas (I55, I70).
