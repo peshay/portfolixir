@@ -70,6 +70,31 @@ defmodule Portfolixir.Portfolios.Composition do
   end
 
   @doc """
+  The classes a small tile lists of `classes` (`by_asset_class/3`'s): the
+  `count` largest, and the others as one part with how many classes it holds,
+  their values and their shares summed. One class more than `count` is listed
+  itself, since a line for it takes the same room; the others are then nil.
+  """
+  @spec largest([part()], pos_integer()) ::
+          {[part()],
+           %{class_count: pos_integer(), value: Decimal.t(), share: Decimal.t() | nil} | nil}
+  def largest(classes, count) when is_integer(count) and count > 0 do
+    case Enum.split(classes, count) do
+      {largest, [_, _ | _] = others} ->
+        {largest,
+         %{class_count: length(others), value: sum(others, :value), share: sum(others, :share)}}
+
+      _one_more_at_most ->
+        {classes, nil}
+    end
+  end
+
+  # A share is nil in every part or in none: it hangs on the total alone.
+  defp sum([first | parts], key) do
+    if first[key], do: Enum.reduce(parts, first[key], &Decimal.add(&2, &1[key]))
+  end
+
+  @doc """
   The computation basis the API and MCP payload state beside the parts
   (AGENTS.md, Hard Rules).
   """

@@ -4,15 +4,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   ADR-0062's amendment of 2026-11-25, point 3; plan D-12; planning boards
   `ux-design-2026-11-25-sprint32/02` ① and `06` ①, variant A): Wealth's
   key-figure band of the tab „Bestände“, drawn as the owner picked it on
-  board 06 — the total with its split into securities and cash, the
-  period's Ergebnis, TTWROR and IRR on one line, and under them the value
-  bridge Anfang + Nettoflüsse + Ergebnis = heute with the multiplier.
+  board 06 — the total with what it consists of, the period's Ergebnis,
+  TTWROR and IRR on one line, and under them the value bridge Anfang +
+  Nettoflüsse + Ergebnis = heute with the multiplier. At S and M it draws
+  what the wealth consists of and not the total, which „Gesamtwert“ shows
+  (ADR-0062's amendment of 2026-12-31, points 1 and 2; board
+  `ux-design-2026-12-31-sprint43/01` ①, variant A).
 
-  **No new figure.** The total, the securities, the cash and the cash
-  quote are the view valuation's (ADR-0024),
-  `Portfolixir.Portfolios.Valuation.for_view/2`, the read `GET
-  /api/v1/valuation` and `GET /api/v1/views/:view_id/valuation` answer; the
-  rest is the performance read's over the widget's period,
+  **No new figure.** The total, the securities, the cash, the cash quote
+  and the parts per asset class (`by_asset_class`) are the view
+  valuation's (ADR-0024), `Portfolixir.Portfolios.Valuation.for_view/2`,
+  the read `GET /api/v1/valuation` and `GET
+  /api/v1/views/:view_id/valuation` answer; the rest is the performance
+  read's over the widget's period,
   `Portfolixir.Portfolios.Performance.for_view/2`, which `GET
   /api/v1/performance` answers for the same parameters
   (`Portfolixir.Dashboards.Widgets.source_params/3`, then
@@ -32,11 +36,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   cent, the footer says so in one line; the total is today's, so a period
   that has ended is never set against it.
 
-    * **Zeile** — board 06's variant A;
-    * **S** — the total and its split;
-    * **M** — its S, and the period's result, TTWROR and IRR as its
-      companions, each in its slot (Sprint 34 C4; #1358: the returns in
-      the body were cut at the tile's bottom);
+  **The parts** (`composition/1`): a bar and its legend over the same
+  shares, a segment and a line per asset class in the class's colour, the
+  largest first, and the cash last. A part below zero has its line and no
+  segment. The shares are no amounts, so the privacy mode leaves them.
+
+    * **Zeile** — board 06's variant A, every class in its bar;
+    * **S** — the parts: four classes, or the three largest and the others
+      as one line that says how many they are;
+    * **M** — the parts: seven classes, or the six largest and the others
+      so (the tile's height holds eight lines in two columns), and the
+      period's result, TTWROR and IRR as its companions (Sprint 34 C4;
+      #1358: the returns in the body were cut at the tile's bottom);
     * one form in every width class (ADR-0062's amendment of 2026-12-13,
       point 1; Sprint 41 N4): on a phone the „Zeile“ draws what it draws
       at the desk, its bridge whole, „Ergebnis“ included.
@@ -45,9 +56,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias Portfolixir.Buckets
+  alias Portfolixir.Catalog.AssetClasses
+  alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Composition
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.IRR
   alias Portfolixir.Portfolios.Valuation
@@ -62,10 +76,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   @doc """
   The widget's read for the scope `view_id` (`nil`: Everything) over the
   dashboard period `period`, in the page's background task: `%{valuation,
-  performance}`, the performance `:error` when its read refuses. A view
-  that vanished meanwhile reads Everything, as the value card does.
+  performance, class_colors}`, the performance `:error` when its read
+  refuses. A view that vanished meanwhile reads Everything, as the value
+  card does.
   """
-  @spec read(integer() | nil, String.t()) :: %{valuation: map(), performance: map() | :error}
+  @spec read(integer() | nil, String.t()) :: %{
+          valuation: map(),
+          performance: map() | :error,
+          class_colors: %{String.t() => String.t()}
+        }
   def read(view_id, period) do
     base_currency =
       case Portfolios.first_portfolio() do
@@ -91,7 +110,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         _refused -> :error
       end
 
-    %{valuation: valuation, performance: performance}
+    %{
+      valuation: valuation,
+      performance: performance,
+      class_colors: Classifications.asset_class_colors()
+    }
   end
 
   # -- the figures, one function each for Wealth's band and the widget ------------
@@ -214,6 +237,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       assign(assigns,
         valuation: valuation,
         performance: performance,
+        composition: valuation && parts(assigns.card, assigns.item.size),
         label: Widget.period_label(assigns.period),
         # A window the read walked no day of (start_date nil: before the
         # first booking, or nothing booked yet) has no bridge to draw.
@@ -222,7 +246,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
           walked?(performance) &&
             gettext("Start %{date}", date: Format.date(performance.start_date)),
         bridge_end_label: walked?(performance) && end_label(performance.end_date, Clock.today()),
-        apart: performance && valuation && apart(performance, valuation, Clock.today())
+        # Where the total and the bridge's end are drawn, so at „Zeile“.
+        apart:
+          assigns.item.size == "row" && performance && valuation &&
+            apart(performance, valuation, Clock.today())
       )
 
     ~H"""
@@ -234,13 +261,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       scope_label={@scope_label}
     >
       <:info>
-        <%= gettext("The total incl. cash, the securities, the cash and the cash quote: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation. The cash is every valued cash account's, reserves and credit lines included (total_cash); the cash quote is deployable cash ÷ (securities + deployable cash), a reserve or a credit line left out of it.") %>
+        <%= gettext("What the total consists of: the value of each asset class and all cash, each ÷ the total incl. cash. It is by_asset_class of the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation: today's prices and rates, no period. A security counts in the class the catalog gives it.") %>
       </:info>
       <:info>
+        <%= gettext("A part below zero, such as an overdrawn account, is listed with its sign and draws no segment; the bar then shows the other parts in proportion. A position without a value is counted under the parts and is in none.") %>
+      </:info>
+      <:info :if={@item.size == "row"}>
+        <%= gettext("The total incl. cash, the securities, the cash and the cash quote: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation. The cash is every valued cash account's, reserves and credit lines included (total_cash); the cash quote is deployable cash ÷ (securities + deployable cash), a reserve or a credit line left out of it.") %>
+      </:info>
+      <:info :if={@item.size != "S"}>
         <%= gettext("Result, TTWROR and IRR: the performance read over the widget's period, GET /api/v1/performance with the period's parameters. Result: end value − start value − net external flows. TTWROR time-weighted, not annualized; IRR money-weighted and annualized, under a year the period MWR, not annualized.") %>
       </:info>
       <:info :if={@item.size != "S" && days_without_money?(@performance)}><%= days_without_money_rule() %></:info>
-      <:info>
+      <:info :if={@item.size == "row"}>
         <%= gettext("The bridge: start value + net flows + result = end value of the same read, each figure rounded to the cent; where the rounded figures do not add up, the gap is shown and no figure is changed. Multiple: end value ÷ invested capital (start value + net flows).") %>
       </:info>
       <:info :if={@item.size == "row" && unrated_value?(@performance)}>
@@ -258,41 +291,48 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
           gap: Format.signed_decimal(@apart, 2)
         ) %>
       </:warning>
+      <:warning :if={@composition && @composition.unvalued > 0} role="kf-unvalued">
+        <%= ngettext(
+          "%{count} position without a value",
+          "%{count} positions without a value",
+          @composition.unvalued
+        ) %>
+      </:warning>
+      <%!-- What the shares are of (board 01 ① A): beside the view at M, left
+           out first where the line is short, on a line of its own at S,
+           where a count of what no part holds takes that line. --%>
+      <:scope :if={@composition && @item.size == "M"}>
+        <span :if={@scope_label}><%= @scope_label %></span>
+        <span><%= if @scope_label, do: "· " %><%= gettext("share of the total value") %></span>
+      </:scope>
+      <:scope :if={@composition && @item.size == "S" && @composition.unvalued == 0}>
+        <span class="key-figures__scope"><span :if={@scope_label} data-name-slot><%= @scope_label %></span><span><%= gettext("share of the total value") %></span></span>
+      </:scope>
       <:shared>
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="key-figures-skeleton"></p>
         <p :if={@card == :error} class="hint" data-role="key-figures-failed">
           <%= gettext("Couldn't load the key figures.") %>
         </p>
-        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
-             content table's S): at every width the total incl. cash, at the
-             secondary size so it fits the 3-column tile in every font (the
-             anatomy walk), and its split into securities and cash. --%>
-        <%!-- Sprint 34 C4 (the content table's M; #1358): an M is its S, and
-             the period's result, TTWROR and IRR in the companions' slot,
-             where the body cut them at the tile's bottom. --%>
-        <Widget.short :if={@item.size in ["S", "M"] && @valuation} role="kf-total">
-          <:figure>
-            <Widget.figure size={:secondary}>
-              <%= Format.money(@valuation.total_with_cash) %>
-              <:unit><%= @valuation.base_currency %></:unit>
-            </Widget.figure>
-          </:figure>
-          <:line :if={@item.size == "S"}><.split valuation={@valuation} /></:line>
-          <%!-- At M the split in words, as the board's M draws it: the bar
-               and the cash quote gave the line a second and a third line
-               in DejaVu Sans, and the tile grew past its two units. --%>
-          <:line :if={@item.size == "M"}>
-            <span data-role="kf-securities"><%= gettext("Securities") %> <b class="num"><%= Format.money(@valuation.total_value) %></b></span>
-            · <span data-role="kf-cash"><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b></span>
-          </:line>
-          <:companion :if={@item.size == "M"}>
+        <%!-- ADR-0062's amendment of 2026-12-31, point 1 (Sprint 43 K2): at
+             S and M the parts in place of a figure and its line. They stand
+             over the figure's, the line's and the companions' tracks and
+             ask only the flexible rest for their height (`app.css`), so no
+             line of a neighbour moves and no part is ever cut. --%>
+        <div
+          :if={@composition && @item.size != "row"}
+          class={["key-figures__parts", "key-figures__parts--" <> String.downcase(@item.size)]}
+          data-slot="parts"
+        >
+          <.composition composition={@composition} />
+          <div :if={@item.size == "M"} class="widget-short__companion" data-slot="companions">
             <.companions performance={@performance} label={@label} />
-          </:companion>
-        </Widget.short>
+          </div>
+        </div>
       </:shared>
       <div :if={@valuation && @item.size == "row"} class={["key-figures", "key-figures--" <> String.downcase(@item.size)]}>
         <div class="key-figures__total">
-          <.total valuation={@valuation} size={:m} />
+          <.total valuation={@valuation} />
+          <.composition composition={@composition} />
           <.split valuation={@valuation} />
         </div>
         <div class="key-figures__returns">
@@ -312,57 +352,105 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   end
 
   attr(:valuation, :map, required: true)
-  attr(:size, :atom, required: true)
 
   defp total(assigns) do
     ~H"""
-    <Widget.figure label={pgettext("key figures", "Total value")} size={@size} role="kf-total">
+    <Widget.figure label={pgettext("key figures", "Total value")} size={:m} role="kf-total">
       <%= Format.money(@valuation.total_with_cash) %>
       <:unit><%= @valuation.base_currency %></:unit>
     </Widget.figure>
     """
   end
 
-  attr(:valuation, :map, required: true)
+  # The classes a size has room for: the largest, before the others are one
+  # part (`Composition.largest/2`, which lists one class more itself).
+  @listed %{"S" => 3, "M" => 6}
 
-  # The total's split into securities and cash: the legend names both
-  # amounts, the cash every valued account's (total_cash), and then the
-  # cash quote, named, since it counts the deployable share only; the bar
-  # draws that quote.
-  defp split(assigns) do
-    {securities, cash} = share(assigns.valuation.cash_quote)
-    assigns = assign(assigns, securities_share: securities, cash_share: cash)
+  # The composition as the size draws it: the parts in the bar's and the
+  # legend's order, each its key, name, colour and the share the valuation
+  # answers, and how many positions have no value.
+  defp parts(%{valuation: %{by_asset_class: read}} = card, size) do
+    {classes, others} =
+      case @listed do
+        %{^size => count} -> Composition.largest(read.classes, count)
+        _every_class -> {read.classes, nil}
+      end
 
+    classes =
+      for %{asset_class: code, share: share} <- classes do
+        %{
+          key: code || "none",
+          name: if(code, do: AssetClasses.label(code), else: gettext("Unclassified")),
+          color: CategoryColors.asset_class(card.class_colors, code),
+          share: share
+        }
+      end
+
+    others =
+      others &&
+        %{
+          key: "others",
+          name: ngettext("%{count} more class", "%{count} more classes", others.class_count),
+          color: CategoryColors.others(),
+          share: others.share
+        }
+
+    cash = %{
+      key: "cash",
+      name: gettext("Cash"),
+      color: CategoryColors.cash(),
+      share: read.cash.share
+    }
+
+    %{
+      parts: classes ++ List.wrap(others) ++ [cash],
+      shares?: read.cash.share != nil,
+      unvalued: read.unvalued_position_count
+    }
+  end
+
+  attr(:composition, :map, required: true)
+
+  # The bar and its legend, from the same shares. A segment grows by its
+  # part's share, so the segments fill the bar in the parts' proportions; the
+  # bar is decorative, the legend carries every part.
+  defp composition(assigns) do
     ~H"""
-    <div class="key-figures__split">
-      <span class="key-figures__bar" aria-hidden="true">
-        <span class="key-figures__bar-securities" style={"width: #{@securities_share}%"}></span><span
-          class="key-figures__bar-cash"
-          style={"width: #{@cash_share}%; background: #{CategoryColors.cash()}"}
-        ></span>
-      </span>
-      <p class="key-figures__legend">
-        <span data-role="kf-securities"><span class="key-figures__swatch key-figures__swatch--securities" aria-hidden="true"></span><%= gettext("Securities") %> <b class="num"><%= Format.money(@valuation.total_value) %></b></span>
-        <span data-role="kf-cash"><span class="key-figures__swatch" style={"background: #{CategoryColors.cash()}"} aria-hidden="true"></span><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b> · <span class="key-figures__quote"><%= gettext("Cash quote") %> <%= Format.percent(@valuation.cash_quote) %> %</span></span>
-      </p>
-    </div>
+    <span :if={@composition.shares?} class="key-figures__bar" aria-hidden="true">
+      <span
+        :for={part <- @composition.parts}
+        :if={Decimal.gt?(part.share, 0)}
+        style={"flex-grow: #{Decimal.to_string(part.share, :normal)}; background: #{part.color}"}
+        data-part={part.key}
+        data-role="kf-segment"
+      ></span>
+    </span>
+    <p :if={not @composition.shares?} class="hint" data-role="kf-no-shares"><%= gettext("No shares: the total is not above zero.") %></p>
+    <dl class="key-figures__legend">
+      <div :for={part <- @composition.parts} class="key-figures__part" data-part={part.key} data-role="kf-part">
+        <dt><span class="key-figures__swatch" style={"background: #{part.color}"} aria-hidden="true"></span><span class="key-figures__name" data-name-slot><%= part.name %></span></dt>
+        <dd class="num"><%= share(part.share) %></dd>
+      </div>
+    </dl>
     """
   end
 
-  # The cash quote as the bar's share, in percent of the track, 0 to 100,
-  # and the securities' share beside it; a CSS width, never a figure.
-  defp share(%Decimal{} = quote) do
-    cash =
-      quote
-      |> Decimal.mult(100)
-      |> Decimal.max(Decimal.new(0))
-      |> Decimal.min(Decimal.new(100))
-      |> Decimal.round(1)
+  defp share(%Decimal{} = share), do: Format.percent(share) <> " %"
+  defp share(_none), do: "—"
 
-    {Decimal.to_string(Decimal.sub(100, cash), :normal), Decimal.to_string(cash, :normal)}
+  attr(:valuation, :map, required: true)
+
+  # The total's amounts beside its parts: the securities, the cash of every
+  # valued account (total_cash), and then the cash quote, named, since it
+  # counts the deployable share only.
+  defp split(assigns) do
+    ~H"""
+    <p class="key-figures__split">
+      <span data-role="kf-securities"><%= gettext("Securities") %> <b class="num"><%= Format.money(@valuation.total_value) %></b></span>
+      <span data-role="kf-cash"><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b> · <span class="key-figures__quote"><%= gettext("Cash quote") %> <%= Format.percent(@valuation.cash_quote) %> %</span></span>
+    </p>
+    """
   end
-
-  defp share(_quote), do: {"100", "0"}
 
   attr(:performance, :map, default: nil)
   attr(:label, :string, required: true)

@@ -29,6 +29,9 @@ defmodule PortfolixirWeb.Portfolio.CategoryColors do
   # unassigned/excluded shades, for the cash segment in the basis (issue #335).
   @cash "#0ea5e9"
   @unassigned "#9ca3af"
+  # The smaller classes „Kennzahlen“ draws as one part (board 01 ① of
+  # ux-design-2026-12-31-sprint43).
+  @others "#94a3b8"
 
   @doc "The category palette, in the order it is handed out."
   def palette, do: @palette
@@ -42,6 +45,18 @@ defmodule PortfolixirWeb.Portfolio.CategoryColors do
 
   @doc "The grey of the unclassified rest."
   def unassigned, do: @unassigned
+
+  @doc "The grey of several parts drawn as one."
+  def others, do: @others
+
+  @doc """
+  The colour of the asset class `code` in `colors`
+  (`Portfolixir.Classifications.asset_class_colors/0`, which the allocation of
+  the built-in asset-class tree draws too, so a class looks the same in every
+  widget); without a class, or for a code the tree does not hold, the grey of
+  the unclassified.
+  """
+  def asset_class(colors, code) when is_map(colors), do: Map.get(colors, code) || @unassigned
 
   @doc """
   The allocation's category rows with every display colour resolved: an

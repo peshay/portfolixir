@@ -669,8 +669,8 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "wealth_key_figures",
       title: "Key figures",
       group: "overview",
-      # Board 06 ① A at „Zeile“; S the total and its split, M the total and
-      # the three returns (plan W1; amendment 3).
+      # Board 06 ① A at „Zeile“; S what the total consists of, M the same and
+      # the three returns, neither the total (amendment of 2026-12-31).
       sizes: ~w(S M row),
       source: %{
         routes: [
@@ -681,8 +681,10 @@ defmodule Portfolixir.Dashboards.Widgets do
         ],
         function: {Portfolixir.Portfolios.Performance, :for_view, 2},
         note:
-          "Wealth's key figures: the total, the securities, the cash and the cash quote of " <>
-            "the valuation read; result (end_value - start_value - net_external_flows), " <>
+          "Wealth's key figures: the shares of the asset classes and the cash, " <>
+            "by_asset_class of the valuation read, at every size; at row also its total, " <>
+            "securities, cash and cash quote; at M and row " <>
+            "result (end_value - start_value - net_external_flows), " <>
             "ttwror, irr (mwr under a year), the bridge start_value + net_external_flows " <>
             "+ result = end_value, wealth_multiple and unrated_value of the performance " <>
             "read with the period's parameters."

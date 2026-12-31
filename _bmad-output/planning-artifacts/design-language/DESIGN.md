@@ -12152,7 +12152,7 @@ phone too, its tables as rows.*
 | Erholer nach Crashes (`rebounders`) | L · XL | — | — | h the switch „Im Depot · Katalog“ · b the last three ended windows side by side, three rebounders each with their bars · ft „Alle Fenster →“ *(Replaced by the amendment of 2026-12-11.)* | five each *(Replaced by the amendment of 2026-12-11.)* |
 | Kennzahlen des Portfolios (`key_figures`) | M · Zeile | — | the volatility, the maximum drawdown and the risk-adjusted return side by side · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-11.)* | — | — |
 | Klumpenrisiko (`concentration`) | S · Zeile | f the HHI · l its band · c the band's track · ft „Ganze Ansicht →“ | — | — | — |
-| Kennzahlen (`wealth_key_figures`) | S · M · Zeile | f the total incl. cash · l its split into securities and cash · ft „Ganze Ansicht →“ | f as S · l the split in words · c the period's result, TTWROR and IRR | — | — |
+| Kennzahlen (`wealth_key_figures`) | S · M · Zeile | f the total incl. cash · l its split into securities and cash · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-31.)* | f as S · l the split in words · c the period's result, TTWROR and IRR *(Replaced by the amendment of 2026-12-31.)* | — | — |
 | Beitrag je Position (`contribution`) | L · XL · Zeile | — | — | no figure: b the five largest contributions with their bars · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | the eight largest in two columns of four, each with its start and end value |
 | Verrechnungskonten (`cash_accounts`) | S · Zeile | headed „Cash“ · f the view's cash · l how many accounts and the cash quote · ft „Ganze Ansicht →“ | — | — | — |
 
@@ -12160,6 +12160,33 @@ phone too, its tables as rows.*
 Ansicht →“, „In Vermögen →“, „Alle Fenster →“, „Alle Trades →“ or
 „Wertpapiere →“: no foot leads to another screen; „Vergrößern“ shows
 the full size in place.*
+
+*Replaced by the amendment of 2026-12-31 (ADR-0062, points 1 and 2; Sprint 43 K2;
+board 01 ① A of `ux-design-2026-12-31-sprint43/`) for „Kennzahlen“: S and
+M draw what the wealth consists of and print neither the total nor the
+cash quote, which „Gesamtwert“ and „Cash“ hold.*
+
+- **The parts**: a bar 8 px high, a segment per part by its share with 2 px
+  between two, and under it a legend with a line per part, its swatch, its
+  name and its share with one decimal. The asset classes come largest
+  first, the cash last. The name gives way with an ellipsis, the share
+  never. A part below zero has its line and no segment.
+- **S** lists four classes, or the three largest and „n weitere Klassen“.
+  It is the one S with a legend in place of a figure and its line.
+- **M** lists seven classes, or the six largest and „n weitere Klassen“, in
+  two columns; under a hairline the period's result, TTWROR and IRR.
+- **„Zeile“** keeps the total and its bridge, lists every class side by side
+  under the bar, and says the securities, the cash and the cash quote in a
+  line of text under them.
+- **The colours** are the asset-class tree's, a recoloured class included,
+  as „Allokation“ draws them (`CategoryColors.asset_class/2`); the cash is
+  `CategoryColors.cash/0`, the summed classes `CategoryColors.others/0`.
+- **The foot** says what the shares are of, „Anteil am Gesamtwert“, beside
+  the view at M and under it at S. Positions without a value are its warning
+  line, „n Positionen ohne Wert“; at S that line takes the other's place.
+- **On the grid** the parts stand in a slot of their own, `parts`, from the
+  figure's track to the foot, and size only the rest between them, so the
+  figures and lines of the tiles beside them stay on their tracks.
 
 The kinds drawn only at „Zeile“, each the section of its screen:
 
@@ -12203,6 +12230,8 @@ widget on the page too; what each draws is in that amendment.*
   are board 03's (the IRR, the net inflows, the end value).*
 - **„Kennzahlen“ overlaps „Gesamtwert“** at S and M; recorded, not
   changed (removing a size needs a migration of stored items).
+  *Replaced by the amendment of 2026-12-31: the sizes stay and their content
+  changed, so no stored item had to move.*
 
 ### The template „Überblick“ *(board 04; Sprint 34 C5)*
 

@@ -438,10 +438,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
      "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.shares/1"} =>
       "the stacked bars' CSS widths, each weight in percent of the larger bar's " <>
         "sum; the weights are printed as the allocation read answers them",
-    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex",
-     "PortfolixirWeb.Dashboard.Widgets.KeyFigures.share/1"} =>
-      "the cash quote as the split bar's two CSS widths, clamped to 0–100; the " <>
-        "legend prints the quote from the valuation read",
     {"lib/portfolixir_web/live/dashboard/widgets/line.ex",
      "PortfolixirWeb.Dashboard.Widgets.Line.fraction/3"} =>
       "a value's height between the line's low and high, 0 to 1",

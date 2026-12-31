@@ -6,27 +6,55 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.DashboardFixtures, only: [item: 4]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Clock
+  alias Portfolixir.Portfolios.Composition
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures
+  alias PortfolixirWeb.Portfolio.CategoryColors
   alias PortfolixirWeb.PrivacyMode
 
-  # „Kennzahlen“ at `size` over a year, its figures replaced by `changes`.
-  defp draw(size, changes) do
+  @colors %{"etf" => "#0891b2", "equity" => "#112233", "crypto" => "#f59e0b"}
+
+  # What a valuation of `cash` and a holding per `{class, value}` answers, a
+  # value of nil for one nothing prices.
+  defp valuation(held, cash) do
+    positions =
+      for {{class, value}, id} <- Enum.with_index(held) do
+        value = value && Decimal.new(value)
+        %{asset_class: class, security_id: id, valued: value != nil, market_value: value}
+      end
+
+    cash = Decimal.new(cash)
+
+    securities =
+      for(%{market_value: %Decimal{} = value} <- positions, do: value)
+      |> Enum.reduce(Decimal.new(0), &Decimal.add/2)
+
+    total = Decimal.add(securities, cash)
+
+    %{
+      total_with_cash: total,
+      total_value: securities,
+      total_cash: cash,
+      cash_quote: Decimal.new("0.2"),
+      base_currency: "EUR",
+      by_asset_class: Composition.by_asset_class(positions, cash, total)
+    }
+  end
+
+  # „Kennzahlen“ at `size` over a year, its performance's figures replaced by
+  # `changes`.
+  defp draw(size, changes, valuation \\ valuation([{"etf", "4000"}], "6000")) do
     [item] = Widget.items([item("wealth_key_figures", size, 1, 1)], nil, [])
     today = Clock.today()
 
     card = %{
-      valuation: %{
-        total_with_cash: Decimal.new("10000"),
-        total_value: Decimal.new("4000"),
-        total_cash: Decimal.new("6000"),
-        cash_quote: Decimal.new("0.2"),
-        base_currency: "EUR"
-      },
+      valuation: valuation,
+      class_colors: @colors,
       performance:
         Map.merge(
           %{
@@ -46,24 +74,203 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
         )
     }
 
-    document(render_component(&KeyFigures.widget/1, item: item, period: "1y", card: card))
+    scope = Gettext.dgettext(PortfolixirWeb.Gettext, "default", "View %{view}", view: "Alles")
+
+    document(
+      render_component(&KeyFigures.widget/1,
+        item: item,
+        period: "1y",
+        card: card,
+        scope_label: scope
+      )
+    )
   end
 
-  # User story (Sprint 32 closing act, PR 2, the correctness lens):
-  # As the operator who reads the total's split beside a reserve,
-  # I want the percentage after the cash named as the cash quote,
-  # so that 20 % of deployable cash is not read as the share of the
-  # 6,000 the legend names.
+  # The legend as it reads, a line each: {part, its words}.
+  defp legend(page) do
+    for line <- Floki.find(page, "[data-role='kf-part']"),
+        do: {hd(Floki.attribute(line, "data-part")), text(line)}
+  end
+
+  # The bar's segments in their order: {part, its share of the bar, colour}.
+  defp segments(page) do
+    for segment <- Floki.find(page, "[data-role='kf-segment']") do
+      [style] = Floki.attribute(segment, "style")
+      [_, share, color] = Regex.run(~r/\Aflex-grow: ([\d.]+); background: (#\w{6})\z/, style)
+      {hd(Floki.attribute(segment, "data-part")), digits(Decimal.new(share)), color}
+    end
+  end
+
+  # User story (ADR-0062, amendment of 2026-12-31, points 1 and 2):
+  # As the operator who has the total in „Gesamtwert“,
+  # I want „Kennzahlen“ to show what the wealth consists of,
+  # so that a dashboard that holds both tells me two things, not one twice.
   #
   # Acceptance criteria:
-  # - At S and in the „Zeile“ the split names the securities, the cash every
-  #   valued account sums, and after it the cash quote by its name.
-  test "the split names its percentage the cash quote, apart from the cash it sums" do
-    for size <- ~w(S row) do
-      page = draw(size, %{})
-      assert text(page, "[data-role='kf-securities']") == "Securities 4,000.00", size
-      assert text(page, "[data-role='kf-cash']") == "Cash 6,000.00 · Cash quote 20.0 %", size
+  # - A line for every class the valuation answers, its name and its share, the
+  #   largest first, and the cash last; the bar a segment for each, as wide as
+  #   its share, in its class's colour, a class nobody gave in the grey of the
+  #   unclassified.
+  # - S lists four classes, and of more the three largest and the others as one
+  #   line with their number and their share together; M lists seven, and of
+  #   more the six largest so. The „Zeile“, as tall as its content, lists all.
+  # - A class below zero, an overdrawn cash too, has its line with its sign and
+  #   no segment.
+  # - Where the total is not above zero no part has a share: the widget says so
+  #   in place of the bar.
+  test "a line and a segment for each part of the wealth, the cash last" do
+    {unclassified, others, cash} =
+      {CategoryColors.unassigned(), CategoryColors.others(), CategoryColors.cash()}
+
+    four = [{"etf", "46"}, {"equity", "24"}, {nil, "12"}, {"crypto", "6"}]
+
+    four_lines = [
+      {"etf", "ETF 46.0 %"},
+      {"equity", "Equity 24.0 %"},
+      {"none", "Unclassified 12.0 %"},
+      {"crypto", "Cryptocurrency 6.0 %"},
+      {"cash", "Cash 12.0 %"}
+    ]
+
+    four_segments = [
+      {"etf", "0.46", "#0891b2"},
+      {"equity", "0.24", "#112233"},
+      {"none", "0.12", unclassified},
+      {"crypto", "0.06", "#f59e0b"},
+      {"cash", "0.12", cash}
+    ]
+
+    eight = [
+      {"etf", "20"},
+      {"equity", "18"},
+      {"crypto", "16"},
+      {"bond", "14"},
+      {"fund", "12"},
+      {"index", "10"},
+      {"other", "8"},
+      {"warrant", "6"}
+    ]
+
+    three_lines = [
+      {"etf", "ETF 20.0 %"},
+      {"equity", "Equity 18.0 %"},
+      {"crypto", "Cryptocurrency 16.0 %"}
+    ]
+
+    three_segments = [
+      {"etf", "0.2", "#0891b2"},
+      {"equity", "0.18", "#112233"},
+      {"crypto", "0.16", "#f59e0b"}
+    ]
+
+    three_more = [{"bond", "Bond 14.0 %"}, {"fund", "Fund 12.0 %"}, {"index", "Index 10.0 %"}]
+
+    in_grey =
+      for {class, share} <- [bond: "0.14", fund: "0.12", index: "0.1"],
+          do: {"#{class}", share, unclassified}
+
+    rows =
+      for(
+        size <- ~w(S M row),
+        do: {{size, "four classes"}, four, "12", four_lines, four_segments}
+      ) ++
+        [
+          {{"S", "eight classes, the cash below zero"}, eight, "-4",
+           three_lines ++ [{"others", "5 more classes 50.0 %"}, {"cash", "Cash -4.0 %"}],
+           three_segments ++ [{"others", "0.5", others}]},
+          {{"M", "eight classes, the cash below zero"}, eight, "-4",
+           three_lines ++
+             three_more ++ [{"others", "2 more classes 14.0 %"}, {"cash", "Cash -4.0 %"}],
+           three_segments ++ in_grey ++ [{"others", "0.14", others}]},
+          {{"row", "eight classes, the cash below zero"}, eight, "-4",
+           three_lines ++
+             three_more ++
+             [{"other", "Other 8.0 %"}, {"warrant", "Warrant 6.0 %"}, {"cash", "Cash -4.0 %"}],
+           three_segments ++
+             in_grey ++ [{"other", "0.08", unclassified}, {"warrant", "0.06", unclassified}]},
+          {{"S", "a class below zero"}, [{"etf", "70"}, {"warrant", "-20"}], "50",
+           [{"etf", "ETF 70.0 %"}, {"warrant", "Warrant -20.0 %"}, {"cash", "Cash 50.0 %"}],
+           [{"etf", "0.7", "#0891b2"}, {"cash", "0.5", cash}]},
+          {{"M", "a total of zero"}, [{"etf", "30"}], "-30",
+           [{"etf", "ETF —"}, {"cash", "Cash —"}], []}
+        ]
+
+    for {{size, _name} = row, held, cash_total, lines, drawn} <- rows do
+      page = draw(size, %{}, valuation(held, cash_total))
+      assert {row, legend(page)} == {row, lines}
+      assert {row, segments(page)} == {row, drawn}
+
+      assert {row, texts(page, "[data-role='kf-no-shares']")} ==
+               {row, if(drawn == [], do: ["No shares: the total is not above zero."], else: [])}
     end
+  end
+
+  # User story (ADR-0062, amendment of 2026-12-31, points 1 and 2):
+  # As the operator reading the dashboard beside someone, in either language,
+  # I want the parts' shares shown and no amount given away,
+  # so that the privacy mode hides what it hid before and nothing more.
+  #
+  # Acceptance criteria:
+  # - S and M print neither the total nor the cash quote, nor the amounts of
+  #   the securities and the cash; the „Zeile“, whose bridge adds up to the
+  #   total, prints all of them.
+  # - A position without a value is counted in the footer's warning line;
+  #   none, no line.
+  # - With the privacy mode on, each share stays and each amount is the mask.
+  # - The classes, the line for the others and what the shares are of read
+  #   German in German.
+  test "S and M print no total and no cash quote, and a share is never hidden" do
+    held = [
+      {"etf", "4000"},
+      {"equity", "2000"},
+      {"crypto", "1500"},
+      {"bond", "700"},
+      {nil, "300"},
+      {"fund", nil}
+    ]
+
+    worth = valuation(held, "1500")
+    figures = ["10,000.00", "8,500.00", "1,500.00", "Cash quote 20.0 %"]
+
+    for {size, printed} <- [{"S", []}, {"M", []}, {"row", figures}] do
+      page = draw(size, %{}, worth)
+      words = page |> Floki.filter_out(".widget__head") |> text()
+
+      assert {size, Enum.filter(figures, &(words =~ &1))} == {size, printed}
+
+      assert text(page, "[data-role='kf-unvalued']") =~ "1 position without a value", size
+
+      assert Floki.find(draw(size, %{}), "[data-role='kf-unvalued']") == []
+
+      PrivacyMode.put(true)
+      hidden = draw(size, %{}, worth)
+      PrivacyMode.put(false)
+
+      assert {size, legend(hidden)} == {size, legend(page)}
+      refute hidden |> Floki.filter_out(".widget__head") |> text() =~ ~r/\d,\d{3}\.\d\d|10\.00/
+    end
+
+    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
+      page = draw("S", %{}, worth)
+
+      assert Enum.map(legend(page), &elem(&1, 1)) == [
+               "ETF 40,0 %",
+               "Aktie 20,0 %",
+               "Kryptowährung 15,0 %",
+               "2 weitere Klassen 10,0 %",
+               "Cash 15,0 %"
+             ]
+
+      assert text(page, "[data-role='kf-unvalued']") =~ "1 Position ohne Wert"
+      assert text(page, "[data-role='widget-scope']") == "Ansicht Alles"
+
+      assert for(size <- ~w(S M row), do: text(draw(size, %{}), "[data-role='widget-scope']")) ==
+               [
+                 "Ansicht Alles Anteil am Gesamtwert",
+                 "Ansicht Alles · Anteil am Gesamtwert",
+                 "Ansicht Alles"
+               ]
+    end)
   end
 
   # User story:

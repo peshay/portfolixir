@@ -99,4 +99,41 @@ defmodule Portfolixir.Portfolios.CompositionTest do
     assert Enum.map(shares, &digits(&1, 6)) == ~w(0.333333 0.333333 0.333333)
     assert shares |> Enum.reduce(&Decimal.add/2) |> digits(20) == "1"
   end
+
+  # User story (ADR-0062, amendment of 2026-12-31, point 1):
+  # As the operator who reads the composition on a small tile,
+  # I want its largest classes and the others as one sum that says how many
+  # they are,
+  # so that nothing is left out unsaid and the parts still add up.
+  #
+  # Acceptance criteria:
+  # - One class more than asked for is listed itself: a line for one class
+  #   takes the room the class would.
+  # - From two on the others are one part, their values and their shares
+  #   summed, a class below zero with its sign.
+  # - Without shares the others have none.
+  test "the largest classes, and the others as one part" do
+    classes =
+      &composition(
+        for({class, i} <- Enum.with_index(&1), do: {elem(class, 0), i, elem(class, 1)}),
+        &2
+      ).classes
+
+    five = [{"etf", "40"}, {"equity", "30"}, {"fund", "20"}, {"bond", "10"}, {"warrant", "-5"}]
+
+    rows = [
+      {"fewer than asked for", Enum.take(five, 2), "30", ~w(etf equity), nil},
+      {"one more than asked for", Enum.take(five, 4), "0", ~w(etf equity fund bond), nil},
+      {"two more, one of them below zero", five, "5", ~w(etf equity fund), {2, "5", "0.05"}},
+      {"without shares", five, "-95", ~w(etf equity fund), {2, "5", nil}}
+    ]
+
+    for {name, held, cash, listed, others} <- rows do
+      {largest, rest} = Composition.largest(classes.(held, cash), 3)
+      assert {name, Enum.map(largest, & &1.asset_class)} == {name, listed}
+
+      rest = rest && {rest.class_count, digits(rest.value), rest.share && digits(rest.share)}
+      assert {name, rest} == {name, others}
+    end
+  end
 end
