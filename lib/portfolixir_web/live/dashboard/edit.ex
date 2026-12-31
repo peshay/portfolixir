@@ -490,7 +490,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   end
 
   defp reflowed(edit, key, index, size, order) do
-    sized = %{edit | layout: List.update_at(edit.layout, index, &%{&1 | "size" => size})}
+    sized = %{edit | layout: List.update_at(edit.layout, index, &Layout.sized(&1, size))}
 
     case reflow(sized, order) do
       {:ok, next} -> {:ok, stepped(edit, key, next)}

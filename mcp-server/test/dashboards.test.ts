@@ -90,7 +90,8 @@ describe("the dashboard and period tools", () => {
       { kind: "performance", size: "S", col: 7, row: 1 },
       { kind: "holdings", size: "XL", col: 1, row: 5 },
       { kind: "snapshots", size: "M", col: 1, row: 9 },
-      { kind: "figures", size: "row", col: 1, row: 11 }
+      { kind: "figures", size: "row", col: 1, row: 11 },
+      { kind: "performance", size: "row", col: 1, row: 12, settings: { mode: "value", level: "category" } }
     ];
     const source = { routes: ["GET /api/v1/movers"], function: "M.read/3", note: null };
     const read = [
@@ -217,7 +218,8 @@ describe("the dashboard and period tools", () => {
   //   a dashboard. A copy takes a name and a view, a create these and a
   //   layout, a replace no view.
   // - An item has a kind, a size of the grid (full is a page, never placed)
-  //   and its place in the 12 columns; a layout has at most 40.
+  //   and its place in the 12 columns; a layout has at most 40. The
+  //   performance section's figure and level are its switches' own.
   // - arrange and arranged_index go together, on a replace alone: a rename,
   //   a create and a copy arrange nothing.
   // - A period's delete takes its id alone, a write a period with a name of
@@ -253,6 +255,8 @@ describe("the dashboard and period tools", () => {
       ["a full size in a layout", PUT, item({ size: "full" }), /"size"/],
       ["a size of no grid", PUT, item({ size: "W" }), /"size"/],
       ["a kind of 41 characters", PUT, item({ kind: "k".repeat(41) }), /"kind"/],
+      ["a figure no switch offers", PUT, item({ size: "row", settings: { mode: "irr" } }), /"mode"/],
+      ["a level no switch offers", PUT, item({ size: "row", settings: { level: "group" } }), /"level"/],
       ["a layout of 41 items", PUT, { dashboard: { name: "N", layout: Array(41).fill(ITEM) } }, /"layout"/],
 
       ["another way to arrange", PUT, replace({ ...push, arrange: "always" }), /"arrange"/],
@@ -316,6 +320,7 @@ describe("the dashboard and period tools", () => {
         "what a rename and a move take": /No layout: \{name, position, view_id or null, lock_version\?\}/,
         "what it ignores": /title and source read-only/,
         "where sizes and periods stand": /sizes, periods: list/,
+        "which widget keeps a figure and a level": /mode, level: performance row/,
         "what a stale write answers": /Stale: 409 \+ stored dashboard/,
         "what a bad item answers": /bad item: 422, index, field, reason/,
         "whose write it is": /Journaled under the token/
