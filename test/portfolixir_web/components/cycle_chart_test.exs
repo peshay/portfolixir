@@ -39,7 +39,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
 
     closes =
       for %{date: date, close: close} <-
-            Quotes.adjusted_range(payload.security_id, from, ~D[2020-05-01]),
+            Quotes.adjusted_range(payload.security_id, from, List.last(payload.cycles).last_close),
           do: %{date: date, close: close}
 
     [
@@ -145,6 +145,112 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     assert Floki.find(drawn, "line.cycle-segment, g.cycle-cone, rect.is-outline") == []
   end
 
+  # The coin after its next low's band (2019-12-29 to 2020-12-31) has ended:
+  # its low so far, 250 on 2020-08-15, lies below that band's prices.
+  @fallen [{~D[2020-08-15], "250"}, {~D[2021-01-01], "320"}]
+
+  # User story (ADR-0060, amendment of 2026-12-31, points 1 to 3):
+  # As the operator whose coin closed lower after the next low's band had
+  # ended,
+  # I want the line between tops and lows to go on from that low into the next
+  # top, and the next top's band marked as provisional wherever it stands,
+  # so that I see what the band rests on and that a lower close moves it.
+  #
+  # Acceptance criteria:
+  # - The band's label says „provisional“ on its first line, the one line a
+  #   phone shows; the next low's band, its label and its state are as before.
+  # - „Top ↔ Low“ draws its cone from the low so far, whose mark stays hollow,
+  #   and no segment runs to it: it is no observation.
+  # - The dashboard's card marks the state; in German „vorläufig“.
+  # - On the band's last day nothing is marked, and the cone leads from the
+  #   top into the next low's band, as before.
+  test "past the next low's band the next top is marked, its cone from the low so far" do
+    payload = read(synthetic_cycle_coin!(closes_after: @fallen))
+    axis = [axis_to: ~D[2022-12-31]]
+    drawn = chart(payload, ["top_low"], axis)
+
+    assert texts(drawn, "text.cycle-label--band") == [
+             "Low band 300–383 USD 2019-12-29 – 2020-12-31 both ways 333–374 USD " <>
+               "missed · window over",
+             "Top band 3,388–5,599 USD · provisional 2021-03-02 – 2022-07-01 " <>
+               "the ways disagree: no way leads in between open"
+           ]
+
+    [first | _more] = Floki.find(drawn, "text.cycle-label--band[data-event='next_top'] tspan")
+    assert text(first) == "Top band 3,388–5,599 USD · provisional"
+
+    [cone] = Floki.find(drawn, "g.cycle-cone")
+    assert Floki.attribute(cone, "data-relation") == ["low_to_top"]
+    assert Floki.attribute(cone, "data-apex") == ["2020-08-15"]
+    assert Floki.attribute(drawn, "path.cycle-low.is-so-far", "data-date") == ["2020-08-15"]
+    refute "2020-08-15" in Floki.attribute(drawn, "line.cycle-segment", "data-to")
+
+    card = fn payload ->
+      render_component(&CycleChart.card/1, payload: payload, href: "/chart")
+    end
+
+    state = &(&1 |> document() |> texts("[data-role='state']"))
+    assert state.(card.(payload)) == ["missed · window over", "open · provisional"]
+
+    assert in_german(fn -> state.(card.(payload)) end) ==
+             ["verfehlt · Fenster vorbei", "offen · vorläufig"]
+
+    last_day = [{~D[2020-08-15], "250"}, {~D[2020-12-31], "320"}]
+
+    waiting =
+      read(synthetic_cycle_coin!(name: "Coin on the band's last day", closes_after: last_day))
+
+    drawn = chart(waiting, ["top_low"], axis)
+    refute text(drawn) =~ "3,388"
+    assert Floki.attribute(drawn, "g.cycle-cone", "data-relation") == ["top_to_low"]
+    assert state.(card.(waiting)) == ["reached · window over", "open"]
+  end
+
+  # User story (ADR-0060, amendment of 2026-12-31, point 5):
+  # As the operator whose coin closed above its cycle's top,
+  # I want that close marked as the high so far with its day,
+  # so that a new high is on the chart and is not taken for the top before a
+  # fall has made it one.
+  #
+  # Acceptance criteria:
+  # - Above an anchored top a hollow mark beside the top's own: its close, its
+  #   month and its day since the halving.
+  # - Before the window's top has anchored, the high so far stands alone:
+  #   nothing reads „anchored“.
+  # - „Aligned“ names its day; the disclosure's row its date, its close and
+  #   when it becomes the top.
+  test "a new high is marked as the high so far until a fall makes it the top" do
+    risen = read(synthetic_cycle_coin!(closes_after: @fallen ++ [{~D[2021-01-02], "1600"}]))
+
+    # 1300 is 13 % below 1500: no anchor yet.
+    early =
+      read(synthetic_cycle_coin!(name: "Early Coin", closes_after: [{~D[2020-05-01], "1300"}]))
+
+    for {payload, high, days, label, tops} <- [
+          {risen, "2021-01-02", 723, "1,600 USD · 2021-01 High so far, day 723", ["2019-10-01"]},
+          {early, "2019-10-01", 264, "1,500 USD · 2019-10 High so far, day 264", []}
+        ] do
+      drawn = chart(payload, [])
+      assert Floki.attribute(drawn, "path.cycle-top.is-so-far", "data-date") == [high]
+      assert Floki.attribute(drawn, "path.cycle-top.is-provisional", "data-date") == tops
+
+      assert texts(drawn, "text.cycle-label--top[data-date='#{high}']") == [label]
+      assert text(drawn) =~ "anchored · provisional" == (tops != [])
+
+      assert drawn |> texts("path.cycle-top.is-so-far title") |> hd() =~ "High so far · #{high}"
+
+      assert payload |> aligned() |> texts("text.cycle-label--top") |> List.last() ==
+               "High so far, day #{days}"
+    end
+
+    assert ["High so far", "day 723 · becomes the top after a fall of 20 %, the window's deepest"] ++
+             ["2021-01-02", "1,600.00 USD", "", ""] ==
+             (&CycleChart.bands/1)
+             |> render_component(payload: risen)
+             |> table_rows()
+             |> List.last()
+  end
+
   # User story (ADR-0060 §11):
   # As the operator reading the bands on a linear scale,
   # I want the price axis to end at 0,
@@ -222,16 +328,24 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
   # Acceptance criteria (1200 px):
   # - On „Zyklus“, where the Top band's label stands on the halvings' row,
   #   and with the estimate at the plot's right edge, the label stays inside
-  #   the plot and covers no other cycle label.
+  #   the plot and covers no other cycle label; so too where the next top
+  #   rests on the low so far and the halving stands between the two bands.
   # - A day and a window of one day name the day, a window both ends.
   test "the estimated halving's label names its day or window, whole and clear of the others" do
-    for {name, days, estimate} <- [
-          {"a day", nil, "Halving ≈ 2021-01-05 (estimate)"},
-          {"a window of one day", 0, "Halving ≈ 2021-01-05 (estimate)"},
-          {"a window", 25, "Halving ≈ 2021-01-05 – 2021-01-30 (estimate)"}
+    for {name, days, closes, estimate} <- [
+          {"a day", nil, [], "Halving ≈ 2021-01-05 (estimate)"},
+          {"a window of one day", 0, [], "Halving ≈ 2021-01-05 (estimate)"},
+          {"a window", 25, [], "Halving ≈ 2021-01-05 – 2021-01-30 (estimate)"},
+          {"a provisional top", 25, @fallen, "Halving ≈ 2021-01-05 – 2021-01-30 (estimate)"}
         ] do
       payload =
-        read(synthetic_cycle_coin!(name: "Coin with #{name}", next_window_days: days))
+        read(
+          synthetic_cycle_coin!(
+            name: "Coin with #{name}",
+            next_window_days: days,
+            closes_after: closes
+          )
+        )
 
       {from, to} = CycleChart.cycle_range(payload)
 
@@ -379,6 +493,12 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
   # - A part names its anchor, its time n and price n, or the relation it
   #   borrows the price side from; an absent one says why and carries no
   #   badge.
+  # - Under the next low's parts the open window's low so far: its fall from
+  #   the top, its days after the top and after the band, its date and close.
+  #   Once the next low's band is past, low → top starts from it, and that
+  #   part and the next top's band carry „provisional“ (the amendment of
+  #   2026-12-31). Without a band for the next low the part waits for the
+  #   halving.
   # - The disclosure says that a band is not a forecast.
   test "the disclosure traces each band to its parts" do
     payload = read(synthetic_cycle_coin!())
@@ -398,6 +518,8 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
                ["2020-04-02 – 2020-12-31", "300.00 – 382.93 USD", "", "running"],
              ["Low → low", "from the low of 2018-05 · time n = 2, price n = 2"] ++
                ["2019-12-29 – 2020-05-01", "333.33 – 374.13 USD", "", "missed · window over"],
+             ["Low so far", "-33.3% from the top · 213 days after the top provisional"] ++
+               ["2020-05-01", "1,000.00 USD", "", ""],
              ["Next top", "hull of the parts", "2021-03-02 – 2022-07-01", top_price] ++
                ["one price way, no „both ways“ one_price_relation", "open"],
              [
@@ -406,9 +528,40 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
              ] ++ ["2021-05-27 – 2022-02-25", top_price, "", "open"],
              ["Top → top", "from the top of 2019-10 · time n = 3, price n = 3 provisional"] ++
                ["2021-03-02 – 2022-07-01", top_price, "", "open"],
-             ["Low → top", "waits until the running cycle's low is final (at the next halving)"] ++
-               ["", "", "", "—"]
+             [
+               "Low → top",
+               "waits for the end of the next low's band, then starts from the low so far"
+             ] ++ ["", "", "", "—"]
            ]
+
+    rows = fn opts ->
+      coin = synthetic_cycle_coin!(opts)
+      (&CycleChart.bands/1) |> render_component(payload: read(coin)) |> table_rows()
+    end
+
+    past = rows.(name: "Fallen Coin", closes_after: @fallen)
+
+    assert Enum.filter(past, &(hd(&1) in ["Low so far", "Next top", "Low → top"])) == [
+             ["Low so far", "-83.3% from the top · 319 days after the top provisional"] ++
+               ["2020-08-15", "250.00 USD", "", ""],
+             ["Next top", "hull of the parts provisional", "2021-03-02 – 2022-07-01"] ++
+               ["3,388.34 – 5,599.50 USD"] ++
+               ["the ways disagree: no way leads in between parts_disjoint", "open"],
+             ["Low → top", "from the low so far of 2020-08 · time n = 3, price n = 3 provisional"] ++
+               ["2021-07-15 – 2022-02-13", "3,388.34 – 3,750.00 USD", "", "open"]
+           ]
+
+    later = rows.(name: "Later Coin", closes_after: [{~D[2021-01-15], "250"}])
+
+    assert Enum.find(later, &(hd(&1) == "Low so far")) |> Enum.at(1) ==
+             "-83.3% from the top · 472 days after the top · 15 days after the band's end " <>
+               "provisional"
+
+    # Two past windows: too few low → low factors, and top → low has one.
+    bandless = rows.(name: "Bandless Coin", halvings: 2)
+
+    assert Enum.find(bandless, &(hd(&1) == "Low → top")) |> Enum.at(1) ==
+             "waits until the running cycle's low is final (at the next halving)"
   end
 
   # User story (board ux-design-2026-11-12-sprint29/07 ⑩; DESIGN.md I1):
@@ -435,7 +588,8 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
       "Gaps in the closes are skipped, never filled; the close on a halving day belongs to " <>
         "the new window.",
       "Top and low: the peak and the trough of the largest decline in the window; an open " <>
-        "top is an anchor from 20 % below it, a low only once the window closes.",
+        "top is an anchor from 20 % below it. A low is one once the window closes; the low " <>
+        "so far is a provisional one for the next top once the next low's band is past.",
       "Band: time from the minimum to the maximum, price from the last factor to one log " <>
         "step further; the hull of the parts, no average."
     ]
@@ -587,6 +741,8 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
   # Acceptance criteria:
   # - Each event: its window, its price range, its state and the parts it is
   #   the hull of, each with its n; the card says it is no forecast.
+  # - By the next low, the open window's low so far with its price, its date,
+  #   its fall from the top and its days (the amendment of 2026-12-31).
   # - The privacy mode hides the prices alone; the same in German.
   test "the card shows both events with window, price, state and n" do
     payload = read(synthetic_cycle_coin!())
@@ -596,6 +752,8 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
              "Synthetic Cycle Coin cycle Open in chart → " <>
                "Next low 2019-12-29 – 2020-12-31 300.00 – 382.93 USD running " <>
                "Top → low n = 3 · Low → low n = 2 " <>
+               "Low so far 1,000.00 USD on 2020-05-01 · -33.3% from the top · " <>
+               "213 days after the top " <>
                "Next top 2021-03-02 – 2022-07-01 4,500.00 – 5,599.50 USD open " <>
                "Halving → top n = 4 · Top → top n = 3 " <>
                "The range the stored cycles give from the current anchors, with its n and " <>
@@ -610,6 +768,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
              "Synthetic Cycle Coin-Zyklus Im Chart öffnen → " <>
                "Nächstes Tief 29.12.2019 – 31.12.2020 läuft " <>
                "Top → Tief n = 3 · Tief → Tief n = 2 " <>
+               "Tief bisher USD am 01.05.2020 · -33,3% vom Top · 213 Tage nach dem Top " <>
                "Nächstes Top 02.03.2021 – 01.07.2022 offen " <>
                "Halving → Top n = 4 · Top → Top n = 3 " <>
                "Der Bereich, den die gespeicherten Zyklen von den heutigen Ankern aus " <>

@@ -10867,20 +10867,24 @@ holds the toggle, the mode and the three switches.
      (`.is-outline`, dashed) where a cone goes into it, a dashed edge
      (`.is-single`) for `one_price_relation`, and for `parts_disjoint` the
      outlined hull with its parts filled inside (`.cycle-band__part`, Q7
-     A); the **cones** (`g.cycle-cone[data-line]`) from the last anchor to
-     the near corners of their own part, two dashed edges, the area at
+     A); the **cones** (`g.cycle-cone[data-line]`) from the last anchor
+     (for the next top, once the next low's band is past, the low so far:
+     `data-apex`, 2026-12-31) to the near corners of their own part, two dashed edges, the area at
      10 %, the part at 18 % — „Top ↔ Tief“ neutral, „Top – Top“ the gain
      hue, „Tief – Tief“ the loss hue (board 03);
    - in front of the line: the **segments** (`line.cycle-segment`) of each
      switched-on line, never past the last anchor, each with „‹Tage› T ·
      −87,5 %“ or „· ×2,5“ at its middle; **▲ over each top** (pointing at
      its close, gain hue; the open window's anchored top at 55 %,
-     „verankert · vorläufig“) and **▼ under each low** (loss hue; the open
+     „verankert · vorläufig“; its high so far hollow, „Hoch bisher, Tag
+     ‹n›“, above an anchored top or alone while none has anchored,
+     2026-12-31) and **▼ under each low** (loss hue; the open
      window's low so far hollow, „bisher … · vorläufig“; a partial window's
      „Tief des Teilzyklus“), each labelled „‹Kurs› · ‹Monat›“; the
      halvings' labels „Halving ‹Datum›“ at the top edge; each band's label
      beside it: „Tief-Band ‹von›–‹bis› USD“, its dates, „beide Wege ‹von›–‹bis›“
-     or why not, and its state.
+     or why not, and its state. A next top that rests on the low so far
+     says „ · vorläufig“ on its first line, the one line a phone keeps.
    - Labels are 9 CSS px at every width (`--chart-upx`) over a halo in the
      frame's colour, as the axis labels are. **Under 560 px** only the
      marks, bands, cones and each band's first line stay: a 390 px plot is
@@ -10910,7 +10914,15 @@ holds the toggle, the mode and the three switches.
    reason's code) and its state; under it each part: „ab Top 10.2025 ·
    Zeit n = 2, Kurs n = 2“ (a borrowed price side „Kurs aus Top → Top“, a
    fallback rule named), badges, window, price and state, or why it is
-   absent („wartet, bis das Tief des laufenden Zyklus endgültig ist“).
+   absent („wartet auf das Ende des Bands des nächsten Tiefs und beginnt
+   dann am Tief bisher“; without a band for the next low „wartet, bis das
+   Tief des laufenden Zyklus endgültig ist“). *Added 2026-12-31 (ADR-0060's
+   amendment):* under the next low's parts the row „Tief bisher“ (its fall
+   from the top, its days, the badge „vorläufig“, its date and close),
+   under the next top's the row „Hoch bisher“ („Tag ‹n› · wird zum Top nach
+   einem Rückgang von 20 %, dem tiefsten im Fenster“); the next top's own
+   row carries the badge once its band rests on the low so far, and that
+   part reads „ab Tief bisher ‹Monat›“.
    **The states** read „offen“, „läuft“, „erreicht“, „verfehlt“, with „·
    Fenster vorbei“ once the window has ended (Q6).
 
@@ -10982,7 +10994,10 @@ on and „Zyklus“. Under it a `dl.cycle-card__events`, one row per event
 window, its price range (two places and the currency, as „Bänder und ihre
 Teile“ prints it), its state in Q6's words and, on its own line, the parts
 with their n („Top → Tief n = 2 · Tief → Tief n = 2“); an event without a
-band says why in the disclosure's words. A last `.hint` says the band is
+band says why in the disclosure's words. *Added 2026-12-31 (ADR-0060's
+amendment):* under the next low's parts the line „Tief bisher“ as the
+dashboard widget words it, and a next top that rests on that low reads
+„offen · vorläufig“. A last `.hint` says the band is
 the range the stored cycles give, with n and both ends, and not a
 forecast. **The privacy mode** hides the prices (the mask), the dates,
 states and n stay. At 390 px the values wrap under the event's name.
@@ -12805,7 +12820,13 @@ its reason in its commit; plan D-4):
   (`data-role="cycle-low-so-far"`), the read's `low_so_far` and the open
   cycle's `max_drawdown`: a band „erreicht · Fenster vorbei“ hid a later,
   deeper low that the security page's chart draws. „bisher“ marks it as
-  not final; the band, its state and the picture stay as they are. A part
+  not final; the next low's band and its state stay as they are. Once that
+  band is past, the next top's band rests on this low too, and „vorläufig“
+  stands wherever that band stands (Sprint 43 B2): after its state in the
+  companion, and after its name on XL's plot. The name with the mark is 226
+  px in Inter and 255 px in DejaVu Sans: at a 1200 px window no free place
+  holds it and it is absent, and the companion carries the mark; at 1440 px
+  it stands. The high so far is the security page's alone. A part
   without its source is left out: the fall and the days after the top
   until that top is an anchor, the days after the band's end unless the
   window has ended before the low. At XL it ends the next low's cell. At L

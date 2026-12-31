@@ -26,6 +26,9 @@ const { eachFont } = require("./fonts");
 
 const base = process.argv[2];
 const coinId = process.argv[3];
+// "provisional": the next top rests on the low so far (ADR-0060, amendment
+// of 2026-12-31), so its band is marked; "open": nothing is.
+const marked = process.argv[4] === "provisional";
 const PANEL = "#detail-tab-panel-chart";
 const CARD = "[data-role='cycle-card'][data-security-id='" + coinId + "']";
 const THEMES = ["light", "dark"];
@@ -36,7 +39,7 @@ const WIDTHS = [
 const shots = process.env.CYCLE_CARD_SHOTS || null;
 
 async function shot(page, tag, step, fullPage = true) {
-  if (shots) await page.screenshot({ path: path.join(shots, tag.replace(/ /g, "-") + "-" + step + ".png"), fullPage });
+  if (shots) await page.screenshot({ path: path.join(shots, [marked ? "provisional" : "open", ...tag.split(" "), step].join("-") + ".png"), fullPage });
 }
 
 // Where an element sits, in CSS pixels, and how far the page scrolls sideways.
@@ -114,6 +117,7 @@ async function walk(browser, theme, viewport, errors) {
   const card = await insideFonts(page, tag + " Übersicht", "the card", CARD, viewport, errors);
   if (!/-Zyklus/.test(card.text)) errors.push(tag + ": the card is not named „‹Name›-Zyklus“");
   if (!/Nächstes Tief/.test(card.text) || !/Nächstes Top/.test(card.text)) errors.push(tag + ": the card lacks an event");
+  if (/offen · vorläufig/.test(card.text) !== marked) errors.push(tag + ": the card's mark is wrong: " + card.text);
   await shot(page, tag, "card");
 
   await follow(page, () => page.click(CARD + " a[data-role='cycle-card-open']"));
@@ -130,6 +134,11 @@ async function walk(browser, theme, viewport, errors) {
   }), PANEL);
   if (drawn.bands !== 2) errors.push(tag + ": expected both bands on „Zyklus“, saw " + drawn.bands);
   if (drawn.today !== 1) errors.push(tag + ": the „heute“ line is not drawn");
+  // The band's label, by its first line, the only one a phone shows.
+  const head = PANEL + " text.cycle-label--band[data-event='next_top'] tspan";
+  const label = await insideFonts(page, tag + " Zyklus", "the next top's label", head, viewport, errors);
+  if (!label.box || label.box.width < 1) errors.push(tag + ": the next top's label is not drawn");
+  if (/ · vorläufig$/.test(label.text) !== marked) errors.push(tag + ": the next top's label reads „" + label.text + "“");
   // UAT S3 #4 (the closing act): the estimated halving's label neither
   // covers another cycle label (the Top band's stood on its row) nor runs
   // past the plot's right edge, where it was cut („(Schätz“), in both fonts.

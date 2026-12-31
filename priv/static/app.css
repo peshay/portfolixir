@@ -14129,6 +14129,10 @@ dialog.merge-dialog {
   fill: var(--color-bg);
   stroke: var(--color-danger);
 }
+.security-chart .cycle-top.is-so-far {
+  fill: var(--color-bg);
+  stroke: var(--color-positive);
+}
 /* The labels: 9 CSS px at every chart width (--chart-upx, as the axis
    labels are), over a halo in the frame's colour. */
 .security-chart .cycle-label {
@@ -14148,13 +14152,15 @@ dialog.merge-dialog {
   fill: var(--color-text-muted);
 }
 /* On a phone the plot is about 130 px tall: the marks, the bands and the
-   cones stay, and of the labels only each band's first line; the figures
-   stand in the interval table and the disclosure under the chart. */
+   cones stay, and of the labels only each band's first line (a band's
+   label names its event too, `--top` or `--low`, as a mark's does); the
+   figures stand in the interval table and the disclosure under the
+   chart. */
 @media (max-width: 560px) {
   .security-chart .cycle-label--segment,
   .security-chart .cycle-label--halving,
-  .security-chart .cycle-label--top,
-  .security-chart .cycle-label--low,
+  .security-chart .cycle-label--top:not(.cycle-label--band),
+  .security-chart .cycle-label--low:not(.cycle-label--band),
   .security-chart .cycle-label__more {
     display: none;
   }

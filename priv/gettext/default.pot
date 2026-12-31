@@ -7674,7 +7674,7 @@ msgid_plural "Show the retired rules (%{count})"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1778
+#: lib/portfolixir_web/components/cycle_chart.ex:1888
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:225
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:214
 #, elixir-autogen, elixir-format
@@ -17436,7 +17436,7 @@ msgid_plural "halvings of the source are dropped — the target holds them or is
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:864
+#: lib/portfolixir_web/components/cycle_chart.ex:866
 #, elixir-autogen, elixir-format
 msgid "%{days} d"
 msgstr ""
@@ -17493,12 +17493,12 @@ msgstr ""
 msgid "Cycles"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1097
+#: lib/portfolixir_web/components/cycle_chart.ex:1102
 #, elixir-autogen, elixir-format
 msgid "Halving %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1108
+#: lib/portfolixir_web/components/cycle_chart.ex:1113
 #, elixir-autogen, elixir-format
 msgid "Halving ≈ %{date} (estimate)"
 msgstr ""
@@ -17508,8 +17508,8 @@ msgstr ""
 msgid "Halvings entered by hand · no chain source for %{chain}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1151
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:339
+#: lib/portfolixir_web/components/cycle_chart.ex:1156
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:331
 #, elixir-autogen, elixir-format
 msgid "Low band"
 msgstr ""
@@ -17529,8 +17529,8 @@ msgstr ""
 msgid "Segments"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1152
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:340
+#: lib/portfolixir_web/components/cycle_chart.ex:1157
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:332
 #, elixir-autogen, elixir-format
 msgid "Top band"
 msgstr ""
@@ -17545,19 +17545,19 @@ msgstr ""
 msgid "Top ↔ low"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:987
+#: lib/portfolixir_web/components/cycle_chart.ex:982
 #, elixir-autogen, elixir-format
 msgid "anchored · provisional"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1171
-#: lib/portfolixir_web/components/cycle_chart.ex:1892
+#: lib/portfolixir_web/components/cycle_chart.ex:1176
+#: lib/portfolixir_web/components/cycle_chart.ex:2067
 #, elixir-autogen, elixir-format
 msgid "both ways"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1172
-#: lib/portfolixir_web/components/cycle_chart.ex:1893
+#: lib/portfolixir_web/components/cycle_chart.ex:1177
+#: lib/portfolixir_web/components/cycle_chart.ex:2068
 #, elixir-autogen, elixir-format
 msgid "both ways %{range}"
 msgstr ""
@@ -17592,7 +17592,7 @@ msgstr ""
 msgid "last attempt failed: %{error}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:988
+#: lib/portfolixir_web/components/cycle_chart.ex:983
 #, elixir-autogen, elixir-format
 msgid "low of the partial cycle"
 msgstr ""
@@ -17607,7 +17607,7 @@ msgstr ""
 msgid "no answer in time"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1190
+#: lib/portfolixir_web/components/cycle_chart.ex:1279
 #, elixir-autogen, elixir-format
 msgid "no state: an input lies after its window"
 msgstr ""
@@ -17628,7 +17628,7 @@ msgstr ""
 msgid "on %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1176
+#: lib/portfolixir_web/components/cycle_chart.ex:1181
 #, elixir-autogen, elixir-format
 msgid "one price way, no „both ways“"
 msgstr ""
@@ -17638,12 +17638,12 @@ msgstr ""
 msgid "resolves to a private address"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:972
+#: lib/portfolixir_web/components/cycle_chart.ex:966
 #, elixir-autogen, elixir-format
 msgid "so far %{price} · %{month}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:969
+#: lib/portfolixir_web/components/cycle_chart.ex:963
 #, elixir-autogen, elixir-format
 msgid "so far · %{month}"
 msgstr ""
@@ -17653,12 +17653,12 @@ msgstr ""
 msgid "the source lags behind"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1179
+#: lib/portfolixir_web/components/cycle_chart.ex:1184
 #, elixir-autogen, elixir-format
 msgid "the ways disagree: no way leads in between"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1203
+#: lib/portfolixir_web/components/cycle_chart.ex:1292
 #, elixir-autogen, elixir-format
 msgid "window over"
 msgstr ""
@@ -17674,7 +17674,7 @@ msgctxt "halving cycles"
 msgid "Aligned"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:999
+#: lib/portfolixir_web/components/cycle_chart.ex:997
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "Low"
@@ -17686,278 +17686,281 @@ msgctxt "halving cycles"
 msgid "Timeline"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:998
+#: lib/portfolixir_web/components/cycle_chart.ex:996
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "Top"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1200
+#: lib/portfolixir_web/components/cycle_chart.ex:1289
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "missed"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1197
-#: lib/portfolixir_web/components/cycle_chart.ex:1656
+#: lib/portfolixir_web/components/cycle_chart.ex:1286
+#: lib/portfolixir_web/components/cycle_chart.ex:1762
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "open"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:986
-#: lib/portfolixir_web/components/cycle_chart.ex:1674
-#: lib/portfolixir_web/components/cycle_chart.ex:1800
+#: lib/portfolixir_web/components/cycle_chart.ex:980
+#: lib/portfolixir_web/components/cycle_chart.ex:1196
+#: lib/portfolixir_web/components/cycle_chart.ex:1780
+#: lib/portfolixir_web/components/cycle_chart.ex:1897
+#: lib/portfolixir_web/components/cycle_chart.ex:1913
+#: lib/portfolixir_web/components/cycle_chart.ex:1924
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "provisional"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1199
+#: lib/portfolixir_web/components/cycle_chart.ex:1288
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "reached"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1198
+#: lib/portfolixir_web/components/cycle_chart.ex:1287
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "running"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1726
+#: lib/portfolixir_web/components/cycle_chart.ex:1832
 #, elixir-autogen, elixir-format
 msgid "%{count} from the partial cycle"
 msgid_plural "%{count} from the partial cycle"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1724
+#: lib/portfolixir_web/components/cycle_chart.ex:1830
 #, elixir-autogen, elixir-format
 msgid "%{count} provisional"
 msgid_plural "%{count} provisional"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1593
+#: lib/portfolixir_web/components/cycle_chart.ex:1699
 #, elixir-autogen, elixir-format
 msgid "%{year} (partial)"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1590
+#: lib/portfolixir_web/components/cycle_chart.ex:1696
 #, elixir-autogen, elixir-format
 msgid "%{year} (running)"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1587
+#: lib/portfolixir_web/components/cycle_chart.ex:1693
 #, elixir-autogen, elixir-format
 msgid "%{year}: no close on its halving day"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1773
+#: lib/portfolixir_web/components/cycle_chart.ex:1883
 #, elixir-autogen, elixir-format
 msgid "Band · part"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1757
+#: lib/portfolixir_web/components/cycle_chart.ex:1867
 #, elixir-autogen, elixir-format
 msgid "Bands and their parts"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1696
+#: lib/portfolixir_web/components/cycle_chart.ex:1802
 #, elixir-autogen, elixir-format
 msgid "Cycles: %{complete} complete, %{partial} partial, %{open} open · closes from %{month}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1734
+#: lib/portfolixir_web/components/cycle_chart.ex:1840
 #, elixir-autogen, elixir-format
 msgid "Halving → top"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1573
+#: lib/portfolixir_web/components/cycle_chart.ex:1679
 #, elixir-autogen, elixir-format
 msgid "Low band, days %{from}–%{to}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1455
+#: lib/portfolixir_web/components/cycle_chart.ex:1561
 #, elixir-autogen, elixir-format
 msgid "Low day %{days}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1468
+#: lib/portfolixir_web/components/cycle_chart.ex:1574
 #, elixir-autogen, elixir-format
 msgid "Low so far, day %{days} (provisional)"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1738
+#: lib/portfolixir_web/components/cycle_chart.ex:1844
 #, elixir-autogen, elixir-format
 msgid "Low → low"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1739
+#: lib/portfolixir_web/components/cycle_chart.ex:1845
 #, elixir-autogen, elixir-format
 msgid "Low → next halving"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1736
+#: lib/portfolixir_web/components/cycle_chart.ex:1842
 #, elixir-autogen, elixir-format
 msgid "Low → top"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1659
+#: lib/portfolixir_web/components/cycle_chart.ex:1765
 #, elixir-autogen, elixir-format
 msgid "Marks"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1875
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:380
+#: lib/portfolixir_web/components/cycle_chart.ex:2044
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:375
 #, elixir-autogen, elixir-format
 msgid "Next low"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1876
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:381
+#: lib/portfolixir_web/components/cycle_chart.ex:2045
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:376
 #, elixir-autogen, elixir-format
 msgid "Next top"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1774
+#: lib/portfolixir_web/components/cycle_chart.ex:1884
 #, elixir-autogen, elixir-format
 msgid "Read from"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1652
+#: lib/portfolixir_web/components/cycle_chart.ex:1758
 #, elixir-autogen, elixir-format
 msgid "Segment · from cycle"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1231
+#: lib/portfolixir_web/components/cycle_chart.ex:1320
 #, elixir-autogen, elixir-format
 msgid "The cycles laid over each other from their halving"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1436
+#: lib/portfolixir_web/components/cycle_chart.ex:1525
 #, elixir-autogen, elixir-format
 msgid "Top day %{days}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1735
+#: lib/portfolixir_web/components/cycle_chart.ex:1841
 #, elixir-autogen, elixir-format
 msgid "Top → low"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1737
+#: lib/portfolixir_web/components/cycle_chart.ex:1843
 #, elixir-autogen, elixir-format
 msgid "Top → top"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1777
+#: lib/portfolixir_web/components/cycle_chart.ex:1887
 #, elixir-autogen, elixir-format
 msgid "Where the ways agree"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1944
+#: lib/portfolixir_web/components/cycle_chart.ex:2128
 #, elixir-autogen, elixir-format
 msgid "a point, not a range: no part"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1417
+#: lib/portfolixir_web/components/cycle_chart.ex:1506
 #, elixir-autogen, elixir-format
 msgid "day %{days}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1928
+#: lib/portfolixir_web/components/cycle_chart.ex:2112
 #, elixir-autogen, elixir-format
 msgid "from the halving window"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1926
+#: lib/portfolixir_web/components/cycle_chart.ex:2110
 #, elixir-autogen, elixir-format
 msgid "from the low of %{month}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1923
+#: lib/portfolixir_web/components/cycle_chart.ex:2104
 #, elixir-autogen, elixir-format
 msgid "from the top of %{month}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1879
+#: lib/portfolixir_web/components/cycle_chart.ex:2048
 #, elixir-autogen, elixir-format
 msgid "hull of the parts"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1945
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:456
+#: lib/portfolixir_web/components/cycle_chart.ex:2129
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:402
 #, elixir-autogen, elixir-format
 msgid "no part has enough data"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1916
+#: lib/portfolixir_web/components/cycle_chart.ex:2097
 #, elixir-autogen, elixir-format
 msgid "price from the minimum to the maximum: no log step"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1907
+#: lib/portfolixir_web/components/cycle_chart.ex:2088
 #, elixir-autogen, elixir-format
 msgid "time n = %{time}, price from %{relation}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1912
+#: lib/portfolixir_web/components/cycle_chart.ex:2093
 #, elixir-autogen, elixir-format
 msgid "time n = %{time}, price n = %{price}"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1933
+#: lib/portfolixir_web/components/cycle_chart.ex:2117
 #, elixir-autogen, elixir-format
 msgid "too few observations (time n = %{time}, price n = %{price})"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1939
+#: lib/portfolixir_web/components/cycle_chart.ex:2123
 #, elixir-autogen, elixir-format
 msgid "waits until the open window's top anchors (a fall of 20 %)"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1942
+#: lib/portfolixir_web/components/cycle_chart.ex:2126
 #, elixir-autogen, elixir-format
 msgid "waits until the running cycle's low is final (at the next halving)"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1655
-#: lib/portfolixir_web/components/cycle_chart.ex:1673
-#: lib/portfolixir_web/components/cycle_chart.ex:1799
+#: lib/portfolixir_web/components/cycle_chart.ex:1761
+#: lib/portfolixir_web/components/cycle_chart.ex:1779
+#: lib/portfolixir_web/components/cycle_chart.ex:1912
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "Part"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1776
+#: lib/portfolixir_web/components/cycle_chart.ex:1886
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "Price"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1775
+#: lib/portfolixir_web/components/cycle_chart.ex:1885
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "Window"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1839
+#: lib/portfolixir_web/components/cycle_chart.ex:2007
 #, elixir-autogen, elixir-format
 msgid "%{name} cycle"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1102
+#: lib/portfolixir_web/components/cycle_chart.ex:1107
 #, elixir-autogen, elixir-format
 msgid "Halving ≈ %{from} – %{to} (estimate)"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1841
+#: lib/portfolixir_web/components/cycle_chart.ex:2009
 #, elixir-autogen, elixir-format
 msgid "Open in chart →"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1858
+#: lib/portfolixir_web/components/cycle_chart.ex:2027
 #: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:113
 #, elixir-autogen, elixir-format
 msgid "The range the stored cycles give from the current anchors, with its n and both ends: not a forecast."
@@ -17969,7 +17972,7 @@ msgctxt "chart range"
 msgid "Cycle"
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:603
+#: lib/portfolixir_web/components/cycle_chart.ex:604
 #, elixir-autogen, elixir-format
 msgctxt "halving cycles"
 msgid "today"
@@ -18107,7 +18110,7 @@ msgstr ""
 msgid "Basis: stored daily closes in %{currency}, windows from halving to halving, bands from the stored cycles' intervals and factors: not a forecast."
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1762
+#: lib/portfolixir_web/components/cycle_chart.ex:1872
 #, elixir-autogen, elixir-format
 msgid "Each band: the range the stored cycles' intervals and factors give from the current anchors, with n and both ends: not a forecast."
 msgstr ""
@@ -18117,22 +18120,17 @@ msgstr ""
 msgid "Gaps in the closes are skipped, never filled; the close on a halving day belongs to the new window."
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1766
+#: lib/portfolixir_web/components/cycle_chart.ex:1876
 #, elixir-autogen, elixir-format
 msgid "Never a single date or price, nothing fitted, nothing averaged."
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:1339
+#: lib/portfolixir_web/components/cycle_chart.ex:1428
 #, elixir-autogen, elixir-format
 msgid "The halving day's close is the last close on or before that day; a window without such a close is left out."
 msgstr ""
 
-#: lib/portfolixir_web/components/cycle_chart.ex:410
-#, elixir-autogen, elixir-format
-msgid "Top and low: the peak and the trough of the largest decline in the window; an open top is an anchor from 20 % below it, a low only once the window closes."
-msgstr ""
-
-#: lib/portfolixir_web/components/cycle_chart.ex:1336
+#: lib/portfolixir_web/components/cycle_chart.ex:1425
 #, elixir-autogen, elixir-format
 msgid "x: calendar days since the halving · y: close ÷ the halving day's close, on a log scale"
 msgstr ""
@@ -20749,12 +20747,12 @@ msgstr ""
 msgid "Analog band"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:351
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:346
 #, elixir-autogen, elixir-format
 msgid "Analog band from the stored cycles, no price target · log axis"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:348
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:343
 #, elixir-autogen, elixir-format
 msgid "Analog band, no price target"
 msgstr ""
@@ -20795,8 +20793,8 @@ msgctxt "cycle line"
 msgid "close"
 msgstr ""
 
+#: lib/portfolixir_web/components/cycle_chart.ex:1266
 #: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:134
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:233
 #, elixir-autogen, elixir-format
 msgctxt "cycle line"
 msgid "on %{date}"
@@ -21450,26 +21448,27 @@ msgstr ""
 msgid "The menu has fewer places now, so nothing was saved; check the place, then choose “Done” again."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:403
+#: lib/portfolixir_web/components/cycle_chart.ex:1223
 #, elixir-autogen, elixir-format
 msgid "%{change} from the top"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:426
+#: lib/portfolixir_web/components/cycle_chart.ex:1246
 #, elixir-autogen, elixir-format
 msgid "%{count} day after the band's end"
 msgid_plural "%{count} days after the band's end"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:420
+#: lib/portfolixir_web/components/cycle_chart.ex:1240
 #, elixir-autogen, elixir-format
 msgid "%{count} day after the top"
 msgid_plural "%{count} days after the top"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:233
+#: lib/portfolixir_web/components/cycle_chart.ex:1266
+#: lib/portfolixir_web/components/cycle_chart.ex:1951
 #, elixir-autogen, elixir-format
 msgid "Low so far"
 msgstr ""
@@ -21507,4 +21506,35 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:309
 #, elixir-autogen, elixir-format
 msgid "share of the total value"
+msgstr ""
+
+#: lib/portfolixir_web/components/cycle_chart.ex:995
+#: lib/portfolixir_web/components/cycle_chart.ex:1967
+#, elixir-autogen, elixir-format
+msgid "High so far"
+msgstr ""
+
+#: lib/portfolixir_web/components/cycle_chart.ex:990
+#, elixir-autogen, elixir-format
+msgid "High so far, day %{days}"
+msgstr ""
+
+#: lib/portfolixir_web/components/cycle_chart.ex:410
+#, elixir-autogen, elixir-format
+msgid "Top and low: the peak and the trough of the largest decline in the window; an open top is an anchor from 20 % below it. A low is one once the window closes; the low so far is a provisional one for the next top once the next low's band is past."
+msgstr ""
+
+#: lib/portfolixir_web/components/cycle_chart.ex:1969
+#, elixir-autogen, elixir-format
+msgid "day %{days} · becomes the top after a fall of 20 %, the window's deepest"
+msgstr ""
+
+#: lib/portfolixir_web/components/cycle_chart.ex:2107
+#, elixir-autogen, elixir-format
+msgid "from the low so far of %{month}"
+msgstr ""
+
+#: lib/portfolixir_web/components/cycle_chart.ex:2077
+#, elixir-autogen, elixir-format
+msgid "waits for the end of the next low's band, then starts from the low so far"
 msgstr ""

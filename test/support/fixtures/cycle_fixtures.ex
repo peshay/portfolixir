@@ -143,7 +143,11 @@ defmodule Portfolixir.CycleFixtures do
   `:shift_days` (every date moved by that many days, so a test can put the
   last close near today and the bands past it; Sprint 29 H8),
   `:next_window_days` (the unconfirmed halving written as a window of that
-  many days after its date, as the chain reader writes the next one).
+  many days after its date, as the chain reader writes the next one),
+  `:closes_after` (more `{date, close}` rows on the closes' own calendar,
+  moved with them, a row on a day of theirs in its place; there the next
+  low's band runs from 2019-12-29 to 2020-12-31 by 300 to 382.93, and the
+  open window's top is 1500 on 2019-10-01).
   """
   def synthetic_cycle_coin!(opts \\ []) do
     name = Keyword.get(opts, :name, "Synthetic Cycle Coin")
@@ -177,9 +181,10 @@ defmodule Portfolixir.CycleFixtures do
     end
 
     from = Keyword.get(opts, :closes_from, ~D[1900-01-01])
+    closes = Map.merge(Map.new(@closes), Map.new(Keyword.get(opts, :closes_after, [])))
 
     rows =
-      for {date, close} <- @closes,
+      for {date, close} <- closes,
           Date.compare(date, from) != :lt,
           do: %{date: Date.add(date, shift), close: Decimal.new(close), source: "manual"}
 
