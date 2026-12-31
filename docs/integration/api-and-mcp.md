@@ -1733,7 +1733,9 @@ computation basis or note, so a part always equals what its read answers.
   - `cycles` (ADR-0060 §11) — for a security with the halving-cycles view,
     `low` and `top`, the next low's and the next top's analog band as one
     array each, `[window from, window to, price from, price to, state, n]`,
-    about 40 tokens; not a forecast, and `null` without the view (see
+    about 40 tokens, `top` with `"provisional"` after its `n` while it rests
+    on a low that is not final; not a forecast, and `null` without the view
+    (see
     [Halving cycles and the chain source](#halving-cycles-and-the-chain-source-fr-58-adr-0059-adr-0060)).
 
 Left out on purpose: quotes, trades, lots and transactions, each a long series
@@ -1889,7 +1891,11 @@ one value, `aligned`. `data` carries:
   open window `low_so_far` (`date`, `close`, `partial`) in place of a low.
   The open window's top is `final: false` and an `anchor` once a close after
   it has been at least 20 % below it; until then `anchor_reason` is
-  `no_top_yet`. A higher top that falls further replaces it.
+  `no_top_yet`. A higher top that falls further replaces it. The open
+  window also names its `high_so_far` (`date`, `close`, `days`, the calendar
+  days since the halving): its highest close, and once its top is an anchor
+  only a close above that top, else `null`, as in every closed window. It
+  moves nothing; it becomes the top by the rule before this one.
 - `intervals` — the six relations, each a key: `halving_to_top`,
   `top_to_low`, `low_to_top`, `top_to_top`, `low_to_low` and
   `low_to_next_halving`. Each has `n` (its observations), `days` (`min`,
@@ -1911,11 +1917,12 @@ one value, `aligned`. `data` carries:
   halving day belongs to the window that starts there; halving dates are UTC
   dates), `window_rule`, `partial_days` (7), `window_kinds`, `extremes`
   (`max_drawdown_v1`) with `extremes_rule`, `anchor_threshold` (`"0.20"`)
-  with `anchor_rule`, `counts` (`cycles_complete`, `cycles_partial`,
-  `cycle_open`), `intervals`, `projection` (its `kind`, `not_a_forecast`,
-  `events`, `time_rule`, `price_rule` with their texts, `price_fallback`,
-  `float_island`, `minimum_data`, `band`, `agree`, `state`, `cones` and
-  `not_computed`) and `ladder`; with `include=aligned` also `aligned`.
+  with `anchor_rule`, `high_so_far`, `counts` (`cycles_complete`,
+  `cycles_partial`, `cycle_open`), `intervals`, `projection` (its `kind`,
+  `not_a_forecast`, `events`, `provisional_anchor`, `time_rule`,
+  `price_rule` with their texts, `price_fallback`, `float_island`,
+  `minimum_data`, `band`, `agree`, `state`, `cones` and `not_computed`) and
+  `ladder`; with `include=aligned` also `aligned`.
 
 **What the band is.** For each coming event, `next_low` and `next_top`,
 the read gives one part per relation that aims at it, each read from that
@@ -1924,7 +1931,9 @@ relation alone and applied to its current anchor: the next low from
 the last final low); the next top from `halving_to_top` (from the next
 halving's window), `top_to_top` (from the last anchored top) and
 `low_to_top` (from the last final low with no top after it; while the open
-window's top is anchored and its low is not final, it waits).
+window's top is anchored and its low is not final, it waits, until a stored
+close lies after the last day of the next low's band: from then on that
+window's low so far starts it, provisionally).
 A part's **time** runs from its anchor's date plus the minimum to plus the
 maximum of the relation's past days (`time_rule` `min_max`). Its **price**
 runs from the anchor's close times the last factor *f*₂ to the anchor's
@@ -1955,7 +1964,12 @@ a band said.
   with a price side of their own: one way, nothing to agree) or
   `parts_disjoint` (their ranges do not overlap), `state`, `state_reason`,
   `window_ended` and `parts`. `next_low` also carries the open window's
-  `low_so_far`.
+  `low_so_far`, and `next_top` its `provisional_anchor`: that same low, as
+  the anchor of `low_to_top`, while the band rests on it, else `null`. It is
+  `final: false`: a lower close moves it, and the part, the band and `agree`
+  with it, until the next confirmed halving. It is no observation: no
+  interval, minimum, maximum or factor holds it, and the next low's band and
+  state do not move. Without a band for the next low there is none.
 - `parts` — each with `relation`, `anchor` (`event` `top`, `low` or
   `halving` and its `date`; for a top or a low its `close`, `final`,
   `partial` and `window_start`, for a halving its `height`, `date_end` and
@@ -1968,8 +1982,8 @@ a band said.
   `too_few_observations` (with its `n_time` and `n_price`), `zero_width` (one
   day or one price: a point, not a range), `no_top_yet` (the open window's
   top has not fallen 20 % yet) or `low_not_final` (`low_to_top` waits while
-  the open window's top is anchored and its low is not final, until the next
-  halving).
+  the open window's top is anchored and its low is not final, until the
+  `provisional_anchor` starts it or the next halving makes that low final).
 - `state` — read from the stored closes at every read, never written:
   `open` before the window starts, `reached` once a close inside the window
   lies within the price range (inclusive), `running` while the window has
@@ -2012,11 +2026,12 @@ answers `404` with `errors.merged_into` (`kind`, `id`), as the dossier does.
 `cycles` with `low` and `top`, each one array `[window from, window to,
 price from, price to, state, n]` from `projection.next_low` and `next_top`,
 `n` the fewest observations a present part's time side read, or `null` for
-an event without a band; about 40 tokens. `null` without the view. Its
-basis is `parts.cycles` in the same answer: the read it comes from, an
-analog band and not a forecast, the split-adjusted closes in the
-security's own currency, time `min_max` and price `log_step_v1`, and that
-the read's `computation_basis` states every rule.
+an event without a band; about 40 tokens. While `next_top` has a
+`provisional_anchor`, `top` has a seventh entry, `"provisional"`. `null`
+without the view. Its basis is `parts.cycles` in the same answer: the read
+it comes from, an analog band and not a forecast, the split-adjusted closes
+in the security's own currency, time `min_max` and price `log_step_v1`, and
+that the read's `computation_basis` states every rule.
 
 **Over MCP** (see [MCP Tools](#mcp-tools)): `portfolixir.chains.list`
 calls `GET /api/v1/chains`, `portfolixir.chains.refresh` (`chain`) calls the

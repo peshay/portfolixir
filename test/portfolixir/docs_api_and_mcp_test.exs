@@ -118,6 +118,7 @@ defmodule Portfolixir.DocsApiAndMcpTest do
           low_to_next_halving observations provisional projection analog_band not_a_forecast
           next_low next_top band inputs_until agree agree_reason one_price_relation
           parts_disjoint parts relation n_time n_price time_rule price_rule log_step_v1
+          high_so_far provisional_anchor
           min_max price_reason no_log_step price_from own_price factors_used
           too_few_observations zero_width low_not_final no_parts state open running reached
           missed window_ended state_reason input_after_window cones apex computation_basis

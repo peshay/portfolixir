@@ -98,6 +98,35 @@ defmodule PortfolixirWeb.ApiV1SecurityCyclesTest do
     coin
   end
 
+  # The coin with `later` closes; its next low's band runs from 2019-12-29 to
+  # 2020-12-31 by 300 to 382.93, its open window's top is 1500 on 2019-10-01.
+  defp coin_after!(name, later) do
+    coin = coin!(name)
+    put_closes!(coin, later)
+    coin
+  end
+
+  defp put_closes!(coin, closes) do
+    rows =
+      for {date, close} <- closes, do: %{date: date, close: Decimal.new(close), source: "manual"}
+
+    {:ok, _count} = Quotes.upsert_many(coin.id, rows)
+  end
+
+  # Every value of a payload by its path, so two payloads can be compared.
+  defp leaves(value, path \\ [])
+
+  defp leaves(%{} = map, path) when map != %{},
+    do: Enum.flat_map(map, fn {key, value} -> leaves(value, path ++ [key]) end)
+
+  defp leaves([_ | _] = list, path) do
+    list
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {value, index} -> leaves(value, path ++ [index]) end)
+  end
+
+  defp leaves(value, path), do: [{path, value}]
+
   defp decimal_string?(value), do: is_binary(value) and match?({_, ""}, Decimal.parse(value))
 
   # User story (ADR-0060 §11):
@@ -199,6 +228,86 @@ defmodule PortfolixirWeb.ApiV1SecurityCyclesTest do
     assert aligned["computation_basis"]["aligned"] =~ "no_halving_close"
   end
 
+  # User story (ADR-0060, amendment of 2026-12-31, points 2 to 5):
+  # As the operator's agent reading a coin whose price closed lower after its
+  # next low's band had ended,
+  # I want the payload to say from which low the next top is read, and that
+  # this low is not final,
+  # so that I never pass on a band that a lower close can still move as one
+  # that stands.
+  #
+  # Acceptance criteria:
+  # - Of the same coin read on the band's last day and a day later at an equal
+  #   close, nothing differs but the last close and its count, low → top, the
+  #   next top's band, `agree` and mark, and the cone into low → top.
+  # - next_top.provisional_anchor, the part's anchor and the cone's apex are
+  #   one low, `final` false; the part is provisional.
+  # - The open window's high_so_far is its close above the top with its date
+  #   and its days since the halving; every closed window's is null.
+  # - The basis states both rules.
+  test "past the next low's band, the next top names the low it provisionally rests on",
+       %{conn: conn} do
+    fallen = [{~D[2020-08-15], "250"}, {~D[2020-12-31], "320"}]
+    coin = coin_after!("Synthetic Fallen Coin", fallen)
+    path = "/api/v1/securities/#{coin.id}/cycles"
+
+    read = fn ->
+      %{"data" => data} = conn |> get(path) |> json_response(200)
+      data
+    end
+
+    last_day = read.()
+    put_closes!(coin, [{~D[2021-01-01], "320"}])
+    day_after = read.()
+    [before, now] = Enum.map([last_day, day_after], &Map.new(leaves(&1)))
+
+    differing =
+      for path <- Enum.uniq(Map.keys(before) ++ Map.keys(now)),
+          before[path] != now[path],
+          do: path
+
+    assert differing |> Enum.map(&Enum.take(&1, 3)) |> Enum.uniq() |> Enum.sort() ==
+             Enum.sort([
+               ["computation_basis", "series", "last_close"],
+               ["cycles", 3, "closes"],
+               ["cycles", 3, "last_close"],
+               ["projection", "cones", 0],
+               ["projection", "next_top", "agree_reason"],
+               ["projection", "next_top", "band"],
+               ["projection", "next_top", "parts"],
+               ["projection", "next_top", "provisional_anchor"]
+             ])
+
+    assert for(["projection", "next_top", "parts", at | _] <- differing, uniq: true, do: at) == [
+             2
+           ]
+
+    # py: 250 × 13.553372 = 3388.343000, 250 × 15 = 3750.000000;
+    # 2020-08-15 + 334 and + 547 days (engines/cycles_projection_test.exs)
+    %{"next_top" => top, "cones" => cones} = day_after["projection"]
+    low = %{"event" => "low", "date" => "2020-08-15", "close" => "250", "final" => false}
+    part = Enum.find(top["parts"], &(&1["relation"] == "low_to_top"))
+    cone = Enum.find(cones, &(&1["line"] == "top_low"))
+
+    assert Map.take(top["provisional_anchor"], Map.keys(low)) == low
+    assert part["anchor"] == top["provisional_anchor"]
+    assert part["provisional"] == true
+    assert part["window"] == %{"from" => "2021-07-15", "to" => "2022-02-13"}
+    assert part["price"] == %{"from" => "3388.343", "to" => "3750"}
+    assert {cone["relation"], cone["apex"]["date"]} == {"low_to_top", "2020-08-15"}
+
+    # py: 2019-01-10 to 2021-01-02 is 723 days
+    put_closes!(coin, [{~D[2021-01-02], "1600"}])
+    risen = read.()
+
+    assert Enum.map(risen["cycles"], & &1["high_so_far"]) ==
+             [nil, nil, nil, %{"date" => "2021-01-02", "close" => "1600", "days" => 723}]
+
+    basis = risen["computation_basis"]
+    assert basis["high_so_far"] =~ "above that top"
+    assert basis["projection"]["provisional_anchor"] =~ "It is no observation"
+  end
+
   # User story (ADR-0060 §8, §11, §13 item 12):
   # As the maintainer keeping level (d) out,
   # I want the route to refuse as_of and every parameter but include=aligned,
@@ -281,6 +390,9 @@ defmodule PortfolixirWeb.ApiV1SecurityCyclesTest do
   #   view; parts.cycles names the read.
   # - With 7- and 8-digit prices at 6 decimals, the line holds 40 tokens on the
   #   companion's text, and it is the fixture the companion's test measures.
+  # - Where the next top rests on the low so far, "provisional" follows its n
+  #   (the amendment of 2026-12-31, point 2), and parts.cycles says so; the
+  #   mark is all the line gains, and the next low's never carries it.
   test "the dossier carries the cycles line within its budget", %{conn: conn} do
     coin = coin!("Synthetic Dossier Coin", "3400", "0.123457")
 
@@ -324,6 +436,27 @@ defmodule PortfolixirWeb.ApiV1SecurityCyclesTest do
            "#{spelled(line)} #{String.length(spelled(line)) / 4} tokens"
 
     fixture!(line)
+
+    fallen =
+      coin_after!("Synthetic Fallen Coin", [{~D[2020-08-15], "250"}, {~D[2021-01-01], "320"}])
+
+    %{"data" => marked} =
+      conn |> get("/api/v1/securities/#{fallen.id}/dossier") |> json_response(200)
+
+    assert marked["cycles"] == %{
+             "low" => ["2019-12-29", "2020-12-31", "300", "382.926", "missed", 2],
+             "top" => [
+               "2021-03-02",
+               "2022-07-01",
+               "3388.343",
+               "5599.497",
+               "open",
+               3,
+               "provisional"
+             ]
+           }
+
+    assert basis =~ "\"provisional\" after top's n while it rests on a low that is not final"
 
     unbound = create_security!(name: "Synthetic Unbound Coin", ticker: nil)
 

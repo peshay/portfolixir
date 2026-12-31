@@ -1883,8 +1883,9 @@ ein Teil immer gleich dem ist, was sein Lesezugriff antwortet.
   - `cycles` (ADR-0060 §11) — für ein Wertpapier mit der Ansicht der
     Halving-Zyklen `low` und `top`, das Analogband des nächsten Tiefs und
     des nächsten Tops als je ein Array, `[Fenster von, Fenster bis, Kurs
-    von, Kurs bis, state, n]`, etwa 40 Token; keine Prognose, und `null`
-    ohne die Ansicht (siehe
+    von, Kurs bis, state, n]`, etwa 40 Token, `top` mit `"provisional"`
+    nach seinem `n`, solange es auf einem Tief beruht, das nicht endgültig
+    ist; keine Prognose, und `null` ohne die Ansicht (siehe
     [Halving-Zyklen und die Kettenquelle](#halving-zyklen-und-die-kettenquelle-fr-58-adr-0059-adr-0060)).
 
 Bewusst ausgelassen: Kurse, Trades, Lots und Transaktionen, jeweils eine lange
@@ -2055,7 +2056,12 @@ einen Parameter, `include`, mit einem Wert, `aligned`. `data` trägt:
   (`date`, `close`, `partial`) statt eines Tiefs. Das Top des offenen
   Fensters ist `final: false` und ein `anchor`, sobald ein Schlusskurs
   danach mindestens 20 % darunter lag; bis dahin ist `anchor_reason`
-  `no_top_yet`. Ein höheres Top, das tiefer fällt, ersetzt es.
+  `no_top_yet`. Ein höheres Top, das tiefer fällt, ersetzt es. Das offene
+  Fenster nennt außerdem sein `high_so_far` (`date`, `close`, `days`, die
+  Kalendertage seit dem Halving): seinen höchsten Schlusskurs und, sobald
+  sein Top ein Anker ist, nur einen Schlusskurs über diesem Top, sonst
+  `null`, wie in jedem geschlossenen Fenster. Es verschiebt nichts; zum Top
+  wird es allein nach der Regel davor.
 - `intervals` — die sechs Beziehungen, jede ein Schlüssel:
   `halving_to_top`, `top_to_low`, `low_to_top`, `top_to_top`, `low_to_low`
   und `low_to_next_halving`. Jede hat `n` (ihre Beobachtungen), `days`
@@ -2079,12 +2085,12 @@ einen Parameter, `include`, mit einem Wert, `aligned`. `data` trägt:
   Halving-Tages gehört zum Fenster, das dort beginnt; Halving-Daten sind
   UTC-Daten), `window_rule`, `partial_days` (7), `window_kinds`,
   `extremes` (`max_drawdown_v1`) mit `extremes_rule`, `anchor_threshold`
-  (`"0.20"`) mit `anchor_rule`, `counts` (`cycles_complete`,
+  (`"0.20"`) mit `anchor_rule`, `high_so_far`, `counts` (`cycles_complete`,
   `cycles_partial`, `cycle_open`), `intervals`, `projection` (ihr `kind`,
-  `not_a_forecast`, `events`, `time_rule`, `price_rule` mit ihren Texten,
-  `price_fallback`, `float_island`, `minimum_data`, `band`, `agree`,
-  `state`, `cones` und `not_computed`) und `ladder`; mit `include=aligned`
-  auch `aligned`.
+  `not_a_forecast`, `events`, `provisional_anchor`, `time_rule`,
+  `price_rule` mit ihren Texten, `price_fallback`, `float_island`,
+  `minimum_data`, `band`, `agree`, `state`, `cones` und `not_computed`) und
+  `ladder`; mit `include=aligned` auch `aligned`.
 
 **Was das Band ist.** Für jedes kommende Ereignis, `next_low` und
 `next_top`, gibt die Lesung einen Teil je Beziehung, die darauf zielt, jeden
@@ -2094,7 +2100,9 @@ Fensters) und `low_to_low` (vom letzten endgültigen Tief); das nächste Top
 aus `halving_to_top` (vom Fenster des nächsten Halvings), `top_to_top` (vom
 letzten verankerten Top) und `low_to_top` (vom letzten endgültigen Tief ohne
 Top danach; solange das Top des offenen Fensters verankert und sein Tief
-nicht endgültig ist, wartet er). Die **Zeit** eines
+nicht endgültig ist, wartet er, bis ein gespeicherter Schlusskurs nach dem
+letzten Tag des Bands des nächsten Tiefs liegt: Ab dann beginnt er
+vorläufig am bisherigen Tief dieses Fensters). Die **Zeit** eines
 Teils reicht vom Datum seines Ankers plus dem Minimum bis plus dem Maximum
 der vergangenen Tage der Beziehung (`time_rule` `min_max`). Sein **Kurs**
 reicht vom Schlusskurs des Ankers mal dem letzten Faktor *f*₂ bis zum
@@ -2129,7 +2137,14 @@ Geschichte dessen, was ein Band sagte.
   `one_price_relation` (weniger als zwei Teile mit eigener Kursseite: ein
   Weg, nichts, worin er übereinstimmen könnte) oder `parts_disjoint` (ihre
   Bereiche überlappen nicht), `state`, `state_reason`, `window_ended` und
-  `parts`. `next_low` trägt außerdem das `low_so_far` des offenen Fensters.
+  `parts`. `next_low` trägt außerdem das `low_so_far` des offenen Fensters
+  und `next_top` seinen `provisional_anchor`: dasselbe Tief als Anker von
+  `low_to_top`, solange das Band darauf beruht, sonst `null`. Er ist
+  `final: false`: Ein tieferer Schlusskurs verschiebt ihn und mit ihm den
+  Teil, das Band und `agree`, bis zum nächsten bestätigten Halving. Er ist
+  keine Beobachtung: Kein Intervall, kein Minimum, kein Maximum und kein
+  Faktor enthält ihn, und Band und Stand des nächsten Tiefs bleiben, wie
+  sie sind. Ohne Band für das nächste Tief gibt es keinen.
 - `parts` — jeder mit `relation`, `anchor` (`event` `top`, `low` oder
   `halving` und sein `date`; für ein Top oder Tief sein `close`, `final`,
   `partial` und `window_start`, für ein Halving seine `height`, `date_end`
@@ -2143,7 +2158,8 @@ Geschichte dessen, was ein Band sagte.
   (ein Tag oder ein Kurs: ein Punkt, kein Bereich), `no_top_yet` (das Top
   des offenen Fensters ist noch nicht um 20 % gefallen) oder
   `low_not_final` (`low_to_top` wartet, solange das Top des offenen Fensters
-  verankert und sein Tief nicht endgültig ist, bis zum nächsten Halving).
+  verankert und sein Tief nicht endgültig ist, bis der `provisional_anchor`
+  ihn beginnt oder das nächste Halving dieses Tief endgültig macht).
 - `state` — bei jedem Lesen aus den gespeicherten Schlusskursen gelesen,
   nie geschrieben: `open` vor Beginn des Fensters, `reached`, sobald ein
   Schlusskurs im Fenster im Kursbereich liegt (einschließlich), `running`,
@@ -2192,12 +2208,13 @@ zusammengeführtes Wertpapier antwortet `404` mit `errors.merged_into`
 `cycles` mit `low` und `top`, jedes ein Array `[Fenster von, Fenster bis,
 Kurs von, Kurs bis, state, n]` aus `projection.next_low` und `next_top`,
 `n` die wenigsten Beobachtungen, die die Zeitseite eines vorhandenen Teils
-gelesen hat, oder `null` für ein Ereignis ohne Band; etwa 40 Token. `null`
-ohne Ansicht. Ihre Grundlage ist `parts.cycles` in derselben Antwort: der
-Lesezugriff, aus dem sie stammt, ein Analog-Band und keine Prognose, die
-splitbereinigten Schlusskurse in der eigenen Währung des Wertpapiers, Zeit
-`min_max` und Kurs `log_step_v1`, und dass die `computation_basis` des
-Lesezugriffs jede Regel angibt.
+gelesen hat, oder `null` für ein Ereignis ohne Band; etwa 40 Token. Solange
+`next_top` einen `provisional_anchor` hat, steht in `top` ein siebter
+Eintrag, `"provisional"`. `null` ohne Ansicht. Ihre Grundlage ist
+`parts.cycles` in derselben Antwort: der Lesezugriff, aus dem sie stammt,
+ein Analog-Band und keine Prognose, die splitbereinigten Schlusskurse in der
+eigenen Währung des Wertpapiers, Zeit `min_max` und Kurs `log_step_v1`, und
+dass die `computation_basis` des Lesezugriffs jede Regel angibt.
 
 **Über MCP** (siehe [MCP-Tools](#mcp-tools)): `portfolixir.chains.list`
 ruft `GET /api/v1/chains` auf, `portfolixir.chains.refresh` (`chain`) ruft

@@ -103,7 +103,8 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
      ~w(entries unanswered_entries), []},
     {"the halving cycles and their band", ["/securities/:security_id/cycles"], :cycles,
      ~w(cycles intervals low_to_top aligned points reason projection not_a_forecast band agree
-        state window_ended parts anchor factors_used cones apex low_so_far chain_source), []},
+        state window_ended parts anchor factors_used cones apex low_so_far high_so_far
+        provisional_anchor chain_source), []},
     {"tops and flops", ["/movers", "/views/:view_id/movers"], :movers,
      ~w(price_return contribution highest lowest unanswered_entries), []},
     {"the widget catalogue and the starters", ["/widgets", "/dashboards/:id"], :widgets,

@@ -48,14 +48,18 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   @entries [
     %{
       version: 48,
-      # What the wealth consists of (ADR-0062, amendment of 2026-12-31).
+      # The dashboard answers the question it raises (Sprint 43).
       date: ~D[2026-12-31],
       summary:
-        "Sprint 43, K1 and K2 (ADR-0062, amendment of 2026-12-31, points 1, 2 and 6): the " <>
-          "valuation of a view and of every account answers what its total consists of, a part " <>
-          "per asset class and the cash, and the dashboard widget wealth_key_figures draws it, " <>
-          "at S and M in place of the total; no stored layout changes. No endpoint or tool is " <>
-          "added, no field and no figure is changed.",
+        "Sprint 43 (ADR-0062 and ADR-0060, amendments of 2026-12-31). K: the valuation " <>
+          "answers what its total consists of, a part per asset class and the cash, and the " <>
+          "dashboard's key figures draw it at S and M in place of the total. B: once the " <>
+          "closes reach past the next low's band, the open window's low so far starts low to " <>
+          "top provisionally, the next top's band can be wider for it, and the read names " <>
+          "that low and a new high. V: a dashboard's performance section stores the figure " <>
+          "and the level it opens with. A: a position of the allocation read names its " <>
+          "hint's price, that price's day and what the hint rests on. Additive: no endpoint " <>
+          "or tool is added, no field is lost and nothing stored is touched.",
       endpoints: [],
       tools: [],
       parameters: [
@@ -71,7 +75,22 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "one without a value is in no part and counted in unvalued_position_count. 500 of a " <>
           "fund, 150 of a stock and 350 of cash read shares of 0.5, 0.15 and 0.35. " <>
           "computation_basis states the input, what a share is a part of and what no part " <>
-          "holds. GET /api/v1/portfolios/:portfolio_id/valuation does not carry it"
+          "holds. GET /api/v1/portfolios/:portfolio_id/valuation does not carry it",
+        "GET /api/v1/securities/:security_id/cycles (portfolixir.securities.cycles): " <>
+          "projection.next_top.provisional_anchor, the open window's low so far while " <>
+          "low_to_top starts from it, from the first stored close after the last day of " <>
+          "next_low's band, or null: event, window_start, date, close, final false and " <>
+          "partial, the anchor of the part low_to_top, which was absent with low_not_final " <>
+          "until the next confirmed halving. The part is provisional, a lower close moves it " <>
+          "with next_top's band, agree and state, and the cone top_low goes on into it",
+        "GET /api/v1/securities/:security_id/cycles (portfolixir.securities.cycles): " <>
+          "cycles[].high_so_far, the open window's highest close, once its top is an anchor " <>
+          "only one above that top, with date, close and days (calendar days since the " <>
+          "halving), or null; it moves no band. computation_basis states both rules " <>
+          "(high_so_far, projection.provisional_anchor)",
+        "GET /api/v1/securities/:id/dossier (portfolixir.securities.dossier): cycles.top has " <>
+          "a seventh entry, provisional, while it rests on a low that is not final; its " <>
+          "first six entries keep their places, and cycles.low is as it was"
       ],
       removed_endpoints: [],
       removed_tools: [],
