@@ -392,8 +392,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   actual and target as two share bars, each part in its category's
   colour, and under them each top-level category of the steering tree
   and cash with its actual and target weight, its drift with a bar, and,
-  for the categories at least ±5 pp off, the amount that would close each
-  gap in the column "≈ to target"; under the table the largest drifts one
+  in the column "≈ to target", the amount that would close the gap, muted
+  for a drift under ±5 pp; under the table the largest drifts one
   level down, at most three, each with its drift and its amount ("display
   only, no order"): the drift in money with its sign turned (ADR-0023),
   never an order; the plan it measures against is the footer's line;

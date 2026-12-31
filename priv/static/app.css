@@ -19232,6 +19232,12 @@ a.widget__menu-option {
   white-space: nowrap;
 }
 
+/* A drift inside the threshold has its amount too, muted, so the rows
+   the footer counts stand out. */
+.widget-drift-table tr:not([data-off-target]) .widget-drift-table__to-target {
+  color: var(--color-text-muted);
+}
+
 /* An inline block drops the space its text starts with: the margin
    stands in for it. */
 .dashboard-widget .widget-drift-table__to-target small {

@@ -22,14 +22,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       `drift_basis` `allocated_portion`), and the cash row's is its
       entered target in every plan. The basis line says so, so a row's
       Ist − Soll is its drift (Sprint 31 closing act, money lens MO2);
-    * „Rechnerisch zum Soll“ — the display-only arithmetic of ADR-0023 for
-      the rows off target (`off_target/1`, the one rule „Abseits des
-      Ziels“ applies too: every level of the tree and cash, a drift of
-      ±5 pp or more by `Allocation.off_target?/1`, inclusive as the
-      API's `min_drift=`; Sprint 31 closing act, money lens MO4): the
-      amount that would close each gap, the row's `drift_value` with its
-      sign turned, in the base currency, stated as arithmetic, never as
-      an order.
+    * „≈ zum Soll“ — the display-only arithmetic of ADR-0023, for every
+      row of the table that has a drift: the amount that would close the
+      gap, the row's `drift_value` with its sign turned, in the base
+      currency, stated as arithmetic, never as an order. A row off target
+      (`off_target/1`, the one rule „Abseits des Ziels“ applies too: every
+      level of the tree and cash, a drift of ±5 pp or more by
+      `Allocation.off_target?/1`, inclusive as the API's `min_drift=`;
+      Sprint 31 closing act, money lens MO4) is the one the footer counts;
+      its amount stands in the text's color, one inside the threshold in
+      the muted one. Until 2026-12-31 a row inside it had no amount, so a
+      portfolio near its plan read a whole column of blanks.
 
   At L (Sprint 38 C1; ADR-0062's amendment of 2026-12-08, point 2; board
   03 „Allokation und Drift“ L of `ux-design-2026-12-08-sprint38/`) the
@@ -321,10 +324,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           assign(assigns,
             rows: rows,
             beyond: beyond,
-            # Sprint 32 L2 (board 07 ① 8): a top-level row's amount stands
-            # in its own column; since Sprint 38 C1 the largest drifts one
-            # level down stand as rows under the table.
-            arithmetic: Map.new(Enum.filter(beyond, &top_level?/1), &{row_name(&1), &1}),
             # Without a plan there is no target and no deviation to draw.
             shares: if(plan?, do: shares(rows), else: []),
             deeper: if(plan?, do: deeper(assigns.card.allocation), else: []),
@@ -335,7 +334,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           assign(assigns,
             rows: [],
             beyond: [],
-            arithmetic: %{},
             shares: [],
             deeper: [],
             deeper_rest: 0,
@@ -367,7 +365,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <%= gettext("Actual: the category's value ÷ the value of the portfolio's holdings and cash in the view, each priced by its latest quote, as Wealth's allocation reads it.") %>
       </:info>
       <:info>
-        <%= gettext("“Arithmetically to target” is the drift in money with its sign turned: the amount that would close the gap at today's values. Display only: no order, no fees or taxes.") %>
+        <%= gettext("“Arithmetically to target” is the drift in money with its sign turned: the amount that would close the gap at today's values, muted for a drift under ±%{pp} pp. Display only: no order, no fees or taxes.", pp: threshold_pp()) %>
       </:info>
       <:info>
         <%= gettext("The two bars: each row's actual weight and the target its drift is measured against, in the row's colour and as wide as its weight; the table names every part. Under the table, the largest drifts one level down of ±%{pp} pp or more, at most three.", pp: threshold_pp()) %>
@@ -416,7 +414,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           </tr>
         </thead>
         <tbody>
-          <tr :for={row <- @rows} data-role="allocation-drift-row" data-name={row_name(row)}>
+          <tr :for={row <- @rows} data-role="allocation-drift-row" data-name={row_name(row)} data-off-target={Allocation.off_target?(row)}>
             <th scope="row"><span :if={@shares != []} class="drift-swatch" data-role="drift-swatch" style={"background: #{row.color}"} aria-hidden="true"></span><%= row_name(row) %></th>
             <td class="num" data-role="drift-actual"><%= weight(row.actual_weight) %></td>
             <td class="num" data-role="drift-target"><%= if row.has_target do %><%= weight(drift_target(row)) %><% else %><span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No target") %></span><% end %></td>
@@ -431,7 +429,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
               <span class={sign_class(row.drift_weight)} data-role="drift-points"><%= if row.drift_weight do %><%= points(row.drift_weight) %><% else %><span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No drift: the plan sets no target") %></span><% end %></span>
             </td>
             <td class="num widget-drift-table__to-target" data-role="allocation-drift-arithmetic">
-              <.arithmetic :if={off = @arithmetic[row_name(row)]} row={off} currency={@card.allocation.base_currency} />
+              <.arithmetic :if={row.drift_value} row={row} currency={@card.allocation.base_currency} />
             </td>
           </tr>
         </tbody>
@@ -458,7 +456,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <li :if={@deeper_rest > 0} class="widget-drift-deeper__rest" data-role="allocation-drift-deeper-rest"><%= ngettext("and %{count} more off target", "and %{count} more off target", @deeper_rest) %></li>
       </ul>
       <%!-- ADR-0023: arithmetic, display only, said once, on one line. --%>
-      <p :if={@beyond != []} class="hint widget-drift-hint" data-role="allocation-drift-note">
+      <p :if={Enum.any?(@rows, & &1.drift_value)} class="hint widget-drift-hint" data-role="allocation-drift-note">
         <%= gettext("≈ to target: display only, no order") %>
       </p>
     </Widget.frame>
@@ -475,10 +473,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     <span data-role="drift-arithmetic" data-name={row_name(@row)}><span class="visually-hidden"><%= row_name(@row) %> ≈ </span><span class="num"><%= corrective(@row) %></span><small> <%= @currency %></small></span>
     """
   end
-
-  # A top-level category or cash: a row the table lists.
-  defp top_level?(%{name: :cash}), do: true
-  defp top_level?(row), do: Map.get(row, :depth, 0) == 0
 
   defp foot_label(true, true, beyond, scope_label) do
     count =

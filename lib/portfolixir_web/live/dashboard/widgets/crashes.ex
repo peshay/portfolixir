@@ -190,7 +190,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
         <%= gettext("A window opens when the crash benchmark's close falls 10% or more below its last high and closes when it is back at that high; detected from the stored closes at every read, never stored.") %>
       </:info>
       <:info>
-        <%= gettext("Benchmark: its return from the window's high to its low. Lowest: the lowest return over the same days among the securities held today in any depot, or in the whole catalogue; each in its own currency, in the closes' current display basis.") %>
+        <%= gettext("Benchmark: its return from the window's high to its low. Lowest: the lowest return over the same days among the securities held today in any depot, or in the whole catalogue; each in EUR, in the closes' current display basis.") %>
       </:info>
       <:info>
         <%= gettext("The figure is the benchmark's return in the newest window, the running one first. Recovered: the calendar days from a window's low until the benchmark was back at its high.") %>

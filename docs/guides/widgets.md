@@ -450,8 +450,8 @@ not value and left out.
 Actual and target as two share bars, each part in its category's colour
 and as wide as its weight; under them each top-level category of the
 steering tree and cash: actual and target weight, the drift with its bar,
-and in the column „≈ to target“ the amount that would close a gap of ±5 pp
-or more — arithmetic for display, never an order. Under the table, the
+and in the column „≈ to target“ the amount that would close the gap, muted
+for a drift under ±5 pp — arithmetic for display, never an order. Under the table, the
 largest drifts one level down (±5 pp or more, at most three), each with its
 drift and its amount to target, and a line counting the categories off
 target below the top level it leaves out. Without an active plan the table of actual

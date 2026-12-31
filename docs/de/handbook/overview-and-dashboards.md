@@ -437,8 +437,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Kategorien im Wert öffnet. **Allokation und Drift** zeigt Ist und Soll als
   zwei Anteilsbalken, jeden Teil in der Farbe seiner Kategorie, und
   darunter jede Kategorie der obersten Ebene des Steuerungsbaums und Cash
-  mit Ist- und Sollgewicht, Drift mit Balken und, für die Kategorien ab
-  ±5 pp, in der Spalte „≈ zum Soll“ den Betrag, der jede Lücke schlösse;
+  mit Ist- und Sollgewicht, Drift mit Balken und in der Spalte „≈ zum Soll“
+  den Betrag, der die Lücke schlösse, bei einer Drift unter ±5 pp gedämpft;
   unter der Tabelle die größten Abweichungen eine Ebene tiefer, höchstens
   drei, jede mit Drift und Betrag („nur Anzeige, kein Auftrag“): die Drift
   in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; der
