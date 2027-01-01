@@ -215,7 +215,10 @@ A target stored as 0 % is a target, and its row drifts by its whole weight.
 A hint that
 rounds to zero units at two decimals is not shown; the drift stays. The hint
 models no fees or taxes, and there is deliberately no order button behind it —
-acting on it stays entirely manual.
+acting on it stays entirely manual. On a dashboard the widget **Allocation
+and drift** [opens the same categories in
+place](/handbook/overview-and-dashboards.html#a-category-opened-in-place)
+and names, under each security's units, the price and its date they rest on.
 
 **Position targets show in the plan (ADR-0030 slice 2a).** When the active
 plan carries per-position SOLL weights, each such position row shows its own

@@ -320,8 +320,8 @@ Positionen und Verhältnisse wie der Vermögensmultiplikator.
 - **Die Halving-Zyklen** im Chart eines Wertpapiers behalten ihre Form: Die
   Beschriftung eines Tops oder Tiefs nennt seinen Monat und keinen
   Schlusskurs, die eines Bandes seine Art, Daten, Übereinstimmung und
-  Stand, und die Kurse der Bänder in **Bänder und ihre Teile** und auf der
-  Zyklus-Karte der Übersicht sind Balken; Tage, Veränderungen, Faktoren und
+  Stand, und die Kurse der Bänder in **Bänder und ihre Teile** und im Widget
+  **Bitcoin-Zyklus** sind Balken; Tage, Veränderungen, Faktoren und
   n bleiben, und **Ausgerichtet** behält seine Indexachse.
 - **Formulare behalten ihre Werte.** Ein Formular, das eine gespeicherte Zahl
   bearbeitet (die Buchungsleiste, eine Abrechnung, ein manueller Kurs),

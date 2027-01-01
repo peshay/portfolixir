@@ -637,8 +637,12 @@ mit zwei Modi:
 - **Zeitachse** zeichnet die Zyklen in den Kurschart: jedes Halving als
   senkrechte Linie, das nächste als gestricheltes Fenster („Halving ≈ ‹von›
   – ‹bis› (Schätzung)“, ein Datum, wenn beide Enden auf einen Tag fallen;
-  seine Beschriftung steht, wo sie keine andere verdeckt, im Diagramm), Top ▲ und Tief ▼ jedes Zyklus mit Datum und
-  Schlusskurs und die beiden Bänder. **Strecken** schaltet die Linien
+  seine Beschriftung steht, wo sie keine andere verdeckt, im Diagramm), Top
+  und Tief jedes Zyklus mit Monat und Schlusskurs an einem kleinen Dreieck,
+  das darauf zeigt, und die beiden Bänder. Das Tief bisher des laufenden
+  Zyklus hat ein hohles Dreieck und das Wort „vorläufig“. Auch ein neues
+  Hoch über seinem Top hat ein hohles Dreieck, „Hoch bisher, Tag 723“; es ist
+  noch kein Top. **Strecken** schaltet die Linien
   dazwischen: **Top ↔ Tief** ist an, **Top – Top** und **Tief – Tief**
   lassen sich dazuschalten. Jede Strecke trägt ihre Tage und ihre
   Veränderung; eine Linie läuft nie über das letzte Top oder Tief hinaus,
@@ -646,7 +650,8 @@ mit zwei Modi:
 - **Ausgerichtet** legt die Zyklen ab ihrem Halving übereinander, jeden auf
   den Schlusskurs seines Halving-Tages indexiert, auf logarithmischer
   Skala, den laufenden Zyklus kräftig gezeichnet, mit dem Band des nächsten
-  Tiefs in Zyklustagen.
+  Tiefs in Zyklustagen und dem Tief bisher und dem Hoch bisher des laufenden
+  Zyklus an ihrem Tag.
 
 Solange die Zyklen an sind, kommt zu **1M** bis **Max** der Bereich
 **Zyklus** hinzu. Er reicht von drei Monaten vor dem letzten bestätigten
@@ -670,8 +675,11 @@ Schlusskurs: 2020–2024 schloss eine Rally im März 2024 über dem Top vom
 November 2021, nach dem Tief des Zyklus, und der höchste Schlusskurs hätte
 sie gewählt. Das Top des laufenden Zyklus ist **vorläufig** und zählt als
 Anker, sobald ein Schlusskurs danach 20 % darunter lag; ein höheres Top,
-das tiefer fällt, ersetzt es. Sein Tief ist nur „bisher“, bis der Zyklus
-beim nächsten Halving schließt. Unter dem Chart zählt eine Zeile die
+das tiefer fällt, ersetzt es. Bis dahin heißt ein Schlusskurs über dem Top,
+was er ist, das **Hoch bisher**, mit seinem Tag im Zyklus: Es wird zum Top,
+sobald ihm ein Rückgang um 20 % folgt und dieser der tiefste des Zyklus ist.
+Es bewegt kein Band. Das Tief des laufenden Zyklus ist nur „bisher“, bis der
+Zyklus beim nächsten Halving schließt. Unter dem Chart zählt eine Zeile die
 Zyklen („Zyklen: 2 vollständig, 1 unvollständig, 1 offen · Kurse ab
 09/2014“): Gespeicherte Bitcoin-Kurse vom üblichen Kursanbieter beginnen im
 September 2014, deshalb ist der Zyklus 2012 unvollständig, mit seinem Tief
@@ -685,7 +693,8 @@ unvollständigen Zyklus).
 **Nächstes Top**, hat ein Band. Es setzt sich aus Teilen zusammen, einem je
 Beziehung, die auf das Ereignis zielt (das nächste Tief vom Top davor und
 vom letzten Tief; das nächste Top vom nächsten Halving, vom letzten Top
-und, sobald das Tief des laufenden Zyklus endgültig ist, von diesem Tief).
+und vom Tief des laufenden Zyklus, [zunächst
+vorläufig](#das-band-des-nächsten-tops-kann-sich-noch-bewegen)).
 Die Zeit eines Teils reicht von seinem Ausgangspunkt plus dem kürzesten bis
 plus dem längsten solchen Abstand in den gespeicherten Zyklen. Sein Kurs
 reicht vom Faktor des letzten Zyklus („das Schrumpfen hört auf“) bis zu
@@ -697,11 +706,39 @@ ein Band ein Punkt. Der aufklappbare Abschnitt **Bänder und ihre Teile**
 nennt jedes Band und jeden Teil mit seiner Herkunft, seinem n, seinem
 Zeitfenster, seinem Kursbereich, **Wo die Wege übereinstimmen** und seinem
 Stand, oder warum ein Teil fehlt („wartet, bis das Top des offenen Fensters
-verankert ist (ein Rückgang um 20 %)“). Ein Stand wird aus den
+verankert ist (ein Rückgang um 20 %)“). Zwei Zeilen an seinem Ende nennen
+das **Tief bisher** des laufenden Zyklus, mit seinem Rückgang vom Top und
+seinen Tagen danach, und, wo es eines gibt, sein **Hoch bisher**. Ein Stand
+wird aus den
 gespeicherten Schlusskursen gelesen: **offen** vor Beginn des Fensters,
 **läuft**, solange es begonnen hat und kein Schlusskurs ins Band kam,
 **erreicht**, sobald einer kam, **verfehlt**, wenn das Fenster ohne einen
-endete.
+endete. „kein Stand: eine Eingabe liegt nach dem Fenster“ steht, wo ein
+Schlusskurs, aus dem das Band gebaut ist, nicht älter ist als sein Fenster:
+Ein solches Band lässt sich an diesen Schlusskursen nicht ablesen.
+
+##### Das Band des nächsten Tops kann sich noch bewegen
+
+Das Band des nächsten Tiefs hat ein Ende. Solange die gespeicherten
+Schlusskurse nicht darüber hinausreichen, kann das Tief des laufenden Zyklus
+noch kommen, und der Teil **Tief → Top** „wartet auf das Ende des Bands des
+nächsten Tiefs und beginnt dann am Tief bisher“. Ab dem ersten gespeicherten
+Schlusskurs danach beginnt der Teil am Tief bisher, und alles, was darauf
+beruht, sagt **vorläufig**: der Stand des nächsten Tops („offen ·
+vorläufig“), die Beschriftung seines Bands im Chart, das Tief selbst und der
+Teil, „ab Tief bisher 08.2026“. Auf der Zeitachse geht der Kegel von **Top ↔
+Tief** von diesem Tief aus in den Teil weiter.
+
+- **Was sich ändern kann.** Ein tieferer Schlusskurs wird zum Tief bisher und
+  bewegt den Teil und mit ihm das Band des nächsten Tops, die
+  Übereinstimmung der Wege und den Stand. Der Stand fehlt, sobald das neue
+  Tief nicht älter ist als das Fenster des Bands. Beim nächsten
+  Halving ist das Tief endgültig, und die Kennzeichnung geht.
+- **Was sich nicht ändert.** Der Teil ist ein weiterer Weg zum selben
+  Ereignis; er kann das Band des nächsten Tops nur weiter machen, nie enger.
+  Das Band des nächsten Tiefs bewegt sich durch ein tieferes Tief nicht, und
+  die Abstandstabelle nimmt nichts davon auf: Ein Tief, das nicht endgültig
+  ist, ist keine Beobachtung.
 
 Das Band ist **keine Prognose**. Es ist Arithmetik über zwei oder drei
 gespeicherten Zyklen, angewandt auf die heutigen Ausgangspunkte, mit seinem
@@ -716,20 +753,24 @@ App berechnet nie, was ein Band in einem früheren Zyklus gesagt hätte: Das
 spielte die Regel auf einer Geschichte nach, in der es sie nicht gab
 (Stufe (d) der Leiter).
 
-**Die Zyklus-Karte in der Übersicht.** Jedes Wertpapier mit der Ansicht
-bekommt in der Übersicht eine Karte „‹Name›-Zyklus“ (zum Beispiel
-**Bitcoin-Zyklus**), nach Namen geordnet: **Nächstes Tief** und **Nächstes
-Top** mit ihren Zeitfenstern, Kursbereichen, Ständen und dem n ihrer Teile,
-unter dem Satz, dass der Bereich keine Prognose ist. **Im Chart öffnen**
-öffnet den Chart des Wertpapiers mit eingeschalteten Zyklen und dem Bereich
-**Zyklus** mit einem Klick.
+**Auf einem Dashboard.** Das Widget **Bitcoin-Zyklus** zeichnet das erste
+Wertpapier mit der Ansicht, nach Namen: den Tag im Zyklus, **Nächstes Tief**
+und **Nächstes Top** mit ihren Zeitfenstern, Kursbereichen, Ständen und dem
+n ihrer Teile, das Tief bisher und die Schlusskurse seit dem letzten Halving
+unter beiden Bändern. Sein „vorläufig“ ist das des Charts ([der
+Widget-Guide](/de/guides/widgets.html#bitcoin-zyklus)). Vor der ersten
+Buchung, solange die Übersicht noch die ersten Schritte zeigt, hat dort
+stattdessen jedes Wertpapier mit der Ansicht eine Karte „‹Name›-Zyklus“, nach
+Namen geordnet, mit denselben beiden Bändern; **Im Chart öffnen** öffnet den
+Chart des Wertpapiers mit eingeschalteten Zyklen und dem Bereich **Zyklus**
+mit einem Klick.
 
 Der **Privatsphäre-Modus** verbirgt die Kurse, denn ein Kurs ist ein
 Betrag: Der Chart bleibt in seiner Prozentansicht wie jeder
 Wertpapier-Chart, die Beschriftung eines Tops oder Tiefs nennt seinen Monat
 und keinen Schlusskurs, die eines Bandes seine Art, Daten, Übereinstimmung
-und Stand, und die Kursbereiche im aufklappbaren Abschnitt und auf der
-Karte der Übersicht sind Balken. Tage, Veränderungen, Faktoren, n und Stände
+und Stand, und die Kursbereiche im aufklappbaren Abschnitt, im Widget und
+auf der Karte sind Balken. Tage, Veränderungen, Faktoren, n und Stände
 bleiben, und **Ausgerichtet** behält seine Indexachse.
 
 Dieselben Zyklen erreichen einen Agenten über API und MCP

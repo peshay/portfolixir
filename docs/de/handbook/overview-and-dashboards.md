@@ -38,7 +38,7 @@ nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
 - [Die Ansicht und den Zeitraum eines Dashboards wählen](#übersichts-seite)
 - [Die mitgelieferte Vorlage in ein eigenes Dashboard kopieren, eines umbenennen, umsortieren oder löschen](#übersichts-seite)
 - [Widgets hinzufügen, verschieben, in der Größe ändern und entfernen](/de/guides/widgets.html)
-- [Einen Zeitraum für ein einzelnes Widget festpinnen oder einen eigenen Zeitraum anlegen](#übersichts-seite)
+- [Einen Zeitraum für ein einzelnes Widget festpinnen, die Ansicht eines Abschnitts Wertentwicklung merken oder einen eigenen Zeitraum anlegen](#übersichts-seite)
 - [Ein Widget in seiner vollen Größe zeigen oder das Formular öffnen, zu dem es führt, und zurück](#die-volle-größe)
 - [Einer Zahl der Datenqualität zu den Wertpapieren oder Buchungen folgen, die sie meint](#übersichts-seite)
 - [Deinen Agenten nach denselben Zahlen fragen](/de/guides/connect-agent.html)
@@ -167,6 +167,26 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   **Anpassen**. Wurde das Dashboard anderswo geändert, seit die Seite es
   las (ein anderer Tab, Ihr Agent), wird die Festlegung nicht geschrieben:
   Die Seite zeigt das Dashboard, wie es gespeichert ist, und sagt es.
+- **Ein Abschnitt Wertentwicklung merkt sich seine Ansicht** (Sprint 43;
+  Ergänzung von ADR-0062 vom 31.12.2026, Punkt 3). Die Schalter der
+  **Wertentwicklung** als „Zeile“, % oder Wert und die Ebene, ändern nur
+  diese Seite: Ein Blick auf den Wert speichert nichts. Solange sie von dem
+  abweichen, womit der Abschnitt sich öffnet, steht **Ansicht merken** neben
+  ihnen. Drücke ihn, und der Abschnitt öffnet sich von nun an so, auf jedem
+  Gerät; der Knopf geht, denn es gibt nichts mehr zu merken. Zwei Abschnitte
+  auf einem Dashboard merken sich je eine Ansicht, so kann sich einer mit
+  der Rendite öffnen und der andere mit dem Wert nach Kategorien. Um eine
+  gemerkte Ansicht wieder loszulassen, wähle **% (TTWROR)** und **Gesamt**
+  und drücke **Ansicht merken** noch einmal. Es ist ein Schreibvorgang und
+  ein Eintrag im Journal, im Eintrag des Widgets im Layout (`settings.mode`
+  und `settings.level`), den auch dein Agent setzen kann. Eine Vorlage
+  bietet **Ansicht merken** nicht an, ebenso wenig der Bearbeitungsmodus und
+  die volle Größe einer Kachel, die keine Ansicht zu merken hat. Eine neue
+  Größe im Bearbeitungsmodus lässt die gemerkte Ansicht fallen, denn nur
+  eine „Zeile“ hat eine, und **Rückgängig** bringt sie zurück. Wurde das
+  Dashboard anderswo geändert, seit die Seite es las, wird nichts
+  geschrieben: Die Seite zeigt das Dashboard, wie es gespeichert ist, und
+  sagt, dass die Ansicht nicht gemerkt wurde.
 - **Bearbeiten** (ADR-0062 §7) schaltet ein eigenes Dashboard in den
   Bearbeitungsmodus; die Vorlage hat keinen (**Anpassen** kopiert sie
   zuerst). Jedes Widget erhält einen Griff, einen Größenschalter mit den
@@ -377,14 +397,18 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
 - **Die Abschnitte des Vermögens-Tabs Bestände als Widgets** (Sprint 32
   W1): Jedes zeichnet seinen Abschnitt mit dem Code, mit dem Vermögen ihn
   zeichnet, aus derselben Abfrage, in der Größe „Zeile“ (volle Breite, so
-  hoch wie sein Inhalt). **Kennzahlen** zeigt den Gesamtwert mit seiner
-  Aufteilung in Wertpapiere und Cash, Ergebnis, TTWROR und IZF des
-  Zeitraums in einer Zeile und die Wertbrücke Anfang + Nettoflüsse +
-  Ergebnis = heute mit dem Multiplikator; die Zahlen der Brücke sind die
+  hoch wie sein Inhalt). **Kennzahlen** zeigt den Gesamtwert über einem
+  Balken dessen, woraus er besteht, ein Teil je Anlageklasse und das Cash,
+  darunter die Wertpapiere, das Cash und die Cashquote; daneben Ergebnis,
+  TTWROR und IRR des Zeitraums; und die Wertbrücke Anfang + Nettoflüsse +
+  Ergebnis = heute mit dem Multiplikator. Die Zahlen der Brücke sind die
   der Wertentwicklung selbst, und wo ihre gerundeten Cents nicht aufgehen,
-  steht die Differenz daneben, nie in eine Zahl verschoben (auch S und M).
+  steht die Differenz daneben, nie in eine Zahl verschoben. In S und M ist
+  es der Balken mit seinen Anteilen ohne den Gesamtwert
+  ([unten](#woraus-das-vermögen-besteht)).
   **Wertentwicklung** als Zeile ist der Abschnitt von Vermögen: Reihe (%
-  oder Wert) und Ebene wechseln am Widget, nur für diese Seite; die
+  oder Wert) und Ebene wechseln am Widget, nur für diese Seite, bis du
+  **Ansicht merken** drückst; die
   Benchmark-Auswahl setzt dieselben Benchmarks, die Vermögen nutzt.
   **Datenhinweise** steht nur, solange ein Hinweis besteht; Wechselkurse
   abrufen bleibt auf Vermögen, verlinkt. **Beitrag je Position** ist die
@@ -437,7 +461,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   schwersten Befunde, die nächsten drei Termine, die drei größten
   Abweichungen und die drei höchsten und drei niedrigsten Kursrenditen;
   **Snapshots** die Rendite des eingefrorenen Bestands, die Handelskosten
-  seitdem und was es ausließ; **Kennzahlen** das Ergebnis des Zeitraums,
+  seitdem und was es ausließ; **Kennzahlen**, dessen S ein Balken mit
+  Legende an der Stelle einer Zahl ist, das Ergebnis des Zeitraums,
   TTWROR und IRR. **L** und **XL** zeichnen den Verlauf, die Tabelle oder
   die längere Liste. Was nicht in eine Kachel passt, fällt ganz weg —
   zuerst der Umfang im Fuß, dann ein Begleiter, die letzten Zeilen einer
@@ -446,18 +471,20 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   in jeder Größe zeigt, mit seinen Bildern, steht im
   [Widget-Katalog](/de/guides/widgets.html).
 - **Die vier Widgets aus den Abschnitten von Vermögen.**
-  **Wertentwicklung** zeigt in S die TTWROR des Zeitraums und eine Linie
-  seines Tageswerts, in L die Wertlinie mit ihrem niedrigsten und höchsten
-  Wert und ihren Daten, in XL (so in der Vorlage) das gestapelte Chart von
+  **Wertentwicklung** zeigt in S die TTWROR des Zeitraums und den Verlauf
+  der Rendite im Kleinen, in L die TTWROR, daneben den IRR, die Zuflüsse
+  netto und den Endwert und darunter den Verlauf der Rendite in Prozent, in
+  XL (so in der Vorlage) das gestapelte Chart von
   Vermögen nach Kategorien, dessen volle Größe den Abschnitt auf der Ebene
   Kategorien im Wert öffnet. **Allokation und Drift** zeigt Ist und Soll als
   zwei Anteilsbalken, jeden Teil in der Farbe seiner Kategorie, und
   darunter jede Kategorie der obersten Ebene des Steuerungsbaums und Cash
-  mit Ist- und Sollgewicht, Drift mit Balken und in der Spalte „≈ zum Soll“
-  den Betrag, der die Lücke schlösse, bei einer Drift unter ±5 pp gedämpft;
-  unter der Tabelle die größten Abweichungen eine Ebene tiefer, höchstens
-  drei, jede mit Drift und Betrag („nur Anzeige, kein Auftrag“): die Drift
-  in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; der
+  mit Ist- und Sollgewicht, Drift, mit einem Balken, wo das Widget breit
+  genug ist, und in der Spalte „≈ zum Soll“ den Betrag, der die Lücke
+  schlösse, bei einer Drift unter ±5 pp gedämpft („nur Anzeige, kein
+  Auftrag“): die Drift in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; eine
+  Kategorie öffnet sich an Ort und Stelle bis zu ihren Wertpapieren
+  ([unten](#eine-kategorie-an-ort-und-stelle-geöffnet)); der
   Plan, gegen den sie misst, steht im Fuß; „Ziele bearbeiten →“ öffnet
   den Plan-Editor auf der Seite der Klassifizierung, für den Baum und die
   Ansicht, die das Widget misst, wo auch der erste Plan entsteht. **Snapshots** zeigt das Datum des letzten Snapshots, wie viele
@@ -702,6 +729,78 @@ kaufen oder zu verkaufen ist.
 diesem Handbuch stammt aus diesem Datensatz (`priv/demo`), nie von einer
 echten Instanz.*
 
+### Woraus das Vermögen besteht
+
+**Kennzahlen** (Sprint 43; Ergänzung von ADR-0062 vom 31.12.2026) sagt,
+woraus dein Vermögen besteht: ein Balken, ein Teil je Anlageklasse und einer
+für alles Cash, und darunter eine Legende mit dem Anteil jedes Teils. Die
+größte Klasse steht zuerst, das Cash zuletzt, jeder Teil in der Farbe, die
+er in **Allokation** hat.
+
+- **S** nennt vier Klassen, oder die drei größten und eine Zeile für die
+  übrigen zusammen. **M** nennt sieben, oder die sechs größten und eine
+  Zeile für die übrigen, und darunter Ergebnis, TTWROR und IRR des
+  Zeitraums. Keine der beiden wiederholt den Gesamtwert, den **Gesamtwert**
+  zeigt. Die „Zeile“ nennt jede Klasse und hat den Gesamtwert über dem
+  Balken, denn ihre Wertbrücke geht in ihm auf.
+- **Ein Anteil** ist der Wert des Teils geteilt durch den Gesamtwert inkl.
+  Cash, zur heutigen Bewertung; die Anteile ergeben zusammen 100 %, bis auf die letzte
+  gerundete Stelle. Ein Wertpapier hat die Klasse, die es im Baum
+  **Anlageklasse** hat; die ohne eine sind der Teil **Ohne Anlageklasse**.
+  Ein Haus, oder was sonst weder Wertpapier noch Verrechnungskonto hier ist,
+  ist kein Teil.
+- **Eine Position ohne Wert** steckt in keinem Anteil. Der Fuß zählt sie in
+  seiner Warnung, „4 Positionen ohne Wert“; so sagt ein Balken, der etwas
+  auslässt, dass er es tut.
+- **Ein Teil unter null**, ein überzogenes Verrechnungskonto zum Beispiel,
+  hat seine Zeile mit seinem Vorzeichen und kein Stück vom Balken. Wo der
+  Gesamtwert selbst nicht über null liegt, sagt das Widget „Keine Anteile:
+  Der Gesamtwert liegt nicht über null.“
+- Der **Privatsphäre-Modus** lässt die Anteile stehen; sie sind keine
+  Beträge.
+
+Dein Agent liest dieselben Teile als `by_asset_class` in
+`GET /api/v1/valuation` und `GET /api/v1/views/:view_id/valuation`.
+
+### Eine Kategorie an Ort und Stelle geöffnet
+
+**Allokation und Drift** beantwortet, woraus eine Drift besteht, ohne dass
+du das Dashboard verlässt (Sprint 43; Ergänzung von ADR-0062 vom
+31.12.2026, Punkt 4).
+
+- **Öffnen.** Der Name einer Kategorie mit „›“ hat etwas unter sich. Drücke
+  ihn, und die Tabelle zeigt ihre Unterkategorien, dann die Wertpapiere, die
+  direkt in ihr stehen; eine Unterkategorie öffnet sich ebenso. Die Zeile
+  über der Tabelle nennt die offene Kategorie mit Ist- und Sollgewicht.
+- **Zurück.** „‹ Alle“, oder „‹“ mit der Kategorie darüber, führt eine Ebene
+  hinauf. Die Seite steht, wo sie stand, und der Fokus auf der Kategorie,
+  die du verlassen hast.
+- **Die Zeile eines Wertpapiers** nennt in „≈ zum Soll“ die Stücke, die die
+  Lücke schlössen, und darunter, worauf sie beruhen: den Betrag, den Kurs
+  eines Stücks in der Basiswährung und das Datum dieses Kurses. Ein Plus
+  liegt unter dem Ziel, ein Minus darüber. Stücke × Kurs ergibt den Betrag,
+  bis auf die Rundung. Mit **anteilig** davor hat das Wertpapier kein
+  eigenes Ziel, und der Betrag ist sein Anteil, nach Wert, an der Drift der
+  Kategorie. Ohne Kurs sagt die Zeile „kein Kurs“, und keine Stücke werden
+  genannt; eine Zeile, der der Plan keine Drift gibt, nennt beides nicht.
+- **Es bleibt eine Anzeige** (ADR-0023). Jede Ebene mit einer Drift sagt
+  „nur Anzeige, kein Auftrag“. Nichts daran erzeugt, speichert oder sendet
+  einen, und Gebühren oder Steuern sind nicht enthalten.
+- **Was eine Kachel nicht fasst, wird gezählt.** Eine Kachel zeichnet nur
+  ganze Zeilen, bis zu acht Kategorien oder vier Wertpapiere mit ihrer
+  Zeile: „4 von 12 Zeilen“, und **Alle Zeilen anzeigen** öffnet die [volle
+  Größe](#die-volle-größe) mit jeder Zeile. Der Fuß zählt die Zeilen ab
+  ±5 pp auf jeder Ebene des Baums, welche auch offen ist.
+- **Nichts wird gemerkt.** Welche Ebene offen ist, wird nie gespeichert:
+  Eine neu geöffnete Seite beginnt auf der obersten, und zwei der Widgets
+  auf einem Dashboard öffnen sich jedes für sich.
+- Der **Privatsphäre-Modus** verbirgt Stücke, Beträge und Kurse; Gewichte und
+  Drift bleiben.
+
+Dein Agent liest `rebalance_quantity`, `unit_price`, `price_date` und
+`hint_basis` jeder Position in
+`GET /api/v1/portfolios/:portfolio_id/allocation`.
+
 ### Die volle Größe
 
 **Vergrößern**, der Knopf aus vier Ecken im Kopf eines Widgets direkt vor
@@ -727,7 +826,9 @@ volle Größe.
   **Wertentwicklung nach Kategorien** aus der Vorlage (Wertentwicklung in
   XL) öffnet ihren Abschnitt auf der Ebene Kategorien im Wert, wie ihre
   Kachel ihn zeichnet; eine Ebene oder Reihe, die du dort wählst, bleibt,
-  solange sie offen ist, und wird nie gespeichert.
+  solange sie offen ist, und wird nie gespeichert. Eine Kategorie, die du in
+  **Allokation und Drift** geöffnet hast, bleibt dort und nach der Rückkehr
+  offen, und jede ihrer Zeilen ist gezeichnet.
 - **Ein Chart läuft über die Breite, seine Tabelle darunter.**
   **Wertentwicklung** auf den Ebenen Kategorien und Wertpapiere, in ihrer
   vollen Größe und als „Zeile“ auf jedem Dashboard, zeichnet ihr Chart
@@ -820,7 +921,8 @@ keine Lesung.
   wie sie ist.
 - **Zurück.** Das Zurück des Browsers führt zum Dashboard, das neu liest,
   sodass das gerade Gespeicherte erscheint; der eigene Schalter oder
-  Filter eines Widgets beginnt wieder, wo er beginnt. Nach dem Speichern
+  Filter eines Widgets beginnt wieder, wo er beginnt, ein Abschnitt
+  Wertentwicklung mit der gemerkten Ansicht. Nach dem Speichern
   bleibt die Seite, wo das Formular ist, wie bisher: eine gespeicherte
   Abrechnung zeigt ihre Liste (das erste Zurück öffnet dann das leere
   Formular wieder, das nächste führt zum Dashboard), und ein angelegter

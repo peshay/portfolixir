@@ -294,8 +294,8 @@ multiplier.
 - **The halving cycles** on a security's chart keep their shape: a top's
   or a low's label names its month and no close, a band's label its kind,
   dates, agreement and state, and the band prices in **Bands and their
-  parts** and on the Overview's cycle card are bars; days, changes, factors
-  and n stay, and **Aligned** keeps its index axis.
+  parts** and on the dashboard widget **Bitcoin cycle** are bars; days,
+  changes, factors and n stay, and **Aligned** keeps its index axis.
 - **Forms keep their values.** A form that edits a stored figure (the
   booking drawer, a statement, a manual quote) opens with the real value,
   because a correction typed blind could book a wrong amount.
