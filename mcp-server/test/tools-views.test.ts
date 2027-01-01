@@ -215,22 +215,21 @@ describe("the bucket, view and snapshot tools", () => {
   // - The comparison says that its two sides are on different bases.
   const says: Says = {
     [BUCKET_DELETE]: {
-      "what the journal keeps": /each rewrite journaled as its own owner's entry/,
-      "what a position it empties becomes": [/stays explicit-empty/, /does not inherit its depot's buckets/]
+      "what a position it empties becomes": [/does not inherit its depot's buckets/, /keeps an empty set of its own and does not inherit/]
     },
-    [VIEW_UPDATE]: { "what the journal keeps": /Journaled .* before and after/ },
+    "portfolixir.securities_accounts.set_buckets": { "what a missing list does": /An empty or missing bucket_ids clears them/ },
+    "portfolixir.cash_accounts.set_buckets": { "what a missing list does": /An empty or missing bucket_ids clears them/ },
+    [POSITION_BUCKETS]: {
+      "what a missing list does": /An empty or missing bucket_ids means deliberately none/,
+      "how to inherit again": /portfolixir\.securities_accounts\.clear_position_buckets/
+    },
     [VIEW_BUCKETS]: {
-      "what the journal keeps": /Journaled .* before and after/,
-      "what becomes of include_all": /include_all is saved in the same write .*omitted, it is left as it is/
+      "what becomes of include_all": /include_all in the same call narrows to the include list \(false\) or widens to all \(true\); left out, it stays/
     },
     [SNAPSHOT_COMPARISON]: {
       "that its two sides differ": /The two sides are NOT on one basis/
     }
   };
-
-  for (const tool of [POSITION_BUCKETS, POSITION_BUCKETS_CLEAR]) {
-    says[tool] = { "what a lost race answers": /a depot or security deleted meanwhile answers 404/ };
-  }
 
   it("say what a change does to a scope and what the journal keeps of it", () => {
     assertSays(says);

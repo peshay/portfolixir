@@ -253,11 +253,11 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     },
     # --- S33 L1 end ---
     # The read of what was bought and sold in each calendar month (ADR-0063 §2):
-    # its routes, its modules and its widget's module. Exactly `trading activity`;
+    # its routes, its tool, its modules and its widget's module. Exactly `trading activity`;
     # any other name with `trading` is still caught.
     %{
       phrases: [~w(trading activity)],
-      kinds: [:route, :module],
+      kinds: [:route, :module, :tool],
       class: :permanent,
       adr: "ADR-0063",
       reason:

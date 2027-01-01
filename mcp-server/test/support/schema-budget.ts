@@ -960,6 +960,28 @@ export const CEILING_HISTORY: readonly CeilingRow[] = [
     read: 125_080,
     book: 205_772,
     full: 243_639
+  },
+  {
+    since: "2027-01-02",
+    why:
+      "Sprint 45, A5 (ADR-0054, amendment of 2027-01-01, point 4): every description says what " +
+      "its tool answers and when to take it, in everyday words, and leaves to the server " +
+      "instructions what holds for all; the tool for the buys and sells of each month is paid " +
+      "for by that; each ceiling is lowered to the figure measured: read 86,294, book 142,212 and " +
+      "full 167,239",
+    read: 86_294,
+    book: 142_212,
+    full: 167_239
+  },
+  {
+    since: "2027-01-02",
+    why:
+      "Sprint 45, A6 (ADR-0054, amendment of 2027-01-01, point 4): the rules every description " +
+      "keeps to now stand in descriptions.test.ts, and what they still found is cut; each " +
+      "ceiling is lowered to the figure measured: read 86,102, book 142,055 and full 166,998",
+    read: 86_102,
+    book: 142_055,
+    full: 166_998
   }
 ];
 

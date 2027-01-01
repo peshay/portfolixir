@@ -6,7 +6,6 @@ import {
   assertRefused,
   assertSays,
   assertSent,
-
   type RefusedRow,
   type Says,
   type SentRow
@@ -23,7 +22,6 @@ const HEALTH = "portfolixir.news.health";
 const DIGEST = "portfolixir.news.digest";
 const REGISTRY = "portfolixir.news.registry";
 const READS = [LIST, GET, HEALTH, DIGEST, REGISTRY];
-const DOSSIER = "portfolixir.securities.dossier";
 
 const CURSOR = "1762592400~AAAA";
 const PAGE = "1762592400~1762592400~3.3.1762592400000000.1~-~AAAA";
@@ -188,50 +186,39 @@ describe("the news read tools", () => {
   it("say what they answer and how to follow it", () => {
     const says: Says = {
       [LIST]: {
-        "when since takes a row": /entered its scope \(first sight or later match\)/,
-        "where a story's id goes": /id: a story's, pass as cluster_id/,
-        "where an item's id goes": /an item's, as news_id/,
+        "when since takes a row": /since counts from when a row entered its scope/,
+        "where a story's id goes": /id \(pass it as cluster_id\)/,
+        "where an item's id goes": /id is their news_id/,
         "a label's fields": /materiality, event_type/,
-        "what min_materiality drops": /min_materiality aggregator and thematic stories below it or unlabeled/,
-        "whose labels it reads": /prompt_version's, default newest/
+        "what min_materiality drops": /tier_min and min_materiality drop the lesser ones/
       },
       [GET]: {
-        "what it costs and cuts": /in 400 tokens, only read with url \(cut at 300\) and excerpt \(cut to fit\)/,
-        "which notes it names": /note_ids \(last 3\)/,
-        "that a label is a model's": /a story's label \(machine_generated\)/,
-        "where an item's story goes": /story_id \(as cluster_id\)/
+        "what it costs and cuts": /the only read with its url \(cut at 300 characters\) and an excerpt/,
+        "which notes it names": /the notes made of it/,
+        "that a label is a model's": /its label \(a model's, machine_generated\)/,
+        "where an item's story goes": /An item adds its story_id/
       },
       [HEALTH]: {
         "when a failing feed is read again": /failures, retry_at,/,
-        "which days' errors it counts": /err_24h \(errors of the server's current and previous day\)/,
-        "a feed's yield": /yield_30d \(decimal string\), low_yield \(50\+ items, none promoted\)/
+        "which days' errors it counts": /items and errors of 24 hours/,
+        "a feed's yield": /low_yield \(50 or more items, none promoted\)/
       },
       [DIGEST]: {
         "its order": /most material first/,
-        "where the top story's id goes": /top \{id \(a story's, as cluster_id\)/,
-        "where a title is cut": /title \(45 chars\)/,
         "what it always shows": /Issuer and regulatory stories always/,
-        "from which materiality it shows the rest": /labeled min_materiality \(2\) or more/,
-        "how to see the unlabeled": /unlabeled with include_unlabeled, else counted as hidden/,
-        "what quiet means": /quiet \(no row, none hidden\)/,
-        "what it counts": /unlabeled, unassigned, ambiguous/,
-        "what a view leaves out": /a view omits categories and unassigned/,
-        "whose labels it reads": /prompt_version's, default newest/,
-        "how many rows it takes": /max_rows 10 \(max 40\)/,
-        "who a consumer is": /consumer: one stable identifier per reader \(max 32\)/,
+        "from which materiality it shows the rest": /from min_materiality \(2\) up/,
+        "how to see the unlabeled": /include_unlabeled lists unlabeled ones/,
+        "what quiet means": /quiet: nothing new/,
+        "who a consumer is": /send the same consumer name each time/,
         "how a consumer pages and confirms":
-          /next_page as page \(rows may repeat\); once handled, the last page's cursor as ack_cursor on your next call/,
-        "what an unconfirmed cursor does": /else you read again/,
+          /pass next_page as page \(rows may repeat\), and once you have handled them the last page's cursor as ack_cursor on your next call/,
+        "what an unconfirmed cursor does": /restarted: start over/,
         "what restarted means": /restarted: start over/
       },
       [REGISTRY]: {
         "where a link is cut": /url cut at 300/,
-        "who rated a source": /set_by hand\|seed/,
-        "how to page it": /truncated: pass cursor/
-      },
-      [DOSSIER]: {
-        "what its news block counts": /news: count_7d and primary_7d/,
-        "its newest primary story": /newest_primary \{id, title \(50 chars\), at\} at any age/
+        "who rated a source": /set_by \(hand or seed\)/,
+        "how to page it": /When truncated, pass cursor/
       }
     };
 

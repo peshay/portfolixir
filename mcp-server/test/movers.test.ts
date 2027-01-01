@@ -57,8 +57,8 @@ describe("the movers tool", () => {
   it("says what it ranks", () => {
     assertSays({
       [MOVERS]: {
-        "whom the first ranking holds": /price_return ranks the securities held at its end by EUR price return/,
-        "whom the second holds": /contribution every position, sold ones too .* by EUR money contribution/,
+        "whom the first ranking holds": /price_return ranks what is held at the end by price in EUR/,
+        "whom the second holds": /contribution ranks every position, sold ones too .* by the money it made/,
         "their two halves": /Each has highest and lowest/
       }
     });

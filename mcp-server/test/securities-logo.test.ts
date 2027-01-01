@@ -62,35 +62,25 @@ describe("the security logo tools", () => {
 
   // User story (#1413):
   // As the agent choosing among the three,
-  // I want each description to say what the server does, what it refuses
-  // and what it answers,
+  // I want each description to say what the server does and what it refuses,
   // so that I need not read the API reference to call them.
   //
   // Acceptance criteria:
-  // - The table's words, each on its tool; each says that the write is
-  //   journaled under the token and that it returns the logo status.
+  // - The table's words, each on its tool.
   it("say what each write does, refuses and answers", () => {
-    const write = {
-      "whose write it is": /Journaled under your token/,
-      "what it returns": /Returns the logo status/
-    };
     const says: Says = {
       [PUT]: {
-        ...write,
-        "which addresses it takes": /https and a public address only, else 422/,
+        "which addresses it takes": /https and a public address only/,
         "which images it stores": /png, jpeg or webp, at most 256 KiB/,
-        "that discovery leaves it": /locks it against discovery/
+        "that discovery leaves it": /locks it against the automatic search/
       },
       [DELETE]: {
-        ...write,
-        "what it removes": /deletes the stored image/,
-        "that discovery leaves it": /locks the logo as "no logo"/,
+        "that discovery leaves it": /lock it as "no logo"/,
         "how to set one again": /logo_put sets one again/
       },
       [DISCOVER]: {
-        ...write,
         "when it finds no source":
-          /A locked logo .*, or a security no discovery source covers, answers result no_source/,
+          /no_source: no source covers it, or the logo was set or removed by hand/,
         "what else it answers": /updated or failed/
       }
     };

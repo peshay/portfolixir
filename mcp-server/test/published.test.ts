@@ -232,7 +232,8 @@ const NEEDED: Record<string, unknown> = { prompt_version: "v1", key: "m:1", benc
 const ONE_OF: Record<string, string> = {
   "portfolixir.news.list": "security_id",
   "portfolixir.news.get": "cluster_id",
-  "portfolixir.dashboards.get": "id"
+  "portfolixir.dashboards.get": "id",
+  "portfolixir.portfolios.income": "portfolio_id"
 };
 
 function neededBy({ name, inputSchema }: { name: string; inputSchema: any }): Record<string, unknown> {
@@ -441,7 +442,7 @@ describe("the companion's published tool surface", () => {
       assert.equal(await sent({ [limit]: 7 }), "7", name);
     }
 
-    assert.match((await publishedInstructions()) ?? "", /answers at most 200 rows .* truncated true/);
+    assert.match((await publishedInstructions()) ?? "", /answers at most 200 rows .*; truncated/);
   });
 
   // User story (ADR-0054, amendment of 2027-01-01, point 2):
@@ -481,7 +482,7 @@ describe("the companion's published tool surface", () => {
     }
 
     assert.ok(asked >= 30, `the walk found too few reads with a basis: ${asked}`);
-    assert.match((await publishedInstructions()) ?? "", /basis .*short.*omitted.*full/);
+    assert.match((await publishedInstructions()) ?? "", /omitted names the sentences .* basis full answers them/);
   });
 
   // User story (security review 2026-10-12):

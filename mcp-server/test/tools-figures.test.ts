@@ -24,15 +24,6 @@ const RISK = "portfolixir.portfolios.risk";
 const INCOME = "portfolixir.portfolios.income";
 const CATEGORY_RESULTS = "portfolixir.portfolios.category_results";
 
-// What several of these descriptions say in the same words. A portfolio's
-// valuation and a view's bands leave the form of their figures to the twin
-// that states it.
-const FRESHNESS = { "how fresh it is": [/\bas_of\b/, /\bstale\b/] };
-const COMPARISONS = {
-  "its two comparisons": [/bought_once/, /savings_plan/, /end_value_delta/, /benchmark_mwr/],
-  "that the synthetic portfolio pays nothing": /frictionless: true/
-};
-
 describe("the tools of a portfolio's and a view's figures", () => {
   // User story (ADR-0002; FR-37, #665 and #740; FR-41 with ADR-0051 §6 and
   // §11; ADR-0046, #572; FR-53, FR-56 and FR-57; ADR-0047; #563, #577, #901
@@ -297,7 +288,26 @@ describe("the tools of a portfolio's and a view's figures", () => {
           "&hhi_bands%5Blow%5D=1500&hhi_bands%5Bhigh%5D=5000" +
           "&stock_thresholds%5Bwarn%5D=5&stock_thresholds%5Bhard%5D=8&etf_thresholds%5Bwarn%5D=25&basis=short"
       ],
+      [
+        "a portfolio's daily returns and its calendar's",
+        PERFORMANCE,
+        { portfolio_id: 3, calendar: true },
+        "GET /api/v1/portfolios/3/performance?calendar=true&basis=short"
+      ],
+      [
+        "the returns of every month, without the days",
+        VIEW_PERFORMANCE,
+        { series: false, calendar: true },
+        "GET /api/v1/performance?series=false&calendar=true&basis=short"
+      ],
       ["a portfolio's income", INCOME, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/income?limit=200&basis=short"],
+      ["every portfolio's income", INCOME, {}, "GET /api/v1/income?transactions_limit=200&basis=short"],
+      [
+        "every portfolio's newest payments",
+        INCOME,
+        { limit: 5, basis: "full" },
+        "GET /api/v1/income?transactions_limit=5&basis=full"
+      ],
 
       [
         "a tree's result in a portfolio",
@@ -358,6 +368,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
       ["an index as the benchmark", BENCHMARK, { portfolio_id: 3, benchmark: "index:7" }, /"benchmark"/],
       ["a view beside an index", VIEW_BENCHMARK, { benchmark: "index:7" }, /"benchmark"/],
 
+      ["a comparison's calendar", BENCHMARK, { portfolio_id: 3, benchmark: "rate:0", calendar: true }, /"calendar"/],
       ["a contribution's daily series", CONTRIBUTION, { portfolio_id: 3, series: true }, /"series"/],
       ["a view's contribution day by day", VIEW_CONTRIBUTION, { id: 2, year: 2025, series: true }, /"series"/],
 
@@ -399,127 +410,93 @@ describe("the tools of a portfolio's and a view's figures", () => {
   //   position without a value are named, never counted as zero.
   // - A view's valuation says where it answers what the total consists of
   //   (ADR-0062, amendment of 2026-12-31).
-  // - Each says that its payload carries its computation basis and writes its
-  //   figures as decimal strings; a figure over a period, how fresh it is.
+  // - The performance read says what stale means; that a basis and decimal
+  //   strings come with every figure stands in the instructions.
   const says: Says = {
     [VALUATION]: {
-      "why a position has no value": [/unvalued_reason distinguishes no_price/, /missing_fx \(a native latest_price/],
-      "that the positions were left out": /states positions_included/
+      "why a position has no value": /unvalued_reason no_price, or missing_fx \(a price, no stored rate\)/,
+      "that the positions were left out": /include_positions=false answers the totals without the rows/
     },
     [VIEW_VALUATION]: {
-      "why a position has no value": /unvalued_reason \(no_price \| missing_fx\)/,
-      "that the positions were left out": /states positions_included/,
-      "what no id reads": /Omit id for the total of every account/,
-      "when that is the dashboard's total":
-        /the dashboard's total if the first portfolio is in EUR and no default view is set/,
-      "what the total consists of": /by_asset_class: value and share of total_with_cash per asset class/
+      "why a position has no value": /the fields read as in portfolixir\.portfolios\.valuation/,
+      "that the positions were left out": /include_positions=false answers the totals without the rows/,
+      "what the total consists of": /by_asset_class/
     },
     [PERFORMANCE]: {
-      "its two rates": /Time-weighted \(ttwror\) and money-weighted \(irr\) rate of return/,
-      "when irr is null": /null \(no sign change, no convergence, above 1000: 100,000 % a year\)/,
+      "its two rates": /ttwror is the return that deposits and removals do not move; irr the yearly return/,
+      "when irr is null": /irr null: none fits, or above 1000 \(100,000 % a year\)/,
       "when mwr is null":
-        /mwr, the same rate not annualized: .*mwr_reason says why it is null: days_without_money if over 1 day in 20 held none/,
+        [/mwr the same not annualized: read it under a year/, /mwr_reason days_without_money: over 1 day in 20 held none/],
       "what was made":
-        /result \(end_value - start_value - net_external_flows; contribution's totals\.result\)/,
+        /result is the money made plus unrated_value/,
       "what a missing rate kept out of the return":
-        /unrated_value \(its part that entered or left for want of an exchange rate, in no return\)/,
-      "what went in": /invested_capital \(start_value \+ net_external_flows \+ unrated_value\)/,
-      "when the multiple is null": /wealth_multiple \(end_value \/ invested_capital; null unless that is positive\)/,
-      ...FRESHNESS
+        /unrated_value, what moved without a rate, is in no return/,
+      "what went in": /invested_capital what went in \(start_value \+ net_external_flows \+ unrated_value\)/,
+      "what the multiple is": /wealth_multiple end_value over it/,
+      "how fresh it is": /stale: an older value while a new one is computed/,
+      "what the calendar adds": /calendar=true return and result of every month and year of the whole history/
     },
     [VIEW_PERFORMANCE]: {
-      "that it reads as the portfolio's": [
-        /result, unrated_value, invested_capital, wealth_multiple, mwr \(read it under a year\), mwr_reason,/,
-        /read as in portfolixir\.portfolios\.performance/
-      ],
-      ...FRESHNESS
+      "that it reads as the portfolio's": [/read as in portfolixir\.portfolios\.performance/, /Parameters and fields, mwr_reason and unrated_value among them, read as in portfolixir\.portfolios\.performance/]
     },
     [BENCHMARK]: {
       "that the benchmark is required": /benchmark is required/,
-      "what the gap is": /end_value_delta = real minus synthetic/,
-      "what the plan invests": /the opening value, every flow and unrated_value bought at the day's price/,
-      "when its period rates are null": /portfolio_mwr and benchmark_mwr \(read under a year\), each with its _reason if null/,
-      "which close it starts from": /window\.rebase_day the close the benchmark is rebased to/,
-      "which flows it left out": /listed in excluded_flows/,
+      "what the gap is": /end_value_delta is real minus benchmark/,
+      "what the plan invests": /puts the portfolio's own deposits and removals into it on the same days/,
+      "which flows it left out": /excluded_flows: those before the benchmark's first price/,
       "that the costs stand beside the gap":
-        /costs_paid: the fees and taxes this scope booked .*never subtracted from the gap/,
-      ...COMPARISONS,
-      ...FRESHNESS
+        /costs_paid, the portfolio's fees and taxes, are not taken off the gap/,
+      "its two comparisons": [/bought_once/, /savings_plan/],
+      "that the benchmark pays nothing": /The benchmark pays no costs/
     },
     [VIEW_BENCHMARK]: {
       "that the benchmark is required": /benchmark is required/,
-      "that it reads as the portfolio's": /the portfolixir\.portfolios\.benchmark shape keyed by view_id/,
-      "which close it starts from": /rebase_day/,
-      "which flows it left out": /excluded_flows/,
-      "whose costs it names": /costs_paid \(the costs of the view's cash accounts\)/,
-      ...COMPARISONS,
-      ...FRESHNESS
+      "that it reads as the portfolio's": /every field reads as in portfolixir\.portfolios\.benchmark/,
+      "whose costs it names": /costs_paid are those of the scope's cash accounts/
     },
     [CONTRIBUTION]: {
       "its definition": /contribution = end_value - start_value - net_flows \+ income - costs/,
-      "that a currency's move counts": /currency move included/,
-      "when a position was held": /held_at_start, held_at_end/,
-      "what an unvalued day counts": /unvalued_days and unvalued_reason \(no_price\|no_rate: such a day counts zero/,
-      "its order": /largest first/,
+      "that a currency's move counts": /in the base currency with its moves/,
+      "what an unvalued day counts": /unvalued_days had no price or rate and count zero/,
+      "its order": /Largest first/,
       "what no position made":
-        /interest, standalone_fees_and_taxes, cash_currency_effect and unrated_value \(the performance read's\)/,
-      "that its totals add up": /totals\.positions \+ totals\.remainder = totals\.result/,
-      "what an empty window answers": /start_date null/,
-      ...FRESHNESS
+        /remainder holds interest, costs booked on their own, the currency effect on cash and unrated_value/,
+      "that its totals add up": /positions and remainder add up to the performance read's result/
     },
     [VIEW_CONTRIBUTION]: {
-      "that it reads as the portfolio's": /portfolixir\.portfolios\.contribution shape with portfolio_id null/
+      "that it reads as the portfolio's": /As portfolixir\.portfolios\.contribution/
     },
     [BANDS]: {
-      "that the bands are the series": /sum to it exactly on every date/,
-      "its levels": /level: total, category \(default: root categories, cash, unclassified\) or security/,
-      "what a category's id filters": /category_id filters every level to a category's subtree/,
-      "a category's own securities": /kind direct \(own securities\)/,
-      "what a band holds": /A band: color, values, share/,
+      "that the bands are the series": /bands that add up to it exactly/,
+      "its levels": /level category \(default\), security or total/,
+      "what a category's id filters": /category_id opens one category/,
+      "what a band holds": /Each band: values, share/,
       "how a band changed": /\(end_value - start_value - net_flows\) \/ start_value/,
-      "what becomes of the smallest": /the smallest merge into other, ties by name/,
+      "what becomes of the smallest": /the smallest merge into other/,
       "what an unpriced day counts": /An unpriced day counts zero/,
       "which category a security is in": /in its category of today/,
       "each band's own return":
-        /scale=ttwror: per band its own TTWROR line \(returns; buys, sells, deliveries as flows; 0 %/,
-      "the line above it": /parent: the line above/
+        /scale=ttwror answers the 8 largest bands' own returns/
     },
     [VIEW_BANDS]: {
-      "that it reads as the portfolio's": /portfolixir\.portfolios\.bands shape, portfolio_id null/
+      "that it reads as the portfolio's": /As portfolixir\.portfolios\.bands/
     },
     [RISK]: {
-      "its scales": /Weights and caps are 0-100 percentages, the HHI 0-10000\./,
-      "how many names it ranks": /top_n, default 10, capped at 1000/,
-      "that a deposit is no return": /flow-adjusted daily return factors/,
-      "how a volatility is annualized": /annualized by the square root of 365/,
-      "the rate it measures against": /annualized mean daily excess return over risk_free_rate/,
-      "how far the matrix reaches": [/at most the 20 leading names/, /correlations\.leading_names states how many/],
-      "in which currency it compares": /converted to the base currency/,
-      "what a metric needs": /required — the minimum it needs/,
-      "that it is no verdict": /no signal, recommendation, rating, score or action/
+      "its scales": /Weights and caps are percent, 0-100/,
+      "that a deposit is no return": /daily returns, which a deposit does not move/,
+      "how far the matrix reaches": /correlations of the 20 leading names/,
+      "what a metric needs": /null without insufficient_data is undefined/,
+      "that it is no verdict": /It reports and rates nothing/
     },
     [INCOME]: {
-      "from when a payment counts": /booked up to today/,
-      "which rate converts": /latest stored rate on or before each booking date/,
-      "what becomes of a payment without one": [
-        /excluded from every total/,
-        /named in excluded \(count, currencies; per year excluded_count\)/
-      ],
-      "whose row a payment is in": /a row per security and payment currency/
+      "from when a payment counts": /Booked up to today, no forecast/,
+      "which rate converts": /the latest stored rate up to its day/,
+      "what becomes of a payment without one": /one without a rate is in no total, but in excluded/,
+      "whose row a payment is in": /per security and payment currency/
     },
     [CATEGORY_RESULTS]: {
-      "its three scopes": [
-        /portfolio_id in its base currency, a view narrowing within it/,
-        /view alone: that view across EVERY portfolio, each account counted once, in EUR/,
-        /neither: every portfolio, in EUR/
-      ],
-      "which scope it answers": /scope, view_id and base_currency state it/,
-      "what a cost not paid in EUR does": /excluded as missing_base_cost/,
-      "the price of a member": [
-        /newer of latest quote and last own booked price/,
-        /price_source \(quote \| trade\) per position/
-      ],
-      "which member it leaves out": /neither quote nor trade price/
+      "its three scopes": [/neither: every portfolio, in EUR/, /portfolio_id: its base currency, view narrowing it/, /view alone, or neither: every portfolio, in EUR/],
+      "which member it leaves out": /A member that cannot be valued or converted is in excluded with its reason, never a zero/
     }
   };
 

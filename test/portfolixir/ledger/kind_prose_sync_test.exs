@@ -9,19 +9,18 @@ defmodule Portfolixir.Ledger.KindProseSyncTest do
   @non_generic_kinds ["balance_adjustment", "split"]
 
   # User story (issue #686):
-  # As the operating LLM agent reading the tool's description or the API page,
+  # As the operating LLM agent reading the tool's schema or the API page,
   # I want each list of the bookable kinds to be the ledger's own,
   # so that no kind is undiscoverable because a hand-kept sentence drifted
   # from the schema, as `tax_refund` once was.
   #
   # Acceptance criteria:
-  # - The list in the transactions.create tool's description and the one in
+  # - The kinds the transactions.create tool's schema takes and the list in
   #   each language's API page name every kind of Transaction.kinds/0 except
   #   the two with a surface of their own, and no other.
   test "every list of the bookable kinds names exactly the ledger's" do
     lists = [
-      {"mcp-server/src/tools.ts",
-       ~r/Create a transaction of any bookable kind:(.+?)\(balance anchors: set_balance\)/},
+      {"mcp-server/src/tools.ts", ~r/const bookableKinds = \[(.+?)\]/s},
       {"docs/integration/api-and-mcp.md",
        ~r/The\s+bookable\s+`type`\s+values\s+are(.+?)\(`balance_adjustment`/s},
       {"docs/de/integration/api-and-mcp.md",

@@ -472,9 +472,9 @@ export function profileClause(profile: McpProfile): string {
   const scope = {
     read: "it lists only the tools that change nothing",
     book:
-      "it lists the reads, the creates and the replace-shaped writes (updates, upserts, " +
-      "sets), and leaves out the admin tools (every removal, the merges, the ISIN change, a " +
-      "rule's new version or retirement, the release of manual quotes)",
+      "it lists the reads, creates and updates and leaves out the admin tools (every " +
+      "removal, the merges, the ISIN change, a rule's new version or end, releasing " +
+      "manual quotes)",
     full: "it lists every tool but the news labeller's two",
     // --- S28 N1 begin ---
     label:
@@ -484,7 +484,7 @@ export function profileClause(profile: McpProfile): string {
   }[profile];
 
   return (
-    `This companion runs the ${profile} profile (PORTFOLIXIR_MCP_PROFILE): ${scope}; a tool ` +
-    "it does not list is refused at the call, and only the operator can change the profile."
+    `This companion runs the ${profile} profile (PORTFOLIXIR_MCP_PROFILE): ${scope}; ` +
+    "only the operator can change it."
   );
 }

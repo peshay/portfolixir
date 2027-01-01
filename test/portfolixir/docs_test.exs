@@ -329,10 +329,9 @@ defmodule Portfolixir.DocsTest do
          "and enforces no bound per split",
          "*(Corrected by the amendment of 2026-10-08: one unit per split holds for a single split, not for splits that compound"
        ]},
-      {"mcp-server/src/tools.ts",
+      {"docs/integration/api-and-mcp.md",
        says: [
-         "position and split date, the combined position rounded once less the two rounded apart — expected,",
-         "never a refusal, no bound per split)"
+         "differs, at the end of the split's day, from the two positions rounded apart, with both quantities and their difference — expected and never a refusal, and held to no bound per split"
        ],
        gone: ["by a unit of the"]},
       # The two languages of the site.

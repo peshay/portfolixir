@@ -197,20 +197,19 @@ describe("the tax tools", () => {
     assertSays({
       [STATEMENTS]: {
         "that the pots are not derived": /RECORDED, NOT DERIVED/,
-        "why a derived one is wrong": /FIFO gives a gross gain, not a tax pot/,
-        "what the trim budget adds up": /allowance_remaining, tax_free_trim_budget \(that plus both loss pots\)/,
-        "when a statement is stale": [/a staleness object/, /activity_since_count, tax-relevant bookings/]
+        "why a derived one is wrong": /never compute a pot from trades or holdings/,
+        "what the trim budget adds up": /allowance_remaining and tax_free_trim_budget/,
+        "when a statement is stale": /staleness\.warning says that tax-relevant bookings or time passed since as_of/
       },
       [TRIM_BUDGET]: {
-        "what it adds up": /both its loss pots plus its remaining allowance/,
-        "how sure that is": /computation_basis: why the general pot counts, a reading no tax adviser confirmed/,
-        "what to read first": /Always read the as_of and the coverage before acting on it/,
-        "when it is stale": [/staleness object sets warning=true/, /activity_since_count tax-relevant bookings/],
-        "what it is": /DECISION INPUT, never an instruction/
+        "what it adds up": /its loss pots plus the allowance left/,
+        "how sure that is": /why the general loss pot counts, which no tax adviser confirmed/,
+        "what to read first": /Read the coverage first/,
+        "when it is stale": /staleness\.warning says it is old/,
+        "what it is": /never an instruction/
       },
-      [PROFILE_CREATE]: { "what a liable profile needs": /must be above 0 on a liable profile and 0 otherwise/ },
-      [`${PROFILE_CREATE} > church_tax_rate`]: { "when it is required": /required when liable/ },
-      [PROFILE_UPDATE]: { "what a liable profile needs": /A liable profile needs church_tax_rate above 0/ }
+      [PROFILE_CREATE]: { "what a liable profile needs": /above 0 when liable, else 0/ },
+      [`${PROFILE_CREATE} > church_tax_rate`]: { "when it is required": /required when liable/ }
     });
   });
 });

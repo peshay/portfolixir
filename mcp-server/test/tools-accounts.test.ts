@@ -25,7 +25,6 @@ const DEPOT_CREATE = "portfolixir.securities_accounts.create";
 const DEPOT_UPDATE = "portfolixir.securities_accounts.update";
 const DEPOT_DELETE = "portfolixir.securities_accounts.delete";
 const DEPOT_MERGE = "portfolixir.securities_accounts.merge";
-const DEPOT_MERGE_PREVIEW = "portfolixir.securities_accounts.merge_preview";
 const DEPOT_FORMER_NAME = "portfolixir.securities_accounts.remove_former_name";
 
 const BALANCE = { id: 3, date: "2026-06-01", amount: "4250.00" };
@@ -181,62 +180,47 @@ describe("the account tools", () => {
   //
   // Acceptance criteria:
   // - The portfolio tools send a grouping to buckets and views.
-  // - Both renames say the same, but for the account they name: which name an
-  //   import books by, what becomes of the previous one, when it is not kept.
+  // - Both renames say the same, but for the account they name: what becomes
+  //   of the previous name, when it is not kept, and which name is refused.
   // - Both removals of a former name say what the next import then does, and
   //   how a name with an invisible character is given back.
   // - Each merge says what it moves, and which name it does not keep; each
   //   preview, which figures it restates.
   const says: Says = {
     [CASH_UPDATE]: {
-      "what freezes with a booking": /currency_code and its portfolio binding freeze/,
-      "which reference freezes it": [/either leg/, /linked depot/]
+      "what freezes with a booking": /currency_code is frozen once .* the portfolio never changes/,
+      "which reference freezes it": /a booking or a depot refers to the account/
     },
     [`${CASH_UPDATE} > cash_account > currency_code`]: {
-      "when it freezes": /Frozen once a transaction \(either leg\) or a linked depot references the account/
+      "when it freezes": /fixed once a booking or a linked depot refers to the account/
     },
     [CASH_DELETE]: {
-      "which booking keeps it": /either leg/,
-      "what goes with it": /bucket links are removed first, journaled/
+      "which booking keeps it": /no booking and no depot refers to/
     },
     [SET_BALANCE]: {
-      "what to do first": /booking the missing transaction of the correct kind/,
+      "what to do first": /book the missing transaction instead/,
       "that it is a last resort": /last resort/
     },
     [CASH_MERGE]: {
-      "what becomes of a name another account carries": /not kept \(the preview lists it in former_names\.not_kept with held_by\)/,
-      "where an import then books": /books to that other account/
+      "what becomes of a name another account carries": /except a name another account still carries \(former_names\.not_kept\)/
     },
     [CASH_MERGE_PREVIEW]: {
-      "what a restated balance needs": /record the amount of each trade errors\.bookings names first/,
-      "when no booking is named": /with none named, the sum is too large/
+      "what a restated balance needs": /first record the amounts errors\.bookings names/
     },
     [DEPOT_DELETE]: {
-      "which booking keeps it": /either leg/,
-      "what goes with it": /position overrides are removed first, journaled/
+      "what goes with it": /position overrides go with it/
     },
     [DEPOT_MERGE]: {
-      "which cash account a booking keeps": /each keeping its cash account/,
+      "which cash account a booking keeps": /Bookings move and keep their cash account/,
       "what a position keeps": /view membership/,
-      "what becomes of a name another depot carries": /not kept/,
-      "where an import then books": /books to that other depot/
-    },
-    [DEPOT_MERGE_PREVIEW]: {
-      "whose average its result is, and on which basis": [/realized_result/, /moving-average/, /positions_basis/],
-      "when the FIFO gains change": /FIFO realized gains do not change unless equal bookings are removed/,
-      "the external flows that move": [
-        /flow_changes/,
-        /boundary_removed/,
-        /transfer or trade straddling/,
-        /flow_basis/
-      ]
+      "what becomes of a name another depot carries": /except one another depot still carries \(former_names\.not_kept\)/
     }
   };
 
   for (const merge of [CASH_MERGE, DEPOT_MERGE]) {
     says[merge] = {
       ...says[merge],
-      "what becomes of the source's name": /Its name, and each of its former names, becomes a former name of the target/
+      "what becomes of the source's name": /the source's names become former names of the target/
     };
   }
 
@@ -246,34 +230,22 @@ describe("the account tools", () => {
 
   for (const [kind, noun] of [
     ["cash_accounts", "cash account"],
-    ["securities_accounts", "securities account"]
+    ["securities_accounts", "depot"]
   ]) {
     says[`portfolixir.${kind}.list`] = { "the names an import still books by": /former_names/ };
-    says[`portfolixir.${kind}.create`] = { "which name it refuses": /live or former name answers 422/ };
+    says[`portfolixir.${kind}.create`] = { "which name it refuses": /has or had answers 422/ };
     says[`portfolixir.${kind}.update`] = {
       ...says[`portfolixir.${kind}.update`],
-      "what becomes of the previous name": [
-        /keeps the previous name as a former name of this account/,
-        /listed in former_names/
-      ],
-      "which name an import books by": /live name first, then by the former names/,
-      "which export it covers": /re-export that changed inside Portfolio Performance/,
-      "when an import creates an account": [
-        /checks each row's content hash before it resolves an account/,
-        /creates an account only with its first new booking/,
-        /no empty account appears under the old name/
-      ],
-      "the way back": /Renaming back to a former name consumes it/,
-      "when the previous name is not kept": [
-        new RegExp(`While another ${noun} in the portfolio still carries the previous name as its live name`),
-        /the previous name is not kept: an import naming it books to that other account/
-      ],
-      "which name it refuses": /live or former name is refused with 422 on errors\.name/
+      "what becomes of the previous name":
+        /keeps the old name in former_names, so the next Portfolio Performance import still books here/,
+      "when the previous name is not kept": new RegExp(
+        `unless another ${noun} of the portfolio carries it by now`
+      ),
+      "which name it refuses": new RegExp(`A name another ${noun} has or had: 422`)
     };
     says[`portfolixir.${kind}.remove_former_name`] = {
-      "what the journal keeps": /journaled/,
-      "what the next import does": /An import that still names '<name>' will then create a new account\./,
-      "how to give back a name with an invisible character": /spelled \[U\+XXXX\]; pass it as listed/
+      "what the next import does": /An import that still names it will then create a new account\./,
+      "how to give back a name with an invisible character": /exactly as former_names lists it, \[U\+XXXX\] included/
     };
   }
 

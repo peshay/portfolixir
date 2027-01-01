@@ -1,11 +1,9 @@
-import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
   assertRefused,
   assertSays,
   assertSent,
-  description,
   type RefusedRow,
   type Says,
   type SentRow
@@ -200,46 +198,37 @@ describe("the news layer's writes", () => {
   // Acceptance criteria:
   // - The table's words, each on its tool; a security's news identity says
   //   them on the property the agent fills.
-  // - Each write of the news layer says that it is journaled under the token.
   it("say what they need and what they do", () => {
     const says: Says = {
       [FEEDS_PUT]: {
         "what a new feed needs":
-          /New: class, url, language; security_id for issuer\/regulatory, category_id for thematic/,
-        "how an SEC filing feed is registered": /SEC filings: regulatory, security_id, your EDGAR feed URL/,
+          /class, url and language; security_id for issuer and regulatory, category_id for thematic/,
+        "how an SEC filing feed is registered": /An SEC filings feed is regulatory, with security_id and your EDGAR feed URL/,
         "which variable it needs": /PORTFOLIXIR_NEWS_USER_AGENT/,
-        "when the link is checked": /name resolution at once/,
-        "how a private host answers": /url_not_allowed:private_address/,
-        "how an unknown field answers": /unknown field answers 422 naming it/
+        "when the link is checked": /A url is resolved at once/,
+        "how a private host answers": /url_not_allowed:private_address/
       },
       [FEEDS_DELETE]: { "what stays": /items stay, detached/ },
       [SOURCES_PUT]: {
-        "what a rating reaches": /Re-rates the stored items it decides/,
+        "what a rating reaches": /Stored items are re-rated/,
         "what keeps its tier": /promoted ones keep their tier/,
-        "what a block removes": /blocked removes the others/,
-        "where the count stands": /journal counts them/,
-        "how an unknown field answers": /unknown field answers 422 naming it/
+        "what a block removes": /blocked removes the others/
       },
       [ASSIGN]: {
-        "what null does": /null: the matcher's answer now/,
-        "which items answer 422": /issuer, regulatory or thematic item answers 422, as does one kept in the research log/
+        "what null does": /null to let the matcher decide again/,
+        "which items answer 422": /an issuer, regulatory or thematic one, or one kept in the research log, answers 422/
       },
       [APPEND]: {
-        "that a story is promoted": /and promotes it/,
         "which kinds take a headline": /evidence and event_result only/
       },
       [`${UPDATE} > security > news_identity`]: {
-        "that the cik does nothing so far": /unused yet/,
-        "what the aliases match": /aggregator items \(no ETF\)/,
-        "what an alias is": /token or phrase \(no pattern\)/,
+        "that the cik does nothing so far": /unused so far/,
+        "what the aliases match": /aggregator items, never for an ETF/,
+        "what an alias is": /a literal token or phrase, no pattern/,
         "how far back a change reaches": /Re-matches 7 days/
       }
     };
 
     assertSays(says);
-
-    for (const name of [FEEDS_PUT, FEEDS_DELETE, SOURCES_PUT, ASSIGN]) {
-      assert.match(description(name), /[Jj]ournaled under your token/, name);
-    }
   });
 });
