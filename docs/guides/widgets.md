@@ -330,12 +330,26 @@ beside each other, and the return's course in percent from zero filling its body
 its last point the TTWROR ("Total value" at L draws the value's course); **XL**
 ("Performance by category") the level and the TTWROR on its line, and Wealth's
 stacked chart by category at the tile's full height beside its legend table
-(under it on a narrow tile), the basis under the table; **Row** Wealth's section (Sprint 32 W1): the % or value series,
+(under it on a narrow tile), the basis under the table; **Row** the whole section: the % or value series,
 the level (total, categories, securities), the benchmark picker, the
 period's badge, the chart and "Data as table"; at the levels of the
 categories and the securities the chart runs across the width and its
-table stands under it, at every width (Sprint 41). The benchmarks are the
-ones picked on Wealth.
+table stands under it, at every width (Sprint 41).
+
+With a benchmark picked, the **Row** compares as well (#1620): the lines in
+the chart, and under it a card with one row for each of up to two, the
+savings plan's difference, both returns bought once, the money-weighted pair,
+and the fees and taxes the period paid. The choice is kept for the next
+visit and is the same in every such section. A benchmark that was merged into
+another security is compared as the one it was merged into, and the section
+says so. In the value series, and at a level, no benchmark is drawn, which
+the section says where you would look for it.
+
+Under the chart stand the period's days and when the series was computed; with
+a view, also that its current buckets are applied to the whole history. Right
+after a booking the section shows the last known series, named as superseded
+with the bookings it holds, until the new one is there. If the new one fails,
+the old one stays under an alert that says so.
 
 Pressing a switch of the **Row** changes this page only and stores nothing.
 To have the section open that way from now on, press **Keep view** beside

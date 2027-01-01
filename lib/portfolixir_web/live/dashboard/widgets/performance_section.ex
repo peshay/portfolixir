@@ -44,9 +44,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias Portfolixir.Buckets
+  alias Portfolixir.Catalog
   alias Portfolixir.Catalog.BenchmarkSecurity
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards.Widgets
+  alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Bands
@@ -90,29 +92,26 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   The widget's read, in the page's background task, for the scope
   `view_id` (`nil`: Everything) over the dashboard period `period`, at
   `level` in the series `mode`, against the benchmark selectors
-  `selectors`: `%{performance, benchmarks, comparisons, bands}` (`bands`
-  nil at „Gesamt“, `:error` where its read refuses), or `:error`.
+  `selectors`: `%{performance, benchmarks, comparisons, merged, bands}`
+  (`bands` nil at „Gesamt“, `:error` where its read refuses; `merged` what
+  `surviving/1` says of a choice a merge took away), or `:error`.
   """
   @spec read({integer() | nil, String.t(), String.t(), String.t()}, [String.t()]) ::
           map() | :error
   def read({view_id, period, level, mode}, selectors) do
-    base_currency =
-      case Portfolios.first_portfolio() do
-        %{base_currency_code: code} -> code
-        nil -> "EUR"
-      end
+    base_currency = base_currency()
+    view_id = existing(view_id)
 
-    view_id = view_id && Buckets.get_view(view_id) && view_id
-
-    with {:ok, params} <- Widgets.source_params("performance", period, Clock.today()),
-         {:ok, term} <- PeriodParam.resolve(params),
+    with {:ok, term} <- term(period),
          %{} = analysis <- Performance.view_analysis(view_id, base_currency: base_currency),
          {:ok, performance} <- Performance.summarise(analysis, term) do
+      {selectors, merged} = surviving(selectors)
       benchmarks = resolve_benchmarks(selectors)
 
       %{
         performance: performance,
         benchmarks: benchmarks,
+        merged: merged,
         comparisons:
           for(
             benchmark <- benchmarks,
@@ -124,6 +123,52 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     else
       _refused -> :error
     end
+  end
+
+  @doc """
+  The last known series of the scope `view_id` over the dashboard period
+  `period` where a booking has superseded it (ADR-0032 §6), answered from the
+  memo, without a walk: `%{performance, basis}`, `basis` the words that say
+  what it holds, without which it is never drawn. Nil where nothing was
+  computed before, or nothing since.
+  """
+  @spec superseded({integer() | nil, String.t()}) :: map() | nil
+  def superseded({view_id, period}) do
+    with {:ok, term} <- term(period),
+         %{daily: [_ | _]} = analysis <-
+           Performance.previous_view_analysis(existing(view_id), base_currency: base_currency()),
+         {:ok, performance} <- Performance.summarise(analysis, term) do
+      %{performance: performance, basis: series_basis(analysis)}
+    else
+      _none -> nil
+    end
+  end
+
+  # "Bookings" is the honest unit: the memo's version says whether the data
+  # changed, this what was included.
+  defp series_basis(%{basis: basis, today: today}) do
+    ngettext(
+      "One booking through %{last}, computed %{at}, as of %{date}",
+      "%{count} bookings through %{last}, computed %{at}, as of %{date}",
+      basis.booking_count,
+      last: Format.date(basis.last_booking_date),
+      at: Format.utc_instant(basis.computed_at),
+      date: Format.date(today)
+    )
+  end
+
+  defp base_currency do
+    case Portfolios.first_portfolio() do
+      %{base_currency_code: code} -> code
+      nil -> "EUR"
+    end
+  end
+
+  defp existing(view_id), do: view_id && Buckets.get_view(view_id) && view_id
+
+  defp term(period) do
+    with {:ok, params} <- Widgets.source_params("performance", period, Clock.today()),
+         do: PeriodParam.resolve(params)
   end
 
   defp bands(_view_id, _term, _base, "total", _mode), do: nil
@@ -358,8 +403,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     doc: "whether the period has value without an exchange rate, `KeyFigures.unrated_value?/1`"
   )
 
+  attr(:id_suffix, :string, default: "", doc: "appended to the card's ids, a dashboard item's")
+
   @doc """
-  The benchmark card beside Wealth's key figures (ADR-0046 §4): one row for
+  The benchmark card under a dashboard's chart and beside Wealth's key
+  figures (ADR-0046 §4): one row for
   each comparison, the savings plan's delta as the figure with the
   bought-once and the money-weighted pair beside it, and the costs line
   under them. The definition lives in the ⓘ (UX-DR11); the covered window is
@@ -368,10 +416,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   def benchmark_card(assigns) do
     ~H"""
     <article
-      id="kpi-benchmark"
+      id={"kpi-benchmark" <> @id_suffix}
       class="stat stat--wide"
       role="group"
-      aria-describedby="tip-benchmark"
+      aria-describedby={"tip-benchmark" <> @id_suffix}
     >
       <span><%= gettext("Benchmark comparison") %> (<%= @period_label %>)</span>
       <ul :if={@comparisons != []} class="benchmark-rows" data-role="benchmark-rows">
@@ -440,7 +488,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       <strong :if={@comparisons == [] and not @computing}>—</strong>
       <details class="metric-tooltip">
         <summary aria-label={gettext("Benchmark comparison info")}>ⓘ</summary>
-        <p id="tip-benchmark" role="tooltip">
+        <p id={"tip-benchmark" <> @id_suffix} role="tooltip">
           <%= gettext(
             "Savings plan: the period's opening value and every deposit or withdrawal invested into the benchmark on the same days at that day's price, without fees or taxes; the figure is the actual end value minus that. Bought once: the period's TTWROR against the benchmark held from the period's start, or from its first close where that is later. Pairs read portfolio vs benchmark; flows before the benchmark's first priced day enter through the opening value."
           ) %>
@@ -856,7 +904,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   # The help text's line for each late benchmark: bought once on its own
   # first close, which is later than the period's start (ADR-0046's amendment
   # of 2026-12-12, point 5). None for a benchmark that covers the period.
-  # The card's ⓘ and the dashboard section's ⓘ print them.
+  # The card's ⓘ prints them.
   defp late_benchmark_lines(comparisons) do
     for comparison <- comparisons,
         %Date{} = since <- [Performance.benchmark_since(comparison)] do
@@ -886,9 +934,37 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   def resolve_benchmarks(_selectors), do: []
 
+  # ADR-0050 §12: a choice outlives the security it names, in a link and in
+  # the session, so one a merge took away becomes the live end of its chain,
+  # once where both are chosen, and what was replaced is answered beside it:
+  # a comparison neither vanishes silently nor swaps unsaid. The next
+  # „Anwenden“ sends the survivor, and the note is gone.
+  defp surviving(selectors) do
+    {selectors, notes} =
+      selectors
+      |> Enum.map(fn selector ->
+        with "security:" <> raw <- selector,
+             {:ok, id} <- LiveParam.fetch_id(raw),
+             {:error, {:merged_into, survivor}} <- BenchmarkSecurity.resolve(id) do
+          {"security:#{survivor}", merge_note(id, survivor)}
+        else
+          _stands -> {selector, nil}
+        end
+      end)
+      |> Enum.unzip()
+
+    {Enum.uniq(selectors), notes |> Enum.reject(&is_nil/1) |> Enum.uniq()}
+  end
+
+  # The day the merge that took `id` itself away was booked.
+  defp merge_note(id, survivor) do
+    with %{inserted_at: merged_at} <- Lifecycle.merge_of(:security, id),
+         %{name: name} <- Catalog.get_security(survivor),
+         do: %{name: name, merged_on: Clock.local_date(merged_at)}
+  end
+
   # ADR-0058 F5 (#1416, B2): the API's one rule — any security with a
   # stored quote, flagged or not — so a held fund picked is never dropped.
-  # A merged-away id is redirected to its survivor before this (§12).
   defp resolve_benchmark_security(id) do
     with {:ok, id} <- LiveParam.fetch_id(id),
          {:ok, security} <- BenchmarkSecurity.resolve(id) do
@@ -1076,6 +1152,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:item, :map, required: true)
   attr(:period, :string, required: true)
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
+  attr(:superseded, :any, default: nil, doc: "`superseded/1`'s answer, drawn until `card` stands")
   attr(:state, :map, required: true, doc: "%{mode, level} of this widget")
   attr(:action, :string, required: true, doc: "the dashboard's address, for the picker")
   attr(:kept, :list, default: [], doc: "the address's other pairs, kept by the picker")
@@ -1086,15 +1163,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   @doc "The section „Performance“ as a dashboard widget at „Zeile“."
   def widget(assigns) do
     card = if is_map(assigns.card), do: assigns.card
+    # ADR-0032 §6: the last known series holds the place of a read that runs
+    # or has failed, never without its name.
+    last = if is_nil(card), do: assigns.superseded
+    performance = (card || last || %{})[:performance]
+    total? = assigns.state.level == "total"
+    bands = card && card.bands
 
     assigns =
       assign(assigns,
         uid: assigns.item.uid,
-        performance: card && card.performance,
+        last: last,
+        performance: performance,
         comparisons: (card && card.comparisons) || [],
         benchmarks: (card && card.benchmarks) || [],
-        bands: card && card.bands,
-        currency: card && card.performance.base_currency
+        merged: (card && card.merged) || [],
+        bands: bands,
+        total?: total?,
+        # What the bands draw says its own window and instant.
+        basis?: performance && performance.start_date && not is_map(bands),
+        waits?: is_nil(assigns.card) and not (total? and is_map(last)),
+        currency: performance && performance.base_currency
       )
 
     ~H"""
@@ -1110,7 +1199,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       <:info>
         <%= gettext("The view's daily walk over the widget's period, as Wealth's chart reads it: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start or from its first close where that is later).") %>
       </:info>
-      <:info :for={line <- late_benchmark_lines(@comparisons)}><%= line %></:info>
       <:switch>
         <div class="performance-switch">
           <.series_toggle
@@ -1149,15 +1237,33 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         />
       </:controls>
       <:shared>
-        <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="performance-section-skeleton"></p>
-        <p :if={@card == :error} class="hint" data-role="performance-section-failed">
+        <p :if={@card == :error and is_nil(@last)} class="hint" role="alert" data-role="performance-section-failed">
           <%= gettext("Computation failed. Reload retries.") %>
         </p>
+        <p :if={@card == :error and @last} class="alert-error" role="alert" data-role="performance-section-failed">
+          <%= gettext(
+            "Recomputation failed. The shown series is superseded: %{basis}. Reload retries.",
+            basis: @last.basis
+          ) %>
+        </p>
+        <p :if={is_nil(@card) and @last} class="perf-stale-banner" role="status" data-role="performance-stale">
+          <%= gettext("Superseded series — %{basis}. Recomputing.", basis: @last.basis) %>
+        </p>
+        <AppShell.data_note :if={@merged != []} severity={:note} data-role="benchmark-merged">
+          <%= for note <- @merged do %>
+            <%= gettext(
+              "The benchmark named a security that was merged into “%{name}” on %{date}; the comparison now uses it.",
+              name: StoredText.slot(:name),
+              date: Format.date(note.merged_on)
+            )
+            |> StoredText.isolate(name: note.name) %>
+          <% end %>
+        </AppShell.data_note>
       </:shared>
       <%= if @performance do %>
         <.badge performance={@performance} period_label={Widget.period_label(@period)} />
         <%= cond do %>
-          <% @state.level == "total" -> %>
+          <% @total? -> %>
             <.chart
               id={"dashboard-performance-figure" <> @uid}
               series={downsample(@performance.series)}
@@ -1167,6 +1273,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
               overlays={benchmark_overlays(@state.mode, @comparisons, @performance.series)}
               axis={:gutter}
             />
+            <%!-- UX-DR26: the limit is stated where the line is missing; a
+                 rebased return has no value axis. --%>
+            <p :if={@state.mode == "value" and @benchmarks != []} class="hint" data-role="benchmark-value-hint">
+              <%= benchmark_value_note(@currency) %>
+            </p>
+          <% is_nil(@bands) -> %>
           <% @bands == :error -> %>
             <p class="hint" data-role="stack-failed"><%= gettext("Computation failed. Reload retries.") %></p>
           <% @state.mode == "ttwror" -> %>
@@ -1174,6 +1286,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
               result={@bands}
               colors={band_colors(@bands)}
               drill_paths={%{}}
+              benchmark_note={if @benchmarks != [], do: benchmark_lines_note()}
               id_suffix={"-section" <> @uid}
             />
           <% true -> %>
@@ -1181,16 +1294,54 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
               result={@bands}
               colors={band_colors(@bands)}
               drill_paths={%{}}
+              benchmark_note={if @benchmarks != [], do: benchmark_value_note(@currency)}
               id_suffix={"-section" <> @uid}
             />
         <% end %>
-        <p :if={@performance.start_date} class="hint" data-role="performance-basis">
+      <% end %>
+      <p :if={@waits?} class="section-skeleton" aria-busy="true" data-role="performance-section-skeleton"></p>
+      <%= if @performance do %>
+        <%!-- ADR-0039 C4: a drawn series says when it was computed, which can
+             be before the page was opened. --%>
+        <p :if={@basis?} class="hint" data-role="performance-basis">
           <%= Format.date(@performance.start_date) %> – <%= Format.date(@performance.end_date) %>
+          <span :if={@performance.as_of} data-role="performance-as-of">
+            · <%= gettext("computed %{at}", at: Format.utc_instant(@performance.as_of)) %>
+          </span>
+        </p>
+        <%!-- ADR-0024, modification 4: a bucket's accounts count over the whole
+             history, so the series of a view says whose membership it is. --%>
+        <p :if={@item.scope} class="hint" data-role="composition-label">
+          <%= gettext("Composition as of today") %> —
+          <%= gettext("the view's current bucket membership is applied to the whole history.") %>
         </p>
       <% end %>
+      <.benchmark_card
+        :if={@benchmarks != []}
+        comparisons={@comparisons}
+        computing={false}
+        period_label={Widget.period_label(@period)}
+        view_id={@item.scope}
+        unrated={KeyFigures.unrated_value?(@performance)}
+        id_suffix={@uid}
+      />
     </Widget.frame>
     """
   end
+
+  defp benchmark_value_note(currency),
+    do:
+      gettext(
+        "Benchmarks are drawn in the % (TTWROR) view only — they have no value in %{currency}.",
+        currency: currency
+      )
+
+  # FR-57: they stand over the scope's own line alone.
+  defp benchmark_lines_note,
+    do:
+      gettext(
+        "Benchmarks are drawn over the view's own line, at the level Total without a filter."
+      )
 
   defp series_label("ttwror", _currency), do: gettext("% (TTWROR)")
   defp series_label("value", currency), do: value_series_label(currency)

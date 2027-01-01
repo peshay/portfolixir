@@ -353,13 +353,29 @@ des Werts); **XL**
 („Wertentwicklung nach Kategorien“) die Ebene und die TTWROR in seiner Zeile
 und das gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der
 Kachel neben seiner Legendentabelle (darunter auf einer schmalen Kachel), die
-Grundlage unter der Tabelle; **Zeile** der Abschnitt von
-Vermögen (Sprint 32 W1): die Reihe % oder Wert, die Ebene (Gesamt,
+Grundlage unter der Tabelle; **Zeile** der ganze
+Abschnitt: die Reihe % oder Wert, die Ebene (Gesamt,
 Kategorien, Wertpapiere), die Benchmark-Auswahl, das Zeitraum-Abzeichen,
 das Chart und „Daten als Tabelle“; auf den Ebenen der Kategorien und der
 Wertpapiere läuft das Chart über die Breite, und seine Tabelle steht
-darunter, in jeder Breite (Sprint 41). Die Benchmarks sind die auf Vermögen
-gewählten.
+darunter, in jeder Breite (Sprint 41).
+
+Mit einer gewählten Benchmark vergleicht die **Zeile** auch (#1620): die
+Linien im Chart und darunter eine Karte mit je einer Reihe für bis zu zwei
+Benchmarks, mit der Differenz zum Sparplan, beiden Renditen bei Einmalanlage,
+dem geldgewichteten Paar und den im Zeitraum gezahlten Gebühren und Steuern.
+Die Auswahl bleibt für den nächsten Besuch und gilt in jedem solchen
+Abschnitt. Eine Benchmark, die in ein anderes Wertpapier zusammengeführt
+wurde, wird als dieses verglichen, und der Abschnitt sagt es. In der Reihe
+Wert und auf einer Ebene wird keine Benchmark gezeichnet, was der Abschnitt
+dort sagt, wo man sie suchen würde.
+
+Unter dem Chart stehen die Tage des Zeitraums und wann die Kurve berechnet
+wurde, bei einer Ansicht auch, dass ihre heutigen Buckets für die ganze Historie
+gelten. Direkt nach einer Buchung zeigt der Abschnitt die letzte bekannte
+Kurve, als überholt benannt und mit den Buchungen, die sie enthält, bis die
+neue da ist. Scheitert die neue, bleibt die alte unter einem Hinweis, der das
+sagt.
 
 Ein Druck auf einen Schalter der **Zeile** ändert nur diese Seite und
 speichert nichts. Soll sich der Abschnitt von nun an so öffnen, drücke

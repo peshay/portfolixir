@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.PerformanceStaleServeTest do
-  # What the two pages show between a booking and the figure computed with it
+  # What a page shows between a booking and the figure computed with it
   # (ADR-0032 §6 and §7, issue 562): the last known one, named as that, and
   # what is left where the computation fails. The memo itself is
   # test/portfolixir/derived/derived_test.exs.
@@ -7,8 +7,10 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   # async: false -- the memo and the derived layer's switch are the whole VM's.
   use PortfolixirWeb.ConnCase, async: false
 
-  import Phoenix.LiveViewTest, only: [has_element?: 2, has_element?: 3, live: 2]
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Phoenix.LiveViewTest,
+    only: [element: 2, has_element?: 2, has_element?: 3, live: 2, render_click: 1]
+
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5, stacked: 1]
 
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, document: 1, node!: 2, settle: 1, text: 2, texts: 2]
@@ -24,6 +26,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   alias Portfolixir.Repo
 
   @stale "[data-role='performance-stale']"
+  @section "#dashboard-performance-section"
   @badge "[data-role='period-badge']"
   @basis "[data-role='performance-basis']"
   @tile_mark "[data-role='overview-stale']"
@@ -49,21 +52,30 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     assert %{daily: [_ | _]} = Performance.previous_view_analysis(nil, base_currency: "EUR")
   end
 
+  # The address of a dashboard of the section „Performance“ alone, as its item
+  # keeps it.
+  defp section!(settings \\ %{}) do
+    dashboard = dashboard!("Series", [item("performance", "row", 1, 1, settings)])
+    "/dashboards/#{dashboard.id}"
+  end
+
   # `text` with the instant a series was computed at, which no test knows,
   # written as `<instant>`.
   defp timeless(text, instant), do: String.replace(text, instant, "<instant>")
 
   # User story (ADR-0032 §6, issue 562; ADR-0039 C4; the days as #1087 writes
   # them):
-  # As the operator opening Wealth right after a booking,
-  # I want the last known series at once, with what it holds and that it is
-  # being recomputed, and the fresh one in its place as soon as it is there,
+  # As the operator opening a dashboard right after a booking,
+  # I want „Performance“ to draw the last known series at once, with what it
+  # holds and that it is being recomputed, and the fresh one in its place as
+  # soon as it is there,
   # so that a recomputation never puts a skeleton where a number could be, nor
   # an old number without its name.
-  test "Wealth shows the superseded series named as that, then the fresh one", %{
+  test "the section shows the superseded series named as that, then the fresh one", %{
     conn: conn,
     book: book
   } do
+    path = section!()
     book.(~D[2024-01-02])
     {year_ago, today} = {Date.shift(day(0), year: -1), day(0)}
 
@@ -80,10 +92,12 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
         ] do
       supersede!(book, booked)
 
-      {:ok, page, html} = live(conn, "/portfolio")
+      {:ok, page, html} = live(conn, path)
       assert html |> text(@stale) |> timeless(instant) == stale
       # The series is drawn with it, not a skeleton.
       assert node!(html, @badge)
+      assert node!(html, "#{@section} figure[data-chart-mode='ttwror']")
+      assert texts(html, "#{@section} [aria-busy='true']") == []
 
       settle(page)
       refute has_element?(page, @stale)
@@ -116,18 +130,50 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     refute has_element?(page, "#{summary} .value-slot-pending")
   end
 
-  # User story (ADR-0032 §6; ADR-0039 C4, FR-1 property 3):
-  # As the operator opening Wealth with nothing computed yet,
-  # I want no word of a superseded series, and the fresh one to say when it
-  # was computed,
-  # so that a figure is never silent about its age.
-  test "Wealth without a superseded series names none, and dates the fresh one", %{
+  # User story (ADR-0032 §6):
+  # As the operator whose section opens at the categories,
+  # I want the last known return with its name while the bands are computed,
+  # which have no last known answer, and nothing superseded once I have seen
+  # the fresh series,
+  # so that a switch never brings an old number back.
+  test "a level has the superseded badge alone, and no switch brings it back", %{
     conn: conn,
     book: book
   } do
+    path = section!(%{"level" => "category"})
+    book.(~D[2024-01-02])
+    supersede!(book, ~D[2024-04-02])
+
+    {:ok, page, html} = live(conn, path)
+    assert [_mark] = texts(html, @stale)
+    assert node!(html, @badge)
+    assert texts(html, "#{@section} figure") == []
+    assert [_waiting] = texts(html, "#{@section} [aria-busy='true']")
+
+    settle(page)
+    refute has_element?(page, @stale)
+
+    switched =
+      page |> element("#{@section} button[phx-value-level='total']") |> render_click()
+
+    assert texts(switched, @stale <> ", " <> @badge) == []
+    settle(page)
+    assert node!(page, @badge)
+  end
+
+  # User story (ADR-0032 §6; ADR-0039 C4, FR-1 property 3):
+  # As the operator opening a dashboard with nothing computed yet,
+  # I want no word of a superseded series, and the fresh one to say when it
+  # was computed,
+  # so that a figure is never silent about its age.
+  test "the section without a superseded series names none, and dates the fresh one", %{
+    conn: conn,
+    book: book
+  } do
+    path = section!()
     book.(~D[2024-01-02])
 
-    {:ok, page, html} = live(conn, "/portfolio")
+    {:ok, page, html} = live(conn, path)
     assert html |> document() |> Floki.find(@stale <> ", " <> @badge) == []
 
     settle(page)
@@ -218,24 +264,27 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   # confirmed, and no figure waits for an answer that will not come.
   #
   # Acceptance criteria:
-  # - Wealth keeps the superseded series under an alert that it is superseded
-  #   and which data it holds; the mark "Recomputing" is gone, and so is the
-  #   contribution's table, which would answer a figure the badge does not show.
-  # - Without an earlier series Wealth says that the computation failed, and
-  #   no figure of the performance is busy: each is a dash.
+  # - „Performance“ keeps the superseded series under an alert that it is
+  #   superseded and which data it holds; the mark "Recomputing" is gone.
+  # - Without an earlier series it says that the computation failed, and
+  #   nothing in it is busy.
   # - The dashboard drops the last known figure and says that its figures
   #   could not be loaded; „Performance“ says it in its own tile.
   describe "a recomputation that fails" do
     # The failed walk's own report.
     @describetag :capture_log
 
-    test "is an alert on Wealth, with an earlier series and without", %{conn: conn, book: book} do
+    test "is an alert in the section, with an earlier series and without", %{
+      conn: conn,
+      book: book
+    } do
+      path = section!()
       book.(~D[2024-01-02])
       supersede!(book, ~D[2024-04-02])
       refuse_fresh_walks!()
-      alert = "[data-role='performance-failed'][role='alert']"
+      alert = "[data-role='performance-section-failed'][role='alert']"
 
-      {:ok, page, first} = live(conn, "/portfolio")
+      {:ok, page, first} = live(conn, path)
       assert [_mark] = texts(first, @stale)
       settle(page)
 
@@ -244,19 +293,17 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
 
       refute has_element?(page, @stale)
       assert text(page, @badge) =~ "(1Y)"
-      assert has_element?(page, "[data-role='contribution-failed']")
       assert texts(page, "[aria-busy='true']") == []
 
       Memo.reset()
 
-      {:ok, page, first} = live(conn, "/portfolio")
+      {:ok, page, first} = live(conn, path)
       assert texts(first, @stale) == []
       settle(page)
 
       assert text(page, alert) == "Computation failed. Reload retries."
       refute has_element?(page, @badge)
-      assert texts(page, "#portfolio-kpis strong.stat-empty") == ["—", "—", "—", "—"]
-      assert texts(page, "[data-waits='performance']") == []
+      assert texts(page, "[aria-busy='true']") == []
     end
 
     test "takes the last known figure off the dashboard", %{conn: conn, book: book} do
