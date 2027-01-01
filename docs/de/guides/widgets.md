@@ -502,7 +502,12 @@ Die beiden Anteilsbalken gehören zur obersten Ebene.
 darunter, worauf sie beruhen: den Betrag, den Kurs eines Stücks und dessen
 Datum. „anteilig“ davor kennzeichnet ein Wertpapier ohne eigenes Ziel: Sein
 Betrag ist sein Anteil, nach Wert, an der Drift der Kategorie. Ohne Kurs
-sagt die Zeile „kein Kurs“, und keine Stücke stehen in der Zeile.
+sagt die Zeile „kein Kurs“, ohne den Wechselkurs dazu „kein Wechselkurs“, und
+keine Stücke stehen in der Zeile.
+
+**Eine Kategorie weit abseits des Ziels, die keine Zeile zeigt,** wird unter
+der Tabelle genannt, ab ±5 pp, die weiteste zuerst, mit der Zahl der anderen:
+„Hier nicht zu sehen, ab ±5 pp: Plattformen -9,0 pp · 2 weitere“.
 
 **Eine Kachel zeichnet nur ganze Zeilen**, auf jeder Ebene: bis zu acht
 Kategorien oder vier Wertpapiere mit ihrer Zeile. Was sie auslässt, zählt

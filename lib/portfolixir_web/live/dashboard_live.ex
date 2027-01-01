@@ -4245,7 +4245,7 @@ defmodule PortfolixirWeb.DashboardLive do
           <li :for={alert <- Enum.take(@report.alerts, 3)}>
             <a href="/portfolio?tab=allocation" data-role="drift-alert" class="widget-mlist__row">
               <span class="widget-mlist__name" data-name-slot><%= alert.name %></span>
-              <span class={["num", drift_sign_class(alert.drift_weight)]}><%= drift_points(alert.drift_weight) %></span>
+              <span class={["num", drift_sign_class(alert.drift_weight)]}><%= AllocationDriftWidget.points(alert.drift_weight) %></span>
             </a>
           </li>
         </ul>
@@ -5646,19 +5646,6 @@ defmodule PortfolixirWeb.DashboardLive do
     else
       gettext("%{pp} pp above target", pp: pp)
     end
-  end
-
-  # The drift alone, signed, in percentage points (M's rows); the
-  # direction is the sign, the colour follows it.
-  defp drift_points(drift_weight) do
-    sign =
-      case Format.displayed_percent_sign(drift_weight) do
-        :negative -> "−"
-        :positive -> "+"
-        _zero -> ""
-      end
-
-    gettext("%{pp} pp", pp: sign <> Format.percent(Decimal.abs(drift_weight)))
   end
 
   # The ±5 pp threshold as a plain "5" for the explainer copy.

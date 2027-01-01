@@ -10882,7 +10882,7 @@ holds the toggle, the mode and the three switches.
      window's low so far hollow, „bisher … · vorläufig“; a partial window's
      „Tief des Teilzyklus“), each labelled „‹Kurs› · ‹Monat›“; the
      halvings' labels „Halving ‹Datum›“ at the top edge; each band's label
-     beside it: „Tief-Band ‹von›–‹bis› USD“, its dates, „beide Wege ‹von›–‹bis›“
+     beside it, off the labels of the tops and lows: „Tief-Band ‹von›–‹bis› USD“, its dates, „beide Wege ‹von›–‹bis›“
      or why not, and its state. A next top that rests on the low so far
      says „ · vorläufig“ on its first line, the one line a phone keeps.
    - Labels are 9 CSS px at every width (`--chart-upx`) over a halo in the
@@ -13829,6 +13829,8 @@ consists of and prints neither the total nor the cash quote, which
   never. A part below zero has its line and no segment.
 - **S** lists four classes, or the three largest and „n weitere Klassen“.
   It is the one S with a legend in place of a figure and its line.
+  It says nothing of a period, so it marks none and its ⋯ sets none; a
+  period its item keeps waits for a larger size.
 - **M** lists seven classes, or the six largest and „n weitere Klassen“, in
   two columns; under a hairline the period's result, TTWROR and IRR.
 - **„Zeile“** keeps the total and its bridge, lists every class side by side
@@ -13932,6 +13934,15 @@ not marked so: the low so far does not move it.
   two securities share, on a line of its own), so every class shows the same
   rows. Cash keeps its row, the last, and the two bars draw the part of every
   row, drawn or not: a part left out would read as an empty one.
+- **A category off target that no row shows is named** under the table, from
+  ±5 pp on, the widest drift first and the others counted: „Hier nicht zu
+  sehen, ab ±5 pp: Platforms -9,0 pp · 2 weitere“, all of them in its tooltip.
+  *Why:* two drifts under one name cancel each other out, and the level above
+  reads calm. The line takes a row's room; its name alone gives way.
+- **The footer's parts stand for themselves**, the plan first, then the count,
+  the view, the portfolio where there are several, and what the targets are
+  measured against. Where the line is short the last ones go, and the tooltip
+  has all of them.
 - **A level the plan sets no target in says so** in the place of the line on
   the amounts: „Der Plan setzt auf dieser Ebene kein Soll, deshalb gibt es
   hier keine Drift.“

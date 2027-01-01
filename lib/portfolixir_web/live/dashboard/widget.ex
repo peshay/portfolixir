@@ -628,7 +628,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
              the scope stands whole on the footer's line or is left out
              whole, first of all a tile holds; a label stays whole in the
              tooltip. --%>
-        <span data-role="widget-scope" title={@scope == [] && @scope_label}><%= if @scope != [], do: render_slot(@scope), else: @scope_label %></span>
+        <span data-role="widget-scope" title={@scope_label}><%= if @scope != [], do: render_slot(@scope), else: @scope_label %></span>
         <%!-- Sprint 32 T5: a pin that dangles says why the widget follows. --%>
         <span :if={Map.get(@item, :pin_note)} data-role="widget-pin-dangling"><%= @item.pin_note %></span>
         <a :if={@action_href} href={@action_href} data-role={@action_role}><%= @action_label %></a>

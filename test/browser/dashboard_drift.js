@@ -113,7 +113,7 @@ function whole(page) {
     const box = tile.getBoundingClientRect();
     const said = (el) => el.textContent.replace(/\s+/g, " ").trim().slice(0, 60);
     const parts = wide.querySelectorAll(
-      "[data-role='allocation-drift-level'], tbody > tr, [data-role='allocation-drift-rest'], [data-role='allocation-drift-note']"
+      "[data-role='allocation-drift-level'], tbody > tr, [data-role='allocation-drift-rest'], [data-role='allocation-drift-unlisted'], [data-role='allocation-drift-untargeted'], [data-role='allocation-drift-note']"
     );
     for (const part of parts) {
       const r = part.getBoundingClientRect();

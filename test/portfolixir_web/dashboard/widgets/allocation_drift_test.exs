@@ -281,14 +281,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
   # - A quantity has six decimals at most and no zeros after the last; one
   #   that rounds to nothing is 0, without a sign.
   # - „pro rata“ stands where the hint is the category's, and only there.
-  # - A position without a price names its amount and says so; one without a
+  # - A position without a price names its amount and says so, and one whose
+  #   quote no exchange rate values says that; one without a
   #   hint has neither a quantity nor a line.
   # - No row reads as an order, and the note says so on this level too, with
   #   what „pro rata“ means where a row says it.
   test "a security's row states its quantity, its amount, its price and what they rest on" do
+    unpriced =
+      own("Alpha", rebalance_quantity: nil, unit_price: nil, hint_basis: nil, price_date: nil)
+
     for {what, position, drawn} <- [
           {"its own target", own("Alpha"),
-           {"15.0%", "−5.0 pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-30"}},
+           {"15.0%", "-5.0 pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-30"}},
           {"a share of the category's drift", share("Alpha"),
            {"— No target", "— No drift: the plan sets no target", "-1.5 units",
             "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
@@ -296,7 +300,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
            own("Alpha", drift_weight: "0", drift_value: "0", rebalance_quantity: "0"),
            {"15.0%", "0.0 pp", "0 units", "≈ 0.00 EUR · price 100.00 EUR of 2026-12-30"}},
           {"not held yet", own("Alpha", held: false, price_date: nil, quote_date: ~D[2026-12-28]),
-           {"15.0%", "−5.0 pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-28"}},
+           {"15.0%", "-5.0 pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-28"}},
           {"a long fraction", share("Alpha", rebalance_quantity: "-0.33333350000"),
            {"— No target", "— No drift: the plan sets no target", "+0.333334 units",
             "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
@@ -304,11 +308,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
            {"— No target", "— No drift: the plan sets no target", "0 units",
             "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
           {"a price under a cent", own("Alpha", unit_price: "0.00042"),
-           {"15.0%", "−5.0 pp", "+5 units", "≈ +500.00 EUR · price 0.00042 EUR of 2026-12-30"}},
+           {"15.0%", "-5.0 pp", "+5 units", "≈ +500.00 EUR · price 0.00042 EUR of 2026-12-30"}},
           {"a price between two cents", own("Alpha", unit_price: "0.0037312345"),
-           {"15.0%", "−5.0 pp", "+5 units", "≈ +500.00 EUR · price 0.00373 EUR of 2026-12-30"}},
-          {"no price", own("Alpha", rebalance_quantity: nil, unit_price: nil, hint_basis: nil),
-           {"15.0%", "−5.0 pp", "", "≈ +500.00 EUR · no price"}},
+           {"15.0%", "-5.0 pp", "+5 units", "≈ +500.00 EUR · price 0.00373 EUR of 2026-12-30"}},
+          {"no price", unpriced, {"15.0%", "-5.0 pp", "", "≈ +500.00 EUR · no price"}},
+          {"a quote, and no rate for its currency", %{unpriced | quote_date: ~D[2026-12-30]},
+           {"15.0%", "-5.0 pp", "", "≈ +500.00 EUR · no exchange rate"}},
           {"no hint", position("Alpha"),
            {"— No target", "— No drift: the plan sets no target", "", nil}}
         ] do
@@ -428,6 +433,49 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
   end
 
   # User story (Sprint 43, closing act):
+  # As the operator whose top level reads calm,
+  # I want a category far off target that I do not see to be named,
+  # so that two drifts that cancel each other out are not missed.
+  #
+  # Acceptance criteria:
+  # - Under the table the category with the widest drift of those off target
+  #   (5 pp and more) that no drawn row shows, and how many more there are;
+  #   all of them in the line's tooltip. On an open level: those under it.
+  # - A category the level lists, one under the threshold, and a level with
+  #   nothing hidden get no line. The line takes a row's room.
+  test "a category off target that no row shows is named" do
+    line = fn page -> texts(page, "[data-role='allocation-drift-unlisted']") end
+
+    core = category(1, "Core", {"41", "40"})
+    global = category(2, "Global", {"31", "24"}, under: 1)
+    regional = category(3, "Regional", {"10", "16"}, under: 1)
+    deep = category(4, "Deep", {"31", "20"}, under: 2, depth: 2)
+    card = card([core, global, regional, deep, category(5, "Edge", {"9", "14"})], {"50", "46"})
+
+    page = render(card)
+    assert line.(page) == ["Not listed here, at ±5 pp or more: Deep +11.0 pp · 2 more"]
+
+    assert page
+           |> Floki.find("[data-role='allocation-drift-unlisted']")
+           |> Floki.attribute("title") == ["Deep +11.0 pp, Global +7.0 pp, Regional -6.0 pp"]
+
+    assert line.(render(card, [1])) == ["Not listed here, at ±5 pp or more: Deep +11.0 pp"]
+    assert line.(render(card, [1, 2])) == []
+
+    assert line.(render(card([core, category(2, "Near", {"31", "27"}, under: 1)], {"50", "60"}))) ==
+             []
+
+    # Eight rows stand whole without the line, and seven beside it.
+    top = for n <- 11..17, do: category(n, "Category #{n}", {"5", "5"})
+    full = card(top ++ [category(18, "Hidden", {"9", "2"}, under: 11)], {"65", "65"})
+    page = render(full)
+    assert line.(page) == ["Not listed here, at ±5 pp or more: Hidden +7.0 pp"]
+    assert List.last(names(page, "row")) == "Cash"
+    assert text(page, "[data-role='allocation-drift-rest']") =~ "6 of 8 rows"
+    assert length(names(render(card(top, {"65", "65"})), "row")) == 8
+  end
+
+  # User story (Sprint 43, closing act):
   # As the operator whose plan sets targets for the top level only,
   # I want the level I opened to say that nothing below has a target,
   # so that a column of dashes is not read as figures that are missing.
@@ -508,7 +556,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     refute Floki.raw_html(page) =~ ~r/567|4[.,]32|131/
 
     assert text(page, "[data-role='allocation-drift-row'] [data-role='drift-points']") ==
-             "−5.0 pp"
+             "-5.0 pp"
 
     assert text(page, "[data-role='allocation-drift-hint']") =~ "of 2026-12-30"
   end

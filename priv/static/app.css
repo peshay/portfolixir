@@ -21027,6 +21027,26 @@ a.widget__menu-option {
   white-space: nowrap;
 }
 
+/* A category far off target that no row of the level shows, on one line on
+   the grid: its name gives way first, whole in the tooltip. */
+.widget-drift-unlisted {
+  display: flex;
+  gap: 0 0.3em;
+  min-width: 0;
+}
+
+.widget-drift-unlisted > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+.widget-drift-unlisted > [data-name-slot] {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The rows left out, counted beside the way to all of them. */
 .widget-drift-rest {
   display: flex;
@@ -21057,6 +21077,10 @@ a.widget__menu-option {
    is a grid of the head's columns, so the figures stand under their heads;
    a row's line is drawn under the row, not under each of its cells. */
 @container tile (width < 404px) {
+  .widget-drift-unlisted {
+    flex-wrap: wrap;
+  }
+
   .dashboard-widget .widget-drift-table {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto auto;

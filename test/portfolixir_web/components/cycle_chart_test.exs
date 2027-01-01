@@ -179,6 +179,14 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     [first | _more] = Floki.find(drawn, "text.cycle-label--band[data-event='next_top'] tspan")
     assert text(first) == "Top band 3,388–5,599 USD · provisional"
 
+    # The low band's label leaves the low so far its place beside the band.
+    for page <- [drawn, in_german(fn -> chart(payload, ["top_low"], axis) end)] do
+      low = page |> node!("text.cycle-label[data-date='2020-08-15']") |> box()
+
+      for label <- Floki.find(page, "text.cycle-label--band"),
+          do: refute(covers?(box(label), low), text(label))
+    end
+
     [cone] = Floki.find(drawn, "g.cycle-cone")
     assert Floki.attribute(cone, "data-relation") == ["low_to_top"]
     assert Floki.attribute(cone, "data-apex") == ["2020-08-15"]

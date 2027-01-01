@@ -477,7 +477,12 @@ back, one level at a time. The two share bars belong to the top level.
 them, what they rest on: the amount, the price of one unit and that price's
 date. "pro rata" in front marks a security without a target of its own: its
 amount is its share, by value, of the category's drift. Without a price the
-line says "no price", and no units stand in the row.
+line says "no price", without the rate to value it "no exchange rate", and no
+units stand in the row.
+
+**A category far off target that no row shows** is named under the table,
+from ±5 pp on, the widest first, with the count of the others: "Not listed
+here, at ±5 pp or more: Platforms -9.0 pp · 2 more".
 
 **A tile draws whole rows only**, on every level: up to eight categories, or
 four securities with their line. What it leaves out it counts, "4 of 12

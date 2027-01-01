@@ -783,13 +783,20 @@ du das Dashboard verlässt (Sprint 43; Ergänzung von ADR-0062 vom
   liegt unter dem Ziel, ein Minus darüber. Stücke × Kurs ergibt den Betrag,
   bis auf die Rundung. Mit **anteilig** davor hat das Wertpapier kein
   eigenes Ziel, und der Betrag ist sein Anteil, nach Wert, an der Drift der
-  Kategorie. Ohne Kurs sagt die Zeile „kein Kurs“, und keine Stücke werden
+  Kategorie. Ohne Kurs sagt die Zeile „kein Kurs“, mit einem Kurs, den kein
+  Wechselkurs bewertet, „kein Wechselkurs“, und keine Stücke werden
   genannt; eine Zeile, der der Plan keine Drift gibt, nennt beides nicht.
   Eine Ebene, in der der Plan kein Soll setzt, etwa unter einem Plan nur für
   die oberste Ebene, sagt das in einer eigenen Zeile.
 - **Ein Wertpapier ohne Wert** hat keine Zeile, denn von ihm lässt sich kein
   Gewicht sagen. Die Warnung im Fuß zählt die in der offenen Kategorie und
   darunter, „1 Position ohne Wert“.
+- **Was abseits des Ziels liegt und nicht in der Tabelle steht, wird
+  genannt.** Zwei Kategorien unter einem Namen können sich aufheben. Deshalb
+  nennt eine Zeile unter der Tabelle die Kategorie, die ab ±5 pp am weitesten
+  abseits liegt und in keiner Zeile der offenen Ebene steht, und wie viele es
+  noch gibt: „Hier nicht zu sehen, ab ±5 pp: Plattformen -9,0 pp · 2 weitere“.
+  Der Tooltip nennt alle.
 - **Es bleibt eine Anzeige** (ADR-0023). Jede Ebene mit einer Drift sagt
   „nur Anzeige, kein Auftrag“. Nichts daran erzeugt, speichert oder sendet
   einen, und Gebühren oder Steuern sind nicht enthalten.
