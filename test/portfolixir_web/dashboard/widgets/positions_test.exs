@@ -16,7 +16,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PositionsTest do
   #
   # Acceptance criteria:
   # - Up to three columns the table is rows under 440 px (`""`), four to six
-  #   under 820 px (`"wide"`), seven to eleven, every column the picker has,
+  #   under 856 px (`"wide"`), seven to eleven, every column the picker has,
   #   under 1340 px (`"wider"`): the widths the columns take in the wider of
   #   the page's two fonts.
   test "the table turns to rows on a wider tile the more columns are picked" do
@@ -83,7 +83,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PositionsTest do
   # - A position quoted below its cost reads its P&L and P&L % as a loss
   #   (`is-negative`), one above it as a gain (`is-positive`), one at its
   #   cost flat (`is-flat`), as the read's zero.
-  # - With these five columns the table is rows under 820 px
+  # - With these five columns the table is rows under 856 px
   #   (`data-rows="wide"`).
   test "WKN, currency and the P&L columns read as the holdings read gives them" do
     loser =

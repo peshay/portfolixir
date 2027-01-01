@@ -22563,15 +22563,6 @@ th .table-sort.dips-sort {
     margin-left: 0;
     white-space: normal;
   }
-
-  /* „Beitrag je Position“: the head of the rows no position owns keeps
-     its small capitals, and the bar stands under the contribution at the
-     row's right. */
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__rest-head > td {
-    color: var(--color-text-muted);
-    font-size: 12px;
-    font-weight: 700;
-  }
 }
 
 /* The flat worklist's „Kategorie“ on the grid: the column holds a short
@@ -22631,12 +22622,12 @@ th .table-sort.dips-sort {
   }
 }
 
-/* A table whose columns need more than a tile under 820 px has
+/* A table whose columns need more than a tile under 856 px has
    (`data-rows="wide"`: „Beitrag je Position“, whose German head and
-   figures take 814 px, as Wealth measured it for its own rows, issue
-   1366 line 2) is rows there too, on the grid's narrowest tiles as well,
+   figures take 815 px, and the tile keeps 36 px for its inset and 2 for
+   its edges) is rows there too, on the grid's narrowest tiles as well,
    so it scrolls sideways nowhere. */
-@container dashboard (width < 822px) {
+@container dashboard (width < 858px) {
   .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper:has(> table[data-rows="wide"]) {
     overflow: visible;
     border: 0;
@@ -22838,13 +22829,40 @@ th .table-sort.dips-sort {
     hyphens: manual;
   }
 
-  /* „Beitrag je Position“: the head of the rows no position owns keeps
-     its small capitals, and the bar stands under the contribution at the
-     row's right. */
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__rest-head > td {
+  /* „Beitrag je Position“: the head of the rows no position owns keeps its
+     small capitals, where a row's first cell is its name. */
+  .dashboard-grid > .dashboard-widget.widget--row table.contribution-table > tbody > tr.contribution-table__rest-head > td:first-child {
     color: var(--color-text-muted);
     font-size: 12px;
     font-weight: 700;
+  }
+
+  /* What no position owns stands on its muted band and the sum bold under a
+     strong rule in the rows too (board ux-review-2026-10-03/01, R2 and R5).
+     The band reaches 8 px past its words into the tile's inset, drawn as a
+     border's image, which makes nothing wider, so they stay on the other rows'
+     edges;
+     a pair's name stays quiet beside its figure. */
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr:is(.contribution-table__rest-head, .contribution-table__rest) {
+    background: var(--color-bg-muted);
+    border-image: conic-gradient(var(--color-bg-muted) 0 0) fill 0 / 0 / 0 var(--space-2);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr:is(.contribution-table__rest-head, .contribution-table__rest) > td {
+    background: none;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__sum {
+    border-top: 2px solid var(--color-border-strong);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__sum > td {
+    border: 0;
+    font-weight: 700;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__sum > td::before {
+    font-weight: 400;
   }
 
   /* „Positionen“ with four to six picked columns (the S41 closing act,
@@ -22866,7 +22884,7 @@ th .table-sort.dips-sort {
    the S41 closing act, gate lens, design case 6) is rows there, as a
    table is under 440 px (rule 1 of board 02, the block above), so it
    scrolls sideways nowhere. Four to six take up to 769 px and are rows
-   under 820 px (`data-rows="wide"`). */
+   under 856 px (`data-rows="wide"`). */
 @container dashboard (width < 1342px) {
   .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper:has(> table[data-rows="wider"]) {
     overflow: visible;
@@ -23068,7 +23086,7 @@ th .table-sort.dips-sort {
    class: the chips wrap under the title, never a sideways scroller; the
    cards, the bands and the groups and the list fit the tile, and under
    440 px each table is the section's rows, the groups and the list
-   under 820 px (the block „S41 N“). */
+   under 856 px (the block „S41 N“). */
 .prediction-widget-filters {
   display: grid;
   gap: var(--space-2);
@@ -23144,7 +23162,7 @@ th .table-sort.dips-sort {
 
 /* A figure and its standard error are each whole; on the grid's
    narrowest tile the error goes under its figure, so the seven columns
-   fit. Under 820 px the groups are the section's rows
+   fit. Under 856 px the groups are the section's rows
    (`data-rows="wide"`, the block „S41 N“): at 700 px in DejaVu Sans they
    took 655 px of 628 (Sprint 42 P2's width walk). */
 .prediction-figure {
@@ -23168,7 +23186,7 @@ th .table-sort.dips-sort {
 /* A call's status pill is one pill, whole on its line (the S42 closing
    act, lens 4 F2: at 700 px „offen · noch 90 Tage“ broke after „noch“
    into a pill of two lines). With it whole the five columns need up to
-   625 px, so the list is the section's rows under 820 px
+   625 px, so the list is the section's rows under 856 px
    (`data-rows="wide"`). The page's table keeps its own rule. */
 .dashboard-grid > .dashboard-widget.widget--row .prediction-list-table [data-role="prediction-status"] {
   white-space: nowrap;
@@ -23202,10 +23220,10 @@ th .table-sort.dips-sort {
   }
 }
 
-/* Where the groups are rows (under 820 px): the Brier score with its
+/* Where the groups are rows (under 856 px): the Brier score with its
    error leads a group's row whole, and a model row, indented on the
    grid, stands at the row's edge, as the operator's and the agent's do. */
-@container dashboard (width < 822px) {
+@container dashboard (width < 858px) {
   .dashboard-grid > .dashboard-widget.widget--row .prediction-groups-table td[data-lead] {
     white-space: nowrap;
   }
@@ -23705,7 +23723,7 @@ th .table-sort.dips-sort {
   color: var(--color-text-muted);
 }
 
-@container dashboard (width < 822px) {
+@container dashboard (width < 858px) {
   .dashboard-grid > .dashboard-widget.widget--row table.hs-table[data-rows] > tbody > tr > :is(.hs-sale, .hs-nobuys, [data-label]:not(.hs-span)) {
     order: 3;
     flex: 1 0 100%;

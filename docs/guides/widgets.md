@@ -80,7 +80,7 @@ follows the width, so its tile is longer there:
   name and its leading figure (or its status mark) on one line, every
   other column as a pair with the column's name on the lines under it,
   the table's head left out; "Contribution by position" becomes rows
-  under 820 px. Nothing in its tile scrolls sideways.
+  under 856 px. Nothing in its tile scrolls sideways.
 
 To resize a widget on a phone, open **Edit**: every widget whose kind
 takes more than one size shows its size switch under its footer. Tap a
@@ -1343,7 +1343,7 @@ the cards state the computation basis. **Author** and **Model** are the
 widget's own filters, kept while the page is open and never stored. A
 prediction belongs to no view and the report reads no period, as the
 footer says. A score says how calls scored, not which to follow. **Row**
-only; under 820 px of tile the table by author and model is rows. The
+only; under 856 px of tile the table by author and model is rows. The
 picture shows dashes: the review seed holds two open predictions and none
 resolved.
 

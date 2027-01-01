@@ -214,7 +214,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
   defp trade_table(assigns) do
     ~H"""
     <div class="data-table-wrapper">
-      <%!-- `data-rows="wide"`: in a section under 820 px, where eight columns
+      <%!-- `data-rows="wide"`: in a section under 856 px, where eight columns
            have no room, a trade is a row, its result beside its name and the
            rest under it, each named. --%>
       <table class="data-table trade-list" data-rows="wide">

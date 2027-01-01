@@ -382,7 +382,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
     <div class="prediction-groups" data-role="prediction-groups">
       <div class="section-title"><h3><%= gettext("By author and model") %></h3></div>
       <div class="data-table-wrapper" id={@prefix <> "prediction-groups-table-wrap"}>
-        <%!-- `data-rows="wide"`: in a section under 820 px the author
+        <%!-- `data-rows="wide"`: in a section under 856 px the author
              and the model on one line with the Brier score, the other
              columns as pairs; the seven columns need up to 655 px (the
              width walk, DejaVu Sans), more than a tile of two units. --%>

@@ -13328,11 +13328,14 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   one line and the security's name gives way first; in the two units
   the table's words fill the tile and a name wraps between its words
   (the S41 closing act, design critic, finding 4).
-- **„Beitrag je Position“ is rows under a tile of 820 px**
-  (`data-rows="wide"`, `@container dashboard (width < 822px)`): its German
-  head and figures take 814 px, the width Wealth measured for its own
-  rows, so it is rows on the grid's narrowest tiles too and scrolls
-  sideways nowhere.
+- **„Beitrag je Position“ is rows under a tile of 856 px**
+  (`data-rows="wide"`, `@container dashboard (width < 858px)`): its German
+  head and figures take 815 px and the tile keeps 36 px for its inset, so it
+  is rows on the grid's narrowest tiles too and scrolls sideways nowhere.
+  Until 2027-01-01 the limit was 820 px, the width Wealth measured without
+  an inset, and the table scrolled between the two. In the rows, too, what no
+  position owns stands on the muted band under a head of 12 px capitals, and
+  the sum is bold under a strong 2 px rule (R2 and R5 of 2026-10-03).
 - **The tables that are rows, and what each leads with:**
 
 | Section (`key`) | Table | `data-lead` | The pairs (`data-label`) |
@@ -13346,7 +13349,7 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 | „Allokation“ (`allocation`) | the drift table; the flat worklist | the drift (the actual weight where no plan steers) | „Wert“, „Ist“, „Soll“; a position's empty „Soll“, „Nicht zugeordnet“'s dashes, a drift that is a lone dash and cash's category `data-none` (the S41 closing act); a „Soll“ that tells a screen reader „kein Ziel“ stays |
 | „Vergleich gegen einen Snapshot“ (`snapshot_comparison`) | the weekly table | the frozen value, named „Eingefrorener Wert“ | „Eingefrorene Rendite“, „Echte Rendite“ |
 | „Snapshot-Liste“ (`snapshot_list`) | the snapshots | the as-of date | the scope, without a name |
-| „Positionen“ (`positions`) | the positions | the market value, else the quantity where the value is not picked | the depot without a name, then every other picked column named by its head, in the picker's order; rows under 440 px up to three picked columns, under 820 px for four to six (`data-rows="wide"`), under 1340 px for seven to eleven (`data-rows="wider"`; the S41 closing act) |
+| „Positionen“ (`positions`) | the positions | the market value, else the quantity where the value is not picked | the depot without a name, then every other picked column named by its head, in the picker's order; rows under 440 px up to three picked columns, under 856 px for four to six (`data-rows="wide"`), under 1340 px for seven to eleven (`data-rows="wider"`; the S41 closing act) |
 | „Verrechnungskonten“ (`cash_accounts`) | the accounts | the balance and its currency | — |
 | „Crashes“ (`crash_section`) | the windows | the decline | „Hoch“, „Tief“, „Erholt“, „Lücke, Tage“, the kind |
 | „Anlageklassen-Obergrenzen“ (`asset_class_limits`) | the correlations | the correlation | „Beobachtungen“ |
@@ -13527,7 +13530,7 @@ Tax widgets add four links. The whole list is that amendment's.*
   picker take 1164 px (1188 in DejaVu Sans), so the table scrolled
   sideways in its tile up to 1200 px and left it at 700 px. The server
   marks the table by the count of picked columns: up to three rows under
-  440 px, four to six under 820 px (`data-rows="wide"`, „Beitrag je
+  440 px, four to six under 856 px (`data-rows="wide"`, „Beitrag je
   Position“'s class), seven to eleven under 1340 px (`data-rows="wider"`).
   The widest k columns take, with the tile's inset of 38 px, up to 415,
   769 and 1245 px at 700 px in DejaVu Sans, so no pick scrolls sideways
@@ -13801,7 +13804,7 @@ statement's finding is its words alone.
 
 ### Where the build differs from the boards *(each decided by its story, its reason in its commit; plan D-4)*
 
-- **„Kalibrierung“'s table by author and model is rows under 820 px**
+- **„Kalibrierung“'s table by author and model is rows under 856 px**
   (`data-rows="wide"`, the class of „Beitrag je Position“; P2): its seven
   columns took 655 px in a 628 px box at 700 px in DejaVu Sans. The
   author and the model lead with the Brier score; the rest are pairs.
@@ -13809,12 +13812,12 @@ statement's finding is its words alone.
 - **„Alle Prognosen“' security is a 44 px target** under a 720 px
   dashboard, its name in its middle (P2); on the grid it is a line of
   text.
-- **„Alle Prognosen“ keeps the page's table on the grid from 820 px**
-  and turns to the section's rows under 820 px (`data-rows="wide"`, the
+- **„Alle Prognosen“ keeps the page's table on the grid from 856 px**
+  and turns to the section's rows under 856 px (`data-rows="wide"`, the
   class of „Kalibrierung“'s groups; Sprint 41's table-then-rows rule);
   board 01 ① A draws list rows at the desk too. A call's status pill
   stays on one line (the S42 closing act, lens 4 F2: at 700 px „offen ·
-  noch 90 Tage“ broke into a pill of two lines). Rows under 820, not
+  noch 90 Tage“ broke into a pill of two lines). Rows under 856, not
   440: with the pill whole the five columns need up to 625 px in Inter
   („offen · wartet auf den Schlusskurs“), and the table scrolled
   sideways in a 480 to 700 px window; as rows nothing does, at 390 to

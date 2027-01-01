@@ -257,7 +257,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   figure (or its status mark) on one line, every other column as a pair
   with the column's name on the lines under it, the table's head left
   out since each pair names its column; **Contribution by position**,
-  whose six columns need more room, becomes rows under 820 px. A dash a
+  whose six columns need more room, becomes rows under 856 px. A dash a
   row has nothing for is left out. **Performance** at the levels
   Categories and Securities sets its table under its chart at every
   width.

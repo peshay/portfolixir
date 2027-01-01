@@ -296,7 +296,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #   GET /api/v1/performance/contribution?period=1y answers; Wealth's
   #   table on the same period lists the same rows. The widget's head names
   #   the table, which repeats no title.
-  # - Under a tile of 820 px, the width its columns take, the table is
+  # - Under a tile of 856 px, which its columns need, the table is
   #   rows (`data-rows="wide"`): each leads with its contribution and
   #   names Start, Flows, Income, Costs and End as pairs, each the
   #   route's figure.

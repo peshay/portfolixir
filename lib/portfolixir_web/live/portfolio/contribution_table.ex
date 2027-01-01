@@ -184,8 +184,8 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   defp positions(assigns) do
     ~H"""
     <div id={@id <> "-table-wrap"} class="data-table-wrapper">
-      <%!-- `data-rows="wide"`: in a dashboard section under 820 px, the
-           width its columns take, the table is rows (Sprint 41 N2; board
+      <%!-- `data-rows="wide"`: in a dashboard section under 856 px,
+           what its columns take with the inset, the table is rows (Sprint 41 N2; board
            ux-design-2026-12-13-sprint41/02 A):
            the name and the contribution on one line, the other columns as
            pairs under it, each named by `data-label`. --%>
