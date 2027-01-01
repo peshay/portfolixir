@@ -17,9 +17,10 @@
 //   whole in its tooltip; no figure leaves its cell; the page does not scroll
 //   sideways; a head is 24 px high, and 44 px under a finger, as a phone's
 //   switch is.
-// - `form`: the falls and the rows a tile draws: six falls at XL where its body
-//   is 640 px wide, else the three newest; under a 440 px tile three
-//   securities under the benchmark, and the foot counts the rest.
+// - `form`: the falls and the rows a tile draws, the same at every width: six
+//   falls at XL, the three newest at L, as many securities as the view has
+//   rows, and the foot counts the rest; a phone sets each security's cells
+//   under its name, three on a line, every other window in columns.
 // - `press`: each switch and each head does what it says: „Erholt“ draws the
 //   days, „Ab 10 %“ leaves the dips out, „Katalog“ adds the securities not held,
 //   a head sorts its column and says so, the other tile as it was.
@@ -153,6 +154,7 @@ function form(page, tile) {
       width: tile.clientWidth,
       grid: document.querySelector("[data-role='dashboard-grid']").clientWidth,
       falls: seen("thead [data-key]").length,
+      line: new Set(seen("tbody tr:first-child [data-role='dips-cell']").map((el) => Math.round(el.getBoundingClientRect().left))).size,
       names: seen("[data-role='dips-row'] [data-name-slot]").map((el) => el.textContent.trim()),
       sorted: seen("th[aria-sort]").map((el) => el.getAttribute("aria-sort") + " " + (el.dataset.key || el.querySelector("button").getAttribute("phx-value-by"))),
       first: tile.querySelector("tbody tr").dataset.role,
@@ -226,7 +228,7 @@ function focused(page) {
     const s = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     const reach = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
-    const body = el.closest("[data-slot='body']");
+    const body = el.parentElement.closest("[data-role='dips-scroll'], [data-slot='body']");
     const clip = body && body.getBoundingClientRect();
     return {
       clipped: Boolean(clip) && (r.left - reach < clip.left - 0.5 || r.right + reach > clip.right + 0.5 || r.top - reach < clip.top - 0.5),
@@ -247,13 +249,14 @@ async function measure(page, at, font, width) {
       const { cells, findings } = await whole(page, tile);
       file("whole", here, cells > 11 ? findings : [...findings, "measured only " + cells + " cells"]);
       const drew = await form(page, tile);
-      const phone = drew.body < 404;
-      const falls = size === "XL" && drew.body >= 640 ? 6 : 3;
+      const falls = size === "XL" ? 6 : 3;
+      const rows = Math.min(mode === "fall" ? 8 : 6, args.securities);
+      const line = drew.grid >= 720 ? falls : drew.body < 404 ? 3 : falls;
       file("form", here, [
         ...(drew.falls === falls ? [] : ["draws " + drew.falls + " falls, not " + falls]),
-        ...(phone === (drew.names.length === 3) ? [] : ["draws " + drew.names.length + " securities at " + drew.width + " px"]),
-        ...(drew.foot.length > 0 && /^\d+ weitere · in voller Größe$/.test(drew.foot[0]) ? [] : ["the foot says „" + drew.foot.join(" · ") + "“"]),
-        ...(phone && !drew.foot[0].startsWith(args.securities - 3 + " ") ? ["the foot counts „" + drew.foot[0] + "“"] : [])
+        ...(drew.names.length === rows ? [] : ["draws " + drew.names.length + " securities, not " + rows]),
+        ...(drew.line === line ? [] : ["draws " + drew.line + " falls on a line, not " + line]),
+        ...(drew.foot[0] === args.securities - rows + " weitere · in voller Größe" ? [] : ["the foot says „" + drew.foot.join(" · ") + "“"])
       ]);
       if (shots && font === "Inter") await page.locator(tile).screenshot({ path: path.join(shots, "dips-" + width + "-" + size + "-" + mode + ".png") });
     }

@@ -304,7 +304,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   #   nothing about the next fall.
   # - The foot names the price return in EUR and the securities held today, in
   #   „Erholt“ the span and the days; first it counts the securities the tile
-  #   leaves out, and for the phone's form, which draws three, those.
+  #   leaves out, the same at every width.
   # - No average, grade or rank is drawn or named.
   test "the ⓘ and the foot say what the table is and is not" do
     falls_world!()
@@ -343,8 +343,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
     left_out = foot.(%{card | rows: rows, securities: 15}, @fall, %{})
 
     assert Enum.take(left_out, 2) == [
-             {"dips-foot__wide", "9 weitere · in voller Größe"},
-             {"dips-foot__narrow", "12 weitere · in voller Größe"}
+             {"dips-foot__part", "9 weitere · in voller Größe"},
+             {"dips-foot__part", "Kursrendite in EUR"}
            ]
 
     refute text(drawn) =~ ~r/Durchschnitt|Note|Rang|Punkt/

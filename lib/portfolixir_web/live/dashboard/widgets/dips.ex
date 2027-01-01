@@ -10,8 +10,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
 
   **Its sizes.** XL draws the six newest falls, L the three newest. Both count
   over the same six, so a security has one „4 von 5“ at either size, and the
-  count's head says over how many falls it runs. Under a tile of 440 px the
-  rows are two lines: the name and the count over the three newest falls. The
+  count's head says over how many falls it runs. Each draws the same falls
+  and securities at every width; a phone sets a security's falls under its
+  name and its count, three on a line. The
   full size draws every security and up to twenty falls and counts over those;
   the falls scroll sideways under the names.
 
@@ -173,12 +174,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
         ready: ready,
         head: assigns.item.size != "L",
         falls: falls,
-        hidden: if(ready, do: assigns.card.securities - shown, else: 0),
-        hidden_narrow:
-          if(ready and not full,
-            do: assigns.card.securities - min(shown, DipsTable.narrow_rows()),
-            else: 0
-          )
+        hidden: if(ready, do: assigns.card.securities - shown, else: 0)
       )
 
     ~H"""
@@ -213,8 +209,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
       <.comparison id={"dashboard-dips-table" <> @uid} card={@card} view={@view} universe={@universe} falls={@falls} item={@key} />
       <:foot :if={@ready}>
         <span class="dips-foot" data-role="dips-foot">
-          <span :if={@hidden > 0} class="dips-foot__wide"><%= left_out(@hidden) %></span>
-          <span :if={@hidden_narrow > 0} class="dips-foot__narrow"><%= left_out(@hidden_narrow) %></span>
+          <span :if={@hidden > 0} class="dips-foot__part"><%= left_out(@hidden) %></span>
           <span :for={part <- basis(@view.mode, @universe)} class="dips-foot__part"><%= part %></span>
         </span>
       </:foot>

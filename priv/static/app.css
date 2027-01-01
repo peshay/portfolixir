@@ -13774,7 +13774,12 @@ dialog.merge-dialog {
 .crash-windows-table td:first-child {
   white-space: normal;
   overflow-wrap: anywhere;
-  min-width: 8rem;
+  min-width: 6.5rem;
+}
+/* A badge under the date or the badge beside it, where a line has no room for
+   both. */
+.crash-windows-table td.crash-badged {
+  white-space: normal;
 }
 .crash-windows-table td.crash-unnamed {
   font-style: italic;
@@ -18065,7 +18070,7 @@ th .table-sort.dips-sort {
 
 /* The body clips what it has no height for; the room beside the table is a
    focused head's ring. */
-.dashboard-widget[data-widget-kind="dips"] > [data-slot="body"] {
+.dashboard-widget[data-widget-kind="dips"]:not(.is-full) > [data-slot="body"] {
   margin-inline: calc(-1 * var(--space-1));
   padding-inline: var(--space-1);
 }
@@ -18185,10 +18190,6 @@ th .table-sort.dips-sort {
   content: "\00a0· ";
 }
 
-.dips-foot__narrow {
-  display: none;
-}
-
 @container dashboard (width >= 720px) {
   /* A table has no figure of its own to share the row's line with: it
      starts under the title, as „Tops und Flops“ does, so its rows stand
@@ -18220,7 +18221,7 @@ th .table-sort.dips-sort {
     content: none;
   }
 
-  .dips-foot > :is(.dips-foot__wide, .dips-foot__part) ~ .dips-foot__part::before {
+  .dips-foot__part ~ .dips-foot__part::before {
     content: " · ";
   }
 }
@@ -18240,12 +18241,9 @@ th .table-sort.dips-sort {
   }
 }
 
-/* A body too narrow for six falls draws the three newest, as an L. */
+/* An L's three falls beside a shorter name; what tells it apart stands under
+   it. */
 @container dips (width < 640px) {
-  .dips-table .is-older {
-    display: none;
-  }
-
   .dips-table .dips-table__name {
     width: 28%;
   }
@@ -18256,90 +18254,41 @@ th .table-sort.dips-sort {
   }
 }
 
-/* Under a 440 px tile (board ①, „am Telefon“), on the grid too: the falls'
-   names over three columns, then per security its name and its count on one
-   line and the three cells under them. Three securities; the foot counts the
-   rest. */
-@container dips (width < 404px) {
-  .dips-table,
-  .dips-table :is(thead, tbody) {
-    display: block;
-  }
+/* An L on a tablet's grid, where the tile's height holds no second line. */
+@container dashboard (width >= 720px) {
+  @container dips (width < 404px) {
+    .dips-table .dips-table__name {
+      width: 23%;
+    }
 
-  .dips-table {
-    width: auto;
-    margin-inline: 0;
-  }
+    .dips-table .dips-table__count {
+      width: 60px;
+    }
 
-  .dips-table tr {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-1);
-    padding-block: var(--space-1);
-  }
+    .dips-table .dips-cell {
+      padding-inline: 0;
+      text-align: center;
+    }
 
-  .dips-table tr.is-further {
-    display: none;
-  }
+    .dips-table .dips-cell.is-missing {
+      font-size: 11px;
+      white-space: normal;
+    }
 
-  .dips-table tr > :is(th, td):not(.is-older) {
-    display: block;
-    align-content: center;
-    grid-row: 2;
-    width: auto;
-    height: auto;
-  }
+    .dips-sort__label {
+      font-size: 11px;
+    }
 
-  .dips-table tr > .dips-cell:not(.is-older) {
-    min-height: 28px;
-  }
-
-  .dips-table tr > .dips-table__name:not(.is-older) {
-    grid-row: 1;
-    grid-column: 1 / 3;
-  }
-
-  .dips-table tr > .dips-table__count:not(.is-older) {
-    grid-row: 1;
-    grid-column: 3;
-  }
-
-  .dips-table__tagged {
-    display: flex;
+    .dips-table__count small {
+      white-space: normal;
+    }
   }
 }
 
-/* The foot's count is the tile's: an L stands under 440 px on a grid of two
-   columns under 881 px, and any tile on a phone. */
-@container dashboard (720px <= width < 881px) {
-  .dashboard-widget[data-widget-kind="dips"].widget--l .dips-foot__narrow {
-    display: inline;
-  }
-
-  .dashboard-widget[data-widget-kind="dips"].widget--l .dips-foot__wide {
-    display: none;
-  }
-
-  .dashboard-widget[data-widget-kind="dips"].widget--l .dips-foot__narrow ~ .dips-foot__part::before {
-    content: " · ";
-  }
-}
-
-@container dashboard (width < 440px) {
-  .dips-foot__narrow {
-    display: inline;
-  }
-
-  .dips-foot__wide {
-    display: none;
-  }
-}
-
-/* Off the grid nothing bounds the rows' height: a thumb's distance between
-   them, and the type of the phone. */
+/* Off the grid nothing bounds the rows' height: the type of the phone. */
 @container dashboard (width < 720px) {
   .dips-table {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   th .table-sort.dips-sort {
@@ -18352,9 +18301,66 @@ th .table-sort.dips-sort {
     font-size: 12px;
   }
 
-  @container dips (width < 404px) {
+  /* Too narrow for its columns (board ①, „am Telefon“; ADR-0062: none of them
+     is left out): the falls' names, then per security its name and its count
+     on one line and its falls under them, an XL's six on two lines or, where
+     there is room, on one. */
+  @container dips (width < 640px) {
+    .dips-table,
+    .dips-table :is(thead, tbody) {
+      display: block;
+    }
+
+    .dips-table {
+      --dips-line: 3;
+      width: auto;
+      margin-inline: 0;
+    }
+
     .dips-table tr {
+      display: grid;
+      grid-template-columns: repeat(var(--dips-line), minmax(0, 1fr));
+      gap: var(--space-1);
       padding-block: var(--space-2);
+    }
+
+    .dips-table tr > :is(.dips-table__name, .dips-table__count, .dips-table__fall, .dips-cell) {
+      display: block;
+      align-content: center;
+      width: auto;
+      height: auto;
+    }
+
+    .dips-table tr > .dips-cell {
+      min-height: 28px;
+    }
+
+    .dips-table tr > .dips-table__name {
+      grid-row: 1;
+      grid-column: 1 / -2;
+    }
+
+    .dips-table tr > .dips-table__count {
+      grid-row: 1;
+      grid-column: -2;
+    }
+
+    .dips-table__tagged {
+      display: flex;
+    }
+  }
+
+  @container dips (404px <= width < 640px) {
+    .dips-table.is-many {
+      --dips-line: 6;
+    }
+
+    .dips-table.is-many tr > .dips-table__name {
+      grid-column: 1 / -3;
+    }
+
+    .dips-table.is-many tr > .dips-table__count {
+      grid-column: -3 / -1;
     }
   }
 }
@@ -18370,9 +18376,8 @@ th .table-sort.dips-sort {
    column is cut at the edge, so more falls are seen to follow. */
 .dips-scroll {
   --dips-ground: var(--color-bg-elevated);
-  --dips-name: clamp(116px, 24cqi, 240px);
+  --dips-name: clamp(132px, 24cqi, 240px);
   container: dips-scroll / inline-size;
-  margin-inline: calc(-1 * var(--space-1));
   /* Holds the cells' texts for a screen reader, which would widen the page. */
   position: relative;
   overflow-x: auto;
@@ -18401,6 +18406,20 @@ th .table-sort.dips-sort {
   min-width: 100%;
   margin-inline: 0;
   table-layout: auto;
+  border-spacing: 0 3px;
+}
+
+/* The names start and the counts end at the region's edges, so the pixels
+   between two shades are the cells' own; and a head's ring stands inside it,
+   where the region does not cut it. */
+.dips-scroll .dips-cell {
+  border-inline: 2px solid transparent;
+  border-radius: 7px;
+  background-clip: padding-box;
+}
+
+.dips-scroll :is(.dips-table__name, .dips-table__count) .dips-sort:focus-visible {
+  outline-offset: -2px;
 }
 
 .dips-scroll .dips-table :is(th, td) {
@@ -18410,12 +18429,11 @@ th .table-sort.dips-sort {
 
 .dips-scroll .dips-table .dips-table__name {
   position: sticky;
-  left: var(--space-1);
+  left: 0;
   z-index: 1;
   width: var(--dips-name);
   min-width: var(--dips-name);
   background: var(--dips-ground);
-  box-shadow: calc(-1 * var(--space-1)) 0 0 var(--dips-ground);
 }
 
 .dips-scroll .dips-table__name [data-name-slot] {
@@ -18445,10 +18463,9 @@ th .table-sort.dips-sort {
 @container dips-scroll (width >= 640px) {
   .dips-scroll .dips-table .dips-table__count {
     position: sticky;
-    right: var(--space-1);
+    right: 0;
     z-index: 1;
     background: var(--dips-ground);
-    box-shadow: var(--space-1) 0 0 var(--dips-ground);
   }
 }
 
@@ -18460,7 +18477,7 @@ th .table-sort.dips-sort {
 /* A narrow page's type, as a tile has it off the grid. */
 @container dips-scroll (width < 560px) {
   .dips-scroll .dips-table {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .dips-scroll th .table-sort.dips-sort {

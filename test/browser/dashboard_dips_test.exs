@@ -104,8 +104,9 @@ defmodule PortfolixirWeb.Browser.DashboardDipsTest do
   # - No row, head or figure is cut, over the footer or out of its cell, in
   #   either view, in Inter and in DejaVu Sans; a cut name is whole in its
   #   tooltip; the page never scrolls sideways.
-  # - An XL draws six falls and an L the three newest; a tile under 440 px
-  #   three securities, and its foot counts the rest.
+  # - An XL draws six falls and an L the three newest, each the same
+  #   securities at every width (ADR-0062: a size is one content), and its foot
+  #   counts the rest; a phone sets the cells under the name, three on a line.
   test "the tile holds its rows whole at every width, and the phone its own form", %{found: found} do
     for question <- ~w(whole form), do: assert_answers(found, question)
   end
