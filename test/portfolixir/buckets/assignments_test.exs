@@ -227,6 +227,74 @@ defmodule Portfolixir.Buckets.AssignmentsTest do
     end
   end
 
+  # User story (#1694):
+  # As the operator putting a tag on a depot and its cash account at once,
+  # while an agent tags one of the two,
+  # I want that one tag to change on each account's own stored set,
+  # so that my click takes no tag away that I did not touch.
+  #
+  # Acceptance criteria:
+  # - The bucket is added to, or taken from, the set each account stores now;
+  #   every other bucket of either stays. An account the change leaves as it
+  #   was is not journaled, the other one is, with the set before and after.
+  # - A change one account refuses (a second scope bucket, a bucket deleted
+  #   meanwhile, an account deleted meanwhile) is written on neither, and
+  #   names the account and the reason.
+  test "one bucket changes on each account's own set, or on neither", world do
+    %{portfolio: portfolio, depot: depot, cash: cash} = world
+    [shared, own, tag] = for name <- ~w(Shared Own Tag), do: bucket!(name).id
+    [mine, other] = for name <- ~w(Mine Other), do: bucket!(name, "scope").id
+    gone = cash!(portfolio, "Closed")
+    {:ok, _} = Portfolios.delete_cash_account(Actor.owner_ui(), gone)
+    on_depot = &{"depot_bucket_assignment", :update, &1, &2}
+    on_cash = &{"cash_account_bucket_assignment", :update, &1, &2}
+
+    # The sets stored before, the change; the sets after and what is
+    # journaled, or the account that refuses and its reason.
+    for {row, before, accounts, change, expected} <- [
+          {"added to equal sets", {[shared], [shared]}, [depot, cash], {:add, tag},
+           {{[shared, tag], [shared, tag]},
+            [on_depot.([shared], [shared, tag]), on_cash.([shared], [shared, tag])]}},
+          {"added beside another's tag", {[shared], [shared, own]}, [depot, cash], {:add, tag},
+           {{[shared, tag], [shared, own, tag]},
+            [on_depot.([shared], [shared, tag]), on_cash.([shared, own], [shared, own, tag])]}},
+          {"added where one has it", {[], [tag]}, [depot, cash], {:add, tag},
+           {{[tag], [tag]}, [on_depot.([], [tag])]}},
+          {"taken off beside another's tag", {[shared, tag], [shared, own, tag]}, [depot, cash],
+           {:remove, tag},
+           {{[shared], [shared, own]},
+            [on_depot.([shared, tag], [shared]), on_cash.([shared, own, tag], [shared, own])]}},
+          {"taken off where neither has it", {[shared], [own]}, [depot, cash], {:remove, tag},
+           {{[shared], [own]}, []}},
+          {"one account alone", {[shared], [own]}, [cash], {:add, tag},
+           {{[shared], [own, tag]}, [on_cash.([own], [own, tag])]}},
+          {"a second scope bucket", {[], [mine]}, [depot, cash], {:add, other},
+           {:error, {cash.id, :exclusive_bucket_conflict}}},
+          {"a bucket deleted meanwhile", {[shared], [own]}, [depot, cash], {:add, @unknown},
+           {:error, {depot.id, :bucket_ids}}},
+          {"an account deleted meanwhile", {[shared], [own]}, [depot, gone], {:add, tag},
+           {:error, {gone.id, :not_found}}}
+        ] do
+      :ok = set_depot(depot, elem(before, 0))
+      :ok = set_cash(cash, elem(before, 1))
+      mark = journal_mark()
+
+      answer = Buckets.change_account_buckets(Actor.owner_ui(), accounts, change)
+
+      stored =
+        {Buckets.depot_default_bucket_ids(depot.id), Buckets.cash_account_bucket_ids(cash.id)}
+
+      case expected do
+        {:error, {id, reason}} ->
+          assert {row, {:error, {%{id: ^id}, ^reason}}} = {row, answer}
+          assert {row, stored, changes_since(mark)} == {row, before, []}
+
+        {sets, journaled} ->
+          assert {row, answer, stored, changes_since(mark)} == {row, :ok, sets, journaled}
+      end
+    end
+  end
+
   # User story (#953):
   # As the operator auditing a position's own buckets,
   # I want each change of a position override journaled with the override

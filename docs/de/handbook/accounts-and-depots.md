@@ -100,8 +100,12 @@ ein kleines Picker-Popover mit den übrigen Buckets plus einem Inline-Feld
 **Neuer Bucket**, das einen Bucket in einem Schritt anlegt und zuweist, und das
 **×** auf einem Chip entfernt die Zugehörigkeit. Auf einem Touchscreen
 sind **×** und **+** 44-Pixel-Ziele (#1085). Änderungen an einer
-zusammengeführten Gruppe gelten für Depot und Verrechnungskonto gemeinsam.
-Jede Änderung läuft durch den audit-journalisierten Bucket-Kontext; der
+zusammengeführten Gruppe gelten für Depot und Verrechnungskonto gemeinsam: Der
+eine Bucket kommt zu den Buckets hinzu, die jedes der beiden in diesem Moment
+gespeichert hat, oder wird von ihnen weggenommen, oder keines ändert sich. Ein
+Bucket, den dein Agent einem der beiden gegeben hat, seit die Seite gezeichnet
+wurde, bleibt dort, und die beiden Gruppen erscheinen dann getrennt (seit
+Sprint 45, Issue #1694). Jede Änderung läuft durch den audit-journalisierten Bucket-Kontext; der
 Versuch, einen zweiten Scope-Bucket zuzuweisen, wird mit einer Inline-Meldung
 abgelehnt, denn die Scope-Dimension bleibt exklusiv (ADR-0024).
 

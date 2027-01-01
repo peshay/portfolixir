@@ -1145,21 +1145,17 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
   end
 
   def handle_event("add_bucket", %{"owner" => owner, "id" => id, "bucket" => bucket}, socket) do
-    change_buckets(socket, owner, id, fn current ->
-      case LiveParam.fetch_id(bucket) do
-        {:ok, bucket_id} -> current ++ [bucket_id]
-        :error -> current
-      end
-    end)
+    case LiveParam.fetch_id(bucket) do
+      {:ok, bucket_id} -> change_bucket(socket, owner, id, {:add, bucket_id})
+      :error -> {:noreply, socket}
+    end
   end
 
   def handle_event("remove_bucket", %{"owner" => owner, "id" => id, "bucket" => bucket}, socket) do
-    change_buckets(socket, owner, id, fn current ->
-      case LiveParam.fetch_id(bucket) do
-        {:ok, bucket_id} -> current -- [bucket_id]
-        :error -> current
-      end
-    end)
+    case LiveParam.fetch_id(bucket) do
+      {:ok, bucket_id} -> change_bucket(socket, owner, id, {:remove, bucket_id})
+      :error -> {:noreply, socket}
+    end
   end
 
   def handle_event(
@@ -1170,7 +1166,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
       when is_binary(name) do
     case Buckets.ensure_tag_bucket(Actor.owner_ui(), name) do
       {:ok, bucket} ->
-        change_buckets(socket, owner, id, fn current -> current ++ [bucket.id] end)
+        change_bucket(socket, owner, id, {:add, bucket.id})
 
       # A scope bucket's name is never reused as a free tag (fix round).
       {:error, :name_taken_by_scope_bucket} ->
@@ -1400,65 +1396,48 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
 
   # -- bucket writes -------------------------------------------------------------
 
-  # Every chip edit is a full-set replacement through the journaled Buckets
-  # context, derived from the currently persisted set (never from the DOM).
-  #
-  # A merged pair edit (owner "pair") resolves the depot's linked cash account
-  # and applies the same target set to both, depot first. When the second
-  # write fails the sets have diverged, so the reload auto-splits the band and
-  # the error keys on the cash group that the split reveals.
-  defp change_buckets(socket, "pair", id, fun) do
-    with {:ok, depot_id} <- LiveParam.fetch_id(id),
-         {:ok, %SecuritiesAccount{} = depot} <- fetch_owner("depot", depot_id),
-         {:ok, %CashAccount{} = cash} <- paired_cash(depot) do
-      current = Buckets.depot_default_bucket_ids(depot_id)
-      target = Enum.uniq(fun.(current))
-
-      case Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, target) do
-        :ok ->
-          write_pair_cash_side(socket, cash, target)
-
-        {:error, reason} ->
-          {:noreply, bucket_failure(socket, "pair", depot_id, bucket_write_error(reason))}
-      end
-    else
-      _ -> {:noreply, socket}
-    end
-  end
-
-  defp change_buckets(socket, owner, id, fun) when owner in ["depot", "cash"] do
+  # A chip edit changes one bucket on each account it covers, both accounts
+  # of a pair, on the set that account stores now (`change_account_buckets/3`),
+  # never on the set this page has drawn: another writer may have tagged one of
+  # the two since (#1694). Sets that differ afterwards draw the pair apart
+  # (`merged?/2`).
+  defp change_bucket(socket, owner, id, {_add_or_remove, _bucket_id} = change) do
     with {:ok, owner_id} <- LiveParam.fetch_id(id),
-         {:ok, record} <- fetch_owner(owner, owner_id) do
-      current = owner_bucket_ids(owner, owner_id)
-
-      case write_owner_buckets(record, Enum.uniq(fun.(current))) do
+         {:ok, accounts} <- edited_accounts(owner, owner_id) do
+      case Buckets.change_account_buckets(Actor.owner_ui(), accounts, change) do
         :ok ->
           {:noreply, socket |> assign(:bucket_error, nil) |> load_state()}
 
-        {:error, reason} ->
-          {:noreply, bucket_failure(socket, owner, owner_id, bucket_write_error(reason))}
+        {:error, {account, reason}} ->
+          {:noreply, refuse_change(socket, {owner, owner_id}, accounts, account, reason)}
       end
     else
       _ -> {:noreply, socket}
     end
   end
 
-  defp change_buckets(socket, _owner, _id, _fun), do: {:noreply, socket}
-
-  defp write_pair_cash_side(socket, cash, target) do
-    case Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, target) do
-      :ok ->
-        {:noreply, socket |> assign(:bucket_error, nil) |> load_state()}
-
-      {:error, reason} ->
-        # Depot write landed, cash write did not: reload so the diverged sets
-        # render split, with the error on the now-visible cash group.
-        {:noreply,
-         socket
-         |> bucket_failure("cash", cash.id, bucket_write_error(reason))
-         |> load_state()}
+  # The message stands at the group the operator edited. A pair whose sets
+  # differ by now is drawn apart, so it stands at the account that refused.
+  defp refuse_change(socket, {owner, owner_id}, accounts, account, reason) do
+    if reason != :not_found and apart?(accounts) do
+      {kind, id} = account_key(account)
+      socket |> bucket_failure(kind, id, bucket_write_error(reason)) |> load_state()
+    else
+      bucket_failure(socket, owner, owner_id, bucket_write_error(reason))
     end
   end
+
+  defp apart?(accounts) do
+    accounts
+    |> Enum.uniq_by(fn account ->
+      {kind, id} = account_key(account)
+      MapSet.new(owner_bucket_ids(kind, id))
+    end)
+    |> length() > 1
+  end
+
+  defp account_key(%SecuritiesAccount{id: id}), do: {"depot", id}
+  defp account_key(%CashAccount{id: id}), do: {"cash", id}
 
   defp bucket_write_error(:exclusive_bucket_conflict) do
     gettext("Only one scope bucket per account — remove its current scope bucket first.")
@@ -1473,8 +1452,18 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
     gettext("That bucket no longer exists. Refresh and try again.")
   end
 
-  defp paired_cash(%SecuritiesAccount{cash_account_id: nil}), do: :error
-  defp paired_cash(%SecuritiesAccount{cash_account_id: cash_id}), do: fetch_owner("cash", cash_id)
+  defp edited_accounts("pair", depot_id) do
+    with {:ok, %SecuritiesAccount{cash_account_id: cash_id} = depot} when is_integer(cash_id) <-
+           fetch_owner("depot", depot_id),
+         {:ok, cash} <- fetch_owner("cash", cash_id),
+         do: {:ok, [depot, cash]}
+  end
+
+  defp edited_accounts(owner, id) when owner in ["depot", "cash"] do
+    with {:ok, account} <- fetch_owner(owner, id), do: {:ok, [account]}
+  end
+
+  defp edited_accounts(_owner, _id), do: :error
 
   defp fetch_owner("depot", id) do
     case Portfolios.get_securities_account(id) do
@@ -1492,12 +1481,6 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
 
   defp owner_bucket_ids("depot", id), do: Buckets.depot_default_bucket_ids(id)
   defp owner_bucket_ids("cash", id), do: Buckets.cash_account_bucket_ids(id)
-
-  defp write_owner_buckets(%SecuritiesAccount{} = depot, ids),
-    do: Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, ids)
-
-  defp write_owner_buckets(%CashAccount{} = cash, ids),
-    do: Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, ids)
 
   defp bucket_failure(socket, owner, id, message) do
     case LiveParam.fetch_id(id) do

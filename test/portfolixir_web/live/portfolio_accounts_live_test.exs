@@ -338,6 +338,74 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     assert bucket_ids(depot, cash) == {[kids.id], [kids.id]}
   end
 
+  # User story (#1694):
+  # As the operator tagging a depot and its cash account as one,
+  # while an agent has tagged the cash account since my page was drawn,
+  # I want my click to change my tag alone on each of the two,
+  # so that the agent's tag is not lost to a page that never showed it.
+  #
+  # Acceptance criteria:
+  # - A tag picked, a tag typed new and a tag taken off each change that tag
+  #   on both accounts; the cash account keeps the agent's.
+  # - The two sets differ then, so the page draws the accounts apart, each
+  #   with what it holds.
+  # - A change one of the two refuses, here a second scope bucket, is
+  #   written on neither; the message stands at the account that refused.
+  test "a change of the pair's group keeps what another writer put on one account",
+       %{conn: conn} do
+    shared = bucket!("Shared")
+    tag = bucket!("Retirement")
+    theirs = bucket!("Agent")
+
+    for {row, act, on_both} <- [
+          {"a tag picked",
+           fn view, depot ->
+             open_picker(view, "pair", depot.id)
+             pick(view, "pair", depot.id, tag)
+             tag
+           end, &[shared.id, &1.id]},
+          {"a tag typed new",
+           fn view, depot ->
+             open_picker(view, "pair", depot.id)
+             type_tag(view, "pair", depot.id, "Kids")
+           end, &[shared.id, &1.id]},
+          {"a tag taken off",
+           fn view, depot ->
+             remove(view, "pair", depot.id, shared)
+             shared
+           end, fn _shared -> [] end}
+        ] do
+      %{cash: cash, depot: depot} = world()
+      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [shared.id])
+      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [shared.id])
+      {:ok, view, _html} = live(conn, "/portfolios")
+
+      agent = Actor.api_token_rw("agent")
+      :ok = Buckets.set_cash_account_buckets(agent, cash, [shared.id, theirs.id])
+      changed = act.(view, depot)
+
+      left = Enum.sort(on_both.(changed))
+      assert {row, bucket_ids(depot, cash)} == {row, {left, Enum.sort([theirs.id | left])}}
+
+      refute has_element?(view, "#pair-buckets-#{depot.id}"), row
+      assert {row, length(shown_chips(view, "depot", depot.id))} == {row, length(left)}
+      assert theirs.name in shown_chips(view, "cash", cash.id), row
+    end
+
+    %{cash: cash, depot: depot} = world()
+    [mine, other] = for name <- ~w(Mine Other), do: bucket!(name, "scope")
+    {:ok, view, _html} = live(conn, "/portfolios")
+    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [other.id])
+
+    open_picker(view, "pair", depot.id)
+    pick(view, "pair", depot.id, mine)
+
+    assert bucket_ids(depot, cash) == {[], [other.id]}
+
+    assert bucket_error(view, "cash", cash.id) ==
+             "Only one scope bucket per account — remove its current scope bucket first."
+  end
+
   # User story (ADR-0024, #559; #1162/#1145, Sprint 21 γ5, board 05; the γ
   # closing act, UA1):
   # As the operator adding a bucket to a depot,

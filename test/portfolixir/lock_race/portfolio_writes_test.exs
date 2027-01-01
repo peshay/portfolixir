@@ -20,6 +20,7 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
       assign!: 2,
       base_world: 1,
       bucket!: 1,
+      cash!: 2,
       category!: 2,
       create_security!: 1,
       portfolio!: 1,
@@ -33,6 +34,7 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Lifecycle.CashMerge
   alias Portfolixir.LockRace
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.TargetPlan
@@ -113,6 +115,95 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
             do: {entry.before["bucket_ids"], entry.after["bucket_ids"]}
 
       assert {row, images} == {row, journaled}
+    end
+  end
+
+  # User story (#1694):
+  # As the operator tagging a depot and its cash account at once, while the
+  # agent's own write to the cash account has not landed yet,
+  # I want my tag added to the set the agent leaves,
+  # so that neither of us undoes the other.
+  #
+  # Acceptance criteria:
+  # - The tag's write waits for the other writer, and reads the cash
+  #   account's set after it: both tags stand there, the depot has one.
+  test "a tag on a pair waits for the other writer's set and adds to it", %{db: db} do
+    world = base_world(name: "Pair Race")
+    [theirs, mine] = for name <- ~w(Theirs Mine), do: bucket!(name).id
+
+    agent = fn -> Buckets.set_cash_account_buckets(owner(), world.cash, [theirs]) end
+    pair = [world.depot, world.cash]
+    operator = fn -> Buckets.change_account_buckets(owner(), pair, {:add, mine}) end
+
+    assert race!(db, "a pair's tag", agent, operator) == {:ok, :ok}
+    assert Buckets.cash_account_bucket_ids(world.cash.id) == [theirs, mine]
+    assert Buckets.depot_default_bucket_ids(world.depot.id) == [mine]
+  end
+
+  # User story (#1694):
+  # As the operator tagging a depot and its cash account at once, or deleting
+  # a bucket both carry, while the agent merges that cash account away,
+  # I want each write to take the cash account before the depot, as the
+  # merge does,
+  # so that one waits for the other and none is aborted by a deadlock.
+  #
+  # Acceptance criteria:
+  # - The merge first: the tag finds the cash account gone and leaves the
+  #   depot its set; the delete takes its bucket off the depot.
+  # - The tag and the delete, in either order: both accounts are left with
+  #   the tag alone.
+  test "a pair's tag, a bucket's delete and the cash account's merge take turns", %{db: db} do
+    for {row, first, second, answers, sets} <- [
+          {"the merge, then the tag", :merge, :tag, {:ok, {:error, :not_found}}, {[:old], []}},
+          {"the merge, then the delete", :merge, :delete, {:ok, :ok}, {[], []}},
+          {"the tag, then the delete", :tag, :delete, {:ok, :ok}, {[:tag], [:tag]}},
+          {"the delete, then the tag", :delete, :tag, {:ok, :ok}, {[:tag], [:tag]}}
+        ] do
+      world = base_world(name: unique("Turns"))
+      target = cash!(world.portfolio, unique("Target"))
+      old = bucket!(unique("Old"))
+      tag = bucket!(unique("Tag"))
+      :ok = Buckets.set_depot_default_buckets(owner(), world.depot, [old.id])
+
+      # A merge takes two accounts of one bucket set only.
+      for cash <- [world.cash, target],
+          do: :ok = Buckets.set_cash_account_buckets(owner(), cash, [old.id])
+
+      {:ok, %{plan_digest: digest}} = CashMerge.preview(world.cash.id, target.id)
+
+      writers = %{
+        merge: fn ->
+          {:ok, _record, :applied} =
+            CashMerge.apply(owner(), world.cash.id, target.id, %{plan_digest: digest})
+
+          :ok
+        end,
+        tag: fn ->
+          with {:error, {_account, reason}} <-
+                 Buckets.change_account_buckets(
+                   owner(),
+                   [world.depot, world.cash],
+                   {:add, tag.id}
+                 ),
+               do: {:error, reason}
+        end,
+        delete: fn -> owner() |> Buckets.delete_bucket(old) |> verdict() end
+      }
+
+      # Held once it has the cash account, the first lock two of them share.
+      on_cash = LockRace.query?(~s(FROM "cash_accounts"))
+      pause_after? = &(on_cash.(&1) and LockRace.lock?(&1))
+
+      assert {row, race!(db, row, writers[first], writers[second], pause_after?)} ==
+               {row, answers}
+
+      named = %{old.id => :old, tag.id => :tag}
+
+      stored =
+        {Enum.map(Buckets.depot_default_bucket_ids(world.depot.id), &named[&1]),
+         Enum.map(Buckets.cash_account_bucket_ids(world.cash.id), &named[&1])}
+
+      assert {row, stored} == {row, sets}
     end
   end
 

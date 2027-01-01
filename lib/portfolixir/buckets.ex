@@ -193,11 +193,13 @@ defmodule Portfolixir.Buckets do
     )
   end
 
-  # Views, then depots, then cash accounts, each in id order, FOR NO KEY
+  # Views, then cash accounts, then depots, each in id order, FOR NO KEY
   # UPDATE: the lock their writers take, which a booking's foreign-key check
-  # does not wait on.
+  # does not wait on. A cash merge holds its accounts before it takes the
+  # depots linked to them, so the other order deadlocked with it (#1694).
   defp lock_owners(members) do
     lock_rows(View, Enum.uniq(members.view_include ++ members.view_exclude))
+    lock_rows(CashAccount, members.cash_accounts)
 
     lock_rows(
       SecuritiesAccount,
@@ -206,7 +208,6 @@ defmodule Portfolixir.Buckets do
       )
     )
 
-    lock_rows(CashAccount, members.cash_accounts)
     :ok
   end
 
@@ -496,6 +497,56 @@ defmodule Portfolixir.Buckets do
       )
     )
   end
+
+  # -- one bucket on several accounts (journaled) ----------------------------
+
+  @doc """
+  Adds one bucket to, or takes it from, the set of each of `accounts` (depots
+  and cash accounts) on behalf of `actor`: the accounts page's chip edit, for
+  one account or for a depot and its cash account as a pair (#1694).
+
+  Each account's own set is read under its lock, inside the transaction that
+  writes it, so a bucket another writer put on one of them stays; a caller
+  that sent the whole set it had seen would take it away. Each account whose
+  set changes gets its own journal entry, as `set_depot_default_buckets/3`
+  and `set_cash_account_buckets/3` write it.
+
+  A change one account refuses is written on none and answers
+  `{:error, {account, reason}}`, the reasons those of the two writers. Every
+  account is locked before the first is read: cash accounts, then depots,
+  each in id order, the order a cash merge and `delete_bucket/2` take them in.
+  """
+  @spec change_account_buckets(
+          Actor.t(),
+          [%SecuritiesAccount{} | %CashAccount{}],
+          {:add | :remove, integer()}
+        ) :: :ok | {:error, {%SecuritiesAccount{} | %CashAccount{}, atom()}}
+  def change_account_buckets(%Actor{} = actor, accounts, {_add_or_remove, _bucket_id} = change)
+      when is_list(accounts) do
+    fn ->
+      lock_rows(CashAccount, for(%CashAccount{id: id} <- accounts, do: id))
+      lock_rows(SecuritiesAccount, for(%SecuritiesAccount{id: id} <- accounts, do: id))
+
+      Enum.each(accounts, fn account ->
+        with {:error, reason} <- change_own_set(actor, account, change),
+             do: Repo.rollback({account, reason})
+      end)
+    end
+    |> Repo.transaction()
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, refused} -> {:error, refused}
+    end
+  end
+
+  defp change_own_set(actor, %SecuritiesAccount{id: id} = depot, change),
+    do: set_depot_default_buckets(actor, depot, changed(depot_default_bucket_ids(id), change))
+
+  defp change_own_set(actor, %CashAccount{id: id} = cash, change),
+    do: set_cash_account_buckets(actor, cash, changed(cash_account_bucket_ids(id), change))
+
+  defp changed(bucket_ids, {:add, bucket_id}), do: bucket_ids ++ [bucket_id]
+  defp changed(bucket_ids, {:remove, bucket_id}), do: bucket_ids -- [bucket_id]
 
   # -- per-position override (journaled) -------------------------------------
 

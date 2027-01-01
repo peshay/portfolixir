@@ -91,8 +91,11 @@ small picker popover with the remaining buckets plus an inline **New tag**
 field that creates and assigns a tag in one step, and the **×** on a chip
 removes that membership. On a touch screen the **×** and the **+** are
 44-pixel targets (#1085). Edits on a merged group apply to the depot and the
-cash account together. Every change is written through the audit-journaled
-bucket context; trying to add a second scope bucket is rejected with an
+cash account together: the one bucket is added to, or taken from, the set each
+of the two stores at that moment, or neither changes. A bucket your agent put
+on one of them since the page was drawn stays there, and the two groups then
+show apart (since Sprint 45, issue #1694). Every change is written through the
+audit-journaled bucket context; trying to add a second scope bucket is rejected with an
 inline message, because the scope dimension stays exclusive (ADR-0024).
 
 **One creation dialog (#491).** The **Add depot & account** button opens a
