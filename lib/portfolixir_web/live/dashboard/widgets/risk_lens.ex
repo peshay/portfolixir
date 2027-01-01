@@ -388,11 +388,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
                   /></span>
               </:cell>
               <:cell label={gettext("Risk-adjusted return")} role="risk-m-risk-adjusted-return">
-                <.m_value
-                  metric={risk.metrics.risk_adjusted_return[@window]}
-                  value={&Format.plain_decimal(&1.value, 2)}
-                  undefined={gettext("undefined — volatility is 0")}
-                />
+                <%!-- A ratio without a unit, which no privacy mode hides. --%>
+                <span data-figure="ratio"><.m_value
+                    metric={risk.metrics.risk_adjusted_return[@window]}
+                    value={&Format.plain_decimal(&1.value, 2)}
+                    undefined={gettext("undefined — volatility is 0")}
+                  /></span>
               </:cell>
             </Widget.companions>
           </:companion>

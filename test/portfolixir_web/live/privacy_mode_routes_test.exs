@@ -29,7 +29,9 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
       sell!: 3
     ]
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5, template_copy!: 1]
+  import Portfolixir.DashboardFixtures,
+    only: [dashboard!: 2, every_kind_stacked: 0, item: 5, template_copy!: 1]
+
   import PortfolixirWeb.PageHelpers, only: [settle: 1]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
@@ -203,6 +205,12 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
     # „Performance“ in each view it stores (I23, FR-57).
     templates = for %{key: key} <- Templates.templates(), do: address(template_copy!(key))
 
+    # Every registered kind in every size it takes: one that stands in no
+    # template was read by nobody here (Sprint 45 retrospective, finding 4).
+    kinds =
+      for {layout, n} <- Enum.with_index(every_kind_stacked(), 1),
+          do: address(dashboard!("Kinds #{n}", layout))
+
     views = for mode <- ~w(value ttwror), level <- ~w(total category security), do: {mode, level}
 
     charts =
@@ -217,7 +225,7 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
       tree: tree,
       core: core,
       bonds: [forward, reverse],
-      dashboards: templates,
+      dashboards: templates ++ kinds,
       charts: address(dashboard!("Charts", charts)),
       # The single value line over the Max window, which opens at zero.
       zero_start: address(dashboard!("Total", [total])) <> "?period=max"
@@ -260,7 +268,8 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   # - From each page, its in-place views are opened the same way:
   #   "After the sale"'s four comparison modes, a security's detail tabs and
   #   any link to the same path that names a tab.
-  # - The stored dashboards among them are a copy of every template, and the section
+  # - The stored dashboards among them are a copy of every template, every kind
+  #   of widget in every size it takes, and the section
   #   „Performance“ in both series at each level; on it a category and the
   #   unassigned rest drilled into and the order by change, which are presses
   #   and no addresses; and a band that changes sign (#1433, D-A2).
