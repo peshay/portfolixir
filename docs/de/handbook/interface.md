@@ -170,9 +170,9 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   nie vom Gerät. Jeder Tab und jede Zeile eines Blatts ist mindestens 44 px
   hoch.
 
-{% include screenshot.html name="dashboard" alt="Das Menü auf einem breiten Fenster: Dashboards mit der Vorlage Überblick, Entdecken mit Wertpapiere, Nachrichten und Alle Widgets, Pflege am Fuß, neben dem Dashboard Überblick" width="1440" height="2160" %}
+{% include screenshot.html name="dashboard" alt="Das Menü auf einem breiten Fenster: Dashboards mit den acht, mit denen eine Instanz beginnt, Entdecken mit Wertpapiere, Nachrichten und Alle Widgets, Pflege am Fuß, neben dem Dashboard Überblick" width="1440" height="2160" %}
 
-{% include screenshot.html name="widgets" alt="Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips und hinzufügen, die späteren gestrichelt" width="1440" height="1808" %}
+{% include screenshot.html name="widgets" alt="Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips und hinzufügen, die späteren gestrichelt" width="1440" height="2371" %}
 
 {% include screenshot.html name="new-dashboard" alt="Neues Dashboard: Leer beginnen neben den Vorlagen, wie die heutigen Seiten und nach Themen, darüber der Dialog Leeres Dashboard mit dem Namen und Anlegen" %}
 

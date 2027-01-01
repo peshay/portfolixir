@@ -111,7 +111,7 @@ walks through it; the look-up page
 [Classifications and targets](/handbook/classifications-and-targets.html)
 holds the rules.
 
-{% include screenshot.html name="guide-targets-tree" alt="A tree of the demo instance: the form for a new category above three categories with their positions, value, cost and result." caption="A classification tree: each category with its positions and their figures." width="1220" height="716" %}
+{% include screenshot.html name="guide-targets-tree" alt="A tree of the demo instance: the form for a new category above three categories with their positions, value, cost and result." caption="A classification tree: each category with its positions and their figures." width="1220" height="732" %}
 
 {% include screenshot.html name="guide-targets-drift" alt="The section Allocation of the dashboard Allocation & targets as a list of positions: each row with its category, value, actual weight and drift, and an indicative quantity under the drift." caption="The drift of each position, with the indicative quantity that would close it at today's valuation." %}
 
@@ -125,7 +125,7 @@ every widget; the look-up page
 [Overview and dashboards](/handbook/overview-and-dashboards.html) holds the
 rules.
 
-{% include screenshot.html name="lookup-overview-and-dashboards" alt="The Overview dashboard: the scope and period bar above a grid of widgets, from Total value and Data quality at the top to Due and Snapshots further down" caption="The Overview: one bar for the view and the period, and the widgets under it." %}
+{% include screenshot.html name="lookup-overview-and-dashboards" alt="The Overview dashboard: the scope and period bar above a grid of widgets, Total value, Data quality and Off target at the top, the performance by category under them, then Allocation and drift and Tops and flops" caption="The Overview: one bar for the view and the period, and the widgets under it." %}
 
 {% include screenshot.html name="new-dashboard" alt="New dashboard: Start empty beside the templates, like today's pages and by theme, and over them the Empty dashboard dialog with its name and Create" caption="A new dashboard starts empty or from a template." %}
 
@@ -235,7 +235,7 @@ pages [Audit journal](/handbook/audit-journal.html) and
 
 {% include screenshot.html name="lookup-audit-journal" alt="The Audit journal with its filters above a list of entries, the newest first." caption="The journal: every change, the newest first, filtered by what you look for." %}
 
-{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the portfolio metrics and the Crashes section." caption="Your own rules and their findings, over the risk metrics with the series they are measured on." %}
+{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the portfolio metrics." caption="Your own rules and their findings, over the risk metrics with the series they are measured on." %}
 
 ### Figures that say how they were computed
 

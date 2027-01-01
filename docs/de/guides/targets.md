@@ -42,7 +42,7 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    die Unterkategorien Platforms und Global Core, ist das Gewicht von Growth
    ihre Summe.
 
-   {% include screenshot.html name="guide-targets-tree" alt="Ein Baum der Demo-Instanz: das Formular für eine neue Kategorie über drei Kategorien mit ihren Positionen, ihrem Wert, ihren Kosten und ihrem Ergebnis." caption="Jede Kategorie sagt, wie viele Positionen sie hält und was sie wert sind. Ein Hinweis darüber zählt die Wertpapiere, die noch in keiner Kategorie sind." width="1220" height="716" %}
+   {% include screenshot.html name="guide-targets-tree" alt="Ein Baum der Demo-Instanz: das Formular für eine neue Kategorie über drei Kategorien mit ihren Positionen, ihrem Wert, ihren Kosten und ihrem Ergebnis." caption="Jede Kategorie sagt, wie viele Positionen sie hält und was sie wert sind. Ein Hinweis darüber zählt die Wertpapiere, die noch in keiner Kategorie sind." width="1220" height="732" %}
 3. **Sortier deine Wertpapiere ein.** Wertpapiere, die in keiner Kategorie
    dieses Baums sitzen, stehen unter „Nicht zugeordnet“ am Fuß des Baums,
    und ein Hinweis oben zählt sie: Sie zählen nicht zur Soll-Ist-Allokation.

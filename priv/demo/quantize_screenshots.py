@@ -12,7 +12,10 @@ Usage: python3 priv/demo/quantize_screenshots.py FILE.png [FILE.png ...]
 
 `pngquant` is used when it is installed (its palettes are a little
 better); otherwise Pillow's median cut, with no dithering, so flat areas
-stay flat. Pillow is required in the second case (`pip install Pillow`).
+stay flat, and with its k-means pass, without which a colour few pixels
+hold goes to a larger one nearby: an amber "Attention" came out red, the
+colour of a problem. Pillow is required in the second case (`pip install
+Pillow`).
 """
 
 import os
@@ -35,7 +38,12 @@ def with_pillow(path):
         if image.mode == "P":
             return
         rgb = image.convert("RGB")
-    palette = rgb.quantize(colors=256, method=Image.Quantize.MEDIANCUT)
+    palette = rgb.quantize(
+        colors=256,
+        method=Image.Quantize.MEDIANCUT,
+        kmeans=1,
+        dither=Image.Dither.NONE,
+    )
     palette.save(path, "PNG", optimize=True)
 
 

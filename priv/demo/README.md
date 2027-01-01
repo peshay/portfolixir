@@ -256,7 +256,10 @@ instance seeded as above — **never from a live instance**: the images are
 committed to a public repository, and the script photographs whatever the
 instance shows. It needs Node 22 or newer and Playwright with its Chromium,
 and Python 3 with Pillow (`pip install Pillow`) or `pngquant` for its last
-step. The tour GIF (`tour.gif`) is not produced by the script.
+step. The tour GIF (`tour.gif`) is not produced by the script: it is seven
+windows of 860 × 554 px in English, the dashboard "Holdings" in the three
+accents and in the dark theme, then the section Allocation of "Allocation &
+targets" in both themes and with its table open.
 
 Seed a throwaway database as in "Review walkthrough surfaces", then start the
 server on it, offline and with a throwaway UI password:
@@ -300,7 +303,7 @@ with the violet accent (Sprint 36 F1, I37). A docs page shows them through
 `docs/_includes/screenshot.html`, which picks the page's language and lets
 the reader's system pick the theme; the README shows the English pair in a
 `<picture>`. The script then reduces every PNG to a palette of 256 colours
-(`quantize_screenshots.py`), which keeps the set at about 7.6 MB.
+(`quantize_screenshots.py`), which keeps the set at about 6.7 MB.
 
 Every image is 1440 px wide (the contribution table, the merge list and a
 classification's tree are cropped to their section of the page, 1220 px; the

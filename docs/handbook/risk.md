@@ -28,7 +28,7 @@ their thresholds, the **Concentration (HHI)** with its band, any
 **Asset-class caps**, and, behind a disclosure, the **Correlations** of the
 largest positions.
 
-{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the portfolio metrics and the Crashes section." caption="Breached and undetermined rules come first; a rule's name opens its dialog." %}
+{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the portfolio metrics." caption="Breached and undetermined rules come first; a rule's name opens its dialog." %}
 
 ## What you can do
 

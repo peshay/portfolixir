@@ -115,7 +115,7 @@ an empty instance.
    hide every amount (handy when someone looks over your shoulder), choose
    a light or dark theme, pick an accent colour, and switch the language.
 
-   {% include screenshot.html name="guide-install-first" alt="The empty Overview after the first login: four cards reading 0 and the sidebar with its three groups." caption="The first screen: an empty Overview. The import fills it." %}
+   {% include screenshot.html name="guide-install-first" alt="The empty Overview after the first login: the workflow path above four cards reading 0, and the sidebar with its three groups." caption="The first screen: an empty Overview. The import fills it." %}
 {: .doc-steps}
 
 {% include callout.html text="Left empty, `PORTFOLIXIR_UI_PASSWORD` leaves the web pages open to anyone who reaches them, with no login. Keep it set. Changing it later ends every login made with the old password." %}

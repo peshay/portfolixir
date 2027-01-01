@@ -13,7 +13,7 @@ order: 7
 
 Classifications sorts your securities into trees of categories: the built-in trees Asset class and Currency, which every security fills by itself, and any tree of your own, with names and colours you choose. The index has one row per tree with its categories and levels, how many securities are assigned and how many are not, and the target plan it carries; + creates a new tree. An open tree shows each category with its Positions, Value, Cost and Result, in euro, for the positions filed there today. The view switcher under the tree's name, Everything or one of your views, decides which positions every figure counts. Under a tree of your own, the Target plan section holds that view's target weight per category and its cash target. The drift against the plan is read on the dashboard Allocation & targets.
 
-{% include screenshot.html name="lookup-classifications-and-targets" alt="A classification tree with its categories and their figures, and the target plan below it." caption="Each category row shows Positions, Value, Cost and Result for what is filed in it today." %}
+{% include screenshot.html name="lookup-classifications-and-targets" alt="A classification tree: the form for a new category above the categories, each with its positions, value, cost and result." caption="Each category row shows Positions, Value, Cost and Result for what is filed in it today." %}
 
 ## What you can do
 
