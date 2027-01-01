@@ -22,7 +22,6 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
     ".hs-table th.hs-group" => "a group's heading over the whole table",
     ".dashboard-widget .widget-distance-table tbody th.widget-distance-table__name" => @name,
     ".widget-drift-table tbody th" => @name,
-    ".widget-crash-table tbody th" => @name,
     ".crash-table td.crash-days" => @stacked,
     ".crash-unmatched .crash-windows-table td.crash-actions" => @stacked,
     (".dashboard-widget .widget-distance-table tbody " <>

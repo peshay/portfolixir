@@ -62,7 +62,7 @@ defmodule PortfolixirWeb.Browser.DashboardPeriodTest do
     layout = [
       %{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 1},
       %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 5},
-      %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 5}
+      %{"kind" => "dips", "size" => "L", "col" => 7, "row" => 5}
     ]
 
     pinned =

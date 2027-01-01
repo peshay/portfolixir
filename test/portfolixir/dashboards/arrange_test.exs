@@ -63,7 +63,7 @@ defmodule Portfolixir.Dashboards.ArrangeTest do
          {"performance", "L", 1, 2},
          {"allocation_drift", "T", 9, 2},
          {"movers", "M", 1, 5},
-         {"crashes", "M", 7, 5}
+         {"dips", "M", 7, 5}
        ], {:resize, 0, "M"},
        {[
           {"total_value", "M", 1, 1},
@@ -73,7 +73,7 @@ defmodule Portfolixir.Dashboards.ArrangeTest do
           {"performance", "L", 1, 3},
           {"allocation_drift", "T", 9, 3},
           {"movers", "M", 1, 6},
-          {"crashes", "M", 7, 6}
+          {"dips", "M", 7, 6}
         ], [1, 2, 3, 4, 5, 6, 7]}},
       {"the last of four moved to the first row, a chain of three",
        [{"a", "Z", 1, 1}, {"b", "Z", 1, 2}, {"c", "Z", 1, 3}, {"d", "Z", 1, 4}],

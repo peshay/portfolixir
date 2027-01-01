@@ -114,7 +114,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
         {"performance", "S"},
         {"total_value", "S"},
         {"movers", "L"},
-        {"crashes", "L"},
+        {"dips", "L"},
         {"snapshots", "S"}
       ])
     )
@@ -149,7 +149,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
       assert attribute(view, "#dashboard-movers", "data-window") == window, period
     end
 
-    for without <- ~w(crashes snapshots) do
+    for without <- ~w(dips snapshots) do
       refute has_element?(view, "#{kind(without)} [data-role='widget-period']")
 
       assert text(view, "#{kind(without)} [data-role='widget-menu']") =~
@@ -235,7 +235,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   #   elsewhere, without crashing.
   # - A pin that names no item, or a period the kind lacks, stores nothing.
   test "a stale lock_version on the pin's save shows the stored state", %{conn: conn} do
-    layout = stacked([{"performance", "S"}, {"movers", "L"}, {"crashes", "L"}])
+    layout = stacked([{"performance", "S"}, {"movers", "L"}, {"dips", "L"}])
     dashboard = dashboard!("Alpha", layout)
     view = conn |> german() |> open("/dashboards/#{dashboard.id}")
 

@@ -5977,8 +5977,8 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
 - `widgets`: every registered kind, in the catalogue's order, each with
   `key` (the stable string a layout names: `total_value`, `data_quality`,
   `due`, `off_target`, `performance`, `movers`, `snapshots`,
-  `allocation_drift`, `crashes`, `bitcoin_cycle`, `sale_review`, and since
-  Sprint 32 `distance_to_high`, `crash_chart`, `rebounders` and the
+  `allocation_drift`, `bitcoin_cycle`, `sale_review`, since Sprint 44
+  `dips`, and since Sprint 32 `distance_to_high`, `crash_chart` and the
   sections of Wealth's tabs Allocation & targets, `summary_line` and
   `allocation`, Snapshots, `snapshot_comparison` and `snapshot_list`,
   Risk, `own_rules`, `key_figures`, `crash_section`, `top_holdings`,
@@ -6212,7 +6212,9 @@ the write: `422` `{"errors": {"layout": [<message>], "layout_item":
 {"index", "field", "reason"}}}`, `index` the item's place in the list
 (from 0), `field` the key (`kind`, `size`, `col`, `row`, `settings`,
 `settings.view_id`, `settings.period`, `settings.mode`, `settings.level`)
-and `reason` one of `unknown_kind`,
+and `reason` one of `unknown_kind`, `replaced_kind` (`crashes` and
+`rebounders`, which are `dips` since Sprint 44, the second with
+`settings.mode` `recovery`),
 `unsupported_size`, `off_grid`, `overlap` (with `other`, the index of the
 earlier item it meets), `unknown_view`, `no_view` (a view on a kind that
 takes none), `no_period` (a pinned period on a kind without one),

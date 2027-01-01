@@ -36,6 +36,10 @@ defmodule Portfolixir.Dashboards.Layout do
   pin, a catalogue add or a save that resends the stored layout then goes
   through instead of being refused for an item the operator cannot change.
   Any other unregistered kind is refused, and a create refuses every one.
+  A kind another one took over (`crashes` and `rebounders`, in `dips`:
+  ADR-0062's amendment of 2027-01-01, point 4) is no such kind: a migration
+  turned what was stored, so it is refused (`:replaced_kind`) by the new
+  kind's name, and a layout an agent kept loses no tile in silence.
 
   **The third, a deleted own period** (Sprint 32 T5): a pin
   `saved:<id>` whose period was deleted is dropped from its item's
@@ -73,6 +77,8 @@ defmodule Portfolixir.Dashboards.Layout do
 
   @item_keys ~w(kind size col row settings)
   @setting_keys ~w(view_id period)
+  # Kinds `dips` took over.
+  @replaced ~w(crashes rebounders)
 
   @type item :: %{String.t() => term()}
 
@@ -83,6 +89,7 @@ defmodule Portfolixir.Dashboards.Layout do
           | :unknown_key
           | :missing
           | :unknown_kind
+          | :replaced_kind
           | :unsupported_size
           | :not_an_integer
           | :off_grid
@@ -243,6 +250,13 @@ defmodule Portfolixir.Dashboards.Layout do
   def message(:missing), do: dgettext_noop("errors", "can't be blank")
   def message(:unknown_kind), do: dgettext_noop("errors", "is not a registered widget kind")
 
+  def message(:replaced_kind),
+    do:
+      dgettext_noop(
+        "errors",
+        "was replaced by the widget kind dips: crashes is dips, and rebounders is dips with settings.mode recovery"
+      )
+
   def message(:unsupported_size),
     do:
       dgettext_noop(
@@ -328,6 +342,9 @@ defmodule Portfolixir.Dashboards.Layout do
 
   defp setting_key_refusal(index, nil), do: refuse(index, "settings", :unknown_setting)
   defp setting_key_refusal(index, name), do: refuse(index, "settings." <> name, :unknown_setting)
+
+  defp kind(%{"kind" => key}, _retired, index) when key in @replaced,
+    do: refuse(index, "kind", :replaced_kind)
 
   defp kind(%{"kind" => key}, retired, index) do
     case Widgets.fetch(key) do

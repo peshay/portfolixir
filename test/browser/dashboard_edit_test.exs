@@ -60,7 +60,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
       dashboard!("Alpha", [
         %{"kind" => "performance", "size" => "L", "col" => 1, "row" => 1},
         %{"kind" => "movers", "size" => "L", "col" => 7, "row" => 1},
-        %{"kind" => "crashes", "size" => "L", "col" => 1, "row" => 5}
+        %{"kind" => "dips", "size" => "L", "col" => 1, "row" => 5}
       ])
 
     classes =
@@ -70,7 +70,8 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
         %{"kind" => "movers", "size" => "M", "col" => 7, "row" => 1},
         %{"kind" => "snapshots", "size" => "S", "col" => 1, "row" => 3},
         %{"kind" => "data_quality", "size" => "S", "col" => 4, "row" => 3},
-        %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 3}
+        # A kind of one size: it offers no switch.
+        %{"kind" => "allocation_drift", "size" => "L", "col" => 7, "row" => 3}
       ])
 
     [bar | deleted] =
@@ -236,7 +237,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   shows its size switch inside its tile and the window, each size
   #   44 px each way; no tile shows the grid's handle; each shows ↑ and
   #   ↓. The walk names how many it measured: here six sized tiles, five
-  #   with a switch („Crashes compared“ takes L only), thirteen sizes.
+  #   with a switch („Dips compared“ takes L only), thirteen sizes.
   # - „Total value“ set from S to M keeps the reading order of all six
   #   tiles, where the grid's making room would float „Data quality“
   #   above „Top and flop“ (the S39 closing act, finding 1 of Lane W);
@@ -245,7 +246,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   and course in place, without a reload; its note says so with
   #   „Undo“, in the window, and „Undo“ takes it back. Enter on the
   #   focused size L sets it again, the focus then on the size L.
-  # - ↑ on „Crashes compared“ and ↓ on „Total value“ each move it by one
+  # - ↑ on „Allocation and drift“ and ↓ on „Total value“ each move it by one
   #   in the reading order, said with its position.
   # - At 393 px „Done“ stores the edit; the stored layout read in its
   #   order is the phone's, and at 1200 px the grid draws it so, „Total
@@ -268,7 +269,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
       assert result["measured"]["#{width}-order"] == 6
     end
 
-    # The phone's steps (sizes, ↑ crashes, ↓ „Gesamtwert“ L past „Fällig“,
+    # The phone's steps (sizes, ↑ drift, ↓ „Gesamtwert“ L past „Fällig“,
     # which lays the grid out again) leave 18 empty cells on the grid, the
     # fewest the new order allows; the reflow before the S39 closing act
     # left 42.
@@ -276,7 +277,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
     assert result["measured"]["700"]["columns"] == 2
     assert result["measured"]["393"]["columns"] == 1
-    assert result["order"] == ~w(due total_value movers snapshots crashes data_quality)
+    assert result["order"] == ~w(due total_value movers snapshots allocation_drift data_quality)
 
     stored = Dashboards.get_dashboard(classes.id)
 
@@ -350,7 +351,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     assert [
              %{"kind" => "performance", "col" => 1, "row" => 1},
              %{"kind" => "movers", "col" => 7, "row" => movers_row},
-             %{"kind" => "crashes", "col" => 7, "row" => 1}
+             %{"kind" => "dips", "col" => 7, "row" => 1}
            ] = stored.layout
 
     assert movers_row > 5

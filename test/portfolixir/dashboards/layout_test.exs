@@ -19,6 +19,9 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     unknown_key: "is not a key a widget takes",
     missing: "can't be blank",
     unknown_kind: "is not a registered widget kind",
+    replaced_kind:
+      "was replaced by the widget kind dips: crashes is dips, and rebounders is dips with " <>
+        "settings.mode recovery",
     unsupported_size:
       "is not a size this widget kind takes: the sizes are the families S, M, L and XL, and row",
     not_an_integer: "must be a whole number",
@@ -107,6 +110,27 @@ defmodule Portfolixir.Dashboards.LayoutTest do
       {"a number", [item(7, "S", 1, 1)], {0, "kind", :unknown_kind}},
       {"none", [Map.delete(item("due", "S", 1, 1), "kind")], {0, "kind", :missing}}
     ])
+  end
+
+  # User story (ADR-0062's amendment of 2027-01-01, point 4):
+  # As the agent the operator runs, sending a layout I kept since before „Dips
+  # im Vergleich“ took over „Crashes im Vergleich“ and „Erholer nach Crashes“,
+  # I want it refused by a message that names the new kind,
+  # so that I send the tile under its new name, and none goes missing.
+  #
+  # Acceptance criteria:
+  # - `crashes` and `rebounders` are refused with `replaced_kind`, on a create
+  #   and on a write over a dashboard, also one that still stores the kind: it
+  #   is not dropped like an item of a kind that is gone.
+  # - The message names `dips` and, for the recoveries, the setting.
+  test "a kind that dips took over is refused by the new one's name, never dropped" do
+    for kind <- ~w(crashes rebounders) do
+      sent = [item("due", "S", 1, 1), item(kind, "L", 1, 3)]
+      refused = {1, "kind", :replaced_kind}
+
+      assert {kind, answer(Layout.validate(sent))} == {kind, refused}
+      assert {kind, answer(Layout.validate(sent, stored: sent))} == {kind, refused}
+    end
   end
 
   # The sizes a kind takes are widgets_test.exs; „full“ opens a widget as a
@@ -254,7 +278,7 @@ defmodule Portfolixir.Dashboards.LayoutTest do
           do: {id, movers(%{"view_id" => id}), {0, "settings.view_id", :unknown_view}}
         ) ++
         for(
-          {kind, size} <- [{"due", "S"}, {"crashes", "L"}, {"snapshots", "S"}],
+          {kind, size} <- [{"due", "S"}, {"snapshots", "S"}],
           do: {kind, own.(kind, size), {0, "settings.view_id", :no_view}}
         )
     )
@@ -277,7 +301,7 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     ]
 
     refused = [
-      {:no_period, [{"crashes", "L", "1y"}, {"due", "S", "max"}]},
+      {:no_period, [{"dips", "L", "1y"}, {"due", "S", "max"}]},
       {:unsupported_period,
        for(
          period <-

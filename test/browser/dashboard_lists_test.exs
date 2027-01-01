@@ -2,23 +2,17 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # „Tops und Flops“ L and „Beitrag je Position“ L (Sprint 38 C3; board 03
   # of `ux-design-2026-12-08-sprint38/`; board 01, findings 3 and 9: a
   # half-empty tile, a list without its sum), and „Abstand zum Hoch“ L
-  # (Sprint 39 R1; board 02 of `ux-design-2026-12-10-sprint39/`), and
-  # „Erholer nach Crashes“ L and XL (Sprint 39 R2; board 03 of
-  # `ux-design-2026-12-08-sprint38/`, board 02 rule 4), their rows and
-  # columns in a real browser. LiveViewTest renders the server's markup and
+  # (Sprint 39 R1; board 02 of `ux-design-2026-12-10-sprint39/`), their
+  # rows and columns in a real browser. LiveViewTest renders the server's markup and
   # lays nothing out, so whether the rows stand whole is measured here:
   # the test boots the endpoint on a free loopback port, seeds a synthetic
   # world of twenty ranked funds, a bond without a close and a dollar fund
   # without a rate, a dashboard with the first two tiles at L side by side
-  # and „Abstand zum Hoch“ L under them, „Erholer nach Crashes“ L beside
-  # it and XL under both (and, for the reading order of the closing act
-  # of Sprint 39, „Abstand zum Hoch“ XL at the end), chooses a rising
-  # crash benchmark and names the
-  # crash windows by hand, and drives Chromium through
+  # and „Abstand zum Hoch“ L under them (and, for the reading order of the
+  # closing act of Sprint 39, its XL at the end), and drives Chromium through
   # `dashboard_lists.js`. The figures against the API:
-  # test/portfolixir_web/live/dashboard_lists_l_test.exs,
-  # test/portfolixir_web/live/dashboard_distance_widget_test.exs and
-  # test/portfolixir_web/live/dashboard_rebounders_and_crash_chart_test.exs.
+  # test/portfolixir_web/live/dashboard_lists_l_test.exs and
+  # test/portfolixir_web/live/dashboard_distance_widget_test.exs.
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #
@@ -29,8 +23,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # only, no external network: the browser talks to 127.0.0.1.
   #
   # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30); run alone (async: false),
-  # the module also chooses the crash benchmark (row 27).
+  # dashboards (`Portfolixir.LockTable` row 30).
   use ExUnit.Case, async: false, group: :dashboards
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
@@ -42,25 +35,18 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
-  alias Portfolixir.Crashes
   alias Portfolixir.Dashboards
-  alias Portfolixir.Settings
 
   @moduletag :browser
   @moduletag timeout: 300_000
 
   @script Path.expand("dashboard_lists.js", __DIR__)
 
-  # The walk runs here, once: on the page the four windows give, then, with the
-  # window no fund answers gone, on the three that all answer.
+  # The walk runs here, once.
   setup_all do
     hold_sandbox!(setup_sandbox(%{async: false}), 300_000)
     base_url = serve!()
-    %{path: path, windows: [unanswered | _answered]} = world!()
-
-    walked = run!(@script, %{base_url: base_url, path: path, mode: "walk"})
-    {:ok, _} = Crashes.delete_window(Actor.owner_ui(), unanswered)
-    %{walked: walked, three: run!(@script, %{base_url: base_url, path: path, mode: "three"})}
+    %{walked: run!(@script, %{base_url: base_url, path: world!()})}
   end
 
   defp world! do
@@ -73,13 +59,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     # its 52-week high, so „Abstand zum Hoch“ lists twenty distances
     # (−52 % to −14 %) and the bond without a 52-week high last; that close
     # lies inside the period's start and end, so the rankings keep their
-    # figures. „Erholer nach Crashes“ (Sprint 39 R2): each fund has a close
-    # standing for the start of three windows named by hand, its own low
-    # inside each (60 + i on day −295, 70 + i on −195, 80 + i on −85) and a
-    # close at the end of each one's three months (−202, −100, today), all
-    # under the 52-week high and between the rankings' two closes, so the
-    # other tiles keep their rows. A fourth window, the newest, no fund
-    # answers: it has no close standing for its start.
+    # figures, and so do its three lows (60 + i, 70 + i and 80 + i).
     today = Clock.today()
     day = &Date.add(today, &1)
     world = base_world(name: "Listen", cash_name: "Giro", depot_name: "Depot")
@@ -126,29 +106,6 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     for security <- [bond, dollar],
         do: buy!(world, security, quantity: "10", price: "100", date: day.(-390))
 
-    # A crash benchmark that only rises, so the rule detects no window of
-    # its own, and the four windows named by hand.
-    index = create_security!(name: "Synthetic Rising Index", ticker: "SRX")
-    put_quotes!(index, for(d <- -400..0//5, do: {day.(d), Integer.to_string(500 + d)}))
-    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), index.id)
-
-    windows =
-      for {name, start, trough} <- [
-            {"Synthetic Late Dip", -40, -30},
-            {"Synthetic Summer Dip", -90, -80},
-            {"Synthetic Spring Correction With A Long Name", -200, -190},
-            {"Synthetic Winter Fall", -300, -290}
-          ] do
-        {:ok, window} =
-          Crashes.create_manual_window(Actor.owner_ui(), %{
-            "name" => name,
-            "start" => day.(start),
-            "trough" => day.(trough)
-          })
-
-        "m:#{window.id}"
-      end
-
     {:ok, dashboard} =
       Dashboards.create_dashboard(Actor.owner_ui(), %{
         "name" => "Listen L",
@@ -162,27 +119,25 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
             "row" => 5,
             "settings" => %{}
           },
-          %{"kind" => "rebounders", "size" => "L", "col" => 7, "row" => 5, "settings" => %{}},
-          %{"kind" => "rebounders", "size" => "XL", "col" => 1, "row" => 9, "settings" => %{}},
           # Sprint 39 W3: „Beitrag je Position“ XL, its eight rows with
           # their value course, off the grid in one column.
-          %{"kind" => "contribution", "size" => "XL", "col" => 1, "row" => 13, "settings" => %{}},
+          %{"kind" => "contribution", "size" => "XL", "col" => 1, "row" => 9, "settings" => %{}},
           # „Tops und Flops“ M, its three and three arranged by the same
           # rule.
-          %{"kind" => "movers", "size" => "M", "col" => 1, "row" => 17, "settings" => %{}},
+          %{"kind" => "movers", "size" => "M", "col" => 1, "row" => 13, "settings" => %{}},
           # The closing act of Sprint 39: „Abstand zum Hoch“ XL, its rows'
           # reading order beside the L's.
           %{
             "kind" => "distance_to_high",
             "size" => "XL",
             "col" => 1,
-            "row" => 21,
+            "row" => 17,
             "settings" => %{}
           }
         ]
       })
 
-    %{path: "/dashboards/#{dashboard.id}", windows: windows}
+    "/dashboards/#{dashboard.id}"
   end
 
   # User story (Sprint 38 C3; board 03 „Tops und Flops“ L and „Beitrag je
@@ -212,17 +167,6 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   39). At L and XL, where a row is two lines, its cells are read in
   #   the order they are drawn; where the head is drawn, each cell stands
   #   under its own column's head (the closing act's accessibility pass).
-  # - „Erholer nach Crashes“ (Sprint 39 R2): of the three newest windows
-  #   the one no fund answers draws no column; L and XL draw the other two,
-  #   seven rows each, side by side and sharing the body's whole width,
-  #   at 1200 x 900 (462 and 924 px wide, 448 px high), 834 x 1112 and
-  #   760 x 580; one under the other in a tile under 440 px (393 px, and a
-  #   body of 288 px at 700 px), each row whole, each name on one line.
-  #   With that window gone, the three newest all answer: three columns,
-  #   three rows each at L and seven at XL, side by side on the grid and
-  #   one under the other under 440 px. Every row's figure stands on its
-  #   name's line, the name 2 em wide or more, „mehrfach“ clear of both
-  #   (the closing act of Sprint 39).
   # - At every window one ranking is drawn, the one the switch chose.
   #
   # User story (Sprint 39 W3; ADR-0062's amendment of 2026-12-10, points
@@ -245,13 +189,10 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   tile width of 440 px in one column with each row's value course on
   #   its second line.
   test "„Tops und Flops“ L and „Beitrag je Position“ L: their rows whole in both fonts", %{
-    walked: walked,
-    three: three
+    walked: result
   } do
-    for result <- [walked, three] do
-      assert result["ok"] == true,
-             (result["error"] || "") <> "\nmeasured: " <> inspect(result["measured"])
-    end
+    assert result["ok"] == true,
+           (result["error"] || "") <> "\nmeasured: " <> inspect(result["measured"])
   end
 
   # The walk's own check (the story workflow's fifth rule), each defect
@@ -260,12 +201,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # at 1200 px are named; names of „Abstand zum Hoch“ let wrap are named too,
   # and its L given the
   # phone's two-line rows on the 12-column grid at 834 px (the closing act
-  # of Sprint 39); and „Erholer nach Crashes“
-  # with the columns of before Sprint 39 R2 (three tracks at XL, so two
-  # windows fill two thirds), with the row of before the closing act (a
-  # marked name under its floor of 2 em, its figure off its line, in
-  # columns of 131 px) and with its columns side by side in a 288 px
-  # body, each named;
+  # of Sprint 39);
   # and at 393 x 852 each off-grid rule broken on purpose is named (Sprint
   # 39 W3): both rankings drawn, the halves side by side (L and M), a name
   # wrapped, a switch of 24 px, a chosen option without its fill, its
@@ -281,18 +217,6 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     assert Enum.any?(
              caught,
              &(&1 =~ ~r/„Abstand zum Hoch“, the name .* is taller than one line/)
-           ),
-           inspect(result)
-
-    assert Enum.any?(
-             caught,
-             &(&1 =~ ~r/„Erholer nach Crashes“ XL's 2 columns fill .* of the body/)
-           ),
-           inspect(result)
-
-    assert Enum.any?(
-             caught,
-             &(&1 =~ ~r/„Erholer nach Crashes“ L's columns stand side by side in a body of 288 px/)
            ),
            inspect(result)
 
@@ -328,21 +252,6 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
              caught,
              &(&1 =~
                  ~r/„Abstand zum Hoch“ L, a cell of the row .* stands under another column's head/)
-           ),
-           inspect(result)
-
-    # The row of before the closing act of Sprint 39: a marked name under
-    # its floor, its figure off its line.
-    assert Enum.any?(
-             caught,
-             &(&1 =~
-                 ~r/„Erholer nach Crashes“ L, the name .* em wide in a column of 131 px, under 2/)
-           ),
-           inspect(result)
-
-    assert Enum.any?(
-             caught,
-             &(&1 =~ ~r/„Erholer nach Crashes“ L, the figure of .* is not on its name's line/)
            ),
            inspect(result)
 

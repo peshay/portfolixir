@@ -6556,8 +6556,8 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
 - `widgets`: jede registrierte Art in der Reihenfolge des Katalogs, jede mit
   `key` (der stabile String, den ein Layout nennt: `total_value`,
   `data_quality`, `due`, `off_target`, `performance`, `movers`, `snapshots`,
-  `allocation_drift`, `crashes`, `bitcoin_cycle`, `sale_review`, seit
-  Sprint 32 auch `distance_to_high`, `crash_chart`, `rebounders` und die
+  `allocation_drift`, `bitcoin_cycle`, `sale_review`, seit Sprint 44
+  `dips`, seit Sprint 32 auch `distance_to_high`, `crash_chart` und die
   Abschnitte der Vermögens-Tabs Allokation & Ziele, `summary_line` und
   `allocation`, Snapshots, `snapshot_comparison` und `snapshot_list`,
   Risiko, `own_rules`, `key_figures`, `crash_section`, `top_holdings`,
@@ -6811,7 +6811,9 @@ Element lehnt den Schreibzugriff ab: `422` `{"errors": {"layout":
 [<Meldung>], "layout_item": {"index", "field", "reason"}}}`, `index` die
 Stelle des Elements in der Liste (ab 0), `field` der Schlüssel (`kind`,
 `size`, `col`, `row`, `settings`, `settings.view_id`, `settings.period`,
-`settings.mode`, `settings.level`) und `reason` eines von `unknown_kind`, `unsupported_size`, `off_grid`,
+`settings.mode`, `settings.level`) und `reason` eines von `unknown_kind`,
+`replaced_kind` (`crashes` und `rebounders`, seit Sprint 44 `dips`, das
+zweite mit `settings.mode` `recovery`), `unsupported_size`, `off_grid`,
 `overlap` (mit `other`, dem Index des früheren Elements, auf das es trifft),
 `unknown_view`, `no_view` (eine View an einer Art, die keine nimmt),
 `no_period` (ein angehefteter Zeitraum an einer Art ohne Zeitraum),

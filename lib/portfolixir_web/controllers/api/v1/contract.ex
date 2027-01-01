@@ -54,7 +54,8 @@ defmodule PortfolixirWeb.Api.V1.Contract do
         "Sprint 44, E1 to E3 (ADR-0058, amendment of 2027-01-01, J1 to J5): the crash rule " <>
           "also finds dips, falls from 5 % to under 10 %, for a caller who asks for them, " <>
           "and one read puts the newest falls side by side, a row per security. No window, " <>
-          "key, name or figure of the crashes is changed.",
+          "key, name or figure of the crashes is changed. W3 (ADR-0062, amendment of " <>
+          "2027-01-01): the widget kind dips takes over crashes and rebounders.",
       endpoints: ["GET /api/v1/crashes/comparison"],
       tools: ["portfolixir.crashes.comparison"],
       parameters: [
@@ -82,7 +83,13 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "added beside view_id: mode, fall or recovery, and depth, dip or crash, the view it " <>
           "opens with, fall and dip where none is sent. mode on a performance item at row " <>
           "stays ttwror or value. Any other value is refused as unsupported_value, whose " <>
-          "message names the values of each kind"
+          "message names the values of each kind",
+        "GET /api/v1/widgets (portfolixir.dashboards.list): the kinds crashes and rebounders " <>
+          "are gone, dips takes their place. A stored dashboard's items of both were turned " <>
+          "into dips at their place, in their size and with their view, a rebounders with mode " <>
+          "recovery, and the dashboard's lock_version moved on by one. PUT and POST " <>
+          "/api/v1/dashboards (portfolixir.dashboards.put) refuse a layout that names either " <>
+          "with the reason replaced_kind, whose message names dips"
       ],
       removed_endpoints: [],
       removed_tools: [],

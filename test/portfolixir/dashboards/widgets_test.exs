@@ -23,14 +23,12 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"movers", ~w(S M L), "performance", "Tops und Flops"},
     {"snapshots", ~w(S M), "performance", "Snapshots"},
     {"allocation_drift", ~w(L), "allocation", "Allokation und Drift"},
-    {"crashes", ~w(L), "risk", "Crashes im Vergleich"},
     {"bitcoin_cycle", ~w(L XL full), "analyses", "Bitcoin-Zyklus"},
     {"sale_review", ~w(L row), "analyses", "Verkaufsrückblick"},
     # The themes' kinds (I61).
     {"distance_to_high", ~w(L XL), "analyses", "Abstand zum Hoch"},
     {"crash_chart", ~w(L XL), "risk", "Dips und Crashes"},
     {"dips", ~w(L XL), "risk", "Dips im Vergleich"},
-    {"rebounders", ~w(L XL), "risk", "Erholer nach Crashes"},
     # The sections of Wealth's tabs (I57): „Allokation & Ziele“,
     {"summary_line", ~w(row), "allocation", "Kennzahlen-Zeile"},
     {"allocation", ~w(row), "allocation", "Allokation"},
@@ -147,7 +145,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #   `bitcoin_cycle` as the catalogue answers it.
   # - „Wertentwicklung“ opens its section, „Bitcoin-Zyklus“ its XL,
   #   „Gesamtwert“ its L, „Fällig“ its M, „Kennzahlen des Portfolios“ its
-  #   section, „Crashes im Vergleich“ its one L.
+  #   section, „Allokation und Drift“ its one L.
   # - An unknown key, an atom or another term has none.
   test "every kind has a full form, one of its registered sizes" do
     for kind <- Widgets.kinds() do
@@ -169,7 +167,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert Widgets.full_form("total_value") == "L"
     assert Widgets.full_form("due") == "M"
     assert Widgets.full_form("key_figures") == "row"
-    assert Widgets.full_form("crashes") == "L"
+    assert Widgets.full_form("allocation_drift") == "L"
 
     assert {:ok, %{sizes: performance}} = Widgets.fetch("performance")
     assert {:ok, %{sizes: bitcoin_cycle}} = Widgets.fetch("bitcoin_cycle")
@@ -514,7 +512,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
       {"performance", "year:2027", today, {:error, :unknown_period}},
       {"movers", "year:2027", today, {:error, :unknown_period}},
       {"movers", "quarter", today, {:error, :unknown_period}},
-      {"crashes", "1y", today, {:error, :no_period}},
+      {"dips", "1y", today, {:error, :no_period}},
       {"nope", "1y", today, {:error, :unknown_kind}}
     ]
 
@@ -539,7 +537,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert Widgets.takes_period?("movers", "q3")
     assert Widgets.takes_period?("performance", "year:2024")
     refute Widgets.takes_period?("movers", "quarter")
-    refute Widgets.takes_period?("crashes", "1y")
+    refute Widgets.takes_period?("dips", "1y")
     refute Widgets.takes_period?("nope", "1y")
     refute Widgets.takes_period?("movers", :"1y")
   end
@@ -553,7 +551,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     refute Widgets.translated?("movers", "1y")
     refute Widgets.translated?("performance", "mtd")
     refute Widgets.translated?("performance", "year:2024")
-    refute Widgets.translated?("crashes", "1y")
+    refute Widgets.translated?("dips", "1y")
   end
 
   # User story (Sprint 32 T2):

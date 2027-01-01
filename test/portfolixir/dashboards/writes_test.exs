@@ -574,20 +574,20 @@ defmodule Portfolixir.Dashboards.WritesTest do
   test "the arranged index counts a retired item before it; naming a retired one is refused" do
     gone = item("gone_kind", "S", 1, 9)
     movers = item("movers", "L", 7, 1)
-    crashes = item("crashes", "L", 1, 5)
-    # Tops und Flops dropped onto Crashes im Vergleich, which moves on.
+    dips = item("dips", "L", 1, 5)
+    # Tops und Flops dropped onto Dips im Vergleich, which moves on.
     moved = item("movers", "L", 1, 5)
-    arranged = [moved, item("crashes", "L", 7, 1)]
+    arranged = [moved, item("dips", "L", 7, 1)]
 
     holding = fn name, layout -> overwrite!(dashboard!(name, []), layout: layout) end
     push = fn index -> %{"arrange" => "push", "arranged_index" => index} end
 
-    first = holding.("Retired first", [gone, movers, crashes])
-    last = holding.("Retired last", [movers, crashes, gone])
+    first = holding.("Retired first", [gone, movers, dips])
+    last = holding.("Retired last", [movers, dips, gone])
 
     for {dashboard, sent, index} <- [
-          {first, [gone, moved, crashes], 0},
-          {last, [moved, crashes, gone], 2}
+          {first, [gone, moved, dips], 0},
+          {last, [moved, dips, gone], 2}
         ] do
       assert {:error, {:invalid_fields, %{"arranged_index" => [message]}}} =
                replace(dashboard, sent, push.(index))
@@ -596,9 +596,9 @@ defmodule Portfolixir.Dashboards.WritesTest do
       assert Dashboards.get_dashboard(dashboard.id) == dashboard
     end
 
-    twin = dashboard!("Twin", [movers, crashes])
-    assert {:ok, %{layout: ^arranged}} = replace(twin, [moved, crashes], push.(0))
-    assert {:ok, %{layout: ^arranged}} = replace(first, [gone, moved, crashes], push.(1))
+    twin = dashboard!("Twin", [movers, dips])
+    assert {:ok, %{layout: ^arranged}} = replace(twin, [moved, dips], push.(0))
+    assert {:ok, %{layout: ^arranged}} = replace(first, [gone, moved, dips], push.(1))
   end
 
   # User story (ADR-0062's amendment of 2026-11-25, point 2; I58):
@@ -615,7 +615,7 @@ defmodule Portfolixir.Dashboards.WritesTest do
   #   the item arranged.
   test "an arrangement asked for wrongly, or without room, is refused" do
     # Snapshots, widened to M, moved down onto Tops und Flops.
-    sent = [item("snapshots", "M", 1, 3), item("movers", "L", 1, 3), item("crashes", "L", 7, 3)]
+    sent = [item("snapshots", "M", 1, 3), item("movers", "L", 1, 3), item("dips", "L", 7, 3)]
     last_row = [item("performance", "XL", 1, 200), item("movers", "L", 1, 200)]
     stored = dashboard!("Arranged", [])
     push = %{"arrange" => "push", "arranged_index" => 0}

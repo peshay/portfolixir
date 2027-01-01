@@ -89,7 +89,6 @@ const HEADLINES = {
   "key_figures M": 34,
   "total_value L": 34,
   "performance L": 34,
-  "crashes L": 34,
   "bitcoin_cycle L": 34,
   "crash_chart L": 34,
   "contribution L": 34,
@@ -190,8 +189,8 @@ function measure(page) {
         // cuts what overflows.
         // A table's figure cell is a figure too (the S32 closing act: the
         // walk missed „≈ zum Soll“ cut by the drift table's 437 px in a
-        // 425 px body, and the lowest return of „Crashes im Vergleich“
-        // behind its name's ellipsis): a cell of figures (`td.num`) and a
+        // 425 px body, and a crash window's lowest return behind its name's
+        // ellipsis): a cell of figures (`td.num`) and a
         // figure inside a cell; a table that scrolls sideways keeps its
         // cells reachable, so only a box that clips cuts one.
         const figures = Array.from(
@@ -342,7 +341,7 @@ function measure(page) {
         }
 
         // A table's head whole (the S32 closing act's coverage pass:
-        // „BENCH…“ and „RECO…“ over „Crashes im Vergleich“ L; board 09
+        // „BENCH…“ and „RECO…“ over a table of crash windows; board 09
         // draws them whole): a head cell's words wider than the cell are
         // named, whether the cell cuts them with an ellipsis or not.
         const headCut = [];

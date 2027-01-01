@@ -839,7 +839,7 @@ async function classWalk(browser, dashboard) {
     }
 
     // ↑ and ↓, each by one in the reading order.
-    await reorder(page, at, "crashes", "up", broken);
+    await reorder(page, at, "allocation_drift", "up", broken);
     await reorder(page, at, "total_value", "down", broken);
 
     if (viewport.width === PHONE.width) {
@@ -894,21 +894,21 @@ async function editWalk(browser, at) {
   check(live === "status/polite", "the edit region is " + live + ", not a polite status");
 
   // Sprint 32 E4: Wertentwicklung and Tops und Flops side by side at L,
-  // Crashes im Vergleich under the first.
-  await page.focus("[data-widget-kind='crashes'] [data-role='edit-handle']");
+  // Dips im Vergleich under the first.
+  await page.focus("[data-widget-kind='dips'] [data-role='edit-handle']");
   await page.keyboard.press("ArrowRight");
-  await said(page, "Crashes compared moved right, column 2, row 5", "crashes");
-  check(JSON.stringify(await place(page, "crashes")) === JSON.stringify([2, 5, "L"]),
-    "the arrow key did not move Crashes compared to column 2: " + JSON.stringify(await place(page, "crashes")));
+  await said(page, "Dips compared moved right, column 2, row 5", "dips");
+  check(JSON.stringify(await place(page, "dips")) === JSON.stringify([2, 5, "L"]),
+    "the arrow key did not move Dips compared to column 2: " + JSON.stringify(await place(page, "dips")));
 
   const perfHandle = "[data-widget-kind='performance'] [data-role='edit-handle']";
   await page.focus(perfHandle);
   const scrollBefore = await page.evaluate(() => window.scrollY);
-  // Down onto Crashes compared: it makes room (Sprint 32 E2).
+  // Down onto Dips compared: it makes room (Sprint 32 E2).
   await page.keyboard.press("ArrowDown");
   await said(page, "Performance moved down, column 1, row 2 · 1 widget made room", "performance");
-  check(JSON.stringify(await place(page, "crashes")) === JSON.stringify([7, 5, "L"]),
-    "Crashes compared did not make room: " + JSON.stringify(await place(page, "crashes")));
+  check(JSON.stringify(await place(page, "dips")) === JSON.stringify([7, 5, "L"]),
+    "Dips compared did not make room: " + JSON.stringify(await place(page, "dips")));
   await page.keyboard.press("ArrowUp");
   await said(page, "Performance moved up, column 1, row 1", "performance");
   check((await status(page)).length === 1, "more than the widget's note speaks: " + JSON.stringify(await status(page)));
@@ -944,7 +944,7 @@ async function editWalk(browser, at) {
   await page.mouse.move(drop.x, drop.y + drop.dy / 2, { steps: 5 });
   await page.mouse.move(drop.x, drop.y + drop.dy, { steps: 5 });
   await page.mouse.up();
-  // Crashes compared floats up into the place Tops und Flops left.
+  // Dips compared floats up into the place Tops und Flops left.
   await said(page, "Tops and flops placed at column 7, row " + (drop.rows + 1) + " · 1 widget made room", "movers");
   check(JSON.stringify(await place(page, "movers")) === JSON.stringify([7, drop.rows + 1, "L"]),
     "the drag placed Tops and flops at " + JSON.stringify(await place(page, "movers")));
@@ -994,8 +994,8 @@ async function editWalk(browser, at) {
   await startEditing(page);
   const compact = await page.evaluate(() => {
     const shown = (el) => el !== null && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
-    const up = document.querySelector("[data-widget-kind='crashes'] [data-role='edit-up']");
-    const remove = document.querySelector("[data-widget-kind='crashes'] [data-role='edit-remove']");
+    const up = document.querySelector("[data-widget-kind='dips'] [data-role='edit-up']");
+    const remove = document.querySelector("[data-widget-kind='dips'] [data-role='edit-remove']");
     return {
       handle: shown(document.querySelector("[data-role='edit-handle']")),
       sizes: shown(document.querySelector("[data-role='edit-size']")),
@@ -1021,8 +1021,8 @@ async function editWalk(browser, at) {
     await page.screenshot({ path: path.join(shots, "edit-mode-393.png"), fullPage: true });
   }
 
-  await page.click("[data-widget-kind='crashes'] [data-role='edit-up']");
-  await said(page, "Crashes compared moved up, position 1 of 3", "crashes");
+  await page.click("[data-widget-kind='dips'] [data-role='edit-up']");
+  await said(page, "Dips compared moved up, position 1 of 3", "dips");
   await page.click("[data-role='edit-reset']");
   await said(page, "Unsaved changes discarded.", "bar");
 
@@ -1035,15 +1035,15 @@ async function editWalk(browser, at) {
     return {
       handle: shown(document.querySelector("[data-role='edit-handle']")),
       sizes: shown(document.querySelector("[data-role='edit-size']")),
-      up: shown(document.querySelector("[data-widget-kind='crashes'] [data-role='edit-up']"))
+      up: shown(document.querySelector("[data-widget-kind='dips'] [data-role='edit-up']"))
     };
   });
   console.error("medium edit: " + JSON.stringify(medium));
   check(!medium.handle, "two columns show the grid handle, which drags nothing there");
   check(medium.sizes, "two units show no size switch");
   check(medium.up, "two columns show no reorder");
-  await page.click("[data-widget-kind='crashes'] [data-role='edit-up']");
-  await said(page, "Crashes compared moved up, position 1 of 3", "crashes");
+  await page.click("[data-widget-kind='dips'] [data-role='edit-up']");
+  await said(page, "Dips compared moved up, position 1 of 3", "dips");
   await page.click("[data-role='edit-reset']");
   await said(page, "Unsaved changes discarded.", "bar");
 
@@ -1069,10 +1069,10 @@ async function editWalk(browser, at) {
   await page.waitForFunction(() => document.querySelector("[data-widget-kind='movers']").dataset.size === "S", null, { timeout: 10000 });
   const after = await widthOf("movers");
   check(after < before - 50, "„S“ left Tops and flops " + Math.round(after) + " px wide (was " + Math.round(before) + ")");
-  // Half the grid across, to the half Crashes compared does not stand in.
-  await page.locator("[data-widget-kind='crashes'] [data-role='edit-handle']").scrollIntoViewIfNeeded();
+  // Half the grid across, to the half Dips compared does not stand in.
+  await page.locator("[data-widget-kind='dips'] [data-role='edit-handle']").scrollIntoViewIfNeeded();
   const handle = await page.evaluate(() => {
-    const w = document.querySelector("[data-widget-kind='crashes']");
+    const w = document.querySelector("[data-widget-kind='dips']");
     const h = w.querySelector("[data-role='edit-handle']").getBoundingClientRect();
     const g = document.querySelector("[data-role='dashboard-grid']").getBoundingClientRect();
     const right = Number(w.dataset.col) < 7;
@@ -1083,9 +1083,9 @@ async function editWalk(browser, at) {
   await page.mouse.move(handle.x + handle.dx / 2, handle.y, { steps: 5 });
   await page.mouse.move(handle.x + handle.dx, handle.y, { steps: 5 });
   await page.mouse.up();
-  await page.waitForFunction((col) => document.querySelector("[data-widget-kind='crashes']").dataset.col === col, handle.col, { timeout: 10000 })
+  await page.waitForFunction((col) => document.querySelector("[data-widget-kind='dips']").dataset.col === col, handle.col, { timeout: 10000 })
     .catch(async () => {
-      throw new Error("the drag on the unfolded phone left Crashes compared at " + JSON.stringify(await place(page, "crashes")));
+      throw new Error("the drag on the unfolded phone left Dips compared at " + JSON.stringify(await place(page, "dips")));
     });
   if (shots) {
     await page.screenshot({ path: path.join(shots, "edit-mode-820.png"), fullPage: true });

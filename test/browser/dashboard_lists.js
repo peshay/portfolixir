@@ -1,18 +1,15 @@
 // „Tops und Flops“ L and „Beitrag je Position“ L (Sprint 38 C3; board 03
 // of `ux-design-2026-12-08-sprint38/`; board 01, findings 3 and 9),
 // „Abstand zum Hoch“ L (Sprint 39 R1; the same board 03 and board 02 of
-// `ux-design-2026-12-10-sprint39/`) and „Erholer nach Crashes“ L and XL
-// (Sprint 39 R2), driven in a real Chromium by
+// `ux-design-2026-12-10-sprint39/`), driven in a real Chromium by
 // test/browser/dashboard_lists_test.exs, which boots the endpoint, seeds a
 // synthetic world of twenty ranked funds, a bond without a close and a
 // dollar fund without a rate, stores a dashboard with the first two tiles
-// at L side by side, „Abstand zum Hoch“ L and „Erholer nach Crashes“ L
-// under them, „Erholer nach Crashes“ XL, „Beitrag je Position“ XL,
-// „Tops und Flops“ M and „Abstand zum Hoch“ XL under those, and passes
-// the base URL, the dashboard's path and the mode as JSON in the only
-// argument.
+// at L side by side, „Abstand zum Hoch“ L, „Beitrag je Position“ XL,
+// „Tops und Flops“ M and „Abstand zum Hoch“ XL under them, and passes the
+// base URL and the dashboard's path as JSON in the only argument.
 //
-// mode "walk" measures, on one load of the dashboard, one of its „Day“ and one in
+// It measures, on one load of the dashboard, one of its „Day“ and one in
 // English, in Inter and in DejaVu Sans (fonts.js):
 // - at 1200 x 900, where an L is 462 x 448 and the grid gives its body
 //   its height: „Tops und Flops“ draws seven rows a half in each ranking
@@ -44,24 +41,11 @@
 //   largest drawdown under the name, and on the 12-column grid, at every
 //   width (also at 834 x 1112, 760 x 580 and 1024 x 768 beside the
 //   sidebar, where an L is under 440 px), the table's four columns and
-//   the tile needing no more height than the grid's L (read with its row
-//   partner out of the layout; the closing act of Sprint 39); at L and XL
+//   the tile needing no more height than the grid's L (the closing act of
+//   Sprint 39); at L and XL
 //   (under the lists) each row read in the order it is drawn where it is
 //   two lines, and each cell under its own column's head where the head
 //   is drawn (the closing act's accessibility pass).
-// - „Erholer nach Crashes“ L and XL (Sprint 39 R2; board 03 and board
-//   02, rule 4), at 1200 x 900 (462 and 924 x 448), 834 x 1112, 760 x 580,
-//   700 and 393 px and in a body narrowed to 288 px at 700 px: of the
-//   three newest windows the one no fund answers draws no column, so two
-//   columns, seven rows each; every row whole inside the body, its name
-//   on one line, its figure inside its column and on its name's line, the
-//   name 2 em wide or more, „mehrfach“ (where drawn) inside the column
-//   and clear of the name and the figure (the closing act of Sprint 39); where the body is 404 px or
-//   wider (a tile of 440 px), and on the 12-column grid, whose fixed
-//   height could not hold two windows of seven one under the other (an L
-//   of 395 px at 834 px), the columns side by side on one top, of one
-//   width, sharing the body's whole width; in a narrower body off the grid
-//   one under the other, each the body's width, in their order.
 // - at every window, one ranking drawn, the one the switch chose;
 // - off the grid (Sprint 39 W3; ADR-0062's amendment of 2026-12-10,
 //   points 1 and 4; board 02 of ux-design-2026-12-10-sprint39, rules 1
@@ -75,31 +59,22 @@
 //   the same rule. „Beitrag je Position“ L its six rows, XL its eight,
 //   under a tile width of 440 px in one column, each row's value course
 //   on its second line.
-// mode "three", after the test removed the window no fund answers: the
-// three newest windows all answer, so three columns, three rows each at L
-// and seven at XL, measured as above.
 //
-// Mode "walk" is its own check too (`attack`, `attackOffGrid`), each defect
+// The walk is its own check too (`attack`, `attackOffGrid`), each defect
 // drawn on the page it walks and taken back: the rows of „Tops und Flops“
 // made 12 px taller, so the last rows of a half no longer fit, the names
-// of „Abstand zum Hoch“ let wrap, „Erholer nach Crashes“ XL given the
-// three fixed tracks of before Sprint 39 R2 (two windows fill two
-// thirds), „Tops und Flops“' halves one under the other, „Abstand zum
-// Hoch“ L given the phone's two-line rows on the grid at 834 x 1112, its L
-// and XL rows read in the markup's order of before at 393 px and their
-// head's columns in that order at 1200 px, „Erholer nach Crashes“ L given
-// the row of before
-// the closing act (every row
-// marked „mehrfach“ inline, columns of 131 px: a name narrower than its
-// floor, a figure off its name's line), and its L's columns kept side by
-// side in a 288 px body, each seen named; and at 393 x 852 each off-grid
+// of „Abstand zum Hoch“ let wrap, „Tops und Flops“' halves one under the
+// other, „Abstand zum Hoch“ L given the phone's two-line rows on the grid
+// at 834 x 1112, its L and XL rows read in the markup's order of before at
+// 393 px and their head's columns in that order at 1200 px, each seen
+// named; and at 393 x 852 each off-grid
 // rule of Sprint 39 W3 broken on purpose (both rankings drawn, the halves
 // side by side, a name wrapped onto a second line, a row left out, a
 // small switch, a chosen option without its fill, „Beitrag je Position“
 // XL in two columns, M's halves side by side), each seen named.
 //
 // With DASHBOARD_LISTS_SHOTS naming a directory, the walk also saves the
-// seven tiles there at each window, in the page's own font.
+// five tiles there at each window, in the page's own font.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
@@ -115,7 +90,6 @@ const { resize, undone } = require("./walk");
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
 const board = args.path;
-const mode = args.mode || "walk";
 const shots = process.env.DASHBOARD_LISTS_SHOTS;
 
 const DESK = { width: 1200, height: 900 };
@@ -141,25 +115,6 @@ const DISTANCE = 9;
 const DISTANCE_ROWS_UNDER = 404;
 // Its tiles, L and XL (the reading order, the closing act of Sprint 39).
 const DISTANCE_TILES = ["dashboard-distance", "dashboard-distance-2"];
-// „Erholer nach Crashes“ (S39 R2): its tiles, L first in the layout, the
-// columns it draws in each mode and their rows, by size (board 03: up to
-// seven a window, three where an L holds three), and the body's width
-// under which its windows stand one under the other (app.css, S39 R2).
-const REBOUNDERS = { L: "dashboard-rebounders", XL: "dashboard-rebounders-2" };
-const REBOUND_WANT = {
-  walk: { columns: 2, rows: { L: 7, XL: 7 } },
-  three: { columns: 3, rows: { L: 3, XL: 7 } }
-};
-const REBOUND_STACK_UNDER = 404;
-// The least width a row's name keeps beside its figure, in its own font's
-// em (the closing act of Sprint 39: a name marked „mehrfach“ kept one
-// letter, 0.1 em, in a column of 131 px, and the figure fell to the line
-// under it). Two em is two letters and the ellipsis in DejaVu Sans: what
-// the narrowest column of the grid leaves, an L of three windows at a
-// 760 px window (97 px) beside a rise of three digits („+114,3 %“), where
-// the name measures 2.2 em in DejaVu Sans and 2.6 em in Inter; from a
-// column of 109 px (834 px) it keeps 3 em or more.
-const REBOUND_NAME_EM = 2;
 // One column and two units (dashboard_widths.js).
 const PHONES = [
   { width: 393, height: 852 },
@@ -189,9 +144,7 @@ async function open(page, query = "", locale = "de") {
   for (const selector of [
     "#dashboard-movers [data-role='movers-row']",
     "#dashboard-contribution [data-role='contribution-item']",
-    "#dashboard-distance [data-role='distance-row']",
-    "#" + REBOUNDERS.L + " [data-role='rebounder']",
-    "#" + REBOUNDERS.XL + " [data-role='rebounder']"
+    "#dashboard-distance [data-role='distance-row']"
   ]) {
     try {
       await page.waitForSelector(selector, { timeout: 15000 });
@@ -367,19 +320,12 @@ function measureDistance(page) {
     // The 12-column grid: a dashboard (`container: dashboard`) 720 px wide
     // or more, where an L is as high as the grid's four rows make it (as
     // „Tops und Flops“ L above) and a tile whose content needs more makes
-    // its row grow. The tile's own height is read with its row partner
-    // („Erholer nach Crashes“ L) taken out of the layout for the read, so
-    // a partner that grows does not count.
+    // its row grow; it stands alone in its rows.
     const grid = tile.closest(".dashboard").getBoundingClientRect().width >= 720;
-    const partner = document.getElementById("dashboard-rebounders");
-    const shown = partner.style.display;
-    partner.style.display = "none";
-    const own = Math.round(tile.getBoundingClientRect().height);
-    partner.style.display = shown;
     return {
       body: Math.round(body.getBoundingClientRect().width),
       grid,
-      height: own,
+      height: Math.round(tile.getBoundingClientRect().height),
       l: Math.round(document.getElementById("dashboard-movers").getBoundingClientRect().height),
       rows,
       head,
@@ -406,154 +352,6 @@ function distanceBroken(m, at) {
   if (!two && m.head !== 4) errors.push(at + ": „Abstand zum Hoch“ draws " + m.head + " head columns in a body of " + m.body + " px, not 4");
   if (m.foot !== true) errors.push(at + ": „Abstand zum Hoch“'s footer line is not whole");
   return errors;
-}
-
-// „Erholer nach Crashes“, per size: its body's box, and per column its
-// box and per row whether it stands whole inside the box its tile's
-// clipping parents leave, how many line boxes its name draws and whether
-// its figure stands inside its column.
-function measureRebounders(page) {
-  return page.evaluate((ids) => {
-    const out = {};
-    for (const [size, id] of Object.entries(ids)) {
-      const tile = document.getElementById(id);
-      const body = tile.querySelector("[data-form='wide']");
-      const clipBox = (el) => {
-        const box = { l: -Infinity, t: -Infinity, r: Infinity, b: Infinity };
-        for (let n = el.parentElement; n && n !== tile.parentElement; n = n.parentElement) {
-          const style = getComputedStyle(n);
-          const x = style.overflowX !== "visible";
-          const y = style.overflowY !== "visible";
-          if (!x && !y) continue;
-          const r = n.getBoundingClientRect();
-          if (x) {
-            box.l = Math.max(box.l, r.left + n.clientLeft);
-            box.r = Math.min(box.r, r.left + n.clientLeft + n.clientWidth);
-          }
-          if (y) {
-            box.t = Math.max(box.t, r.top + n.clientTop);
-            box.b = Math.min(box.b, r.top + n.clientTop + n.clientHeight);
-          }
-        }
-        return box;
-      };
-      const inside = (r, box) => r.top >= box.t - 0.5 && r.bottom <= box.b + 0.5 && r.left >= box.l - 0.5 && r.right <= box.r + 0.5;
-      const drawn = (el) => el.getClientRects().length > 0 && el.checkVisibility();
-      const lines = (el) => {
-        const tops = [];
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (!node.textContent.trim()) continue;
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) tops.push(Math.round(r.top));
-        }
-        return new Set(tops).size;
-      };
-      const box = (r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom });
-      const b = body.getBoundingClientRect();
-      const columns = [...body.querySelectorAll("[data-role='rebounders-list']")].filter(drawn).map((column) => {
-        const c = column.getBoundingClientRect();
-        const rows = [...column.querySelectorAll("[data-role='rebounder']")].filter(drawn).map((row) => {
-          const r = row.getBoundingClientRect();
-          const name = row.querySelector("[data-name-slot]");
-          const n = name.getBoundingClientRect();
-          const figure = row.querySelector("[data-role='rebounder-return']").getBoundingClientRect();
-          const mark = row.querySelector("[data-role='rebounder-repeated']");
-          const k = mark && drawn(mark) ? mark.getBoundingClientRect() : null;
-          // Two boxes cross where they share both a stretch across and one
-          // down.
-          const cross = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
-          return {
-            name: name.textContent.replace(/\s+/g, " ").trim().slice(0, 40),
-            whole: inside(r, clipBox(row)),
-            lines: lines(name),
-            figure: figure.left >= c.left - 0.5 && figure.right <= c.right + 0.5,
-            // The name's width in its own font's em (the closing act: a
-            // name marked „mehrfach“ kept one letter in a column of 131 px).
-            em: Math.round((10 * n.width) / parseFloat(getComputedStyle(name).fontSize)) / 10,
-            // The figure on the name's line: their boxes share a stretch
-            // down.
-            beside: figure.top < n.bottom - 0.5 && figure.bottom > n.top + 0.5,
-            // „mehrfach“, where drawn: inside the column, crossing neither
-            // the name nor the figure.
-            mark: k ? k.left >= c.left - 0.5 && k.right <= c.right + 0.5 && !cross(k, n) && !cross(k, figure) : null
-          };
-        });
-        return { key: column.dataset.key, box: box(c), rows };
-      });
-      // The 12-column grid: a dashboard (`container: dashboard`) 720 px
-      // wide or more, where the tile's height is fixed.
-      const dashboard = tile.closest(".dashboard");
-      out[size] = { body: Math.round(b.width), box: box(b), columns, grid: dashboard.getBoundingClientRect().width >= 720 };
-    }
-    return out;
-  }, REBOUNDERS);
-}
-
-function reboundersBroken(m, at, want) {
-  const errors = [];
-  for (const [size, t] of Object.entries(m)) {
-    const name = "„Erholer nach Crashes“ " + size;
-    const cols = t.columns;
-    if (cols.length !== want.columns) errors.push(at + ": " + name + " draws " + cols.length + " columns, not " + want.columns);
-    for (const c of cols) {
-      if (c.rows.length !== want.rows[size]) errors.push(at + ": " + name + ", the column " + c.key + " draws " + c.rows.length + " rows, not " + want.rows[size]);
-      for (const r of c.rows) {
-        if (!r.whole) errors.push(at + ": " + name + ", the row „" + r.name + "“ is not whole inside the body");
-        if (r.lines !== 1) errors.push(at + ": " + name + ", the name „" + r.name + "“ is taller than one line (" + r.lines + " lines)");
-        if (!r.figure) errors.push(at + ": " + name + ", the figure of „" + r.name + "“ leaves its column");
-        if (r.em < REBOUND_NAME_EM) errors.push(at + ": " + name + ", the name „" + r.name + "“ is " + r.em + " em wide in a column of " + Math.round(c.box.r - c.box.l) + " px, under " + REBOUND_NAME_EM);
-        if (!r.beside) errors.push(at + ": " + name + ", the figure of „" + r.name + "“ is not on its name's line in a column of " + Math.round(c.box.r - c.box.l) + " px");
-        if (r.mark === false) errors.push(at + ": " + name + ", „mehrfach“ of „" + r.name + "“ crosses its name or figure or leaves its column");
-      }
-    }
-    if (cols.length === 0) continue;
-    const near = (a, b) => Math.abs(a - b) <= 1;
-    const width = t.box.r - t.box.l;
-    if (t.grid || t.body >= REBOUND_STACK_UNDER) {
-      // Side by side: one top, one width, from the body's left edge to its
-      // right one.
-      const tops = cols.every((c) => near(c.box.t, cols[0].box.t));
-      const order = cols.every((c, i) => i === 0 || c.box.l >= cols[i - 1].box.r - 0.5);
-      const widths = cols.every((c) => near(c.box.r - c.box.l, cols[0].box.r - cols[0].box.l));
-      if (!tops || !order) errors.push(at + ": " + name + "'s columns do not stand side by side in a body of " + t.body + " px");
-      if (!widths) errors.push(at + ": " + name + "'s columns are not of one width in a body of " + t.body + " px");
-      const span = cols[cols.length - 1].box.r - cols[0].box.l;
-      if (!near(cols[0].box.l, t.box.l) || !near(cols[cols.length - 1].box.r, t.box.r))
-        errors.push(at + ": " + name + "'s " + cols.length + " columns fill " + Math.round((100 * span) / width) + " % of the body (" + Math.round(span) + " of " + t.body + " px)");
-    } else {
-      // One under the other: each the body's width, each under the one
-      // before it.
-      const full = cols.every((c) => near(c.box.l, t.box.l) && near(c.box.r, t.box.r));
-      const under = cols.every((c, i) => i === 0 || c.box.t >= cols[i - 1].box.b - 0.5);
-      if (!full || !under) errors.push(at + ": " + name + "'s columns stand side by side in a body of " + t.body + " px");
-    }
-  }
-  return errors;
-}
-
-// „Erholer nach Crashes“ in both fonts.
-async function rebounders(page, at, want) {
-  const results = await eachFont(page, async (font) => ({ at: at + " (" + font.name + ")", m: await measureRebounders(page) }));
-  const errors = [];
-  const measured = [];
-  for (const r of results) {
-    errors.push(...reboundersBroken(r.m, r.at, want));
-    const counts = {};
-    for (const [size, t] of Object.entries(r.m))
-      counts[size] = {
-        body: t.body,
-        grid: t.grid,
-        columns: t.columns.length,
-        rows: t.columns.map((c) => c.rows.length),
-        width: t.columns.map((c) => Math.round(c.box.r - c.box.l)),
-        least_em: Math.min(...t.columns.flatMap((c) => c.rows.map((x) => x.em))),
-        marks: t.columns.reduce((sum, c) => sum + c.rows.filter((x) => x.mark !== null).length, 0)
-      };
-    measured.push({ at: r.at, rebounders: counts });
-  }
-  return { errors, measured };
 }
 
 // „Abstand zum Hoch“ L and XL, the order its cells are read in (the
@@ -873,22 +671,19 @@ async function offGrid(page, size, note = "") {
   return { errors, measured };
 }
 
-async function narrow(page, width, ids = ["dashboard-movers", "dashboard-contribution", "dashboard-distance"]) {
-  await page.evaluate(
-    ([width, ids]) => {
-      for (const id of ids) {
-        const body = document.querySelector("#" + id + " [data-form='wide']");
-        body.style.width = width + "px";
-        body.style.justifySelf = "start";
-      }
-    },
-    [width, ids]
-  );
+async function narrow(page, width) {
+  await page.evaluate((width) => {
+    for (const id of ["dashboard-movers", "dashboard-contribution", "dashboard-distance"]) {
+      const body = document.querySelector("#" + id + " [data-form='wide']");
+      body.style.width = width + "px";
+      body.style.justifySelf = "start";
+    }
+  }, width);
 }
 
 async function shoot(page, name) {
   if (!shots) return;
-  for (const id of ["dashboard-movers", "dashboard-contribution", "dashboard-distance", REBOUNDERS.L, REBOUNDERS.XL, "dashboard-contribution-2", "dashboard-movers-2"]) {
+  for (const id of ["dashboard-movers", "dashboard-contribution", "dashboard-distance", "dashboard-contribution-2", "dashboard-movers-2"]) {
     await page.locator("#" + id).screenshot({ path: path.join(shots, id.replace("dashboard-", "") + "-" + name + ".png") });
   }
 }
@@ -914,7 +709,6 @@ async function walk(browser) {
     errors.push("1200 x 900: „Tops und Flops“ L is " + tile.width + " x " + tile.height + ", not " + TILE.width + " x " + TILE.height);
   add(await both(page, "1200 x 900", { ...whole, beside: true }));
   add(await distance(page, "1200 x 900"));
-  add(await rebounders(page, "1200 x 900", REBOUND_WANT.walk));
   await markedAt(DESK);
   await undone(page, async () => {
     await narrow(page, NARROW);
@@ -928,7 +722,6 @@ async function walk(browser) {
     await shoot(page, String(size.width));
     add(await both(page, name(size), whole));
     add(await distance(page, name(size)));
-    add(await rebounders(page, name(size), REBOUND_WANT.walk));
     caught.push(...(await attack(page, size)));
   }
   await markedAt(NARROWER[1]);
@@ -941,25 +734,17 @@ async function walk(browser) {
     await resize(page, size);
     await shoot(page, String(size.width));
     add(await distance(page, name(size)));
-    add(await rebounders(page, name(size), REBOUND_WANT.walk));
     add(await offGrid(page, size));
-    // In a body of 288 px, where the tile grows with its rows: „Erholer nach
-    // Crashes“ at 700 px (two units), whose windows stand one under the
-    // other; „Abstand zum Hoch“ at 393 px (one column), as on the grid, where
-    // the tile's height is fixed, an L is never under 440 px wide (a
-    // dashboard of 900 px gives it 449 px), so its rows are one line there.
-    const at = "a body of " + NARROW + " px at " + size.width + " px";
-    await undone(page, async () => {
-      if (size === PHONES[1]) {
-        await narrow(page, NARROW, [REBOUNDERS.L, REBOUNDERS.XL]);
-        await shoot(page, "rebounders-body-" + NARROW);
-        add(await rebounders(page, at, REBOUND_WANT.walk));
-      } else {
+    // In a body of 288 px at 393 px (one column), where the tile grows with
+    // its rows: on the grid, where the tile's height is fixed, an L is never
+    // under 440 px wide (a dashboard of 900 px gives it 449 px), so its rows
+    // are one line there.
+    if (size === PHONES[0])
+      await undone(page, async () => {
         await narrow(page, NARROW);
         await shoot(page, "body-" + NARROW + "-393");
-        add(await distance(page, at));
-      }
-    });
+        add(await distance(page, "a body of " + NARROW + " px at " + size.width + " px"));
+      });
     caught.push(...(await attack(page, size)));
   }
   const off = await attackOffGrid(page, PHONES[0]);
@@ -980,32 +765,6 @@ async function walk(browser) {
 
   await leave(context);
   return { errors, measured, caught, off };
-}
-
-// Mode "three": „Erholer nach Crashes“ alone, its three newest windows
-// all answering, at every width the walk measures it.
-async function three(browser) {
-  const errors = [];
-  const measured = [];
-  const add = (r) => {
-    errors.push(...r.errors);
-    measured.push(...r.measured);
-  };
-  const context = await browser.newContext({ viewport: DESK });
-  const page = await context.newPage();
-  await open(page);
-  await shoot(page, "three-1200");
-  add(await rebounders(page, "1200 x 900", REBOUND_WANT.three));
-  for (const size of [...NARROWER, ...[...PHONES].reverse()]) {
-    await resize(page, size);
-    await shoot(page, "three-" + size.width);
-    add(await rebounders(page, size.width + " x " + size.height, REBOUND_WANT.three));
-  }
-  await resize(page, PHONES[1]);
-  await narrow(page, NARROW, [REBOUNDERS.L, REBOUNDERS.XL]);
-  add(await rebounders(page, "a body of " + NARROW + " px at " + PHONES[1].width + " px", REBOUND_WANT.three));
-  await leave(context);
-  return { errors, measured };
 }
 
 // The defects drawn on the grid and in the two units, by the window each is
@@ -1035,44 +794,6 @@ const ATTACKS = [
     names: ["taller than one line"]
   },
   {
-    // „Erholer nach Crashes“ XL with the three fixed tracks of before
-    // Sprint 39 R2, where two windows filled two thirds of the tile.
-    size: DESK,
-    css: "#" + REBOUNDERS.XL + " .widget-rebounders { grid-auto-flow: row !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }",
-    read: async (page, at) => reboundersBroken(await measureRebounders(page), at, REBOUND_WANT.walk),
-    names: ["„Erholer nach Crashes“ XL's 2 columns fill"]
-  },
-  {
-    // Its L given the row of before the closing act of Sprint 39 (a flex
-    // row, the name `flex: 1 1 0`, „mehrfach“ inline between the name and
-    // the figure), every row marked, in a body of 278 px: columns of 131 px,
-    // as an L of three windows has at 1200 px.
-    size: DESK,
-    css: ((L) =>
-      L + " { display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; } " +
-      L + " > .widget-rebounders__name { flex: 1 1 0; } " +
-      L + " > .num { flex: none; margin: 0 !important; } " +
-      L + " > .widget-rebounders__bar { flex: 1 0 100%; margin: 0 !important; } " +
-      L + " > .widget-rebounders__repeated { flex: none; width: auto !important; height: auto !important; margin: 0 !important; " +
-      "padding: 0 4px !important; overflow: visible !important; color: inherit !important; text-indent: 0 !important; }")(
-      "#" + REBOUNDERS.L + " .widget-rebounders__rows > li"
-    ),
-    draw: async (page) => {
-      await page.evaluate((id) => {
-        for (const row of document.querySelectorAll("#" + id + " [data-role='rebounder']")) {
-          const mark = document.createElement("span");
-          mark.className = "widget-rebounders__repeated";
-          mark.dataset.role = "rebounder-repeated";
-          mark.textContent = "mehrfach";
-          row.insertBefore(mark, row.querySelector("[data-role='rebounder-return']"));
-        }
-      }, REBOUNDERS.L);
-      await narrow(page, 278, [REBOUNDERS.L]);
-    },
-    read: async (page, at) => reboundersBroken(await measureRebounders(page), at, REBOUND_WANT.walk).filter((e) => e.includes("„Erholer nach Crashes“ L, ")),
-    names: [" em wide in a column of ", "is not on its name's line"]
-  },
-  {
     // On the grid the head's columns of „Abstand zum Hoch“ in the markup's
     // order of before the closing act of Sprint 39 (the high before the
     // distance), while the cells follow the new one.
@@ -1099,16 +820,6 @@ const ATTACKS = [
       "#dashboard-distance .widget-distance-table tbody > tr > th { flex: 1 0 100%; }",
     read: async (page, at) => distanceBroken(await measureDistance(page), at),
     names: ["px on the grid, more than the grid's L", "head columns in a body of"]
-  },
-  {
-    // The columns of „Erholer nach Crashes“ L kept side by side in a 288 px
-    // body (700 px, where the tile grows with its rows), as no rule under
-    // 440 px would.
-    size: PHONES[1],
-    css: "#" + REBOUNDERS.L + " .widget-rebounders { display: grid !important; } #" + REBOUNDERS.L + " .widget-rebounders__list { display: grid !important; }",
-    draw: (page) => narrow(page, NARROW, [REBOUNDERS.L]),
-    read: async (page, at) => reboundersBroken(await measureRebounders(page), at, REBOUND_WANT.walk),
-    names: ["„Erholer nach Crashes“ L's columns stand side by side"]
   },
   {
     // The rows of „Abstand zum Hoch“ read in the markup's order of before at
@@ -1173,7 +884,7 @@ async function attackOffGrid(page, size) {
 (async () => {
   const browser = await launchChromium();
   try {
-    const { errors, ...rest } = mode === "three" ? await three(browser) : await walk(browser);
+    const { errors, ...rest } = await walk(browser);
     const result = errors.length > 0 ? { ok: false, error: errors.join("\n"), ...rest } : { ok: true, ...rest };
     process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {
