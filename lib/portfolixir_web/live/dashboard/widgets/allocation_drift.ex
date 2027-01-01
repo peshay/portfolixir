@@ -471,9 +471,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           level = level(allocation, assigns.open)
           all = rows(allocation, level)
           unvalued = (level || allocation).unvalued_position_count
+          split = split(level)
+          lines = Enum.count([unvalued > 0, split != nil], & &1)
 
           {rows, hidden, unlisted} =
-            fitted(allocation, level, all, Map.get(assigns.item, :full, false), unvalued)
+            fitted(allocation, level, all, Map.get(assigns.item, :full, false), lines)
 
           plan? = allocation.has_plan
 
@@ -485,6 +487,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             hidden: hidden,
             unvalued: unvalued,
             unlisted: unlisted,
+            split: split,
             beyond: off_target(allocation),
             # Without a plan there is no target and no deviation to draw. The
             # bars are of the top level, whose table is their legend, and they
@@ -504,6 +507,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             hidden: 0,
             unvalued: 0,
             unlisted: [],
+            split: nil,
             beyond: [],
             shares: [],
             untargeted: false,
@@ -523,9 +527,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       action_role="allocation-edit-targets"
     >
       <%!-- Sprint 32 L2 (board 07 ③): the plan the drift is measured
-           against is the footer's scope, before the count and the view; what
-           else the figures rest on follows. Each is a part of its own, so a
-           line too short for all leaves the last ones out, never the plan. --%>
+           against is the footer's scope, before the count and the view; where
+           there are several portfolios the one it reads stands first. Each is
+           a part of its own, so a line too short for all leaves the last ones
+           out. --%>
       <:scope :if={@ready}><span :for={{{role, part}, index} <- Enum.with_index(foot(@card, @plan?, @beyond, @scope_label))} data-role={"allocation-drift-#{role}"}><%= if index > 0, do: " · " %><%= part %></span></:scope>
       <:info>
         <%= gettext("Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target has no drift, and a target of 0% is a target.") %>
@@ -664,6 +669,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <.link :if={Map.get(@item, :full_href)} patch={@item.full_href}><%= gettext("Show all rows") %></.link>
       </p>
       <p :if={@unlisted != []} class="hint widget-drift-hint widget-drift-unlisted" data-role="allocation-drift-unlisted" title={Enum.map_join(@unlisted, ", ", &(&1.name <> " " <> points(&1.drift_weight)))}><span><%= gettext("Not listed here, at ±%{pp} pp or more:", pp: threshold_pp()) %></span> <span data-name-slot><%= hd(@unlisted).name %></span> <span class={["num", sign_class(hd(@unlisted).drift_weight)]}><%= points(hd(@unlisted).drift_weight) %></span><span :if={length(@unlisted) > 1}> · <%= ngettext("%{count} more", "%{count} more", length(@unlisted) - 1) %></span></p>
+      <%!-- Why the amounts below a category can point the other way than its
+           own: the plan's targets do not add up (the editor says so too). --%>
+      <p :if={@split} class="hint widget-drift-hint" data-role="allocation-drift-split"><%= gettext("In the plan the subcategories' targets add up to %{sum}%, not to %{target}%.", @split) %></p>
       <%!-- A level the plan does not reach: why its columns hold dashes. --%>
       <p :if={@untargeted} class="hint widget-drift-hint" data-role="allocation-drift-untargeted"><%= gettext("The plan sets no target on this level, so there is no drift here.") %></p>
       <%!-- ADR-0023: arithmetic, display only, said once, on every level. --%>
@@ -735,16 +743,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     end
   end
 
-  # The footer's parts in the order they are left out from the end: the plan,
-  # the rows off target, the view, then the portfolio where there are several
-  # (MO4) and what the targets are measured against.
+  # The footer's parts, of which a short line leaves out the last: the
+  # portfolio where there are several (MO4; its weights are not the ones of a
+  # tile beside it that reads them all), the plan, the rows off target, the
+  # view and what the targets are measured against.
   defp foot(card, plan?, beyond, scope_label) do
     for {_role, part} = named <- [
+          portfolio:
+            card.portfolio_name && gettext("Portfolio %{name}", name: card.portfolio_name),
           basis: basis_line(card, plan?),
           count: plan? && count_line(beyond),
           view: scope_label,
-          portfolio:
-            card.portfolio_name && gettext("Portfolio %{name}", name: card.portfolio_name),
           portion: plan? && portion(card.allocation)
         ],
         part,
@@ -763,8 +772,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # The rows of the level that are drawn, how many are not, and the
   # categories off target nobody would see: naming those takes a line, which
   # may take a row.
-  defp fitted(allocation, level, all, full?, unvalued) do
-    lines = if unvalued > 0, do: 1, else: 0
+  defp fitted(allocation, level, all, full?, lines) do
     {rows, hidden} = drawn(all, full?, lines)
 
     if unlisted(allocation, level, rows) == [] do
@@ -774,6 +782,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       {rows, hidden, unlisted(allocation, level, rows)}
     end
   end
+
+  # What the plan's targets of an open category's subcategories add up to
+  # (the read's `child_target_sum`) and its own, where the two differ as the
+  # table prints them; else nil.
+  defp split(%{has_target: true, child_target_sum: %Decimal{} = sum} = level) do
+    [sum, target] = Enum.map([sum, level.target_weight], &Format.percent/1)
+    if sum != target, do: %{sum: sum, target: target}
+  end
+
+  defp split(_level), do: nil
 
   defp basis_line(card, true) do
     tree = ClassificationName.display(card.tree)

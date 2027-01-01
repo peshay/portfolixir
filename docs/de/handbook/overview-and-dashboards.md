@@ -191,7 +191,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Bearbeitungsmodus; die Vorlage hat keinen (**Anpassen** kopiert sie
   zuerst). Jedes Widget erhält einen Griff, einen Größenschalter mit den
   Größen seiner Art und **×**, und neben dem Raster öffnet sich der Katalog
-  **Widget hinzufügen**: Antippen fügt das Widget am ersten freien Platz in
+  **Widget hinzufügen** (unter 600 px gibt es ihn nicht: Dort fügt **Alle
+  Widgets** eines hinzu, außerhalb des Bearbeitungsmodus): Antippen fügt das Widget am ersten freien Platz in
   seiner kleinsten Größe hinzu. Ein Griff lässt sich im breiten Raster
   ziehen oder fokussieren und mit den Pfeiltasten (eine Spalte oder Zeile
   je Druck) und Entf bedienen. **Die anderen rücken nach** (Sprint 32):
@@ -797,6 +798,11 @@ du das Dashboard verlässt (Sprint 43; Ergänzung von ADR-0062 vom
   abseits liegt und in keiner Zeile der offenen Ebene steht, und wie viele es
   noch gibt: „Hier nicht zu sehen, ab ±5 pp: Plattformen -9,0 pp · 2 weitere“.
   Der Tooltip nennt alle.
+- **Ziele, die nicht aufgehen, werden genannt.** Ergeben die Ziele der
+  Unterkategorien einer offenen Kategorie zusammen etwas anderes als ihr
+  eigenes, nennt eine Zeile beides: „Im Plan ergeben die Ziele der
+  Unterkategorien 43,0%, nicht 33,0%“. Ihre Beträge können dann anders herum zeigen als der
+  der Kategorie; aufgelöst wird das im Editor des Plans.
 - **Es bleibt eine Anzeige** (ADR-0023). Jede Ebene mit einer Drift sagt
   „nur Anzeige, kein Auftrag“. Nichts daran erzeugt, speichert oder sendet
   einen, und Gebühren oder Steuern sind nicht enthalten.
@@ -815,7 +821,9 @@ du das Dashboard verlässt (Sprint 43; Ergänzung von ADR-0062 vom
 
 Dein Agent liest `rebalance_quantity`, `unit_price`, `price_date` und
 `hint_basis` jeder Position in
-`GET /api/v1/portfolios/:portfolio_id/allocation`.
+`GET /api/v1/portfolios/:portfolio_id/allocation`. **Das Vorzeichen ist dort
+umgekehrt**: `rebalance_quantity` trägt das der Drift, „+5 Stück“ hier ist
+dort also `-5`, und über 0 heißt: Stücke zu verkaufen.
 
 ### Die volle Größe
 

@@ -299,6 +299,11 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
              "Stray" => {nil, nil, false, nil}
            }
 
+    # The sign is the drift's, and the payload says so itself (Sprint 43,
+    # closing act): a reader of the figure alone would buy where it says sell.
+    assert Allocation.computation_basis().rebalance_quantity =~
+             "above 0 is units to sell, below 0 units to buy"
+
     for %{unit_price: %Decimal{} = price} = position <- positions do
       amount = Decimal.mult(position.rebalance_quantity, price)
 

@@ -245,6 +245,9 @@ defmodule Portfolixir.Portfolios.Allocation do
           "its category's drift_value shared by market value within the category's rolled-up " <>
           "value, and rebalance_quantity is that share at the position's implied unit price " <>
           "(market_value / quantity)",
+      rebalance_quantity:
+        "the units that close the gap, in drift_value's sign: above 0 is units to sell, " <>
+          "below 0 units to buy; display arithmetic, without fees or taxes, never an order",
       unit_price:
         "the price rebalance_quantity was divided by, in base currency: a held position's " <>
           "implied unit price, of price_date (its latest quote, or its last own booked price " <>

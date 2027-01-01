@@ -709,7 +709,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   #
   # Acceptance criteria:
   # - „Allokation und Drift“ names the portfolio whose allocation it
-  #   draws; „Abseits des Ziels“ says it reads every portfolio.
+  #   draws, and first: a short line leaves its last parts out (Sprint 43,
+  #   closing act). „Abseits des Ziels“ says it reads every portfolio.
   # - With one portfolio neither names it: the cases beside this one.
   test "with two portfolios each drift widget says which it reads", %{conn: conn} do
     first = base_world(name: "First Synthetic")
@@ -720,8 +721,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     page = conn |> open("/") |> document()
 
     assert text(page, "#{@drift} [data-role='widget-scope']") ==
-             "No active plan on Steering: the actual weights alone. · View Everything · " <>
-               "Portfolio First Synthetic"
+             "Portfolio First Synthetic · No active plan on Steering: the actual weights " <>
+               "alone. · View Everything"
 
     assert text(page, "#{@off_target} [data-role='attention-explainer']") ==
              "Categories ±5 pp or more off their target weight, at every tree level, in every portfolio."

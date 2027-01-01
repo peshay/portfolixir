@@ -5221,8 +5221,8 @@ Beispiel-Payloads für Konten:
   `rebalance_quantity` es ist. `price_date` nennt den Tag des Preises, zu dem
   eine gehaltene Position bewertet ist, `quote_date` (unten) den einer
   Position ohne Bestand. Mit den Positionszeilen nennt `computation_basis` im
-  Payload, was der Drift-Anteil (`drift_value`), `unit_price` und
-  `hint_basis` sind, und diese Lücken. Ein gehaltenes Wertpapier ohne Wert
+  Payload, was der Drift-Anteil (`drift_value`), `rebalance_quantity` mit
+  seinem Vorzeichen, `unit_price` und `hint_basis` sind, und diese Lücken. Ein gehaltenes Wertpapier ohne Wert
   (ohne Kurs oder ohne Wechselkurs) steht in keinem Gewicht und in keiner
   Positionszeile: `unvalued_position_count` (Ganzzahl) zählt solche
   Wertpapiere, an einer Kategorie die in ihr und ihren Unterkategorien, am
