@@ -295,9 +295,10 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   # so that a shorter benchmark history never reads as a shorter portfolio.
   #
   # Acceptance criteria:
-  # - A late benchmark's row says from which day it is compared and how many
-  #   flows enter through the opening value; one without a close before the
-  #   last flow covers no window, and its delta is a dash.
+  # - A late benchmark's row says from which close it is compared, the one the
+  #   ⓘ names (#1609), and how many flows until then enter through the opening
+  #   value; one without a close before the last flow covers no window, and its
+  #   delta is a dash.
   # - The portfolio stood at +5 % on the late one's first close. The pointer
   #   and the card read the benchmark's own return since that close, the
   #   API's, +10.0 %, not the height it is drawn at, +15.5 %.
@@ -315,7 +316,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert text(page, @card) =~ "Benchmark-Vergleich (1J)"
 
     assert rows(page, "[data-role='benchmark-coverage']") == [
-             "ab #{german_day(14)} — 1 früherer Fluss geht über den Anfangswert ein",
+             "ab dem ersten Kurs am #{german_day(15)}: 1 Fluss bis dahin geht über den Anfangswert ein",
              "kein abgedecktes Fenster — 2 Flüsse vor dem ersten bepreisten Tag der Benchmark"
            ]
 

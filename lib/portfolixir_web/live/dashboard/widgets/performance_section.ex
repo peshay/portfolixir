@@ -540,9 +540,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   end
 
   # The covered window as a basis line (UX-DR13) when it is narrower than the
-  # period: where the comparison starts and how many earlier flows enter
-  # through its opening value instead of on their own day — or, when the
-  # benchmark has no priced day at all, that nothing is covered.
+  # period: the benchmark's first close, which the comparison starts from, and
+  # how many flows until then enter through its opening value instead of on
+  # their own day — or, when the benchmark has no priced day at all, that
+  # nothing is covered. The window begins on the day after that close; the line
+  # names the close alone, as the table and the ⓘ do (#1609).
   defp coverage_note(%{window: %{start_date: nil}, excluded_flows: excluded}) do
     ngettext(
       "no covered window — %{count} flow before the benchmark's first priced day",
@@ -551,12 +553,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     )
   end
 
-  defp coverage_note(%{window: %{start_date: start_date}, excluded_flows: excluded}) do
+  defp coverage_note(%{window: %{rebase_day: first_close}, excluded_flows: excluded}) do
     ngettext(
-      "from %{date} — %{count} earlier flow enters through the opening value",
-      "from %{date} — %{count} earlier flows enter through the opening value",
+      "from its first close on %{date}: %{count} flow until then enters through the opening value",
+      "from its first close on %{date}: %{count} flows until then enter through the opening value",
       length(excluded),
-      date: Format.date(start_date)
+      date: Format.date(first_close)
     )
   end
 

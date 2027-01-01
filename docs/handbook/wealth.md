@@ -579,8 +579,11 @@ figure, beside the bought-once pair and the two IRRs on identical flows,
 under a year the two MWRs. Each side is asked about its own days without
 money: a portfolio that lost all its money on the tenth day shows `—` beside
 the benchmark's own MWR. Where the portfolio's money was paid out, the row
-says "no figure, days without money" for both. A flow dated before the
-benchmark's first quote is left out and the block names the covered window.
+says "no figure, days without money" for both. Where the benchmark's quotes
+begin later than the period, the block names its first close, "from its first
+close on 2026-11-28: 2 flows until then enter through the opening value": a
+flow dated before it is not invested on its own day but is part of the value
+the comparison starts with.
 The synthetic portfolio is frictionless, which biases the comparison against
 the real portfolio — the conservative direction. One line under the rows says
 how large that bias was: "Paid in
