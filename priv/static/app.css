@@ -19548,6 +19548,17 @@ th .table-sort.dips-sort {
     font-size: 15px;
   }
 }
+
+/* A section on the grid under a finger (a tablet): its switches and
+   „Ansicht merken“ are the 44 px their family is everywhere else, which
+   the small switch above outranks. A tile keeps the small one, its head
+   being a track of the grid's height. */
+@media (pointer: coarse) {
+  .widget--row .widget__switch .segmented-control__option,
+  .widget--row .widget__keep {
+    min-height: 44px;
+  }
+}
 /* --- S43 V2 end --- */
 
 /* „Allokation und Drift“: „≈ zum Soll“ as the table's fifth column. */
