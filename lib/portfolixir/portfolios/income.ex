@@ -117,11 +117,17 @@ defmodule Portfolixir.Portfolios.Income do
   end
 
   defp build(transactions, base_currency, opts) do
-    entries =
+    payments =
       transactions
       |> Ledger.counts_as_of(opts[:as_of])
       |> Enum.filter(&(&1.type in ["dividend", "interest"]))
-      |> Enum.map(&entry(&1, base_currency))
+
+    rates =
+      payments
+      |> Enum.flat_map(&[{cash_currency(&1), &1.date}, {base_currency, &1.date}])
+      |> Fx.dated_rates(:through)
+
+    entries = Enum.map(payments, &entry(&1, base_currency, rates))
 
     {converted, unconverted} = Enum.split_with(entries, & &1.converted)
 
@@ -243,7 +249,7 @@ defmodule Portfolixir.Portfolios.Income do
   # One normalised income entry, with both native and base-currency amounts. The
   # base-currency amounts feed the matrix and totals; the native gross/tax/net
   # and `currency` keep the original visible.
-  defp entry(tx, base_currency) do
+  defp entry(tx, base_currency, rates) do
     native_net = tx.gross_amount || @zero
     # #1309 (D-5, Sprint 22): interest, a bond's coupon included, is read
     # as a dividend is; the tax withheld on it is stored in taxes alike.
@@ -251,8 +257,8 @@ defmodule Portfolixir.Portfolios.Income do
     native_gross = gross_of(tx)
     cash_currency = cash_currency(tx)
 
-    {gross, converted?} = convert(native_gross, cash_currency, base_currency, tx.date)
-    {tax, _} = convert(native_tax, cash_currency, base_currency, tx.date)
+    {gross, converted?} = convert(native_gross, cash_currency, base_currency, tx.date, rates)
+    {tax, _} = convert(native_tax, cash_currency, base_currency, tx.date, rates)
     net = Decimal.sub(gross, tax)
 
     %{
@@ -391,15 +397,15 @@ defmodule Portfolixir.Portfolios.Income do
   # `Portfolixir.Portfolios.Valuation`. A missing rate path flags the entry as
   # unconverted: it keeps its native amount for the detail and stays out of
   # every total (K07).
-  defp convert(%Decimal{} = amount, from, base, %Date{} = date)
+  defp convert(%Decimal{} = amount, from, base, %Date{} = date, rates)
        when is_binary(from) and is_binary(base) do
-    case Fx.convert(amount, from, base, date) do
+    case Fx.convert_dated(amount, from, base, date, rates) do
       {:ok, converted} -> {converted, true}
       {:error, _reason} -> {amount, false}
     end
   end
 
-  defp convert(%Decimal{} = amount, _from, _base, _date), do: {amount, true}
+  defp convert(%Decimal{} = amount, _from, _base, _date, _rates), do: {amount, true}
 
   # The ADR-0015 amendment of 2026-10-07 (the income report's sibling of
   # #1107): a booking's cash and taxes are in its CASH ACCOUNT's currency, the

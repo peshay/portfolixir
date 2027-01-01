@@ -250,10 +250,16 @@ defmodule Portfolixir.Portfolios.Costs do
   """
   @spec series([Transaction.t()], String.t()) :: {[map()], [map()]}
   def series(transactions, base) when is_list(transactions) and is_binary(base) do
+    legs = Enum.flat_map(transactions, &cost_legs/1)
+
+    rates =
+      legs
+      |> Enum.flat_map(&[{&1.currency_code, &1.date}, {base, &1.date}])
+      |> Fx.dated_rates(:on)
+
     {converted, excluded} =
-      transactions
-      |> Enum.flat_map(&cost_legs/1)
-      |> Enum.map(&convert_cost(&1, base))
+      legs
+      |> Enum.map(&convert_cost(&1, base, rates))
       |> Enum.split_with(&match?({:ok, _}, &1))
 
     {for({:ok, %{} = cost} <- converted, do: cost),
@@ -331,13 +337,13 @@ defmodule Portfolixir.Portfolios.Costs do
 
   defp cost_currency(tx), do: tx.currency_code
 
-  defp convert_cost(%{amount: nil}, _base), do: {:ok, nil}
+  defp convert_cost(%{amount: nil}, _base, _rates), do: {:ok, nil}
 
-  defp convert_cost(cost, base) do
+  defp convert_cost(cost, base, rates) do
     if Decimal.equal?(cost.amount, @zero) do
       {:ok, nil}
     else
-      case Fx.convert_on(cost.amount, cost.currency_code, base, cost.date) do
+      case Fx.convert_dated(cost.amount, cost.currency_code, base, cost.date, rates) do
         {:ok, converted} -> {:ok, Map.put(cost, :amount_base, converted)}
         {:error, :no_rate} -> {:excluded, cost}
       end

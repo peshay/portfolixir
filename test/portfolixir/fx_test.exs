@@ -2,6 +2,7 @@ defmodule Portfolixir.FxTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
   import Portfolixir.WorldFixtures, only: [put_rate!: 3]
 
   alias Portfolixir.Fx
@@ -153,6 +154,55 @@ defmodule Portfolixir.FxTest do
 
     assert {:ok, carried} = Fx.convert(Decimal.new("100"), "EUR", "USD", later)
     assert_decimal(carried, "125")
+  end
+
+  # User story (ADR-0035, #1611; Sprint 45's closing act):
+  # As a local portfolio maintainer with thousands of bookings in foreign
+  # currencies,
+  # I want the rates of all their days loaded at once to answer exactly what
+  # the single lookup answers,
+  # so that a report converts without a query per booking and no figure
+  # changes by it.
+  #
+  # Acceptance criteria:
+  # - Every pair and day gives the same amount, digit for digit, and the same
+  #   refusal both ways: `:on` the rate of exactly that day, `:through` the most
+  #   recent one on or before it. So do the days before the first rate, between
+  #   two and after the last, the hub, the pence and a currency without a rate.
+  # - The rates of any number of bookings are two queries, of none none.
+  test "dated_rates/2 answers for every pair and day what the single lookup answers" do
+    put_rate!("USD", @earlier, "1.07")
+    put_rate!("USD", @day, "1.23")
+    put_rate!("GBP", Date.add(@earlier, 1), "0.83")
+    currencies = ["EUR", "USD", "GBP", "GBX", "NOK"]
+    days = for offset <- -2..6, do: Date.add(@earlier, offset)
+    needed = for currency <- currencies, day <- days, do: {currency, day}
+    amount = Decimal.new("1234.5678")
+
+    for {reading, single} <- [on: &Fx.convert_on/4, through: &Fx.convert/4] do
+      {rates, queries} = capture_queries(fn -> Fx.dated_rates(needed, reading) end)
+      assert length(queries) == 2
+
+      differing =
+        for from <- currencies,
+            to <- currencies,
+            day <- days,
+            bulk = Fx.convert_dated(amount, from, to, day, rates),
+            bulk != single.(amount, from, to, day),
+            do: {reading, from, to, day, bulk}
+
+      assert differing == []
+
+      # A day asked alone is the first of its series, which opens with a
+      # carried rate.
+      alone = Date.add(@earlier, 2)
+      rates = Fx.dated_rates([{"USD", alone}, {"EUR", alone}], reading)
+
+      assert Fx.convert_dated(amount, "USD", "EUR", alone, rates) ==
+               single.(amount, "USD", "EUR", alone)
+    end
+
+    assert {%{}, []} = capture_queries(fn -> Fx.dated_rates([], :on) end)
   end
 
   # User story:

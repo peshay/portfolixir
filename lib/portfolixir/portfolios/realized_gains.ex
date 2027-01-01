@@ -114,10 +114,12 @@ defmodule Portfolixir.Portfolios.RealizedGains do
 
     matched = Enum.map(traded_securities(), &security_trades/1)
 
+    closed = Enum.flat_map(matched, fn {closed, _unmatched} -> closed end)
+    rates = close_date_rates(closed, base)
+
     {converted, excluded} =
-      matched
-      |> Enum.flat_map(fn {closed, _unmatched} -> closed end)
-      |> Enum.map(&convert_trade(&1, base))
+      closed
+      |> Enum.map(&convert_trade(&1, base, rates))
       |> Enum.split_with(&match?({:ok, _}, &1))
 
     unmatched =
@@ -156,7 +158,7 @@ defmodule Portfolixir.Portfolios.RealizedGains do
         window: window(full, annual, "grouped by each trade's close date"),
         # #1317: both paths of realized_base (realized_base_source), not the
         # close-date rate alone; the close-date path reads the rate stored on
-        # that day only (`Fx.convert_on/4`), never an earlier one.
+        # that day only (`Fx.dated_rates/2`, `:on`), never an earlier one.
         reference:
           "close_date_rate: the EUR hub rate stored on each trade's close date, never a " <>
             "neighbouring day's (D-1, issue #724); settlement_legs: no rate, the trade's " <>
@@ -233,12 +235,16 @@ defmodule Portfolixir.Portfolios.RealizedGains do
   def newest_trades(limit, opts \\ []) when is_integer(limit) and limit > 0 do
     base = Keyword.get_lazy(opts, :base_currency, &default_base/0)
 
-    {converted, excluded} =
-      Ledger.closed_trades_of_sold_securities()
-      |> Enum.flat_map(fn {security, closed} ->
+    rows =
+      Enum.flat_map(Ledger.closed_trades_of_sold_securities(), fn {security, closed} ->
         Enum.map(closed, &{trade_row(security, &1), &1})
       end)
-      |> Enum.map(fn {row, trade} -> {convert_trade(row, base), trade} end)
+
+    rates = rows |> Enum.map(&elem(&1, 0)) |> close_date_rates(base)
+
+    {converted, excluded} =
+      rows
+      |> Enum.map(fn {row, trade} -> {convert_trade(row, base, rates), trade} end)
       |> Enum.split_with(&match?({{:ok, _row}, _trade}, &1))
 
     trades =
@@ -456,15 +462,22 @@ defmodule Portfolixir.Portfolios.RealizedGains do
     }
   end
 
-  # D-1's rate-availability clause is the reason this is `convert_on/4` and
-  # not `convert/4`: the latter values at the most recent rate ON OR BEFORE the
-  # date, so a sale on an unpriced day would be converted at a neighbouring
-  # date's rate -- exactly what the signed decision forbids -- and would be
-  # excluded only when no rate path existed at all.
+  # The rate stored on each trade's close date, all read at once (ADR-0035).
+  defp close_date_rates(trades, base) do
+    trades
+    |> Enum.flat_map(&[{&1.currency_code, &1.close_date}, {base, &1.close_date}])
+    |> Fx.dated_rates(:on)
+  end
+
+  # D-1's rate-availability clause is the reason the rates are read `:on` the
+  # day and not `:through` it: the latter values at the most recent rate ON OR
+  # BEFORE the date, so a sale on an unpriced day would be converted at a
+  # neighbouring date's rate -- exactly what the signed decision forbids -- and
+  # would be excluded only when no rate path existed at all.
   #
   # #1198: a trade a lot of which has no leg in its sell's currency has no
   # result to convert; it is excluded under its own reason.
-  defp convert_trade(%{unavailable_reason: reason} = trade, _base)
+  defp convert_trade(%{unavailable_reason: reason} = trade, _base, _rates)
        when reason in [
               :missing_settlement_leg,
               :third_currency,
@@ -479,12 +492,23 @@ defmodule Portfolixir.Portfolios.RealizedGains do
   # cash its bookings moved (`cash_result`), the sale's settlement less the
   # lots', with no rate looked up (`realized_base_source: :settlement_legs`).
   # Every other trade keeps D-1's close-date conversion (`:close_date_rate`).
-  defp convert_trade(%{cash_result: %{currency_code: base, realized: realized}} = trade, base),
-    do:
-      {:ok, Map.merge(trade, %{realized_base: realized, realized_base_source: :settlement_legs})}
+  defp convert_trade(
+         %{cash_result: %{currency_code: base, realized: realized}} = trade,
+         base,
+         _rates
+       ),
+       do:
+         {:ok,
+          Map.merge(trade, %{realized_base: realized, realized_base_source: :settlement_legs})}
 
-  defp convert_trade(trade, base) do
-    case Fx.convert_on(trade.realized_pnl_abs, trade.currency_code, base, trade.close_date) do
+  defp convert_trade(trade, base, rates) do
+    case Fx.convert_dated(
+           trade.realized_pnl_abs,
+           trade.currency_code,
+           base,
+           trade.close_date,
+           rates
+         ) do
       {:ok, converted} ->
         {:ok,
          Map.merge(trade, %{realized_base: converted, realized_base_source: :close_date_rate})}
