@@ -1006,6 +1006,9 @@ defmodule PortfolixirWeb.DashboardLive do
         performance: %{},
         performance_bands: %{},
         allocation_drift: %{},
+        # Sprint 43 A2: the level each „Allokation und Drift“ has open, a
+        # path by its id suffix, for the page's life, never stored.
+        allocation_drift_open: %{},
         snapshots: nil,
         crashes: %{},
         crash_universe: Map.get(socket.assigns, :crash_universe, "held"),
@@ -2509,6 +2512,51 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S32 W2 end ---
 
+  # --- S43 A2 begin ---
+  # „Allokation und Drift“ opens a category in place and leads back a level
+  # (ADR-0062's amendment of 2026-12-31, point 4), for the widget its id
+  # suffix names: the page's state, never stored. The focus goes to the way
+  # back, and on the way back to the category that was left, where the page
+  # stood when it was pressed; one the tile has no room for leaves it to the
+  # way back that is there, or to „Vergrößern“. Anything no button offers
+  # changes nothing.
+  def handle_event("open_drift_category", %{"item" => uid, "category-id" => raw}, socket) do
+    with {:ok, allocation} <- drift_allocation(socket, uid),
+         {:ok, id} <- LiveParam.fetch_id(raw),
+         {:ok, path} <- AllocationDriftWidget.path(allocation, id) do
+      {:noreply,
+       socket
+       |> update(:allocation_drift_open, &Map.put(&1, uid, path))
+       |> push_event("dashboard-edit-focus", %{ids: [AllocationDriftWidget.back_id(uid)]})}
+    else
+      _none -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("leave_drift_category", %{"item" => uid}, socket) do
+    open = Map.get(socket.assigns.allocation_drift_open, uid, [])
+
+    with {:ok, allocation} <- drift_allocation(socket, uid),
+         %{category_id: left} <- AllocationDriftWidget.level(allocation, open) do
+      up = AllocationDriftWidget.path_up(allocation, open)
+
+      ids = [
+        AllocationDriftWidget.opener_id(uid, left),
+        AllocationDriftWidget.back_id(uid),
+        "widget-full-open-allocation_drift" <> uid
+      ]
+
+      {:noreply,
+       socket
+       |> update(:allocation_drift_open, &Map.put(&1, uid, up))
+       |> push_event("dashboard-edit-focus", %{ids: ids, restore: true})}
+    else
+      _none -> {:noreply, socket}
+    end
+  end
+
+  # --- S43 A2 end ---
+
   # --- S32 W3 begin ---
   # A name in „Snapshot-Liste“ picks the snapshot the dashboard's
   # „Vergleich gegen einen Snapshot“ compares (Sprint 32 W3), for the
@@ -2699,6 +2747,17 @@ defmodule PortfolixirWeb.DashboardLive do
   # The „Allokation“ widget a control names by its id suffix, or nil.
   defp allocation_item(socket, uid) do
     Enum.find(socket.assigns.items, &(&1.kind == "allocation" and &1.uid == uid))
+  end
+
+  # What the „Allokation und Drift“ widget `uid` names has read (S43 A2).
+  defp drift_allocation(socket, uid) do
+    with %{scope: scope} <-
+           Enum.find(socket.assigns.items, &(&1.kind == "allocation_drift" and &1.uid == uid)),
+         %{state: :ok, allocation: allocation} <- Map.get(socket.assigns.allocation_drift, scope) do
+      {:ok, allocation}
+    else
+      _none -> :error
+    end
   end
 
   # The widget's controls changed by `fun`; a suffix that names no
@@ -3750,6 +3809,7 @@ defmodule PortfolixirWeb.DashboardLive do
       :performance,
       :performance_bands,
       :allocation_drift,
+      :allocation_drift_open,
       :snapshots,
       :crashes,
       :crash_universe,
@@ -4327,10 +4387,19 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   defp widget(%{item: %{kind: "allocation_drift"} = item} = assigns) do
-    assigns = assign(assigns, :card, Map.get(assigns.allocation_drift, item.scope))
+    assigns =
+      assign(assigns,
+        card: Map.get(assigns.allocation_drift, item.scope),
+        open: Map.get(assigns.allocation_drift_open, item.uid, [])
+      )
 
     ~H"""
-    <AllocationDriftWidget.widget item={@item} card={@card} scope_label={scope_label(@item, @views)} />
+    <AllocationDriftWidget.widget
+      item={@item}
+      card={@card}
+      open={@open}
+      scope_label={scope_label(@item, @views)}
+    />
     """
   end
 

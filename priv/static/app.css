@@ -19423,14 +19423,10 @@ a.widget__menu-option {
   padding: 0 0 var(--space-2);
 }
 
-/* „Allokation und Drift“ at L: the „≈ zum Soll“ figure never cut — its
-   digits stay together and its currency goes under them where the
-   column has no room beside them; the drift bar gives way first. */
+/* „Allokation und Drift“ at L: the „≈ zum Soll“ figure never cut, on one
+   line with its unit; the drift bar gives way first, then the name (the
+   block „S43 A2“). */
 .dashboard-widget .widget-drift-table__to-target {
-  white-space: normal;
-}
-
-.dashboard-widget .widget-drift-table__to-target .num {
   white-space: nowrap;
 }
 
@@ -19438,7 +19434,7 @@ a.widget__menu-option {
    the footer counts stand out. `:where` keeps the rule (0,2,0): over the
    table's text colour (0,1,2), under a sign's (`.data-table td.is-negative`,
    0,2,1), which applies in every cell of every table. */
-.widget-drift-table :where(tr:not([data-off-target])) > .widget-drift-table__to-target {
+.widget-drift-table :where(tr:not([data-off-target], .is-security)) > .widget-drift-table__to-target {
   color: var(--color-text-muted);
 }
 
@@ -20761,8 +20757,8 @@ a.widget__menu-option {
 /* „Allokation und Drift“ L (Sprint 38 C1; board 03 of
    ux-design-2026-12-08-sprint38/; ADR-0062's amendment of 2026-12-08,
    point 2): „Ist“ and „Soll“ as two share bars over the table, the table
-   as their legend (a swatch in every row), the largest drifts one level
-   down as rows under a small heading, and the note on its one line. The
+   as their legend (a swatch in every row), and the note on its one line
+   (a level opened in place: the block „S43 A2“). The
    wide form has no slot of its own (it spans the tile from the figure's
    track to the foot, as it has no figure), so it is the container `tile`
    itself, and lays itself out by its own width. */
@@ -20804,13 +20800,8 @@ a.widget__menu-option {
 }
 
 /* The wide form is a column: the bars, the table and the note keep their
-   height; the deeper rows take what is left. Where the grid gives the
-   tile its height (a dashboard 900 px wide or more), a row the list has
-   no room for wraps into a second column past the tile's edge, gone
-   whole (as „Verkaufsrückblick“'s trades do), never cut at the body's
-   foot; the heading is the list's first item, so it goes with the last
-   row. Under 900 px the body grows with its rows; off the grid (under
-   720 px) the narrow classes' rules arrange it. */
+   height. A level draws the rows that stand whole in the grid's fixed
+   tile and counts the rest (`AllocationDrift.drawn/2`). */
 @container dashboard (width >= 720px) {
   .dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide {
     display: flex;
@@ -20820,114 +20811,12 @@ a.widget__menu-option {
   .dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide > * {
     flex: none;
   }
-
-  .dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide > .widget-drift-deeper {
-    flex: 0 1 auto;
-    min-height: 0;
-  }
-}
-
-.widget-drift-deeper {
-  display: flex;
-  flex-flow: column wrap;
-  align-content: flex-start;
-  column-gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  list-style: none;
-}
-
-.widget-drift-deeper > li {
-  width: 100%;
-  margin: 0;
-}
-
-.widget-drift-deeper__heading {
-  padding: 0 var(--space-2) 2px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-/* The line under the rows that counts the ones off target the block
-   leaves out: quiet, as the heading over them. */
-.widget-drift-deeper__rest {
-  padding: 2px var(--space-2) 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-/* A row: the name takes what the drift and the arithmetic leave and gives
-   way with „…“ (a name slot, whole in its tooltip); the figures never
-   break, the arithmetic's column as wide for every row, so the drifts
-   stand under each other. Since Sprint 39 W4 the column is 9.5em at
-   least and as wide as its amount where that is wider (a large amount
-   with its „EUR“ in DejaVu Sans ran past it: the polish list's line on
-   these rows); the name gives way first. */
-.widget-drift-deeper__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(9.5em, max-content);
-  gap: var(--space-2);
-  align-items: baseline;
-  padding: 3px var(--space-2);
-}
-
-.widget-drift-deeper__name {
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.widget-drift-deeper__row > .num {
-  text-align: end;
-  white-space: nowrap;
-}
-
-.widget-drift-deeper__to-target small {
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-/* On the grid, a body too narrow for „≈ zum Soll“ leaves it out whole,
-   in the table and in the deeper rows, and the note that explains it
-   with them; the amounts stay on the allocation tab the footer's link
-   opens. Off the grid no column is left out: the amount stands on the
-   row's second line (the block „S39 W4“). */
-@container dashboard (width >= 720px) {
-  @container tile (width < 340px) {
-    .widget-drift-table :is(th, td):nth-child(5),
-    .widget-drift-deeper__to-target,
-    .widget-drift-hint {
-      display: none;
-    }
-
-    .widget-drift-deeper__row {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-  }
 }
 
 /* A body under 300 px (Sprint 39's narrowest tile) gives the four columns
-   their room: the decorative drift bar gives way, as on the narrower grid
-   (its sign and figure stay); the cells pad 4 px a side and the head's
-   2 px, without tracking; a swatch stands closer to its name. */
+   their room: the head's cells pad 2 px a side, without tracking, and a
+   swatch stands closer to its name. */
 @container tile (width < 300px) {
-  .dashboard-widget .widget-drift-table__drift .drift-bar {
-    display: none;
-  }
-
-  .dashboard-widget .widget-drift-table th,
-  .dashboard-widget .widget-drift-table td {
-    padding-right: 4px;
-    padding-left: 4px;
-  }
-
   .dashboard-widget .widget-drift-table thead th {
     padding-right: 2px;
     padding-left: 2px;
@@ -20939,6 +20828,304 @@ a.widget__menu-option {
   }
 }
 /* --- S38 C1 end --- */
+
+/* --- S43 A2 begin --- */
+/* „Allokation und Drift“ opens a category in place (Sprint 43 A2; board 01
+   ③ of ux-design-2026-12-31-sprint43/; ADR-0062's amendment of 2026-12-31,
+   point 4). A category's name is a button in the row's words with a „›“
+   after it, and the way back one in the accent, as text and not as a box:
+   24 px high on the grid and 44 px off it. */
+.widget-drift-open,
+.widget-drift-level__back {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.widget-drift-open {
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.widget-drift-open:hover,
+.widget-drift-level__back:hover {
+  background: none;
+}
+
+.widget-drift-open:hover .widget-drift-open__name,
+.widget-drift-level__back:hover .widget-drift-level__to {
+  text-decoration: underline;
+}
+
+.widget-drift-open:focus-visible,
+.widget-drift-level__back:focus-visible,
+.widget-drift-rest > a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.widget-drift-open__name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.widget-drift-open__mark {
+  flex: none;
+  color: var(--color-accent);
+}
+
+/* The swatch and the button on one line, so the name wraps beside its
+   swatch. */
+.widget-drift-table .drift-swatch + .widget-drift-open {
+  max-width: calc(100% - 10px - var(--space-2));
+}
+
+/* A row's words stand on one line with its figures: the button's 24 px are
+   the row's height, not the name cell's padding with it. */
+.dashboard-widget .widget-drift-table tbody :is(th, td) {
+  vertical-align: baseline;
+}
+
+.dashboard-widget .widget-drift-table__drift {
+  align-items: baseline;
+}
+
+.dashboard-widget .widget-drift-table__drift .drift-bar {
+  align-self: center;
+}
+
+/* The rows are plain, as the board draws them: a stripe or a muted name
+   cell would break on a row of two lines. */
+.dashboard-widget .widget-drift-table tbody th,
+.dashboard-widget .data-table.widget-drift-table tbody tr:nth-child(even):not(:hover) > td {
+  background: none;
+}
+
+.dashboard-widget .widget-drift-table tbody tr:last-child > th {
+  border-bottom: 0;
+}
+
+.dashboard-widget .widget-drift-table tbody th:has(> .widget-drift-open) {
+  padding-block: 0;
+}
+
+/* The open level's line: the way back, then the category it names with its
+   weights, which wrap whole under it where the line is too short. The
+   focus comes to the way back when a level opens: it stops below the
+   sticky top bar. */
+.widget-drift-level {
+  display: flex;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  font-size: 13px;
+}
+
+.widget-drift-level__back {
+  flex: none;
+  max-width: 45%;
+  color: var(--color-accent);
+  font-weight: 600;
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
+}
+
+.widget-drift-level__here {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.widget-drift-level__to,
+.widget-drift-level__here > strong {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-drift-level__here > span:not(.visually-hidden) {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* In a tile a row is one line, on every level: the figures whole, each
+   beside its unit, and the name takes what they leave and gives way with
+   „…“, whole in its tooltip; the decorative drift bar gives its room to the
+   name (its sign and figure stay). The full size draws both. */
+@container tile (width < 560px) {
+  .dashboard-widget .widget-drift-table :is(th, td) {
+    padding-inline: var(--space-1);
+  }
+
+  .dashboard-widget .widget-drift-table .drift-bar {
+    display: none;
+  }
+
+  .dashboard-widget .widget-drift-table tbody th {
+    width: 100%;
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dashboard-widget .widget-drift-open__name {
+    overflow: hidden;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+  }
+}
+
+/* A security is two lines, the second across the table: what its quantity
+   was computed with, its parts breaking between each other, never inside
+   one. The two are one row under the pointer. */
+.data-table.widget-drift-table--level tbody tr:has(+ .widget-drift-table__under) > :is(th, td) {
+  border-bottom: 0;
+}
+
+.dashboard-widget .data-table.widget-drift-table--level tbody tr:has(+ .widget-drift-table__under:hover) > :is(th, td),
+.dashboard-widget .data-table.widget-drift-table--level tbody tr:hover + .widget-drift-table__under > td {
+  background: var(--color-hover);
+}
+
+.dashboard-widget .widget-drift-table .widget-drift-table__under > td {
+  padding-top: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: end;
+  white-space: normal;
+}
+
+.widget-drift-table__under span > span:not(.visually-hidden) {
+  white-space: nowrap;
+}
+
+/* The rows left out, counted beside the way to all of them. */
+.widget-drift-rest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: center;
+  margin: 0;
+  font-size: 13px;
+}
+
+.widget-drift-rest > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.widget-drift-rest > a:hover {
+  text-decoration: underline;
+}
+
+/* Under a tile of 440 px a row is lines, on the grid's narrow tiles as off
+   it (both grow with their content), so no level leaves its last column
+   out: the name with its weights and its drift, then „≈ zum Soll“ at the
+   right. A security's name has the whole width to itself, its weights and
+   its drift under it, as no pointer asks a phone for its tooltip. The table
+   is a grid of the head's columns, so the figures stand under their heads;
+   a row's line is drawn under the row, not under each of its cells. */
+@container tile (width < 404px) {
+  .dashboard-widget .widget-drift-table {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  .dashboard-widget .widget-drift-table > :is(thead, tbody) {
+    display: contents;
+  }
+
+  .dashboard-widget .widget-drift-table tr {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .dashboard-widget .widget-drift-table tr:has(+ .widget-drift-table__under) {
+    border-bottom: 0;
+  }
+
+  .dashboard-widget .widget-drift-table :is(thead, tbody) :is(th, td) {
+    display: block;
+    width: auto;
+    max-width: none;
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  .dashboard-widget .widget-drift-table tr > :nth-child(2) {
+    grid-column: 2;
+  }
+
+  .dashboard-widget .widget-drift-table tr > :nth-child(3) {
+    grid-column: 3;
+  }
+
+  .dashboard-widget .widget-drift-table tr > :nth-child(4) {
+    grid-column: 4;
+  }
+
+  .dashboard-widget .widget-drift-table tr > :nth-child(5) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-top: 0;
+    text-align: end;
+  }
+
+  .dashboard-widget .widget-drift-table tbody > .is-security > th,
+  .dashboard-widget .widget-drift-table .widget-drift-table__under > td {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-widget .widget-drift-table tbody > .is-security > th ~ td {
+    grid-row: 2;
+    padding-top: 0;
+  }
+
+  .dashboard-widget .widget-drift-table tbody > .is-security > th ~ td:nth-child(5) {
+    grid-row: 3;
+  }
+
+  /* A row with no amount draws no line for it. */
+  .dashboard-widget .widget-drift-table tbody td:nth-child(5):not(:has(*)) {
+    display: none;
+  }
+}
+
+/* Off the grid: 44 px a target, the type of a phone's row. */
+@container dashboard (width < 720px) {
+  .dashboard-widget .widget-drift-open,
+  .dashboard-widget .widget-drift-level__back,
+  .dashboard-widget .widget-drift-rest > a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .dashboard-widget .widget-drift-level {
+    font-size: 16px;
+  }
+}
+/* --- S43 A2 end --- */
 
 /* --- S38 C3 begin --- */
 /* „Tops und Flops“ L and „Beitrag je Position“ L (Sprint 38 C3; board 03
@@ -21268,15 +21455,15 @@ a.widget__menu-option {
    rule here is under a 720 px dashboard. */
 @container dashboard (width < 720px) {
   @container tile (width < 404px) {
-    .dashboard-widget :is(.widget-drift-table, .widget-crash-table) {
+    .dashboard-widget .widget-crash-table {
       display: grid;
     }
 
-    .dashboard-widget :is(.widget-drift-table, .widget-crash-table) > :is(thead, tbody) {
+    .dashboard-widget .widget-crash-table > :is(thead, tbody) {
       display: contents;
     }
 
-    .dashboard-widget :is(.widget-drift-table, .widget-crash-table) tr {
+    .dashboard-widget .widget-crash-table tr {
       display: grid;
       grid-column: 1 / -1;
       grid-template-columns: subgrid;
@@ -21284,52 +21471,10 @@ a.widget__menu-option {
       border-bottom: 1px solid var(--color-border);
     }
 
-    .dashboard-widget :is(.widget-drift-table, .widget-crash-table) :is(th, td) {
+    .dashboard-widget .widget-crash-table :is(th, td) {
       display: block;
       width: auto;
       border-bottom: 0;
-    }
-
-    /* „Allokation und Drift“ L: the category on one line (cut with „…“,
-       whole in its row), its actual and target weights and its drift
-       beside it; „≈ zum Soll“ on the row's second line, at the right
-       under the drift. The head says it the same way, its fifth label on
-       its second line. A row with no amount draws no second line. */
-    .dashboard-widget .widget-drift-table {
-      grid-template-columns: minmax(0, 1fr) auto auto auto;
-    }
-
-    .dashboard-widget .widget-drift-table tbody th {
-      overflow: hidden;
-      overflow-wrap: normal;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .dashboard-widget .widget-drift-table :is(th, td):nth-child(5) {
-      grid-row: 2;
-      grid-column: 1 / -1;
-      padding-top: 0;
-      border-right: 0;
-      text-align: end;
-    }
-
-    .dashboard-widget .widget-drift-table tbody td:nth-child(5):not(:has(*)) {
-      display: none;
-    }
-
-    .dashboard-widget .widget-drift-table td.widget-drift-table__drift {
-      display: flex;
-    }
-
-    /* Its largest drifts one level down: the name and its drift on the
-       first line, „≈ zum Soll“ on the second, at the right. */
-    .widget-drift-deeper__row {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .widget-drift-deeper__to-target {
-      grid-column: 1 / -1;
     }
 
     /* „Crashes im Vergleich“ L: the window's name and dates with the
@@ -21487,16 +21632,18 @@ a.widget__menu-option {
     font-size: 16px;
   }
 
-  /* „Allokation und Drift“ L: the categories and their figures, the
-     deeper rows; „≈ zum Soll“ at a second line's 15 px. */
-  .dashboard-widget .widget-drift-table tbody :is(th, td),
-  .dashboard-widget .widget-drift-deeper__row {
+  /* „Allokation und Drift“ L: the categories and their figures; „≈ zum
+     Soll“ at a second line's 15 px, a security's price under it at 13. */
+  .dashboard-widget .widget-drift-table tbody :is(th, td) {
     font-size: 16px;
   }
 
-  .dashboard-widget .widget-drift-table tbody .widget-drift-table__to-target,
-  .dashboard-widget .widget-drift-deeper__to-target {
+  .dashboard-widget .widget-drift-table tbody .widget-drift-table__to-target {
     font-size: 15px;
+  }
+
+  .dashboard-widget .widget-drift-table tbody .widget-drift-table__under > td {
+    font-size: 13px;
   }
 
   /* Its table on one line in a body of 404 to 480 px (the two units at

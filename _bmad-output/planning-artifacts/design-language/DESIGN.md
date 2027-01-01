@@ -12118,9 +12118,10 @@ no list.
   3. a list's last rows: a list in an M's body wraps into a hidden
      column, a row at a time, and the tile never grows; the sale review
      gives way a trade at a time;
-  4. a table's last column, by container query: „Allokation und Drift“
-     leaves out „≈ zum Soll“ under a 340 px body, its amounts behind
-     „Ziele bearbeiten →“.
+  4. a table's last column, by container query: „Crashes im Vergleich“
+     leaves out „Erholt“, then the lowest. *„Allokation und Drift“ left out
+     „≈ zum Soll“ under a 340 px body until the amendment of 2026-12-31
+     (Sprint 43 A2): its rows are lines there.*
 - **A warning or a note wraps between its words** beside its glyph; in a
   widget the NoteClamp hook draws no „mehr“. Where a footer has room for
   one line only, the warning says itself in brief (the glyph and a few
@@ -12777,7 +12778,7 @@ its other cells stand.
 | Gesamtwert (`total_value`) | L | the total and its currency (the 34 px hero) · the period's TTWROR | the M's three: the period's result, its IRR (under a year its MWR), the cash quote | the value's course with its money axis, filling the body; its last point the performance read's end value | the note in brief („Nicht alles enthalten“), the whole note in its tooltip and for a screen reader; the view; „In Vermögen →“ |
 | Wertentwicklung (`performance`) | L | the TTWROR, by its sign · „TTWROR · ‹from› – ‹to›“ | the IRR (under a year the MWR), „Zuflüsse netto“, „Endwert“ | the cumulative TTWROR's course in percent, from zero; its last point the figure | the view, „Ganze Ansicht →“ |
 | Wertentwicklung (`performance`) | XL | none · „Wert · Ebene Kategorien · ‹TTWROR› TTWROR in ‹Zeitraum›“ | — | the stacked chart (rule 2) at the body's full height, beside the legend table from a 600 px body, under it below; the basis line under the table | as before |
-| Allokation und Drift (`allocation_drift`) | L | — | — | „Ist“ and „Soll“ as two share bars (rule 2's small marks), a part per table row above zero, the rest the track; the top level's table, a swatch in each row, „≈ zum Soll“ in every row with a drift and muted under ±5 pp (2026-12-31); „Größte Abweichungen darunter“, at most three categories one level down off by ±5 pp or more, each with its drift and its „≈ zum Soll“; the note on one line, „≈ zum Soll: nur Anzeige, kein Auftrag“ | the plan, „Ziele bearbeiten →“ |
+| Allokation und Drift (`allocation_drift`) | L | — | — | „Ist“ and „Soll“ as two share bars (rule 2's small marks), a part per table row above zero, the rest the track; the top level's table, a swatch in each row, „≈ zum Soll“ in every row with a drift and muted under ±5 pp (2026-12-31); a category's name a button that opens its level in place, the bars and the table replaced by it (the amendment of 2026-12-31); the note, „≈ zum Soll: nur Anzeige, kein Auftrag“ | the plan, „Ziele bearbeiten →“ |
 | Tops und Flops (`movers`) | L | — | — | the switch „Kursrendite · Beitrag“ in the head; the highest and the lowest side by side, as many rows a half as stand whole: seven (`limit: 7` on the movers read), a row with a second line counted as one and a half (on „Tag“ four); each row a name, its figure and its signed bar; one line for the rest and for what has no figure | as before |
 | Beitrag je Position (`contribution`) | L | the period's result with its currency, by its sign · „Ergebnis der Periode · Summe aller Beiträge“ | — | the six largest contributions with their signed bars; „n weitere in der Liste“ | as before |
 | Crashes im Vergleich (`crashes`) | L | the benchmark's return in the newest window (the running one first) · the benchmark, the window and its dates | „Fenster“ (all the read answers), „Tiefstes im Depot“ or „im Katalog“, „Erholt“ („0 von 2“) | the four newest windows, two lines a row: the window's and the lowest security's name on one line each (name slots), the dates („start → low“) and the lowest's figure whole on the second | as before |
@@ -12837,9 +12838,10 @@ its reason in its commit; plan D-4):
   its height from the plot. The days stand at XL only, where they fit; at
   L they would take a second line from the plot. The line breaks between
   its parts, never inside one.
-- „Allokation und Drift“ L: without an active plan, no bars, no deeper
-  rows and no swatches; under a 340 px body „≈ zum Soll“ and the note
-  are left out whole, under 300 px the drift bar gives way.
+- „Allokation und Drift“ L: without an active plan, no bars and no
+  swatches. *Amended 2026-12-31 (Sprint 43 A2): „≈ zum Soll“ and the note
+  stand at every width, and the drift bar gives way under a 560 px body,
+  not a 300 px one.*
 
 **Unchanged:** every S and M (but the miniature's area), „Verkaufsrückblick“
 L, „Datenqualität“ L, „Abseits des Ziels“ L, „Beitrag je Position“ XL,
@@ -13021,8 +13023,8 @@ side).
    column a size shows on the grid is dropped in another class.
    „Allokation und Drift“ L keeps Ist, Soll and Drift on a category's
    first line and its „≈ zum Soll“ on a second, at the right, the head
-   mirrored; the deeper rows keep their amounts on their second line, and
-   the note stays. „Crashes im Vergleich“ L draws a window's row as two
+   mirrored, and the note stays; since Sprint 43 A2 on the grid's narrow
+   tiles too, and one level down a security's name has a line of its own. „Crashes im Vergleich“ L draws a window's row as two
    lines of two cells (the window and the benchmark, then the lowest and
    „Erholt“), the head mirrored. „Abstand zum Hoch“ L and XL draw the
    name and the distance, the bar across, then „52W-Hoch“ and „max.
@@ -13121,11 +13123,7 @@ its reason in its commit; plan D-4):
   Rendite“, not the board's „Max. Drawdown“ and „Risikoadj. Rendite“, so
   one figure has one name (flip: „Begriffe wie im Board“).
 - „Allokation und Drift“ L: the amount goes to the second line,
-  right-aligned under Drift; the deeper rows' column is `minmax(9.5em,
-  max-content)` in every class, so a large amount with its „EUR“ stays in
-  its box and the name gives way. The 340 and 300 px rules of 2026-12-03
-  („Left out, never cut“, item 4) and of 2026-12-09 hold on the grid
-  only, where a 12-column tile can be that narrow.
+  right-aligned under Drift.
 - „Crashes im Vergleich“ L: two by two cells, since its first cell is a
   window's name with its dates; on the grid a narrow body still leaves
   „Erholt“, then the lowest, out whole, as the amendment of 2026-12-09
@@ -13861,3 +13859,38 @@ statement's finding is its words alone.
 - **The gate**: `test/browser/dashboard_period.js` presses it with the
   pointer and the keyboard and measures it at 393, 600, 834, 1000, 1024
   and 1200 px.
+
+## Amendment 2026-12-31 — „Allokation und Drift“ opens a category in place *(Sprint 43 A2; ADR-0062's amendment of 2026-12-31, point 4; board 01 ③ of `mockups/ux-design-2026-12-31-sprint43/`)*
+
+„Allokation und Drift“ L shows one level at a time. It replaces the block
+„Größte Abweichungen darunter“ of 2026-12-09.
+
+- **A category's name is a button** in the row's words with a „›“ in the
+  accent after it, where a subcategory or a security is below it; a
+  category with neither, and cash, are names. 24 px high on the grid, 44 px
+  off it.
+- **The level's line** stands in place of the two bars: „‹ Alle“ (or „‹“ and
+  the category above) in the accent, then the open category in bold, its
+  „Ist“ and its „Soll“ muted. The focus goes to it when a level opens; back
+  returns the page to where it stood and the focus to the category.
+- **A security's row** has its quantity in the column „≈ zum Soll“, the sign
+  the drift's turned, and a muted 12 px line under it across the table:
+  „anteilig“ where the hint is the category's share, the amount, the price
+  and its date. The two are one row under the pointer. No word of an order,
+  and the note on every level.
+- **A row is one line in a tile**: the figures whole, each beside its unit,
+  the name what they leave and cut with „…“, whole in its tooltip. The
+  drift bar gives its room to the name under a 560 px body, as the board
+  draws none; the full size keeps it. The rows are plain, without stripes
+  and without a muted name cell.
+- **Under a tile of 440 px a row is lines, on the grid as off it**: the
+  category with its weights and its drift, then its amount; a security's
+  name on a line of its own, as a phone has no tooltip.
+- **What a tile does not hold is counted**: „4 von 12 Zeilen“ beside „Alle
+  Zeilen anzeigen“, the way to the full size, which draws them all. The
+  server counts, by the heights measured on a tile of 448 px (28 px a row,
+  49 px a security with its line), so every class shows the same rows.
+- **`test/browser/dashboard_drift.js`** presses through every level by
+  pointer and by keyboard at 1200, 834, 1024 (beside the sidebar), 700 and
+  393 px in Inter and DejaVu Sans, at 1200 px in German too, and measures
+  that every row stands whole over the footer.

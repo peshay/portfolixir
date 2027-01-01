@@ -2437,6 +2437,17 @@ defmodule PortfolixirWeb.LayoutView do
                 // moves the link in the DOM, which drops its focus to the
                 // body; `updated` gives it back, until the operator
                 // presses a key or a pointer (never a focus they moved).
+                // Sprint 43 A2: a control marked `data-keep-scroll` is
+                // replaced by what it opens in place (a category of
+                // „Allokation und Drift“). Where the page stood when it was
+                // pressed is kept by its id, and a focus that comes back to
+                // it with `restore` puts the page there again.
+                self._stood = {};
+                this._onKeepScroll = function (event) {
+                  var control = event.target && event.target.closest && event.target.closest("[data-keep-scroll]");
+                  if (control && control.id) self._stood[control.id] = window.scrollY;
+                };
+                document.addEventListener("click", this._onKeepScroll, true);
                 self._fullFocus = null;
                 this.handleEvent("dashboard-edit-focus", function (payload) {
                   var ids = (payload && payload.ids) || [];
@@ -2446,6 +2457,11 @@ defmodule PortfolixirWeb.LayoutView do
                     if (target && target.getClientRects().length > 0) {
                       target.focus({ preventScroll: true });
                       if (/^widget-full-close-/.test(target.id)) self._fullFocus = target.id;
+                      if (payload.restore && self._stood[target.id] !== undefined) {
+                        window.scrollTo({ top: self._stood[target.id], behavior: "instant" });
+                        delete self._stood[target.id];
+                        return;
+                      }
                       var note = target.closest("[data-widget-kind]");
                       note = note && note.querySelector(".widget__note.is-shown");
                       (note || target).scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -2556,6 +2572,7 @@ defmodule PortfolixirWeb.LayoutView do
               destroyed: function () {
                 var el = this.el;
                 window.removeEventListener("keydown", this._onUndo);
+                document.removeEventListener("click", this._onKeepScroll, true);
                 document.removeEventListener("keydown", this._onOperatorMove, true);
                 document.removeEventListener("pointerdown", this._onOperatorMove, true);
                 el.removeEventListener("click", this._onSizeClick);

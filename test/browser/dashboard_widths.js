@@ -38,9 +38,9 @@
 // - no row's text spills out of its box, its row or the tile's inside
 //   (Sprint 39 W4; the S39 closing act), in the narrow classes, at
 //   1200 px and on the narrowest grids (834 x 1112, 1024 x 768 beside the
-//   sidebar); at 1200 px „Allokation und Drift“'s
-//   deeper rows hold an amount of seven digits (the polish list's line on
-//   them), on each dashboard that draws them.
+//   sidebar); at 1200 px a row of „Allokation und Drift“ holds an amount of
+//   seven digits (the polish list's line on it), on each dashboard that
+//   draws the widget. The levels it opens: dashboard_drift.js.
 // - the 12-column grid (1200 px, and the unfolded phone at 760 x 580 and
 //   834 x 1112: a dashboard 720 px wide or more), on `/`: as Sprint 31 to 34
 //   left it, untouched by W1 — every widget at its col and row with its
@@ -182,7 +182,6 @@ const BODY_TEXTS = [
   ".widget-row--signed > .widget-row__figure",
   ".widget-mlist > li > *",
   ".widget-findings--full .widget-findings__text",
-  ".widget-drift-deeper__row",
   "table tbody tr"
 ];
 // A tile's own targets, held in the two units too: ADR-0062's amendment
@@ -194,6 +193,7 @@ const TILE_TARGETS = [
   ".dashboard-widget [data-role='widget-menu'] > summary",
   ".dashboard-widget [data-role='widget-full']",
   ".widget__foot a",
+  ".dashboard-widget [data-role='allocation-drift-open']",
   SWITCH_TARGET,
   ROW_LINK
 ];
@@ -828,8 +828,7 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
         tile.figures = [...el.querySelectorAll("li .num")].filter((e) => !e.parentElement.closest(".num") && said(e)).length;
         // A row's text that spills out of the box it stands in (a column
         // too narrow for its figure; the polish list's line on „Allokation
-        // und Drift“'s deeper rows): each text of a list's or a table's
-        // row against its nearest box that is not inline, unless a box
+        // und Drift“): each text of a list's or a table's row against its nearest box that is not inline, unless a box
         // between them clips it on purpose (an ellipsis).
         tile.spill = [];
         // The tile's inner edges: a row as wide as its text, wider than
@@ -1268,12 +1267,12 @@ async function narrowWalk(browser, dashboards) {
         });
       });
       await resize(wide, WIDE);
-      // „Allokation und Drift“'s deeper rows hold an amount of seven digits
-      // with its „EUR“ in either font (the polish list's line on them: a
-      // large amount ran past its 9.5em column in DejaVu Sans): the first
-      // row's amount drawn as such, then measured with the rest below.
+      // „Allokation und Drift“ holds an amount of seven digits with its
+      // „EUR“ in either font (the polish list's line on it: a large amount
+      // ran past its column in DejaVu Sans): the first row's amount drawn as
+      // such, then measured with the rest below.
       const probed = await wide.evaluate(() => {
-        const amount = document.querySelector("[data-role='allocation-drift-deeper-row'] .widget-drift-deeper__to-target .num");
+        const amount = document.querySelector("[data-role='allocation-drift-row'] [data-role='drift-arithmetic'] .num");
         if (!amount) return null;
         amount.textContent = "−1.234.567,89";
         return amount.closest(".dashboard-widget").id;
@@ -1287,8 +1286,8 @@ async function narrowWalk(browser, dashboards) {
         measured.overlap_tiles += o.tiles;
         for (const e of o.overlaps) errors.push(where + " " + WIDE.width + " px (" + font.name + "): " + e);
         // On the grid too, no row's text spills out of its box (Sprint 39
-        // W4; the polish list's line on „Allokation und Drift“'s deeper
-        // rows, seen in DejaVu Sans at 1200 px).
+        // W4; the polish list's line on „Allokation und Drift“, seen in
+        // DejaVu Sans at 1200 px).
         for (const t of m.tiles) {
           if (!t.sized) continue;
           measured.spill_tiles += 1;
@@ -1833,15 +1832,15 @@ async function attack(browser) {
   caught.content = { ...victims, compared: content.compared, errors: content.errors };
 
   // A row's figure drawn far wider than its row (Sprint 39 W4): the
-  // first deeper row of „Allokation und Drift“ given an amount of 120
-  // digits, which spills past the row.
+  // first row of „Allokation und Drift“ given an amount of 120 digits,
+  // which spills past the tile.
   const spilled = await wide.evaluate(() => {
-    const amount = document.querySelector("[data-role='allocation-drift-deeper-row'] .widget-drift-deeper__to-target .num");
+    const amount = document.querySelector("[data-role='allocation-drift-row'] [data-role='drift-arithmetic'] .num");
     if (!amount) return null;
     amount.textContent = "9".repeat(120);
     return amount.closest(".dashboard-widget").id;
   });
-  check(spilled, "attack spill: no deeper row of „Allokation und Drift“ on /");
+  check(spilled, "attack spill: no row of „Allokation und Drift“ on /");
   const spill = (await measureNarrow(wide, { light: true })).tiles.find((t) => t.id === spilled);
   caught.spill = { tile: spilled, errors: spill.spill };
   await open(wide, "/");
