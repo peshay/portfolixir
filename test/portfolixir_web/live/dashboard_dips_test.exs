@@ -11,7 +11,10 @@ defmodule PortfolixirWeb.DashboardDipsTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.CrashFixtures, only: [falls_world!: 0]
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+
+  import Portfolixir.DashboardFixtures,
+    only: [crash_kinds_as_dips_layout: 1, dashboard!: 2, stacked: 1]
+
   import Portfolixir.WorldFixtures, only: [day: 1, view!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
@@ -38,7 +41,7 @@ defmodule PortfolixirWeb.DashboardDipsTest do
     dashboard = dashboard!("Dips", stacked([{"dips", "L"}, {"dips", "XL"}]))
 
     {:ok,
-     Map.merge(world, %{view: open(conn, "/?dashboard=#{dashboard.id}"), dashboard: dashboard})}
+     Map.merge(world, %{view: open(conn, "/dashboards/#{dashboard.id}"), dashboard: dashboard})}
   end
 
   defp press(view, selector) do
@@ -330,9 +333,42 @@ defmodule PortfolixirWeb.DashboardDipsTest do
   #   placeholder until then, and a page opened in German draws it all.
   test "the comparison loads after the page", %{conn: conn} do
     dashboard = dashboard!("Dips later", stacked([{"dips", "XL"}]))
-    html = conn |> get("/?dashboard=#{dashboard.id}") |> html_response(200)
+    html = conn |> get("/dashboards/#{dashboard.id}") |> html_response(200)
 
     assert attribute(html, @large <> "[data-role='dips-skeleton']", "aria-busy") == "true"
     refute html =~ "dips-table"
+  end
+
+  # User story (Sprint 44 W3; ADR-0062's amendment of 2027-01-01, point 2):
+  # As the operator whose dashboard held the crashes compared and the
+  # rebounders before the update,
+  # I want to open it and find a tile in each place,
+  # so that I go on reading where I read before.
+  #
+  # Acceptance criteria:
+  # - The layout the migration leaves (test/portfolixir/seeded_upgrade/
+  #   dashboards_dips_test.exs) is drawn with every tile: the former crashes
+  #   open in „Gefallen“, the former rebounders in „Erholt“, over the view
+  #   each item names.
+  test "a dashboard that held both former kinds draws every tile", %{conn: conn} do
+    %{id: id} = view!("Kern", [])
+    dashboard = dashboard!("Before", crash_kinds_as_dips_layout(id))
+    view = open(conn, "/dashboards/#{dashboard.id}")
+    settle(view)
+
+    assert view |> document() |> Floki.attribute("[data-widget-kind]", "data-widget-kind") ==
+             ~w(snapshots due dips dips dips)
+
+    for {tile, mode, rows} <- [
+          {"#dashboard-dips ", "recovery", 0},
+          {"#dashboard-dips-2 ", "fall", 1},
+          {"#dashboard-dips-3 ", "recovery", 0}
+        ] do
+      assert view
+             |> document()
+             |> attribute(tile <> "[data-role='dips-mode'] .is-active", "phx-value-to") == mode
+
+      assert has_element?(view, tile <> "[data-role='dips-table']") == rows > 0
+    end
   end
 end

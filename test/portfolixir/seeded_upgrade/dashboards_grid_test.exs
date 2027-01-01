@@ -36,8 +36,15 @@ defmodule Portfolixir.SeededUpgrade.DashboardsGridTest do
   ]
 
   # The copy as the families read it: board 09's „Überblick“ on Apple's
-  # tiles, the template from Sprint 32 E4 to Sprint 33.
-  @board09_overview Portfolixir.DashboardFixtures.overview_until_sprint33_layout()
+  # tiles, the template from Sprint 32 E4 to Sprint 33, its crashes the dips
+  # that Sprint 44 W3 made of them (dashboards_dips_test.exs).
+  @board09_overview Enum.map(
+                      Portfolixir.DashboardFixtures.overview_until_sprint33_layout(),
+                      fn
+                        %{"kind" => "crashes"} = item -> %{item | "kind" => "dips"}
+                        item -> item
+                      end
+                    )
 
   # User story (ADR-0062's amendment of 2026-11-25, point 3):
   # As the operator upgrading an instance that stores Sprint 31's
@@ -71,7 +78,7 @@ defmodule Portfolixir.SeededUpgrade.DashboardsGridTest do
 
     # The context reads today's schema (Sprint 32 S1 added the dashboard's
     # own view and origin after this migration), so the read runs on the
-    # head; no later migration rewrites a layout.
+    # head; the one later migration that rewrites a layout is Sprint 44 W3's.
     ScratchDatabase.migrate!(upgrade, SeededUpgrade.head(), upgrade.migrations)
 
     read = ScratchDatabase.run(upgrade, fn -> Dashboards.get_dashboard(copy) end)

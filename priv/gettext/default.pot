@@ -18493,7 +18493,7 @@ msgctxt "widget kind"
 msgid "Total value"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:322
+#: lib/portfolixir/dashboards/templates.ex:329
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Overview"
@@ -19702,7 +19702,7 @@ msgstr ""
 msgid "Themes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:350
+#: lib/portfolixir/dashboards/templates.ex:357
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "as today's start page"
@@ -19815,28 +19815,22 @@ msgctxt "widget kind"
 msgid "Rebounders after crashes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:323
+#: lib/portfolixir/dashboards/templates.ex:330
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Crypto Lover"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:324
+#: lib/portfolixir/dashboards/templates.ex:331
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Pullbacks"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:356
+#: lib/portfolixir/dashboards/templates.ex:363
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "cycle, halving, a crypto view"
-msgstr ""
-
-#: lib/portfolixir/dashboards/templates.ex:359
-#, elixir-autogen, elixir-format
-msgctxt "dashboard template"
-msgid "the falls compared, short tops and flops, rebounders"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:258
@@ -19854,7 +19848,7 @@ msgstr ""
 msgid "column %{col}, row %{row}"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:400
+#: lib/portfolixir/dashboards/templates.ex:411
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template scope"
 msgid "Crypto"
@@ -19932,17 +19926,17 @@ msgstr ""
 msgid "The total incl. cash and the cash quote of the view valuation, GET /api/v1/valuation; the TTWROR of the performance read over the widget's period, GET /api/v1/performance; both in the first portfolio's base currency."
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:329
+#: lib/portfolixir/dashboards/templates.ex:336
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Allocation & targets"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:363
-#: lib/portfolixir/dashboards/templates.ex:368
-#: lib/portfolixir/dashboards/templates.ex:373
-#: lib/portfolixir/dashboards/templates.ex:378
-#: lib/portfolixir/dashboards/templates.ex:383
+#: lib/portfolixir/dashboards/templates.ex:374
+#: lib/portfolixir/dashboards/templates.ex:379
+#: lib/portfolixir/dashboards/templates.ex:384
+#: lib/portfolixir/dashboards/templates.ex:389
+#: lib/portfolixir/dashboards/templates.ex:394
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "as Wealth's tab today"
@@ -19965,7 +19959,7 @@ msgstr ""
 msgid "The snapshots of GET /api/v1/snapshots, newest as-of date first: each one's name, scope and as-of date. A name picks the snapshot this dashboard compares; a snapshot is made and deleted on the Snapshots page."
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:332
+#: lib/portfolixir/dashboards/templates.ex:339
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Snapshots"
@@ -20008,7 +20002,7 @@ msgstr ""
 msgid "The Herfindahl index of the single names' weights on the steerable basis, from 0 to 10,000, with the lens's bands."
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:335
+#: lib/portfolixir/dashboards/templates.ex:342
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Risk"
@@ -20198,13 +20192,13 @@ msgstr ""
 msgid "The view's daily walk over the widget's period, as Wealth's chart reads it: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start or from its first close where that is later)."
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:326
+#: lib/portfolixir/dashboards/templates.ex:333
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Holdings"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:352
+#: lib/portfolixir/dashboards/templates.ex:359
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "as Wealth › Holdings"
@@ -21111,13 +21105,13 @@ msgctxt "widget kind"
 msgid "Calibration"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:338
+#: lib/portfolixir/dashboards/templates.ex:345
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Taxes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:341
+#: lib/portfolixir/dashboards/templates.ex:348
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Predictions"
@@ -22025,3 +22019,9 @@ msgid "%{count} dip"
 msgid_plural "%{count} dips"
 msgstr[0] ""
 msgstr[1] ""
+
+#: lib/portfolixir/dashboards/templates.ex:367
+#, elixir-autogen, elixir-format
+msgctxt "dashboard template"
+msgid "the falls and the recoveries compared, short tops and flops"
+msgstr ""

@@ -121,6 +121,35 @@ defmodule Portfolixir.DashboardFixtures do
     end)
   end
 
+  @doc """
+  A dashboard of both crash kinds that Sprint 44 W3 retired, as the releases
+  from Sprint 32 to Sprint 43 stored it, the rebounders at both sizes on the
+  view `view_id`.
+  """
+  def crash_kinds_until_sprint44_layout(view_id) do
+    [
+      item("snapshots", "S", 1, 1),
+      item("due", "S", 4, 1),
+      item("crashes", "L", 7, 3),
+      item("rebounders", "L", 1, 3, %{"view_id" => view_id}),
+      item("rebounders", "XL", 1, 7, %{"view_id" => view_id})
+    ]
+  end
+
+  @doc """
+  `crash_kinds_until_sprint44_layout/1` as the migration of Sprint 44 W3
+  leaves it: every tile in its place, in its size and with its view.
+  """
+  def crash_kinds_as_dips_layout(view_id) do
+    [
+      item("snapshots", "S", 1, 1),
+      item("due", "S", 4, 1),
+      item("dips", "L", 7, 3),
+      item("dips", "L", 1, 3, %{"view_id" => view_id, "mode" => "recovery"}),
+      item("dips", "XL", 1, 7, %{"view_id" => view_id, "mode" => "recovery"})
+    ]
+  end
+
   # „Überblick“ as the template was from Sprint 32 E4 to Sprint 33: four
   # S in the first row, Snapshots S beside the sale review. Sprint 34 C5
   # gave the template board 04's layout of the I63 set (ADR-0062's

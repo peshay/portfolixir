@@ -737,7 +737,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   at every width as at 393 px.
   # - Nothing leaves its tile, is cut or scrolls sideways inside it, no
   #   tile is higher than its content, and the page does not scroll
-  #   sideways.
+  #   sideways. The falls of „Dips im Vergleich“ alone may scroll (Sprint 44
+  #   W2), in a named region the keyboard reaches, and are read scrolled to.
   # - A stacked plot's table stands under it, both across its figure.
   # - In the narrow classes every text is 12 px or more; at 393 px every
   #   target a thumb presses is 44 px each way, at 700 px the tile's own
@@ -788,6 +789,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   the full size of „Wertentwicklung nach Kategorien“: named, in both
   #   fonts; at 700 px a figure dropped from the first full size that
   #   prints one: named against 393 px, in both fonts.
+  # - Sprint 44 W2: the region the falls scroll in, out of the keyboard's
+  #   reach: named as any other that scrolls; not to be scrolled: named as
+  #   cutting its parts.
   test "the walk names a cut full size, a flat plot, a table beside its plot and a dropped figure",
        %{found: %{full_attack: result}} do
     assert result["ok"] == true, inspect(result)
@@ -804,6 +808,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"transparent", "700 px", "shows the figures"},
           {"faint", "834 px", " rows, at 393 px"},
           {"stacked", "1200 px", " rows, at 393 px"},
+          # Sprint 44 W2: the falls' region without its focus, and locked.
+          {"unreached", "393 x 852", "scrolls sideways inside its tile"},
+          {"locked", "1200 x 900", "cuts "},
           # Finding 4: a part drawn at 60 % by `transform` at 393 px.
           {"scaled", "393 x 852", "holds a text under 12 px"},
           # Finding 1: a tile clipped by `clip-path`, a list by `contain`.

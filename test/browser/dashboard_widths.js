@@ -1618,6 +1618,8 @@ async function attackStyle(page, css, mark = null, arg = null) {
 
 async function unattack(page) {
   await page.evaluate(() => {
+    // The focus an attack took from a region, given back.
+    document.querySelectorAll("[data-walk-attack='unreached']").forEach((region) => region.setAttribute("tabindex", "0"));
     // A wrapper an attack put around a node's children, taken away again.
     document.querySelectorAll("[data-walk-wrap]").forEach((w) => {
       while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
@@ -1951,15 +1953,28 @@ function openSectionDetails(page, { full = false } = {}) {
 // at its full size (Sprint 41 F3), whatever its size, and what of it is
 // cut: a part whose box leaves a box that clips it, the tile included,
 // and a tile that holds more than its height.
+//
+// A full size may hold one thing that scrolls sideways (Sprint 44 W2): the
+// falls of „Dips im Vergleich“, up to twenty columns, which no phone holds and
+// no rows would let compare. Only as `SCROLLER` states it: a named region the
+// keyboard reaches, whose overflow scrolls. What stands in its scrolled width
+// is then not cut and not outside the tile, and is read scrolled to; any other
+// scroller, or this one without its name, its focus or its scroll, is named.
+const SCROLLER = "[data-role='dips-scroll'][role='region'][tabindex='0'][aria-label]";
 function measureSections(page, { off = true, full = false } = {}) {
   return page.evaluate(
-    ({ sizes, off, floor, targets, full }) => {
+    ({ sizes, off, floor, targets, full, SCROLLER }) => {
       // Asked once of an element: nothing is drawn anew while this reads.
       const once = (ask) => {
         const known = new Map();
         return (e) => known.get(e) ?? known.set(e, ask(e)).get(e);
       };
       const shown = once((e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      // The scroller `e` stands in, or null (`SCROLLER`, above).
+      const scrollerOf = once((e) => {
+        const s = full ? e.closest(SCROLLER) : null;
+        return s && ["auto", "scroll"].includes(getComputedStyle(s).overflowX) ? s : null;
+      });
       const clipped = once((e) => {
         const cs = getComputedStyle(e);
         const r = e.getBoundingClientRect();
@@ -2043,7 +2058,7 @@ function measureSections(page, { off = true, full = false } = {}) {
             const range = document.createRange();
             range.selectNodeContents(node);
             const q = [...range.getClientRects()].filter((b) => b.width >= 1 && b.height >= 1).sort((a, b) => b.width * b.height - a.width * a.height)[0];
-            if (q) points.push({ node, parent, x: q.left + q.width / 2, y: q.top + q.height / 2 + window.scrollY });
+            if (q) points.push({ node, parent, x: q.left + q.width / 2, y: q.top + q.height / 2 + window.scrollY, scroller: scrollerOf(parent) });
           }
         }
         points.sort((a, b) => a.y - b.y);
@@ -2055,8 +2070,20 @@ function measureSections(page, { off = true, full = false } = {}) {
             const p = points[i];
             const y = p.y - off;
             if (i > start && y > vh * 0.75) break;
-            const hit = y >= 0 && y < vh && p.x >= 0 && p.x < vw ? document.elementFromPoint(p.x, y) : null;
-            if (hit && (hit === p.parent || p.parent.contains(hit))) seen.add(p.node);
+            const at = (x) => {
+              const hit = y >= 0 && y < vh && x >= 0 && x < vw ? document.elementFromPoint(x, y) : null;
+              return Boolean(hit) && (hit === p.parent || p.parent.contains(hit));
+            };
+            if (at(p.x)) seen.add(p.node);
+            else if (p.scroller) {
+              // Scrolled to the middle of its region, as a reader would.
+              const s = p.scroller;
+              const box = s.getBoundingClientRect();
+              const from = s.scrollLeft;
+              s.scrollLeft = from + p.x - (box.left + box.width / 2);
+              if (at(p.x - (s.scrollLeft - from))) seen.add(p.node);
+              s.scrollLeft = from;
+            }
           }
         }
         window.scrollTo({ left: x0, top: y0, behavior: "instant" });
@@ -2115,7 +2142,7 @@ function measureSections(page, { off = true, full = false } = {}) {
         // sideways scroll and holds more than its width.
         tile.scrolls = [];
         for (const d of [el, ...el.querySelectorAll("*")]) {
-          if (d.ownerSVGElement || !shown(d)) continue;
+          if (d.ownerSVGElement || !shown(d) || scrollerOf(d) === d) continue;
           const ox = getComputedStyle(d).overflowX;
           if ((ox === "auto" || ox === "scroll") && d.scrollWidth > d.clientWidth + 1) {
             tile.scrolls.push(path(d) + " " + d.scrollWidth + " > " + d.clientWidth + " (" + ox + ")");
@@ -2160,7 +2187,8 @@ function measureSections(page, { off = true, full = false } = {}) {
             if (d.ownerSVGElement) continue;
             const dr = d.getBoundingClientRect();
             if (dr.width < 0.5 || dr.height < 0.5) continue;
-            const past = Math.max(r.left - dr.left, dr.right - r.right, dr.right - vw, r.top - dr.top, dr.bottom - r.bottom);
+            const scrolled = scrollerOf(d) && scrollerOf(d) !== d;
+            const past = Math.max(...(scrolled ? [] : [r.left - dr.left, dr.right - r.right, dr.right - vw]), r.top - dr.top, dr.bottom - r.bottom);
             if (past <= 1 || !shown(d) || clipped(d)) continue;
             if (tile.outside.length < 3) tile.outside.push(path(d) + " " + Math.round(past) + " px" + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
             tile.outsideCount = (tile.outsideCount || 0) + 1;
@@ -2294,13 +2322,17 @@ function measureSections(page, { off = true, full = false } = {}) {
             const c = clipOf(a);
             if (c.ellipsis) break;
             if (c.ox || c.oy) {
-              const ar = c.rect;
+              // The scroller's width is its scrolled one; the boxes around
+              // it hold the scroller itself, so what it holds ends here.
+              const own = scrollerOf(a) === a;
+              const ar = own ? { ...c.rect, left: c.rect.left - a.scrollLeft, right: c.rect.left - a.scrollLeft + a.scrollWidth } : c.rect;
               const past = Math.max(c.ox ? Math.max(ar.left - dr.left, dr.right - ar.right) : 0, c.oy ? Math.max(ar.top - dr.top, dr.bottom - ar.bottom) : 0);
               if (past > 1) {
                 tile.cutCount += 1;
                 if (tile.cut.length < 3) tile.cut.push(path(d) + " " + Math.round(past) + " px past " + path(a) + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
                 break;
               }
+              if (own) break;
             }
             if (a === el) break;
           }
@@ -2327,7 +2359,7 @@ function measureSections(page, { off = true, full = false } = {}) {
       }
       return { vw, scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), tiles };
     },
-    { sizes: SECTION_SIZES, off, floor: FLOOR, targets: SECTION_TARGETS, full }
+    { sizes: SECTION_SIZES, off, floor: FLOOR, targets: SECTION_TARGETS, full, SCROLLER }
   );
 }
 
@@ -3053,8 +3085,8 @@ const fullName = (t) => "#" + t.id + " (" + t.kind + " " + t.size + ", full)";
 // What is cut, a tile higher than its content, the plot's height of a
 // sized full form, and (Sprint 41 F5) the section's rules in the class
 // `cls` ("one column", "two units" or "grid"): nothing outside the tile,
-// nothing scrolling sideways, no broken head word, the text floor, the
-// targets.
+// nothing scrolling sideways (but `SCROLLER`), no broken head word, the text
+// floor, the targets.
 function fullRules(m, at, cls) {
   const errors = [];
   if (m.tiles.length !== 1) errors.push(at + ": the full size draws " + m.tiles.length + " widgets, not one");
@@ -3186,7 +3218,7 @@ async function fullWalk(browser, starters, { hook = null, only = null } = {}) {
 const FULL_VICTIMS = {
   total_value: [393, 700, 834, 1200],
   snapshots: [393, 700],
-  crashes: [393, 834],
+  dips: [393, 834, 1200],
   bitcoin_cycle: [393, 834],
   movers: [393, 834, 1200],
   allocation_drift: [393, 834, 1200],
@@ -3198,9 +3230,32 @@ const FULL_VICTIMS = {
 async function fullAttack(browser, starters) {
   const victims = {};
   const hook = async (page, width, where) => {
+    // Sprint 44 W2: the one scroller a full size may hold, at 393 px out of
+    // the keyboard's reach, and at 1200 px wider than its region and not to
+    // be scrolled.
+    const scroller = {
+      393: ["unreached", "[data-walk-attack='unreached'] > table { min-width: 900px !important; }"],
+      1200: ["locked", "[data-walk-attack='locked'] { overflow-x: hidden !important; } [data-walk-attack='locked'] > table { min-width: 1800px !important; }"]
+    }[width];
+    if (scroller) {
+      const [key, css] = scroller;
+      const id = await attackStyle(
+        page,
+        css,
+        (key) => {
+          const region = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true'] [data-role='dips-scroll']");
+          if (!region) return null;
+          region.setAttribute("data-walk-attack", key);
+          if (key === "unreached") region.removeAttribute("tabindex");
+          return region.closest(".dashboard-widget").id;
+        },
+        key
+      );
+      if (id) (victims[key] = victims[key] || []).push(where + " #" + id);
+    }
     // The S41 closing act, gate lens, finding 3: text no reader sees —
     // at 700 px „Snapshots“' companions transparent, at 834 px the
-    // crash table's rows after the first at 2 % opacity, at 1200 px
+    // comparison's rows after the first at 2 % opacity, at 1200 px
     // „Datenqualität“'s findings after the second stacked on one place.
     // The S41 closing act, gate lens, finding 4: at 393 px „Gesamtwert“'s
     // companions drawn at 60 % by `transform`.
@@ -3277,7 +3332,7 @@ async function fullAttack(browser, starters) {
       );
       for (const [k, id] of Object.entries(cut)) (victims[k] = victims[k] || []).push(where + " #" + id);
     }
-    const unseen = { 700: ["snapshots", "transparent"], 834: ["crashes", "faint"], 1200: ["data_quality", "stacked"] }[width];
+    const unseen = { 700: ["snapshots", "transparent"], 834: ["dips", "faint"], 1200: ["data_quality", "stacked"] }[width];
     if (unseen) {
       const [kind, key] = unseen;
       await attackStyle(page, UNSEEN[key]);
@@ -3289,7 +3344,7 @@ async function fullAttack(browser, starters) {
             key === "transparent"
               ? [...tile.querySelectorAll(".widget-companions")]
               : key === "faint"
-                ? [...tile.querySelectorAll(".widget-crash-table tbody > tr")].slice(1)
+                ? [...tile.querySelectorAll(".dips-table tbody > tr")].slice(1)
                 : [...tile.querySelectorAll(".widget-findings--full > li")].slice(2);
           if (els.length === 0) return null;
           els.forEach((e) => e.setAttribute("data-walk-attack", key));
