@@ -2287,7 +2287,9 @@ Answers are compact: short codes, null fields left out.
   address answers `422` on `url` naming its code, e.g.
   `url_not_allowed:private_address`. The class, the binding (`security_id`,
   `category_id`) and the language of a feed with stored items do not
-  change: `422` on the field.
+  change: `422` on the field. Another `url` takes the old one's
+  `last_error`, `failures` and `retry_at` away, so the new address is
+  fetched when the feed is due.
 - `DELETE /api/v1/news/feeds/:id` removes a feed and its day counters; its
   items stay, detached, until retention. Answers `id` and `items_detached`.
   A feed registered again with the same class and binding (`security_id`,
@@ -2414,8 +2416,8 @@ only the digest's `unlabeled` grows.
   names the refused hop's host, lower case and without a trailing dot, an
   IPv6 literal in brackets, never the rest of the Location:
   `url_not_allowed:host_not_allowed:elsewhere.example.com`), `failures` (its
-  consecutive 429 and 5xx answers until the next success, which resets it to
-  0; a failure that does not back off, such as a timeout or
+  consecutive 429 and 5xx answers until the next success or another `url`,
+  which reset it to 0; a failure that does not back off, such as a timeout or
   `url_not_allowed`, neither counts nor resets it) and `retry_at` (the time
   before which it is not fetched again; §5), shown only while that backoff
   is in force and left out once the time has passed, so a feed waiting out a

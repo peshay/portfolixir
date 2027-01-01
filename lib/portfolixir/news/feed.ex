@@ -53,7 +53,10 @@ defmodule Portfolixir.News.Feed do
     timestamps(type: :utc_datetime_usec)
   end
 
-  @doc "Casts and checks what a feed's registration states."
+  @doc """
+  Casts and checks what a feed's registration states. Another `url` takes the
+  old one's `last_error`, `failures` and `retry_at` away.
+  """
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(feed, attrs) do
     feed
@@ -71,6 +74,7 @@ defmodule Portfolixir.News.Feed do
     |> validate_binding()
     |> Text.validate([:url, :language], max: Shapes.url_max())
     |> Shapes.feed_url(:url)
+    |> forget_failures()
     |> validate_number(:interval_minutes,
       greater_than_or_equal_to: 1,
       less_than_or_equal_to: @interval_max
@@ -103,6 +107,14 @@ defmodule Portfolixir.News.Feed do
     |> check_constraint(:retry_at, name: :news_feeds_retry_at_check, message: "is invalid")
     |> check_constraint(:last_ok_at, name: :news_feeds_last_ok_at_check, message: "is invalid")
     |> check_constraint(:last_error, name: :news_feeds_last_error_check, message: "is invalid")
+  end
+
+  # They are the old address's: a feed is often corrected because it fails, and
+  # the wait can be a day.
+  defp forget_failures(changeset) do
+    if changed?(changeset, :url),
+      do: change(changeset, last_error: nil, failures: 0, retry_at: nil),
+      else: changeset
   end
 
   defp default_interval(changeset) do

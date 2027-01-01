@@ -2495,7 +2495,9 @@ Codes, leere Felder weggelassen.
   private, Loopback-, Link-Local- oder reservierte Adresse auflöst, ergibt
   `422` auf `url` mit ihrem Code, etwa `url_not_allowed:private_address`.
   Klasse, Bindung (`security_id`, `category_id`) und Sprache eines Feeds mit
-  gespeicherten Einträgen ändern sich nicht: `422` auf dem Feld.
+  gespeicherten Einträgen ändern sich nicht: `422` auf dem Feld. Eine andere
+  `url` nimmt `last_error`, `failures` und `retry_at` der alten weg, die neue
+  Adresse wird also abgerufen, sobald der Feed fällig ist.
 - `DELETE /api/v1/news/feeds/:id` entfernt einen Feed und seine
   Tageszähler; seine Einträge bleiben, abgehängt, bis zur Aufbewahrungsfrist.
   Antwortet `id` und `items_detached`. Ein Feed, der mit derselben Klasse und
@@ -2640,7 +2642,7 @@ wie zuvor, und nur `unlabeled` des Digests wächst.
   Klammern, nie den Rest der Location:
   `url_not_allowed:host_not_allowed:elsewhere.example.com`), `failures`
   (seine aufeinanderfolgenden 429- und 5xx-Antworten bis zum nächsten
-  Erfolg, der ihn auf 0 setzt; ein Fehler ohne Backoff, etwa ein Timeout oder
+  Erfolg oder einer anderen `url`, die ihn auf 0 setzen; ein Fehler ohne Backoff, etwa ein Timeout oder
   `url_not_allowed`, zählt ihn weder hoch noch setzt ihn zurück) und
   `retry_at` (die Zeit, vor der er nicht erneut abgerufen wird; §5), nur
   solange dieser Backoff gilt, und weggelassen, sobald die Zeit vorbei ist, sodass
