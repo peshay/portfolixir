@@ -125,8 +125,8 @@ Menüs ⋯. Eine „Zeile“ ist schon ihre volle Größe.
   geschrieben.
 - Ein Fuß führt nur zu einem Formular oder einer Arbeitsliste: „Ziele
   bearbeiten →“, „Regeln bearbeiten →“, „Neuer Snapshot →“, „Vergleichen
-  →“, „Wertpapiere prüfen →“, „Abrechnungen bearbeiten →“ und
-  „Wechselkurse nachladen →“. Ein Link zu
+  →“, „Wertpapiere prüfen →“, „Abrechnungen bearbeiten →“, „Buchungen
+  bearbeiten →“ und „Wechselkurse nachladen →“. Ein Link zu
   einem Formular öffnet dessen Seite mit dem Formular offen (Sprint 42):
   „Neuer Snapshot →“ das Formular der Seite Snapshots, „Ziele bearbeiten
   →“ den Plan-Editor der Klassifizierung, „Abrechnung erfassen →“ und
@@ -159,6 +159,10 @@ Ergänzung von ADR-0062 vom 08.12.2026):
 - Ein **Balken mit Vorzeichen** unter den Zeilen einer Liste wächst von
   seiner Nullmarke aus, nach rechts für ein Plus, nach links für ein
   Minus.
+- **Balken je Monat** („Handelsaktivität“) stehen auf einer Nulllinie, ein
+  Betrag nach oben und einer nach unten auf derselben Skala. Violett ist
+  ein Kauf und Grau ein Verkauf, gleich welche Akzentfarbe gewählt ist;
+  keiner von beiden ist ein Gewinn oder ein Verlust.
 - Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und
   zeigt keinen Wert.
 
@@ -498,6 +502,60 @@ Widget zeigt.
 <picture>
 <source srcset="/assets/widgets/monthly_returns-row-dark.png 2x" media="(prefers-color-scheme: dark)">
 <img srcset="/assets/widgets/monthly_returns-row-light.png 2x" src="/assets/widgets/monthly_returns-row-light.png" alt="Rendite je Monat in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+## Handelsaktivität
+
+`trading_activity` · Größen M, L, Zeile
+
+Was in jedem Monat des Zeitraums über dem Dashboard gekauft und verkauft
+wurde: die Käufe nach oben, die Verkäufe nach unten, auf einer Skala,
+beide Summen in Worten darüber. Der Schalter im Kopf, „Volumen · Anzahl“,
+zeigt Balken und Summen als Stückzahl mal Kurs oder als Zahl der
+Buchungen; gespeichert wird davon nichts. Der Tooltip eines Balkens hat
+beide Zahlen seines Monats.
+
+Eine Buchung in anderer Währung zählt zum Wechselkurs ihres Tags. Eine
+ohne Wechselkurs für diesen Tag ist in der Anzahl und in keiner Summe, und
+eine Zeile sagt, wie viele es sind und in welcher Währung. Gebühren und
+Steuern sind in keiner der beiden Summen. Ein- und Auslieferungen sind
+eigens gezählt; ein Split und ein Übertrag zwischen zwei Depots kommen
+nicht vor.
+
+**M** zeigt die Summen in ganzen Einheiten und die Balken; **L** hat die
+Summen auf den Cent und dazu Gebühren, Steuern und Lieferungen; **Zeile**
+und die volle Größe haben die Monate auch in einer Tabelle, unter „Daten
+als Tabelle“: jeden mit einem Kauf oder Verkauf, und eine Zeile sagt,
+wie viele fehlen. „Buchungen bearbeiten →“ führt zur Liste, in der eine
+Buchung korrigiert wird.
+
+**Quelle:**
+
+- `GET /api/v1/trading_activity`
+- `GET /api/v1/views/:view_id/trading_activity`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/trading_activity-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/trading_activity-m-light.png 2x" src="/assets/widgets/trading_activity-m-light.png" alt="Handelsaktivität in M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/trading_activity-l-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/trading_activity-l-light.png 2x" src="/assets/widgets/trading_activity-l-light.png" alt="Handelsaktivität in L" loading="lazy">
+</picture>
+<figcaption>L</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/trading_activity-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/trading_activity-row-light.png 2x" src="/assets/widgets/trading_activity-row-light.png" alt="Handelsaktivität in Zeile" loading="lazy">
 </picture>
 <figcaption>Zeile</figcaption>
 </figure>

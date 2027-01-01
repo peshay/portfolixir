@@ -620,8 +620,11 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
 
     assert hits == [], "#{path} names #{inspect(Enum.take(hits, 8))} with the privacy mode on"
 
-    refute Enum.any?(nodes, &String.contains?(&1, PortfolixirWeb.PrivacyMode.text())),
-           "#{path} draws a hidden figure as its text, not as the bar"
+    as_text = Enum.filter(nodes, &String.contains?(&1, PortfolixirWeb.PrivacyMode.text()))
+
+    assert as_text == [],
+           "#{path} draws a hidden figure as its text, not as the bar: " <>
+             inspect(Enum.take(as_text, 4))
   end
 
   defp raw_decimals(text) do

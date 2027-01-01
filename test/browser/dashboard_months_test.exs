@@ -3,7 +3,8 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   # `ux-design-2027-01-01-sprint45/01`), through `dashboard_months.js`: what
   # stands in each tile at each width, what its switch does when it is pressed
   # and how well a figure reads on its shade. Their figures against the API and
-  # their words: test/portfolixir_web/dashboard/widgets/monthly_returns_test.exs.
+  # their words: monthly_returns_test.exs and trading_activity_test.exs in
+  # test/portfolixir_web/dashboard/widgets/.
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #
@@ -21,7 +22,16 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, book_days!: 3, create_security!: 1, view_over!: 2]
+    only: [
+      base_world: 0,
+      base_world: 1,
+      book_days!: 3,
+      buy!: 3,
+      create_security!: 1,
+      delivery!: 5,
+      sell!: 3,
+      view_over!: 2
+    ]
 
   import PortfolixirWeb.BrowserWalk,
     only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
@@ -39,22 +49,42 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   setup_all do
     hold_sandbox!(setup_sandbox(%{async: false}), 300_000)
     base_url = serve!()
-    %{found: run!(@script, %{base_url: base_url, path: world!(), locales: locales()})}
+    args = Map.merge(world!(), %{base_url: base_url, locales: locales()})
+    %{found: run!(@script, args)}
   end
 
   # Invented depots whose months differ only in size: amounts of up to four, six
-  # and seven figures, over the six years to today.
+  # and seven figures, over the six years to today, and one that traded. Beside
+  # each on the grid stands a tile with a figure, whose lines the row shares.
   defp world! do
     year = Clock.today().year
 
     items =
       for {units, n} <- Enum.with_index(["700", "9000", "90000"]),
           view = view!(units, year),
-          {size, row} <- [{"L", 1}, {"row", 2}],
-          do:
-            item("monthly_returns", size, 1, 1 + 10 * n + 4 * (row - 1), %{"view_id" => view.id})
+          {kind, size, col, row} <- [
+            {"monthly_returns", "L", 1, 1},
+            {"total_value", "L", 7, 1},
+            {"monthly_returns", "row", 1, 5}
+          ],
+          do: item(kind, size, col, 10 * n + row, %{"view_id" => view.id})
 
-    "/dashboards/#{dashboard!("Months", items).id}"
+    trades = trades!(year)
+
+    traded =
+      for {kind, size, col, row} <- [
+            {"trading_activity", "M", 1, 1},
+            {"total_value", "M", 7, 1},
+            {"trading_activity", "L", 1, 5},
+            {"total_value", "L", 7, 5},
+            {"trading_activity", "row", 1, 9}
+          ],
+          do: item(kind, size, col, row, %{"view_id" => trades.id})
+
+    %{
+      months: "/dashboards/#{dashboard!("Months", items).id}",
+      trades: "/dashboards/#{dashboard!("Trades", traded).id}?period=max"
+    }
   end
 
   defp view!(units, year) do
@@ -83,6 +113,31 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
     view_over!([world.depot], [world.cash])
   end
 
+  # A view of trades of up to six figures: a large buy, then buys and sells in
+  # every second month of two years, a small one among them, a delivery, and a
+  # buy in a currency without a rate, whose line takes its room at every size.
+  defp trades!(year) do
+    [world, abroad] = [base_world(), base_world(name: "Abroad", currency: "SEK")]
+    [fund, foreign] = [create_security!(ticker: nil), create_security!(currency_code: "SEK")]
+    buy!(world, fund, quantity: "9000", price: "100", date: Date.new!(year - 5, 4, 14))
+    buy!(abroad, foreign, currency: "SEK", date: Date.new!(year - 1, 5, 4))
+
+    for back <- [2, 1], month <- 1..12//2, on = &Date.new!(year - back, month, &1) do
+      buy!(world, fund, quantity: "#{month * 150}", price: "100", fees: "12.5", date: on.(8))
+
+      sell!(world, fund,
+        quantity: "#{if month == 3, do: 1, else: month * 110}",
+        price: "100",
+        fees: "9.9",
+        taxes: "1250",
+        date: on.(21)
+      )
+    end
+
+    delivery!(world, "inbound_delivery", fund, "5", Date.new!(year - 1, 2, 3))
+    view_over!([world.depot, abroad.depot], [])
+  end
+
   # User story (ADR-0063 §1; board ①):
   # As the operator on a phone, a tablet or a desk,
   # I want every month of the table whole in its tile,
@@ -90,7 +145,8 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   #
   # Acceptance criteria:
   # - No figure, month or year is cut, over the footer or out of its cell, in
-  #   per cent or in money of up to seven figures, in Inter and in DejaVu Sans;
+  #   per cent or in money of up to seven figures, in Inter and in DejaVu Sans,
+  #   also beside a tile whose figure and lines share the row;
   #   the page never scrolls sideways; nothing is under 12 px.
   # - An L draws the same four years and „Zeile“ the same six at every width
   #   (ADR-0062: a size is one content).
@@ -117,21 +173,40 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
     assert_answers(found, "shade")
   end
 
+  # User story (ADR-0063 §2; board ②):
+  # As the operator on a phone, a tablet or a desk,
+  # I want the trades' sums, bars and months whole in their tile,
+  # so that a busy month is seen at once and read where I stand.
+  #
+  # Acceptance criteria:
+  # - M, L and „Zeile“ draw the same bars at every width, the smallest trade
+  #   among them, in a plot of 20 px at M, 100 at L and 120 in „Zeile“, at the
+  #   least, also beside a tile with a figure; nothing is cut, over the footer or
+  #   over its neighbour, in Inter and in DejaVu Sans.
+  # - The switch changes the bars and moves nothing else.
+  # - Both colours hold 3:1 on the tile, light and dark.
+  test "the trades stand whole in their tile at every width", %{found: found} do
+    assert_answers(found, "trades")
+  end
+
   # User story (the walk's own check):
   # As the maintainer who trusts the walk,
   # I want each rule broken on purpose and seen named,
   # so that a check that measures nothing cannot pass for one that does.
-  test "the walk names a row over the footer, a figure out of its cell and a shade too strong",
+  test "the walk names a row over the footer, a figure out of its cell and a pale bar",
        %{found: found} do
     for {broken, says} <- [
           {"high", "over the footer"},
           {"large", "leaves its cell"},
           {"small", "px type"},
-          {"shade", "holds"}
+          {"shade", "holds"},
+          {"flat", "px high"},
+          {"values", "lie over each other"},
+          {"pale", "a bar up holds"}
         ] do
       assert {broken, true} ==
                {broken, Enum.any?(found["attack"][broken], &String.contains?(&1, says))},
-             inspect(found["attack"][broken])
+             "#{broken}: #{inspect(found["attack"][broken])}"
     end
   end
 end

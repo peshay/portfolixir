@@ -56,3 +56,5 @@ sight), four rows of three.
   line and the last year's row with it.
 - **①, the width of the forms**: the block's figure stands before its rows from a
   slot of 400 px and the table begins at 820 px, measured in both fonts.
+- **②, the bars** have square ends, as the bars of „Jahre, aufklappbar“ (board
+  02) have: both are SVG in the plot's one stretched box.

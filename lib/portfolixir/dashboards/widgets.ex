@@ -336,6 +336,27 @@ defmodule Portfolixir.Dashboards.Widgets do
       compact: true
     },
     %{
+      key: "trading_activity",
+      title: "Trading activity",
+      group: "performance",
+      # ADR-0063 §2 (board ux-design-2027-01-01-sprint45/01 ②): M the sums and
+      # the bars, L the costs and the deliveries with them, „Zeile“ a table too.
+      sizes: ~w(M L row),
+      source: %{
+        routes: [
+          "GET /api/v1/trading_activity",
+          "GET /api/v1/views/:view_id/trading_activity"
+        ],
+        function: {Portfolixir.Portfolios.TradingActivity, :for_view, 2},
+        note:
+          "months and totals with the period's parameters, by volume or by count, with the " <>
+            "fees, the taxes and the deliveries."
+      },
+      period: @performance_period,
+      scope: :view,
+      compact: true
+    },
+    %{
       key: "snapshots",
       title: "Snapshots",
       group: "performance",
@@ -1237,6 +1258,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("performance"), do: pgettext("widget kind", "Performance")
   def title("movers"), do: pgettext("widget kind", "Tops and flops")
   def title("monthly_returns"), do: pgettext("widget kind", "Monthly returns")
+  def title("trading_activity"), do: pgettext("widget kind", "Trading activity")
   def title("snapshots"), do: pgettext("widget kind", "Snapshots")
   def title("allocation_drift"), do: pgettext("widget kind", "Allocation and drift")
   def title("bitcoin_cycle"), do: pgettext("widget kind", "Bitcoin cycle")

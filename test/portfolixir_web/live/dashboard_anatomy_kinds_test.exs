@@ -520,8 +520,10 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
              {"data_quality", "S", "Wertpapiere prüfen →"},
              {"snapshots", "S", "Vergleichen →"},
              {"data_quality", "M", "Wertpapiere prüfen →"},
+             {"trading_activity", "M", "Buchungen bearbeiten →"},
              {"snapshots", "M", "Vergleichen →"},
              {"data_quality", "L", "Wertpapiere prüfen →"},
+             {"trading_activity", "L", "Buchungen bearbeiten →"},
              {"allocation_drift", "L", "Ziele bearbeiten →"}
            ]
 

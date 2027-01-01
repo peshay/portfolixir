@@ -353,6 +353,17 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "the plot's points and boxes as floats for its axis range and SVG " <>
         "coordinates; the last value is printed from the Decimal itself",
     {"lib/portfolixir_web/components/chart_plot.ex",
+     "PortfolixirWeb.Components.ChartPlot.bare_text/3"} =>
+      "an axis value, a float the scale chose, as the Decimal its label prints " <>
+        "without a sign",
+    {"lib/portfolixir_web/components/chart_plot.ex",
+     "PortfolixirWeb.Components.ChartPlot.height/2"} =>
+      "a month's bar in parts of the plot's height",
+    {"lib/portfolixir_web/components/chart_plot.ex",
+     "PortfolixirWeb.Components.ChartPlot.month_bars/1"} =>
+      "the largest amount of either side as a float, for the axis of the months' " <>
+        "bars; the amounts are printed from the read",
+    {"lib/portfolixir_web/components/chart_plot.ex",
      "PortfolixirWeb.Components.ChartPlot.tick_text/3"} =>
       "an axis tick, a float the scale chose, as the Decimal its label " <>
         "prints at the step's places",

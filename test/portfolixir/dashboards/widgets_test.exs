@@ -22,6 +22,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"performance", ~w(S L XL row full), "performance", "Wertentwicklung"},
     {"movers", ~w(S M L), "performance", "Tops und Flops"},
     {"monthly_returns", ~w(L row), "performance", "Rendite je Monat"},
+    {"trading_activity", ~w(M L row), "performance", "Handelsaktivität"},
     {"snapshots", ~w(S M), "performance", "Snapshots"},
     {"allocation_drift", ~w(L), "allocation", "Allokation und Drift"},
     {"bitcoin_cycle", ~w(L XL full), "analyses", "Bitcoin-Zyklus"},
@@ -270,6 +271,9 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     "monthly_returns" =>
       {:view, ["GET /api/v1/performance", "GET /api/v1/views/:view_id/performance"],
        {Portfolixir.Portfolios.Performance, :for_view, 2}},
+    "trading_activity" =>
+      {:view, ["GET /api/v1/trading_activity", "GET /api/v1/views/:view_id/trading_activity"],
+       {Portfolixir.Portfolios.TradingActivity, :for_view, 2}},
     "sale_review" =>
       {:none, ["GET /api/v1/realized_gains"],
        {Portfolixir.Portfolios.RealizedGains, :newest_trades, 2}},
@@ -475,10 +479,11 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert crash_chart.period.translated == []
 
     # Sprint 32 W2: „Kennzahlen-Zeile“ draws the performance read, by its rule;
-    # Sprint 32 W1: „Kennzahlen“ and „Beitrag je Position“ too.
+    # Sprint 32 W1: „Kennzahlen“ and „Beitrag je Position“ too, and since
+    # Sprint 45 „Handelsaktivität“.
     {:ok, performance} = Widgets.fetch("performance")
 
-    for key <- ~w(summary_line wealth_key_figures contribution) do
+    for key <- ~w(summary_line wealth_key_figures contribution trading_activity) do
       {:ok, kind} = Widgets.fetch(key)
       assert kind.period == performance.period, key
     end
@@ -486,7 +491,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     for key <-
           Widgets.keys() --
             ~w(movers performance total_value crash_chart summary_line wealth_key_figures
-               contribution) do
+               contribution trading_activity) do
       {:ok, kind} = Widgets.fetch(key)
       assert kind.period == :none, key
     end

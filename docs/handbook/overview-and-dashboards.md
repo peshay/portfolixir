@@ -788,7 +788,8 @@ full size already.
   and drift), "Edit rules →" (Own rules), "New snapshot →" (Snapshot
   list, and Snapshots while none exists), "Compare →" (Snapshots),
   "Check securities →" (Data quality), "Edit statements →" (Recorded
-  statements) and "Fetch exchange rates →" (the four sections of Cash flow
+  statements), "Edit transactions →" (Trading activity) and "Fetch
+  exchange rates →" (the four sections of Cash flow
   a missing rate leaves something out of). Since Sprint 42 a link to a form opens that form on its
   page, ready to fill in ([below](#the-dashboards-taxes-and-predictions-and-a-link-to-a-form)).
   A row's name still opens its

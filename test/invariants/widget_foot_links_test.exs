@@ -57,6 +57,10 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
          "on a built-in tree, which has no editor, the note in the editor's place that names " <>
            "the API and the agent as the doors that write its plan (S42 closing act, lens 2 F5)"
        ]},
+    {"trading_activity", "Edit transactions →"} =>
+      {"live/dashboard/widgets/trading_activity.ex",
+       "the Transactions page (/transactions): the list with the forms that correct and delete a " <>
+         "booking the widget counts"},
     {"own_rules", "Edit rules →"} =>
       {"live/dashboard/widgets/own_rules.ex",
        "Risk's rule editor: a form that adds, changes and deletes the own rules the widget measures"},
