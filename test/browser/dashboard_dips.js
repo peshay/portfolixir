@@ -1,0 +1,389 @@
+// „Dips im Vergleich“ (Sprint 44 W1; board 01 ① of
+// `ux-design-2027-01-01-sprint44/`), driven in a real Chromium by
+// test/browser/dashboard_dips_test.exs, which boots the endpoint, seeds a
+// synthetic index with seven falls and securities with long names, and a
+// dashboard with the widget at L and at XL, and passes the base URL, the
+// dashboard's path and the language cookies as JSON in the only argument.
+// LiveViewTest lays nothing out and keeps no focus, so what stands in the
+// tile and where a press leaves the operator is measured here.
+//
+// Both tiles are walked at 1440, 1200, 1024 and, under a finger, 834 px beside
+// the sidebar (the grid), 700 (two units) and 393 px (one column), in Inter
+// and in DejaVu Sans (fonts.js), in German, whose words are the longer.
+// Findings are filed by case:
+//
+// - `whole`: in both views every row, head and figure stands whole inside the
+//   tile, over the footer; a name alone may be cut, never under 48 px, and is
+//   whole in its tooltip; no figure leaves its cell; the page does not scroll
+//   sideways; a head is 24 px high, and 44 px under a finger, as a phone's
+//   switch is.
+// - `form`: the falls and the rows a tile draws: six falls at XL where its body
+//   is 640 px wide, else the three newest; under a 440 px tile three
+//   securities under the benchmark, and the foot counts the rest.
+// - `press`: each switch and each head does what it says: „Erholt“ draws the
+//   days, „Ab 10 %“ leaves the dips out, „Katalog“ adds the securities not held,
+//   a head sorts its column and says so, the other tile as it was.
+// - `keyboard`: Tab reaches the heads in the order they are read, Enter sorts,
+//   the focus stays on the head pressed with its ring; an entry of the ⋯ menu
+//   sends it back to ⋯.
+// - `shade`: each figure over its shade holds 4.5:1, light and dark, and a
+//   deeper fall is never the paler.
+//
+// `attack` is the walk's own check: a row too high for the tile, a name column
+// too narrow, a shade too strong and a pressed head that loses the focus, each
+// drawn on the page and seen named.
+//
+// With DASHBOARD_DIPS_SHOTS naming a directory, the walk saves the tiles there
+// at each window, in the page's own font.
+//
+// Prints one JSON object on stdout: the findings per case, how many steps each
+// case measured (`rows`) and what the attack caught.
+"use strict";
+
+const path = require("path");
+const { launchChromium } = require("./launch");
+const { settle, leave } = require("./settle");
+const { eachFont } = require("./fonts");
+const { walk, undone, drawn } = require("./walk");
+
+const args = JSON.parse(process.argv[2]);
+const shots = process.env.DASHBOARD_DIPS_SHOTS;
+const CASES = ["whole", "form", "press", "keyboard", "shade"];
+const found = { rows: {}, attack: {} };
+for (const name of CASES) {
+  found[name] = [];
+  found.rows[name] = 0;
+}
+const { context, open } = walk(args, found);
+
+const LARGE = "#dashboard-dips";
+const EXTRA = "#dashboard-dips-2";
+const TILES = [
+  ["L", LARGE],
+  ["XL", EXTRA]
+];
+const WINDOWS = [
+  { width: 1440, height: 900 },
+  { width: 1200, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 834, height: 1112, hasTouch: true },
+  { width: 700, height: 900 },
+  { width: 393, height: 852 }
+];
+
+const file = (name, at, findings) => {
+  found.rows[name] += 1;
+  found[name].push(...findings.map((finding) => at + ": " + finding));
+};
+const option = (tile, field, value) => tile + " [data-role='dips-" + field + "'] [phx-value-to='" + value + "']";
+const head = (tile, n) => tile + " [data-role='dips-head']:nth-child(" + n + ") button";
+
+// What a tile does not draw whole.
+function whole(page, tile) {
+  return page.evaluate((selector) => {
+    const tile = document.querySelector(selector);
+    const findings = [];
+    const said = (el) => el.textContent.replace(/\s+/g, " ").trim().slice(0, 50);
+    const box = tile.getBoundingClientRect();
+    const foot = tile.querySelector(".widget__foot").getBoundingClientRect();
+    const rows = [...tile.querySelectorAll(".dips-table tr")].filter((row) => row.checkVisibility());
+    for (const row of rows) {
+      const r = row.getBoundingClientRect();
+      if (r.bottom > foot.top + 0.5) findings.push("a row over the footer by " + Math.round(r.bottom - foot.top) + " px: " + said(row));
+    }
+    const cells = rows.flatMap((row) => [...row.children]).filter((cell) => cell.checkVisibility());
+    for (const cell of cells) {
+      const c = cell.getBoundingClientRect();
+      if (c.left < box.left - 0.5 || c.right > box.right + 0.5) findings.push("a cell leaves the tile: " + said(cell));
+      const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const el = texts.currentNode.parentElement;
+        if (!texts.currentNode.data.trim() || el.closest(".visually-hidden")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        const t = range.getBoundingClientRect();
+        const slot = el.closest("[data-name-slot]");
+        if (slot) {
+          const titled = slot.title || (slot.closest("[title]") || { title: "" }).title;
+          if (t.right > slot.getBoundingClientRect().right + 0.5 && !titled.includes(slot.textContent.trim())) findings.push("a cut name without its tooltip: " + said(slot));
+          if (cell.scope === "row" && slot.clientWidth < 48) findings.push("a name cut to " + slot.clientWidth + " px: " + said(slot));
+          continue;
+        }
+        if (t.left < c.left - 0.5 || t.right > c.right + 0.5 || t.bottom > c.bottom + 1 || t.top < c.top - 1) findings.push("„" + texts.currentNode.data.trim() + "“ leaves its cell");
+      }
+    }
+    for (const el of tile.querySelectorAll(".widget__head h2, .widget__switch button, .widget__foot-line > * > span")) {
+      if (!el.checkVisibility()) continue;
+      const r = el.getBoundingClientRect();
+      if (r.left < box.left - 0.5 || r.right > box.right + 0.5) findings.push("„" + said(el) + "“ leaves the tile");
+    }
+    const title = tile.querySelector(".widget__head h2");
+    if (title.clientWidth < 60) findings.push("the title is cut to " + title.clientWidth + " px");
+    const finger = matchMedia("(pointer: coarse)").matches;
+    const grid = document.querySelector("[data-role='dashboard-grid']").clientWidth >= 720;
+    for (const el of tile.querySelectorAll(".widget__switch button, .dips-sort")) {
+      const r = el.getBoundingClientRect();
+      const least = finger && (el.matches(".dips-sort") || !grid) ? 43.5 : 23.5;
+      if (el.checkVisibility() && r.height < least) findings.push("a target " + Math.round(r.height) + " px high: " + said(el));
+    }
+    if (document.documentElement.scrollWidth > innerWidth) findings.push("the page scrolls sideways");
+    return { cells: cells.length, findings };
+  }, tile);
+}
+
+// What a tile draws: its falls, its securities, its foot and the body's width.
+function form(page, tile) {
+  return page.evaluate((selector) => {
+    const tile = document.querySelector(selector);
+    const seen = (query) => [...tile.querySelectorAll(query)].filter((el) => el.checkVisibility());
+    return {
+      body: tile.querySelector("[data-slot='body']").clientWidth,
+      width: tile.clientWidth,
+      grid: document.querySelector("[data-role='dashboard-grid']").clientWidth,
+      falls: seen("thead [data-key]").length,
+      names: seen("[data-role='dips-row'] [data-name-slot]").map((el) => el.textContent.trim()),
+      sorted: seen("th[aria-sort]").map((el) => el.getAttribute("aria-sort") + " " + (el.dataset.key || el.querySelector("button").getAttribute("phx-value-by"))),
+      first: tile.querySelector("tbody tr").dataset.role,
+      days: seen("[data-role='dips-cell'] small").length,
+      foot: seen("[data-role='dips-foot'] > span").map((el) => el.textContent.trim()),
+      status: tile.querySelector("[data-role='dips-status']").textContent.trim()
+    };
+  }, tile);
+}
+
+// Each figure's contrast over its shade on the tile's ground, and the shades
+// of the falls by their depth.
+function shades(page, tile) {
+  return page.evaluate((selector) => {
+    const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const over = (...colors) => {
+      canvas.clearRect(0, 0, 1, 1);
+      for (const color of colors) {
+        canvas.fillStyle = color;
+        canvas.fillRect(0, 0, 1, 1);
+      }
+      return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const light = (rgb) => {
+      const [r, g, b] = rgb.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a, b) => {
+      const [high, low] = [light(a), light(b)].sort((x, y) => y - x);
+      return (high + 0.05) / (low + 0.05);
+    };
+    const tile = document.querySelector(selector);
+    const grounds = [];
+    for (let up = tile; up; up = up.parentElement) grounds.unshift(getComputedStyle(up).backgroundColor);
+    const ground = over("white", ...grounds);
+    const findings = [];
+    const cells = [...tile.querySelectorAll("[data-step]")].filter((el) => el.checkVisibility());
+    const steps = {};
+    for (const cell of cells) {
+      const shade = over("rgb(" + ground.join(",") + ")", getComputedStyle(cell).backgroundColor);
+      for (const el of [cell, ...cell.querySelectorAll("span, small")]) {
+        const held = ratio(over("rgb(" + shade.join(",") + ")", getComputedStyle(el).color), shade);
+        if (held < 4.5) findings.push("„" + el.textContent.trim() + "“ holds " + held.toFixed(2) + ":1 at " + cell.dataset.step);
+      }
+      steps[cell.dataset.step] = ratio(shade, ground);
+    }
+    for (const sign of ["fall", "rise"]) {
+      const names = Object.keys(steps).filter((step) => step.startsWith(sign)).sort();
+      names.forEach((name, n) => n > 0 && steps[name] <= steps[names[n - 1]] && findings.push(name + " is no stronger than " + names[n - 1]));
+    }
+    return { cells: cells.length, steps: Object.keys(steps).length, findings };
+  }, tile);
+}
+
+async function press(page, target) {
+  await page.locator(target).scrollIntoViewIfNeeded();
+  await page.locator(target).click();
+  await settle(page);
+  await drawn(page);
+}
+
+// An entry of the ⋯ menu: the menu opened, then the entry.
+async function entry(page, tile, field, value) {
+  await page.locator(tile + " [data-role='widget-menu'] > summary").click();
+  await press(page, option(tile, field, value));
+}
+
+function focused(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const reach = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+    const body = el.closest("[data-slot='body']");
+    const clip = body && body.getBoundingClientRect();
+    return {
+      clipped: Boolean(clip) && (r.left - reach < clip.left - 0.5 || r.right + reach > clip.right + 0.5 || r.top - reach < clip.top - 0.5),
+      id: el.id,
+      by: el.getAttribute("phx-value-by"),
+      item: el.getAttribute("phx-value-item"),
+      ring: (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2) || s.boxShadow !== "none"
+    };
+  });
+}
+
+async function measure(page, at, font, width) {
+  for (const [size, tile] of TILES) {
+    for (const mode of ["fall", "recovery"]) {
+      const here = at + ", " + size + " " + mode;
+      if (await page.locator(option(tile, "mode", mode)).getAttribute("aria-pressed") !== "true") await press(page, option(tile, "mode", mode));
+      const { cells, findings } = await whole(page, tile);
+      file("whole", here, cells > 11 ? findings : [...findings, "measured only " + cells + " cells"]);
+      const drew = await form(page, tile);
+      const phone = drew.body < 404;
+      const falls = size === "XL" && drew.body >= 640 ? 6 : 3;
+      file("form", here, [
+        ...(drew.falls === falls ? [] : ["draws " + drew.falls + " falls, not " + falls]),
+        ...(phone === (drew.names.length === 3) ? [] : ["draws " + drew.names.length + " securities at " + drew.width + " px"]),
+        ...(drew.foot.length > 0 && /^\d+ weitere · in voller Größe$/.test(drew.foot[0]) ? [] : ["the foot says „" + drew.foot.join(" · ") + "“"]),
+        ...(phone && !drew.foot[0].startsWith(args.securities - 3 + " ") ? ["the foot counts „" + drew.foot[0] + "“"] : [])
+      ]);
+      if (shots && font === "Inter") await page.locator(tile).screenshot({ path: path.join(shots, "dips-" + width + "-" + size + "-" + mode + ".png") });
+    }
+    await press(page, option(tile, "mode", "fall"));
+  }
+}
+
+// Each control of both tiles pressed once, and what it then draws.
+async function presses(page, at) {
+  const both = async () => [await form(page, LARGE), await form(page, EXTRA)];
+  const [large, extra] = await both();
+  const said = async (what, tile, wrong) => {
+    const now = await form(page, tile);
+    const other = await form(page, tile === LARGE ? EXTRA : LARGE);
+    const before = tile === LARGE ? extra : large;
+    file("press", at + ", " + what, [
+      ...wrong(now),
+      ...(now.first === "dips-reference" ? [] : ["the first row is not the benchmark's"]),
+      ...(JSON.stringify(other.names) === JSON.stringify(before.names) && JSON.stringify(other.sorted) === JSON.stringify(before.sorted) ? [] : ["the other tile changed"])
+    ]);
+  };
+
+  await press(page, head(EXTRA, 1));
+  await said("the name's head", EXTRA, (now) => [
+    ...(now.sorted.join() === "ascending name" ? [] : ["sorted " + now.sorted.join()]),
+    ...(now.status === "Sortiert nach Name." ? [] : ["says „" + now.status + "“"])
+  ]);
+  await press(page, head(EXTRA, 3));
+  await said("a fall's head", EXTRA, (now) => [
+    ...(/^descending d:/.test(now.sorted.join()) ? [] : ["sorted " + now.sorted.join()]),
+    ...(now.status.includes("die höchste Rendite zuerst") ? [] : ["says „" + now.status + "“"])
+  ]);
+  await press(page, option(EXTRA, "mode", "recovery"));
+  await said("„Erholt“", EXTRA, (now) => (now.days > 0 ? [] : ["draws no days"]));
+  await press(page, head(EXTRA, 3));
+  await said("a fall's head again", EXTRA, (now) => (/^ascending d:/.test(now.sorted.join()) && now.status.includes("die wenigsten Tage") ? [] : ["sorted " + now.sorted.join() + ", says „" + now.status + "“"]));
+  await press(page, EXTRA + " .dips-table__count button");
+  await said("the count's head", EXTRA, (now) => (now.sorted.join() === "descending count" ? [] : ["sorted " + now.sorted.join()]));
+  await press(page, option(EXTRA, "mode", "fall"));
+  await press(page, option(EXTRA, "depth", "crash"));
+  await said("„Ab 10 %“ in the head", EXTRA, (now) => (now.falls === 3 ? [] : ["draws " + now.falls + " falls"]));
+  await press(page, option(EXTRA, "depth", "dip"));
+  await press(page, option(EXTRA, "universe", "catalogue"));
+  await said("„Katalog“ in the head", EXTRA, (now) => (now.foot.includes("heutiger Katalog") || now.foot[0].startsWith(args.catalogue - now.names.length + " ") ? [] : ["the foot says „" + now.foot.join(" · ") + "“"]));
+  await press(page, option(EXTRA, "universe", "held"));
+
+  await entry(page, LARGE, "universe", "catalogue");
+  await said("„Katalog“ in the menu", LARGE, (now) => (now.foot[0].startsWith(args.catalogue - now.names.length + " ") ? [] : ["the foot says „" + now.foot.join(" · ") + "“"]));
+  await entry(page, LARGE, "universe", "held");
+  await entry(page, LARGE, "depth", "crash");
+  await said("„Ab 10 %“ in the menu", LARGE, (now) => (now.falls === 3 && JSON.stringify(now.sorted) === JSON.stringify(large.sorted) ? [] : ["draws " + now.falls + " falls"]));
+  await entry(page, LARGE, "depth", "dip");
+}
+
+async function keyboard(page, at) {
+  const key = "dips-2";
+  await page.locator(EXTRA + " [data-role='widget-menu'] > summary").focus();
+  const order = [];
+  const clipped = [];
+  const heads = (await form(page, EXTRA)).falls + 2;
+  for (let n = 0; n < heads; n += 1) {
+    await page.keyboard.press("Tab");
+    const at = await focused(page);
+    if (at.item === key && at.by) order.push(at.by);
+    if (at.clipped) clipped.push("the ring of " + at.by + " is clipped");
+  }
+  file("keyboard", at + ", Tab", [...(order.length === heads && order[0] === "name" && order[heads - 1] === "count" ? [] : ["reaches " + order.join(", ")]), ...clipped]);
+  await page.locator(head(EXTRA, 1)).focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const sorted = (await form(page, EXTRA)).sorted.join();
+  const stands = await focused(page);
+  file("keyboard", at + ", Enter on a fall", [
+    ...(sorted === "descending " + stands.by ? [] : ["sorted " + sorted]),
+    ...(stands.item === key ? [] : ["the focus stands on „" + stands.id + "“"]),
+    ...(stands.ring ? [] : ["the head draws no focus ring"])
+  ]);
+  await press(page, EXTRA + " .dips-table__count button");
+
+  await page.locator(LARGE + " [data-role='widget-menu'] > summary").focus();
+  await page.keyboard.press("Enter");
+  await page.locator(option(LARGE, "depth", "crash")).focus();
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const back = await focused(page);
+  file("keyboard", at + ", an entry of ⋯", back.id === "widget-menu-dips" ? [] : ["the focus stands on „" + back.id + "“"]);
+  await entry(page, LARGE, "depth", "dip");
+}
+
+async function shade(page, at) {
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await drawn(page);
+    for (const [size, tile] of TILES) {
+      const { steps, findings } = await shades(page, tile);
+      file("shade", at + ", " + scheme + ", " + size, steps > 2 ? findings : [...findings, "measured only " + steps + " shades"]);
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+async function attack(page) {
+  const styled = (css, run) =>
+    undone(page, async () => {
+      await page.addStyleTag({ content: css });
+      return run();
+    });
+  const wholes = async () => (await whole(page, EXTRA)).findings;
+  found.attack.high = await styled(EXTRA + " tbody tr > * { height: 60px !important; }", wholes);
+  found.attack.narrow = await styled(EXTRA + " .dips-table__name { width: 30px !important; }", wholes);
+  found.attack.shade = await styled(EXTRA + " [data-step] { background: " + "var(--color-text) !important; }", async () => (await shades(page, EXTRA)).findings);
+  await page.locator(head(EXTRA, 2)).focus();
+  await page.evaluate(() => document.activeElement.blur());
+  found.attack.focus = (await focused(page)).item === null ? ["the focus stands on the page"] : [];
+}
+
+(async () => {
+  const browser = await launchChromium();
+  try {
+    for (const { hasTouch = false, ...size } of WINDOWS) {
+      const at = size.width + " px";
+      const ctx = await context(browser, size.width, "de", { viewport: size, ...(hasTouch ? { hasTouch } : {}) });
+      const page = await ctx.newPage();
+      try {
+        await open(page, args.path);
+        await eachFont(page, (font) => measure(page, at + " in " + font.name, font.name, size.width));
+        if (size.width === 1200 || size.width === 393) await presses(page, at);
+        if (size.width === 1200) {
+          await keyboard(page, at);
+          await shade(page, at);
+          await attack(page);
+        }
+      } catch (error) {
+        found.press.push(at + ": " + String(error && error.message).split("\n").slice(0, 12).join(" "));
+      }
+      await leave(ctx);
+    }
+  } finally {
+    await leave(browser);
+  }
+  process.stdout.write(JSON.stringify(found) + "\n");
+})().catch((error) => {
+  process.stderr.write(String(error && error.stack) + "\n");
+  process.exit(2);
+});
