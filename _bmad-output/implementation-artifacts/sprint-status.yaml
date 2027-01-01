@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2027-01-01 (Sprint 43 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2027-01-01 (Sprint 44 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -50,9 +50,28 @@ story_location: _bmad-output/implementation-artifacts
 
 # ---------------------------------------------------------------------------
 # CLOSE-OUT LOG -- newest first, at most twenty lines an entry (sprint
-# workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
+# workflow §5). Entries up to Sprint 33 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2027-01-01, Sprint 44) -- one sprint PR, branch
+# agent/claude/sprint-44; 21 commits with this close-out against D-3's about
+# 38; no shrink. OPEN at this record; the session merges it on the owner's
+# word in chat.
+# D-1: 1 PASS (peak_trough_test.exs: windows from 5 %, each with its depth;
+# 900 random series against the previous release, every window at 10 %
+# unchanged); 2 PASS (comparison_test.exs; lens 1, twelve random worlds);
+# 3 PASS (each count with its n, no average, grade or rank); 4 PASS, read as
+# lens 2 left it: 40 x 8 in 116 to 164 ms, the queries do not depend on the
+# falls, one more for each further twenty securities, since one read over 230
+# passed the memory cap; 5 PASS (the migration's test; 120 random dashboards
+# there and back); 6 PASS: every gate passes, no S1 at promotion.
+# Regressions the sprint introduced, counted apart: 12 (six S2, six S3), all
+# fixed on the branch. Older: #1729 (S2), lines on #1358 and #1693.
+# One migration (risk tier): dashboards.layout. epics.md: FR-54 extended; I55
+# built. API: contract 49, not additive in one point (two kinds refused).
+# Declined: as Sprint 43. Retrospective: sprint-44-retro-2027-01-01.md; UAT:
+# uat-sprint44-2027-01-01/ (seven steps, all passed, three findings).
 #
 # CLOSED OUT (2027-01-01, Sprint 43) -- one sprint PR, branch
 # agent/claude/sprint-43; 21 commits with this close-out against D-3's about
@@ -254,25 +273,6 @@ story_location: _bmad-output/implementation-artifacts
 # 3.2 and BMAD 7.1. Retrospective: sprint-34-retro-2026-12-04.md; UAT:
 # uat-sprint34-2026-12-03/. epics.md: FR-60's row and a dated reconciliation.
 #
-# CLOSED OUT (2026-12-03, Sprint 33) -- one sprint PR, #1575, branch
-# claude/jolly-newton-rozoo6; 65 commits with this close-out against D-4's
-# about 45 (37 build, 25 closing act, one flaky test, two records); the
-# shrink order was not applied: the overrun is the closing act's fixes,
-# and D5 was built and reviewed. OPEN, not merged at this record; closes
-# #1490 #1491 #1492 #1508 #1509 #1510 #1513 #1514 #1576.
-# D-1: criteria 1 to 5 PASS (the UAT persona: the Demo Depot's Wealth total
-# and walk 310.00 apart on main, equal to the cent after, on screen, API
-# and MCP); 6 PASS: every gate by registration, CI green, no S1 open.
-# Regressions the sprint introduced, counted apart: 7 (two S1, two S2,
-# three S3), all fixed on the branch; six S3 recorded on the polish lists.
-# Older findings: an S1 (a correction with an empty church-tax rate reset
-# the frozen rate) and two S2 (a rate dated tomorrow moved the valuation; a
-# flaky edit-mode test) fixed on the branch; #1577 (S2) filed; seven S3
-# recorded. ADR-0010 amended by the owner's decision (#1576: an acquisition
-# at 0 is no price), with a note on the record; ADR-0027 a note (six
-# versions moved, not two). Dependabot #1477, #1568, #1569, #1570 closed by
-# hand as superseded. Retrospective: sprint-33-retro-2026-12-03.md; UAT:
-# uat-sprint33-2026-12-03/. epics.md unchanged: no coverage moved.
 
 development_status:
   # E1 -- open: #314 (coverage ratchet + Credo thresholds).
