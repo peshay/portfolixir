@@ -140,6 +140,58 @@ defmodule PortfolixirWeb.FormatTest do
     ])
   end
 
+  # User story (Sprint 46 F2; ADR-0062's third amendment of 2027-01-01, point 2):
+  # As the operator who reads percentages and percentage points on every page,
+  # I want the unit beside the figure in one spelling, and never on a line of
+  # its own,
+  # so that one share does not read „9,0%“ here and „9,0 %“ there.
+  #
+  # Acceptance criteria:
+  # - German sets a no-break space before „%“ and „Pp“; English sets "%" right
+  #   after the figure and a no-break space before "pp".
+  # - `percentage/2`, `signed_percentage/2`, `points/2` and `signed_points/2`
+  #   take a fraction, as `percent/2`, and read the figure as it does.
+  # - `in_percent/2` and `in_points/2` take a figure already formatted, for one
+  #   that counts percent itself or shows other places than one.
+  # - A missing value reads as an em dash, without a unit.
+  test "a percentage and points with their unit" do
+    assert_figures(&Format.percentage/2, [
+      {"0.09", "9,0\u00A0%", "9.0%"},
+      {"12.345", "1.234,5\u00A0%", "1,234.5%"},
+      {"-0.0004", "0,0\u00A0%", "0.0%"}
+    ])
+
+    assert_figures(&Format.signed_percentage/2, [
+      {"0.09", "+9,0\u00A0%", "+9.0%"},
+      {"0", "0,0\u00A0%", "0.0%"}
+    ])
+
+    assert_figures(&Format.points/2, [{"0.02", "2,0\u00A0Pp", "2.0\u00A0pp"}])
+
+    assert_figures(&Format.signed_points/2, [
+      {"0.02", "+2,0\u00A0Pp", "+2.0\u00A0pp"},
+      {"-0.0004", "0,0\u00A0Pp", "0.0\u00A0pp"}
+    ])
+
+    assert_figures(&Format.in_percent(Format.plain_exact(&1, &2), &2), [
+      {"2.75", "2,75\u00A0%", "2.75%"}
+    ])
+
+    assert_figures(&Format.in_points(Format.plain_signed_decimal(&1, 1, &2), &2), [
+      {"5", "+5,0\u00A0Pp", "+5.0\u00A0pp"}
+    ])
+
+    for with_unit <- [
+          &Format.percentage/1,
+          &Format.signed_percentage/1,
+          &Format.points/1,
+          &Format.signed_points/1,
+          &Format.in_percent(Format.percent(&1)),
+          &Format.in_points(Format.percent(&1))
+        ],
+        do: assert(with_unit.(nil) == "—")
+  end
+
   test "decimal: the asked number of places, filled up or rounded" do
     assert_figures(&Format.decimal(&1, 2, &2), [
       {"1234.5", "1.234,50", "1,234.50"},
