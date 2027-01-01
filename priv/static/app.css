@@ -23641,6 +23641,25 @@ th .table-sort.dips-sort {
   }
 }
 
+/* The flat worklist as a table in the two units and on the narrowest grids:
+   8 px beside a cell, so that its five columns, whose losses carry a minus as
+   wide as a plus, fit the 619 px it has at a window of 690 in DejaVu Sans. */
+@container dashboard (442px <= width < 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row .drift-table[data-role="flat-positions"] :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* „Nach dem Verkauf“ as a table on a laptop's width, 932 px beside the menu:
+   a span's second line („−8,0 % ggü. −8,0 %“) breaks between its two
+   percentages where the four spans find no room in one line each, and no
+   percentage breaks. Under 858 px a sale is a row of its own. */
+@container dashboard (858px <= width < 1060px) {
+  .widget--cashflow .hs-table td.hs-span .stat__sub {
+    white-space: normal;
+  }
+}
+
 /* An amount without cents (`Figures.whole_amount/1`). */
 .whole-amount {
   position: relative;
@@ -23705,11 +23724,12 @@ th .table-sort.dips-sort {
 /* From 280 px a grid: label, figure and line under each other, each at one
    height across the line whatever wraps. A column is as wide as the others
    and never narrower than its figure; the label and the line take no part in
-   that. */
+   that. 8 px apart, so that three losses of six digits stand beside each other
+   in an M of 293 px in DejaVu Sans, whose minus is as wide as its plus. */
 @container figures (width >= 280px) {
   .figure-grid__cells {
     grid-template-columns: repeat(var(--figure-columns), minmax(max-content, 1fr));
-    row-gap: 0;
+    gap: 0 var(--space-2);
     margin-top: calc(-1 * var(--space-3));
   }
 
@@ -23752,6 +23772,10 @@ th .table-sort.dips-sort {
 }
 
 @container figures (width >= 480px) {
+  .figure-grid__cells {
+    column-gap: var(--space-3);
+  }
+
   .figure-grid__cells[data-wide="4"] {
     --figure-columns: 4;
   }
