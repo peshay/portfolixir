@@ -23,6 +23,7 @@ defmodule Portfolixir.LocalizationTest do
   # message around it: why it is never one, or what a one reads as.
   @fixed "a limit or a span the code fixes, never one"
   @past_the_limit "said only past the import's limit"
+  @past_the_first_step "said only past the first hundred"
   @reads_badly_at_one "a real count or quantity: at one the English reads wrong (its German has " <>
                         "no plural to miss); found on 2026-12-23, for the screen's polish list"
   @no_plural_form %{
@@ -51,6 +52,9 @@ defmodule Portfolixir.LocalizationTest do
     "%{quantity} shares" => @reads_badly_at_one,
     "%{change} shares" => @reads_badly_at_one,
     "%{quantity} units × 100 %{currency}" => @reads_badly_at_one,
+    "%{shown} of %{total} transactions" => @past_the_first_step,
+    "%{shown} of %{total} predictions" => @past_the_first_step,
+    "of %{days_in_month} days" => "a month has 28 days or more",
     "%{total} categories" => @reads_badly_at_one,
     "%{total} securities assigned" => @reads_badly_at_one
   }
