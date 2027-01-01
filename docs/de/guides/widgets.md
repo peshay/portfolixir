@@ -31,7 +31,9 @@ Titel, ihre Zahl und deren Zeile auf dieselben Linien, und die Widgets,
 die in einer Reihe enden, ihren Fuß auf eine Linie.
 
 - **S** ist die Kurzform: eine Zahl, ihre Zeile, der Verlauf im Kleinen
-  oder ein Begleiter. Ein S zeichnet nie eine Liste.
+  oder ein Begleiter. Ein S zeichnet nie eine Liste. „Kennzahlen“ hat an
+  der Stelle der Zahl einen Balken mit seiner Legende: Seine Antwort ist,
+  woraus das Vermögen besteht (Sprint 43).
 - **M** ist das S mit seinen Begleitern oder mit einer kurzen Liste
   darunter: die drei schwersten Befunde, die nächsten drei Termine, die
   drei größten Abweichungen, die drei höchsten und niedrigsten Renditen.
@@ -117,6 +119,8 @@ Menüs ⋯. Eine „Zeile“ ist schon ihre volle Größe.
   so hoch wie breit und auf einem Telefon etwas mehr als halb so hoch (160
   bis 480 px), und seine Tabelle steht darunter, in jeder Breite; die
   XL-Kachel im breiten Raster behält ihre Tabelle neben ihrem Chart.
+- Eine Kategorie, die du in „Allokation und Drift“ geöffnet hast, bleibt in
+  der vollen Größe und danach offen; dort steht jede Zeile (Sprint 43).
 - **Verkleinern**, Esc oder das Zurück des Browsers führen zum Dashboard
   zurück. Nichts wird gespeichert und nichts ins Audit-Journal
   geschrieben.
@@ -350,8 +354,16 @@ Vermögen (Sprint 32 W1): die Reihe % oder Wert, die Ebene (Gesamt,
 Kategorien, Wertpapiere), die Benchmark-Auswahl, das Zeitraum-Abzeichen,
 das Chart und „Daten als Tabelle“; auf den Ebenen der Kategorien und der
 Wertpapiere läuft das Chart über die Breite, und seine Tabelle steht
-darunter, in jeder Breite (Sprint 41). Reihe und Ebene gehören der Seite und
-werden nie gespeichert; die Benchmarks sind die auf Vermögen gewählten.
+darunter, in jeder Breite (Sprint 41). Die Benchmarks sind die auf Vermögen
+gewählten.
+
+Ein Druck auf einen Schalter der **Zeile** ändert nur diese Seite und
+speichert nichts. Soll sich der Abschnitt von nun an so öffnen, drücke
+**Ansicht merken** neben den Schaltern (Sprint 43): Der Knopf steht dort,
+solange die Schalter von dem abweichen, womit der Abschnitt sich öffnet, und
+die nächste Seite öffnet sich auf jedem Gerät mit der gemerkten Ansicht. Die
+Regeln stehen im
+[Handbuch](/de/handbook/overview-and-dashboards.html#übersichts-seite).
 
 **Quelle:**
 
@@ -473,15 +485,31 @@ Vergleich nicht bewerten konnte und auslässt.
 
 Ist und Soll als zwei Anteilsbalken, jeder Teil in der Farbe seiner
 Kategorie und so breit wie ihr Gewicht; darunter jede Kategorie der obersten
-Ebene des Steuerungsbaums und Cash: Ist- und Sollgewicht, die Drift mit
-ihrem Balken und in der Spalte „≈ zum Soll“ der Betrag, der die Lücke
-schlösse, bei einer Drift unter ±5 pp gedämpft — Rechnung zur Anzeige, nie
-ein Auftrag. Unter der
-Tabelle die größten Abweichungen eine Ebene tiefer (ab ±5 pp, höchstens
-drei), jede mit ihrer Drift und ihrem Betrag zum Soll, und eine Zeile,
-die die Kategorien abseits des Ziels unter der obersten Ebene zählt, die
-sie auslässt. Ohne aktiven Plan
-steht die Tabelle der Ist-Gewichte allein.
+Ebene des Steuerungsbaums und Cash: Ist- und Sollgewicht, die Drift und in
+der Spalte „≈ zum Soll“ der Betrag, der die Lücke schlösse, bei einer Drift
+unter ±5 pp gedämpft — Rechnung zur Anzeige, nie ein Auftrag. Wo das Widget
+mindestens 560 px breit ist, steht neben jeder Drift ein Balken. Ohne
+aktiven Plan steht die Tabelle der Ist-Gewichte allein.
+
+**Eine Kategorie öffnet sich an Ort und Stelle** (Sprint 43). Ein Name mit
+„›“ hat etwas unter sich: Drücke ihn, und die Tabelle zeigt seine
+Unterkategorien und die Wertpapiere, die direkt in ihm stehen, bis zur
+letzten Ebene. Die Zeile über der Tabelle nennt die Kategorie mit ihrem
+Ist-Gewicht und ihrem Soll und führt zurück, eine Ebene nach der anderen.
+Die beiden Anteilsbalken gehören zur obersten Ebene.
+
+**Die Zeile eines Wertpapiers** nennt die Stücke zum Soll und in einer Zeile
+darunter, worauf sie beruhen: den Betrag, den Kurs eines Stücks und dessen
+Datum. „anteilig“ davor kennzeichnet ein Wertpapier ohne eigenes Ziel: Sein
+Betrag ist sein Anteil, nach Wert, an der Drift der Kategorie. Ohne Kurs
+sagt die Zeile „kein Kurs“, und keine Stücke stehen in der Zeile.
+
+**Eine Kachel zeichnet nur ganze Zeilen**, auf jeder Ebene: bis zu acht
+Kategorien oder vier Wertpapiere mit ihrer Zeile. Was sie auslässt, zählt
+sie, „4 von 12 Zeilen“, und **Alle Zeilen anzeigen** daneben führt zur
+[vollen Größe](#die-volle-größe), die alle zeichnet. Welche Ebene offen ist,
+gehört der Seite: Es wird nie gespeichert, und eine neu geöffnete Seite
+beginnt auf der obersten Ebene.
 
 **Quelle:**
 
@@ -540,8 +568,16 @@ hat, und der letzte Schlusskurs in der Zeile. Unter den Bändern, in XL unter
 dem des nächsten Tiefs, steht das **Tief bisher** des laufenden Zyklus, auch
 wenn es nach dem Zeitraum des Bands kam: sein Kurs, sein Datum und sein Fall
 vom Top des Zyklus, in **XL** auch die Tage nach diesem Top und nach dem
-Bandende. Es steht erst mit dem nächsten Halving fest. Keine Prognose, kein
-Kursziel.
+Bandende. Es steht erst mit dem nächsten Halving fest.
+
+Sobald die gespeicherten Schlusskurse über den Zeitraum des nächsten Tiefs
+hinausreichen, rechnet das nächste Top auch ab dem Tief bisher (Sprint 43).
+Sein Stand trägt dann das Zeichen „vorläufig“, in XL auch sein Name im Bild,
+wo das Bild Platz hat: Ein tieferer Schlusskurs verschiebt das Tief bisher
+und mit ihm einen der Wege in dieses Band. Bis der Zeitraum des nächsten
+Tiefs vorbei ist, und sobald das Halving das Tief festgelegt hat, steht das
+Zeichen nicht da. Das Band des nächsten Tiefs bewegt sich mit dem Tief
+bisher nicht. Keine Prognose, kein Kursziel.
 
 **Quelle:**
 
@@ -975,17 +1011,32 @@ Aufklappung.
 
 `wealth_key_figures` · Größen S, M, Zeile
 
-Die Kennzahlen von Vermögen, wie der Owner sie gewählt hat (Board 06,
-Variante A): der Gesamtwert inkl. Cash mit seiner Aufteilung in
-Wertpapiere und Cash, Ergebnis, TTWROR und IZF des Zeitraums in einer
-Zeile und darunter die Wertbrücke Anfang + Nettoflüsse + Ergebnis = heute
-mit dem Multiplikator (bei einem abgelaufenen Zeitraum endet die Brücke an
-dessen letztem Tag, „am \<Datum>“, und wird nicht mit dem heutigen
-Gesamtwert verglichen). Die Brücke zeigt die Zahlen der Wertentwicklung
-selbst auf den Cent; wo die gerundeten Cents nicht aufgehen, steht die
-Differenz daneben, nie in eine Zahl verschoben. **S** zeichnet den
-Gesamtwert und seine Aufteilung, **M** den Gesamtwert, seine Aufteilung
-und darunter nebeneinander die drei Renditen, **Zeile** alles.
+Woraus das Vermögen besteht und was der Zeitraum daraus gemacht hat. Jede
+Größe zeichnet einen Balken: ein Teil je Anlageklasse, die größte zuerst,
+und am Ende das Cash, jeder in der Farbe, die seine Klasse in „Allokation“
+hat, mit einer Legende der Anteile darunter (Sprint 43).
+
+- **S** zeichnet den Balken und seine Legende: vier Klassen, oder die drei
+  größten und eine Zeile für die übrigen zusammen, und das Cash.
+- **M** nennt bis zu sieben Klassen, oder sechs und den Rest, und darunter
+  nebeneinander Ergebnis, TTWROR und IRR des Zeitraums.
+- **Zeile** nennt jede Klasse und setzt den Gesamtwert inkl. Cash über den
+  Balken; darunter die Wertpapiere und das Cash in Geld und die Cashquote,
+  daneben die drei Renditen und unter allem die Wertbrücke Anfang +
+  Nettoflüsse + Ergebnis = heute mit dem Multiplikator.
+
+Bei einem abgelaufenen Zeitraum endet die Brücke an dessen letztem Tag,
+„am \<Datum>“, und wird nicht mit dem heutigen Gesamtwert verglichen. Die
+Brücke zeigt die Zahlen der Wertentwicklung selbst auf den Cent; wo die
+gerundeten Cents nicht aufgehen, steht die Differenz daneben, nie in eine
+Zahl verschoben.
+
+S und M nennen den Gesamtwert nicht: Das tut „Gesamtwert“. Ein Anteil ist ein
+Teil des Gesamtwerts inkl. Cash. Wertpapiere ohne Anlageklasse sind der Teil
+„Ohne Anlageklasse“; Positionen ohne Wert stecken in keinem Anteil, und der
+Fuß zählt sie als Warnung. Ein Teil unter null, ein überzogenes Konto zum
+Beispiel, hat seine Zeile in der Legende und keinen Teil im Balken, und wo
+der Gesamtwert nicht über null liegt, stehen keine Anteile.
 
 **Quelle:**
 

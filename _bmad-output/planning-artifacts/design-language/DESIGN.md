@@ -12177,34 +12177,8 @@ Ansicht →“, „In Vermögen →“, „Alle Fenster →“, „Alle Trades �
 „Wertpapiere →“: no foot leads to another screen; „Vergrößern“ shows
 the full size in place.*
 
-*Replaced by the amendment of 2026-12-31 (ADR-0062, points 1 and 2; Sprint 43 K2;
-board 01 ① A of `ux-design-2026-12-31-sprint43/`) for „Kennzahlen“: S and
-M draw what the wealth consists of and print neither the total nor the
-cash quote, which „Gesamtwert“ and „Cash“ hold.*
-
-- **The parts**: a bar 8 px high, a segment per part by its share with 2 px
-  between two, and under it a legend with a line per part, its swatch, its
-  name and its share with one decimal. The asset classes come largest
-  first, the cash last. The name gives way with an ellipsis, the share
-  never. A part below zero has its line and no segment.
-- **S** lists four classes, or the three largest and „n weitere Klassen“.
-  It is the one S with a legend in place of a figure and its line.
-- **M** lists seven classes, or the six largest and „n weitere Klassen“, in
-  two columns; under a hairline the period's result, TTWROR and IRR.
-- **„Zeile“** keeps the total and its bridge, lists every class side by side
-  under the bar, and says the securities, the cash and the cash quote in a
-  line of text under them.
-- **The colours** are the asset-class tree's, a recoloured class included,
-  as „Allokation“ draws them (`CategoryColors.asset_class/2`); the cash is
-  `CategoryColors.cash/0`, the summed classes `CategoryColors.others/0`.
-- **The foot** says what the shares are of, „Anteil am Gesamtwert“, beside
-  the view at M and under it at S. What no part holds is its warning line:
-  „n Positionen ohne Wert“, „n Verrechnungskonten ohne Wert“ for accounts
-  without an exchange rate, or both, „1 Position, 1 Verrechnungskonto ohne
-  Wert“; at S that line takes the other's place.
-- **On the grid** the parts stand in a slot of their own, `parts`, from the
-  figure's track to the foot, and size only the rest between them, so the
-  figures and lines of the tiles beside them stay on their tracks.
+*Replaced by the amendment of 2026-12-31 for „Kennzahlen“ at every size: a bar
+and a legend of what the wealth consists of.*
 
 The kinds drawn only at „Zeile“, each the section of its screen:
 
@@ -13842,6 +13816,67 @@ statement's finding is its words alone.
   included; **`wealth_starters_menu_test.exs`** holds the menu and the
   tab bar.
 
+## Amendment 2026-12-31 — „Kennzahlen“ draws what the wealth consists of *(Sprint 43 K2, FR-60; ADR-0062's amendment of 2026-12-31, points 1 and 2; board 01 ① A of `mockups/ux-design-2026-12-31-sprint43/`, as adopted)*
+
+„Kennzahlen“ (`wealth_key_figures`) at S and M answers what the wealth
+consists of and prints neither the total nor the cash quote, which
+„Gesamtwert“ and „Cash“ hold. It replaces the cells of 2026-12-03.
+
+- **The parts**: a bar 8 px high, a segment per part by its share with 2 px
+  between two, and under it a legend with a line per part, its swatch, its
+  name and its share with one decimal. The asset classes come largest
+  first, the cash last. The name gives way with an ellipsis, the share
+  never. A part below zero has its line and no segment.
+- **S** lists four classes, or the three largest and „n weitere Klassen“.
+  It is the one S with a legend in place of a figure and its line.
+- **M** lists seven classes, or the six largest and „n weitere Klassen“, in
+  two columns; under a hairline the period's result, TTWROR and IRR.
+- **„Zeile“** keeps the total and its bridge, lists every class side by side
+  under the bar, and says the securities, the cash and the cash quote in a
+  line of text under them.
+- **The colours** are the asset-class tree's, a recoloured class included,
+  as „Allokation“ draws them (`CategoryColors.asset_class/2`); the cash is
+  `CategoryColors.cash/0`, the summed classes `CategoryColors.others/0`.
+- **The foot** says what the shares are of, „Anteil am Gesamtwert“, beside
+  the view at M and under it at S. What no part holds is its warning line:
+  „n Positionen ohne Wert“, „n Verrechnungskonten ohne Wert“ for accounts
+  without an exchange rate, or both, „1 Position, 1 Verrechnungskonto ohne
+  Wert“; at S that line takes the other's place.
+- **On the grid** the parts stand in a slot of their own, `parts`, from the
+  figure's track to the foot, and size only the rest between them, so the
+  figures and lines of the tiles beside them stay on their tracks.
+
+## Amendment 2026-12-31 — A band that can still move says „vorläufig“ *(Sprint 43 B2, FR-58; ADR-0060's amendment of 2026-12-31)*
+
+Once the stored closes reach past the next low's band, the next top's band
+rests on the low so far too, and a lower close moves it. One word says so,
+„vorläufig“, and it stands wherever that band stands. The next low's band is
+not marked so: the low so far does not move it.
+
+- **The tile „Bitcoin-Zyklus“ and the card „‹Name›-Zyklus“**: after the next
+  top's state, „offen · vorläufig“. At XL also after the band's name on the
+  plot, where a free place holds the longer name; where none does, the name
+  is left out whole and the companion carries the mark.
+- **The security's chart**: at the end of the first line of the band's label.
+  That line is the one a phone keeps, so the mark stands at every width; the
+  estimated halving's label gives it room.
+- **„Bänder und ihre Teile“**: a badge at the next top, and one at each of its
+  parts that rests on a provisional top or low. The part from the low names
+  it: „ab Tief bisher ‹Monat›“.
+- **The cone** of „Top ↔ Tief“ starts at the low so far and runs into that
+  part.
+- **What can still move is hollow.** The low so far keeps its hollow mark
+  under the line. A close above the open window's top, or the highest close
+  while no top has anchored, has the same mark over the line: „Hoch bisher,
+  Tag ‹n›“, on „Zeitachse“ and on „Ausgerichtet“. Until now a top that had
+  not fallen 20 % read „verankert · vorläufig“, which said an anchor where
+  there was none. Each of the two has a row in „Bänder und ihre Teile“. The
+  high so far stands on the security's page alone, and it moves no band.
+- **The gate**: `test/browser/cycle_card.js` in its state `provisional` reads
+  the mark on the card and on the chart's label at 1200 and 390 px, in both
+  themes; `test/portfolixir_web/live/dashboard_cycle_widget_test.exs` holds
+  tile, chart and route to one low.
+
 ## Amendment 2026-12-31 — „Ansicht merken“ beside a section's switches *(Sprint 43 V2, FR-60; ADR-0062's amendment of 2026-12-31, point 3; board 01 ② of `mockups/ux-design-2026-12-31-sprint43/`, as adopted)*
 
 - **Where it stands.** „Wertentwicklung“ at „Zeile“ (`performance`,
@@ -13883,7 +13918,8 @@ statement's finding is its words alone.
 - **A row is one line in a tile**: the figures whole, each beside its unit,
   the name what they leave and cut with „…“, whole in its tooltip. The
   drift bar gives its room to the name under a 560 px body, as the board
-  draws none; the full size keeps it. The rows are plain, without stripes
+  draws none; a wider body keeps it, so the full size draws it on a wide
+  screen. The rows are plain, without stripes
   and without a muted name cell.
 - **Under a tile of 440 px a row is lines, on the grid as off it**: the
   category with its weights and its drift, then its amount; a security's
@@ -13891,7 +13927,12 @@ statement's finding is its words alone.
 - **What a tile does not hold is counted**: „4 von 12 Zeilen“ beside „Alle
   Zeilen anzeigen“, the way to the full size, which draws them all. The
   server counts, by the heights measured on a tile of 448 px (28 px a row,
-  49 px a security with its line), so every class shows the same rows.
+  49 px a security with its line, 18 px more for the identifier of a name
+  two securities share, on a line of its own), so every class shows the same
+  rows.
+- **What no row can name is counted too**: held securities without a value,
+  „1 Position ohne Wert“, the footer's warning line, for the open level and
+  what lies under it. It takes a row's room.
 - **`test/browser/dashboard_drift.js`** presses through every level by
   pointer and by keyboard at 1200, 834, 1024 (beside the sidebar), 700 and
   393 px in Inter and DejaVu Sans, at 1200 px in German too, and measures

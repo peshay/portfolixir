@@ -1581,7 +1581,13 @@ link to a form now opens the form, not only its page.
   cannot say it, which is why the page stays (ADR-0062's amendment of
   2026-12-17, point 2).
 
-## Amendment 2026-12-31 — A section keeps its view *(Sprint 43 V2, FR-60; ADR-0062's amendment of 2026-12-31, point 3; board 01 ② of `mockups/ux-design-2026-12-31-sprint43/`, as adopted)*
+## Amendment 2026-12-31 — A section keeps its view, a category opens in place *(Sprint 43 V2, A2 and B2, FR-58, FR-60; ADR-0062's amendment of 2026-12-31, points 3 and 4, and ADR-0060's of the same day; board 01 ② and ③ of `mockups/ux-design-2026-12-31-sprint43/`, as adopted)*
+
+How the three behave; their look is in `DESIGN.md`'s sections of the same
+day. The widget „Kennzahlen“ changed in what it draws, not in how it
+behaves.
+
+### A section keeps its view
 
 - **A switch alone stores nothing.** The figure and the level of
   „Wertentwicklung“ at „Zeile“ stay the page's until „Ansicht merken“ is
@@ -1601,3 +1607,37 @@ link to a form now opens the form, not only its page.
   note that says so for a pin says that the view was not kept.
 - **A new size in the edit mode** drops the kept view with „Zeile“, the
   only size that takes one; the undo brings it back.
+
+### A category opens in place
+
+- **A press on a category's name** in „Allokation und Drift“ draws the level
+  below in the same tile: its subcategories, then the securities right in
+  it. A name without a „›“ has nothing below it and is no button.
+- **The focus goes to the way back**, „‹ Alle“ or „‹“ with the category above,
+  whose label and description tell a screen reader where it leads and where
+  the reader stands.
+- **The way back leads up one level.** The focus returns to the category that
+  was left and the page to where it stood when that category was pressed;
+  where the tile has no room for that category, the focus goes to the way
+  back that is there, or to „Vergrößern“.
+- **What is open belongs to the page**, never stored, journaled or in the
+  address: a reload starts at the top. Two of the widget open each for
+  itself. The full size shows the level that was open, and so does the grid
+  after it.
+- **„Alle Zeilen anzeigen“** stands beside the count wherever a tile leaves
+  rows out, and opens the full size at that level.
+- **A level that is gone** when the dashboard reads again, its category
+  deleted or emptied, gives way to the nearest one above it.
+- **It is a reading.** Every level says „nur Anzeige, kein Auftrag“; nothing on
+  it creates, stores or sends anything.
+
+### A band that can still move
+
+- **„vorläufig“ comes and goes with the stored closes**, without a press: it
+  appears with the first close after the next low's band, and leaves with the
+  halving that makes the low final.
+- **The next top can lose its state** while it is marked. Where the low so far
+  is no earlier than that band's own window, every surface says „kein Stand:
+  eine Eingabe liegt nach dem Fenster“ in the state's place, before the mark.
+- **Nothing asks the reader to act on it**, and the line under the chart still
+  says that it is no forecast.
