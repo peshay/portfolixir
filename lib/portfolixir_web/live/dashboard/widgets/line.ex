@@ -104,16 +104,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
   end
 
   attr(:count, :integer, required: true, doc: "the period's days: 0 or 1")
-  attr(:role, :string, default: nil)
+  attr(:role, :string, default: "course-one-day")
 
   @doc """
   The quiet line a course with fewer than two days draws in its place
   (Sprint 31 UAT, finding 5; Sprint 38 K2, the plan's D-4): a plot of one
   day would draw its axes around nothing, a plot of none a broken path.
+  YTD holds one day on every 1 January, so the line names what draws one
+  (the owner's report of 2027-01-01).
   """
   def too_few_days(assigns) do
     ~H"""
-    <p class="hint" data-role={@role}><%= if @count == 1, do: gettext("One day: no line"), else: gettext("No day in this period: no line") %></p>
+    <p class="hint" data-role={@role}><%= if @count == 1, do: gettext("One day: no line. A longer period, such as 1Y, draws one."), else: gettext("No day in this period: no line") %></p>
     """
   end
 

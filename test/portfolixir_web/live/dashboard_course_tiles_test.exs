@@ -10,7 +10,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [has_element?: 2, render_component: 2]
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5, stacked: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -85,6 +85,9 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
 
     Map.merge(world, %{alpha: alpha, beta: beta})
   end
+
+  # What stands in a course's place where the period holds one day.
+  @one_day "One day: no line. A longer period, such as 1Y, draws one."
 
   # The address of a stored dashboard of `items` ({kind, size}).
   defp board!(items), do: "/dashboards/#{dashboard!("Courses", stacked(items)).id}"
@@ -353,8 +356,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     year = Clock.today().year - 4
 
     for {period, body, change, sign, line} <- [
-          {"1d", "One day: no line", "-10.0% TTWROR · 1D", "is-negative",
-           "TTWROR · #{today} – #{today}"},
+          {"1d", @one_day, "-10.0% TTWROR · 1D", "is-negative", "TTWROR · #{today} – #{today}"},
           {"year:#{year}", "No day in this period: no line", "0.0% TTWROR · #{year}", "is-flat",
            "TTWROR · #{year}"}
         ] do
@@ -378,6 +380,46 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
 
       for tile <- [total, return, by_category],
           do: refute(has_element?(view, tile <> " figure"), "#{period}: #{tile}")
+    end
+  end
+
+  # User story (the owner's report of 2027-01-01):
+  # As the operator who opens a dashboard on 1 January with the period YTD,
+  # I want the section „Performance“ to say that the year holds one day,
+  # so that an empty pair of axes does not read as a broken chart.
+  #
+  # Acceptance criteria:
+  # - At each level and in both series, on a dashboard, and on Wealth: no
+  #   plot is drawn and the line says why and what draws one.
+  # - The table under it stays: the values of that day, or the returns.
+  # - Over a longer period the plot is drawn and the line is gone.
+  test "the section draws no axes around one day, on a dashboard and on Wealth", %{conn: conn} do
+    seed()
+    plot = " .perf-figure :is(.chart-frame, .stack-figure__chart)"
+    said = " .perf-figure [data-role='course-one-day']"
+
+    for level <- ~w(total category security), mode <- ~w(ttwror value) do
+      settings = %{"level" => level, "mode" => mode}
+      board = dashboard!("#{level} #{mode}", [item("performance", "row", 1, 1, settings)])
+      today = Date.to_iso8601(Clock.today())
+
+      for {page, one_day, longer} <- [
+            {"#dashboard-performance-section", "/dashboards/#{board.id}?period=1d",
+             "/dashboards/#{board.id}?period=1y"},
+            {"#portfolio-performance",
+             "/portfolio?level=#{level}&scale=#{mode}&from=#{today}&to=#{today}",
+             "/portfolio?level=#{level}&scale=#{mode}&period=1y"}
+          ] do
+        view = open(conn, one_day)
+        name = "#{page} #{level} #{mode}"
+        assert {name, text(view, page <> said)} == {name, @one_day}
+        refute has_element?(view, page <> plot), name
+        assert has_element?(view, page <> " .perf-figure table"), name
+
+        view = open(conn, longer)
+        refute has_element?(view, page <> said), name
+        assert has_element?(view, page <> plot), name
+      end
     end
   end
 

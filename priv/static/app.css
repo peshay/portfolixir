@@ -19502,16 +19502,19 @@ th .table-sort.dips-sort {
   min-width: 0;
 }
 
+/* Each return as wide as its figure, so a result keeps its currency beside
+   it, and as many on a line as fit: a grid of three columns laid a long
+   result over the TTWROR beside it from 640 to 1200 px. */
 .key-figures__returns {
-  display: grid;
-  /* Each return as wide as its figure, so a result keeps its currency
-     beside it; the figures share the rest of the line. */
-  grid-template-columns: repeat(3, auto);
-  justify-content: space-between;
-  column-gap: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 .key-figures__returns > .widget-figure {
+  flex: 1 0 min-content;
+  align-content: start;
+  min-width: 8rem;
   border-left: 1px solid var(--color-border);
   padding-left: var(--space-3);
 }
@@ -22371,6 +22374,7 @@ th .table-sort.dips-sort {
    between its terms, whole, „Ergebnis“ included. */
 @container dashboard (width < 442px) {
   .dashboard-grid > .dashboard-widget.widget--row .key-figures__returns {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-2);
   }

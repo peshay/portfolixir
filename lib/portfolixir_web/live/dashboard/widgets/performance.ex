@@ -196,7 +196,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
           <%= gettext("TTWROR in %{period}", period: @label) %>
         </p>
         <div class="performance-xl" data-slot="body">
-          <.one_day :if={one_day?(@bands)} />
+          <Line.too_few_days :if={one_day?(@bands)} count={length(@bands.dates)} role="performance-one-day" />
           <.stack :if={not one_day?(@bands)} bands={@bands} uid={@uid} />
         </div>
       <% else %>
@@ -303,12 +303,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
   # so quietly and keeps its figure (Sprint 31 UAT, finding 5).
   defp one_day?(%{dates: dates}) when is_list(dates), do: length(dates) < 2
   defp one_day?(_none), do: false
-
-  defp one_day(assigns) do
-    ~H"""
-    <p class="hint" data-role="performance-one-day"><%= gettext("One day: no line") %></p>
-    """
-  end
 
   attr(:bands, :any, required: true)
   attr(:uid, :string, required: true)

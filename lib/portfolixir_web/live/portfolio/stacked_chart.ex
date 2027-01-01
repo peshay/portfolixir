@@ -79,6 +79,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   alias PortfolixirWeb.Components.ChartAxis
   alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.ControlBar
+  alias PortfolixirWeb.Dashboard.Widgets.Line
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
 
@@ -275,7 +276,13 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                language's plot, the values in its gutter and never on a
                band, each band a wash of its colour with its outer edge in
                the full colour. Its own slot (`data-plot-slot`, S39 W2). --%>
-          <div class="stack-figure__chart stack-parts" id={"stack-figure-chart" <> @id_suffix} data-plot-slot>
+          <Line.too_few_days :if={not plot?(@result)} count={length(@result.dates)} />
+          <div
+            :if={plot?(@result)}
+            class="stack-figure__chart stack-parts"
+            id={"stack-figure-chart" <> @id_suffix}
+            data-plot-slot
+          >
             <ChartPlot.frame
               id={"stack-plot" <> @id_suffix}
               label={aria_label(@result)}
@@ -388,6 +395,10 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     """
   end
 
+  # Fewer than two days draw no plot (DESIGN.md, the chart language): its
+  # axes would stand around nothing. The legend keeps the day's figures.
+  defp plot?(%{dates: dates}), do: length(dates) >= 2
+
   # --- Sprint 28 S4 begin ---
   # -- the TTWROR lines (FR-57) ------------------------------------------------------
 
@@ -444,7 +455,13 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
         <p class="hint" data-role="stack-empty"><%= gettext("No values in this period.") %></p>
       <% else %>
         <div class="stack-figure__body">
-          <div class="stack-figure__chart" id={"lines-figure-chart" <> @id_suffix} phx-hook="ChartScale">
+          <Line.too_few_days :if={not plot?(@result)} count={length(@result.dates)} />
+          <div
+            :if={plot?(@result)}
+            class="stack-figure__chart"
+            id={"lines-figure-chart" <> @id_suffix}
+            phx-hook="ChartScale"
+          >
             <svg
               class="stack-chart lines-chart"
               role="img"
