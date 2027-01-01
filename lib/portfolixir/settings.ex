@@ -13,8 +13,8 @@ defmodule Portfolixir.Settings do
 
   Domain helpers wrap the raw store so callers never parse strings themselves:
 
-    * `default_view_id/0` / `set_default_view/2` — the view the Wealth page and
-      dashboard open on; `nil` means the built-in "Everything" scope.
+    * `default_view_id/0` / `set_default_view/2` — the view the dashboards
+      open on; `nil` means the built-in "Everything" scope.
     * `migration_notice_dismissed?/0` / `dismiss_migration_notice/0` — the
       one-time "your portfolios are now views" notice (ADR-0024 migration).
     * `fx_history_sought/0` / `add_fx_history_sought/1` — the currencies a

@@ -10,9 +10,10 @@ defmodule PortfolixirWeb.BucketsLive do
   - **Views** — global include/exclude filters over buckets. Each row says
     what the view does (its rule as chips) and what it covers (the scoped
     total, positions and accounts); the built-in "Everything" row is marked
-    as the default. Create, rename, delete, and edit each view's
-    `include_all` toggle plus its include/exclude bucket sets via the unified
-    checkbox picker (a modal).
+    as the default until another view is set as it: the view every dashboard
+    opens on (ADR-0024), chosen in the row's menu (#1620). Create, rename,
+    delete, and edit each view's `include_all` toggle plus its
+    include/exclude bucket sets via the unified checkbox picker (a modal).
   - **Buckets** — overlapping tags. Each row carries its colour and where it
     is used: the accounts it is the default on, the positions inheriting it,
     the positions tagged directly. Create, rename, delete.
@@ -54,7 +55,20 @@ defmodule PortfolixirWeb.BucketsLive do
      |> assign(:bucket_form_open?, false)
      |> assign(:row_menu, nil)
      |> assign(:delete_preview, nil)
+     |> assign(:migration_notice, migration_notice())
      |> load_state()}
+  end
+
+  # The one-time ADR-0024 migration notice: shown while the seeded views exist
+  # and it was not dismissed. Without a seeded view left (all deleted, only
+  # buckets remain) there is nothing to announce (fix round).
+  defp migration_notice do
+    with false <- Settings.migration_notice_dismissed?(),
+         %{migrated?: true, views: [_ | _] = views} <- Buckets.migration_summary() do
+      views
+    else
+      _dismissed_or_not_migrated -> nil
+    end
   end
 
   @impl true
@@ -76,6 +90,32 @@ defmodule PortfolixirWeb.BucketsLive do
           focus_fallback="#views-heading"
         />
 
+        <section
+          :if={@migration_notice}
+          id="portfolio-migration-notice"
+          class="workspace-section"
+          data-role="migration-notice"
+          role="status"
+        >
+          <h2><%= gettext("Portfolios are now views") %></h2>
+          <p>
+            <%= gettext(
+              "The one-time migration turned each portfolio into a bucket and a view of the same name — fully editable, nothing was deleted."
+            ) %>
+          </p>
+          <ul data-role="migration-views">
+            <li :for={view <- @migration_notice}><%= view.name %></li>
+          </ul>
+          <button
+            type="button"
+            class="button-mini"
+            data-role="dismiss-migration-notice"
+            phx-click="dismiss_migration_notice"
+          >
+            <%= gettext("Got it") %>
+          </button>
+        </section>
+
         <section id="views-section" class="workspace-section">
           <header class="section-head">
             <h2 id="views-heading" class="result-focus-fallback" tabindex="-1">
@@ -86,7 +126,7 @@ defmodule PortfolixirWeb.BucketsLive do
                 <summary aria-label={gettext("About views")}>ⓘ</summary>
                 <p role="tooltip">
                   <%= gettext(
-                    "Two steps: 1. Create buckets — tags on depots, cash accounts and positions. 2. Create a view — a saved include/exclude filter over buckets; exclude always wins. A view is what the view switcher on the Wealth page offers, so both are needed."
+                    "Two steps: 1. Create buckets — tags on depots, cash accounts and positions. 2. Create a view — a saved include/exclude filter over buckets; exclude always wins. A view is what a dashboard's scope menu offers, so both are needed."
                   ) %>
                 </p>
               </details>
@@ -133,6 +173,16 @@ defmodule PortfolixirWeb.BucketsLive do
                 </span>
               </div>
               <.view_figures figures={@everything} />
+              <%!-- Its one action, so no menu while it is the default. --%>
+              <AppShell.row_kebab
+                :if={@default_view_id}
+                id="view-kebab-total"
+                row={gettext("Everything")}
+                open={@row_menu == {:view, :total}}
+                phx-click="open_row_menu"
+                phx-value-kind="view"
+                phx-value-id="total"
+              />
             </li>
 
             <%= for row <- @view_rows do %>
@@ -334,7 +384,7 @@ defmodule PortfolixirWeb.BucketsLive do
         <% end %>
       </div>
 
-      <.row_menu :if={@row_menu} menu={@row_menu} />
+      <.row_menu :if={@row_menu} menu={@row_menu} default_view_id={@default_view_id} />
     </AppShell.shell>
     """
   end
@@ -342,8 +392,8 @@ defmodule PortfolixirWeb.BucketsLive do
   # -- components --------------------------------------------------------------
 
   # What a view covers: the scoped total, positions and accounts (one
-  # valuation per view, sub-second — the figures the Wealth page shows under
-  # that view). `nil` when the view vanished between the list and the read.
+  # valuation per view, sub-second — the figures a dashboard shows under that
+  # view). `nil` when the view vanished between the list and the read.
   attr(:figures, :any, required: true)
 
   defp view_figures(%{figures: nil} = assigns) do
@@ -505,8 +555,21 @@ defmodule PortfolixirWeb.BucketsLive do
   end
 
   # The row menu (Part 4 rule 11 of the 2026-09-12 review): a view's bucket
-  # editing, rename and delete; a bucket's rename and delete.
+  # editing, default, rename and delete; a bucket's rename and delete.
   attr(:menu, :any, required: true)
+  attr(:default_view_id, :any, required: true)
+
+  defp row_menu(%{menu: {:view, :total}} = assigns) do
+    ~H"""
+    <AppShell.row_menu
+      id="view-row-menu-total"
+      trigger="view-kebab-total"
+      label={gettext("View actions")}
+    >
+      <.default_item id="total" />
+    </AppShell.row_menu>
+    """
+  end
 
   defp row_menu(%{menu: {:view, id}} = assigns) do
     assigns = assign(assigns, :id, id)
@@ -527,6 +590,7 @@ defmodule PortfolixirWeb.BucketsLive do
         <AppShell.icon name={:filter} />
         <span><%= gettext("Edit buckets") %></span>
       </button>
+      <.default_item :if={@id != @default_view_id} id={@id} />
       <button
         type="button"
         class="row-context-menu__item"
@@ -589,6 +653,23 @@ defmodule PortfolixirWeb.BucketsLive do
     """
   end
 
+  attr(:id, :any, required: true)
+
+  defp default_item(assigns) do
+    ~H"""
+    <button
+      type="button"
+      class="row-context-menu__item"
+      role="menuitem"
+      phx-click="set_default_view"
+      phx-value-id={@id}
+    >
+      <AppShell.icon name={:pin} />
+      <span><%= gettext("Set as default") %></span>
+    </button>
+    """
+  end
+
   # -- disclosure and row-menu events -------------------------------------------
 
   @impl true
@@ -604,6 +685,14 @@ defmodule PortfolixirWeb.BucketsLive do
   def handle_event("toggle_form", %{"form" => "bucket"}, socket) do
     {:noreply, assign(socket, :bucket_form_open?, not socket.assigns.bucket_form_open?)}
   end
+
+  def handle_event("dismiss_migration_notice", _params, socket) do
+    :ok = Settings.dismiss_migration_notice()
+    {:noreply, assign(socket, :migration_notice, nil)}
+  end
+
+  def handle_event("open_row_menu", %{"kind" => "view", "id" => "total"}, socket),
+    do: {:noreply, assign(socket, :row_menu, {:view, :total})}
 
   def handle_event("open_row_menu", %{"kind" => kind, "id" => id}, socket) do
     menu =
@@ -708,6 +797,26 @@ defmodule PortfolixirWeb.BucketsLive do
 
       {:error, changeset} ->
         {:noreply, failure(socket, changeset_error(changeset))}
+    end
+  end
+
+  def handle_event("set_default_view", %{"id" => "total"}, socket),
+    do: {:noreply, set_default_view(socket, nil, gettext("Everything"))}
+
+  def handle_event("set_default_view", %{"id" => id}, socket) do
+    with {:ok, view_id} <- LiveParam.fetch_id(id),
+         {:view, %{} = view} <- {:view, Buckets.get_view(view_id)} do
+      {:noreply, set_default_view(socket, view.id, view.name)}
+    else
+      {:view, nil} ->
+        {:noreply,
+         socket
+         |> assign(:row_menu, nil)
+         |> failure(gettext("That view no longer exists. Refresh and try again."))
+         |> load_state()}
+
+      _unreadable_id ->
+        {:noreply, socket}
     end
   end
 
@@ -860,6 +969,19 @@ defmodule PortfolixirWeb.BucketsLive do
   # An event this page does not know, or a payload it cannot read, changes
   # nothing (E25 S4, F17).
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp set_default_view(socket, view_id, name) do
+    :ok = Settings.set_default_view(Actor.owner_ui(), view_id)
+
+    socket
+    |> assign(:row_menu, nil)
+    |> success(
+      StoredText.isolate(gettext("Default view: %{name}", name: StoredText.slot(:name)),
+        name: name
+      )
+    )
+    |> load_state()
+  end
 
   # -- data loading -----------------------------------------------------------
 

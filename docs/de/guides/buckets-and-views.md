@@ -46,10 +46,8 @@ Gemeinschaftskonto je doppelt zählt.
    `Partner`. Gemeinsame Konten bekommen beide Tags — Buckets sind freie,
    überlappende Etiketten, ein Gemeinschaftskonto darf `Meins` und `Partner`
    zugleich tragen.
-4. Öffne **Ansichten** (Seitenleiste, unter **Pflege**; der Link
-   **Ansichten** neben der Reihe der Ansichten auf der Vermögensseite öffnet
-   dieselbe Seite). Klicke **+ Ansicht**, tippe `Mein Vermögen` in **Neue
-   Ansicht** und klicke **Neu anlegen**.
+4. Öffne **Ansichten** (Seitenleiste, unter **Pflege**). Klicke **+ Ansicht**,
+   tippe `Mein Vermögen` in **Neue Ansicht** und klicke **Neu anlegen**.
 5. Öffne das ⋮-Menü am Ende der neuen Zeile (**Aktionen für Mein Vermögen**)
    und wähle **Buckets bearbeiten**. Eine neue Ansicht bezieht jeden Bucket
    ein: Entferne im Dialog **Buckets für Mein Vermögen** den Haken bei **Alle
@@ -59,12 +57,12 @@ Gemeinschaftskonto je doppelt zählt.
 6. Wiederhole das für eine zweite Ansicht `Haushalt`, die `Meins` und
    `Partner` einbezieht (oder lass einfach **Alle Buckets einbeziehen**
    angehakt).
-7. Öffne **Vermögen**, wähle `Mein Vermögen` in der Reihe der Ansichten oben
-   auf der Seite und klicke **Als Standard festlegen** neben dieser Reihe; an
-   seine Stelle tritt der Vermerk **Standard-Ansicht**. Vermögensseite und
-   Übersicht öffnen jetzt mit der persönlichen Zahl; der Umschalter wechselt
-   weiterhin jederzeit zu `Haushalt` oder zur eingebauten Ansicht **Alles**.
-   <!-- screenshot: wealth-view-switcher-set-default -->
+7. Öffne noch einmal das ⋮-Menü von `Mein Vermögen` und wähle **Als Standard
+   festlegen**; der Vermerk **Standard** wandert in diese Zeile. Jedes
+   Dashboard ohne eigene Ansicht öffnet jetzt mit der persönlichen Zahl; sein
+   Ansichtsmenü wechselt weiterhin jederzeit zu `Haushalt` oder zur
+   eingebauten Ansicht **Alles**.
+   <!-- screenshot: views-page-set-default -->
 
 **Die Einmal-Zählung ist garantiert.** In der Summe einer Ansicht wird jedes
 Konto genau einmal gezählt, egal wie viele der einbezogenen Buckets es trägt. Das mit
@@ -115,7 +113,7 @@ Buchhaltung aufzuspalten.
 - **Was die einmalige Migration angelegt hat.** Bei der Migration (ADR-0024)
   wurde aus jedem früheren Portfolio ein Bucket und eine gleichnamige
   Ansicht, sodass jede vorher sichtbare Zahl weiterhin eine
-  Ansicht hat, die sie zeigt. Die Vermögensseite hat das einmalig mit einem
+  Ansicht hat, die sie zeigt. Die Seite **Ansichten** hat das einmalig mit einem
   schließbaren Hinweis samt Liste der angelegten Ansichten angekündigt.
   Benenne beides frei auf der Seite **Ansichten** um (**Umbenennen** im
   ⋮-Menü der Zeile) — die Namen wurden nur übernommen, nichts hängt an ihnen.

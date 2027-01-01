@@ -43,8 +43,7 @@ counting twice.
 3. Tag the partner's rows the same way with a new tag `Partner`. Tag shared
    accounts with both tags — buckets are free overlapping labels, so a joint
    account may carry `Mine` and `Partner` at once.
-4. Open **Views** (sidebar, under **Maintenance**; the **Views** link beside
-   the row of views on the Wealth page opens the same page). Click
+4. Open **Views** (sidebar, under **Maintenance**). Click
    **+ View**, type `My wealth` into **New view** and click **Add view**.
 5. Open the ⋮ menu at the end of the new row (**Actions for My wealth**) and
    choose **Edit buckets**. A new view includes every bucket: in the
@@ -53,12 +52,11 @@ counting twice.
    <!-- screenshot: views-page-edit-view-buckets -->
 6. Repeat for a second view `Household` that includes both `Mine` and
    `Partner` (or simply leave **Include all buckets** checked).
-7. Open **Wealth**, pick `My wealth` in the row of views at the top of the
-   page, and click **Set as default** beside that row; the mark **Default
-   view** takes its place. The Wealth page and the Overview page now open on
-   the personal number; the switcher still flips to `Household` or the
-   built-in **Everything** at any time.
-   <!-- screenshot: wealth-view-switcher-set-default -->
+7. Open the ⋮ menu of `My wealth` once more and choose **Set as default**; the
+   mark **Default** moves to its row. Every dashboard without a view of its own
+   now opens on the personal number; its scope menu still flips to `Household`
+   or the built-in **Everything** at any time.
+   <!-- screenshot: views-page-set-default -->
 
 **The counts-once guarantee.** In a view's total, every account is counted
 exactly once, no matter how many of the view's buckets it carries. The joint account
@@ -104,7 +102,7 @@ Buckets and views replace that habit without the bookkeeping split.
 - **What the one-time migration created.** When the data was migrated
   (ADR-0024), every former portfolio became one bucket and one view of the
   same name, so every previously visible number still has a view that
-  shows it. The Wealth page announced this once with a dismissible notice
+  shows it. The Views page announced this once with a dismissible notice
   listing the seeded views. Rename both freely on the **Views** page
   (**Rename** in the row's ⋮ menu) — the names were only carried over,
   nothing depends on them.

@@ -294,7 +294,7 @@ Zeilenmenü, die Anlegen-Formulare öffnen sich über **+**, die Zwei-Schritte-
 Erklärung ist das ⓘ an jeder Überschrift, und Standard-Buckets werden an der
 Kontozeile von Konten & Depots gesetzt, auf die die Basiszeile des
 Bucket-Abschnitts verlinkt.
-**Als Standard festlegen** merkt sich
+**Als Standard festlegen** im Zeilenmenü einer Ansicht merkt sich
 die Wahl serverseitig, sodass Vermögensseite und Übersicht mit dieser Ansicht
 öffnen, solange keine andere ausdrücklich gewählt ist (eine ausdrückliche
 Wahl — auch von „Alles" — gewinnt immer). Eine Ansicht, eine Benchmark oder
@@ -324,7 +324,7 @@ Ansicht-bezogene Performance-Reihen tragen das Label *Zusammensetzung per
 heute*: die aktuelle Bucket-Zuordnung der Ansicht gilt rückwirkend für die
 gesamte Historie, und Bucket-Änderungen stehen im Audit-Journal. Nach der
 einmaligen ADR-0024-Migration, die aus jedem Portfolio einen Bucket und eine
-gleichnamige Ansicht gemacht hat, zeigt die Seite einen **schließbaren
+gleichnamige Ansicht gemacht hat, zeigt die Ansichten-Seite einen **schließbaren
 Hinweis** mit den angelegten Ansichten; das Schließen wird gemerkt. (Leere
 Datenbank migriert und Daten erst danach eingespielt? Einmal
 `mix portfolixir.seed_scope_buckets` ausführen, um die fehlenden
