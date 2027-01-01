@@ -52,6 +52,10 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   setup_all do
     hold_sandbox!(setup_sandbox(%{async: false}), 300_000)
     base_url = serve!()
+
+    empty =
+      run!(@script, %{base_url: base_url, locale: locales()["de"], before_seed: true})
+
     ReviewSeedBoard.load_seed!()
     keep_derived!()
     ids = world!()
@@ -65,8 +69,11 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
       export: statement()
     }
 
-    %{found: run!(@script, args)}
+    %{found: Map.merge(empty, run!(@script, args), &both/3)}
   end
+
+  defp both("rows", empty, seeded), do: Map.merge(empty, seeded, fn _, a, b -> a + b end)
+  defp both(_question, empty, seeded), do: empty ++ seeded
 
   # User story (#790, #873, #1064, #1139; EXPERIENCE.md → App shell, "nothing
   # is flush with the screen edge"):
@@ -80,6 +87,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   alike. A classification's own parts and a page's result keep 28 px at
   #   1200 px, and nothing between; a security's row on the phone keeps 16 px
   #   of its own.
+  # - On an instance without a booking, what the first steps hold keeps
+  #   them too, the line under the counts 28 px at 1200 px.
   # - A classification's first and last block keep the band's space above
   #   and below; a row of controls takes none; a result stands 12 px under
   #   what is above it.
@@ -244,6 +253,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - A twin's identifier is 12 px, muted, in the figures' font, 2 px from
   #   the name's space and unbroken; a twin account's portfolio is a word in
   #   the text's font.
+  # - A link in the small line of the first steps is underlined.
   test "small type has its size", %{found: found} do
     assert_answers(found, "small")
   end

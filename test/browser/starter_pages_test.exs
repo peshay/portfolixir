@@ -146,6 +146,8 @@ defmodule PortfolixirWeb.Browser.StarterPagesTest do
   # - At 393 px each finding of „Eigene Regeln“ names its line once: in its
   #   own pair on the dashboard, under the measured figure on the page, whose
   #   column „Grenze“ steps aside there.
+  # - The page's way back to its dashboard starts where the page's headings
+  #   start, at 393 and at 1200 px, not at the edge of the window.
   # - In a rule's dialog each version is numbered once, by its label: the
   #   list draws no marker and no indent (#910, pick H8.1).
   test "each starter draws its page's sections, in order, as the page draws them", %{
@@ -161,6 +163,9 @@ defmodule PortfolixirWeb.Browser.StarterPagesTest do
              starter.key
 
       assert read["ordered"], "#{starter.key}: the page's sections in another order"
+
+      assert read["back"] == [0, 0],
+             "#{starter.key}: the way back stands #{inspect(read["back"])}"
 
       for text <- List.flatten(Enum.map(read["widgets"], & &1["texts"])) do
         assert is_binary(text) and text != "",

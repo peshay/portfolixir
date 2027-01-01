@@ -17,6 +17,8 @@
 //     its comparison name a difference;
 //   - at 393 px each finding of „Eigene Regeln“, in the widget and on the
 //     page: its line, and every place a reader sees it in;
+//   - how far the page's way back to the dashboard stands from the left edge of
+//     its first heading, at 1200 and at 393 px;
 //   - in a rule's dialog, which only the page opens, the marker and the
 //     indent its version list draws.
 //
@@ -106,6 +108,22 @@ async function versionList(page) {
   }));
 }
 
+// How many pixels the way back to the dashboard stands beside the left edge of
+// the page's first heading, at each width.
+async function wayBack(page) {
+  const beside = [];
+  for (const size of [PHONE, VIEWPORT]) {
+    await resize(page, size);
+    beside.push(
+      await page.evaluate(() => {
+        const left = (selector) => document.querySelector(selector).getBoundingClientRect().left;
+        return Math.round(left("[data-role='dashboard-back']") - left(".workspace-section h2"));
+      })
+    );
+  }
+  return beside;
+}
+
 async function compare(page, starter) {
   const rules = starter.sections.find((s) => s.kind === "own_rules");
   const lines = {};
@@ -128,9 +146,10 @@ async function compare(page, starter) {
   const [first] = starter.sections;
   const changed = await undone(page, () => read(page, first.page_root, first.parts, true));
   if (rules) lines.page = await findingLines(page, rules.page_root);
+  const back = await wayBack(page);
   const versions = rules ? await versionList(page) : null;
 
-  return { drawn, ordered, widgets, page: sections, changed, lines, versions };
+  return { drawn, ordered, widgets, page: sections, changed, lines, back, versions };
 }
 
 (async () => {
