@@ -65,7 +65,10 @@ defmodule Portfolixir.News.Ingest do
   The whole batch runs under the feed's row lock, taken after the feed's
   security or category is held `FOR KEY SHARE`, on the feed as read under
   that lock (#1457; `Portfolixir.LockTable`, row 23): a security merge that
-  commits while a fetch waits has the fetch store its items on the target.
+  commits while a fetch waits has the fetch store its items on the target. A
+  feed given another URL meanwhile stores nothing (`{:error, :url_changed}`):
+  the answer is the old address's, and the feed may name another security by
+  now (#1497).
 
   The day's counters go to `news_feed_days` (the server's day of the
   clock); a dropped item counts there once per feed, canonical URL, reason
@@ -155,11 +158,12 @@ defmodule Portfolixir.News.Ingest do
 
   @doc """
   Stores what is new in `items` for `feed` at the server's clock `now`; see
-  the moduledoc. `{:ok, summary}`, the stored rows in `summary.items`.
+  the moduledoc. `{:ok, summary}`, the stored rows in `summary.items`, or
+  `{:error, :url_changed}` when the stored feed has another URL than `feed`.
   """
-  @spec ingest(Feed.t(), [Parsed.t()], DateTime.t()) :: {:ok, summary()}
+  @spec ingest(Feed.t(), [Parsed.t()], DateTime.t()) :: {:ok, summary()} | {:error, :url_changed}
   def ingest(%Feed{} = feed, items, %DateTime{} = now) when is_list(items) do
-    summary =
+    written =
       under_feed_lock(feed, @lock_attempts, fn feed ->
         {candidates, summary} = prepare(feed, items, now)
         {candidates, summary} = drop_blocked(candidates, summary)
@@ -171,11 +175,11 @@ defmodule Portfolixir.News.Ingest do
         summary |> Map.delete(:drops) |> Map.put(:items, stored)
       end)
 
-    stored = summary.items
-    assign_aggregator(stored, now)
-    cluster(stored, now)
-
-    {:ok, summary}
+    with {:ok, %{items: stored}} <- written do
+      assign_aggregator(stored, now)
+      cluster(stored, now)
+      written
+    end
   end
 
   # One ingest per feed at a time: the cap's count and the inserts must not
@@ -204,14 +208,16 @@ defmodule Portfolixir.News.Ingest do
 
         locked = Repo.one!(from(f in Feed, where: f.id == ^feed.id, lock: "FOR UPDATE"))
 
-        if parent(locked) == parent(feed),
-          do: fun.(locked),
-          else: Repo.rollback({:rebound, locked})
+        cond do
+          locked.url != feed.url -> Repo.rollback(:url_changed)
+          parent(locked) != parent(feed) -> Repo.rollback({:rebound, locked})
+          true -> fun.(locked)
+        end
       end)
 
     case result do
-      {:ok, summary} -> summary
       {:error, {:rebound, locked}} -> under_feed_lock(locked, attempts - 1, fun)
+      written -> written
     end
   end
 

@@ -5,10 +5,20 @@ defmodule Portfolixir.News.FetcherTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.NewsFixtures,
-    only: [feed!: 1, issuer_feed!: 0, issuer_feed!: 2, rss: 1, security!: 0, serve: 1]
+    only: [
+      feed!: 1,
+      issuer_feed!: 0,
+      issuer_feed!: 1,
+      issuer_feed!: 2,
+      rss: 1,
+      security!: 0,
+      serve: 1
+    ]
 
+  alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Net.Http
+  alias Portfolixir.News
   alias Portfolixir.News.Feed
   alias Portfolixir.News.FeedDay
   alias Portfolixir.News.Fetcher
@@ -584,6 +594,96 @@ defmodule Portfolixir.News.FetcherTest do
         end
 
       assert found == for({row, _, _, record, errors} <- rows, do: {row, record, errors})
+    end
+  end
+
+  # User story (#1497; ADR-0056 §4):
+  # As the operator who corrects a feed while its first fetch is under way,
+  # I want the answer filed by what the feed names when it is stored, and
+  # dropped when it came from an address the feed no longer has,
+  # so that one company's release is never filed as another's own.
+  #
+  # Acceptance criteria:
+  # - Bound to another security during the request: the item is that one's.
+  # - Given another address as well: nothing is stored, the fetch answers
+  #   `url_changed`, and the feed's record stays as it was, so the new address
+  #   is fetched at the next tick.
+  describe "a feed changed while it is fetched" do
+    test "files the answer by its new binding, and drops an old address's" do
+      other = "https://other-newsroom.example.com/feed.xml"
+
+      rows = [
+        {"another security", %{}, {:ok, 1}, [:corrected]},
+        {"another security and address", %{url: other}, {:error, "url_changed"}, []}
+      ]
+
+      for {row, changes, outcome, filed} <- rows do
+        [first, corrected] = [security!(), security!()]
+        feed = issuer_feed!(first)
+        body = rss([%{title: "Northwind ships", link: "https://newsroom.example.com/c/1"}])
+
+        during = fn conn ->
+          {:ok, :updated, _feed} =
+            News.put_feed(Actor.owner_ui(), Map.put(changes, :security_id, corrected.id),
+              id: feed.id
+            )
+
+          Plug.Conn.send_resp(conn, 200, body)
+        end
+
+        answer =
+          case fetch(feed, during) do
+            {:ok, %{stored: stored}} -> {:ok, stored}
+            error -> error
+          end
+
+        assert {row, answer} == {row, outcome}
+        names = %{first.id => :first, corrected.id => :corrected}
+        items = Repo.all(from(i in Item, where: i.feed_id == ^feed.id, select: i.security_id))
+        assert {row, Enum.map(items, &names[&1])} == {row, filed}
+
+        fetched? = match?({:ok, _stored}, outcome)
+        assert {row, reload(feed).last_fetch_at != nil} == {row, fetched?}
+      end
+    end
+
+    # The same story, for the fetch that fails: an address is replaced because
+    # it fails, so its last failure often arrives after the correction.
+    #
+    # Acceptance criteria:
+    # - Whatever the old address answers, the fetch answers `url_changed`; the
+    #   new address carries no error, no failure and no wait, and the day
+    #   counts none.
+    # - A fetch whose task ended without an answer leaves none there either.
+    # - A failure of the address the feed still has is recorded as before.
+    test "an old address's failure is not recorded on the new one" do
+      untouched = %{last_fetch_at: nil, last_error: nil, failures: 0, retry_at: nil}
+      record = &Map.take(reload(&1), Map.keys(untouched))
+
+      for {row, status, body} <- [
+            {"a server error", 503, ""},
+            {"a missing page", 404, ""},
+            {"no feed", 200, "<html></html>"}
+          ] do
+        feed = issuer_feed!()
+
+        during = fn conn ->
+          {:ok, :updated, _feed} =
+            News.put_feed(Actor.owner_ui(), %{url: feed.url <> "?corrected"}, id: feed.id)
+
+          Plug.Conn.send_resp(conn, status, body)
+        end
+
+        assert {row, fetch(feed, during)} == {row, {:error, "url_changed"}}
+        assert {row, record.(feed), errors(feed)} == {row, untouched, 0}
+
+        # The scheduler's record, of the feed as its task was started with it.
+        assert {row, Fetcher.record_failure(feed, @now, "timeout")} == {row, :ok}
+        assert {row, record.(feed), errors(feed)} == {row, untouched, 0}
+
+        assert {row, Fetcher.record_failure(reload(feed), @now, "timeout")} == {row, :ok}
+        assert {row, reload(feed).last_error, errors(feed)} == {row, "timeout", 1}
+      end
     end
   end
 
