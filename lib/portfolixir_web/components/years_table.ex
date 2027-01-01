@@ -25,7 +25,9 @@ defmodule PortfolixirWeb.Components.YearsTable do
   a section has there (`data-rows`; DESIGN.md → a section in every class).
 
   **A month without a booking shows a dash**, and so does a part of a year
-  that has none; the sum of two bookings that cancel out stays 0,00.
+  that has none; the sum of two bookings that cancel out stays 0,00. A year
+  none of whose bookings could be converted carries `:no_sum`, the words why:
+  its sum is a dash that says them (#1293).
 
   Which year is open is the page's state, not the dashboard's: the button
   sends `years_toggle` with the item and the year, and the page keeps what
@@ -50,12 +52,14 @@ defmodule PortfolixirWeb.Components.YearsTable do
   # of the bar it lies on.
   @bar 0.6
   @mark 0.8
-  # About this many hairlines, and the most names under the plot.
+  # About this many hairlines, and the most years named under the plot: on a
+  # phone it is 240 px wide beside values of seven digits.
   @y_ticks 4
-  @x_names 8
+  @x_names 6
 
   @type row :: %{
           required(:year) => integer(),
+          optional(:no_sum) => String.t(),
           required(:cells) => [Decimal.t()],
           required(:months) => %{required(1..12) => [Decimal.t()]}
         }
@@ -170,7 +174,7 @@ defmodule PortfolixirWeb.Components.YearsTable do
                       aria-controls={row.year == @open && months_id(@id, row.year)}
                     ><AppShell.icon name={:chevron_right} size={12} class="disclosure-chevron" /><%= row.year %></button>
                   </th>
-                  <.cells cells={row.cells} series={@series} signed?={@signed?} year? />
+                  <.cells cells={row.cells} series={@series} signed?={@signed?} year? no_sum={row[:no_sum]} />
                 </tr>
               </tbody>
               <tbody :if={row.year == @open} id={months_id(@id, row.year)} class="years-table__months">
@@ -193,6 +197,7 @@ defmodule PortfolixirWeb.Components.YearsTable do
   attr(:series, :list, required: true)
   attr(:signed?, :boolean, required: true)
   attr(:year?, :boolean, default: false)
+  attr(:no_sum, :string, default: nil)
 
   # A row's figures. A part that reads zero is a dash, and so is the sum of a
   # month none of whose parts has a figure; a year's sum is always a figure,
@@ -213,7 +218,7 @@ defmodule PortfolixirWeb.Components.YearsTable do
       class={["num", "years-table__sum", @signed? && sign_class(elem(@sum, 1))]}
       data-lead
       data-lead-label={if @year? and @parts != [], do: elem(@sum, 0).label}
-    ><.figure value={elem(@sum, 1)} dash?={@blank?} signed?={@signed?} /></td>
+    ><%= if @no_sum do %><span class="matrix-zero" title={@no_sum}>–<span class="visually-hidden"> <%= @no_sum %></span></span><% else %><.figure value={elem(@sum, 1)} dash?={@blank?} signed?={@signed?} /><% end %></td>
     """
   end
 

@@ -153,6 +153,9 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
   #   gain over the line or a loss under it.
   # - The values stand at round numbers beside the plot; the plot is one
   #   picture with a name, and the table under or beside it holds the figures.
+  # - Of many years at most six are named, the last one always and the others
+  #   at even steps before it: a phone's plot has 240 px beside values of seven
+  #   digits, and eight names ran into each other there.
   test "the plot draws the rows the table shows" do
     rows = [row(2026, ~w(300 100 200)), row(2024, ~w(200 400 -200), %{2 => ~w(200 400 -200)})]
     years = render_years(%{rows: rows})
@@ -183,6 +186,16 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
 
     assert Floki.attribute(years, "line[data-series='net']", "y1") |> Enum.map(&number/1) ==
              [750.0, 250.0]
+
+    named = fn first ->
+      texts(
+        render_years(%{rows: for(year <- 2026..first//-1, do: row(year, ~w(3 1 2)))}),
+        ".chart-plot__slot"
+      )
+    end
+
+    assert named.(2021) == ~w(2021 2022 2023 2024 2025 2026)
+    assert named.(2012) == ~w(2014 2017 2020 2023 2026)
 
     months = render_years(%{rows: rows, open: 2024})
     assert texts(months, "[data-role='years-plot-title']") == ["2024 by month"]

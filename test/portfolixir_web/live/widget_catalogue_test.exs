@@ -101,9 +101,8 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
   # so that the catalogue says what is coming without promising it now.
   #
   # Acceptance criteria:
-  # - The kinds of board ② not yet built (four since Sprint 32 W2 and W4
-  #   built „Allokation“ and the three of „Risiko“, and W1 „Beitrag je
-  #   Position“) stand dashed under their groups, „Einkommen
+  # - The kinds of board ② not yet built (two since Sprint 45 registered
+  #   „Erträge“ and „Kosten“) stand dashed under their groups, „Einkommen
   #   und Steuer“ last, each with „kommt mit dem Umbau seines Screens“ and
   #   no „hinzufügen“.
   # - None of them is a registered kind, and a layout naming one is
@@ -114,7 +113,7 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
     later = WidgetsLive.later_kinds()
 
     assert Enum.map(later, & &1.key) ==
-             ~w(predictions income fees_and_taxes tax_allowance)
+             ~w(predictions tax_allowance)
 
     assert has_element?(
              view,
@@ -132,6 +131,11 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
       assert {:error, %{reason: :unknown_kind, index: 0}} =
                Layout.validate([item(kind.key, hd(kind.sizes), 1, 1)])
     end
+
+    # Sprint 45 registered „Erträge“ and „Kosten“, the „Einkommen“ and
+    # „Gebühren und Steuern“ of board ②.
+    for key <- ~w(income costs),
+        do: assert(has_element?(view, "[data-group='cashflow'] [data-widget-kind='#{key}']"))
 
     # Sprint 32 W1 registered „Beitrag je Position“: no longer a later kind.
     refute has_element?(view, "[data-later-kind='contribution']")
@@ -169,9 +173,12 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
     # Sprint 42 T1: „Steuerfreier Verkaufsspielraum“ is the one registered
     # kind whose title holds it.
     view |> form("#widget-search", %{"q" => "STEUER"}) |> render_change()
-    assert has_element?(view, "[data-later-kind='fees_and_taxes']")
     assert has_element?(view, "[data-widget-kind='tax_budget']")
     refute has_element?(view, "[data-widget-kind]:not([data-widget-kind='tax_budget'])")
+
+    view |> form("#widget-search", %{"q" => "FREIBETRAG"}) |> render_change()
+    assert has_element?(view, "[data-later-kind='tax_allowance']")
+    refute has_element?(view, "[data-widget-kind]")
 
     view |> form("#widget-search", %{"q" => ""}) |> render_change()
     assert has_element?(view, "[data-widget-kind='total_value']")

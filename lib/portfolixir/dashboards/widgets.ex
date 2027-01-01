@@ -84,7 +84,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   @dimensions %{"S" => {3, 2}, "M" => {6, 2}, "L" => {6, 4}, "XL" => {12, 4}, "row" => {12, 1}}
   @families %{"S" => "small", "M" => "medium", "L" => "large", "XL" => "extra large"}
 
-  @groups ~w(overview performance allocation risk analyses tax)
+  @groups ~w(overview performance allocation risk analyses cashflow tax)
 
   # The section „Wertentwicklung“ keeps what its two switches show: the
   # figure, the TTWROR or the value, and the level. „Dips im Vergleich“ keeps
@@ -874,8 +874,59 @@ defmodule Portfolixir.Dashboards.Widgets do
       period: :none,
       scope: :none,
       compact: true
-    }
+    },
     # --- S42 P1 end ---
+    # --- S45 C begin ---
+    # Sprint 45 C (ADR-0062's second amendment of 2027-01-01, points 1 to 3;
+    # board ux-design-2027-01-01-sprint45/02; #1611): the facets of the page
+    # „Cashflow“ as sections, one read each. A section shows every year over
+    # every portfolio, so none takes a period or a view.
+    %{
+      key: "income",
+      title: "Income",
+      group: "cashflow",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/income"],
+        function: {Portfolixir.Portfolios.Income, :report, 1},
+        note:
+          "annual as a row per year, each opening its months, gross; the five securities " <>
+            "with the largest gross of positions, summed over their payment currencies; and " <>
+            "positions, a row per security and payment currency."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
+    },
+    %{
+      key: "external_flows",
+      title: "Deposits & withdrawals",
+      group: "cashflow",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/external_flows"],
+        function: {Portfolixir.Portfolios.ExternalFlows, :report, 1},
+        note: "annual as a row per year, each opening its months."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
+    },
+    %{
+      key: "costs",
+      title: "Costs",
+      group: "cashflow",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/costs"],
+        function: {Portfolixir.Portfolios.Costs, :report, 1},
+        note: "annual as a row per year, each opening its months."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
+    }
+    # --- S45 C end ---
   ]
 
   @by_key Map.new(@kinds, &{&1.key, &1})
@@ -1174,6 +1225,11 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("prediction_calibration"), do: pgettext("widget kind", "Calibration")
   def title("prediction_list"), do: pgettext("widget kind", "All predictions")
   # --- S42 P1 end ---
+  # --- S45 C begin ---
+  def title("income"), do: pgettext("widget kind", "Income")
+  def title("external_flows"), do: pgettext("widget kind", "Deposits & withdrawals")
+  def title("costs"), do: pgettext("widget kind", "Costs")
+  # --- S45 C end ---
   def title(_key), do: nil
 
   @doc "The group's title in the current locale; `nil` for an unknown group."
@@ -1183,6 +1239,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   def group_title("allocation"), do: pgettext("widget group", "Allocation")
   def group_title("risk"), do: pgettext("widget group", "Risk")
   def group_title("analyses"), do: pgettext("widget group", "Analyses")
+  def group_title("cashflow"), do: pgettext("widget group", "Cash flow")
   def group_title("tax"), do: pgettext("widget group", "Taxes")
   def group_title(_group), do: nil
 end

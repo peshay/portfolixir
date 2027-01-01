@@ -87,6 +87,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.ClassificationName
   alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Components.CycleChart
+  alias PortfolixirWeb.Components.YearsTable
   alias PortfolixirWeb.Dashboard.DipsTable
   alias PortfolixirWeb.Dashboard.Edit
   alias PortfolixirWeb.Dashboard.KeptView
@@ -97,12 +98,15 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.AllocationDrift, as: AllocationDriftWidget
   alias PortfolixirWeb.Dashboard.Widgets.CashAccounts, as: CashAccountsWidget
   alias PortfolixirWeb.Dashboard.Widgets.Contribution, as: ContributionWidget
+  alias PortfolixirWeb.Dashboard.Widgets.Costs, as: CostsWidget
   alias PortfolixirWeb.Dashboard.Widgets.CrashChart, as: CrashChartWidget
   alias PortfolixirWeb.Dashboard.Widgets.CrashWindows, as: CrashWindowsWidget
   alias PortfolixirWeb.Dashboard.Widgets.Cycle, as: CycleWidget
   alias PortfolixirWeb.Dashboard.Widgets.DataNotes, as: DataNotesWidget
   alias PortfolixirWeb.Dashboard.Widgets.Dips, as: DipsWidget
   alias PortfolixirWeb.Dashboard.Widgets.DistanceToHigh, as: DistanceToHighWidget
+  alias PortfolixirWeb.Dashboard.Widgets.ExternalFlows, as: ExternalFlowsWidget
+  alias PortfolixirWeb.Dashboard.Widgets.Income, as: IncomeWidget
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures, as: KeyFiguresWidget
   alias PortfolixirWeb.Dashboard.Widgets.Line
   alias PortfolixirWeb.Dashboard.Widgets.OwnRules, as: OwnRulesWidget
@@ -1093,8 +1097,16 @@ defmodule PortfolixirWeb.DashboardLive do
         # The filters each widget last drew an answer for, by the item: the
         # answer it keeps drawing while the next one reads, so its chips,
         # and the one just pressed, stay in place.
-        prediction_shown: %{}
+        prediction_shown: %{},
         # --- S42 P1 end ---
+        # --- S45 C begin ---
+        # The sections of „Cashflow“ by their kind, each read once; and by the
+        # item (`Widget.full_key/1`) the year each has open and the lists that
+        # show every row: the page's state, never stored.
+        cashflow: %{},
+        cashflow_open: %{},
+        cashflow_all: MapSet.new()
+        # --- S45 C end ---
       )
 
   defp start_widget_reads(%{assigns: %{transactions_count: 0}} = socket), do: socket
@@ -1211,7 +1223,41 @@ defmodule PortfolixirWeb.DashboardLive do
     |> start_prediction_sections(items)
 
     # --- S42 P1 end ---
+    # --- S45 C begin ---
+    |> start_cashflow_sections(items)
+
+    # --- S45 C end ---
   end
+
+  # --- S45 C begin ---
+  # Sprint 45 C (ADR-0062's second amendment of 2027-01-01): the sections of
+  # „Cashflow“. None takes a period or a view, so two widgets of a kind draw
+  # one answer.
+  @cashflow_kinds ~w(income external_flows costs)
+
+  defp start_cashflow_sections(socket, items) do
+    subjects =
+      for %{kind: kind} <- items,
+          kind in @cashflow_kinds,
+          uniq: true,
+          do: {{:cashflow, kind}, kind}
+
+    start_each(socket, subjects, :cashflow, &read_cashflow/1)
+  end
+
+  defp read_cashflow("income"), do: IncomeWidget.read()
+  defp read_cashflow("external_flows"), do: ExternalFlowsWidget.read()
+  defp read_cashflow("costs"), do: CostsWidget.read()
+
+  # The years a cash flow widget's table has: none while its answer is read.
+  defp cashflow_years(assigns, item) do
+    case Map.get(assigns.cashflow, item.kind) do
+      %{rows: rows} -> rows
+      _reading -> []
+    end
+  end
+
+  # --- S45 C end ---
 
   # --- S42 P1 begin ---
   # Sprint 42 P1 (ADR-0062's amendments of 2026-12-13, point 2, and
@@ -1904,6 +1950,12 @@ defmodule PortfolixirWeb.DashboardLive do
     do: update(socket, :prediction_lists, &Map.put(&1, key, section_answer(result)))
 
   # --- S42 P1 end ---
+
+  # --- S45 C begin ---
+  defp land({:cashflow, _kind}, key, result, socket),
+    do: update(socket, :cashflow, &Map.put(&1, key, section_answer(result)))
+
+  # --- S45 C end ---
 
   # --- S32 W1 begin ---
   defp land({:section, _kind, _scope, _slot}, key, result, socket) do
@@ -2805,6 +2857,36 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # --- S42 P1 end ---
+
+  # --- S45 C begin ---
+  # A year of a cash flow section opens its months in place; the year its
+  # table does not have changes nothing (`YearsTable.toggle/3`).
+  def handle_event("years_toggle", %{"item" => key, "year" => year}, socket)
+      when is_binary(key) do
+    case drawn_item(socket, key) do
+      nil ->
+        {:noreply, socket}
+
+      item ->
+        rows = cashflow_years(socket.assigns, item)
+        open = YearsTable.toggle(socket.assigns.cashflow_open[key], year, rows)
+        {:noreply, update(socket, :cashflow_open, &Map.put(&1, key, open))}
+    end
+  end
+
+  # „Alle … anzeigen“ of a cash flow section's list, and ten rows again.
+  def handle_event("cashflow_all", %{"item" => key}, socket) when is_binary(key) do
+    if drawn_item(socket, key) do
+      {:noreply,
+       update(socket, :cashflow_all, fn all ->
+         if MapSet.member?(all, key), do: MapSet.delete(all, key), else: MapSet.put(all, key)
+       end)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  # --- S45 C end ---
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
@@ -3990,6 +4072,10 @@ defmodule PortfolixirWeb.DashboardLive do
       :tax_switches,
       # Sprint 42 T2.
       :tax_statements,
+      # Sprint 45 C.
+      :cashflow,
+      :cashflow_open,
+      :cashflow_all,
       :page_address
     ])
     |> Map.put(:editing, assigns.edit != nil)
@@ -4729,6 +4815,27 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # --- S42 T1 end ---
+
+  # --- S45 C begin ---
+  # The sections of „Cashflow“ (Sprint 45 C), each in its own module.
+  defp widget(%{item: %{kind: kind} = item} = assigns) when kind in @cashflow_kinds do
+    key = Widget.full_key(item)
+
+    assigns =
+      assign(assigns,
+        card: assigns.cashflow[kind],
+        open: assigns.cashflow_open[key],
+        all?: MapSet.member?(assigns.cashflow_all, key)
+      )
+
+    ~H"""
+    <IncomeWidget.widget :if={@item.kind == "income"} item={@item} card={@card} open={@open} all?={@all?} />
+    <ExternalFlowsWidget.widget :if={@item.kind == "external_flows"} item={@item} card={@card} open={@open} />
+    <CostsWidget.widget :if={@item.kind == "costs"} item={@item} card={@card} open={@open} />
+    """
+  end
+
+  # --- S45 C end ---
 
   defp widget(%{item: %{kind: "own_rules"} = item} = assigns) do
     assigns = assign(assigns, :card, Map.get(assigns.own_rules, item.scope))
