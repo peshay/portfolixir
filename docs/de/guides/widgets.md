@@ -377,11 +377,23 @@ Kurve, als überholt benannt und mit den Buchungen, die sie enthält, bis die
 neue da ist. Scheitert die neue, bleibt die alte unter einem Hinweis, der das
 sagt.
 
+Auf der Ebene der Kategorien filtert ein Druck auf ein Band, eine Linie oder
+einen Namen in der Tabelle unter dem Chart die **Zeile** auf diese Kategorie
+oder auf das nicht Zugeordnete (#1620): ihre Unterkategorien, auf der Ebene der
+Wertpapiere ihre Wertpapiere, bei Gesamt ihre eigene Linie. Der Pfad über dem
+Chart führt wieder hinauf. Daneben stehen die Klassifizierung, aus der die
+Kategorien kommen, und die Reihenfolge nach Größe oder Veränderung. Die Reihe
+Wert hat bei Gesamt einen Schalter für ihre Achse: der Ausschnitt des
+Zeitraums, von dem das Zeichen an seinem Fuß sagt, dass er nicht bei 0
+beginnt, oder ab 0, auf derselben Achse wie der Stapel.
+
 Ein Druck auf einen Schalter der **Zeile** ändert nur diese Seite und
 speichert nichts. Soll sich der Abschnitt von nun an so öffnen, drücke
 **Ansicht merken** neben den Schaltern (Sprint 43): Der Knopf steht dort,
 solange die Schalter von dem abweichen, womit der Abschnitt sich öffnet, und
-die nächste Seite öffnet sich auf jedem Gerät mit der gemerkten Ansicht. Die
+die nächste Seite öffnet sich auf jedem Gerät mit der gemerkten Ansicht. Das
+sind die Reihe und die Ebene; der Filter, die Klassifizierung, die Reihenfolge
+und die Achse gelten für diesen Blick. Die
 Regeln stehen im
 [Handbuch](/de/handbook/overview-and-dashboards.html#übersichts-seite).
 

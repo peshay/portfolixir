@@ -205,6 +205,166 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     """
   end
 
+  # -- the controls of a dashboard's section ----------------------------------------
+
+  attr(:item, :string, required: true, doc: "the section's id suffix, sent with every press")
+
+  attr(:crumbs, :list,
+    required: true,
+    doc: "the path: `{label, filter}`, the last the place shown"
+  )
+
+  attr(:sort, :string, default: nil, doc: "the chosen order, nil where there is none")
+  attr(:axis, :string, default: nil, doc: "`window` or `zero`, nil where the axis has no choice")
+  attr(:trees, :list, default: [], doc: "the classifications to choose from, [] where none is")
+  attr(:tree, :integer, default: nil, doc: "the classification shown")
+  attr(:id_suffix, :string, default: "")
+
+  @doc """
+  The controls of a dashboard's section above its chart: the path to the
+  filter, where the axis starts, the classification and the order, each only
+  where it is given. Every press is the event `stack_view` with the section's
+  `item`, and a switch of this page alone.
+  """
+  def controls(assigns) do
+    ~H"""
+    <ControlBar.bar
+      :if={@crumbs != [] or @sort != nil or @axis != nil or @trees != []}
+      fold={780}
+      floor={380}
+      data-role="stack-bar"
+    >
+      <:head :if={@crumbs != []}>
+        <nav class="stack-crumbs" data-role="stack-crumbs" aria-label={gettext("Stack")}>
+          <%= for {{label, filter}, index} <- Enum.with_index(@crumbs, 1) do %>
+            <span :if={index > 1} class="stack-crumbs__sep" aria-hidden="true">›</span>
+            <%= if index < length(@crumbs) do %>
+              <button
+                type="button"
+                class="link-button"
+                phx-click="stack_view"
+                phx-value-item={@item}
+                phx-value-filter={filter}
+              ><%= label %></button>
+            <% else %>
+              <span id={"stack-crumbs-current" <> @id_suffix} aria-current="location" tabindex="-1"><%= label %></span>
+            <% end %>
+          <% end %>
+        </nav>
+      </:head>
+      <:group :if={@axis} label={gettext("Axis")} label_id={"stack-axis-label" <> @id_suffix}>
+        <div
+          class="segmented-control"
+          data-role="stack-axis"
+          role="group"
+          aria-labelledby={"stack-axis-label" <> @id_suffix}
+        >
+          <button
+            :for={{axis, label} <- axis_options()}
+            type="button"
+            class={["segmented-control__option", @axis == Atom.to_string(axis) && "is-active"]}
+            phx-click="stack_view"
+            phx-value-item={@item}
+            phx-value-axis={axis}
+            aria-pressed={to_string(@axis == Atom.to_string(axis))}
+          ><%= label %></button>
+        </div>
+      </:group>
+      <:group
+        :if={@trees != []}
+        label={gettext("Classification")}
+        for={"stack-classification" <> @id_suffix}
+        form={[id: "stack-classification-form" <> @id_suffix, "phx-change": "stack_view"]}
+      >
+        <select id={"stack-classification" <> @id_suffix} name="tree">
+          <option :for={tree <- @trees} value={tree.id} selected={tree.id == @tree}>
+            <%= ClassificationName.display(tree) %>
+          </option>
+        </select>
+        <input type="hidden" name="item" value={@item} />
+      </:group>
+      <:group :if={@sort} label={gettext("Sort")} label_id={"stack-sort-label" <> @id_suffix}>
+        <div
+          class="segmented-control"
+          data-role="stack-sort"
+          role="group"
+          aria-labelledby={"stack-sort-label" <> @id_suffix}
+        >
+          <button
+            :for={{sort, label} <- sort_options()}
+            type="button"
+            class={["segmented-control__option", @sort == Atom.to_string(sort) && "is-active"]}
+            phx-click="stack_view"
+            phx-value-item={@item}
+            phx-value-sort={sort}
+            data-sort={sort}
+            aria-pressed={to_string(@sort == Atom.to_string(sort))}
+          ><%= label %></button>
+        </div>
+      </:group>
+    </ControlBar.bar>
+    """
+  end
+
+  @doc """
+  The filters the bands of `result` are, by key: a category, or the
+  unassigned rest, at the category level (FR-56). Cash, „Other“, „(direct)“ and
+  the filter's own band are none.
+  """
+  @spec filters(map()) :: %{optional(String.t()) => integer() | :unclassified}
+  def filters(%{level: :category, bands: bands, category_id: shown}) do
+    for band <- bands, filter = filter_of(band, shown), into: %{}, do: {band.key, filter}
+  end
+
+  def filters(_result), do: %{}
+
+  defp filter_of(%{kind: :category, id: id}, shown) when id != shown, do: id
+  defp filter_of(%{kind: :unclassified}, nil), do: :unclassified
+  defp filter_of(_band, _shown), do: nil
+
+  # What a press on a band, a line or a legend row's name sends; nothing for
+  # one that is no filter. A band without an `item` is Wealth's.
+  defp drill(%{item: item, filters: filters}, key) when is_binary(item) do
+    case filters do
+      %{^key => filter} ->
+        %{
+          "phx-click" => "stack_view",
+          "phx-value-item" => item,
+          "phx-value-filter" => to_string(filter)
+        }
+
+      _none ->
+        %{}
+    end
+  end
+
+  defp drill(%{drill_paths: paths, result: result}, key) do
+    if Map.has_key?(paths, key) do
+      band = Enum.find(result.bands, &(&1.key == key))
+      %{"phx-click" => "drill_stack", "phx-value-category" => filter_value(band)}
+    else
+      %{}
+    end
+  end
+
+  attr(:name, :string, required: true)
+  attr(:path, :string, default: nil)
+  attr(:press, :map, required: true)
+
+  # A legend row's name, which sets the filter its band is.
+  defp drill_name(assigns) do
+    ~H"""
+    <%= cond do %>
+      <% @path -> %>
+        <.link patch={@path} class="stack-legend__drill"><%= @name %></.link>
+      <% @press != %{} -> %>
+        <button type="button" class="link-button stack-legend__drill" {@press}><%= @name %></button>
+      <% true -> %>
+        <%= @name %>
+    <% end %>
+    """
+  end
+
   defp level_options,
     do: [
       total: gettext("Total"),
@@ -225,7 +385,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   attr(:result, :map, required: true)
   attr(:colors, :map, required: true)
-  attr(:drill_paths, :map, required: true)
+  attr(:drill_paths, :map, default: %{})
+  attr(:item, :string, default: nil, doc: "the dashboard item a press names; nil on Wealth")
+  attr(:filters, :map, default: %{}, doc: "`filters/1`, where a press filters the section")
   attr(:benchmark_note, :string, default: nil)
 
   attr(:id_suffix, :string,
@@ -304,8 +466,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                 fill={fill(Map.get(@colors, key))}
                 data-band={key}
                 data-part={if part == :negative, do: "negative"}
-                phx-click={if Map.has_key?(@drill_paths, key), do: "drill_stack"}
-                phx-value-category={if Map.has_key?(@drill_paths, key), do: filter_value(Map.fetch!(@by_key, key))}
+                {drill(assigns, key)}
               >
                 <title><%= band_title(Map.fetch!(@by_key, key), @privacy?) %></title>
               </path>
@@ -358,12 +519,12 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                       aria-hidden="true"
                     >
                     </span>
-                    <%= if path = Map.get(@drill_paths, band.key) do %>
-                      <.link patch={path} class="stack-legend__drill"><%= band_name(band) %></.link>
-                      <span class="stack-legend__chevron" aria-hidden="true">›</span>
-                    <% else %>
-                      <%= band_name(band) %>
-                    <% end %>
+                    <.drill_name
+                      name={band_name(band)}
+                      path={Map.get(@drill_paths, band.key)}
+                      press={drill(assigns, band.key)}
+                    />
+                    <span :if={drill(assigns, band.key) != %{}} class="stack-legend__chevron" aria-hidden="true">›</span>
                   </td>
                   <td :if={not @privacy?} class="num" data-role="stack-value" data-lead><%= Format.money(band.end_value) %></td>
                   <td :if={not @privacy?} class="num" data-role="stack-share" data-label={gettext("Share")}><%= share(band.share) %></td>
@@ -384,7 +545,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                 <%= shows(@result) %> · <%= Format.date(@result.start_date) %> – <%= Format.date(@result.end_date) %><%= if @result.as_of do %> · <%= gettext("computed %{at}", at: Format.utc_instant(@result.as_of)) %><% end %>
               </span>
               <AppShell.section_info>
-                <:line :for={line <- method(@result, @index, @drill_paths != %{}, @other?)}><%= line %></:line>
+                <:line :for={line <- method(@result, @index, filters?(assigns), @other?)}><%= line %></:line>
                 <:line :if={@benchmark_note}><span data-role="benchmark-value-hint"><%= @benchmark_note %></span></:line>
               </AppShell.section_info>
             </div>
@@ -395,6 +556,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     """
   end
 
+  defp filters?(assigns), do: assigns.drill_paths != %{} or assigns.filters != %{}
+
   # Fewer than two days draw no plot (DESIGN.md, the chart language): its
   # axes would stand around nothing. The legend keeps the day's figures.
   defp plot?(%{dates: dates}), do: length(dates) >= 2
@@ -404,7 +567,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   attr(:result, :map, required: true)
   attr(:colors, :map, required: true)
-  attr(:drill_paths, :map, required: true)
+  attr(:drill_paths, :map, default: %{})
+  attr(:item, :string, default: nil, doc: "the dashboard item a press names; nil on Wealth")
+  attr(:filters, :map, default: %{}, doc: "`filters/1`, where a press filters the section")
   attr(:benchmark_note, :string, default: nil)
 
   attr(:id_suffix, :string,
@@ -496,8 +661,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                   bold?(line, @parent) && "stack-line--bold"
                 ]}
                 data-band={line.key}
-                phx-click={if Map.has_key?(@drill_paths, line.key), do: "drill_stack"}
-                phx-value-category={if Map.has_key?(@drill_paths, line.key), do: filter_value(line)}
+                {if bold?(line, @parent), do: %{}, else: drill(assigns, line.key)}
               >
                 <title><%= line_title(line, @parent, @geometry.starts) %></title>
                 <path class="stack-line__hit" d={Map.fetch!(@geometry.paths, line.key)} fill="none" />
@@ -573,20 +737,21 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                     aria-hidden="true"
                   >
                   </span>
-                  <%= cond do %>
-                    <% bold?(line, @parent) -> %>
-                      <%= gettext("%{name} (bold)", name: line_name(line)) %>
-                    <% path = Map.get(@drill_paths, line.key) -> %>
-                      <.link patch={path} class="stack-legend__drill"><%= line_name(line) %></.link>
-                    <% true -> %>
-                      <%= line_name(line) %>
+                  <%= if bold?(line, @parent) do %>
+                    <%= gettext("%{name} (bold)", name: line_name(line)) %>
+                  <% else %>
+                    <.drill_name
+                      name={line_name(line)}
+                      path={Map.get(@drill_paths, line.key)}
+                      press={drill(assigns, line.key)}
+                    />
                   <% end %>
                   <%!-- A late band's first day, the dot's date (board 03 ②). --%>
                   <%= if start = Map.get(@geometry.starts, line.key) do %>
                     <span class="lines-legend__since">(<%= gettext("from %{date}", date: Format.date(start.date)) %>)</span>
                   <% end %>
                   <span
-                    :if={not bold?(line, @parent) and Map.has_key?(@drill_paths, line.key)}
+                    :if={not bold?(line, @parent) and drill(assigns, line.key) != %{}}
                     class="stack-legend__chevron"
                     aria-hidden="true"
                   >›</span>
@@ -606,7 +771,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
             <%= lines_shows(@result) %> · <%= Format.date(@result.start_date) %> – <%= Format.date(@result.end_date) %><%= if @result.as_of do %> · <%= gettext("computed %{at}", at: Format.utc_instant(@result.as_of)) %><% end %>
           </span>
           <AppShell.section_info>
-            <:line :for={line <- lines_method(@result, @drill_paths != %{})}><%= line %></:line>
+            <:line :for={line <- lines_method(@result, filters?(assigns))}><%= line %></:line>
             <:line :if={@benchmark_note}><span data-role="benchmark-lines-hint"><%= @benchmark_note %></span></:line>
           </AppShell.section_info>
         </div>
