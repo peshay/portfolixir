@@ -10,8 +10,9 @@ defmodule Portfolixir.LockTable do
   scope's stories against the security merge, and a security's delete
   against the merge and another delete, and a dashboard's write against another,
   since Sprint 32 a stored period's write against another and the starter
-  dashboards' boot run against itself and a create, with
-  the locks it takes in the order it takes them (Sprint 21's D-7;
+  dashboards' boot run against itself and a create, since Sprint 45 a story's
+  promotion to a note, a label's write and a feed's delete against the
+  security merge, with the locks it takes in the order it takes them (Sprint 21's D-7;
   Sprint 20's retrospective). The lock-race harness (`Portfolixir.LockRace`)
   pins the pairs that meet; this table is what a new lock is checked
   against. **A new lock is reviewed against every row here that locks the
@@ -90,6 +91,8 @@ defmodule Portfolixir.LockTable do
   | 31 | **A stored period's write** (`Periods.create_saved/2`, `replace_saved/3`, `delete_saved/2`: API, MCP's `periods.put`, the period menu's dialog; ADR-0062's amendment of 2026-11-25, point 6, Sprint 32 T2) | A create: `adv(periods count)` `X` → the count (a plain read) → INSERT (no foreign key). A replace: the period `NKU` (the journal's lock step) → its lock_version compared under it (a stale one rolls back, writing nothing) → UPDATE. A delete: the period `U` (the journal's lock step) → DELETE. Locks no other table's rows, so it meets only another period write: two creates queue on the count lock, two writes of one period on its row (`test/portfolixir/lock_race/periods_race_test.exs`). A pin that names a period, and the quick choice (a setting, row 27), read it with a plain read and take none of its locks. |
   | 32 | **The starter dashboards' boot run** (`Dashboards.Starters.seed/1`, from `Starters.seed_on_boot/0` in `Application.after_start/0`; ADR-0062's amendment of 2026-11-25, point 5, Sprint 32 S3) | One transaction: `adv(dashboards starters)` `X` → the seed table and whether any dashboard is stored (plain reads) → per starter not recorded: a template's copy, row 30's create (`adv(dashboards count)` `X` → INSERT) → its record, INSERT into `dashboard_seeds` (no foreign key). Locks no row. Two runs queue on the starters' lock, and the second finds the first's records; an operator's create (row 30) takes only the count lock and never waits for a run (`test/portfolixir/lock_race/dashboard_starters_race_test.exs`). |
   | 33 | **A promotion** (`News.Promotion.append_note/4`: a note written from a story, `notes.append` with a `cluster_id`, and the form's save; ADR-0056 §8, #1498) | an unlocked read of the story → the story's security `KS` → `adv(story scope)` of the security and the story's language (row 28's `Stories.lock/2`) → the story read again under it (one moved to another security is refused, naming `cluster_id`) → its members `U`, id order → the note's INSERT (`FK` on the security, held `KS`) → the members' UPDATE, on rows it holds. Locks no story, no feed and no booking. |
+  | 34 | **A label's write** (`News.Labels.put/2`, `news.label`; ADR-0056 §7, #1499) | `adv(news label)` of the story, model and prompt version → the security it suggests `KS` (none when it suggests none) → the story `KS` → the thesis check (plain reads) → the label's INSERT (`FK` on the story and the suggested security, held `KS`), or the stored label `NKU` (the journal's lock step) and its UPDATE. Locks no item. |
+  | 35 | **A feed's delete** (`News.delete_feed/2`, `news.feeds_delete`; ADR-0056 §12, #1499) | the feed `NKU` → its items, detached by one UPDATE (`NKU`, in no set order) → the feed `U` (the journal's lock step; a feed gone by then answers `:not_found`) → its day rows, tombstones and drop records, DELETE → DELETE of the feed. Locks no security, category or story. |
 
   ## Where two rows meet
 
@@ -216,7 +219,7 @@ defmodule Portfolixir.LockTable do
       way, was only logged. Retention (`remove/5`) takes the same parent
       first, before its items `U`, whose story INSERT would otherwise have
       asked the security after them.
-    * Row 28 against a label write, a promotion (row 33), a feed's write (row 25)
+    * Row 28 against a label write (row 34), a promotion (row 33), a feed's write (row 25)
       and a category's delete: the label write holds its suggested
       security `KS` and its story `KS`, which a recluster's `KS` and a
       story's UPDATE (`NKU`) do not conflict with; a recluster deleting
@@ -239,10 +242,8 @@ defmodule Portfolixir.LockTable do
       refused, the item referencing it. Before, the delete of d held the
       item and then its foreign key asked X `KS`, and both orders
       deadlocked.
-    * Row 13 against a label write (`News.Labels.put/2`, `news.label`; the
-      closing act's order lens, finding 3): `adv(news label, story, model,
-      prompt version)` → the suggested security `KS` → the story `KS` → the
-      label's INSERT or UPDATE. The merge holds both securities `U` and then
+    * Row 13 against row 34 (the closing act's order lens, finding 3; both
+      orders in `test/portfolixir/lock_race/news_promotion_label_merge_order_test.exs`): the merge holds both securities `U` and then
       UPDATEs the source's stories' `security_id`, a column of a unique
       index, so it asks each story `U`; the label write takes its suggested
       security before its story, so whichever reaches the security first
@@ -253,6 +254,23 @@ defmodule Portfolixir.LockTable do
       security, or another one, holds only its story, asks nothing the
       merge holds, and the merge waits for it. Before, the write held the
       story and then asked the security, and both orders deadlocked.
+    * Row 35 against rows 13, 21, 22 and 29 (#1499): each of the four can
+      write an item twice in one transaction, and the second write of a row
+      the transaction itself changed has the database check the item's feed
+      again, `KS`. The delete waits for that item holding the feed `NKU`,
+      which the check passes; once it holds every item it has cleared their
+      feed, so no writer of an item asks for the feed any more, and it takes
+      the feed `U`. Before, it held the feed `U` while it waited, and a merge
+      or an assignment that had written the item first deadlocked with it
+      (`test/portfolixir/lock_race/news_feed_rebind_order_test.exs`). A merge
+      of an issuer feed's security meets the delete at the feed: released by
+      it, the merge finds the feed gone, writes nothing and answers a fresh
+      preview; released by the merge, the delete removes the feed it moved.
+    * Row 35 against rows 23 and 25: a fetch and a feed's write hold the feed
+      `U` or `NKU` before anything the delete asks for, so they queue there.
+      Against retention: its tombstones' INSERT (`FK` on the feed, `KS`) is a
+      statement of its own, outside any transaction, and its removals ask
+      for no feed.
     * Row 21 against row 26 and retention (`Stories.remove/5`:
       `adv(story scope)` → items): `KS` does not conflict with `KS`, and
       all three take their advisory lock before any news row; rows 21 and
