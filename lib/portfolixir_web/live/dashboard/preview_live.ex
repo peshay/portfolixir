@@ -40,7 +40,7 @@ defmodule PortfolixirWeb.Dashboard.PreviewLive do
   # process and gone with it. Everything that writes, pins, edits, opens an
   # address or has the browser keep something is not in the list, and a new
   # event of the dashboard is not either until someone puts it here.
-  @events ~w(crash_depth dips_pick dips_sort crash_section_pick
+  @events ~w(crash_depth crash_fall dips_pick dips_sort crash_section_pick
     set_allocation_mode select_classification toggle_category_positions
     toggle_all_categories select_segment clear_segment set_drift_threshold
     sort_flat_positions open_drift_category leave_drift_category select_snapshot

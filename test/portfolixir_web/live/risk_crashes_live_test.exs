@@ -598,6 +598,87 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
     refute has_element?(view, "#crash-unmatched")
   end
 
+  # User story (Sprint 46 C2; ADR-0062's amendment of 2026-12-17, point 3: a
+  # form opened by its address, from a closed list; its third amendment of
+  # 2027-01-01, point 6):
+  # As the operator who reads a fall without a name on a dashboard,
+  # I want „Namen geben“ there to lead to the field that names this very fall,
+  # so that I type the name at once and do not look for its row.
+  #
+  # Acceptance criteria:
+  # - `/risk?form=name&crash=<key>` opens the form of the detected window `key`
+  #   and chooses that window; opening writes nothing.
+  # - Saving names it and leaves the address by a patch that replaces it;
+  #   giving up leaves it too and writes nothing. A name refused keeps both.
+  # - Another form, a window drawn by hand, a key no window has and a form
+  #   without a key open the page as it is; so does a switch of the section,
+  #   which drops the form from the address.
+  test "the address opens the form that names one fall", %{conn: conn} do
+    %{keys: keys} = falls_world!()
+    by_hand = manual_window!("Synthetic drawn fall", -600, -520)
+    address = &("/risk?" <> URI.encode_query(&1))
+    form = "#crash-window-edit-form"
+    left = address.(crash: keys.fifth, crash_list: "losers", crash_universe: "depot")
+    names = fn -> length(Journal.list_entries(resource_type: "crash_window_name")) end
+    before = names.()
+
+    view = conn |> german() |> open(address.(form: "name", crash: keys.fifth))
+    assert text(view, form <> " label") =~ Format.date(day(-700))
+    assert has_element?(view, "#crash-windows[open]")
+    assert has_element?(view, "#crash-window option[selected][value='#{keys.fifth}']")
+    assert names.() == before
+
+    view |> element(form) |> render_submit(%{"window" => %{"name" => ""}})
+    refute_patched(view, left)
+    assert has_element?(view, form)
+    assert names.() == before
+
+    view |> element(form) |> render_submit(%{"window" => %{"name" => "Synthetic Summer"}})
+    assert patch_kind(view, left) == :replace
+    refute has_element?(view, form)
+
+    assert Enum.find(Crashes.list_windows(min_depth: :dip).detected, &(&1.key == keys.fifth)).name ==
+             "Synthetic Summer"
+
+    view = conn |> german() |> open(address.(form: "name", crash: keys.third))
+    view |> element(form <> " button[phx-click='crash_cancel']") |> render_click()
+    left = address.(crash: keys.third, crash_list: "losers", crash_universe: "depot")
+    assert patch_kind(view, left) == :replace
+    refute has_element?(view, form)
+    assert names.() == before + 1
+
+    for pairs <- [
+          [form: "manual", crash: keys.third],
+          [form: "name", crash: by_hand],
+          [form: "name", crash: "d:0:2020-01-01"],
+          [form: "name"]
+        ] do
+      view = conn |> german() |> open(address.(pairs))
+      assert {pairs, has_element?(view, form)} == {pairs, false}
+      view |> element("[data-role=crash-list] a[data-list='winners']") |> render_click()
+      refute assert_patch(view) =~ "form="
+    end
+
+    # A form opened by its button is a step of the page, not of the address.
+    view = conn |> german() |> open(address.(crash: keys.third))
+
+    view
+    |> element(
+      "#crash-windows-table button[data-role=crash-name-open][phx-value-key='#{keys.third}']"
+    )
+    |> render_click()
+
+    view |> element(form) |> render_submit(%{"window" => %{"name" => "Synthetic Winter"}})
+    refute_patched(view, left)
+  end
+
+  # What kind of step the page's last patch to `to` is in the history.
+  defp patch_kind(view, to) do
+    %{proxy: {ref, topic, _}} = view
+    assert_receive {^ref, {:patch, ^topic, %{to: ^to, kind: kind}}}
+    kind
+  end
+
   # User story (#1729):
   # As the operator with several crash windows, in the language I read,
   # I want the form that „Benennen“ or „Bearbeiten“ opens to say which window

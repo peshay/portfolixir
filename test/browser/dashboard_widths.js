@@ -1106,6 +1106,11 @@ function narrowRules(m, at, cls) {
   return errors;
 }
 
+// A kind of AS_MANY_AS_FIT lists on the grid what its tile has room for, a fixed
+// height, and off it three (ADR-0062's third amendment of 2027-01-01, point 7):
+// dashboard_crash_chart.js holds that none more fits and that the rest is counted.
+const AS_MANY_AS_FIT = ["crash_chart"];
+
 // One content: each sized tile's slots, figure and rows, per font, at the
 // three compared widths. `sigs`: path → tile id → font → width → read.
 // Answers {errors, compared}: the breaks and how many tiles were compared
@@ -1133,7 +1138,7 @@ function compareContent(sigs) {
           if (read.figure !== first.figure) {
             errors.push(at + " shows the figure " + JSON.stringify(read.figure) + ", at " + then + " " + JSON.stringify(first.figure));
           }
-          if (read.rows !== first.rows) {
+          if (read.rows !== first.rows && !AS_MANY_AS_FIT.includes(first.kind)) {
             errors.push(at + " shows " + read.rows + " rows, at " + then + " " + first.rows);
           }
           if (read.cells !== first.cells) {

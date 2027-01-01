@@ -19,7 +19,7 @@ contribution: row
 
 costs: -
 
-crash_chart: L XL
+crash_chart: -
 
 crash_section: row
 

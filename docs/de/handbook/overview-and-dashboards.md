@@ -325,14 +325,23 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   /api/v1/securities/<id>/metrics`), in der eigenen Währung des
   Wertpapiers, und sein ⓘ sagt, wie sie gemessen sind. Es sagt, wo ein
   Kurs steht, und nichts darüber, was zu tun ist.
-- **Dips und Crashes** (Sprint 32, L und XL; für das Thema Rücksetzer;
-  bis Sprint 44 „Crash-Chart“) zeichnet die gespeicherten Schlusskurse der
-  Crash-Benchmark über den Zeitraum des Widgets, jeden Rückgang darin rot
-  hinterlegt: ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip,
-  blasser. Jeder ist mit seinen Daten und seiner Tiefe benannt, der laufende
-  auch damit, wie weit der letzte Schlusskurs unter seinem Hoch liegt
-  („zuletzt 3,0% unter dem Hoch“); ein von Hand gezeichnetes Fenster sagt
-  „manuell“. Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg; er gilt bis
+- **Dips und Crashes** (Sprint 32, L, XL und Zeile; für das Thema
+  Rücksetzer; bis Sprint 44 „Crash-Chart“) listet die Rückgänge des
+  Crash-Benchmarks im Zeitraum des Widgets, den neuesten zuerst: ab 10 % unter
+  dem letzten Hoch ein Crash, ab 5 % ein Dip. Jeder sagt, wie tief er ging,
+  wie lange er vom Hoch bis zum Tief und vom Tief zurück zum alten Hoch
+  brauchte und an welchen Tagen das war; die Balken einer Liste haben eine
+  Skala. Ein Rückgang, der noch läuft, sagt das und hat noch keine Erholung;
+  ein von Hand gezeichnetes Fenster sagt „manuell“. Über der Liste stehen der
+  Abstand zum Hoch heute, die Zahl der Rückgänge, der tiefste und der längste
+  und die gespeicherten Schlusskurse, jeder Rückgang rot hinterlegt, ein Dip
+  blasser. **Ein Druck auf einen Rückgang** hebt ihn im Chart am stärksten
+  hervor und nennt dort seinen Namen. Ein Rückgang ohne Namen heißt „Dip ab
+  03.2026“ oder „Crash ab 03.2026“; sein Link **Namen geben** öffnet das
+  Formular auf der [Seite Risiko](/de/handbook/risk.html#crashes) mit genau
+  diesem Rückgang, und gespeichert wird erst dort. Die Dauern zählen
+  Kalendertage zwischen den gespeicherten Daten, ab zwei Monaten in Monaten zu
+  30,44 Tagen. Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg; er gilt bis
   zum nächsten Laden der Seite. Ein Dip innerhalb
   eines Crashs, der noch nicht erholt ist, ist kein eigenes Fenster, denn
   das Hoch ist dasselbe. Das Widget folgt dem Zeitraum des Dashboards, eine
@@ -841,11 +850,11 @@ volle Größe.
   jedes Widget nennt (`full_form` in `GET /api/v1/widgets`): seine
   „Zeile“, wo es eine hat, sonst seine größte Größe. **Wertentwicklung**,
   **Verkaufsrückblick**, **Beitrag je Position**, **Kennzahlen des
-  Portfolios**, **Klumpenrisiko**, **Kennzahlen** und
-  **Verrechnungskonten** öffnen ihren Abschnitt; **Gesamtwert**,
+  Portfolios**, **Klumpenrisiko**, **Kennzahlen**, **Verrechnungskonten**
+  und **Dips und Crashes** öffnen ihren Abschnitt; **Gesamtwert**,
   **Datenqualität**, **Abseits des Ziels**, **Tops und Flops** und
-  **Allokation und Drift** ihr L; **Bitcoin-Zyklus**, **Abstand zum Hoch**,
-  **Dips und Crashes** und **Dips im Vergleich** ihr XL; **Fällig** und **Snapshots** ihr M.
+  **Allokation und Drift** ihr L; **Bitcoin-Zyklus**, **Abstand zum Hoch**
+  und **Dips im Vergleich** ihr XL; **Fällig** und **Snapshots** ihr M.
   **Wertentwicklung nach Kategorien** aus der Vorlage (Wertentwicklung in
   XL) öffnet ihren Abschnitt auf der Ebene Kategorien im Wert, wie ihre
   Kachel ihn zeichnet; eine Ebene oder Reihe, die du dort wählst, bleibt,

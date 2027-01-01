@@ -29,7 +29,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"sale_review", ~w(L row), "analyses", "Verkaufsrückblick"},
     # The themes' kinds (I61).
     {"distance_to_high", ~w(L XL), "analyses", "Abstand zum Hoch"},
-    {"crash_chart", ~w(L XL), "risk", "Dips und Crashes"},
+    {"crash_chart", ~w(L XL row), "risk", "Dips und Crashes"},
     {"dips", ~w(L XL), "risk", "Dips im Vergleich"},
     # The sections of the starters (I57): „Allokation & Ziele“,
     {"summary_line", ~w(row), "allocation", "Kennzahlen-Zeile"},
@@ -153,7 +153,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #   `bitcoin_cycle` as the catalogue answers it.
   # - „Wertentwicklung“ opens its section, „Bitcoin-Zyklus“ its XL,
   #   „Gesamtwert“ its L, „Fällig“ its M, „Kennzahlen des Portfolios“ its
-  #   section, „Allokation und Drift“ its one L.
+  #   section, „Allokation und Drift“ its one L, „Dips und Crashes“ the
+  #   „Zeile“ with every fall (Sprint 46 C1).
   # - An unknown key, an atom or another term has none.
   test "every kind has a full form, one of its registered sizes" do
     for kind <- Widgets.kinds() do
@@ -176,6 +177,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert Widgets.full_form("due") == "M"
     assert Widgets.full_form("key_figures") == "row"
     assert Widgets.full_form("allocation_drift") == "L"
+    assert Widgets.full_form("crash_chart") == "row"
 
     assert {:ok, %{sizes: performance}} = Widgets.fetch("performance")
     assert {:ok, %{sizes: bitcoin_cycle}} = Widgets.fetch("bitcoin_cycle")

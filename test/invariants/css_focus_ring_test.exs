@@ -22,6 +22,8 @@ defmodule Portfolixir.Invariants.CssFocusRingTest do
     ".privacy-toggle:hover, .privacy-toggle:focus-visible" => @ground,
     ".locale-link:hover, .locale-link:focus-visible" => @ground,
     ".search-field input" => "the field's frame draws the ring around its glyph and its input",
+    ".fall__name > button:focus-visible" =>
+      "the ring is drawn around the whole entry the button chooses, by its ::after",
     ".securities-detail-splitter" => "the grip in its middle takes the accent"
   }
 

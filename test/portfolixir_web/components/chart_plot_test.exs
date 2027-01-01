@@ -29,12 +29,19 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
   defp render_course(attrs) do
     assigns =
       Map.merge(
-        %{id: "p", label: "Verlauf", unit: {:money, "EUR"}, spans: [], from_zero: false},
+        %{
+          id: "p",
+          label: "Verlauf",
+          unit: {:money, "EUR"},
+          spans: [],
+          from_zero: false,
+          steps: 4
+        },
         attrs
       )
 
     ~H"""
-    <ChartPlot.course id={@id} label={@label} points={@points} unit={@unit} spans={@spans} from_zero={@from_zero} />
+    <ChartPlot.course id={@id} label={@label} points={@points} unit={@unit} spans={@spans} from_zero={@from_zero} steps={@steps} />
     """
     |> rendered_to_string()
     |> Floki.parse_fragment!()
@@ -106,21 +113,21 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
   end
 
   # Acceptance criteria (rule 3):
-  # - A span is a wash with two edges; a running one says so; one outside
-  #   the period is left out.
-  test "a span is a wash with its two edges, a running one marked" do
+  # - A span is a wash with two edges, one of the lesser kind pale; one
+  #   outside the period is left out.
+  test "a span is a wash with its two edges, one of the lesser kind pale" do
     doc =
       render_course(%{
         points: points(~w(100 90 95 99), ~D[2026-01-01], 30),
         spans: [
           %{from: ~D[2026-01-20], to: ~D[2026-02-10]},
-          %{from: ~D[2026-03-01], to: ~D[2026-04-30], running: true},
+          %{from: ~D[2026-03-01], to: ~D[2026-04-30], pale: true},
           %{from: ~D[2020-01-01], to: ~D[2020-02-01]}
         ]
       })
 
     assert length(Floki.find(doc, "g.chart-plot__span")) == 2
-    assert length(Floki.find(doc, "g.chart-plot__span.is-running")) == 1
+    assert length(Floki.find(doc, "g.chart-plot__span.is-pale")) == 1
     assert length(Floki.find(doc, ".chart-plot__span-edge")) == 4
   end
 
@@ -159,63 +166,63 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     assert path =~ ~r/^M0\.0 / and path =~ ~r/L1000\.0 [\d.]+$/
   end
 
-  # Acceptance criteria (Sprint 38 K4; board 02 ③, rule 3: „Its name
-  # stands on the plot only where it fits whole and crosses no rule“):
-  # - A span with a `label` gets its name in a row above the plot, in the
-  #   interface's type outside the SVG, from its start to the next named
-  #   span's start or its own end, whichever comes first, so two names
-  #   never share room; a span without one gets none, and with none the
-  #   plot draws no row.
-  # - The row is measured in the browser (`phx-hook="PlotSpanLabels"`):
-  #   a name drawn only where it fits its room whole.
-  test "a named span gets its name above the plot, in its own room" do
+  # Acceptance criteria (Sprint 46 C2; board 01 ⑥ of
+  # ux-design-2027-01-01-sprint46; before it, Sprint 38 K4 named every span its
+  # name fitted):
+  # - The one span the caller chose is drawn apart (`is-chosen`) and has its
+  #   name and its figure in a row above the plot, outside the SVG; the others
+  #   have none, and with none chosen the plot draws no row.
+  # - The row sets the words over the span's middle without a script: the free
+  #   room before and after them is shared as the middle divides the plot, so
+  #   they cover it and never leave the plot. A span clipped to the period is
+  #   measured as it is drawn.
+  test "the chosen span has its name over its middle, above the plot" do
     spans = [
       %{from: ~D[2026-01-11], to: ~D[2026-03-01], key: "a", label: "Erster Fall"},
-      %{from: ~D[2026-02-10], to: ~D[2026-02-20], key: "b", label: "Zweiter Fall"},
-      %{from: ~D[2026-03-02], to: ~D[2026-03-12], key: "c"},
       %{
-        from: ~D[2026-03-22],
-        to: ~D[2026-04-11],
-        key: "d",
-        label: "läuft −11,5\u00A0%",
-        running: true
-      }
+        from: ~D[2026-02-10],
+        to: ~D[2026-02-20],
+        key: "b",
+        label: "Zweiter Fall",
+        figure: "−11,5\u00A0%",
+        chosen: true
+      },
+      %{from: ~D[2026-03-02], to: ~D[2026-03-12], key: "c"}
     ]
 
-    doc =
-      render_course(%{points: points(~w(100 90 95 99), ~D[2026-01-01], 50), spans: spans})
+    doc = render_course(%{points: points(~w(100 90 95 99), ~D[2026-01-01], 50), spans: spans})
 
     assert [row] = Floki.find(doc, "figure.chart-plot.has-labels .chart-plot__labels")
-    assert Floki.attribute(row, "phx-hook") == ["PlotSpanLabels"]
     assert Floki.attribute(row, "aria-hidden") == ["true"]
+    assert Floki.attribute(row, "phx-hook") == []
+    # 150 days: „b“ from day 40 to day 50.
+    assert Floki.attribute(row, "style") == ["--at: 0.3"]
 
-    labels = Floki.find(row, "[data-role='plot-span-label']")
-    assert Enum.map(labels, &hd(Floki.attribute(&1, "data-key"))) == ~w(a b d)
+    assert [label] = Floki.find(row, "[data-role='plot-span-label']")
+    assert Floki.attribute(label, "data-key") == ["b"]
 
-    assert Enum.map(labels, &Floki.text/1) == [
-             "Erster Fall",
+    assert for(part <- Floki.children(label), do: Floki.text(part)) == [
              "Zweiter Fall",
-             "läuft −11,5\u00A0%"
+             "−11,5\u00A0%"
            ]
 
-    # 150 days: „a“ from day 10 to „b“'s start on day 40, „b“ its own ten
-    # days, „d“ its own twenty from day 80.
-    assert Enum.map(labels, &hd(Floki.attribute(&1, "style"))) == [
-             "left: 6.67%; width: 20.00%",
-             "left: 26.67%; width: 6.67%",
-             "left: 53.33%; width: 13.33%"
+    chosen = Floki.find(doc, "[data-role='plot-span'].is-chosen")
+    assert Enum.flat_map(chosen, &Floki.attribute(&1, "data-key")) == ["b"]
+
+    early = %{from: ~D[2025-06-01], to: ~D[2026-01-31], label: "Davor", chosen: true}
+
+    clipped =
+      render_course(%{points: points(~w(100 90 95 99), ~D[2026-01-01], 50), spans: [early]})
+
+    assert clipped |> Floki.find(".chart-plot__labels") |> Floki.attribute("style") == [
+             "--at: 0.1"
            ]
 
-    assert Floki.find(doc, "[data-role='plot-span-label'].is-running[data-key='d']") != []
-
-    plain =
-      render_course(%{
-        points: points(~w(100 90 95 99)),
-        spans: [%{from: ~D[2026-01-11], to: ~D[2026-02-01]}]
-      })
-
-    assert Floki.find(plain, ".chart-plot__labels") == []
-    assert Floki.find(plain, "figure.has-labels") == []
+    for plain <- [Enum.map(spans, &Map.delete(&1, :chosen)), []] do
+      doc = render_course(%{points: points(~w(100 90 95 99)), spans: plain})
+      assert Floki.find(doc, ".chart-plot__labels") == []
+      assert Floki.find(doc, "figure.has-labels") == []
+    end
   end
 
   # The one pure function the round ticks come from (K1).
@@ -231,6 +238,22 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     assert lo < 100 and hi > 100
     assert {lo, hi, _ticks} = ChartAxis.plot_ticks(0, 0)
     assert lo < 0 and hi > 0
+  end
+
+  # User story (Sprint 46 C2):
+  # As the operator with „Dips und Crashes“ at L, whose plot is about 100 px
+  # high,
+  # I want its values a whole line apart,
+  # so that none stands on the next.
+  #
+  # Acceptance criteria:
+  # - A caller that asks for two steps gets three values where the usual four
+  #   steps give five, over the same course.
+  test "a low plot takes fewer values" do
+    course = points(~w(82 99 85 97))
+    values = &texts(render_course(&1), ".chart-plot__value")
+    assert values.(%{points: course}) == ~w(80 85 90 95 100)
+    assert values.(%{points: course, steps: 2}) == ~w(80 90 100)
   end
 
   # The K lens of the closing act: a flat 0 % course read −100 % … +100 %,

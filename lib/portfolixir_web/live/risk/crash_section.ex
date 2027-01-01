@@ -35,7 +35,12 @@ defmodule PortfolixirWeb.Risk.CrashSection do
 
   **The choice is kept in the address** (P4): `crash` (the window's key),
   `crash_list` and `crash_universe`; without one the section opens on the
-  newest window that is no dip, the losers and „Im Depot“.
+  newest window that is no dip, the losers and „Im Depot“. With `form=name`
+  beside it (ADR-0062's amendment of 2026-12-17, point 3; Sprint 46 C2: „Namen
+  geben“ in „Dips und Crashes“) the address opens the form that names the
+  detected window `crash`; any other form, and a key of no such window, opens
+  the page as it is. Saving and giving up leave that address by a patch that
+  replaces it, so neither a reload nor a step back opens the form again.
 
   **The privacy mode changes nothing here:** the section holds percentages,
   dates and day counts only, each formatted by a `plain_*` or percent form
@@ -80,6 +85,8 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   @lists ~w(losers winners rebounders)
   @universes ~w(depot catalogue)
   @param_keys ~w(crash crash_list crash_universe)
+  # What no address of the section carries on: the form an address opened.
+  @form_key "form"
   @hundred Decimal.new(100)
   @steps [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000]
   # --- S32 W4 begin ---
@@ -138,9 +145,20 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     if socket.assigns.loaded_for == key do
       {:ok, socket}
     else
-      {:ok, socket |> assign(:loaded_for, key) |> load()}
+      {:ok, socket |> assign(:loaded_for, key) |> load() |> open_address()}
     end
   end
+
+  # The form the address names, for a window detected now.
+  defp open_address(%{assigns: %{embedded: false, params: %{@form_key => "name"}}} = socket) do
+    key = socket.assigns.params["crash"]
+
+    if Enum.any?(socket.assigns.listing.detected, &(&1.key == key)),
+      do: open_form(socket, {:name, key}),
+      else: socket
+  end
+
+  defp open_address(socket), do: socket
 
   # -- the read ---------------------------------------------------------------
 
@@ -326,7 +344,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     do: {:noreply, open_form(socket, {:from_name, key})}
 
   def handle_event("crash_cancel", _params, socket),
-    do: {:noreply, assign(socket, form: nil, errors: [], posted: %{})}
+    do: {:noreply, socket |> assign(form: nil, errors: [], posted: %{}) |> leave_address()}
 
   def handle_event("crash_toggle_unanswered", _params, socket) do
     {:noreply, socket |> assign(:show_unanswered, not socket.assigns.show_unanswered) |> rank()}
@@ -467,7 +485,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   # A write landed: the form closes and the section reads again; a new
   # window is chosen in the address.
   defp written(socket, nil),
-    do: socket |> assign(form: nil, errors: [], posted: %{}) |> load()
+    do: socket |> assign(form: nil, errors: [], posted: %{}) |> load() |> leave_address()
 
   defp written(socket, key) do
     socket
@@ -475,6 +493,12 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     |> load()
     |> push_patch(to: path(socket.assigns, %{"crash" => key}))
   end
+
+  # The address that opened a form is left with it.
+  defp leave_address(%{assigns: %{params: %{@form_key => _form}}} = socket),
+    do: push_patch(socket, to: path(socket.assigns, %{}), replace: true)
+
+  defp leave_address(socket), do: socket
 
   # A window gone (deleted, or no longer detected) or a name that has a
   # window again: the section is read again before the message says so.
@@ -506,7 +530,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   defp path(assigns, changes) do
     kept =
       assigns.params
-      |> Enum.reject(fn {key, _value} -> key in @param_keys end)
+      |> Enum.reject(fn {key, _value} -> key in [@form_key | @param_keys] end)
       |> Enum.sort()
 
     choice =

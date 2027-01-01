@@ -90,10 +90,8 @@ const HEADLINES = {
   "total_value L": 34,
   "performance L": 34,
   "bitcoin_cycle L": 34,
-  "crash_chart L": 34,
   "contribution L": 34,
-  "bitcoin_cycle XL": 34,
-  "crash_chart XL": 34
+  "bitcoin_cycle XL": 34
 };
 
 // Every widget's anatomy, measured on the page as it stands.

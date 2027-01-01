@@ -390,7 +390,7 @@ defmodule Portfolixir.DashboardsDocsTest do
        "its swatches sit at `opacity: 0.8`",
        "### ② The stacked chart's gutter",
        "„Gesamtwert“ at L and „Verkaufsrückblick“ as „Zeile“ draw the whole note.",
-       "| Crash-Chart (`crash_chart`) | L · XL |",
+       "| Crash-Chart (`crash_chart`) | L · XL · Zeile |",
        "| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL |",
        "**Not built yet:**"
      ]},
@@ -746,9 +746,11 @@ defmodule Portfolixir.DashboardsDocsTest do
          "A **signed bar**",
          "In the **privacy mode** an axis of amounts keeps its lines and shows no value.",
          "since Sprint 39 \"Distance to high\" L and \"Portfolio metrics\" M do too",
-         "the period's last close as the figure",
-         "the lines under the chart name the newest four",
-         "One more line counts the older ones",
+         # „Dips und Crashes“ as a list of falls (Sprint 46 C2).
+         "a bar in two parts on one scale for the list",
+         "the dates of the high, the low and the recovery",
+         "One that still runs says so and has no recovery",
+         "**L** and **XL** as many as fit whole, and how many more there are",
          # Dips beside crashes (Sprint 44 C1).
          "a crash from 10 % below the last high, a dip from 5 %",
          "\"From 5% · From 10%\" leaves the dips out",
@@ -765,9 +767,10 @@ defmodule Portfolixir.DashboardsDocsTest do
          "Ein **Balken mit Vorzeichen**",
          "Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und zeigt keinen Wert.",
          "seit Sprint 39 auch „Abstand zum Hoch“ L und „Kennzahlen des Portfolios“ M",
-         "der letzte Schlusskurs des Zeitraums als Zahl",
-         "die Zeilen unter dem Chart nennen die neuesten vier",
-         "Eine Zeile mehr zählt die älteren",
+         "als zweiteiliger Balken auf einer Skala für die Liste",
+         "die Daten von Hoch, Tief und Erholung",
+         "Einer, der noch läuft, sagt das und hat keine Erholung",
+         "**L** und **XL** so viele, wie ganz passen, und wie viele es noch sind",
          "ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip",
          "Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg",
          "gestapelte Chart nach Kategorien in der vollen Höhe der Kachel neben seiner Legendentabelle"
