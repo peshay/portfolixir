@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="light" data-accent="violet">
+<head><meta charset="utf-8"><title>Sprint 46, Board 01: die Widgets eines vollen Dashboards</title>
+<link rel="stylesheet" href="../../../../../priv/static/app.css"><link rel="stylesheet" href="board.css"></head>
+<body>
+<h1>Board 01: Die Widgets eines vollen Dashboards, auf acht Regeln <span class="synth">SYNTHETISCH</span></h1>
+<p class="note">Name links, Zahl rechts, alle Zahlen einer Gruppe an <b>einer</b> Kante. Die Einheit steht <b>einmal</b> im Kopf. Übersichten ohne Cent. Links die Breite eines zugeklappten Duo oder Telefons, rechts die Breite eines offenen Duo mit Menü (683 px, halbe Kacheln 341 px). Jede Fußzeile, jeder Link und jeder Infotext von heute bleibt und ist hier nicht gezeichnet.</p>
+<div id="all"></div>
+<script src="data.js"></script><script src="01-widgets.js"></script>
+<script>
+const N=[['key','① Kennzahlen, „Zeile“','Die Anlageklassen sind eine Tabelle, die Brücke vom Anfang zum heutigen Wert ein kleiner Wasserfall.'],['perf','② Wertentwicklung, „Zeile“','Ein Schalter bleibt sichtbar, der Rest steht im Menü. Ab 600 px kommt je Kategorie eine kleine Verlaufslinie dazu.'],['alloc','③ Allokation','Der Ring bleibt. Die Legende wird eine Tabelle, nach Größe sortiert.'],['drift','④ Allokation und Drift','Ein Balken für das Ist, ein Strich für das Soll, sortiert nach Abweichung. Die hellere Fläche ist die Drift.',1],['m1','⑤ Tops und Flops','Der Balken steht unter dem Namen, alle auf einem Maßstab.',1],['crash','⑥ Dips und Crashes, „Zeile“','Auch neu als „Zeile“, mit allen Rückgängen. L und XL zeigen so viele, wie ganz hineinpassen. Jeder Rückgang mit Name, Tiefe und Dauer, darunter Hoch, Tief und Erholung mit Datum und Abstand. Antippen markiert ihn in der Kurve.'],['months','⑦ Rendite je Monat','Ein Jahr ist immer eine Zeile. Unter 600 px tragen die Felder nur Farbe, Antippen zeigt die Zahl.'],['trade','⑧ Handelsaktivität','Vier Summen im geraden Raster. Lieferungen erscheinen nur, wenn es welche gab.'],['cycle','⑨ Bitcoin-Zyklus, „Zeile“','Neu in dieser Größe: volle Breite, so hoch wie nötig. Die Kennzahlen stehen über dem Chart, die Bänder darunter als Tabelle. XL hat am Rechner eine feste Höhe und zeigt Kennzahlen und Chart ohne die Tabelle.']];
+const box=(k,cw)=>`<div class="col"><span class="tag">${cw} px</span><div class="w" style="--cw:${cw}px" data-k="${k}">${W[k](cw)}</div></div>`;
+document.getElementById('all').innerHTML=N.map(([k,t,p,half])=>`<h2>${t}</h2><p class="note">${p}</p><div class="cols">${box(k,348)}${box(k,half?341:683)}</div>`).join('');
+$$('.w[data-k="crash"]').forEach(e=>mark1(e,1));
+$$('.w[data-k="months"]').forEach(e=>{const s=$('[data-k^="Mär 2020"]',e);s.classList.add('sel');const [a,b]=s.dataset.k.split('|');$('.read',e).innerHTML=`<b>${a}</b> ${b}`});
+</script>
+</body></html>
