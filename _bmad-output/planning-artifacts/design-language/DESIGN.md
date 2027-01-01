@@ -12738,8 +12738,10 @@ parts `aria-hidden`), a grid of two columns and two rows:
   zero line lies over the caller's geometry, the other hairlines under
   it; dates are placed by date.
 - **Fewer than two points draw nothing**; the caller says so in one
-  quiet line in the body: „Ein Tag: keine Linie“, „Kein Tag in diesem
-  Zeitraum: keine Linie“ (`Line.too_few_days/1`), „Weniger als zwei
+  quiet line in the body: „Ein Tag: keine Linie. Ein längerer Zeitraum
+  wie 1J zeichnet eine.“, „Kein Tag in diesem Zeitraum: keine Linie“
+  (`Line.too_few_days/1`, since 2027-01-01 in the section „Performance“ and
+  on Wealth too, where YTD on 1 January drew bare axes), „Weniger als zwei
   Schlusskurse seit dem Halving: kein Bild.“
 - **The privacy mode**: an axis of amounts keeps its hairlines and draws
   no value, and the dot carries no `data-value`; a percent axis keeps its

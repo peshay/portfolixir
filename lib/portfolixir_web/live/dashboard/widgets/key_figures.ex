@@ -159,6 +159,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   @spec days_without_money() :: String.t()
   def days_without_money, do: gettext("no figure, days without money")
 
+  @doc """
+  Why the period states no money-weighted figure, in the words that stand
+  under its dash: one day alone has no rate (YTD on 1 January), and the days
+  without money. Nil where there is a figure, or no word for its reason.
+  """
+  @spec no_rate(map() | nil) :: String.t() | nil
+  def no_rate(%{start_date: %Date{} = day, end_date: day} = performance) do
+    if is_nil(money_weighted_value(performance)), do: gettext("no figure, one day only")
+  end
+
+  def no_rate(performance) do
+    if days_without_money?(performance), do: days_without_money()
+  end
+
   @doc "The rule of `days_without_money?/1`, a line of the figure's ⓘ."
   @spec days_without_money_rule() :: String.t()
   def days_without_money_rule do
@@ -626,7 +640,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   defp money_weighted_sub(%{} = performance) do
     cond do
-      days_without_money?(performance) -> days_without_money()
+      reason = no_rate(performance) -> reason
       short_window?(performance) -> gettext("money-weighted, not annualized")
       true -> gettext("money-weighted, p. a.")
     end

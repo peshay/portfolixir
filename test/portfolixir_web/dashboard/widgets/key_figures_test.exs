@@ -399,6 +399,36 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     end
   end
 
+  # User story (the owner's report of 2027-01-01):
+  # As the operator who reads „Kennzahlen“ with YTD on 1 January,
+  # I want the dash under „MWR“ explained,
+  # so that a period of one day does not read as a figure that failed.
+  #
+  # Acceptance criteria:
+  # - The „Zeile“ says it under the dash, in English and in German.
+  # - A longer period says it neither with a figure nor without one.
+  test "a period of one day says why it states no MWR" do
+    today = Clock.today()
+    none = %{mwr: nil, irr: nil, mwr_reason: :single_date}
+    under = "[data-role='kf-irr'] .widget-figure__sub"
+
+    for {language, words} <- [
+          {"en", "no figure, one day only"},
+          {"de", "keine Angabe, nur ein Tag"}
+        ] do
+      Gettext.with_locale(PortfolixirWeb.Gettext, language, fn ->
+        one_day = draw("row", Map.put(none, :start_date, today))
+        assert {language, text(one_day, "[data-role='kf-irr-value']")} == {language, "—"}
+        assert text(one_day, under) == words
+
+        for changes <- [%{}, none] do
+          longer = draw("row", Map.put(changes, :start_date, Date.add(today, -1)))
+          refute text(longer, under) == words
+        end
+      end)
+    end
+  end
+
   # User story (#1690; ADR-0034, amendment of 2026-12-24):
   # As the operator who reads „Kennzahlen“ over a period in which a currency
   # got its first exchange rate,

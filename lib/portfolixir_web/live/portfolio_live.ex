@@ -1872,11 +1872,11 @@ defmodule PortfolixirWeb.PortfolioLive do
                 <%= money_weighted_basis(@performance) %>
               </small>
               <small
-                :if={KeyFiguresWidget.days_without_money?(@performance)}
+                :if={@performance && KeyFiguresWidget.no_rate(@performance)}
                 class="stat__sub"
                 data-role="money-weighted-gap"
               >
-                <%= KeyFiguresWidget.days_without_money() %>
+                <%= KeyFiguresWidget.no_rate(@performance) %>
               </small>
             </article>
           </div>

@@ -59,6 +59,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures
+  alias PortfolixirWeb.Dashboard.Widgets.Line
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.Portfolio.CategoryColors
@@ -666,6 +667,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
     assigns =
       assign(assigns,
+        # Fewer than two days draw no plot (DESIGN.md, the chart language).
+        plot?: length(assigns.series) >= 2,
         quotes: quotes,
         value_mode: value_mode,
         zero_line?: zero_line?,
@@ -679,7 +682,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
     ~H"""
     <figure id={@id} class="perf-figure" data-chart-mode={@mode}>
+      <Line.too_few_days :if={not @plot?} count={length(@series)} />
       <SecurityChart.chart
+        :if={@plot?}
         quotes={@quotes}
         show_transactions?={false}
         value_mode={@value_mode}
@@ -699,7 +704,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       </p>
       <%!-- ADR-0046 §2: the bought-once overlays, named — a dashed line
            without a legend is a guess. --%>
-      <ul :if={@overlays != []} class="chart-legend" data-role="benchmark-legend">
+      <ul :if={@plot? and @overlays != []} class="chart-legend" data-role="benchmark-legend">
         <li class="chart-legend__item">
           <span class="chart-legend__swatch chart-legend__swatch--portfolio" aria-hidden="true">
           </span>
