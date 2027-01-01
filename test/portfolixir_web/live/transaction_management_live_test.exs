@@ -6,7 +6,9 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DatabaseProbe, only: [capture_all_queries: 1]
   import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
+  import Portfolixir.StoredRows, only: [store_deposits!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -399,6 +401,161 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
              "72,6212 EUR"
   end
 
+  # User story (#1517, R-011; WCAG 2.4.3 and 4.1.3):
+  # As the operator of a ledger that grows for years,
+  # I want the history to open with its newest hundred bookings and to load
+  # the next hundred when I ask,
+  # so that the page opens whatever the ledger holds, and I know how much of
+  # it I see.
+  #
+  # Acceptance criteria:
+  # - Under the newest 100 bookings stands „100 von 1.302 Transaktionen“ with the
+  #   button „Weitere 100 laden“, which names the rest on the last page and
+  #   then goes; the line stays and says that all are there. A list of 100 or
+  #   fewer has neither.
+  # - The summary and a month's count are over every booking, loaded or not,
+  #   and a month cut by the page keeps one head when the rest arrives.
+  # - A load hands the focus to the first booking it brought, on the table's
+  #   row or the phone's.
+  # - No read of the page brings more rows than it shows.
+  test "the history opens with its newest hundred and loads the next", %{conn: conn} do
+    world = base_world()
+    stored = store_deposits!(world, 1302, ~D[2026-03-31])
+    ids = Enum.map(stored, & &1.id)
+
+    {{:ok, view, _html}, queries} =
+      capture_all_queries(fn -> live(german(conn), "/transactions") end)
+
+    assert queries |> Enum.map(& &1.rows) |> Enum.max() == 100
+
+    assert shown(view) == Enum.take(ids, 100)
+
+    assert text(view, "#transaction-history-more [role='status']") ==
+             "100 von 1.302 Transaktionen"
+
+    assert text(view, "#transaction-history-more button") == "Weitere 100 laden"
+    assert text(view, "#transaction-summary .summary-total") == "1.302 Transaktionen"
+
+    assert texts(view, "#transaction-summary .summary-type") == [
+             "Einlage: 1.302 · 848.253,00 EUR"
+           ]
+
+    assert List.last(month_heads(view).table) == "Dezember 2025 31 Transaktionen"
+
+    load_more(view)
+
+    first_new = Enum.at(ids, 100)
+    first = "#tx-kebab-#{first_new}, #tx-phone-kebab-#{first_new}"
+    assert_push_event(view, "focus-into-view", %{first: ^first, block: "nearest"})
+    assert shown(view) == Enum.take(ids, 200)
+
+    assert text(view, "#transaction-history-more [role='status']") ==
+             "200 von 1.302 Transaktionen"
+
+    assert Enum.filter(month_heads(view).table, &(&1 =~ "Dezember 2025")) ==
+             ["Dezember 2025 31 Transaktionen"]
+
+    filter(view, %{"from" => "2025-12-20"})
+    assert text(view, "#transaction-history-more [role='status']") == "100 von 102 Transaktionen"
+    assert text(view, "#transaction-history-more button") == "Weitere 2 laden"
+
+    load_more(view)
+    assert shown(view) == Enum.take(ids, 102)
+    refute has_element?(view, "#transaction-history-more button")
+    assert text(view, "#transaction-history-more [role='status']") == "102 von 102 Transaktionen"
+
+    filter(view, %{"from" => "2025-12-22"})
+    assert length(shown(view)) == 100
+    refute has_element?(view, "#transaction-history-more")
+  end
+
+  # User story (#1517):
+  # As the operator who narrows a long history,
+  # I want the line under the list to count what the filter keeps,
+  # so that I read how much is left of what I asked for.
+  #
+  # Acceptance criteria:
+  # - The count is the filter's, and another filter starts with its newest
+  #   hundred again, as does the changed-since cut in the address.
+  # - The balance beside a loaded booking is the account's, over the rows
+  #   that are not loaded too.
+  test "a filter counts its own bookings and starts with its newest hundred", %{conn: conn} do
+    world = base_world()
+    stored = store_deposits!(world, 230, ~D[2026-03-31])
+    fund = create_security!(name: "World ETF")
+    old = buy!(world, fund, quantity: "1", price: "5", date: ~D[2024-01-02])
+
+    {:ok, view, _html} = live(conn, "/transactions")
+    load_more(view)
+    assert length(shown(view)) == 200
+    assert text(view, "#transaction-history-more [role='status']") == "200 of 231 transactions"
+    assert text(view, "#transaction-history-more button") == "Load 31 more"
+
+    toggle(view, "account", world.cash.id)
+    assert length(shown(view)) == 100
+    newest = stored |> hd() |> Map.fetch!(:id)
+
+    # 230 deposits of 1 to 230, less the one buy.
+    assert text(view, "tr[data-transaction='#{newest}'] [data-role='running-balance']") ==
+             "26,560.00"
+
+    toggle(view, "type", "deposit")
+    assert text(view, "#transaction-history-more [role='status']") == "100 of 230 transactions"
+
+    load_more(view)
+    toggle(view, "type", "deposit")
+    filter(view, %{"query" => "world"})
+    assert shown(view) == [old.id]
+    refute has_element?(view, "#transaction-history-more")
+
+    filter(view, %{})
+    load_more(view)
+    render_patch(view, "/transactions?since=2020-01-01")
+    assert length(shown(view)) == 100
+  end
+
+  # User story (#1517; #809, #912):
+  # As the operator correcting bookings far down the list,
+  # I want the rows I loaded to stay after a write, and a booking that is not
+  # loaded to open all the same,
+  # so that I keep my place and no booking is out of reach.
+  #
+  # Acceptance criteria:
+  # - A note saved and a booking deleted among the second hundred leave the
+  #   loaded range on the page, with the row as it is stored now.
+  # - The drawer and the delete dialog of a booking outside the loaded range
+  #   open, name its security and, from a balance set later that is not
+  #   loaded either, the days the delete changes.
+  test "a write keeps the loaded range, and a booking outside it opens", %{conn: conn} do
+    world = base_world(cash_name: "Giro")
+    fund = create_security!(name: "World ETF")
+    old = buy!(world, fund, quantity: "1", price: "5", date: ~D[2024-01-02])
+    stated_balance!(world.cash, "40", ~D[2024-01-10])
+    stored = store_deposits!(world, 230, ~D[2026-03-31])
+    {kept, gone} = {Enum.at(stored, 150), Enum.at(stored, 151)}
+
+    {:ok, view, _html} = live(conn, "/transactions")
+    load_more(view)
+
+    render_click(view, "edit_transaction", %{"id" => to_string(kept.id)})
+    view |> form("#transaction-form", transaction: %{gross_amount: "7.50"}) |> render_submit()
+    assert length(shown(view)) == 200
+    assert text(view, "tr[data-transaction='#{kept.id}'] [data-role='amount']") == "+7.50 EUR"
+
+    render_click(view, "ask_delete", %{"id" => to_string(gone.id)})
+    view |> element("#booking-delete-confirm") |> render_click()
+    assert length(shown(view)) == 200
+    refute gone.id in shown(view)
+
+    refute old.id in shown(view)
+    render_click(view, "edit_transaction", %{"id" => to_string(old.id)})
+    assert has_element?(view, "#transaction-form option[selected]", "World ETF")
+
+    render_click(view, "ask_delete", %{"id" => to_string(old.id)})
+    assert text(view, ".booking-delete-dialog") =~ "World ETF"
+    assert text(view, "[data-role='booking-delete-consequence']") =~ "until 2024-01-09"
+  end
+
   # A fund bought on 10 January and sold in part on 15 March; a bond bought on
   # 20 February.
   defp three_trades do
@@ -452,6 +609,8 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
     |> element("#transaction-chips [phx-value-family='#{family}'][phx-value-option='#{option}']")
     |> render_click()
   end
+
+  defp load_more(view), do: view |> element("#transaction-history-more button") |> render_click()
 
   # The four conditions as given, the others blank.
   defp filter(view, filters) do

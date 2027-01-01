@@ -174,6 +174,28 @@ defmodule PortfolixirWeb.FormatTest do
     end
   end
 
+  # User story (#1517):
+  # As the operator reading how many bookings a filter keeps,
+  # I want a count's thousands grouped as an amount's are, and the count itself
+  # in the privacy mode too,
+  # so that 12.000 is not taken for 1.200, and a count is not hidden as if it
+  # were money.
+  test "a count: its thousands grouped, also in the privacy mode" do
+    for hidden <- [false, true] do
+      PrivacyMode.put(hidden)
+
+      for {count, de, en} <- [
+            {0, "0", "0"},
+            {999, "999", "999"},
+            {1302, "1.302", "1,302"},
+            {1_234_567, "1.234.567", "1,234,567"}
+          ] do
+        assert {hidden, Format.count(count, "de")} == {hidden, de}
+        assert {hidden, Format.count(count, "en")} == {hidden, en}
+      end
+    end
+  end
+
   test "without a given locale every form follows the page's language" do
     figure = Decimal.new("1234.5")
 
@@ -187,6 +209,7 @@ defmodule PortfolixirWeb.FormatTest do
         Format.native_amount(figure),
         Format.exact(figure),
         Format.file_size(1_572_864),
+        Format.count(1302),
         Format.date(~D[2026-01-05]),
         Format.month(~D[2026-01-05]),
         Format.utc_instant(~U[2026-01-05 07:30:00Z])
@@ -204,6 +227,7 @@ defmodule PortfolixirWeb.FormatTest do
              "1.234,50",
              "1.234,5",
              "1,5 MB",
+             "1.302",
              "05.01.2026",
              "01.2026",
              "05.01.2026 07:30 UTC"
@@ -220,6 +244,7 @@ defmodule PortfolixirWeb.FormatTest do
              "1,234.50",
              "1,234.5",
              "1.5 MB",
+             "1,302",
              "2026-01-05",
              "2026-01",
              "2026-01-05 07:30 UTC"

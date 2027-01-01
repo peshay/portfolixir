@@ -23,8 +23,6 @@ defmodule PortfolixirWeb.Transactions.HistoryTableTest do
       split_row!: 4
     ]
 
-  alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.CrossCurrencyTransfers
   alias Portfolixir.Ledger.History
   alias Portfolixir.Ledger.Transaction
   alias PortfolixirWeb.Transactions.HistoryTable
@@ -83,8 +81,7 @@ defmodule PortfolixirWeb.Transactions.HistoryTableTest do
       })
     end
 
-    crossing.()
-    crossing.()
+    crossings = [crossing.(), crossing.()]
 
     summary = summary(%{})
 
@@ -109,11 +106,7 @@ defmodule PortfolixirWeb.Transactions.HistoryTableTest do
     assert Enum.map(summary.by_type, & &1.type) == Enum.sort(Transaction.kinds())
     assert {summary.total, summary.left_out} == {21, 2}
 
-    ids = CrossCurrencyTransfers.report().rows |> MapSet.new(& &1.id)
-    held = HistoryTable.summarise(Ledger.list_transactions(), ids)
-
-    assert Map.new(held.by_type, &{&1.type, {&1.count, totals(&1)}}) ==
-             Map.new(summary.by_type, &{&1.type, {&1.count, totals(&1)}})
+    ids = MapSet.new(crossings, & &1.id)
 
     assert %{total: 2, left_out: 2, by_type: [%{type: "cash_transfer", count: 2, totals: []}]} =
              summary(%{ids: ids})

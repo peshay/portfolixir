@@ -2937,12 +2937,20 @@ defmodule PortfolixirWeb.LayoutView do
             // "Save plan" (#945, the closing act of PR γ). A form submit's
             // reply gives the focus back to the submit button after its
             // events are dispatched, so the move waits for the next task.
+            // `first` names candidates by a selector instead, of which the
+            // first one drawn is meant: a history row's control in the table
+            // or in the phone's list (issue 1517). `block: "nearest"` leaves
+            // the page where it is while the target is in the window.
             window.addEventListener("phx:focus-into-view", function (event) {
-              var id = event.detail && event.detail.id;
+              var detail = event.detail || {};
               window.setTimeout(function () {
-                var target = id && document.getElementById(id);
+                var target = detail.id ? document.getElementById(detail.id) :
+                  Array.prototype.find.call(
+                    detail.first ? document.querySelectorAll(detail.first) : [],
+                    function (candidate) { return candidate.getClientRects().length > 0; }
+                  );
                 if (!target || typeof target.focus !== "function") return;
-                target.scrollIntoView({ block: "start" });
+                target.scrollIntoView({ block: detail.block || "start" });
                 target.focus({ preventScroll: true });
               }, 0);
             });

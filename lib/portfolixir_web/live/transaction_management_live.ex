@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   alias Portfolixir.Input.BoundedDate
   alias Portfolixir.Input.Text
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Projection
+  alias Portfolixir.Ledger.History
   alias Portfolixir.Ledger.StatedCash
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
@@ -20,6 +20,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   alias PortfolixirWeb.FieldLabel
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
+  alias PortfolixirWeb.LoadMore
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityNames
   alias PortfolixirWeb.TransactionKindLabel
@@ -88,7 +89,8 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      |> assign(:row_menu_id, nil)
      |> assign(:filter_sheet_open?, false)
      |> assign(:dq_filter, nil)
-     |> load_state()}
+     |> assign(:filters, HistoryFilters.default_filters())
+     |> load_lists()}
   end
 
   # `since` and `dq` are the URL-driven filters on this page. `since` (#731)
@@ -108,7 +110,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      |> assign(:since, ChangedSince.parse(params))
      |> assign(:dq_filter, dq_filter)
      |> assign(:params_handled?, true)
-     |> apply_current_filters()}
+     |> load_newest()}
   end
 
   # --- S35 closing act begin ---
@@ -176,7 +178,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
             <h2 id="transaction-history-heading" class="result-focus-fallback" tabindex="-1"><%= gettext("Transaction history") %></h2>
             <div class="section-head-controls">
               <button
-                :if={@transactions != []}
+                :if={@choices.types != []}
                 type="button"
                 id="transaction-filter-sheet-toggle"
                 class="filter-sheet-toggle"
@@ -213,7 +215,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
               </button>
             </div>
           </header>
-          <%= if Enum.empty?(@transactions) do %>
+          <%= if Enum.empty?(@choices.types) do %>
             <div id="no-transactions" class="empty-state" role="status">
               <%= gettext("No transactions yet") %>
             </div>
@@ -229,7 +231,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
               filters={@filters}
               cash_accounts={@cash_accounts}
               portfolio_tags={@portfolio_tags}
-              transactions={@transactions}
+              choices={@choices}
               since={@since}
             />
 
@@ -256,7 +258,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
               id="transaction-more-filters"
               form_id="transaction-filters"
               filters={@filters}
-              transactions={@transactions}
+              choices={@choices}
               more_filters_count={@more_filters_count}
             />
 
@@ -290,7 +292,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                   filters={@filters}
                   cash_accounts={@cash_accounts}
                   portfolio_tags={@portfolio_tags}
-                  transactions={@transactions}
+                  choices={@choices}
                   since={@since}
                 />
                 <div class="filter-sheet__family">
@@ -298,7 +300,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                     id="sheet-more-filters"
                     form_id="sheet-transaction-filters"
                     filters={@filters}
-                    transactions={@transactions}
+                    choices={@choices}
                     more_filters_count={@more_filters_count}
                   />
                 </div>
@@ -328,7 +330,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
               left_out_path={history_path(@since && @since.raw, %{check: "cross_currency_transfer"})}
             />
 
-            <%= if Enum.empty?(@filtered_transactions) do %>
+            <%= if Enum.empty?(@months) do %>
               <div id="transaction-no-match" class="empty-state" role="status">
                 <%= gettext("No transactions match the current filter.") %>
               </div>
@@ -368,6 +370,17 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                 twin_tags={@twin_tags}
                 twin_ids={@twin_ids}
               />
+              <LoadMore.load_more
+                id="transaction-history-more"
+                shown={@history_shown}
+                total={@summary.total}
+                event="load_more_history"
+              >
+                <%= gettext("%{shown} of %{total} transactions",
+                  shown: Format.count(@history_shown),
+                  total: Format.count(@summary.total)
+                ) %>
+              </LoadMore.load_more>
             <% end %>
           <% end %>
           <%!-- #809: one open menu at a time, rendered outside the table so
@@ -380,7 +393,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                visible at this width: the table one above 560 px, the phone
                one below it. --%>
           <% open_menu_transaction =
-            @row_menu_id && Enum.find(@filtered_transactions, &(&1.id == @row_menu_id)) %>
+            @row_menu_id && listed(@months, @row_menu_id) %>
           <%!-- U1 (#912), pick H2-A: Edit, then Delete… last, in the
                danger colour, on every row of every kind; the ellipsis says
                a dialog follows. Under 720 px the sheet names its row. --%>
@@ -567,7 +580,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
        :filters,
        HistoryFilters.default_filters() |> Map.merge(fields) |> Map.merge(chips)
      )
-     |> apply_current_filters()}
+     |> load_newest()}
   end
 
   # The payload key is `option`, NOT `value`: LiveView's client overwrites
@@ -586,7 +599,22 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     {:noreply,
      socket
      |> assign(:filters, Map.put(socket.assigns.filters, key, Enum.sort(toggled)))
-     |> apply_current_filters()}
+     |> load_newest()}
+  end
+
+  # The button under the list leaves the place it was pressed at: it ends up
+  # a hundred rows further down, and goes with the last load. So the focus
+  # moves to the first booking the load brought, where the reading goes on
+  # (WCAG 2.4.3), and the line beside the button says how many are there now.
+  def handle_event("load_more_history", _params, socket) do
+    last_shown = socket.assigns.months |> Enum.flat_map(& &1.transactions) |> List.last()
+
+    socket =
+      socket
+      |> assign(:history_limit, socket.assigns.history_shown + LoadMore.step())
+      |> load_history()
+
+    {:noreply, focus_first_after(socket, last_shown)}
   end
 
   # #809: one row menu open at a time; click-away and Escape close it.
@@ -609,8 +637,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   def handle_event("edit_transaction", %{"id" => id_str}, socket) do
     with {:ok, id} <- LiveParam.fetch_id(id_str),
          %Transaction{} = transaction <- Ledger.get_transaction(id) do
-      transaction = with_loaded_security(transaction, socket.assigns.transactions)
-
+      transaction = with_security(transaction)
       %{securities: securities, cash_accounts: cash_accounts} = socket.assigns
       opened = SettlementForm.opened(transaction, securities, cash_accounts)
 
@@ -678,7 +705,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     if socket.assigns.since || socket.assigns.dq_filter do
       {:noreply, push_patch(socket, to: "/transactions")}
     else
-      {:noreply, apply_current_filters(socket)}
+      {:noreply, load_newest(socket)}
     end
   end
 
@@ -875,8 +902,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # The kinds the drawer books are buy and sell (AGENTS.md goal 4) and,
   # since α6 (#1052, #1206), the seven one-amount cash kinds booked in their
   # account's currency; every other row opens notes-only: the row as stored
-  # now (its note current), with the security the history loaded for it,
-  # which may be one the booking form does not offer (a benchmark).
+  # now (its note current).
   defp fixed_booking(%Transaction{type: type}, _cash_accounts)
        when type in ["buy", "sell"],
        do: nil
@@ -885,16 +911,10 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     if cash_edit(transaction, cash_accounts), do: nil, else: transaction
   end
 
-  # The row with the security the history loaded for it, when it did.
-  defp with_loaded_security(%Transaction{} = transaction, loaded) do
-    case Enum.find(loaded, &(&1.id == transaction.id)) do
-      %Transaction{security_id: id, security: security} when id == transaction.security_id ->
-        %{transaction | security: security}
-
-      _not_loaded ->
-        transaction
-    end
-  end
+  # The booking's own security, which may be one the booking form does not
+  # offer (a benchmark).
+  defp with_security(%Transaction{security_id: id} = transaction),
+    do: %{transaction | security: id && Catalog.get_security(id)}
 
   # α6 (board 03, N12 A): a one-amount cash booking the cash form corrects
   # in place — one of the seven kinds, in its cash account's currency, with
@@ -1000,9 +1020,9 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   defp put_field(attrs, figures, field), do: Map.put(attrs, field, Map.get(figures, field, ""))
 
   # The row as stored now (R6), with the accounts and the security the
-  # history names it by — an account from the page's lists carries its
-  # currency, the security a loaded row of it — so the dialog says the row
-  # back in the list's words. `nil` when it is gone.
+  # history names it by, so the dialog says the row back in the list's words;
+  # an account from the page's lists carries its currency. `nil` when it is
+  # gone.
   defp stored_row(id, assigns) do
     case Ledger.get_transaction(id) do
       nil ->
@@ -1010,22 +1030,12 @@ defmodule PortfolixirWeb.TransactionManagementLive do
 
       %Transaction{} = row ->
         %{
-          row
+          with_security(row)
           | cash_account: Enum.find(assigns.cash_accounts, &(&1.id == row.cash_account_id)),
             securities_account:
-              Enum.find(assigns.securities_accounts, &(&1.id == row.securities_account_id)),
-            security: loaded_security(row.security_id, assigns.transactions)
+              Enum.find(assigns.securities_accounts, &(&1.id == row.securities_account_id))
         }
     end
-  end
-
-  defp loaded_security(nil, _loaded), do: nil
-
-  defp loaded_security(id, loaded) do
-    Enum.find_value(loaded, fn
-      %Transaction{security: %{id: ^id} = security} -> security
-      _other -> nil
-    end) || Catalog.get_security(id)
   end
 
   # The row's two kebabs, the table's and the phone row's; the hook takes
@@ -1040,7 +1050,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
       account_ids: socket.assigns.filters["account_ids"],
       cash_accounts: socket.assigns.cash_accounts,
       securities_accounts: socket.assigns.securities_accounts,
-      transactions: socket.assigns.transactions,
       twin_tags: socket.assigns.twin_tags
     }
   end
@@ -1580,20 +1589,24 @@ defmodule PortfolixirWeb.TransactionManagementLive do
 
   defp to_form_value(value), do: to_string(value)
 
+  # After a write: the lists, the check and the loaded range are read again,
+  # so the row stands as it is stored now and the page keeps its length, and
+  # with it the operator's place.
+  defp load_state(socket), do: socket |> load_lists() |> refresh_dq_filter() |> load_history()
+
   # ADR-0024: the ledger surface spans every depot at once. The internal
   # portfolio records are only iterated as the mechanism behind the
   # portfolio-bound positions read; depot ids are globally unique, so the
   # concatenated position keys never collide.
-  defp load_state(socket) do
+  defp load_lists(socket) do
     # A benchmark security is never offered for booking (ADR-0046 §1); the
-    # history filter builds its own list from the transactions present.
+    # history filter offers the securities booked.
     securities = Catalog.list_securities(is_benchmark: false)
     securities_accounts = Portfolios.list_securities_accounts()
     cash_accounts = Portfolios.list_cash_accounts()
-    transactions = Ledger.list_transactions()
+    choices = History.choices()
 
-    socket
-    |> assign(
+    assign(socket,
       securities_accounts: securities_accounts,
       cash_accounts: cash_accounts,
       # The Konto column names a transfer's receiving account or depot from
@@ -1611,22 +1624,15 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           Portfolios.list_portfolios()
         ),
       securities: securities,
-      transactions: transactions,
-      # --- S35 L4 begin ---
-      # #1577: the stored transfers across two currencies, by the check's own
-      # read (`?dq=cross_currency_transfer`), which the summary's sums leave
-      # out.
-      cross_currency_ids:
-        "cross_currency_transfer"
-        |> LedgerChecks.report()
-        |> Map.fetch!(:rows)
-        |> MapSet.new(& &1.id),
-      # --- S35 L4 end ---
-      twin_tags: HistoryTable.twin_tags(transactions),
-      twin_ids: HistoryTable.twin_ids(transactions)
+      choices: choices,
+      twin_tags: SecurityNames.tags(choices.securities),
+      # #1155 (board 08, N14 = A): the table rule's identifiers over every
+      # security booked, so neither a filter nor a load adds or removes one.
+      twin_ids:
+        choices.securities
+        |> Enum.map(&Map.put(&1, :security_id, &1.id))
+        |> SecurityNames.twin_id_map(& &1.name)
     )
-    |> refresh_dq_filter()
-    |> apply_current_filters()
   end
 
   # After a write the check is read again, so a booking whose cash the
@@ -1646,42 +1652,61 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     if query == [], do: "/transactions", else: "/transactions?" <> URI.encode_query(query)
   end
 
-  defp apply_current_filters(socket) do
-    filters = Map.merge(HistoryFilters.default_filters(), socket.assigns[:filters] || %{})
+  # Another filter is another list, which starts at its newest bookings. The
+  # socket holds the loaded ones only, the ledger answers for the rest
+  # (#1517).
+  defp load_newest(socket),
+    do: socket |> assign(:history_limit, LoadMore.step()) |> load_history()
 
-    filtered =
-      socket.assigns.transactions
-      |> HistoryFilters.filter_transactions(filters)
-      |> HistoryFilters.filter_changed_since(socket.assigns[:since])
-      |> Enum.filter(&LedgerChecks.member?(socket.assigns[:dq_filter], &1))
+  # The loaded range and, over every booking the filter keeps, the summary
+  # and the months' counts.
+  defp load_history(socket) do
+    %{filters: filters, since: since, dq_filter: dq_filter} = socket.assigns
+    selection = HistoryFilters.selection(filters, since, dq_filter)
+    transactions = History.page(selection, socket.assigns.history_limit)
 
-    assign(socket,
-      filters: filters,
-      filtered_transactions: filtered,
-      months: HistoryTable.grouped_by_month(filtered),
-      summary:
-        HistoryTable.summarise(filtered, socket.assigns[:cross_currency_ids] || MapSet.new()),
+    socket
+    |> assign(
+      history_shown: length(transactions),
+      months: HistoryTable.grouped_by_month(transactions, History.months(selection)),
+      summary: selection |> History.sums() |> HistoryTable.summarise(),
       more_filters_count: HistoryFilters.more_filters_count(filters)
     )
-    |> assign_running_balances(filters)
+    |> assign_running_balances(filters, transactions)
   end
 
-  # The running balance is a property of the ACCOUNT, not of the current view,
-  # so it is folded over the whole history and merely displayed on the rows the
-  # filter leaves standing. Folding it over the filtered slice would restate the
-  # opening balance as zero every time a date filter moved.
-  defp assign_running_balances(socket, %{"account_ids" => [account_id]}) do
+  # The balance of the one account in view, beside each loaded booking.
+  defp assign_running_balances(socket, %{"account_ids" => [account_id]}, transactions) do
     account = Enum.find(socket.assigns.cash_accounts, &(to_string(&1.id) == account_id))
 
     assign(socket,
       balance_account: account,
-      running_balances:
-        account && Projection.cash_balance_series(socket.assigns.transactions, account.id)
+      running_balances: account && History.balances(account.id, Enum.map(transactions, & &1.id))
     )
   end
 
-  defp assign_running_balances(socket, _filters),
+  defp assign_running_balances(socket, _filters, _transactions),
     do: assign(socket, balance_account: nil, running_balances: nil)
+
+  # A loaded booking by its id, or `nil`.
+  defp listed(months, id) do
+    Enum.find_value(months, fn %{transactions: transactions} ->
+      Enum.find(transactions, &(&1.id == id))
+    end)
+  end
+
+  # The booking under the one that was the last, whatever was booked above
+  # them meanwhile; without one (it was deleted elsewhere) the heading.
+  defp focus_first_after(socket, last_shown) do
+    next =
+      socket.assigns.months
+      |> Enum.flat_map(& &1.transactions)
+      |> Enum.drop_while(&(&1.id != last_shown.id))
+      |> Enum.at(1)
+
+    first = if next, do: row_kebabs(next.id), else: "#transaction-history-heading"
+    push_event(socket, "focus-into-view", %{first: first, block: "nearest"})
+  end
 
   # ADR-0024: the internal portfolio binding follows the chosen depot — no
   # user-facing portfolio decision. An unknown/blank depot id adds nothing and
