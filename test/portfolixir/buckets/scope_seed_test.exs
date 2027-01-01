@@ -168,7 +168,7 @@ defmodule Portfolixir.Buckets.ScopeSeedTest do
   #   assignments. The delete carries the bucket's row as before and null
   #   after (ADR-0017, amendment of 2026-11-04).
   # - The rollback forgets a dismissed migration notice, so a later seed is
-  #   announced again on the Wealth page.
+  #   announced again on a dashboard.
   # - Seeding again restores the seeded shape.
   test "the migration's pair journals what it writes and removes, and leaves the operator's rows" do
     world = base_world(name: unique("Alpha"))
@@ -428,7 +428,7 @@ defmodule Portfolixir.Buckets.ScopeSeedTest do
   end
 
   # The guard's setting for an actor without a label is its type alone, and
-  # the journal stores no label for it (the Wealth page tests seed as the
+  # the journal stores no label for it (the page tests seed as the
   # owner).
   test "a seed under an actor without a label journals its type and no label" do
     base_world(name: unique("Owner"))

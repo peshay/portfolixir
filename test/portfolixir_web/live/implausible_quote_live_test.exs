@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.ImplausibleQuoteLiveTest do
   # A held security whose stored quotes contradict its own bookings (#1101),
-  # where Wealth's totals are read. How the note words it is
+  # where the totals are read. How the note words it is
   # test/portfolixir_web/dashboard/widgets/data_notes_test.exs; the finding on a
   # dashboard and its list, dashboard_data_quality_test.exs; a security's own
   # page, securities_dq_notes_test.exs.

@@ -168,7 +168,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
         <%!-- #803 (review C6, variant C): the page opens on the history; the
              booking form lives in a side drawer opened from the section
              head — a bottom sheet under 720 px — and the holdings table left
-             the route (it is Wealth → Holdings). --%>
+             the route (it is the section „Positionen“). --%>
         <div class={["transactions-columns", @booking_open? && "transactions-columns--drawer"]}>
         <section id="transaction-list-panel" class="workspace-section">
           <header class="section-head">

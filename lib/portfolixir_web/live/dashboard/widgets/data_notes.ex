@@ -137,7 +137,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
   slot(:fx_sync, doc: "the exchange-rate remedy")
 
   @doc """
-  The notes of Wealth's section „Data quality“ (UX-DR17, issue 792): one
+  The section's notes (UX-DR17, issue 792): one
   data note per finding at its own severity, the remedy inside the note;
   one status region for the list.
   """
@@ -305,7 +305,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
           <%!-- The finding links to where it is fixed (#561): the securities
                list pre-filtered to stale quotes.
 
-               Overview and Wealth both surface this condition, and that is a
+               „Datenqualität“ and this section both surface this condition, and that is a
                role split rather than a duplication (#703): the Overview is the
                "does anything need me?" surface and keeps the bare count as the
                ALARM, while this page is where the number is distorted and so

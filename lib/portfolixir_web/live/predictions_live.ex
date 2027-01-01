@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.PredictionsLive do
   @moduledoc """
-  The Wealth area's **Predictions** tab (`/predictions`; Sprint 26 V2, idea
+  The page **Predictions** (`/predictions`; Sprint 26 V2, idea
   F1; ADR-0055 §§4-5; board `ux-design-2026-11-06-sprint26-f1`, part 2,
   pick A): how well the recorded predictions have scored, across every
   security and independent of the active view, which the subtitle says.
@@ -188,8 +188,7 @@ defmodule PortfolixirWeb.PredictionsLive do
             </section>
           <% answer -> %>
             <%!-- Board 02 ② (Sprint 26): the author and model chips sit in
-                 Wealth's control band, as the other Wealth tabs' view
-                 switcher does, which gives them the section's inline gutter
+                 the control band, which gives them the section's inline gutter
                  (closing act, design critic V2); they filter both sections.
                  Issue 1435 (Sprint 29 L2): a bar of labelled controls. --%>
             <div class="workspace-section workspace-section--controls">

@@ -2,7 +2,7 @@ defmodule Portfolixir.Ledger.PriceOnDay do
   @moduledoc """
   The price of a security on day D (ADR-0010, amendment of 2026-12-03;
   R-001, #1508): the one rule the valuation reads for today and the
-  performance walk for each walked day, so the Wealth total and the walk's
+  performance walk for each walked day, so the total of today and the walk's
   end value state one amount for the same bookings.
 
   **The observations** are the stored closes above 0 (`:quote`; a close of 0

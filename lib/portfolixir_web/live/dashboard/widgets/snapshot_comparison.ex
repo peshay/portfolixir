@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
   The section widget „Vergleich gegen einen Snapshot“ `snapshot_comparison`
   (I57; Sprint 32 W3; ADR-0062's amendment of 2026-11-25, points 3 and 7;
   planning board `ux-design-2026-11-25-sprint32/02` ②): the comparison
-  that heads Wealth's tab „Snapshots“ (#796; ADR-0027), moved here so that
+  that heads the page „Snapshots“ (#796; ADR-0027), moved here so that
   one code path draws it on the tab (`body/1` under the section's head,
   which `PortfolixirWeb.SnapshotsLive` renders, with `method_lines/0`
   behind its ⓘ) and on a dashboard (`widget/1`).
@@ -443,9 +443,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
   defp signed_percent(value), do: Format.signed_percent(value)
 
   # Gain/loss colour by sign, never the accent (UX-DR7), decided on the
-  # percent as displayed (#1149): "0,0%" is `is-flat`, body ink, as Wealth's
-  # cards are; no class would leave it the stat card's accent (the γ closing
-  # act, DB1). A missing figure keeps no class.
+  # percent as displayed (#1149): "0,0%" is `is-flat`, body ink; no class
+  # would leave it the stat card's accent (the γ closing act, DB1). A missing figure keeps no class.
   defp sign_class(value) do
     case Format.displayed_percent_sign(value) do
       :positive -> "is-positive"

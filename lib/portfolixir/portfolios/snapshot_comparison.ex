@@ -46,8 +46,8 @@ defmodule Portfolixir.Portfolios.SnapshotComparison do
 
   @doc """
   Computes the comparison for one snapshot within `portfolio_id`'s scope pair
-  (the page's portfolio, the snapshot's view — the same pairing the Wealth
-  page's performance walk uses).
+  (the page's portfolio, the snapshot's view — the same pairing a
+  dashboard's performance walk uses).
 
   Options:
     * `:today` — end date override (for tests); defaults to `Clock.today()`.
@@ -135,7 +135,7 @@ defmodule Portfolixir.Portfolios.SnapshotComparison do
           convertible?(position.currency, base, fx_at_as_of)
       end)
 
-    # By security id, the order Wealth's valuation lists its positions in:
+    # By security id, the order the valuation lists its positions in:
     # the positions come from a map, whose order past 32 keys is the hash's,
     # so the note named them differently from one read to the next (Sprint
     # 32 W5).

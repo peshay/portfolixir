@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.AccountPortfolioTwinsTest do
   # its portfolio's name after its own (`.twin-id.twin-id--portfolio`, a
   # visually hidden "Portfolio" before it) on the Accounts page, the
   # history's account chips, the booking drawer's depot and cash account
-  # selects and Wealth's cash table. An account with a unique name stays
+  # selects and the cash table. An account with a unique name stays
   # bare. Every name and figure is synthetic.
   use PortfolixirWeb.ConnCase, async: true
 

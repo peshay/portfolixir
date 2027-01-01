@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
   The section widget „Eigene Regeln“ `own_rules` (I57; Sprint 32 W4;
   ADR-0049 §9; ADR-0062's amendment of 2026-11-25, points 3 and 7;
   planning board `ux-design-2026-11-25-sprint32/02` ②): the operator's
-  own rules on Wealth's tab „Risiko“, moved here from
+  own rules on the page „Risiko“, moved here from
   `PortfolixirWeb.RiskLive` so that one code path draws the section on the
   tab (`summary/1` in its heading, `body/1` under it) and on a dashboard
   (`widget/1`).

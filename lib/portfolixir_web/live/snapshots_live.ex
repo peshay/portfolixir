@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.SnapshotsLive do
   @moduledoc """
-  Depot snapshots and the ADR-0027 counterfactual comparison, as a Wealth tab.
+  Depot snapshots and the ADR-0027 counterfactual comparison.
 
   The maintainer freezes "the state I have right now" as a named marker (name,
   view scope, as-of date — no data copied, ADR-0004) and later reads whether

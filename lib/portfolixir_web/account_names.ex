@@ -22,7 +22,7 @@ defmodule PortfolixirWeb.AccountNames do
   are unique per portfolio, not across portfolios. Where an account's name
   is also the name of an account of its kind in another portfolio, every
   list and filter that names it — the Accounts page, the history's account
-  chips, the booking drawer's selects, Wealth's cash table — adds its
+  chips, the booking drawer's selects, the section „Verrechnungskonten“ — adds its
   portfolio's name (`portfolio_tags/3`, `portfolio_tag/1`,
   `with_portfolio/3`). An account whose name no other portfolio uses
   carries none. The rule is decided over every account of the instance, so

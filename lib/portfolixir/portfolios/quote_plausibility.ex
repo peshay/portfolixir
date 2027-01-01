@@ -20,7 +20,7 @@ defmodule Portfolixir.Portfolios.QuotePlausibility do
   since `two_scales` names the cause more precisely; this finding is its
   general case.
 
-  Who reads it: Wealth, over the positions its scope values, and the
+  Who reads it: the data notes, over the positions their scope values, and the
   catalog-wide `implausible_quote` predicate over every security, held or
   not since #1414 (`Portfolixir.Catalog.DataQuality`, which states the
   set's coverage in its basis), which the Overview counts and the

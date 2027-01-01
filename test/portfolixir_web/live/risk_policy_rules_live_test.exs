@@ -121,7 +121,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
 
   # User story (FR-43, ADR-0049 §9, pick F1-A, board 01-policy-rules-surface):
   # As the operator,
-  # I want my own rules and their findings at the top of Wealth → Risk,
+  # I want my own rules and their findings at the top of the page Risk,
   # so that "am I inside my limits?" is answered where the figures are, and
   # without the API.
   #
@@ -509,7 +509,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   end
 
   # User story (#944, board 08.4; the review of U6):
-  # As the operator reading my own rules on Wealth → Risk,
+  # As the operator reading my own rules on the page Risk,
   # I want a rule on a security I have since retired to name it, apart from an
   # active one of the same name,
   # so that "Weight · Security · Cap" never leaves me guessing which one.
@@ -670,7 +670,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
 
   # User story (E25 S7, G30, T-8; pick G12.1 = A, board 12-e25-new-marks;
   # #910, pick H8.1, board ux-design-2026-10-02/08-dialogs-copy):
-  # As the operator reading Wealth → Risk,
+  # As the operator reading the page Risk,
   # I want a rule whose line the agent drew to say so where I read what the
   # rule is, and each version in its dialog numbered once, with its author,
   # so that the agent's line does not read as mine, and the version note and

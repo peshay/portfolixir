@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Risk.PolicyRuleDialog do
   @moduledoc """
   The native dialog that creates, edits and retires a policy rule on
-  Wealth → Risk (ADR-0049 §9, pick F1-A, board
+  the page Risk (ADR-0049 §9, pick F1-A, board
   `ux-design-2026-09-23/01-policy-rules-surface`).
 
   **An edit is a new version** (§4), and the dialog says so before the

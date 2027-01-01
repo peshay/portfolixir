@@ -125,7 +125,7 @@ defmodule Portfolixir.Catalog.DataQualityTest do
   # User story (#789):
   # As a maintainer reading a price on any surface,
   # I want the "stale" question answered by the one predicate the filter and
-  # the Wealth finding already use,
+  # the data notes already use,
   # so that the marker under a price, the chip and the count can never
   # disagree about what stale means.
   #

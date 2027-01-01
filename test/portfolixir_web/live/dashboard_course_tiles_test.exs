@@ -146,7 +146,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # - Every size: the total and its currency of GET /api/v1/valuation, a link
   #   to „Bestände“ on the same scope and period named with the scope, and the TTWROR of GET
   #   /api/v1/performance under it; no card in the tile. The ⓘ says of the
-  #   money-weighted return what Wealth's does: it is the base currency's,
+  #   money-weighted return that it is the base currency's,
   #   exchange rates included (ADR-0034 §3).
   # - S: the value's course in miniature. M: the period's result without what
   #   was paid in, its money-weighted return, under a year the period's MWR,
@@ -341,7 +341,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # User story (ADR-0062 §1, §12; Sprint 38 K3; Sprint 41 F4):
   # As the operator reading „Wertentwicklung“ at XL,
   # I want its chart by category to be the bands the agent reads,
-  # so that the widget and Wealth's chart never disagree.
+  # so that the widget and the API never disagree.
   #
   # Acceptance criteria:
   # - The line says the level and the period's TTWROR of GET

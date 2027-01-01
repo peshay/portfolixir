@@ -450,7 +450,7 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
   # without a quote,
   # I want its open lots priced at the last own trade price, the source and
   # its date beside the price, and every result column following,
-  # so that the tab reads the figure the holdings and Wealth show instead of
+  # so that the tab reads the figure the holdings and the valuation show instead of
   # "—".
   test "the open lots of a security without a quote count at its last trade price",
        %{conn: conn} do

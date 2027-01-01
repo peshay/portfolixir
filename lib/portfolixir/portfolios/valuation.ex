@@ -41,7 +41,7 @@ defmodule Portfolixir.Portfolios.Valuation do
   (`Portfolixir.Portfolios.PricingContext`): the securities, newest adjusted
   closes, prices on today, EUR-hub rates, positions and cash balances the read
   needs, loaded once in a handful of batched queries. A caller that computes a
-  total and its allocation — the dashboard's async block, the Wealth page —
+  total and its allocation — a dashboard's async block —
   supplies one context for both instead of paying for the same lookups twice.
 
   Passing nothing builds a context for that call alone, which is the previous

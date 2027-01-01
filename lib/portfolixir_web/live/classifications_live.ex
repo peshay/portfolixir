@@ -126,7 +126,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   defp landed(socket, :results, _other), do: {:noreply, socket}
 
   # The chosen view was deleted while the page read it (another tab, the
-  # API): the screen degrades to Everything with Wealth's notice and reads
+  # API): the screen degrades to Everything with a notice and reads
   # again, rather than rendering a read that failed. A stale answer of the
   # reads it replaces is dropped by `start_async/3`'s own bookkeeping.
   defp view_gone(socket) do
@@ -371,11 +371,10 @@ defmodule PortfolixirWeb.ClassificationsLive do
         </header>
 
         <%!-- #1091 (pick J10 A; board ux-design-2026-10-04/10-category-results):
-             the Wealth page's view switcher, unchanged, in a controls row, is
-             the screen's one scope. Every figure of a category row, the plan
-             editor and the basis line read the view it picks; a chip is a
+             the view switcher, in a controls row, is the screen's one scope.
+             Every figure of a category row, the plan editor and the basis line read the view it picks; a chip is a
              navigation through ViewScope, so the choice is the active view on
-             Wealth too. Built-in trees, which have no editor, get it as well. --%>
+             „Risiko“ too. Built-in trees, which have no editor, get it as well. --%>
         <div class="workspace-section workspace-section--controls">
           <ViewSwitcher.view_switcher
             current_path={@current_path}
@@ -386,14 +385,14 @@ defmodule PortfolixirWeb.ClassificationsLive do
         </div>
 
         <%!-- The picked view was deleted while the page read it: the screen
-             degraded to Everything, as Wealth does. --%>
+             degraded to Everything. --%>
         <p :if={@view_gone_notice} class="hint" data-role="view-gone-notice" role="status">
           <%= gettext("The selected view no longer exists — showing Everything.") %>
         </p>
 
         <%!-- The view resolves to no account, so every figure below is a dash
-             for a reason of definition, not of data: Wealth's hint, in its
-             words (review round). --%>
+             for a reason of definition, not of data (review
+             round). --%>
         <p :if={@view_matches_nothing} class="hint" data-role="view-matches-nothing" role="status">
           <%= gettext(
             "This view matches no accounts — its included buckets are empty or no longer assigned. Edit the view under Views or tag accounts into its buckets."
@@ -541,7 +540,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
               wraps it as text, not between the view's name and the rest,
               and a no-break space holds each "·" to the word before it, so
               no line starts with one. It closes on the price rule every
-              member is valued by (#1368, board 02 ①c): the one Wealth
+              member is valued by (#1368, board 02 ①c): the one the valuation
               uses. --%>
         <div :if={@results} class="summary-basis tree-basis" data-role="category-result-basis">
           <span><%= StoredText.isolate(gettext("View %{name}", name: StoredText.slot(:name)),
@@ -1162,7 +1161,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
       <%!-- Plan versions (ADR-0027): pick the version to edit, duplicate the
            current one into a draft, activate a draft. Only the active plan
-           steers the Wealth page; drafts are edited silently beside it. --%>
+           steers the allocation; drafts are edited silently beside it. --%>
       <%= if length(@soll.plans) > 0 do %>
         <div class="soll-plan-versions">
           <%= if length(@soll.plans) > 1 do %>
@@ -1839,7 +1838,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
   # A plan write names the active view. One deleted since the page loaded
   # (another tab, the API) is noticed before the write: the screen degrades
-  # to Everything with Wealth's notice, and nothing is written -- not to the
+  # to Everything with a notice, and nothing is written -- not to the
   # gone view, and not to the Everything plan the screen falls back to
   # (#1091, review round). The write answers as a problem that says so (the
   # closing act of PR γ): the typed weights give way to Everything's plan,
@@ -2373,8 +2372,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # Which chips carry the plan dot (#1091, review round): the views, and
   # Everything (`nil`), in which this tree has a plan -- the plan the editor
   # below shows, active or draft. A portfolio-wide cash target alone is no
-  # plan of this tree. Wealth's dots keep the allocation engine's own
-  # definition.
+  # plan of this tree.
   defp planned_view_ids(plan_views, views),
     do: Enum.filter([nil | Enum.map(views, & &1.id)], &Map.has_key?(plan_views, &1))
 
@@ -2605,7 +2603,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # hints are read off `PlanSum.compute/5`, the function the allocation read
   # sums the stored plan with (ADR-0040, amendment of 2026-12-05, point 2):
   # the editor has no arithmetic of its own, so what it shows while a plan is
-  # typed is what Wealth, the Overview and the API answer once it is saved.
+  # typed is what the dashboards and the API answer once it is saved.
   # It runs on load, on every input and after a copy.
   #
   # The form holds percentages and the function fractions of the whole, so

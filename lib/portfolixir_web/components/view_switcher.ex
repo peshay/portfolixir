@@ -110,7 +110,7 @@ defmodule PortfolixirWeb.ViewSwitcher do
   end
 
   # Merges `view` into the path's existing query (rather than appending a
-  # second `?`), so surface state such as the Wealth tab (ADR-0022) survives
+  # second `?`), so surface state such as a tab (ADR-0022) survives
   # a view switch.
   defp view_href(path, view) do
     uri = URI.parse(path)

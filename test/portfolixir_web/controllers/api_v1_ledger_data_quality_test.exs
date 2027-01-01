@@ -390,7 +390,7 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
   # As an API client (and the LLM I connect over MCP),
   # I want the negative holdings over the API,
   # so that import debris from an unmodeled corporate action is visible to
-  # automation as the Wealth page reports it: per depot, and in total over
+  # automation as the data notes report it: per depot, and in total over
   # every depot, so a transfer's debris is told from a sale of shares never
   # held.
   test "a negative holding is listed per depot and in total" do

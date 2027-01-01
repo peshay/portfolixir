@@ -1,7 +1,6 @@
 defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   # „Kennzahlen-Zeile“ and „Allokation“ on a dashboard: each figure is its
-  # route's for the same scope and period and Wealth's tab „Allokation &
-  # Ziele“ draws it with the same module; the controls act on the widget
+  # route's for the same scope and period; the controls act on the widget
   # alone and store nothing. The hint of a tree without a plan is
   # test/portfolixir_web/dashboard/widgets/allocation_test.exs; how the
   # table is rows on a phone dashboard_section_one_form_test.exs.
@@ -101,14 +100,12 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   # As the operator who keeps „Allokation & Ziele“ as a dashboard,
   # I want its summary line as a widget,
   # so that the total, the cash quote and the period's TTWROR head my
-  # allocation as they head Wealth's tab, each figure the API's.
+  # allocation, each figure the API's.
   #
   # Acceptance criteria:
   # - The total incl. cash and the cash quote equal GET
   #   /api/v1/valuation's; the TTWROR equals GET
   #   /api/v1/performance?period=1y's, under the dashboard's 1J.
-  # - Wealth's tab draws the same line with the same module: its figures
-  #   read the same.
   # - The line links to all key figures on Holdings.
   test "the summary line draws the total, the cash quote and the period's TTWROR", %{conn: conn} do
     world!()
@@ -231,7 +228,7 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   # User story (Sprint 32 closing act, PR 2, coverage):
   # As the operator who works through the allocation on a dashboard,
   # I want a category's toggle, a slice of the sunburst and the
-  # worklist's column heads to act on this widget as they do on Wealth,
+  # worklist's column heads to act on this widget,
   # so that I can open a category, read a slice and rank the positions
   # without leaving the dashboard.
   #

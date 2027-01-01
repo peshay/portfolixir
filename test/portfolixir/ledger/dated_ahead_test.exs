@@ -57,7 +57,7 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
   end
 
   # User story (#1509, R-002):
-  # As the operator reading the Wealth page (and the agent reading the
+  # As the operator reading a dashboard (and the agent reading the
   # valuation and the performance over the API and MCP),
   # I want a deposit dated after today to count from its date,
   # so that the total with cash and the walk's end value state one amount
@@ -151,7 +151,7 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
   end
 
   # User story (ADR-0004's amendment of 2026-12-03 with ADR-0028 §2):
-  # As the operator reading the Wealth page (and the agent reading the
+  # As the operator reading a dashboard (and the agent reading the
   # valuation, the holdings and the performance over the API and MCP),
   # I want a split dated after today to count from its date for the price
   # as it already does for the quantity,
@@ -274,12 +274,12 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
 
   # User story (ADR-0004's amendment of 2026-12-03 with ADR-0010's of the same
   # day):
-  # As the operator reading the Wealth page (and the agent reading the
+  # As the operator reading a dashboard (and the agent reading the
   # valuation and the performance over the API and MCP),
   # I want today's figure converted at the newest rate dated on or before
   # today,
   # so that a rate stored for tomorrow, as a provider ahead of the server's time
-  # zone sends it, moves neither the Wealth total nor the walk's end value
+  # zone sends it, moves neither the total nor the walk's end value
   # until its day.
   test "a rate dated tomorrow moves neither a position nor a cash balance" do
     put_rate!("USD", ahead(-10), "1")

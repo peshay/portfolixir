@@ -5,7 +5,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   `ux-design-2026-11-21-idea-i56` 01, 03 and 06; Sprint 31 D4).
 
   Every figure is `Portfolixir.Portfolios.Allocation.for_portfolio/3` for
-  the first portfolio, the default steering tree (the one Wealth's
+  the first portfolio, the default steering tree (the one
   „Allokation & Ziele“ opens on) and the widget's view, the read
   `GET /api/v1/portfolios/:portfolio_id/allocation?classification_id=&view=`
   answers:
@@ -38,7 +38,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   03 „Allokation und Drift“ L of `ux-design-2026-12-08-sprint38/`) the
   table stands under two share bars, „Ist“ and „Soll“ (`shares/1`): each
   row's actual weight and the target its drift is measured against, in
-  the row's colour (Wealth's, `CategoryColors`), as wide as its weight;
+  the row's colour (`CategoryColors`), as wide as its weight;
   the table is their legend, a swatch in every row.
 
   **A category opens in place** (Sprint 43 A2; ADR-0062's amendment of
@@ -64,7 +64,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   classification's page, for the tree and the view the widget measures
   (Sprint 42 L2; ADR-0062's amendment of 2026-12-17, point 3), where the
   first plan is made too. With several portfolios the
-  basis line names the one it reads, the first, as Wealth opens on it.
+  basis line names the one it reads, the first.
   Without a tree, a portfolio or an active plan the widget says so in
   one quiet line.
 
@@ -134,7 +134,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         {:ok, allocation} ->
           %{
             state: :ok,
-            # Two securities of one name are told apart, as on Wealth.
+            # Two securities of one name are told apart.
             allocation: AllocationWidget.prepare(allocation).allocation,
             portfolio_id: portfolio.id,
             # Named on the widget only where another portfolio exists (MO4).
@@ -244,7 +244,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   @doc """
   The rows of a level. The top level (nil): the tree's top-level categories
   in the read's order, then cash unless the tree distributes it, each in the
-  colour Wealth draws it in (`CategoryColors`: the category's own, else the
+  colour every allocation draws it in (`CategoryColors`: the category's own, else the
   palette's in the tree's order; cash its own). A category's level: its
   subcategories, then its own securities, each in the read's order. A row's
   `opens` is the id of the category it opens, or nil.
@@ -808,7 +808,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         tree: ClassificationName.display(card.tree)
       )
 
-  # ADR-0040 §2, as Wealth's basis line says it: a plan whose top level
+  # ADR-0040 §2, as the section's basis line says it: a plan whose top level
   # allocates less than 100 % measures target and drift against that
   # portion (MO2).
   # Beside a cash target (amendment of 2026-12-05, points 4 and 5) only the

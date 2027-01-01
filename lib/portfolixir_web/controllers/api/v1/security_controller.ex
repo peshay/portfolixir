@@ -107,7 +107,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityController do
   # #1101 (plan D-7; the AGENTS.md metric rule): implausible_quote names a
   # ratio, so its rule travels in the envelope, with each listed security's
   # finding — the booking it contradicts, and since #1414 whether the
-  # security is held — for the agent to check, as Wealth's note names it
+  # security is held — for the agent to check, as the data note names it
   # for the operator.
   defp put_findings(envelope, "implausible_quote", securities) do
     Map.merge(envelope, %{

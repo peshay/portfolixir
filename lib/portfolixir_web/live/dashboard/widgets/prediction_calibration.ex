@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   The section widget „Kalibrierung“ `prediction_calibration` (Sprint 42
   P1; ADR-0055 §4; ADR-0062's amendment of 2026-12-13, point 2; board
   `ux-design-2026-12-13-sprint41/03`, „Kalibrierung“): the calibration
-  report of Wealth's tab „Prognosen“, moved here from
+  report of the page „Prognosen“, moved here from
   `PortfolixirWeb.PredictionsLive` so that one code path draws the
   section on the page (`summary/1` in its heading, `body/1` under it) and
   on a dashboard (`widget/1`).

@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.Portfolio.CategoryColors do
   @moduledoc """
-  The colours Wealth draws categories, cash and the unclassified rest in,
+  The colours the widgets draw categories, cash and the unclassified rest in,
   one source for the allocation sunburst and the stacked value chart (I23,
   FR-53), so a category looks the same on both tabs (the owner, 2026-11-07).
 

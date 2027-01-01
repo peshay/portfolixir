@@ -4,7 +4,7 @@ defmodule PortfolixirWeb.PolicyRuleReferences do
   board `ux-design-2026-09-24/06-view-rule-reach`).
 
   A rule belongs to the view it applies in — its context (ADR-0049 §1) — and
-  Wealth → Risk shows only the active view's rules, with no view switcher. So
+  The page „Risiko“ shows only the active view's rules, with no view switcher. So
   a refusal that names a rule links the rule's **name** to
   `/risk?view=<its context>` (`view=total` for a portfolio-wide rule), and
   says in the parenthesis which view that is. The link is a plain `href`, like
@@ -94,8 +94,8 @@ defmodule PortfolixirWeb.PolicyRuleReferences do
   end
 
   @doc """
-  One named rule: “name” (status, view “View”), the name a link to Wealth →
-  Risk in the view the rule applies in.
+  One named rule: “name” (status, view “View”), the name a link to the
+  page „Risiko“ in the view the rule applies in.
   """
   attr(:reference, :map, required: true)
 
@@ -118,7 +118,7 @@ defmodule PortfolixirWeb.PolicyRuleReferences do
     """
   end
 
-  @doc "Wealth → Risk in the view a rule applies in."
+  @doc "The page „Risiko“ in the view a rule applies in."
   @spec risk_href(rule_reference()) :: String.t()
   def risk_href(%{view_id: nil}), do: "/risk?view=total"
   def risk_href(%{view_id: view_id}), do: "/risk?view=#{view_id}"

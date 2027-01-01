@@ -688,7 +688,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # with the as-of date and to open a small set-balance dialog with the
   # account already chosen,
   # so that setting a balance happens where the account lives instead of an
-  # inline form under the Wealth chart that re-picks the account.
+  # inline form under the chart that re-picks the account.
   #
   # Acceptance criteria:
   # - Each cash-account row shows the account's derived balance and the date

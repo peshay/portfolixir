@@ -89,7 +89,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
   # As the operator steering single positions,
   # I want to enter a position's target in the same plan form as the
   # categories,
-  # so that the Wealth page's hint to "align the position targets on the
+  # so that the allocation's hint to "align the position targets on the
   # Classifications page" points at a field that exists.
   #
   # Acceptance criteria:

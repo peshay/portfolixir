@@ -231,7 +231,7 @@ defmodule Portfolixir.ReviewSeedTest do
   # instance in the German UI,
   # I want the seed to carry a bond whose coupon was imported with it, and
   # the file and its re-export beside the seed,
-  # so that Wealth's contribution table shows the coupon as the bond's
+  # so that the contribution table shows the coupon as the bond's
   # income and a second drop of either file books nothing.
   #
   # Acceptance criteria:
@@ -512,7 +512,7 @@ defmodule Portfolixir.ReviewSeedTest do
   # User story (Sprint 30 plan D-7, W2; board
   # ux-design-2026-11-15-sprint30/02-wealth-polish ③ and ⑤ to ⑦, drawn by
   # hand because the seed had neither case):
-  # As the reviewer walking the Wealth polish pass on the review instance,
+  # As the reviewer walking the polish pass of Sprint 30 on the review instance,
   # and its UAT persona,
   # I want the seed to carry a day of negative cash and a crash benchmark,
   # so that the tick below zero and the detected crash windows are met on

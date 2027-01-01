@@ -89,7 +89,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   #   reads the board sentence word for word in German: with two groups their
   #   counts first, then the groups separated by " · ".
   # - An account with no rate and a zero balance is not named.
-  # - The note holds no control and no link; the total opens Wealth.
+  # - The note holds no control and no link; the total opens „Bestände“.
   test "the note under the total reads the board sentence", %{conn: conn} do
     world = world()
     usd_account!(world, "USD Settlement", "1850")

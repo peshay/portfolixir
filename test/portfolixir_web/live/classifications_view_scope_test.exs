@@ -181,12 +181,12 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   # User story (#1091, the screen half; pick J10 A):
   # As a local portfolio maintainer steering a narrower slice of my holdings,
   # I want the classification screen to read the view I picked, with the view
-  # switcher I know from Wealth,
+  # switcher I know from the other pages,
   # so that a category's positions, value, cost and result are all about the
   # same scope, and the screen says which scope that is.
   #
   # Acceptance criteria:
-  # - The Wealth page's view switcher stands in a controls row under the
+  # - The view switcher stands in a controls row under the
   #   detail head, before the plan editor; the chosen view's chip is active.
   # - Under a view, "Positions" and "Value" read the view's positions, and
   #   "Cost" and "Result" the view's category result, in EUR. Opened, a
@@ -573,7 +573,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
   # Acceptance criteria (#1091; the I/O matrix's last rows):
   # - A view deleted while the page reads it degrades the screen to
-  #   "Everything" with Wealth's notice, never a crash.
+  #   "Everything" with a notice, never a crash.
   test "a view deleted while the page reads it degrades to Everything",
        %{conn: conn, tree: tree, view: view} = world do
     held!(world)
@@ -596,7 +596,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   # Acceptance criteria (#1091, review round):
   # - A view deleted after the page loaded is noticed before a write of its
   #   plan or its cash target: the screen degrades to "Everything" with
-  #   Wealth's notice and writes nothing, neither to the gone view nor to
+  #   a notice and writes nothing, neither to the gone view nor to
   #   Everything.
   # - The write answers with a refusal that names the view and says nothing
   #   was written, beside the notice (the closing act of PR γ): the typed
@@ -636,7 +636,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   end
 
   # Acceptance criteria (#1091, review round): a view that matches no
-  # accounts says so, in Wealth's words, instead of leaving every row "—"
+  # accounts says so, instead of leaving every row "—"
   # without a reason.
   test "a view that matches no accounts says so", %{conn: conn, tree: tree, view: view} do
     empty = view!("Nichts", [bucket!("Leer")])

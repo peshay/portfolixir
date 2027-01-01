@@ -503,27 +503,27 @@ defmodule Portfolixir.Portfolios.CategoryResultTest do
   # As a local portfolio maintainer reading a category's cost and result
   # (and the LLM I connect over MCP, reading the same roll-up),
   # I want a member without a quote valued at its last own trade price, the
-  # rule Wealth and the holdings read already use, with its price source
+  # rule the valuation and the holdings read already use, with its price source
   # named,
-  # so that a category's figures add up to what Wealth shows for the same
+  # so that a category's figures add up to what „Positionen“ shows for the same
   # positions instead of silently leaving trade-priced members out.
   #
   # Acceptance criteria:
   # - A member without a quote is covered at its last own trade price, its
   #   price_source :trade; a quoted member's is :quote.
   # - The category's invested, current value and result equal, exactly, the
-  #   sums Wealth's valuation and the holdings read give for those positions,
+  #   sums the valuation and the holdings read give for those positions,
   #   also for an HKD member at a rate that moved since its buys.
   # - A member with neither a quote nor a trade price stays excluded and
   #   named with no_usable_price.
   # - Every scope (the portfolio read, the every-portfolio read) follows the
   #   one rule.
   describe "one valuation rule: a member without a quote at its last own trade price (#1368)" do
-    test "the roll-up reads the same figures as Wealth and names each member's price source" do
+    test "the roll-up reads the same figures as the valuation and names each member's price source" do
       world = trade_priced_world()
       wealth = wealth_figures(world)
 
-      # The Wealth side first, so the identity below is against known figures.
+      # The valuation first, so the identity below is against known figures.
       assert_decimal(wealth.value, "3855")
       assert_decimal(wealth.invested, "3585")
       assert_decimal(wealth.result, "270")
@@ -640,7 +640,7 @@ defmodule Portfolixir.Portfolios.CategoryResultTest do
     Map.put(world, :covered, [alpha.id, beta.id, gamma.id])
   end
 
-  # What the valuation (the Wealth total) and the holdings read give for the
+  # What the valuation (the total of a dashboard) and the holdings read give for the
   # covered members, summed: the figures the roll-up must equal exactly.
   defp wealth_figures(world) do
     valuation = Valuation.for_portfolio(world.portfolio.id)

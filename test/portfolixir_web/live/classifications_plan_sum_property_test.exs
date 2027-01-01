@@ -16,7 +16,7 @@ defmodule PortfolixirWeb.ClassificationsPlanSumPropertyTest do
   # User story (Sprint 37 A1; #1484, finding R-003; ADR-0040, amendment of
   # 2026-12-05, point 2; the Sprint 37 plan's exit criterion 1):
   # As the operator who types a plan into the editor and then reads it on
-  # Wealth, and as the agent reading it over the API,
+  # a dashboard, and as the agent reading it over the API,
   # I want the editor's Σ and the allocation read's sum to be one figure for
   # every tree and every plan,
   # so that the editor never says "100% ✓" over a plan the engine reads as

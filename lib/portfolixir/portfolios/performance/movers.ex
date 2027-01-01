@@ -14,7 +14,7 @@ defmodule Portfolixir.Portfolios.Performance.Movers do
       the window, a position sold inside it included (`held_at_end: false`),
       by its money contribution in EUR
       (`Portfolixir.Portfolios.Performance.Contribution.for_view/2`, the read
-      Wealth's contribution table makes for a custom range).
+      „Beitrag je Position“ makes for an own period).
 
   ## The windows (§3)
 
@@ -351,7 +351,7 @@ defmodule Portfolixir.Portfolios.Performance.Movers do
 
   defp positions(_view_id, nil, nil, _today), do: {:ok, []}
 
-  # The read Wealth's contribution table makes for a custom range, in EUR.
+  # The read „Beitrag je Position“ makes for an own period, in EUR.
   # A view deleted between the holdings read and this one is not found.
   defp positions(view_id, from, to, today) do
     with {:ok, table} <- Contribution.for_view(view_id, period: {:range, from, to}, today: today) do

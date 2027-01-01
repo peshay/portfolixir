@@ -3,22 +3,22 @@ defmodule PortfolixirWeb.ValuationNotes do
   The names a valuation leaves out of its totals, built by one rule for every
   screen that says so (#1081, D-3; board `ux-design-2026-10-04/01-overview-total`).
 
-  Wealth's data-quality notes and the Overview's note under its total both
+  The data notes and the note under „Gesamtwert“ both
   name the rows a total leaves out — the held positions with no price, the
   ones with a price but no rate path, the cash accounts with no rate path —
   so the helpers that build those names live here rather than in either
-  LiveView. Wealth's notes render byte-identical to before they moved.
+  widget.
 
   Two differences are deliberate. The first: a retired held position with
   no price. The Overview names it, because it is out of the total the note
-  sits under; Wealth's no-price note leaves it out (PR #1102), because that
+  sits under; the data notes' no-price note leaves it out (PR #1102), because that
   note links to `?dq=missing_quote&holding=held`, a list without retired
   securities, and its count must equal that list.
 
   The second: the Overview labels a priced position's bracket "(Kurs 33,00
   USD)" (closing act of Sprint 19 PR α, UAT). Under "Nicht in der Summe" a
   bare bracket reads as the amount left out, which a cash account's is and a
-  position's price per unit is not. Wealth's sentence already says the
+  position's price per unit is not. The data notes' sentence already says the
   position "hat einen Preis", so its label keeps the bare bracket.
 
   UX-DR25: the count and the names both render, each row keeps its native

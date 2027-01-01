@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.RiskLive do
   @moduledoc """
-  The Wealth area's **Risk** tab (Sprint 14 D-2, design pick E1-A; board
+  The page **Risk** (Sprint 14 D-2, design pick E1-A; board
   `ux-design-2026-09-20/01-wealth-risk-surface`).
 
   The human half of two agent surfaces on one page, because they answer one

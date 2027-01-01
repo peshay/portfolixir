@@ -36,7 +36,7 @@ defmodule Portfolixir.Catalog.DataQuality do
   retired security's stopped feed and missing logo are expected (PR #1102,
   which replaced the rule that kept a never-priced retired security under
   `missing_quote`). Retiring is how the operator takes a sold-out or delisted
-  security out of these checks; it is the remedy the Wealth stale-quote
+  security out of these checks; it is the remedy the data notes' stale-quote
   finding names for a holding whose listing ended, and the one the securities
   delete names when research notes or policy-rule versions reference a
   security, which a merge cannot carry. So it must clear the Overview's
@@ -133,7 +133,7 @@ defmodule Portfolixir.Catalog.DataQuality do
   @doc """
   Whether a price from `date` is stale as of `today`: older than
   `stale_days/0`. This is the threshold `stale_quote` applies to one date, so
-  a marker under a price (issue 789), the filter chip and the Wealth finding
+  a marker under a price (issue 789), the filter chip and the data notes
   can never disagree. `nil` — never priced — is not stale: there is no price
   to mark (the never-priced case is `missing_quote`'s).
 
@@ -498,7 +498,7 @@ defmodule Portfolixir.Catalog.DataQuality do
   end
 
   # #1068 (D-15): the guard's own rule over the rows' securities, so the
-  # set is exactly what Wealth names, catalog-wide. A row without a security
+  # set is exactly what the data notes name, catalog-wide. A row without a security
   # is no finding.
   def refine(rows, "two_scales", _today) do
     flagged =

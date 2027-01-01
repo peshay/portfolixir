@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.TaxLive do
   @moduledoc """
-  Recorded tax statements as a Wealth tab (ADR-0031, FR-36).
+  Recorded tax statements (ADR-0031, FR-36).
 
   The maintainer transcribes the Verlustverrechnungstöpfe /
   Freistellungsauftrag block of a broker statement once a year and reads the

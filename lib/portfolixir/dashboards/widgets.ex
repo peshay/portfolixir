@@ -65,7 +65,7 @@ defmodule Portfolixir.Dashboards.Widgets do
 
   The dashboard's periods are `periods/0`, the fixed keys of the period
   vocabulary (`Portfolixir.Periods.keys/0`; ADR-0062's amendment of
-  2026-11-25, point 6; Sprint 32 T1), with `"1y"` the default as on Wealth;
+  2026-11-25, point 6; Sprint 32 T1), with `"1y"` the default;
   a keyed one, `year:YYYY`, is taken wherever a fixed one is.
 
   Nothing here reads data: a widget carries no figure of its own.
@@ -282,8 +282,8 @@ defmodule Portfolixir.Dashboards.Widgets do
       title: "Performance",
       group: "performance",
       # S the return and its spark, L the return and its course, XL the
-      # course by category (Sprint 31's S, M and L); „Zeile“ Wealth's
-      # section „Performance“ (Sprint 32 W1, `PerformanceSection`).
+      # course by category (Sprint 31's S, M and L); „Zeile“ the
+      # whole section (Sprint 32 W1, `PerformanceSection`).
       sizes: ~w(S L XL row full),
       source: %{
         routes: [
@@ -501,7 +501,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       title: "Key figures line",
       group: "allocation",
       # Sprint 32 W2 (I57; board 02 ②): the summary line that heads
-      # Wealth's tab „Allokation & Ziele“, a section widget in the size
+      # the starter „Allokation & Ziele“, a section widget in the size
       # „Zeile“; not W1's „Kennzahlen“ (`wealth_key_figures`). Its TTWROR
       # is the performance read's over the period, by performance's rule.
       sizes: ~w(row),
@@ -526,7 +526,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "allocation",
       title: "Allocation",
       group: "allocation",
-      # Sprint 32 W2 (I57; board 02 ②): Wealth's section „Allokation“ —
+      # Sprint 32 W2 (I57; board 02 ②): the section „Allokation“ —
       # tree or positions, the sunburst, the drift table with the
       # display-only hints of ADR-0023, the classification choice — a
       # section widget in the size „Zeile“.
@@ -549,8 +549,8 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "snapshot_comparison",
       title: "Comparison against a snapshot",
       group: "performance",
-      # Sprint 32 W3 (I57; board 02 ②): the comparison that heads Wealth's
-      # tab „Snapshots“ (ADR-0027), a section widget in the size „Zeile“;
+      # Sprint 32 W3 (I57; board 02 ②): the comparison that heads the
+      # page „Snapshots“ (ADR-0027), a section widget in the size „Zeile“;
       # a snapshot carries its own scope, so it takes no view.
       sizes: ~w(row),
       source: %{
@@ -699,10 +699,9 @@ defmodule Portfolixir.Dashboards.Widgets do
     },
     # --- S32 W4 end ---
     # --- S32 W1 begin ---
-    # Sprint 32 W1 (I57; board 02 ①): the sections of Wealth's tab
-    # „Bestände“ as section widgets, each drawn by its module under
-    # `PortfolixirWeb.Dashboard.Widgets` from the read its section reads,
-    # the module Wealth draws the section with.
+    # Sprint 32 W1 (I57; board 02 ①): the sections of „Bestände“
+    # as section widgets, each drawn by its module under
+    # `PortfolixirWeb.Dashboard.Widgets` from the read its section reads.
     %{
       key: "wealth_key_figures",
       title: "Key figures",
@@ -761,7 +760,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "contribution",
       title: "Contribution by position",
       group: "performance",
-      # „Zeile“ Wealth's table; L the period's result and the six largest
+      # „Zeile“ the whole table; L the period's result and the six largest
       # (Sprint 38 C3), XL the eight largest with their start and end
       # value (plan W1).
       sizes: ~w(L XL row),
@@ -875,7 +874,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     # --- S42 P1 begin ---
     # Sprint 42 P1 (ADR-0062's amendment of 2026-12-13, point 2, and of
     # 2026-12-17, point 4; boards ux-design-2026-12-13-sprint41/03 and
-    # ux-design-2026-12-17-sprint42/01 ①): the two sections of Wealth's tab
+    # ux-design-2026-12-17-sprint42/01 ①): the two sections of the page
     # „Prognosen“, one read each. Their filters are each widget's own, for
     # the page's life, never stored; a prediction belongs to no view and
     # the page reads no period (ADR-0055 §4), so neither takes one. The
@@ -1119,7 +1118,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   @spec periods() :: [String.t()]
   def periods, do: @periods
 
-  @doc "The dashboard's default period, Wealth's: one year."
+  @doc "The dashboard's default period: one year."
   @spec default_period() :: String.t()
   def default_period, do: @default_period
 

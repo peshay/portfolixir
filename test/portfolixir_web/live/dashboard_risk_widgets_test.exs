@@ -1,11 +1,11 @@
 defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   # Sprint 32 W4 (I57; ADR-0062's amendment of 2026-11-25, points 3, 5 and
   # 7; plan D-7; planning board ux-design-2026-11-25-sprint32/02 ②): the
-  # sections of Wealth's tab „Risiko“ as section widgets. Each widget's
-  # module draws its section on the tab and on a dashboard, so one code path
+  # sections of the page „Risiko“ as section widgets. Each widget's
+  # module draws its section on the page and on a dashboard, so one code path
   # draws both, and every figure it draws is compared with its route's for
   # the same scope. The rule dialog, the crash benchmark and the crash
-  # windows are set on the tab, linked. The kinds and the starter „Risiko“
+  # windows are set on the page, linked. The kinds and the starter „Risiko“
   # are rows of test/portfolixir/dashboards/widgets_test.exs and
   # starters_test.exs; what a lens widget says of a figure that is missing,
   # a band or a threshold is

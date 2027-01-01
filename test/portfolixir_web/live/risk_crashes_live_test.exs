@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.RiskCrashesLiveTest do
-  # The Crashes section on Wealth's Risk tab (ADR-0058 §9), driven as the
+  # The Crashes section on the page Risk (ADR-0058 §9), driven as the
   # operator drives it: the window chosen in the select, the list and the
   # universe switched, the crash benchmark chosen inline, a window named,
   # drawn and deleted, „Im Depot ansehen“ followed. Every list it shows is
@@ -93,7 +93,7 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
 
   # User story (ADR-0058 §9; board 01 ①, plan D-5 P1 to P4):
   # As the operator,
-  # I want a Crashes section on Wealth's Risk tab that opens on the newest
+  # I want a Crashes section on the page Risk that opens on the newest
   # crash window, my view's holdings and the losers,
   # so that I see at once what the latest fall did to what I hold.
   #

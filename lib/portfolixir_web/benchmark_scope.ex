@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.BenchmarkScope do
   @moduledoc """
-  Remembers the Wealth page's benchmark selection across requests
+  Remembers the benchmark selection of „Wertentwicklung“ across requests
   (ADR-0046 §4: the selection is explicit per request in v1 — a query
   parameter the page remembers in the session).
 
@@ -137,7 +137,7 @@ defmodule PortfolixirWeb.BenchmarkScope do
   @doc """
   The rate a percentage names (`2.5` is 2.5 % p.a.) as the fraction the
   engine reads, through the same bound and scale as `parse_rate/1`:
-  `{:ok, rate}` or `:error`. The Wealth page's rate field and the sale
+  `{:ok, rate}` or `:error`. The rate field of „Wertentwicklung“ and the sale
   hindsight's (Sprint 26 V3, `PortfolixirWeb.SaleHindsightSection`) both
   read their percentage through it.
   """

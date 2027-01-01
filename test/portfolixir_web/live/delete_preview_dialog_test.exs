@@ -233,7 +233,7 @@ defmodule PortfolixirWeb.DeletePreviewDialogTest do
   # ux-design-2026-09-24/06-view-rule-reach; V4, #894):
   # As the operator whose delete is refused because rules read the subject,
   # I want the dialog to name each rule, its status and the view it applies
-  # in, and the name to take me to Wealth → Risk in that view,
+  # in, and the name to take me to the page Risk in that view,
   # so that I find the rule where the message says it is.
   #
   # Acceptance criteria:

@@ -6,7 +6,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # (34 significant digits, half-up), and was recomputed independently in
   # Python's `decimal` at the same precision. The price side must agree with
   # `WindowReturn` (sale hindsight's function) and the money side with
-  # ADR-0051's contribution read (Wealth's table) to the last digit. The file
+  # ADR-0051's contribution read („Beitrag je Position“) to the last digit. The file
   # is long and stays one: each case writes the bookings and closes of its own
   # world out, so that its figures can be followed by hand.
   use Portfolixir.DataCase, async: true
@@ -304,7 +304,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # I want the price ranking over what I hold today and the money ranking
   # over every position the week touched,
   # so that a split is not a crash, a position bought and sold inside the
-  # week shows what it made, and both agree with Wealth's table.
+  # week shows what it made, and both agree with „Beitrag je Position“.
   #
   # Acceptance criteria:
   # - A split inside the window reads in the current display basis: 200
@@ -316,11 +316,11 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   #   contribution.
   # - A position held over the whole window without flows reads the same
   #   sign in both rankings.
-  # - Each contribution equals Wealth's table (ADR-0051's view read) for the
+  # - Each contribution equals „Beitrag je Position“ (ADR-0051's view read) for the
   #   custom window S + 1 to T, every term of the row.
   # - Nothing outside the view is ranked.
   # - A security flagged as a benchmark is ranked like any other held one.
-  test "a split, a round trip and the scope: both rankings, Wealth's figures" do
+  test "a split, a round trip and the scope: both rankings, the contribution read's figures" do
     world = base_world(name: "Week World", cash_name: "Week Cash", depot_name: "Week Depot")
     outside = add_depot(world.portfolio, cash_name: "Outside Cash", depot_name: "Outside Depot")
     view = view_over!([world.depot], [world.cash])
@@ -403,8 +403,8 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
       assert Decimal.compare(price_row.return, 0) == Decimal.compare(money_row.contribution, 0)
     end
 
-    # Wealth's table for the same custom window, the read Wealth's
-    # Performance tab makes, term for term.
+    # „Beitrag je Position“ for the same own period, the read the
+    # section makes, term for term.
     {:ok, wealth} =
       Contribution.for_view(view.id,
         period: {:range, ~D[2026-11-09], today},

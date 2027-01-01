@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.Risk.CrashSection do
   @moduledoc """
-  The **Crashes** section on Wealth's Risk tab (Sprint 29 C6; FR-54, #1421;
+  The **Crashes** section on the page Risk (Sprint 29 C6; FR-54, #1421;
   ADR-0058 §9 and its amendment's F1 to F4; board
   `ux-design-2026-11-12-sprint29/01-crash-section`, and board 02 ④ for the
   crash benchmark's inline choice; plan D-5 P1 to P9 and Q2).

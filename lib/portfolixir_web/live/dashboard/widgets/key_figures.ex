@@ -2,9 +2,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   @moduledoc """
   The section widget „Kennzahlen“ `wealth_key_figures` (I57; Sprint 32 W1;
   ADR-0062's amendment of 2026-11-25, point 3; plan D-12; planning boards
-  `ux-design-2026-11-25-sprint32/02` ① and `06` ①, variant A): Wealth's
-  key-figure band of the tab „Bestände“, drawn as the owner picked it on
-  board 06 — the total with what it consists of, the period's Ergebnis,
+  `ux-design-2026-11-25-sprint32/02` ① and `06` ①, variant A),
+  drawn as the owner picked it on board 06 — the total with what it consists of, the period's Ergebnis,
   TTWROR and IRR on one line, and under them the value bridge Anfang +
   Nettoflüsse + Ergebnis = heute with the multiplier. At S and M it draws
   what the wealth consists of and not the total, which „Gesamtwert“ shows
@@ -21,10 +20,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   /api/v1/performance` answers for the same parameters
   (`Portfolixir.Dashboards.Widgets.source_params/3`, then
   `PortfolixirWeb.Api.V1.PeriodParam.resolve/1`, as the route reads them).
-  Both are read in the first portfolio's base currency, as Wealth reads
-  them. The figure functions Wealth's band draws with live here
-  (`result/1`, `money_weighted_value/1`, `short_window?/1`), so the band
-  and the widget compute each figure by one function.
+  Both are read in the first portfolio's base currency. The
+  figure functions live here (`result/1`, `money_weighted_value/1`,
+  `short_window?/1`), so every widget that draws a figure computes it by
+  one function.
 
   **The bridge adds up, or says it does not** (`bridge/1`): its four
   figures are the read's own, each as it reads at two places; where the
@@ -117,10 +116,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     }
   end
 
-  # -- the figures, one function each for Wealth's band and the widget ------------
+  # -- the figures, one function each for every widget that draws it ------------
 
   @doc """
-  The period's result, which Wealth's band calls the period's gain: the
+  The period's result: the
   performance read's `result` (`GET /api/v1/performance`), the end value
   minus the start value minus the net external flows, so a deposit never
   reads as performance (it stays consistent with the TTWROR beside it).
@@ -164,7 +163,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   with its dash: one day alone has no rate (YTD on 1 January), and the days
   without money. Nil where there is a figure, or no word for its reason. Every
   place that draws the figure says them: „Kennzahlen“, „Gesamtwert“ and
-  „Wertentwicklung“ at each size, and Wealth's band.
+  „Wertentwicklung“ at each size.
   """
   @spec no_rate(map() | nil) :: String.t() | nil
   def no_rate(%{start_date: %Date{} = day, end_date: day} = performance) do

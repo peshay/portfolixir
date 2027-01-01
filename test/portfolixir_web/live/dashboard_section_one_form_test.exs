@@ -78,7 +78,7 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   #   (the return is „TTWROR“, the frozen value „Frozen value“), its pairs
   #   have the head's names in the head's order, the currency in them, and
   #   with a benchmark in the address its name last.
-  # - A section draws no phone rows of Wealth's beside its table.
+  # - A section draws no phone rows beside its table.
   # - A head that holds a control is marked for the row form's strip, any
   #   other is not.
   test "each section's table is rows with their lead and their named pairs", %{conn: conn} do

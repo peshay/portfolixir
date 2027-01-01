@@ -194,11 +194,11 @@ defmodule PortfolixirWeb.ValuationNotesTest do
   end
 
   # User story (#406, owner decision 2026-07-31; #1081 closing act):
-  # As a reader of Wealth's note, whose sentence says the position has a
+  # As a reader of the data note, whose sentence says the position has a
   # price,
   # I want the price in a bare bracket after the name,
   # so that the word does not stand twice.
-  test "Wealth's note names a price without calling it one" do
+  test "the data note names a price without calling it one" do
     label = fn position ->
       Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
         ValuationNotes.unvalued_entry_label(position, position.unvalued_reason)

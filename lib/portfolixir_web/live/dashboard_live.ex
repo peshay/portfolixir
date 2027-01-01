@@ -30,8 +30,8 @@ defmodule PortfolixirWeb.DashboardLive do
     ADR-0062's amendments of 2026-12-08, point 3, and 2026-12-10). The
     Overview's cards are the kinds `total_value`, `data_quality`, `due`,
     `off_target`, `movers`, `bitcoin_cycle` and `sale_review`, each drawing
-    exactly the read the card drew (§12). Sprint 31 D4 adds the four from
-    Wealth's sections — `performance`, `allocation_drift`, `snapshots` and
+    exactly the read the card drew (§12). Sprint 31 D4 adds four
+    sections — `performance`, `allocation_drift`, `snapshots` and
     the crashes (`dips` since Sprint 44), each drawn by its module under
     `PortfolixirWeb.Dashboard.Widgets` from its source's read for the
     widget's scope and its period (below) — gives „Gesamtwert“ and
@@ -915,7 +915,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # last asked under each name until its read lands. A read per scope is
   # named by its scope and its slot — `:follows` for an item that follows
   # the dashboard's period, `{:pinned, period}` for a pin — so the newest
-  # period wins per scope, as Wealth's walk does.
+  # period wins per scope.
   defp read(socket, name, key, fun) do
     if connected?(socket) do
       socket
@@ -1119,7 +1119,7 @@ defmodule PortfolixirWeb.DashboardLive do
         # ADR-0063: what the switch of a tile shows, by the item
         # (`Widget.full_key/1`); the page's state, never stored.
         tile_switches: %{},
-        # „Positionen“'s columns, restored by the browser under Wealth's key,
+        # „Positionen“'s columns, restored by the browser under its stored key,
         # and its picker.
         holdings_columns: PositionsWidget.default_columns(),
         column_picker_open?: false,
@@ -1373,7 +1373,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S42 P1 begin ---
   # Sprint 42 P1 (ADR-0062's amendments of 2026-12-13, point 2, and
-  # 2026-12-17, point 4): the sections of Wealth's tab „Prognosen“. Each
+  # 2026-12-17, point 4): the sections of the page „Prognosen“. Each
   # widget reads under its own author and model, so two widgets on the
   # same filters draw one answer, of either kind: a call is resolved once
   # for both (`PredictionRead`; issue 1505). A status narrows the list's
@@ -1493,10 +1493,10 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S42 T1 end ---
 
   # --- S32 W4 begin ---
-  # Sprint 32 W4 (I57; board 02 ②): the section widgets of Wealth's tab
+  # Sprint 32 W4 (I57; board 02 ②): the section widgets of the page
   # „Risiko“. The four lens widgets share one read per scope, the own
   # rules theirs; the crash section reads in its own component, as on the
-  # tab, and needs the first portfolio.
+  # page, and needs the first portfolio.
   @lens_kinds ~w(key_figures top_holdings concentration asset_class_limits)
 
   defp start_risk_sections(socket, items) do
@@ -1527,7 +1527,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W4 end ---
 
   # --- S32 W3 begin ---
-  # Sprint 32 W3 (I57; board 02 ②): the section widgets of Wealth's tab
+  # Sprint 32 W3 (I57; board 02 ②): the section widgets of the page
   # „Snapshots“. The comparison reads the snapshot the list picked (nil:
   # the newest), the list once; each lands in its own map.
   defp start_snapshot_sections(socket, items) do
@@ -1550,7 +1550,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W3 end ---
 
   # --- S32 W2 begin ---
-  # Sprint 32 W2 (I57; board 02 ②): the section widgets of Wealth's tab
+  # Sprint 32 W2 (I57; board 02 ②): the section widgets of
   # „Allokation & Ziele“. „Kennzahlen-Zeile“ reads per scope and period,
   # as the performance reads do; „Allokation“ per scope and the tree its
   # widget picked (nil: the default tree). Each lands in its own map, so a
@@ -1584,7 +1584,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W2 end ---
 
   # --- S32 W1 begin ---
-  # Sprint 32 W1 (I57; board 02 ①): the section widgets of Wealth's tab
+  # Sprint 32 W1 (I57; board 02 ①): the section widgets of
   # „Bestände“. Each kind's module reads its section's source for the
   # item's scope, and its period where it takes one, in the background; the
   # answers land in `sections` under `{kind, scope, period}` (`nil` for a
@@ -1920,7 +1920,7 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # The card's data: the deduplicated cross-portfolio view valuation in the
-  # first portfolio's base currency (display continuity with the Wealth page),
+  # first portfolio's base currency (the one every dashboard shows),
   # plus the YTD TTWROR as the change signal — computed over the same
   # cross-portfolio view scope as the valuation (#577), so the total and the
   # return always cover the same accounts.
@@ -1942,7 +1942,7 @@ defmodule PortfolixirWeb.DashboardLive do
       # always came out English ("EVERYTHING" after the card's CSS uppercase).
       name: view && view.name,
       # #1122: the card's own view id (nil for Everything), so the note can
-      # name the session's view where Wealth would open on another.
+      # name the session's view where a page would open on another.
       view_id: view_id,
       valuation: valuation,
       # #1320 (Sprint 31 D3): the twins among the positions the total
@@ -1954,8 +1954,8 @@ defmodule PortfolixirWeb.DashboardLive do
     }
   end
 
-  # The card's base currency: the first portfolio's, for display continuity
-  # with the Wealth page. Read before the async block's pricing pass so both
+  # The card's base currency: the first portfolio's, the one every
+  # dashboard shows. Read before the async block's pricing pass so both
   # cover the same currency.
   defp base_currency do
     first = Portfolios.first_portfolio()
@@ -2803,7 +2803,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S32 W2 begin ---
   # „Allokation“'s controls on a dashboard (Sprint 32 W2), each naming its
-  # widget by its id suffix (`item`): the state changes as on Wealth, by
+  # widget by its id suffix (`item`): the state changes by
   # the section's own functions, for the page's life; nothing is stored.
   # A pick of another tree reads its allocation.
   def handle_event("set_allocation_mode", %{"item" => uid, "mode" => mode}, socket) do
@@ -2868,7 +2868,7 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # A tap on the centre or outside the chart, or Escape, brings the total
-  # back; another key changes nothing (#1366 line 1, as on Wealth).
+  # back; another key changes nothing (#1366 line 1).
   def handle_event("clear_segment", %{"key" => key}, socket) when key != "Escape",
     do: {:noreply, socket}
 
@@ -2962,7 +2962,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # The overview handles no other events; one pushed to it changes nothing
   # (E25 S4, F17).
   # --- S32 W1 begin ---
-  # „Alle anzeigen“ of a „Beitrag je Position“ widget, as on Wealth: the
+  # „Alle anzeigen“ of a „Beitrag je Position“ widget: the
   # widget named by its id suffix shows every position, or the ten largest
   # again. Nothing is stored.
   def handle_event("toggle_contribution_all", %{"item" => uid}, socket) when is_binary(uid) do
@@ -3038,8 +3038,8 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S42 T1 end ---
 
-  # „Positionen“'s column picker, as on Wealth: the pick, or the browser's
-  # restore under Wealth's key (the ColumnPrefs hook), and the popover.
+  # „Positionen“'s column picker: the pick, or the browser's
+  # restore under its stored key (the ColumnPrefs hook), and the popover.
   def handle_event("set_holdings_columns", %{"columns" => columns}, socket)
       when is_list(columns) do
     chosen = PositionsWidget.choose(columns)
@@ -4861,7 +4861,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # The four kinds Sprint 31's D4 draws (ADR-0062 §12), each in its own
   # module under `PortfolixirWeb.Dashboard.Widgets`.
   # --- S32 W1 begin ---
-  # „Performance“ at „Zeile“: Wealth's section (Sprint 32 W1).
+  # „Performance“ at „Zeile“: the whole section (Sprint 32 W1).
   defp widget(%{item: %{kind: "performance", size: "row"} = item} = assigns) do
     state = view_state(assigns, item)
 
@@ -4989,8 +4989,8 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # --- S32 W2 begin ---
-  # The section widgets of Wealth's tab „Allokation & Ziele“ (Sprint 32
-  # W2), each drawn by the module Wealth draws its section with.
+  # The section widgets of „Allokation & Ziele“ (Sprint 32 W2), each drawn
+  # by its module.
   defp widget(%{item: %{kind: "summary_line"} = item} = assigns) do
     assigns = assign(assigns, :card, Map.get(assigns.summary_lines, {item.scope, assigns.period}))
 
@@ -5026,8 +5026,8 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W2 end ---
 
   # --- S32 W3 begin ---
-  # The section widgets of Wealth's tab „Snapshots“ (Sprint 32 W3), each
-  # drawn by the module the tab draws its section with.
+  # The section widgets of the page „Snapshots“ (Sprint 32 W3), each
+  # drawn by the module the page draws its section with.
   defp widget(%{item: %{kind: "snapshot_comparison"}} = assigns) do
     assigns =
       assign(assigns, :card, Map.get(assigns.snapshot_comparisons, assigns.snapshot_selected))
@@ -5054,7 +5054,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W3 end ---
 
   # --- S42 P1 begin ---
-  # The section widgets of Wealth's tab „Prognosen“ (Sprint 42 P1), each
+  # The section widgets of the page „Prognosen“ (Sprint 42 P1), each
   # drawn by the module the page draws its section with, under its own
   # filters.
   defp widget(%{item: %{kind: "prediction_calibration"} = item} = assigns) do
@@ -5080,8 +5080,8 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S42 P1 end ---
 
   # --- S32 W4 begin ---
-  # The section widgets of Wealth's tab „Risiko“ (Sprint 32 W4), each
-  # drawn by the module the tab draws its section with.
+  # The section widgets of the page „Risiko“ (Sprint 32 W4), each
+  # drawn by the module the page draws its section with.
   # --- S42 T1 begin ---
   # The section of the tab „Steuern“ (Sprint 42 T1), drawn by the module
   # the page draws its section with, under its own taxpayer and year.
@@ -5221,8 +5221,8 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W4 end ---
 
   # --- S32 W1 begin ---
-  # The section widgets of Wealth's tab „Bestände“ (Sprint 32 W1), each
-  # drawn by the module Wealth draws its section with.
+  # The section widgets of „Bestände“ (Sprint 32 W1), each drawn by its
+  # module.
   defp widget(%{item: %{kind: "wealth_key_figures"} = item} = assigns) do
     assigns =
       assign(assigns, :card, Map.get(assigns.sections, {item.kind, item.scope, assigns.period}))
@@ -5478,7 +5478,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # old Overview strip's cells): the period's result, the performance
   # read's `result` (end value less start value less net flows); its
   # money-weighted return, the IRR or under a year the period's MWR, by
-  # the function „Kennzahlen“ and Wealth's band use; both as `GET
+  # the function „Kennzahlen“ and its „Zeile“ use; both as `GET
   # /api/v1/performance` answers them for the item's period. Then the cash
   # quote, the valuation read's (`GET /api/v1/valuation`). Each cell
   # holds its place while its read runs.
@@ -6060,7 +6060,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # Categories drifting beyond ±5 pp against the default steering tree's plan
   # for the default view (ADR-0020: SOLL plans are view-bound; `nil` view =
-  # the Gesamt plan) — the same tree the Wealth page defaults to (first custom
+  # the Gesamt plan) — the same tree „Allokation“ opens on (first custom
   # classification, else asset class; review finding) — worst offenders first.
   # Only rows that carry a target count — an untargeted parent's "drift" is
   # not an alert. The cash row joins under the same rule when a cash target is

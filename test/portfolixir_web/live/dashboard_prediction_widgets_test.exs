@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
-  # The sections of Wealth's tab „Prognosen“ on a dashboard, „Kalibrierung“
+  # The sections of the page „Prognosen“ on a dashboard, „Kalibrierung“
   # and „Alle Prognosen“ (ADR-0055 §§4-5): the author, the model and the
   # status are each widget's own filters, kept for the page's life by the
   # item, never stored; every figure and row is its route's answer for the

@@ -61,7 +61,7 @@ defmodule PortfolixirWeb.ApiV1DataQualityTest do
   # I want to ask for every security whose quotes contradict its own
   # bookings, held or not, with the booking each one contradicts, whether
   # it is held, and the rule,
-  # so that I can work the set the Overview counts and Wealth names, and
+  # so that I can work the set the Overview counts and the data notes name, and
   # check each finding without a second read.
   #
   # Acceptance criteria:

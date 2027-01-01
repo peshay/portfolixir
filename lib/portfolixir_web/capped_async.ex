@@ -11,7 +11,7 @@ defmodule PortfolixirWeb.CappedAsync do
   qualified (`CappedAsync.start_async(...)`) after `require`.
 
   `start_latest/3` (#1058) is for a load a page may ask for again before the
-  last one answered, such as Wealth's contribution walk on a period switch:
+  last one answered, such as a contribution walk on a period switch:
   one task per name at a time. An ask while one runs starts nothing and is
   kept as the latest, replacing any older one, and `landed/2`, which the
   page's `handle_async/3` for that name calls first, starts it once the

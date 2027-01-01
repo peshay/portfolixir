@@ -1421,7 +1421,7 @@ seed_quotes.(corvid, [%{date: Date.add(today, -9), close: "64.20"}])
 # 16a. M3 (#1055): "Tagesgeld CHF" receives 2,000.00 CHF four weeks before
 #      CHF's first stored rate, counts zero until that rate, and then brings
 #      its whole balance into "Value without an exchange rate" (#1690).
-#      Wealth's contribution table names it for any period covering both days
+#      the contribution table names it for any period covering both days
 #      (the default, one year): "zählte an einigen Tagen … null" and "Mit dem
 #      ersten Wechselkurs am …". The first rate is stored here, sixteen weeks back,
 #      before step 12's; a database seeded long ago that already holds an
@@ -1582,7 +1582,7 @@ for {security, close} <- [{harborline, "33.00"}, {larkspur, "27.50"}] do
 end
 
 # 16d. M7 (#1068): three bonds priced on two scales, all held in the Demo
-#      Depot more than a year back, so Wealth names them and the Overview's
+#      Depot more than a year back, so the data notes name them and the Overview's
 #      data-quality line counts them ("3 Anleihen auf zwei Skalen bepreist").
 #      Forward: quotes near 100 beside a booked price per unit near 1 — the
 #      failure the note describes, a Portfolio Performance export that
@@ -1685,7 +1685,7 @@ IO.puts("Sprint 19 surfaces: Tagesgeld CHF, Larkspur, #{usd_portfolio.name}, thr
 agent = Actor.api_token_rw("review seed")
 
 # 17a. H14: a rule the operator created and the agent renamed. Its version
-#      stays the operator's; its name carries the Agent mark on Wealth ->
+#      stays the operator's; its name carries the Agent mark on
 #      Risk and in the rule dialog (name_author agent).
 if rule_named.("Barreserve höchstens 30 %", nil) == nil do
   unnamed =
@@ -1895,7 +1895,7 @@ IO.puts("Sprint 21 surfaces: an agent-named rule and statement, Thornbury, Wexmo
 # α4 (#928): a bond with a coupon, round trip 2. ADR-0051's I12 history is
 # imported into a portfolio of its own, "Anleihen", from
 # priv/demo/pp_json_bond_coupon_demo.json: the coupon keeps its bond. Over
-# 01.01.2026 – 30.06.2026 Wealth's contribution table reads the bond 525,00
+# 01.01.2026 – 30.06.2026 the contribution table reads the bond 525,00
 # EUR (Erträge 400,00) and Zinsen 1,10 EUR, the result 526,10 EUR, in a
 # view of the portfolio alone (the README says how). The Imports page books
 # into the default portfolio (ADR-0024), so the second-drop check is made
@@ -2180,7 +2180,7 @@ if Portfolixir.Predictions.list_predictions() == [] do
 end
 
 # 23. A crash window (issue 1435, Sprint 29 L3 with C6; board
-#     ux-design-2026-11-12-sprint29/06-control-bar): Wealth › Risk's
+#     ux-design-2026-11-12-sprint29/06-control-bar): Risk's
 #     Crashes section shows its bar of labelled controls (Fenster, Liste,
 #     Wertpapiere) only once a window exists, and the seed chose no crash
 #     benchmark and drew no window, so the walk never reached that bar. One

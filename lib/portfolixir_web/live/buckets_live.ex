@@ -987,7 +987,7 @@ defmodule PortfolixirWeb.BucketsLive do
 
   # ADR-0024: every depot and cash account is managed here, regardless of the
   # internal portfolio compatibility record it happens to be bound to. The
-  # rows' figures are the view-scoped valuations the Wealth page shows under
+  # rows' figures are the view-scoped valuations a dashboard shows under
   # each view (one pricing pass shared across them, ADR-0035); the usage lines
   # are composed from the instance-wide assignment maps the scope resolution
   # itself reads.

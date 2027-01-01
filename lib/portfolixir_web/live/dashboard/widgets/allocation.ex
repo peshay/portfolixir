@@ -29,8 +29,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   line and the notes (ADR-0022's amendment of 2026-11-21, point 3).
 
   The ids of a section drawn on a dashboard carry the widget's prefix
-  (`prefix`), so two widgets never share one; on Wealth the prefix is
-  empty and the ids are the page's own. It draws one form in every width
+  (`prefix`), so two widgets never share one. It draws one form in every width
   class (ADR-0062's amendment of 2026-12-13, point 1; Sprint 41 N3): the
   same markup, drawn once (`widget--single-form`), its drift table rows
   under a tile of 440 px.
@@ -65,8 +64,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   The allocation of `portfolio_id` in the tree `classification_id`, with
   the read's options (`view:`, `pricing_context:`): `{:ok, nil}` without a
   tree (#1366: no classification, no allocation), else what
-  `Allocation.for_portfolio/3` answers. Wealth's reads call it, and the
-  widget's.
+  `Allocation.for_portfolio/3` answers.
   """
   @spec allocation_for(integer(), integer() | nil, keyword()) ::
           {:ok, map() | nil} | {:error, term()}
@@ -76,7 +74,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     do: Allocation.for_portfolio(portfolio_id, classification_id, opts)
 
   @doc """
-  A loaded allocation made ready to draw, Wealth's one landing spot: each
+  A loaded allocation made ready to draw, the one landing spot: each
   category's display colour resolved, a twin's identifier on each
   position, and the two lookups the collapsible tree needs (each
   category's parent, and the categories with child categories). `nil`
@@ -1095,7 +1093,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   attr(:state, :map, required: true, doc: "the widget's controls (`initial_state/0`)")
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Allokation“: Wealth's section in its frame."
+  @doc "The widget „Allokation“: the section in its frame."
   def widget(assigns) do
     assigns =
       assign(assigns,
@@ -1154,7 +1152,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     """
   end
 
-  # -- helpers moved from Wealth (Sprint 32 W2) ---------------------------------------
+  # -- helpers ------------------------------------------------------------------------
 
   # The rows a threshold keeps, for the summary line's count. Same predicate
   # as the table itself, so the number can never disagree with the rows.

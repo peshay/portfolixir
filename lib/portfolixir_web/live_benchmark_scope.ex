@@ -2,8 +2,8 @@ defmodule PortfolixirWeb.LiveBenchmarkScope do
   @moduledoc """
   Reads the benchmark selection `PortfolixirWeb.BenchmarkScope` stored into
   every LiveView (ADR-0046 §4), as `:active_benchmark_selectors` — the raw
-  selector strings, at most two. Resolving them against the catalog is the
-  Wealth page's job; other pages carry the assign untouched.
+  selector strings, at most two. Resolving them against the catalog is a
+  dashboard's job; other pages carry the assign untouched.
 
   A `?benchmark[]=` / `?benchmark_rate=` in the page's own address wins over
   the session (E25 S7 review round, S7E-4): a choice from another site is

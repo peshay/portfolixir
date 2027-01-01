@@ -262,7 +262,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   attr(:target, :any, required: true, doc: "handles `dips_pick`, `dips_sort` and `dips_all`")
 
   @doc """
-  The full size's table on a page that is no dashboard: Wealth's Risk tab, over
+  The full size's table on a page that is no dashboard: the page „Risiko“, over
   the lists of one fall, which stay near because it draws ten securities until
   „Alle … zeigen“ is pressed. Its read is `ask_section/4`'s.
   """

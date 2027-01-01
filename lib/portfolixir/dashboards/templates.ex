@@ -51,8 +51,7 @@ defmodule Portfolixir.Dashboards.Templates do
 
   # --- S32 W1 begin ---
   # „Bestände“ (I57; board ux-design-2026-11-25-sprint32/02 ①; Sprint 32
-  # W1): Wealth's tab „Bestände“ as a starter, its sections as section
-  # widgets in the tab's order, each a „Zeile“, one under the other.
+  # W1): the starter's sections as section widgets, each a „Zeile“, one under the other.
   @holdings %{
     key: "holdings",
     title: "Holdings",
@@ -76,9 +75,9 @@ defmodule Portfolixir.Dashboards.Templates do
   # --- S32 W1 end ---
 
   # --- S32 W2 begin ---
-  # „Allokation & Ziele“ (I57; board 02 ②; Sprint 32 W2): Wealth's tab as
-  # a starter, its two sections as section widgets in the size „Zeile“, in
-  # the tab's order — the summary line, then the allocation.
+  # „Allokation & Ziele“ (I57; board 02 ②; Sprint 32 W2): the
+  # starter's two sections as section widgets in the size „Zeile“ — the
+  # summary line, then the allocation.
   @allocation_targets %{
     key: "allocation_targets",
     title: "Allocation & targets",
@@ -93,8 +92,8 @@ defmodule Portfolixir.Dashboards.Templates do
   # --- S32 W2 end ---
 
   # --- S32 W3 begin ---
-  # „Snapshots“ (I57; board 02 ②; Sprint 32 W3): Wealth's tab as a starter,
-  # the comparison over the list, as the tab draws them.
+  # „Snapshots“ (I57; board 02 ②; Sprint 32 W3): the comparison
+  # over the list, as the page „Snapshots“ draws them.
   @snapshots %{
     key: "snapshots",
     title: "Snapshots",
@@ -115,8 +114,8 @@ defmodule Portfolixir.Dashboards.Templates do
   # --- S32 W3 end ---
 
   # --- S32 W4 begin ---
-  # „Risiko“ (I57; board 02 ②; Sprint 32 W4): Wealth's tab as a starter,
-  # its six sections in the tab's order, each in the size „Zeile“.
+  # „Risiko“ (I57; board 02 ②; Sprint 32 W4): the page's six
+  # sections in its order, each in the size „Zeile“.
   @risk %{
     key: "risk",
     title: "Risk",
@@ -143,8 +142,8 @@ defmodule Portfolixir.Dashboards.Templates do
   # --- S42 T3 begin ---
   # „Steuern“ (ADR-0062's amendment of 2026-12-13, point 2, and of
   # 2026-12-17, point 5; board ux-design-2026-12-13-sprint41/03 A; Sprint
-  # 42 T3): Wealth's tab as a starter, after „Risiko“, its two sections in
-  # the tab's order, each in the size „Zeile“ — the tax-free sale
+  # 42 T3): after „Risiko“, the page's two sections in
+  # its order, each in the size „Zeile“ — the tax-free sale
   # headroom, then the recorded statements. The forms stay on the page.
   @taxes %{
     key: "taxes",
@@ -162,8 +161,8 @@ defmodule Portfolixir.Dashboards.Templates do
   # --- S42 P2 begin ---
   # „Prognosen“ (ADR-0062's amendment of 2026-12-13, point 2, and of
   # 2026-12-17, points 4 and 5; board ux-design-2026-12-13-sprint41/03;
-  # Sprint 42 P2): Wealth's tab as a starter, after „Steuern“, its two
-  # sections in the tab's order, each in the size „Zeile“ — the
+  # Sprint 42 P2): after „Steuern“, the page's two
+  # sections in its order, each in the size „Zeile“ — the
   # calibration, then every prediction —, each with its own filters.
   @predictions %{
     key: "predictions",
@@ -185,8 +184,8 @@ defmodule Portfolixir.Dashboards.Templates do
   # --- S42 P2 end ---
 
   # „Cashflow“ (#1611; ADR-0062's second amendment of 2027-01-01, point 1;
-  # board ux-design-2027-01-01-sprint45/02): the last of Wealth's tabs as a
-  # starter, after the others, so an instance that holds them gets it behind
+  # board ux-design-2027-01-01-sprint45/02): after the other
+  # starters, so an instance that holds them gets it behind
   # them. What came in, what was paid in and out, what it cost, then the
   # closed trades and what followed a sale, each in the size „Zeile“.
   @cashflow %{

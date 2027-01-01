@@ -180,7 +180,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     end
   end
 
-  describe "Wealth (issue 1087's half about the figures)" do
+  describe "the dashboards (issue 1087's half about the figures)" do
     defp wealth_world! do
       Classifications.ensure_builtins()
       {:ok, _tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategie"})

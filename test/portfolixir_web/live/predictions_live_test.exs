@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.PredictionsLiveTest do
-  # Wealth's tab „Prognosen“ (`/predictions`, ADR-0055 §4 and §5): the report
+  # The page „Prognosen“ (`/predictions`, ADR-0055 §4 and §5): the report
   # reads `Predictions.calibration_report/2`, the read
   # `GET /api/v1/predictions/calibration` answers from, so every figure is
   # compared with the API's answer for the same filter. What a section says
@@ -189,7 +189,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
   # User story (ADR-0055 §4):
   # As the operator asking how much weight the agent's calls deserve,
-  # I want the calibration report on its own Wealth tab, per author and model and
+  # I want the calibration report on its own page, per author and model and
   # filtered by both,
   # so that I read the scores with their uncertainty without the API.
   #
@@ -213,7 +213,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     assert_cards(view, report)
     assert_groups(view, report["groups"])
 
-    # The chips stand in Wealth's control band, whose gutter keeps them off the
+    # The chips stand in the control band, whose gutter keeps them off the
     # screen's edge.
     assert has_element?(
              view,
