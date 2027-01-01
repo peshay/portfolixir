@@ -1,0 +1,373 @@
+defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
+  # The module of the widget „Dips im Vergleich“, drawn without a page: every
+  # figure against GET /api/v1/crashes/comparison, and the words and marks a
+  # cell, a head and the foot carry. The switches, the sorting heads and the
+  # kept view on a page are test/portfolixir_web/live/dashboard_dips_test.exs;
+  # what stands in the tile, the phone's form and the keyboard
+  # test/browser/dashboard_dips_test.exs.
+  # group: :crash_benchmark -- the modules that choose the crash benchmark
+  # never run at the same time (`Portfolixir.LockTable` row 27).
+  use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
+
+  import Phoenix.LiveViewTest, only: [render_component: 2]
+
+  import Portfolixir.CrashFixtures,
+    only: [choose_crash_benchmark!: 1, crash_world!: 0, falls_world!: 0]
+
+  import Portfolixir.DashboardFixtures, only: [item: 4]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, create_security!: 1, day: 1, put_quotes!: 2, view!: 2]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, signed_percent: 1, text: 1, text: 2, texts: 2]
+
+  alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Dashboard.Widgets.Dips
+  alias PortfolixirWeb.Format
+
+  setup do
+    Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+    :ok
+  end
+
+  @fall %{mode: "fall", depth: "dip"}
+  @recovery %{mode: "recovery", depth: "dip"}
+
+  defp tile(size), do: [item("dips", size, 1, 1)] |> Widget.items(nil, []) |> hd()
+
+  # The answer a tile of `size` draws, as the page reads it.
+  defp read(size, view, pick \\ %{}),
+    do: size |> tile() |> Dips.ask(view, Map.merge(Dips.pick(), pick)) |> Dips.read()
+
+  defp draw(card, size, view, pick \\ %{}) do
+    assigns = [item: tile(size), card: card, view: view, pick: Map.merge(Dips.pick(), pick)]
+    document(render_component(&Dips.widget/1, assigns))
+  end
+
+  defp comparison(query),
+    do: api_data("/api/v1/crashes/comparison?min_depth=dip&windows=6&" <> query)
+
+  # The rows drawn: each name, its cells and its count, as the eye reads them.
+  defp rows(drawn) do
+    for row <- Floki.find(drawn, "[data-role='dips-table'] tbody tr") do
+      shown = Floki.filter_out(row, ".visually-hidden")
+
+      {text(shown, "th"), texts(shown, "[data-role='dips-cell']"),
+       text(shown, "[data-role='dips-count']")}
+    end
+  end
+
+  defp figure(%{"return" => nil, "return_reason" => reason}, "fall"), do: word(reason)
+  defp figure(%{"return" => return}, "fall"), do: signed_percent(return)
+  defp figure(%{"rise" => nil, "rise_reason" => reason}, "recovery"), do: word(reason)
+
+  defp figure(%{"rise" => rise, "days_back" => days}, "recovery"),
+    do: signed_percent(rise) <> " " <> if(days, do: "#{days} T", else: "noch nicht")
+
+  # The running fall is the only one without a close at its end.
+  defp word("no_close_at_start"), do: "zu jung"
+  defp word("no_close_at_end"), do: "läuft"
+
+  defp counted(%{"n" => 0}), do: "—"
+  defp counted(%{"count" => count, "n" => n}), do: "#{count} von #{n}"
+
+  # User story (Sprint 44 W1; board ux-design-2027-01-01-sprint44/01 ①;
+  # ADR-0058's amendment of 2027-01-01, J3 to J5):
+  # As the operator asking which of my holdings a falling market takes along
+  # and which are back first,
+  # I want a row per security under the market's own, a column per fall, and a
+  # count of the finished falls in which it did better,
+  # so that one table answers it, with the figures my agent reads.
+  #
+  # Acceptance criteria:
+  # - At XL the six newest falls, at L the three newest, newest first; each
+  #   cell is GET /api/v1/crashes/comparison's return („Gefallen“), or its rise
+  #   over the days until back („Erholt“), „noch nicht“ for one not back yet
+  #   and „zu jung“ for one without a close at the start.
+  # - The benchmark's row is first and says „(Vergleich)“, without a count.
+  # - A row's count is the read's fell_less or back_first with its n, over the
+  #   same six falls at both sizes, which its head says; „—“ where n is 0.
+  test "every figure is the comparison's, under the benchmark's own row" do
+    falls_world!()
+
+    for {view, order, head} <- [
+          {@fall, "fell_less", "Weniger gefallen neueste 6"},
+          {@recovery, "back_first", "Früher zurück neueste 6"}
+        ],
+        {size, falls} <- [{"L", 3}, {"XL", 6}] do
+      drawn = draw(read(size, view), size, view)
+      answer = comparison("universe=held&order=#{order}")
+      cells = &(&1 |> Enum.take(falls) |> Enum.map(fn cell -> figure(cell, view.mode) end))
+
+      market =
+        {"Synthetic Market (Vergleich)", cells.(answer["reference"]["cells"]), "—"}
+
+      expected =
+        for row <- answer["rows"],
+            do: {row["security"]["name"], cells.(row["cells"]), counted(row[order])}
+
+      assert length(expected) == 3
+      assert {size, view.mode, rows(drawn)} == {size, view.mode, [market | expected]}
+
+      assert drawn |> Floki.find("[data-role='dips-table'] tbody tr") |> hd() |> text() =~
+               "(Vergleich)"
+
+      heads = drawn |> Floki.filter_out(".dips-sort__mark") |> texts("[data-role='dips-head']")
+      assert {size, hd(heads), List.last(heads)} == {size, "Wertpapier", head}
+      assert length(heads) == falls + 2
+    end
+  end
+
+  # Acceptance criteria:
+  # - A fall is named by its name over the month of its low, an unnamed one by
+  #   the month it began in; the running one says „läuft“.
+  # - The head's tooltip names its days whole.
+  # - In „Erholt“ a fall whose three months are not over says „bis heute“, and
+  #   its tooltip when they are.
+  test "a column names its fall and says when its figure can still move" do
+    %{keys: keys} = falls_world!()
+
+    heads = fn view ->
+      drawn = "XL" |> read(view) |> draw("XL", view)
+
+      for head <- Floki.find(drawn, "th[data-key]") do
+        {hd(Floki.attribute(head, "data-key")), text(head), attribute(head, "button", "title")}
+      end
+    end
+
+    month = &Format.month(day(&1))
+    date = &Format.date(day(&1))
+
+    assert [{last, running, runs}, {sixth, "Autumn " <> autumn, words}, {fifth, unnamed, _} | _] =
+             heads.(@fall)
+
+    assert [last, sixth, fifth] == [keys.last, keys.sixth, keys.fifth]
+    assert running == "ab #{month.(-30)} läuft"
+
+    assert runs =~
+             "ab #{month.(-30)}, Dip: Hoch #{date.(-30)}, Tief bisher #{date.(-10)}, läuft. "
+
+    assert autumn == month.(-380)
+
+    assert words =~
+             "Autumn, Crash: Hoch #{date.(-400)}, Tief #{date.(-380)}, zurück #{date.(-340)}. "
+
+    assert unnamed == "ab #{month.(-700)} #{month.(-685)}"
+
+    %{index: index} = crash_world!()
+    recent = Enum.find(heads.(@recovery), &(elem(&1, 0) == "d:#{index.id}:#{day(-60)}"))
+    assert {_key, "Synthetic dip bis heute", said} = recent
+    assert said =~ "bis heute gemessen, vollständig am"
+  end
+
+  # Acceptance criteria:
+  # - A cell without a figure says why in a word, whole in its tooltip: „zu
+  #   jung“ without a close at the start, „kein Kurs“ without one at the low,
+  #   „kein EUR-Kurs“ without an exchange rate, „läuft“ where the fall runs.
+  # - A figure of 0 carries no shade; one above or below it a shade of its
+  #   sign, in six steps that end at 30 %.
+  test "a cell without a figure says why, and a shade follows the figure" do
+    falls_world!()
+    card = read("L", @fall)
+
+    with_cell = fn view, cell, window ->
+      [first | falls] = card.windows
+      [row | _] = card.rows
+      [old | cells] = row.cells
+
+      changed = %{
+        card
+        | windows: [Map.merge(first, window) | falls],
+          rows: [%{row | cells: [Map.merge(old, cell) | cells]}]
+      }
+
+      drawn = draw(changed, "L", view)
+
+      Floki.find(drawn, "tbody tr:nth-child(2) [data-role='dips-cell']:nth-child(2)") |> hd()
+    end
+
+    title = fn cell -> cell |> List.wrap() |> Floki.attribute("title") |> List.first() end
+    finished = %{provisional: false}
+
+    for {view, field, reason, window, word, whole} <- [
+          {@fall, :return, "no_close_at_start", finished, "zu jung", "Hoch"},
+          {@fall, :return, "no_close_at_end", finished, "kein Kurs", "Tief"},
+          {@fall, :return, "no_fx_rate", finished, "kein EUR-Kurs", "Wechselkurs"},
+          {@recovery, :rise, "no_close_at_end", %{provisional: true}, "läuft", "läuft"},
+          {@recovery, :rise, "no_close_at_end", finished, "kein Kurs", Format.date(day(0))},
+          {@recovery, :rise, "no_close_at_start", %{provisional: true}, "zu jung", "Hoch"}
+        ] do
+      cell = with_cell.(view, %{field => nil, :"#{field}_reason" => reason}, window)
+      assert {reason, text(cell)} == {reason, word}
+      assert title.(cell) =~ whole
+      assert Floki.attribute(cell, "data-step") == []
+    end
+
+    for {figure, step} <- [
+          {"0", nil},
+          {"0.0004", nil},
+          {"-0.001", "fall-1"},
+          {"-0.05", "fall-1"},
+          {"-0.0501", "fall-2"},
+          {"-0.12", "fall-3"},
+          {"-0.2", "fall-4"},
+          {"-0.25", "fall-5"},
+          {"-0.31", "fall-6"},
+          {"-0.9", "fall-6"},
+          {"0.07", "rise-2"},
+          {"1.4", "rise-6"}
+        ] do
+      cell = with_cell.(@fall, %{return: Decimal.new(figure), return_reason: nil}, %{})
+      assert {figure, List.first(Floki.attribute(cell, "data-step"))} == {figure, step}
+      assert text(cell) == signed_percent(figure)
+    end
+  end
+
+  # Acceptance criteria:
+  # - While the read runs the tile holds a busy placeholder; a read that
+  #   failed, no crash benchmark, a benchmark without a fall of the depth, a
+  #   view that is gone and a scope without a security each say so in one
+  #   line, and draw no table.
+  # - A count over no finished fall reads „—“.
+  test "each empty state says what is missing" do
+    index = create_security!(name: "Synthetic Flat", ticker: "SFT")
+    put_quotes!(index, for(d <- -40..-1//5, do: {day(d), "#{200 + d}"}))
+    base_world()
+
+    said = fn card, view, universe ->
+      drawn = draw(card, "L", view, %{universe: universe})
+      assert Floki.find(drawn, "[data-role='dips-table']") == []
+      text(drawn, "[data-slot='body']")
+    end
+
+    assert [_busy] =
+             nil
+             |> draw("L", @fall)
+             |> Floki.find("[data-role='dips-skeleton'][aria-busy='true']")
+
+    assert said.(:error, @fall, "held") == "Der Vergleich konnte nicht geladen werden."
+
+    choose_crash_benchmark!(nil)
+
+    assert said.(read("L", @fall), @fall, "held") ==
+             "Kein Crash-Benchmark gewählt: die Fenster werden an seinen Schlusskursen erkannt."
+
+    choose_crash_benchmark!(index)
+
+    assert said.(read("L", @fall), @fall, "held") ==
+             "Kein Rückgang ab 5 % in den Schlusskursen von Synthetic Flat."
+
+    crash = %{@fall | depth: "crash"}
+
+    assert said.(read("L", crash), crash, "held") ==
+             "Kein Rückgang ab 10 % in den Schlusskursen von Synthetic Flat."
+
+    put_quotes!(index, [{day(-20), "150"}])
+
+    assert said.(read("L", @fall), @fall, "held") == "Heute ist kein Wertpapier im Depot."
+
+    assert said.(
+             Dips.read(%{Dips.ask(tile("L"), @fall, Dips.pick()) | universe: "view:999999999"}),
+             @fall,
+             "held"
+           ) ==
+             "Diese Ansicht gibt es nicht mehr."
+
+    young = create_security!(name: "Synthetic Newcomer", ticker: "SNC")
+    put_quotes!(young, [{day(-2), "10"}])
+    card = read("L", @fall, %{universe: "catalogue"})
+
+    assert card |> draw("L", @fall) |> rows() |> List.last() ==
+             {"Synthetic Newcomer", ["zu jung"], "—"}
+  end
+
+  # User story (Sprint 44 W1):
+  # As the operator who reads a count of past falls,
+  # I want the tile to say what was measured, which securities are in it and
+  # that it foretells nothing,
+  # so that „4 von 5“ is not read as a promise.
+  #
+  # Acceptance criteria:
+  # - The ⓘ names the route, the measured span of both views, that only what
+  #   is held today or in the catalogue today is in it, and that a count says
+  #   nothing about the next fall.
+  # - The foot names the price return in EUR and the securities held today, in
+  #   „Erholt“ the span and the days; first it counts the securities the tile
+  #   leaves out, and for the phone's form, which draws three, those.
+  # - No average, grade or rank is drawn or named.
+  test "the ⓘ and the foot say what the table is and is not" do
+    falls_world!()
+    card = read("L", @fall)
+    drawn = draw(card, "L", @fall)
+    info = text(drawn, "[data-role='section-info']")
+
+    for part <- [
+          "GET /api/v1/crashes/comparison",
+          "in EUR",
+          "drei Monate",
+          "nur was heute im Depot oder im Katalog ist",
+          "sagt nichts über den nächsten"
+        ],
+        do: assert(info =~ part)
+
+    foot = fn card, view, pick ->
+      for part <- card |> draw("L", view, pick) |> Floki.find("[data-role='dips-foot'] > span"),
+          do: {part |> Floki.attribute("class") |> List.first(), text(part)}
+    end
+
+    assert foot.(card, @fall, %{}) == [
+             {"dips-foot__part", "Kursrendite in EUR"},
+             {"dips-foot__part", "heute gehaltene Wertpapiere"},
+             {"dips-foot__part", "kein Urteil"}
+           ]
+
+    assert {"dips-foot__part", "heutiger Katalog"} in foot.(card, @fall, %{universe: "catalogue"})
+
+    assert foot.(read("L", @recovery), @recovery, %{}) == [
+             {"dips-foot__part", "Anstieg in 3 Monaten"},
+             {"dips-foot__part", "darunter Tage bis zurück"}
+           ]
+
+    rows = card.rows ++ card.rows
+    left_out = foot.(%{card | rows: rows, securities: 15}, @fall, %{})
+
+    assert Enum.take(left_out, 2) == [
+             {"dips-foot__wide", "9 weitere · in voller Größe"},
+             {"dips-foot__narrow", "12 weitere · in voller Größe"}
+           ]
+
+    refute text(drawn) =~ ~r/Durchschnitt|Note|Rang|Punkt/
+  end
+
+  # Acceptance criteria:
+  # - „Im Depot“ is the widget's view, else every depot; „Katalog“ the whole
+  #   catalogue whatever the view. Anything else reads „Im Depot“.
+  # - An order by a fall the answer no longer shows falls back to the view's
+  #   own count, and the answer says which order it has.
+  test "the read follows the view, the switch and the head, and never fails on a stale order" do
+    %{keys: keys} = falls_world!()
+    view = view!("Synthetic Empty View", [])
+
+    universe = fn scope, picked ->
+      Dips.ask(%{tile("L") | scope: scope}, @fall, %{Dips.pick() | universe: picked}).universe
+    end
+
+    assert universe.(nil, "held") == "held"
+    assert universe.(view.id, "held") == "view:#{view.id}"
+    assert universe.(view.id, "catalogue") == "catalogue"
+    assert universe.(nil, "elsewhere") == "held"
+
+    order = fn view, sort -> read("L", view, %{sort: sort}).order end
+    assert order.(@fall, {keys.sixth, :figure}) == "return:" <> keys.sixth
+    assert order.(@recovery, {keys.sixth, :figure}) == "rise:" <> keys.sixth
+    assert order.(@recovery, {keys.sixth, :days}) == "days_back:" <> keys.sixth
+    assert order.(@fall, {keys.sixth, :days}) == "return:" <> keys.sixth
+    assert order.(@fall, {keys.first, :figure}) == "fell_less"
+    assert order.(@recovery, {"d:0:2001-01-01", :figure}) == "back_first"
+    assert order.(%{@fall | depth: "crash"}, {keys.last, :figure}) == "fell_less"
+    assert order.(@recovery, :name) == "name"
+  end
+end

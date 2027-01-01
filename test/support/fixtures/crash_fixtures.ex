@@ -176,6 +176,106 @@ defmodule Portfolixir.CrashFixtures do
     })
   end
 
+  # The falls of `falls_world!/0`, oldest first: the day of the high, of the
+  # low and of the recovery, and the low as a share of the high.
+  @falls [
+    first: {-1500, -1480, -1450, "0.94"},
+    second: {-1300, -1270, -1200, "0.79"},
+    third: {-1100, -1085, -1050, "0.93"},
+    fourth: {-900, -870, -830, "0.88"},
+    fifth: {-700, -685, -650, "0.94"},
+    sixth: {-400, -380, -340, "0.85"},
+    last: {-30, -10, nil, "0.92"}
+  ]
+
+  @doc """
+  An index chosen as the crash benchmark that fell seven times, and the key of
+  each fall: `:first`, `:third` and `:fifth` are dips, `:second`, `:fourth` and
+  `:sixth` crashes, and `:last` is a dip that still runs. „Autumn“ names the
+  sixth and „Spring“ the fourth.
+
+  Held are „Synthetic Calm“, which fell half as far as the index each time and
+  was back first; „Synthetic Wild“, which fell twice as far, was back after the
+  index and is not back from the sixth; and „Synthetic Young“, without a close
+  before the fifth. „Synthetic Outsider“ is in the catalogue only and has no
+  close since the fourth.
+  """
+  def falls_world! do
+    world = base_world()
+    index = create_security!(name: "Synthetic Market", ticker: "SMK")
+    [calm, wild, young, outsider] = for name <- ~w(Calm Wild Young Outsider), do: falling!(name)
+
+    for {{name, {high, low, back, share}}, n} <- Enum.with_index(@falls) do
+      top = 100 + 10 * n
+      fall = Decimal.sub(1, share)
+      # Within the seven days before the three months after the low end.
+      later = back && low + 88
+      at = fn part -> Decimal.sub(1, Decimal.mult(fall, part)) |> Decimal.mult(top) end
+
+      put_quotes!(index, closes([{high, top}, {low, at.(1)}, {back, top + 1}, {later, top}]))
+
+      put_quotes!(
+        calm,
+        closes([{high, top}, {low, at.("0.5")}, {back && back - 12, top + 1}, {later, top}])
+      )
+
+      rest = if name == :sixth, do: at.("0.4"), else: top + 1
+
+      put_quotes!(
+        wild,
+        closes([
+          {high, top},
+          {low, at.(2)},
+          {back, at.("0.6")},
+          {back && back + 9, rest},
+          {later, rest}
+        ])
+      )
+
+      if name in [:fifth, :sixth, :last],
+        do:
+          put_quotes!(
+            young,
+            closes([{high, top}, {low, at.("0.9")}, {back, top + 1}, {later, top}])
+          )
+
+      if name in [:first, :second, :third, :fourth],
+        do: put_quotes!(outsider, closes([{high, top}, {low, at.("1.5")}, {back, at.("0.2")}]))
+    end
+
+    # The running fall goes on two days ago, over its low; the others have no
+    # close since.
+    put_quotes!(index, [{day(-2), "150"}])
+    put_quotes!(calm, [{day(-2), "158"}])
+
+    deposit!(world, "10000", day(-1510))
+
+    for security <- [calm, wild],
+        do: buy!(world, security, quantity: "5", price: "100", date: day(-1500))
+
+    buy!(world, young, quantity: "5", price: "140", date: day(-700))
+    choose_crash_benchmark!(index)
+
+    keys = Map.new(@falls, fn {name, {high, _, _, _}} -> {name, "d:#{index.id}:#{day(high)}"} end)
+
+    for {name, title} <- [sixth: "Autumn", fourth: "Spring"],
+        do: {:ok, _} = Crashes.name_window(Actor.owner_ui(), keys[name], %{"name" => title})
+
+    Map.merge(world, %{
+      index: index,
+      calm: calm,
+      wild: wild,
+      young: young,
+      outsider: outsider,
+      keys: keys
+    })
+  end
+
+  defp falling!(name),
+    do: create_security!(name: "Synthetic " <> name, ticker: "S" <> String.upcase(name))
+
+  defp closes(points), do: for({offset, close} <- points, offset, do: {day(offset), "#{close}"})
+
   @doc """
   Stores a window by hand, from `start` to its low on `trough`, each a date
   or a number of days from today; its key.

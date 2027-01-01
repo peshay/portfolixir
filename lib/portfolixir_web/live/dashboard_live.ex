@@ -87,6 +87,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.ClassificationName
   alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Components.CycleChart
+  alias PortfolixirWeb.Dashboard.DipsTable
   alias PortfolixirWeb.Dashboard.Edit
   alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Dashboard.PeriodMenu
@@ -100,6 +101,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.CrashWindows, as: CrashWindowsWidget
   alias PortfolixirWeb.Dashboard.Widgets.Cycle, as: CycleWidget
   alias PortfolixirWeb.Dashboard.Widgets.DataNotes, as: DataNotesWidget
+  alias PortfolixirWeb.Dashboard.Widgets.Dips, as: DipsWidget
   alias PortfolixirWeb.Dashboard.Widgets.DistanceToHigh, as: DistanceToHighWidget
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures, as: KeyFiguresWidget
   alias PortfolixirWeb.Dashboard.Widgets.Line
@@ -1018,6 +1020,16 @@ defmodule PortfolixirWeb.DashboardLive do
         crash_chart: %{},
         rebounders: %{},
         # --- S32 S5 end ---
+        # --- S44 W1 begin ---
+        # „Dips im Vergleich“: the answers by what was asked (`Dips.ask/3`),
+        # and by the item (`Widget.full_key/1`) the view its switches show,
+        # its securities and its order, and the answer it last drew, which
+        # it keeps while the next one reads. The page's state, never stored.
+        dips: %{},
+        dips_views: %{},
+        dips_picks: %{},
+        dips_shown: %{},
+        # --- S44 W1 end ---
         # --- S32 W2 begin ---
         # The summary lines by `{scope, period}`, the allocations by
         # `{scope, tree}` (nil: the default tree), and each „Allokation“
@@ -1193,6 +1205,14 @@ defmodule PortfolixirWeb.DashboardLive do
       &ReboundersWidget.read/1
     )
     # --- S32 S5 end ---
+    |> start_each(
+      for(
+        %{kind: "dips"} = item <- items,
+        do: {{:dips, item.uid}, dips_ask(socket.assigns, item)}
+      ),
+      :dips,
+      &DipsWidget.read/1
+    )
     # --- S32 W2 begin ---
     |> start_allocation_sections(items, period)
 
@@ -1576,6 +1596,64 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S32 S5 end ---
 
+  # --- S44 W1 begin ---
+  defp dips_item(socket, key),
+    do: Enum.find(socket.assigns.items, &(&1.kind == "dips" and Widget.full_key(&1) == key))
+
+  defp dips_view(assigns, item),
+    do: Map.get(assigns.dips_views, Widget.full_key(item), DipsWidget.view())
+
+  defp dips_pick(assigns, item),
+    do: Map.get(assigns.dips_picks, Widget.full_key(item), DipsWidget.pick())
+
+  defp dips_ask(assigns, item),
+    do: DipsWidget.ask(item, dips_view(assigns, item), dips_pick(assigns, item))
+
+  defp dips_picked(socket, item, "universe", universe) do
+    pick = %{dips_pick(socket.assigns, item) | universe: universe}
+    update(socket, :dips_picks, &Map.put(&1, Widget.full_key(item), pick))
+  end
+
+  defp dips_picked(socket, item, field, value) do
+    view = Map.put(dips_view(socket.assigns, item), DipsWidget.setting(field), value)
+    update(socket, :dips_views, &Map.put(&1, Widget.full_key(item), view))
+  end
+
+  # The answer `item` draws and whether it is the one before its last press,
+  # which stays while the next is read: the table and the pressed head keep
+  # their place and the focus.
+  defp dips_card(assigns, item) do
+    case Map.fetch(assigns.dips, dips_ask(assigns, item)) do
+      {:ok, card} ->
+        {card, false}
+
+      :error ->
+        before = Map.get(assigns.dips, Map.get(assigns.dips_shown, Widget.full_key(item)))
+        {before, before != nil}
+    end
+  end
+
+  # After a press or a landed read: each item's last drawn answer is the one
+  # it asks for, once that is here; an answer no item draws or asks for is
+  # dropped, because every fall's head asks for one of its own.
+  defp dips_settled(socket) do
+    items = Enum.filter(socket.assigns.items, &(&1.kind == "dips"))
+    asks = Map.new(items, &{Widget.full_key(&1), dips_ask(socket.assigns, &1)})
+
+    shown =
+      for {key, ask} <- asks,
+          is_map_key(socket.assigns.dips, ask),
+          into: socket.assigns.dips_shown do
+        {key, ask}
+      end
+
+    socket
+    |> assign(:dips_shown, shown)
+    |> update(:dips, &Map.take(&1, Map.values(asks) ++ Map.values(shown)))
+  end
+
+  # --- S44 W1 end ---
+
   # One read per `{name, key}` whose key `field` neither holds nor has
   # last asked under its name (`read/4`).
   defp start_each(socket, subjects, field, fetch) do
@@ -1769,6 +1847,11 @@ defmodule PortfolixirWeb.DashboardLive do
       end
 
     update(socket, elem(name, 0), &Map.put(&1, key, answer))
+  end
+
+  defp land({:dips, _uid}, key, result, socket) do
+    answer = with {:exit, _reason} <- result, do: {:ok, :error}
+    socket |> update(:dips, &Map.put(&1, key, elem(answer, 1))) |> dips_settled()
   end
 
   defp land(:snapshots, _key, {:ok, card}, socket), do: assign(socket, :snapshots, card)
@@ -2112,6 +2195,49 @@ defmodule PortfolixirWeb.DashboardLive do
   # the windows read, so nothing is read again.
   def handle_event("crash_depth", %{"depth" => depth}, socket),
     do: {:noreply, assign(socket, :crash_depth, CrashChartWidget.depth(depth))}
+
+  # --- S44 W1 begin ---
+  # A switch of „Dips im Vergleich“, for the item it stands on: its view
+  # (`mode`, `depth`) or its securities, for the page's life. One that stands
+  # in the ⋯ menu closes it with the page's answer, so the focus goes back to
+  # the menu's button. A value the widget does not offer changes nothing.
+  def handle_event(
+        "dips_pick",
+        %{"item" => key, "field" => field, "to" => value} = params,
+        socket
+      ) do
+    item = dips_item(socket, key)
+
+    if item && DipsWidget.choice?(field, value) do
+      socket = socket |> dips_picked(item, field, value) |> start_widget_reads() |> dips_settled()
+
+      if params["from"] == "menu",
+        do:
+          {:noreply, push_event(socket, "dashboard-edit-focus", %{ids: ["widget-menu-" <> key]})},
+        else: {:noreply, socket}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  # A head of its table: the rows in that column's order, read again.
+  def handle_event("dips_sort", %{"item" => key, "by" => by}, socket) do
+    with %{} = item <- dips_item(socket, key),
+         {%{state: :ok} = card, _busy} <- dips_card(socket.assigns, item),
+         sort when sort != nil <- DipsTable.pressed(by, card) do
+      pick = Map.merge(dips_pick(socket.assigns, item), %{sort: sort, said: true})
+
+      {:noreply,
+       socket
+       |> update(:dips_picks, &Map.put(&1, key, pick))
+       |> start_widget_reads()
+       |> dips_settled()}
+    else
+      _none -> {:noreply, socket}
+    end
+  end
+
+  # --- S44 W1 end ---
 
   # The S32 closing act (PR 2's design critic): „Liste“ and „Wertpapiere“
   # of a „Crashes“ widget stand in its frame's head, which the page draws,
@@ -3829,6 +3955,11 @@ defmodule PortfolixirWeb.DashboardLive do
       :distance_to_high,
       :crash_chart,
       :rebounders,
+      # Sprint 44 W1.
+      :dips,
+      :dips_views,
+      :dips_picks,
+      :dips_shown,
       # --- S32 W2 begin ---
       :summary_lines,
       :allocations,
@@ -4459,6 +4590,29 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # --- S32 S5 end ---
+
+  defp widget(%{item: %{kind: "dips"} = item} = assigns) do
+    {card, busy} = dips_card(assigns, item)
+
+    assigns =
+      assign(assigns,
+        card: card,
+        busy: busy,
+        view: dips_view(assigns, item),
+        pick: dips_pick(assigns, item)
+      )
+
+    ~H"""
+    <DipsWidget.widget
+      item={@item}
+      card={@card}
+      busy={@busy}
+      view={@view}
+      pick={@pick}
+      scope_label={scope_label(@item, @views)}
+    />
+    """
+  end
 
   # --- S32 W2 begin ---
   # The section widgets of Wealth's tab „Allokation & Ziele“ (Sprint 32

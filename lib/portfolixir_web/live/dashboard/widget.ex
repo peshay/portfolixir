@@ -512,6 +512,10 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     doc: "the widget's own switch, on the head's line before ⋯ (board 07 ②, 1)"
   )
 
+  slot(:menu,
+    doc: "the kind's own entries in the ⋯ menu: a switch its head has no room for (Sprint 44 W1)"
+  )
+
   slot(:warning, doc: "the warning line in the footer (board 07 ②, 6)") do
     attr(:href, :string)
     attr(:link, :string)
@@ -605,6 +609,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
           item={@item}
           title={@title}
           full_entry={@item.size == "S" or @switch != []}
+          entries={@menu}
         />
       </div>
       <%= render_slot(@controls) %>
@@ -828,6 +833,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     doc: "„Vergrößern“ as the menu's first entry: an S tile, or a head with a switch"
   )
 
+  attr(:entries, :list, default: [], doc: "the frame's `:menu` slot")
+
   # The ⋯ menu (board 05 A; Sprint 32 T5, board 04 ③): whether the widget
   # follows the dashboard, and „Zeitraum festpinnen …“, which opens the top
   # bar's period menu for this widget, a pick there stored in the item's
@@ -860,6 +867,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
           class="widget__menu-option"
           data-role="menu-full"
         ><%= gettext("Enlarge") %></.link>
+        <%= render_slot(@entries) %>
         <%= cond do %>
           <% Map.get(@item, :period_state) in [nil, :none] -> %>
             <p class="widget__menu-note"><%= gettext("This widget has no period.") %></p>

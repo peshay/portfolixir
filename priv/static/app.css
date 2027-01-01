@@ -68,6 +68,15 @@
   --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
   --shadow-md: 0 10px 22px rgb(15 23 42 / 0.10);
   --shadow-sidebar: 0 20px 60px rgb(15 23 42 / 0.16);
+  /* The shades of a figure's cell, a share of its colour over the surface
+     („Dips im Vergleich“, Sprint 44 W1): the deepest keeps the figure at
+     4.5:1, which in the dark takes less of the colour. */
+  --heat-1: 10%;
+  --heat-2: 18%;
+  --heat-3: 27%;
+  --heat-4: 37%;
+  --heat-5: 48%;
+  --heat-6: 60%;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -190,6 +199,12 @@
     --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.5);
     --shadow-md: 0 10px 28px rgb(0 0 0 / 0.5);
     --shadow-sidebar: 0 20px 60px rgb(0 0 0 / 0.42);
+    --heat-1: 10%;
+    --heat-2: 17%;
+    --heat-3: 24%;
+    --heat-4: 31%;
+    --heat-5: 38%;
+    --heat-6: 46%;
   }
 }
 
@@ -225,6 +240,12 @@
   --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
   --shadow-md: 0 10px 22px rgb(15 23 42 / 0.10);
   --shadow-sidebar: 0 20px 60px rgb(15 23 42 / 0.16);
+  --heat-1: 10%;
+  --heat-2: 18%;
+  --heat-3: 27%;
+  --heat-4: 37%;
+  --heat-5: 48%;
+  --heat-6: 60%;
 }
 
 [data-theme="dark"] {
@@ -259,6 +280,12 @@
   --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.5);
   --shadow-md: 0 10px 28px rgb(0 0 0 / 0.5);
   --shadow-sidebar: 0 20px 60px rgb(0 0 0 / 0.42);
+  --heat-1: 10%;
+  --heat-2: 17%;
+  --heat-3: 24%;
+  --heat-4: 31%;
+  --heat-5: 38%;
+  --heat-6: 46%;
 }
 
 [data-accent="violet"] {
@@ -17918,6 +17945,393 @@ a.widget__menu-option {
   }
 }
 /* --- S39 R2 end --- */
+
+/* --- S44 W1 begin --- */
+/* „Dips im Vergleich“ L and XL (board ux-design-2027-01-01-sprint44/01 ①;
+   `DipsTable`): a column per fall, each figure in a cell of its own shade,
+   a few pixels apart. Each name on one line, cut with an ellipsis and whole
+   in its tooltip; the falls share the width the name and the count leave.
+   The rows keep their ground under the pointer: a hover would shift every
+   shade. */
+.dips-table {
+  width: calc(100% + 2 * var(--space-1));
+  margin-inline: calc(-1 * var(--space-1));
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: var(--space-1) 3px;
+  overflow: visible;
+  background: none;
+  font-size: 12.5px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.dips-table :is(th, td) {
+  height: 28px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dips-table tbody tr:hover {
+  background: none;
+}
+
+.dips-table.is-recovery tbody :is(th, td) {
+  height: 36px;
+}
+
+.dips-table .dips-table__name {
+  width: 190px;
+  padding-left: 0;
+  text-align: left;
+}
+
+.dips-table .dips-table__count {
+  width: 130px;
+  padding-right: 0;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.dips-table tbody .dips-table__name {
+  color: var(--color-text);
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.dips-table tbody .is-reference > * {
+  font-weight: 700;
+}
+
+.dips-table [data-name-slot] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The benchmark's name and what it is, which gives way to no long name. */
+.dips-table__benchmark {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+
+.dips-table__benchmark > [data-name-slot] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.dips-table__benchmark > small {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* A head is as high as its two lines, its button over all of them, and as
+   high as a fine pointer needs; a finger's 44 px are the shared rule's. */
+th .table-sort.dips-sort {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: inherit;
+  text-align: inherit;
+}
+
+.dips-sort:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+@media (pointer: coarse) {
+  th .table-sort.dips-sort {
+    min-height: 44px;
+  }
+}
+
+/* The body clips what it has no height for; the room beside the table is a
+   focused head's ring. */
+.dashboard-widget[data-widget-kind="dips"] > [data-slot="body"] {
+  margin-inline: calc(-1 * var(--space-1));
+  padding-inline: var(--space-1);
+}
+
+.dips-sort__label {
+  display: block;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+/* The count's head may take two lines, so its column is as narrow as its
+   figures ask. */
+.dips-table__count .dips-sort__label {
+  white-space: normal;
+}
+
+.dips-sort small,
+.dips-cell small {
+  display: block;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.dips-sort__mark {
+  margin-left: var(--space-1);
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.dips-cell {
+  border-radius: 5px;
+  color: var(--color-text);
+}
+
+.dips-cell[data-step^="fall"] {
+  --heat-color: var(--color-danger);
+}
+
+.dips-cell[data-step^="rise"] {
+  --heat-color: var(--color-positive);
+}
+
+.dips-cell[data-step$="-1"] {
+  background: color-mix(in srgb, var(--heat-color) var(--heat-1), transparent);
+}
+
+.dips-cell[data-step$="-2"] {
+  background: color-mix(in srgb, var(--heat-color) var(--heat-2), transparent);
+}
+
+.dips-cell[data-step$="-3"] {
+  background: color-mix(in srgb, var(--heat-color) var(--heat-3), transparent);
+}
+
+.dips-cell[data-step$="-4"] {
+  background: color-mix(in srgb, var(--heat-color) var(--heat-4), transparent);
+}
+
+.dips-cell[data-step$="-5"] {
+  background: color-mix(in srgb, var(--heat-color) var(--heat-5), transparent);
+}
+
+.dips-cell[data-step$="-6"] {
+  background: color-mix(in srgb, var(--heat-color) var(--heat-6), transparent);
+}
+
+.dips-cell.is-missing {
+  color: var(--color-text-muted);
+}
+
+/* The switches beside one another, on further lines where the head is too
+   narrow for them. */
+.dips-switch {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+/* A switch in the ⋯ menu: its two entries over a hairline. */
+.widget__menu-group {
+  display: grid;
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* While the next answer is read the last one stays, dimmed. */
+.dashboard-widget[data-widget-kind="dips"][aria-busy="true"] .dips-table tbody :is(th, td) {
+  color: var(--color-text-muted);
+}
+
+/* The foot's parts, a middle dot between two: on a line that wraps it ends
+   the line, on the grid's one line a part that is left out takes its dot
+   with it. */
+.dips-foot > span:not(:last-child)::after {
+  content: "\00a0· ";
+}
+
+.dips-foot__narrow {
+  display: none;
+}
+
+@container dashboard (width >= 720px) {
+  /* A table has no figure of its own to share the row's line with: it
+     starts under the title, as „Tops und Flops“ does, so its rows stand
+     whole beside a tile that draws one. */
+  .dashboard-grid > .dashboard-widget[data-widget-kind="dips"]:not(.is-full) > [data-slot="body"] {
+    grid-row: 2 / -2;
+  }
+
+  /* The footer is one line the row's tiles share: the view is left out
+     first, then a part it has no room for, whole, the last first; the ⓘ
+     says them all. */
+  .dashboard-grid > .dashboard-widget[data-widget-kind="dips"] > .widget__foot {
+    flex-wrap: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget[data-widget-kind="dips"] > .widget__foot > .widget__foot-line {
+    flex: 0 1 auto;
+  }
+
+  .dashboard-grid > .dashboard-widget[data-widget-kind="dips"] .dips-foot {
+    display: flex;
+    flex-wrap: wrap;
+    height: 1lh;
+    overflow: hidden;
+    white-space: pre;
+  }
+
+  .dashboard-grid > .dashboard-widget[data-widget-kind="dips"] .dips-foot > span::after {
+    content: none;
+  }
+
+  .dips-foot > :is(.dips-foot__wide, .dips-foot__part) ~ .dips-foot__part::before {
+    content: " · ";
+  }
+}
+
+/* A tablet's XL keeps its six falls, the count's head on two lines. */
+@container tile (width < 800px) {
+  .dips-table .dips-table__name {
+    width: 160px;
+  }
+
+  .dips-table .dips-table__count {
+    width: 76px;
+  }
+
+  .dips-table thead th {
+    padding-inline: 0;
+  }
+}
+
+/* A body too narrow for six falls draws the three newest, as an L. */
+@container tile (width < 640px) {
+  .dips-table .is-older {
+    display: none;
+  }
+
+  .dips-table .dips-table__name {
+    width: 28%;
+  }
+
+  .dips-table__benchmark,
+  .dips-table__benchmark > small {
+    display: block;
+  }
+}
+
+/* Under a 440 px tile (board ①, „am Telefon“), on the grid too: the falls'
+   names over three columns, then per security its name and its count on one
+   line and the three cells under them. Three securities; the foot counts the
+   rest. */
+@container tile (width < 404px) {
+  .dips-table,
+  .dips-table :is(thead, tbody) {
+    display: block;
+  }
+
+  .dips-table {
+    width: auto;
+    margin-inline: 0;
+  }
+
+  .dips-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-1);
+    padding-block: var(--space-1);
+  }
+
+  .dips-table tr.is-further {
+    display: none;
+  }
+
+  .dips-table tr > :is(th, td):not(.is-older) {
+    display: block;
+    align-content: center;
+    grid-row: 2;
+    width: auto;
+    height: auto;
+  }
+
+  .dips-table tr > .dips-cell:not(.is-older) {
+    min-height: 28px;
+  }
+
+  .dips-table tr > .dips-table__name:not(.is-older) {
+    grid-row: 1;
+    grid-column: 1 / 3;
+  }
+
+  .dips-table tr > .dips-table__count:not(.is-older) {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .dips-table__benchmark {
+    display: flex;
+  }
+}
+
+/* The foot's count is the tile's: an L stands under 440 px on a grid of two
+   columns under 881 px, and any tile on a phone. */
+@container dashboard (720px <= width < 881px) {
+  .dashboard-widget[data-widget-kind="dips"].widget--l .dips-foot__narrow {
+    display: inline;
+  }
+
+  .dashboard-widget[data-widget-kind="dips"].widget--l .dips-foot__wide {
+    display: none;
+  }
+
+  .dashboard-widget[data-widget-kind="dips"].widget--l .dips-foot__narrow ~ .dips-foot__part::before {
+    content: " · ";
+  }
+}
+
+@container dashboard (width < 440px) {
+  .dips-foot__narrow {
+    display: inline;
+  }
+
+  .dips-foot__wide {
+    display: none;
+  }
+}
+
+/* Off the grid nothing bounds the rows' height: a thumb's distance between
+   them, and the type of the phone. */
+@container dashboard (width < 720px) {
+  .dips-table {
+    font-size: 14px;
+  }
+
+  th .table-sort.dips-sort {
+    font-size: 13px;
+  }
+
+  .dips-sort small,
+  .dips-cell small,
+  .dips-table__benchmark > small {
+    font-size: 12px;
+  }
+
+  @container tile (width < 404px) {
+    .dips-table tr {
+      padding-block: var(--space-2);
+    }
+  }
+}
+/* --- S44 W1 end --- */
 
 .widget-drift-table th,
 .widget-drift-table td,

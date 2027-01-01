@@ -75,7 +75,9 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "and back_first, each {count, n} over the finished detected windows",
         "GET /api/v1/widgets (portfolixir.dashboards.list): the kind crash_chart is titled " <>
           "Dips and crashes and its source names GET /api/v1/crashes?min_depth=dip; its " <>
-          "key, its sizes and a stored layout with it are as they were"
+          "key, its sizes and a stored layout with it are as they were. The kind dips, Dips " <>
+          "compared, is added at L and XL: that comparison in the item's view, which a " <>
+          "layout of PUT /api/v1/dashboards/:id (portfolixir.dashboards.put) may hold"
       ],
       removed_endpoints: [],
       removed_tools: [],
