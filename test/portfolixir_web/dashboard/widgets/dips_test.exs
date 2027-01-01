@@ -65,7 +65,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   defp figure(%{"rise" => nil, "rise_reason" => reason}, "recovery"), do: word(reason)
 
   defp figure(%{"rise" => rise, "days_back" => days}, "recovery"),
-    do: signed_percent(rise) <> " " <> if(days, do: "#{days} T", else: "noch nicht")
+    do: signed_percent(rise) <> " " <> if(days, do: "#{days} Tage", else: "noch nicht")
 
   # A row's cells: only the running fall runs, another without a close at its
   # end has no price, nor has one that began when the security was priced.
@@ -343,7 +343,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   #   nothing about the next fall.
   # - The foot names the price return in EUR and the securities held today, in
   #   „Erholt“ the span and the days; first it counts the securities the tile
-  #   leaves out, the same at every width.
+  #   leaves out, the same at every width. At L, whose head has no room for the
+  #   switches „Ab 5 % · Ab 10 %“ and „Im Depot · Katalog“, a choice other than
+  #   the one it opens with stands before all of that.
   # - No average, grade or rank is drawn or named.
   test "the ⓘ and the foot say what the table is and is not" do
     falls_world!()
@@ -360,26 +362,43 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
         ],
         do: assert(info =~ part)
 
-    foot = fn card, view, pick ->
-      for part <- card |> draw("L", view, pick) |> Floki.find("[data-role='dips-foot'] > span"),
+    foot = fn size, card, view, pick ->
+      for part <- card |> draw(size, view, pick) |> Floki.find("[data-role='dips-foot'] > span"),
           do: {part |> Floki.attribute("class") |> List.first(), text(part)}
     end
 
-    assert foot.(card, @fall, %{}) == [
+    assert foot.("L", card, @fall, %{}) == [
              {"dips-foot__part", "Kursrendite in EUR"},
              {"dips-foot__part", "heute gehaltene Wertpapiere"},
              {"dips-foot__part", "kein Urteil"}
            ]
 
-    assert {"dips-foot__part", "heutiger Katalog"} in foot.(card, @fall, %{universe: "catalogue"})
+    parts = fn size, view, pick ->
+      for {_class, part} <- foot.(size, card, view, pick), do: part
+    end
 
-    assert foot.(read("L", @recovery), @recovery, %{}) == [
+    crash = &%{&1 | depth: "crash"}
+
+    for {size, view, universe, first} <- [
+          {"L", @fall, "catalogue", ["heutiger Katalog", "Kursrendite in EUR", "kein Urteil"]},
+          {"L", crash.(@fall), "held", ["Ab 10 %", "Kursrendite in EUR"]},
+          {"L", crash.(@recovery), "catalogue",
+           ["Ab 10 %", "heutiger Katalog", "Anstieg in 3 Monaten"]},
+          {"XL", crash.(@fall), "catalogue", ["Kursrendite in EUR", "heutiger Katalog"]}
+        ] do
+      drawn = parts.(size, view, %{universe: universe})
+
+      assert {size, view, universe, Enum.take(drawn, length(first))} ==
+               {size, view, universe, first}
+    end
+
+    assert foot.("L", read("L", @recovery), @recovery, %{}) == [
              {"dips-foot__part", "Anstieg in 3 Monaten"},
              {"dips-foot__part", "darunter Tage bis zurück"}
            ]
 
     rows = card.rows ++ card.rows
-    left_out = foot.(%{card | rows: rows, securities: 15}, @fall, %{})
+    left_out = foot.("L", %{card | rows: rows, securities: 15}, @fall, %{})
 
     assert Enum.take(left_out, 2) == [
              {"dips-foot__part", "9 weitere · in voller Größe"},
@@ -437,7 +456,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
       assert Floki.attribute(region, "tabindex") == ["0"]
 
       assert Floki.attribute(region, "aria-label") == [
-               "Vergleich der Rückgänge, seitwärts scrollbar"
+               "Vergleich der Rückgänge, scrollbar"
              ]
 
       assert [_table] = Floki.find(region, "table")

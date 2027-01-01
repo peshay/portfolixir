@@ -14003,7 +14003,8 @@ compares one figure across two dimensions; a list of one figure keeps its bar.
   the foot.
 - **The full size, and the Risk tab's table**, draw every security and up to
   twenty falls. The table scrolls sideways in a region of its own
-  (`.dips-scroll`), named and focusable, the names and the head fixed.
+  (`.dips-scroll`), named and focusable, the names fixed; with more than ten
+  rows it scrolls down in it too, under its fixed heads.
 - **The gates**: `test/browser/dashboard_dips.js` presses and measures it at six
   widths in both fonts and reads the contrast of every step in both themes;
   `test/browser/crash_section_layout_test.exs` holds the Risk tab's.

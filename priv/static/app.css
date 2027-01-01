@@ -18185,7 +18185,7 @@ th .table-sort.dips-sort {
   container: dips-scroll / inline-size;
   /* Holds the cells' texts for a screen reader, which would widen the page. */
   position: relative;
-  overflow-x: auto;
+  overflow: auto;
   /* A head that takes the focus is never hidden under the columns that
      stay. */
   scroll-padding-inline: calc(var(--dips-name) + var(--space-3)) var(--space-3);
@@ -18197,7 +18197,23 @@ th .table-sort.dips-sort {
   border-radius: 2px;
 }
 
+/* More rows than a look takes in scroll under their heads; the region stays
+   between the page's own bars. */
+.dips-scroll.is-long {
+  max-height: max(280px, calc(100dvh - 180px));
+}
+
+.dips-scroll .dips-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--dips-ground);
+  /* The table's row spacing, which a browser may leave above a head. */
+  box-shadow: 0 -3px 0 var(--dips-ground);
+}
+
 .dips-scroll::-webkit-scrollbar {
+  width: 8px;
   height: 8px;
 }
 
@@ -18230,6 +18246,13 @@ th .table-sort.dips-sort {
 .dips-scroll .dips-table :is(th, td) {
   min-width: 76px;
   white-space: nowrap;
+}
+
+/* A reason takes two lines before it widens its column. */
+.dips-scroll .dips-cell__word {
+  display: inline-block;
+  max-width: 76px;
+  white-space: normal;
 }
 
 .dips-scroll .dips-table .dips-table__name {
@@ -18272,6 +18295,14 @@ th .table-sort.dips-sort {
     z-index: 1;
     background: var(--dips-ground);
   }
+
+  .dips-scroll .dips-table thead .dips-table__count {
+    z-index: 3;
+  }
+}
+
+.dips-scroll .dips-table thead .dips-table__name {
+  z-index: 3;
 }
 
 @container (width >= 640px) {

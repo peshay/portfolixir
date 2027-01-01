@@ -138,7 +138,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   #   inside the other's.
   # - The legend names each with its depth in a word, its dates and its fall,
   #   the running one „seit <Start>, läuft“ and how far the last close is below
-  #   its high; one stored by hand has no depth and no fall.
+  #   its high; one stored by hand has no depth and no fall, and says
+  #   „manuell“ there, or its wash would read as a crash's.
   # - On the plot a window's name stands at its start, so one begun before
   #   the period has none there: a named window by its name, the running one
   #   by its fall.
@@ -154,10 +155,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
 
     windows = [
       {keys.dip, "Synthetic dip · Crash · #{date(-60)} – #{date(-35)} · -15,4%", "Synthetic dip"},
-      {early, "Synthetic early fall · #{date(-40)} – #{date(-20)}", "Synthetic early fall"},
+      {early, "Synthetic early fall · manuell · #{date(-40)} – #{date(-20)}",
+       "Synthetic early fall"},
       {keys.running, "Crash · seit #{date(-35)}, läuft · -12,2%, zuletzt 9,9% unter dem Hoch",
        "läuft -12,2%"},
-      {inner, "Synthetic inner fall · #{date(-20)} – #{date(-8)}", "Synthetic inner fall"}
+      {inner, "Synthetic inner fall · manuell · #{date(-20)} – #{date(-8)}",
+       "Synthetic inner fall"}
     ]
 
     for {period, begun_before} <- [{"1y", []}, {"1m", [early, keys.running]}], size <- ~w(L XL) do

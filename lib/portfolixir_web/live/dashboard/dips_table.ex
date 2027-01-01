@@ -78,11 +78,19 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   attr(:item, :string, default: nil, doc: "whose heads they are, sent with a press")
   attr(:target, :any, default: nil)
 
-  # Every fall: the names stay while the falls scroll under them. The region
-  # takes the focus, so the arrow keys scroll it, and its name says that it does.
+  # Every fall: the names stay while the falls scroll under them, and the heads
+  # while the rows do, which a table of more than ten rows does in its region.
+  # The region takes the focus, so the arrow keys scroll it, and its name says
+  # that it does.
   def table(%{falls: :all} = assigns) do
     ~H"""
-    <div class="dips-scroll" data-role="dips-scroll" role="region" tabindex="0" aria-label={gettext("Comparison of the falls, scrolls sideways")}>
+    <div
+      class={["dips-scroll", length(@read.rows) > 10 && "is-long"]}
+      data-role="dips-scroll"
+      role="region"
+      tabindex="0"
+      aria-label={gettext("Comparison of the falls, scrollable")}
+    >
       <.table id={@id} read={@read} mode={@mode} falls={length(@read.windows)} item={@item} target={@target} />
     </div>
     """
@@ -365,7 +373,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     ~H"""
     <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.rise)}>
       <span><%= percent(@cell.rise) %></span>
-      <small :if={@cell.days_back}><span aria-hidden="true"><%= gettext("%{days} d", days: @cell.days_back) %></span><span class="visually-hidden"><%= ngettext(
+      <small :if={@cell.days_back}><span aria-hidden="true"><%= ngettext("%{count} day", "%{count} days", @cell.days_back) %></span><span class="visually-hidden"><%= ngettext(
         "back after %{count} day",
         "back after %{count} days",
         @cell.days_back
@@ -390,7 +398,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     assigns = assign(assigns, word: word, whole: whole)
 
     ~H"""
-    <td class="dips-cell is-missing" data-role="dips-cell" title={@whole}><%= @word %></td>
+    <td class="dips-cell is-missing" data-role="dips-cell" title={@whole}><span class="dips-cell__word"><%= @word %></span></td>
     """
   end
 
