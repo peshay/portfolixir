@@ -18174,7 +18174,7 @@ th .table-sort.dips-sort {
 }
 
 /* While the next answer is read the last one stays, dimmed. */
-.dashboard-widget[data-widget-kind="dips"][aria-busy="true"] .dips-table tbody :is(th, td) {
+:is(.dashboard-widget[data-widget-kind="dips"], .dips-section)[aria-busy="true"] .dips-table tbody :is(th, td) {
   color: var(--color-text-muted);
 }
 
@@ -18373,6 +18373,8 @@ th .table-sort.dips-sort {
   --dips-name: clamp(116px, 24cqi, 240px);
   container: dips-scroll / inline-size;
   margin-inline: calc(-1 * var(--space-1));
+  /* Holds the cells' texts for a screen reader, which would widen the page. */
+  position: relative;
   overflow-x: auto;
   /* A head that takes the focus is never hidden under the columns that
      stay. */
@@ -18454,6 +18456,47 @@ th .table-sort.dips-sort {
   .dips-scroll {
     scroll-padding-inline-end: 150px;
   }
+}
+/* A narrow page's type, as a tile has it off the grid. */
+@container dips-scroll (width < 560px) {
+  .dips-scroll .dips-table {
+    font-size: 14px;
+  }
+
+  .dips-scroll th .table-sort.dips-sort {
+    font-size: 13px;
+  }
+
+  .dips-scroll :is(.dips-sort, .dips-cell, .dips-table__tagged) small {
+    font-size: 12px;
+  }
+}
+
+/* A phone draws no bar, so its third fall is always cut at the edge. */
+@container dips-scroll (width < 480px) {
+  .dips-scroll .dips-table .dips-table__fall {
+    min-width: calc((100cqi - var(--dips-name)) / 2.6);
+  }
+}
+
+/* The same table on the Risk tab, over the lists of one fall: its heading and
+   its switches on one line where there is room. */
+.dips-section {
+  min-width: 0;
+}
+
+.dips-section > .link-button {
+  min-height: 24px;
+}
+
+@media (pointer: coarse) {
+  .dips-section > .link-button {
+    min-height: 44px;
+  }
+}
+
+.dips-section .dips-scroll {
+  --dips-ground: color-mix(in srgb, var(--color-bg-elevated) 94%, var(--color-bg));
 }
 /* --- S44 W2 end --- */
 

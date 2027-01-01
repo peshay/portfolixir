@@ -110,7 +110,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     {"live/risk/crash_section.ex", "Price return high → low, EUR"} =>
       "a column's heading: from the high to the low",
     {"live/risk/crash_section.ex",
-     "Rule: high → low from 10 % in the crash benchmark's close · crash benchmark"} =>
+     "Rule: high → low in the crash benchmark's close, a dip from 5 %, a crash from 10 % · crash benchmark"} =>
       "the detection rule in words: from the high to the low"
   }
 

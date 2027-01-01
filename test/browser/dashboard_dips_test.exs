@@ -48,6 +48,7 @@ defmodule PortfolixirWeb.Browser.DashboardDipsTest do
         run!(@script, %{
           base_url: base_url,
           path: world!(),
+          risk: "/risk",
           locales: locales(),
           securities: @held + 3,
           catalogue: @held + 3 + @unheld + 1
@@ -116,6 +117,14 @@ defmodule PortfolixirWeb.Browser.DashboardDipsTest do
   # so that I can turn the table without looking for my place.
   test "each switch and each head answers a press, by pointer and by keyboard", %{found: found} do
     for question <- ~w(press keep full keyboard), do: assert_answers(found, question)
+  end
+
+  # User story (Sprint 44 W2):
+  # As the operator who reads the falls on the Risk tab,
+  # I want the table there as whole and as quick to turn as on a dashboard,
+  # so that it costs me nothing to read it beside the lists of one fall.
+  test "the Risk tab's table answers each press and stands whole", %{found: found} do
+    assert_answers(found, "risk")
   end
 
   # User story:

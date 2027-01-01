@@ -27,10 +27,14 @@
 //   line has no room for it, in the ⋯ menu, as at L; a press says what was
 //   kept, leaves the focus beside it, and the page opens with that view.
 // - `full`: „Vergrößern“ of the L draws every fall and every security; the
-//   page does not scroll, the falls do, by the arrow keys too, under the names,
-//   which stay and are whole, as the count does where there is room; a head
-//   that takes the focus is not hidden under what stays; the last fall sorts; and
-//   „Verkleinern“ leads back.
+//   page does not scroll, the falls do, by the arrow keys too, a phone's third
+//   cut at the edge; the names stay and are whole, as the count does where
+//   there is room; a head that takes the focus is not hidden under what stays;
+//   the last fall sorts; and „Verkleinern“ leads back.
+// - `risk`: the same table on the Risk tab (`args.risk`), over the lists of
+//   one window: every switch, a head, „Alle … zeigen“ and a dip chosen in the
+//   select, each pressed and seen to do what it says, in both fonts whole, and
+//   the page never scrolls sideways.
 // - `keyboard`: Tab reaches the heads in the order they are read, Enter sorts,
 //   the focus stays on the head pressed with its ring; an entry of the ⋯ menu
 //   sends it back to ⋯.
@@ -56,7 +60,7 @@ const { walk, undone, drawn } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const shots = process.env.DASHBOARD_DIPS_SHOTS;
-const CASES = ["whole", "form", "press", "keep", "full", "keyboard", "shade"];
+const CASES = ["whole", "form", "press", "keep", "full", "risk", "keyboard", "shade"];
 const found = { rows: {}, attack: {} };
 for (const name of CASES) {
   found[name] = [];
@@ -134,7 +138,7 @@ function whole(page, tile) {
       const least = finger && (el.matches(".dips-sort") || !grid) ? 43.5 : 23.5;
       if (el.checkVisibility() && r.height < least) findings.push("a target " + Math.round(r.height) + " px high: " + said(el));
     }
-    if (document.documentElement.scrollWidth > innerWidth) findings.push("the page scrolls sideways");
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth) findings.push("the page scrolls sideways");
     return { cells: cells.length, findings };
   }, tile);
 }
@@ -344,7 +348,7 @@ async function keeps(page, at, width) {
 
 // The whole table in its region: where its names and its count stand, and
 // whether a shade shows through them.
-function region(page) {
+function region(page, root = LARGE) {
   return page.evaluate((selector) => {
     const scroll = document.querySelector(selector + " [data-role='dips-scroll']");
     const box = scroll.getBoundingClientRect();
@@ -363,14 +367,19 @@ function region(page) {
       findings,
       falls: scroll.querySelectorAll("thead [data-key]").length,
       rows: names.length - 2,
+      days: scroll.querySelectorAll("[data-role='dips-cell'] small").length,
+      sorted: [...scroll.querySelectorAll("th[aria-sort]")].map((el) => el.getAttribute("aria-sort") + " " + (el.dataset.key || "")).join(),
+      low: [...document.querySelectorAll(selector + " button")].filter((el) => el.checkVisibility() && el.getBoundingClientRect().height < (matchMedia("(pointer: coarse)").matches ? 43.5 : 23.5)).map((el) => el.textContent.trim()),
       stands: names.map(sits),
       counts: counts.map(sits),
       width: box.width,
       more: scroll.scrollWidth - scroll.clientWidth,
       at: Math.round(scroll.scrollLeft),
-      page: document.documentElement.scrollWidth - innerWidth
+      cut: [...scroll.querySelectorAll("thead [data-key]")].some((el) => el.getBoundingClientRect().left < box.right - 12 && el.getBoundingClientRect().right > box.right + 12),
+      // Not innerWidth: a phone's grows with what sticks out.
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth
     };
-  }, LARGE);
+  }, root);
 }
 
 async function full(page, at, width) {
@@ -386,7 +395,8 @@ async function full(page, at, width) {
     ...(before.falls === 7 ? [] : ["draws " + before.falls + " falls"]),
     ...(before.rows === args.securities ? [] : ["draws " + before.rows + " securities of " + args.securities]),
     ...(before.page > 0 ? ["the page scrolls sideways by " + before.page + " px"] : []),
-    ...(width < 1000 && before.more <= 0 ? ["the falls do not scroll"] : [])
+    ...(width < 1000 && before.more <= 0 ? ["the falls do not scroll"] : []),
+    ...(width < 480 && !before.cut ? ["no fall is cut at the edge, so nothing shows that more follow"] : [])
   ]);
 
   await page.locator(head(LARGE, 1)).focus();
@@ -428,6 +438,44 @@ async function full(page, at, width) {
   await press(page, "#widget-full-close-dips");
   const back = await form(page, LARGE);
   await step("„Verkleinern“", back.falls === 3 && back.sorted.join() === "descending count" ? [] : ["draws " + back.falls + " falls, sorted " + back.sorted.join()]);
+}
+
+// The Risk tab's section: its comparison, then the lists of one window.
+async function risk(page, at, width) {
+  const root = "[data-role='dips-section']";
+  await open(page, args.risk);
+  await page.waitForSelector(root + " [data-role='dips-table']");
+  const step = async (what, wrong) => {
+    const now = await region(page, root);
+    file("risk", at + ", " + what, [
+      ...now.findings,
+      ...now.low.map((label) => "„" + label + "“ is too low a target"),
+      ...(now.page > 0 ? ["the page scrolls sideways by " + now.page + " px"] : []),
+      ...wrong(now)
+    ]);
+  };
+  await eachFont(page, (font) => step("opened in " + font.name, (now) => (now.falls === 7 && now.rows === 10 ? [] : ["draws " + now.falls + " falls and " + now.rows + " securities"])));
+  if (shots) await page.locator("#risk-crashes").screenshot({ path: path.join(shots, "risk-" + width + ".png") });
+  await press(page, option(root, "mode", "recovery"));
+  await step("„Erholt“", (now) => (now.days > 0 ? [] : ["draws no days"]));
+  await press(page, option(root, "depth", "crash"));
+  await step("„Ab 10 %“", (now) => (now.falls === 3 ? [] : ["draws " + now.falls + " falls"]));
+  await press(page, root + " thead [data-key]:nth-child(2) button");
+  await step("a fall's head", (now) => (/^descending d:/.test(now.sorted) ? [] : ["sorted " + now.sorted]));
+  await press(page, option(root, "universe", "catalogue"));
+  const all = root + " [data-role='dips-all']";
+  await step("„Katalog“", () => []);
+  const offers = (await page.locator(all).textContent()).trim();
+  await press(page, all);
+  await step("„" + offers + "“", (now) => (offers === "Alle " + args.catalogue + " Wertpapiere zeigen" && now.rows === args.catalogue ? [] : ["draws " + now.rows + " securities"]));
+  const line = "[data-role='crash-window']";
+  const before = await page.locator(line).textContent();
+  const dip = await page.locator("#crash-window optgroup option").first().getAttribute("value");
+  await page.locator("#crash-window").selectOption(dip);
+  await settle(page);
+  await drawn(page);
+  const after = await page.locator(line).textContent();
+  file("risk", at + ", a dip chosen", !/\bDip\b/.test(before) && /\bDip\b/.test(after) ? [] : ["the window's line says „" + after.replace(/\s+/g, " ").trim() + "“"]);
 }
 
 async function keyboard(page, at) {
@@ -511,6 +559,7 @@ async function attack(page) {
           await shade(page, at);
           await attack(page);
         }
+        if (size.width === 1200 || size.width === 834 || size.width === 393) await risk(page, at, size.width);
       } catch (error) {
         found.press.push(at + ": " + String(error && error.message).split("\n").slice(0, 12).join(" "));
       }

@@ -13,13 +13,29 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.CrashFixtures,
-    only: [bear_market_world!: 0, choose_crash_benchmark!: 1, manual_window!: 3]
+    only: [
+      bear_market_world!: 0,
+      choose_crash_benchmark!: 1,
+      falls_world!: 0,
+      manual_window!: 3
+    ]
 
   import Portfolixir.WorldFixtures,
-    only: [buy!: 3, create_security!: 1, day: 1, put_quotes!: 2]
+    only: [buy!: 3, create_security!: 1, day: 1, put_quotes!: 2, view!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
-  import PortfolixirWeb.PageHelpers, only: [open: 2, squish: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      document: 1,
+      open: 2,
+      settle: 1,
+      signed_percent: 1,
+      squish: 1,
+      text: 2,
+      texts: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -243,6 +259,174 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
            )
 
     assert_same_as_api(view, world.spring, "losers", "view:#{world.view.id}")
+  end
+
+  @comparison "#risk-crashes [data-role='dips-section'] "
+
+  # The comparison's rows as the tab draws them and as the API answers them:
+  # the name, and the figure of every fall that has one.
+  defp compared(view) do
+    for row <- view |> document() |> Floki.find(@comparison <> "[data-role='dips-row']") do
+      figures = texts(row, "[data-role='dips-cell']:not(.is-missing)")
+      {text(row, "th [data-name-slot]"), Enum.map(figures, &(&1 |> String.split() |> hd()))}
+    end
+  end
+
+  defp compared(figure, query) do
+    defaults = [universe: "held", min_depth: "dip", windows: 20, limit: 50]
+    read = api_data("/api/v1/crashes/comparison", Keyword.merge(defaults, query))
+
+    for row <- read["rows"] do
+      {row["security"]["name"],
+       for(cell <- row["cells"], value = cell[figure], do: signed_percent(value))}
+    end
+  end
+
+  defp press(view, selector) do
+    view |> element(@comparison <> selector) |> render_click()
+    settle(view)
+  end
+
+  # User story (Sprint 44 W2; ADR-0058's amendment of 2027-01-01, J3 to J5):
+  # As the operator who reads one fall after the other on the Risk tab,
+  # I want the table that lays them side by side above the lists of one window,
+  # so that I see what fell along with the market before I open a single fall.
+  #
+  # Acceptance criteria:
+  # - It stands above the bar that picks a window and holds every fall and
+  #   every security, each figure GET /api/v1/crashes/comparison's.
+  # - Its switches and its heads do what the widget's do, and leave the window,
+  #   the list and the address alone. What none of them offers does nothing.
+  # - With a view chosen „Im Depot“ is the view's holdings.
+  # - It loads after the page, and is not there without a crash benchmark.
+  test "the comparison stands above the lists of one window, its figures the API's", %{conn: conn} do
+    %{keys: keys} = world = falls_world!()
+    html = conn |> get("/risk") |> html_response(200)
+    assert attribute(html, @comparison, "aria-labelledby") == "risk-dips-title"
+    assert has_role?(html, "dips-skeleton")
+    refute has_role?(html, "dips-table")
+
+    {at, _} = :binary.match(html, ~s(data-role="dips-section"))
+    {bar_at, _} = :binary.match(html, ~s(data-role="crash-bar"))
+    assert at < bar_at
+
+    view = open(conn, "/risk")
+    assert [{_name, [_ | _]} | _] = compared(view)
+    assert compared(view) == compared("return", order: "fell_less")
+    assert view |> document() |> Floki.find(@comparison <> "th[data-key]") |> length() == 7
+
+    press(view, "[data-role='dips-mode'] [phx-value-to='recovery']")
+    assert compared(view) == compared("rise", order: "back_first")
+
+    press(view, "[data-role='dips-depth'] [phx-value-to='crash']")
+    assert compared(view) == compared("rise", order: "back_first", min_depth: "crash")
+
+    press(view, "[data-role='dips-universe'] [phx-value-to='catalogue']")
+    catalogue = [min_depth: "crash", universe: "catalogue"]
+    assert compared(view) == compared("rise", [order: "back_first"] ++ catalogue)
+    assert has_element?(view, "[data-role=crash-universe] a.is-active[data-universe=depot]")
+
+    press(view, "[phx-value-by='#{keys.fourth}']")
+    assert compared(view) == compared("rise", [order: "rise:" <> keys.fourth] ++ catalogue)
+    assert view |> document() |> text(@comparison <> "[data-role='dips-status']") =~ "Spring"
+    press(view, "[phx-value-by='#{keys.fourth}']")
+    assert compared(view) == compared("rise", [order: "days_back:" <> keys.fourth] ++ catalogue)
+
+    before = render(view)
+
+    for {event, params} <- [
+          {"dips_pick", %{"field" => "mode", "to" => "elsewhere"}},
+          {"dips_pick", %{"field" => "elsewhere", "to" => "fall"}},
+          {"dips_sort", %{"by" => "d:0:2001-01-01"}}
+        ],
+        do: view |> with_target("#risk-crashes") |> render_click(event, params)
+
+    assert render(view) == before
+
+    synthetic = view!("Synthetic Empty View", [])
+    empty = open(conn, "/risk?view=#{synthetic.id}")
+    assert has_element?(empty, @comparison <> "[data-role='dips-empty']")
+
+    choose_crash_benchmark!(nil)
+    refute conn |> open("/risk") |> has_element?(@comparison)
+    assert world.index.id
+  end
+
+  # Acceptance criteria:
+  # - With more than ten securities the tab draws the first ten of the order, so
+  #   the lists of one window stay near, and a button shows all of them and the
+  #   ten again. It says how many there are; with ten or fewer there is none.
+  test "the comparison shows ten securities, and all of them on request", %{conn: conn} do
+    falls_world!()
+    view = open(conn, "/risk")
+    refute has_element?(view, @comparison <> "[data-role='dips-all']")
+
+    for n <- 1..9, do: create_security!(name: "Synthetic Extra #{n}", ticker: "SX#{n}")
+    press(view, "[data-role='dips-universe'] [phx-value-to='catalogue']")
+    all = compared("return", order: "fell_less", universe: "catalogue")
+    assert length(all) == 13
+
+    button = "[data-role='dips-all']"
+    assert compared(view) == Enum.take(all, 10)
+    assert has_element?(view, @comparison <> button <> "[aria-expanded=false]", "all 13")
+
+    press(view, button)
+    assert compared(view) == all
+    assert has_element?(view, @comparison <> button <> "[aria-expanded=true]", "fewer")
+
+    press(view, button)
+    assert compared(view) == Enum.take(all, 10)
+  end
+
+  defp has_role?(html, role), do: html =~ ~s(data-role="#{role}")
+
+  # User story (Sprint 44 W2; ADR-0058's amendment of 2027-01-01, J1, J2):
+  # As the operator who saw a dip in the table,
+  # I want to open it as I open a crash, and to give it a name,
+  # so that its losers and rebounders are one choice away.
+  #
+  # Acceptance criteria:
+  # - The select holds the crashes and the manual windows as before, and the
+  #   dips under them in a group of their own.
+  # - The section still opens on the newest crash, though a younger dip runs.
+  # - A dip chosen shows its lists, the API's, and its line names it a dip.
+  # - Behind the disclosure a dip is named as a crash is, and the comparison
+  #   has the name at once.
+  test "the select offers the dips in a group of their own, and a dip is opened and named",
+       %{conn: conn} do
+    %{keys: keys} = falls_world!()
+    hand = manual_window!("Synthetic Hand Window", day(-600), day(-590))
+    view = open(conn, "/risk")
+
+    values = &(view |> document() |> Floki.find(&1) |> Floki.attribute("value"))
+    assert values.("#crash-window > option") == [keys.sixth, hand, keys.fourth, keys.second]
+
+    assert values.("#crash-window > optgroup[label^='Dips'] > option") ==
+             [keys.last, keys.fifth, keys.third, keys.first]
+
+    assert has_element?(view, "#crash-window option[selected][value='#{keys.sixth}']")
+    refute view |> document() |> text("[data-role=crash-window]") =~ "Dip"
+
+    view |> element("#crash-window-form") |> render_change(%{"crash" => keys.fifth})
+    assert has_element?(view, "#crash-window optgroup option[selected][value='#{keys.fifth}']")
+    assert view |> document() |> text("[data-role=crash-window]") =~ "Dip"
+    assert [_ | _] = assert_same_as_api(view, keys.fifth, "losers", "held")["entries"]
+
+    assert view |> document() |> text("#crash-windows summary") ==
+             "Crash windows · 3 detected · 4 dips · 1 manual"
+
+    row = "#crash-windows-table tr[data-key='#{keys.fifth}'] "
+    assert has_element?(view, row, "Dip")
+    view |> element(row <> "[data-role=crash-name-open]") |> render_click()
+
+    view
+    |> element("#crash-window-edit-form")
+    |> render_submit(%{"window" => %{"name" => "Synthetic Sell-off"}})
+
+    settle(view)
+
+    assert view |> document() |> text(@comparison <> "th[data-key='#{keys.fifth}']") =~
+             "Synthetic Sell-off"
   end
 
   # User story (ADR-0058 §1, F2; board 01 ⑦, board 02 ④ Q2):
@@ -651,6 +835,10 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
            "Risk without a portfolio shows no Crashes section"
 
     assert_same_as_api(view, key, "losers", "catalogue")
+
+    settle(view)
+    assert compared(view) == compared("return", universe: "catalogue", order: "fell_less")
+    refute has_element?(view, @comparison <> "[data-role='dips-universe']")
 
     refute has_element?(view, "[data-role=crash-universe]")
     refute has_element?(view, "[data-role=crash-holdings-link]")
