@@ -19525,6 +19525,26 @@ th .table-sort.dips-sort {
   }
 }
 
+/* „Ansicht merken“ comes and goes with a choice, and the switches keep their
+   place: it stands before them, whose right edge holds them, and where that
+   takes too much room, on a line of its own under them. */
+@container dashboard (width >= 900px) {
+  :is(.performance-switch, .dips-switch) > .widget__keep {
+    order: -1;
+  }
+}
+
+@container dashboard (width < 900px) {
+  :is(.performance-switch, .dips-switch):has(> .widget__keep)::after {
+    content: "";
+    flex: 0 0 100%;
+  }
+
+  :is(.performance-switch, .dips-switch) > .widget__keep {
+    order: 1;
+  }
+}
+
 .widget__keep {
   min-height: 30px;
   padding: 0 var(--space-2);

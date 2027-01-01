@@ -285,8 +285,9 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   # Acceptance criteria:
   # - At 1200, 1100, 1024, 900 and 390 px, in English and in German, the
   #   level's segmented control in the section's head stands at the same place
-  #   (±1 px) at the level Total and, pressed, at the level Categories, the
-  #   section keeping neither of them.
+  #   (±1 px) at the level Total and, pressed, at the level Categories,
+  #   whether the section keeps neither of them or one, where „Ansicht merken“
+  #   comes and goes beside it (the owner's word of 2026-11-11, again).
   # - At the level Total, which has no filter path, no breadcrumb is
   #   rendered.
   # - Each of the above in Inter and in DejaVu Sans (PR 2's closing act;
@@ -315,13 +316,11 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
          |> List.last()}
       end)
 
-    result =
-      run!("level_switch", base_url, %{
-        path: section_path!("performance", %{"mode" => "value", "level" => "security"}),
-        locales: locales
-      })
-
-    assert result == %{"ok" => true}
+    for kept <- ["security", "category"] do
+      path = section_path!("performance", %{"mode" => "value", "level" => kept})
+      result = run!("level_switch", base_url, %{path: path, locales: locales})
+      assert {kept, result} == {kept, %{"ok" => true}}
+    end
   end
 
   # The section „Performance“ kept at „Wert“ and „Kategorien“, those of the one
