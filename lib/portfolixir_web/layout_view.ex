@@ -1665,12 +1665,18 @@ defmodule PortfolixirWeb.LayoutView do
                   if (first) this.pushEvent("add_look", { kind: first.dataset.kind });
                 }
               },
+              beforeUpdate: function () {
+                this.held = this.el.contains(document.activeElement);
+              },
               updated: function () {
                 this.watch();
                 this.fit();
                 var from = this.step;
                 this.step = this.el.dataset.step;
-                if (this.step !== from) this.follow(from);
+                if (this.step !== from) { this.follow(from); return; }
+                // „Undo“ goes with what it took back.
+                var add = this.el.querySelector("[data-role='add-widget']");
+                if (this.held && add && !this.el.contains(document.activeElement)) add.focus({ preventScroll: true });
               },
               destroyed: function () {
                 clearTimeout(this.pending);

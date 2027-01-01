@@ -24318,6 +24318,17 @@ dialog.widget-add {
   background: var(--color-accent);
 }
 
+/* Beside three sizes a finger can press, so the words keep their line. */
+@media (width < 600px) {
+  .widget-add__columns {
+    width: 94px;
+  }
+
+  .widget-add__columns i {
+    width: 6px;
+  }
+}
+
 [data-columns="one"] .widget-add__width--grid,
 .widget-add__panes:not([data-columns="one"]) .widget-add__width--column {
   display: none;
@@ -24406,6 +24417,12 @@ dialog.widget-add {
   .widget-add__head h2,
   .widget-add__title {
     min-height: 44px;
+  }
+
+  /* „S“ and „All“ are narrower than a finger. */
+  .widget-add__head :is(.segmented-control__option, .filter-chip) {
+    justify-content: center;
+    min-width: 44px;
   }
 
   .widget-add__said .link-button {

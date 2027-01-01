@@ -81,6 +81,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   alias Portfolixir.Dashboards.Dashboard
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
+  alias PortfolixirWeb.Dashboard.Widget
 
   @columns 12
 
@@ -432,7 +433,10 @@ defmodule PortfolixirWeb.Dashboard.Edit do
           {:ok, next,
            with_moved(
              [
-               gettext("%{widget} is now %{size}", widget: title, size: size),
+               gettext("%{widget} is now %{size}",
+                 widget: title,
+                 size: Widget.size_label(size)
+               ),
                {:hidden,
                 " · " <>
                   gettext("column %{col}, row %{row}", col: placed["col"], row: placed["row"])}
@@ -444,7 +448,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
           {:refused,
            gettext("%{widget} can't take size %{size}: %{reason}.",
              widget: title,
-             size: size,
+             size: Widget.size_label(size),
              reason: reason
            ), key}
       end
@@ -639,7 +643,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
              widget: Widgets.title(kind),
              col: col,
              row: row,
-             size: size
+             size: Widget.size_label(size)
            ),
            next
          ), key}

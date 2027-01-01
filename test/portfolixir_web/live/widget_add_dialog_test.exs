@@ -168,6 +168,8 @@ defmodule PortfolixirWeb.WidgetAddDialogTest do
   # - Closed, the focus goes to the widget added last; with nothing added, to
   #   the button that opened the dialog, which the dialog's hook does.
   # - Nothing is stored until „Done“.
+  # - A size is said as its switch names it: „Row“, not the key the layout
+  #   stores it under.
   test "several widgets are added in a row, each said with a way back", %{conn: conn} do
     dashboard = dashboard!("Alpha", [item("performance", "L", 1, 1)])
     view = adding(conn, dashboard)
@@ -182,6 +184,11 @@ defmodule PortfolixirWeb.WidgetAddDialogTest do
 
     assert has_element?(view, "#widget-add")
     assert preview(view, "snapshots", "S")
+
+    look(view, "income")
+    press(view, "add-widget")
+    assert text(view, "#widget-add-status") == "Income added at column 1, row 5, size Row"
+    press(view, "add-undo")
 
     look(view, "due")
     assert text(view, "#widget-add-status") == ""
