@@ -77,8 +77,16 @@ how much weight a call deserves; it recommends nothing.
   the probability, the status (a call not resolved names its reason) and
   the excess once resolved. The chips *All*, *Open*, *Due*, *Resolved*
   and *Not resolved* carry their counts; **Due** lists the open calls
-  whose resolution day has come, the API's `due_before` query. On a phone
-  the groups and the list are two-line rows.
+  whose resolution day has come, the API's `due_before` query. The list
+  opens with its newest hundred (since Sprint 45, issue #1505). Under a
+  longer list stands how much of it is shown, *100 of 1,302 predictions*,
+  counted for the pressed chips, with the button **Load 100 more**. On a
+  phone the groups and the list are two-line rows.
+
+The page opens at once and reads the predictions beside its frame, each
+one resolved once for both sections. Press another author or model, and
+the figures of the filter before stay, marked as such, until the new ones
+are read.
 
 The same report is `GET /api/v1/predictions/calibration` (with `author`,
 `model`, `from` and `to`) and the MCP tool

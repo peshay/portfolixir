@@ -16,8 +16,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   status chips count All, Open, Due, Resolved and Not resolved over the
   same rows, and a status narrows them as the read's `status` does; Due
   is the read's `due_before` today, open calls whose day has come
-  (`select/3`). One read per author and model: a status switch redraws
-  without reading again.
+  (`select/3`). One read per author and model
+  (`PortfolixirWeb.Dashboard.Widgets.PredictionRead`, the calibration's
+  too): a status switch redraws without reading again. The list opens with
+  its newest hundred, and the next ones are loaded under it (issue 1505;
+  `PortfolixirWeb.LoadMore`).
 
   **The filters are the widget's own** (the amendment of 2026-12-17,
   point 4): the status, the author and the model, kept by the dashboard
@@ -35,22 +38,29 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
-  alias Portfolixir.Clock
   alias Portfolixir.Dashboards.Widgets
-  alias Portfolixir.Predictions
   alias Portfolixir.Predictions.Prediction
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.PredictionCalibration
+  alias PortfolixirWeb.Dashboard.Widgets.PredictionRead
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.LoadMore
   alias PortfolixirWeb.PredictionLabel
 
   @statuses ~w(open due resolved unresolved)
 
   # -- the filters ------------------------------------------------------------------
 
-  @doc "The filters a widget or the page starts with: every status, author and model."
-  @spec no_filters() :: %{status: nil, author: nil, model: nil}
-  def no_filters, do: %{status: nil, author: nil, model: nil}
+  @doc """
+  The filters a widget starts with: every status, author and model; and
+  `count`, how many calls its list may show.
+  """
+  @spec no_filters() :: %{status: nil, author: nil, model: nil, count: pos_integer()}
+  def no_filters, do: %{status: nil, author: nil, model: nil, count: LoadMore.step()}
+
+  @doc "The statuses a filter takes, `nil` for none aside."
+  @spec statuses() :: [String.t()]
+  def statuses, do: @statuses
 
   @doc """
   A status as the filter takes it, matched as text: `open`, `due`,
@@ -59,45 +69,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   @spec status(term()) :: String.t() | nil
   def status(value) when is_binary(value), do: if(value in @statuses, do: value)
   def status(_value), do: nil
-
-  # -- the read -------------------------------------------------------------------
-
-  @doc """
-  The widget's read, in the dashboard's background task, and the page's:
-  every prediction for the author and the model with its resolution,
-  newest first, the counts the status chips show, the models the chips
-  offer and today. `%{state: :empty}` while no prediction is recorded.
-  """
-  @spec read(map()) :: map()
-  def read(filters) do
-    if Predictions.list_predictions(limit: 1) == [] do
-      %{state: :empty}
-    else
-      today = Clock.today()
-      entries = Predictions.list_with_resolution(PredictionCalibration.context_filters(filters))
-
-      %{
-        state: :ok,
-        entries: entries,
-        counts: counts(entries, today),
-        models: Predictions.list_models(),
-        today: today
-      }
-    end
-  end
-
-  # The chips' counts over the read's rows: the calibration report's
-  # (`Portfolixir.Predictions.Calibration`) total, open, resolved and not
-  # resolved, and the due query's.
-  defp counts(entries, today) do
-    %{
-      total: length(entries),
-      open: Enum.count(entries, &(&1.resolution.status == :open)),
-      due: Enum.count(entries, &due?(&1, today)),
-      resolved: Enum.count(entries, &(&1.resolution.status == :resolved)),
-      unresolved: Enum.count(entries, &(&1.resolution.status == :unresolved))
-    }
-  end
 
   @doc """
   The rows a status keeps, as the read's `status` keeps them
@@ -127,7 +98,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
     doc: "the ids' prefix: empty on the page, the widget's on a dashboard"
   )
 
-  attr(:counts, :map, required: true)
+  attr(:answer, :map, required: true, doc: "`PredictionRead.read/1`'s answer")
   attr(:status, :string, default: nil)
 
   attr(:target, :map,
@@ -143,11 +114,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   def status_chips(assigns) do
     assigns =
       assign(assigns, :chips, [
-        {nil, gettext("All"), assigns.counts.total},
-        {"open", pgettext("prediction status", "Open"), assigns.counts.open},
-        {"due", gettext("Due"), assigns.counts.due},
-        {"resolved", pgettext("prediction status", "Resolved"), assigns.counts.resolved},
-        {"unresolved", gettext("Not resolved"), assigns.counts.unresolved}
+        {nil, gettext("All")},
+        {"open", pgettext("prediction status", "Open")},
+        {"due", gettext("Due")},
+        {"resolved", pgettext("prediction status", "Resolved")},
+        {"unresolved", gettext("Not resolved")}
       ])
 
     ~H"""
@@ -159,14 +130,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
       data-role="prediction-status-chips"
     >
       <button
-        :for={{value, label, count} <- @chips}
+        :for={{value, label} <- @chips}
         type="button"
         id={@prefix <> "prediction-chip-status-#{value || "all"}"}
         class={["filter-chip", @status == value && "is-active"]}
         aria-pressed={to_string(@status == value)}
         {PredictionCalibration.click(@target, "status", value || "")}
       >
-        <%= label %><span class="filter-chip__count"><%= count %></span>
+        <%= label %><span class="filter-chip__count"><%= Format.count(PredictionRead.total(@answer, value)) %></span>
       </button>
     </div>
     """
@@ -177,8 +148,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
     doc: "the ids' prefix: empty on the page, the widget's on a dashboard"
   )
 
-  attr(:entries, :list, required: true)
-  attr(:today, Date, required: true)
+  attr(:answer, :map, required: true, doc: "`PredictionRead.read/1`'s answer")
+  attr(:status, :string, default: nil)
+  attr(:count, :integer, required: true, doc: "how many calls the list may show")
+
+  attr(:target, :map,
+    default: nil,
+    doc: "nil on the page, `%{kind:, item:}` on a dashboard, as `status_chips/1` takes it"
+  )
 
   attr(:phone_rows, :boolean,
     default: true,
@@ -186,10 +163,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   )
 
   @doc """
-  The rows: every call newest first, or „No prediction matches this
-  filter.“ without one.
+  The rows: the newest calls the status keeps and, under a longer list, how
+  many of how many they are with the button for the next; or „No prediction
+  matches this filter.“ without one.
   """
   def table(assigns) do
+    assigns =
+      assign(assigns,
+        entries: PredictionRead.rows(assigns.answer, assigns.status, assigns.count),
+        total: PredictionRead.total(assigns.answer, assigns.status),
+        today: assigns.answer.today
+      )
+
     ~H"""
     <%= if @entries == [] do %>
       <p class="empty-state" data-role="prediction-list-none"><%= gettext("No prediction matches this filter.") %></p>
@@ -235,8 +220,36 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
           today={@today}
         />
       </ul>
+      <LoadMore.load_more
+        id={@prefix <> "prediction-list-more"}
+        shown={length(@entries)}
+        total={@total}
+        event={if @target, do: "prediction_more", else: "load_more_predictions"}
+        phx-value-item={@target && @target.item}
+      >
+        <%= gettext("%{shown} of %{total} predictions",
+          shown: Format.count(length(@entries)),
+          total: Format.count(@total)
+        ) %>
+      </LoadMore.load_more>
     <% end %>
     """
+  end
+
+  @doc """
+  The call's link on the page, in the table and in the phone's rows, or in the
+  widget with the id suffix `uid`: where the focus goes after a load that
+  brought it.
+  """
+  @spec link(String.t() | nil, integer() | nil) :: String.t()
+  def link(uid \\ nil, id) do
+    prefix = if uid, do: widget_id(uid) <> "-", else: ""
+
+    Enum.map_join(
+      ["prediction-list-table", "prediction-list-phone-rows"],
+      ", ",
+      &"##{prefix}#{&1} [data-prediction-id='#{id}'] a"
+    )
   end
 
   attr(:prediction, :map, required: true)
@@ -325,8 +338,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   # -- the widget ---------------------------------------------------------------------
 
   attr(:item, :map, required: true)
-  attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
-  attr(:filters, :map, required: true, doc: "the widget's own status, author and model")
+
+  attr(:card, :any,
+    required: true,
+    doc: "nil while the read runs, :error, or `PredictionRead.read/1`'s answer"
+  )
+
+  attr(:filters, :map,
+    required: true,
+    doc: "the widget's own status, author and model, and its list's `count`"
+  )
 
   attr(:reading, :boolean,
     default: false,
@@ -340,7 +361,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   and leads nowhere.
   """
   def widget(assigns) do
-    assigns = assign(assigns, :id, "dashboard-prediction-list" <> assigns.item.uid)
+    assigns =
+      assign(assigns,
+        id: widget_id(assigns.item.uid),
+        target: %{kind: "prediction_list", item: assigns.item.uid}
+      )
 
     ~H"""
     <Widget.frame
@@ -360,16 +385,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
         <div :if={match?(%{state: :ok}, @card)} class="prediction-widget-filters">
           <.status_chips
             prefix={@id <> "-"}
-            counts={@card.counts}
+            answer={@card}
             status={@filters.status}
-            target={%{kind: "prediction_list", item: @item.uid}}
+            target={@target}
           />
           <PredictionCalibration.filters
             id={@id <> "-prediction-filters"}
             prefix={@id <> "-"}
             filters={@filters}
             models={@card.models}
-            target={%{kind: "prediction_list", item: @item.uid}}
+            target={@target}
           />
         </div>
       </:controls>
@@ -383,12 +408,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
         <.table
           :if={match?(%{state: :ok}, @card)}
           prefix={@id <> "-"}
-          entries={select(@card.entries, @filters.status, @card.today)}
-          today={@card.today}
+          answer={@card}
+          status={@filters.status}
+          count={@filters.count}
+          target={@target}
           phone_rows={false}
         />
       </:shared>
     </Widget.frame>
     """
   end
+
+  # Every id in the widget starts with its own.
+  defp widget_id(uid), do: "dashboard-prediction-list" <> uid
 end

@@ -1282,7 +1282,8 @@ resolved.
 
 Every prediction, newest first: the day it was made and its author, the
 security (a link to its Predictions tab) and the claim, the probability,
-the status, and the excess once it is resolved. The status chips count
+the status, and the excess once it is resolved. The list opens with its
+newest hundred; **Load 100 more** adds the next. The status chips count
 All, Open, Due, Resolved and Not resolved; **Author** and **Model** narrow
 the list as on the Predictions page. All three are the widget's own
 filters, kept while the page is open and never stored. It takes no

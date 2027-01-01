@@ -49,6 +49,7 @@ defmodule Portfolixir.Predictions do
           | {:due_before, Date.t()}
           | {:resolves_from, Date.t()}
           | {:resolves_to, Date.t()}
+          | {:ids, [integer()]}
           | {:limit, pos_integer()}
 
   @typedoc "`list_with_resolution/2`'s status filter, an atom or its string."
@@ -283,6 +284,7 @@ defmodule Portfolixir.Predictions do
       unresolved is not due;
     * `resolves_from`, `resolves_to` — `resolves_on` on or after, on or
       before the date (both inclusive);
+    * `ids` — the calls with these ids;
     * `limit` — at most that many, newest first.
 
   `opts[:today]` injects the day the due query reads open against (AR-2),
@@ -295,8 +297,8 @@ defmodule Portfolixir.Predictions do
       else: list_stored(filters)
   end
 
-  defp list_stored(filters) do
-    Enum.reduce_while(filters, Prediction, fn filter, query ->
+  defp list_stored(filters, below \\ nil) do
+    Enum.reduce_while(filters, below(below), fn filter, query ->
       case filter(query, filter) do
         :none -> {:halt, :none}
         query -> {:cont, query}
@@ -313,6 +315,15 @@ defmodule Portfolixir.Predictions do
     end
   end
 
+  # The calls the list's order puts after `last`.
+  defp below(nil), do: Prediction
+
+  defp below(%Prediction{made_at: made_at, id: id}) do
+    from(p in Prediction,
+      where: p.made_at < ^made_at or (p.made_at == ^made_at and p.id < ^id)
+    )
+  end
+
   @doc """
   The stored predictions with their resolution at read (`resolve/2`),
   **newest first**, as `%{prediction: prediction, resolution: resolution}`.
@@ -321,7 +332,8 @@ defmodule Portfolixir.Predictions do
   (ADR-0055 §5): `:open`, `:resolved` or `:unresolved`, or its string; any
   other value matches nothing (and mints no atom). With a status, `limit`
   counts the predictions that status kept, so the newest resolved call is
-  found behind any number of newer open ones. `due_before` is the status
+  found behind any number of newer open ones, and the calls are resolved
+  only until that many are found (issue 1505). `due_before` is the status
   `open` with `resolves_on` on or before its date, so beside another
   status it matches nothing. `opts[:today]` as in `list_predictions/2`.
   """
@@ -342,14 +354,41 @@ defmodule Portfolixir.Predictions do
 
       status ->
         {limit, storage} = Keyword.pop(storage, :limit)
-
-        (storage ++ status_window(status, today))
-        |> list_stored()
-        |> with_resolution(today)
-        |> Enum.filter(&(&1.resolution.status == status))
-        |> take(limit)
+        kept(storage ++ status_window(status, today), status, today, limit)
     end
   end
+
+  # How many candidates a limited read resolves at once at least: a status
+  # that keeps few of them is then not looked for one query at a time.
+  @least_batch 50
+
+  # The candidates `status` keeps, newest first. With a limit they are
+  # resolved in batches until that many are kept, so the limit bounds the
+  # work and not only the answer (N-28, issue 1505). Only a status that keeps
+  # fewer is looked for among all its candidates: what a call's status is, is
+  # known only once it is resolved.
+  defp kept(storage, status, today, nil) do
+    storage |> list_stored() |> with_resolution(today) |> of_status(status)
+  end
+
+  defp kept(storage, status, today, limit) when is_integer(limit) and limit > 0,
+    do: kept(storage, status, today, limit, nil)
+
+  defp kept(_storage, _status, _today, limit),
+    do: raise(ArgumentError, "unknown prediction filter :limit: #{inspect(limit)}")
+
+  defp kept(storage, status, today, limit, last) do
+    size = max(limit, @least_batch)
+    batch = list_stored(storage ++ [limit: size], last)
+    kept = batch |> with_resolution(today) |> of_status(status)
+    left = limit - length(kept)
+
+    if left <= 0 or length(batch) < size,
+      do: Enum.take(kept, limit),
+      else: kept ++ kept(storage, status, today, left, List.last(batch))
+  end
+
+  defp of_status(entries, status), do: Enum.filter(entries, &(&1.resolution.status == status))
 
   @calibration_filters [:author, :model, :resolves_from, :resolves_to]
 
@@ -372,8 +411,17 @@ defmodule Portfolixir.Predictions do
         do: raise(ArgumentError, "unknown calibration filter #{inspect(key)}: #{inspect(value)}")
     end)
 
-    filters
-    |> list_with_resolution(opts)
+    filters |> list_with_resolution(opts) |> calibration_of()
+  end
+
+  @doc """
+  The calibration report over `entries`, calls `list_with_resolution/2` has
+  resolved: for a caller that shows them beside their report, so that none is
+  resolved twice.
+  """
+  @spec calibration_of([resolved_entry()]) :: map()
+  def calibration_of(entries) when is_list(entries) do
+    entries
     |> Calibration.report()
     |> Map.put(:computation_basis, Calibration.computation_basis())
   end
@@ -433,12 +481,6 @@ defmodule Portfolixir.Predictions do
 
   defp status_window(_passed, today), do: [resolves_to: Date.add(today, -1)]
 
-  defp take(entries, nil), do: entries
-  defp take(entries, n) when is_integer(n) and n > 0, do: Enum.take(entries, n)
-
-  defp take(_entries, n),
-    do: raise(ArgumentError, "unknown prediction filter :limit: #{inspect(n)}")
-
   defp filter(query, {:security_id, id}) when is_integer(id),
     do: where(query, [p], p.security_id == ^id)
 
@@ -461,6 +503,8 @@ defmodule Portfolixir.Predictions do
 
   defp filter(query, {:resolves_to, %Date{} = date}),
     do: where(query, [p], p.resolves_on <= ^date)
+
+  defp filter(query, {:ids, ids}) when is_list(ids), do: where(query, [p], p.id in ^ids)
 
   defp filter(query, {:limit, n}) when is_integer(n) and n > 0, do: limit(query, ^n)
 

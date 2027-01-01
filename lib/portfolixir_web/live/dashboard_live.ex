@@ -116,6 +116,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S42 P1 begin ---
   alias PortfolixirWeb.Dashboard.Widgets.PredictionCalibration, as: PredictionCalibrationWidget
   alias PortfolixirWeb.Dashboard.Widgets.PredictionList, as: PredictionListWidget
+  alias PortfolixirWeb.Dashboard.Widgets.PredictionRead
   # --- S42 P1 end ---
   alias PortfolixirWeb.Dashboard.Widgets.Positions, as: PositionsWidget
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens, as: RiskLensWidget
@@ -131,6 +132,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
+  alias PortfolixirWeb.LoadMore
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityEventLabel
   alias PortfolixirWeb.SecurityNames
@@ -1094,10 +1096,9 @@ defmodule PortfolixirWeb.DashboardLive do
         # --- S42 P1 begin ---
         # The predictions widgets' own filters by the item (its kind and id
         # suffix, `Widget.full_key/1`), the page's state, never stored; the
-        # calibration reads by `{author, model}`, the lists by the same.
+        # one read of both kinds by `{author, model}`.
         prediction_filters: %{},
-        prediction_calibrations: %{},
-        prediction_lists: %{},
+        predictions: %{},
         # The filters each widget last drew an answer for, by the item: the
         # answer it keeps drawing while the next one reads, so its chips,
         # and the one just pressed, stay in place.
@@ -1267,30 +1268,22 @@ defmodule PortfolixirWeb.DashboardLive do
   # Sprint 42 P1 (ADR-0062's amendments of 2026-12-13, point 2, and
   # 2026-12-17, point 4): the sections of Wealth's tab „Prognosen“. Each
   # widget reads under its own author and model, so two widgets on the
-  # same filters draw one answer; a status narrows the list's answer
-  # without reading again (`PredictionList.select/3`).
+  # same filters draw one answer, of either kind: a call is resolved once
+  # for both (`PredictionRead`; issue 1505). A status narrows the list's
+  # answer without reading again.
   @prediction_kinds ~w(prediction_calibration prediction_list)
 
   defp start_prediction_sections(socket, items) do
-    subjects = fn kind, name ->
-      for item <- items, item.kind == kind, uniq: true do
+    subjects =
+      for item <- items, item.kind in @prediction_kinds, uniq: true do
         filters = prediction_filters(socket.assigns, item)
         key = {filters.author, filters.model}
-        {{name, key}, key}
+        {{:predictions, key}, key}
       end
-    end
 
-    socket
-    |> start_each(
-      subjects.("prediction_calibration", :prediction_calibration),
-      :prediction_calibrations,
-      fn {author, model} -> PredictionCalibrationWidget.read(%{author: author, model: model}) end
-    )
-    |> start_each(
-      subjects.("prediction_list", :prediction_list),
-      :prediction_lists,
-      fn {author, model} -> PredictionListWidget.read(%{author: author, model: model}) end
-    )
+    start_each(socket, subjects, :predictions, fn {author, model} ->
+      PredictionRead.read(%{author: author, model: model})
+    end)
   end
 
   # A predictions widget's filters: as switched on this page, else none.
@@ -1962,11 +1955,25 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W4 end ---
 
   # --- S42 P1 begin ---
-  defp land({:prediction_calibration, _key}, key, result, socket),
-    do: update(socket, :prediction_calibrations, &Map.put(&1, key, section_answer(result)))
+  defp land({:predictions, _key}, key, result, socket),
+    do: update(socket, :predictions, &Map.put(&1, key, section_answer(result)))
 
-  defp land({:prediction_list, _key}, key, result, socket),
-    do: update(socket, :prediction_lists, &Map.put(&1, key, section_answer(result)))
+  # The next calls of a list (`prediction_more`): they join the answer they
+  # were asked for, and the focus goes to the first of them. Without them the
+  # list and its button stay as they are.
+  defp land({:more_predictions, uid}, key, {:ok, {first, entries}}, socket) do
+    case socket.assigns.predictions do
+      %{^key => %{state: :ok} = answer} ->
+        socket
+        |> update(:predictions, &Map.put(&1, key, PredictionRead.add(answer, entries)))
+        |> LoadMore.focus(PredictionListWidget.link(uid, first))
+
+      _gone ->
+        socket
+    end
+  end
+
+  defp land({:more_predictions, _uid}, _key, {:exit, _reason}, socket), do: socket
 
   # --- S42 P1 end ---
 
@@ -2876,11 +2883,33 @@ defmodule PortfolixirWeb.DashboardLive do
            Enum.find(socket.assigns.items, &(&1.kind == kind and &1.uid == uid)),
          shown = prediction_filters(socket.assigns, item),
          {:ok, filters} <- put_prediction_filter(shown, kind, field, value) do
+      # Other calls: the list opens again with its newest ones.
+      filters = %{filters | count: LoadMore.step()}
+
       {:noreply,
        socket
        |> update(:prediction_shown, &keep_shown(&1, socket.assigns, item, shown))
        |> update(:prediction_filters, &Map.put(&1, Widget.full_key(item), filters))
        |> start_widget_reads()}
+    else
+      _none -> {:noreply, socket}
+    end
+  end
+
+  # The next calls of the list `uid` names, under the filters it has.
+  def handle_event("prediction_more", %{"item" => uid}, socket) when is_binary(uid) do
+    with %{} = item <-
+           Enum.find(socket.assigns.items, &(&1.kind == "prediction_list" and &1.uid == uid)),
+         filters = prediction_filters(socket.assigns, item),
+         key = {filters.author, filters.model},
+         %{^key => %{state: :ok} = answer} <- socket.assigns.predictions do
+      {count, more} = PredictionRead.more(answer, filters.status, filters.count)
+      filters = %{filters | count: count}
+
+      {:noreply,
+       socket
+       |> update(:prediction_filters, &Map.put(&1, Widget.full_key(item), filters))
+       |> read({:more_predictions, item.uid}, key, more)}
     else
       _none -> {:noreply, socket}
     end
@@ -2944,13 +2973,10 @@ defmodule PortfolixirWeb.DashboardLive do
   # The filters whose answer the widget draws until its next one lands:
   # those it drew, while their answer is in.
   defp keep_shown(shown, assigns, item, filters) do
-    if is_map(Map.get(prediction_answers(assigns, item.kind), {filters.author, filters.model})),
+    if is_map(Map.get(assigns.predictions, {filters.author, filters.model})),
       do: Map.put(shown, Widget.full_key(item), filters),
       else: shown
   end
-
-  defp prediction_answers(assigns, "prediction_calibration"), do: assigns.prediction_calibrations
-  defp prediction_answers(assigns, "prediction_list"), do: assigns.prediction_lists
 
   # The widget's answer for its filters, else, while that one reads, the
   # one it drew before (`keep_shown/4`), marked as read for other filters
@@ -2958,16 +2984,14 @@ defmodule PortfolixirWeb.DashboardLive do
   # operator pressed them, so the widget says it is loading and dims the
   # figures until the answer they label is in.
   defp prediction_card(assigns, item, filters) do
-    answers = prediction_answers(assigns, item.kind)
-
-    case Map.fetch(answers, {filters.author, filters.model}) do
+    case Map.fetch(assigns.predictions, {filters.author, filters.model}) do
       {:ok, card} ->
         {card, false}
 
       :error ->
         case Map.get(assigns.prediction_shown, Widget.full_key(item)) do
           %{author: author, model: model} ->
-            shown = Map.get(answers, {author, model})
+            shown = Map.get(assigns.predictions, {author, model})
             {shown, is_map(shown)}
 
           nil ->
@@ -4092,8 +4116,7 @@ defmodule PortfolixirWeb.DashboardLive do
       :view_kept,
       # --- S42 P1 begin ---
       :prediction_filters,
-      :prediction_calibrations,
-      :prediction_lists,
+      :predictions,
       :prediction_shown,
       # --- S42 P1 end ---
       # Sprint 42 T1.

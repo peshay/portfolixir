@@ -58,6 +58,10 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
      "Couldn't load the risk figures."},
     {"asset_class_limits", "row", "[data-role='asset_class_limits-failed']", :line,
      "Couldn't load the risk figures."},
+    {"prediction_calibration", "row", "[data-role='prediction-calibration-failed']", :line,
+     "Couldn't load the predictions."},
+    {"prediction_list", "row", "[data-role='prediction-list-failed']", :line,
+     "Couldn't load the predictions."},
     {"movers", "L", "#movers-error", :note, "Couldn't load the tops and flops."},
     {"sale_review", "L", "#trades-card-error", :note, "Couldn't load the closed trades."}
   ]
@@ -69,8 +73,8 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
   # or one still loading, and the rest of the page stays usable.
   #
   # Acceptance criteria:
-  # - With the cash accounts', the snapshots', the rules' and the
-  #   categories' reads failing, each widget keeps its title and says the
+  # - With the cash accounts', the snapshots', the rules', the categories'
+  #   and the predictions' reads failing, each widget keeps its title and says the
   #   sentence its row names, once.
   # - „Tops und Flops“ and „Verkaufsrückblick“ say it as a problem note cut
   #   to their tile.
@@ -96,7 +100,8 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
           "ALTER TABLE cash_accounts RENAME COLUMN liquidity_role TO liquidity_role_unreadable",
           "ALTER TABLE depot_snapshots RENAME COLUMN view_id TO view_id_unreadable",
           "ALTER TABLE policy_rules RENAME COLUMN name_author TO name_author_unreadable",
-          "ALTER TABLE classification_categories RENAME COLUMN color TO color_unreadable"
+          "ALTER TABLE classification_categories RENAME COLUMN color TO color_unreadable",
+          "ALTER TABLE predictions RENAME COLUMN resolves_on TO resolves_on_unreadable"
         ],
         do: Repo.query!(sql)
 
