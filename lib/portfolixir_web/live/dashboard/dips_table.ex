@@ -189,7 +189,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
 
   attr(:by, :string, required: true)
   attr(:sorted, :any, required: true)
-  attr(:item, :string, required: true)
+  attr(:item, :any, required: true)
   attr(:target, :any, required: true)
   attr(:class, :any, required: true)
   attr(:title, :string, required: true)

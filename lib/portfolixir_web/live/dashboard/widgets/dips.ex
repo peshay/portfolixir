@@ -29,12 +29,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   removed is in no row. The ⓘ says so, and that a count of past falls says
   nothing about the next one. No average, no grade and no rank is drawn
   (ADR-0058 §8).
+
+  The Risk tab draws the full size's table too, without a tile (`section/1`).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias Portfolixir.Crashes
   alias Portfolixir.Dashboards.Widgets
+  alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Dashboard.DipsTable
   alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Widget
@@ -44,6 +47,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   @windows 6
   @windows_full 20
   @falls_l 3
+  # The securities the Risk tab draws before „Alle … zeigen“.
+  @rows_section 10
   # The securities a tile's height holds under the benchmark's row, by the
   # view, in both fonts and beside a neighbour whose footer has two lines
   # (dashboard_dips.js): a row of „Erholt“ has two lines.
@@ -99,6 +104,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
     }
   end
 
+  @doc """
+  The read `section/1` draws for the view `view_id`, nil for every depot: every
+  fall, as the full size, and the first rows of the order or, with `all`, every
+  security.
+  """
+  @spec ask_section(pos_integer() | nil, map(), pick(), boolean()) :: ask()
+  def ask_section(view_id, view, pick, all) do
+    ask = ask(%{scope: view_id, full: true}, view, pick)
+    if all, do: ask, else: %{ask | limit: @rows_section}
+  end
+
   defp universe("catalogue", _view_id), do: "catalogue"
   defp universe(_held, view_id) when is_integer(view_id), do: "view:#{view_id}"
   defp universe(_held, _every_depot), do: "held"
@@ -138,7 +154,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   attr(:scope_label, :string, default: nil)
 
   def widget(assigns) do
-    ready = match?(%{state: :ok, rows: [_ | _]}, assigns.card)
+    ready = ready?(assigns.card)
     shown = if ready, do: length(assigns.card.rows), else: 0
     full = Map.get(assigns.item, :full, false)
 
@@ -174,20 +190,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
       wide_slot="body"
       aria-busy={@busy && "true"}
     >
-      <:info>
-        <%= gettext("Each column is a fall of the crash benchmark, from its high to its low, the newest first. “Fell” is the price return in EUR between those two days, “Recovered” the rise from the security's own low to three months after the benchmark's, over the days until its old price was back. GET /api/v1/crashes/comparison.") %>
-      </:info>
-      <:info>
-        <%= gettext("The count is over the finished falls in which both prices are known: a running fall can still go lower and is not counted. An equal figure is not better.") %>
-      </:info>
-      <:info>
-        <%= gettext("Only what is held or in the catalogue today is in the table: a security that failed and was removed is missing, so the rows read better than the past was. A count of past falls says nothing about the next one.") %>
-      </:info>
+      <:info :for={line <- info_lines()}><%= line %></:info>
       <:switch>
         <div class="dips-switch">
-          <.segment item={@key} field="mode" uid={@uid} label={gettext("View")} options={modes()} chosen={@view.mode} />
-          <.segment :if={@head} item={@key} field="depth" label={gettext("Falls")} options={depths()} chosen={@view.depth} />
-          <.segment :if={@head} item={@key} field="universe" label={gettext("Securities")} options={universes()} chosen={@universe} />
+          <.segment item={@key} field="mode" uid={@uid} label={gettext("View")} options={modes()} chosen={@view.mode} class="widget-switch" />
+          <.segment :if={@head} item={@key} field="depth" label={gettext("Falls")} options={depths()} chosen={@view.depth} class="widget-switch" />
+          <.segment :if={@head} item={@key} field="universe" label={gettext("Securities")} options={universes()} chosen={@universe} class="widget-switch" />
           <KeptView.button :if={@head and @keep} item={@key} />
         </div>
       </:switch>
@@ -199,19 +207,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
         <KeptView.button item={@key} menu />
       </:menu>
       <:shared>
-        <span class="visually-hidden" role="status" data-role="dips-status"><%= if @ready and @pick.said and not @busy, do: DipsTable.announcement(@card) %></span>
+        <.sorted card={@card} pick={@pick} busy={@busy} />
         <KeptView.status><%= if @said, do: kept_words(@view) %></KeptView.status>
       </:shared>
-      <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="dips-skeleton"></p>
-      <p :if={not @ready and @card} class="hint" data-role="dips-empty"><%= empty(@card, @view.depth, @universe) %></p>
-      <DipsTable.table
-        :if={@ready}
-        id={"dashboard-dips-table" <> @uid}
-        read={@card}
-        mode={@view.mode}
-        falls={@falls}
-        item={@key}
-      />
+      <.comparison id={"dashboard-dips-table" <> @uid} card={@card} view={@view} universe={@universe} falls={@falls} item={@key} />
       <:foot :if={@ready}>
         <span class="dips-foot" data-role="dips-foot">
           <span :if={@hidden > 0} class="dips-foot__wide"><%= left_out(@hidden) %></span>
@@ -221,6 +220,109 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
       </:foot>
     </Widget.frame>
     """
+  end
+
+  attr(:id, :string, required: true)
+  attr(:card, :any, required: true, doc: "as `widget/1`'s")
+  attr(:view, :map, required: true)
+  attr(:pick, :map, required: true)
+  attr(:busy, :boolean, default: false)
+  attr(:all, :boolean, default: false, doc: "every security, not the first ten")
+  attr(:catalogue_only, :boolean, default: false, doc: "no depot to choose: no switch for it")
+  attr(:target, :any, required: true, doc: "handles `dips_pick`, `dips_sort` and `dips_all`")
+
+  @doc """
+  The full size's table on a page that is no dashboard: Wealth's Risk tab, over
+  the lists of one fall, which stay near because it draws ten securities until
+  „Alle … zeigen“ is pressed. Its read is `ask_section/4`'s.
+  """
+  def section(assigns) do
+    assigns = assign(assigns, :ready, ready?(assigns.card))
+
+    ~H"""
+    <section class="dips-section" data-role="dips-section" aria-labelledby={@id <> "-title"} aria-busy={@busy && "true"}>
+      <header class="section-head">
+        <div class="section-title">
+          <h3 id={@id <> "-title"}><%= Widgets.title("dips") %></h3>
+          <AppShell.section_info label={gettext("About “%{widget}”", widget: Widgets.title("dips"))}>
+            <:line :for={line <- info_lines()}><%= line %></:line>
+          </AppShell.section_info>
+        </div>
+        <div class="dips-switch">
+          <.segment field="mode" label={gettext("View")} options={modes()} chosen={@view.mode} target={@target} />
+          <.segment field="depth" label={gettext("Falls")} options={depths()} chosen={@view.depth} target={@target} />
+          <.segment :if={not @catalogue_only} field="universe" label={gettext("Securities")} options={universes()} chosen={@pick.universe} target={@target} />
+        </div>
+      </header>
+      <.sorted card={@card} pick={@pick} busy={@busy} />
+      <.comparison id={@id <> "-table"} card={@card} view={@view} universe={@pick.universe} falls={:all} target={@target} />
+      <button
+        :if={@ready and @card.securities > rows_section()}
+        type="button"
+        class="link-button"
+        phx-click="dips_all"
+        phx-target={@target}
+        aria-expanded={to_string(@all)}
+        aria-controls={@id <> "-table"}
+        data-role="dips-all"
+      ><%= if @all,
+        do: gettext("Show fewer securities"),
+        else: ngettext("Show all %{count} securities", "Show all %{count} securities", @card.securities) %></button>
+      <p :if={@ready} class="hint dips-foot" data-role="dips-foot">
+        <span :for={part <- basis(@view.mode, @pick.universe)}><%= part %></span>
+      </p>
+    </section>
+    """
+  end
+
+  defp rows_section, do: @rows_section
+
+  defp ready?(card), do: match?(%{state: :ok, rows: [_ | _]}, card)
+
+  attr(:id, :string, required: true)
+  attr(:card, :any, required: true)
+  attr(:view, :map, required: true)
+  attr(:universe, :string, required: true)
+  attr(:falls, :any, required: true)
+  attr(:item, :string, default: nil)
+  attr(:target, :any, default: nil)
+
+  # The table, or what stands in its place: the placeholder while the first
+  # read runs, or the line that says why there is none.
+  defp comparison(assigns) do
+    assigns = assign(assigns, :ready, ready?(assigns.card))
+
+    ~H"""
+    <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="dips-skeleton"></p>
+    <p :if={not @ready and @card} class="hint" data-role="dips-empty"><%= empty(@card, @view.depth, @universe) %></p>
+    <DipsTable.table :if={@ready} id={@id} read={@card} mode={@view.mode} falls={@falls} item={@item} target={@target} />
+    """
+  end
+
+  attr(:card, :any, required: true)
+  attr(:pick, :map, required: true)
+  attr(:busy, :boolean, required: true)
+
+  # Says the rows' order after a press on a head. It stands before the press,
+  # so a screen reader hears it.
+  defp sorted(assigns) do
+    ~H"""
+    <span class="visually-hidden" role="status" data-role="dips-status"><%= if ready?(@card) and @pick.said and not @busy, do: DipsTable.announcement(@card) %></span>
+    """
+  end
+
+  defp info_lines do
+    [
+      gettext(
+        "Each column is a fall of the crash benchmark, from its high to its low, the newest first. “Fell” is the price return in EUR between those two days, “Recovered” the rise from the security's own low to three months after the benchmark's, over the days until its old price was back. GET /api/v1/crashes/comparison."
+      ),
+      gettext(
+        "The count is over the finished falls in which both prices are known: a running fall can still go lower and is not counted. An equal figure is not better."
+      ),
+      gettext(
+        "Only what is held or in the catalogue today is in the table: a security that failed and was removed is missing, so the rows read better than the past was. A count of past falls says nothing about the next one."
+      )
+    ]
   end
 
   defp modes,
@@ -245,22 +347,25 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
     )
   end
 
-  attr(:item, :string, required: true)
+  attr(:item, :string, default: nil)
   attr(:field, :string, required: true)
   attr(:label, :string, required: true)
   attr(:options, :list, required: true)
   attr(:chosen, :string, required: true)
   attr(:uid, :string, default: nil, doc: "the item's id suffix, where the buttons take an id")
+  attr(:class, :string, default: nil)
+  attr(:target, :any, default: nil)
 
   defp segment(assigns) do
     ~H"""
-    <div class="segmented-control widget-switch" role="group" aria-label={@label} data-role={"dips-" <> @field}>
+    <div class={["segmented-control", @class]} role="group" aria-label={@label} data-role={"dips-" <> @field}>
       <button
         :for={{value, label} <- @options}
         type="button"
         id={@uid && mode_id(@uid, value)}
         class={["segmented-control__option", value == @chosen && "is-active"]}
         phx-click="dips_pick"
+        phx-target={@target}
         phx-value-item={@item}
         phx-value-field={@field}
         phx-value-to={value}

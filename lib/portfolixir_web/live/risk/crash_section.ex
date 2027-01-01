@@ -7,10 +7,15 @@ defmodule PortfolixirWeb.Risk.CrashSection do
 
   Top to bottom:
 
+    * the comparison of the falls (Sprint 44 W2; ADR-0058's amendment of
+      2027-01-01), the full size of the widget „Dips im Vergleich“
+      (`Dips.section/1`) with its own switches: every fall from 5 % and every
+      security at once. It loads after the page, and its choice is the
+      component's, not the address's;
     * one bar of labelled controls (DESIGN.md, "Labelled controls start on
       one edge", the shared `PortfolixirWeb.ControlBar.bar/1` of issue
-      1435): **Fenster**, a select of every window newest first
-      (P2), then **Liste** (Verlierer · Gewinner · Erholer) and
+      1435): **Fenster**, a select of every crash and manual window
+      newest first (P2) and under them the dips in a group of their own, then **Liste** (Verlierer · Gewinner · Erholer) and
       **Wertpapiere** (Im Depot · Ganzer Katalog);
     * the window line: its name, its kind, its dates, the crash benchmark's
       fall in its own currency, its recovery, and „Im Depot ansehen“ —
@@ -32,7 +37,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
 
   **The choice is kept in the address** (P4): `crash` (the window's key),
   `crash_list` and `crash_universe`; without one the section opens on the
-  newest window, the losers and „Im Depot“.
+  newest window that is no dip, the losers and „Im Depot“.
 
   **The privacy mode changes nothing here:** the section holds percentages,
   dates and day counts only, each formatted by a `plain_*` or percent form
@@ -65,7 +70,11 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   alias Portfolixir.Settings
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.BenchmarkChoices
+  alias PortfolixirWeb.CappedAsync
   alias PortfolixirWeb.ControlBar
+  alias PortfolixirWeb.Dashboard.DipsTable
+  alias PortfolixirWeb.Dashboard.KeptView
+  alias PortfolixirWeb.Dashboard.Widgets.Dips
   alias PortfolixirWeb.FieldLabel
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveEventGuard
@@ -90,7 +99,15 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     {:ok,
      socket
      |> LiveEventGuard.attach()
-     |> assign(form: nil, errors: [], posted: %{}, show_unanswered: false, loaded_for: nil)}
+     |> assign(form: nil, errors: [], posted: %{}, show_unanswered: false, loaded_for: nil)
+     |> assign(
+       dips_view: KeptView.of("dips", "XL", %{}),
+       dips_pick: Dips.pick(),
+       dips_all: false,
+       dips_card: nil,
+       dips_busy: false,
+       dips_key: nil
+     )}
   end
 
   @impl true
@@ -132,7 +149,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   # -- the read ---------------------------------------------------------------
 
   defp load(socket) do
-    listing = Crashes.list_windows()
+    listing = Crashes.list_windows(min_depth: :dip)
     windows = ordered(listing)
     view_id = socket.assigns.view_id
     params = socket.assigns.params
@@ -164,6 +181,40 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       first_date: first_date
     )
     |> rank()
+    |> compare()
+  end
+
+  # The comparison of the falls, read after the page and again only where its
+  # question or the falls it answers over changed: another view or switch,
+  # another benchmark, a name given. The answer before stays until the next.
+  defp compare(%{assigns: %{embedded: true}} = socket), do: socket
+
+  defp compare(%{assigns: assigns} = socket) do
+    pick =
+      if assigns.catalogue_only,
+        do: %{assigns.dips_pick | universe: "catalogue"},
+        else: assigns.dips_pick
+
+    ask = Dips.ask_section(assigns.view_id, assigns.dips_view, pick, assigns.dips_all)
+    key = {ask, assigns.listing.detected}
+
+    if key == assigns.dips_key do
+      socket
+    else
+      socket
+      |> assign(dips_pick: pick, dips_key: key, dips_busy: assigns.dips_card != nil)
+      |> CappedAsync.start_latest(:dips, fn -> Dips.read(ask) end)
+    end
+  end
+
+  @impl true
+  def handle_async(:dips, result, socket) do
+    with {:current, socket} <- CappedAsync.landed(socket, :dips) do
+      card = with {:ok, card} <- result, do: card, else: (_exit -> :error)
+      {:noreply, assign(socket, dips_card: card, dips_busy: false)}
+    else
+      {:superseded, socket} -> {:noreply, socket}
+    end
   end
 
   defp rank(%{assigns: %{window: nil}} = socket), do: assign(socket, :ranking, nil)
@@ -215,9 +266,13 @@ defmodule PortfolixirWeb.Risk.CrashSection do
 
   defp chosen_window([], _key), do: nil
 
+  # Without a choice the newest that is no dip, as before the dips were known.
   defp chosen_window([newest | _] = windows, key) do
-    Enum.find(windows, newest, &(&1.key == key))
+    Enum.find(windows, &(&1.key == key)) || Enum.find(windows, newest, &(not dip?(&1)))
   end
+
+  # A manual window has no depth: its dates are the operator's.
+  defp dip?(window), do: Map.get(window, :depth) == :dip
 
   # The day Holdings' analysis starts for the view (`first_date`, the check
   # its range makes, F4); nil without any booking.
@@ -248,6 +303,34 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   def handle_event("crash_window", %{"crash" => key}, socket) when is_binary(key) do
     {:noreply, push_patch(socket, to: path(socket.assigns, %{"crash" => key}))}
   end
+
+  def handle_event("dips_pick", %{"field" => field, "to" => value}, socket) do
+    socket =
+      cond do
+        not Dips.choice?(field, value) -> socket
+        field == "universe" -> update(socket, :dips_pick, &%{&1 | universe: value})
+        true -> update(socket, :dips_view, &KeptView.switch(&1, field, value))
+      end
+
+    {:noreply, compare(socket)}
+  end
+
+  def handle_event(
+        "dips_sort",
+        %{"by" => by},
+        %{assigns: %{dips_card: %{state: :ok} = card}} = socket
+      ) do
+    case DipsTable.pressed(by, card) do
+      nil ->
+        {:noreply, socket}
+
+      sort ->
+        {:noreply, socket |> update(:dips_pick, &%{&1 | sort: sort, said: true}) |> compare()}
+    end
+  end
+
+  def handle_event("dips_all", _params, socket),
+    do: {:noreply, socket |> update(:dips_all, &(not &1)) |> compare()}
 
   def handle_event("crash_choose_benchmark", _params, socket),
     do: {:noreply, open_form(socket, :benchmark)}
@@ -353,7 +436,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   def info_lines do
     [
       gettext(
-        "A window opens once the crash benchmark closes 10 % or more below its high; it starts on the last day at the high and ends on the lowest close before the recovery, the earliest of equal lows."
+        "A window opens once the crash benchmark closes 5 % or more below its high: a dip, and from 10 % a crash. It starts on the last day at the high and ends on the lowest close before the recovery, the earliest of equal lows."
       ),
       gettext(
         "Detected in the benchmark's currency, listed in EUR at each close's exchange rate; splits adjusted."
@@ -508,6 +591,18 @@ defmodule PortfolixirWeb.Risk.CrashSection do
         </button>
       </AppShell.data_note>
 
+      <Dips.section
+        :if={not @embedded and @listing.detected != []}
+        id="risk-dips"
+        card={@dips_card}
+        view={@dips_view}
+        pick={@dips_pick}
+        all={@dips_all}
+        busy={@dips_busy}
+        catalogue_only={@catalogue_only}
+        target={@myself}
+      />
+
       <%= if @windows == [] do %>
         <p class="empty-state" data-role="crash-empty">
           <%= gettext("No window yet.") %>
@@ -629,6 +724,9 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   # 770 in Inter; since Sprint 30's closing act after CI the select has no
   # fixed cap, only that room (board ux-design-2026-11-15-sprint30/05).
   defp bar(assigns) do
+    {dips, others} = Enum.split_with(assigns.windows, &dip?/1)
+    assigns = assign(assigns, dips: dips, others: others)
+
     ~H"""
     <ControlBar.bar class="crash-bar" fold={900} data-role="crash-bar">
       <:group
@@ -637,9 +735,14 @@ defmodule PortfolixirWeb.Risk.CrashSection do
         form={[id: @prefix <> "crash-window-form", "phx-change": "crash_window", "phx-target": @myself]}
       >
         <select id={@prefix <> "crash-window"} name="crash">
-          <option :for={window <- @windows} value={window.key} selected={window.key == @window.key}>
+          <option :for={window <- @others} value={window.key} selected={window.key == @window.key}>
             <%= option_label(window) %>
           </option>
+          <optgroup :if={@dips != []} label={gettext("Dips, from 5% to under 10%")}>
+            <option :for={window <- @dips} value={window.key} selected={window.key == @window.key}>
+              <%= option_label(window) %>
+            </option>
+          </optgroup>
         </select>
       </:group>
       <%!-- The S32 closing act: embedded, the list and the universe stand
@@ -712,6 +815,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       <b :if={@window.name}><%= @window.name %></b>
       <b :if={is_nil(@window.name)}><i><%= gettext("Unnamed") %></i></b>
       <.kind_badge kind={@window.kind} />
+      <.dip_badge window={@window} />
       <span>
         <%= pgettext("crash", "High") %> <b><%= Format.date(@window.start) %></b>
         →
@@ -793,6 +897,15 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     ~H"""
     <span :if={@kind == "manual"} class="badge crash-badge--manual"><%= pgettext("crash kind", "manual") %></span>
     <span :if={@kind != "manual"} class="badge badge--neutral"><%= pgettext("crash kind", "detected") %></span>
+    """
+  end
+
+  attr(:window, :map, required: true)
+
+  # A dip is named one; a crash is what the section holds anyway.
+  defp dip_badge(assigns) do
+    ~H"""
+    <span :if={dip?(@window)} class="badge badge--neutral"><%= pgettext("crash depth", "Dip") %></span>
     """
   end
 
@@ -1017,7 +1130,8 @@ defmodule PortfolixirWeb.Risk.CrashSection do
 
     assigns =
       assign(assigns,
-        detected_count: length(listing.detected),
+        crash_count: Enum.count(listing.detected, &(not dip?(&1))),
+        dip_count: Enum.count(listing.detected, &dip?/1),
         manual_count: length(listing.manual),
         unmatched: listing.unmatched_names,
         open?: assigns.form != nil
@@ -1032,13 +1146,13 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     >
       <summary class="disclosure-summary">
         <AppShell.icon name={:chevron_right} size={12} class="disclosure-chevron" />
-        <%= summary_text(@detected_count, @manual_count, length(@unmatched)) %>
+        <%= summary_text(@crash_count, @dip_count, @manual_count, length(@unmatched)) %>
       </summary>
       <div class="crash-windows__body">
         <p class="crash-rule" data-role="crash-rule">
           <%= if @benchmark do %>
             <span>
-              <%= gettext("Rule: high → low from 10 % in the crash benchmark's close · crash benchmark") %>
+              <%= gettext("Rule: high → low in the crash benchmark's close, a dip from 5 %, a crash from 10 % · crash benchmark") %>
               <b><%= @benchmark.name %></b> (<%= @benchmark.currency_code %>)
             </span>
             <button
@@ -1132,7 +1246,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
                   <td class="muted" data-none>—</td>
                   <td class="num muted" data-none>—</td>
                 <% end %>
-                <td data-label=""><.kind_badge kind={window.kind} /></td>
+                <td data-label=""><.kind_badge kind={window.kind} /> <.dip_badge window={window} /></td>
                 <td :if={not @embedded} class="crash-actions">
                   <.window_actions window={window} myself={@myself} />
                 </td>
@@ -1168,6 +1282,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
               </span>
               <span class="crash-window-row__actions">
                 <.kind_badge kind={window.kind} />
+                <.dip_badge window={window} />
                 <span :if={window.kind == "detected"} class="muted">
                   <%= gettext("Gap, days") %>: <%= window.max_gap_days %>
                 </span>
@@ -1350,10 +1465,11 @@ defmodule PortfolixirWeb.Risk.CrashSection do
         count
       )
 
-  defp summary_text(detected, manual, unmatched) do
+  defp summary_text(crashes, dips, manual, unmatched) do
     parts =
       [
-        detected > 0 && ngettext("%{count} detected", "%{count} detected", detected),
+        crashes > 0 && ngettext("%{count} detected", "%{count} detected", crashes),
+        dips > 0 && ngettext("%{count} dip", "%{count} dips", dips),
         manual > 0 && ngettext("%{count} manual", "%{count} manual", manual),
         unmatched > 0 &&
           ngettext("%{count} name without a window", "%{count} names without a window", unmatched)
