@@ -93,7 +93,8 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
        read <- ["/performance", "/performance/contribution"],
        do: form <> read
      ), :contribution,
-     ~w(positions unvalued_reason remainder unvalued_cash_accounts unvalued_days gaps), []},
+     ~w(positions unvalued_reason remainder unvalued_cash_accounts unvalued_days gaps calendar
+        months partial), []},
     {"the bands",
      for(
        form <- ["", "/portfolios/:portfolio_id", "/views/:view_id"],
@@ -541,10 +542,10 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
             "#{portfolio}/contribution?year=2025",
             "#{portfolio}/contribution?year=2025&view=#{view.id}",
             "#{across}/contribution?year=2025",
-            "#{portfolio}?year=2025",
-            "#{across}?year=2025",
+            "#{portfolio}?year=2025&calendar=true",
+            "#{across}?year=2025&calendar=true",
             "/api/v1/performance/contribution?year=2025",
-            "/api/v1/performance?year=2025"
+            "/api/v1/performance?year=2025&calendar=true"
           ],
           do: read(path)
 

@@ -4,8 +4,8 @@ defmodule PortfolixirWeb.Api.V1.ViewPerformanceController do
   TTWROR/IRR across all portfolios — exactly the deduplicated account scope
   the view valuation endpoint covers, so the total and the return always
   speak about the same accounts. Financial decimals are serialized as
-  strings; `?period=` and `?series=` behave like the portfolio performance
-  endpoint.
+  strings; `?period=`, `?series=` and `?calendar=` behave like the portfolio
+  performance endpoint.
 
   `total/2` serves the same read with no view (#1056, Sprint 19 plan D-7):
   `GET /api/v1/performance`, the Everything walk `Performance.for_view(nil)`,
@@ -39,7 +39,9 @@ defmodule PortfolixirWeb.Api.V1.ViewPerformanceController do
     include_series? = Map.get(params, "series") in ["true", "1"]
 
     with {:ok, period} <- PeriodParam.resolve(params),
-         {:ok, result} <- Performance.for_view(ViewParam.id(view), period: period) do
+         {:ok, calendar} <- PeriodParam.calendar(params),
+         {:ok, result} <-
+           Performance.for_view(ViewParam.id(view), period: period, calendar: calendar) do
       data =
         result
         |> JSON.view_performance(include_series?)
@@ -50,15 +52,22 @@ defmodule PortfolixirWeb.Api.V1.ViewPerformanceController do
       # An unknown period string, a malformed year, or a backwards range
       # (#563) share the 422 contract.
       {:error, :invalid_period} ->
-        conn
-        |> put_status(:unprocessable_entity)
-        |> json(%{errors: %{period: ["is invalid"]}})
+        unprocessable(conn, %{period: ["is invalid"]})
+
+      {:error, :calendar} ->
+        unprocessable(conn, %{calendar: ["is invalid: true or false"]})
 
       # The view vanished between the lookup and the walk (TOCTOU): a plain
       # 404, never a 500.
       {:error, :view_not_found} ->
         not_found(conn)
     end
+  end
+
+  defp unprocessable(conn, errors) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(%{errors: errors})
   end
 
   defp not_found(conn) do

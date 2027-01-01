@@ -4283,6 +4283,24 @@ Example account payloads:
   path arrived when that falls inside the window and the account held money
   at zero on the day before, else `null`) — sorted by name, `[]` when every
   balance was valued; `computation_basis.gaps` names the field.
+  `calendar=true` adds **`calendar`, the return and the result of each calendar
+  month and year** (ADR-0063), from the same walk: `start_date` (the first day
+  on which the scope held anything), `end_date` (today) and `years`, the newest
+  first, each with `year`, `return`, `result` and `months`, an object keyed
+  `"1"` to `"12"` of `{return, result, partial}`. It is the whole history,
+  whatever period the request names. A month runs from the close before its
+  first day to the close of its last; its `return` is time-weighted and its
+  `result` the value at its end less the value at its start and the net of what
+  was paid in and out, so a deposit moves neither. A year's `return` is the
+  product of its months, never their sum, and equals the `ttwror` of
+  `year=YYYY`; its `result` is their sum. `return` and `result` are `null` for a
+  month in which the scope held nothing and for one before `start_date` or after
+  `end_date`, never `0`; a month without anything invested to measure against
+  (an overdraft) has a `result` and a `null` `return`. `partial` is `null`, or
+  `{days, days_in_month}` for a month the walk covers only in part, the first
+  and the running one. A day is the calendar day where the instance runs;
+  `calendar.computation_basis` names the zone (`time_zone`), the window and the
+  gaps. Any other value than `true` or `false` is a `422` on `calendar`.
 - `GET /api/v1/portfolios/:portfolio_id/performance/benchmark` returns the
   **benchmark comparison** (ADR-0046, FR-9): the portfolio's own external
   flows replayed into a benchmark, the read that answers "was the effort
@@ -5860,8 +5878,8 @@ a view is not journaled: no rule can read it yet.
   speak about the same accounts. Money crossing the view boundary counts as an
   external flow (ADR-0019); money moving between two in-scope accounts nets
   out. `?period=` (a key of the period vocabulary, default `max`), `?year=YYYY`,
-  `?from=`/`?to=` (custom range) and `?series=true` behave like the portfolio
-  performance endpoint; the shape mirrors it with `view_id` in place of
+  `?from=`/`?to=` (custom range), `?series=true` and `?calendar=true` behave
+  like the portfolio performance endpoint; the shape mirrors it with `view_id` in place of
   `portfolio_id`, and all financial values are Decimal strings. Unknown and
   malformed view ids return `404`; a bad period `422`.
 - `GET /api/v1/views/:view_id/performance/benchmark` returns the view's

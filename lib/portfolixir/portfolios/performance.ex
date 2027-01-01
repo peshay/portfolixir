@@ -116,6 +116,7 @@ defmodule Portfolixir.Portfolios.Performance do
   alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Performance.CalendarReturns
   alias Portfolixir.Portfolios.Performance.IRR
   alias Portfolixir.Portfolios.Performance.Unrated
 
@@ -134,6 +135,10 @@ defmodule Portfolixir.Portfolios.Performance do
   Options:
     * `:period` — one of #{inspect(@periods)} (default `"max"`).
     * `:today` — end date override (for tests); defaults to `Clock.today()`.
+    * `:calendar` — `true` adds `calendar`, the return and the result of each
+      calendar month and year of the whole history, whatever the period
+      (ADR-0063 §1, `Portfolixir.Portfolios.Performance.CalendarReturns`), cut
+      out of the same walk.
 
   Returns `{:ok, result}` or `{:error, :invalid_period}`. The result carries
   `ttwror`, the money-weighted `irr` (`Decimal.t() | nil`) and its
@@ -154,9 +159,16 @@ defmodule Portfolixir.Portfolios.Performance do
     period = Keyword.get(opts, :period, "max")
 
     with :ok <- validate_period(period),
-         %{} = analysis <- analysis(portfolio_id, opts) do
-      summarise(analysis, period)
+         %{} = analysis <- analysis(portfolio_id, opts),
+         {:ok, result} <- summarise(analysis, period) do
+      {:ok, put_calendar(result, analysis, opts)}
     end
+  end
+
+  defp put_calendar(result, analysis, opts) do
+    if Keyword.get(opts, :calendar, false),
+      do: Map.put(result, :calendar, CalendarReturns.of(analysis)),
+      else: result
   end
 
   @doc """
@@ -359,8 +371,9 @@ defmodule Portfolixir.Portfolios.Performance do
     period = Keyword.get(opts, :period, "max")
 
     with :ok <- validate_period(period),
-         %{} = analysis <- view_analysis(view_id, opts) do
-      summarise(analysis, period)
+         %{} = analysis <- view_analysis(view_id, opts),
+         {:ok, result} <- summarise(analysis, period) do
+      {:ok, put_calendar(result, analysis, opts)}
     end
   end
 
