@@ -777,8 +777,9 @@ full size already.
   back return to the dashboard, and the focus goes back to the widget's
   **Enlarge**. The address carries the full size (`?full=performance`,
   `?full=performance-2` for a second one), so a link or a bookmark opens
-  it; an address naming a widget the dashboard does not hold opens the
-  dashboard as it is.
+  it. Naming a **Row**, which is its full size already, it opens the
+  dashboard at that section (#1620); naming a widget the dashboard does not
+  hold, it opens the dashboard as it is.
 - **Nothing is stored.** Opening and leaving the full size write nothing
   and add no entry to the audit journal. It is not offered in the edit
   mode, and **Edit** at the full size opens the edit mode over every

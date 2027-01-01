@@ -23,6 +23,10 @@ defmodule PortfolixirWeb.NewDashboardLive do
   mode with the catalogue open (Sprint 31 closing act), a copy as it
   reads. A refused name is said at the field; the 51st dashboard is
   refused with the reason.
+
+  `?template=<key>` opens that template's dialog (#1620): the address of a
+  page a starter replaced leads here once the operator has deleted it
+  (`PortfolixirWeb.RedirectController`). Opening it stores nothing.
   """
   use PortfolixirWeb, :live_view
 
@@ -47,21 +51,29 @@ defmodule PortfolixirWeb.NewDashboardLive do
      )}
   end
 
+  @impl true
+  def handle_params(%{"template" => key}, _uri, socket),
+    do: {:noreply, socket |> assign(:addressed, true) |> pick(key)}
+
+  def handle_params(_params, _uri, socket), do: {:noreply, assign(socket, :addressed, false)}
+
   # --- the gallery and its dialog -------------------------------------------
 
   @impl true
   def handle_event("pick", %{"template" => ""}, socket),
     do: {:noreply, open(socket, :empty, "")}
 
-  def handle_event("pick", %{"template" => key}, socket) when is_binary(key) do
-    case Enum.find(socket.assigns.templates, &(&1.key == key)) do
-      nil -> {:noreply, socket}
-      template -> {:noreply, open(socket, template, Templates.title(template.key))}
-    end
-  end
+  def handle_event("pick", %{"template" => key}, socket), do: {:noreply, pick(socket, key)}
 
-  def handle_event("cancel_pick", _params, socket),
-    do: {:noreply, assign(socket, picked: nil, name_error: nil, refused: nil)}
+  # A dialog its address opened would open again with the next connection, so
+  # the address goes with it.
+  def handle_event("cancel_pick", _params, socket) do
+    socket = assign(socket, picked: nil, name_error: nil, refused: nil)
+
+    if socket.assigns.addressed,
+      do: {:noreply, push_patch(socket, to: "/dashboards/new", replace: true)},
+      else: {:noreply, socket}
+  end
 
   def handle_event("create", %{"dashboard" => params}, %{assigns: %{picked: picked}} = socket)
       when is_map(params) and not is_nil(picked) do
@@ -97,6 +109,14 @@ defmodule PortfolixirWeb.NewDashboardLive do
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  # The dialog of the template `key` names, or the gallery as it is.
+  defp pick(socket, key) do
+    case Enum.find(socket.assigns.templates, &(&1.key == key)) do
+      nil -> socket
+      template -> open(socket, template, Templates.title(template.key))
+    end
+  end
 
   defp open(socket, picked, title) do
     assign(socket,

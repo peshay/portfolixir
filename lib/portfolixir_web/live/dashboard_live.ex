@@ -204,7 +204,10 @@ defmodule PortfolixirWeb.DashboardLive do
         # Sprint 41 F2: the item the address names at its full size
         # (`?full=`), and the one the page draws so (nil: the grid).
         full: nil,
-        full_shown: nil
+        full_shown: nil,
+        # The „Zeile“ the first address named, `{kind, row}`, until the page
+        # has scrolled to it (`arrive_at/1`).
+        arrival: nil
       )
       |> assign_widget_reads()
       # #828 (design pick D3-A): the due dates, read synchronously — the
@@ -237,6 +240,7 @@ defmodule PortfolixirWeb.DashboardLive do
         {socket, scope_id} = resolve_scope(socket, board, params)
         {period, kept?} = address_period(params, socket, board)
         shown = socket.assigns.full_shown
+        arrived? = is_nil(socket.assigns.board)
 
         socket =
           socket
@@ -245,6 +249,7 @@ defmodule PortfolixirWeb.DashboardLive do
           |> first_arrival(Map.has_key?(params, "period"))
           |> show(board, scope_id)
           |> full_changed(shown)
+          |> then(&if(arrived?, do: arrive_at(&1), else: &1))
           |> open_requested_edit(params, uri)
 
         # A switch from one dashboard to another on this page keeps the
@@ -300,9 +305,37 @@ defmodule PortfolixirWeb.DashboardLive do
   # The full size (ADR-0062's addition of 2026-12-15, point 6; board 04 A):
   # the address names the item by its full key (`Widget.full_key/1`), its
   # kind and id suffix, as `?full=performance-2`; a value that names no
-  # item of the layout, or a „Zeile“, opens the dashboard as it is.
+  # item of the layout opens the dashboard as it is, one that names a
+  # „Zeile“ opens it there (`arrive_at/1`).
   defp full_param(%{"full" => key}) when is_binary(key) and key != "", do: key
   defp full_param(_params), do: nil
+
+  # #1620 (ADR-0062's second amendment of 2027-01-01, point 5): a „Zeile“ is
+  # its full size already, so the page that opens with one named in its
+  # address is scrolled to it, once every read has landed: a section above
+  # it is higher with its answer than its skeleton was. The first widget is
+  # in the window by itself.
+  defp arrive_at(%{assigns: %{full: key, full_shown: nil, items: [_first | below]}} = socket)
+       when is_binary(key) do
+    row = Enum.find(below, &(&1.size == "row" and Widget.full_key(&1) == key))
+    assign(socket, :arrival, row && {row.kind, row.row})
+  end
+
+  defp arrive_at(socket), do: socket
+
+  defp arrived(%{assigns: %{arrival: {kind, row}, reads: reads}} = socket) do
+    if MapSet.size(reads) == 0 do
+      target = "#dashboard-grid > [data-widget-kind='#{kind}'][data-row='#{row}']"
+
+      socket
+      |> assign(:arrival, nil)
+      |> push_event("focus-into-view", %{first: target, arrival: true})
+    else
+      socket
+    end
+  end
+
+  defp arrived(socket), do: socket
 
   # `address` with `?full=` set to `key`, or dropped for nil, its other
   # pairs kept in their order (the period, the scope).
@@ -1972,7 +2005,8 @@ defmodule PortfolixirWeb.DashboardLive do
          socket
          |> update(:reads, &MapSet.delete(&1, name))
          |> update(:asked, &Map.delete(&1, name))
-         |> ensure_scope()}
+         |> ensure_scope()
+         |> arrived()}
     end
   end
 

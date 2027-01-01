@@ -2941,8 +2941,16 @@ defmodule PortfolixirWeb.LayoutView do
             // first one drawn is meant: a history row's control in the table
             // or in the phone's list (issue 1517). `block: "nearest"` leaves
             // the page where it is while the target is in the window.
+            // `arrival` is a page that scrolls to the section its address
+            // named once its reads have landed (#1620): not under the hands
+            // of somebody who has begun to use it.
+            var inUse = false;
+            ["wheel", "touchstart", "keydown", "pointerdown"].forEach(function (type) {
+              window.addEventListener(type, function () { inUse = true; }, { passive: true, capture: true });
+            });
             window.addEventListener("phx:focus-into-view", function (event) {
               var detail = event.detail || {};
+              if (detail.arrival && inUse) return;
               window.setTimeout(function () {
                 var target = detail.id ? document.getElementById(detail.id) :
                   Array.prototype.find.call(

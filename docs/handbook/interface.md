@@ -139,7 +139,9 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   in the audit journal, and opens it (Start empty in the edit mode with the
   catalogue open); it joins the end of the menu. A name that is empty, longer than 60 characters or carries a
   control character is refused at the field; with 50 dashboards stored,
-  the most an instance keeps, a new one is refused with that reason.
+  the most an instance keeps, a new one is refused with that reason. An
+  address can name a template (`/dashboards/new?template=risk`) and opens its
+  dialog, without storing anything.
 - **On a narrow window** (under 600 px, a phone held upright) the menu is a
   **tab bar at the foot**: **Dashboards**, **Securities**, **News** and
   **More**. **More** opens a sheet with the rest of Discover (Wealth, All
