@@ -23882,3 +23882,423 @@ th .table-sort.dips-sort {
   position: relative;
   white-space: nowrap;
 }
+
+/* At the amount's end, inside it: past it a list would scroll. */
+.whole-amount__exact {
+  right: 0;
+}
+
+/* Key figures (`Figures.key_figures/1`). In a place under 280 px, an S and
+   what stands beside something else, they are rows: the label left, the
+   figure right. */
+.figure-grid {
+  container: figures / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+.figure-grid__cells {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.figure-grid__cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  min-width: 0;
+}
+
+.figure-grid dt,
+.figure-grid__line {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.figure-grid dd {
+  margin: 0;
+}
+
+.figure-grid dd[data-figure] {
+  margin-left: auto;
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.figure-grid__line {
+  flex: 1 0 100%;
+  text-align: end;
+}
+
+/* From 280 px a grid: label, figure and line under each other, each at one
+   height across the line whatever wraps. A column is as wide as the others
+   and never narrower than its figure; the label and the line take no part in
+   that. */
+@container figures (width >= 280px) {
+  .figure-grid__cells {
+    grid-template-columns: repeat(var(--figure-columns), minmax(max-content, 1fr));
+    row-gap: 0;
+    margin-top: calc(-1 * var(--space-3));
+  }
+
+  .figure-grid__cells[data-narrow="1"] {
+    --figure-columns: 1;
+  }
+
+  .figure-grid__cells[data-narrow="2"] {
+    --figure-columns: 2;
+  }
+
+  .figure-grid__cells[data-narrow="3"] {
+    --figure-columns: 3;
+  }
+
+  .figure-grid__cell {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    padding-top: var(--space-3);
+  }
+
+  .figure-grid dt,
+  .figure-grid__line {
+    width: 0;
+    min-width: 100%;
+  }
+
+  .figure-grid dt {
+    align-self: end;
+  }
+
+  .figure-grid dd[data-figure] {
+    margin-left: 0;
+  }
+
+  .figure-grid__line {
+    text-align: start;
+  }
+}
+
+@container figures (width >= 480px) {
+  .figure-grid__cells[data-wide="4"] {
+    --figure-columns: 4;
+  }
+}
+
+/* A list whose entries have several figures (`Figures.entries/1`): a table, or
+   in a narrow tile an entry per line. */
+.entries {
+  container: entries / inline-size;
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.entries__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.entries table {
+  overflow: visible;
+  white-space: normal;
+}
+
+.entries table :is(tbody, tfoot) :is(th, td) {
+  border: 0;
+  background: none;
+  color: var(--color-text);
+}
+
+.entries table .num {
+  text-align: end;
+}
+
+.entries table td.is-positive {
+  color: var(--color-positive);
+}
+
+.entries table td.is-negative {
+  color: var(--color-danger);
+}
+
+.entries__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: inherit;
+}
+
+.entries__name [data-name-slot] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* From 564 px, a tile of 600, a table: the units in the head, each column's
+   figures at its right edge. Columns laid as a grid, because a table knows no
+   column that ends in an ellipsis and yet is as wide as its names: the name's
+   gives way first and takes no more than it needs, the figures' share the
+   rest evenly. */
+@container entries (width >= 564px) {
+  .entries__head,
+  .entries__toggle,
+  .entries table td.entries__link {
+    display: none;
+  }
+
+  .entries table,
+  .entries table :is(thead, tbody, tfoot, tr) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .entries table {
+    grid-template-columns: minmax(8em, max-content) repeat(var(--entries-columns), minmax(min-content, auto));
+    column-gap: var(--space-4);
+  }
+
+  .entries table :is(th, td) {
+    min-width: 0;
+    padding: var(--space-2) 0;
+  }
+
+  .entries table thead tr {
+    align-items: end;
+    background: var(--color-bg-muted);
+  }
+
+  .entries table thead th {
+    padding-block: var(--space-1);
+    border: 0;
+    background: none;
+    font-weight: 500;
+  }
+
+  .entries table :is(tbody, tfoot) tr {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .entries table :is(tbody, tfoot) th {
+    font-size: inherit;
+    font-weight: 400;
+  }
+
+  .entries table td {
+    white-space: nowrap;
+  }
+
+  .entries table tfoot :is(th, td) {
+    font-weight: 650;
+  }
+}
+
+/* Under it each entry is its name and the figure the list is sorted by; the
+   others stand in a panel under them once it is open. The table's parts are
+   boxes here, which is why the markup writes out their roles. */
+@container entries (width < 564px) {
+  .entries table,
+  .entries table :is(tbody, tfoot) {
+    display: block;
+    font-size: 14px;
+  }
+
+  .entries table thead,
+  .entries table .entries__plain,
+  .entries table td {
+    display: none;
+  }
+
+  .entries table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .entries table :is(th, td) {
+    padding: 0;
+  }
+
+  /* The name's column gives way to the figure beside it, and the button
+     takes both: the whole line opens the entry, and a press on the figure
+     goes through it. */
+  .entries table th,
+  .entries__toggle {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    justify-items: start;
+    font-size: inherit;
+    font-weight: 650;
+  }
+
+  .entries table th {
+    min-height: 42px;
+  }
+
+  .entries__toggle {
+    place-self: stretch;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    text-align: start;
+  }
+
+  .entries__toggle:hover {
+    color: var(--color-accent);
+  }
+
+  .entries__toggle:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+
+  .entries__name {
+    max-width: 100%;
+  }
+
+  .entries__chevron {
+    flex: none;
+    color: var(--color-accent);
+  }
+
+  .entries table td[data-lead] {
+    display: block;
+    grid-area: 1 / 2;
+    align-self: center;
+    font-weight: 650;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  /* Its column's name stands in the list's head; a screen reader has it from
+     here. */
+  .entries table td[data-lead]::before {
+    content: attr(data-label) " ";
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .entries__toggle[aria-expanded="true"] .entries__chevron {
+    transform: rotate(90deg);
+  }
+
+  .entries__toggle[aria-expanded="true"] [data-name-slot] {
+    padding-block: var(--space-2);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .entries tr:has(.entries__toggle[aria-expanded="true"]) td:not([data-lead]) {
+    display: block;
+    grid-column: 1 / -1;
+    padding: var(--space-1) var(--space-3);
+    background: var(--color-bg-muted);
+    font-size: 13px;
+    text-align: end;
+  }
+
+  .entries tr > :nth-child(1 of td:not([data-lead])) {
+    border-start-start-radius: var(--radius-md);
+    border-start-end-radius: var(--radius-md);
+  }
+
+  .entries tr > :nth-last-child(1 of td:not([data-lead])) {
+    margin-bottom: var(--space-3);
+    border-end-start-radius: var(--radius-md);
+    border-end-end-radius: var(--radius-md);
+  }
+
+  .entries table td:not([data-lead], .entries__link)::before {
+    content: attr(data-label) " ";
+    float: left;
+    margin-right: var(--space-3);
+    color: var(--color-text-muted);
+  }
+
+  /* An opened entry says its amounts to the cent. */
+  .entries tr:has(.entries__toggle[aria-expanded="true"]) .whole-amount__brief {
+    display: none;
+  }
+
+  .entries tr:has(.entries__toggle[aria-expanded="true"]) .whole-amount__exact {
+    position: static;
+    clip: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  @container entries (width < 564px) {
+    .entries table th {
+      min-height: 44px;
+    }
+
+    .entries table .entries__link a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+  }
+}
+
+/* A value against its target or limit (`Figures.target_bar/1`), and lighter
+   the part between the two where the list asks how far off it is. */
+.target-bar {
+  position: relative;
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-bg-muted);
+}
+
+.target-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--color-accent);
+}
+
+.target-bar > .target-bar__value {
+  border-radius: inherit;
+}
+
+.target-bar > .target-bar__difference {
+  opacity: 0.35;
+}
+
+.target-bar > .target-bar__target {
+  inset-block: -3px;
+  width: 2px;
+  translate: -50%;
+  background: var(--color-text);
+}
+
+@media (forced-colors: active) {
+  .target-bar,
+  .target-bar > i {
+    forced-color-adjust: none;
+  }
+}

@@ -14202,3 +14202,60 @@ The sections above keep their dates and their words. Read them so:
   beside the menu and at 694 x 900, where it begins, in both fonts;
   `dashboard_lines.js`, `dashboard_lists.js`, `dashboard_dips.js`,
   `dashboard_drift.js`, `dashboard_months.js` and `chart_language.js` at 951.
+
+## Figures: one set of rules *(Sprint 46 F2 to F5, FR-60; ADR-0062's third amendment of 2027-01-01, points 2 and 3; boards 01 and 03 of `mockups/ux-design-2027-01-01-sprint46/`, as adopted)*
+
+Every widget draws its figures by these eight rules. Where a section above says
+otherwise of a widget's figures, this one holds.
+
+1. **The name on the left, the figure on the right**; the figures of a group end
+   at one right edge.
+2. **No figures in running text.** Two values are two columns or two rows, never
+   a „·“, a „/“ or a comma between them.
+3. **The unit once**, in the head of a column or a list. A single large figure
+   keeps its own.
+4. **An overview shows no cents.** The exact amount stands in the figure's
+   tooltip, in an opened entry and in „Daten als Tabelle“.
+5. **A true minus** („−“, U+2212), as wide as the plus.
+6. **One scale per list**, and every bar starts at the same place.
+7. **Even grids**: two, three or four equal columns, no value alone in a line.
+8. **One spelling**: „+9,0 %“ with a no-break space and „Pp“ in German, "+9.0%"
+   and "pp" in English.
+
+### The components *(`PortfolixirWeb.Dashboard.Figures`; the block `Sprint 46, lane F` of `app.css`)*
+
+Each asks the width of its own place with a container query, never the window's.
+
+- **An amount without cents** (`whole_amount/1`): rounded half up, the sign of
+  the figure as it is drawn, the exact amount as its tooltip and for a screen
+  reader, which does not read the rounded one. In the privacy mode the bar
+  alone.
+- **Key figures** (`key_figures/1`): a label of 12 px in the muted colour, the
+  figure of 17 px at weight 650 under it, an optional line of 12 px under that.
+  From 280 px of room a grid of equal columns, 12 px apart: one to three figures
+  in as many, four two by two and from 480 px side by side, five and six three a
+  line. A label that wraps keeps every figure of its line at one height; a
+  column grows with its figure rather than cut it. Under 280 px, an S, each is a
+  row, its figure at the right edge. Up to six; more are a list.
+- **A list whose entries have several figures** (`entries/1`), for an M and up:
+  - **From 564 px of room, a tile of 600, a table**: its head in the muted
+    surface with the units, 13 px, a hairline over each entry, a sum as its foot
+    at weight 650. The names' column takes what it needs and gives way first,
+    with an ellipsis; the figures' columns share the rest evenly.
+  - **Under it an entry is its name and one figure**, both 14 px at weight 650,
+    the figure the list is sorted by (`lead`), under a line that names the two.
+    The whole line is the button, 42 px high and 44 under a finger, its
+    chevron in the accent. Opened, the name wraps, the others stand in a panel
+    on the muted surface, one a line, each with its column's name at the left
+    and the figure at the right edge, amounts to the cent; a name that links
+    ends the panel with its link. Several stay open at once, and a list the
+    server draws anew keeps what was open.
+  - **One table in both forms**: no figure stands twice, and a screen reader
+    meets rows with a head and each figure with its column's name.
+- **A value against its target or limit** (`target_bar/1`, its list's one scale
+  from `target_scale/1`): a track of 8 px, the bar in the accent for the value,
+  a stroke of 2 px in the text's colour, 3 px over each side, for the target,
+  and where a list asks how far off it is the part between the two at 35 % of
+  the accent. The figures stand beside it, so a screen reader does not meet it.
+- **The gate**: `test/browser/figure_parts.js` measures the components at eight
+  widths in both fonts.

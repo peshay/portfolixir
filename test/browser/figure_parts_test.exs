@@ -1,0 +1,270 @@
+defmodule PortfolixirWeb.Browser.FigurePartsTest do
+  # The components every widget draws its figures with
+  # (`PortfolixirWeb.Dashboard.Figures`; DESIGN.md, "Figures: one set of
+  # rules"), as a browser draws them at the widths a tile has: their edges,
+  # the list whose entries open, and what a screen reader meets. They stand on
+  # a page of this test's own, because the widgets that use them each have
+  # their own data and forms (`figure_edges_test.exs` walks those). Their
+  # markup: test/portfolixir_web/live/dashboard_figures_test.exs.
+  #
+  # Excluded from the test job (test/test_helper.exs): run it with
+  #
+  #     mix test test/browser --only browser
+  #
+  # async: false -- the page's pipeline reads the shared sandbox. Synthetic
+  # data only, no external network: the browser talks to 127.0.0.1.
+  use ExUnit.Case, async: false
+
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
+  import PortfolixirWeb.BrowserWalk, only: [assert_answers: 2, locales: 0, run!: 2]
+
+  alias PortfolixirWeb.Endpoint
+  alias PortfolixirWeb.TestListener
+
+  @moduletag :browser
+  @moduletag timeout: 120_000
+
+  @script Path.expand("figure_parts.js", __DIR__)
+
+  # What a tile has inside its padding: an S and an M where the grid begins,
+  # an L beside the menu, a phone, half a desk, the first width of the table,
+  # the page beside the menu and a desk.
+  @widths [129, 293, 305, 312, 430, 564, 647, 1100]
+
+  defmodule PartsLive do
+    @moduledoc false
+    use Phoenix.LiveView
+
+    alias PortfolixirWeb.Dashboard.Figures
+    alias PortfolixirWeb.Format
+
+    @entries [
+      %{id: 1, name: "Weltaktien Breit UCITS ETF Thesaurierend", units: "2.410"}
+      |> Map.merge(%{value: "1318204.49", result: "61877.31", share: "18.1", target: "20"}),
+      %{id: 2, name: "Kestrel Semiconductor Inc.", units: "812", value: "143906.2"}
+      |> Map.merge(%{result: "58410.07", share: "8.2", target: "6"}),
+      %{id: 3, name: "Bitcoin", units: "2,15", value: "137465", result: "-21930.55"}
+      |> Map.merge(%{share: "7.8", target: nil})
+    ]
+
+    @impl true
+    def mount(_params, %{"widths" => widths}, socket),
+      do: {:ok, assign(socket, widths: widths, entries: Enum.map(@entries, &decimals/1))}
+
+    # The page draws its list anew: other figures, in another order.
+    @impl true
+    def handle_event("patch", _params, socket) do
+      entries =
+        for entry <- socket.assigns.entries,
+            do: Map.update!(entry, :value, &Decimal.add(&1, 1000))
+
+      {:noreply, assign(socket, entries: Enum.reverse(entries))}
+    end
+
+    defp decimals(entry) do
+      for {key, value} <- entry, into: %{} do
+        {key,
+         if(key in [:value, :result, :share, :target] and value,
+           do: Decimal.new(value),
+           else: value
+         )}
+      end
+    end
+
+    @impl true
+    def render(assigns) do
+      ~H"""
+      <button id="patch" phx-click="patch">Neu</button>
+      <article :for={width <- @widths} class="dashboard-widget" data-width={width} style={"width: #{width + 36}px"}>
+        <Figures.key_figures :for={count <- 1..6} label={"Kennzahlen #{count}"} data-count={count}>
+          <:figure :for={n <- 1..count} label={label(n)} line={n == 2 && "seit dem 02.01.2026"}>
+            <Figures.whole_amount value={Decimal.new("-142977.4")} tone />
+          </:figure>
+        </Figures.key_figures>
+        <Figures.entries
+          :if={width > 200}
+          id={"list-#{width}"}
+          label="Positionen"
+          name_label="Position"
+          entries={@entries}
+          entry_id={& &1.id}
+          name={& &1.name}
+          href={&"#security-#{&1.id}"}
+          open_label="Wertpapier öffnen"
+          sum={%{id: "sum", name: "Summe", units: "—", value: sum(@entries), result: nil, share: nil, target: nil}}
+        >
+          <:column :let={entry} label="Stück"><%= entry.units %></:column>
+          <:column :let={entry} label="Wert EUR" lead><Figures.whole_amount value={entry.value} /></:column>
+          <:column :let={entry} label="Ergebnis EUR" tone={&Format.displayed_sign(&1.result, 0)}><Figures.whole_amount value={entry.result} signed /></:column>
+        </Figures.entries>
+        <div :if={width > 200}>
+          <p :for={entry <- @entries}>
+            <Figures.target_bar
+              value={entry.share}
+              target={entry.target}
+              scale={Figures.target_scale(Enum.flat_map(@entries, &[&1.share, &1.target]))}
+              difference
+            />
+          </p>
+        </div>
+      </article>
+      """
+    end
+
+    defp sum(entries), do: entries |> Enum.map(& &1.value) |> Enum.reduce(&Decimal.add/2)
+
+    defp label(3), do: "Ergebnis des laufenden Jahres"
+    defp label(n), do: "Wert #{n}"
+  end
+
+  defmodule Pages do
+    @moduledoc false
+    use Phoenix.Router
+    import Phoenix.LiveView.Router
+
+    pipeline :page do
+      plug(:app_pipeline)
+    end
+
+    scope "/" do
+      pipe_through(:page)
+
+      live_session :parts,
+        session: {__MODULE__, :session, []},
+        on_mount: [PortfolixirWeb.LiveLocale] do
+        live("/figure-parts", PortfolixirWeb.Browser.FigurePartsTest.PartsLive)
+      end
+    end
+
+    def session(_conn), do: %{"widths" => PortfolixirWeb.Browser.FigurePartsTest.widths()}
+
+    defp app_pipeline(conn, _opts), do: PortfolixirWeb.Router.browser(conn, [])
+  end
+
+  defmodule Host do
+    @moduledoc false
+    # The app, with one page more.
+    @behaviour Plug
+
+    @impl true
+    def init(opts), do: opts
+
+    @impl true
+    def call(%{path_info: ["figure-parts"]} = conn, _opts) do
+      conn
+      |> Plug.Conn.put_private(:phoenix_endpoint, Endpoint)
+      |> Plug.Conn.put_private(:phoenix_router_url, Endpoint.url())
+      |> Map.replace!(:secret_key_base, Endpoint.config(:secret_key_base))
+      |> Plug.Conn.fetch_query_params()
+      |> Plug.Session.call(Plug.Session.init(Endpoint.session_options()))
+      |> Pages.call(Pages.init([]))
+    end
+
+    def call(conn, _opts), do: Endpoint.call(conn, Endpoint.init([]))
+  end
+
+  def widths, do: @widths
+
+  setup_all do
+    setup_sandbox(%{async: false})
+
+    server =
+      TestListener.start!(
+        {Bandit, plug: Host, scheme: :http, ip: {127, 0, 0, 1}, port: 0, startup_log: false}
+      )
+
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+
+    %{
+      found:
+        run!(@script, %{
+          base_url: "http://localhost:#{port}",
+          path: "/figure-parts",
+          locale: locales()["de"]
+        })
+    }
+  end
+
+  # User story (Sprint 46 F4; ADR-0062's amendment of 2027-01-01, point 2;
+  # board 01):
+  # As the operator who reads a tile's key figures at any width,
+  # I want equal columns whose labels and figures each stand at one height, or
+  # rows where the tile is small,
+  # so that none hangs alone in a line and none is cut.
+  #
+  # Acceptance criteria:
+  # - From 280 px of room one to three figures stand in as many columns, four
+  #   two by two and from 480 px side by side, five and six three a line.
+  # - The columns are equally wide and the line starts at the place's left
+  #   edge; a label that wraps moves every figure of its line.
+  # - Under 280 px each is a row, its figure at the right edge.
+  test "key figures stand in even columns, or in rows", %{found: found} do
+    assert_answers(found, "grids")
+  end
+
+  # User story (Sprint 46 F4; the amendment's point 3; board 03):
+  # As the operator with a list of several figures per entry,
+  # I want a table where there is room and elsewhere a name and one figure,
+  # every figure of a column at one right edge,
+  # so that I compare down the column, and no figure is cut or runs on.
+  #
+  # Acceptance criteria:
+  # - From 564 px a table whose head names each column; under it the name and
+  #   the leading figure, which ends at the place's right edge.
+  # - An opened entry has every other figure in a line of its own, its name at
+  #   the left, all at one right edge; its amounts are to the cent.
+  # - A long name ends in an ellipsis while closed and is whole once open; no
+  #   figure is cut, and nothing is wider than the place.
+  test "a list's figures end at one edge, closed and open", %{found: found} do
+    assert_answers(found, "edges")
+  end
+
+  # User story (Sprint 46 F4; the amendment's point 3):
+  # As the operator with a finger, a mouse or the keyboard alone,
+  # I want the whole line of an entry to open and close it,
+  # so that I need not aim, and several entries stay open while the page
+  # brings new figures.
+  #
+  # Acceptance criteria:
+  # - Tab reaches each entry, Enter and Space open and close it; a press on
+  #   the figure does the same as one on the name. A finger has 44 px.
+  # - A list the server draws anew, in another order, keeps open what was
+  #   open, by entry.
+  # - In the table there is nothing to open and no stop for the keyboard but
+  #   the names' links.
+  test "an entry opens by key, mouse and finger, and stays open", %{found: found} do
+    assert_answers(found, "opens")
+  end
+
+  # User story (Sprint 46 F4; ADR-0062, the accessibility rules):
+  # As the operator who listens to the page,
+  # I want each form of the list to be a table of rows with a head, each
+  # figure once and with its name,
+  # so that I hear what the eye sees and nothing twice.
+  #
+  # Acceptance criteria:
+  # - Both forms are a table with a row per entry and the entry's name as the
+  #   row's head; a closed entry's button says so, an opened one's too.
+  # - No figure and no name is read twice, the brief amounts not at all, and
+  #   the bars are not there.
+  # - On a phone each figure is read with its column's name.
+  test "a screen reader meets each figure once, named", %{found: found} do
+    assert_answers(found, "read")
+  end
+
+  # User story (Sprint 46 F4; board 03 ⑥):
+  # As the operator with a value against its target,
+  # I want the bar, the stroke and the part between them inside one track,
+  # so that each entry is read on the list's one scale.
+  test "a bar and its stroke stand inside the track", %{found: found} do
+    assert_answers(found, "bars")
+  end
+
+  # User story (the story workflow's "a walk attacks itself"):
+  # As the maintainer who trusts this walk,
+  # I want each rule broken on the page to be named,
+  # so that a silent walk means a page in order.
+  test "each broken rule is named", %{found: found} do
+    assert_answers(found, "attacks")
+  end
+end
