@@ -908,22 +908,25 @@ beantwortet „was hat Verkaufen tatsächlich gebracht — und hat sich der Trad
 gelohnt". Der Abschnitt öffnet mit drei
 Zahlen — der realisierten Summe, mit Vorzeichen und in ihrer Gewinn- oder
 Verlustfarbe, der **Trefferquote** (dem Anteil der abgeschlossenen Trades mit Gewinn;
-ein Nullergebnis zählt nicht als Treffer) und der **durchschnittlichen
-Haltedauer** — über dem realisierten Ergebnis nach Jahren, wobei ein Jahr
+ein Nullergebnis zählt nicht als Treffer) und der
+**Ø Haltedauer** — über dem realisierten Ergebnis nach Jahren, wobei ein Jahr
 seine Monate öffnet, gefolgt von den abgeschlossenen Rundläufen selbst, neuester
-Schluss zuerst, die ersten zehn, bis **Alle anzeigen** gedrückt wird, je
-Zeile das Wertpapier (verlinkt auf seinen Trades-Tab),
-gekauft → verkauft, die Haltedauer, die Stückzahl, die Kosten, der Erlös und
-die Spalte **p. a.** und das Ergebnis in Geld und Prozent. Jedes Ergebnis,
-jede Prozentzahl und jede p.-a.-Zahl der Liste trägt ihr Vorzeichen und dazu
-ihre Farbe — ein Gewinn liest
-sich „+420,00“, „+42,0%“, „+17,8%“ —, sodass ein Gewinn nicht davon
-abhängt, Grün von Rot zu unterscheiden (Issue #1089); eine Zahl, die sich
-als null liest („0,00“, „0,0%“), trägt keins von beiden.
+Schluss zuerst, die ersten zehn, bis **Alle anzeigen** gedrückt wird: je
+Trade das Wertpapier, der Verkaufstag, der **Gewinn** in der Basiswährung und
+in Prozent, die Spalte **p. a.** und die Haltedauer in Tagen. Ein Druck auf den
+Namen öffnet den Trade an Ort und Stelle: Kauftag, Stückzahl, Einstand und
+Erlös in der Währung des Trades und der Link auf den Trades-Tab des
+Wertpapiers. Der Gewinn steht ohne Cent, wie jeder Betrag einer Übersicht; sein
+Tooltip und der geöffnete Trade haben sie. Jeder Gewinn, jede Prozentzahl und
+jede p.-a.-Zahl der Liste trägt ihr Vorzeichen und dazu ihre Farbe — ein Gewinn
+liest sich „+420“, „+42,0“, „+17,8“ unter einem Kopf, der die Einheit
+nennt —, sodass ein Gewinn nicht davon abhängt, Grün von Rot zu unterscheiden
+(Issue #1089); eine Zahl, die sich als null liest („0“, „0,0“), trägt keins von
+beiden.
 **p. a.** (Issue #984) ist die annualisierte Rendite
 des Trades: die geldgewichtete Rendite pro Jahr seines eigenen Geldes — jedes
 gekaufte Lot zu seinem Kaufdatum, der Verkauf zu seinem Verkaufsdatum — in
-der Währung des Trades, wie die Prozentzahl unter dem Ergebnis. Sie steht
+der Währung des Trades, wie der Gewinn in Prozent. Sie steht
 **ab 365 Tagen Haltedauer** (die Zelle Tage derselben Zeile); darunter
 zeigt die Zelle einen gedämpften Strich, dessen Grund ihr Tooltip nennt
 („Unter einem Jahr Haltedauer nicht annualisiert"), denn ein kurzer Trade
@@ -934,8 +937,8 @@ eröffnen keinen
 Lot, Gebühren und Steuern stecken in Einstand und Erlös, Erträge während der
 Haltedauer sind nicht enthalten, und p. a. erst ab 365 Tagen Haltedauer und
 nur, wo ein Zinssatz die Zahlungen löst. Wo die Spalten keinen Platz haben,
-etwa auf dem Telefon, ist ein Trade eine eigene Zeile, sein Ergebnis neben
-seinem Namen und der Rest darunter, jede Zahl benannt. **Ein Trade ohne
+etwa auf dem Telefon, ist ein Trade sein Name und sein Gewinn, und der
+geöffnete Trade hat den Rest, jede Zahl mit ihrem Namen. **Ein Trade ohne
 Kosten hat keine Rendite** (Issue
 #1142): Bonusaktien, als Kauf zu 0 gebucht und später verkauft, haben
 „+330,00 EUR“ auf nichts verdient, und ein Prozentsatz von nichts ist nicht

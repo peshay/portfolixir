@@ -28,8 +28,9 @@ const { context, open, step } = walk(args, found);
 // Of each section its name and the words that end right of its text, each
 // once with how far; of its plots the gaps between the years' names.
 function readSections() {
-  // The boxes of the words an element holds itself, not of its parts' words.
-  const words = (el) =>
+  // The boxes of the words an element holds itself, not of its parts' words; of
+  // a name that ends in an ellipsis the box that cuts it.
+  const words = (el) => getComputedStyle(el).textOverflow === "ellipsis" ? [el.getBoundingClientRect()] :
     [...el.childNodes]
       .filter((node) => node.nodeType === Node.TEXT_NODE && node.data.trim())
       .flatMap((node) => {
@@ -73,41 +74,38 @@ function readSections() {
   });
 }
 
-// The closed trades: whether they stand as a table or as rows, the figures
-// that break over two lines, the results that do not stand at the row's end
-// beside their name (under one that takes the whole row), and of each sign
-// the colours it is drawn in.
+// The closed trades: whether they stand as a table, how many figures each
+// draws, those that break over two lines, the gains that do not stand on one
+// edge beside their name, and of each sign the colours it is drawn in.
 function readTrades() {
-  const table = document.querySelector("#dashboard-realized-gains .trade-list");
+  const list = document.querySelector("#dashboard-realized-gains .entries");
+  const shown = (el) => el.getClientRects().length > 0;
   const boxes = (el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
     return [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
   };
   const said = (el) => el.textContent.trim().replace(/\s+/g, " ").slice(0, 40);
-  const head = table.querySelector("thead").getBoundingClientRect().height > 2;
-  const results = [...table.querySelectorAll("td[data-lead]")];
-  const broken = [...table.querySelectorAll("td.num:not([data-lead])")].filter((el) => {
+  const figures = [...list.querySelectorAll("tbody td.num")].filter(shown);
+  const broken = figures.filter((el) => {
     const lines = boxes(el).sort((a, b) => a.top - b.top);
     return lines.some((r, at) => at > 0 && r.top >= lines[at - 1].bottom - 1);
   });
-  const astray = results.filter((el) => {
-    const row = el.closest("tr");
-    const name = boxes(row.querySelector("th a"));
-    const figure = boxes(el);
-    const right = (rects) => Math.max(...rects.map((r) => r.right));
-    const edge = Math.max(...results.map((other) => right(boxes(other))));
-    const beside = figure[0].top < name[0].bottom && figure[0].left > right(name);
-    const under = right(name) > figure[0].left && figure[0].top > name[name.length - 1].bottom - 1;
-    return Math.abs(right(figure) - edge) > 1 || !(beside || under);
+  const gains = figures.filter((el) => el.hasAttribute("data-lead"));
+  const edge = Math.max(...gains.map((el) => el.getBoundingClientRect().right));
+  const astray = gains.filter((el) => {
+    const gain = el.getBoundingClientRect();
+    const name = [...el.closest("tr").querySelectorAll(".entries__name")].find(shown).getBoundingClientRect();
+    return Math.abs(gain.right - edge) > 1 || name.right > gain.left || gain.top >= name.bottom || gain.bottom <= name.top;
   });
-  const drawn = (selector) => [...new Set([...table.querySelectorAll(selector)].map((el) => getComputedStyle(el).color))];
+  const drawn = (selector) => [...new Set([...list.querySelectorAll(selector)].map((el) => getComputedStyle(el).color))];
   return {
-    head,
-    rows: results.length,
+    table: shown(list.querySelector("thead")),
+    figures: figures.length / gains.length,
+    rows: gains.length,
     broken: broken.map(said),
     astray: astray.map((el) => said(el.closest("tr"))),
-    colors: { "is-positive": drawn("td.is-positive"), "is-negative": drawn("td.is-negative"), "matrix-zero": drawn("td:not([data-none]) .matrix-zero, tbody .matrix-zero") }
+    colors: { "is-positive": drawn("td.is-positive"), "is-negative": drawn("td.is-negative"), "matrix-zero": drawn(".matrix-zero") }
   };
 }
 
@@ -116,7 +114,8 @@ const COLORS = { "is-positive": "--color-positive", "is-negative": "--color-dang
 async function trades(page, width, label) {
   const m = await page.evaluate(readTrades);
   await step("trades", label, async (report) => {
-    if (m.head !== (width === 1200)) report(m.head ? "they stand as a table" : "they stand as rows");
+    if (m.table !== width > 393) report(m.table ? "they stand as a table" : "they stand as names with a figure");
+    if (m.figures !== (width > 393 ? 5 : 1)) report(m.figures + " figures a trade");
     if (m.rows !== 10) report(m.rows + " trades are shown, not 10");
     for (const figure of m.broken.slice(0, 4)) report("„" + figure + "“ breaks over two lines");
     for (const row of m.astray.slice(0, 4)) report("the result is not at the row's end beside the name: " + row);

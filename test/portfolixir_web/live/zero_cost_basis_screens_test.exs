@@ -29,7 +29,7 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, node!: 2, open: 2, text: 1, text: 2]
+    only: [attribute: 3, classes: 2, document: 1, entries: 2, node!: 2, open: 2, text: 1, text: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -87,28 +87,29 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
   # so that +330.00 EUR on free shares is not read as a flat trade.
   #
   # Acceptance criteria:
-  # - The result keeps "+330.00"; under it stands the muted dash, title "No
+  # - The gain keeps "+330.00"; its percent is the muted dash, title "No
   #   return: no cost basis", hidden "no return, no cost basis".
   # - The p. a. cell's dash takes "No annualized return: no cost basis".
   # - German: "Keine Rendite: keine Kostenbasis", "Keine annualisierte
   #   Rendite: keine Kostenbasis".
   test "the section „Trades“ shows the reason dash for a trade on no cost", %{conn: conn} do
     dashboard = dashboard!("Trades", stacked([{"realized_gains", "row"}]))
-    row = "#dashboard-realized-gains [data-role='realized-trade']"
-    pa = row <> " [data-label='p. a.'] .matrix-zero"
+    section = "#dashboard-realized-gains"
+    dash = fn label -> section <> " td[data-label='#{label}'] .matrix-zero" end
 
     view = open(conn, "/dashboards/#{dashboard.id}")
-    assert text(view, row <> " [data-lead]") == "+330.00 – no return, no cost basis"
-    assert attribute(view, row <> " [data-lead] .matrix-zero", "title") == elem(@no_return, 0)
-    assert text(view, pa) == "– no annualized return, no cost basis"
-    assert attribute(view, pa, "title") == elem(@no_pa, 0)
+
+    assert [{_name, %{"Gain EUR" => "+330.00"} = figures}] = entries(view, section)
+    assert figures["Gain %"] == "– no return, no cost basis"
+    assert figures["p. a. %"] == "– no annualized return, no cost basis"
+    assert attribute(view, dash.("Gain %"), "title") == elem(@no_return, 0)
+    assert attribute(view, dash.("p. a. %"), "title") == elem(@no_pa, 0)
 
     view = open(german(conn), "/dashboards/#{dashboard.id}")
+    assert attribute(view, dash.("Gewinn %"), "title") == "Keine Rendite: keine Kostenbasis"
 
-    assert attribute(view, row <> " [data-lead] .matrix-zero", "title") ==
-             "Keine Rendite: keine Kostenbasis"
-
-    assert attribute(view, pa, "title") == "Keine annualisierte Rendite: keine Kostenbasis"
+    assert attribute(view, dash.("p. a. %"), "title") ==
+             "Keine annualisierte Rendite: keine Kostenbasis"
   end
 
   # Where a row has no cell for the reason, it says it in words.

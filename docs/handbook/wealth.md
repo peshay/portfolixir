@@ -825,18 +825,20 @@ rate** (the share of closed trades that realised a gain; a break-even trade
 counts as a miss) and the **average holding period** — over the realized
 result by year, a year opening its months, followed by the closed
 round-trips themselves, newest close first, the first ten until **Show all**
-is pressed, each row naming the security
-(linked to its Trades tab), bought → sold, how long it was held, the quantity,
-the cost, the proceeds, the **p. a.** column and the result in both money
-and percent. Every result, percent and p. a. figure in the list
-carries its sign as well as its colour — a gain
-reads "+420.00", "+42.0%", "+17.8%" — so a gain does not depend on
-telling green from red (issue #1089); a figure that reads zero ("0.00",
-"0.0%") carries neither. **p. a.** (issue #984) is
+is pressed: each names the security, the day of the sale, the **gain** in the
+base currency and in percent, the **p. a.** column and the days it was held. A
+press on the name opens the trade in place: the day of the buy, the quantity,
+the cost and the proceeds in the trade's own currency, and the link to the
+security's Trades tab. The gain is without cents, as every amount of an
+overview; its tooltip and the opened trade have them. Every gain, percent and
+p. a. figure in the list carries its sign as well as its colour — a gain
+reads "+420", "+42.0", "+17.8" under a head that has the unit — so a gain does
+not depend on telling green from red (issue #1089); a figure that reads zero
+("0", "0.0") carries neither. **p. a.** (issue #984) is
 the trade's annualized return: the money-weighted return per year of the
 trade's own money — each bought lot at the date it was bought, the sale at
-the date it was sold — in the trade's own currency, like the percent under
-the result. It appears **from 365 days of holding** (the Days
+the date it was sold — in the trade's own currency, like the gain in
+percent. It appears **from 365 days of holding** (the Days
 cell of the same row); below that the cell is a muted dash whose reason is
 its tooltip ("Not annualized under one year of holding"), because a short
 trade annualized reads absurdly — 5 % in 14 days would be about 257 % a
@@ -846,8 +848,8 @@ deliveries open no lot, fees and
 taxes are in the cost and the proceeds, income received while a trade was
 open is not included, and p. a. only from 365 days of holding and only where
 a rate solves the flows. Where the columns have no room, as on a phone, a
-trade is a row of its own, its result beside its name and the rest under it,
-each figure named. **A trade on no cost has
+trade is its name and its gain, and the opened trade has the rest, each figure
+with its name. **A trade on no cost has
 no return** (issue #1142): bonus shares booked as a buy at 0 and sold later
 made "+330.00 EUR" on nothing, and a percentage of nothing is not 0 % but
 undefined. Its percent is the muted dash with the reason "No return: no cost

@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.ImportThenSellRoundTripTest do
 
   import Portfolixir.WorldFixtures, only: [portfolio!: 1, put_rate!: 3]
   import PortfolixirWeb.BookingDrawer, only: [change: 3, record: 1, save: 2]
-  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 2]
 
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
@@ -130,7 +130,8 @@ defmodule PortfolixirWeb.ImportThenSellRoundTripTest do
 
       dashboard!("Sales", stacked([{"sale_review", "L"}, {"realized_gains", "row"}]))
       dashboard = open(conn, "/")
-      assert text(dashboard, "[data-role='realized-total']") == @trip.result
+      total = attribute(dashboard, "[data-role='realized-figures'] .whole-amount", "title")
+      assert total <> " EUR" == @trip.result
       assert text(dashboard, "[data-role='closed-trade'] .num") =~ @trip.result
     end
   end

@@ -66,7 +66,8 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
   # Acceptance criteria (at 1200, 834 and 393 px, in Inter and in the fallback
   # font, in German):
   # - With a security whose name is one word of 57 letters no word and no figure
-  #   of a section ends right of the section's text: the word breaks.
+  #   of a section ends right of the section's text: the word breaks, and a
+  #   closed trade's ends in an ellipsis.
   # - Nor with a year of each section open.
   # - Nor with the amounts hidden, whose bars stand for figures of any length.
   test "a long name breaks and the figures stay in view", %{found: found} do
@@ -97,18 +98,19 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
     assert found["more"] == []
   end
 
-  # User story (UX-DR27, #984, #1620):
+  # User story (UX-DR27, #984, #1620; Sprint 46 G1, ADR-0062's third
+  # amendment of 2027-01-01, point 3; board 03 ③):
   # As the same operator reading my closed trades,
-  # I want each result beside the name of its trade, in its sign's colour,
-  # so that I read the results down one edge at every width.
+  # I want each gain beside the name of its trade, in its sign's colour,
+  # so that I read the gains down one edge at every width.
   #
   # Acceptance criteria:
-  # - At 1200 px the trades are a table, narrower a row each; no figure breaks
-  #   over two lines, and the results end on one edge, each on the line its
-  #   name begins on and right of it, or under a name that needs the whole row.
+  # - At 1200 and 834 px the trades are a table of five figures each, on a phone
+  #   a name and its gain; no figure breaks over two lines, and the gains end on
+  #   one edge, each right of its name, however long that is.
   # - A gain, a loss and the dash of a yearly return nobody can state have
   #   their colours.
-  test "a closed trade's result stands beside its name in its colour", %{found: found} do
+  test "a closed trade's gain stands beside its name in its colour", %{found: found} do
     assert found["trades"] == []
   end
 

@@ -1474,16 +1474,17 @@ the years.
 What the closed trades of every depot made: the realized total, the hit
 rate with the number of trades it is over and the average holding period;
 the realized result per year, where **a year opens its twelve months**;
-and a row per trade, the newest first, with its days, quantity, cost,
-proceeds, return a year and result. The security links to its Trades tab.
-A return a year stands only from 365 days of holding, otherwise a dash
-with its reason. Cost and proceeds are in the trade's own currency, the
-result in the base currency. Ten rows, then **Show all**. A sale no rate
+and the trades, the newest first, each with the day of its sale, its gain
+in the base currency and in percent, its return a year and its days. **A
+press on a trade opens it**: the day of the buy, the quantity, the cost
+and the proceeds in the trade's own currency, and the link to the
+security's Trades tab. A return a year stands only from 365 days of
+holding, otherwise a dash with its reason. Ten trades, then **Show all**. A sale no rate
 converts is in no figure, and the footer names its security and the
 reason; **Fetch exchange rates →** stands there only where a rate brings
 one in. A quantity sold without a matched buy is named above it. It takes
-no period and no view. **Row** only; on a phone a trade is a row with its
-result beside its name. The five newest trades alone are "Sale review".
+no period and no view. **Row** only; on a phone a trade is its name and
+its gain until it is opened. The five newest trades alone are "Sale review".
 
 **Source:**
 

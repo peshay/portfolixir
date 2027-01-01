@@ -21,7 +21,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [document: 1, open: 2, text: 1, text: 2, texts: 2, texts: 3]
+    only: [document: 1, entries: 2, open: 2, text: 1, text: 2, texts: 2, texts: 3]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -406,8 +406,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
                {"In no figure: 1 sale whose buy has no figure in its currency (Arbolia Inc.)",
                 ["/portfolios#exchange-rates"]}
 
-      assert ["Wrenfield Gardens AG " <> _figures] =
-               texts(english, @trades_section <> " [data-role='realized-trade']")
+      assert [{"Wrenfield Gardens AG", _figures}] = entries(english, @trades_section)
 
       assert trades_note(german) ==
                {"In keiner Zahl: 1 Verkauf, dessen Kauf keinen Gegenwert in seiner Währung " <>

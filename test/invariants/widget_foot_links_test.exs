@@ -161,8 +161,6 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
       @rates_place,
     {"live/dashboard_live.ex",
      "Historical rates are fetched under Accounts & depots → “Exchange rates”."} => @rates_place,
-    {"live/dashboard/widgets/realized_gains.ex", "Bought → sold"} =>
-      "a column's heading: from the day of purchase to the day of the sale",
     {"live/dashboard/widgets/snapshot_comparison.ex",
      "Buy-and-hold of the holdings frozen on %{date}: %{then} → %{today} %{currency}"} =>
       "a value then and the value today",

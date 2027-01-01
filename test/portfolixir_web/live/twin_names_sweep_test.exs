@@ -163,7 +163,7 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
     settle(sections)
 
     for named <- [
-          "[data-role='realized-trade'] th",
+          "#dashboard-realized-gains .entries__toggle",
           "[data-role='income-position'] th",
           "[data-role='income-contributor'] .contributor-name"
         ] do

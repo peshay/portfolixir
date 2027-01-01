@@ -55,7 +55,7 @@ prediction_calibration: row
 
 prediction_list: -
 
-realized_gains: row
+realized_gains: -
 
 sale_hindsight: row
 
