@@ -27,7 +27,7 @@ Widget folgt.
 
 Die Menügruppe „Dashboards“ führt zuerst den Überblick und die
 Start-Dashboards aus den Tabs von Vermögen — Bestände, Allokation & Ziele,
-Snapshots, Risiko, Steuern und Prognosen —, danach deine eigenen
+Snapshots, Risiko, Steuern, Prognosen und Cashflow —, danach deine eigenen
 Dashboards. Ein Widget, das
 nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
 
@@ -394,8 +394,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Dashboards hat), und gehört danach dir; gelöscht, wird es nicht wieder
   gespeichert. **Im Menü folgen die Start-Dashboards auf „Überblick“**:
   Überblick, Bestände, Allokation & Ziele, Snapshots, Risiko, Steuern,
-  Prognosen (Sprint 42), dann die Dashboards, die du angelegt hast
-  (Sprint 32 W5). **Die Tab-Leiste von Vermögen** führt Bestände,
+  Prognosen (Sprint 42), Cashflow (Sprint 45), dann die Dashboards, die du
+  angelegt hast (Sprint 32 W5). **Die Tab-Leiste von Vermögen** führt Bestände,
   Allokation & Ziele, Snapshots, Risiko, Steuern und Prognosen zu ihren
   Dashboards, sobald sie gespeichert sind, und zu ihren Seiten, solange
   keine Buchung erfasst ist (ein Dashboard zeigt dann nur die ersten
@@ -876,13 +876,53 @@ volle Größe.
   benannt nach dem, was dort getan wird: „Ziele bearbeiten →“ (Allokation
   und Drift), „Regeln bearbeiten →“ (Eigene Regeln), „Neuer Snapshot →“
   (Snapshot-Liste, und Snapshots, solange keiner existiert),
-  „Vergleichen →“ (Snapshots), „Wertpapiere prüfen →“ (Datenqualität)
-  und „Abrechnungen bearbeiten →“ (Erfasste Abrechnungen). Seit Sprint 42
+  „Vergleichen →“ (Snapshots), „Wertpapiere prüfen →“ (Datenqualität),
+  „Abrechnungen bearbeiten →“ (Erfasste Abrechnungen) und „Wechselkurse
+  nachladen →“ (die vier Abschnitte von Cashflow, in denen ein fehlender
+  Kurs etwas auslässt). Seit Sprint 42
   öffnet ein Link zu einem Formular dieses Formular auf seiner Seite,
   bereit zum Ausfüllen ([unten](#die-dashboards-steuern-und-prognosen-und-ein-link-zu-einem-formular)).
   Der Name einer Zeile öffnet weiter sein Wertpapier,
   die Zeile von Bitcoin-Zyklus nennt ihr Wertpapier als Link zu seinem
   Chart, und Vermögen, Risiko, Snapshots und Cashflow bleiben im Menü.
+
+### Das Dashboard Cashflow
+
+Sprint 45 liefert ein Start-Dashboard mehr (zweite Ergänzung von ADR-0062
+vom 01.01.2027): was hereinkam, was ein- und ausgezahlt wurde, was es
+gekostet hat und was die Verkäufe ergeben haben, ein Abschnitt unter dem
+anderen. Der erste Start der Version speichert es einmal, nach „Prognosen“
+im Menü, im Journal unter dem Systemakteur; gelöscht, wird es nicht wieder
+gespeichert.
+
+- **Fünf Abschnitte**, jeder eine „Zeile“ und jeder ein Widget, das jedes
+  Dashboard halten kann: **Erträge**, **Ein- & Auszahlungen**, **Kosten**,
+  **Trades** und **Nach dem Verkauf**. Der
+  [Widget-Katalog](/de/guides/widgets.html#erträge) zeigt sie und sagt, was
+  jeder zählt.
+- **Eine Zeile je Jahr, und ein Jahr klappt auf.** Erträge, Einzahlungen,
+  Kosten und das realisierte Ergebnis stehen als eine Zeile je Jahr, das
+  neueste zuerst; ein Druck auf ein Jahr klappt seine zwölf Monate darunter
+  auf, und der Chart neben der Tabelle zeigt die Monate dieses Jahres statt
+  der Jahre. Ein Jahr ist auf einmal offen. Ein Monat ohne Buchung zeigt
+  einen Strich, nicht 0,00. Im Privatsphäre-Modus sind die Beträge
+  verborgen, und die Achse des Charts zeigt keinen Wert.
+- **Jedes Jahr, jedes Portfolio.** Keiner der fünf folgt dem Zeitraum oder
+  der Ansicht des Dashboards, und der Fuß sagt es: „Alle Jahre · alle
+  Portfolios · EUR“.
+- **Nach dem Verkauf wählt seinen Vergleich selbst**, in seinem Kopf: ohne,
+  ein fester Zins, ein Wertpapier oder der Anschlusskauf. Die Wahl gilt nur
+  für dieses Widget, solange das Dashboard offen ist, wird nie gespeichert
+  und steht nicht in der Adresse.
+- **Ein fehlender Wechselkurs** lässt eine Buchung aus jeder Zahl ihres
+  Abschnitts aus, und der Fuß nennt, was fehlt. **Wechselkurse nachladen →**
+  daneben führt zum Abschnitt „Wechselkurse“ von Konten & Depots; es steht
+  nur, wo ein Kurs etwas hinzubringt.
+- **Ein Agent** liest dieselben Zahlen unter `GET /api/v1/income`,
+  `GET /api/v1/external_flows`, `GET /api/v1/costs`,
+  `GET /api/v1/realized_gains` und `GET /api/v1/sales/hindsight` und die
+  Vorlage unter dem Schlüssel `cashflow`; siehe [API und
+  MCP](/de/integration/api-and-mcp.html#dashboards-und-widgets-adr-0062).
 
 ### Die Dashboards Steuern und Prognosen, und ein Link zu einem Formular
 

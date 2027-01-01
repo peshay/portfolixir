@@ -6,18 +6,19 @@
 // out, so what stands in a section and what leaves it is measured here.
 //
 // The dashboard is opened in German at 1200, 834 and, under a finger, 393 px,
-// in Inter and in DejaVu Sans (fonts.js). Findings are filed by case:
+// in Inter and in DejaVu Sans (fonts.js), then with the amounts hidden. Findings are filed by case:
 //   - figures: a word or a figure of a section that stands past the section;
-//   - years: two names under a plot without a gap between them.
+//   - years: two names under a plot without a gap between them;
+//   - more: „Alle … anzeigen“ against its table.
 "use strict";
 
 const { launchChromium } = require("./launch");
-const { leave } = require("./settle");
+const { follow, leave, settle } = require("./settle");
 const { eachFont } = require("./fonts");
 const { walk } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
-const found = { figures: [], years: [] };
+const found = { figures: [], years: [], more: [] };
 const { context, open, step } = walk(args, found);
 
 // Of each section its name and the words that end right of its text, each
@@ -49,7 +50,31 @@ function readSections() {
       const names = [...plot.querySelectorAll(".chart-plot__slot")].map((el) => words(el)[0]).sort((a, b) => a.left - b.left);
       return names.slice(1).map((name, at) => name.left - names[at].right);
     });
-    return { title: section.querySelector("h2, h3").textContent.trim(), leaves: leaves.length, past: [...new Set(past)], gaps };
+    const more = [...section.querySelectorAll("[data-role='cashflow-show-all']")].map(
+      (button) => button.getBoundingClientRect().top - button.previousElementSibling.getBoundingClientRect().bottom
+    );
+    return { title: section.querySelector("h2, h3").textContent.trim(), leaves: leaves.length, past: [...new Set(past)], gaps, more };
+  });
+}
+
+async function measure(page, label) {
+  const sections = await page.evaluate(readSections);
+  await step("figures", label, async (report) => {
+    if (sections.length !== args.sections) report(sections.length + " sections, not " + args.sections);
+    for (const { title, leaves, past } of sections) {
+      if (leaves < 20) report(title + " holds " + leaves + " words only");
+      for (const word of past.slice(0, 4)) report(title + ": " + word);
+    }
+  });
+  await step("years", label, async (report) => {
+    const gaps = sections.flatMap(({ title, gaps }) => gaps.map((gap) => [title, gap]));
+    if (gaps.length === 0) report("no plot names two years");
+    for (const [title, gap] of gaps) if (gap < 4) report(title + ": two years " + gap.toFixed(1) + " px apart");
+  });
+  await step("more", label, async (report) => {
+    const lists = sections.flatMap(({ title, more }) => more.map((gap) => [title, gap]));
+    if (lists.length !== 2) report(lists.length + " lists are cut, not 2");
+    for (const [title, gap] of lists) if (gap < 11.5) report(title + ": " + gap.toFixed(0) + " px under its table");
   });
 }
 
@@ -60,22 +85,11 @@ function readSections() {
       const ctx = await context(browser, width, "de");
       const page = await ctx.newPage();
       await open(page, args.path);
-      await eachFont(page, async (font) => {
-        const label = width + " px in " + font.name;
-        const sections = await page.evaluate(readSections);
-        await step("figures", label, async (report) => {
-          if (sections.length !== args.sections) report(sections.length + " sections, not " + args.sections);
-          for (const { title, leaves, past } of sections) {
-            if (leaves < 20) report(title + " holds " + leaves + " words only");
-            for (const word of past.slice(0, 4)) report(title + ": " + word);
-          }
-        });
-        await step("years", label, async (report) => {
-          const gaps = sections.flatMap(({ title, gaps }) => gaps.map((gap) => [title, gap]));
-          if (gaps.length === 0) report("no plot names two years");
-          for (const [title, gap] of gaps) if (gap < 4) report(title + ": two years " + gap.toFixed(1) + " px apart");
-        });
-      });
+      await eachFont(page, (font) => measure(page, width + " px in " + font.name));
+      await follow(page, () => page.click(".privacy-toggle"));
+      await page.waitForSelector(".phx-connected .widget--cashflow .pf-mask");
+      await settle(page);
+      await eachFont(page, (font) => measure(page, width + " px in " + font.name + ", hidden"));
       await leave(ctx);
     }
     process.stdout.write(JSON.stringify(found) + "\n");

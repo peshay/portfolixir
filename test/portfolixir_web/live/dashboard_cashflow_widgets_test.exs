@@ -549,6 +549,30 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     assert length(trades(document(view))) == 11
   end
 
+  # Acceptance criteria:
+  # - Days from a thousand on are grouped like every figure beside them.
+  # - Where the section's table is rows, a trade without a return a year has no
+  #   such pair, and one with it keeps it.
+  test "a trade's days are grouped, and no return a year is no pair", %{conn: conn} do
+    world = base_world()
+    grid = create_security!(name: "Norrland Grid AB")
+    buy!(world, grid, quantity: "10", price: "100", date: ~D[2015-01-05])
+    sell!(world, grid, quantity: "10", price: "150", date: ~D[2025-01-05])
+    page = document(open_section(conn, "realized_gains"))
+
+    assert page |> trades() |> hd() |> Enum.at(2) == "3,653"
+    assert text(page, @trades <> " [data-role='realized-holding-period']") == "3,653 days"
+
+    buy!(world, grid, quantity: "10", price: "100", date: ~D[2025-02-05])
+    sell!(world, grid, quantity: "10", price: "150", date: ~D[2025-03-05])
+    page = document(open_section(conn, "realized_gains"))
+
+    assert for(
+             row <- Floki.find(page, @trades <> " [data-role='realized-trade']"),
+             do: Floki.attribute(row, "td[data-label='p. a.']", "data-none")
+           ) == [[""], []]
+  end
+
   defp trades(page) do
     for row <- Floki.find(page, @trades <> " [data-role='realized-trade']"),
         do: texts(row, "th, td")
@@ -705,6 +729,10 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   # - A row names the sale's day, quantity and booked price and the close the
   #   spans start from; no column of the table is missing on a phone, where the
   #   section draws the same rows and no second list.
+  # - The title stands once, and the security compared with is named by its
+  #   chooser alone; what has no figure is the dash „–“ of the other sections.
+  # - A sale without a start close says so in a span that has not ended: it
+  #   will have no figure then either.
   # - Without a sale the section says so.
   test "after the sale draws each sale once, with its names", %{conn: conn} do
     book_cash!(base_world(name: "Cash only"), "deposit", "500.00", ~D[2024-12-02])
@@ -713,22 +741,41 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     assert text(empty, @after_sale <> " [data-role='sale-hindsight-empty']") ==
              "No sale booked yet."
 
-    {sale, _bench} = sold_and_compared!()
+    {sale, bench} = sold_and_compared!()
     bare = create_security!(name: "Synthetic Unpriced Fund")
+    unpriced = create_security!(name: "Synthetic Fund Sold Today")
     world = base_world(name: "Second", cash_name: "Second cash", depot_name: "Second depot")
     sell!(world, bare, quantity: "2", price: "12", date: ~D[2025-06-02])
+    startless = sell!(world, unpriced, quantity: "1", price: "9", date: Clock.today())
     view = open_section(conn, "sale_hindsight")
+    section = Floki.find(document(view), @after_sale)
+
+    assert text(section, ".hs-group") == "Difference to the benchmark"
+
+    assert text(section, ".hs-legend") =~
+             "Per span the difference, below it security vs. benchmark"
+
+    assert text(section, "select [selected]") == bench.name
+    refute section |> Floki.filter_out("select") |> Floki.text() =~ bench.name
+
+    assert [row] = Floki.find(section, "[data-sale='#{startless.id}']")
+
+    assert row |> texts(".hs-span") |> Enum.take(3) ==
+             List.duplicate("– no start close", 3)
+
+    refute Floki.text(section) =~ "—"
+
     choose(view, @after_sale, "none")
     page = document(view)
     route = api_data("/api/v1/sales/hindsight")["rows"]
-    assert length(route) == 2
+    assert length(route) == 3
 
     assert Floki.attribute(page, @after_sale <> " [data-role='hindsight-row']", "data-sale") ==
              Enum.map(route, &Integer.to_string(&1["sale_id"]))
 
     assert Floki.attribute(page, @after_sale <> " [data-role='hindsight-name'] a", "href") ==
              for(
-               security <- [bare.id, sale.security_id],
+               security <- [unpriced.id, bare.id, sale.security_id],
                do: "/securities/#{security}?tab=trades"
              )
 

@@ -17,9 +17,20 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, book!: 3, buy!: 3, create_security!: 1, deposit!: 3, sell!: 3]
+    only: [
+      base_world: 0,
+      book!: 3,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      sell!: 3
+    ]
 
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Catalog
 
   @moduletag :browser
   @moduletag timeout: 120_000
@@ -56,6 +67,7 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
   # font, in German):
   # - With a security whose name is one word of 57 letters no word and no figure
   #   of a section ends right of the section's text: the word breaks.
+  # - Nor with the amounts hidden, whose bars stand for figures of any length.
   test "a long name breaks and the figures stay in view", %{found: found} do
     assert found["figures"] == []
   end
@@ -72,10 +84,27 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
     assert found["years"] == []
   end
 
+  # User story (#1611):
+  # As the same operator with more than ten trades,
+  # I want „Alle … anzeigen“ to stand apart from the table it opens,
+  # so that it does not read as its last row.
+  #
+  # Acceptance criteria:
+  # - At least 12 px stand between a list cut at ten rows and its button.
+  test "the button that shows every row stands apart from the table", %{found: found} do
+    assert found["more"] == []
+  end
+
   defp world! do
     world = base_world()
     named = create_security!(name: @long <> " SE")
     short = create_security!(name: "Kestrel NV")
+    bench = create_security!(name: "Synthetic Index")
+    {:ok, _flagged} = Catalog.update_security(Actor.owner_ui(), bench, %{is_benchmark: true})
+
+    for security <- [short, bench] do
+      put_quotes!(security, for(year <- 2012..2026, month <- 1..12, do: close(year, month)))
+    end
 
     for year <- 2012..2026 do
       deposit!(world, "1234567.89", Date.new!(year, 1, 4))
@@ -114,4 +143,6 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
       end
     end
   end
+
+  defp close(year, month), do: {Date.new!(year, month, 6), "#{100 + rem(year * month, 37)}.5"}
 end

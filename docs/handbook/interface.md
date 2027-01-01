@@ -117,11 +117,11 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   and you choose again. A dashboard holding 40 widgets, the most it takes,
   is refused. With no dashboard stored yet, the choice offers to copy the
   template **Overview** with the widget, or to start a **New dashboard**.
-  The widgets each later screen's rework brings stand **dashed**, with
-  "comes with its screen's rework" (Contribution by position, Predictions,
-  and under **Income and tax** Income, Fees and taxes, Tax allowance): they are
-  shown so you know they are coming, and cannot be added yet — the API
-  refuses them in a layout as unknown kinds too.
+  The widgets a later rework brings stand **dashed**, with "comes with its
+  screen's rework" (since Sprint 45 Predictions as a tile and, under
+  **Income and tax**, Tax allowance): they are shown so you know they are
+  coming, and cannot be added yet; the API refuses them in a layout as
+  unknown kinds too.
 - **New dashboard** (`/dashboards/new`, Sprint 32) opens a gallery:
   **Start empty**, then **Like today's pages · the starter dashboards**
   (Overview, and each screen of Wealth as its pass lands), then

@@ -6725,7 +6725,9 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   `cash_accounts`, und seit Sprint 42 die Abschnitte der Vermögens-Tabs
   Steuern, `tax_budget` und `tax_statements`, und Prognosen,
   `prediction_calibration` und `prediction_list`, und seit Sprint 45
-  `monthly_returns`), `title`
+  `monthly_returns`, `trading_activity` und die Abschnitte von Cashflow,
+  `income`, `external_flows`, `costs`, `realized_gains` und
+  `sale_hindsight`), `title`
   (englisch) und `title_key` (`{context, msgid}`, die Meldung, die der
   Bildschirm übersetzt), `group`, `sizes` (eine Teilmenge von `S`, `M`, `L`,
   `XL`, `row` und `full`, die kleinste zuerst; seit Sprint 34 nehmen
@@ -6752,7 +6754,7 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   das Feld behält seinen Wert).
 - `groups`: `{key, title}` in ihrer Reihenfolge (`overview`, `performance`,
   `allocation`, `risk`, `analyses` und, seit Sprint 42, `tax` mit dem
-  Titel „Steuern“).
+  Titel „Steuern“, seit Sprint 45 `cashflow` mit dem Titel „Cashflow“).
 
 **Die vier Arten von Sprint 42** (Ergänzungen von ADR-0062 vom
 13.12.2026, Punkt 2, und vom 17.12.2026; Eintrag 41 des Vertrags,
@@ -6780,6 +6782,26 @@ sich geändert; die Seiten `/tax` und `/predictions` bleiben, und
 `/tax?form=statement`, `/tax?form=order` und `/snapshots?form=new`
 öffnen eine Seite mit diesem Formular offen, eine Bildschirmadresse, die
 keine Route bedient und die nichts schreibt.
+
+**Die fünf Arten von Cashflow** (zweite Ergänzung von ADR-0062 vom
+01.01.2027, Punkte 1 und 2, additiv) sind die Abschnitte des Dashboards
+„Cashflow“. Jede nimmt nur `row` (also ist `full_form` `row`), `period`
+`"none"` und `scope` `none`, steht in der Gruppe `cashflow` und zeichnet
+eine Lesung über jedes Portfolio und jedes Jahr:
+
+| `key` | `source.routes` | Was das Widget zeichnet |
+|---|---|---|
+| `income` | `GET /api/v1/income` | `annual` je Jahr mit `dividends`, `interest` und `total` jedes Monats, die fünf Wertpapiere mit dem höchsten Brutto und `positions` |
+| `external_flows` | `GET /api/v1/external_flows` | `annual` je Jahr mit `deposits`, `withdrawals` und `net` jedes Monats |
+| `costs` | `GET /api/v1/costs` | `annual` je Jahr mit `fees`, `taxes` und `total` jedes Monats |
+| `realized_gains` | `GET /api/v1/realized_gains` | `summary`, `annual` je Jahr mit seinen Monaten und `trades`, die neuesten zuerst |
+| `sale_hindsight` | `GET /api/v1/sales/hindsight` | jeden Verkauf mit seinen Spannen, gegen den im Widget gewählten Vergleich |
+
+Das aufgeklappte Jahr, die Zeilen nach den ersten zehn und der Vergleich
+von `sale_hindsight` gehören dem Bildschirm: Sie gelten, solange er offen
+ist, werden nie gespeichert, sind nie Teil eines Layouts und stehen nicht
+in seiner Adresse. Ein Agent fragt einen eigenen Vergleich mit `benchmark`
+dieser Route ab, den Anschlusskauf mit `include=reinvestment`.
 - `grid`: `columns` (12), `max_row` (200), `max_items` (40), `sizes` (je
   Rastergröße `{columns, rows, family, height}`: `S` 3 × 2, `M` 6 × 2, `L`
   6 × 4, `XL` 12 × 4, Apples Widget-Familien klein, mittel, groß und extra
@@ -6841,7 +6863,9 @@ Allokation & Ziele, Snapshots, Risiko, Steuern und Prognosen; `taxes`
 hält `tax_budget` über `tax_statements` und `predictions`
 `prediction_calibration` über `prediction_list`, jedes `row` über das
 Raster in der Reihenfolge des Tabs, beide `starter`, `asks_scope` `false`
-und nach `risk` gelistet),
+und nach `risk` gelistet; und, seit Sprint 45, `cashflow`, nach
+`predictions` gelistet, mit `income`, `external_flows`, `costs`,
+`realized_gains` und `sale_hindsight` in dieser Reihenfolge, jedes `row`),
 im Journal unter dem Systemakteur `dashboard_starters`
 (`resource_type` `dashboard_seed` hält den Schlüssel fest, sodass ein
 gelöschtes Start-Dashboard nie wieder gespeichert wird); jede Kopie

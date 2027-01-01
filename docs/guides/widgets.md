@@ -112,12 +112,12 @@ its full size already.
 - **Shrink**, Esc or the browser's back return to the dashboard. Nothing
   is stored and nothing is written to the audit journal.
 - A footer leads only to a form or a worklist: "Edit targets →", "Edit
-  rules →", "New snapshot →", "Compare →", "Check securities →" and "Edit
-  statements →". A link to a form opens its page with the form open
-  (Sprint 42): "New snapshot →" the Snapshots page's form, "Edit targets
-  →" the plan editor of the classification, "Record a statement →" and
-  "Record an allowance order →" the Tax page's forms. The rules are in
-  the
+  rules →", "New snapshot →", "Compare →", "Check securities →", "Edit
+  statements →" and "Fetch exchange rates →". A link to a form opens its
+  page with the form open (Sprint 42): "New snapshot →" the Snapshots
+  page's form, "Edit targets →" the plan editor of the classification,
+  "Record a statement →" and "Record an allowance order →" the Tax page's
+  forms. The rules are in the
   [handbook](/handbook/overview-and-dashboards.html#the-full-size).
 
 ## How a chart reads
@@ -1303,3 +1303,145 @@ security with its claim and the probability on its first line.
 </figure>
 
 <!-- S42 end -->
+
+## Income
+
+`income` · sizes Row
+
+Every dividend and interest payment of every portfolio, a row per year,
+the newest first: dividends, interest and their total, before withheld
+tax. **A year opens its twelve months** under it; a month without a
+payment shows a dash, not a zero. The plot draws the same rows, dividends
+and interest as one bar per year, and the months while a year is open.
+Under the years stand the five securities that paid most over all years,
+and the list per position: its payments, the day of the last one, gross,
+withheld tax and net, ten rows, then **Show all**. Amounts are in the base
+currency, converted at the rate stored on the day of the payment or the
+newest before it. A payment without such a rate is in no figure; the
+footer names it, and **Fetch exchange rates →** leads to where rates are
+fetched. It takes no period and no view: every year stands there, as the
+footer says. **Row** only; on a phone the plot stands over the years, and
+a position is a row with its net beside its name.
+
+**Source:**
+
+- `GET /api/v1/income`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/income-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/income-row-light.png 2x" src="/assets/widgets/income-row-light.png" alt="Income at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+## Deposits & withdrawals
+
+`external_flows` · sizes Row
+
+What was paid into the portfolios and taken out of them, a row per year:
+deposits, withdrawals and the net of the two. Money only: securities
+delivered in or out are in neither, and a transfer between two accounts of
+your own is neither. In the plot deposits rise from the zero line and
+withdrawals fall below it, and a mark shows the net. **A year opens its
+twelve months** under it. Amounts, a missing rate, the period and the view
+are as on "Income". **Row** only; on a phone the plot stands over the
+years.
+
+**Source:**
+
+- `GET /api/v1/external_flows`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/external_flows-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/external_flows-row-light.png 2x" src="/assets/widgets/external_flows-row-light.png" alt="Deposits & withdrawals at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+## Costs
+
+`costs` · sizes Row
+
+The fees and taxes inside any booking and the fee and tax bookings of
+their own, a row per year: fees, taxes and their total. A tax refund is
+taken off the taxes, so a month can read below zero. **A year opens its
+twelve months** under it. Amounts, a missing rate, the period and the
+view are as on "Income". **Row** only; on a phone the plot stands over
+the years.
+
+**Source:**
+
+- `GET /api/v1/costs`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/costs-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/costs-row-light.png 2x" src="/assets/widgets/costs-row-light.png" alt="Costs at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+## Trades
+
+`realized_gains` · sizes Row
+
+What the closed trades of every depot made: the realized total, the hit
+rate with the number of trades it is over and the average holding period;
+the realized result per year, where **a year opens its twelve months**;
+and a row per trade, the newest first, with its days, quantity, cost,
+proceeds, return a year and result. The security links to its Trades tab.
+A return a year stands only from 365 days of holding, otherwise a dash
+with its reason. Cost and proceeds are in the trade's own currency, the
+result in the base currency. Ten rows, then **Show all**. A sale no rate
+converts is in no figure, and the footer names its security and the
+reason; **Fetch exchange rates →** stands there only where a rate brings
+one in. A quantity sold without a matched buy is named above it. It takes
+no period and no view. **Row** only; on a phone a trade is a row with its
+result beside its name. The five newest trades alone are "Sale review".
+
+**Source:**
+
+- `GET /api/v1/realized_gains`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/realized_gains-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/realized_gains-row-light.png 2x" src="/assets/widgets/realized_gains-row-light.png" alt="Trades at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+## After the sale
+
+`sale_hindsight` · sizes Row
+
+How each sold security moved after its sale, a row per sale of every
+portfolio, the newest first: the price on the day of the sale, then the
+move after 1, 3 and 12 months and to date. **What the moves are compared
+with is the widget's own choice**: nothing, a fixed rate a year, a
+security, or the follow-on purchase, the buys the money went into. Under
+a comparison each span leads with the difference and has the two moves
+under it, and every amount is in EUR. The choice is kept while the page is
+open, never stored and not in the address, and two widgets side by side can
+compare with two things. It opens with the first security marked as a
+benchmark, or with nothing.
+Ten rows, then **Show all**; a line under the table explains the marks a
+span can carry. A span that has not ended says "running"; without a price
+on the day of the sale or in the 7 days before it says "no start close"
+instead. No sum and no ranking: a move after a sale is a figure,
+not a verdict. It takes no period and no view. **Row** only; on a phone
+the four spans of a sale stand two by two.
+
+**Source:**
+
+- `GET /api/v1/sales/hindsight`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/sale_hindsight-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/sale_hindsight-row-light.png 2x" src="/assets/widgets/sale_hindsight-row-light.png" alt="After the sale at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>

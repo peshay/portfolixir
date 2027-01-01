@@ -165,10 +165,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
         <strong data-role="realized-holding-period">
           <%= if @summary.average_holding_period_days do %>
             <%= ngettext(
-              "%{count} day",
-              "%{count} days",
+              "%{days} day",
+              "%{days} days",
               @summary.average_holding_period_days,
-              count: @summary.average_holding_period_days
+              days: Format.count(@summary.average_holding_period_days)
             ) %>
           <% else %>
             —
@@ -270,13 +270,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
               <.link navigate={"/securities/#{trade.security_id}?tab=trades"}><%= trade.security_name %></.link><SecurityNames.twin_id tag={trade.twin_id} />
             </th>
             <td class="trade-list__days" data-label=""><%= Format.date(trade.open_date) %> → <%= Format.date(trade.close_date) %></td>
-            <td class="num" data-label={gettext("Days")}><%= trade.holding_period_days %></td>
+            <td class="num" data-label={gettext("Days")}><%= Format.count(trade.holding_period_days) %></td>
             <td class="num" data-label={gettext("Quantity")}><%= Format.exact(trade.quantity) %></td>
             <td class="num" data-label={gettext("Cost")}><.own value={trade.basis} trade={trade} currency={@currency} /></td>
             <td class="num" data-label={gettext("Proceeds")}><.own value={trade.proceeds} trade={trade} currency={@currency} /></td>
             <td
               class={["num", sign_class(Format.displayed_percent_sign(trade.annualized_return))]}
               data-label={gettext("p. a.")}
+              data-none={is_nil(trade.annualized_return)}
             ><%= if trade.annualized_return do %><%= Format.signed_percent(trade.annualized_return) %>%<% else %><.absent title={pa_absent_title(trade.annualized_return_reason)} says={pa_absent_sentence(trade.annualized_return_reason)} /><% end %></td>
             <td class={["num", sign_class(Format.displayed_sign(trade.realized_base, 2))]} data-lead><%= Format.signed_decimal(trade.realized_base, 2) %><small class="cell-note"><%= if trade.realized_pnl_pct do %><%= Format.signed_percent(trade.realized_pnl_pct) %>%<% else %><.absent title={no_return_title()} says={no_return_sentence()} /><% end %></small></td>
           </tr>
