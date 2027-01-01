@@ -3,33 +3,29 @@
 // rules 2, 4 and 5; polish list #1358's open line „the stacked chart's
 // values on its bands“), driven in a real Chromium by
 // test/browser/stacked_parts_test.exs, which boots the endpoint on the
-// review seed, stores a dashboard with „Wertentwicklung nach Kategorien“
-// (performance XL) and passes the base URL, the dashboard's id and the
-// signed locale cookie as JSON in the only argument. LiveViewTest
+// review seed, stores a dashboard per case and passes the base URL, the
+// dashboards' ids and the signed locale cookie as JSON in the only
+// argument. LiveViewTest
 // applies no CSS, so where a value lands and how strong a band is drawn is
 // measured here.
 //
 // Cases, each page opened once and its window narrowed, the phone's aside:
-// - `wealth`: Wealth's stack at „Kategorien“ (/portfolio?level=category),
-//   at 1200, 834, 760 and 390 px;
-// - `dashboard`: the XL tile on its dashboard, at 1200, 834 and 760 px.
+// - `section`: the section „Wertentwicklung“ kept at „Wert“ and
+//   „Kategorien“, at 1200, 834, 760 and 390 px;
+// - `lines`: the same at „% (TTWROR)“, its lines in place of the bands;
+// - `tile`: the XL tile, at 1200, 834 and 760 px.
 //
-// In each, in the page's Inter and in DejaVu Sans (fonts.js), the stack:
+// In each, in the page's Inter and in DejaVu Sans (fonts.js), the chart:
 // - stands every axis value beside its plot: a value's box never reaches
-//   into the plot's area, so never onto a band, and never leaves the
-//   chart; at least two values;
+//   into the plot's area, so never onto a band, never onto another value,
+//   and never leaves the chart; at least two values;
 // - draws its values at 12 px or more in the interface's type;
-// - draws every band as a wash of 45 % without a rim, with an edge
+// - draws every band of a stack as a wash of 45 % without a rim, with an edge
 //   (`path.stack-band__edge`) in the band's own colour, 1.5 px wide
 //   whatever the chart's scale, that fills nothing; and in the legend a
 //   swatch in the edge's colour at its full strength. In both themes and
 //   with the amounts hidden the same; a band that opens its level
 //   strengthens its wash under the pointer.
-//
-// The plot's area is the chart language's (`.chart-plot__area`), or for
-// a chart drawn before it, the extent of its first hairline; a value is
-// `.chart-plot__value` or the older `.chart-axis-y`, so the check reads
-// the chart before the story as well as after it.
 //
 // Prints one JSON object on stdout: what breaks a rule, by case.
 "use strict";
@@ -42,13 +38,16 @@ const { resize } = require("./walk");
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
 
-const WEALTH = { name: "wealth", path: "/portfolio?level=category", root: "#performance-figure-stack" };
-const TILE = { name: "dashboard", path: "/dashboards/" + args.dashboard_id, root: "[data-widget-kind='performance'] .stack-figure" };
+const DESK = [1200, 834, 760];
+const BANDS = "path.stack-band";
 const PAGES = [
-  { ...WEALTH, opens: true, widths: [1200, 834, 760] },
-  { ...WEALTH, widths: [390] },
-  { ...TILE, widths: [1200, 834, 760] }
+  { name: "section", draws: BANDS, opens: true, widths: DESK },
+  { name: "section", draws: BANDS, widths: [390] },
+  { name: "lines", draws: "g.stack-line", widths: DESK },
+  { name: "lines", draws: "g.stack-line", widths: [390] },
+  { name: "tile", draws: BANDS, widths: DESK }
 ];
+const FIGURE = "[data-widget-kind='performance'] .stack-figure";
 
 async function context(browser, width) {
   const host = new URL(base).hostname;
@@ -71,26 +70,17 @@ function measure(page, root) {
     const shown = (el) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
     const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
     const area = figure.querySelector(".chart-plot__area");
-    const hairline = figure.querySelector(".chart-plot__rule, g.chart-axes line");
-    let plot = null;
-    if (area) plot = box(area.getBoundingClientRect());
-    else if (hairline) {
-      const line = hairline.getBoundingClientRect();
-      const svg = hairline.ownerSVGElement.getBoundingClientRect();
-      plot = { left: line.left, right: line.right, top: svg.top, bottom: svg.bottom };
-    }
+    const plot = area && box(area.getBoundingClientRect());
     const chart = (figure.querySelector(".stack-figure__chart") || figure).getBoundingClientRect();
     const bodyFamily = getComputedStyle(document.body).fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
-    const values = [...figure.querySelectorAll(".chart-plot__value, .chart-axis-y")]
+    const values = [...figure.querySelectorAll(".chart-plot__value")]
       .filter((el) => shown(el) && el.textContent.trim())
       .map((el) => {
         const style = getComputedStyle(el);
-        const size = parseFloat(style.fontSize);
-        const drawn = el instanceof SVGElement ? size * el.ownerSVGElement.getScreenCTM().d : size;
         return {
           text: el.textContent.trim(),
           ...box(el.getBoundingClientRect()),
-          size: drawn,
+          size: parseFloat(style.fontSize),
           family: style.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "")
         };
       });
@@ -192,16 +182,17 @@ async function run(browser, spec) {
   const errors = [];
   const ctx = await context(browser, spec.widths[0]);
   const page = await ctx.newPage();
-  await visit(page, base + spec.path);
+  const root = FIGURE;
+  await visit(page, base + "/dashboards/" + args.dashboards[spec.name]);
   await page.waitForSelector("[data-phx-main].phx-connected");
   await settle(page);
-  await page.waitForSelector(spec.root + " path.stack-band", { timeout: 30000 });
+  await page.waitForSelector(root + " " + spec.draws, { timeout: 30000 });
   for (const width of spec.widths) {
     if (width !== spec.widths[0]) await resize(page, width);
-    await page.locator(spec.root).first().scrollIntoViewIfNeeded();
+    await page.locator(root).first().scrollIntoViewIfNeeded();
     await eachFont(page, async (font) => {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
-      const m = await measure(page, spec.root);
+      const m = await measure(page, root);
       const label = width + " px in " + font.name + ": ";
       if (m.missing || !m.plot) {
         errors.push(label + "no stack drawn");
@@ -215,9 +206,13 @@ async function run(browser, spec) {
         if (v.size < 11.95) errors.push(label + "„" + v.text + "“ at " + v.size.toFixed(1) + " px");
         if (v.family !== m.bodyFamily) errors.push(label + "„" + v.text + "“ in " + v.family);
       }
+      const down = [...m.values].sort((a, b) => a.top - b.top);
+      for (const [i, v] of down.slice(1).entries()) {
+        if (v.top < down[i].bottom - 0.5) errors.push(label + "„" + v.text + "“ lies on „" + down[i].text + "“");
+      }
     });
-    if (spec.opens && width === 1200) await hover(page, spec.root, width + " px, ", errors);
-    await bands(page, spec.root, width + " px, ", errors);
+    if (spec.opens && width === 1200) await hover(page, root, width + " px, ", errors);
+    if (spec.draws === BANDS) await bands(page, root, width + " px, ", errors);
   }
   await leave(ctx);
   return errors;
@@ -225,7 +220,7 @@ async function run(browser, spec) {
 
 (async () => {
   const browser = await launchChromium();
-  const found = { wealth: [], dashboard: [] };
+  const found = { section: [], lines: [], tile: [] };
   try {
     await Promise.all(
       PAGES.map((spec) =>

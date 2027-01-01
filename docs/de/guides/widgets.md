@@ -381,9 +381,12 @@ Auf der Ebene der Kategorien filtert ein Druck auf ein Band, eine Linie oder
 einen Namen in der Tabelle unter dem Chart die **Zeile** auf diese Kategorie
 oder auf das nicht Zugeordnete (#1620): ihre Unterkategorien, auf der Ebene der
 Wertpapiere ihre Wertpapiere, bei Gesamt ihre eigene Linie. Der Pfad über dem
-Chart führt wieder hinauf. Daneben stehen die Klassifizierung, aus der die
-Kategorien kommen, und die Reihenfolge nach Größe oder Veränderung. Die Reihe
-Wert hat bei Gesamt einen Schalter für ihre Achse: der Ausschnitt des
+Chart führt wieder hinauf. Rendite und Ergebnis über dem Chart bleiben die der
+ganzen Ansicht, die die Zeile dann nennt („Ansicht Alles: +6,3 %“), ebenso der
+Vergleich mit einer Benchmark; die eigene
+Rendite der Kategorie ist die fette Zeile der Tabelle. Neben dem Pfad stehen
+die Klassifizierung, aus der die Kategorien kommen, und die Reihenfolge nach
+Größe oder Veränderung. Die Reihe Wert hat bei Gesamt einen Schalter für ihre Achse: der Ausschnitt des
 Zeitraums, von dem das Zeichen an seinem Fuß sagt, dass er nicht bei 0
 beginnt, oder ab 0, auf derselben Achse wie der Stapel.
 

@@ -532,10 +532,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     # The texts it saw drawn (the S41 closing act, gate lens, finding 3).
     assert measured["seen"] > 0
     assert measured["grid_reads"] == 2 * (section_count + holdings + levels * holdings + flat)
-    # The stacked plot at both levels of the value series, at the five
-    # widths in both fonts (the % series draws lines, held by the
-    # arrangement below).
-    assert measured["stacks"] == 2 * 5 * 2
+    # The plot of the stack and of the lines, at both levels of both series,
+    # at the five widths in both fonts.
+    assert measured["stacks"] == levels * 5 * 2
     # „Wertentwicklung“'s arrangement (the S41 closing act, gate lens,
     # finding 2): on every read of „Bestände“, at the four widths of the
     # walk and, at a level, at 1440 px too, in both fonts.

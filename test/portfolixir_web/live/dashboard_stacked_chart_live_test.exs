@@ -28,7 +28,8 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
       put_quotes!: 2,
       put_rate!: 3,
       rate_day: 0,
-      tree!: 1
+      tree!: 1,
+      view!: 2
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
@@ -534,6 +535,46 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     assert "cash" in keys(view)
   end
 
+  # User story (#1620):
+  # As the operator looking into one category,
+  # I want the return and the result over the chart to say that they are the
+  # whole view's,
+  # so that I do not read them as the category's, whose own return stands in
+  # the legend.
+  #
+  # Acceptance criteria:
+  # - With a filter the line names the view before its figures, in the value
+  #   and in the TTWROR series, „Everything“ where the section reads all.
+  # - The comparison with a benchmark is the whole view's too, and its head
+  #   names it as the line does (the closing act's design critic).
+  # - The figures stay the view's; without a filter nothing is named.
+  test "with a filter the line over the chart names the view its figures are of",
+       %{conn: conn} do
+    w = stack_world()
+    view = open(conn, values() <> "?benchmark_rate=4")
+    compared = &text(&1, "#kpi-benchmark > span")
+    badge = &(&1 |> text("[data-role='period-badge']") |> String.replace(" : ", ": "))
+    whole = badge.(view)
+    assert whole =~ ~r/^[+-][\d.]+% · [+-][\d,.]+ EUR \(1Y\)$/
+    assert compared.(view) == "Benchmark comparison (1Y)"
+
+    click(view, area(w.income))
+    assert badge.(view) == "View Everything: " <> whole
+    assert compared.(view) == "Benchmark comparison (1Y) · View Everything"
+
+    click(view, series("ttwror"))
+    assert badge.(view) == "View Everything: " <> whole
+
+    click(view, @crumbs <> " button", "All categories")
+    assert badge.(view) == whole
+    assert compared.(view) == "Benchmark comparison (1Y)"
+
+    scope = view!("All depots", :all)
+    scoped = open(conn, values() <> "?scope=#{scope.id}")
+    click(scoped, area(w.income))
+    assert badge.(scoped) =~ "View #{scope.name}: "
+  end
+
   # User story (FR-56, I29; board 02 ① and ④):
   # As the operator who wants to see what my tree files nowhere,
   # I want „Nicht zugeordnet“ to filter like a category, and cash and
@@ -671,7 +712,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     income = w.income_category.id
     dividends = w.dividends_category.id
     rows = @lines_legend <> " tbody tr"
-    dots = "circle.stack-line-start"
+    dots = ".stack-line-start"
 
     view = conn |> open(values()) |> click(series("ttwror"))
 

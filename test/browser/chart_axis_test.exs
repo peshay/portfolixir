@@ -1,8 +1,8 @@
 defmodule PortfolixirWeb.Browser.ChartAxisTest do
   # The words on a chart and a note's pin, as a browser draws them and as the
   # exported file keeps them. A chart is drawn in the units of its viewBox
-  # and scaled to the page; the hooks `ChartCrosshair` and `ChartScale` write
-  # the scale its words undo. LiveViewTest runs no script and scales nothing,
+  # and scaled to the page; the hook `ChartCrosshair` writes the scale its
+  # words undo. LiveViewTest runs no script and scales nothing,
   # so the file boots the endpoint once and opens each page once in Chromium
   # through `chart_axis.js` with Playwright; each case is one question and
   # reads its own findings.
@@ -19,23 +19,17 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
 
   import Portfolixir.WorldFixtures,
     only: [
-      assign!: 2,
       base_world: 1,
       buy!: 3,
-      category!: 2,
       create_security!: 1,
-      deposit!: 3,
       put_quotes!: 2,
-      sell!: 3,
-      tree!: 1
+      sell!: 3
     ]
 
   import PortfolixirWeb.BrowserWalk,
     only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Derived.Memo
-  alias Portfolixir.DerivedConfig
   alias Portfolixir.Knowledge
 
   @moduletag :browser
@@ -45,12 +39,6 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
 
   setup_all do
     hold_sandbox!(setup_sandbox(%{async: false}), 180_000)
-
-    # A period the page has read is drawn again without a load in between.
-    Memo.reset()
-    on_exit(&Memo.reset/0)
-    DerivedConfig.enable!(lifetimes: [])
-
     %{found: run!(@script, %{base_url: serve!(), locale: locales()["de"], ids: world!()})}
   end
 
@@ -60,10 +48,9 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
   # I want its words at the size the page's words have,
   # so that they are not 3 px tall because the chart shrank to the screen.
   #
-  # Acceptance criteria (a security's chart and the chart of the levels'
-  # returns, at 1200 px, at 390 px and back in a period it showed before):
-  # - An axis label is 9 px, the levels' in the muted text colour and the
-  #   mono font; the sentence of a chart without quotes 13 px.
+  # Acceptance criteria (a security's chart at 1200 px, at 390 px and over
+  # another range):
+  # - An axis label is 9 px; the sentence of a chart without quotes 13 px.
   # - A note's pin is 12 px across in a rim of 1.5 px, its glyph 5 px in its
   #   middle, its count 9 px beside it.
   test "a chart's words keep their size at every width", %{found: found} do
@@ -116,8 +103,8 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
   end
 
   # A security with a year and more of quotes, bookings and two notes of
-  # opposite tone on one day; one whose quotes have nine digits; one without
-  # any; and a tree that holds the first.
+  # opposite tone on one day; one whose quotes have nine digits; and one
+  # without any.
   defp world! do
     today = Date.utc_today()
     ago = &Date.add(today, -&1)
@@ -132,8 +119,6 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
       put_quotes!(security, for(day <- 400..0//-1, do: {ago.(day), "#{close + rem(day, 30)}"}))
     end
 
-    # Money that is older than a year: the whole time starts on another day.
-    deposit!(world, "2000", ago.(500))
     buy!(world, noted, quantity: "10", price: "100", date: ago.(200))
     sell!(world, noted, quantity: "4", price: "110", date: ago.(90))
 
@@ -151,8 +136,6 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
           "tone" => tone
         })
     end
-
-    assign!(noted, category!(tree!("Regions"), "Harbour towns"))
 
     %{noted: noted.id, dear: dear.id, quiet: quiet.id}
   end

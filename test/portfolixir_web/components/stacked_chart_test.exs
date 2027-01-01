@@ -518,7 +518,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     for bold <- ["g.stack-line--bold", "#lines-legend tr.lines-legend__parent"],
         do: assert(attributes(doc, bold, "data-band") == ["category:2"], bold)
 
-    assert attributes(doc, "circle.stack-line-start", "data-band") == ["category:3"]
+    assert attributes(doc, ".stack-line-start", "data-band") == ["category:3"]
     assert_no_amount(doc, "without the mode")
 
     masked =
@@ -527,6 +527,67 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
       end)
 
     assert masked == doc
+  end
+
+  # User story (#1620; the chart language's rules 4, 5 and 8):
+  # As the operator reading the lines on a phone,
+  # I want their values beside the plot and their dates under it, in the size
+  # of the interface, as the stack has them,
+  # so that no two values lie on each other where the chart is narrow.
+  #
+  # Acceptance criteria:
+  # - The plot is the chart language's, named for a screen reader, and draws
+  #   no SVG text, which would shrink with the chart.
+  # - Its values are round steps in percent, 0 % on the zero line; its dates
+  #   stand under it.
+  # - A line that starts late starts on the zero line.
+  test "the lines' values stand in a gutter beside the plot, 0 % on the zero line" do
+    doc = lines(income_lines())
+
+    plot = node!(doc, "figure[data-chart='lines']")
+    assert Floki.attribute(plot, "role") == ["img"]
+    assert Floki.attribute(plot, "aria-label") == ["TTWROR per category over time"]
+    assert Floki.find(doc, "svg text") == []
+
+    assert ticks(doc) == ["-10%", "-5%", "0%", "+5%"]
+    assert texts(doc, ".chart-plot__x [data-role='plot-date']") != []
+
+    [zero] = attributes(doc, "line.chart-plot__rule.is-zero", "y1")
+    assert text(doc, "[data-role='plot-value'][data-y='#{zero}']") == "0%"
+
+    [{_x, start} | _] = doc |> attribute(".stack-line-start", "d") |> path_points()
+    assert start == String.to_float(zero)
+  end
+
+  # User story (#1620):
+  # As the operator whose ledger is still empty, or whose period holds one day,
+  # I want the chart's place to say so,
+  # so that the page stands instead of failing.
+  #
+  # Acceptance criterion: an answer without a day, and one of a single day,
+  # draw a sentence and no plot, in both series.
+  test "a period without two days draws a sentence, in both series" do
+    none = answer([], dates: [], start_date: nil, end_date: nil)
+    one = [hd(@dates)]
+
+    bands = [
+      Map.merge(
+        band("category:2", "Income", [100]),
+        line("category:2", "Income", ["0"])
+      )
+    ]
+
+    total = Map.merge(hd(bands), %{kind: :total, returns: [], ttwror: nil})
+
+    for {draw, empty} <- [{&stack/1, none}, {&lines/1, none}, {&lines/1, %{none | parent: total}}] do
+      doc = draw.(empty)
+      assert text(doc, "[data-role='stack-empty']") == "No values in this period."
+      assert Floki.find(doc, "[data-chart]") == []
+
+      doc = draw.(answer(bands, dates: one, start_date: hd(one), end_date: hd(one)))
+      assert Floki.find(doc, "[data-chart]") == []
+      assert Floki.find(doc, "[data-role='stack-empty']") == []
+    end
   end
 
   # -- the words --------------------------------------------------------------------

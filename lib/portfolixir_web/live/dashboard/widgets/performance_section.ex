@@ -546,6 +546,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:performance, :map, required: true)
   attr(:period_label, :string, required: true)
 
+  attr(:of, :string,
+    default: nil,
+    doc: "the view its figures are of, named where the chart under it draws a part"
+  )
+
   @doc "The period's badge: the TTWROR beside the result in money."
   def badge(assigns) do
     ~H"""
@@ -553,6 +558,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       class={["perf-badge", perf_sign_class(@performance.ttwror)]}
       data-role="period-badge"
     >
+      <span :if={@of} class="perf-badge-of"><%= of_view(@of) %>:</span>
       <strong><%= signed_percent(@performance.ttwror) %>%</strong>
       <span class="perf-badge-sep">·</span>
       <%!-- The money figure's sign is its own: a deposit before a
@@ -585,6 +591,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   attr(:id_suffix, :string, default: "", doc: "appended to the card's ids, a dashboard item's")
 
+  attr(:of, :string,
+    default: nil,
+    doc: "the view it compares, named where the chart over it draws a part"
+  )
+
   @doc """
   The benchmark card under a dashboard's chart and beside Wealth's key
   figures (ADR-0046 §4): one row for
@@ -601,7 +612,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       role="group"
       aria-describedby={"tip-benchmark" <> @id_suffix}
     >
-      <span><%= gettext("Benchmark comparison") %> (<%= @period_label %>)</span>
+      <span><%= gettext("Benchmark comparison") %> (<%= @period_label %>)<%= if @of do %> · <%= of_view(@of) %><% end %></span>
       <ul :if={@comparisons != []} class="benchmark-rows" data-role="benchmark-rows">
         <li
           :for={{comparison, index} <- Enum.with_index(@comparisons, 1)}
@@ -1339,6 +1350,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:action, :string, required: true, doc: "the dashboard's address, for the picker")
   attr(:kept, :list, default: [], doc: "the address's other pairs, kept by the picker")
   attr(:scope_label, :string, default: nil)
+  attr(:view_name, :string, default: nil, doc: "the name of the view the section reads")
   attr(:keep, :boolean, default: false, doc: "whether „Ansicht merken“ can store `state`")
   attr(:said, :boolean, default: false, doc: "whether `state` has just been kept")
 
@@ -1360,6 +1372,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         choice: choice,
         tree: reading.tree || choice.tree || default_tree(assigns.trees),
         total?: total?,
+        # The view its figures are of, named over a part of it alone.
+        of: if(choice.trail != [], do: assigns.view_name),
         waits?: is_nil(assigns.card) and not (total? and is_map(last)),
         currency: reading.performance && reading.performance.base_currency
       )
@@ -1408,7 +1422,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         <.standing card={@card} last={@last} merged={@merged} />
       </:shared>
       <%= if @performance do %>
-        <.badge performance={@performance} period_label={Widget.period_label(@period)} />
+        <.badge
+          performance={@performance}
+          period_label={Widget.period_label(@period)}
+          of={@of}
+        />
         <.drawing
           uid={@uid}
           mode={@state.mode}
@@ -1439,10 +1457,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         view_id={@item.scope}
         unrated={KeyFigures.unrated_value?(@performance)}
         id_suffix={@uid}
+        of={@of}
       />
     </Widget.frame>
     """
   end
+
+  defp of_view(name),
+    do: gettext("View %{view}", view: StoredText.slot(:view)) |> StoredText.isolate(view: name)
 
   @unread %{
     performance: nil,

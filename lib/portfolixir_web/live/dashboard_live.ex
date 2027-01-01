@@ -4874,6 +4874,7 @@ defmodule PortfolixirWeb.DashboardLive do
       keep={@keep}
       said={@said}
       scope_label={scope_label(@item, @views)}
+      view_name={scope_name(@item.scope, @views)}
     />
     """
   end

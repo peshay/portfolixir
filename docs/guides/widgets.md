@@ -354,9 +354,12 @@ the old one stays under an alert that says so.
 At the categories a press on a band, a line or a name in the table under the
 chart filters the **Row** to that category, or to what is assigned to none
 (#1620): its subcategories, its securities at the level of the securities, its
-own line at the total. The path above the chart leads back up. Beside it stand
-the classification the categories come from and the order, by size or by
-change. The value series at the total has a switch of its axis: the window's
+own line at the total. The path above the chart leads back up. The return and
+the result over the chart stay those of the whole view, which the line then
+names (“View Everything: +6.3%”), and so does the comparison with a
+benchmark; the category's own return is the bold row
+of the table. Beside the path stand the classification the categories come
+from and the order, by size or by change. The value series at the total has a switch of its axis: the window's
 own span, which the mark at its foot says does not start at 0, or from 0, on
 the same axis as the stack.
 

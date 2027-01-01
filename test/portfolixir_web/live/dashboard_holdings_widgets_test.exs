@@ -730,14 +730,12 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # User story (the S32 closing act, PR 2's coverage pass, S2):
   # As the operator with two „Performance“ rows on one dashboard,
   # I want each row's chart to keep its own ids at every level,
-  # so that the page patches both and each chart's scale hook finds its
-  # own chart.
+  # so that the page patches both, each in its place.
   #
   # Acceptance criteria:
   # - Two „Performance“ rows, each switched to „Kategorien“ and then to
   #   „Wertpapiere“ in the % series (the TTWROR lines), draw no id twice;
-  #   each row's lines figure and its chart carry the widget's suffix, the
-  #   chart its scale hook.
+  #   each row's lines figure and its plot carry the widget's suffix.
   # - That no kind shares an id with another, at any size, is
   #   test/invariants/widget_one_form_own_ids_test.exs.
   test "Performance: two rows at a level draw their lines under ids of their own",
@@ -754,10 +752,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       assert ids -- Enum.uniq(ids) == [], level
 
       for row <- rows do
-        assert attribute(page, "##{row} figure.lines-figure .stack-figure__chart", "phx-hook") ==
-                 "ChartScale"
+        suffix = String.replace_prefix(row, "dashboard-performance", "")
 
-        refute attribute(page, "##{row} figure.lines-figure", "id") == "performance-figure-lines"
+        for {part, name} <- [
+              {"figure.lines-figure", "performance-figure-lines"},
+              {"figure.chart-plot", "lines-plot"}
+            ],
+            do: assert(attribute(page, "##{row} #{part}", "id") == name <> suffix)
       end
     end
   end
