@@ -7,6 +7,7 @@
 // - grids: how many columns, equally wide, labels and figures at one height.
 // - edges: the list's figures per column and per opened entry at one right
 //   edge, whole, in the place; the name's ellipsis.
+// - details: the list with a detail, a note and a tag, closed and open.
 // - opens: by key, by mouse on the name and on the figure, by finger, and
 //   after the server drew the list anew.
 // - read: the accessibility tree's roles, names and figures.
@@ -21,7 +22,7 @@ const { drawn, touch, undone } = require("./walk");
 
 const { base_url: base, path, locale } = JSON.parse(process.argv[2]);
 const [GRID, FOUR, TABLE] = [280, 480, 564];
-const QUESTIONS = ["grids", "edges", "opens", "read", "bars", "attacks"];
+const QUESTIONS = ["grids", "edges", "details", "opens", "read", "bars", "attacks"];
 const found = Object.fromEntries(QUESTIONS.map((question) => [question, []]));
 found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
 
@@ -29,8 +30,8 @@ found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
 function look(page) {
   return page.evaluate(
     ({ GRID, FOUR, TABLE }) => {
-      const findings = { grids: [], edges: [], bars: [] };
-      const rows = { grids: 0, edges: 0, bars: 0 };
+      const findings = { grids: [], edges: [], details: [], bars: [] };
+      const rows = { grids: 0, edges: 0, details: 0, bars: 0 };
       const near = (a, b, by = 0.5) => Math.abs(a - b) <= by;
       const spread = (values) => Math.max(...values) - Math.min(...values);
       const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -144,6 +145,44 @@ function look(page) {
           if (target && (target.top >= track.top || target.bottom <= track.bottom)) bars("the stroke does not cross the track");
           if (difference && !near(difference.left, value.right)) bars("the difference does not follow the value");
           if (difference && !near(Math.min(Math.abs(target.left + 1 - difference.left), Math.abs(target.left + 1 - difference.right)), 0)) bars("the stroke stands at neither end of the difference");
+        }
+      }
+
+      for (const tile of document.querySelectorAll("[data-detailed-width]")) {
+        const width = Number(tile.dataset.detailedWidth);
+        const wide = width >= TABLE;
+        const details = (finding) => findings.details.push(width + " px: " + finding);
+        const list = tile.querySelector(".entries").getBoundingClientRect();
+        if (tile.scrollWidth > tile.clientWidth) details("the list scrolls sideways");
+        for (const [n, entry] of [...tile.querySelectorAll("tbody > tr")].entries()) {
+          rows.details += 1;
+          const title = entry.querySelector("th").title;
+          const button = entry.querySelector("button");
+          const open = button.getAttribute("aria-expanded") === "true";
+          const [detail, link] = ["detail", "link"].map((part) => entry.querySelector(".entries__" + part));
+          const note = entry.querySelector(".entries__note");
+          if (!shown(button)) details(title + " has nothing to press");
+          const names = [...entry.querySelectorAll("th [data-name-slot]")].filter(shown);
+          if (names.length !== 1) details(title + " is named " + names.length + " times");
+          if (names.length === 0) continue;
+          if (shown(detail) !== open || shown(link) !== open) details(title + "'s detail is " + (shown(detail) ? "drawn" : "gone") + " and its link " + (shown(link) ? "drawn" : "gone"));
+          if ((note !== null) !== (n === 1)) details(title + (note ? " has" : " has not") + " a note");
+          if (note && (!shown(note) || ink(note).right > list.right + 0.5 || ink(note).top < ink(names[0]).bottom - 2)) details(title + "'s note is not under it");
+          const figures = [...entry.querySelectorAll("td[data-label]")].filter(shown);
+          if (figures.length !== (wide || open ? 2 : 1)) details(title + " draws " + figures.length + " figures");
+          // The chevron stands after the tag.
+          if (shown(button) && button.querySelector(".entries__chevron").getBoundingClientRect().right > ink(figures[0]).left) details(title + "'s name and tag run into its figure");
+          if (!open) continue;
+          for (const part of [detail, link].map((part) => part.getBoundingClientRect())) if (!near(part.left, list.left) || !near(part.right, list.right)) details(title + "'s detail is not as wide as the list");
+          const rights = [...detail.querySelectorAll("dd")].map((dd) => ink(dd).right);
+          if (!wide) rights.push(ink(figures[1]).right);
+          if (spread(rights) > 0.5) details(title + "'s detail ends at " + rights.map((right) => right.toFixed(1)).join(", "));
+          for (const brief of entry.querySelectorAll(".whole-amount__brief")) if (shown(brief)) details(title + " is open and says " + words(brief) + " without its cents");
+        }
+        const [, ...columns] = tile.querySelector("thead tr").cells;
+        if (wide) for (const [n, head] of columns.entries()) {
+          const rights = [head, ...[...tile.querySelectorAll("tbody > tr")].map((entry) => entry.cells[n + 1])].map((cell) => ink(cell).right);
+          if (spread(rights) > 0.5) details(words(head) + " ends at " + rights.map((right) => right.toFixed(1)).join(", "));
         }
       }
       return { findings, rows };
@@ -272,6 +311,13 @@ const ATTACKS = [
   ["edges", "figures for 1", ".entries td { display: block !important; }", "closed"],
   ["edges", "cut in the opened entry", ".entries [data-name-slot] { white-space: nowrap !important; }"],
   ["edges", "is cut", ".entries td { overflow: hidden; max-width: 20px; }"],
+  ["details", "drawn", ".entries table td.entries__detail { display: block !important; }", "closed"],
+  ["details", "nothing to press", ".entries .entries__toggle { display: none !important; }"],
+  ["details", "named 2 times", ".entries .entries__plain { display: flex !important; }"],
+  ["details", "not under it", ".entries .entries__note { display: none !important; }"],
+  ["details", "run into its figure", ".entries .entries__name { max-width: none !important; } .entries [data-name-slot] { overflow: visible; flex: none; white-space: nowrap !important; }", "closed"],
+  ["details", "as wide as the list", ".entries td.entries__detail { margin-right: 9px; }"],
+  ["details", "detail ends at", ".figure-facts dd { margin-right: 4px !important; } .figure-facts div:first-child dd { margin-right: 0 !important; }"],
   ["bars", "outside the track", ".target-bar__value { margin-left: -8px; }"],
   ["bars", "no bar", ".target-bar__value { display: none; }"],
   ["bars", "cross the track", ".target-bar__target { inset-block: 2px !important; }"]

@@ -24616,3 +24616,156 @@ html:has(.dashboard-footbar.is-editing) {
   scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
 }
 /* Sprint 46, lane V: end. */
+
+/* Sprint 46, lane G: gains, cash flow, taxes and predictions as lists whose
+   entries open (ADR-0062's third amendment of 2027-01-01, points 2 and 3;
+   board ux-design-2027-01-01-sprint46/03). */
+
+/* An entry with a detail (`Figures.entries/1`) opens at every width, so its
+   button and its chevron look the same in the table as on a phone. */
+.entries tr[data-detailed] .entries__toggle {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  text-align: start;
+}
+
+.entries tr[data-detailed] .entries__toggle:hover {
+  color: var(--color-accent);
+}
+
+.entries tr[data-detailed] .entries__toggle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.entries tr[data-detailed] .entries__chevron {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.entries tr[data-detailed] .entries__toggle[aria-expanded="true"] .entries__chevron {
+  transform: rotate(90deg);
+}
+
+.entries tr[data-detailed] .entries__toggle[aria-expanded="true"] [data-name-slot] {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.entries tr:has(.entries__toggle[aria-expanded="true"]) .whole-amount .whole-amount__brief {
+  display: none;
+}
+
+.entries tr:has(.entries__toggle[aria-expanded="true"]) .whole-amount .whole-amount__exact {
+  position: static;
+  clip: auto;
+}
+
+.entries table .entries__detail {
+  white-space: normal;
+}
+
+.entries table td:is(.entries__note, .entries__detail)::before {
+  content: none;
+}
+
+/* What stands under an entry, open or not. */
+.entries table tr .entries__note.entries__note,
+.entries tr:has(.entries__toggle[aria-expanded="true"]) .entries__note.entries__note {
+  display: block;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  padding: 0 0 var(--space-2);
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-align: start;
+  white-space: normal;
+}
+
+/* A detail's figures by name (`Figures.facts/1`), as far apart as the columns
+   a phone lists over them. */
+.figure-facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.figure-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.figure-facts dt {
+  color: var(--color-text-muted);
+}
+
+.figure-facts dd {
+  margin: 0;
+  text-align: end;
+}
+
+.figure-facts dd.is-positive {
+  color: var(--color-positive);
+}
+
+.figure-facts dd.is-negative {
+  color: var(--color-danger);
+}
+
+@container entries (width >= 564px) {
+  .entries table .entries__detail,
+  .entries tr[data-detailed] .entries__plain {
+    display: none;
+  }
+
+  .entries tr[data-detailed] .entries__toggle {
+    display: block;
+    max-width: 100%;
+    font: inherit;
+  }
+
+  .entries tr:has(.entries__toggle[aria-expanded="true"]) > td:is(.entries__detail, .entries__link) {
+    display: block;
+    grid-column: 1 / -1;
+    padding: var(--space-3);
+    background: var(--color-bg-muted);
+    font-size: 13px;
+  }
+
+  .entries tr > .entries__detail {
+    border-start-start-radius: var(--radius-md);
+    border-start-end-radius: var(--radius-md);
+  }
+
+  .entries tr > .entries__detail + .entries__link {
+    text-align: end;
+  }
+
+  .entries tr:has(.entries__toggle[aria-expanded="true"]) > .entries__detail + td.entries__link {
+    padding-top: 0;
+  }
+
+  .entries tr > :is(.entries__detail, .entries__link):last-child {
+    margin-bottom: var(--space-3);
+    border-end-start-radius: var(--radius-md);
+    border-end-end-radius: var(--radius-md);
+  }
+
+  .entries .figure-facts {
+    max-width: 26rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .entries tr[data-detailed] .entries__toggle {
+    min-height: 44px;
+  }
+}
+/* Sprint 46, lane G: end. */

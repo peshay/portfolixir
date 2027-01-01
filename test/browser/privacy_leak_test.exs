@@ -77,6 +77,11 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
     "#dashboard-prediction-calibration",
     "[data-role='prediction-bands']",
     "[data-role='prediction-groups']",
+    # A list whose head has the unit writes the figure without it („Gewinn %“
+    # over „+22,4“): percent and percentage points by the name of their column.
+    ".entries [data-label$='%']",
+    ".entries [data-label$='Pp']",
+    ".entries [data-label$='pp']",
     # „Performance“'s course is the cumulative TTWROR; the course of an amount
     # leaves its last point's value out of the page.
     "[data-role='performance-course-plot']",

@@ -107,6 +107,28 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
           </p>
         </div>
       </article>
+      <article :for={width <- @widths} :if={width > 200} class="dashboard-widget" data-detailed-width={width} style={"width: #{width + 36}px"}>
+        <Figures.entries
+          id={"detailed-#{width}"}
+          label="Verkäufe"
+          name_label="Wertpapier"
+          entries={@entries}
+          entry_id={& &1.id}
+          name={& &1.name}
+          href={&"#security-#{&1.id}"}
+        >
+          <:tag :let={entry}>{if entry.id == 1, do: " ISIN XX0000000001"}</:tag>
+          <:column :let={entry} label="Gewinn EUR" lead tone={&Format.displayed_sign(&1.result, 0)}><Figures.whole_amount value={entry.result} signed /></:column>
+          <:column :let={entry} label="%"><%= Format.percent(Decimal.div(entry.share, 100)) %></:column>
+          <:note :let={entry} given={&(&1.id == 2)}>Zu {entry.name} fehlt ein Kauf; der Gewinn steht ohne ihn da.</:note>
+          <:detail :let={entry}>
+            <Figures.facts>
+              <:fact label="Stück">{entry.units}</:fact>
+              <:fact label="Erlös EUR">{Format.money(entry.value)}</:fact>
+            </Figures.facts>
+          </:detail>
+        </Figures.entries>
+      </article>
       """
     end
 
@@ -235,6 +257,24 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
   #   the names' links.
   test "an entry opens by key, mouse and finger, and stays open", %{found: found} do
     assert_answers(found, "opens")
+  end
+
+  # User story (Sprint 46, lane G; the amendment's points 3 and 4):
+  # As the operator with an entry of more figures than a table holds,
+  # I want them in the opened entry at every width, and a warning under its
+  # entry without opening it,
+  # so that no list scrolls sideways for them and I miss nothing.
+  #
+  # Acceptance criteria:
+  # - A detail is drawn in an opened entry alone, as wide as the list, its
+  #   figures at one right edge; on a phone at the edge of the columns listed
+  #   over it.
+  # - In the table each entry has its one button and its name once; the
+  #   columns keep their edges when an entry opens, its amounts to the cent.
+  # - A note stands under its entry, open or not. What tells twins apart is
+  #   never cut.
+  test "a detail opens at every width, and a note always stands", %{found: found} do
+    assert_answers(found, "details")
   end
 
   # User story (Sprint 46 F4; ADR-0062, the accessibility rules):

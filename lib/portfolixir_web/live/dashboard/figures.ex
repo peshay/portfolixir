@@ -12,7 +12,8 @@ defmodule PortfolixirWeb.Dashboard.Figures do
       for a screen reader and in an opened entry.
     * `key_figures/1`: a figure under its label, two to four abreast.
     * `entries/1`: a list whose entries have several figures: a table, or on a
-      phone a name and one figure that opens the others.
+      phone a name and one figure that opens the others. What its columns have
+      no room for is the entry's detail, mostly `facts/1`.
     * `target_bar/1` with `target_scale/1`: a value against its target or limit.
 
   Each asks the width of the place it stands in, never the window's, so it
@@ -109,12 +110,21 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   attr(:rest, :global)
 
   slot(:mark, doc: "what stands before an entry's name: a swatch")
+  slot(:tag, doc: "what tells a name from its twins, after it and never cut")
 
   slot :column, required: true, doc: "an entry's figure as it is drawn" do
     attr(:label, :string, required: true, doc: "the column's head with its unit: „Wert EUR“")
     attr(:lead, :boolean, doc: "the one figure a phone shows: the one the list is sorted by")
     attr(:tone, :any, doc: "an entry to `Format.displayed_sign/2`'s answer, which colours it")
   end
+
+  slot :note, doc: "words under an entry, open or not: a warning, a claim" do
+    attr(:given, :any, doc: "an entry to whether it has this note")
+  end
+
+  slot(:detail,
+    doc: "what stands in an opened entry alone, at every width: `facts/1`, a small table"
+  )
 
   @doc """
   A list whose entries have several figures (the amendment's point 3; board
@@ -127,6 +137,10 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   reads each with its column's name. Which entries are open is the page's: a
   button's `aria-expanded`, which LiveView keeps when it draws the list anew,
   as long as `entry_id` names the same entry. Nothing is sent or stored.
+
+  A list with more figures than a table of 564 px holds has a `detail`: then an
+  entry opens in the table too, by its name, and its link stands at the
+  detail's end. What an operator must not miss is no detail but a `note`.
 
   A name too long for its line ends in an ellipsis, whole in its tooltip and
   in the opened entry; a figure never does.
@@ -161,7 +175,10 @@ defmodule PortfolixirWeb.Dashboard.Figures do
             href={@href && @href.(entry)}
             open_label={@open_label}
             mark={@mark}
+            tag={@tag}
             columns={@columns}
+            note={@note}
+            detail={@detail}
           />
         </tbody>
         <tfoot :if={@sum} role="rowgroup">
@@ -172,7 +189,10 @@ defmodule PortfolixirWeb.Dashboard.Figures do
             href={nil}
             open_label={@open_label}
             mark={[]}
+            tag={[]}
             columns={@columns}
+            note={[]}
+            detail={[]}
           />
         </tfoot>
       </table>
@@ -185,14 +205,19 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   attr(:name, :string, required: true)
   attr(:href, :any, required: true)
   attr(:open_label, :any, required: true)
-  attr(:mark, :list, required: true, doc: "the list's slot")
+  attr(:mark, :list, required: true, doc: "the list's slot, as the next four")
+  attr(:tag, :list, required: true)
   attr(:columns, :list, required: true, doc: "`{column, whether it leads}` in order")
+  attr(:note, :list, required: true)
+  attr(:detail, :list, required: true)
 
   defp entry(assigns) do
-    assigns = assign(assigns, opens: length(assigns.columns) > 1)
+    notes = Enum.filter(assigns.note, &(is_nil(&1[:given]) or &1.given.(assigns.entry)))
+    opens = length(assigns.columns) > 1 or assigns.detail != []
+    assigns = assign(assigns, opens: opens, notes: notes)
 
     ~H"""
-    <tr id={@id} role="row" data-role="entry">
+    <tr id={@id} role="row" data-role="entry" data-detailed={@detail != []}>
       <th role="rowheader" scope="row" title={@name}>
         <%!-- The name stands twice and is drawn once: as the button that
              opens the entry, and as the table's text or link. --%>
@@ -204,10 +229,10 @@ defmodule PortfolixirWeb.Dashboard.Figures do
           aria-expanded="false"
           phx-click={JS.toggle_attribute({"aria-expanded", "true", "false"})}
         >
-          <span class="entries__name">{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span><AppShell.icon name={:chevron_right} size={12} class="entries__chevron" /></span>
+          <span class="entries__name">{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}<AppShell.icon name={:chevron_right} size={12} class="entries__chevron" /></span>
         </button>
-        <.link :if={@href} navigate={@href} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span></.link>
-        <span :if={!@href} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span></span>
+        <.link :if={@href} navigate={@href} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}</.link>
+        <span :if={!@href} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}</span>
       </th>
       <td
         :for={{column, lead} <- @columns}
@@ -216,10 +241,35 @@ defmodule PortfolixirWeb.Dashboard.Figures do
         data-label={column.label}
         data-lead={lead}
       ><%= render_slot(column, @entry) %></td>
+      <td :if={@notes != []} role="cell" class="entries__note"><div :for={note <- @notes}><%= render_slot(note, @entry) %></div></td>
+      <td :if={@detail != []} role="cell" class="entries__detail"><%= render_slot(@detail, @entry) %></td>
       <td :if={@href && @opens} role="cell" class="entries__link">
         <.link navigate={@href} class="link-button"><%= @open_label || gettext("Open") %></.link>
       </td>
     </tr>
+    """
+  end
+
+  attr(:rest, :global)
+
+  slot :fact, required: true, doc: "the figure as it is drawn" do
+    attr(:label, :string, required: true, doc: "its name with its unit: „Gebühren EUR“")
+    attr(:tone, :any, doc: "`Format.displayed_sign/2`'s answer, which colours it")
+  end
+
+  @doc """
+  Figures by name, one under the other, the name left and the figure right:
+  an opened entry's detail, drawn as the columns a phone lists there. Amounts
+  are to the cent (`Format.money/1`).
+  """
+  def facts(assigns) do
+    ~H"""
+    <dl class="figure-facts" {@rest}>
+      <div :for={fact <- @fact}>
+        <dt><%= fact.label %></dt>
+        <dd class={tone_class(fact[:tone])} data-label={fact.label}><%= render_slot(fact) %></dd>
+      </div>
+    </dl>
     """
   end
 
