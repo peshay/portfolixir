@@ -884,95 +884,85 @@ Hintergrund-Downloads abgeschaltet).
 
 ### Cashflow
 
-Der Bereich **Cashflow** (`/cashflow`) ist der Ort, an dem Geldbewegungen
-rückblickend gelesen werden. Er ist ein Bereich und keine einzelne
-„Erträge"-Seite, weil drei der hier gehörenden Auswertungen gar keine Erträge
-sind — realisierte Gewinne aus Verkäufen, Ein- und Auszahlungen sowie Kosten —
-und sie unter ein Label zu stellen genau die Mehrdeutigkeit reproduziert, die
-diese Anwendung vermeiden soll. Jede Auswertung ist ein eigener benannter
-Bereich, und ein Bereich erscheint erst, wenn seine Daten existieren; nichts
-wird als leere Hülle gezeigt. **Income** ist der Standard-Bereich, und
-`/income` funktioniert weiterhin — die Adresse leitet hierher weiter, sodass
-ältere Links und Lesezeichen erhalten bleiben. Seit Issue #724 trägt der
-Bereich einen zweistufigen Facetten-Umschalter.
+Das Starter-Dashboard **Cashflow** ist der Ort, an dem das Geld, das die
+Buchungen bewegt haben, rückblickend gelesen wird, in fünf Abschnitten:
+**Erträge**, **Ein- & Auszahlungen**, **Kosten**, **Trades** und **Nach dem
+Verkauf**. Drei davon sind gar keine Erträge, und alle unter ein Label zu
+stellen würde genau die Mehrdeutigkeit reproduzieren, die diese Anwendung
+vermeiden soll; darum sagt jeder hinter seinem ⓘ, was er zählt und was er
+auslässt. Jeder ist ein Widget, das jedes Dashboard aufnehmen kann; wie ein
+Abschnitt ein Jahr öffnet und was er ohne Wechselkurs tut, steht unter [Das
+Dashboard Cashflow](/de/handbook/overview-and-dashboards.html#das-dashboard-cashflow).
+Dieser Teil sagt, was ihre Zahlen zählen. (Bis Sprint 45 waren sie eine
+eigene Seite, ein Tab des Vermögens; Issue #1620.)
 
-**Trades** (`/cashflow?tab=realized`, Issues #724, #807 und #984)
+{% include screenshot.html name="cash-flow" alt="Das Dashboard Cashflow mit dem Abschnitt Erträge: eine Zeile je Jahr mit Dividenden, Zinsen und Summe, 2026 offen mit seinen zwölf Monaten, das Diagramm seiner Monate daneben und darunter die Top-Beiträge und die Positionen" %}
+
+*Das Dashboard Cashflow auf dem synthetischen Demo-Datensatz.*
+
+**Trades** (Issues #724, #807 und #984)
 beantwortet „was hat Verkaufen tatsächlich gebracht — und hat sich der Trade
-gelohnt". Seit Issue #807 ist die Facette **die Trades-Ansicht**, und seit
-Issue #984 sagt ihr Schalter das auch (die Adresse bleibt, Links und
-Lesezeichen halten). Seit Issue #1082 heißt die Kopfzeile **Trades**, solange
-die Facette offen ist — auch auf dem Telefon, wo der Untertitel fehlt —, und
-auf den drei anderen Facetten **Cashflow**. Die Facette öffnet mit drei
+gelohnt". Der Abschnitt öffnet mit drei
 Zahlen — der realisierten Summe, mit Vorzeichen und in ihrer Gewinn- oder
 Verlustfarbe, der **Trefferquote** (dem Anteil der abgeschlossenen Trades mit Gewinn;
 ein Nullergebnis zählt nicht als Treffer) und der **durchschnittlichen
-Haltedauer** — gefolgt von den abgeschlossenen Rundläufen selbst, neuester
-Schluss zuerst, je Zeile das Wertpapier (verlinkt auf seinen Trades-Tab),
+Haltedauer** — über dem realisierten Ergebnis nach Jahren, wobei ein Jahr
+seine Monate öffnet, gefolgt von den abgeschlossenen Rundläufen selbst, neuester
+Schluss zuerst, die ersten zehn, bis **Alle anzeigen** gedrückt wird, je
+Zeile das Wertpapier (verlinkt auf seinen Trades-Tab),
 gekauft → verkauft, die Haltedauer, die Stückzahl, die Kosten, der Erlös und
 die Spalte **p. a.** und das Ergebnis in Geld und Prozent. Jedes Ergebnis,
-jede Prozentzahl und jede p.-a.-Zahl der Liste, in der Tabelle wie in ihren
-Telefonzeilen, trägt ihr Vorzeichen und dazu ihre Farbe — ein Gewinn liest
-sich „+420,00 EUR“, „+42,0%“, „+17,8%“ —, sodass ein Gewinn nicht davon
+jede Prozentzahl und jede p.-a.-Zahl der Liste trägt ihr Vorzeichen und dazu
+ihre Farbe — ein Gewinn liest
+sich „+420,00“, „+42,0%“, „+17,8%“ —, sodass ein Gewinn nicht davon
 abhängt, Grün von Rot zu unterscheiden (Issue #1089); eine Zahl, die sich
 als null liest („0,00“, „0,0%“), trägt keins von beiden.
 **p. a.** (Issue #984) ist die annualisierte Rendite
 des Trades: die geldgewichtete Rendite pro Jahr seines eigenen Geldes — jedes
 gekaufte Lot zu seinem Kaufdatum, der Verkauf zu seinem Verkaufsdatum — in
 der Währung des Trades, wie die Prozentzahl unter dem Ergebnis. Sie steht
-**ab 365 Tagen Haltedauer** (die Zelle Haltedauer derselben Zeile); darunter
+**ab 365 Tagen Haltedauer** (die Zelle Tage derselben Zeile); darunter
 zeigt die Zelle einen gedämpften Strich, dessen Grund ihr Tooltip nennt
 („Unter einem Jahr Haltedauer nicht annualisiert"), denn ein kurzer Trade
 liest sich annualisiert absurd — 5 % in 14 Tagen wären rund 257 % im Jahr —
 und seine Prozentzahl über die Haltedauer sagt bereits, was er gebracht hat.
-Eine Zeile unter der Liste nennt die Regeln: Einlieferungen eröffnen keinen
+Das ⓘ nennt die Regeln: FIFO je Wertpapier über alle Depots, Einlieferungen
+eröffnen keinen
 Lot, Gebühren und Steuern stecken in Einstand und Erlös, Erträge während der
 Haltedauer sind nicht enthalten, und p. a. erst ab 365 Tagen Haltedauer und
-nur, wo ein Zinssatz die Zahlungen löst. Der
-Umfang des Matchers — FIFO je Wertpapier über alle Depots — steht in der
-ersten Zeile der Facette. Auf dem Telefon weicht die Tabelle zweizeiligen
-Zeilen: der Name über gekauft → verkauft und den Tagen, das Ergebnis über
-seiner Prozentzahl und, ab einem Jahr Haltedauer, der p.-a.-Zahl; ein Trade
-ohne sie — unter einem Jahr gehalten oder ein Totalverlust, den kein Zinssatz
-löst — schließt seine Prozentzahl mit **gesamt** („-38,9% gesamt“), dem Wort
-der Übersichtskarte. **Ein Trade ohne Kosten hat keine Rendite** (Issue
+nur, wo ein Zinssatz die Zahlungen löst. Wo die Spalten keinen Platz haben,
+etwa auf dem Telefon, ist ein Trade eine eigene Zeile, sein Ergebnis neben
+seinem Namen und der Rest darunter, jede Zahl benannt. **Ein Trade ohne
+Kosten hat keine Rendite** (Issue
 #1142): Bonusaktien, als Kauf zu 0 gebucht und später verkauft, haben
 „+330,00 EUR“ auf nichts verdient, und ein Prozentsatz von nichts ist nicht
 0 %, sondern unbestimmt. Seine Prozentzahl ist der gedämpfte Strich mit dem
-Grund „Keine Rendite: keine Kostenbasis“ als Tooltip, sein p.-a.-Strich
-nennt denselben Grund vor jedem anderen, und auf dem Telefon liest die
-Zeile, wie die Übersichtskarte, „— keine Kostenbasis“, wo die Prozentzahl
-stand. Die
-Jahres-/Monatsmatrix, mit der die Facette früher öffnete, behält jede Zahl —
-jetzt unter **Realisiert je Periode** hinter der Aufklappung **Matrix nach
-Jahr und Monat** unter der Liste. Konnte ein Verkauf nicht konvertiert
-werden, führt der Hinweis, wie viele und welche, den Abschnitt an — über den
-drei Zahlen, die er einschränkt, samt seiner Nachlade-Schaltfläche — statt
-unter den Zahlen zu stehen, um die es geht.
+Grund „Keine Rendite: keine Kostenbasis“ als Tooltip, und sein p.-a.-Strich
+nennt denselben Grund vor jedem anderen.
 
-Ohne abgeschlossene Trades lesen sich Trefferquote und Haltedauer als
-abwesend statt als 0 % und 0 Tage. Alle drei Zahlen stammen aus
+Ohne abgeschlossenen Trade sagt der Abschnitt das und zeigt keine Zahl, statt
+einer Trefferquote von 0 % über 0 Tage. Alle drei Zahlen stammen aus
 FIFO-gematchter realisierter G&V über alle Wertpapiere, gruppiert nach dem
-**Schlussdatum** jedes Verkaufs. Die FX-Basis steht auf der Oberfläche und reist in der
+**Schlussdatum** jedes Verkaufs. Die FX-Basis steht hinter dem ⓘ und reist in der
 API-Payload mit (Entscheidung D-1): jeder Verkauf konvertiert über den
-EUR-Hub zum Wechselkurs **seines eigenen Schlusstags** —
-die Basis des Income-Bereichs, denn eine realisierte Zahl ist ein historischer
+EUR-Hub zum Wechselkurs **seines eigenen Schlusstags**, denn eine realisierte
+Zahl ist ein historischer
 Fakt an ihrem Datum. Ein Verkauf **ohne** gespeicherten Wechselkurs zu diesem Datum
-wird **aus jeder Summe ausgeschlossen und benannt** (Achtung-Notiz mit Anzahl
-und Wertpapieren) — nie zum Kurs eines Nachbardatums konvertiert, nie still
+wird **aus jeder Summe ausgeschlossen und benannt**, im Fuß des Abschnitts
+mit Anzahl und Wertpapieren — nie zum Kurs eines Nachbardatums konvertiert, nie still
 verworfen. Die tägliche Synchronisation der Wechselkurse holt *aktuelle*
-Wechselkurse und kann einen vergangenen Tag nicht nachtragen; die Notiz trägt
-daher die Abhilfe, die es kann: **Historische Wechselkurse nachladen** holt
+Wechselkurse und kann einen vergangenen Tag nicht nachtragen; der Fuß führt
+daher zu dem, was es kann, *Wechselkurse nachladen →*: **Historische
+Wechselkurse nachladen** unter
+[Wechselkurse](/de/handbook/accounts-and-depots.html#wechselkurse-1620) holt
 die historische EZB-Reihe
-einmalig, speichert jeden veröffentlichten Tag, leitet daraus die Gegenwerte
-ab, die importierten Käufen und Verkäufen fehlen (Issue #1196), und liest die
-Facette neu — der
+einmalig, speichert jeden veröffentlichten Tag und leitet daraus die Gegenwerte
+ab, die importierten Käufen und Verkäufen fehlen (Issue #1196); der
 ausgeschlossene Verkauf konvertiert zum Kurs seines eigenen Schlusstags,
-sobald dieses Datum einen hat (Issue #737). Die verbleibende Grenze steht
-neben der Schaltfläche: Ein Tag, den die EZB nicht veröffentlicht hat (ein
+wenn das Dashboard das nächste Mal öffnet (Issue #737). Ein Tag, den die EZB
+nicht veröffentlicht hat (ein
 Wochenende, eine nicht gelistete Währung), bleibt ausgeschlossen und benannt.
-Dasselbe Backfill ist `scope=history` am Wechselkurs-Sync-Endpunkt und
-MCP-Tool; die Facetten Ein- & Auszahlungen und Kosten tragen dieselbe
-Schaltfläche in ihren Ausschluss-Hinweisen.
+Die anderen Abschnitte führen an denselben Ort.
 
 **Ein Trade über Währungen hinweg steht in einer Währung** (Issue #1108, die
 Ergänzung von ADR-0015 vom 07.10.2026). Ein USD-Wertpapier, über ein
@@ -1008,9 +998,9 @@ Tag ein Kurs gespeichert war — lässt sich nicht umrechnen, sein Trade steht
 einem Begründungsstrich, wo Einstand und Ergebnis stünden, und ein Hinweis
 nennt den Kauf und die Abhilfe (ein Wechselkurs für seinen Tag, den das
 Nachladen der Wechselkurse speichert und aus dem es den Gegenwert ableitet,
-oder der Gegenwert an der Buchung); die Trades-Facette und die Karte der
-Übersicht lassen ihn aus jeder Summe und nennen ihn in ihrem
-Ausschluss-Hinweis, getrennt von einem Verkauf ohne Kurs an seinem
+oder der Gegenwert an der Buchung); der Abschnitt Trades und der
+Verkaufsrückblick der Übersicht lassen ihn aus jeder Summe und nennen ihn in
+ihrem Ausschluss-Hinweis, getrennt von einem Verkauf ohne Kurs an seinem
 Schlussdatum. Ein Kauf oder Verkauf in weder der Währung seines Wertpapiers
 noch der seines Kontos wird abgelehnt (Issue #1199).
 
@@ -1021,22 +1011,18 @@ und eine Einlieferung eröffnet keinen Lot — wer Stücke aus einer Einlieferun
 verkauft, typisch für eine importierte Historie, hinterlässt also einen
 Verkauf ohne Gegenstück, und ein Verkauf über die gekauften Stücke hinaus
 hinterlässt seinen Rest. Diese Stückzahl ohne Gegenstück ist kein
-abgeschlossener Trade und steht in keiner der drei Kennzahlen, keiner Zeile
-und nicht in der Matrix; der zugeordnete Teil desselben Verkaufs ist ein
+abgeschlossener Trade und steht in keiner der drei Kennzahlen, in keinem Jahr
+und in keiner Zeile; der zugeordnete Teil desselben Verkaufs ist ein
 Trade wie jeder andere, und er trägt die Gebühren und Steuern des Verkaufs
 nur für seine eigenen Stücke: Bei 20 mit 40,00 EUR Gebühren und Steuern
 verkauften Stücken, 5 davon gekauft, trägt der Trade der 5 davon
-10,00 EUR. Eine Achtung-Notiz nach dem Kurs-Hinweis nennt, wie
-viele Verkäufe eine solche Stückzahl haben, ihre Aufklappliste jeden als
-Wertpapier · Datum · Stückzahl ohne Gegenstück („15,0000 Stück“). Sie trägt
-keine Schaltfläche, denn nichts auf der Seite kann den fehlenden Kauf
+10,00 EUR. Der Fuß nennt, wie
+viele Verkäufe eine solche Stückzahl haben, seine Aufklappliste jeden als
+Wertpapier · Datum · Stückzahl ohne Gegenstück („15,0000 Stück“). Er führt
+nirgendwohin, denn nichts in der App kann den fehlenden Kauf
 liefern.
 
-{% include screenshot.html name="income" alt="Die Facette Trades im Cashflow: der Hinweis auf einen Verkauf ohne Wechselkurs an seinem Schlussdatum mit der Nachlade-Schaltfläche, der Hinweis auf Verkäufe ohne zugeordneten Kauf, realisierte Summe, Trefferquote und durchschnittliche Haltedauer und vier abgeschlossene Rundläufe mit ihrer Spalte p. a." width="1440" height="1862" %}
-
-*Cashflow → Trades auf dem synthetischen Demo-Datensatz.*
-
-**Nach dem Verkauf** (Sprint 26, FR-50) folgt der Trade-Liste: wie sich jedes
+**Nach dem Verkauf** (Sprint 26, FR-50) sagt, wie sich jedes
 verkaufte Wertpapier danach bewegt hat, eine Zeile je **Verkaufsbuchung** — nicht je
 FIFO-Rundlauf, ein Verkauf eingelieferter Stücke oder einer, der zwei Lots
 schließt, ist also eine Zeile. Ein Verkauf mit Datum nach heute steht ab
@@ -1059,8 +1045,9 @@ der ein anderes Wertpapier mit Kurs nennt, zeigt es unter **Weitere**) —
 und zeigt die Differenz, darunter „Wertpapier ggü. Benchmark“. Eine Spanne, die nach heute endet,
 lautet „läuft“ mit ihrem Enddatum; einer Spanne ohne Kurs oder Wechselkurs
 steht ihr Grund („kein Startkurs“, „kein Wechselkurs“, …), sie wird nie
-geschätzt. Die Auswahl gehört zur Adresse, ein Link öffnet also denselben
-Vergleich. Die Zahlen sind die von `GET /api/v1/sales/hindsight` und des
+geschätzt. Im Abschnitt gehört die Auswahl dem Widget allein und bleibt,
+solange das Dashboard offen ist; im Trades-Tab des Wertpapiers gehört sie zur
+Adresse, ein Link öffnet also denselben Vergleich. Die Zahlen sind die von `GET /api/v1/sales/hindsight` und des
 MCP-Werkzeugs `portfolixir.sales.hindsight` für denselben Vergleich; das ⓘ
 nennt ihre Basis. Es sind Kursrenditen: Ausschüttungen nach dem Verkauf
 sind nicht enthalten. Der Abschnitt sagt nichts darüber, ob ein Verkauf
@@ -1090,11 +1077,12 @@ Anschlusskauf sagt, warum („kein Kauf vom Verrechnungskonto des Verkaufs
 binnen 30 Tagen ab dem Verkaufstag“, „bezahlte der Erlös eines früheren
 Verkaufs“, „kein Verrechnungskonto“). Fehlt ein Kurs, steht dabei, auf
 welcher Seite. Die Zahlen sind die von `GET /api/v1/sales/hindsight` mit
-`include=reinvestment`; die Adresse trägt `hindsight=reinvestment`. Es gibt
+`include=reinvestment`; die Adresse des Trades-Tabs trägt
+`hindsight=reinvestment`. Es gibt
 kein Urteil und keine Summe über alle Wechsel.
 
 **Der Trades-Tab des Wertpapiers** (Issue #1029) ist das Ziel jeder Zeile
-der Facette und der Übersichtskarte, und seit Sprint 18 zeigt er dieselbe
+des Abschnitts und des Verkaufsrückblicks der Übersicht, und seit Sprint 18 zeigt er dieselbe
 Zahl: Seine Tabelle **Abgeschlossene Trades (FIFO)** trägt die Spalte
 **p. a.** zwischen **Tage** und **Realisierter G/V** — die annualisierte
 Rendite des Trades, mit Vorzeichen, ab 365 Tagen Haltedauer, darunter
@@ -1112,10 +1100,10 @@ hält die Regeln: Einlieferungen eröffnen keinen Lot, und p. a. erst ab 365
 Tagen Haltedauer und nur, wo ein Zinssatz die Zahlungen löst. Unter den
 abgeschlossenen Trades trägt der Tab **Nach dem Verkauf** für die Verkäufe
 dieses Wertpapiers allein, mit derselben Auswahl und denselben Spannen wie
-unter Cashflow → Trades.
+der Abschnitt dieses Namens.
 Der realisierte G/V und seine Gebühren und Steuern stehen in der Währung des
 Trades, bei einem Trade über Währungen hinweg zu seinem eigenen Kurs
-umgerechnet, wie in der Facette (Issue #1108), und **Realisierter G/V**
+umgerechnet, wie im Abschnitt (Issue #1108), und **Realisierter G/V**
 nennt diese Währung in jeder Breite („+188,75 USD“, Issue #1213). Im Reiter
 **Transaktionen** nennt eine Zeile, die in einer anderen Währung als ihr
 Verrechnungskonto gebucht ist, die Währung jeder Zahl: Gebühren und Steuern
@@ -1123,7 +1111,7 @@ stehen in der des Kontos („5,00 EUR“), Preis und Brutto in der der Buchung
 („1.000,00 USD“), außer einem ohne Preis gespeicherten Brutto, das Geld ist
 und in der des Kontos steht; eine fehlende Zahl ist ein bloßer Strich, und
 eine Zeile in einer Währung bleibt, wie sie ist. Das **Brutto** einer
-Dividende oder einer Zinszahlung ist dort das Brutto, das die Facette
+Dividende oder einer Zinszahlung ist dort das Brutto, das der Abschnitt
 Erträge liest, das gutgeschriebene Geld plus die einbehaltene Steuer: 7,50
 gutgeschrieben bei 1,98 einbehaltenen liest 9,48 (Issue #1331). Der Tab
 **Bestände** des Wertpapiers bewertet eine Position wie die Summe des
@@ -1159,42 +1147,41 @@ offenen Lots ihre ganze Beschriftung (Issue #1059).
 
 *Der Trades-Tab eines Wertpapiers auf dem synthetischen Demo-Datensatz.*
 
-**Ein- & Auszahlungen** (`/cashflow?tab=flows`, Issue #725) ist die
+**Ein- & Auszahlungen** (Issue #725) ist die
 „Ersparnis": was eingezahlt und entnommen wurde, je Periode, als zwei Serien
-mit Jahresnetto — getrennt von dem, was das Portfolio erwirtschaftet hat.
+mit Netto — getrennt von dem, was das Portfolio erwirtschaftet hat.
 Gezählt werden nur die **gebuchten** Ein- und Auszahlungen, und das steht
-dort: ein-/ausgelieferte Wertpapiere und Saldo-Snapshot-Sprünge stecken nicht
-in dieser Zahl, wohl aber im investierten Kapital der Performance — die
-Oberfläche nennt den Unterschied, statt zwei widersprechende Zahlen zum
+dort: ein-/ausgelieferte Wertpapiere und der Sprung eines gesetzten Saldos
+stecken nicht in dieser Zahl, wohl aber im investierten Kapital der
+Performance — das ⓘ nennt den Unterschied, statt zwei widersprechende Zahlen zum
 Entdecken zu lassen. Gleiche FX-Basis und gleiche
-Ausschluss-und-Benennungs-Regel wie die Schwester-Facetten; unkonvertierbare
+Ausschluss-und-Benennungs-Regel wie die anderen Abschnitte; unkonvertierbare
 Flüsse werden nach Verrechnungskonto benannt. Ein Fluss wird in der Währung
 des Verrechnungskontos gelesen, auf das er gebucht wurde: eine in Dollar
 erfasste Einzahlung auf ein EUR-Konto, ihr Kurs gespeichert, sind die Euro,
 die ankamen (Issue #1107).
 
-**Kosten** (`/cashflow?tab=costs`, Issue #726) ist, was das Portfolio im
+**Kosten** (Issue #726) ist, was das Portfolio im
 Betrieb gekostet hat: Gebühren und Steuern je Periode, als zwei Serien mit
-einer Gesamt-Zeile, die die Gebühren plus Steuern jedes Monats und die
+einer Summe, die die Gebühren plus Steuern jedes Monats und die
 Jahressumme zeigt (Issue #1210) — **nur auf Übersichtsebene**, bewusst kein Kosten-Journal je
 Transaktion. Summiert werden die Gebühren- und Steuer-**Nebenbeträge** jeder
 Transaktion plus die eigenständigen Gebühren- und Steuerbuchungen;
 Steuererstattungen werden gegen die Steuern verrechnet. Bruttobeträge werden
 nie summiert — beim Kauf enthält das Brutto die Nebenbeträge, beim Verkauf
-ist es um sie gemindert — und die Oberfläche nennt diese Regel in ihrer
-Zusammensetzungszeile. Gleiche FX-Basis und gleiche
-Ausschluss-und-Benennungs-Regel wie die Schwester-Facetten. Jede Gebühr und
+ist es um sie gemindert — und das ⓘ nennt diese Regel. Gleiche FX-Basis und gleiche
+Ausschluss-und-Benennungs-Regel wie die anderen Abschnitte. Jede Gebühr und
 jede Steuer wird in der Währung des Verrechnungskontos gelesen, dem sie
 belastet wurde — in Euro bei einem USD-Wertpapier, das über ein EUR-Konto
 gekauft wurde — und von ihr zum Kurs ihres Buchungsdatums umgerechnet, wie
 die Handelskosten der Performance, sodass beide eine Zahl lesen (Issue
 #1107); unkonvertierbare Kosten werden nach dieser Währung benannt.
 
-Ein Monat, dessen Summe null ergibt, ist in jeder Matrix des Bereichs ein
-ruhiges „–“ — Income, Trades, Ein- & Auszahlungen und Kosten —, die Summen
-bleiben Zahlen; und eine Zahl, die auf null rundet, trägt nirgends in der App
-ein Vorzeichen oder eine Gewinn- oder Verlustfarbe: „0,00“, nie „-0,00“
-(Issue #1149).
+Ein Monat, in dem nichts gebucht wurde, ist in jedem dieser Abschnitte ein
+ruhiges „–“, ebenso der Teil eines Jahres, der keine Buchung hat, während die
+Summe eines Jahres eine Zahl bleibt; und eine Zahl, die auf null rundet, trägt
+nirgends in der App ein Vorzeichen oder eine Gewinn- oder Verlustfarbe:
+„0,00“, nie „-0,00“ (Issue #1149).
 
 Alle vier zählen eine Buchung ab ihrem Datum (Issue #1689), wie die Salden und
 der Gesamtwert auf der Vermögensseite: Eine Einzahlung, eine Zahlung oder eine
@@ -1202,74 +1189,66 @@ Gebühr mit Datum nach heute steht hier bis zu ihrem Tag in keinem Jahr, keinem
 Monat, keiner Zeile und keiner Summe
 ([eine Buchung zählt ab ihrem Datum](/de/handbook/transactions.html)).
 
-Jede Kennzahl des Bereichs nennt, was sie enthält: der Income-Bereich schreibt,
-dass er *Dividenden und Zinsen* abdeckt und realisierte Gewinne, Ein- und
+Jeder Abschnitt nennt, was er enthält: Erträge schreibt,
+dass er *Dividenden und Zinsen* abdeckt und realisierte Ergebnisse, Ein- und
 Auszahlungen sowie Kosten **ausschließt**. Das ist keine Dekoration — genau
-diese Auslassungen sind der Grund, warum es die anderen Bereiche gibt, und wer
-sie nicht kennt, liest die Seite als „alles Geld, das hereinkam".
+diese Auslassungen sind der Grund, warum es die anderen Abschnitte gibt, und wer
+sie nicht kennt, liest ihn als „alles Geld, das hereinkam".
 
 #### Income (Dividenden und Zinsen)
 
-Der **Income**-Bereich ist der retrospektive Ertragsbericht: die bereits im
-Ledger gebuchten Dividenden und Zinsen, ohne externe Daten oder Prognose. Sie
-zeigt einen **Jahresüberblick** — eine Jahr-×-Monat-Matrix, aufgeteilt in eine
-*Dividends*- und eine *Interest*-Reihe, jedes Jahr mit einer Summenspalte — und
-eine **Pro-Position-Tabelle** mit, für jedes Wertpapier und jede
-Zahlungswährung, dem Brutto-Gezahlten, der einbehaltenen Steuer und dem
-Netto in dieser Währung, dem Netto in der Basiswährung, der Anzahl der
-Zahlungen und dem Datum der letzten. Ein Wertpapier, das auf Konten in zwei
-Währungen gezahlt hat, hat eine Zeile je Währung. Das **Brutto** einer Dividende ist das gutgeschriebene Netto-Cash plus
+Der Abschnitt **Erträge** ist der retrospektive Ertragsbericht: die bereits im
+Ledger gebuchten Dividenden und Zinsen, ohne externe Daten oder Prognose. Er
+zeigt eine **Zeile je Jahr** mit seinen Dividenden, seinen Zinsen und ihrer
+Summe, **Top-Beiträge**, die fünf Wertpapiere, die am meisten gezahlt haben,
+und eine **Tabelle je Position** mit, für jedes Wertpapier und jede
+Zahlungswährung, der Anzahl der Zahlungen, dem Datum der letzten, dem
+Brutto-Gezahlten, der einbehaltenen Steuer und dem
+Netto. Ein Wertpapier, das auf Konten in zwei
+Währungen gezahlt hat, hat eine Zeile je Währung. Das **Brutto** einer
+Dividende ist das gutgeschriebene Netto-Cash plus
 die auf der Transaktion erfasste einbehaltene Steuer. Zinsen
 (Portfolio-Performance INTEREST: Kontozinsen oder Anleihekupons) werden
 genauso gelesen — eine mit einbehaltener Steuer gebuchte Zinszahlung zeigt
 Brutto = Netto + Steuer, eine ohne Steuer gebuchte Brutto gleich Netto — und
 werden als eigene Reihe neben Dividenden geführt. Ein Kupon,
 der seine Anleihe nennt, wie ihn ein Import einer Portfolio-Performance-Datei
-jetzt speichert, ist die Zeile dieser Anleihe in der Pro-Position-Tabelle und
+jetzt speichert, ist die Zeile dieser Anleihe in der Tabelle je Position und
 in „Top-Beiträge“ (das jedes Wertpapier einmal führt, seine Währungen in
 der Basiswährung summiert); Zinsen ohne Wertpapier teilen sich die Zeile „Zinsen“.
-Matrix, Balken und Summen trennen nach Art und bleiben gleich. Ein Klick auf
-ein Jahr öffnet das Detail je Transaktion für dieses Jahr.
+Diagramm und Jahre trennen nach Art und bleiben gleich. Ein Druck auf
+ein Jahr öffnet seine zwölf Monate. Die einzelnen Zahlungen stehen in der
+Historie der [Transaktionen](/de/handbook/transactions.html), gefiltert nach
+den Arten Dividende und Zinsen.
 
-Die Jahresbalken über der Matrix sind **gestapelt**, nicht summiert:
-Dividenden und Zinsen sind zwei Segmente, sodass Chart und Tabelle sich nie
+Die Balken neben den Jahren sind **gestapelt**, nicht summiert:
+Dividenden und Zinsen sind zwei Segmente, sodass Diagramm und Tabelle sich nie
 darüber uneinig sein können, was die Zahl ist. Eine Legende benennt die
-beiden Reihen, ein ausreichend hohes Segment trägt seinen Wert als Text;
-jedes Jahr zwischen der ersten und der letzten Buchung hat seinen Platz, ein
-leeres als Grundlinien-Strich mit „–"; Null-Zellen der Matrix lesen sich als
-stilles „–", damit die Zellen mit Werten das sind, was das Auge findet; und
-sowohl die Matrix als auch die Zahlungen eines aufgeklappten Jahres sitzen
-hinter dem Aufklappen **Daten als Tabelle**, das jedes Chart trägt. Beim Aufklappen eines Jahres
-kommt eine **kumulierte** Reihe über dessen Monate hinzu — der laufende
-Gesamtstand, sodass ein ruhiger Monat als Plateau statt als Lücke gelesen wird
-und die Kurve „wo stand das Jahr im April" beantwortet statt „was kam im April
-herein".
+beiden Reihen. Jedes Jahr zwischen der ersten und der letzten Buchung hat
+seinen Platz im Diagramm, auch ein leeres; die Tabelle nennt die Jahre mit
+einer Buchung.
 
-Summen, Matrix und Balken stehen in der Basiswährung des Portfolios. Eine
+Jede Zahl steht in der Basiswährung des Portfolios, die Spalten
+addieren sich also. Eine
 Zahlung wird in der Währung des Kontos gelesen, dem sie gutgeschrieben
 wurde: Die Dividende eines USD-Wertpapiers, einem EUR-Konto gutgeschrieben,
 sind die Euro, die angekommen sind (die Ergänzung von ADR-0015 vom
-07.10.2026). Die Zahlungen eines aufgeklappten Jahres und die Zeilen je
-Position zeigen **Brutto**, **Steuern** und **Netto** in dieser
-Zahlungswährung, der, die die Spalte **Währung** nennt, und daneben das
-umgerechnete Netto unter **Netto (EUR)** (der Code der Basiswährung), die
-Zahl, die die Summen addieren (#1274): Eine USD-Dividende von 100,00 netto
-und 25,00 Steuer liest 125,00 / 25,00 / 100,00 USD und, bei 1 EUR = 1,25 USD
-an ihrem Tag, 80,00 EUR. Die Umrechnungsmethodik
+07.10.2026). Eine in anderer Währung gezahlte Position nennt ihr eigenes Netto
+unter dem umgerechneten (#1274): Eine USD-Dividende von 100,00 netto
+und 25,00 Steuer liest, bei 1 EUR = 1,25 USD
+an ihrem Tag, 100,00 / 20,00 / 80,00 mit „100,00 USD“ unter dem Netto. Brutto
+und Steuer in jener Währung stehen in den `positions` der API und an den
+Buchungen. Die Umrechnungsmethodik
 (EUR-Hub zum letzten gespeicherten Wechselkurs an oder vor dem jeweiligen
-Buchungsdatum — dieselbe Umrechnung wie die Bewertung) steht hinter dem ⓘ
-neben der Währungszeile. Eine Zahlung ohne solchen Wechselkurs — eine
+Buchungsdatum — dieselbe Umrechnung wie die Bewertung) steht hinter dem ⓘ.
+Eine Zahlung ohne solchen Wechselkurs — eine
 Währung, die die Quelle nicht veröffentlicht, oder ein Datum vor dem ersten
-gespeicherten Wechselkurs — steht in keiner Zahl: Ein Achtung-Hinweis über
-der Jahresübersicht nennt, wie viele, ihre Währung und ihr Wertpapier, und
-bietet das Nachladen der historischen Wechselkurse an; die Zahlungen des aufgeklappten
-Jahres listen sie weiter in ihrer eigenen Währung, mit „—“ und „ohne
-Umrechnung“ unter dem umgerechneten Netto. Ein Jahr, dessen Zahlungen alle
-keinen Wechselkurs haben, behält sein Jahr, beschriftet mit „—“ und der
-Zahl seiner nicht umgerechneten Zahlungen, und lässt sich aufklappen
-(#1293), und „Je Position“ sagt dann, dass die Zahlungen nicht umgerechnet
-werden konnten, statt „noch nichts gebucht“; der Hinweis nennt eine Zinszahlung ohne Wertpapier
-„Zinsen“.
+gespeicherten Wechselkurs — steht in keiner Zahl: Der Fuß nennt, wie viele,
+ihre Währung und ihr Wertpapier, und führt zu den Wechselkursen. Ein Jahr,
+dessen Zahlungen alle
+keinen Wechselkurs haben, behält seine Zeile, mit einem Strich als Summe und der
+Zahl seiner nicht umgerechneten Zahlungen (#1293); der Fuß nennt eine
+Zinszahlung ohne Wertpapier „Zinsen“.
 Der Bericht ist auch über die API (`GET /api/v1/portfolios/:id/income`, über
 alle Portfolios `GET /api/v1/income`) und das MCP-Tool
 `portfolixir.portfolios.income` verfügbar.

@@ -94,8 +94,8 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 
   Der Eintrag der Seite, auf der man steht, ist markiert, wie bisher. Das
   Menü listet nur, was existiert — keine deaktivierten
-  Roadmap-Platzhalter. Erträge sind ein Reiter von Vermögen und der Import
-  ein Reiter von Transaktionen, keine eigenen Menüeinträge. Buckets haben
+  Roadmap-Platzhalter. Der Import ist ein Reiter von
+  Transaktionen, kein eigener Menüeintrag. Buckets haben
   keinen Menüeintrag (ADR-0024): Sie werden als Chips auf den Zeilen von
   Konten & Depots und auf der Ansichten-Seite verwaltet, die der Link
   **Ansichten** des Sicht-Umschalters öffnet. **Jede Adresse des früheren
@@ -253,7 +253,7 @@ deutschen Oberfläche.*
   Unter einer Zahl behält die Seite ihre **Basis**: die Ansicht, den
   Zeitraum, die Währung, den Stand, brutto oder netto, die Menge der Zeilen
   und eine Schwelle. Wie eine Zahl berechnet wird, steht hinter dem **ⓘ neben
-  der Abschnittsüberschrift** (im Cashflow hinter dem ⓘ der Facette): die
+  der Abschnittsüberschrift**: die
   Formel des Beitrags, die p.-a.-Regel der abgeschlossenen Trades, die
   Regel, nach der ein Termin als Zeitraum fällig wird. Jedes ⓘ öffnet sich
   dort, wo es lesbar ist — unter seinem Zeichen, wenn darüber kein Platz

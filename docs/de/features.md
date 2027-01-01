@@ -282,7 +282,7 @@ ohne sie zurück.
 
 Auf dem Bildschirm sagen dieselben Zahlen es in Worten. Die Beitragstabelle
 endet mit ihrer Formel und dem, was sie zählt; die Risikokennzahlen nennen die
-Reihe, über die sie gemessen sind; jede Facette im
+Reihe, über die sie gemessen sind; jeder Abschnitt von
 [Cashflow](/de/handbook/wealth.html#cashflow) sagt, was sie zählt und
 was sie auslässt; eine
 [Performance-Kurve](/de/handbook/wealth.html#performance-ttwror), die

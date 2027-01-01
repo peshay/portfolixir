@@ -253,7 +253,7 @@ without it.
 
 On the screen the same figures say it in words. The contribution table ends
 with its formula and what it counts; the risk metrics name the series they are
-measured over; each [Cash flow](/handbook/wealth.html#cash-flow) facet
+measured over; each section of [Cash flow](/handbook/wealth.html#cash-flow)
 states what it counts and what it leaves out; a
 [performance series](/handbook/wealth.html#performance-ttwror) served
 while it recomputes is labelled with what it contains; and a metric without

@@ -799,87 +799,80 @@ them yet (no network, background fetches off).
 
 ### Cash flow
 
-The **Cash flow** area (`/cashflow`) is where money movements are read
-retrospectively. It exists as an area rather than a single "income" page
-because three of the analyses that belong here are not income at all —
-realized gains from sales, deposits and withdrawals, and costs — and putting
-them under one label reproduces exactly the ambiguity this app was built to
-avoid. Each analysis is its own named facet, and a facet appears only once its
-data exists; nothing renders as an empty shell. **Income** is the default
-facet, and `/income` still resolves — it redirects here, so older links
-and bookmarks keep working. Since issue #724 the area carries a second-level
-facet switcher.
+The starter dashboard **Cash flow** is where the money the bookings moved is
+read in retrospect, in five sections: **Income**, **Deposits &
+withdrawals**, **Costs**, **Trades** and **After the sale**. Three of them
+are not income at all, and putting all under one label would reproduce
+exactly the ambiguity this app was built to avoid, so each says behind its ⓘ
+what it counts and what it leaves out. Each is a widget any dashboard can
+hold; how a section opens a year, and what it does without an exchange rate,
+stands under [The dashboard Cash
+flow](/handbook/overview-and-dashboards.html#the-dashboard-cash-flow). This
+part says what their figures count. (Until Sprint 45 they were a page of
+their own, a tab of Wealth; issue #1620.)
 
-**Trades** (`/cashflow?tab=realized`, issues #724, #807 and #984) answers
-"what did selling actually make — and was the trade worth it". Since issue
-#807 it **is the Trades view**, and since issue #984 its switch says so (the
-address is unchanged, so links and bookmarks hold). Since issue #1082 the
-top bar is titled **Trades** while the facet is open — on a phone, where the
-subtitle is hidden, too — and reads **Cash flow** on the other three facets.
-The facet opens with
-three figures — the realised total, signed and in its gain or loss colour,
+{% include screenshot.html name="cash-flow" alt="The dashboard Cash flow with the section Income: a row per year with dividends, interest and total, 2026 open with its twelve months, the plot of its months beside it, and below them the top contributors and the positions" %}
+
+*The dashboard Cash flow on the synthetic demo dataset.*
+
+**Trades** (issues #724, #807 and #984) answers
+"what did selling actually make — and was the trade worth it".
+The section opens with
+three figures — the realized total, signed and in its gain or loss colour,
 the **hit
 rate** (the share of closed trades that realised a gain; a break-even trade
-counts as a miss) and the **average holding period** — followed by the closed
-round-trips themselves, newest close first, each row naming the security
+counts as a miss) and the **average holding period** — over the realized
+result by year, a year opening its months, followed by the closed
+round-trips themselves, newest close first, the first ten until **Show all**
+is pressed, each row naming the security
 (linked to its Trades tab), bought → sold, how long it was held, the quantity,
 the cost, the proceeds, the **p. a.** column and the result in both money
-and percent. Every result, percent and p. a. figure in the list, on the
-table and on its phone rows, carries its sign as well as its colour — a gain
-reads "+420.00 EUR", "+42.0%", "+17.8%" — so a gain does not depend on
+and percent. Every result, percent and p. a. figure in the list
+carries its sign as well as its colour — a gain
+reads "+420.00", "+42.0%", "+17.8%" — so a gain does not depend on
 telling green from red (issue #1089); a figure that reads zero ("0.00",
 "0.0%") carries neither. **p. a.** (issue #984) is
 the trade's annualized return: the money-weighted return per year of the
 trade's own money — each bought lot at the date it was bought, the sale at
 the date it was sold — in the trade's own currency, like the percent under
-the result. It appears **from 365 days of holding** (the Holding period
+the result. It appears **from 365 days of holding** (the Days
 cell of the same row); below that the cell is a muted dash whose reason is
 its tooltip ("Not annualized under one year of holding"), because a short
 trade annualized reads absurdly — 5 % in 14 days would be about 257 % a
 year — and its percent over the holding period already says what it made.
-A line under the list states the rules: deliveries open no lot, fees and
+The ⓘ states the rules: first in, first out per security across all depots,
+deliveries open no lot, fees and
 taxes are in the cost and the proceeds, income received while a trade was
 open is not included, and p. a. only from 365 days of holding and only where
-a rate solves the flows. The
-matcher's scope — FIFO per security across all depots — is in the facet's
-opening line. On a phone the table gives way to two-line rows: the name
-over bought → sold and the days, the result over its percent and, from a
-year of holding, the p. a. figure; a trade without one — held under a year,
-or a total loss no rate solves — ends its percent in **total**
-("-38.9% total"), the word the Overview card uses. **A trade on no cost has
+a rate solves the flows. Where the columns have no room, as on a phone, a
+trade is a row of its own, its result beside its name and the rest under it,
+each figure named. **A trade on no cost has
 no return** (issue #1142): bonus shares booked as a buy at 0 and sold later
 made "+330.00 EUR" on nothing, and a percentage of nothing is not 0 % but
 undefined. Its percent is the muted dash with the reason "No return: no cost
-basis" as its tooltip, its p. a. dash names the same reason before any
-other, and on a phone the row, like the Overview card, reads "— no cost
-basis" where the percent stood. The year × month matrix the facet used to open with
-keeps every number, now under **Realized per period** behind a **Year and
-month matrix** disclosure beneath the list. Where a sale could not be
-converted, the note saying how many and which leads the section — above the
-three figures it qualifies, with its backfill control — rather than sitting
-under the numbers it is about.
+basis" as its tooltip, and its p. a. dash names the same reason before any
+other.
 
-With no closed trades the hit rate and the average holding period read as
-absent rather than as 0 % and 0 days — the average of nothing is not zero.
+With no closed trade the section says so and shows no figure, rather than a
+hit rate of 0 % over 0 days — the average of nothing is not zero.
 All three figures are derived from FIFO-matched realized P&L across all
 securities, grouped by each sale's **close date**. The FX
-basis is stated on the surface and travels in the API payload (decision D-1):
+basis is stated behind the ⓘ and travels in the API payload (decision D-1):
 each sale converts through the EUR hub at the rate stored on **its own close
 date**, because a realized figure is a historical fact tied to its date. A
 sale with **no** stored rate for that day is **excluded from every total and
-named** in an attention note (count and securities) — never converted at a
+named** in the section's footer (count and securities) — never converted at a
 neighbouring date's rate, never silently dropped. The daily rate sync fetches
-*current* rates and cannot fill a past date, so the note carries the remedy
-that can: **Backfill historical rates** fetches the historical ECB series
-once, stores every published day, derives from it the settlement legs
-imported buys and sells lack (issue #1196), and re-reads the facet — the
-excluded sale
-converts at its own close-date rate the moment that date has one (issue
-#737). The limit that remains is stated next to the control: a day the ECB
+*current* rates and cannot fill a past date, so the footer leads to what
+can, *Fetch exchange rates →*: **Fetch historical rates** under [Exchange
+rates](/handbook/accounts-and-depots.html#exchange-rates-1620) fetches the
+historical ECB series
+once, stores every published day and derives from it the settlement legs
+imported buys and sells lack (issue #1196); the excluded sale
+converts at its own close-date rate the next time the dashboard opens (issue
+#737). A day the ECB
 did not publish (a weekend, a currency it does not list) stays excluded and
-named. The same backfill is `scope=history` on the exchange-rate sync
-endpoint and MCP tool; the deposits-and-withdrawals and costs facets carry
-the same control in their exclusion notes.
+named. The other sections lead to the same place.
 
 **A trade across currencies is in one currency** (issue #1108, the
 ADR-0015 amendment of 2026-10-07). A USD security bought and sold through a
@@ -910,9 +903,9 @@ any rate was stored for its day — cannot be converted, so its trade is
 **not convertible**: the security's Trades tab keeps the row with a reason
 dash where the cost and the result would be, and a note names the purchase
 and the remedy (a rate for its day, which the rate backfill stores and
-derives the figure from, or the figure on the booking); the Trades facet
-and the Overview card leave it out of every total and name it in their
-exclusion note, apart from a sale with no rate on its close date. A buy or
+derives the figure from, or the figure on the booking); the section Trades
+and the Overview's sale review leave it out of every total and name it in
+their exclusion note, apart from a sale with no rate on its close date. A buy or
 sell priced in neither its security's currency nor its account's is
 refused (issue #1199).
 
@@ -922,20 +915,16 @@ in one queue across every depot, and an inbound delivery opens no lot — so
 selling shares that arrived by a delivery, typical of an imported history,
 leaves a sell with nothing to pair, and a sell larger than the shares bought
 leaves its remainder. That unmatched quantity is no closed trade and is in
-none of the three figures, the list or the matrix; the matched part of the
+none of the three figures, the years or the list; the matched part of the
 same sell is a trade like any other, and it carries the sell's fees and
 taxes for its own shares only: of 20 sold with 40.00 EUR in fees and taxes,
-5 of them bought, the trade of the 5 bears 10.00 EUR. An attention note
-after the currency note says how many sells have such a quantity, and its
+5 of them bought, the trade of the 5 bears 10.00 EUR. The footer
+says how many sells have such a quantity, and its
 disclosure lists each as security · date · unmatched quantity ("1.0000
-unit", "15.0000 units"). It carries no control, because nothing on the page
+unit", "15.0000 units"). It leads nowhere, because nothing in the app
 can supply the missing buy.
 
-{% include screenshot.html name="income" alt="The Trades facet of Cash flow: the note on a sale with no rate on its close date and its backfill control, the note on sells with no matched buy, the realised total, hit rate and average holding period, and four closed round-trips with their p. a. column" width="1440" height="1844" %}
-
-*Cash flow → Trades on the synthetic demo dataset.*
-
-**After the sale** (Sprint 26, FR-50) follows the trades list: how each
+**After the sale** (Sprint 26, FR-50) says how each
 sold security moved afterwards, one row per **sale booking** — not per FIFO round trip, so a
 sale of delivered-in shares or one that closed two lots is one row. A sale
 dated after today is listed from its day on
@@ -955,8 +944,10 @@ each with a stored quote (a link naming another quoted security shows it
 under **Other**) — and shows the difference, with "security vs. benchmark"
 under it. A span that ends after today reads "running" with its end date; a
 span without a close or a rate reads its reason ("no start close", "no
-exchange rate", …) and is never estimated. The chooser is part of the
-address, so a link opens the same comparison. The figures are those of
+exchange rate", …) and is never estimated. In the section the choice is the
+widget's alone, kept while the dashboard is open; on the security's own
+Trades tab it is part of the address, so a link opens the same comparison.
+The figures are those of
 `GET /api/v1/sales/hindsight` and the MCP tool `portfolixir.sales.hindsight`
 for the same comparison; the ⓘ states their basis. They are price returns:
 distributions after the sale are not included. The section says nothing
@@ -983,11 +974,12 @@ is named but not added. A sale with no follow-on purchase says why ("no buy
 from the sale's cash account within 30 days of the sale day", "paid from an
 earlier sale's proceeds", "no cash account"). A missing close names the
 side it is missing on. The figures are those of `GET /api/v1/sales/hindsight`
-with `include=reinvestment`; the address carries `hindsight=reinvestment`.
+with `include=reinvestment`; the Trades tab's address carries
+`hindsight=reinvestment`.
 There is no verdict and no total over all switches.
 
 **The security's own Trades tab** (issue #1029) is where every row of the
-facet and of the Overview card leads, and since Sprint 18 it shows the same
+section and of the Overview's sale review leads, and since Sprint 18 it shows the same
 figure: its **Closed trades (FIFO)** table carries the **p. a.** column
 between **Days** and **Realised P&L** — the trade's annualized return,
 signed, from 365 days of holding, and below that the same muted dash with
@@ -1003,9 +995,9 @@ received while a trade was open is not included. The ⓘ beside *Closed
 trades (FIFO)* holds the rules: deliveries open no lot, and p. a. only from
 365 days of holding and only where a rate solves the flows. Under the
 closed trades the tab carries **After the sale** for this security's sales
-alone, with the same chooser and spans as on Cash flow → Trades. The
+alone, with the same chooser and spans as the section of that name. The
 realised P&L and its fees and taxes are in the trade's currency, a trade
-across currencies converting them at its own rate, as on the facet (issue
+across currencies converting them at its own rate, as in the section (issue
 #1108), and **Realised P&L** names that currency at every width ("+188.75
 USD", issue #1213). On the **Transactions** tab a row booked in another
 currency than its cash account names each figure's currency: its fees and
@@ -1013,7 +1005,7 @@ taxes are in the account's ("5.00 EUR"), its price and gross in the
 booking's ("1,000.00 USD"), except a gross stored without a price, which
 is cash and in the account's; a missing figure is a bare dash, and a row in
 one currency stays as it is. A dividend's or an interest payment's
-**Gross** there is the gross the Income facet reads, the cash credited plus
+**Gross** there is the gross the section Income reads, the cash credited plus
 the tax withheld: 7.50 credited with 1.98 withheld reads 9.48 (issue
 #1331). The security's **Holdings** tab values a position the way the
 portfolio total does (issue #1316): at the latest quote or, with none, at
@@ -1046,59 +1038,59 @@ its whole label (issue #1059).
 
 *A security's Trades tab on the synthetic demo dataset.*
 
-**Deposits & withdrawals** (`/cashflow?tab=flows`, issue #725) is the
+**Deposits & withdrawals** (issue #725) is the
 owner's "Ersparnis": what was put in and taken out, per period, as two
-series with a yearly net — separate from what the portfolio earned. It
+series with a net — separate from what the portfolio earned. It
 counts the **booked** deposits and removals only, and says so: securities
-delivered in or out and balance-snapshot jumps are not in this number, while
-the performance's invested-capital figure does count them — the surface
+delivered in or out and the jump a set balance makes are not in this number,
+while the performance's invested-capital figure does count them — the ⓘ
 states that difference instead of leaving two disagreeing figures to be
 discovered. Same FX basis and the same excluded-and-named rule as the
-sibling facets, with unconvertible flows named by their cash account. A
+other sections, with unconvertible flows named by their cash account. A
 flow is read in the currency of the cash account it was booked to: a deposit
 booked in dollars into a EUR account, its rate stored, is the euros that
 arrived (issue #1107).
 
-**Costs** (`/cashflow?tab=costs`, issue #726) is what the portfolio cost to
-run: fees and taxes per period, as two series with a total row that prints
+**Costs** (issue #726) is what the portfolio cost to
+run: fees and taxes per period, as two series with a total that prints
 each month's fees plus taxes and the year's sum (issue #1210) — at
 **overview level only**, deliberately not a per-transaction cost ledger. It
 sums the fee and tax **legs** riding any transaction plus the standalone fee
 and tax bookings, and nets tax refunds against taxes; it never sums gross
 amounts, whose fee-inclusiveness differs between buys (inclusive) and sells
-(net) — the surface states that rule in its composition line. Same FX basis
-and the same excluded-and-named rule as the sibling facets. Each fee and tax
+(net) — the ⓘ states that rule. Same FX basis
+and the same excluded-and-named rule as the other sections. Each fee and tax
 is read in the currency of the cash account it was charged to — euros for a
 USD security bought through a EUR account — and converted from it at the
 rate of its booking date, as the performance's trade costs are, so the two
 read one figure (issue #1107); an unconvertible cost is named by that
 currency.
 
-A month whose sum reads zero is a quiet "–" in every matrix of the area —
-Income, Trades, Deposits & withdrawals and Costs — while the totals stay
-figures, and a figure that rounds to zero carries no sign and no gain or loss
-colour anywhere in the app: "0.00", never "-0.00" (issue #1149).
+A month in which nothing was booked reads a quiet "–" in every one of these
+sections, and so does a part of a year that has none, while a year's sum
+stays a figure; and a figure that rounds to zero carries no sign and no gain
+or loss colour anywhere in the app: "0.00", never "-0.00" (issue #1149).
 
 All four count a booking from its date (issue #1689), as the balances and the
 Wealth total do: a deposit, a payment or a fee dated after today is in no
 year, month, row or total here until its day
 ([a booking counts from its date](/handbook/transactions.html)).
 
-Every figure on the area says what it contains: the Income facet states that it
-covers *dividends and interest* and that it **excludes** realized gains,
+Every section says what it contains: Income states that it
+covers *dividends and interest* and that it **excludes** realized results,
 deposits and withdrawals, and costs. That is not decoration — those omissions
-are the reason the other facets exist, and a reader who does not know them
-reads the page as "all the money that came in".
+are the reason the other sections exist, and a reader who does not know them
+reads it as "all the money that came in".
 
 #### Income (dividends and interest)
 
-The **Income** facet is the retrospective income report: the dividends and
+The section **Income** is the retrospective income report: the dividends and
 interest already booked in the ledger, with no external data or forecast. It
-shows an **annual overview** — a year × month matrix split into a *Dividends* and
-an *Interest* series, each year with a totals column — and a **per-position
-table** with, for each security and payment currency, the gross paid, the
-withheld tax and the net in that currency, the net in the base currency, the
-number of payments and the date of the last one. A security paid into
+shows a **row per year** with its dividends, its interest and their total,
+**Top contributors**, the five securities that paid most, and a
+**per-position table** with, for each security and payment currency, the
+number of payments, the date of the last one, the gross paid, the
+withheld tax and the net. A security paid into
 accounts in two currencies has one row per currency. A dividend's **gross** is the
 net cash credited plus the withheld tax recorded on the transaction. Interest
 (Portfolio Performance INTEREST: account interest or bond coupons) is read the
@@ -1109,43 +1101,37 @@ names its bond, as an import of a Portfolio Performance file now stores it,
 is that bond's row in the per-position table and in "Top contributors"
 (which ranks each security once, its currencies summed in the base
 currency);
-interest that names no security shares the row "Interest". The matrix, the
-bars and the totals split by kind and stay the same. Clicking a year
-opens the per-transaction detail for that year.
+interest that names no security shares the row "Interest". The plot and the
+years split by kind and stay the same. Pressing a year opens its twelve
+months. The single payments are in the history of
+[Transactions](/handbook/transactions.html), filtered by the kinds Dividend
+and Interest.
 
-The year bars above the matrix are **stacked**, not summed: dividends and
-interest are two segments, so the chart and the table can never disagree about
-what the number is. A legend names the two series and a segment tall enough
-carries its value as text; every year between the first and the last booking
-has its slot, an empty one drawn as a baseline tick with "–"; zero cells in
-the matrix read as a quiet "–" so the non-zero cells are what the eye finds;
-and both the matrix and a drilled year's payments sit behind the **Data as
-table** disclosure every chart carries. Drilling a year adds an **accumulated** series across its
-months — the running total, so a quiet month reads as a plateau rather than as
-a gap, and the shape answers "where did the year stand by April" instead of
-"what came in in April".
+The bars beside the years are **stacked**, not summed: dividends and
+interest are two segments, so the plot and the table can never disagree about
+what the number is. A legend names the two series. Every year between the
+first and the last booking has its place in the plot, an empty one too; the
+table lists the years with a booking.
 
-The totals, the matrix and the bars are in the portfolio's base currency. A
+Every figure is in the portfolio's base currency, so the
+columns add up. A
 payment is read in the currency of the account it was credited to: a USD
 security's dividend credited to a EUR account is the euros that arrived (the
-ADR-0015 amendment of 2026-10-07). A drilled year's payments and the
-per-position rows print **Gross**, **Tax** and **Net** in that payment
-currency, the one the **Currency** column names, and the converted net beside
-them under **Net (EUR)** (the base currency's code), the figure the totals sum
-(#1274): a USD dividend of 100.00 net and 25.00 tax reads 125.00 / 25.00 /
-100.00 USD and, at 1 EUR = 1.25 USD on its date, 80.00 EUR. The conversion methodology (EUR hub at the most
+ADR-0015 amendment of 2026-10-07). A position paid in another currency names
+its own net under the converted one
+(#1274): a USD dividend of 100.00 net and 25.00 tax reads, at 1 EUR = 1.25
+USD on its date, 100.00 / 20.00 / 80.00 with "100.00 USD" under the net. Its
+gross and tax in that currency are in the API's `positions` and on the
+bookings. The conversion methodology (EUR hub at the most
 recent stored rate on or before each booking date — the same conversion the
-valuation uses) sits behind the ⓘ affordance next to the currency line. A
+valuation uses) stands behind the ⓘ. A
 payment with no such rate — a currency the rate source does not publish, or
-a date before the first stored rate — is in no figure: an attention note
-above the annual overview names how many, their currency and security, and
-offers the historical backfill; the drilled year's payments still list it in
-its own currency, with "—" and "not convertible" under the converted net. A
-year whose payments all lack a rate keeps its year, labelled "—" with the
-count of its unconverted payments, so it can be drilled (#1293), and
-"Per position" then says the payments could not be converted instead of
-"nothing booked"; the note names an interest payment that names no security
-as "Interest". The report is also
+a date before the first stored rate — is in no figure: the footer names how
+many, their currency and security, and
+leads to the exchange rates. A
+year whose payments all lack a rate keeps its row, a dash for its sum with the
+count of its unconverted payments (#1293); the footer names an interest
+payment that names no security as "Interest". The report is also
 available over the API (`GET /api/v1/portfolios/:id/income`, across all
 portfolios `GET /api/v1/income`) and the `portfolixir.portfolios.income` MCP
 tool.
