@@ -23227,7 +23227,10 @@ th .table-sort.dips-sort {
    the widget is busy and keeps the figures it drew under the cue, dimmed
    as the pending treatment dims a prior value (.stale-value), so the
    pressed chip never labels them unsaid; the head, the chips and the
-   foot keep their colour. */
+   foot keep their colour. On the page the cue stands under the bar and
+   its two sections are busy (issue 1505). */
+:is(.prediction-calibration, .prediction-list)[aria-busy="true"] > :not(.section-head, .filter-chips, .load-more),
+:is(.prediction-calibration, .prediction-list)[aria-busy="true"] > :not(.section-head, .filter-chips, .load-more) :is(th, td, strong, small, a, span),
 .dashboard-widget[data-widget-kind^="prediction_"][aria-busy="true"] > :not(.widget__head, .prediction-widget-filters, .widget__foot, .prediction-reading),
 .dashboard-widget[data-widget-kind^="prediction_"][aria-busy="true"] > :not(.widget__head, .prediction-widget-filters, .widget__foot, .prediction-reading) :is(th, td, strong, small, a, span) {
   color: var(--color-text-muted);

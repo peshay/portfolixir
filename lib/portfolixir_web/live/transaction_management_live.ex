@@ -1705,7 +1705,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
       |> Enum.at(1)
 
     first = if next, do: row_kebabs(next.id), else: "#transaction-history-heading"
-    push_event(socket, "focus-into-view", %{first: first, block: "nearest"})
+    LoadMore.focus(socket, first)
   end
 
   # ADR-0024: the internal portfolio binding follows the chosen depot — no

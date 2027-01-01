@@ -8,9 +8,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   section on the page (`summary/1` in its heading, `body/1` under it) and
   on a dashboard (`widget/1`).
 
-  Its report is `Portfolixir.Predictions.calibration_report/2` for the
+  Its report is `Portfolixir.Predictions.calibration_report/2`'s for the
   author and the model, the read `GET /api/v1/predictions/calibration`
-  answers: the Brier score ± its standard error beside the 0.25
+  answers, computed from the calls the list shows
+  (`PortfolixirWeb.Dashboard.Widgets.PredictionRead`): the Brier score ± its standard error beside the 0.25
   reference, the sharpness, the hit rate ± its standard error beside the
   mean stated probability, the resolved count with what is counted in no
   score; the bands by stated probability; the same block per author and
@@ -35,7 +36,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
 
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Input.Text
-  alias Portfolixir.Predictions
   alias PortfolixirWeb.ControlBar
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
@@ -82,25 +82,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
     end)
   end
 
-  # -- the read -------------------------------------------------------------------
-
-  @doc """
-  The widget's read, in the dashboard's background task, and the page's:
-  the report for the author and the model, and the models the chips
-  offer. `%{state: :empty}` while no prediction is recorded.
-  """
-  @spec read(map()) :: map()
-  def read(filters) do
-    if Predictions.list_predictions(limit: 1) == [] do
-      %{state: :empty}
-    else
-      %{
-        state: :ok,
-        report: Predictions.calibration_report(context_filters(filters)),
-        models: Predictions.list_models()
-      }
-    end
-  end
+  # -- the section's words -------------------------------------------------------
 
   @doc """
   What the section's ⓘ says: how each score is computed and what counts
@@ -499,7 +481,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   # -- the widget ---------------------------------------------------------------------
 
   attr(:item, :map, required: true)
-  attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
+
+  attr(:card, :any,
+    required: true,
+    doc: "nil while the read runs, :error, or `PredictionRead.read/1`'s answer"
+  )
+
   attr(:filters, :map, required: true, doc: "the widget's own author and model")
 
   attr(:reading, :boolean,
@@ -555,7 +542,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   end
 
   @doc """
-  The cue of both predictions widgets while the pressed filters' read runs
+  The cue of both predictions widgets, and of the page, while the pressed filters' read runs
   (Sprint 42 closing act, lens 1 F1): the figures under it are the
   previous filters' (the pending treatment, `.stale-value`, dims them),
   so the chips, pressed as the operator pressed them, never label them

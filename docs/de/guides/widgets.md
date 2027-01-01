@@ -1335,7 +1335,8 @@ hält zwei offene Prognosen und keine aufgelöste.
 Jede Prognose, die neueste zuerst: der Tag, an dem sie abgegeben wurde,
 und ihr Urheber, das Wertpapier (ein Link zu seinem Tab Prognosen) und
 die Aussage, die Wahrscheinlichkeit, der Stand und die Überrendite, sobald
-sie aufgelöst ist. Die Stand-Chips zählen Alle, Offen, Fällig, Aufgelöst
+sie aufgelöst ist. Die Liste öffnet mit ihren neuesten hundert; **Weitere
+100 laden** fügt die nächsten an. Die Stand-Chips zählen Alle, Offen, Fällig, Aufgelöst
 und Nicht aufgelöst; **Urheber** und **Modell** grenzen die Liste ein wie
 auf der Seite Prognosen. Alle drei sind die eigenen Filter des Widgets,
 gültig, solange die Seite offen ist, und nie gespeichert. Es nimmt weder

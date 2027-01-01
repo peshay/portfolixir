@@ -84,8 +84,17 @@ nichts.
   aufgelöste nennt ihren Grund) und die Überrendite, sobald aufgelöst. Die
   Chips *Alle*, *Offen*, *Fällig*, *Aufgelöst* und *Nicht aufgelöst*
   tragen ihre Zahl; **Fällig** zeigt die offenen Prognosen, deren
-  Auflösungstag gekommen ist, die Abfrage `due_before` der API. Auf dem
-  Telefon sind die Gruppen und die Liste zweizeilige Zeilen.
+  Auflösungstag gekommen ist, die Abfrage `due_before` der API. Die Liste
+  öffnet mit ihren neuesten hundert (seit Sprint 45, Issue #1505). Unter
+  einer längeren Liste steht, wie viel davon zu sehen ist, *100 von 1.302
+  Prognosen*, gezählt für die gedrückten Chips, mit der Schaltfläche
+  **Weitere 100 laden**. Auf dem Telefon sind die Gruppen und die Liste
+  zweizeilige Zeilen.
+
+Die Seite öffnet sofort und liest die Prognosen neben ihrem Rahmen, jede
+einmal aufgelöst für beide Abschnitte. Nach einem Druck auf einen anderen
+Urheber oder ein anderes Modell bleiben die Zahlen des vorigen Filters
+stehen, als solche markiert, bis die neuen gelesen sind.
 
 Derselbe Bericht ist `GET /api/v1/predictions/calibration` (mit
 `author`, `model`, `from` und `to`) und das MCP-Werkzeug

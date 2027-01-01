@@ -37,6 +37,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionListTest do
     }
   end
 
+  # The answer the list draws from, `call` its only one.
+  defp answer(%{prediction: %{id: id}} = call),
+    do: %{ids: %{nil => [id]}, calls: %{id => call}, today: @today}
+
   # User story:
   # As the operator scanning every call across securities,
   # I want each one's state in words of one form, and its excess without a gain
@@ -68,7 +72,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionListTest do
 
       drawn =
         (&PredictionList.table/1)
-        |> render_component(entries: [call], today: @today)
+        |> render_component(answer: answer(call), count: 1)
         |> document()
 
       row = "#prediction-list-table tbody tr"

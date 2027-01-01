@@ -15,6 +15,7 @@ defmodule Portfolixir.Predictions.ResolutionTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
 
   import Portfolixir.WorldFixtures,
     only: [create_security!: 1, put_quotes!: 2, put_rate!: 3, unique: 1]
@@ -546,5 +547,47 @@ defmodule Portfolixir.Predictions.ResolutionTest do
     for filters <- [[limit: 0], [status: :open, limit: 0]] do
       assert_raise ArgumentError, ~r/:limit: 0/, fn -> with_resolution.(filters, @today) end
     end
+  end
+
+  # User story (#1505, N-28 of the security review of 2026-11-11):
+  # As the operator whose agent asks for its newest resolved calls,
+  # I want the limit to bound how many calls are resolved, not only how many
+  # are answered,
+  # so that a small question stays small however many calls are recorded.
+  #
+  # Acceptance criteria:
+  # - With a status and a limit the calls are resolved newest first and only
+  #   until the status has kept that many.
+  # - The answer is the one a full read gives, across every batch, also where
+  #   calls were made at the same moment, and where the status kept fewer.
+  # - `ids` names the calls to read.
+  test "a limit bounds the calls a status resolves" do
+    priced = priced!([{~D[2026-03-04], "100"}, {~D[2026-06-01], "110"}])
+    oldest = predict!(priced!([]), "outperform", "rate:0")
+    for _n <- 1..120, do: predict!(priced, "outperform", "rate:0")
+
+    read = fn filters ->
+      {entries, queries} =
+        capture_queries(fn -> Predictions.list_with_resolution(filters, today: @today) end)
+
+      {Enum.map(entries, & &1.prediction.id),
+       Enum.count(queries, &(&1.query =~ ~s(FROM "security_quotes")))}
+    end
+
+    {all, _closes} = read.([])
+    {resolved, every_close} = read.(status: :resolved)
+    assert resolved == all -- [oldest.id]
+
+    for limit <- [1, 50, 51, 119, 120, 121, 500] do
+      {ids, closes} = read.(status: :resolved, limit: limit)
+      assert {limit, ids} == {limit, Enum.take(resolved, limit)}
+      if limit <= 50, do: assert(closes < every_close / 2)
+    end
+
+    assert {[id], _closes} = read.(status: :unresolved, limit: 1)
+    assert id == oldest.id
+
+    some = [Enum.at(all, 7), Enum.at(all, 90)]
+    assert {^some, _closes} = read.(ids: Enum.reverse(some))
   end
 end

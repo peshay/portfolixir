@@ -10,6 +10,7 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DatabaseProbe, only: [capture_all_queries: 1]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
 
   import Portfolixir.WorldFixtures,
@@ -334,6 +335,57 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
       settle(view)
       assert {field, choice, listed(view)} == {field, choice, route_ids(%{})}
     end
+  end
+
+  # User story (#1505, N-28 of the security review of 2026-11-11):
+  # As the operator who keeps both sections beside each other for years,
+  # I want them to work through the recorded calls once, and each list to open
+  # with its newest hundred and a button for the next,
+  # so that a record nobody may shorten does not make the dashboard slower each
+  # month.
+  #
+  # Acceptance criteria:
+  # - „Kalibrierung“ and „Alle Prognosen“ on the same filters resolve each call
+  #   once for both.
+  # - A list's button loads the next calls of that list alone and hands the
+  #   focus to the first of them; another choice opens with its newest again.
+  # - A request naming no list of the dashboard changes nothing.
+  test "each call is resolved once for both, and a list loads more", %{conn: conn} do
+    deposit!(base_world(), "1000", day(-200))
+    gear = create_security!(name: "Synthetic Gearworks AG")
+    put_quotes!(gear, [{day(-100), "100"}, {day(-10), "110"}])
+    agent = Actor.api_token_rw("research-agent")
+    call = %{"model" => "model-alpha-2", "probability" => "0.70"}
+    newest = for _n <- 1..103, do: predict!(agent, gear, -100, call).id
+    newest = newest |> Enum.reverse() |> Enum.map(&"#{&1}")
+
+    board!(@kinds ++ ["prediction_list"])
+    {view, queries} = capture_all_queries(fn -> open(conn, "/") end)
+
+    # Resolving a call reads its security's start close and its end close.
+    assert Enum.count(queries, &(&1.query =~ ~s(FROM "security_quotes"))) == 2 * 103
+    assert text(view, @calibration <> " [data-role='prediction-counts']") =~ "Resolved 103"
+
+    foot = &text(view, &1 <> " .load-more")
+    second = @list <> "-2"
+    for list <- [@list, second], do: assert(listed(view, list) == Enum.take(newest, 100))
+    assert foot.(second) == "100 of 103 predictions Load 3 more"
+
+    render_click(view, "prediction_more", %{"item" => "-3"})
+    view |> element(second <> " .load-more button") |> render_click()
+    settle(view)
+    assert listed(view, second) == newest
+    assert foot.(second) == "103 of 103 predictions"
+    assert foot.(@list) == "100 of 103 predictions Load 3 more"
+
+    link = "#{second}-prediction-list-table [data-prediction-id='#{Enum.at(newest, 100)}'] a"
+    assert has_element?(view, link)
+    assert_push_event(view, "focus-into-view", %{first: selector, block: "nearest"})
+    assert link in String.split(selector, ", ")
+
+    press(view, second, "status-resolved")
+    settle(view)
+    assert listed(view, second) == Enum.take(newest, 100)
   end
 
   # User story (S42 P1):

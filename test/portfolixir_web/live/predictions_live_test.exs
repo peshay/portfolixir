@@ -9,9 +9,10 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
   import Phoenix.LiveViewTest
 
+  import Portfolixir.DatabaseProbe, only: [capture_all_queries: 1]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1, api_data: 2]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, settle: 1, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers,
     only: [german: 1, put_preference_cookie: 3]
@@ -201,7 +202,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   #   filters nothing.
   test "the report is the API's calibration, filtered by its chips and its address", %{conn: conn} do
     world()
-    {:ok, view, _html} = live(conn, "/predictions")
+    view = open(conn, "/predictions")
 
     tabs = view |> document() |> Floki.find("nav[data-role='area-tabs'] a.area-tab")
     assert length(tabs) == 7
@@ -227,13 +228,14 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
     view |> element("#prediction-chip-author-agent") |> render_click()
     assert_patch(view, "/predictions?author=agent")
+    settle(view)
     assert has_element?(view, "#prediction-chip-author-agent[aria-pressed='true']")
     assert_cards(view, api_data(@calibration, %{"author" => "agent"}))
 
     view |> element("#prediction-chip-model-model-alpha-3") |> render_click()
     assert_patch(view, "/predictions?author=agent&model=model-alpha-3")
 
-    {:ok, view, _html} = live(conn, "/predictions?author=agent&model=model-alpha-3")
+    view = open(conn, "/predictions?author=agent&model=model-alpha-3")
 
     assert_cards(
       view,
@@ -244,7 +246,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     view |> element("#prediction-chip-model-model-alpha-3") |> render_click()
     assert_patch(view, "/predictions?author=agent")
 
-    {:ok, view, _html} = live(conn, "/predictions?model=%00")
+    view = open(conn, "/predictions?model=%00")
     assert text(view, "#prediction-calibration-title") == everything
     assert length(listed(view)) == 7
   end
@@ -265,7 +267,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   # - The author and the model narrow the list too.
   test "the list across securities, with the status chips and the due query", %{conn: conn} do
     w = world()
-    {:ok, view, _html} = live(conn, "/predictions")
+    view = open(conn, "/predictions")
 
     all = [w.open, w.due, w.unresolved, w.hit_op, w.miss_index, w.miss_a3, w.hit_a2]
     assert listed(view) == ids(all)
@@ -303,12 +305,11 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     assert listed(view) == ids([w.due])
     assert text(view, row(w.due)) =~ "open · waiting for the close"
 
-    {:ok, view, _html} = live(conn, "/predictions?author=operator&status=resolved")
+    view = open(conn, "/predictions?author=operator&status=resolved")
     assert listed(view) == ids([w.hit_op])
 
     # An address with all three opens filtered by them, each chip pressed.
-    {:ok, filtered, _html} =
-      live(conn, "/predictions?author=agent&model=model-alpha-3&status=resolved")
+    filtered = open(conn, "/predictions?author=agent&model=model-alpha-3&status=resolved")
 
     three = %{"author" => "agent", "model" => "model-alpha-3", "status" => "resolved"}
     answered = api_data(@predictions, three)["predictions"]
@@ -325,12 +326,101 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
         do: assert(has_element?(filtered, "#prediction-chip-#{chip}[aria-pressed='true']"), chip)
   end
 
+  # How many calls `queries` resolved: resolving one against a fixed rate reads
+  # its security's start close and its end close, one query each.
+  defp resolved(queries),
+    do: div(Enum.count(queries, &(&1.query =~ ~s(FROM "security_quotes"))), 2)
+
+  # User story (#1505, N-28 of the security review of 2026-11-11):
+  # As the operator whose agent has recorded calls for years,
+  # I want the page to work through them once, beside its frame, and the list to
+  # open with the newest hundred and a button for the next,
+  # so that a record nobody may shorten does not make the page slower each month.
+  #
+  # Acceptance criteria:
+  # - The page answers before a call is resolved, busy.
+  # - A load resolves each call once, for the report and the list together.
+  # - Under the hundred stand how many of how many are shown, by the status
+  #   pressed, and the button; it resolves the calls that are not loaded yet
+  #   and no other.
+  # - After a load the focus goes to the first call it brought.
+  # - Another status opens with its own newest hundred and resolves none again.
+  test "a long list opens with the newest hundred, each call resolved once", %{conn: conn} do
+    gear = create_security!(name: "Synthetic Gearworks AG", ticker: nil, currency: "EUR")
+    put_quotes!(gear, [{day(-100), "100"}, {day(-10), "110"}])
+    model = %{"model" => "model-alpha-2"}
+    calls = for _n <- 1..103, do: predict!(agent(), gear, -100, model)
+    open = predict!(operator(), gear, -2, %{"resolves_on" => Date.to_iso8601(day(60))})
+    newest = ids([open | Enum.reverse(calls)])
+
+    frame = conn |> get("/predictions") |> html_response(200)
+
+    assert frame |> document() |> Floki.find("[data-role='predictions-skeleton'][aria-busy]") !=
+             []
+
+    {view, queries} = capture_all_queries(fn -> open(conn, "/predictions") end)
+    assert resolved(queries) == 103
+    assert text(view, "[data-role='prediction-counts']") =~ "Resolved 103 1 open"
+
+    more = "#prediction-list-more"
+    assert listed(view) == Enum.take(newest, 100)
+    assert text(view, more) == "100 of 104 predictions Load 4 more"
+
+    {_page, queries} =
+      capture_all_queries(fn ->
+        view |> element(more <> " button") |> render_click()
+        settle(view)
+      end)
+
+    # The first of the four is among the newest hundred resolved ones.
+    assert resolved(queries) == 3
+    assert listed(view) == newest
+    assert text(view, more) == "104 of 104 predictions"
+
+    first = Enum.at(newest, 100)
+    assert_push_event(view, "focus-into-view", %{first: selector, block: "nearest"})
+    assert view |> document() |> Floki.find(selector) |> length() == 2
+    assert selector =~ "[data-prediction-id='#{first}']"
+
+    {_page, queries} =
+      capture_all_queries(fn ->
+        view |> element("#prediction-chip-status-resolved") |> render_click()
+        settle(view)
+      end)
+
+    assert resolved(queries) == 0
+    assert listed(view) == newest |> tl() |> Enum.take(100)
+    assert text(view, more) == "100 of 103 predictions Load 3 more"
+  end
+
+  # User story (#1505):
+  # As the operator who presses an author on the page,
+  # I want the figures of the filter before to stay, marked as such, until the
+  # author's are read,
+  # so that a pressed chip never labels figures it does not cover.
+  test "the figures stay marked until the pressed author's are read", %{conn: conn} do
+    w = world()
+    view = open(conn, "/predictions")
+    busy = &(&1 |> document() |> Floki.find("section[aria-busy='true']") |> Floki.attribute("id"))
+    assert busy.(view) == []
+
+    clicked = view |> element("#prediction-chip-author-operator") |> render_click()
+    assert busy.(clicked) == ["prediction-calibration", "prediction-list"]
+    assert text(clicked, "[data-role='prediction-reading']") =~ "figures of the previous filter"
+    assert length(listed(clicked)) == 7
+
+    settle(view)
+    assert busy.(view) == []
+    refute has_element?(view, "[data-role='prediction-reading']")
+    assert listed(view) == ids([w.open, w.hit_op])
+  end
+
   # User story (ADR-0055 §5):
   # As the operator before the first call is recorded,
   # I want the page to say there is none yet and how one is recorded,
   # so that an empty report is not mistaken for a broken one.
   test "the empty report says how a prediction is recorded", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/predictions")
+    view = open(conn, "/predictions")
 
     assert text(view, "[data-role='predictions-empty']") ==
              "No prediction is recorded yet. Predictions are recorded over the API or MCP."
@@ -338,7 +428,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     refute has_element?(view, "[data-role='prediction-brier']")
     refute has_element?(view, "#prediction-list-table")
 
-    {:ok, view, _html} = conn |> german() |> live("/predictions")
+    view = conn |> german() |> open("/predictions")
     assert text(view, ".area-tab[href='/predictions']") == "Prognosen"
   end
 
@@ -349,10 +439,9 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   # probability, a score, its error and an excess are ratios.
   test "the report and the list read in the privacy mode as without it", %{conn: conn} do
     world()
-    {:ok, plain, _html} = live(conn, "/predictions")
+    plain = open(conn, "/predictions")
 
-    {:ok, private, _html} =
-      conn |> put_preference_cookie("portfolixir_privacy", "on") |> live("/predictions")
+    private = conn |> put_preference_cookie("portfolixir_privacy", "on") |> open("/predictions")
 
     assert has_element?(private, "#privacy-mode[data-privacy-mode='on']")
     assert text(private, "main") == text(plain, "main")
