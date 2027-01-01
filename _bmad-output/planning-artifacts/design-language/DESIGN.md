@@ -14257,5 +14257,10 @@ Each asks the width of its own place with a container query, never the window's.
   a stroke of 2 px in the text's colour, 3 px over each side, for the target,
   and where a list asks how far off it is the part between the two at 35 % of
   the accent. The figures stand beside it, so a screen reader does not meet it.
-- **The gate**: `test/browser/figure_parts.js` measures the components at eight
-  widths in both fonts.
+- **The gates**: `test/browser/figure_parts.js` measures the components at eight
+  widths in both fonts. `test/browser/figure_edges.js` measures every widget in
+  every size at three: the figures of a group at one right edge, no two figures in
+  one text, nothing cut and nothing beside its tile. What does not keep the rules
+  yet stands in `figure_edges_open.txt`, which only shrinks. `data-figure-edge`
+  names a group the walk cannot see, and `data-figures="words"` a text whose
+  numbers are no values of the tile: what explains a scale, a name with a coupon.

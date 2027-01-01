@@ -1,0 +1,82 @@
+# The kinds and sizes whose figures do not keep the rules yet (figure_edges_test.exs;
+# DESIGN.md, "Figures: one set of rules"). A change that puts one right takes its
+# size off its line here and writes `-` where none is left. Keep the line and the
+# empty lines: so two branches change their own kinds without a conflict.
+
+allocation: row
+
+allocation_drift: -
+
+asset_class_limits: row
+
+bitcoin_cycle: L XL
+
+cash_accounts: -
+
+concentration: -
+
+contribution: row
+
+costs: row
+
+crash_chart: L XL
+
+crash_section: row
+
+data_notes: -
+
+data_quality: -
+
+dips: -
+
+distance_to_high: -
+
+due: S
+
+external_flows: row
+
+income: row
+
+key_figures: -
+
+monthly_returns: L row
+
+movers: -
+
+off_target: L
+
+own_rules: row
+
+performance: row
+
+positions: -
+
+prediction_calibration: row
+
+prediction_list: -
+
+realized_gains: row
+
+sale_hindsight: row
+
+sale_review: row
+
+snapshot_comparison: row
+
+snapshot_list: -
+
+snapshots: -
+
+summary_line: -
+
+tax_budget: -
+
+tax_statements: row
+
+top_holdings: row
+
+total_value: -
+
+trading_activity: row
+
+wealth_key_figures: row

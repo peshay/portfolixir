@@ -245,7 +245,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
       <div class="risk-hhi__track" aria-hidden="true">
         <span class="risk-hhi__marker" style={"left: #{hhi_position(@risk.hhi.value)}%"}></span>
       </div>
-      <small :if={@scale} class="stat__sub">
+      <small :if={@scale} class="stat__sub" data-figures="words">
         <%= gettext("0 · low below %{low} · %{high} and above concentrated · 10,000",
           low: Format.plain_decimal(@defaults.hhi.low, 0),
           high: Format.plain_decimal(@defaults.hhi.high, 0)

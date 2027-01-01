@@ -1937,7 +1937,8 @@ const SECTION_DESK = { width: 1440, height: 900 };
 const SECTION_TARGETS = "a[href], button, summary, select, input:not([type='hidden']), [role='button'], [role='tab']";
 
 // Opens every disclosure in a section's body (not the head's ⓘ and ⋯, and
-// not a column's ⓘ, a tooltip that lies over the table).
+// not a column's ⓘ, a tooltip that lies over the table), and every entry of a
+// list that opens (`Dashboard.Figures.entries`).
 function openSectionDetails(page, { full = false } = {}) {
   return page.evaluate(({ sizes, full }) => {
     let opened = 0;
@@ -1949,6 +1950,10 @@ function openSectionDetails(page, { full = false } = {}) {
           d.open = true;
           opened += 1;
         }
+      }
+      for (const toggle of tile.querySelectorAll(".entries__toggle[aria-expanded='false']")) {
+        toggle.setAttribute("aria-expanded", "true");
+        opened += 1;
       }
     }
     return opened;
@@ -2010,7 +2015,7 @@ function measureSections(page, { off = true, full = false } = {}) {
       // Position“; „–“ where the cash-flow sections have nothing booked)
       // says nothing, at any width, nor does one whose reason only a screen
       // reader hears („p. a.“ of a trade under a year).
-      const unheard = (e) => [...e.querySelectorAll("*")].filter((c) => clipped(c) && !clipped(c.parentElement)).reduce((text, c) => text.replace(words(c), ""), words(e)).trim();
+      const unheard = (e) => [...e.querySelectorAll("*")].filter((c) => shown(c) && clipped(c) && !clipped(c.parentElement)).reduce((text, c) => text.replace(words(c), ""), words(e)).trim();
       const said = (e) => shown(e) && lit.has(e) && !["", "—", "–"].includes(unheard(e));
       // A figure: a decimal number as the DE locale writes it (a comma and
       // its decimals), with its sign; a plot's gutter and axis are left
@@ -2121,7 +2126,10 @@ function measureSections(page, { off = true, full = false } = {}) {
           const parent = node.parentElement;
           if (!parent || !seen.has(node) || plotted(parent) || clipped(parent)) continue;
           if (parent.closest(".widget__head, [data-role='widget-menu'], [data-role='section-info'], .widget__edit, .widget__sizes")) continue;
-          for (const f of node.textContent.replace(/\s+/g, " ").replace(DATE, " ").match(FIGURE) || []) figures.push(f.replace("−", "-").replace(/\s/g, ""));
+          // An amount in whole units has its exact one behind it, which a
+          // phone's opened entry draws: the two are one figure.
+          const text = parent.closest(".whole-amount")?.title || node.textContent;
+          for (const f of text.replace(/\s+/g, " ").replace(DATE, " ").match(FIGURE) || []) figures.push(f.replace("−", "-").replace(/\s/g, ""));
         }
         tile.figures = figures.sort();
         // A row a reader sees: one that holds a seen text.
@@ -2136,7 +2144,9 @@ function measureSections(page, { off = true, full = false } = {}) {
             const q = c.getBoundingClientRect();
             return shown(c) && !clipped(c) && q.width > 1 && q.height > 1;
           })
-          .map((c) => c.localName + ":" + (c.dataset.role || c.getAttribute("aria-label") || words(c).slice(0, 40)))
+          // An entry's link is its name in the table and „Öffnen“ where it
+          // is opened in place: one way to one page.
+          .map((c) => c.localName + ":" + ((c.closest("[data-role='entry']") && c.getAttribute("href")) || c.dataset.role || c.getAttribute("aria-label") || words(c).slice(0, 40)))
           .sort();
         tile.cellCount = 0;
         tile.cells = [...el.querySelectorAll("table")]
@@ -2146,7 +2156,7 @@ function measureSections(page, { off = true, full = false } = {}) {
             for (const tr of table.querySelectorAll("tbody > tr")) {
               if (!shown(tr)) continue;
               [...tr.children].forEach((cell, i) => {
-                if (said(cell)) {
+                if (said(cell) && !cell.matches(".entries__link")) {
                   counts[i] = (counts[i] || 0) + 1;
                   tile.cellCount += 1;
                 }
