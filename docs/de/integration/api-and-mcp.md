@@ -7134,16 +7134,20 @@ oder die Beschreibungen sich bewegt haben.
 
 - `GET /api/v1/contract` liefert das **Kontrakt-Manifest**: `version` (eine
   ganze Zahl, die des neuesten Eintrags), `last_changed_at` (ISO-Datum),
-  `endpoints_total`, `tools_total` und `entries` neueste zuerst — jeder mit
-  `version`, `date`, `summary`, den `endpoints` (`"VERB /api/v1/pfad"`) und
-  `tools`, die die Änderung hinzugefügt hat, `parameters` (ein Satz je
-  Parameter, der zu einem bestehenden Read kam) sowie etwaigen
-  `removed_endpoints` / `removed_tools`. Optionales `since=JJJJ-MM-TT`
-  verengt die Einträge auf die **streng nach** diesem Tag datierten und
-  beantwortet `changed` — die `?since=`-Idee auf den Kontrakt statt auf die
-  Zeilen angewandt: `last_changed_at` speichern, damit abfragen und Tool-Liste
-  und Beschreibungen neu lesen, wenn `changed` `true` ist. Ein ungültiges
-  `since` ist ein `422`.
+  `endpoints_total`, `tools_total` und `entries` neueste zuerst. Ohne weitere
+  Angabe ist das eine **Zusammenfassung** von unter 4.000 Zeichen: die zehn
+  neuesten Einträge in je einer Zeile (`version`, `date`, `summary`), daneben
+  `entries_total`, wie viele es gibt. `entries=all` liefert jeden Eintrag
+  vollständig, mehrere hunderttausend Zeichen: `version`, `date`, `summary`,
+  die `endpoints` (`"VERB /api/v1/pfad"`) und `tools`, die die Änderung
+  hinzugefügt hat, `parameters` (ein Satz je Parameter, der zu einem
+  bestehenden Read kam) sowie etwaige `removed_endpoints` / `removed_tools`.
+  Optionales `since=JJJJ-MM-TT` verengt die Einträge auf die **streng nach**
+  diesem Tag datierten, liefert sie vollständig (mit `entries=summary` die zehn
+  neuesten in je einer Zeile) und beantwortet `changed` — die `?since=`-Idee
+  auf den Kontrakt statt auf die Zeilen angewandt: `last_changed_at` speichern,
+  damit abfragen und Tool-Liste und Beschreibungen neu lesen, wenn `changed`
+  `true` ist. Ein ungültiges `since` oder `entries` ist ein `422`.
 - Das Manifest wird **im Code gepflegt** (`PortfolixirWeb.Api.V1.Contract`),
   und ein Meta-Test bindet das `/api/v1`-Inventar des Routers und das Tool-
   und das Prompt-Inventar des MCP-Begleitdienstes in beiden Richtungen daran,
@@ -7658,8 +7662,8 @@ zurückspiegelt, das Token nicht weitergeben kann. Ein Schreibvorgang, der mit
 lässt sich nicht lesen.
 
 - `portfolixir.contract.get` — der Kontraktversions-Read (ADR-0044 §8): was
-  die Oberfläche bietet und wann sie sich zuletzt geändert hat, abfragbar mit
-  `since=`.
+  die Oberfläche bietet und wann sie sich zuletzt geändert hat, eine
+  Zusammenfassung, solange weder `since=` noch `entries=all` mitkommt.
 - `portfolixir.version` — die Version, aus der diese Instanz gebaut wurde
   (FR-55): `GET /api/v1/version`, ohne Argument.
 - `portfolixir.securities.list`
