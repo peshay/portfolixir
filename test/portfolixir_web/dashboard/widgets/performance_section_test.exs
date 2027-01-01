@@ -499,13 +499,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   # As the operator comparing against an index quoted later than my period
   # starts, on a dashboard,
   # I want its return read from its own first close, and that close named,
-  # so that the section says the same as Wealth's card and the API.
+  # so that the section's chart, its card and the API say the same.
   #
   # Acceptance criteria:
   # - The portfolio stands at +5 % on the benchmark's first close: the pointer
   #   reads the benchmark's +10.0 % since then, not the height it is drawn at,
   #   +15.5 %.
-  # - The ⓘ names that first close, and says from when a benchmark is held.
+  # - The card's ⓘ names that first close; the section's says from when a
+  #   benchmark is held.
   test "a late benchmark is read and named from its first close" do
     [start, before, first, yesterday] = Enum.map([20, 16, 15, 1], &Date.add(Clock.today(), -&1))
 
@@ -532,10 +533,62 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     [_day, pointer | _rest] = List.last(chart_payload(html, "figure")["points"])
     assert pointer =~ "Late Bench +10.0% since #{first}"
 
-    info = text(html, "[data-role='section-info']")
-    assert info =~ "Late Bench is bought once on its first close, #{first}"
+    assert text(html, "#tip-benchmark") =~
+             "Late Bench is bought once on its first close, #{first}"
 
-    assert info =~
+    assert text(html, "[data-role='section-info']") =~
              "bought once, from the period's start or from its first close where that is later"
+  end
+
+  # User story (ADR-0024, modification 4; ADR-0039 C4; #1366, board 07 ②):
+  # As the operator reading the series of a view,
+  # I want it to say that today's buckets are applied to its whole history, and
+  # every series which days it covers and when it was computed, once,
+  # so that I do not read a past membership into it, nor an old figure as new.
+  #
+  # Acceptance criteria:
+  # - Under a view the section says whose membership it is, at each level;
+  #   over everything it says nothing of a membership.
+  # - At Total the section's line has the days and the instant; at a level the
+  #   bands' own line has them, and the section's is gone.
+  test "a view's series names its membership, every series its days and its instant" do
+    world = base_world()
+    held = create_security!(name: "World ETF")
+    put_quotes!(held, [{day(-20), "100"}, {day(-1), "120"}])
+    deposit!(world, "1000", day(-20))
+    buy!(world, held, quantity: "10", price: "100", date: day(-20))
+    view = view_over!([world.depot], [world.cash])
+
+    membership =
+      "Composition as of today — the view's current bucket membership is applied to the whole history."
+
+    for {view_id, said} <- [{nil, []}, {view.id, [membership]}],
+        {level, mode, line} <- [
+          {"total", "ttwror", "performance-basis"},
+          {"total", "value", "performance-basis"},
+          {"category", "ttwror", "stack-basis-line"},
+          {"security", "value", "stack-basis-line"}
+        ] do
+      [item] = Widget.items([item("performance", "row", 1, 1)], view_id, [])
+
+      html =
+        render_component(&PerformanceSection.widget/1,
+          item: item,
+          period: "1y",
+          card: PerformanceSection.read({view_id, "1y", level, mode}, []),
+          state: %{mode: mode, level: level},
+          action: "/"
+        )
+
+      case = {view_id, level, mode}
+      assert {case, texts(html, "[data-role='composition-label']")} == {case, said}
+
+      assert [basis] =
+               texts(html, "[data-role='performance-basis']") ++
+                 texts(html, "[data-role='stack-basis-line']")
+
+      assert {case, text(html, "[data-role='#{line}']")} == {case, basis}
+      assert basis =~ "#{day(0)} · computed "
+    end
   end
 end

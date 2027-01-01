@@ -1076,6 +1076,8 @@ defmodule PortfolixirWeb.DashboardLive do
         # --- S32 W4 end ---
         # --- S32 W1 begin ---
         sections: %{},
+        # `PerformanceSection.superseded/1` by its scope and period.
+        superseded: %{},
         # The „Beitrag je Position“ widgets whose „Alle anzeigen“ is open,
         # by their id suffix.
         contribution_open: MapSet.new(),
@@ -1608,7 +1610,22 @@ defmodule PortfolixirWeb.DashboardLive do
         {{:section, item.kind, item.scope, {read_slot(item), elem(key, 2)}}, key}
       end
 
-    start_each(socket, subjects, :sections, &read_section(&1, selectors))
+    socket
+    |> hold_superseded(subjects)
+    |> start_each(subjects, :sections, &read_section(&1, selectors))
+  end
+
+  # ADR-0032 §6: what „Performance“ shows until its first read over a scope
+  # and a period has landed, looked up once, as the read starts.
+  defp hold_superseded(socket, subjects) do
+    for {_name, {"performance", scope, {period, _mode, _level}}} <- subjects, reduce: socket do
+      socket ->
+        update(socket, :superseded, fn held ->
+          Map.put_new_lazy(held, {scope, period}, fn ->
+            PerformanceSection.superseded({scope, period})
+          end)
+        end)
+    end
   end
 
   # „Performance“ at „Zeile“ is the section; its other sizes are Lane L's.
@@ -2062,14 +2079,19 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S32 W1 begin ---
   defp land({:section, _kind, _scope, _slot}, key, result, socket) do
-    answer =
-      case result do
-        {:ok, answer} -> answer
-        {:exit, _reason} -> :error
-      end
+    answer = section_answer(result)
 
-    update(socket, :sections, &Map.put(&1, key, answer))
+    socket
+    |> update(:sections, &Map.put(&1, key, answer))
+    |> update(:superseded, &drop_superseded(&1, key, answer))
   end
+
+  # Once a fresh series over the scope and the period has been shown, no
+  # switch of the section may bring the superseded one back.
+  defp drop_superseded(held, {"performance", scope, {period, _mode, _level}}, %{}),
+    do: Map.put(held, {scope, period}, nil)
+
+  defp drop_superseded(held, _key, _answer), do: held
 
   # --- S32 W1 end ---
 
@@ -4217,6 +4239,7 @@ defmodule PortfolixirWeb.DashboardLive do
       # --- S32 W4 end ---
       # Sprint 32 W1.
       :sections,
+      :superseded,
       :contribution_open,
       :tile_switches,
       :holdings_columns,
@@ -4735,6 +4758,7 @@ defmodule PortfolixirWeb.DashboardLive do
             assigns.sections,
             {item.kind, item.scope, {assigns.period, state.mode, state.level}}
           ),
+        last: Map.get(assigns.superseded, {item.scope, assigns.period}),
         action: (assigns.board && assigns.board[:path]) || "/",
         kept: benchmark_kept(assigns.page_address),
         keep: not assigns.editing and view_to_keep?(assigns, item),
@@ -4746,6 +4770,7 @@ defmodule PortfolixirWeb.DashboardLive do
       item={@item}
       period={@period}
       card={@card}
+      superseded={@last}
       state={@state}
       action={@action}
       kept={@kept}
