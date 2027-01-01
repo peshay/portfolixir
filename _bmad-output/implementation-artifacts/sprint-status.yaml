@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-12-19 (Sprint 42 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2027-01-01 (Sprint 43 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # requests, not assumed -- an issue's state lags the PR that fixes it.
 
 generated: 2026-07-25
-last_updated: 2026-12-19
+last_updated: 2027-01-01
 project: portfolixir
 project_key: NOKEY
 tracking_system: file-system
@@ -53,6 +53,25 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2027-01-01, Sprint 43) -- one sprint PR, branch
+# agent/claude/sprint-43; 21 commits with this close-out against D-3's about
+# 24 (13 build, two docs, four closing act, two records); no shrink. OPEN at
+# this record; the session merges it on the owner's word in chat.
+# D-1: 1 PASS (dashboard_holdings_widgets_test.exs: the parts add up to the
+# total as the API answers them; S and M print no total); 2 PASS
+# (performance_section_test.exs, a second session too); 3 PASS
+# (dashboard_drift.js: two clicks, five widths); 4 PASS
+# (cycles_projection_test.exs; two lenses against the previous engine over
+# thousands of random series); 5 PASS (contract 48, each figure with its
+# basis); 6 PASS: every gate passes, no S1 at promotion.
+# Regressions the sprint introduced, counted apart: 20 (ten S2, ten S3),
+# all fixed on the branch. Older: lines on #1357 and #1358.
+# No migration; epics.md unchanged; API: contract 48, additive.
+# M: Node 26.15.1, hono, tsx, sobelow 0.20.0; declined Playwright 1.66.1,
+# decimal 3.2.1 (#1583), saxy 1.7.1, codecov-action 7.2.0, BMAD 7.3, Elixir
+# 1.20, OTP 28. Retrospective: sprint-43-retro-2027-01-01.md; UAT:
+# uat-sprint43-2027-01-01/ (five steps of six with findings, all but one fixed).
 #
 # CLOSED OUT (2026-12-19, Sprint 42) -- a stack of two PRs (D-3): #1621
 # (M, R; 10 commits against about 11; merged 2026-12-19, release
