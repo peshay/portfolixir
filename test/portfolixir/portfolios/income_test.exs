@@ -8,6 +8,7 @@ defmodule Portfolixir.Portfolios.IncomeTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
+      base_world: 1,
       book_cash!: 4,
       book_cash!: 5,
       cash!: 3,
@@ -303,5 +304,118 @@ defmodule Portfolixir.Portfolios.IncomeTest do
                "currency, the currency they were credited in."
 
     assert report.computation_basis.currency =~ "read in its cash account's currency"
+  end
+
+  # User story (#1611, ADR-0062's second amendment of 2027-01-01, point 3):
+  # As the operator of more than one portfolio,
+  # I want one income report over every portfolio, as the deposits and the
+  # costs have,
+  # so that what came in stands beside what went out of the same accounts.
+  #
+  # Acceptance criteria:
+  # - Each month, each year and each position's row is the sum of the
+  #   portfolios' own reports; a security paid into two portfolios has one row
+  #   per payment currency, its payments counted together.
+  # - A payment without a rate is named from either portfolio and in no total.
+  # - The own report of a portfolio reads as it did.
+  # - A limit keeps the newest years and their payments and says so; the
+  #   positions stay the whole history's.
+  test "the report over every portfolio is the sum of the portfolios' own" do
+    first = base_world(name: "First")
+    second = base_world(name: "Second")
+    francs = paid_in(second, "CHF")
+    payer = create_security!(name: "Payer Inc", ticker: "PAY")
+    other = create_security!(name: "Other Inc", ticker: "OTH")
+
+    book_cash!(first, "dividend", "40", ~D[2024-09-16], security_id: payer.id)
+    book_cash!(first, "dividend", "73.62", ~D[2025-03-14], security_id: payer.id, taxes: "26.38")
+    book_cash!(first, "interest", "7", ~D[2025-03-31])
+    book_cash!(second, "dividend", "20", ~D[2025-03-20], security_id: payer.id)
+    book_cash!(second, "dividend", "300", ~D[2025-06-02], security_id: other.id)
+    book_cash!(francs, "interest", "9", ~D[2025-12-31], currency_code: "CHF")
+
+    owns = for world <- [first, second], do: Income.for_portfolio(world.portfolio.id)
+    report = Income.report()
+
+    sum = fn figure ->
+      owns |> Enum.map(figure) |> Enum.reduce(Decimal.new(0), &Decimal.add/2) |> digits()
+    end
+
+    year = fn own, year -> Enum.find(own.annual, &(&1.year == year)) end
+
+    of = fn own, n, key ->
+      if row = year.(own, n), do: Map.fetch!(row, key), else: Decimal.new(0)
+    end
+
+    assert Enum.map(report.annual, & &1.year) == [2025, 2024]
+
+    for row <- report.annual, key <- [:dividends_total, :interest_total, :total] do
+      assert digits(Map.fetch!(row, key)) == sum.(&of.(&1, row.year, key)), "#{row.year} #{key}"
+    end
+
+    assert for(row <- report.annual, do: {row.year, digits(row.total), paid_months(row)}) == [
+             {2025, "427", [{3, "120", "7"}, {6, "300", "0"}]},
+             {2024, "40", [{9, "40", "0"}]}
+           ]
+
+    assert for(
+             p <- report.positions,
+             do: {p.security_name, p.currency, base(p), p.payment_count, p.last_payment}
+           ) == [
+             {"Other Inc", "EUR", {"300", "0", "300"}, 1, ~D[2025-06-02]},
+             {"Payer Inc", "EUR", {"160", "26.38", "133.62"}, 3, ~D[2025-03-20]},
+             {nil, "EUR", {"7", "0", "7"}, 1, ~D[2025-03-31]}
+           ]
+
+    assert report.excluded == %{
+             count: 1,
+             currencies: [%{currency_code: "CHF", count: 1, securities: [], interest_count: 1}]
+           }
+
+    assert length(report.transactions) == 6
+    assert {report.limit, report.truncated} == {nil, false}
+    refute is_map_key(report, :portfolio_id)
+    assert report.computation_basis.series =~ "of every portfolio"
+    assert report.computation_basis.window =~ "full ledger history, grouped by booking date"
+    assert report.computation_basis.transactions =~ "the payments of the years in annual"
+
+    cut = Income.report(limit: 1)
+    assert {Enum.map(cut.annual, & &1.year), cut.limit, cut.truncated} == {[2025], 1, true}
+    assert cut.transactions |> Enum.map(& &1.year) |> Enum.uniq() == [2025]
+    assert cut.positions == report.positions
+    assert cut.computation_basis.window =~ "the newest 1 years of the full ledger history"
+
+    [own, _second] = owns
+
+    assert {own.portfolio_id, Enum.map(own.annual, &digits(&1.total))} ==
+             {first.portfolio.id, ["107", "40"]}
+
+    assert own.computation_basis.series =~ "bookings of the portfolio"
+  end
+
+  # User story (#1611):
+  # As the operator with portfolios in two base currencies,
+  # I want the report over every portfolio in one of them,
+  # so that the sum is in one currency, the one the deposits and costs use.
+  #
+  # Acceptance criteria:
+  # - Every payment is in the first portfolio's base currency, as the sibling
+  #   reads are; without a portfolio the report is empty and in EUR.
+  test "the report over every portfolio is in the first portfolio's base currency" do
+    empty = Income.report()
+    assert {empty.base_currency, empty.annual, empty.positions} == {"EUR", [], []}
+
+    put_rate!("USD", ~D[2025-08-13], "1.25")
+    dollars = base_world(name: "Dollars", currency: "USD")
+    euros = base_world(name: "Euros")
+    payer = create_security!(name: "Payer Inc", ticker: "PAY")
+
+    book_cash!(dollars, "interest", "10", ~D[2025-08-14], currency_code: "USD")
+    book_cash!(euros, "dividend", "80", ~D[2025-08-14], security_id: payer.id)
+
+    report = Income.report()
+    assert report.base_currency == "USD"
+    assert [%{year: 2025} = year] = report.annual
+    assert {digits(year.dividends_total), digits(year.interest_total)} == {"100", "10"}
   end
 end

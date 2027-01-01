@@ -1,7 +1,8 @@
 defmodule Portfolixir.Portfolios.Income do
   @moduledoc """
-  Read-time income report for one portfolio: the dividends and interest already
-  booked in the ledger, seen retrospectively (issue #331).
+  Read-time income report, for one portfolio (`for_portfolio/2`) or over every
+  portfolio (`report/1`): the dividends and interest already booked in the
+  ledger, seen retrospectively (issue #331).
 
   This is a pure aggregation of existing `dividend` and `interest` transactions
   — no external data, no forecast (the dividend calendar is issue #320). It
@@ -83,9 +84,41 @@ defmodule Portfolixir.Portfolios.Income do
     base_currency =
       Keyword.get_lazy(opts, :base_currency, fn -> base_currency_for(portfolio_id) end)
 
+    [portfolio_id: portfolio_id]
+    |> Ledger.list_transactions()
+    |> build(base_currency, opts)
+    |> Map.merge(%{portfolio_id: portfolio_id, computation_basis: computation_basis()})
+  end
+
+  @doc """
+  Builds the income report over every portfolio, in the fields of
+  `for_portfolio/2` without a `portfolio_id`.
+
+  Options: `:base_currency`; `:limit` keeps the newest `limit` years of
+  `annual` and their `transactions`, `positions` staying the whole history's,
+  `computation_basis.window` naming the cut (#776); `:as_of`, the day the
+  payments count up to, today by default.
+  """
+  def report(opts \\ []) do
+    limit = Keyword.get(opts, :limit)
+    base_currency = Keyword.get_lazy(opts, :base_currency, &default_base/0)
+    full = Ledger.list_transactions() |> build(base_currency, opts)
+    annual = newest_years(full.annual, limit)
+    years = MapSet.new(annual, & &1.year)
+
+    Map.merge(full, %{
+      annual: annual,
+      transactions: Enum.filter(full.transactions, &(&1.year in years)),
+      limit: limit,
+      # #1254: whether the limit left years of the matrix out.
+      truncated: length(annual) < length(full.annual),
+      computation_basis: every_portfolio_basis(full.annual, annual)
+    })
+  end
+
+  defp build(transactions, base_currency, opts) do
     entries =
-      [portfolio_id: portfolio_id]
-      |> Ledger.list_transactions()
+      transactions
       |> Ledger.counts_as_of(opts[:as_of])
       |> Enum.filter(&(&1.type in ["dividend", "interest"]))
       |> Enum.map(&entry(&1, base_currency))
@@ -93,16 +126,44 @@ defmodule Portfolixir.Portfolios.Income do
     {converted, unconverted} = Enum.split_with(entries, & &1.converted)
 
     %{
-      portfolio_id: portfolio_id,
       base_currency: base_currency,
       conversion_note: conversion_note(base_currency),
-      computation_basis: computation_basis(),
       unconverted_count: length(unconverted),
       excluded: excluded(unconverted),
       annual: annual(converted, unconverted),
       positions: positions(converted),
       transactions: Enum.map(entries, &detail/1)
     }
+  end
+
+  # #776: a limit keeps the newest years of the matrix (sorted newest first);
+  # the window names the cut when one happened, so a shorter answer never
+  # reads as a shorter history.
+  defp newest_years(annual, nil), do: annual
+  defp newest_years(annual, n) when is_integer(n) and n > 0, do: Enum.take(annual, n)
+
+  defp every_portfolio_basis(full, kept) do
+    history =
+      if length(kept) < length(full),
+        do: "the newest #{length(kept)} years of the full ledger history",
+        else: "full ledger history"
+
+    Map.merge(computation_basis(), %{
+      series: series("every portfolio"),
+      window:
+        history <>
+          ", grouped by booking date; a booking dated after today counts from its day",
+      transactions:
+        "the payments of the years in annual, newest first; a limit leaves out the years " <>
+          "before them here too, while positions always sum the full ledger history"
+    })
+  end
+
+  defp default_base do
+    case Portfolios.first_portfolio() do
+      %{base_currency_code: base} when is_binary(base) -> base
+      _none -> "EUR"
+    end
   end
 
   # K07: what no total could include, named as the costs facet names it —
@@ -135,10 +196,7 @@ defmodule Portfolixir.Portfolios.Income do
 
   defp computation_basis do
     %{
-      series:
-        "dividend and interest bookings of the portfolio; gross is net (gross_amount) plus " <>
-          "the withheld tax (taxes), read alike on a dividend and on an interest booking, " <>
-          "a bond's coupon included; a booking without taxes has gross equal to net",
+      series: series("the portfolio"),
       currency:
         "each booking is read in its cash account's currency, the currency it was " <>
           "credited in, and converted from it",
@@ -158,6 +216,12 @@ defmodule Portfolixir.Portfolios.Income do
           "native_tax and native_net in that currency, gross, tax and net their conversion; " <>
           "an excluded payment is in no row"
     }
+  end
+
+  defp series(whose) do
+    "dividend and interest bookings of #{whose}; gross is net (gross_amount) plus " <>
+      "the withheld tax (taxes), read alike on a dividend and on an interest booking, " <>
+      "a bond's coupon included; a booking without taxes has gross equal to net"
   end
 
   @doc """

@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.ApiV1CashflowFacetsTest do
-  # The cash-flow page's roll-ups over the API: realized gains (#724),
+  # The cash-flow roll-ups over the API: realized gains (#724), income (#1611),
   # deposits and withdrawals (#725) and costs (#726). The figures are held by
-  # realized_gains_test.exs, external_flows_test.exs and costs_test.exs of
+  # realized_gains_test.exs, income_test.exs, external_flows_test.exs and costs_test.exs of
   # test/portfolixir/portfolios; here is what each read serves and states.
   use PortfolixirWeb.ConnCase, async: true
 
@@ -9,7 +9,9 @@ defmodule PortfolixirWeb.ApiV1CashflowFacetsTest do
     only: [
       add_depot: 2,
       base_world: 0,
+      base_world: 1,
       book_cash!: 4,
+      book_cash!: 5,
       buy!: 3,
       create_security!: 1,
       deliver_untraded!: 4,
@@ -107,6 +109,58 @@ defmodule PortfolixirWeb.ApiV1CashflowFacetsTest do
     own = api_data("/api/v1/securities/#{delivered.id}/trades")
     assert [%{"date" => "2026-02-02", "quantity" => "2.5"}] = own["orphan_sells"]
     assert own["computation_basis"]["orphan_sells"] =~ "unmatched_sells"
+  end
+
+  # User story (#1611; ADR-0062's second amendment of 2027-01-01, point 3):
+  # As the operating LLM agent,
+  # I want the income of every portfolio over the API, beside the deposits and
+  # the costs,
+  # so that I add up no portfolio by hand.
+  #
+  # Acceptance criteria:
+  # - Two portfolios' payments stand in one matrix, one table of positions and
+  #   one list of payments, every amount a decimal string, in the fields the
+  #   read of one portfolio has; no portfolio is named.
+  # - A payment without a rate is in no total, counted and named.
+  # - The basis states the series, the window, the reference and the gaps.
+  test "income is served over every portfolio, with what was left out and the basis" do
+    first = base_world(name: "First")
+    second = base_world(name: "Second")
+    payer = create_security!(name: "Payer Inc")
+
+    book_cash!(first, "dividend", "73.62", ~D[2026-01-15], security_id: payer.id, taxes: "26.38")
+    book_cash!(second, "interest", "8", ~D[2026-02-10])
+
+    pounds =
+      add_depot(second.portfolio, currency: "GBP", depot_name: "GBP Depot", cash_name: "GBP Cash")
+
+    book_cash!(Map.merge(second, pounds), "interest", "5", ~D[2026-02-11], currency_code: "GBP")
+
+    data = api_data("/api/v1/income")
+    own = api_data("/api/v1/portfolios/#{first.portfolio.id}/income")
+
+    assert Map.keys(own) -- Map.keys(data) == ["portfolio_id"]
+    assert Map.keys(data) -- Map.keys(own) == ["transactions_limit", "transactions_truncated"]
+
+    assert [%{"year" => 2026, "total" => "108", "excluded_count" => 1} = year] = data["annual"]
+    assert year["months"]["1"] == %{"dividends" => "100", "interest" => "0"}
+    assert year["months"]["2"] == %{"dividends" => "0", "interest" => "8"}
+
+    assert for(p <- data["positions"], do: {p["security_name"], p["gross"], p["tax"], p["net"]}) ==
+             [{"Payer Inc", "100", "26.38", "73.62"}, {nil, "8", "0", "8"}]
+
+    assert [%{"currency" => "GBP", "converted" => false, "net" => nil} | _older] =
+             data["transactions"]
+
+    assert %{"count" => 1, "currencies" => [%{"currency_code" => "GBP"}]} = data["excluded"]
+
+    for {key, said} <- [
+          {"series", "of every portfolio"},
+          {"window", "full ledger history, grouped by booking date"},
+          {"reference", "EUR hub"},
+          {"gaps", "excluded from every total"}
+        ],
+        do: assert(data["computation_basis"][key] =~ said, key)
   end
 
   # User story (#725):

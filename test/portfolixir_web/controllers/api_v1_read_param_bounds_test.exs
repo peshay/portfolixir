@@ -96,7 +96,8 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     asset_class_caps consumer ack_cursor page max_rows assignment actor_type operation
     include_scenarios security_id portfolio_id
     securities_account_id classification_id category_id cluster_id plan_id view_id target_id
-    running_balance_for min_depth include_manual order trades_limit calendar)
+    running_balance_for min_depth include_manual order trades_limit calendar
+    transactions_limit)
   @numbers ~w(offset days year top_n tax_year windows)
   @dates ~w(from to as_of since due_before)
 
@@ -182,6 +183,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     "/api/v1/exchange_rates" => ~w(limit),
     "/api/v1/snapshots" => ~w(limit),
     "/api/v1/realized_gains" => ~w(limit trades_limit),
+    "/api/v1/income" => ~w(limit transactions_limit),
     "/api/v1/external_flows" => ~w(limit),
     "/api/v1/costs" => ~w(limit)
   }

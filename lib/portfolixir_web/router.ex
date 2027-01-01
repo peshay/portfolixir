@@ -264,6 +264,7 @@ defmodule PortfolixirWeb.Router do
 
     get("/holdings/by_security", HoldingsBySecurityController, :index)
     get("/realized_gains", RealizedGainsController, :index)
+    get("/income", IncomeController, :every_portfolio)
     get("/external_flows", ExternalFlowsController, :index)
     get("/costs", CostsController, :index)
     # I18 modes 1 and 2 (Sprint 25 plan D-3): what each sale missed, per
