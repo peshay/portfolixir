@@ -1,25 +1,23 @@
-// The starters of Wealth's four tabs against the tabs, in a real browser
-// (Sprint 32 W1 to W4; I57; plan D-7; board ux-design-2026-11-25-sprint32/02),
-// driven by test/browser/wealth_starters_test.exs, which boots the endpoint,
-// seeds the review seed, stores each starter as the boot does and passes, per
-// starter, its dashboard's id, the Wealth tab's address and its sections in
-// order: the widget's kind, the section's root on Wealth and the parts of it to
-// compare.
+// Starters against the pages that draw their sections beside a form, in a real
+// browser (Sprint 32 W3 and W4; I57; plan D-7; board
+// ux-design-2026-11-25-sprint32/02), driven by
+// test/browser/starter_pages_test.exs, which boots the endpoint, seeds the
+// review seed, stores each starter as the boot does and passes, per starter, its
+// dashboard's id, the page's address and its sections in order: the widget's
+// kind, the section's root on the page and the parts of it to compare.
 //
-// Each dashboard and each tab is opened once, in German at 1200 px, two starters
+// Each dashboard and each page is opened once, in German at 1200 px, two starters
 // side by side, and once every read has landed answers:
 //   - the kinds and the sizes of the dashboard's widgets in the grid's order;
-//   - whether the tab's section roots stand in the same order;
-//   - each part's text, in the widget and in the tab's section, its whitespace
+//   - whether the page's section roots stand in the same order;
+//   - each part's text, in the widget and in the page's section, its whitespace
 //     collapsed (a part found in neither is reported missing). A part is a
-//     selector, or `[widget, tab]` where the two sides differ;
-//     "all:<selector>" reads every match, in order, and "name@<selector>" that
-//     data attribute of every match;
-//   - the tab's parts again with the first one's text changed, so the test sees
+//     selector; "all:<selector>" reads every match, in order;
+//   - the page's parts again with the first one's text changed, so the test sees
 //     its comparison name a difference;
 //   - at 393 px each finding of „Eigene Regeln“, in the widget and on the
-//     tab: its line, and every place a reader sees it in;
-//   - in a rule's dialog, which only the tab opens, the marker and the
+//     page: its line, and every place a reader sees it in;
+//   - in a rule's dialog, which only the page opens, the marker and the
 //     indent its version list draws.
 //
 // Prints one JSON object on stdout: {"starters": {...}, "broken": [...]}, what
@@ -35,17 +33,15 @@ const VIEWPORT = { width: 1200, height: 900 };
 const PHONE = { width: 393, height: 852 };
 
 // Each part's text inside `rootSelector` (the element itself where it
-// matches), whitespace collapsed; null where the root or the part is
-// missing. `side` is 0 for the widget, 1 for the tab; `change` changes the first
-// part's text first.
-async function read(page, rootSelector, parts, side, change = false) {
+// matches), whitespace collapsed; null where the root or the part is missing.
+// `change` changes the first part's text first.
+async function read(page, rootSelector, parts, change = false) {
   return page.evaluate(
     ([rootSel, partSels, changeFirst]) => {
       const root = document.querySelector(rootSel);
       if (!root) return { root: false, texts: partSels.map(() => null) };
       const within = (sel) => (root.matches(sel) ? root : root.querySelector(sel));
-      // "all:<selector>": every match inside the root, in order;
-      // "name@<selector>": what each says in that data attribute.
+      // "all:<selector>": every match inside the root, in order.
       const every = (sel) => Array.from(root.querySelectorAll(sel));
       const clean = (node) => node.textContent.replace(/\s+/g, " ").trim();
       if (changeFirst) {
@@ -53,8 +49,6 @@ async function read(page, rootSelector, parts, side, change = false) {
         if (first) first.textContent = "0" + first.textContent.replace(/\d/g, (digit) => (Number(digit) + 1) % 10);
       }
       const texts = partSels.map((sel) => {
-        const [, name, marked] = sel.match(/^(\w+)@(.+)$/) || [];
-        if (name) return every(marked).map((node) => node.dataset[name]).join(" | ") || null;
         if (sel.startsWith("all:")) {
           const nodes = every(sel.slice(4));
           return nodes.length ? nodes.map(clean).join(" | ") : null;
@@ -64,7 +58,7 @@ async function read(page, rootSelector, parts, side, change = false) {
       });
       return { root: true, texts };
     },
-    [rootSelector, parts.map((part) => (Array.isArray(part) ? part[side] : part)), change]
+    [rootSelector, parts, change]
   );
 }
 
@@ -122,21 +116,21 @@ async function compare(page, starter) {
     .evaluateAll((nodes) => nodes.map((n) => ({ kind: n.dataset.widgetKind, size: n.dataset.size })));
   const widgets = [];
   for (const section of starter.sections) {
-    widgets.push(await read(page, "[data-widget-kind='" + section.kind + "']", section.parts, 0));
+    widgets.push(await read(page, "[data-widget-kind='" + section.kind + "']", section.parts));
   }
   if (rules) lines.widget = await findingLines(page, "[data-widget-kind='own_rules']");
 
-  await visit(page, base + starter.wealth + (starter.wealth.includes("?") ? "&" : "?") + "locale=de");
+  await visit(page, base + starter.page + "?locale=de");
   await settle(page);
-  const ordered = await inOrder(page, starter.sections.map((s) => s.wealth_root));
-  const wealth = [];
-  for (const section of starter.sections) wealth.push(await read(page, section.wealth_root, section.parts, 1));
+  const ordered = await inOrder(page, starter.sections.map((s) => s.page_root));
+  const sections = [];
+  for (const section of starter.sections) sections.push(await read(page, section.page_root, section.parts));
   const [first] = starter.sections;
-  const changed = await undone(page, () => read(page, first.wealth_root, first.parts, 1, true));
-  if (rules) lines.tab = await findingLines(page, rules.wealth_root);
+  const changed = await undone(page, () => read(page, first.page_root, first.parts, true));
+  if (rules) lines.page = await findingLines(page, rules.page_root);
   const versions = rules ? await versionList(page) : null;
 
-  return { drawn, ordered, widgets, wealth, changed, lines, versions };
+  return { drawn, ordered, widgets, page: sections, changed, lines, versions };
 }
 
 (async () => {

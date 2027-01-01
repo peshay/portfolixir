@@ -12,11 +12,12 @@ const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 
 const url = process.argv[2];
-// Two ⓘ on Wealth whose open panels cover neither the other's summary nor
-// the page title: the view switcher's (its panel opens below, #1336) and
-// Invested capital's.
-const A = "details.view-switcher__help.metric-tooltip";
-const B = "#kpi-invested details.metric-tooltip";
+// The ⓘ of two sections of a dashboard, A under B, so that A's panel, which
+// opens downwards, never covers B's summary.
+const A = "#dashboard-contribution details[data-role='section-info']";
+const B = "#dashboard-wealth-key-figures details[data-role='section-info']";
+// What stands under no panel: the lower section's foot.
+const ELSEWHERE = "#dashboard-contribution [data-role='widget-scope']";
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -51,9 +52,9 @@ async function activeIs(page, selector) {
   return page.evaluate((s) => document.activeElement === document.querySelector(s), selector);
 }
 
-// Where Wealth's key-figure cards lie.
-async function cards(page) {
-  return page.$$eval("#portfolio-kpis article", (els) =>
+// Where the dashboard's sections lie.
+async function sections(page) {
+  return page.$$eval("#dashboard-grid > .dashboard-widget", (els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
       return [el.id, r.left, r.top, r.width, r.height];
@@ -72,16 +73,16 @@ async function pointer(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await ready(page);
 
-  // Opening one closes any other. Its panel floats: no card moves (#1350).
+  // Opening one closes any other. Its panel floats: no section moves (#1350).
   await settle(page);
-  const before = await cards(page);
-  check(before.length === 7, "Wealth shows " + before.length + " key-figure cards");
+  const before = await sections(page);
+  check(before.length === 2, "the dashboard shows " + before.length + " sections");
   await page.click(A + " > summary");
   await expectOpen(page, ["A"], "A did not open alone");
-  const after = await cards(page);
+  const after = await sections(page);
   check(
     JSON.stringify(after) === JSON.stringify(before),
-    "the view switcher's ⓘ moved the key figures: " + JSON.stringify({ before, after })
+    "the contribution's ⓘ moved the sections: " + JSON.stringify({ before, after })
   );
   await page.click(B + " > summary");
   await expectOpen(page, ["B"], "opening B left");
@@ -147,7 +148,7 @@ async function touch(browser) {
   await expectOpen(page, ["B"], "the tap did not open B");
   await page.tap(B + " > p[role='tooltip']");
   await expectOpen(page, ["B"], "a tap inside B's panel left");
-  await page.tap("h1");
+  await page.tap(ELSEWHERE);
   await expectOpen(page, [], "a tap elsewhere left");
 
   await leave(context);

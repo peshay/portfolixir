@@ -29,14 +29,11 @@ async function nextFrame(page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
 }
 
-// The stacked chart's bar, the component's first user: its three groups
-// (level, classification, sort), measured by the ids and roles the bar
-// carried before the component, so a run on either side of the extraction
-// reads the same boxes.
+// The stacked chart's bar, the component's first user: its two groups,
+// classification and sort; the level stands in the section's head.
 const STACK_GROUPS = [
-  ["#stack-level-label", "[data-role='stack-level']"],
-  ["label[for='stack-classification']", "#stack-classification"],
-  ["#stack-sort-label", "[data-role='stack-sort']"]
+  ["label[for='stack-classification-section']", "#stack-classification-section"],
+  ["#stack-sort-label-section", "[data-role='stack-sort']"]
 ];
 
 function measure(page, groups, barSelector) {
@@ -90,6 +87,7 @@ function ownWidths(page, groups) {
 //   one edge 10 px after the widest label;
 // - "above" (B): every label above its control, both at the bar's left edge,
 //   4 px between the two and 10 px down to the next label.
+// A bar of one group is told apart by its gap alone, 8 or 10 px.
 function layoutOf(m) {
   const near = (a, b) => Math.abs(a - b) <= 1;
   const g = m.groups;
@@ -99,6 +97,7 @@ function layoutOf(m) {
   ]);
   if (Math.max(...mids) - Math.min(...mids) <= 3) {
     const exact = g.every(({ label, control }) => near(control.left - label.right, 8));
+    if (g.length === 1 && !exact && near(g[0].label.left, 0) && near(g[0].control.left, g[0].label.width + 10)) return { layout: "column", exact: true };
     return { layout: "line", exact };
   }
   const widest = Math.max(...g.map(({ label }) => label.width));
@@ -120,7 +119,7 @@ function layoutOf(m) {
 }
 
 // The options of a segmented control (DESIGN.md, {components.selected-segment};
-// UX-DR6, UX-DR18), on the period's: the ring a focused one draws and what a
+// UX-DR6, UX-DR18), on the level's: the ring a focused one draws and what a
 // choice changes on it.
 function readOptions(page) {
   return page.evaluate(() => {
@@ -132,7 +131,7 @@ function readOptions(page) {
       return seen;
     };
     const accent = computed("var(--color-accent)");
-    const track = document.querySelector("[data-role='period-tokens']");
+    const track = document.querySelector("[data-role='performance-level']");
     return {
       ring: "2px solid " + accent + " 2px",
       fill: computed("var(--color-on-accent)") + " on " + accent,
@@ -151,13 +150,18 @@ function readOptions(page) {
 }
 
 async function optionErrors(page) {
-  const other = "[data-role='period-tokens'] button[phx-value-period='max']";
+  const option = (level) => "[data-role='performance-level'] button[phx-value-level='" + level + "']";
+  const choose = async (level) => {
+    await page.focus(option(level));
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(option(level) + "[aria-pressed='true']");
+    await settle(page);
+  };
   const before = await readOptions(page);
-  await page.focus(other);
-  await page.keyboard.press("Enter");
-  await page.waitForSelector(other + "[aria-pressed='true']");
-  await nextFrame(page);
+  await choose("security");
   const { ring, fill, options } = await readOptions(page);
+  // Back to the level whose bar holds both groups.
+  await choose("category");
   console.error(JSON.stringify({ before: before.options, after: options }));
   const errors = [];
   const chosen = options.filter((option) => option.chosen);
@@ -171,8 +175,8 @@ async function optionErrors(page) {
   return errors;
 }
 
-// The options under a finger: every one the page draws, the period's, the
-// chart's unit and the bar's, whatever rule gives it its height.
+// The options under a finger: every one the page draws, the dashboard's period,
+// the chart's unit and level and the bar's, whatever rule gives it its height.
 async function touchErrors(page) {
   const options = await page.evaluate(() =>
     [...document.querySelectorAll(".segmented-control__option")]
@@ -180,7 +184,8 @@ async function touchErrors(page) {
       .map((option) => ({ name: option.textContent.trim(), height: option.getBoundingClientRect().height }))
   );
   console.error(JSON.stringify({ touch: options }));
-  if (!options.some(({ name }) => name === "Max")) return ["the period's options are not drawn"];
+  const drawn = await page.evaluate(() => ["dashboard-period", "chart-series", "performance-level", "stack-sort"].filter((role) => !document.querySelector("[data-role='" + role + "'] .segmented-control__option")));
+  if (drawn.length > 0) return ["no option is drawn of " + drawn.join(", ")];
   return options.filter(({ height }) => height < 44).map(({ name, height }) => name + " is " + height + " px high under a finger");
 }
 
@@ -229,14 +234,14 @@ async function inEachLocale(browser, walk) {
 // in German, whose „Klassifizierung“ is the longest label, each in Inter
 // and in DejaVu Sans (fonts.js); every control keeps the width its content
 // asks for, none leaves the bar and the page never scrolls sideways. On the
-// same pages the segmented options: at 1200 px one of the period's is focused
+// same pages the segmented options: at 1200 px one of the level's is focused
 // and chosen by keyboard; under a finger, on a phone (390 px) and on a tablet
 // (1024 px), each on the page is 44 px high.
 async function stackBarLayout(browser) {
   const errors = [];
   await inEachLocale(browser, async (page, locale) => {
     await ready(page, args.path);
-    await page.waitForSelector("#stack-legend tbody tr");
+    await page.waitForSelector("#stack-legend-section tbody tr");
     await settle(page);
     const readAt = async (width) => {
       await resize(page, width);
@@ -265,24 +270,20 @@ async function stackBarLayout(browser) {
 // --- S30 W1 begin: I43 (board ux-design-2026-11-15-sprint30/01-axis-start
 // ④ and ⑤, answer C) ---
 
-// The bar at „Gesamt“ in „Wert“: the level and the axis, two groups.
-const AXIS_GROUPS = [
-  ["#stack-level-label", "[data-role='stack-level']"],
-  ["#stack-axis-label", "[data-role='stack-axis']"]
-];
+// The bar at „Gesamt“ in „Wert“: the axis alone.
+const AXIS_GROUPS = [["#stack-axis-label-section", "[data-role='stack-axis']"]];
 
 // The axis-break mark's box and the bottom grid line's, in CSS px.
 function measureMark(page) {
   return page.evaluate(() => {
     const round = (n) => Math.round(n * 10) / 10;
-    const frame = document.querySelector("#performance-figure .chart-frame");
-    const lines = [...frame.querySelectorAll("g.chart-axes line")];
-    const grid = lines[0].getBoundingClientRect();
-    const mark = frame.querySelector("g.chart-axis-break rect");
+    const frame = document.querySelector("#dashboard-performance-figure .chart-frame");
+    const area = frame.querySelector(".chart-frame__area").getBoundingClientRect();
+    const grid = frame.querySelector("g.chart-axes line").getBoundingClientRect();
+    const mark = frame.querySelector(".chart-axis-break rect");
     const r = mark && mark.getBoundingClientRect();
     return {
-      inside: frame.hasAttribute("data-axis-inside"),
-      grid: { left: round(grid.left), y: round(grid.top + grid.height / 2) },
+      grid: { left: round(area.left), y: round(grid.top + grid.height / 2) },
       mark: r && {
         left: round(r.left),
         right: round(r.right),
@@ -294,19 +295,18 @@ function measureMark(page) {
   });
 }
 
-// I43: the bar at „Gesamt“ in „Wert“ gains „Achse“ after „Ebene“ and keeps
-// the stacked chart's fold and floor: one line at 1200 and 900 px, the label
-// column at 1024 px, labels above at 390 and 320 px, in English and German,
-// in Inter and DejaVu Sans; no control leaves the bar. The axis-break mark,
-// 15 x 13 CSS px at every width, sits on the bottom grid line: inside the
-// plot from its left edge while the values stand in the gutter, in the
-// gutter with its right edge on the plot's while they stand inside (⑤).
+// I43: the bar at „Gesamt“ in „Wert“ holds „Achse“ and keeps the stacked
+// chart's fold and floor: one line at 1200 and 900 px, the label column at
+// 1024 px, its label above at 390 and 320 px, in English and German, in Inter
+// and DejaVu Sans; the control does not leave the bar. The axis-break mark,
+// 15 x 13 CSS px at every width, sits on the bottom grid line, inside the plot
+// from its left edge, since the values stand in the gutter at every width.
 async function stackAxisLayout(browser) {
   const errors = [];
   const near = (a, b) => Math.abs(a - b) <= 1;
   await inEachLocale(browser, async (page, locale) => {
     await ready(page, args.path);
-    await page.waitForSelector("#performance-figure g.chart-axis-break");
+    await page.waitForSelector("#dashboard-performance-figure .chart-axis-break");
     await settle(page);
     for (const width of [1200, 1024, 900, 390, 320]) {
       await resize(page, width);
@@ -321,17 +321,12 @@ async function stackAxisLayout(browser) {
         errors.push(label + "missing");
         continue;
       }
-      const { grid, inside } = mark;
-      const box = mark.mark;
-      const placed = inside ? near(box.right, grid.left - 0.5) : near(box.left, grid.left + 0.5);
+      const { grid, mark: box } = mark;
       if (!near(box.width, 15) || !near(box.height, 13)) {
         errors.push(label + "not 15 x 13 px " + JSON.stringify(mark));
       }
-      if (!placed || !near(box.y, grid.y)) {
+      if (!near(box.left, grid.left + 0.5) || !near(box.y, grid.y)) {
         errors.push(label + "not at the plot's foot " + JSON.stringify(mark));
-      }
-      if ((width <= 390 && !inside) || (width === 1200 && inside)) {
-        errors.push(label + "the values stand " + (inside ? "inside" : "outside") + " " + JSON.stringify(mark));
       }
     }
   });

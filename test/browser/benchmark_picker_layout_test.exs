@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.Browser.BenchmarkPickerLayoutTest do
-  # Holdings' benchmark picker at 1200 and 390 px, in a real browser
-  # (Sprint 29, the closing act of #1416; board
+  # The benchmark picker of the section „Performance“ at 1200 and 390 px, in a
+  # real browser (Sprint 29, the closing act of #1416; board
   # ux-design-2026-11-12-sprint29/02 ① and ⑥). LiveViewTest lays nothing
   # out, so this test boots the endpoint on a free loopback port and
   # measures the picker in Chromium through `benchmark_picker_layout.js`
@@ -13,6 +13,8 @@ defmodule PortfolixirWeb.Browser.BenchmarkPickerLayoutTest do
   # async: false -- the sandbox is shared with the LiveView processes the
   # browser's requests start. Synthetic data only, no external network.
   use PortfolixirWeb.ConnCase, async: false
+
+  import Portfolixir.DashboardFixtures, only: [section_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
@@ -72,7 +74,7 @@ defmodule PortfolixirWeb.Browser.BenchmarkPickerLayoutTest do
         {"benchmark[]", "security:#{watched.id}"}
       ])
 
-    result = run!(@script, %{url: base_url <> "/portfolio?" <> query})
+    result = run!(@script, %{url: base_url <> section_path!("performance") <> "?" <> query})
     assert result["ok"] == true, inspect(result)
   end
 end

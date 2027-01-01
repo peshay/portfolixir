@@ -1,11 +1,12 @@
-defmodule PortfolixirWeb.Browser.WealthTest do
-  # Wealth (/portfolio) in a real browser: where its boxes land, how its
+defmodule PortfolixirWeb.Browser.SectionWidgetsTest do
+  # The widgets of „Bestände“ and „Allokation & Ziele“, the section
+  # „Performance“ and „Gesamtwert“'s total in a real browser: where their boxes land, how their
   # tables, notes and marks are drawn, and what a tap or a period switch
   # leaves on the screen (#1366; board
   # `mockups/ux-design-2026-11-15-sprint30/02-wealth-polish`). LiveViewTest
   # renders the server's markup and applies no CSS and runs no client script,
   # so this test boots the endpoint on a free loopback port and drives
-  # Chromium through `wealth.js` with Playwright, on the review seed
+  # Chromium through `section_widgets.js` with Playwright, on the review seed
   # (priv/demo/finding_surfaces_seed.exs) the board measured.
   #
   # No other walk measures the contributions' rows on a phone or the heads the
@@ -20,65 +21,42 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   # browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.DashboardFixtures,
+    only: [dashboard!: 2, item: 4, section_path!: 2, starter_path!: 1]
+
   import PortfolixirWeb.BrowserWalk, only: [locales: 0, run!: 2, serve!: 0]
   import PortfolixirWeb.ReviewSeedBoard, only: [load_seed!: 0]
 
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
-  alias Portfolixir.Fx
-  alias Portfolixir.Fx.RateSync
-
-  # Moves the franc's rate at each sync, so the totals change, and leaves the
-  # dollar without one, so the note that offers the sync stays.
-  defmodule MovingRates do
-    @moduledoc false
-    @behaviour Portfolixir.Fx.RateSync.Provider
-
-    @impl true
-    def id, do: :fake
-
-    @impl true
-    def fetch(_opts) do
-      %{rate: rate} = Fx.latest("EUR", "CHF")
-
-      {:ok,
-       [
-         %{
-           base_currency: "EUR",
-           quote_currency: "CHF",
-           date: Portfolixir.Clock.today(),
-           rate: Decimal.mult(rate, "1.5"),
-           source: "auto"
-         }
-       ]}
-    end
-  end
 
   @moduletag :browser
   @moduletag timeout: 180_000
 
-  @script Path.expand("wealth.js", __DIR__)
+  @script Path.expand("section_widgets.js", __DIR__)
 
   setup do
     %{base_url: serve!()}
   end
 
-  # Walks one case of the script over the review seed.
-  defp walk!(name, base_url) do
+  # Walks one case of the script over the review seed, on the dashboard whose
+  # address `stored` answers.
+  defp walk!(name, base_url, stored) do
     load_seed!()
-    assert run!(@script, %{base_url: base_url, case: name, locales: locales()}) == %{"ok" => true}
+    args = %{base_url: base_url, case: name, path: stored.(), locales: locales()}
+    assert run!(@script, args) == %{"ok" => true}
   end
 
   # User story (#1366; board 02 ①, plan D-7 answer A; Sprint 24's design
   # critic on #1388):
-  # As the operator reading Wealth's positions at 1200 px with all eight
-  # figure columns,
+  # As the operator reading „Positionen“ as a table at 1200 px,
   # I want a figure's note under it on one line, each depot on one line and a
   # long name wrapped in its own column,
   # so that a noted row is as tall as the others and P&L stays in view.
   #
-  # Acceptance criteria (the review seed, /portfolio at 1200 px, the eight
-  # columns of #1322, German and English, in Inter and in DejaVu Sans):
+  # Acceptance criteria (the review seed, „Bestände“ at 1200 px, six columns,
+  # the most it draws as a table there, German and English, in Inter and in
+  # DejaVu Sans):
   # - A note's first phrase („ohne Wechselkurs“, „kein Preis“,
   #   „Handelspreis“) never breaks, and every note is one line: a row with
   #   a note is at most one note line (17 px) taller than the plainest row,
@@ -101,8 +79,8 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   # so that „Beitrag“ is never scrolled out of view with no cue.
   #
   # Acceptance criteria:
-  # - From 820 px of its block the section draws its table and no rows, at
-  #   819 px its rows and no table, in a window of 1200 px both times.
+  # - From 822 px of the dashboard, 820 px of the tile, the section draws its
+  #   table, at 821 px its rows, in a window of 1200 px both times.
   #
   # And (FR-41, board fr41-2026-09-25/01 pick A; its repairs R2 and R4 on
   # board ux-review-2026-10-03/01; #1055), on the same table:
@@ -119,9 +97,9 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   #   2 px rule.
   # - The mark of days counted zero is a dashed pill in the warning colour,
   #   on a position's row and on a line of the remainder alike.
-  # - At 820 px the table fits its scroller in Inter. In one too narrow for
-  #   it no figure and no word of a name breaks, and the name column keeps
-  #   14ch; the page hyphenates in its own language.
+  # - In a scroller too narrow for the table no figure and no word of a name
+  #   breaks, and the name column keeps 14ch; the page hyphenates in its own
+  #   language.
   #
   # And (#411; ADR-0022), on the same page:
   # As a maintainer who picked another accent than violet,
@@ -139,51 +117,37 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   # Acceptance criteria:
   # - It is muted in a badge in the gain's colour and in one in the loss's.
   #
-  # And (#1055, board J2), in the section "Data quality":
+  # And (#1055, board J2; I1, #1351), in „Datenqualität“:
   # As a maintainer whose total has more than one finding,
   # I want the notes not to touch,
   # so that each reads as one finding.
   #
   # Acceptance criteria:
   # - They stand one step of the spacing scale (--space-2) apart.
+  # - The folded notes' line has no marker of the browser's and reads
+  #   „Details anzeigen“, open „Details ausblenden“.
   test "at 1200 px positions, contributions, chart line, badge and notes are drawn as picked", %{
     base_url: base_url
   } do
-    walk!("holdings", base_url)
+    walk!("holdings", base_url, &holdings/0)
   end
 
-  # User story (#1366; board 02 ②; Sprint 27's closing act, UAT
-  # screenshots 01 and 04; the owner on a tablet, 2026-11-11):
-  # As the operator reading the stacked chart beside its legend,
-  # I want the axis values beside the plot, not over its bands,
-  # so that a value never sits on a solid band behind a heavy halo.
-  #
-  # Acceptance criteria (the review seed, /portfolio?level=category):
-  # - At 1200 px the chart beside its legend keeps its values outside the
-  #   plot: every value's right edge left of the plot's left edge, inside
-  #   the chart's box, in Inter and DejaVu Sans.
-  # - At 390 px the same (Sprint 38 K3, board
-  #   ux-design-2026-12-08-sprint38/02 ② and rule 4: the chart language's
-  #   gutter at every width, where the values stood inside the plot on a
-  #   phone before; #1358's open line).
-  #
-  # And (FR-41, UX-DR27; board ux-review-2026-10-03/01, R3 and R5; UX-DR6),
-  # on the phone's page:
+  # User story (FR-41, UX-DR27; board ux-review-2026-10-03/01, R3 and R5;
+  # UX-DR6):
   # As the operator reading „Beitrag je Position“ on a phone,
   # I want the figures as one right-aligned column down to the sum and
   # „Alle … anzeigen“ as a target I can hit and a focus I can see,
   # so that the remainder does not stand out of line and the hidden positions
   # are one tap away.
   #
-  # Acceptance criteria:
-  # - Every row has its figure beside its name; the remainder's name and
-  #   figure keep the other rows' edges while its muted band reaches past
-  #   them; the sum row is bold under a strong 2 px rule.
+  # Acceptance criteria (the review seed, „Bestände“ at 390 px, touch, in
+  # Inter and in DejaVu Sans):
+  # - Each name stands on one left and each figure on one right edge, the
+  #   remainder's and the sum's too.
   # - „Alle … anzeigen“ is 44 px high, a link button elsewhere is not; on
   #   focus it draws the 2 px accent ring 2 px off.
-  test "the stack's values stand outside its plot; a phone's contribution rows keep their edges",
-       %{base_url: base_url} do
-    walk!("stack_gutter", base_url)
+  test "a phone's contribution rows keep their edges", %{base_url: base_url} do
+    walk!("contribution_rows", base_url, &holdings/0)
   end
 
   # User story (#875, #1339, #1366):
@@ -194,8 +158,7 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   # so that the centre is the one answer to a tap, the rows I read do not fold
   # shut under me, and tabbing to „Positionen“ is not a step into nothing.
   #
-  # Acceptance criteria (the review seed, /portfolio?tab=allocation, 390 px,
-  # touch):
+  # Acceptance criteria (the review seed, „Allokation & Ziele“, 390 px, touch):
   # - A tap on a slice selects it (the centre reads it) and shows no floating
   #   tooltip; Escape clears the selection and no tooltip shows.
   # - „Daten als Tabelle“ is still open once its categories are unfolded.
@@ -203,7 +166,7 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   #   neighbour and cut off by nothing around it; the outer options follow the
   #   track's corners. So at 1200 px too.
   #
-  # And (issue 634), in the flat list of the same section:
+  # And (issue 634), in the flat list of the same widget at 1200 px:
   # As a maintainer scanning the positions to rebalance,
   # I want the heads I sort by to read as heads,
   # so that none stands as a floating button in the head's band.
@@ -211,9 +174,9 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   # Acceptance criteria:
   # - A sort control has no ground, border or shadow of its own and its
   #   head's type.
-  test "the allocation tab answers a tap, keeps its table open and its focus in sight",
+  test "the allocation answers a tap, keeps its table open and its focus in sight",
        %{base_url: base_url} do
-    walk!("allocation_tab", base_url)
+    walk!("allocation", base_url, &allocation/0)
   end
 
   # User story (I34 step 2, Sprint 31 P2; M6: every warm switch rendered
@@ -222,65 +185,40 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   # I want a period whose chart is remembered drawn at once,
   # so that the chart does not flash "computing" for a figure already known.
   #
-  # Acceptance criteria (the review seed, /portfolio?level=category, the
-  # derived layer on for this test only):
-  # - A switch to 3 years, not yet read, shows the stack's skeleton while
-  #   it walks (the watch sees a skeleton when there is one).
-  # - A switch back to 1 year, and to 3 years again, both remembered, never
-  #   shows `stack-skeleton` between the click and the chart.
+  # Acceptance criteria (the review seed, the section „Performance“ kept at
+  # „Wert“ and „Kategorien“, the derived layer on for this test only):
+  # - A switch to „Max“, not yet read, shows the section's skeleton while it
+  #   walks (the watch sees a skeleton when there is one).
+  # - A switch back to 1 year, and to „Max“ again, both remembered, never
+  #   shows the section's skeleton between the click and the chart.
   test "a warm period switch draws the stack without the skeleton", %{base_url: base_url} do
     Memo.reset()
     on_exit(&Memo.reset/0)
     DerivedConfig.enable!(lifetimes: [])
-    walk!("warm_switch", base_url)
-  end
-
-  # User story (I1, #1351; board ux-design-2026-11-01-sprint22/01-i1 ③, pick
-  # Q1):
-  # As the operator reading a page's data notes,
-  # I want each note cut to two lines with "more" where it is cut, and what
-  # fixes it still in view,
-  # so that the notes do not fill the page while what they count stays
-  # visible.
-  #
-  # Acceptance criteria (the review seed, /portfolio):
-  # - A note shows at most two lines at 1200 px and three at 390 px; one that
-  #   holds more says "more" in its own ink, one that does not says nothing;
-  #   the lines beyond are not drawn over what stands below.
-  #   What fixes it stands below the text.
-  # - "more" shows the text whole and becomes "less", which cuts it again.
-  # - A note is measured anew when the fold around it opens and when its box
-  #   narrows; one left open stays open when the server redraws it.
-  # - The folded notes' line wears its severity's ground and reads "Show
-  #   details", open "Hide details".
-  test "a data note is cut where it is long, and says so", %{base_url: base_url} do
-    move_rates!()
-    walk!("note_clamp", base_url)
+    walk!("warm_switch", base_url, &stack/0)
   end
 
   # User story (#1169, Sprint 21 γ1; board 01 ①, pick N1 B):
-  # As the operator opening Wealth,
-  # I want the total to appear at once as the figure it is, and to count
-  # only from one received figure to the next,
+  # As the operator opening a dashboard or reading it for another view,
+  # I want „Gesamtwert“ to appear at once as the figure it is,
   # so that no frame on my screen shows a figure the ledger never produced.
   #
-  # Acceptance criteria (the review seed, /portfolio, an exchange-rate sync
-  # that changes the total):
-  # - The first total is drawn once, as the figure received.
-  # - After the sync it counts from the old figure to the new one, through
-  #   nothing outside the two, and ends on the figure received.
-  # - While it counts, its digits are muted over a bar that grows, so no
-  #   passing figure looks final; the last one stands in full colour, the bar
-  #   gone.
-  # - Under reduced motion the new figure stands there at once.
-  test "a total counts only between two received figures", %{base_url: base_url} do
-    move_rates!()
-    walk!("count_up", base_url)
+  # Acceptance criteria (the review seed, „Gesamtwert“ S on a dashboard without
+  # a view of its own):
+  # - The first total is drawn once, as the figure received, its place waiting
+  #   before it.
+  # - Another view chosen for the dashboard, the place waits again and the
+  #   view's total is drawn once: nothing stands between the two figures.
+  # - Both stand in the same ink.
+  test "a total is drawn once for each figure received", %{base_url: base_url} do
+    walk!("total", base_url, fn ->
+      "/dashboards/#{dashboard!("Total", [item("total_value", "S", 1, 1)]).id}"
+    end)
   end
 
-  defp move_rates! do
-    previous = Application.fetch_env!(:portfolixir, RateSync)
-    Application.put_env(:portfolixir, RateSync, Keyword.put(previous, :provider, MovingRates))
-    on_exit(fn -> Application.put_env(:portfolixir, RateSync, previous) end)
-  end
+  defp holdings, do: starter_path!("holdings")
+  defp allocation, do: starter_path!("allocation_targets")
+
+  defp stack,
+    do: section_path!("performance", %{"mode" => "value", "level" => "category"})
 end

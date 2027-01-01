@@ -103,6 +103,14 @@ defmodule Portfolixir.DashboardFixtures do
     "/dashboards/#{(stored || template_copy!(key)).id}"
   end
 
+  @doc """
+  Stores a dashboard of the one widget `kind` as a section, with `settings`,
+  and answers its address.
+  """
+  @spec section_path!(String.t(), map()) :: String.t()
+  def section_path!(kind, settings \\ %{}),
+    do: "/dashboards/#{dashboard!(kind, [item(kind, "row", 1, 1, settings)]).id}"
+
   defp store!(changeset) do
     last = Repo.aggregate(Dashboard, :max, :position) || 0
     position = min(last + 1, Dashboard.max_position())

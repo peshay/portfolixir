@@ -1,9 +1,9 @@
 defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
-  # „Eigene Regeln“ on Wealth → Risk and the rule dialog (FR-43, ADR-0049):
+  # „Eigene Regeln“ on /risk and the rule dialog (FR-43, ADR-0049):
   # what the section shows of each rule, what the dialog writes, and who
   # wrote a version or gave a name. The API's fields stand in
   # controllers/api/v1/policy_rule_controller_test.exs, the version list's
-  # look in test/browser/wealth_starters_test.exs.
+  # look in test/browser/starter_pages_test.exs.
   #
   # group: :builtin_classifications -- seeds the built-in trees, whose
   # classification key is unique; the async modules that seed them never run

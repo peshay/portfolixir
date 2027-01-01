@@ -1,37 +1,33 @@
-// Wealth (/portfolio) driven in a real Chromium by
-// test/browser/wealth_test.exs, which boots the endpoint on the review seed
-// and passes the base URL, the case to run and the signed locale cookies as
-// JSON in the only argument (#1366; board
-// ux-design-2026-11-15-sprint30/02-wealth-polish). LiveViewTest applies no
-// CSS and runs no client script, so where a box lands and what a tap leaves
-// on the screen is measured here.
+// The widgets of the starters „Bestände“ and „Allokation & Ziele“, the section
+// „Performance“ and the total of „Gesamtwert“, driven in a real Chromium by
+// test/browser/section_widgets_test.exs, which boots the endpoint on the review
+// seed, stores the dashboards and passes the base URL, the case to run, its
+// dashboard's path and the signed locale cookies as JSON in the only argument
+// (#1366; board ux-design-2026-11-15-sprint30/02-wealth-polish). LiveViewTest
+// applies no CSS and runs no client script, so where a box lands and what a tap
+// leaves on the screen is measured here.
 //
-// - `holdings`: the positions table at 1200 px with the eight columns of
-//   #1322 (board 02 ①, answer A): every note and every depot one line, a
-//   noted row at most one note line taller than the plainest, no figure
-//   broken, the table in its scroller in Inter, also with a longer name and
-//   note, and the name column at its floor where the scroller is too narrow
-//   for the columns. On the same page „Beitrag je Position“: its table from
-//   820 px of its block, its rows below, whatever the window; and the
-//   table's bars, band, sum row, marks and names. And the performance line
-//   in each accent, the badge's money figure of zero muted, and the distance
-//   between the data-quality notes.
-// - `stack_gutter`: the stacked chart keeps its values outside the plot,
-//   beside its legend at 1200 px (board 02 ②) and on a phone at 390 px
-//   (since Sprint 38 K3: the chart language's gutter at every width). On
-//   the phone's page also the rows of „Beitrag je Position“.
-// - `allocation_tab`: on a phone, a tapped sunburst slice leaves no floating
+// - `holdings`: „Positionen“ at 1200 px with six columns, the most it draws
+//   as a table there (#1322; board 02 ①, answer A): every note and every depot
+//   one line, a noted row at most one note line taller than the plainest, no
+//   figure broken, the table in its scroller in Inter, also with a longer name
+//   and note, and the name column at its floor where the scroller is too narrow
+//   for the columns. On the same page „Beitrag je Position“: its table where the
+//   dashboard is 822 px wide, its rows below, whatever the window; and the
+//   table's bars, band, sum row, marks and names. And the line of
+//   „Performance“ in each accent, the badge's money figure of zero muted, the
+//   distance between the notes of „Datenqualität“ and the line of its fold.
+// - `contribution_rows`: the rows of „Beitrag je Position“ on a phone.
+// - `allocation`: on a phone, a tapped sunburst slice leaves no floating
 //   tooltip, „Daten als Tabelle“ stays open when its categories unfold (#1339),
 //   and the switch „Baum | Positionen“ shows its focus whole (#875); in the
-//   flat list of the same section the sort controls read as heads.
+//   widget's flat list the sort controls read as heads.
 // - `warm_switch` (I34 step 2, Sprint 31 P2): a switch to a period whose
 //   stack the memo holds draws the chart without the "computing"
 //   skeleton; a switch to one it does not hold still shows it.
-// - `note_clamp` (I1, #1351): a data note is cut to two lines, three on a
-//   phone, says "more" only where it is cut and stays as the operator left
-//   it.
-// - `count_up` (#1169): a figure counts from one received value to the next,
-//   never up to its first one and never under reduced motion.
+// - `total` (#1169): no figure of „Gesamtwert“ is one the ledger did not
+//   produce: on the first read and on a switch to another view the total is
+//   drawn once, the figure received, its place waiting before it.
 //
 // Prints one JSON object on stdout: {"ok": true} or {"ok": false, "error":
 // "..."}; the exit status is 0 either way unless the browser itself fails.
@@ -53,10 +49,11 @@ const SCROLLBAR = 16;
 const NAME_FLOOR = 128;
 
 // The columns with a figure: of the positions, and of „Beitrag je Position“.
-const FIGURE_COLUMNS = 6;
+const POSITION_FIGURES = 4;
+const CONTRIBUTION_FIGURES = 6;
 
-// The width of its block from which „Beitrag je Position“ draws its table.
-const CONTRIBUTION_TABLE_FROM = 820;
+// The width of the dashboard from which „Beitrag je Position“ draws its table.
+const CONTRIBUTION_TABLE_FROM = 822;
 
 // The bar under a contribution, and the least size of a target on touch.
 const BAR = 110;
@@ -68,11 +65,9 @@ const COLUMNS = [
   "depot",
   "security",
   "quantity",
-  "avg_cost",
   "latest_price",
   "market_value",
-  "unrealized_pnl_abs",
-  "unrealized_pnl_pct"
+  "unrealized_pnl_abs"
 ];
 
 // What the measures below read on the page itself.
@@ -130,8 +125,8 @@ async function context(...args) {
 function measureHoldings(page) {
   return page.evaluate((scrollbar) => {
     const lines = window.walk.linesOf;
-    const wrapper = document.getElementById("holdings-positions-wrapper");
-    const rows = Array.from(document.querySelectorAll("#holdings-positions-table tbody tr"));
+    const wrapper = document.getElementById("dashboard-positions-positions-wrapper");
+    const rows = Array.from(document.querySelectorAll("#dashboard-positions-positions-table tbody tr"));
     return {
       scroll: wrapper.scrollWidth,
       client: wrapper.clientWidth,
@@ -147,7 +142,7 @@ function measureHoldings(page) {
       // The table with one name a single long word and one note a sentence:
       // both break inside their cells, so neither widens it.
       stretched: (() => {
-        const cells = ["td.cell-name", ".cell-note"].map((s) => document.querySelector("#holdings-positions-table " + s));
+        const cells = ["td.cell-name", ".cell-note"].map((s) => document.querySelector("#dashboard-positions-positions-table " + s));
         const before = cells.map((cell) => cell.innerHTML);
         cells[0].textContent = "W".repeat(60);
         cells[1].append(" and more words".repeat(10));
@@ -160,15 +155,15 @@ function measureHoldings(page) {
       nameColumn: (() => {
         const before = wrapper.style.width;
         wrapper.style.width = "600px";
-        const seen = document.querySelector("#holdings-positions-table th.cell-name").getBoundingClientRect().width;
+        const seen = document.querySelector("#dashboard-positions-positions-table th.cell-name").getBoundingClientRect().width;
         wrapper.style.width = before;
         return seen;
       })(),
-      figures: document.querySelectorAll("#holdings-positions-table tbody .num").length,
-      brokenFigures: Array.from(document.querySelectorAll("#holdings-positions-table .num"))
+      figures: document.querySelectorAll("#dashboard-positions-positions-table tbody .num").length,
+      brokenFigures: Array.from(document.querySelectorAll("#dashboard-positions-positions-table .num"))
         .filter((cell) => lines(cell, ".cell-note") !== 1)
         .map((cell) => cell.textContent.replace(/\s+/g, " ").trim()),
-      columns: Array.from(document.querySelectorAll("#holdings-positions-table thead th")).length,
+      columns: Array.from(document.querySelectorAll("#dashboard-positions-positions-table thead th")).length,
       rows: rows.map((row) => {
         const depot = row.querySelector("td[data-column='depot']");
         const titled = depot && depot.querySelector("[title]");
@@ -202,31 +197,30 @@ function measureHoldings(page) {
   }, SCROLLBAR);
 }
 
-// What „Beitrag je Position“ draws with its block `width` px wide in the
-// window as it is: its table, its rows, or both.
+// What „Beitrag je Position“ draws on a dashboard `width` px wide in the
+// window as it is, its table or its rows, and whether its scroller holds it.
 function measureContribution(page, width) {
   return page.evaluate((width) => {
-    const block = document.getElementById("performance-contribution");
-    const before = block.getAttribute("style") || "";
-    block.style.cssText = before + ";box-sizing:content-box;width:" + width + "px";
-    const drawn = Object.entries({ table: "contribution-table-wrap", rows: "contribution-phone-rows" })
-      .filter(([, id]) => document.getElementById(id).getClientRects().length > 0)
-      .map(([name]) => name);
-    block.style.cssText = before;
-    return drawn.join(" and ");
+    const dashboard = document.querySelector(".dashboard");
+    const before = dashboard.getAttribute("style") || "";
+    dashboard.style.cssText = before + ";box-sizing:content-box;width:" + width + "px";
+    const wrapper = document.getElementById("dashboard-contribution-block-table-wrap");
+    const drawn = getComputedStyle(wrapper.querySelector("table")).display === "table" ? "table" : "rows";
+    const seen = { drawn, scroll: wrapper.scrollWidth, client: wrapper.clientWidth };
+    dashboard.style.cssText = before;
+    return seen;
   }, width);
 }
 
 // „Beitrag je Position“ as a table: its bars, where the columns have room to
-// spare; with its block `width` px wide, the narrowest that draws a table,
-// whether it fits, its band, its sum row and its marks; and in a scroller too
-// narrow for it, the marks out of the way, which figures and words break, and
-// how wide the name column is under names of one letter.
-function measureContributionTable(page, width) {
-  return page.evaluate((width) => {
+// spare; in the widget as it is, its band, its sum row and its marks; and in a
+// scroller too narrow for it, the marks out of the way, which figures and words
+// break, and how wide the name column is under names of one letter.
+function measureContributionTable(page) {
+  return page.evaluate(() => {
     const { linesOf, brokenWords, computed } = window.walk;
-    const block = document.getElementById("performance-contribution");
-    const wrapper = document.getElementById("contribution-table-wrap");
+    const block = document.getElementById("dashboard-contribution-block");
+    const wrapper = document.getElementById("dashboard-contribution-block-table-wrap");
     const kept = { style: block.getAttribute("style") || "", table: wrapper.innerHTML };
     const widen = (px) => (block.style.cssText = kept.style + ";box-sizing:content-box;width:" + px + "px");
     const all = (selector) => Array.from(wrapper.querySelectorAll(selector));
@@ -239,11 +233,9 @@ function measureContributionTable(page, width) {
       return { text: cell.textContent.trim(), width: bar.width, under: bar.top >= figure.bottom - 1, off: figure.right - bar.right };
     });
 
-    widen(width);
+    block.style.cssText = kept.style;
     const seen = {
       bars,
-      scroll: wrapper.scrollWidth,
-      client: wrapper.clientWidth,
       band: all("tr:has(> [data-role='contribution-rest-head']) td, tr[data-role='contribution-remainder'] td").map((cell) =>
         look(cell, "background-color")
       ),
@@ -280,14 +272,12 @@ function measureContributionTable(page, width) {
 
     wrapper.style.width = "";
     wrapper.innerHTML = kept.table;
-    block.style.cssText = kept.style;
     return seen;
-  }, width);
+  });
 }
 
-function contributionTableErrors(m, locale, fits) {
+function contributionTableErrors(m, locale) {
   const errors = [];
-  if (fits && m.scroll > m.client) errors.push("does not fit: " + m.scroll + " in " + m.client);
   if (m.bars.length === 0) errors.push("shows no bar");
   for (const bar of m.bars)
     if (Math.abs(bar.width - BAR) > 0.5 || !bar.under || Math.abs(bar.off) > 1)
@@ -304,20 +294,25 @@ function contributionTableErrors(m, locale, fits) {
   if (m.hyphens !== "auto in " + locale) errors.push("hyphenates " + m.hyphens);
   if (m.nameColumn < m.floor - 0.5) errors.push("squeezed, the name column is " + m.nameColumn + " px, under " + m.floor);
   for (const word of m.brokenWords) errors.push("the word „" + word + "“ breaks");
-  if (m.figures !== m.rows * FIGURE_COLUMNS) errors.push("shows " + m.figures + " figures in " + m.rows + " rows, not " + FIGURE_COLUMNS + " in each");
+  if (m.figures !== m.rows * CONTRIBUTION_FIGURES) errors.push("shows " + m.figures + " figures in " + m.rows + " rows, not " + CONTRIBUTION_FIGURES + " in each");
   for (const figure of m.brokenFigures) errors.push("„" + figure + "“ breaks");
   return errors.map((error) => "„Beitrag je Position“: " + error);
 }
 
-// The rows of „Beitrag je Position“ on a phone: each row's name and figure,
-// the remainder's band, the sum's look and the control that shows all.
+// The rows of „Beitrag je Position“ on a phone: each row's name and figure, and
+// the control that shows all.
 function measureContributionRows(page) {
   return page.evaluate(() => {
     const { computed } = window.walk;
-    const list = document.getElementById("contribution-phone-rows");
-    const box = (node) => {
-      const { left, right, top, bottom, height } = node.getBoundingClientRect();
-      return { left, right, top, bottom, height };
+    const list = document.getElementById("dashboard-contribution-block-table-wrap");
+    // The first line of what `node` says.
+    const line = (node) => {
+      const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, (t) => (t.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)).nextNode();
+      const range = document.createRange();
+      range.setStart(text, text.data.search(/\S/));
+      range.setEnd(text, text.data.trimEnd().length);
+      const { left, right, top, bottom } = range.getClientRects()[0];
+      return { left, right, top, bottom, text: text.data.trim() };
     };
     const more = list.querySelector("[data-role='contribution-show-all']");
     more.focus({ focusVisible: true });
@@ -326,27 +321,17 @@ function measureContributionRows(page) {
     plain.className = "link-button";
     plain.textContent = more.textContent;
     const seen = {
-      rows: Array.from(list.querySelectorAll("li[data-role]")).map((row) => ({
-        role: row.dataset.role,
-        text: row.querySelector(".phone-row__name").textContent.trim(),
-        box: box(row),
-        name: box(row.querySelector(".phone-row__name")),
-        figure: box(row.querySelector(".phone-row__figure")),
-        background: getComputedStyle(row).backgroundColor,
-        look: [
-          getComputedStyle(row.querySelector(".phone-row__name")).fontWeight,
-          getComputedStyle(row.querySelector(".phone-row__figure")).fontWeight,
-          getComputedStyle(row).borderTopWidth,
-          getComputedStyle(row).borderTopColor
-        ].join(" ")
-      })),
+      rows: Array.from(list.querySelectorAll("tr:is([data-role='contribution-row'], [data-role='contribution-remainder'], [data-role='contribution-sum'])")).map((row) => {
+        const [name, figure] = [row.cells[0], row.querySelector("[data-lead]")];
+        return {
+          role: row.dataset.role,
+          name: line(name),
+          figure: { ...line(figure), right: figure.getBoundingClientRect().right - parseFloat(getComputedStyle(figure).paddingRight) }
+        };
+      }),
       more: { height: more.getBoundingClientRect().height, ring: [ring.outlineWidth, ring.outlineStyle, ring.outlineColor, ring.outlineOffset].join(" ") },
       plain: plain.getBoundingClientRect().height,
-      expected: {
-        band: computed("background-color", "var(--color-bg-muted)"),
-        strong: computed("color", "var(--color-border-strong)"),
-        ring: "2px solid " + computed("color", "var(--color-accent)") + " 2px"
-      }
+      ring: "2px solid " + computed("color", "var(--color-accent)") + " 2px"
     };
     plain.remove();
     more.blur();
@@ -356,22 +341,15 @@ function measureContributionRows(page) {
 
 function contributionRowsErrors(m) {
   const errors = [];
-  const positions = m.rows.filter((row) => row.role === "contribution-row");
-  const rest = m.rows.find((row) => row.role === "contribution-phone-rest");
-  const sum = m.rows.find((row) => row.role === "contribution-phone-sum");
-  if (positions.length === 0 || !rest || !sum) return ["„Beitrag je Position“ has no phone row of a kind"];
-  for (const row of m.rows) {
-    const off = [row.name.left - positions[0].name.left, row.figure.right - positions[0].figure.right];
-    if (off.some((px) => Math.abs(px) > 0.5)) errors.push("„" + row.text + "“ stands " + off.join(" and ") + " px off the other rows' edges");
-    if (row.figure.left < row.name.left || row.figure.top > row.name.bottom) errors.push("„" + row.text + "“ has its figure under its name");
+  const [first] = m.rows;
+  const sum = m.rows.find((row) => row.role === "contribution-sum");
+  if (!first || first.role !== "contribution-row" || !sum || m.rows.every((row) => row.role !== "contribution-remainder")) return ["„Beitrag je Position“ has no phone row of a kind"];
+  for (const { name, figure } of m.rows) {
+    const off = [name.left - first.name.left, figure.right - first.figure.right];
+    if (off.some((px) => Math.abs(px) > 0.5)) errors.push("„" + name.text + "“ stands " + off.join(" and ") + " px off the other rows' edges");
   }
-  if (rest.background !== m.expected.band) errors.push("the remainder's row stands on " + rest.background + ", not on " + m.expected.band);
-  if (rest.box.left >= positions[0].box.left || rest.box.right <= positions[0].box.right)
-    errors.push("the remainder's band ends at the other rows' edges");
-  const strong = "700 700 2px " + m.expected.strong;
-  if (sum.look !== strong) errors.push("the sum's row is " + sum.look + ", not " + strong);
   if (m.more.height < TOUCH) errors.push("„Alle anzeigen“ is " + m.more.height + " px high on touch");
-  if (m.more.ring !== m.expected.ring) errors.push("„Alle anzeigen“ draws the focus ring " + m.more.ring + ", not " + m.expected.ring);
+  if (m.more.ring !== m.ring) errors.push("„Alle anzeigen“ draws the focus ring " + m.more.ring + ", not " + m.ring);
   if (m.plain >= TOUCH) errors.push("every link button is " + m.plain + " px high on touch, not only „Alle anzeigen“");
   return errors.map((error) => "„Beitrag je Position“ on a phone: " + error);
 }
@@ -381,7 +359,7 @@ function measureLine(page) {
   return page.evaluate((accents) => {
     const root = document.documentElement;
     const chosen = root.dataset.accent;
-    const line = document.querySelector("#performance-figure .quote-line");
+    const line = document.querySelector("#dashboard-performance-figure .quote-line");
     const seen = accents.map((accent) => {
       root.dataset.accent = accent;
       return { accent, line: getComputedStyle(line).stroke, own: window.walk.computed("color", "var(--color-accent)") };
@@ -435,6 +413,30 @@ function noteGapErrors({ gaps, own }) {
   return gaps.filter((gap) => gap !== own).map((gap) => "two data-quality notes stand " + gap + " apart, not " + own);
 }
 
+const FOLD = "#dashboard-data-notes-folded-notes";
+
+// The folded notes' line: what its toggle reads, and whether the browser draws
+// its own marker beside it.
+function measureFold(page) {
+  return page.$eval(FOLD, (group) => {
+    const summary = group.querySelector("summary");
+    const toggle = summary.querySelector(".data-note-group__toggle");
+    const show = toggle.querySelector(".data-note-group__show");
+    const after = getComputedStyle(toggle, "::after").content;
+    return {
+      reads: (show.getClientRects().length > 0 ? show.textContent.trim() : "") + (after === "none" ? "" : after.replace(/"/g, "")),
+      marker: getComputedStyle(summary).listStyleType
+    };
+  });
+}
+
+function foldErrors(m, reads) {
+  const errors = [];
+  if (m.reads !== reads) errors.push("the fold of the notes reads „" + m.reads + "“, not „" + reads + "“");
+  if (m.marker !== "none") errors.push("the fold of the notes draws the marker " + m.marker);
+  return errors;
+}
+
 async function holdings(browser) {
   const errors = [];
   for (const locale of ["de", "en"]) {
@@ -445,9 +447,9 @@ async function holdings(browser) {
       } catch (_) {}
     }, COLUMNS);
     const page = await ctx.newPage();
-    await open(page, "/portfolio");
-    await page.waitForSelector("#holdings-positions-table td[data-column='unrealized_pnl_pct']");
-    await page.waitForSelector("#contribution-table-wrap", { state: "attached" });
+    await open(page, args.path);
+    await page.waitForSelector("#dashboard-positions-positions-table td[data-column='unrealized_pnl_abs']");
+    await page.waitForSelector("#dashboard-contribution-block-table-wrap", { state: "attached" });
     await settle(page);
     await eachFont(page, async (font) => {
       const m = await measureHoldings(page);
@@ -491,8 +493,8 @@ async function holdings(browser) {
       if (font === FONTS[0] && m.stretched.scroll > m.stretched.client)
         errors.push(label + "a longer name or note widens the table: " + m.stretched.scroll + " in " + m.stretched.client);
       if (m.nameColumn < NAME_FLOOR) errors.push(label + "squeezed, the name column is " + m.nameColumn + " px, under " + NAME_FLOOR);
-      if (m.figures !== m.rows.length * FIGURE_COLUMNS)
-        errors.push(label + m.figures + " figures in " + m.rows.length + " rows, not " + FIGURE_COLUMNS + " in each");
+      if (m.figures !== m.rows.length * POSITION_FIGURES)
+        errors.push(label + m.figures + " figures in " + m.rows.length + " rows, not " + POSITION_FIGURES + " in each");
       for (const figure of m.brokenFigures) errors.push(label + "„" + figure + "“ breaks");
       console.error(
         label +
@@ -506,72 +508,44 @@ async function holdings(browser) {
             figures: m.figures
           })
       );
-      const table = await measureContributionTable(page, CONTRIBUTION_TABLE_FROM);
-      errors.push(...contributionTableErrors(table, locale, font === FONTS[0]).map((error) => label + error));
+      const table = await measureContributionTable(page);
+      errors.push(...contributionTableErrors(table, locale).map((error) => label + error));
       console.error(label + JSON.stringify(table));
+      for (const [width, drawn] of [
+        [CONTRIBUTION_TABLE_FROM, "table"],
+        [CONTRIBUTION_TABLE_FROM - 1, "rows"]
+      ]) {
+        const seen = await measureContribution(page, width);
+        console.error(label + width + " px " + JSON.stringify(seen));
+        const at = label + "„Beitrag je Position“ on a dashboard of " + width + " px ";
+        if (seen.drawn !== drawn) errors.push(at + "draws its " + seen.drawn + ", not its " + drawn);
+      }
     });
-    for (const [width, drawn] of [
-      [CONTRIBUTION_TABLE_FROM, "table"],
-      [CONTRIBUTION_TABLE_FROM - 1, "rows"]
-    ]) {
-      const seen = await measureContribution(page, width);
-      if (seen !== drawn) errors.push(locale + ": „Beitrag je Position“ draws its " + (seen || "nothing") + " at " + width + " px of its block, not its " + drawn);
+    if (locale === "de") {
+      errors.push(...lineErrors(await measureLine(page)), ...flatMoneyErrors(await measureFlatMoney(page)), ...noteGapErrors(await measureNoteGaps(page)));
+      errors.push(...foldErrors(await measureFold(page), "Details anzeigen"));
+      await page.click(FOLD + " > summary");
+      await settle(page);
+      errors.push(...foldErrors(await measureFold(page), "Details ausblenden"));
     }
-    if (locale === "de") errors.push(...lineErrors(await measureLine(page)), ...flatMoneyErrors(await measureFlatMoney(page)), ...noteGapErrors(await measureNoteGaps(page)));
     await leave(ctx);
   }
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
 }
 
-// ② Where the stack's values stand: each value's box, the plot's area
-// (its left edge, where the bands begin) and the chart's box. Since
-// Sprint 38 K3 the values are text in the chart language's gutter
-// (`.chart-plot__value`) beside the plot's area at every width (board
-// ux-design-2026-12-08-sprint38/02 ②, rule 4; #1358), where they stood
-// inside the plot on a phone before.
-function measureStack(page) {
-  return page.evaluate(() => {
-    const frame = document.getElementById("stack-figure-chart");
-    const area = frame.querySelector(".chart-plot__area").getBoundingClientRect();
-    const box = frame.getBoundingClientRect();
-    return {
-      plotLeft: area.left,
-      chartLeft: box.left,
-      chartWidth: box.width,
-      labels: Array.from(frame.querySelectorAll(".chart-plot__value")).map((t) => {
-        const r = t.getBoundingClientRect();
-        return { text: t.textContent.trim(), left: r.left, right: r.right };
-      })
-    };
-  });
-}
-
-async function stackGutter(browser) {
+async function contributionRows(browser) {
   const errors = [];
-  for (const width of [1200, 390]) {
-    const ctx = await context(browser, width, "de");
-    const page = await ctx.newPage();
-    await open(page, "/portfolio?level=category");
-    await page.waitForSelector("#stack-figure-chart .chart-plot__value");
-    await eachFont(page, async (font) => {
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
-      const m = await measureStack(page);
-      const label = width + " px in " + font.name + ": ";
-      console.error(label + JSON.stringify(m));
-      if (m.labels.length < 2) errors.push(label + "fewer than two axis values");
-      for (const l of m.labels) {
-        if (l.right > m.plotLeft + 0.5) errors.push(label + "„" + l.text + "“ reaches into the plot");
-        if (l.left < m.chartLeft - 0.5) errors.push(label + "„" + l.text + "“ leaves the chart");
-      }
-      if (width === 390) {
-        const rows = await measureContributionRows(page);
-        errors.push(...contributionRowsErrors(rows).map((error) => label + error));
-        console.error(label + JSON.stringify(rows));
-      }
-    });
-    await leave(ctx);
-  }
-  if (errors.length > 0) throw new Error(errors.join("; "));
+  const ctx = await context(browser, 390, "de");
+  const page = await ctx.newPage();
+  await open(page, args.path);
+  await page.waitForSelector("#dashboard-contribution-block-table-wrap");
+  await eachFont(page, async (font) => {
+    const rows = await measureContributionRows(page);
+    errors.push(...contributionRowsErrors(rows).map((error) => "in " + font.name + ": " + error));
+    console.error(font.name + " " + JSON.stringify(rows));
+  });
+  await leave(ctx);
+  if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
 }
 
 // A point inside the named slice, as sunburst_centre_return.js finds it.
@@ -593,7 +567,7 @@ async function slicePoint(page) {
 const tooltipShown = (page) =>
   page.evaluate(() => Array.from(document.querySelectorAll(".sunburst-tooltip")).some((t) => !t.hidden));
 
-// The sort controls in the heads of the section's flat list: each one's own
+// The sort controls in the heads of the widget's flat list: each one's own
 // box, and its type beside that of the head it stands in.
 function measureSortHeads(page) {
   return page.evaluate(() => {
@@ -619,11 +593,11 @@ function sortHeadErrors(heads) {
 // Opens the table and unfolds its categories: the patch that brings their rows
 // leaves the table open.
 async function tableStaysOpen(page) {
-  await page.click("#allocation-disclosure > summary");
+  await page.click("#dashboard-allocation-allocation-disclosure > summary");
   await page.click("[data-role='toggle-all-categories']");
   await page.waitForSelector("tr[data-role='allocation-position']", { state: "attached" });
   await settle(page);
-  const open = await page.$eval("#allocation-disclosure", (details) => details.open);
+  const open = await page.$eval("#dashboard-allocation-allocation-disclosure", (details) => details.open);
   return open ? [] : ["the table folds shut when its categories unfold"];
 }
 
@@ -669,10 +643,10 @@ async function switchFocus(page) {
   return errors;
 }
 
-async function allocationTab(browser) {
+async function allocation(browser) {
   const ctx = await context(browser, 390, "de");
   const page = await ctx.newPage();
-  await open(page, "/portfolio?tab=allocation");
+  await open(page, args.path);
   await page.waitForSelector("path.sunburst-seg");
   await page.locator(".sunburst-figure").scrollIntoViewIfNeeded();
   const slice = await slicePoint(page);
@@ -697,13 +671,13 @@ async function allocationTab(browser) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
   if (await tooltipShown(page)) errors.push("the tooltip stays once the selection is cleared");
   errors.push(...(await tableStaysOpen(page)), ...(await switchFocus(page)));
-  // The same page on a desk, where another block of the stylesheet applies.
+  // The same page on a desk, where another block of the stylesheet applies
+  // and the flat list is a table.
   await resize(page, 1200);
   errors.push(...(await switchFocus(page)).map((finding) => "at 1200 px " + finding));
-
-  await resize(page, 390);
-  await open(page, "/portfolio?tab=allocation&alloc=positions");
-  await page.waitForSelector("[data-role='flat-positions']", { state: "attached" });
+  await page.click("[data-role='allocation-mode-flat']");
+  await page.waitForSelector("[data-role='flat-positions']");
+  await settle(page);
   errors.push(...sortHeadErrors(await measureSortHeads(page)));
   await leave(ctx);
   if (errors.length > 0) throw new Error(errors.join("; "));
@@ -711,271 +685,98 @@ async function allocationTab(browser) {
 
 // Clicks a period token and waits until the stack shows that period's
 // chart: the token pressed, the chart drawn and no skeleton left. Answers
-// whether a stack skeleton appeared at any moment in between, as a
+// whether the section's skeleton appeared at any moment in between, as a
 // MutationObserver installed before the click saw it.
 async function switchTo(page, period) {
   await page.evaluate(() => {
-    window.__stackSkeletonSeen = false;
-    if (window.__stackSkeletonWatch) window.__stackSkeletonWatch.disconnect();
-    window.__stackSkeletonWatch = new MutationObserver(() => {
-      if (document.querySelector("[data-role='stack-skeleton']")) window.__stackSkeletonSeen = true;
+    window.__skeletonSeen = false;
+    if (window.__skeletonWatch) window.__skeletonWatch.disconnect();
+    window.__skeletonWatch = new MutationObserver(() => {
+      if (document.querySelector("[data-role='performance-section-skeleton']")) window.__skeletonSeen = true;
     });
-    window.__stackSkeletonWatch.observe(document.body, { childList: true, subtree: true });
+    window.__skeletonWatch.observe(document.body, { childList: true, subtree: true });
   });
-  await page.click("[data-role='period-tokens'] button[phx-value-period='" + period + "']");
+  await page.click("[data-role='dashboard-period'] button[data-period='" + period + "']");
   await page.waitForFunction(
     (p) =>
-      document.querySelector("[data-role='period-tokens'] button[aria-pressed='true']")?.getAttribute("phx-value-period") === p &&
-      document.querySelector("#performance-figure-stack svg") !== null &&
-      document.querySelector("[data-role='stack-skeleton']") === null,
+      document.querySelector("[data-role='dashboard-period'] button[aria-pressed='true']")?.dataset.period === p &&
+      document.querySelector("#performance-figure-stack-section svg") !== null &&
+      document.querySelector("[data-role='performance-section-skeleton']") === null,
     period,
     { timeout: 30000 }
   );
   await settle(page);
-  return page.evaluate(() => window.__stackSkeletonSeen);
+  return page.evaluate(() => window.__skeletonSeen);
 }
 
 async function warmSwitch(browser) {
   const ctx = await context(browser, 1200, "de");
   const page = await ctx.newPage();
-  await open(page, "/portfolio?level=category&period=1y");
-  await page.waitForSelector("#performance-figure-stack svg");
+  await open(page, args.path);
+  await page.waitForSelector("#performance-figure-stack-section svg");
   const errors = [];
-  // 3 years is not remembered yet: the skeleton shows while it walks.
-  if (!(await switchTo(page, "3y"))) errors.push("a cold switch to 3y showed no skeleton (the walk was not watched)");
+  // „Max“ is not remembered yet: the skeleton shows while it walks.
+  if (!(await switchTo(page, "max"))) errors.push("a cold switch to Max showed no skeleton (the walk was not watched)");
   // Both periods are remembered now.
   if (await switchTo(page, "1y")) errors.push("a warm switch to 1y showed the skeleton");
-  if (await switchTo(page, "3y")) errors.push("a warm switch to 3y showed the skeleton");
+  if (await switchTo(page, "max")) errors.push("a warm switch to Max showed the skeleton");
   await leave(ctx);
   if (errors.length > 0) throw new Error(errors.join("; "));
 }
 
-const QUALITY = "#portfolio-data-quality";
-const SYNC = QUALITY + " button[phx-click='sync_rates']";
+const TOTAL = "#dashboard-wealth-card .widget-total__figure";
+const SCOPE = "[data-role='dashboard-scope']";
 
-// The clamped notes in view: the lines each shows and holds, whether what it
-// holds beyond them is drawn below its box, its "more" button, and whether
-// what fixes it stands in view under the text.
-function measureNotes(page) {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll(".data-note--clamped"))
-      .filter((note) => note.getClientRects().length > 0)
-      .map((note) => {
-        const text = note.querySelector(".data-note__text");
-        const more = note.querySelector(".data-note__more");
-        const actions = note.querySelector(".data-note__actions");
-        const line = parseFloat(getComputedStyle(text).lineHeight);
-        const shown = more.getClientRects().length > 0;
-        return {
-          id: note.id,
-          lines: Math.round(text.clientHeight / line),
-          whole: Math.round(text.scrollHeight / line),
-          spills: text.scrollHeight > text.clientHeight && getComputedStyle(text).overflowY === "visible",
-          more: shown && more.textContent.trim(),
-          expanded: more.getAttribute("aria-expanded"),
-          inks: [getComputedStyle(note).color, getComputedStyle(more).color],
-          remedy:
-            !actions ||
-            (actions.getBoundingClientRect().top >= text.getBoundingClientRect().bottom &&
-              actions.getBoundingClientRect().bottom <= note.getBoundingClientRect().bottom)
-        };
-      })
-  );
-}
-
-// The folded notes' line: what its toggle reads, and whether it stands on its
-// severity's ground without the browser's own marker.
-function measureFold(page) {
-  return page.$eval(QUALITY + " .data-note-group", (group) => {
-    const summary = group.querySelector("summary");
-    const toggle = summary.querySelector(".data-note-group__toggle");
-    const show = toggle.querySelector(".data-note-group__show");
-    const after = getComputedStyle(toggle, "::after").content;
-    const probe = document.createElement("span");
-    const attention = group.classList.contains("data-note-group--attention");
-    probe.style.backgroundColor = attention ? "var(--color-warning-soft)" : "var(--color-bg-muted)";
-    document.body.appendChild(probe);
-    const ground = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return {
-      reads: (show.getClientRects().length > 0 ? show.textContent.trim() : "") + (after === "none" ? "" : after.replace(/"/g, "")),
-      ground: getComputedStyle(group).backgroundColor === ground,
-      marker: getComputedStyle(summary).listStyleType
+async function totalDrawnOnce(browser) {
+  const ctx = await context(browser, 1200, "en");
+  const page = await ctx.newPage();
+  // Every text the total's place ever shows, from its first frame on: the
+  // figure and its ink, or null while it has none.
+  await page.addInitScript((total) => {
+    window.__shown = [];
+    const note = () => {
+      const figure = document.querySelector(total);
+      const text = figure && figure.textContent.replace(/\s+/g, " ").trim();
+      const last = window.__shown[window.__shown.length - 1];
+      if (last && last.text === text) return;
+      window.__shown.push({ text, ink: figure && getComputedStyle(figure).color });
     };
-  });
-}
-
-// Each note against its limit: what is longer is cut there and says "more",
-// what is not is whole and says nothing.
-function expectNotes(errors, label, notes, limit) {
-  if (notes.length === 0) errors.push(label + "no clamped note in view");
-  for (const note of notes) {
-    const at = label + note.id + " ";
-    const cut = note.whole > limit;
-    if (note.lines !== Math.min(note.whole, limit)) errors.push(at + "shows " + note.lines + " of " + note.whole + " lines");
-    if (note.spills) errors.push(at + "draws its other lines over what stands below");
-    if (note.more !== (cut && "more")) errors.push(at + (cut ? "is cut and says " + note.more : "is whole and says " + note.more));
-    if (cut && note.inks[0] !== note.inks[1]) errors.push(at + "says more in " + note.inks[1] + ", not in its ink " + note.inks[0]);
-    if (!note.remedy) errors.push(at + "hides what fixes it");
-  }
-}
-
-// The page asks the test's provider, which moves the rate it stores.
-async function syncRates(page) {
-  await page.click(SYNC);
-  await page.waitForSelector("[data-role='fx-sync-result']");
-  await settle(page);
-}
-
-async function noteClamp(browser) {
+    new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true });
+  }, TOTAL);
+  await open(page, args.path);
+  await page.waitForSelector(TOTAL);
+  const figures = async () => (await page.evaluate(() => window.__shown)).map((at) => at.text);
   const errors = [];
-  for (const [width, limit] of [
-    [1200, 2],
-    [390, 3]
-  ]) {
-    const ctx = await context(browser, width, "en");
-    const page = await ctx.newPage();
-    await open(page, "/portfolio");
-    const label = width + " px: ";
-    // A folded note has no box until its fold opens; it is measured then.
-    const closed = await measureFold(page);
-    await page.click(QUALITY + " .data-note-group > summary");
-    await settle(page);
-    const fold = await measureFold(page);
-    if (closed.reads !== "Show details" || fold.reads !== "Hide details") errors.push(label + "the fold reads " + closed.reads + ", open " + fold.reads);
-    if (!fold.ground || fold.marker !== "none") errors.push(label + "the fold is drawn as " + JSON.stringify(fold));
-    const notes = await measureNotes(page);
-    console.error(label + JSON.stringify(notes));
-    expectNotes(errors, label, notes, limit);
-    if (width === 1200 && notes.every((note) => note.whole > limit)) errors.push(label + "every note is cut");
+  const first = await figures();
+  if (first.length !== 2 || first[0] !== null) errors.push("the first total was drawn as " + JSON.stringify(first));
 
-    // A note that is wrong at rest has no button to try, or the wrong one.
-    if (errors.length > 0) break;
-
-    const cut = notes.find((note) => note.whole > limit);
-    if (!cut) {
-      errors.push(label + "no note is cut");
-    } else {
-      const toggle = async () => {
-        await page.click("#" + cut.id + " .data-note__more");
-        await settle(page);
-        return (await measureNotes(page)).find((note) => note.id === cut.id);
-      };
-      const open = await toggle();
-      if (open.lines <= limit || open.lines !== open.whole || open.more !== "less" || open.expanded !== "true") errors.push(label + "more shows " + JSON.stringify(open));
-      const shut = await toggle();
-      if (shut.lines !== limit || shut.more !== "more" || shut.expanded !== "false") errors.push(label + "less shows " + JSON.stringify(shut));
-    }
-
-    if (width === 1200) {
-      // The box narrows without a reload: what no longer fits says so.
-      await resize(page, 700);
-      await settle(page);
-      const narrow = await measureNotes(page);
-      expectNotes(errors, "narrowed to 700 px: ", narrow, limit);
-      if (narrow.filter((note) => note.more).length <= notes.filter((note) => note.more).length) errors.push("no further note is cut at 700 px");
-
-      // The server redraws an open note (its button says how the sync went):
-      // it stays open.
-      const holder = await page.$eval(SYNC, (el) => el.closest(".data-note").id);
-      await resize(page, 420);
-      await settle(page);
-      await page.click("#" + holder + " .data-note__more");
-      await syncRates(page);
-      const after = (await measureNotes(page)).find((note) => note.id === holder);
-      if (!after || after.more !== "less" || after.lines !== after.whole) errors.push("the open note is redrawn as " + JSON.stringify(after));
-    }
-    await leave(ctx);
-  }
-  if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
-}
-
-const TOTAL = "#count-kpi-total";
-
-function amount(text) {
-  return parseFloat(text.replace(/[^0-9.-]/g, ""));
-}
-
-async function countUp(browser) {
-  const errors = [];
-  for (const motion of ["no-preference", "reduce"]) {
-    const ctx = await context(browser, 1200, "en", { reducedMotion: motion });
-    const page = await ctx.newPage();
-    // Every figure the total ever shows, from its first frame on: whether the
-    // slot then says it is counting, the ink the figure stands in, and the
-    // width of the bar beneath it, null without one.
-    await page.addInitScript((total) => {
-      window.__shown = [];
-      window.__counted = 0;
-      const note = () => {
-        const digits = document.querySelector(total + " [data-count-digits]");
-        const text = digits && digits.textContent;
-        const last = window.__shown[window.__shown.length - 1];
-        if (!text || (last && last.text === text)) return;
-        const bar = document.querySelector(total + " .count-up__bar:not(.is-done)");
-        window.__shown.push({
-          text,
-          busy: digits.parentElement.getAttribute("aria-busy") === "true",
-          ink: getComputedStyle(digits).color,
-          bar: bar && bar.getBoundingClientRect().width
-        });
-        window.__counted = performance.now();
-      };
-      new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true });
-    }, TOTAL);
-    await open(page, "/portfolio");
-    await page.waitForSelector(TOTAL);
-    const shown = () => page.evaluate(() => window.__shown);
-    const received = () => page.$eval(TOTAL, (el) => parseFloat(el.getAttribute("data-count-to")));
-
-    const label = "motion " + motion + ": ";
-    const first = await shown();
-    const from = await received();
-    if (first.length !== 1 || Math.abs(amount(first[0].text) - from) > 0.005) errors.push(label + "the first total was drawn as " + first.slice(0, 4).map((at) => at.text).join(", "));
-
-    await syncRates(page);
-    // The count is over once the digits have stood still for a second.
-    await page.waitForFunction(
-      ([total, old]) => parseFloat(document.querySelector(total).getAttribute("data-count-to")) !== old && performance.now() - window.__counted > 1000,
-      [TOTAL, from]
-    );
-    const to = await received();
-    const counted = (await shown()).slice(1).map((at) => ({ ...at, value: amount(at.text) }));
-    console.error(label + JSON.stringify({ from, to, frames: counted.length }));
-    const end = counted[counted.length - 1];
-    if (Math.abs(end.value - to) > 0.005) errors.push(label + "the count ended at " + end.value + ", not at " + to);
-    // The server's digits stand for the frame before the first counted one.
-    const between = counted.filter(({ value }) => Math.abs(value - to) > 0.005);
-    if (motion === "reduce" && between.length > 0) errors.push(label + "the total counted through " + between.length + " figures");
-    if (motion !== "reduce" && between.length < 3) errors.push(label + "the total did not count");
-    const [low, high] = [Math.min(from, to) - 0.005, Math.max(from, to) + 0.005];
-    for (const { value } of between) if (value < low || value > high) errors.push(label + value + " is no figure between " + from + " and " + to);
-
-    // A passing figure looks it: muted, over a bar that grows. A page drawn
-    // anew while it counts takes the hook's marks off the slot, `aria-busy`
-    // among them, so the figures judged are those of the slot's own count.
-    const [full, muted] = [first[0].ink, await token(page, "--color-text-muted")];
-    if (full === muted) errors.push(label + "the first total is muted");
-    const settling = between.filter(({ busy }) => busy);
-    if (motion !== "reduce" && settling.length === 0) errors.push(label + "no passing figure says that it is one");
-    settling.forEach(({ text, ink, bar }, i) => {
-      if (ink !== muted) errors.push(label + text + " stands in " + ink + " while it counts, not muted");
-      if (!(bar >= 8) || (i > 0 && bar < settling[i - 1].bar)) errors.push(label + text + " stands over a bar of " + bar + " px");
-    });
-    const left = await page.$eval(TOTAL, (el) => ({ ink: getComputedStyle(el.querySelector("[data-count-digits]")).color, bars: el.querySelectorAll(".count-up__bar").length }));
-    if (left.ink !== full || left.bars !== 0) errors.push(label + "the final figure is left as " + JSON.stringify(left));
-    await leave(ctx);
-  }
-  if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
+  await page.click(SCOPE + " > summary");
+  await page.click(SCOPE + " nav a:not([aria-current])");
+  await page.waitForFunction(
+    ([total, old]) => {
+      const figure = document.querySelector(total);
+      return figure && figure.textContent.replace(/\s+/g, " ").trim() !== old;
+    },
+    [TOTAL, first[1]]
+  );
+  // Longer than a count would run.
+  await page.waitForTimeout(1000);
+  const shown = await page.evaluate(() => window.__shown);
+  console.error(JSON.stringify(shown));
+  const second = shown.slice(first.length);
+  if (second.length !== 2 || second[0].text !== null) errors.push("another view's total was drawn as " + JSON.stringify(second.map((at) => at.text)));
+  const inks = new Set(shown.filter((at) => at.ink).map((at) => at.ink));
+  if (inks.size !== 1) errors.push("the total stands in " + [...inks].join(" and "));
+  await leave(ctx);
+  if (errors.length > 0) throw new Error(errors.join("; "));
 }
 
 const CASES = {
   holdings,
-  stack_gutter: stackGutter,
-  allocation_tab: allocationTab,
+  contribution_rows: contributionRows,
+  allocation,
   warm_switch: warmSwitch,
-  note_clamp: noteClamp,
-  count_up: countUp
+  total: totalDrawnOnce
 };
 
 (async () => {

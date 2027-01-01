@@ -16,7 +16,8 @@ defmodule PortfolixirWeb.Browser.InfoTipsClickAwayTest do
   # only, no external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
-  import Portfolixir.WorldFixtures, only: [base_world: 0]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, deposit!: 3]
 
   alias PortfolixirWeb.BrowserWalk
 
@@ -38,11 +39,19 @@ defmodule PortfolixirWeb.Browser.InfoTipsClickAwayTest do
   #   it was aimed and the focus goes where the click put it, never back to
   #   the ⓘ.
   # - Escape still closes the ⓘ and returns the focus to its summary (#1342).
-  # - An ⓘ's panel floats: opening the view switcher's moves none of the
-  #   key-figure cards under it (#1350).
+  # - An ⓘ's panel floats: opening a section's moves no section of the dashboard
+  #   (#1350).
   test "opening one ⓘ closes the other, and a click elsewhere closes it" do
-    base_world()
-    url = BrowserWalk.serve!() <> "/portfolio"
+    world = base_world()
+    deposit!(world, "1000", Date.add(Date.utc_today(), -30))
+
+    board =
+      dashboard!("Tips", [
+        item("wealth_key_figures", "row", 1, 1),
+        item("contribution", "row", 1, 2)
+      ])
+
+    url = BrowserWalk.serve!() <> "/dashboards/#{board.id}"
     assert BrowserWalk.run!(@script, [url]) == %{"ok" => true}
   end
 end

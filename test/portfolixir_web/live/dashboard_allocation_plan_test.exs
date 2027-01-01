@@ -9,7 +9,7 @@ defmodule PortfolixirWeb.DashboardAllocationPlanTest do
   # order of the list dashboard_allocation_widgets_test.exs, and how the
   # Overview reads a target of 0 % dashboard_drift_widgets_test.exs. That „Daten
   # als Tabelle“ stays open across a patch is measured in
-  # test/browser/wealth_test.exs.
+  # test/browser/section_widgets_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [element: 2, has_element?: 2, render_click: 1]

@@ -829,7 +829,7 @@ All components are hand-written CSS classes consumed by LiveView templates — n
 - **Three function-component modules under `components/`**, carrying six public function components: `app_shell.ex` (`shell/1`, `area_tabs/1`, `status_toast/1`, `icon/1`), `security_chart.ex` (`chart/1`), `view_switcher.ex` (`view_switcher/1`).
 - **Two further function-component modules** colocated with their surface: `live/securities/logo_override_dialog.ex`, `live/securities/row_context_menu.ex`.
 - **Five LiveComponents** (stateful, so they are not in the list above): `live/securities/column_picker.ex`, `filter_popover.ex`, `security_form_dialog.ex`, `split_wizard_dialog.ex`, and `live/portfolio_accounts/account_form_dialog.ex`.
-- **Eight small inline hooks, all eight defined in `layout_view.ex`** — `ColumnPrefs`, `SecuritySplitPane`, `PositionedMenu`, `ChartCrosshair`, `SunburstTooltip`, `PPImportDrop`, `ClassificationDnD`, `AutoDismissToast`. `security_chart.ex` *consumes* `ChartCrosshair` via `phx-hook`; it defines none. The count-up hook approved 2026-08-05 (Motion) is the ninth and lands in the same file. *Recount 2026-09-23 (Sprint 14):* `ModalDialog` and `PopoverDisclosure` have since joined, `AutoDismissToast` has left (issue #566), and `DetailTabs` (issue 837 — the detail pane tab row's arrow-key half; Tab row overflow → keyboard contract) is the newest, all still in `layout_view.ex`.
+- **Eight small inline hooks, all eight defined in `layout_view.ex`** — `ColumnPrefs`, `SecuritySplitPane`, `PositionedMenu`, `ChartCrosshair`, `SunburstTooltip`, `PPImportDrop`, `ClassificationDnD`, `AutoDismissToast`. `security_chart.ex` *consumes* `ChartCrosshair` via `phx-hook`; it defines none. The count-up hook approved 2026-08-05 (Motion) was the ninth, until 2027-01-01. *Recount 2026-09-23 (Sprint 14):* `ModalDialog` and `PopoverDisclosure` have since joined, `AutoDismissToast` has left (issue #566), and `DetailTabs` (issue 837 — the detail pane tab row's arrow-key half; Tab row overflow → keyboard contract) is the newest, all still in `layout_view.ex`.
 
 ### Selected state — three classes, and only three *(UX-DR16 appearance; mapping and the icon rule in EXPERIENCE.md. Reserved metrics: UX-DR18.)*
 
@@ -946,7 +946,7 @@ Two consequences the earlier count hid:
 | State | Meaning | Rule |
 |---|---|---|
 | Pending | value unknown, query in flight, lasts seconds | must not look like not-computable, and must not *read* as current — the number on screen is the last known one, not the answer |
-| Settling | value known, ~600ms count-up running — only from one received figure to the next (#1169, pick N1 B) | must be visibly not-yet-final while it runs; under `reduce` it does not run and does not exist |
+| Settling *(withdrawn 2027-01-01)* | value known, ~600ms count-up running — only from one received figure to the next (#1169, pick N1 B) | no figure is replaced in place any more, so none counts: see the amendment „A total is drawn once“ |
 | Final | value is the value | the reference appearance |
 | Not-computable | there is no value to show | quiet, muted, not at value weight |
 
@@ -982,7 +982,7 @@ Where no prior value exists — first load, a newly created account — the slot
 
 **Relation to the loading verb strings.** The cue **replaces** them; it does not accompany them. Every string enumerated in EXPERIENCE.md → Alignment inventory → UX-DR20 either becomes this cue (when a value is recomputing) or becomes the busy state on its own trigger (when an action is running) — no surface keeps a free-standing verb of its own. The one string the build already gets right is `dashboard_live.ex`'s stale-TTWROR line, which ends "Recomputing." beside a "Loading…" heading; the heading is what goes.
 
-**Settling — accent bar under the number** (owner pick 2026-08-05, option S1 in [.working/loading-affordances.html](.working/loading-affordances.html); S2 "shimmer" and S3 "marker" were the rejected alternatives). Digits render at {colors.text-muted} while a 2px bar in the active accent grows beneath them from zero to the slot's full width over the count. On settle the digits snap to full colour and the bar fades out. Progress is stated rather than implied, and the ornament sits outside the digits so no glyph is ever repainted — the failure mode is a missing bar, never an unreadable number.
+**Settling — accent bar under the number** *(withdrawn 2027-01-01 with the state)* (owner pick 2026-08-05, option S1 in [.working/loading-affordances.html](.working/loading-affordances.html); S2 "shimmer" and S3 "marker" were the rejected alternatives). Digits render at {colors.text-muted} while a 2px bar in the active accent grows beneath them from zero to the slot's full width over the count. On settle the digits snap to full colour and the bar fades out. Progress is stated rather than implied, and the ornament sits outside the digits so no glyph is ever repainted — the failure mode is a missing bar, never an unreadable number.
 
 Both states carry information about whether a number can be trusted yet — but not the same amount of it, and the earlier blanket sentence ("the animation drops but the indication remains — dimmed digits and a static bar at rest") was **wrong for settling and is withdrawn**. The two spines contradicted each other on exactly this point; this is the reconciliation, and the same two sentences appear verbatim in EXPERIENCE.md → State Patterns:
 
@@ -1183,7 +1183,7 @@ Motion is **polish only** — it decorates state arrival, it never encodes infor
 
 - **Chart build-in:** one-shot on load/data-change, ease-out. Perceived behavior: the performance line draws in from left to right, area fill fades up, bars grow from the baseline, headline numbers count up. Staggering (e.g. bars left→right) is allowed for texture but carries no meaning. Never looping, never replaying on scroll.
   **Duration per surface** (the earlier "~600ms–1.5s" was a range with no rule, so three surfaces would have picked three numbers): **600ms** for anything that animates alongside a settling value — the two `SecurityChart` surfaces and the income bars — so the chart and the count-up finish together and the surface settles once, not twice. **1.5s** only for the allocation sunburst's sequential sweep, which has no companion count-up and whose whole purpose is texture. No third duration.
-- **Count-up is visibly not-final.** The 2026-08-05 owner ruling: a cosmetic count-up to the final value is wanted *provided it is evident the number is still counting*. That is the `settling` state of {components.value-slot} — no real partial values are ever streamed; the count starts only once the final value is known.
+- **Count-up is visibly not-final** *(withdrawn 2027-01-01: nothing counts up; the amendment „A total is drawn once“)*. The 2026-08-05 owner ruling: a cosmetic count-up to the final value is wanted *provided it is evident the number is still counting*. That is the `settling` state of {components.value-slot} — no real partial values are ever streamed; the count starts only once the final value is known.
   **A first value is painted as it is; a count runs only from one received figure to the next** *(2026-10-31, issue 1169, Sprint 21 γ1; board `mockups/ux-design-2026-10-09/01-overview`, pick N1 B, the owner's pick of 2026-10-09, the plan's D-3)*. The hook starts from the target on its first value, so a page load paints the figure that exists and nothing counts from 0,00: no frame lies outside two figures the ledger produced. Pending is unchanged (the last known figure, dimmed, with its cue, or the skeleton). A later value received in place still counts, with the settling bar: on today's code that is Wealth re-valuing after the rate sync, since the Overview has no view or period control and Wealth's view switch is a full page load. The three slots keep the hook — the Overview's total and Wealth's "Gesamt inkl. Cash" and "Wertpapiere". This amends the ruling above, which counted from 0 on every first value.
 - **Mechanism lane, line drawing and bars:** CSS `stroke-dasharray`/`stroke-dashoffset` for the line draw-in, `transform: scaleY()` from `transform-origin: bottom` for bar growth. No JS involved, no bundler required.
 - **Mechanism lane, count-up — the CSS `@property` assumption is falsified.** The previous draft specified a pure-CSS counter. It cannot work: `counter()` renders an integer with no separators — `250000`, never `250.000,00`. Pure-CSS count-up and locale-formatted money are mutually exclusive, and money is always locale-formatted here. There is no CSS-only path to a counting money value.
@@ -14116,3 +14116,18 @@ line.
   the Cash flow sections, and a line under it counts the months left out.
 - **The sums stand in words over the plot** with the bars' swatches, which are its
   legend. The same gate measures them, the plot's height and both colours' 3:1.
+
+## Amendment 2027-01-01 — A total is drawn once *(Sprint 45, #1620; ADR-0062's amendment of 2027-01-01)*
+
+- **No figure counts up.** The state „Settling“ of the value slot is
+  withdrawn: a count ran only from one received figure to the next in the same
+  place (#1169, pick N1 B), which was Wealth's total after a rate sync. Wealth
+  is gone, and on a dashboard a total is never replaced in place: another view,
+  another dashboard or a reload empties its place first (`overview-skeleton`, or
+  the last known value, dimmed), and the figure received is drawn once. The
+  `CountUp` hook, its bar and its styles went with the page.
+- **What stays of the rule** is its reason: no frame shows a figure the ledger
+  never produced.
+- **The gate**: `test/browser/section_widgets.js` in its case `total` records
+  every text the total's place shows over the first read and a switch of the
+  view.

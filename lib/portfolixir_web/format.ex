@@ -48,10 +48,10 @@ defmodule PortfolixirWeb.Format do
   end
 
   @doc """
-  An amount as a machine-readable attribute value (a count-up's target, a
-  bar's total), the plain decimal string; `nil` while the privacy mode is
-  on, so the attribute is left out of the page (Sprint 26 P1), and `nil`
-  for a non-number.
+  An amount as a machine-readable attribute value (a bar's total, a band's
+  end), the plain decimal string; `nil` while the privacy mode is on, so the
+  attribute is left out of the page (Sprint 26 P1), and `nil` for a
+  non-number.
   """
   @spec amount_attribute(term()) :: String.t() | nil
   def amount_attribute(%Decimal{} = value) do
