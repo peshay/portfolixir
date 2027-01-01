@@ -132,7 +132,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
   # As a maintainer (or the MCP client) writing a batch of targets,
   # I want a batch with one bad entry refused as a whole and with its reason,
   # so that the SOLL plan never holds half of what I sent, a weight filed
-  # wrongly, or an empty plan that flips the Wealth page into SOLL mode.
+  # wrongly, or an empty plan that flips the allocation into SOLL mode.
   #
   # Acceptance criteria:
   # - A weight is a fraction from 0 to 1 with at most six decimal places.

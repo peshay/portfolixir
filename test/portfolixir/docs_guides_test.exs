@@ -109,19 +109,19 @@ defmodule Portfolixir.DocsGuidesTest do
   # - targets: a security can be filed by selecting its row and "Move to
   #   category", not only by dragging; the Drift column shows an
   #   amount, not a weight beside it; a view with a cash target and no plan
-  #   for the tree shows a target in the Cash row only; Wealth's tab
-  #   "Allocation & targets" opens the dashboard of that name.
+  #   for the tree shows a target in the Cash row only; the
+  #   dashboard "Allocation & targets" shows it.
   # - targets, since Sprint 37 (D1; ADR-0040, amendment of 2026-12-05): a
   #   parent category left empty counts with the sum of its sub-categories'
   #   targets, where the guide told the reader to type that sum because
-  #   Wealth gave an empty parent no target; the cash target is typed in the
+  #   an empty parent had no target; the cash target is typed in the
   #   view's own row, not at the plan's foot.
   # - buckets-and-views: "New view" appears behind "+ View"; a view's buckets
   #   are edited from its row's menu; a new view includes every bucket, so
   #   "Include buckets" appears once "Include all buckets" is cleared; "Set
   #   as default" stands in the view's ⋮ menu, and the mark "Default" moves to
   #   its row.
-  # - The Wealth look-up page's first task names every figure of the band
+  # - The look-up page of the holdings' first task names every figure of the band
   #   at the top, the wealth multiple among them.
   test "the guides say what the app does where the closing act found them wrong" do
     for {path, fragments} <- [

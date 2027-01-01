@@ -105,8 +105,8 @@ defmodule Portfolixir.Portfolios.PricingContext do
   end
 
   @doc """
-  A context for a read that spans every portfolio — the dashboard's async block
-  and the Wealth page, where a view-wide valuation and per-portfolio
+  A context for a read that spans every portfolio — a dashboard's async block,
+  where a view-wide valuation and per-portfolio
   allocations price the same holdings.
 
   Every portfolio's own base currency is covered too, because the drift loop

@@ -221,7 +221,7 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
   # Acceptance criteria:
   # - A position without a close above 0 by that day, and one without a rate
   #   path into the base currency by then, are in no total.
-  # - They are listed by security id, the order Wealth's valuation uses, so the
+  # - They are listed by security id, the order the valuation uses, so the
   #   note that names them reads the same on every visit: here they are more
   #   than a small map keeps in order.
   test "a position without a price or a rate by the snapshot's day is left out and named" do

@@ -26,7 +26,7 @@ defmodule Portfolixir.SettingsTest do
   # User story:
   # As a local portfolio maintainer,
   # I want to mark one view as my default,
-  # so that the Wealth page and dashboard open on the slice of wealth I steer.
+  # so that the dashboards open on the slice of wealth I steer.
   #
   # Acceptance criteria:
   # - With no preference set the default is nil (the built-in "Everything").

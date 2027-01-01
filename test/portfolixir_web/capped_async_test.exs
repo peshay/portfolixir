@@ -172,7 +172,7 @@ defmodule PortfolixirWeb.CappedAsyncTest do
   defp heap_cap(pid), do: pid |> Process.info(:max_heap_size) |> elem(1)
 
   # User story (#1058):
-  # As the operator switching Wealth's period several times in a row,
+  # As the operator switching a dashboard's period several times in a row,
   # I want one contribution walk at a time, and the walk for the period I
   # stopped on to be the one that answers,
   # so that rapid switches do not run a full walk for every period I passed.

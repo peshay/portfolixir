@@ -7,7 +7,7 @@ defmodule Portfolixir.Portfolios.PlanSumTest do
 
   # User story (Sprint 37 A1; #1484, finding R-003; ADR-0040, amendment of
   # 2026-12-05, points 1 to 3):
-  # As the operator who writes a plan in the editor and reads it on Wealth,
+  # As the operator who writes a plan in the editor and reads it on a dashboard,
   # and as the agent reading it over the API,
   # I want one function to say what a plan sums to and what each category's
   # target is,

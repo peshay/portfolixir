@@ -45,10 +45,10 @@ defmodule Portfolixir.Portfolios.CategoryResult do
   narrowing, the view read and the every-portfolio read (#1091).
 
   **One price rule** (#1368; ADR-0010, plan D-4 of Sprint 23). A member is
-  priced by `Valuation.price_points/2`, the rule Wealth's total and the
+  priced by `Valuation.price_points/2`, the rule the valuation's total and the
   holdings read use: its latest quote, without one its last own trade price.
   Each member row names it in `price_source` (`:quote | :trade`) and
-  `price_date`, so a category's figures add up to what Wealth shows for the
+  `price_date`, so a category's figures add up to what „Positionen“ shows for the
   same positions, and only a member no rule can value is excluded as
   `no_usable_price`.
 
@@ -177,9 +177,9 @@ defmodule Portfolixir.Portfolios.CategoryResult do
   # Every portfolio's holdings, narrowed by `narrow`, in the EUR hub: the one
   # currency rule the two cross-portfolio reads share (#901, #1048).
   # The members are the holdings read's rows as they are, priced by the rule
-  # Wealth's total uses (`Valuation.price_points/2`, ADR-0010): the latest
+  # the valuation's total uses (`Valuation.price_points/2`, ADR-0010): the latest
   # quote, without one the last own trade price (#1368). A category and
-  # Wealth cannot price one position two ways.
+  # the total cannot price one position two ways.
   defp hub_holdings(opts, narrow) do
     Enum.flat_map(Portfolios.list_portfolios(), fn portfolio ->
       portfolio.id

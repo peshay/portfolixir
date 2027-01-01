@@ -88,7 +88,7 @@ defmodule PortfolixirWeb.RiskLiveTest do
   end
 
   # User story (Sprint 23, Lane I, Risk; board ux-design-2026-11-03-sprint23-i1):
-  # As the operator reading Wealth → Risk,
+  # As the operator reading the page Risk,
   # I want each section to say what it reads from on the page and leave how
   # it is read behind the ⓘ at its heading,
   # so that the page reads at a glance and the method is one click away.

@@ -217,7 +217,7 @@ defmodule Portfolixir.Portfolios.Performance.WarmupTest do
     defp start_warmup!(opts \\ []), do: start_supervised!({Warmup, opts})
 
     # User story (I34 step 2, Sprint 31 P1; plan D-12):
-    # As the operator opening Wealth after a restart,
+    # As the operator opening a dashboard after a restart,
     # I want the chart and the table under it for one year, the period every
     # screen opens with, already computed for the Everything scope and for
     # each view,

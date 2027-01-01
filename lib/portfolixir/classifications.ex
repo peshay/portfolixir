@@ -113,8 +113,8 @@ defmodule Portfolixir.Classifications do
 
   @doc """
   The default steering tree: the first **custom** classification, else the
-  built-in asset-class tree. This is the rule the Wealth page's allocation
-  selector uses; the dashboard's drift alerts must follow the same rule so a
+  built-in asset-class tree. This is the rule the section „Allokation“
+  opens by; the dashboard's drift alerts must follow the same rule so a
   plan on the custom strategy tree is never silently missed (built-ins are
   seeded first at boot, so "the first classification" would pick asset_class).
   Returns `nil` when no classification exists.

@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.ColumnPicker do
   and the grouping is the difference that matters.
 
   It began as the securities list's own component; the transaction history
-  and Wealth Positions built theirs on a `<details>` with a flat list, which
+  and the positions table built theirs on a `<details>` with a flat list, which
   the spec recorded as drift. All three render this one now.
 
   Stateless: the owning LiveView holds whether it is open, renders the toggle

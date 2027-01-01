@@ -218,7 +218,7 @@ seed) needs a state for each bar it moved:
   ago, so Vermögen → Risiko's Crashes section shows its bar of labelled
   controls. It is written only while no manual window exists.
 
-Sprint 30's Wealth polish pass (#1366, W2; step 25 of the seed) needs two
+Sprint 30's polish pass (#1366, W2; step 25 of the seed) needs two
 cases its board drew by hand:
 
 - **A day of negative cash:** "Demo Cash" is overdrawn 45 days back, by

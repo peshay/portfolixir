@@ -1315,9 +1315,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
               </button>
             </div>
 
-            <%!-- #801 (review C5, variant A): the same popover as the Wealth
-                 chart — the range on its trigger, the toolbar and the chart
-                 stay put. #721 (D5): a labelled pair that validates as a
+            <%!-- #801 (review C5, variant A): a popover — the range
+                 on its trigger, the toolbar and the chart stay put. #721 (D5): a labelled pair that validates as a
                  range — the violation lands on the field that can fix it,
                  never on a silently unchanged chart. --%>
             <details
@@ -1551,8 +1550,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
           <%!-- #824: the overlays are named where they are drawn. Two of
                them are on by default now, so "which dashed line is which"
                had no answer but the toggle pills' tint — colour only, and
-               gone under `forced-colors: active`. Same legend the Wealth
-               chart ships, the swatch carrying each series' own stroke
+               gone under `forced-colors: active`. Same legend the
+               value chart ships, the swatch carrying each series' own stroke
                class. --%>
           <ul
             :if={chart_overlays != [] and not (cycles? and @detail_cycles_mode == "aligned")}
@@ -1916,7 +1915,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
 
   defp overview_finding_note(assigns), do: ~H""
 
-  # Wealth's entry for the booking (#1101), its figures as `Format.exact`
+  # the data notes' entry for the booking (#1101), its figures as `Format.exact`
   # writes them and the ratio at two places.
   defp implausible_entry(finding) do
     gettext(
@@ -2870,7 +2869,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
                          security can be in two currencies. --%>
                     <td class={["num", shown_class(trade.realized_pnl_abs, 2)]}>
                       <%!-- #1321: a text space before the suffix, as #1125
-                           gave Wealth's cells, so the cell reads "98.00 EUR". --%>
+                           gave the positions' cells, so the cell reads "98.00 EUR". --%>
                       <%= signed_decimal_or_dash(trade.realized_pnl_abs, 2) %><%= if trade.realized_pnl_abs, do: " " %><small :if={trade.realized_pnl_abs} class="value-suffix"><%= trade.currency_code || @currency_code %></small>
                     </td>
                     <%!-- #1142 (board 02): a trade on no cost has no
@@ -5533,12 +5532,12 @@ defmodule PortfolixirWeb.SecuritiesLive do
   attr(:findings, :list, required: true)
 
   # #1121 (board 02, N3.2 A): the list the Overview's two-scales count opens
-  # says which way each bond is off and what to check — Wealth's two notes,
+  # says which way each bond is off and what to check — the two data notes,
   # forward first, one per direction present (UX-DR17: consequence and
   # remedy point opposite ways), in one status region between the removable
   # chips and the list. The entries are W2's. The list is catalog-wide on
   # purpose (D-15), so the scope clause reads "wherever it is valued", not
-  # Wealth's "in the totals" (J1.2). It names; nothing is converted.
+  # the data notes' "in the totals" (J1.2). It names; nothing is converted.
   defp two_scales_notes(assigns) do
     assigns =
       assigns
@@ -6214,7 +6213,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
     end
   end
 
-  # #801: as on Wealth — Cancel closes through the hook, which returns focus
+  # #801: Cancel closes through the hook, which returns focus
   # to the summary rather than dropping it to the document.
   def handle_event("cancel_detail_period_popover", _params, socket),
     do: {:noreply, push_event(socket, "close-popover", %{id: "detail-period-custom"})}
@@ -7219,7 +7218,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
       )
     )
     # #1112 (board 02, N7 A): the predicate's own finding, so the Overview
-    # names what the list's `implausible_quote` chip and Wealth name.
+    # names what the list's `implausible_quote` chip and the data notes name.
     |> assign(
       :detail_implausible,
       DataQuality.implausible_quote_finding(socket.assigns.selected_security)
@@ -8083,7 +8082,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # label for the detail's range tokens, used by the Chart tab's buttons and
   # the Quotes tab's basis line that points at them, so the two agree. The
   # app's one period vocabulary in the reader's language ("1J" in German, as
-  # Wealth and the Overview's KPI strip say), with "Max" cased as
+  # the dashboards say), with "Max" cased as
   # EXPERIENCE.md → Period control has it. The URL and the event value stay
   # the code.
   defp range_label("1M"), do: gettext("1M")

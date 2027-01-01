@@ -33,7 +33,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionMemoTest do
   end
 
   # User story (FR-41, ADR-0051 §12, ADR-0039):
-  # As a local portfolio maintainer switching periods on the Wealth page,
+  # As a local portfolio maintainer switching periods on a dashboard,
   # I want the contribution served as its own derived value per scope and
   # period, and recomputed after any write,
   # so that switching back to a period is cheap and the table is never older

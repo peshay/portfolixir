@@ -2,18 +2,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
   @moduledoc """
   The section widget „Beitrag je Position“ `contribution` (I57; Sprint 32
   W1; ADR-0062's amendment of 2026-11-25, point 3; planning board
-  `ux-design-2026-11-25-sprint32/02` ①): the contribution table of
-  Wealth's tab „Bestände“ (FR-41, ADR-0051 §12), drawn on a dashboard by
-  the module Wealth draws it with, `PortfolixirWeb.Portfolio.ContributionTable`.
+  `ux-design-2026-11-25-sprint32/02` ①): the contribution table
+  (FR-41, ADR-0051 §12), drawn by `PortfolixirWeb.Portfolio.ContributionTable`.
 
   Its figures are `Portfolixir.Portfolios.Performance.Contribution.for_view/2`'s,
   the read `GET /api/v1/performance/contribution` and `GET
   /api/v1/views/:view_id/performance/contribution` answer for the same
   parameters (`Portfolixir.Dashboards.Widgets.source_params/3`, then
   `PortfolixirWeb.Api.V1.PeriodParam.resolve/1`), in the first portfolio's
-  base currency, as Wealth reads it.
+  base currency.
 
-    * **Zeile** — Wealth's table: the ten largest positions, „Alle
+    * **Zeile** — the whole table: the ten largest positions, „Alle
       anzeigen“ for the rest, the remainder and the sum row;
     * **L** — the period's result as the figure (the read's
       `totals.result`, which the positions and the remainder lines

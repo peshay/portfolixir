@@ -55,7 +55,7 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   # I want a cash transfer from a USD account to a EUR account refused, a
   # settlement rate or not,
   # so that no transfer moves the one amount out in dollars and in in euros
-  # and changes the Wealth total with no external flow.
+  # and changes the total with no external flow.
   #
   # Acceptance criteria:
   # - The verification run's transfer (100.00 EUR from the USD account to

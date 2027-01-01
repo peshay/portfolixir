@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   @moduledoc """
-  The section widgets of Wealth's tab „Risiko“ that read the concentration
+  The section widgets of the page „Risiko“ that read the concentration
   lens and its portfolio metrics (I57; Sprint 32 W4; ADR-0062's amendment
   of 2026-11-25, points 3 and 7; planning board
   `ux-design-2026-11-25-sprint32/02` ②), moved here from

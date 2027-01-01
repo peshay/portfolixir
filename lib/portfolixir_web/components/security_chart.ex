@@ -57,10 +57,10 @@ defmodule PortfolixirWeb.Components.SecurityChart do
   amount 0 is −100 %, so the mark stays while the axis starts above it. An
   axis that starts at 0 or below, the logarithmic scale (it has no 0) and a
   series already in percent (TTWROR, its zero line) carry none.
-  `axis_start: :zero` („ab 0“, Wealth's Total) spans a linear amount axis
+  `axis_start: :zero` („ab 0“, the total of „Wertentwicklung“) spans a linear amount axis
   from 0 to the highest value plus 5 % in round steps, the stacked chart's
   axis (`ChartAxis`); it does not apply to a percent axis or the
-  logarithmic scale. Given `:zero_axis` (`{lo, hi, step}`, Wealth passes
+  logarithmic scale. Given `:zero_axis` (`{lo, hi, step}`, the section passes
   the stack's for the same window), it is drawn on that axis instead, so
   its floor is the stack's below 0 too. Where such an axis reaches below
   0, the area under the line closes at 0, not at the plot's foot.
@@ -123,7 +123,7 @@ defmodule PortfolixirWeb.Components.SecurityChart do
   attr(:percent_mode?, :boolean, default: false)
   attr(:value_mode, :atom, default: :absolute, values: [:absolute, :percent_values])
   # Board 07 ⑨ item 2: a security's price chart, whose axis never reads
-  # below a price of 0. Off for a value line (Wealth's), whose own pad is
+  # below a price of 0. Off for a value line („Wertentwicklung“), whose own pad is
   # pinned by its privacy-mode base (Sprint 28 S6).
   attr(:price_axis?, :boolean, default: false)
   attr(:zero_line?, :boolean, default: false)
@@ -608,7 +608,7 @@ defmodule PortfolixirWeb.Components.SecurityChart do
   # sends these dates back as the custom range. #1163 (board 02 ⑥): the
   # tooltip reads the display strings beside them, `points[i][4]` and
   # `txs[i].label`, built here in the page's language, so the hook knows no
-  # locale. Wealth's and the snapshots' charts share this payload and get
+  # locale. The value's and the snapshots' charts share this payload and get
   # the display date too.
   defp payload_date(date), do: Date.to_iso8601(date)
 

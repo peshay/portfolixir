@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.SnapshotsLiveTest do
-  # Wealth's tab „Snapshots“: the comparison against a frozen state, the list
+  # The page „Snapshots“: the comparison against a frozen state, the list
   # that picks and deletes, the form that freezes, and the page's address. The
   # comparison's own states are dashboard/widgets/snapshot_comparison_test, its
   # figures test/portfolixir/portfolios/snapshot_comparison_test; that a form

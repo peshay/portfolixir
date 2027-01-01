@@ -21,8 +21,8 @@ defmodule PortfolixirWeb.ClassificationName do
   @doc """
   Where a target plan on a built-in tree is written (#1532, R-028): such a
   tree has no plan editor on any screen (pick J10 A), while the API and the
-  MCP companion write a plan on it (ADR-0008). One sentence, so Wealth's
-  and a dashboard's no-plan hint and the tree's own page say the same.
+  MCP companion write a plan on it (ADR-0008). One sentence, so a
+  dashboard's no-plan hint and the tree's own page say the same.
   """
   def builtin_plan_note,
     do:

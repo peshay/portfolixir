@@ -246,7 +246,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   @doc """
   A typed percentage as the fraction `benchmark=rate:<fraction>` takes: read
   by `PortfolixirWeb.DecimalInput` without its one trailing percent sign, and
-  bounded as the Wealth page's rate field is (E25 S4; -99.9999 % to 1000 %).
+  bounded as the rate field of „Wertentwicklung“ is (E25 S4; -99.9999 % to 1000 %).
   """
   @spec parse_rate(String.t()) :: {:ok, Decimal.t()} | :error
   def parse_rate(raw) do

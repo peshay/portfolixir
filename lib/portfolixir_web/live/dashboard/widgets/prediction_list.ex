@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   The section widget „Alle Prognosen“ `prediction_list` (Sprint 42 P1;
   ADR-0055 §5; ADR-0062's amendment of 2026-12-13, point 2, and of
   2026-12-17, point 4; board `ux-design-2026-12-17-sprint42/01` ①,
-  variant A): the list of Wealth's tab „Prognosen“, moved here from
+  variant A): the list of the page „Prognosen“, moved here from
   `PortfolixirWeb.PredictionsLive` so that one code path draws it on the
   page (`status_chips/1` and `table/1` under the section's head) and on a
   dashboard (`widget/1`).

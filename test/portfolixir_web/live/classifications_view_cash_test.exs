@@ -128,7 +128,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   #
   # Acceptance criteria:
   # - With a cash target stored, the confirm of "Delete plan" names it and
-  #   says that it stays. With none stored it says that the Wealth page falls
+  #   says that it stays. With none stored it says that the allocation falls
   #   back to actual-only.
   # - After the delete the row stands with its field, "Create plan" is
   #   offered, and with a cash target the empty state says what still steers.

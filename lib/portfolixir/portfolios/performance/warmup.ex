@@ -17,7 +17,7 @@ defmodule Portfolixir.Portfolios.Performance.Warmup do
   - it warms **through the same API a request uses** (`Performance.analysis/2`)
     — there is no second computation path that could disagree with a request;
   - it is **bounded**: every portfolio at the `:unscoped` scope plus the
-    default view where one is set — the scopes the dashboard and Wealth page
+    default view where one is set — the scopes the dashboards
     actually open. Periods cost nothing (`summarise/2` re-chains);
   - it is disabled by the **same switch** as the derived layer, so "off" is
     one testable state, not two;
@@ -164,8 +164,8 @@ defmodule Portfolixir.Portfolios.Performance.Warmup do
     :ok
   end
 
-  # The cross-portfolio view walk (#577) is what the Wealth page and the
-  # dashboard card open: the Everything scope plus the default view, in the
+  # The cross-portfolio view walk (#577) is what a dashboard's
+  # widgets open: the Everything scope plus the default view, in the
   # base currency those surfaces request (the first portfolio's).
   defp warm_global(default_view_id) do
     warm_view_scope(nil)
@@ -286,7 +286,7 @@ defmodule Portfolixir.Portfolios.Performance.Warmup do
   end
 
   # The scopes a screen opens with: Everything and every view, in the base
-  # currency Wealth and the dashboard read them in (the first portfolio's).
+  # currency the dashboards read them in (the first portfolio's).
   defp period_scopes do
     case Portfolios.first_portfolio() do
       %{base_currency_code: base_currency} ->

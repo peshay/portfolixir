@@ -1,11 +1,10 @@
 defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # Sprint 32 W1 (I57; ADR-0062's amendment of 2026-11-25, points 3 and 5;
-  # plan D-7; planning board ux-design-2026-11-25-sprint32/02 ①): the
-  # sections of Wealth's tab „Bestände“ as section widgets. Each widget's
-  # module draws its section on Wealth and on a dashboard, so one code path
-  # draws both, and every figure it draws is compared with its route's
-  # for the same scope and period. What a module draws from its read alone
-  # is in test/portfolixir_web/dashboard/widgets/. Synthetic data only.
+  # plan D-7; planning board ux-design-2026-11-25-sprint32/02 ①): the sections
+  # of „Bestände“ as section widgets. Every figure a widget draws is compared
+  # with its route's for the same scope and period. What a module draws from
+  # its read alone is in test/portfolixir_web/dashboard/widgets/. Synthetic
+  # data only.
   # group: :builtin_classifications -- „Kennzahlen“'s test recolours a class of
   # the built-in tree, whose keys are unique across the database.
   use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
@@ -120,14 +119,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # - The total incl. cash, the securities, the cash and the cash quote
   #   equal GET /api/v1/valuation's; Ergebnis, TTWROR and IRR equal GET
   #   /api/v1/performance?period=1y's, Ergebnis its end_value −
-  #   start_value − net_external_flows, the figure Wealth calls the
-  #   period's gain.
+  #   start_value − net_external_flows, the period's
+  #   gain.
   # - The widget draws one bridge, Anfang with its date + Nettoflüsse +
   #   Ergebnis = heute for a period that ends today, from the performance
   #   read's start_value, net_external_flows, the result and end_value; its
   #   displayed figures add up to the cent, no gap is said, and the
   #   multiplier is the read's wealth_multiple.
-  # - Wealth's key-figure band shows the same TTWROR and result.
   test "Kennzahlen: the totals, the returns and a bridge that adds up, as the API answers",
        %{conn: conn} do
     seed()
@@ -287,14 +285,14 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # User story:
   # As the operator who wants to see which position made the period's
   # result,
-  # I want Wealth's table „Beitrag je Position“ as a widget,
-  # so that the same contributions stand on my dashboard as on Wealth and
-  # in the API.
+  # I want the table „Beitrag je Position“ as a widget,
+  # so that the same contributions stand on my dashboard as in
+  # the API.
   #
   # Acceptance criteria:
   # - At „Zeile“ the table lists the ten largest positions in the order
-  #   GET /api/v1/performance/contribution?period=1y answers; Wealth's
-  #   table on the same period lists the same rows. The widget's head names
+  #   GET /api/v1/performance/contribution?period=1y answers.
+  #   The widget's head names
   #   the table, which repeats no title.
   # - Under a tile of 856 px, which its columns need, the table is
   #   rows (`data-rows="wide"`): each leads with its contribution and
@@ -304,7 +302,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #   their dashes are no pair. The sum row leads with totals.result and
   #   names the same five.
   # - „Alle 11 anzeigen“ stands in the table and opens every position in
-  #   the widget, as on Wealth.
+  #   the widget.
   test "Beitrag je Position: the contributions of the period as the API gives them",
        %{conn: conn} do
     %{home: home} = seed()

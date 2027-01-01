@@ -136,8 +136,8 @@ defmodule PortfolixirWeb.Securities.RowContextMenu do
         </span>
       </button>
 
-      <%!-- ADR-0046 §1 (#572): the benchmark flag — a reference series the
-           Wealth page compares against; never offered for booking. --%>
+      <%!-- ADR-0046 §1 (#572): the benchmark flag — a reference series
+           „Wertentwicklung“ compares against; never offered for booking. --%>
       <button
         type="button"
         class="row-context-menu__item"

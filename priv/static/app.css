@@ -22,7 +22,7 @@
   --color-accent-coral-soft: #ffe4e6;
   --color-accent: var(--color-accent-violet);
   --color-accent-soft: var(--color-accent-violet-soft);
-  /* The two benchmark overlay slots of the Wealth performance chart
+  /* The two benchmark overlay slots of the performance chart
      (ADR-0046 §4): semantic aliases of two accent variants, dash-
      distinguished in the rules that use them, never hue-only. */
   --color-chart-benchmark-1: var(--color-accent-teal);
@@ -1723,7 +1723,7 @@ li + li {
   margin-bottom: var(--space-3);
 }
 
-/* Wealth's data-quality findings, one status region of stacked data notes:
+/* The data notes' findings, one status region of stacked data notes:
    the comparison's gap, so two notes never touch (board
    ux-design-2026-10-04/02-money-notes, found while drawing; issue 1055). */
 [data-role="dq-notes"] {
@@ -1971,7 +1971,7 @@ li + li {
 
 /* The securities list's two-scales notes (issue 1121, board
    ux-design-2026-10-09/02-securities, rule ②): one note per direction in
-   one status region, stacked with the gap Wealth's dq-notes have, inside
+   one status region, stacked with the gap the data notes have, inside
    the gutter the panel's other blocks keep. The missing-logo bulk action
    in the same slot takes that gutter too (the board's found while
    drawing 2): it started at the panel's edge. */
@@ -2274,7 +2274,7 @@ li + li {
 
 /* The shared picker's labelled toggle (issue 850): icon and word, the
    popover opening over the table from its right edge. On the transaction
-   history it sits on its own bar above the table; on Wealth Positions in
+   history it sits on its own bar above the table; on „Positionen“ in
    the section head. */
 .column-picker-bar {
   display: flex;
@@ -4064,7 +4064,7 @@ input[pattern]:invalid:not(:placeholder-shown) {
   stroke-width: 1.5;
 }
 
-/* Benchmark overlays on the Wealth performance chart (ADR-0046 §4): two
+/* Benchmark overlays on the performance chart (ADR-0046 §4): two
    slots, told apart from the moving averages by colour and dash, with a
    legend that names them. */
 .chart-benchmark-1 {
@@ -4476,7 +4476,7 @@ input[pattern]:invalid:not(:placeholder-shown) {
    or on a wider chart whose widest value does not fit the gutter
    ("1.544.042" at 906 px of chart). The hook measures the chart, so the
    rule follows the chart's width (the detail pane, the fullscreen detail
-   and Wealth differ at one window width), not the window's. Inside, a value
+   and a widget differ at one window width), not the window's. Inside, a value
    is left-aligned and sits on its grid line, the top one centred on it
    (there is no room above it), over a halo that keeps it legible on the
    line and the fill; the label group follows the series in the markup, so
@@ -5902,7 +5902,7 @@ details[open] > .cat-summary::before {
 }
 /* --- Sprint 26 V1 end --- */
 
-/* --- Sprint 26 V2 begin: Wealth -> Predictions, the calibration report --- */
+/* --- Sprint 26 V2 begin: Predictions, the calibration report --- */
 /* F1 (ADR-0055 §4; board ux-design-2026-11-06-sprint26-f1, part 2, pick A).
    The KPI band's compact cards, data tables and the summary-basis voice;
    new are the bands' "too few" sentence, the model rows' indent and the
@@ -6391,7 +6391,7 @@ details[open] > .cat-summary::before {
 
 @container classifications (max-width: 560px) {
   /* Security rows on two lines (issue 1158, board 06 ③; DESIGN.md → Phone
-     lists — two-line rows, UX-DR27, Wealth's Positions shape): the name
+     lists — two-line rows, UX-DR27, the shape of „Positionen“): the name
      (600, wrapping) over "TICKER · CCY", the value (600) over the quantity
      with its unit word on the right. No markup moves: the li stays the drag
      source (`[data-drag-security]`) and its children keep their classes. */
@@ -7541,7 +7541,7 @@ thead .col-subject {
 /* ===== Area tab bar (ADR-0022): sub-navigation inside a task area ===== */
 /* Plain links styled as underline tabs; the active tab carries the accent. */
 /* The tab row scrolls rather than clipping (issue 702, regression from 668).
-   Five Wealth tabs, each carrying an icon plus a German label, exceed 390px:
+   Five tabs, each carrying an icon plus a German label, exceed 390px:
    the fourth landed half-cut and the fifth was unreachable.
 
    The baseline is an inset box-shadow, NOT border-bottom, and that is the
@@ -11112,7 +11112,7 @@ dialog.booking-drawer {
   margin-top: var(--space-2);
 }
 
-/* ===== Wealth → Risk: own rules (ADR-0049 §9, Sprint 15 pick F1-A) =====
+/* ===== Risk: own rules (ADR-0049 §9, Sprint 15 pick F1-A) =====
    Board: ux-design-2026-09-23/01-policy-rules-surface, variant A. The
    findings reuse `.data-table` and the badges; new are the rule's words under
    its name, the undetermined badge, and the dialog's version list. */
@@ -11258,7 +11258,7 @@ dialog.booking-drawer {
   }
 }
 
-/* ===== Wealth → Risk (Sprint 14 D-2, pick E1-A) =====
+/* ===== Risk (Sprint 14 D-2, pick E1-A) =====
    Board: ux-design-2026-09-20/01-wealth-risk-surface. The four metric cards
    reuse `.kpi-band__support` + `.stat--compact`, the Top-N reuses
    `.data-table`, the correlation matrix the chart-as-table disclosure; only
@@ -12687,7 +12687,7 @@ dialog.merge-dialog {
    { color }` (0,1,2) outranks the bare class, so this general rule (0,2,1)
    replaces the two table-scoped copies this block carried, as issue 1010
    did for the sign colours: the open lots' table has no id, and the
-   Holdings tab's "%" and Wealth's "P&L %" carry the dash too. */
+   Holdings tab's "%" and the positions' "P&L %" carry the dash too. */
 .data-table td.trade-pa--na {
   color: var(--color-text-muted);
 }
@@ -12768,7 +12768,7 @@ dialog.merge-dialog {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-/* ===== The contribution table under the Wealth performance chart (FR-41,
+/* ===== The contribution table under the performance chart (FR-41,
    ADR-0051 §12; board fr41-2026-09-25/01-contribution-surface, pick A) =====
    Every part is an existing form: .data-table with .num columns, the drift
    bar's anatomy, the attention data note, the muted basis line and the
@@ -12947,7 +12947,7 @@ dialog.merge-dialog {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-/* Wealth's holdings table fits its wrapper (issue 1322, issue 1366 line 3;
+/* The holdings table fits its wrapper (issue 1322, issue 1366 line 3;
    board ux-design-2026-11-05-sprint24-p1): the scroller's `min-width:
    max-content` kept every name and note on one line, and with the eight
    columns of the Position and Valuation groups the table was 1317 px in a
@@ -13275,7 +13275,7 @@ dialog.merge-dialog {
   color: var(--color-text-muted);
 }
 
-/* --- S29 C6 begin: the Crashes section on Wealth › Risk (FR-54, ADR-0058
+/* --- S29 C6 begin: the Crashes section on Risk (FR-54, ADR-0058
    §9 and F4; board ux-design-2026-11-12-sprint29/01, plan D-5 P1 to P9;
    board 02 ④ for the crash benchmark's inline form). The bar is the
    shared .control-bar (labelled controls start on one edge; issue 1435); the
@@ -18531,7 +18531,7 @@ th .table-sort.dips-sort {
   text-decoration: underline;
 }
 
-/* „Wertentwicklung“ at L: Wealth's stack in the widget, its legend under
+/* „Wertentwicklung“ at L: the stack in the widget, its legend under
    the chart where the widget is narrower than the page's chart. */
 .dashboard-widget .stack-figure {
   margin: 0;
@@ -19510,7 +19510,7 @@ th .table-sort.dips-sort {
 /* --- S32 W2 end --- */
 
 /* --- S32 W5 begin --- */
-/* Wealth's polish list (issue 1366), the lines of the Crashes section (Sprint 32
+/* The polish list (issue 1366), the lines of the Crashes section (Sprint 32
    W5; test/browser/crash_section_layout_test.exs). */
 
 /* Line 3: the rebounders' days head wraps, as the „ggü.“ head does; the
@@ -21047,7 +21047,7 @@ th .table-sort.dips-sort {
 
 /* --- S38 K3 begin --- */
 /* The stacked chart on the chart language (Sprint 38 K3; board 02 ②):
-   the plot fills the chart's cell, which on Wealth holds a height of its
+   the plot fills the chart's cell, which holds a height of its
    own from the figure's width; the legend and the basis line under it
    stand beside the plot or under it. */
 .stack-figure__chart.stack-parts {

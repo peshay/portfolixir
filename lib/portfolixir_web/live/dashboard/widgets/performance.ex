@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
   answer, and at XL its bands, `Portfolixir.Portfolios.Performance.Bands`'
   `for_view/2` at the level „Kategorien“, the read
   `GET /api/v1/performance/bands?level=category` answers. Both are computed
-  in the first portfolio's base currency, as the value card and Wealth do.
+  in the first portfolio's base currency, as „Gesamtwert“ does.
 
     * **S** — the period's TTWROR at figure size, its period, and a
       sparkline of the period's daily value;
@@ -24,13 +24,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
       course in percent from zero on the shared plot
       (`PortfolixirWeb.Components.ChartPlot.course/1`); until then the
       value line „Gesamtwert“ L also draws;
-    * **XL** — „Wertentwicklung nach Kategorien“: Wealth's stacked chart
+    * **XL** — „Wertentwicklung nach Kategorien“: the stacked chart
       (`PortfolixirWeb.Portfolio.StackedChart.figure/1`), served from the
       memo when the warmup (Lane P) holds it, else read in the background.
 
-  Its foot leads nowhere else since Sprint 41 F4 (its „Ganze Ansicht →“
-  opened Wealth's chart on the same period): „Vergrößern“ opens the full
-  size in place. The page loads; this module only draws, and turns the
+  Its foot leads nowhere else since Sprint 41 F4: „Vergrößern“ opens the
+  full size in place. The page loads; this module only draws, and turns the
   dashboard's period into the source's.
   """
   use Phoenix.Component
@@ -112,7 +111,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
     end
   end
 
-  # What Wealth sends for „Kategorien €“ and the warmup warms: the level
+  # What the warmup warms for „Kategorien €“: the level
   # alone, no sort, scale, tree or filter.
   defp bands_opts(term, base_currency),
     do: [period: term, base_currency: base_currency, level: :category]
@@ -335,7 +334,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
     """
   end
 
-  # Wealth's colours for the level „Kategorien“ without a filter: a
+  # The colours for the level „Kategorien“ without a filter: a
   # category's own colour, else the palette at its place in the tree; cash
   # and the unassigned rest their own (`PortfolixirWeb.Portfolio.CategoryColors`).
   defp band_colors(result) do

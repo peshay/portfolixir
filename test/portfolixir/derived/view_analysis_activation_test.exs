@@ -5,7 +5,7 @@ defmodule Portfolixir.Derived.ViewAnalysisActivationTest do
 
   The measurement recorded in ADR-0039 is what decided it: the cross-portfolio
   view walk costs the same seconds as the per-portfolio walk that was activated
-  in the first pass, and it is what the Wealth page and the dashboard card open.
+  in the first pass, and it is what a dashboard's widgets open.
   It was registered from the start and left at the `:request` default, so it
   died with every restart.
 
@@ -47,7 +47,7 @@ defmodule Portfolixir.Derived.ViewAnalysisActivationTest do
 
   # User story (#711, ADR-0039 amendment §4):
   # As a local portfolio maintainer,
-  # I want the cross-portfolio walk the Wealth page and the dashboard open to
+  # I want the cross-portfolio walk a dashboard's widgets open to
   # survive a restart,
   # so that the first visit after a restart shows a number instead of paying
   # seconds for a walk that was already computed.

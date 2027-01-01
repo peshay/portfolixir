@@ -427,7 +427,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   # As the operator deleting a draft or an archived version,
   # I want the confirm to name that version and say what keeps steering, and
   # the answer to name what went,
-  # so that I am not told the view's plan goes and Wealth falls back to
+  # so that I am not told the view's plan goes and the allocation falls back to
   # actual-only when the active plan stays.
   #
   # Acceptance criteria:

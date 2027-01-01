@@ -45,11 +45,11 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
   end
 
   # User story (#1508, R-001):
-  # As the operator reading the Wealth page (and the agent reading the
+  # As the operator reading a dashboard (and the agent reading the
   # valuation and the performance over the API and MCP),
   # I want a position traded after its last stored close valued at the
   # trade's price until the next close,
-  # so that the Wealth total and the walk's end value state one amount for
+  # so that the total and the walk's end value state one amount for
   # today.
   #
   # Acceptance criteria:
@@ -128,7 +128,7 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
 
   # User story (the owner's decision of 2026-12-03: only an acquisition at 0
   # is no price):
-  # As the operator reading the Wealth page (and the agent reading the
+  # As the operator reading a dashboard (and the agent reading the
   # valuation and the performance over the API and MCP),
   # I want a buy or an inbound delivery booked at 0 (a free allotment, a
   # spin-off) to be no price, as a close of 0 is none, and a sale at 0 to stay

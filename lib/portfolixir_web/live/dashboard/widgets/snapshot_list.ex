@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotList do
   @moduledoc """
   The section widget „Snapshot-Liste“ `snapshot_list` (I57; Sprint 32 W3;
   ADR-0062's amendment of 2026-11-25, points 3 and 7; planning board
-  `ux-design-2026-11-25-sprint32/02` ②): the list of Wealth's tab
+  `ux-design-2026-11-25-sprint32/02` ②): the list of the page
   „Snapshots“, moved here so that one code path draws it on the tab
   (`table/1`, which `PortfolixirWeb.SnapshotsLive` renders under the
   section's head and its form) and on a dashboard (`widget/1`).

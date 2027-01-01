@@ -15,7 +15,7 @@ defmodule PortfolixirWeb.ApiV1SettingsTest do
   # As an API client (and the LLM I connect over MCP),
   # I want to read and set the default view preference,
   # so that the daily-check-in scope is scriptable and visible outside the UI
-  # (ADR-0024: the default view steers the Wealth page and dashboard).
+  # (ADR-0024: the default view steers the dashboards).
   #
   # Acceptance criteria:
   # - GET returns the current default: view_id null when unset (Everything),
@@ -24,7 +24,7 @@ defmodule PortfolixirWeb.ApiV1SettingsTest do
   #   to Everything. No financial decimals are involved (n/a).
   # - Setting and clearing are each journaled under the name of the token that
   #   asked (security review 2026-10-12, H61), so that a switch of the scope
-  #   the Wealth page and the dashboard open on is attributable.
+  #   the dashboards open on is attributable.
   test "reads, sets and clears the default view, each write under its token" do
     token = String.duplicate("a", 40)
     previous = Application.get_env(:portfolixir, :api_tokens)

@@ -34,7 +34,7 @@ defmodule Portfolixir.Portfolios.Bonds do
   whichever of them is the price.
 
   `two_scales_findings/1` is the guard over a set of securities, for the
-  place a total is read (Wealth → Holdings → data quality), and
+  place a total is read (the data notes of „Bestände“), and
   `two_scales_among/1` the same guard over securities already loaded, for
   the catalog-wide `two_scales` predicate (`Portfolixir.Catalog.DataQuality`)
   the Overview counts. Each finding carries its direction: forward (quotes

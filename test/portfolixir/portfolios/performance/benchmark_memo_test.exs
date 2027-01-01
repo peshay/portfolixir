@@ -37,7 +37,7 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
   end
 
   # User story (closing-act finding, ADR-0039 C4):
-  # As a local portfolio maintainer whose Wealth page renders the superseded
+  # As a local portfolio maintainer whose dashboard renders the superseded
   # walk while the fresh one computes,
   # I want the benchmark comparison built from that superseded walk never to
   # be remembered as the fresh one,
@@ -69,7 +69,7 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
   end
 
   # User story (E25 S4, ADR-0039 C4):
-  # As the operator who changes the period on an open Wealth page after the
+  # As the operator who changes the period on an open dashboard after the
   # agent booked elsewhere,
   # I want the comparison built from the page's walk kept to that walk,
   # so that a reload or an API read answers with the booking in it.

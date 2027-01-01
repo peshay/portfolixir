@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
   # test/browser/settle.js, for every walk since Sprint 29 M2): the privacy
   # walk's `settle/2` waited at most 8 s for a page's busy marks
   # to go and then went on silently, so on CI's slower runner the walk read
-  # Wealth's stacked chart before its bands had landed and left the page
+  # the stacked chart before its bands had landed and left the page
   # while the bands' task was mid-query; the killed task took the test's
   # one shared database connection with it, and every later page answered
   # 500 (DBConnection.OwnershipError). The wait is checked here on pages

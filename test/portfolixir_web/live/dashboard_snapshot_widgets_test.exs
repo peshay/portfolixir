@@ -1,8 +1,8 @@
 defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
   # The tile „Snapshots“ and the sections „Vergleich gegen einen Snapshot“
   # and „Snapshot-Liste“ on a dashboard: each figure is its route's, and
-  # Wealth's tab draws the sections with the same modules. A snapshot is made
-  # and deleted on the tab: snapshots_live_test.exs. The positions a
+  # the page draws the sections with the same modules. A snapshot is made
+  # and deleted on the page: snapshots_live_test.exs. The positions a
   # comparison leaves out are
   # test/portfolixir/portfolios/snapshot_comparison_test.exs.
   use PortfolixirWeb.ConnCase, async: true
@@ -82,7 +82,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
   defp comparison(world, snapshot),
     do: api_data("/api/v1/portfolios/#{world.portfolio.id}/snapshots/#{snapshot.id}/comparison")
 
-  # User story (Wealth's polish list #1366, line R-047, among others):
+  # User story (the polish list #1366, line R-047, among others):
   # As the operator who keeps the tab „Snapshots“ as a dashboard,
   # I want the comparison and the list as widgets,
   # so that the newest snapshot's comparison stands on my dashboard as

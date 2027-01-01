@@ -172,7 +172,7 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
   # - Every `<summary>` of the class `disclosure-summary` in the templates,
   #   whatever else it carries, renders the chevron icon, so dropping the
   #   triangle leaves none of them without a marker. The one exception is a
-  #   picker trigger whose own icon names it (the Wealth holdings "Columns"
+  #   picker trigger whose own icon names it (the positions' "Columns"
   #   picker, converted to `.popover` by #850).
   test "a disclosure summary carries exactly one marker, the chevron" do
     refute File.read!("priv/static/app.css") =~ ~r/\.disclosure-summary::before\s*\{/

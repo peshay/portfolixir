@@ -83,13 +83,13 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
   # `/securities?dq=two_scales`, I want a problem note per direction above
   # the list, each naming its bonds with both figures and linking to the tab
   # where the fix is made, so that the list says which way each bond is off
-  # and what to check without a detour through Wealth.
+  # and what to check without a detour through a dashboard.
   #
   # Acceptance criteria:
   # - One `role="status"` region (`data-role="securities-dq-notes"`) between
   #   the removable chips and the list, the forward note first, one problem
   #   note per direction present.
-  # - The sentences are Wealth's with the list's scope clause, "wo immer sie
+  # - The sentences are the data notes' with the list's scope clause, "wo immer sie
   #   bewertet wird/werden", in the singular and the plural.
   # - The entries are W2's: the name linking to Transaktionen (forward) or
   #   Kurse (reverse), the neutral "ohne Anlageklasse" badge where the bond
@@ -237,7 +237,7 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
   #
   # Acceptance criteria:
   # - A problem note in the W1 slot (`data-role="implausible-quote-note"`):
-  #   the bold lead, Wealth's entry ("Verkauf 03.04.2026 zu 61,4 USD · Kurs
+  #   the bold lead, the data notes' entry ("Verkauf 03.04.2026 zu 61,4 USD · Kurs
   #   02.04.2026: 618,9 USD, das 10,08-Fache"), the rule, the consequence,
   #   the remedy, then the links Kurse · Transaktionen, Kurse first.
   # - The note is cut to its first lines (`data-note--clamped`); the links

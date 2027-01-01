@@ -384,7 +384,6 @@ defmodule Portfolixir.Portfolios.Targets do
   tree has a plan for that view" and never contradicts the editor below it;
   a portfolio-wide cash target alone is no plan of this tree. Its copy picker
   reads the `true` entries, the views with an active plan to copy from.
-  Wealth's dots keep the allocation engine's own definition.
   """
   def plan_views(portfolio_id, classification_id)
       when is_integer(portfolio_id) and is_integer(classification_id) do
@@ -735,7 +734,7 @@ defmodule Portfolixir.Portfolios.Targets do
   # Plan resolution runs INSIDE the batch transaction (review finding): a
   # rejected entry must also roll back a plan row created for this batch —
   # otherwise a failed first save leaves an empty active plan behind and flips
-  # the Wealth page from IST-only into SOLL mode.
+  # the allocation from IST-only into SOLL mode.
   defp run_targets_batch(actor, portfolio_id, classification_id, entries, opts) do
     Repo.transaction(fn ->
       with {:ok, plan} <- resolve_write_plan(actor, portfolio_id, classification_id, opts),

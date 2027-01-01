@@ -18,7 +18,7 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
 
   # All figures are synthetic. #1369 (Sprint 23 R4, plan D-4; ADR-0010's
   # amendment of 2026-06-10): the Trades tab's open lots and the sell
-  # preview read the price the holdings and Wealth value a position at,
+  # preview read the price the holdings and the valuation price a position at,
   # through `Valuation.price_points/2`, and name its source.
 
   defp sum(figures), do: Enum.reduce(figures, Decimal.new("0"), &Decimal.add(&2, &1))
@@ -26,7 +26,7 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
   # User story (#1369; board ux-design-2026-11-02-sprint23/02-money ①b):
   # As a local portfolio maintainer whose security has no quote,
   # I want its open lots and the sell preview priced at its last own trade
-  # price, the source named, as the holdings and Wealth already value it,
+  # price, the source named, as the holdings and the valuation already price it,
   # so that the Trades tab and the drawer never read "—" where the
   # Bestände tab shows a value.
   #
@@ -35,7 +35,7 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
   #   2025-03-14; their results are 15 x (19.20 - 18.00) = 18.00 and
   #   5 x 0 = 0.00.
   # - The open lots' market value, 20 x 19.20 = 384.00, is the figure the
-  #   holdings read and Wealth state for the position, exactly.
+  #   holdings read and „Positionen“ state for the position, exactly.
   # - A sell of 5 is priced at 19.20, names :trade and its date, and its
   #   gross gain is 5 x (19.20 - 18.00) = 6.00.
   test "a security without a quote prices its open lots and the sell preview at its last trade price" do
@@ -127,9 +127,9 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
   # rate):
   # As a maintainer holding an SGD security without a quote, bought from a
   # EUR account while the rate moved,
-  # I want its open lots priced at the rate the holdings read and Wealth
+  # I want its open lots priced at the rate the holdings read and „Positionen“
   # convert its trade price at,
-  # so that the Trades tab and Wealth state the same figure in EUR.
+  # so that the Trades tab and „Positionen“ state the same figure in EUR.
   #
   # Acceptance criteria (EUR-hub rates EUR->SGD 1.25 on 2025-02-12, 1.60 on
   # 2025-03-14, 1.25 on 2025-06-30, the latest):
@@ -138,7 +138,7 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
   # - The lots' results: 15 x (15.00 - 18.00) = -45.00 and
   #   5 x (15.00 - 19.20) = -21.00 SGD.
   # - In EUR, each lot's base_cost + total_return_base_abs is its value at
-  #   the latest rate; together 300.00 SGD x 0.80 = 240.00 EUR, Wealth's
+  #   the latest rate; together 300.00 SGD x 0.80 = 240.00 EUR, the valuation's
   #   market value for the position, exactly.
   test "an SGD security without a quote reads its trade price at the rate the holdings read uses" do
     w = base_world(name: "Arbolia World", cash_name: "AW Cash", depot_name: "AW Depot")
