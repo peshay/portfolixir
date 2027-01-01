@@ -1,0 +1,329 @@
+// Measures the components every widget draws its figures with
+// (`PortfolixirWeb.Dashboard.Figures`) on the page figure_parts_test.exs
+// serves: a tile per width, each with one to six key figures, a list of three
+// entries with a sum, and three bars. In Inter and in DejaVu Sans. Prints, per
+// question, what is wrong, and how many things it asked.
+//
+// - grids: how many columns, equally wide, labels and figures at one height.
+// - edges: the list's figures per column and per opened entry at one right
+//   edge, whole, in the place; the name's ellipsis.
+// - opens: by key, by mouse on the name and on the figure, by finger, and
+//   after the server drew the list anew.
+// - read: the accessibility tree's roles, names and figures.
+// - bars: every bar and stroke inside its track.
+// - attacks: each rule broken on the page, which the questions must name.
+"use strict";
+
+const { launchChromium } = require("./launch");
+const { eachFont } = require("./fonts");
+const { leave, settle, visit } = require("./settle");
+const { drawn, touch, undone } = require("./walk");
+
+const { base_url: base, path, locale } = JSON.parse(process.argv[2]);
+const [GRID, FOUR, TABLE] = [280, 480, 564];
+const QUESTIONS = ["grids", "edges", "opens", "read", "bars", "attacks"];
+const found = Object.fromEntries(QUESTIONS.map((question) => [question, []]));
+found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
+
+// What one look at the page finds: {question: [findings]}, and the rows asked.
+function look(page) {
+  return page.evaluate(
+    ({ GRID, FOUR, TABLE }) => {
+      const findings = { grids: [], edges: [], bars: [] };
+      const rows = { grids: 0, edges: 0, bars: 0 };
+      const near = (a, b, by = 0.5) => Math.abs(a - b) <= by;
+      const spread = (values) => Math.max(...values) - Math.min(...values);
+      const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+      const words = (el) => el.textContent.trim().replace(/\s+/g, " ");
+      // The box of the text an element draws, without what is for a screen
+      // reader alone.
+      const ink = (el) => {
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const rects = [];
+        const range = document.createRange();
+        while (texts.nextNode()) {
+          const { parentElement } = texts.currentNode;
+          const clip = parentElement.closest(".visually-hidden");
+          if (!texts.currentNode.data.trim() || (clip && getComputedStyle(clip).position === "absolute")) continue;
+          range.selectNodeContents(texts.currentNode);
+          rects.push(...range.getClientRects());
+        }
+        if (rects.length === 0) return null;
+        return {
+          left: Math.min(...rects.map((r) => r.left)),
+          right: Math.max(...rects.map((r) => r.right)),
+          top: Math.min(...rects.map((r) => r.top)),
+          bottom: Math.max(...rects.map((r) => r.bottom))
+        };
+      };
+
+      for (const tile of document.querySelectorAll("[data-width]")) {
+        const width = Number(tile.dataset.width);
+        const style = getComputedStyle(tile);
+        const box = tile.getBoundingClientRect();
+        const place = { left: box.left + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight) };
+        const name = (what) => (finding) => findings[what].push(width + " px: " + finding);
+
+        const grids = name("grids");
+        for (const grid of tile.querySelectorAll("[data-count]")) {
+          const count = Number(grid.dataset.count);
+          const cells = [...grid.querySelectorAll("dl > div")].map((cell) => {
+            const parts = { label: cell.querySelector("dt"), figure: cell.querySelector("dd[data-figure]") };
+            return { box: cell.getBoundingClientRect(), label: ink(parts.label), figure: ink(parts.figure) };
+          });
+          const lines = Object.values(Object.groupBy(cells, (cell) => Math.round(cell.box.top)));
+          const columns = Math.max(...lines.map((line) => line.length));
+          const wanted = width < GRID ? 1 : count === 4 ? (width < FOUR ? 2 : 4) : Math.min(count, 3);
+          const of = count + " figures: ";
+          rows.grids += 1;
+          if (columns !== wanted) grids(of + columns + " columns for " + wanted);
+          if (count > 1 && columns > 1 && lines.some((line) => line.length === 1)) grids(of + "one stands alone");
+          if (!lines.every((line) => near(line[0].box.left, place.left))) grids(of + "a line does not start at the left edge");
+          for (const cell of cells) if (cell.figure.right > cell.box.right + 0.5 || cell.figure.right > place.right + 0.5) grids(of + "a figure is wider than its place");
+          if (width < GRID) {
+            if (!cells.every((cell) => near(cell.figure.right, place.right))) grids(of + "a row's figure is not at the right edge");
+            continue;
+          }
+          for (const line of lines) {
+            if (spread(line.map((cell) => cell.box.width)) > 0.5) grids(of + "columns of " + line.map((cell) => cell.box.width.toFixed(1)).join(", ") + " px");
+            if (spread(line.map((cell) => cell.figure.top)) > 0.5) grids(of + "figures at different heights");
+            if (!line.every((cell) => near(cell.figure.left, cell.box.left, 2) && cell.label.bottom <= cell.figure.top + 2)) grids(of + "a figure is not under its label");
+          }
+        }
+
+        const edges = name("edges");
+        const list = tile.querySelector(".entries");
+        // A list and a bar are for an M and up.
+        if (!list) continue;
+        const table = list.querySelector("table");
+        const entries = [...table.querySelectorAll("tbody > tr, tfoot > tr")];
+        if (list.scrollWidth > list.clientWidth || tile.scrollWidth > tile.clientWidth) edges("the list scrolls sideways");
+        if (shown(table.tHead) !== width >= TABLE) edges((shown(table.tHead) ? "a table" : "no table") + " drawn");
+        if (shown(list.querySelector("[data-role='entries-head']")) !== width < TABLE) edges("the phone's head is " + (width < TABLE ? "gone" : "drawn"));
+        const column = (cells, what, edge) => {
+          const rights = cells.map((cell) => ink(cell).right);
+          if (rights.length > 0 && spread([...rights, ...(edge === undefined ? [] : [edge])]) > 0.5) edges(what + " ends at " + rights.map((right) => (right - place.left).toFixed(1)).join(", "));
+        };
+        for (const entry of entries) {
+          rows.edges += 1;
+          const title = entry.querySelector("th").title;
+          const button = entry.querySelector("button");
+          const open = shown(button) && button.getAttribute("aria-expanded") === "true";
+          const cells = [...entry.querySelectorAll("td")].filter(shown);
+          const figures = cells.filter((cell) => cell.hasAttribute("data-label"));
+          const wanted = width >= TABLE || open ? 3 : 1;
+          if (figures.length !== wanted) edges(title + " draws " + figures.length + " figures for " + wanted);
+          for (const cell of figures) if (cell.scrollWidth > cell.clientWidth || ink(cell).right > place.right + 0.5 || ink(cell).left < place.left) edges(title + "'s " + cell.dataset.label + " is cut");
+          const slots = [...entry.querySelectorAll("th [data-name-slot]")].filter(shown);
+          if (slots.length !== 1) edges(title + " is named " + slots.length + " times");
+          const slot = slots[0];
+          if (slot && open && slot.scrollWidth > slot.clientWidth) edges(title + " is cut in the opened entry");
+          const lead = figures.find((cell) => cell.hasAttribute("data-lead"));
+          if (slot && lead && slot.getBoundingClientRect().right > ink(lead).left) edges(title + " runs into its figure");
+          if (!open) continue;
+          const others = figures.filter((cell) => cell !== lead);
+          column(others, title + "'s opened figures");
+          if (spread(others.map((cell) => ink(cell).right)) === 0 && others.some((cell, i) => i > 0 && ink(cell).top < ink(others[i - 1]).bottom)) edges(title + "'s opened figures share a line");
+          for (const brief of entry.querySelectorAll(".whole-amount__brief")) if (shown(brief)) edges(title + " is open and says " + words(brief) + " without its cents");
+        }
+        if (width >= TABLE) {
+          for (const [n, head] of [...table.tHead.rows[0].cells].entries()) if (n > 0) column([head, ...entries.map((entry) => entry.cells[n])], words(head), n === 3 ? place.right : undefined);
+        } else {
+          const head = list.querySelector("[data-role='entries-head'] span:last-child");
+          column([head, ...entries.map((entry) => entry.querySelector("[data-lead]"))], words(head), place.right);
+        }
+
+        const bars = name("bars");
+        for (const bar of tile.querySelectorAll(".target-bar")) {
+          rows.bars += 1;
+          const track = bar.getBoundingClientRect();
+          if (!near(track.left, place.left) || !near(track.right, place.right)) bars("the track does not fill its place");
+          const [value, difference, target] = ["value", "difference", "target"].map((part) => bar.querySelector(".target-bar__" + part)?.getBoundingClientRect());
+          for (const part of [value, difference, target]) if (part && (part.left < track.left - 0.5 || part.right > track.right + 0.5)) bars("a part stands outside the track");
+          if (!value || value.width < 2) bars("the value has no bar");
+          if (target && (target.top >= track.top || target.bottom <= track.bottom)) bars("the stroke does not cross the track");
+          if (difference && !near(difference.left, value.right)) bars("the difference does not follow the value");
+          if (difference && !near(Math.min(Math.abs(target.left + 1 - difference.left), Math.abs(target.left + 1 - difference.right)), 0)) bars("the stroke stands at neither end of the difference");
+        }
+      }
+      return { findings, rows };
+    },
+    { GRID, FOUR, TABLE }
+  );
+}
+
+// Files a look's findings under their questions.
+async function file(page, label) {
+  const { findings, rows } = await look(page);
+  for (const [question, list] of Object.entries(findings)) {
+    found[question].push(...list.map((finding) => label + ", " + finding));
+    found.rows[question] += rows[question];
+  }
+}
+
+const buttons = (page, width) => page.locator("#list-" + width + " .entries__toggle");
+const states = (page, width) => buttons(page, width).evaluateAll((all) => all.map((button) => button.closest("th").title + "=" + button.getAttribute("aria-expanded")));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const openAll = (page, open) =>
+  page.evaluate((open) => document.querySelectorAll(".entries__toggle").forEach((button) => button.setAttribute("aria-expanded", String(open))), open);
+
+async function opens(page, label) {
+  const ask = async (what, width, wanted) => {
+    const states_ = await states(page, width);
+    found.rows.opens += 1;
+    if (!same(states_.map((state) => state.split("=")[1] === "true"), wanted)) found.opens.push(label + ", " + width + " px: " + what + ": " + states_.join(", "));
+  };
+  const first = buttons(page, 312).first();
+  await page.locator("#list-305 .entries__toggle").last().focus();
+  // Past the key figures, which are no stop.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await ask("Enter on the first entry", 312, [true, false, false, false]);
+  if (!(await first.evaluate((button) => getComputedStyle(button).outlineStyle !== "none"))) found.opens.push(label + ": no ring on the entry with the focus");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  await ask("Space on the next one", 312, [true, true, false, false]);
+
+  // A press where the leading figure stands, as a mouse makes it.
+  const lead = await page.locator("#list-312 td[data-lead]").nth(2).boundingBox();
+  await page.mouse.click(lead.x + lead.width - 4, lead.y + lead.height / 2);
+  await ask("a press on the third entry's figure", 312, [true, true, true, false]);
+  await buttons(page, 312).nth(1).click();
+  await ask("a press on the second entry's name", 312, [true, false, true, false]);
+
+  const before = await states(page, 312);
+  const [amount] = await page.locator("#list-312 td[data-lead] .whole-amount__exact").allTextContents();
+  await page.locator("#patch").click();
+  await settle(page);
+  const after = await states(page, 312);
+  const order = (list) => list.map((state) => state.split("=")[0]);
+  const entry = (list) => [...list].sort();
+  found.rows.opens += 1;
+  if (same(order(before), order(after))) found.opens.push(label + ": the server drew no new order");
+  if (!same(entry(before), entry(after))) found.opens.push(label + ": after the server's patch " + after.join(", ") + " for " + before.join(", "));
+  if ((await page.locator("#list-312 td[data-lead] .whole-amount__exact").allTextContents()).includes(amount)) found.opens.push(label + ": the server drew no new figure");
+
+  // The table's only stops are its links.
+  await page.locator("#list-647 a:visible").first().focus();
+  await page.keyboard.press("Tab");
+  found.rows.opens += 1;
+  const next = await page.evaluate(() => document.activeElement.closest("#list-647 tr")?.rowIndex + " " + document.activeElement.tagName);
+  if (next !== "2 A") found.opens.push(label + ": after a name's link in the table the focus is on " + next);
+}
+
+// The accessibility tree of one list, as {role, name} in order, the ignored
+// parts left out.
+async function tree(page, width) {
+  const session = await page.context().newCDPSession(page);
+  const { root } = await session.send("DOM.getDocument", { depth: 0 });
+  const { nodeId } = await session.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#list-" + width });
+  const { node } = await session.send("DOM.describeNode", { nodeId });
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  const byId = new Map(nodes.map((each) => [each.nodeId, each]));
+  const flat = (id) => {
+    const each = byId.get(id);
+    const value = { role: each.role?.value, name: each.name?.value ?? "", expanded: each.properties?.find(({ name }) => name === "expanded")?.value.value };
+    return [...(each.ignored ? [] : [value]), ...(each.childIds || []).filter((child) => byId.has(child)).flatMap(flat)];
+  };
+  return flat(nodes.find((each) => each.backendDOMNodeId === node.backendNodeId).nodeId);
+}
+
+async function read(page, label) {
+  for (const width of [312, 647]) {
+    const nodes = await tree(page, width);
+    const wide = width >= TABLE;
+    const ask = (right, finding) => {
+      found.rows.read += 1;
+      if (!right) found.read.push(label + ", " + width + " px: " + finding);
+    };
+    const count = (role) => nodes.filter((node) => node.role === role).length;
+    const texts = nodes.filter((node) => node.role === "StaticText").map((node) => node.name.trim());
+    ask(count("table") === 1 && nodes.some((node) => node.role === "table" && node.name === "Positionen"), "no table named „Positionen“");
+    ask(count("row") === (wide ? 5 : 4), count("row") + " rows");
+    ask(count("rowheader") === 4, count("rowheader") + " row heads");
+    ask(count("columnheader") === (wide ? 4 : 0), count("columnheader") + " column heads");
+    const toggles = nodes.filter((node) => node.role === "button");
+    ask(same(toggles.map((node) => node.expanded), wide ? [] : [true, false, false, false]), "buttons " + JSON.stringify(toggles));
+    ask(toggles.every((node) => node.name && !/\d/.test(node.name)), "a button is named " + toggles.map((node) => node.name).join(", "));
+    // Two figures of each entry and one of the sum; on a phone the leading
+    // figures and the opened entry's two others.
+    const figures = texts.filter((text) => /^[+\-−]?[\d.]+,\d\d$/.test(text));
+    ask(figures.length === (wide ? 8 : 6) && new Set(figures).size === figures.length, "figures read: " + figures.join(" | "));
+    ask(!texts.some((text) => /^[+\-−]?\d+\.\d+(\.\d+)*$/.test(text) && text !== "2.410"), "a brief amount is read: " + texts.join(" | "));
+    ask(texts.filter((text) => text === "Bitcoin").length === 1, "a name is read " + texts.filter((text) => text === "Bitcoin").length + " times");
+    ask(texts.filter((text) => text === "Wert EUR").length === (wide ? 1 : 4), "„Wert EUR“ is read " + texts.filter((text) => text === "Wert EUR").length + " times");
+  }
+}
+
+// Each rule broken on the page: the question and the words that must name it,
+// the style that breaks it, and "closed" where no entry is open.
+const ATTACKS = [
+  ["grids", "columns", ".figure-grid__cells { --figure-columns: 4 !important; }"],
+  ["grids", "different heights", ".figure-grid__cell { grid-template-rows: auto auto auto !important; }"],
+  ["grids", "px", ".figure-grid__cells { grid-template-columns: 2fr 1fr 1fr !important; }"],
+  ["grids", "right edge", ".figure-grid dd[data-figure] { margin-left: 4px !important; }"],
+  ["edges", "Wert EUR ends at", ".entries td[data-lead] { justify-self: start; text-align: left !important; }"],
+  ["edges", "opened figures ends at", ".entries td:nth-of-type(3) { padding-right: 30px !important; }"],
+  ["edges", "scrolls sideways", ".entries table { width: 120% !important; }"],
+  ["edges", "without its cents", ".entries .whole-amount__brief { display: inline !important; }"],
+  ["edges", "named 2 times", ".entries .entries__plain { display: flex !important; }"],
+  ["edges", "figures for 1", ".entries td { display: block !important; }", "closed"],
+  ["edges", "cut in the opened entry", ".entries [data-name-slot] { white-space: nowrap !important; }"],
+  ["edges", "is cut", ".entries td { overflow: hidden; max-width: 20px; }"],
+  ["bars", "outside the track", ".target-bar__value { margin-left: -8px; }"],
+  ["bars", "no bar", ".target-bar__value { display: none; }"],
+  ["bars", "cross the track", ".target-bar__target { inset-block: 2px !important; }"]
+];
+
+async function attacks(page) {
+  for (const [question, words, css, state] of ATTACKS) {
+    await undone(page, async () => {
+      await openAll(page, state !== "closed");
+      await page.evaluate((css) => document.head.insertAdjacentHTML("beforeend", "<style>" + css + "</style>"), css);
+      const { findings } = await look(page);
+      found.rows.attacks += 1;
+      if (!findings[question].some((finding) => finding.includes(words))) found.attacks.push("not named: " + css + " (" + findings[question].slice(0, 3).join("; ") + ")");
+    });
+  }
+}
+
+(async () => {
+  const browser = await launchChromium();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await context.addCookies([{ name: "portfolixir_locale", value: locale, domain: new URL(base).hostname, path: "/" }]);
+    const page = await context.newPage();
+    await visit(page, base + path);
+    await settle(page);
+    await eachFont(page, async (font) => {
+      await file(page, font.name + ", closed");
+      await openAll(page, true);
+      await drawn(page);
+      await file(page, font.name + ", open");
+      await openAll(page, false);
+    });
+    await attacks(page);
+    await opens(page, "a mouse and keys");
+    await openAll(page, false);
+    await buttons(page, 312).first().click();
+    await read(page, "the tree");
+
+    await openAll(page, false);
+    await touch(page);
+    await drawn(page);
+    const low = await buttons(page, 312).evaluateAll((all) => all.map((button) => button.getBoundingClientRect().height).filter((height) => height < 44));
+    found.rows.opens += 1;
+    if (low.length > 0) found.opens.push("under a finger an entry is " + low.join(", ") + " px high");
+    await openAll(page, true);
+    const links = await page.locator("#list-312 .entries__link a").evaluateAll((all) => all.map((a) => a.getBoundingClientRect().height).filter((height) => height < 44));
+    if (links.length > 0) found.opens.push("under a finger an entry's link is " + links.join(", ") + " px high");
+  } finally {
+    await leave(browser);
+  }
+  console.log(JSON.stringify(found));
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

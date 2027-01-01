@@ -396,6 +396,13 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
      "PortfolixirWeb.Components.SecurityChart.tick_text/2"} =>
       "an axis tick from the round-step scale, a float, as the Decimal its " <>
         "label prints",
+    {"lib/portfolixir_web/live/dashboard/figures.ex", "PortfolixirWeb.Dashboard.Figures.parts/1"} =>
+      "where a target bar's parts stand on its track, in percent of it; the figures are drawn beside it",
+    {"lib/portfolixir_web/live/dashboard/figures.ex", "PortfolixirWeb.Dashboard.Figures.share/2"} =>
+      "a value's place on a target bar's track, in percent, held inside it",
+    {"lib/portfolixir_web/live/dashboard/figures.ex",
+     "PortfolixirWeb.Dashboard.Figures.target_scale/1"} =>
+      "the length of a list's tracks: its largest value or target and a twentieth of room",
     {"lib/portfolixir_web/live/dashboard/widget.ex",
      "PortfolixirWeb.Dashboard.Widget.bar_width/3"} =>
       "a bar's length in percent of the widget's track, against the largest bar",
