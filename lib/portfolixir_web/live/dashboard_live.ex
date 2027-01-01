@@ -4187,7 +4187,7 @@ defmodule PortfolixirWeb.DashboardLive do
     <%!-- A dashboard shows the first steps alone until the ledger holds a
          booking, and what follows needs none: without these links a statement,
          a prediction or a rule recorded before it is out of reach (#1620). --%>
-    <p class="hint" data-role="without-bookings">
+    <p class="hint page-line" data-role="without-bookings">
       <%= gettext("No booking needed:") %>
       <a href="/tax"><%= gettext("Tax statements") %></a> ·
       <a href="/predictions"><%= gettext("Predictions") %></a> ·

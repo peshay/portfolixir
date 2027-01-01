@@ -1011,8 +1011,9 @@ textarea {
    replaced: the band's side gutter, 12 px above a result, and nothing at
    rest. Its regions always hold whitespace, so the component's
    `:not(:empty)` always matched them and an empty slot was 8 px tall;
-   `:has(> *)` asks for a result. */
-.workspace-page > .inline-result--page {
+   `:has(> *)` asks for a result. The way back to a dashboard and a line that
+   stands in no section take the same gutter (#1620). */
+.workspace-page > :is(.inline-result--page, .page-back, .page-line) {
   margin-inline: clamp(16px, 2.4vw, 28px);
 }
 
@@ -7598,8 +7599,22 @@ thead .col-subject {
   color: var(--color-text);
   text-decoration: underline;
 }
+/* A line that stands in no section, such as what needs no booking under the
+   counts of the first steps (#1620): its links are told from the words
+   beside them. */
+.page-line {
+  margin-block: var(--space-3);
+}
+.page-line a {
+  text-decoration: underline;
+}
 @media (pointer: coarse) {
   .page-back {
+    min-height: 44px;
+  }
+  .page-line a {
+    display: inline-flex;
+    align-items: center;
     min-height: 44px;
   }
 }

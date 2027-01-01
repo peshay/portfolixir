@@ -19,7 +19,7 @@ const { PHONE, DESKTOP, measuring } = require("./measure");
 // lines.
 const NARROW = 500;
 
-const { ids, lists, routes, export: statement, open: arrive, resize: narrow, row, style, survey } = measuring([
+const { before_seed: beforeSeed, ids, lists, routes, export: statement, open: arrive, resize: narrow, row, style, survey } = measuring([
   "gutters",
   "width",
   "shown",
@@ -771,6 +771,18 @@ async function imports(page) {
   await forms(page, "a correction");
 }
 
+// The first steps, which a dashboard shows until a booking is stored: what
+// stands under the counts keeps the page's gutter, and its links say by more
+// than their colour that they are links.
+async function firstSteps(page) {
+  const line = "[data-role='without-bookings']";
+  await arrive(page, "/");
+  await gutter(page, "the first steps' line", line, 28);
+  await resize(page, PHONE);
+  await blocks(page, "the first steps");
+  await style(page, "small", "a link of the first steps", line + " a", { textDecorationLine: "underline" });
+}
+
 // The language's two links, on the desktop and on the phone.
 async function language(page) {
   for (const width of [DESKTOP, PHONE]) {
@@ -782,4 +794,5 @@ async function language(page) {
   }
 }
 
-survey([read, others, securities, security, starters, accounts, classification, risk, snapshots, imports], [language, bookings, everyList, everyPage]);
+if (beforeSeed) survey([firstSteps], []);
+else survey([read, others, securities, security, starters, accounts, classification, risk, snapshots, imports], [language, bookings, everyList, everyPage]);
