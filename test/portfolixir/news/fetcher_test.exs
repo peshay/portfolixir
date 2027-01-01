@@ -597,6 +597,33 @@ defmodule Portfolixir.News.FetcherTest do
     end
   end
 
+  # User story (Sprint 45's closing act):
+  # As the operator who corrects the address of a feed that kept failing,
+  # I want the new address fetched when the feed is due,
+  # so that it does not wait out up to a day of the old address's backoff.
+  #
+  # Acceptance criteria:
+  # - Another address takes the error, the failures and the wait away; when the
+  #   feed was last fetched, and when with success, stays.
+  # - Any other change, and the same address sent again, leaves them.
+  test "a corrected address does not wait out the old one's failures" do
+    feed = issuer_feed!()
+    for _try <- 1..3, do: fetch(feed, fn conn -> Plug.Conn.send_resp(conn, 503, "") end)
+    record = &Map.take(reload(&1), [:last_fetch_at, :last_error, :failures, :retry_at])
+    failing = record.(feed)
+    assert %{last_error: "http_503", failures: 3, retry_at: %DateTime{}} = failing
+
+    change = fn attrs ->
+      {:ok, :updated, _feed} = News.put_feed(Actor.owner_ui(), attrs, id: feed.id)
+      record.(feed)
+    end
+
+    assert change.(%{interval_minutes: 30, url: feed.url}) == failing
+
+    assert change.(%{url: feed.url <> "?corrected"}) ==
+             %{failing | last_error: nil, failures: 0, retry_at: nil}
+  end
+
   # User story (#1497; ADR-0056 §4):
   # As the operator who corrects a feed while its first fetch is under way,
   # I want the answer filed by what the feed names when it is stored, and
