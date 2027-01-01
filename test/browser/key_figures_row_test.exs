@@ -40,17 +40,26 @@ defmodule PortfolixirWeb.Browser.KeyFiguresRowTest do
 
   # User story (found while reproducing the owner's report of 2027-01-01):
   # As the operator with a window of medium width,
-  # I want the result, the TTWROR and the MWR each in a place of its own,
+  # I want the total, the returns, the bridge and the classes each in a place
+  # of its own, side by side where the tile has the room,
   # so that I can read them.
   #
   # Acceptance criteria:
   # - At 393, 640, 760, 834, 1000, 1200 and 1440 px, in Inter and in DejaVu
   #   Sans, no figure's text lies over another's and none leaves the tile.
-  # - The walk names two figures laid over each other, so it checks something.
+  # - From 600 px of tile the classes stand beside the total and its course, in
+  #   two equal columns, in a narrower one under them (Sprint 46 W1; board 01
+  #   ①); the returns in three equal columns at every width, one of them wider
+  #   only where its figure is.
+  # - The bridge's bars share one scale: the result starts where the flows end
+  #   and ends where today's value ends.
+  # - The walk names two figures laid over each other and a bar beside its
+  #   track, so it checks something.
   test "no figure of „Kennzahlen“ lies over another at any width", %{base_url: base_url, id: id} do
     found = BrowserWalk.run!(@script, %{base_url: base_url, id: id})
     assert found["overlaps"] == []
+    assert found["form"] == []
     assert found["measured"] == 14
-    assert found["caught"] != []
+    assert [[_ | _], [_ | _]] = found["caught"]
   end
 end

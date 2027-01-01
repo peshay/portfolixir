@@ -64,15 +64,18 @@ ist jetzt ein eigener Zeitraum. Ist das Dashboard gelöscht, führt die
 Adresse zu der Seite, die seine Vorlage anbietet; sie speichert nichts, bis
 es angelegt wird.
 
-**Kennzahlen** ist der Gesamtwert inklusive Cash über einem Balken, [woraus
-er
-besteht](/de/handbook/overview-and-dashboards.html#woraus-das-vermögen-besteht),
-darunter die Wertpapiere, das Cash und die Cashquote. Daneben stehen das
-absolute Ergebnis des Zeitraums, die TTWROR und der geldgewichtete **IRR**,
-unter beidem die Wertbrücke: der Wert zum Periodenbeginn, die Nettoflüsse,
-das Ergebnis und der Wert heute, an ihrem Ende der Vermögens-Multiplikator.
-„Allokation & Ziele“ trägt davon eine Zeile, die **Kennzahlen-Zeile**:
-Gesamt, Cashquote und TTWROR, mit einem Link zu „Bestände“. Die ersten
+**Kennzahlen** ist der Gesamtwert inklusive Cash, darunter das absolute
+Ergebnis des Zeitraums, die TTWROR und der geldgewichtete **IRR**, und unter
+ihnen die Wertbrücke als kleiner Wasserfall: der Wert zum Periodenbeginn, die
+Nettoflüsse, das Ergebnis und der Wert heute, darunter der
+Vermögens-Multiplikator. Daneben, auf dem Telefon darunter, steht, [woraus der
+Gesamtwert
+besteht](/de/handbook/overview-and-dashboards.html#woraus-das-vermögen-besteht):
+ein Balken über einer Tabelle jeder Anlageklasse, die Wertpapiere als Summe,
+das Cash und die Cashquote. Beträge stehen ohne Cent, der genaue ist der
+Tooltip des Betrags. „Allokation & Ziele“ trägt die **Kennzahlen** als **Eine
+Zeile**: Gesamtwert, Cashquote und TTWROR, mit einem Link zu „Bestände“. Das
+Menü ⋯ des Widgets macht aus der einen Form die andere. Die ersten
 beiden Zahlen der Brücke sind das **eingesetzte Kapital**: immer zwei
 beschriftete Zahlen, der Wert zum Periodenbeginn und die externen
 Nettoflüsse (Einzahlungen minus Entnahmen, Einlieferungen zum

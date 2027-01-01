@@ -6142,8 +6142,8 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   `due`, `off_target`, `performance`, `movers`, `snapshots`,
   `allocation_drift`, `bitcoin_cycle`, `sale_review`, since Sprint 44
   `dips`, and since Sprint 32 `distance_to_high`, `crash_chart` and the
-  sections of the starters Allocation & targets, `summary_line` and
-  `allocation`, Snapshots, `snapshot_comparison` and `snapshot_list`,
+  section of the starter Allocation & targets, `allocation`, the sections of
+  Snapshots, `snapshot_comparison` and `snapshot_list`,
   Risk, `own_rules`, `key_figures`, `crash_section`, `top_holdings`,
   `concentration` and `asset_class_limits`, and Holdings,
   `performance` at `row`, `wealth_key_figures`, `data_notes`, `contribution`, `positions` and
@@ -6346,6 +6346,14 @@ and a value outside its list as `unsupported_value`. On the screen
 removes both where they show `ttwror` and `total`; a switch alone stores
 nothing.
 
+**The form "Key figures" stand in** (Sprint 46; ADR-0062's third amendment of
+2027-01-01, point 8; additive). An item of the kind `wealth_key_figures` at the
+size `row` takes `settings.form`: `full`, which an item without it reads, or
+`line`, one line of the total incl. cash, the cash quote and the period's
+TTWROR. At `S` and `M` and on another kind it is refused as `unknown_setting`.
+It took over the kind `summary_line`, whose stored items a migration turned at
+their place.
+
 **The view "Dips compared" opens with** (Sprint 44; ADR-0062's amendment of
 2027-01-01, point 3; the contract's entry 49, additive). An item of the kind
 `dips` takes, at `L` and `XL`, `mode`, the table, `fall` or `recovery`, and
@@ -6416,17 +6424,18 @@ the write: `422` `{"errors": {"layout": [<message>], "layout_item":
 {"index", "field", "reason"}}}`, `index` the item's place in the list
 (from 0), `field` the key (`kind`, `size`, `col`, `row`, `settings`,
 `settings.view_id`, `settings.period`, `settings.mode`, `settings.level`,
-`settings.depth`) and `reason` one of `unknown_kind`, `replaced_kind` (`crashes` and
-`rebounders`, which are `dips` since Sprint 44, the second with
-`settings.mode` `recovery`),
+`settings.depth`, `settings.form`) and `reason` one of `unknown_kind`, `replaced_kind`
+(`crashes` and `rebounders`, which are `dips` since Sprint 44, the second with
+`settings.mode` `recovery`, and `summary_line`, which is `wealth_key_figures`
+with `settings.form` `line` since Sprint 46),
 `unsupported_size`, `off_grid`, `overlap` (with `other`, the index of the
 earlier item it meets), `unknown_view`, `no_view` (a view on a kind that
 takes none), `no_period` (a pinned period on a kind without one),
 `unsupported_period`, `unknown_period` (a pin `saved:<id>` that names no
 stored own period), `unknown_key` (a key an item does not take: an item
-names no route), `unknown_setting` (`mode`, `level` and `depth` on a kind or
-a size that keeps none among them), `unsupported_value` (a `mode`, a `level`
-or a `depth` its switch does not offer), `missing`, `not_an_integer`,
+names no route), `unknown_setting` (`mode`, `level`, `depth` and `form` on a
+kind or a size that keeps none among them), `unsupported_value` (a `mode`, a
+`level`, a `depth` or a `form` its switch does not offer), `missing`, `not_an_integer`,
 `not_an_object`, `too_many_items` (41 items or more, `index` 40) or
 `not_a_list`. Nothing is repaired or moved. A name of more than 60
 characters, with a control character, or blank answers `422` naming

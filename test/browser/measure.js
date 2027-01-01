@@ -45,11 +45,23 @@ function helpers() {
     const tops = Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => r.bottom);
     return tops.sort((a, b) => a - b).filter((top, i) => i === 0 || top - tops[i - 1] > 6).length;
   };
-  // The box of an element's text, which overflows a box too small for it.
+  // The box of an element's text, which overflows a box too small for it. What
+  // stands there for a screen reader alone (an overview's exact amount) is laid
+  // out in a box of 1 px and is not seen.
   const text = (el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
-    return range.getBoundingClientRect();
+    if (!el.querySelector(".visually-hidden")) return range.getBoundingClientRect();
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const rects = [];
+    while (texts.nextNode()) {
+      if (texts.currentNode.parentElement.closest(".visually-hidden")) continue;
+      range.selectNodeContents(texts.currentNode);
+      rects.push(...range.getClientRects());
+    }
+    const [left, right] = [Math.min(...rects.map((r) => r.left)), Math.max(...rects.map((r) => r.right))];
+    const [top, bottom] = [Math.min(...rects.map((r) => r.top)), Math.max(...rects.map((r) => r.bottom))];
+    return new DOMRect(left, top, right - left, bottom - top);
   };
   // The words of an element, as many as it takes to name it in a finding.
   const words = (el) => el.textContent.trim().replace(/\s+/g, " ").slice(0, 30);

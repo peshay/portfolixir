@@ -112,7 +112,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # The companion of `tile` that is the money-weighted return, with the words
   # beside its figure.
   defp money_weighted(view, tile) do
-    view |> companions(tile) |> Enum.find(fn {label, _shown} -> label =~ ~r/^(MWR|IRR) / end)
+    view |> companions(tile) |> Enum.find(fn {label, _shown} -> label =~ ~r/^(MWR|IRR)\b/ end)
   end
 
   # The line an S draws, and the one its values give: a figure per day of the
@@ -324,8 +324,17 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     figure = signed_percent(api_data("/api/v1/performance?period=1y")["irr"])
     view = open(conn, path <> "?period=1y")
 
+    # „Kennzahlen“ leaves the period to its head (Sprint 46 W1).
+    named = fn
+      "#dashboard-wealth-key-figures", name, _period -> name
+      _tile, name, period -> "#{name} · #{period}"
+    end
+
     for tile <- tiles,
-        do: assert({tile, money_weighted(view, tile)} == {tile, {"IRR · 1Y", figure}})
+        do:
+          assert(
+            {tile, money_weighted(view, tile)} == {tile, {named.(tile, "IRR", "1Y"), figure}}
+          )
 
     for {reader, day, words} <- [
           {conn, "1D", "no figure, one day only"},
@@ -334,7 +343,8 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       view = open(reader, path <> "?period=1d")
 
       for tile <- tiles do
-        assert {tile, money_weighted(view, tile)} == {tile, {"MWR · #{day}", "— " <> words}}
+        assert {tile, money_weighted(view, tile)} ==
+                 {tile, {named.(tile, "MWR", day), "— " <> words}}
       end
     end
   end

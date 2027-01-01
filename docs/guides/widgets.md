@@ -865,31 +865,6 @@ next one; survivorship is named behind ⓘ.
 <figcaption>XL</figcaption>
 </figure>
 
-## Key figures line
-
-`summary_line` · sizes Row
-
-The line that heads the dashboard "Allocation & targets": the total incl.
-cash, the cash quote and the period's TTWROR, and the way to all key figures
-on Holdings. **Row** draws it across the full width; on a phone it wraps. It
-follows the dashboard's period, or its pin.
-Not "Key figures" (`wealth_key_figures`), the first section of Holdings.
-
-**Source:**
-
-- `GET /api/v1/valuation`
-- `GET /api/v1/views/:view_id/valuation`
-- `GET /api/v1/performance`
-- `GET /api/v1/views/:view_id/performance`
-
-<figure class="widget-gallery">
-<picture>
-<source srcset="/assets/widgets/summary_line-row-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/summary_line-row-light.png 2x" src="/assets/widgets/summary_line-row-light.png" alt="Key figures line at Row" loading="lazy">
-</picture>
-<figcaption>Row</figcaption>
-</figure>
-
 ## Allocation
 
 `allocation` · sizes Row
@@ -1142,15 +1117,25 @@ the shares under it (Sprint 43).
   and one line for the others together, and the cash.
 - **M** lists up to seven classes, or six and the rest, and under them,
   beside each other, the period's result, TTWROR and IRR.
-- **Row** names every class and puts the total incl. cash over the bar;
-  under it the securities and the cash in money and the cash quote, beside
-  it the three returns, and below them the value bridge start + net flows +
-  result = today with the multiple.
+- **Row** has the total incl. cash with the period's result, TTWROR and IRR
+  under it, and the way from the start to today as a small waterfall: start
+  + net flows + result = today, then the multiple. Beside them, on a phone
+  under them, the bar stands over a table of every class with its amount and
+  its share, the securities as their sum, and the cash; the cash quote, which
+  counts deployable cash only, stands under it (Sprint 46).
 
-For a period that has ended, the bridge ends on its last day, "on \<date>",
-and is not set against today's total. The bridge is the performance read's
-own figures at the cent; where the rounded cents do not add up, the gap is
-shown, never moved into a figure.
+**One line.** In its ⋯ menu a Row also takes the form "One line": the total
+incl. cash, the cash quote and the period's TTWROR, and the way to all key
+figures on Holdings. "Keep view" in the same menu stores the form. It heads
+the dashboard "Allocation & targets", whose classes the allocation shows
+anyway, and it took the place of the widget "Key figures line"
+(`summary_line`, until Sprint 46).
+
+Amounts are drawn without cents; the exact one is the amount's tooltip. For a
+period that has ended, the waterfall ends on its last day, named by its date,
+and is not set against today's total. Its figures are the performance read's
+own at the cent; where the rounded cents do not add up, the gap is shown,
+never moved into a figure.
 
 S and M do not state the total: "Total value" does. A share is a part of the
 total including cash. Securities without an asset class are the part

@@ -256,21 +256,16 @@ async function starAndDialog(browser) {
   check(named.label === "Seit Umschichtung", "the button reads „" + named.label + "“");
 
   // The S32 closing act's UAT, finding 7: the bar stays one line with the
-  // own period, its dates and its status, and the result keeps its EUR.
+  // own period, its dates and its status, and the total, whose EUR is the
+  // tile's since Sprint 46 W1, keeps it.
   await settle(page);
-  // The result as the UAT read it on the review seed (+3.947,56), whatever
-  // this walk's small world books: the tile holds a figure that long.
-  await page.evaluate(() => {
-    const value = document.querySelector("[data-role='kf-result-value']");
-    if (value) value.textContent = "+3.947,56";
-  });
   const bar = await page.evaluate(() => {
     const top = (sel) => {
       const el = document.querySelector(sel);
       return el ? el.getBoundingClientRect().top : null;
     };
-    const unit = document.querySelector("[data-role='kf-result'] .widget-figure__unit");
-    const value = document.querySelector("[data-role='kf-result-value']");
+    const unit = document.querySelector("[data-role='kf-total'] .widget-figure__unit");
+    const value = document.querySelector("[data-role='kf-total'] .whole-amount");
     return {
       toggle: top("#dashboard-period-menu-toggle"),
       scope: top(".dashboard-bar__row > .dashboard-scope, .dashboard-bar__row > .dashboard-scope--own"),
@@ -286,7 +281,7 @@ async function starAndDialog(browser) {
     bar.edit !== null && bar.scope !== null && Math.abs(bar.edit - bar.toggle) < 12 && Math.abs(bar.toggle - bar.scope) < 12,
     "the bar is not one line (the scope, the period button and „Bearbeiten“): " + JSON.stringify(bar)
   );
-  check(bar.unit !== null && Math.abs(bar.unit - bar.value) < 12, "the result's EUR is not on its figure's line: " + JSON.stringify(bar));
+  check(bar.unit !== null && Math.abs(bar.unit - bar.value) < 12, "the total's EUR is not on its figure's line: " + JSON.stringify(bar));
   check(named.dates.startsWith(fromDe + " – "), "the dates beside it read „" + named.dates + "“");
 
   check(errors.length === 0, "the page raised a script error: " + errors.join(" | "));

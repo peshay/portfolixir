@@ -76,15 +76,21 @@ defmodule Portfolixir.Dashboards.Templates do
 
   # --- S32 W2 begin ---
   # „Allokation & Ziele“ (I57; board 02 ②; Sprint 32 W2): the
-  # starter's two sections as section widgets in the size „Zeile“ — the
-  # summary line, then the allocation.
+  # starter's two sections as section widgets in the size „Zeile“ — the key
+  # figures in one line (Sprint 46 W2), then the allocation.
   @allocation_targets %{
     key: "allocation_targets",
     title: "Allocation & targets",
     starter: true,
     asks_scope: false,
     layout: [
-      %{"kind" => "summary_line", "size" => "row", "col" => 1, "row" => 1, "settings" => %{}},
+      %{
+        "kind" => "wealth_key_figures",
+        "size" => "row",
+        "col" => 1,
+        "row" => 1,
+        "settings" => %{"form" => "line"}
+      },
       %{"kind" => "allocation", "size" => "row", "col" => 1, "row" => 2, "settings" => %{}}
     ]
   }

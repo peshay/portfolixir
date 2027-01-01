@@ -102,8 +102,9 @@ defmodule Portfolixir.Dashboards.Widgets do
   # The section „Wertentwicklung“ keeps what its two switches show: the
   # figure, the TTWROR or the value, and the level. „Dips im Vergleich“ keeps
   # its table, how far each security fell or how it recovered, and the falls
-  # it shows, from 5 % or from 10 %. Each list in the order the switch offers
-  # it, the first the one it opens on when none is kept.
+  # it shows, from 5 % or from 10 %. „Kennzahlen“ keeps its form, all of its
+  # figures or the three of one line (Sprint 46 W2). Each list in the order the
+  # switch offers it, the first the one it opens on when none is kept.
   @dips_settings %{"mode" => ~w(fall recovery), "depth" => ~w(dip crash)}
   @settings %{
     {"performance", "row"} => %{
@@ -111,7 +112,8 @@ defmodule Portfolixir.Dashboards.Widgets do
       "level" => ~w(total category security)
     },
     {"dips", "L"} => @dips_settings,
-    {"dips", "XL"} => @dips_settings
+    {"dips", "XL"} => @dips_settings,
+    {"wealth_key_figures", "row"} => %{"form" => ~w(full line)}
   }
 
   # ADR-0061's windows: 1T to Tag, 1W to Woche, 1M to Monat, 3M to Quartal,
@@ -580,35 +582,6 @@ defmodule Portfolixir.Dashboards.Widgets do
     # --- S32 S5 end ---
     # --- S32 W2 begin ---
     %{
-      key: "summary_line",
-      title: "Key figures line",
-      description: gettext_noop("Total value, cash quote and return in one slim line."),
-      group: "allocation",
-      # Sprint 32 W2 (I57; board 02 ②): the summary line that heads
-      # the starter „Allokation & Ziele“, a section widget in the size
-      # „Zeile“; not W1's „Kennzahlen“ (`wealth_key_figures`). Its TTWROR
-      # is the performance read's over the period, by performance's rule.
-      sizes: ~w(row),
-      default_size: "row",
-      form: "number",
-      source: %{
-        routes: [
-          "GET /api/v1/valuation",
-          "GET /api/v1/views/:view_id/valuation",
-          "GET /api/v1/performance",
-          "GET /api/v1/views/:view_id/performance"
-        ],
-        function: {Portfolixir.Portfolios.Valuation, :for_view, 2},
-        note:
-          "The total incl. cash and the cash quote are the valuation read's; the TTWROR " <>
-            "is the performance read's over the item's period, GET /api/v1/performance " <>
-            "with the period's parameters."
-      },
-      period: @performance_period,
-      scope: :view,
-      compact: true
-    },
-    %{
       key: "allocation",
       title: "Allocation",
       description: gettext_noop("The wealth as a ring, from the category down to the position."),
@@ -844,7 +817,8 @@ defmodule Portfolixir.Dashboards.Widgets do
             "result (end_value - start_value - net_external_flows), " <>
             "ttwror, irr (mwr under a year), the bridge start_value + net_external_flows " <>
             "+ result = end_value, wealth_multiple and unrated_value of the performance " <>
-            "read with the period's parameters."
+            "read with the period's parameters. At row with settings.form line it draws the " <>
+            "total, the cash quote and the ttwror alone."
       },
       period: @performance_period,
       scope: :view,
@@ -1233,7 +1207,8 @@ defmodule Portfolixir.Dashboards.Widgets do
   view and a period, each with the values it takes, the first the one that
   counts where none is kept (ADR-0062's amendments of 2026-12-31 and
   2027-01-01, point 3 of each): `mode` and `level` for `performance` at
-  `row`, `mode` and `depth` for `dips`, and none for any other.
+  `row`, `mode` and `depth` for `dips`, `form` for `wealth_key_figures` at
+  `row` (the third of that day, point 8), and none for any other.
   """
   @spec settings(term(), term()) :: %{String.t() => [String.t(), ...]}
   def settings(key, size), do: Map.get(@settings, {key, size}, %{})
@@ -1451,7 +1426,6 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("crash_chart"), do: pgettext("widget kind", "Dips and crashes")
   def title("dips"), do: pgettext("widget kind", "Dips compared")
   # --- S32 W2 begin ---
-  def title("summary_line"), do: pgettext("widget kind", "Key figures line")
   def title("allocation"), do: pgettext("widget kind", "Allocation")
   # --- S32 W2 end ---
   # --- S32 W3 begin ---

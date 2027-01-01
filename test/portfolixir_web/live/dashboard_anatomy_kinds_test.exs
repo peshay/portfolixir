@@ -128,14 +128,20 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     api_data("/api/v1/performance", params)
   end
 
-  defp result(perf) do
+  defp eur(value), do: Format.money(Decimal.new(value)) <> " EUR"
+
+  defp result(perf), do: gain(perf, 2)
+
+  defp gain(perf, places) do
     perf["end_value"]
     |> Decimal.new()
     |> Decimal.sub(Decimal.new(perf["start_value"]))
     |> Decimal.sub(Decimal.new(perf["net_external_flows"]))
-    |> Format.signed_decimal(2)
+    |> Format.signed_decimal(places)
     |> Kernel.<>(" EUR")
   end
+
+  defp percentage(fraction), do: Format.signed_percentage(Decimal.new(fraction))
 
   # User story (ADR-0062's amendment of 2026-12-03, point 1, column S):
   # As the operator who reads a widget at S,
@@ -184,7 +190,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     parts = texts(tile(s, "wealth_key_figures", "S"), "[data-slot='parts'] [data-role='kf-part']")
 
-    assert length(parts) == 5 and List.last(parts) =~ ~r/\ACash −?[\d.]+,\d\x{A0}%\z/u,
+    assert length(parts) == 5 and List.last(parts) =~ ~r/\ACash \D?[\d.]+,\d\x{A0}%\z/u,
            inspect(parts)
 
     # „Datenqualität“'s line opens its most severe finding's list; „Tops und
@@ -277,9 +283,9 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
         figure: "",
         line: "",
         companions: %{
-          "kf-result" => {"Ergebnis · 1J", result(key_figures)},
-          "kf-ttwror" => {"TTWROR · 1J", signed_percent(key_figures["ttwror"])},
-          "kf-irr" => {"IRR · 1J", signed_percent(key_figures["irr"])}
+          "kf-result" => {"Ergebnis", gain(key_figures, 0)},
+          "kf-ttwror" => {"TTWROR", percentage(key_figures["ttwror"])},
+          "kf-irr" => {"IRR", percentage(key_figures["irr"])}
         }
       },
       "key_figures" => %{

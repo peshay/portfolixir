@@ -32,6 +32,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     only: [
       attribute: 3,
       classes: 2,
+      heard: 2,
       document: 1,
       money: 1,
       node!: 2,
@@ -125,10 +126,10 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #   /api/v1/performance?period=1y's, Ergebnis its end_value −
   #   start_value − net_external_flows, the period's
   #   gain.
-  # - The widget draws one bridge, Anfang with its date + Nettoflüsse +
-  #   Ergebnis = heute for a period that ends today, from the performance
-  #   read's start_value, net_external_flows, the result and end_value; its
-  #   displayed figures add up to the cent, no gap is said, and the
+  # - The widget draws one bridge, a line each for the start with its date, the
+  #   net flows, the result and „Heute“ for a period that ends today, from the
+  #   performance read's start_value, net_external_flows, the result and
+  #   end_value; its exact figures add up to the cent, no gap is said, and the
   #   multiplier is the read's wealth_multiple.
   test "Kennzahlen: the totals, the returns and a bridge that adds up, as the API answers",
        %{conn: conn} do
@@ -137,7 +138,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     valuation = api_data("/api/v1/valuation")
     perf = api_data("/api/v1/performance?period=1y")
     widget = conn |> page("/") |> node!("#dashboard-wealth-key-figures")
-    at = &text(widget, "[data-role='#{&1}']")
+    at = fn role -> widget |> heard("[data-role='#{role}']") |> Enum.join(" | ") end
 
     [start_value, flows, end_value] =
       for key <- ~w(start_value net_external_flows end_value), do: Decimal.new(perf[key])
@@ -145,12 +146,16 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     result = end_value |> Decimal.sub(start_value) |> Decimal.sub(flows)
     assert perf["end_date"] == Date.to_iso8601(Clock.today())
 
-    assert at.("kf-total") =~ money(valuation["total_with_cash"]) <> " EUR"
-    assert at.("kf-securities") == "Securities " <> money(valuation["total_value"])
+    assert at.("kf-total") == "Total value " <> money(valuation["total_with_cash"]) <> " EUR"
 
-    assert at.("kf-cash") ==
-             "Cash #{money(valuation["total_cash"])} · Cash quote " <>
-               Format.percentage(Decimal.new(valuation["cash_quote"]))
+    assert ["Securities " <> securities, "Cash " <> cash] =
+             heard(widget, "[data-role='kf-securities'], [data-part='cash'][data-role='kf-part']")
+
+    assert String.starts_with?(securities, money(valuation["total_value"]) <> " ")
+    assert String.starts_with?(cash, money(valuation["total_cash"]) <> " ")
+
+    assert at.("kf-cash-quote") ==
+             "Cash quote " <> Format.percentage(Decimal.new(valuation["cash_quote"]))
 
     assert at.("kf-result-value") == signed(result)
     assert at.("kf-ttwror-value") == signed_percent(perf["ttwror"])
@@ -159,9 +164,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     start_date = Date.from_iso8601!(perf["start_date"])
 
     assert at.("key-figures-bridge") ==
-             "Start #{Format.date(start_date)} #{money(start_value)} + " <>
-               "Net flows #{signed(flows)} + Result #{signed(result)} = " <>
-               "today #{money(end_value)} EUR " <>
+             "#{Format.date(start_date)} #{money(start_value)} " <>
+               "Net flows #{signed(flows)} Result #{signed(result)} " <>
+               "Today #{money(end_value)} " <>
                "Multiple ×#{Format.plain_decimal(Decimal.new(perf["wealth_multiple"]), 2)}"
 
     cents = &Decimal.round(&1, 2)
@@ -179,8 +184,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #
   # Acceptance criteria:
   # - At S, M and „Zeile“ the legend's lines are GET /api/v1/valuation's
-  #   by_asset_class, each class by its name with its share, the cash last; S
-  #   sums what follows the third class, five being held.
+  #   by_asset_class, each class by its name with its share, at „Zeile“ with
+  #   its value too and the unit in the head, the cash last; S sums what
+  #   follows the third class, five being held.
   # - A class wears the colour the operator gave it in the asset-class tree,
   #   as the allocation draws it.
   # - The change moves nothing: a stored dashboard and „Überblick“ draw every
@@ -210,6 +216,12 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
           do: AssetClasses.label(part["asset_class"]) <> " " <> percent.(part["share"])
 
     cash_line = "Cash " <> percent.(cash["share"])
+
+    rows =
+      for {name, part} <-
+            Enum.map(classes, &{AssetClasses.label(&1["asset_class"]), &1}) ++ [{"Cash", cash}],
+          do: "#{name} #{money(part["value"])} #{Format.percent(Decimal.new(part["share"]))}"
+
     [fourth, fifth] = for part <- Enum.drop(classes, 3), do: Decimal.new(part["share"])
     others = "2 more classes " <> percent.(Decimal.to_string(Decimal.add(fourth, fifth)))
 
@@ -218,10 +230,10 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     for {size, expected} <- [
           {"S", Enum.take(lines, 3) ++ [others, cash_line]},
           {"M", lines ++ [cash_line]},
-          {"row", lines ++ [cash_line]}
+          {"row", rows}
         ] do
       tile = "[data-widget-kind='wealth_key_figures'][data-size='#{size}'] "
-      assert {size, texts(page, tile <> "[data-role='kf-part']")} == {size, expected}
+      assert {size, heard(page, tile <> "[data-role='kf-part']")} == {size, expected}
 
       # An S says nothing of a period, so it marks none.
       marked? = Floki.find(page, tile <> "[data-role='widget-period']") != []
@@ -253,8 +265,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # appears.
   #
   # Acceptance criteria:
-  # - On prev_year the bridge's end is the performance read's end_value
-  #   labelled „am“ its end_date, a day before today, never „heute“.
+  # - On prev_year the bridge's end is the performance read's end_value under
+  #   its end_date, a day before today, never „Heute“.
   # - On year:1999, before the first booking, the read walks no day: it
   #   answers start_date null and the value 0. The widget draws no bridge
   #   for a window with nothing in it, so none ends „heute“.
@@ -272,8 +284,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
     ended = conn |> page("/?period=prev_year") |> node!("#dashboard-wealth-key-figures")
 
-    assert text(ended, "[data-role='bridge-end']") ==
-             "on #{Format.date(end_date)} #{money(perf["end_value"])} EUR"
+    assert heard(ended, "[data-role='bridge-end']") ==
+             ["#{Format.date(end_date)} #{money(perf["end_value"])}"]
 
     assert %{"start_date" => nil, "end_value" => "0"} =
              api_data("/api/v1/performance?period=year:1999")

@@ -1,11 +1,12 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   @moduledoc """
   The section widget „Kennzahlen“ `wealth_key_figures` (I57; Sprint 32 W1;
-  ADR-0062's amendment of 2026-11-25, point 3; plan D-12; planning boards
-  `ux-design-2026-11-25-sprint32/02` ① and `06` ①, variant A),
-  drawn as the owner picked it on board 06 — the total with what it consists of, the period's Ergebnis,
-  TTWROR and IRR on one line, and under them the value bridge Anfang +
-  Nettoflüsse + Ergebnis = heute with the multiplier. At S and M it draws
+  ADR-0062's amendment of 2026-11-25, point 3, and its third amendment of
+  2027-01-01, point 2; Sprint 46 W1; board
+  `ux-design-2027-01-01-sprint46/01` ①): the total, under it the period's
+  Ergebnis, TTWROR and IRR in three even columns and the value bridge Anfang +
+  Nettoflüsse + Ergebnis = heute as a waterfall with the multiplier, and
+  beside them what the total consists of, a table. At S and M it draws
   what the wealth consists of and not the total, which „Gesamtwert“ shows
   (ADR-0062's amendment of 2026-12-31, points 1 and 2; board
   `ux-design-2026-12-31-sprint43/01` ①, variant A).
@@ -28,19 +29,25 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   **The bridge adds up, or says it does not** (`bridge/1`): its four
   figures are the read's own, each as it reads at two places; where the
   rounded start, flows and result do not sum to the rounded end, the gap
-  is drawn beside it, and no figure is moved to hide it. A period that
-  has ended ends its bridge „am“ its last day, not „heute“; a window the
+  is drawn under it, and no figure is moved to hide it. It is drawn without
+  cents, the two places in each figure's tooltip. A period that
+  has ended ends its bridge on its last day, not „Heute“; a window the
   read walked no day of draws no bridge. Where the performance read's end
   value of a window that ends today is not the valuation's total at the
   cent, the footer says so in one line; the total is today's, so a period
   that has ended is never set against it.
 
-  **The parts** (`composition/1`): a bar and its legend over the same
-  shares, a segment and a line per asset class in the class's colour, the
-  largest first, and the cash last. A part below zero has its line and no
-  segment. The shares are no amounts, so the privacy mode leaves them.
+  **The parts** (`composition/1`, at „Zeile“ `classes/1`): a bar and its
+  legend over the same shares, a segment and a line per asset class in the
+  class's colour, the largest first, and the cash last. A part below zero has
+  its line and no segment. The shares are no amounts, so the privacy mode
+  leaves them.
 
-    * **Zeile** — board 06's variant A, every class in its bar;
+    * **Zeile** — every class in its bar, with its amount in the table, the
+      securities as the classes' sum; two columns from a place of 564 px (a
+      tile of 600), one under it. Its second form (`settings.form` `line`,
+      Sprint 46 W2; the third amendment's point 8) is one line: the total, the
+      cash quote and the TTWROR, and the way to the others on „Bestände“;
     * **S** — the parts: four classes, or the three largest and the others
       as one line that says how many they are;
     * **M** — the parts: seven classes, or the six largest and the others
@@ -65,8 +72,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   alias Portfolixir.Portfolios.Performance.IRR
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.Api.V1.PeriodParam
+  alias PortfolixirWeb.Dashboard.Figures
+  alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.LiveMenu
   alias PortfolixirWeb.Portfolio.CategoryColors
   alias PortfolixirWeb.PrivacyMode
 
@@ -238,6 +248,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   attr(:period, :string, required: true)
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
   attr(:scope_label, :string, default: nil)
+  attr(:form, :string, default: "full", doc: "at „Zeile“: `full`, or `line` for its one line")
+  attr(:keep, :boolean, default: false, doc: "whether „Ansicht merken“ can store the form")
+  attr(:said, :boolean, default: false, doc: "whether the form was stored just now")
 
   @doc "The widget „Kennzahlen“ at its size, one form in every width class."
   def widget(assigns) do
@@ -252,18 +265,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       assign(assigns,
         valuation: valuation,
         performance: performance,
+        line: assigns.item.size == "row" and assigns.form == "line",
         composition: valuation && parts(assigns.card, assigns.item.size),
-        label: Widget.period_label(assigns.period),
         # A window the read walked no day of (start_date nil: before the
         # first booking, or nothing booked yet) has no bridge to draw.
         bridge: walked?(performance) && bridge(performance),
-        bridge_start_label:
-          walked?(performance) &&
-            gettext("Start %{date}", date: Format.date(performance.start_date)),
-        bridge_end_label: walked?(performance) && end_label(performance.end_date, Clock.today()),
         # Where the total and the bridge's end are drawn, so at „Zeile“.
         apart:
-          assigns.item.size == "row" && performance && valuation &&
+          assigns.item.size == "row" && assigns.form == "full" && performance && valuation &&
             apart(performance, valuation, Clock.today())
       )
 
@@ -275,26 +284,31 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       class="widget-key-figures"
       scope_label={@scope_label}
     >
-      <:info>
+      <:info :if={@line}>
+        <%= gettext(
+          "The total incl. cash and the cash quote of the view valuation, GET /api/v1/valuation; the TTWROR of the performance read over the widget's period, GET /api/v1/performance; both in the first portfolio's base currency."
+        ) %>
+      </:info>
+      <:info :if={not @line}>
         <%= gettext("What the total consists of: the value of each asset class and all cash, each ÷ the total incl. cash. It is by_asset_class of the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation: today's prices and rates, no period. A security counts in the class the catalog gives it.") %>
       </:info>
-      <:info>
+      <:info :if={not @line}>
         <%= gettext("A part below zero, such as an overdrawn account, is listed with its sign and draws no segment; the bar then shows the other parts in proportion. A position without a value is counted under the parts and is in none.") %>
       </:info>
-      <:info :if={@item.size == "row"}>
+      <:info :if={@item.size == "row" and not @line}>
         <%= gettext("The total incl. cash, the securities, the cash and the cash quote: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation. The cash is every valued cash account's, reserves and credit lines included (total_cash); the cash quote is deployable cash ÷ (securities + deployable cash), a reserve or a credit line left out of it.") %>
       </:info>
       <:info :if={@item.size == "row" && overlapping?(@valuation)}>
         <%= gettext("This view's buckets share accounts. Each account is counted once, so per-bucket figures may overlap and must not be summed.") %>
       </:info>
-      <:info :if={@item.size != "S"}>
+      <:info :if={@item.size != "S" and not @line}>
         <%= gettext("Result, TTWROR and IRR: the performance read over the widget's period, GET /api/v1/performance with the period's parameters. Result: end value − start value − net external flows. TTWROR time-weighted, not annualized; IRR money-weighted and annualized, under a year the period MWR, not annualized.") %> <%= gettext("Both returns are in the base currency, exchange-rate changes included.") %>
       </:info>
-      <:info :if={@item.size != "S" && days_without_money?(@performance)}><%= days_without_money_rule() %></:info>
-      <:info :if={@item.size == "row"}>
-        <%= gettext("The bridge: start value + net flows + result = end value of the same read, each figure rounded to the cent; where the rounded figures do not add up, the gap is shown and no figure is changed. Multiple: end value ÷ invested capital (start value + net flows).") %>
+      <:info :if={@item.size != "S" && not @line && days_without_money?(@performance)}><%= days_without_money_rule() %></:info>
+      <:info :if={@item.size == "row" and not @line}>
+        <%= gettext("The bridge: start value + net flows + result = end value of the same read, drawn without cents, so the figures seen can add up to one more or less. The exact ones are their tooltips, each rounded to the cent; where those do not add up, the gap is shown and no figure is changed. Multiple: end value ÷ invested capital (start value + net flows).") %>
       </:info>
-      <:info :if={@item.size == "row" && unrated_value?(@performance)}>
+      <:info :if={@item.size == "row" && not @line && unrated_value?(@performance)}>
         <%= PrivacyMode.html(
           gettext("Value without an exchange rate in the period: %{amount} %{currency}. It counts as invested capital.",
             amount: Format.signed_decimal(@performance.unrated_value, 2),
@@ -302,6 +316,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
           )
         ) %> <%= unrated_value_rule() %>
       </:info>
+      <:menu :if={@item.size == "row"}>
+        <Widget.menu_choice
+          label={gettext("Form")}
+          options={forms()}
+          chosen={@form}
+          press={&form_press(@item, &1)}
+          role="key-figures-form"
+        />
+      </:menu>
+      <:menu :if={@keep}>
+        <KeptView.button item={Widget.full_key(@item)} menu />
+      </:menu>
       <:warning :if={@apart} role="key-figures-apart">
         <%= gettext("Today by the performance read %{end}, the total %{total}: %{gap} apart",
           end: Format.money(@performance.end_value),
@@ -325,9 +351,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         <span class="key-figures__scope"><span :if={@scope_label} data-name-slot><%= @scope_label %></span><span><%= gettext("share of the total value") %></span></span>
       </:scope>
       <:shared>
+        <KeptView.status :if={@item.size == "row"}><%= if @said, do: kept_words(@form) %></KeptView.status>
         <%!-- UX-DR20: a figure from the performance walk takes seconds, so
              its place says "computing"; an S reads the valuation alone. --%>
-        <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="key-figures-skeleton">
+        <p :if={is_nil(@card)} class={["section-skeleton", @line && "section-skeleton--line"]} aria-busy="true" data-role="key-figures-skeleton">
           <span :if={@item.size != "S"} class="recomputing-cue"><span class="spinner"></span> <%= gettext("computing") %></span>
         </p>
         <p :if={@card == :error} class="hint" data-role="key-figures-failed">
@@ -345,32 +372,89 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         >
           <.composition composition={@composition} />
           <div :if={@item.size == "M"} class="widget-short__companion" data-slot="companions">
-            <.companions performance={@performance} label={@label} />
+            <.companions performance={@performance} />
           </div>
         </div>
       </:shared>
-      <div :if={@valuation && @item.size == "row"} class={["key-figures", "key-figures--" <> String.downcase(@item.size)]}>
-        <div class="key-figures__total">
-          <.total valuation={@valuation} />
-          <small :if={overlapping?(@valuation)} class="hint" data-role="overlap-badge">
-            <%= gettext("Overlapping buckets: accounts counted once") %>
-          </small>
-          <.composition composition={@composition} />
-          <.split valuation={@valuation} />
-        </div>
-        <div class="key-figures__returns">
-          <.returns performance={@performance} label={@label} />
+      <%!-- Sprint 46 W1 (ADR-0062's third amendment of 2027-01-01, point 2;
+           board 01 ①): the total over its result and returns in three even
+           columns and the bridge as a waterfall; beside them, or on a phone
+           under them, the classes as a table under their bar. --%>
+      <div :if={@valuation && @item.size == "row" && not @line} class="key-figures">
+        <div class="key-figures__columns">
+          <div class="key-figures__course">
+            <div>
+              <.total valuation={@valuation} />
+              <small :if={overlapping?(@valuation)} class="hint" data-role="overlap-badge">
+                <%= gettext("Overlapping buckets: accounts counted once") %>
+              </small>
+            </div>
+            <.returns performance={@performance} />
+            <.waterfall :if={@bridge} bridge={@bridge} performance={@performance} />
+          </div>
+          <div class="key-figures__classes">
+            <.composition_bar composition={@composition} />
+            <.classes id={"dashboard-wealth-key-figures" <> @item.uid <> "-classes"} composition={@composition} currency={@valuation.base_currency} />
+            <p class="key-figures__quote" data-role="kf-cash-quote">
+              <span><%= gettext("Cash quote") %></span>
+              <span class="num"><%= Format.percentage(@valuation.cash_quote) %></span>
+            </p>
+          </div>
         </div>
       </div>
-      <.bridge_line
-        :if={@bridge && @item.size == "row"}
-        bridge={@bridge}
-        currency={@performance.base_currency}
-        start_date={@performance.start_date}
-        end_date={@performance.end_date}
-        multiple={@performance.wealth_multiple}
-      />
+      <%!-- Sprint 46 W2 (the amendment's point 8): the same widget in one
+           line, which heads a dashboard that shows the classes anyway. --%>
+      <div :if={@valuation && @line} class="key-figures">
+        <div class="key-figures__line">
+          <.line valuation={@valuation} performance={@performance} />
+          <a class="holdings-way" data-role="key-figures-all" href={holdings_path(@item, @period)}>
+            <%= gettext("All key figures → Holdings") %>
+          </a>
+        </div>
+      </div>
     </Widget.frame>
+    """
+  end
+
+  # The two forms of „Zeile“, by the values a layout stores them under
+  # (`Portfolixir.Dashboards.Widgets.settings/2`).
+  defp forms, do: [{"full", gettext("In full")}, {"line", gettext("One line")}]
+
+  defp form_press(item, form) do
+    %{
+      "phx-click" => "widget_view",
+      "phx-value-item" => Widget.full_key(item),
+      "phx-value-field" => "form",
+      "phx-value-to" => form
+    }
+  end
+
+  defp kept_words(form) do
+    gettext("View kept: the widget opens in the form “%{form}”.",
+      form: forms() |> List.keyfind!(form, 0) |> elem(1)
+    )
+  end
+
+  # „Bestände“ with the widget's own view and period (#797).
+  defp holdings_path(item, period),
+    do: LiveMenu.starter_path("holdings", [LiveMenu.scope_pair(item.scope), {"period", period}])
+
+  attr(:valuation, :map, required: true)
+  attr(:performance, :map, default: nil)
+
+  defp line(assigns) do
+    ~H"""
+    <Figures.key_figures label={pgettext("widget kind", "Key figures")}>
+      <:figure label={pgettext("key figures", "Total value")} role="kf-total">
+        <Figures.whole_amount value={@valuation.total_with_cash} /> <small class="value-suffix"><%= @valuation.base_currency %></small>
+      </:figure>
+      <:figure label={gettext("Cash quote")} role="kf-cash-quote"><%= Format.percentage(@valuation.cash_quote) %></:figure>
+      <:figure
+        label={gettext("TTWROR")}
+        tone={@performance && Format.displayed_percent_sign(@performance.ttwror)}
+        role="kf-ttwror"
+      ><%= Format.signed_percentage(@performance && @performance.ttwror) %></:figure>
+    </Figures.key_figures>
     """
   end
 
@@ -384,7 +468,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   defp total(assigns) do
     ~H"""
     <Widget.figure label={pgettext("key figures", "Total value")} size={:m} role="kf-total">
-      <%= Format.money(@valuation.total_with_cash) %>
+      <Figures.whole_amount value={@valuation.total_with_cash} />
       <:unit><%= @valuation.base_currency %></:unit>
     </Widget.figure>
     """
@@ -396,7 +480,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   # The composition as the size draws it: the parts in the bar's and the
   # legend's order, each its key, name, colour and the share the valuation
-  # answers, and what no part holds, as the warning line names it.
+  # answers, its value for the „Zeile“'s table, and what no part holds, as the
+  # warning line names it.
   defp parts(%{valuation: %{by_asset_class: read}} = card, size) do
     {classes, others} =
       case @listed do
@@ -405,11 +490,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       end
 
     classes =
-      for %{asset_class: code, share: share} <- classes do
+      for %{asset_class: code, value: value, share: share} <- classes do
         %{
           key: code || "none",
           name: if(code, do: AssetClasses.label(code), else: gettext("Unclassified")),
           color: CategoryColors.asset_class(card.class_colors, code),
+          value: value,
           share: share
         }
       end
@@ -420,6 +506,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
           key: "others",
           name: ngettext("%{count} more class", "%{count} more classes", others.class_count),
           color: CategoryColors.others(),
+          value: others.value,
           share: others.share
         }
 
@@ -427,11 +514,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       key: "cash",
       name: gettext("Cash"),
       color: CategoryColors.cash(),
+      value: read.cash.value,
       share: read.cash.share
     }
 
     %{
       parts: classes ++ List.wrap(others) ++ [cash],
+      securities: Composition.securities(read),
       shares?: read.cash.share != nil,
       unvalued: unvalued(read.unvalued_position_count, card.valuation.unvalued_cash_count)
     }
@@ -466,10 +555,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   attr(:composition, :map, required: true)
 
-  # The bar and its legend, from the same shares. A segment grows by its
-  # part's share, so the segments fill the bar in the parts' proportions; the
-  # bar is decorative, the legend carries every part.
+  # The bar and its legend at S and M, from the same shares.
   defp composition(assigns) do
+    ~H"""
+    <.composition_bar composition={@composition} />
+    <dl class="key-figures__legend">
+      <div :for={part <- @composition.parts} class="key-figures__part" data-part={part.key} data-role="kf-part">
+        <dt><span class="key-figures__swatch" style={"background: #{part.color}"} aria-hidden="true"></span><span class="key-figures__name" title={part.name} data-name-slot><%= part.name %></span></dt>
+        <dd class="num"><%= Format.percentage(part.share) %></dd>
+      </div>
+    </dl>
+    """
+  end
+
+  attr(:composition, :map, required: true)
+
+  # A segment grows by its part's share, so the segments fill the bar in the
+  # parts' proportions; the bar is decorative, the legend carries every part.
+  defp composition_bar(assigns) do
     ~H"""
     <span :if={@composition.shares?} class="key-figures__bar" aria-hidden="true">
       <span
@@ -481,159 +584,213 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       ></span>
     </span>
     <p :if={not @composition.shares?} class="hint" data-role="kf-no-shares"><%= gettext("No shares: the total is not above zero.") %></p>
-    <dl class="key-figures__legend">
-      <div :for={part <- @composition.parts} class="key-figures__part" data-part={part.key} data-role="kf-part">
-        <dt><span class="key-figures__swatch" style={"background: #{part.color}"} aria-hidden="true"></span><span class="key-figures__name" data-name-slot><%= part.name %></span></dt>
-        <dd class="num"><%= share(part.share) %></dd>
-      </div>
-    </dl>
     """
   end
+
+  attr(:id, :string, required: true)
+  attr(:composition, :map, required: true)
+  attr(:currency, :string, required: true)
+
+  # The legend at „Zeile“: a table of every class, the securities as their sum
+  # and the cash of every valued account (total_cash) last.
+  defp classes(assigns) do
+    %{parts: parts, securities: securities} = assigns.composition
+    {classes, [cash]} = Enum.split(parts, -1)
+    sum = Map.merge(securities, %{key: "securities", name: gettext("Securities"), color: nil})
+    assigns = assign(assigns, entries: classes ++ [sum, cash])
+
+    ~H"""
+    <Figures.entries
+      id={@id}
+      label={gettext("Asset classes")}
+      name_label={gettext("Asset class")}
+      entries={@entries}
+      entry_id={& &1.key}
+      name={& &1.name}
+      table_from={0}
+      strong={&(&1.key == "securities")}
+      entry_attrs={&part_attributes/1}
+    >
+      <:mark :let={part}><i :if={part.color} class="entries__swatch" style={"background: #{part.color}"} aria-hidden="true"></i></:mark>
+      <:column :let={part} label={@currency} lead><Figures.whole_amount value={part.value} /></:column>
+      <:column :let={part} label="%" role="kf-share"><%= Format.percent(part.share) %></:column>
+    </Figures.entries>
+    """
+  end
+
+  defp part_attributes(%{key: "securities"}), do: %{"data-role" => "kf-securities"}
+  defp part_attributes(%{key: key}), do: %{"data-role" => "kf-part", "data-part" => key}
 
   # An S draws what the total consists of today and no figure of a period, so
   # it has no period to mark or to set; its stored pin waits for a larger size.
   defp frame_item(%{size: "S"} = item), do: Map.put(item, :period_state, :none)
   defp frame_item(item), do: item
 
-  defp share(%Decimal{} = share), do: Format.percentage(share)
-  defp share(_none), do: "—"
-
-  attr(:valuation, :map, required: true)
-
-  # The total's amounts beside its parts: the securities, the cash of every
-  # valued account (total_cash), and then the cash quote, named, since it
-  # counts the deployable share only.
-  defp split(assigns) do
-    ~H"""
-    <p class="key-figures__split">
-      <span data-role="kf-securities"><%= gettext("Securities") %> <b class="num"><%= Format.money(@valuation.total_value) %></b></span>
-      <span data-role="kf-cash"><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b> · <span class="key-figures__quote"><%= gettext("Cash quote") %> <%= Format.percentage(@valuation.cash_quote) %></span></span>
-    </p>
-    """
-  end
-
   attr(:performance, :map, default: nil)
-  attr(:label, :string, required: true)
 
+  # Each figure coloured by its value as displayed (#1149's rule; Sprint 41 N4,
+  # the line „`returns/1` still colour a percent by its raw value“ of #1358): a
+  # TTWROR of +0,04 % reads „0,0 %“ and stays uncoloured. The period is the
+  # head's mark, the currency the total's.
   defp returns(assigns) do
     ~H"""
-    <%!-- Each figure coloured by its value as displayed (#1149's rule;
-         Sprint 41 N4, the line „`returns/1` still colour a percent by its
-         raw value“ of #1358): a TTWROR of +0,04 % reads „+0,0%“ and stays
-         uncoloured. --%>
-    <Widget.figure
-      label={gettext("Result") <> " · " <> @label}
-      size={:secondary}
-      role="kf-result"
-      sign={@performance && Format.displayed_sign(result(@performance), 2)}
-    >
-      <span data-role="kf-result-value"><%= if @performance, do: Format.signed_decimal(result(@performance), 2), else: "—" %></span>
-      <:unit :if={@performance}><%= @performance.base_currency %></:unit>
-      <:sub><%= gettext("after inflows and outflows") %></:sub>
-    </Widget.figure>
-    <Widget.figure
-      label={gettext("TTWROR") <> " · " <> @label}
-      size={:secondary}
-      role="kf-ttwror"
-      sign={@performance && Format.displayed_percent_sign(@performance.ttwror)}
-    >
-      <span data-role="kf-ttwror-value"><%= if @performance, do: percent(@performance.ttwror), else: "—" %></span>
-      <:sub><%= gettext("time-weighted") %></:sub>
-    </Widget.figure>
-    <Widget.figure
-      label={money_weighted_label(@performance) <> " · " <> @label}
-      size={:secondary}
-      role="kf-irr"
-      sign={@performance && Format.displayed_percent_sign(money_weighted_value(@performance))}
-    >
-      <span data-role="kf-irr-value"><%= if @performance, do: percent(money_weighted_value(@performance)), else: "—" %></span>
-      <:sub><%= money_weighted_sub(@performance) %></:sub>
-    </Widget.figure>
+    <Figures.key_figures label={gettext("Result and returns")}>
+      <:figure
+        label={gettext("Result")}
+        line={gettext("after inflows and outflows")}
+        tone={@performance && Format.displayed_sign(result(@performance), 0)}
+        role="kf-result"
+      >
+        <span data-role="kf-result-value"><Figures.whole_amount value={@performance && result(@performance)} signed /></span>
+      </:figure>
+      <:figure
+        label={gettext("TTWROR")}
+        line={gettext("time-weighted")}
+        tone={@performance && Format.displayed_percent_sign(@performance.ttwror)}
+        role="kf-ttwror"
+      >
+        <span data-role="kf-ttwror-value"><%= Format.signed_percentage(@performance && @performance.ttwror) %></span>
+      </:figure>
+      <:figure
+        label={money_weighted_label(@performance)}
+        line={money_weighted_sub(@performance)}
+        tone={@performance && Format.displayed_percent_sign(money_weighted_value(@performance))}
+        role="kf-irr"
+      >
+        <span data-role="kf-irr-value"><%= Format.signed_percentage(@performance && money_weighted_value(@performance)) %></span>
+      </:figure>
+    </Figures.key_figures>
     """
   end
 
   attr(:performance, :map, default: nil)
-  attr(:label, :string, required: true)
 
   # The M's companions: the same three figures as `returns/1`, each a
   # label over its figure; a dash where the performance read refused.
   defp companions(assigns) do
     ~H"""
     <Widget.companions>
-      <:cell label={gettext("Result") <> " · " <> @label} role="kf-result">
-        <%= if @performance do %>
-          <span class={sign_class(result(@performance))}><%= Format.signed_decimal(result(@performance), 2) %></span> <small class="value-suffix"><%= @performance.base_currency %></small>
-        <% else %>
-          —
-        <% end %>
+      <:cell label={gettext("Result")} role="kf-result">
+        <Figures.whole_amount value={@performance && result(@performance)} signed tone /><small :if={@performance} class="value-suffix"> <%= @performance.base_currency %></small>
       </:cell>
-      <:cell label={gettext("TTWROR") <> " · " <> @label} role="kf-ttwror">
-        <span class={@performance && percent_sign_class(@performance.ttwror)}><%= if @performance, do: percent(@performance.ttwror), else: "—" %></span>
+      <:cell label={gettext("TTWROR")} role="kf-ttwror">
+        <span class={@performance && percent_sign_class(@performance.ttwror)}><%= Format.signed_percentage(@performance && @performance.ttwror) %></span>
       </:cell>
-      <:cell
-        label={money_weighted_label(@performance) <> " · " <> @label}
-        role="kf-irr"
-        why={no_rate(@performance)}
-      >
-        <span class={@performance && percent_sign_class(money_weighted_value(@performance))}><%= if @performance, do: percent(money_weighted_value(@performance)), else: "—" %></span>
+      <:cell label={money_weighted_label(@performance)} role="kf-irr" why={no_rate(@performance)}>
+        <span class={@performance && percent_sign_class(money_weighted_value(@performance))}><%= Format.signed_percentage(@performance && money_weighted_value(@performance)) %></span>
       </:cell>
     </Widget.companions>
     """
   end
 
   attr(:bridge, :map, required: true)
-  attr(:currency, :string, required: true)
-  attr(:start_date, :any, required: true)
+  attr(:performance, :map, required: true)
 
-  attr(:end_date, :any,
-    default: nil,
-    doc: "the read's end_date: a day before today names the end by its date"
-  )
+  # The value bridge (`bridge/1`; board 01 ①): the start with its date, the net
+  # flows, the result and the end, a line each with its bar where the step
+  # stands on the way; then the multiple, and where the exact figures do not
+  # add up, the gap. The bars are for the eye, the figures say them. A period
+  # that has ended ends on its last day, so its end reads that day, never
+  # „Heute“.
+  defp waterfall(assigns) do
+    %{bridge: bridge, performance: performance} = assigns
+    invested = Decimal.add(bridge.start, bridge.flows)
+    zero = Decimal.new(0)
 
-  attr(:multiple, :any, required: true)
+    steps = [
+      %{
+        role: "bridge-start",
+        label: Format.date(performance.start_date),
+        title: gettext("Start %{date}", date: Format.date(performance.start_date)),
+        value: bridge.start,
+        from: zero,
+        to: bridge.start,
+        bar: nil
+      },
+      %{
+        role: "bridge-flows",
+        label: gettext("Net flows"),
+        value: bridge.flows,
+        signed: true,
+        from: bridge.start,
+        to: invested,
+        bar: "is-flow"
+      },
+      %{
+        role: "bridge-result",
+        label: gettext("Result"),
+        value: bridge.result,
+        signed: true,
+        from: invested,
+        to: Decimal.add(invested, bridge.result),
+        bar: sign_word(Format.displayed_sign(bridge.result, 2))
+      },
+      %{
+        role: "bridge-end",
+        label: end_label(performance.end_date, Clock.today()),
+        strong: true,
+        value: bridge.end,
+        from: zero,
+        to: bridge.end,
+        bar: nil
+      }
+    ]
 
-  @doc """
-  The value bridge under the figures (board 06 ① A): Anfang with its date
-  + Nettoflüsse + Ergebnis = heute, the multiplier at the right; where the
-  rounded figures do not add up, the gap beside them (`bridge/1`). A
-  period that has ended (prev_year, a past quarter, `year:YYYY`, a saved
-  period with its `to`) ends on its last day, so its end reads „am“ that
-  day, never „heute“.
-  """
-  def bridge_line(assigns) do
-    assigns = assign(assigns, :end_label, end_label(assigns.end_date, Clock.today()))
+    assigns = assign(assigns, steps: Enum.map(steps, &Map.put(&1, :style, bar_style(&1, steps))))
 
     ~H"""
-    <p class="key-figures__bridge" data-role="key-figures-bridge">
-      <span data-role="bridge-start"><%= gettext("Start %{date}", date: Format.date(@start_date)) %> <b class="num"><%= Format.money(@bridge.start) %></b></span>
-      <span class="key-figures__op" aria-hidden="true">+</span>
-      <span data-role="bridge-flows"><%= gettext("Net flows") %> <b class="num"><%= Format.signed_decimal(@bridge.flows, 2) %></b></span>
-      <span class="key-figures__op" aria-hidden="true">+</span>
-      <span data-role="bridge-result"><%= gettext("Result") %> <b class={["num", sign_class(@bridge.result)]}><%= Format.signed_decimal(@bridge.result, 2) %></b></span>
-      <span class="key-figures__op" aria-hidden="true">=</span>
-      <span data-role="bridge-end"><%= @end_label %> <b class="num"><%= Format.money(@bridge.end) %></b> <%= @currency %></span>
-      <span :if={@bridge.gap} class="key-figures__gap" data-role="bridge-gap">
+    <div data-role="key-figures-bridge">
+      <dl
+        class="waterfall"
+        aria-label={gettext("From the start to the end value, %{currency}", currency: @performance.base_currency)}
+        data-figure-edge
+      >
+        <div :for={step <- @steps} class={["waterfall__step", step[:strong] && "is-strong"]} data-role={step.role} data-step>
+          <dt title={step[:title]}><%= step.label %></dt>
+          <dd class="waterfall__track" aria-hidden="true"><i :if={step.style} class={["waterfall__bar", step.bar]} style={step.style}></i></dd>
+          <dd class="num"><Figures.whole_amount value={step.value} signed={step[:signed] || false} /></dd>
+        </div>
+        <div :if={@performance.wealth_multiple} class="waterfall__step waterfall__multiple" data-role="bridge-multiple">
+          <dt><%= gettext("Multiple") %></dt>
+          <dd class="num">×<%= Format.plain_decimal(@performance.wealth_multiple, 2) %></dd>
+        </div>
+      </dl>
+      <p :if={@bridge.gap} class="key-figures__gap" data-role="bridge-gap">
         <%= gettext("⚠ rounding gap %{gap}: each figure is rounded to the cent, none is changed",
           gap: Format.signed_decimal(@bridge.gap, 2)
         ) %>
-      </span>
-      <span :if={@multiple} class="key-figures__multiple" data-role="bridge-multiple"><%= gettext("Multiple") %> <b class="num">×<%= Format.plain_decimal(@multiple, 2) %></b></span>
-    </p>
+      </p>
+    </div>
     """
   end
+
+  # Where a step's bar stands, on the one scale of all steps, which holds zero:
+  # nil where the step moves nothing.
+  defp bar_style(%{from: from, to: to}, steps) do
+    points = Enum.flat_map(steps, &[&1.from, &1.to])
+    lowest = Enum.reduce(points, &Decimal.min/2)
+    span = Decimal.sub(Enum.reduce(points, &Decimal.max/2), lowest)
+    percent = &(&1 |> Decimal.div(span) |> Decimal.mult(100) |> Decimal.round(2) |> plain())
+
+    if not Decimal.equal?(from, to) do
+      left = Decimal.sub(Decimal.min(from, to), lowest)
+      width = Decimal.abs(Decimal.sub(to, from))
+      "left: #{percent.(left)}%; width: #{percent.(width)}%"
+    end
+  end
+
+  defp plain(number), do: number |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   defp walked?(%{start_date: %Date{}}), do: true
   defp walked?(_performance), do: false
 
-  # The bridge's end: „heute“ for a period that ends today, else the day
-  # the period ended.
+  # The bridge's end: „Heute“ for a period that ends today, else the day the
+  # period ended.
   defp end_label(%Date{} = end_date, today) do
-    if Date.before?(end_date, today),
-      do: gettext("on %{date}", date: Format.date(end_date)),
-      else: gettext("today")
+    if Date.before?(end_date, today), do: Format.date(end_date), else: gettext("Today")
   end
 
-  defp end_label(_none, _today), do: gettext("today")
+  defp end_label(_none, _today), do: gettext("Today")
 
   # The performance read's end value against the valuation's total, at the
   # cent: the difference, or nil where they agree. The valuation is
@@ -668,15 +825,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   defp money_weighted_sub(_none), do: gettext("money-weighted, p. a.")
 
-  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
-  defp percent(_none), do: "—"
-
   # A percent companion's colour, by the percent as displayed at its one
   # decimal (#1149's rule, as „Gesamtwert“ colours the same figure; the S34
   # closing act: a fraction at two places left „+0,4 %“ uncoloured).
   defp percent_sign_class(value), do: value |> Format.displayed_percent_sign() |> sign_word()
-
-  defp sign_class(value), do: value |> Format.displayed_sign(2) |> sign_word()
 
   defp sign_word(sign) do
     case sign do

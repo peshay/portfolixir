@@ -129,7 +129,6 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotComparison, as: SnapshotComparisonWidget
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotList, as: SnapshotListWidget
   alias PortfolixirWeb.Dashboard.Widgets.Snapshots, as: SnapshotsWidget
-  alias PortfolixirWeb.Dashboard.Widgets.SummaryLine, as: SummaryLineWidget
   alias PortfolixirWeb.Dashboard.Widgets.TaxBudget, as: TaxBudgetWidget
   alias PortfolixirWeb.Dashboard.Widgets.TaxScope
   alias PortfolixirWeb.Dashboard.Widgets.TaxStatements, as: TaxStatementsWidget
@@ -580,7 +579,6 @@ defmodule PortfolixirWeb.DashboardLive do
     |> update(:performance_bands, &Map.filter(&1, other_period))
     |> update(:crash_chart, &Map.delete(&1, key))
     # --- S32 W2 begin ---
-    |> update(:summary_lines, &Map.filter(&1, other_period))
     # --- S32 W2 end ---
     |> update(:superseded, &Map.filter(&1, other_period))
     # Sprint 32 W1: the section widgets' reads under the period.
@@ -1095,10 +1093,8 @@ defmodule PortfolixirWeb.DashboardLive do
         dips_shown: %{},
         # --- S44 W1 end ---
         # --- S32 W2 begin ---
-        # The summary lines by `{scope, period}`, the allocations by
-        # `{scope, tree}` (nil: the default tree), and each „Allokation“
-        # widget's controls by its id suffix, for the page's life.
-        summary_lines: %{},
+        # The allocations by `{scope, tree}` (nil: the default tree), and each
+        # „Allokation“ widget's controls by its id suffix, for the page's life.
         allocations: %{},
         allocation_ui: %{},
         # --- S32 W2 end ---
@@ -1280,7 +1276,7 @@ defmodule PortfolixirWeb.DashboardLive do
       &DipsWidget.read/1
     )
     # --- S32 W2 begin ---
-    |> start_allocation_sections(items, period)
+    |> start_allocation_sections(items)
 
     # --- S32 W2 end ---
     # --- S32 W3 begin ---
@@ -1565,28 +1561,17 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S32 W2 begin ---
   # Sprint 32 W2 (I57; board 02 ②): the section widgets of
-  # „Allokation & Ziele“. „Kennzahlen-Zeile“ reads per scope and period,
-  # as the performance reads do; „Allokation“ per scope and the tree its
-  # widget picked (nil: the default tree). Each lands in its own map, so a
-  # second widget on the same scope draws the same answer.
-  defp start_allocation_sections(socket, items, period) do
-    lines =
-      for item <- items, item.kind == "summary_line", uniq: true do
-        item = Widget.with_period(item, period, false)
-        {{:summary_line, item.scope, read_slot(item)}, {item.scope, item.period}}
-      end
-
+  # „Allokation & Ziele“. „Allokation“ reads per scope and the tree its
+  # widget picked (nil: the default tree), in a map, so a second widget on the
+  # same scope draws the same answer; „Kennzahlen“ is „Bestände“'s.
+  defp start_allocation_sections(socket, items) do
     allocations =
       for item <- items, item.kind == "allocation", uniq: true do
         key = {item.scope, allocation_state(socket.assigns, item).classification_id}
         {{:allocation_section, key}, key}
       end
 
-    socket
-    |> start_each(lines, :summary_lines, fn {scope, period} ->
-      SummaryLineWidget.read(scope, period)
-    end)
-    |> start_each(allocations, :allocations, fn {scope, tree} ->
+    start_each(socket, allocations, :allocations, fn {scope, tree} ->
       AllocationWidget.read(scope, tree)
     end)
   end
@@ -2094,8 +2079,6 @@ defmodule PortfolixirWeb.DashboardLive do
     do: assign(socket, :closed_trades, :error)
 
   # --- S32 W2 begin ---
-  defp land({:summary_line, _scope, _slot}, key, result, socket),
-    do: update(socket, :summary_lines, &Map.put(&1, key, section_answer(result)))
 
   defp land({:allocation_section, _key}, key, result, socket),
     do: update(socket, :allocations, &Map.put(&1, key, section_answer(result)))
@@ -3042,6 +3025,23 @@ defmodule PortfolixirWeb.DashboardLive do
   def handle_event("stack_view", %{"item" => uid} = params, socket) when is_binary(uid) do
     case drawn_item(socket, "performance" <> uid) do
       %{size: "row"} = item -> {:noreply, choose_stack(socket, item, params)}
+      _none -> {:noreply, socket}
+    end
+  end
+
+  # A widget's choice of its ⋯ menu (Sprint 46 W2): the setting `field` of the
+  # view of the widget drawn under `key`, one the registry lets its kind keep at
+  # its size, turned to a value offered there. This page's, until „Ansicht
+  # merken“ stores it; the focus goes back to the menu's ⋯.
+  def handle_event("widget_view", %{"item" => key, "field" => field, "to" => value}, socket) do
+    with %{} = item <- drawn_item(socket, key),
+         %{^field => offered} <- Widgets.settings(item.kind, item.size),
+         true <- value in offered do
+      {:noreply,
+       socket
+       |> switch_view(key, field, value)
+       |> push_event("dashboard-edit-focus", %{ids: ["widget-menu-" <> key]})}
+    else
       _none -> {:noreply, socket}
     end
   end
@@ -4349,7 +4349,6 @@ defmodule PortfolixirWeb.DashboardLive do
       :dips_picks,
       :dips_shown,
       # --- S32 W2 begin ---
-      :summary_lines,
       :allocations,
       :allocation_ui,
       # --- S32 W2 end ---
@@ -5042,19 +5041,6 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W2 begin ---
   # The section widgets of „Allokation & Ziele“ (Sprint 32 W2), each drawn
   # by its module.
-  defp widget(%{item: %{kind: "summary_line"} = item} = assigns) do
-    assigns = assign(assigns, :card, Map.get(assigns.summary_lines, {item.scope, assigns.period}))
-
-    ~H"""
-    <SummaryLineWidget.widget
-      item={@item}
-      period={@period}
-      card={@card}
-      scope_label={scope_label(@item, @views)}
-    />
-    """
-  end
-
   defp widget(%{item: %{kind: "allocation"} = item} = assigns) do
     state = allocation_state(assigns, item)
 
@@ -5275,14 +5261,24 @@ defmodule PortfolixirWeb.DashboardLive do
   # The section widgets of „Bestände“ (Sprint 32 W1), each drawn by its
   # module.
   defp widget(%{item: %{kind: "wealth_key_figures"} = item} = assigns) do
+    view = view_state(assigns, item)
+
     assigns =
-      assign(assigns, :card, Map.get(assigns.sections, {item.kind, item.scope, assigns.period}))
+      assign(assigns,
+        card: Map.get(assigns.sections, {item.kind, item.scope, assigns.period}),
+        form: Map.get(view, :form, "full"),
+        keep: not assigns.editing and view_to_keep?(assigns, item),
+        said: assigns.view_kept == {Widget.full_key(item), view}
+      )
 
     ~H"""
     <KeyFiguresWidget.widget
       item={@item}
       period={@period}
       card={@card}
+      form={@form}
+      keep={@keep}
+      said={@said}
       scope_label={scope_label(@item, @views)}
     />
     """

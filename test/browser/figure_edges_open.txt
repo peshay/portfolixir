@@ -67,7 +67,6 @@ snapshot_list: -
 
 snapshots: -
 
-summary_line: -
 
 tax_budget: -
 
@@ -79,4 +78,4 @@ total_value: -
 
 trading_activity: row
 
-wealth_key_figures: row
+wealth_key_figures: -

@@ -4,7 +4,8 @@ defmodule PortfolixirWeb.CssUnusedBareClassTest do
   # one-word class such as `chart` hides from a plain search, since the word
   # also stands in tab lists and string comparisons, so this check reads only
   # where a class is set: a `class` attribute, a `class:` option, and the
-  # scripts' `className` and `classList` calls.
+  # scripts' `className` and `classList` calls. Of a list (`class={["entries",
+  # …]}`) it reads the first.
   use ExUnit.Case, async: true
   # It reads every lib/** source, so `mix test --only sweep` runs it (Sprint
   # 30 closing act, correctness lens, finding 1).
@@ -53,7 +54,7 @@ defmodule PortfolixirWeb.CssUnusedBareClassTest do
     |> Enum.flat_map(&Path.wildcard/1)
     |> Enum.flat_map(fn path ->
       Regex.scan(
-        ~r/class(?:Name|List\.\w+\()?\s*[=:(]\s*["'{\[](.*?)["'}\]]/s,
+        ~r/class(?:Name|List\.\w+\()?\s*[=:(]\s*["'{\[]+(.*?)["'}\]]/s,
         File.read!(path),
         capture: :all_but_first
       )

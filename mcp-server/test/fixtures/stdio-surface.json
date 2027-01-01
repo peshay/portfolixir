@@ -7929,7 +7929,7 @@
             {
               "name": "portfolixir.dashboards.list",
               "title": "List dashboards and widgets",
-              "description": "Which dashboards are there, and what can stand on one? data.dashboards in menu order, then templates (key), data.periods (the operator's own, as saved:<id>) and data.quick. Before you write one read it with include=widgets: data.widgets is the catalogue of widget kinds with their sizes, periods and scope, the grid (12 columns) and the limits.",
+              "description": "Which dashboards are there, and what can stand on one? data.dashboards in menu order, then templates (key), data.periods (the operator's own, as saved:<id>) and data.quick. To write one, include=widgets: data.widgets is the catalogue of widget kinds with their sizes, periods and scope, the grid and the limits.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -7952,7 +7952,7 @@
             {
               "name": "portfolixir.dashboards.get",
               "title": "Get a dashboard",
-              "description": "One dashboard (id) or template (key) with its layout. Each item's title and source, the routes it draws, are read-only and ignored by portfolixir.dashboards.put.",
+              "description": "One dashboard (id) or template (key) with its layout. Each item's title and source, the routes it draws, are read-only, ignored by dashboards.put.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -7977,7 +7977,7 @@
             {
               "name": "portfolixir.dashboards.put",
               "title": "Create, copy or change a dashboard",
-              "description": "Create, copy or change a dashboard; kinds and sizes: portfolixir.dashboards.list with include=widgets. Without id: {name, layout, view_id?}, or a template's key to copy it. With id: {name, layout, lock_version} replaces it whole, and without layout only name, position or view_id. Items that overlap answer 422, unless arrange \"push\" with arranged_index makes the others give way. An old lock_version: 409 with the stored dashboard. A bad item: 422 with its index, field and reason. mode and level belong to the performance row, mode and depth to dips.",
+              "description": "Write a dashboard; kinds and sizes: portfolixir.dashboards.list with include=widgets. Without id: {name, layout, view_id?}, or a template's key to copy it. With id: {name, layout, lock_version} replaces it, without layout only name, position or view_id. Overlaps: 422, unless arrange \"push\" with arranged_index makes the others give way. An old lock_version: 409 with the stored dashboard. A bad item: 422 with its index, field and reason. mode and level belong to the performance row, mode and depth to dips, form to the wealth_key_figures row.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -8071,6 +8071,13 @@
                                   "enum": [
                                     "dip",
                                     "crash"
+                                  ]
+                                },
+                                "form": {
+                                  "type": "string",
+                                  "enum": [
+                                    "full",
+                                    "line"
                                   ]
                                 }
                               }

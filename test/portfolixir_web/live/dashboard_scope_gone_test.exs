@@ -18,7 +18,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [settle: 1]
+  import PortfolixirWeb.PageHelpers, only: [heard: 2, settle: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -66,12 +66,6 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
     |> Enum.map(&(&1 |> Floki.text() |> String.replace(~r/\s+/, " ") |> String.trim()))
   end
 
-  # The one text the selector reads, in every form the widget draws it.
-  defp text(doc, selector) do
-    [text] = doc |> texts(selector) |> Enum.uniq()
-    text
-  end
-
   defp position_ids(doc) do
     doc
     |> Floki.find(~s(#dashboard-positions-list tbody [data-role="entry"]))
@@ -110,7 +104,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
     assert length(footers) == 6
     assert Enum.all?(footers, &(&1 == "View Away view")), inspect(footers)
     # The view's: Bravo's 4 × 55 in its depot, no cash account.
-    assert text(before, ~s([data-role="kf-total"] .widget-figure__value)) == "220.00 EUR"
+    assert heard(before, ~s([data-role="kf-total"] .widget-figure__value)) == ["220.00 EUR"]
     assert position_ids(before) == [to_string(bravo.id)]
     assert texts(before, ~s([data-role="dashboard-scope-gone"])) == []
 
@@ -133,21 +127,22 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
     # the cash accounts the buys drew on.
     assert valuation["total_with_cash"] == "120"
 
-    assert text(after_delete, ~s([data-role="kf-total"] .widget-figure__value)) ==
-             money.(valuation["total_with_cash"]) <> " EUR"
+    amount = &heard(after_delete, ~s(#{&1}))
 
-    assert text(after_delete, ~s([data-role="kf-securities"] b)) ==
-             money.(valuation["total_value"])
+    assert amount.(~s([data-role="kf-total"] .widget-figure__value)) ==
+             [money.(valuation["total_with_cash"]) <> " EUR"]
 
-    assert text(after_delete, ~s([data-role="kf-cash"] b)) == money.(valuation["total_cash"])
+    assert amount.(~s([data-role="kf-securities"] td[data-lead])) ==
+             [money.(valuation["total_value"])]
+
+    assert amount.(~s([data-part="cash"] td[data-lead])) == [money.(valuation["total_cash"])]
 
     result =
       Decimal.new(performance["end_value"])
       |> Decimal.sub(Decimal.new(performance["start_value"]))
       |> Decimal.sub(Decimal.new(performance["net_external_flows"]))
 
-    assert text(after_delete, ~s([data-role="kf-result-value"])) ==
-             Format.signed_decimal(result, 2)
+    assert amount.(~s([data-role="kf-result-value"])) == [Format.signed_decimal(result, 2)]
 
     assert position_ids(after_delete) == Enum.sort([to_string(alpha.id), to_string(bravo.id)])
 

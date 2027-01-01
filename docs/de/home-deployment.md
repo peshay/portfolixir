@@ -1239,6 +1239,17 @@ sind, und ein gelöschtes Start-Dashboard kommt nicht wieder: Seine Adresse
 öffnet dann die Seite, die die Vorlage anbietet. Sonst ändert sich nichts
 Gespeichertes, und die API liefert dieselben Zahlen.
 
+**Die Kennzahlen-Zeile wird eine Form der Kennzahlen** (ADR-0062, dritte
+Ergänzung vom 2027-01-01, ab dem Release mit Sprint 46). Eine Migration macht
+aus jeder gespeicherten „Kennzahlen-Zeile“ „Kennzahlen“ in der Form „Eine
+Zeile“, am selben Platz, in derselben Größe und mit derselben Ansicht und
+demselben Zeitraum. Jedes Dashboard, das sie ändert, bekommt einen Eintrag im
+Audit-Journal, `key_figures_replace_summary_line`. Dein Dashboard „Allokation &
+Ziele“ sieht aus wie zuvor; das Menü ⋯ des Widgets bietet jetzt auch die ganze
+Form an. Ein Agent, der ein Layout mit `summary_line` schreibt, wird abgelehnt,
+und die Meldung nennt `wealth_key_figures` mit `settings.form` `line`. Zurück
+zum Release davor führt wie immer die Sicherung.
+
 Beim Upgrade von 0.15.x oder älter erreichen vier Änderungen des
 Sicherheitsdurchgangs eine Instanz, die schon läuft. Prüfe sie vor dem `up`:
 

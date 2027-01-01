@@ -136,4 +136,25 @@ defmodule Portfolixir.Portfolios.CompositionTest do
       assert {name, rest} == {name, others}
     end
   end
+
+  # User story (Sprint 46 W1; board ux-design-2027-01-01-sprint46/01 ①):
+  # As the operator who reads the classes one under the other,
+  # I want the securities as their sum, its amount and its share,
+  # so that I see what is invested and what is cash.
+  #
+  # Acceptance criteria:
+  # - The values and the shares of the classes summed, one below zero too.
+  # - Nothing held is nothing, a share of zero where there is a total, and
+  #   none where no part has one.
+  test "the securities are the classes' sum" do
+    for {held, cash, value, share} <- [
+          {[{"etf", 1, "70"}, {"warrant", 2, "-20"}], "50", "50", "0.5"},
+          {[], "40", "0", "0"},
+          {[{"etf", 1, "30"}], "-30", "30", nil},
+          {[], "0", "0", nil}
+        ] do
+      sum = held |> composition(cash) |> Composition.securities()
+      assert {held, digits(sum.value), digits(sum.share)} == {held, value, share}
+    end
+  end
 end

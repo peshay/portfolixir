@@ -215,7 +215,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       name: "Alle Kennzahlen → Bestände",
       label: "All key figures → Holdings",
       starter: "allocation_targets",
-      kind: "summary_line",
+      kind: "wealth_key_figures",
       # The dashboard „Bestände“, whose first widget holds every key figure.
       target: "#dashboard-wealth-key-figures h2"
     },

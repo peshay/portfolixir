@@ -8,12 +8,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.DashboardFixtures, only: [item: 4]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, heard: 2, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Clock
   alias Portfolixir.Portfolios.Composition
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures
+  alias PortfolixirWeb.Format
   alias PortfolixirWeb.Portfolio.CategoryColors
   alias PortfolixirWeb.PrivacyMode
 
@@ -56,23 +59,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     card = %{
       valuation: valuation,
       class_colors: @colors,
-      performance:
-        Map.merge(
-          %{
-            start_value: Decimal.new("9990"),
-            end_value: Decimal.new("10000"),
-            net_external_flows: Decimal.new("0"),
-            result: Decimal.new("10"),
-            ttwror: Decimal.new("0.004"),
-            irr: Decimal.new("0.004"),
-            mwr: Decimal.new("0.004"),
-            start_date: Date.add(today, -400),
-            end_date: today,
-            base_currency: "EUR",
-            wealth_multiple: nil
-          },
-          changes
-        )
+      performance: performance(changes, today)
     }
 
     scope = Gettext.dgettext(PortfolixirWeb.Gettext, "default", "View %{view}", view: "Alles")
@@ -87,10 +74,40 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     )
   end
 
-  # The legend as it reads, a line each: {part, its words}.
+  # The performance as the read answers it, or the refusal it can answer.
+  defp performance(:refused, _today), do: :error
+
+  defp performance(changes, today) do
+    Map.merge(
+      %{
+        start_value: Decimal.new("9990"),
+        end_value: Decimal.new("10000"),
+        net_external_flows: Decimal.new("0"),
+        result: Decimal.new("10"),
+        ttwror: Decimal.new("0.004"),
+        irr: Decimal.new("0.004"),
+        mwr: Decimal.new("0.004"),
+        start_date: Date.add(today, -400),
+        end_date: today,
+        base_currency: "EUR",
+        wealth_multiple: nil
+      },
+      changes
+    )
+  end
+
+  # The legend as it reads, a line each: {part, its name and its share}. The
+  # „Zeile“ writes the share's unit once, over its column.
   defp legend(page) do
-    for line <- Floki.find(page, "[data-role='kf-part']"),
-        do: {hd(Floki.attribute(line, "data-part")), text(line)}
+    for line <- Floki.find(page, "[data-role='kf-part']") do
+      words =
+        case Floki.find(line, "[data-role='kf-share']") do
+          [] -> text(line)
+          [cell] -> text(line, "th") <> " " <> text(cell) <> attribute(cell, "td", "data-label")
+        end
+
+      {hd(Floki.attribute(line, "data-part")), String.replace(words, "—%", "—")}
+    end
   end
 
   # The bar's segments in their order: {part, its share of the bar, colour}.
@@ -267,7 +284,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
       PrivacyMode.put(false)
 
       assert {size, legend(hidden)} == {size, legend(page)}
-      refute hidden |> Floki.filter_out(".widget__head") |> text() =~ ~r/\d,\d{3}\.\d\d|10\.00/
+      refute hidden |> Floki.filter_out(".widget__head") |> text() =~ ~r/\d,\d{3}|10\.00/
+      refute Floki.raw_html(hidden) =~ ~r/10,?000|8,?500/
     end
 
     Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
@@ -299,14 +317,170 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     end)
   end
 
+  # User story (Sprint 46 W1; ADR-0062's third amendment of 2027-01-01, point
+  # 2; board ux-design-2027-01-01-sprint46/01 ①):
+  # As the operator who asks where the money is,
+  # I want the asset classes as a table under their bar, the securities summed
+  # and the cash last,
+  # so that I read each amount with its share at one edge, not in two lines of
+  # text.
+  #
+  # Acceptance criteria:
+  # - At „Zeile“ a row per class with its name, its amount and its share, the
+  #   units in the head; then „Wertpapiere“, the valuation's own total of them,
+  #   as their sum; then the cash. Nothing else stands between.
+  # - The amounts are without cents, each exact one in its tooltip.
+  # - Under the table the cash quote, which counts deployable cash only, by its
+  #   name.
+  # - Where the total is not above zero the sum has no share either.
+  test "at „Zeile“ the classes are a table with the securities as their sum" do
+    page = draw("row", %{}, valuation([{"etf", "4000.5"}, {"equity", "2000"}], "1999.5"))
+    table = Floki.find(page, "#dashboard-wealth-key-figures-classes")
+
+    assert texts(table, "thead th") == ["Asset class", "EUR", "%"]
+
+    rows =
+      for row <- Floki.find(table, "tbody tr"),
+          do: [text(row, "th") | heard(row, "td")]
+
+    assert rows == [
+             ["ETF", "4,000.50", "50.0"],
+             ["Equity", "2,000.00", "25.0"],
+             ["Securities", "6,000.50", "75.0"],
+             ["Cash", "1,999.50", "25.0"]
+           ]
+
+    assert texts(table, "tr.is-strong th") == ["Securities"]
+    assert attribute(table, "[data-part='etf'] .whole-amount", "title") == "4,000.50"
+    assert texts(table, "[data-part='etf'] .whole-amount__brief") == ["4,001"]
+    assert text(page, "[data-role='kf-cash-quote']") == "Cash quote 20.0%"
+
+    none = draw("row", %{}, valuation([{"etf", "30"}], "-30"))
+    assert heard(none, "[data-role='kf-securities'] td") == ["30.00", "—"]
+  end
+
+  # User story (Sprint 46 W1; board 01 ①):
+  # As the operator who asks how the start became today's value,
+  # I want the bridge as a small waterfall, a line per step,
+  # so that I see at a glance whether money came in or was earned.
+  #
+  # Acceptance criteria:
+  # - Four steps on one scale: the start from zero, the net flows from where
+  #   the start ends, the result from where the flows end, today from zero.
+  # - Money paid in or taken out is neutral, the result a gain or a loss.
+  # - A start below zero, a debt, runs to the left of zero.
+  # - Each step has its name and its figure; the end is the strong one.
+  # - A bridge of zeros draws no bar.
+  test "the bridge is a waterfall on one scale" do
+    steps = fn start_value, flows, result, end_value ->
+      page =
+        draw("row", %{
+          start_value: Decimal.new(start_value),
+          net_external_flows: Decimal.new(flows),
+          result: Decimal.new(result),
+          end_value: Decimal.new(end_value)
+        })
+
+      for step <- Floki.find(page, "[data-role='key-figures-bridge'] [data-step]") do
+        bar = Floki.find(step, "i")
+        classes = bar |> Floki.attribute("class") |> Enum.flat_map(&String.split/1)
+        {Floki.attribute(bar, "style"), classes, heard(step, "dd:not([aria-hidden])")}
+      end
+    end
+
+    assert steps.("1000", "500", "-250", "1250") == [
+             {["left: 0%; width: 66.67%"], ["waterfall__bar"], ["1,000.00"]},
+             {["left: 66.67%; width: 33.33%"], ["waterfall__bar", "is-flow"], ["+500.00"]},
+             {["left: 83.33%; width: 16.67%"], ["waterfall__bar", "is-negative"],
+              [Format.signed_decimal(Decimal.new("-250"), 2)]},
+             {["left: 0%; width: 83.33%"], ["waterfall__bar"], ["1,250.00"]}
+           ]
+
+    assert [{["left: 0%; width: 33.33%"], _, _}, {["left: 0%; width: 100%"], _, _}, _, _] =
+             steps.("-500", "1500", "0", "1000")
+
+    assert Enum.map(steps.("0", "0", "0", "0"), &elem(&1, 0)) == [[], [], [], []]
+
+    page = draw("row", %{})
+    start = Date.add(Clock.today(), -400)
+
+    assert texts(page, "[data-role='key-figures-bridge'] dt") ==
+             [Format.date(start), "Net flows", "Result", "Today"]
+
+    assert attribute(page, "[data-role='bridge-start'] dt", "title") ==
+             "Start " <> Format.date(start)
+
+    assert texts(page, "[data-role='key-figures-bridge'] .is-strong dt") == ["Today"]
+  end
+
+  # User story (Sprint 46 W1; board 01 ①; the amendment's point 2):
+  # As the operator who reads the total and what it earned,
+  # I want the result, the TTWROR and the IRR under it in three even columns,
+  # so that no figure hangs alone in a line and none has cents.
+  #
+  # Acceptance criteria:
+  # - At „Zeile“ and at M each stands under its name, without the period, which
+  #   the head marks; at „Zeile“ a line says what it is.
+  # - The amounts are without cents, each exact one in its tooltip.
+  # - A return says its sign by its colour, as it is displayed: one that reads
+  #   0,0 has none.
+  # - Where the performance read refused, three dashes.
+  test "the result and the two returns stand in even columns" do
+    changes = %{result: Decimal.new("-1234.56"), ttwror: Decimal.new("0.0004")}
+    page = draw("row", changes)
+
+    assert texts(page, ".figure-grid dt") == ["Result", "TTWROR", "IRR"]
+
+    assert heard(page, ".figure-grid dd[data-figure]") ==
+             [Format.signed_decimal(Decimal.new("-1234.56"), 2), "0.0%", "+0.4%"]
+
+    assert texts(page, ".figure-grid__line") ==
+             ["after inflows and outflows", "time-weighted", "money-weighted, p. a."]
+
+    assert texts(page, ".figure-grid .is-negative .whole-amount__brief") ==
+             [Format.signed_whole_money(Decimal.new("-1234.56"))]
+
+    assert texts(page, ".figure-grid .is-positive") == ["+0.4%"]
+
+    tile = draw("M", changes)
+    assert texts(tile, ".widget-companions dt") == ["Result", "TTWROR", "IRR"]
+    assert text(tile, "[data-role='kf-result'] .whole-amount__brief") =~ ~r/\A−1,235\z/u
+    assert attribute(tile, "[data-role='kf-result'] .whole-amount", "title") =~ "1,234.56"
+
+    refused = draw("row", :refused)
+    assert texts(refused, ".figure-grid dd[data-figure]") == ["—", "—", "—"]
+    assert Floki.find(refused, "[data-role='key-figures-bridge']") == []
+  end
+
+  # User story (#1358, „Kennzahlen“: the legend's „3 weitere Klassen“ is cut on
+  # a tile of about 200 px):
+  # As the operator with a narrow tile,
+  # I want a name that gives way to its share whole in its tooltip,
+  # so that I can still learn what the part is.
+  test "a part's name is whole in its tooltip at every size" do
+    held = for {class, value} <- [{"crypto", "5"}, {nil, "3"}], do: {class, value}
+
+    for size <- ~w(S M row) do
+      page = draw(size, %{}, valuation(held, "2"))
+
+      titles =
+        for part <- Floki.find(page, "[data-role='kf-part'] [title]"),
+            [title] = Floki.attribute(part, "title"),
+            title =~ ~r/\A\D/,
+            do: title
+
+      assert {size, titles} == {size, ["Cryptocurrency", "Unclassified", "Cash"]}
+    end
+  end
+
   # User story:
   # As the operator who trusts the bridge to add up,
   # I want a bridge whose rounded figures do not add up to say so,
   # so that a cent is never moved from one figure to another to hide it.
   #
   # Acceptance criteria:
-  # - Figures that each round up (1.005 + 0 + 1.005 = 2.01) read as they
-  #   round, 1.01 + 0.00 + 1.01 = 2.01, and the bridge says the gap −0.01;
+  # - Figures that each round up (1.005 + 0 + 1.005 = 2.01) read to the cent as
+  #   they round, 1.01 + 0.00 + 1.01 = 2.01, and the bridge says the gap −0.01;
   #   nothing is adjusted.
   # - Figures that add up say no gap.
   # - The bridge ends with the wealth multiple; where nothing is invested there
@@ -326,7 +500,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
           result: Decimal.new(result)
         })
 
-      assert texts(page, bridge <> " b.num") == figures
+      assert heard(page, bridge <> " [data-step] dd.num") == figures
       assert texts(page, bridge <> " [data-role='bridge-gap']") == gap
     end
 
@@ -350,8 +524,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     today = Clock.today()
 
     for {days, at_m, in_row} <- [
-          {364, "MWR · 1Y +0.4%", "MWR · 1Y +0.4% money-weighted, not annualized"},
-          {365, "IRR · 1Y +0.8%", "IRR · 1Y +0.8% money-weighted, p. a."}
+          {364, "MWR +0.4%", "MWR +0.4% money-weighted, not annualized"},
+          {365, "IRR +0.8%", "IRR +0.8% money-weighted, p. a."}
         ] do
       window = %{
         start_date: Date.add(today, 1 - days),
@@ -380,7 +554,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   test "a period with days without money says why it states no MWR" do
     under_a_year = %{start_date: Date.add(Clock.today(), -200)}
     none = %{mwr: nil, mwr_reason: :days_without_money}
-    short = "[data-role='kf-irr'] .widget-figure__sub"
+    short = "[data-role='kf-irr'] .figure-grid__line"
 
     for {language, words, rule} <- [
           {"en", "no figure, days without money",
@@ -420,7 +594,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   test "a period of one day says why it states no MWR" do
     today = Clock.today()
     none = %{mwr: nil, irr: nil, mwr_reason: :single_date}
-    under = "[data-role='kf-irr'] .widget-figure__sub"
+    under = "[data-role='kf-irr'] .figure-grid__line"
 
     for {language, words} <- [
           {"en", "no figure, one day only"},
@@ -527,7 +701,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   test "the returns and the result are coloured by what is displayed, in the base currency" do
     colours = fn page, role ->
       page
-      |> Floki.find("[data-role='#{role}'] dd span, [data-role='#{role}'] .widget-figure__value")
+      |> Floki.find(
+        Enum.map_join(
+          ["dd", "dd span", ".widget-figure__value"],
+          ", ",
+          &"[data-role='#{role}'] #{&1}"
+        )
+      )
       |> Floki.attribute("class")
       |> Enum.flat_map(&String.split/1)
       |> Enum.filter(&String.starts_with?(&1, "is-"))

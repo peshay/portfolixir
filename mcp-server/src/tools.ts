@@ -3772,9 +3772,10 @@ const securityCyclesZ = z
 // page, never placed); settings take a view, a pinned period, a key of the
 // period vocabulary the API checks (Sprint 32 T1), and the view a widget opens
 // with, each part from its switch's list: the figure and the level of the
-// performance section, the table and the falls of dips; the API refuses them
-// on any other kind or size (ADR-0062's amendments of 2026-12-31 and
-// 2027-01-01, point 3 of each). An
+// performance section, the table and the falls of dips, the form of the key
+// figures; the API refuses them on any other kind or size (ADR-0062's
+// amendments of 2026-12-31 and 2027-01-01, point 3 of each, and the third of
+// 2027-01-01, point 8). An
 // item's title and source, as get answers them, are taken and not sent:
 // read-only, the registry's, ignored on write (Sprint 31 closing act, C3).
 // Apple's widget families (Sprint 32 E4; ADR-0062's amendment of 2026-11-25,
@@ -3785,6 +3786,7 @@ const DASHBOARD_NAME_MAX = 60;
 const KEPT_MODES = ["ttwror", "value", "fall", "recovery"] as const;
 const KEPT_LEVELS = ["total", "category", "security"] as const;
 const KEPT_DEPTHS = ["dip", "crash"] as const;
+const KEPT_FORMS = ["full", "line"] as const;
 
 // ADR-0054, amendment of 2027-01-01, point 3: the catalogue is most of what
 // the list answers, and only composing a dashboard needs it.
@@ -3841,7 +3843,8 @@ const dashboardsPutSchema = {
                   period: { type: "string", maxLength: 25 },
                   mode: { type: "string", enum: [...KEPT_MODES] },
                   level: { type: "string", enum: [...KEPT_LEVELS] },
-                  depth: { type: "string", enum: [...KEPT_DEPTHS] }
+                  depth: { type: "string", enum: [...KEPT_DEPTHS] },
+                  form: { type: "string", enum: [...KEPT_FORMS] }
                 }
               }
             }
@@ -3869,7 +3872,8 @@ const dashboardItemZ = z
         period: z.string().max(25).optional(),
         mode: z.enum(KEPT_MODES).optional(),
         level: z.enum(KEPT_LEVELS).optional(),
-        depth: z.enum(KEPT_DEPTHS).optional()
+        depth: z.enum(KEPT_DEPTHS).optional(),
+        form: z.enum(KEPT_FORMS).optional()
       })
       .strict()
       .optional(),
@@ -6097,8 +6101,8 @@ const declaredTools: DeclaredTool[] = [
     "List dashboards and widgets",
     "Which dashboards are there, and what can stand on one? data.dashboards in menu order, " +
       "then templates (key), data.periods (the operator's own, as saved:<id>) and data.quick. " +
-      "Before you write one read it with include=widgets: data.widgets is the catalogue of " +
-      "widget kinds with their sizes, periods and scope, the grid (12 columns) and the limits.",
+      "To write one, include=widgets: data.widgets is the catalogue of " +
+      "widget kinds with their sizes, periods and scope, the grid and the limits.",
     dashboardsListSchema,
     dashboardsListZ
   ),
@@ -6106,20 +6110,20 @@ const declaredTools: DeclaredTool[] = [
     "portfolixir.dashboards.get",
     "Get a dashboard",
     "One dashboard (id) or template (key) with its layout. Each item's title and source, the " +
-      "routes it draws, are read-only and ignored by portfolixir.dashboards.put.",
+      "routes it draws, are read-only, ignored by dashboards.put.",
     dashboardsGetSchema,
     dashboardsGetZ
   ),
   tool(
     "portfolixir.dashboards.put",
     "Create, copy or change a dashboard",
-    "Create, copy or change a dashboard; kinds and sizes: portfolixir.dashboards.list with " +
-      "include=widgets. Without id: {name, layout, view_id?}, or a template's key to copy it. " +
-      "With id: {name, layout, lock_version} replaces it whole, and without layout only name, " +
-      "position or view_id. Items that overlap answer 422, unless arrange \"push\" with " +
-      "arranged_index makes the others give way. An old lock_version: 409 with the stored " +
-      "dashboard. A bad item: 422 with its index, field and reason. mode and level belong to " +
-      "the performance row, mode and depth to dips.",
+    "Write a dashboard; kinds and sizes: portfolixir.dashboards.list with include=widgets. " +
+      "Without id: {name, layout, view_id?}, or a template's key to copy it. With id: {name, " +
+      "layout, lock_version} replaces it, without layout only name, position or view_id. " +
+      "Overlaps: 422, unless arrange \"push\" with arranged_index makes the others " +
+      "give way. An old lock_version: 409 with the stored dashboard. A bad item: 422 with its " +
+      "index, field and reason. mode and level belong to the performance row, mode and depth " +
+      "to dips, form to the wealth_key_figures row.",
     dashboardsPutSchema,
     dashboardsPutZ
   ),

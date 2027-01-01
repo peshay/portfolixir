@@ -9979,77 +9979,10 @@ a.sidebar-version__text:hover {
   font-weight: 650;
 }
 
-/* The Allocation tab's one-line stand-in for the band: value, cash quote and
-   return in a row, the way back to Holdings at the right end. */
-.kpi-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-4);
-  padding-block: 12px;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
-
-.kpi-summary strong {
-  color: var(--color-text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.kpi-summary strong.is-positive {
-  color: var(--color-positive);
-}
-
-.kpi-summary strong.is-negative {
-  color: var(--color-danger);
-}
-
-.kpi-summary .value-skeleton {
-  vertical-align: middle;
-}
-
-/* Issue 1366 (board ux-design-2026-11-15-sprint30/02 ④): the TTWROR
-   figure's busy placeholder while a fresh walk computes, the skeleton and
-   "computing" on the figure's line. */
-.kpi-summary .value-slot-pending {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  vertical-align: middle;
-}
-
-.kpi-summary .value-slot-pending .value-skeleton {
-  width: 3.2em;
-}
-
-.kpi-summary__link {
-  margin-left: auto;
-  color: var(--color-accent);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.kpi-summary__link:hover,
-.kpi-summary__link:focus-visible {
-  text-decoration: underline;
-}
-
 /* Issue 1066, pick J8 = A (board 08): the split preview's "after" cells under a
    conflicting ratio — the not-computable dash in this same muted voice. */
 #split-wizard-preview td.split-na {
   color: var(--color-text-muted);
-}
-
-/* Not-computable inside the summary line (DESIGN.md → Value slot): the quiet
-   muted dash, never at value weight, so "cannot be computed" is told apart
-   from "still computing" at a glance. The selector carries the element because
-   `.kpi-summary strong` would otherwise win on specificity. */
-.kpi-summary strong.stat-empty {
-  color: var(--color-text-muted);
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1;
 }
 
 /* The decorative drift bar in an off-target row (issue 798): a track with
@@ -18971,36 +18904,6 @@ th .table-sort.dips-sort {
    the bar draws the parts' shares, decorative, the legend carries them
    (ADR-0062's amendment of 2026-12-31, points 1 and 2). Under 660 px the
    returns go under the total. */
-.key-figures {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 2fr);
-  gap: var(--space-4);
-  align-items: start;
-}
-
-.key-figures__total {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-/* Each return as wide as its figure, so a result keeps its currency beside
-   it, and as many on a line as fit: a grid of three columns laid a long
-   result over the TTWROR beside it from 640 to 1200 px. */
-.key-figures__returns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.key-figures__returns > .widget-figure {
-  flex: 1 0 min-content;
-  align-content: start;
-  min-width: 8rem;
-  border-left: 1px solid var(--color-border);
-  padding-left: var(--space-3);
-}
-
 /* The bar: a segment per part, growing by its share, a line of the tile's
    colour between two, so two parts of one colour stay apart. */
 .key-figures__bar {
@@ -19059,16 +18962,6 @@ th .table-sort.dips-sort {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.key-figures--row .key-figures__legend {
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: var(--space-1);
-}
-
-.key-figures--row .key-figures__part > dt {
-  flex: 0 1 auto;
 }
 
 /* The parts at S and M. On the grid they stand from the figure's track to
@@ -19134,26 +19027,6 @@ th .table-sort.dips-sort {
   }
 }
 
-/* The amounts beside the parts at „Zeile“. */
-.key-figures__split {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
-
-.key-figures__split b {
-  color: var(--color-text);
-}
-
-/* The cash quote keeps its name and figure together: where the line is too
-   narrow, the pair wraps as one (S32 closing act). */
-.key-figures__quote {
-  white-space: nowrap;
-}
-
 .key-figures__swatch {
   display: inline-block;
   flex: none;
@@ -19163,47 +19036,6 @@ th .table-sort.dips-sort {
   border-radius: 2px;
 }
 
-.key-figures__bridge {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-2);
-  margin: var(--space-3) 0 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: 10px;
-  background: var(--color-bg-muted);
-  color: var(--color-text-muted);
-  font-size: 14px;
-}
-
-.key-figures__bridge b {
-  color: var(--color-text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.key-figures__bridge b.is-positive {
-  color: var(--color-positive);
-}
-
-.key-figures__bridge b.is-negative {
-  color: var(--color-danger);
-}
-
-.key-figures__multiple {
-  margin-left: auto;
-}
-
-.key-figures__gap {
-  flex-basis: 100%;
-  color: var(--color-warning);
-}
-
-@media (max-width: 720px) {
-  .key-figures {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 /* „Beitrag je Position“ at XL (Sprint 32 W1): the eight largest in two
    columns of four, read down the first column, then the second, so each
    row keeps its second line, and the count of the rest its line, inside
@@ -19450,10 +19282,6 @@ th .table-sort.dips-sort {
     z-index: 5;
     white-space: nowrap;
   }
-}
-
-.key-figures--row .key-figures__returns .widget-figure__value {
-  white-space: nowrap;
 }
 
 /* --- S32 closing act, PR 2 (the design critic) end --- */
@@ -21301,7 +21129,7 @@ th .table-sort.dips-sort {
   .dashboard-grid > .dashboard-widget.widget--row .row-target,
   .dashboard-grid > .dashboard-widget.widget--row .crash-rule .link-button,
   .dashboard-grid > .dashboard-widget.widget--row .crash-unanswered .link-button,
-  .dashboard-grid > .dashboard-widget.widget--row .kpi-summary__link,
+  .dashboard-grid > .dashboard-widget.widget--row .holdings-way,
   .dashboard-grid > .dashboard-widget.widget--row [data-role="cash-edit-pointer"] > a {
     display: inline-flex;
     align-items: center;
@@ -21558,25 +21386,6 @@ th .table-sort.dips-sort {
 @container dashboard (width >= 720px) {
   .dashboard-grid > .dashboard-widget.widget--row .drift-table td.flat-category {
     min-width: 10em;
-  }
-}
-
-/* „Kennzahlen“ (Bestände) in a tile under 440 px (Sprint 41 N4): its
-   three returns one under the other, each its label over its figure,
-   so a result keeps its currency beside it; the bridge under them wraps
-   between its terms, whole, „Ergebnis“ included. */
-@container dashboard (width < 442px) {
-  .dashboard-grid > .dashboard-widget.widget--row .key-figures__returns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-2);
-  }
-
-  .dashboard-grid > .dashboard-widget.widget--row .key-figures__returns > .widget-figure {
-    padding-top: var(--space-2);
-    padding-left: 0;
-    border-top: 1px solid var(--color-border);
-    border-left: 0;
   }
 }
 
@@ -22148,6 +21957,7 @@ th .table-sort.dips-sort {
 .figure-grid__line {
   flex: 1 0 100%;
   text-align: end;
+  text-wrap: balance;
 }
 
 /* From 280 px a grid: label, figure and line under each other, each at one
@@ -24954,3 +24764,178 @@ html:has(.dashboard-footbar.is-editing) {
   justify-content: space-between;
   gap: var(--space-2);
 }
+/* Sprint 46, lane W: the wealth widgets by the rules of figures (ADR-0062's
+   third amendment of 2027-01-01; board ux-design-2027-01-01-sprint46/01). */
+
+/* A legend's swatch before its name, in a list that is a table. */
+.entries__swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-1);
+  border-radius: 3px;
+}
+
+/* „Kennzahlen“ as „Zeile“: the total with its returns and the way to it, and
+   what it consists of. In a place of 564 px (a tile of 600) side by side, in
+   a narrower one under each other. */
+.key-figures {
+  container: key-figures / inline-size;
+}
+
+.key-figures__columns {
+  display: grid;
+  gap: var(--space-5) var(--space-6);
+  align-items: start;
+}
+
+.key-figures__columns > div {
+  display: grid;
+  min-width: 0;
+}
+
+.key-figures__course {
+  gap: var(--space-4);
+}
+
+.key-figures__classes {
+  gap: var(--space-2);
+}
+
+.key-figures__columns .key-figures__bar {
+  height: 12px;
+  border-radius: var(--radius-sm);
+}
+
+/* The first is never narrower than the three returns need to be columns. */
+@container key-figures (width >= 564px) {
+  .key-figures__columns {
+    grid-template-columns: minmax(280px, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* The same widget in one line: three figures and the way to the others, beside
+   them where the place has room. */
+.key-figures__line {
+  display: grid;
+  gap: var(--space-2) var(--space-6);
+  align-items: end;
+}
+
+.holdings-way {
+  justify-self: end;
+  color: var(--color-accent);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.holdings-way:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+@container key-figures (width >= 564px) {
+  .key-figures__line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.section-skeleton--line {
+  min-height: 48px;
+}
+
+/* The cash quote counts another part of the cash than the table above it, so
+   it stands under it, by its name. */
+.key-figures__quote {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-figures__gap {
+  margin: var(--space-2) 0 0;
+  color: var(--color-warning);
+  font-size: 12px;
+}
+
+/* An M's three figures in even columns; a missing one that says why needs the
+   room of its words. */
+.key-figures__parts--m .widget-companions:not(:has(.widget-companions__why)) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  gap: var(--space-3);
+}
+
+/* A bridge from one value to another as a waterfall: a line per step, its name,
+   its bar where the step stands on the way, its figure at the right edge. */
+.waterfall {
+  display: grid;
+  grid-template-columns: auto minmax(3rem, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-size: 14px;
+}
+
+.waterfall__step {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.waterfall__step > :is(dt, dd) {
+  margin: 0;
+}
+
+.waterfall__step > .num {
+  grid-column: 3;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.waterfall__step.is-strong {
+  font-weight: 650;
+}
+
+.waterfall__track {
+  position: relative;
+  height: 12px;
+}
+
+.waterfall__bar {
+  position: absolute;
+  inset-block: 0;
+  min-width: 2px;
+  border-radius: 2px;
+  background: var(--color-border-strong);
+}
+
+.waterfall__bar.is-flow {
+  background: var(--color-accent);
+}
+
+.waterfall__bar.is-positive {
+  background: var(--color-positive);
+}
+
+.waterfall__bar.is-negative {
+  background: var(--color-danger);
+}
+
+.waterfall__multiple {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+@media (forced-colors: active) {
+  .entries__swatch,
+  .waterfall__bar {
+    forced-color-adjust: none;
+  }
+}
+
+/* Sprint 46, lane W: end. */

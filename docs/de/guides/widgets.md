@@ -905,33 +905,6 @@ nichts über den nächsten; die Überlebensverzerrung steht hinter ⓘ.
 <figcaption>XL</figcaption>
 </figure>
 
-## Kennzahlen-Zeile
-
-`summary_line` · Größen Zeile
-
-Die Zeile, mit der das Dashboard „Allokation & Ziele“ beginnt: Gesamt inkl.
-Cash,
-die Cashquote und die TTWROR des Zeitraums, dazu der Weg zu allen
-Kennzahlen unter Bestände. **Zeile** zeichnet sie über die ganze Breite; auf
-dem Handy bricht sie um. Sie folgt dem Zeitraum des
-Dashboards oder ihrem eigenen. Nicht „Kennzahlen“ (`wealth_key_figures`),
-der erste Abschnitt von Bestände.
-
-**Quelle:**
-
-- `GET /api/v1/valuation`
-- `GET /api/v1/views/:view_id/valuation`
-- `GET /api/v1/performance`
-- `GET /api/v1/views/:view_id/performance`
-
-<figure class="widget-gallery">
-<picture>
-<source srcset="/assets/widgets/summary_line-row-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/summary_line-row-light.png 2x" src="/assets/widgets/summary_line-row-light.png" alt="Kennzahlen-Zeile in Zeile" loading="lazy">
-</picture>
-<figcaption>Zeile</figcaption>
-</figure>
-
 ## Allokation
 
 `allocation` · Größen Zeile
@@ -1193,16 +1166,26 @@ hat, mit einer Legende der Anteile darunter (Sprint 43).
   größten und eine Zeile für die übrigen zusammen, und das Cash.
 - **M** nennt bis zu sieben Klassen, oder sechs und den Rest, und darunter
   nebeneinander Ergebnis, TTWROR und IRR des Zeitraums.
-- **Zeile** nennt jede Klasse und setzt den Gesamtwert inkl. Cash über den
-  Balken; darunter die Wertpapiere und das Cash in Geld und die Cashquote,
-  daneben die drei Renditen und unter allem die Wertbrücke Anfang +
-  Nettoflüsse + Ergebnis = heute mit dem Multiplikator.
+- **Zeile** zeigt den Gesamtwert inkl. Cash, darunter Ergebnis, TTWROR und
+  IRR des Zeitraums und den Weg vom Anfang bis heute als kleinen Wasserfall:
+  Anfang + Nettoflüsse + Ergebnis = heute, dann der Multiplikator. Daneben,
+  auf dem Telefon darunter, steht der Balken über einer Tabelle jeder Klasse
+  mit Betrag und Anteil, den Wertpapieren als Summe und dem Cash; darunter
+  die Cashquote, die nur das verfügbare Cash zählt (Sprint 46).
 
-Bei einem abgelaufenen Zeitraum endet die Brücke an dessen letztem Tag,
-„am \<Datum>“, und wird nicht mit dem heutigen Gesamtwert verglichen. Die
-Brücke zeigt die Zahlen der Wertentwicklung selbst auf den Cent; wo die
-gerundeten Cents nicht aufgehen, steht die Differenz daneben, nie in eine
-Zahl verschoben.
+**Eine Zeile.** Im Menü ⋯ nimmt eine Zeile auch die Form „Eine Zeile“ an: den
+Gesamtwert inkl. Cash, die Cashquote und die TTWROR des Zeitraums, dazu den
+Weg zu allen Kennzahlen unter Bestände. „Ansicht merken“ im selben Menü
+speichert die Form. Mit ihr beginnt das Dashboard „Allokation & Ziele“, dessen
+Klassen die Allokation ohnehin zeigt, und sie ersetzt das Widget
+„Kennzahlen-Zeile“ (`summary_line`, bis Sprint 46).
+
+Beträge stehen ohne Cent, der genaue ist der Tooltip des Betrags. Bei einem
+abgelaufenen Zeitraum endet der Wasserfall an dessen letztem Tag, mit dem
+Datum benannt, und wird nicht mit dem heutigen Gesamtwert verglichen. Seine
+Zahlen sind die der Wertentwicklung selbst auf den Cent; wo die gerundeten
+Cents nicht aufgehen, steht die Differenz darunter, nie in eine Zahl
+verschoben.
 
 S und M nennen den Gesamtwert nicht: Das tut „Gesamtwert“. Ein Anteil ist ein
 Teil des Gesamtwerts inkl. Cash. Wertpapiere ohne Anlageklasse sind der Teil
