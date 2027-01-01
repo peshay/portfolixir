@@ -3396,13 +3396,13 @@ defmodule PortfolixirWeb.DashboardLive do
     socket
     |> assign(edit: edit, edit_say: nil, edit_note: nil)
     |> then(&if(key, do: note(&1, key, say, undo), else: &1))
-    |> assign(:adding, %{dialog: AddDialog.say(dialog, say, undo), last: key})
+    |> assign(:adding, %{dialog: AddDialog.say(dialog, say, undo: undo), last: key})
     |> assign_items()
     |> start_added_reads()
   end
 
   defp added(socket, {:refused, say, _key}) do
-    update(socket, :adding, &%{&1 | dialog: AddDialog.say(&1.dialog, say, false)})
+    update(socket, :adding, &%{&1 | dialog: AddDialog.say(&1.dialog, say)})
   end
 
   defp added(socket, :error), do: socket

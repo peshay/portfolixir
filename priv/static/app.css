@@ -16756,13 +16756,6 @@ a.widget__menu-option {
     min-width: 44px;
     justify-content: center;
   }
-
-  /* „hinzufügen ›“ on „Alle Widgets“ (its own rule comes later in the
-     file). */
-  .widget-card .widget-card__add {
-    min-width: 44px;
-    min-height: 44px;
-  }
 }
 
 /* A tile's own targets in both narrow classes, under a 660 px dashboard
@@ -18388,7 +18381,7 @@ th .table-sort.dips-sort {
 
 .widget-catalogue {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -18396,37 +18389,47 @@ th .table-sort.dips-sort {
 }
 
 .widget-catalogue > li,
-.widget-card__sizes > li,
-.widget-add-dialog__list > li {
+.widget-where__list > li {
   margin: 0;
 }
 
 .widget-card {
   display: grid;
-  align-content: start;
-  justify-items: start;
-  gap: var(--space-2);
-  min-width: 0;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-bg-elevated);
   box-shadow: var(--shadow-sm);
+  color: var(--color-text);
+  font-weight: 400;
+  text-align: left;
 }
 
-.widget-card__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
+.widget-card:hover {
+  border-color: var(--color-accent);
+  background: var(--color-hover);
+  filter: none;
 }
 
-.widget-card__sizes {
+.widget-card__foot {
   display: flex;
+  grid-column: 2;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+}
+
+.widget-card__look {
+  margin-left: auto;
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .widget-size {
@@ -18441,43 +18444,7 @@ th .table-sort.dips-sort {
   text-align: center;
 }
 
-.widget-card__add {
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--color-accent);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.widget-card__add:hover {
-  text-decoration: underline;
-}
-
-.widget-card__add:focus-visible,
-.widget-add-dialog__choice:focus-visible,
-/* A kind a later pass brings: dashed, quiet, and nothing to press. */
-.widget-card--later {
-  border-style: dashed;
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-text-muted);
-}
-
-.widget-card--later .widget-size {
-  border-style: dashed;
-}
-
-.widget-card__later {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.widget-add-dialog__list {
+.widget-where__list {
   display: grid;
   gap: var(--space-2);
   margin: var(--space-3) 0 0;
@@ -18485,7 +18452,7 @@ th .table-sort.dips-sort {
   list-style: none;
 }
 
-.widget-add-dialog__choice {
+.widget-where__choice {
   width: 100%;
   min-height: 44px;
   padding: var(--space-2) var(--space-3);
@@ -18498,12 +18465,12 @@ th .table-sort.dips-sort {
   cursor: pointer;
 }
 
-.widget-add-dialog__choice:hover {
+.widget-where__choice:hover {
   border-color: var(--color-accent);
   background: var(--color-hover);
 }
 
-.widget-add-dialog__choices {
+.widget-where__choices {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -18706,7 +18673,6 @@ th .table-sort.dips-sort {
 
 /* The bare buttons of the menu keep no button chrome on hover. */
 .app-tab:hover,
-.widget-card__add:hover,
 .topbar-switcher:hover {
   border-color: transparent;
   background: none;
@@ -24183,7 +24149,8 @@ dialog.widget-add {
 }
 
 [data-step="choose"] > .widget-add__look,
-[data-step="look"] > .widget-add__choice {
+[data-step="look"] > .widget-add__choice,
+[data-step="where"] > .widget-add__choice {
   display: none;
 }
 
@@ -24390,6 +24357,13 @@ dialog.widget-add {
   color: var(--color-text-muted);
 }
 
+/* While the dialog asks for the dashboard, only the answer's region is left
+   here; it stays, so the answer is heard. */
+[data-step="where"] .widget-add__foot {
+  padding-block: 0;
+  border-top: 0;
+}
+
 /* What was just said takes the place of the note. */
 [data-role="add-said"]:not(:empty) ~ .widget-add__place {
   display: none;
@@ -24458,7 +24432,9 @@ dialog.widget-add {
     padding-right: 0;
   }
 
-  .widget-add__back {
+  /* The choice stands beside the look; only the question where the widget goes
+     has a step to go back to. */
+  .widget-add__panes:not([data-step="where"]) .widget-add__back {
     display: none;
   }
 }

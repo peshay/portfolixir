@@ -69,7 +69,7 @@ defmodule PortfolixirWeb.DashboardPreviewTest do
         at = "section[data-widget-kind='#{kind.key}'][data-size='#{size}']"
         [stored] = Enum.flat_map(pages, &Floki.find(&1, at))
 
-        assert words(Floki.find(shown, at)) == words(stored), "#{kind.key} #{size}"
+        assert {kind.key, size, words(Floki.find(shown, at))} == {kind.key, size, words(stored)}
 
         ids = ids(shown)
         assert ids -- Enum.uniq(ids) == [], "#{kind.key} #{size}"
@@ -189,6 +189,13 @@ defmodule PortfolixirWeb.DashboardPreviewTest do
 
   defp ids(nodes), do: nodes |> Floki.find("[id]") |> Floki.attribute("id")
 
-  defp words(nodes),
-    do: nodes |> Floki.filter_out(@frame_only) |> Floki.text(sep: " ") |> squish()
+  # The two are read one after the other, so the minute a series was computed
+  # at may differ; the figures may not.
+  defp words(nodes) do
+    nodes
+    |> Floki.filter_out(@frame_only)
+    |> Floki.text(sep: " ")
+    |> squish()
+    |> String.replace(~r/computed [\d-]+ \d\d:\d\d UTC/, "computed at its read")
+  end
 end

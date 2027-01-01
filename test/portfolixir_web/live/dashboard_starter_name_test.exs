@@ -56,7 +56,12 @@ defmodule PortfolixirWeb.DashboardStarterNameTest do
     assert Enum.map(places, &text(english, &1)) == List.duplicate("Overview", 3)
 
     widgets = conn |> german() |> open("/widgets")
-    widgets |> element("[data-role='add-widget'][phx-value-kind='snapshots']") |> render_click()
+
+    widgets
+    |> element("[data-role='widget-card'][data-widget-kind='snapshots']")
+    |> render_click()
+
+    widgets |> element("[data-role='add-widget']") |> render_click()
     # The picker lists every stored dashboard, the other starters after it.
     assert text(widgets, "li:first-child [data-role='add-to']") == "Überblick"
 

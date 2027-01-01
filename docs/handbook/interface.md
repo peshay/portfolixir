@@ -106,23 +106,22 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   the latter two lands).
 - **All widgets** (`/widgets`, ADR-0062 §1) is the catalogue as a page:
   every widget the app has, by topic (Overview, Performance, Allocation,
-  Risk, Analyses, Taxes), each with the sizes it takes as chips (S, M, L, XL,
+  Risk, Analyses, Cash flow, Taxes), each with a sign of its form, a sentence
+  that says what it shows, and the sizes it takes as chips (S, M, L, XL, Row,
   and **Full**, the widget's full size, which opens in place on its
-  dashboard) and **add ›**. **Search …** keeps the
-  widgets whose name holds what you type. **add ›** asks which of your
-  dashboards: the widget goes there at its smallest size, at the first free
-  place of the grid (row by row, left to right), as one write in the audit
-  journal; the page then says where it went and links the dashboard. If
-  that dashboard was changed since the list was read (another tab, your
-  agent), nothing is added: the list shows the dashboards as they are now,
-  and you choose again. A dashboard holding 40 widgets, the most it takes,
-  is refused. With no dashboard stored yet, the choice offers to copy the
-  template **Overview** with the widget, or to start a **New dashboard**.
-  The widgets a later rework brings stand **dashed**, with "comes with its
-  screen's rework" (since Sprint 45 Predictions as a tile and, under
-  **Income and tax**, Tax allowance): they are shown so you know they are
-  coming, and cannot be added yet; the API refuses them in a layout as
-  unknown kinds too.
+  dashboard). **Search …** keeps the widgets whose name or sentence holds what
+  you type. Choosing a widget opens the same dialog as **Add widget** in the
+  edit mode (Sprint 46), with the widget and your own figures in it, in each
+  of its sizes, read in your default view over one year. **Add** there asks
+  which of your dashboards: the widget goes there in the size you looked at,
+  at the first free place of the grid (row by row, left to right), as one
+  write in the audit journal; the dialog then says where it went, links the
+  dashboard and stays for the next one. If that dashboard was changed since
+  the list was read (another tab, your agent), nothing is added: the list
+  shows the dashboards as they are now, and you choose again. A dashboard
+  holding 40 widgets, the most it takes, is refused. With no dashboard stored
+  yet, the choice offers to copy the template **Overview** with the widget, or
+  to start a **New dashboard**.
 - **New dashboard** (`/dashboards/new`, Sprint 32) opens a gallery:
   **Start empty**, then **Like today's pages · the starter dashboards**
   (every starter: Overview, Holdings, Allocation & targets, Snapshots, Risk,
@@ -161,7 +160,7 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 
 {% include screenshot.html name="dashboard" alt="The menu on a wide window: Dashboards with the eight an instance starts with, Discover with Securities, News and All widgets, Maintenance at the foot, beside the Overview dashboard" width="1440" height="2160" %}
 
-{% include screenshot.html name="widgets" alt="All widgets: the widgets by topic with their size chips and add, the later ones dashed" width="1440" height="2282" %}
+{% include screenshot.html name="widgets" alt="All widgets: the widgets by topic with their size chips" width="1440" height="2282" %}
 
 {% include screenshot.html name="new-dashboard" alt="New dashboard: Start empty beside the templates, like today's pages and by theme, and over them the Empty dashboard dialog with its name and Create" %}
 
