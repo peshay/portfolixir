@@ -89,6 +89,8 @@ describe("the instance's own tools", () => {
         "what a record counts": /manifest_summary: the merge's manifest with every list replaced by its count/,
         "why a booking went":
           /deleted_by_reason \(internal_transfer, collapsed_duplicate, folded_anchor, collapsed_split; only those present\)/,
+        "what the dropped transfers had cost":
+          /internal_transfer_costs \(what left the cost report with them, per currency; null: not recorded\)/,
         "where a target went later": /the id a later merge moved it into, followed to the live end/,
         "what a merged-away id answers": /every route under a security .* answers 404 with errors\.merged_into/,
         "that there is no way back": /There is no unmerge/,

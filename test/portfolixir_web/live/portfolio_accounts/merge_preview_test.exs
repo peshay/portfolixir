@@ -21,6 +21,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
     only: [
       add_depot: 2,
       base_world: 1,
+      book!: 3,
       bucket!: 1,
       cash!: 2,
       cash!: 3,
@@ -40,6 +41,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
   alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
   alias PortfolixirWeb.PortfolioAccounts.MergePreview
+  alias PortfolixirWeb.PrivacyMode
 
   @owner Actor.owner_ui()
 
@@ -448,6 +450,133 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
              ["03.03.2025", "entfällt", "Einlieferung · Heron Depot 2", "-10"] ++
                ["— zum Tageskurs"]
            ]
+  end
+
+  # User story (#1506; ADR-0050 §5, amended 2027-01-01):
+  # As the operator about to confirm a merge that drops transfers,
+  # I want each dropped transfer that had cost something listed with its fees
+  # and taxes, and their sum,
+  # so that I know what the Costs tab will no longer count.
+  #
+  # Acceptance criteria:
+  # - Each dropped transfer with a fee or a tax is a row: the day, the amount
+  #   (a depot: the security and its units), the fees, the taxes, each in the
+  #   currency the cost report reads it in, with every digit booked; the
+  #   narrow lines carry the same figures.
+  # - The line under it sums them per currency and says where they go.
+  # - The count beside them says whether the dropped transfers cost anything:
+  #   with none that did there is no table.
+  # - German writes them its way, and the privacy mode shows no figure.
+  test "the dropped transfers state the fees and taxes that leave the costs", ctx do
+    %{portfolio: portfolio, cash: cash, depot: depot} = ctx
+    [first, second, third] = for name <- ~w(First Second Third), do: cash!(portfolio, name)
+    depot_2 = depot!(portfolio, cash, "Depot 2")
+    heron = security!("Heron")
+    kestrel = create_security!(name: "Kestrel", ticker: nil, currency: "USD")
+
+    for {from, to, costs, day} <- [
+          {first, second, %{fees: "1.50", taxes: "0.25"}, ~D[2025-02-01]},
+          {second, first, %{fees: "0.004"}, ~D[2025-02-02]},
+          {first, second, %{}, ~D[2025-02-03]},
+          {third, second, %{}, ~D[2025-02-04]}
+        ] do
+      book!(
+        ctx,
+        "cash_transfer",
+        Map.merge(
+          %{
+            cash_account_id: from.id,
+            counter_cash_account_id: to.id,
+            gross_amount: "1200.00",
+            date: day
+          },
+          costs
+        )
+      )
+    end
+
+    for {security, costs, day} <- [
+          {heron, %{fees: "4.00", taxes: "1.00"}, ~D[2025-03-01]},
+          {kestrel, %{fees: "2.00"}, ~D[2025-03-02]}
+        ] do
+      book!(
+        ctx,
+        "security_transfer",
+        Map.merge(
+          %{
+            securities_account_id: depot_2.id,
+            counter_securities_account_id: depot.id,
+            security_id: security.id,
+            quantity: "1.5",
+            currency_code: security.currency_code,
+            date: day
+          },
+          costs
+        )
+      )
+    end
+
+    of_cash = answered("cash", first, second)
+    of_depots = answered("depot", depot_2, depot)
+
+    said = fn html ->
+      {texts(html, "[data-role='merge-counts'] dd small"), cells(html, "table.merge-transfers"),
+       texts(html, "[data-role='dropped-transfer-line']"),
+       texts(html, "[data-role='dropped-transfers-sum']")}
+    end
+
+    assert said.(step(of_cash, "en")) == {
+             ["— they cancel out in the balance; fees and taxes: table"],
+             [
+               ["2025-02-01", "1,200.00 EUR", "1.50 EUR", "0.25 EUR"],
+               ["2025-02-02", "1,200.00 EUR", "0.004 EUR", "0.00 EUR"]
+             ],
+             [
+               "2025-02-01 1,200.00 EUR fees 1.50 EUR, taxes 0.25 EUR",
+               "2025-02-02 1,200.00 EUR fees 0.004 EUR, taxes 0.00 EUR"
+             ],
+             [
+               "Together: fees 1.504 EUR, taxes 0.25 EUR. They leave Cash flow → Costs with the transfers; nothing is booked in their place."
+             ]
+           }
+
+    assert said.(step(of_cash, "de")) == {
+             ["— im Saldo heben sie sich auf; Gebühren und Steuern: Tabelle"],
+             [
+               ["01.02.2025", "1.200,00 EUR", "1,50 EUR", "0,25 EUR"],
+               ["02.02.2025", "1.200,00 EUR", "0,004 EUR", "0,00 EUR"]
+             ],
+             [
+               "01.02.2025 1.200,00 EUR Gebühren 1,50 EUR, Steuern 0,25 EUR",
+               "02.02.2025 1.200,00 EUR Gebühren 0,004 EUR, Steuern 0,00 EUR"
+             ],
+             [
+               "Zusammen: Gebühren 1,504 EUR, Steuern 0,25 EUR. Mit den Umbuchungen entfallen sie unter Cashflow → Kosten; an ihrer Stelle wird nichts gebucht."
+             ]
+           }
+
+    assert said.(step(of_depots, "en")) == {
+             ["— fees and taxes: table"],
+             [
+               ["2025-03-01", "Heron", "1.5", "4.00 EUR", "1.00 EUR"],
+               ["2025-03-02", "Kestrel", "1.5", "2.00 USD", "0.00 USD"]
+             ],
+             [
+               "2025-03-01 · Heron 1.5 shares fees 4.00 EUR, taxes 1.00 EUR",
+               "2025-03-02 · Kestrel 1.5 shares fees 2.00 USD, taxes 0.00 USD"
+             ],
+             [
+               "Together: fees 4.00 EUR, taxes 1.00 EUR · fees 2.00 USD, taxes 0.00 USD. They leave Cash flow → Costs with the transfers; nothing is booked in their place."
+             ]
+           }
+
+    assert said.(step(answered("cash", third, second), "en")) ==
+             {["— they cancel out in the balance; no fees or taxes"], [], [], []}
+
+    PrivacyMode.put(true)
+    hidden = step(of_cash, "en") <> step(of_depots, "en")
+    PrivacyMode.put(false)
+    refute hidden =~ ~r/1\.50|0\.25|0\.004|1,200|4\.00|1\.5/
   end
 
   # -- helpers ----------------------------------------------------------------

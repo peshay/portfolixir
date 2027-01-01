@@ -68,6 +68,9 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   #   (positions with quantity, cost_basis, avg_cost and realized_result for
   #   source and target before and target after, rounding differences, the
   #   cash accounts a collapse changes).
+  # - Each transfer carries its fees, its taxes and their currency,
+  #   internal_transfer_costs their sum per currency, and
+  #   transfer_costs_basis says which read loses them (#1506).
   # - positions_basis states how the figures are folded, what they leave out
   #   and when no realized result is derivable; flow_basis what each kind of
   #   flow is valued at.
@@ -75,6 +78,10 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   # - It writes nothing.
   test "the preview answers every figure, decimals as strings, and writes nothing", ctx do
     rows = worked_example!(ctx)
+
+    {:ok, _} =
+      Ledger.update_transaction(Actor.owner_ui(), rows.transfer, %{fees: "4.50", taxes: "0.50"})
+
     mark = journal_mark()
 
     preview = preview!(ctx)
@@ -86,8 +93,11 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     assert preview["choice_required"] == true
     assert Enum.all?(preview["guards"], & &1["passed"])
 
-    assert [%{"id" => transfer_id, "quantity" => "10"}] = preview["internal_transfers"]
+    cost = %{"currency_code" => "EUR", "fees" => "4.5", "taxes" => "0.5"}
+    assert [%{"id" => transfer_id, "quantity" => "10"} = dropped] = preview["internal_transfers"]
     assert transfer_id == rows.transfer.id
+    assert Map.take(dropped, Map.keys(cost)) == cost
+    assert preview["internal_transfer_costs"] == [cost]
     assert length(preview["key_equal_pairs"]) == 2
     assert preview["former_names"]["after"] == ["Depot 2"]
 
@@ -138,7 +148,8 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
              "them out of the queue"},
           {"flow_basis", "boundary_removed"},
           {"flow_basis", "booked_value"},
-          {"flow_basis", "booked price"}
+          {"flow_basis", "booked price"},
+          {"transfer_costs_basis", "GET /api/v1/costs"}
         ],
         do: assert(preview[basis] =~ phrase)
 

@@ -260,6 +260,35 @@ defmodule Portfolixir.Portfolios.Costs do
      Enum.map(excluded, fn {:excluded, cost} -> cost end)}
   end
 
+  @doc """
+  What `series/2` reads out of one booking, before any conversion: its fees,
+  its taxes (a `tax_refund` negative) and the one currency it reads both in,
+  the cash account's, or the booking's own without one. An account merge
+  states it for each transfer it drops (ADR-0050 §5, amended 2027-01-01), so
+  the cost it names is the one this report loses. The booking comes with its
+  `:cash_account` preloaded, as for `series/2`.
+  """
+  @spec booked(Transaction.t()) :: %{
+          fees: Decimal.t(),
+          taxes: Decimal.t(),
+          currency_code: String.t()
+        }
+  def booked(%Transaction{} = tx) do
+    legs = cost_legs(tx)
+
+    %{
+      fees: booked_sum(legs, :fees),
+      taxes: booked_sum(legs, :taxes),
+      currency_code: cost_currency(tx)
+    }
+  end
+
+  defp booked_sum(legs, series) do
+    for %{series: ^series, amount: %Decimal{} = amount} <- legs, reduce: @zero do
+      sum -> Decimal.add(sum, amount)
+    end
+  end
+
   # One cost entry per non-zero leg. Standalone kinds carry their amount in
   # gross_amount; every other kind contributes its fee/tax legs.
   defp cost_legs(%{type: "fee"} = tx), do: [cost(tx, :fees, tx.gross_amount)]

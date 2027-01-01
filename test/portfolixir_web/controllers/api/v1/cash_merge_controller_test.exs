@@ -60,10 +60,14 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   #   changes).
   # - balance_basis says that a balance holds the bookings dated up to today
   #   (#1689).
+  # - Each S↔T transfer carries its fees, its taxes and their currency,
+  #   internal_transfer_costs their sum per currency, and
+  #   transfer_costs_basis says which read loses them (#1506).
   # - Every financial decimal is a string.
   # - It writes nothing.
   test "the preview answers every figure, decimals as strings, and writes nothing", ctx do
     rows = cash_example!(ctx.source, ctx.target)
+    cost!(rows.transfer, %{fees: "1.50", taxes: "0.25"})
     mark = journal_mark()
 
     preview = preview!(ctx)
@@ -75,8 +79,15 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
     assert preview["balance_basis"] =~ "the account's bookings dated up to today"
     assert preview["choice_required"] == true
     assert Enum.all?(preview["guards"], & &1["passed"])
-    assert [%{"id" => transfer_id, "gross_amount" => "200"}] = preview["internal_transfers"]
+    cost = %{"currency_code" => "EUR", "fees" => "1.5", "taxes" => "0.25"}
+
+    assert [%{"id" => transfer_id, "gross_amount" => "200"} = dropped] =
+             preview["internal_transfers"]
+
     assert transfer_id == rows.transfer.id
+    assert Map.take(dropped, Map.keys(cost)) == cost
+    assert preview["internal_transfer_costs"] == [cost]
+    assert preview["transfer_costs_basis"] =~ "GET /api/v1/costs"
     assert length(preview["key_equal_pairs"]) == 2
     assert preview["former_names"]["after"] == ["Savings (old)"]
 
@@ -112,10 +123,14 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   #   preview's balance and former names and no source; the linked depot
   #   links to the target; every restated anchor carries the preview's
   #   after amount on GET /api/v1/transactions.
+  # - GET /api/v1/costs loses the preview's internal_transfer_costs and
+  #   nothing else; the record's manifest holds them on the dropped transfer.
   # - A retry of the same call answers 200 with the same record and journals
   #   nothing.
   test "the apply lands on the preview's figures, and a retry answers the record", ctx do
-    cash_example!(ctx.source, ctx.target)
+    rows = cash_example!(ctx.source, ctx.target)
+    cost!(rows.transfer, %{fees: "1.50", taxes: "0.25"})
+    assert costs_of(2025) == {"6.5", "0.25"}
     depot = depot!(ctx.portfolio, ctx.source, "Broker depot")
 
     preview = preview!(ctx)
@@ -131,6 +146,17 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
     assert record["plan_digest"] == preview["plan_digest"]
     assert record["actor_type"] == "api_token_rw"
     assert record["manifest"]["choices"] == %{"collapse_key_equal" => true}
+
+    assert [%{"currency_code" => "EUR", "fees" => "1.5", "taxes" => "0.25"}] =
+             preview["internal_transfer_costs"]
+
+    assert costs_of(2025) == {"5", "0"}
+
+    assert %{"fees" => "1.5", "taxes" => "0.25", "currency_code" => "EUR"} =
+             Enum.find(
+               record["manifest"]["transactions"]["deleted"],
+               &(&1["reason"] == "internal_transfer")
+             )
 
     accounts = Map.new(api_data("/api/v1/cash_accounts"), &{&1["id"], &1})
     refute Map.has_key?(accounts, ctx.source.id)
@@ -390,4 +416,14 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   end
 
   defp guard(errors, code), do: Enum.find(errors["guards"], &(&1["code"] == code))
+
+  # The fees and the taxes the cost report states for `year`.
+  defp costs_of(year) do
+    %{"annual" => annual} = api_data("/api/v1/costs")
+    %{"fees_total" => fees, "taxes_total" => taxes} = Enum.find(annual, &(&1["year"] == year))
+    {fees, taxes}
+  end
+
+  defp cost!(booking, costs),
+    do: {:ok, _} = Ledger.update_transaction(Actor.owner_ui(), booking, costs)
 end

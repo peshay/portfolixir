@@ -9,7 +9,8 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   only three kinds of ledger row, each journaled with its hash retired:
 
     * the transfers between S and T, void once both legs are one account
-      (§5, reason `internal_transfer`);
+      (§5, reason `internal_transfer`); the fees and taxes the cost report
+      counted on them leave it, and the preview and the record state them;
     * the source rows paired with a target row of equal #533 key (§8), and
       only when the operator chose `collapse_key_equal: true` (reason
       `collapsed_duplicate`, superseded by the paired target row);
@@ -22,10 +23,11 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   `not_live`, `portfolio_mismatch`, `currency_mismatch`,
   `liquidity_role_mismatch`, `buckets_mismatch`, `legacy_hashed_anchor`,
   `unstorable_anchor`),
-  then states the plan: the transfers it drops, the key-equal pairs, the
-  former names the target gains, and — because the choice is not an input
-  (§10) — the outcome of **both** values of `collapse_key_equal`: the
-  target's balance and booking count after, every row moved or deleted,
+  then states the plan: the transfers it drops with what each had cost, the
+  key-equal pairs, the former names the target gains, and — because the
+  choice is not an input (§10) — the outcome of **both** values of
+  `collapse_key_equal`: the target's balance and booking count after, every
+  row moved or deleted,
   every surviving balance anchor as "stated + other account = after", the
   external flows a collapse removes or moves (a view's boundary included,
   by the rule of the other two merges: `MergeFigures.collapse_flow_effects/1`),
@@ -116,6 +118,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   alias Portfolixir.Lifecycle.MergeWriter
   alias Portfolixir.Lifecycle.PlanDigest
   alias Portfolixir.Portfolios.CashAccount
+  alias Portfolixir.Portfolios.Costs
   alias Portfolixir.Portfolios.SecuritiesAccount
   alias Portfolixir.Repo
 
@@ -592,7 +595,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       depots: data.depots,
       source_buckets: data.source_buckets,
       target_buckets: data.target_buckets,
-      transfers: transfers,
+      transfers: Repo.preload(transfers, :cash_account),
       s_rows: s_rows,
       t_rows: t_rows,
       s_all: Enum.filter(data.rows, &touches?(&1, s)),
@@ -904,6 +907,8 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       target: account_view(plan.target, plan.t_all, plan.target_buckets),
       guards: plan.guards,
       internal_transfers: Enum.map(plan.transfers, &transfer_view/1),
+      internal_transfer_costs:
+        plan.transfers |> Enum.map(&Costs.booked/1) |> MergeFlow.cost_sums(),
       key_equal_pairs: Enum.map(plan.pairs, &pair_view(&1, plan.source.id, plan.target.id)),
       choice_required: plan.pairs != [],
       linked_depots: Enum.map(plan.depots, &%{id: &1.id, name: &1.name}),
@@ -940,6 +945,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       counter_cash_account_id: row.counter_cash_account_id,
       retires_hash: row.import_hash != nil
     }
+    |> Map.merge(Costs.booked(row))
   end
 
   defp pair_view({source_row, target_row}, s, t) do
@@ -1255,6 +1261,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
               superseded_by: by,
               import_hash: row.import_hash
             }
+            |> Map.merge(MergeFlow.dropped_cost(row, reason))
           end)
       },
       restated_anchors:

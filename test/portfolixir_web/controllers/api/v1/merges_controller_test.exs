@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.Api.V1.MergesControllerTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, book_cash!: 4, cash!: 2, cash_transfer!: 5, depot!: 3]
+    only: [base_world: 1, book!: 3, book_cash!: 4, cash!: 2, depot!: 3]
 
   import PortfolixirWeb.ConnCase, only: [api_conn: 0]
 
@@ -33,6 +33,8 @@ defmodule PortfolixirWeb.Api.V1.MergesControllerTest do
   #   names the live end of the chain.
   # - The summary carries the operator's choices, counts in place of the
   #   lists, and the removed bookings per reason beside their total.
+  # - Where a transfer was dropped, the summary sums the fees and taxes it
+  #   took out of the cost report, per currency, as strings (#1506).
   # - meta states the order, the count and the limit applied.
   test "lists the merge records newest first with the manifest summarized" do
     world = base_world(cash_name: "Savings", depot_name: "Depot 1")
@@ -47,7 +49,13 @@ defmodule PortfolixirWeb.Api.V1.MergesControllerTest do
     for cash <- [old, savings],
         do: book_cash!(%{world | cash: cash}, "fee", "5.00", ~D[2025-01-04])
 
-    cash_transfer!(world, old, savings, "20.00", ~D[2025-01-05])
+    book!(world, "cash_transfer", %{
+      cash_account_id: old.id,
+      counter_cash_account_id: savings.id,
+      gross_amount: "20.00",
+      fees: "1.50",
+      date: ~D[2025-01-05]
+    })
 
     first = merge!(:cash, older, old)
     second = merge!(:cash, old, savings, true)
@@ -95,8 +103,13 @@ defmodule PortfolixirWeb.Api.V1.MergesControllerTest do
              "moved" => 2,
              "restated" => 0,
              "deleted" => 2,
-             "deleted_by_reason" => %{"internal_transfer" => 1, "collapsed_duplicate" => 1}
+             "deleted_by_reason" => %{"internal_transfer" => 1, "collapsed_duplicate" => 1},
+             "internal_transfer_costs" => [
+               %{"currency_code" => "EUR", "fees" => "1.5", "taxes" => "0"}
+             ]
            }
+
+    refute Map.has_key?(of_depots["transactions"], "internal_transfer_costs")
   end
 
   # User story:

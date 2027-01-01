@@ -182,8 +182,13 @@ everything. It takes two steps in one dialog:
    that move, the transfers
    between the two that are dropped (they cancel out once the two are one),
    the linked depots that move, and the set balances that are adjusted —
-   each with its date and its value afterwards — or dropped. For depots it
-   shows each affected position's quantity, average cost and *Realized
+   each with its date and its value afterwards — or dropped. A dropped
+   transfer that had cost a fee or a tax is listed with both, for cash
+   accounts and depots alike, and their sum stands below: they leave *Cash
+   flow → Costs* with the transfer, and nothing is booked in their place
+   (since Sprint 45, issue #1506). No balance changes by them, since a
+   transfer moves its amount alone. For depots the preview shows each
+   affected position's quantity, average cost and *Realized
    (moving avg.)* — the depot's result by moving average — before and after,
    and a split whose rounding differs once both histories are combined.
    These figures fold every booking of the security in every depot of the
@@ -284,7 +289,9 @@ newest first. The list starts collapsed under a line that counts it
   It opens into one line per table the merge
   changed — bookings moved and removed, each removal with its reason
   (*duplicate removed*, *internal transfer dropped*, *same-day set balance
-  dropped*, *split collapsed*), set balances, former names, quotes,
+  dropped*, *split collapsed*), the fees and taxes that left the costs with
+  dropped transfers (*not recorded* for a merge older than Sprint 45), set
+  balances, former names, quotes,
   classifications, position buckets and the like — then the choice you made
   for equal bookings and, for a security, the ISIN where the source
   carried one (#1067), and the check the merge

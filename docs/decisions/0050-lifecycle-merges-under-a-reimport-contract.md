@@ -12,6 +12,8 @@ description: "A merge moves everything from one cash account, depot or security 
   2026-10-06, 2026-10-31 and 2026-12-04, each folded into its section.
 - **Amended:** 2026-10-08: §7 keeps by name the three refusals the Sprint 16
   build added, and its compound-split sentence is corrected (#972).
+- **Amended:** 2027-01-01: a merge states the fees and taxes that leave the
+  cost report with the transfers it drops (§5, #1506).
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/0ec6b4ceccd26c421be36aa92b70d6f0b6ee220a/docs/decisions/0050-lifecycle-merges-under-a-reimport-contract.md)
 - **Amends:** ADR-0017 and ADR-0029 (§13)
 
@@ -142,6 +144,10 @@ A transfer whose two sides lead to one account is never booked. The import
 skips and lists it every time. A merge deletes the transfers between S and T
 and retires their hashes. *Why:* such a transfer moves nothing, and the
 database refuses equal sides, so one of them would stop the whole import.
+
+Such a transfer may have cost a fee or a tax, which the cost report counts
+and loses with it. The merge states that cost per transfer and in sum, and
+books nothing in its place (amended 2027-01-01).
 
 ### 6. The in-run collapse key is scoped by the file's account names
 
@@ -491,3 +497,29 @@ The tests cite these cases:
 Invariant 9 covers flows across the border of a view in all three merges, and
 invariant 12 covers bookings in a third depot (§16). The digest covers these
 bookings as well (§10).
+
+## Amendment (2027-01-01): a dropped transfer's cost is stated
+
+A cash or depot merge deletes the transfers between S and T as void (§5). The
+cost report (`GET /api/v1/costs`, Cash flow → Costs) counts the fees and taxes
+of every booking, a transfer's too, so its figures of past years fell with the
+merge, and neither the preview nor the record said so (N-29, #1506).
+
+**What holds.** Internal transfers stay void. Each transfer a merge drops
+carries its fees and its taxes in the currency the cost report reads them in,
+and their sum per currency stands beside them: in the preview, on the page, in
+the API's and the companion's answer, and in the record. The plan digest
+covers the figures, so a cost corrected after the preview refuses the merge
+with `plan_changed`. A record written before this amendment holds no such
+figure: it is said as not recorded, never as 0.
+
+**What was not chosen.** To book the cost again, as a fee of T on the
+transfer's day, would keep the report's total. It would also add a booking no
+file and no person ever made, which the next import does not know, and which
+would take money from T: a transfer moves its amount alone, so its fee never
+changed a balance. The signed decision (D-6 of the 2026-11-11 triage) is to
+state what a merge drops, as §9 does for a security's fields.
+
+A collapsed duplicate (§8) takes its cost along too. That is the operator's
+explicit answer that the booking was counted twice, and the one that stays
+keeps the cost, so the record names no cost for it.

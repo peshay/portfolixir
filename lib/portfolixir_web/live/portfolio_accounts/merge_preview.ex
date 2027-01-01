@@ -14,8 +14,10 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
   former-name note and the deletion warning. A depot merge states each
   affected position's quantity, moving-average cost and realized result
   before and after, and the rounding a split leaves once two positions
-  combine. The figures that depend on the choice follow it; with no choice
-  made they read "keep both".
+  combine. Both list each transfer between the two that had cost something,
+  since its fees and taxes leave the cost report with it (ADR-0050 §5,
+  amended 2027-01-01). The figures that depend on the choice follow it; with
+  no choice made they read "keep both".
 
   A refusal names its reason in the operator's language and its remedy,
   with "Check again" and no confirm (board 02, "Abgelehnt · Depot"); a plan
@@ -206,7 +208,9 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
             "transfers between the two accounts are dropped",
             length(@preview.internal_transfers)
           ) %>
-          <small><%= gettext("— they cancel out in the balance") %></small>
+          <small><%= if dropped_at_a_cost?(@preview),
+            do: gettext("— they cancel out in the balance; fees and taxes: table"),
+            else: gettext("— they cancel out in the balance; no fees or taxes") %></small>
         </dd>
       <% end %>
       <%= if @restated != [] or @folded > 0 do %>
@@ -232,6 +236,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
         </dd>
       <% end %>
     </dl>
+    <.dropped_transfers preview={@preview} security_names={@security_names} />
     <%= if @restated != [] do %>
       <h3 class="merge-block-head">
         <%= gettext("Set balances") %>
@@ -349,11 +354,15 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
             "security transfers between the two depots are dropped",
             length(@preview.internal_transfers)
           ) %>
+          <small><%= if dropped_at_a_cost?(@preview),
+            do: gettext("— fees and taxes: table"),
+            else: gettext("— no fees or taxes") %></small>
         </dd>
       <% end %>
       <dt><%= length(@pairs) %></dt>
       <dd><%= ngettext("equal booking", "equal bookings", length(@pairs)) %></dd>
     </dl>
+    <.dropped_transfers preview={@preview} security_names={@security_names} />
     <%= if @outcome.positions != [] do %>
       <h3 class="merge-block-head"><%= gettext("Affected positions") %></h3>
       <div class="data-table-wrapper merge-wide">
@@ -523,12 +532,115 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
   end
 
   defp security_names(preview) do
-    ids = preview.key_equal_pairs |> Enum.map(& &1.security_id) |> Enum.reject(&is_nil/1)
+    ids =
+      (preview.key_equal_pairs ++ preview.internal_transfers)
+      |> Enum.map(&Map.get(&1, :security_id))
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
 
     Map.new(ids, fn id ->
       {id, (Catalog.get_security(id) || %{name: "##{id}"}).name}
     end)
   end
+
+  # -- the dropped transfers that had cost something (§5) ---------------------------
+
+  attr(:preview, :map, required: true)
+  attr(:security_names, :map, required: true)
+
+  # The table lists the transfers with a fee or a tax; how many are dropped
+  # in all, and that none had cost anything, is the count above it.
+  defp dropped_transfers(assigns) do
+    assigns =
+      assign(assigns,
+        transfers: Enum.filter(assigns.preview.internal_transfers, &cost?/1),
+        depot?: assigns.preview.kind == :securities_account
+      )
+
+    ~H"""
+    <%= if @transfers != [] do %>
+      <h3 class="merge-block-head">
+        <%= gettext("Dropped transfers") %>
+        <small><%= gettext("with fees or taxes") %></small>
+      </h3>
+      <div class="data-table-wrapper merge-wide">
+        <table class="data-table merge-transfers">
+          <thead>
+            <tr>
+              <th><%= gettext("Date") %></th>
+              <th :if={@depot?}><%= gettext("Security") %></th>
+              <th class="num"><%= if @depot?, do: gettext("Quantity"), else: gettext("Amount") %></th>
+              <th class="num"><%= gettext("Fees") %></th>
+              <th class="num"><%= gettext("Taxes") %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr :for={transfer <- @transfers} data-role="dropped-transfer" data-id={transfer.id}>
+              <td><%= Format.date(transfer.date) %></td>
+              <td :if={@depot?}><%= Map.get(@security_names, transfer.security_id) %></td>
+              <td class="num"><%= transferred(transfer) %></td>
+              <td class="num"><%= PrivacyMode.html(cost_amount(transfer, :fees)) %></td>
+              <td class="num"><%= PrivacyMode.html(cost_amount(transfer, :taxes)) %></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="merge-lines merge-narrow">
+        <li :for={transfer <- @transfers} data-role="dropped-transfer-line" data-id={transfer.id}>
+          <span class="merge-lines__head">
+            <%= Format.date(transfer.date) %><%= if @depot?,
+              do: " · " <> (Map.get(@security_names, transfer.security_id) || "") %>
+          </span>
+          <span class="merge-lines__figure num">
+            <%= transferred_line(transfer) %>
+            <small><%= PrivacyMode.html(costs_phrase([transfer])) %></small>
+          </span>
+        </li>
+      </ul>
+      <p class="merge-basis" data-role="dropped-transfers-sum">
+        <%= PrivacyMode.html(gettext(
+          "Together: %{costs}. They leave Cash flow → Costs with the transfers; nothing is booked in their place.",
+          costs: costs_phrase(@preview.internal_transfer_costs)
+        )) %>
+      </p>
+    <% end %>
+    """
+  end
+
+  defp dropped_at_a_cost?(preview), do: Enum.any?(preview.internal_transfers, &cost?/1)
+
+  @doc "Whether a fee or a tax of `cost` is other than zero."
+  @spec cost?(%{fees: Decimal.t(), taxes: Decimal.t()}) :: boolean()
+  def cost?(cost), do: not (Decimal.equal?(cost.fees, 0) and Decimal.equal?(cost.taxes, 0))
+
+  @doc """
+  The fees and taxes dropped transfers had cost, in words, per currency:
+  "fees 4.00 EUR, taxes 1.00 EUR · fees 2.00 USD, taxes 0.00 USD". Every
+  digit booked is said: a fee of 0.004 never reads 0.00.
+  """
+  @spec costs_phrase([%{fees: Decimal.t(), taxes: Decimal.t(), currency_code: String.t()}]) ::
+          String.t()
+  def costs_phrase(costs) do
+    Enum.map_join(costs, " · ", fn cost ->
+      gettext("fees %{fees}, taxes %{taxes}",
+        fees: cost_amount(cost, :fees),
+        taxes: cost_amount(cost, :taxes)
+      )
+    end)
+  end
+
+  defp cost_amount(cost, field),
+    do: "#{Format.native_amount(Map.fetch!(cost, field))} #{cost.currency_code}"
+
+  defp transferred(%{quantity: quantity}), do: Format.exact(quantity)
+
+  defp transferred(%{gross_amount: amount, currency_code: currency}),
+    do: PrivacyMode.html("#{Format.money(amount)} #{currency}")
+
+  defp transferred_line(%{quantity: quantity}),
+    do: PrivacyMode.html(gettext("%{quantity} shares", quantity: Format.exact(quantity)))
+
+  defp transferred_line(transfer), do: transferred(transfer)
 
   # -- the equal bookings' choice (§8) ----------------------------------------------
 

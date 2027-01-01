@@ -201,12 +201,20 @@ async function merge(page, report, phone) {
   await page.waitForSelector("[data-role='merge-identity']");
   await settle(page);
   const figures = { "a term of the sum": ".merge-identity__term b", "the sum's other answer": ".merge-identity__alt" };
+  const dropped = phone ? "[data-role='dropped-transfer-line']" : ".merge-transfers";
+  figures["a dropped transfer's cost"] = dropped + (phone ? " .merge-lines__figure" : " td.num:last-child");
   if (phone) figures["a two-line figure"] = ".merge-lines__figure";
   expectLooks(
     report,
     await looks(page, figures),
     Object.fromEntries(Object.keys(figures).map((name) => [name, { tabular: true }]))
   );
+
+  const over = await page.$eval(dropped, (el) => {
+    const frame = el.closest(".data-table-wrapper") || el;
+    return frame.scrollWidth - frame.clientWidth;
+  });
+  if (over > 0) report("the dropped transfers run " + over + " px past their frame");
 
   // One operator per place: between the terms while the sum is one line,
   // before the labels where it is a list.

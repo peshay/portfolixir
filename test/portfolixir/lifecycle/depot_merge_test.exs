@@ -62,6 +62,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Costs
   alias Portfolixir.Portfolios.RealizedGains
 
   setup do
@@ -638,6 +639,99 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
       assert fingerprint() == before
     end
+  end
+
+  describe "the cost a dropped transfer takes along (§5, amended 2027-01-01)" do
+    # User story (#1506; N-29 of the security review of 2026-11-11, D-6):
+    # As the operator folding one depot into another,
+    # I want every security transfer the merge drops to state the fees and
+    # taxes booked on it, in their own currency,
+    # so that I know which costs leave the cost report with it.
+    #
+    # Acceptance criteria:
+    # - Each dropped transfer carries its fees and taxes in the currency the
+    #   cost report reads them in: the currency of the cash account on the
+    #   booking, its own where it names none.
+    # - The sums are one line per currency, never added across two.
+    # - The cost report loses exactly those: 7.00 and 1.00 EUR, and the one
+    #   USD cost it named as excluded for want of a rate.
+    # - The record's manifest holds each transfer's figures; the equal
+    #   bookings a collapse removes carry none.
+    test "each dropped transfer states what leaves the cost report", ctx do
+      heron_usd = create_security!(name: "Heron USD", ticker: nil, currency: "USD")
+      rows = worked_example!(ctx)
+      cash = %{cash_account_id: ctx.cash_s.id}
+
+      booked =
+        for {security, costs, day} <- [
+              {ctx.meridian, %{fees: "4.00", taxes: "1.00"}, ~D[2025-05-11]},
+              {heron_usd, %{fees: "2.00"}, ~D[2025-05-12]},
+              {heron_usd, Map.put(cash, :fees, "3.00"), ~D[2025-05-13]}
+            ],
+            do: transfer!(ctx, security, costs, day)
+
+      [in_eur, in_usd, on_cash] = Enum.map(booked, & &1.id)
+      before = Costs.report(base_currency: "EUR")
+      preview = preview!(ctx)
+
+      assert Enum.map(
+               preview.internal_transfers,
+               &{&1.id, dec(&1.fees), dec(&1.taxes), &1.currency_code}
+             ) == [
+               {rows.transfer.id, dec("0"), dec("0"), "EUR"},
+               {in_eur, dec("4"), dec("1"), "EUR"},
+               {in_usd, dec("2"), dec("0"), "USD"},
+               {on_cash, dec("3"), dec("0"), "EUR"}
+             ]
+
+      assert Enum.map(
+               preview.internal_transfer_costs,
+               &{&1.currency_code, dec(&1.fees), dec(&1.taxes)}
+             ) == [{"EUR", dec("7"), dec("1")}, {"USD", dec("2"), dec("0")}]
+
+      record = merge!(ctx, true, preview)
+      assert {before.excluded.count, before.excluded.currencies} == {1, ["USD"]}
+      assert [%{fees_total: fees, taxes_total: taxes}] = before.annual
+      assert {dec(fees), dec(taxes)} == {dec("7"), dec("1")}
+
+      afterwards = Costs.report(base_currency: "EUR")
+      assert {afterwards.annual, afterwards.excluded.count} == {[], 0}
+
+      costs =
+        for %{"id" => id, "reason" => reason} = row <- record.manifest["transactions"]["deleted"],
+            do: {id, reason, row["currency_code"], row["fees"], row["taxes"]}
+
+      assert Enum.sort(costs) ==
+               Enum.sort([
+                 {rows.transfer.id, "internal_transfer", "EUR", "0", "0"},
+                 {in_eur, "internal_transfer", "EUR", "4", "1"},
+                 {in_usd, "internal_transfer", "USD", "2", "0"},
+                 {on_cash, "internal_transfer", "EUR", "3", "0"},
+                 {rows.s_div.id, "collapsed_duplicate", nil, nil, nil},
+                 {rows.s_buy_pair.id, "collapsed_duplicate", nil, nil, nil}
+               ])
+    end
+  end
+
+  # One unit of `security` moved from the source to the target, with the costs
+  # booked on it.
+  defp transfer!(ctx, security, costs, date) do
+    import_row!(
+      Map.merge(
+        %{
+          portfolio_id: ctx.portfolio.id,
+          securities_account_id: ctx.source.id,
+          counter_securities_account_id: ctx.target.id,
+          security_id: security.id,
+          type: "security_transfer",
+          date: date,
+          quantity: "1",
+          currency_code: security.currency_code
+        },
+        costs
+      ),
+      nil
+    )
   end
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")

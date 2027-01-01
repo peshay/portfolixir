@@ -466,6 +466,23 @@ describe("the tools' descriptions", () => {
     }
   });
 
+  // User story (#1506; ADR-0050 §5, amended 2027-01-01):
+  // As the operator whose agent asks me to approve an account merge,
+  // I want the preview tools to name the cost a dropped transfer takes along,
+  // so that the agent shows me what leaves my cost report.
+  //
+  // Acceptance criteria:
+  // - Both account previews name the field and the report that loses it.
+  it("names the cost a merge's dropped transfers take out of the cost report", () => {
+    for (const kind of ["cash_accounts", "securities_accounts"]) {
+      assertSays({
+        [`portfolixir.${kind}.merge_preview`]: {
+          "what a dropped transfer had cost": /internal_transfer_costs, the fees and taxes that leave the cost report/
+        }
+      });
+    }
+  });
+
   // User story (E25 S7, G30, the wording half; T-8):
   // As the operator whose agent's own token can store policy rules,
   // I want the rule tools to call a rule a stored rule and to point to the
