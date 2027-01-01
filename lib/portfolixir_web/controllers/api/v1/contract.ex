@@ -90,7 +90,33 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "(high_so_far, projection.provisional_anchor)",
         "GET /api/v1/securities/:id/dossier (portfolixir.securities.dossier): cycles.top has " <>
           "a seventh entry, provisional, while it rests on a low that is not final; its " <>
-          "first six entries keep their places, and cycles.low is as it was"
+          "first six entries keep their places, and cycles.low is as it was",
+        "POST and PUT /api/v1/dashboards (portfolixir.dashboards.put), GET " <>
+          "/api/v1/dashboards/:id (portfolixir.dashboards.get), added: settings.mode " <>
+          "(ttwror or value) and settings.level (total, category or security) on an item of " <>
+          "the kind performance at the size row, each optional and answered as sent; the one " <>
+          "left out reads ttwror or total. Another value answers 422 layout_item reason " <>
+          "unsupported_value; at another size and on another kind they are refused as before, " <>
+          "as unknown_setting. The descriptions of the four dashboards tools, of " <>
+          "portfolixir.settings.get_default_view and .set_default_view, " <>
+          "portfolixir.securities_accounts.set_buckets and .set_position_buckets and " <>
+          "portfolixir.cash_accounts.set_buckets are tightened to pay for it, without a " <>
+          "change of meaning",
+        "GET /api/v1/portfolios/:portfolio_id/allocation " <>
+          "(portfolixir.portfolios.allocation), added: every position entry " <>
+          "(categories[].positions[] and unassigned.positions[]) gains unit_price, a " <>
+          "Decimal string or null: the price in base_currency its rebalance_quantity was " <>
+          "divided by, so the two multiply to drift_value but for a division's last " <>
+          "digits; hint_basis, a string or null: own_target (the entry has a position " <>
+          "target and the hint closes its own drift) or category_share (the hint is its " <>
+          "share, by market value, of its category's drift); and price_date, a date or " <>
+          "null: the day of the price a held entry is valued at, which the valuation read " <>
+          "names already. An entry not held names its price's day in quote_date, as " <>
+          "before. unit_price and hint_basis are null wherever rebalance_quantity is: a " <>
+          "position valued at 0, one without a price, and one without a target of its own " <>
+          "in a category without a target or in no category. computation_basis gains " <>
+          "unit_price and hint_basis, a line each. For Core held 600 above 540 in ten " <>
+          "shares: rebalance_quantity 1, unit_price 60, hint_basis category_share"
       ],
       removed_endpoints: [],
       removed_tools: [],
