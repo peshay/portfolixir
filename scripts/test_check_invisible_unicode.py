@@ -150,6 +150,27 @@ class ScanTextTests(unittest.TestCase):
         self.assertEqual(violations[0].line, 2)
         self.assertEqual(violations[0].col, 5)
 
+    def test_a_clean_text_asks_about_each_character_once(self):
+        # User story (the owner's word of 2027-01-01 on our rules, Sprint 43
+        # retrospective, process finding 4): As the maintainer, and an agent,
+        # who commits, I want the scan to take seconds over the whole
+        # repository, so that it can go on reading every tracked file at every
+        # commit and nobody has a reason to read fewer.
+        #
+        # Acceptance criteria: a text is classified by its different
+        # characters, not by its length; an ASCII text asks nothing; a text
+        # with one forbidden character is still walked to its line and column.
+        text = "„Müller“ – ok\n" * 5_000
+        with mock.patch.object(scanner, "classify", wraps=scanner.classify) as asked:
+            self.assertEqual(scanner.scan_text("f.md", text, []), [])
+            self.assertLessEqual(asked.call_count, len(set(text)))
+            asked.reset_mock()
+            self.assertEqual(scanner.scan_text("f.md", "plain ascii\n" * 5_000, []), [])
+            self.assertEqual(asked.call_count, 0)
+
+        found = scanner.scan_text("f.md", text + "a\u202e", [])
+        self.assertEqual([(v.line, v.col, v.codepoint) for v in found], [(5_001, 2, 0x202E)])
+
     def test_allowlist_suppresses_match(self):
         entry = scanner.AllowlistEntry(path="sample.txt", codepoint=0x202E, reason="x")
         self.assertEqual(scan("a" + self.RLO + "b", allowlist=[entry]), [])
