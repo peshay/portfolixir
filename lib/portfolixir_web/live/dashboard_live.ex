@@ -157,6 +157,8 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # The kinds whose figures come from the view-scoped value and drift read.
   @scoped_kinds ~w(total_value off_target)
+  # Those of the overview's read: the same and the data's findings.
+  @overview_kinds ["data_quality" | @scoped_kinds]
 
   # A page's background reads at work at once (Sprint 31 closing act,
   # security lens SE1): the rest wait in the order asked (`read/4`).
@@ -817,7 +819,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # sizes, else the board's.
   defp assign_items(%{assigns: %{board: board, edit: edit} = assigns} = socket) do
     layout = if edit, do: edit.layout, else: board.layout
-    items = Widget.items(layout, assigns.scope_id, assigns.views)
+    items = layout |> Widget.items(assigns.scope_id, assigns.views) |> previewed(board)
 
     # Sprint 41 F2: never at the full size while the edit mode is open.
     {items, full_shown} =
@@ -865,6 +867,11 @@ defmodule PortfolixirWeb.DashboardLive do
   # keeps the forensic detail). The overview reads are expensive, so they
   # start only once the socket is connected — the first paint ships skeletons.
   defp start_loading(%{assigns: %{transactions_count: 0}} = socket), do: socket
+
+  # A preview reads for its one widget (Sprint 46 V3).
+  defp start_loading(%{assigns: %{board: %{key: {:preview, kind}}}} = socket)
+       when kind not in @overview_kinds,
+       do: socket
 
   defp start_loading(socket) do
     if connected?(socket) do
@@ -6774,6 +6781,78 @@ defmodule PortfolixirWeb.DashboardLive do
     </section>
     """
   end
+
+  # --- S46 V3 begin ---
+  # One widget that is stored nowhere, drawn as a dashboard draws it
+  # (ADR-0062's third amendment of 2027-01-01, point 5; Sprint 46 plan D-3):
+  # the state, the reads, the presses and the drawing of this page for a
+  # layout of one item, for `PortfolixirWeb.Dashboard.PreviewLive`, which runs
+  # them in a process of its own and says which presses it hands on. There is
+  # no second read and no second drawing of a widget.
+
+  # The suffix of every id the previewed widget has, so that none is one of the
+  # dashboard's under the dialog, which may hold the same kind.
+  @preview_uid "-preview"
+
+  @doc """
+  The page's state for one unstored widget: `kind` at `size`, under the
+  dashboard's period and its view (`scope`, a view's id or nil for
+  Everything). Its reads start as the dashboard's do.
+  """
+  @spec assign_preview(Phoenix.LiveView.Socket.t(), %{
+          kind: String.t(),
+          size: String.t(),
+          scope: integer() | nil,
+          period: String.t()
+        }) :: Phoenix.LiveView.Socket.t()
+  def assign_preview(socket, %{kind: kind, size: size, scope: scope, period: period}) do
+    item = %{"kind" => kind, "size" => size, "col" => 1, "row" => 1, "settings" => %{}}
+    board = %{key: {:preview, kind}, template: nil, dashboard: nil, layout: [item], path: "/"}
+
+    {:ok, socket} = mount(%{}, %{}, socket)
+
+    socket =
+      assign(socket,
+        period: if(period?(period), do: period, else: Widgets.default_period()),
+        # Where a deleted view sends the reads to (`ensure_scope/1`).
+        page_address: "/?" <> URI.encode_query([LiveMenu.scope_pair(scope)])
+      )
+
+    {socket, scope_id} = resolve_scope(socket, board, address_params(socket))
+    show(socket, board, scope_id)
+  end
+
+  defp previewed(items, %{key: {:preview, _kind}}),
+    do: Enum.map(items, &Map.merge(&1, %{uid: @preview_uid, preview: true}))
+
+  defp previewed(items, _board), do: items
+
+  @doc "The one widget, in a dashboard's grid of its own."
+  def preview(assigns) do
+    ~H"""
+    <div class="dashboard" data-role="preview-dashboard">
+      <div class="dashboard-status" role="status"><AppShell.data_note
+          :if={@error}
+          severity={:problem}
+        ><%= @error %></AppShell.data_note></div>
+      <div
+        class="dashboard-grid"
+        style={Widget.grid_rows(@items)}
+        data-role="preview-grid"
+        aria-busy={if MapSet.size(@reads) > 0, do: "true"}
+      >
+        <.widget
+          :for={item <- Enum.map(@items, &Widget.with_period(&1, @period, false, @saved_periods))}
+          item={item}
+          period={item.period}
+          {widget_assigns(assigns)}
+        />
+      </div>
+    </div>
+    """
+  end
+
+  # --- S46 V3 end ---
 
   defp assign_counts(socket) do
     assign(socket,

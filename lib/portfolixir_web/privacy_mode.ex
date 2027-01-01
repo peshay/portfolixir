@@ -164,6 +164,10 @@ defmodule PortfolixirWeb.PrivacyMode do
   @spec live_session(Plug.Conn.t()) :: map()
   def live_session(conn), do: %{@session_key => on?(conn)}
 
+  @doc "The part of the mode a page hands a LiveView it renders inside itself."
+  @spec nested_session() :: map()
+  def nested_session, do: %{@session_key => on?()}
+
   @doc """
   The address a page's switch links to: the page's own path and query with
   `privacy` set to the other state, without a preference another site's
@@ -244,6 +248,14 @@ defmodule PortfolixirWeb.PrivacyMode do
       |> Phoenix.LiveView.attach_hook(:privacy_page_address, :handle_params, &page_address/3)
 
     {:cont, socket}
+  end
+
+  # A LiveView inside a page (the preview of a widget, Sprint 46 V3): the
+  # page hands its mode on in the session (`nested_session/0`); a child takes
+  # no `handle_params` and has no address of its own.
+  def on_mount(:nested, _params, session, socket) do
+    on = put(Map.get(session, @session_key) === true)
+    {:cont, Phoenix.Component.assign(socket, privacy_mode: on, page_address: nil)}
   end
 
   # The address the switch links back to (`PortfolixirWeb.AppShell`'s
