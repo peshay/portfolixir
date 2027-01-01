@@ -2571,7 +2571,8 @@ discovery never overwrites the choice.
   returns `422` with `errors.url`; an image that cannot be fetched or fails
   the check returns `422` with `errors.logo`, a fixed message that names no
   address and no status. The journal entry names the token's principal, and
-  its after-image carries `logo_source_host`, the host the URL named.
+  its after-image carries `logo_source_host`, the host the URL named, and
+  `logo_sha256`, the SHA-256 of the stored file in lowercase hex.
 - `DELETE /api/v1/securities/:security_id/logo` removes the logo and records an
   explicit "no logo" decision (the row falls back to its initials/flag), also
   locking it against discovery. Journaled under the token's principal, like
@@ -2581,6 +2582,13 @@ discovery never overwrites the choice.
   discovery ("search again"). The response includes a `result` of `updated`,
   `no_source`, or `failed`. Locked securities are left untouched and answer
   `no_source`.
+
+Every stored image leaves its `logo_sha256` in the security's `attributes`,
+beside `logo_path` and `logo_source` (issue #1500). An image of other bytes is
+therefore a change with its own journal entry, also where path, source and host
+stay the same, and storing the same image again the same way writes none. A
+logo stored before the digest was kept has no `logo_sha256` until it is stored
+again.
 
 The companion reaches the three writes (Sprint 29 D3, issue #1413):
 `portfolixir.securities.logo_put` (`security_id`, `url`; its schema takes an

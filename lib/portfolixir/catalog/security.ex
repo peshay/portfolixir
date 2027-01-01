@@ -112,14 +112,15 @@ defmodule Portfolixir.Catalog.Security do
     news_cik news_watch
   )a
 
-  @logo_keys ~w(logo_path logo_source logo_source_host logo_locked logo_file_missing)
+  @logo_keys ~w(logo_path logo_source logo_source_host logo_sha256 logo_locked logo_file_missing)
 
   @doc """
   The logo bookkeeping (`logo_path`, `logo_source`, `logo_locked`, since
   #933 `logo_file_missing`, the reconciliation's mark for a path that names no
-  file, and since H61 `logo_source_host`, the host a manual override's URL
-  named) is written only by `Portfolixir.Catalog.LogoStore` and the
-  reconciliation through this changeset (#766). A nil value removes the key.
+  file, since H61 `logo_source_host`, the host a manual override's URL named,
+  and since #1500 `logo_sha256`, the digest of the stored file) is written
+  only by `Portfolixir.Catalog.LogoStore` and the reconciliation through this
+  changeset (#766). A nil value removes the key.
   Every other attribute is left untouched.
   """
   def logo_changeset(security, logo_attrs) when is_map(logo_attrs) do

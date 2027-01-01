@@ -5,7 +5,7 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
   # configured logo directory: not async.
   use Portfolixir.DataCase, async: false
 
-  import Portfolixir.LogoFixtures, only: [jpeg: 0, logo_dir!: 0, png: 0, webp: 0]
+  import Portfolixir.LogoFixtures, only: [jpeg: 0, logo_dir!: 0, png: 0, sha256: 1, webp: 0]
 
   import Portfolixir.StubPlug,
     only: [recorded: 1, requests: 0, send_as: 3, send_as: 4, send_json: 2]
@@ -15,6 +15,7 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.LogoStore
+  alias Portfolixir.Journal
 
   @url "https://example.test/logo.png"
 
@@ -142,7 +143,8 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
 
     assert updated.attributes == %{
              "logo_path" => "/security_logos/#{id}.png",
-             "logo_source" => "wikipedia"
+             "logo_source" => "wikipedia",
+             "logo_sha256" => sha256(png())
            }
 
     assert stored(security).attributes == updated.attributes
@@ -158,22 +160,25 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     :ok = LogoStore.subscribe()
     owner = Actor.owner_ui()
 
-    manual = %{
-      "logo_path" => "/security_logos/#{id}.png",
-      "logo_source" => "manual",
-      "logo_locked" => true
-    }
+    manual = fn image ->
+      %{
+        "logo_path" => "/security_logos/#{id}.png",
+        "logo_source" => "manual",
+        "logo_sha256" => sha256(image),
+        "logo_locked" => true
+      }
+    end
 
     assert {:ok, overridden} =
              LogoStore.store_manual_override(owner, security, @url, opts(png(), dir))
 
-    assert overridden.attributes == Map.put(manual, "logo_source_host", "example.test")
+    assert overridden.attributes == Map.put(manual.(png()), "logo_source_host", "example.test")
     assert stored(security).attributes == overridden.attributes
     assert_received {:security_logo_updated, ^id}
 
     assert {:ok, uploaded} = upload(security, png() <> "uploaded", "image/png", dir)
-    assert uploaded.attributes == manual
-    assert stored(security).attributes == manual
+    assert uploaded.attributes == manual.(png() <> "uploaded")
+    assert stored(security).attributes == uploaded.attributes
     assert files(dir) == %{"#{id}.png" => png() <> "uploaded"}
     assert_received {:security_logo_updated, ^id}
   end
@@ -226,22 +231,83 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
   # The same story, for an image of the type already stored, which takes the
   # same name: written into the stored file, one that fails halfway would leave
   # neither the previous logo nor its own. A second name for the previous file
-  # shows whether anything was written into it. An upload is not held to it yet:
-  # it writes into the stored file.
-  test "a downloaded image takes the place of one of its type, never written into it",
+  # shows whether anything was written into it.
+  test "an image takes the place of one of its type, never written into it",
        %{dir: dir, security: %{id: id} = security} do
-    [discovery, override, _upload] = ways(security, dir)
     current = Path.join(dir, "#{id}.png")
     previous = Path.join(dir, "previous")
     File.write!(current, png())
 
-    for {way, store} <- [discovery, override] do
+    for {way, store} <- ways(security, dir) do
       before = File.read!(current)
       File.ln!(current, previous)
 
       assert {way, elem(store.(png() <> way, "image/png"), 0)} == {way, :ok}
       assert {way, files(dir)} == {way, %{"#{id}.png" => png() <> way, "previous" => before}}
       File.rm!(previous)
+    end
+  end
+
+  # User story (#1500):
+  # As the operator whose agent can replace a logo,
+  # I want every image that takes another's place to leave a journal entry,
+  # so that a picture changed behind the same name, source and host does not
+  # change unseen, and a store that changes nothing adds no noise.
+  #
+  # Acceptance criteria:
+  # - The bookkeeping carries the SHA-256 of the stored file, whichever way it
+  #   came in; other bytes are an entry under the actor who stored them.
+  # - The same bytes again, stored the same way, write no entry.
+  # - A logo stored before the digest was kept gets it on its next store.
+  test "an image of other bytes is journaled under its actor, the same bytes are not",
+       %{dir: dir, security: %{id: id} = security} do
+    written =
+      for {way, store} <- ways(security, dir), image <- ["one", "two", "two"] do
+        seen = length(entries(security))
+        assert {way, elem(store.(png() <> image, "image/png"), 0)} == {way, :ok}
+        assert files(dir) == %{"#{id}.png" => png() <> image}
+
+        new = security |> entries() |> Enum.drop(-seen)
+        {way, image, for(e <- new, do: {e.actor_type, e.after["attributes"]["logo_sha256"]})}
+      end
+
+    [one, two] = for image <- ["one", "two"], do: sha256(png() <> image)
+
+    assert written ==
+             for(
+               {way, actor} <- [
+                 {"a discovery's download", :system_job},
+                 {"an override's download", :owner_ui},
+                 {"an upload", :owner_ui}
+               ],
+               {image, entries} <- [
+                 {"one", [{actor, one}]},
+                 {"two", [{actor, two}]},
+                 {"two", []}
+               ],
+               do: {way, image, entries}
+             )
+
+    no_digest = %{"logo_sha256" => nil, "logo_locked" => true}
+    {:ok, _} = Catalog.put_logo_attributes(security, no_digest)
+    {:ok, _} = upload(security, png() <> "two", "image/png", dir)
+    assert stored(security).attributes["logo_sha256"] == two
+  end
+
+  # The same story, for a write the security's row refuses: a store or a
+  # removal that leaves no entry leaves the files as they were.
+  test "a write that is not recorded changes no file", %{dir: dir, security: security} do
+    {:ok, _} = Catalog.delete_security(Actor.owner_ui(), security)
+    previous = %{"#{security.id}.png" => png(), "#{security.id}.webp" => webp()}
+    for {name, bytes} <- previous, do: File.write!(Path.join(dir, name), bytes)
+
+    remove = fn _bytes, _type ->
+      LogoStore.remove_logo(Actor.owner_ui(), security, storage_dir: dir)
+    end
+
+    for {way, write} <- ways(security, dir) ++ [{"a removal", remove}] do
+      assert {way, write.(png() <> "new", "image/png")} == {way, {:error, :not_found}}
+      assert {way, files(dir)} == {way, previous}
     end
   end
 
@@ -501,6 +567,9 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     do: conn |> Plug.Conn.put_resp_header("location", target) |> Plug.Conn.send_resp(302, "")
 
   defp stored(security), do: Catalog.get_security!(security.id)
+
+  defp entries(security),
+    do: Journal.list_entries(resource_type: "security", resource_id: to_string(security.id))
 
   defp files(dir), do: Map.new(File.ls!(dir), &{&1, File.read!(Path.join(dir, &1))})
 end
