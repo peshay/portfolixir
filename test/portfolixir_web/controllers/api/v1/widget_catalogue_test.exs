@@ -26,7 +26,8 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
   #   and the translated ones), its scope, its compact flag and, since
   #   Sprint 41 F1, its full form (what its full size draws); since
   #   Sprint 34 C1 „Datenqualität“, „Fällig“, „Abseits des Ziels“ and
-  #   „Tops und Flops“ take M.
+  #   „Tops und Flops“ take M; since Sprint 46 V1 the sentence that says what
+  #   it shows, in English, and the size it opens in when it is chosen.
   # - It answers the groups with their titles, the grid (12 columns, the
   #   highest row, the item cap and each grid size's columns and rows; full
   #   is the full size, opened in place, never placed), the dashboard
@@ -46,6 +47,9 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
              "key" => "movers",
              "title" => "Tops and flops",
              "title_key" => %{"context" => "widget kind", "msgid" => "Tops and flops"},
+             # Sprint 46 V1 (ADR-0062's third amendment of 2027-01-01, point 4).
+             "description" => "What rose and what fell the most over the period.",
+             "default_size" => "M",
              "group" => "performance",
              "sizes" => ["S", "M", "L"],
              "source" => %{
@@ -117,6 +121,10 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
       # Sprint 41 F1: what the kind's full size draws, one of its sizes.
       assert kind["full_form"] == Widgets.full_form(kind["key"])
       assert kind["full_form"] in kind["sizes"]
+      # Sprint 46 V1: the registry's sentence, and the size it opens in.
+      assert kind["description"] == registered.description
+      assert kind["default_size"] == Widgets.default_size(kind["key"])
+      assert kind["default_size"] in kind["sizes"]
       assert Enum.all?(kind["source"]["routes"], &String.starts_with?(&1, "GET /api/v1/"))
     end
 

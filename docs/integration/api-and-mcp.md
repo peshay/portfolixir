@@ -6154,9 +6154,15 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   `income`, `external_flows`, `costs`, `realized_gains` and
   `sale_hindsight`), `title`
   (English) and `title_key` (`{context, msgid}`, the message the screen
-  translates), `group`, `sizes` (a subset of `S`, `M`, `L`, `XL`, `row`
+  translates), `description` (since Sprint 46, ADR-0062's third amendment
+  of 2027-01-01, point 4: one English sentence that says what the widget
+  shows, the message the screen translates), `group`, `sizes` (a subset of
+  `S`, `M`, `L`, `XL`, `row`
   and `full`, smallest first; since Sprint 34 `data_quality`, `due`,
-  `off_target` and `movers` take `M`), `full_form` (since Sprint 41,
+  `off_target` and `movers` take `M`), `default_size` (since Sprint 46:
+  the one of its `sizes` in which it shows everything its sentence says,
+  never `full`; the size the screen's choice opens it in, and the one to
+  place it in unless there is a reason for another), `full_form` (since Sprint 41,
   ADR-0062's addition of 2026-12-15, point 6: the size the widget's full
   size draws, always one of its `sizes` and never `full` — its `row` where
   it takes one, else its largest grid size: `performance`, `contribution`

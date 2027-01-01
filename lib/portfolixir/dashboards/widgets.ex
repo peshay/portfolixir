@@ -10,6 +10,9 @@ defmodule Portfolixir.Dashboards.Widgets do
       (`fetch/1` takes a binary and compares it).
     * `title` — an English msgid the screen translates (`title/1`, context
       `"widget kind"`); `group` — the catalogue's topic (`group_title/1`).
+    * `description` — one sentence, an English msgid, that says what the
+      kind shows (`description/1`; ADR-0062's third amendment of 2027-01-01,
+      point 4; Sprint 46 V1).
     * `sizes` — the subset of `sizes/0` it supports, smallest first. `S`,
       `M`, `L` and `XL` are the grid sizes (`dimensions/1`), Apple's widget
       families small, medium, large and extra large (`family/1`; ADR-0062's
@@ -30,6 +33,12 @@ defmodule Portfolixir.Dashboards.Widgets do
       it registers one, else its largest grid size. `full` stays in the
       `sizes` of `performance` and `bitcoin_cycle` as the catalogue
       answers it.
+    * `default_size` — the size the kind opens in when it is chosen
+      (`default_size/1`; the same amendment's point 5): the smallest
+      that shows everything its sentence says, by the content table in
+      `DESIGN.md`, its one size where it has only one, and the largest for
+      the two whose picture needs the width, `bitcoin_cycle` and
+      `crash_chart`.
     * `source` — the one existing read it draws: the `/api/v1` route
       templates (`routes`, `GET` each), the context function behind them
       (`function`, `{module, name, arity}`) and, where the widget's figures
@@ -189,10 +198,13 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "total_value",
       title: "Total value",
+      description: gettext_noop("Your wealth in one figure, with its return over the period."),
       group: "overview",
       # Board 01 ④: S the figure and its change, M the figure with two
       # companions, L the figure with its course (Sprint 32 E4).
       sizes: ~w(S M L),
+      # Opens at S: the figure and its return are the S whole.
+      default_size: "S",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -216,10 +228,14 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "data_quality",
       title: "Data quality",
+      description:
+        gettext_noop("What is missing or out of date in your data, with a link to put it right."),
       group: "overview",
       # S the count, L the list (Sprint 31's M, read as L); M, since the
       # amendment of 2026-12-03 (Sprint 34 C1), the list today's desk S drew.
       sizes: ~w(S M L),
+      # Opens at M: the S counts, the M names the findings and links each.
+      default_size: "M",
       source: %{
         routes: [
           "GET /api/v1/securities",
@@ -246,9 +262,13 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "due",
       title: "Due",
+      description:
+        gettext_noop("The next date of your securities, a company's results for example."),
       group: "overview",
       # M since the amendment of 2026-12-03 (Sprint 34 C1): the next dates.
       sizes: ~w(S M),
+      # Opens at M: the kind of event and the dates after it come with the M.
+      default_size: "M",
       source: %{
         routes: ["GET /api/v1/events/upcoming"],
         function: {Portfolixir.Knowledge.Events, :upcoming, 1},
@@ -261,11 +281,15 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "off_target",
       title: "Off target",
+      description:
+        gettext_noop("Categories that are further from their target than your threshold."),
       group: "overview",
       # S the count, L the list (Sprint 31 closing act, DS1; its M read as
       # L); M, since the amendment of 2026-12-03 (Sprint 34 C1), the largest
       # drifts.
       sizes: ~w(S M L),
+      # Opens at L: every category with its bar; the M stops at three.
+      default_size: "L",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/allocation"],
         function: {Portfolixir.Portfolios.Allocation, :for_portfolio, 3},
@@ -280,11 +304,15 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "performance",
       title: "Performance",
+      description:
+        gettext_noop("The curve of your return or of your value, by category if you like."),
       group: "performance",
       # S the return and its spark, L the return and its course, XL the
       # course by category (Sprint 31's S, M and L); „Zeile“ the
       # whole section (Sprint 32 W1, `PerformanceSection`).
       sizes: ~w(S L XL row full),
+      # Opens at „Zeile“: only „Zeile“ switches between the value, the return and the categories.
+      default_size: "row",
       source: %{
         routes: [
           "GET /api/v1/performance",
@@ -305,9 +333,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "movers",
       title: "Tops and flops",
+      description: gettext_noop("What rose and what fell the most over the period."),
       group: "performance",
       # M since the amendment of 2026-12-03 (Sprint 34 C1): three and three.
       sizes: ~w(S M L),
+      # Opens at M: both ends side by side; the S names one of each.
+      default_size: "M",
       source: %{
         routes: ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"],
         function: {Portfolixir.Portfolios.Performance.Movers, :read, 3},
@@ -320,10 +351,13 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "monthly_returns",
       title: "Monthly returns",
+      description: gettext_noop("Each month as a shaded cell, with the year's total."),
       group: "performance",
       # ADR-0063 §1 (board ux-design-2027-01-01-sprint45/01 ①): L the newest
       # four years, „Zeile“ every year.
       sizes: ~w(L row),
+      # Opens at L: four years of cells fit half the width.
+      default_size: "L",
       source: %{
         routes: ["GET /api/v1/performance", "GET /api/v1/views/:view_id/performance"],
         function: {Portfolixir.Portfolios.Performance, :for_view, 2},
@@ -338,10 +372,13 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "trading_activity",
       title: "Trading activity",
+      description: gettext_noop("What you bought and sold each month, with what it cost."),
       group: "performance",
       # ADR-0063 §2 (board ux-design-2027-01-01-sprint45/01 ②): M the sums and
       # the bars, L the costs and the deliveries with them, „Zeile“ a table too.
       sizes: ~w(M L row),
+      # Opens at L: the costs are the L's; the M has the bars alone.
+      default_size: "L",
       source: %{
         routes: [
           "GET /api/v1/trading_activity",
@@ -359,8 +396,11 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "snapshots",
       title: "Snapshots",
+      description: gettext_noop("What has happened since your last snapshot."),
       group: "performance",
       sizes: ~w(S M),
+      # Opens at M: the frozen holdings beside the real return, which the S leaves out.
+      default_size: "M",
       source: %{
         routes: [
           "GET /api/v1/snapshots",
@@ -378,10 +418,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "allocation_drift",
       title: "Allocation and drift",
+      description: gettext_noop("Actual against target by category, with the gap between them."),
       group: "allocation",
       # Sprint 31's M and T both read as L; T was M, only narrower (board 07
       # ①, finding 6).
       sizes: ~w(L),
+      default_size: "L",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/allocation"],
         function: {Portfolixir.Portfolios.Allocation, :for_portfolio, 3},
@@ -394,9 +436,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "bitcoin_cycle",
       title: "Bitcoin cycle",
+      description: gettext_noop("Where Bitcoin stands against its earlier halving cycles."),
       group: "analyses",
       # XL is Sprint 31's L; Lane L draws the cycle chart in it (plan L3).
       sizes: ~w(L XL full),
+      # Opens at XL: the chart of the cycles comes with the XL.
+      default_size: "XL",
       source: %{
         routes: ["GET /api/v1/securities/:security_id/cycles"],
         function: {Portfolixir.Catalog.SecurityCycles, :for_security, 2},
@@ -409,11 +454,14 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "sale_review",
       title: "Sale review",
+      description: gettext_noop("Your latest sales with their result and their return per year."),
       group: "analyses",
       # „Zeile“ (Sprint 32 S2): the Overview's card „Closed trades“ is a
       # section of today's screens, its list of five one band across the
       # page; the first kind to take the size before Lane W's sections.
       sizes: ~w(L row),
+      # Opens at L: the latest sales are five rows; „Zeile“ adds the older ones.
+      default_size: "L",
       source: %{
         routes: ["GET /api/v1/realized_gains"],
         function: {Portfolixir.Portfolios.RealizedGains, :newest_trades, 2},
@@ -430,11 +478,14 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "distance_to_high",
       title: "Distance to high",
+      description: gettext_noop("How far each position is below its 52-week high."),
       group: "analyses",
       # Sprint 32 S5 (I61; boards 03, 05): the scope's holdings with their
       # distance to the 52-week high and their largest drawdown, from the
       # per-security metrics read (ADR-0047); L a list, XL a longer one.
       sizes: ~w(L XL),
+      # Opens at L: its bars fit half the width.
+      default_size: "L",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -456,11 +507,14 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "crash_chart",
       title: "Dips and crashes",
+      description: gettext_noop("The falls of the world market: name, length, depth, recovery."),
       group: "risk",
       # Sprint 32 S5 (I61; board 11 ①, ②): the crash benchmark's closes with
       # every crash window shaded and named; L and XL, XL the year, a copy
       # pinned to 1M the zoom.
       sizes: ~w(L XL),
+      # Opens at XL: three decades of closes need the width.
+      default_size: "XL",
       source: %{
         routes: ["GET /api/v1/crashes", "GET /api/v1/securities/:security_id/quotes"],
         function: {Portfolixir.Crashes, :list_windows, 1},
@@ -477,10 +531,13 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "dips",
       title: "Dips compared",
+      description: gettext_noop("How your positions did in every single fall."),
       group: "risk",
       # Sprint 44 W1 (ADR-0062's amendment of 2027-01-01; board
       # ux-design-2027-01-01-sprint44/01 ①): six falls at XL, three at L.
       sizes: ~w(L XL),
+      # Opens at XL: six falls and whole names; the L has room for three.
+      default_size: "XL",
       source: %{
         routes: ["GET /api/v1/crashes/comparison", "GET /api/v1/views/:view_id/valuation"],
         function: {Portfolixir.Crashes, :comparison, 2},
@@ -499,12 +556,14 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "summary_line",
       title: "Key figures line",
+      description: gettext_noop("Total value, cash quote and return in one slim line."),
       group: "allocation",
       # Sprint 32 W2 (I57; board 02 ②): the summary line that heads
       # the starter „Allokation & Ziele“, a section widget in the size
       # „Zeile“; not W1's „Kennzahlen“ (`wealth_key_figures`). Its TTWROR
       # is the performance read's over the period, by performance's rule.
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -525,12 +584,14 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "allocation",
       title: "Allocation",
+      description: gettext_noop("Your wealth as a ring, from the category down to the position."),
       group: "allocation",
       # Sprint 32 W2 (I57; board 02 ②): the section „Allokation“ —
       # tree or positions, the sunburst, the drift table with the
       # display-only hints of ADR-0023, the classification choice — a
       # section widget in the size „Zeile“.
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/allocation"],
         function: {Portfolixir.Portfolios.Allocation, :for_portfolio, 3},
@@ -548,11 +609,14 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "snapshot_comparison",
       title: "Comparison against a snapshot",
+      description:
+        gettext_noop("Your portfolio against what it was, frozen on the day of a snapshot."),
       group: "performance",
       # Sprint 32 W3 (I57; board 02 ②): the comparison that heads the
       # page „Snapshots“ (ADR-0027), a section widget in the size „Zeile“;
       # a snapshot carries its own scope, so it takes no view.
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: [
           "GET /api/v1/snapshots",
@@ -571,10 +635,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "snapshot_list",
       title: "Snapshot list",
+      description: gettext_noop("All snapshots with their date and their view."),
       group: "performance",
       # Sprint 32 W3 (I57; board 02 ②): the tab's list of snapshots; a
       # snapshot is made and deleted on the tab, linked („Neuer Snapshot →“).
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/snapshots"],
         function: {Portfolixir.Portfolios.Snapshots, :list_snapshots, 1},
@@ -589,10 +655,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "own_rules",
       title: "Own rules",
+      description: gettext_noop("Your own limits, and whether they are kept."),
       group: "risk",
       # Sprint 32 W4 (I57; board 02 ②): the operator's own rules and their
       # findings (ADR-0049 §9); the rule dialog stays on the Risk tab.
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: [
           "GET /api/v1/portfolios/:portfolio_id/policy_findings",
@@ -611,10 +679,13 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "key_figures",
       title: "Portfolio metrics",
+      description: gettext_noop("Volatility, largest fall and correlation."),
       group: "risk",
       # Sprint 32 W4: the portfolio metrics of the Risk tab (ADR-0047 §3);
       # M the volatility, the drawdown and the risk-adjusted return.
       sizes: ~w(M row),
+      # Opens at „Zeile“: the correlation is „Zeile“'s alone.
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/risk"],
         function: {Portfolixir.Portfolios.Risk, :for_portfolio, 2},
@@ -629,10 +700,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "crash_section",
       title: "Crashes",
+      description: gettext_noop("What lost and what gained in one particular fall."),
       group: "risk",
       # Sprint 32 W4: the Risk tab's whole section „Crashes“ (ADR-0058 §9);
       # „Dips im Vergleich“ (`dips`) is its compact relative.
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: [
           "GET /api/v1/crashes",
@@ -653,9 +726,11 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "top_holdings",
       title: "Largest single names",
+      description: gettext_noop("Your largest positions with their weight and the threshold."),
       group: "risk",
       # Sprint 32 W4: the lens's Top-N single names, generic thresholds.
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/risk"],
         function: {Portfolixir.Portfolios.Risk, :for_portfolio, 2},
@@ -668,9 +743,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "concentration",
       title: "Concentration risk",
+      description: gettext_noop("Whether your portfolio hangs on a few positions."),
       group: "risk",
       # Sprint 32 W4: the HHI with its band; S the figure alone.
       sizes: ~w(S row),
+      # Opens at S: one figure and the scale that explains it.
+      default_size: "S",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/risk"],
         function: {Portfolixir.Portfolios.Risk, :for_portfolio, 2},
@@ -683,9 +761,11 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "asset_class_limits",
       title: "Asset-class caps",
+      description: gettext_noop("Whether an asset class is above your cap."),
       group: "risk",
       # Sprint 32 W4: the asset-class caps and the correlations' table.
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/risk"],
         function: {Portfolixir.Portfolios.Risk, :for_portfolio, 2},
@@ -705,10 +785,13 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "wealth_key_figures",
       title: "Key figures",
+      description: gettext_noop("Total value, result and return, with the split by asset class."),
       group: "overview",
       # Board 06 ① A at „Zeile“; S what the total consists of, M the same and
       # the three returns, neither the total (amendment of 2026-12-31).
       sizes: ~w(S M row),
+      # Opens at „Zeile“: the total and the split together are „Zeile“'s alone.
+      default_size: "row",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -733,9 +816,11 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "data_notes",
       title: "Data notes",
+      description: gettext_noop("Why the total may differ from what you expect."),
       group: "overview",
       # „Zeile“ only, drawn only while a note exists (plan W1).
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -759,11 +844,14 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "contribution",
       title: "Contribution by position",
+      description: gettext_noop("How much each position added to the result or took from it."),
       group: "performance",
       # „Zeile“ the whole table; L the period's result and the six largest
       # (Sprint 38 C3), XL the eight largest with their start and end
       # value (plan W1).
       sizes: ~w(L XL row),
+      # Opens at L: the five that count most; „Zeile“ has every position.
+      default_size: "L",
       source: %{
         routes: [
           "GET /api/v1/performance/contribution",
@@ -782,10 +870,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "positions",
       title: "Positions",
+      description: gettext_noop("Every position by depot, with the columns you choose."),
       group: "overview",
       # „Zeile“ only: the section is its table and its column picker (plan
       # W1); a fixed tile would show neither.
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: [
           "GET /api/v1/portfolios/:portfolio_id/holdings",
@@ -806,9 +896,12 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "cash_accounts",
       title: "Cash accounts",
+      description: gettext_noop("The balance of each account, and the cash quote."),
       group: "overview",
       # „Zeile“ the section's table; S the scope's cash (plan W1).
       sizes: ~w(S row),
+      # Opens at „Zeile“: the S sums the accounts, „Zeile“ lists them.
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/valuation", "GET /api/v1/views/:view_id/valuation"],
         function: {Portfolixir.Portfolios.Valuation, :for_view, 2},
@@ -832,8 +925,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "tax_budget",
       title: "Tax-free trim budget",
+      description: gettext_noop("How much gain you can still take tax-free this year."),
       group: "tax",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/tax/trim_budget"],
         function: {Portfolixir.Tax, :holder_summary, 2},
@@ -857,8 +952,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "tax_statements",
       title: "Recorded statements",
+      description: gettext_noop("The tax statements you have recorded, by bank."),
       group: "tax",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/tax/statement_snapshots"],
         function: {Portfolixir.Tax, :list_snapshots, 1},
@@ -882,8 +979,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "prediction_calibration",
       title: "Calibration",
+      description: gettext_noop("How well your predictions came true."),
       group: "analyses",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/predictions/calibration"],
         function: {Portfolixir.Predictions, :calibration_report, 2},
@@ -899,8 +998,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "prediction_list",
       title: "All predictions",
+      description: gettext_noop("Every prediction with its probability and its outcome."),
       group: "analyses",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/predictions"],
         function: {Portfolixir.Predictions, :list_with_resolution, 2},
@@ -922,8 +1023,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "income",
       title: "Income",
+      description: gettext_noop("Dividends and interest by year and by position."),
       group: "cashflow",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/income"],
         function: {Portfolixir.Portfolios.Income, :report, 1},
@@ -939,8 +1042,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "external_flows",
       title: "Deposits & withdrawals",
+      description: gettext_noop("What you have paid in and taken out."),
       group: "cashflow",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/external_flows"],
         function: {Portfolixir.Portfolios.ExternalFlows, :report, 1},
@@ -953,8 +1058,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "costs",
       title: "Costs",
+      description: gettext_noop("Fees and taxes by year."),
       group: "cashflow",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/costs"],
         function: {Portfolixir.Portfolios.Costs, :report, 1},
@@ -967,8 +1074,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "realized_gains",
       title: "Trades",
+      description: gettext_noop("Closed purchases and sales with their gain."),
       group: "cashflow",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/realized_gains"],
         function: {Portfolixir.Portfolios.RealizedGains, :report, 1},
@@ -983,8 +1092,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "sale_hindsight",
       title: "After the sale",
+      description: gettext_noop("How it went on after your sale, set against a comparison."),
       group: "cashflow",
       sizes: ~w(row),
+      default_size: "row",
       source: %{
         routes: ["GET /api/v1/sales/hindsight"],
         function: {Portfolixir.Portfolios.Performance.SaleHindsight, :report, 1},
@@ -1020,8 +1131,10 @@ defmodule Portfolixir.Dashboards.Widgets do
   @type kind :: %{
           key: String.t(),
           title: String.t(),
+          description: String.t(),
           group: String.t(),
           sizes: [size()],
+          default_size: size(),
           source: %{routes: [String.t()], function: mfa(), note: String.t() | nil},
           period: period_rule(),
           scope: :view | :none,
@@ -1247,6 +1360,27 @@ defmodule Portfolixir.Dashboards.Widgets do
   @spec function_name(mfa()) :: String.t()
   def function_name({module, name, arity}),
     do: "#{inspect(module)}.#{name}/#{arity}"
+
+  @doc """
+  The sentence that says what the kind shows, in the current locale; `nil`
+  for an unknown key.
+  """
+  @spec description(term()) :: String.t() | nil
+  def description(key) do
+    case fetch(key) do
+      {:ok, %{description: msgid}} -> Gettext.gettext(PortfolixirWeb.Gettext, msgid)
+      :error -> nil
+    end
+  end
+
+  @doc "The size the kind opens in when it is chosen; `nil` for an unknown key."
+  @spec default_size(term()) :: size() | nil
+  def default_size(key) do
+    case fetch(key) do
+      {:ok, %{default_size: size}} -> size
+      :error -> nil
+    end
+  end
 
   @doc "The kind's title in the current locale; `nil` for an unknown key."
   @spec title(term()) :: String.t() | nil
