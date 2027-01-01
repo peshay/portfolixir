@@ -28,10 +28,11 @@ defmodule Portfolixir.Dashboards.StartersTest do
   alias Portfolixir.Journal
 
   # The starters of this release, in the menu's order.
-  @starters ~w(overview holdings allocation_targets snapshots risk taxes predictions)
+  @starters ~w(overview holdings allocation_targets snapshots risk taxes predictions cashflow)
 
-  # The starters the releases up to Sprint 41 stored.
+  # The starters the releases up to Sprint 41 stored, and those up to Sprint 44.
   @until_sprint41 ~w(overview holdings allocation_targets snapshots risk)
+  @until_sprint44 @until_sprint41 ++ ~w(taxes predictions)
 
   # The switch and the log level as a release has them: it sets no switch, and
   # the test environment, which turns the step off, logs from warning up.
@@ -126,7 +127,7 @@ defmodule Portfolixir.Dashboards.StartersTest do
     assert Starters.seed() == {:ok, %{stored: [], counted: []}}
     assert stored() == @starters
 
-    deleted = ~w(overview taxes predictions)
+    deleted = ~w(overview taxes cashflow)
 
     for dashboard <- Dashboards.list_dashboards(),
         dashboard.template_key in deleted,
@@ -332,14 +333,15 @@ defmodule Portfolixir.Dashboards.StartersTest do
   # I want the starters a release brings stored once beside them, at
   # „Überblick“'s position after the starters before it,
   # so that the menu reads like the tabs and my own dashboards stay after
-  # them (ADR-0062's amendments of 2026-12-13, point 2, and of 2026-12-17,
-  # point 5).
+  # them (ADR-0062's amendments of 2026-12-13, point 2, of 2026-12-17, point
+  # 5, and the second of 2027-01-01, point 1).
   #
   # Acceptance criteria:
-  # - An instance as Sprint 41 left it: „Überblick“, a dashboard of the
-  #   operator's own, then the four starters of Wealth's tabs at „Überblick“'s
-  #   position, the five recorded. The run stores „Steuern“ and „Prognosen“
-  #   alone, counts nothing, and records them.
+  # - An instance as Sprint 44 left it: „Überblick“, a dashboard of the
+  #   operator's own, then the six starters of Wealth's tabs at „Überblick“'s
+  #   position, the seven recorded. The run stores „Cashflow“ alone, counts
+  #   nothing, and records it.
+  # - A starter the operator deleted before the update stays away.
   # - The dashboards read in the tabs' order, then the operator's own.
   test "an instance with dashboards gets the new starters after the earlier ones, before the operator's own" do
     actor = Actor.system_job("dashboard_starters")
@@ -347,18 +349,20 @@ defmodule Portfolixir.Dashboards.StartersTest do
     {:ok, mine} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Meins"})
 
     earlier =
-      for key <- tl(@until_sprint41) do
+      for key <- tl(@until_sprint44) do
         {:ok, copy} = Dashboards.copy_template(actor, key, %{}, position: overview.position)
         copy
       end
 
-    record!(@until_sprint41)
+    record!(@until_sprint44)
+    {[gone], earlier} = Enum.split_with(earlier, &(&1.template_key == "risk"))
+    {:ok, _deleted} = Dashboards.delete_dashboard(Actor.owner_ui(), gone.id)
 
-    assert Starters.seed() == {:ok, %{stored: ["taxes", "predictions"], counted: []}}
+    assert Starters.seed() == {:ok, %{stored: ["cashflow"], counted: []}}
 
-    assert stored() == @starters ++ [nil]
+    assert stored() == (@starters -- ["risk"]) ++ [nil]
     ids = Enum.map(Dashboards.list_dashboards(), & &1.id)
-    assert Enum.take(ids, 5) == Enum.map([overview | earlier], & &1.id)
+    assert Enum.take(ids, 6) == Enum.map([overview | earlier], & &1.id)
     assert List.last(ids) == mine.id
 
     assert seeds() == Enum.sort(@starters)
@@ -398,10 +402,9 @@ defmodule Portfolixir.Dashboards.StartersTest do
     assert Enum.map(ordered, &{&1.template_key, &1.position}) ==
              Enum.zip([nil | @until_sprint41], 1..6)
 
-    assert {:ok, %{stored: ["taxes", "predictions"]}} = Starters.seed()
-    assert stored() == [nil, "overview", "taxes", "predictions"] ++ tl(@until_sprint41)
-
-    assert Enum.reject(Dashboards.list_dashboards(), &(&1.template_key in ~w(taxes predictions))) ==
-             ordered
+    new = ~w(taxes predictions cashflow)
+    assert {:ok, %{stored: ^new}} = Starters.seed()
+    assert stored() == [nil, "overview"] ++ new ++ tl(@until_sprint41)
+    assert Enum.reject(Dashboards.list_dashboards(), &(&1.template_key in new)) == ordered
   end
 end

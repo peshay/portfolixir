@@ -47,8 +47,8 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
   # Acceptance criteria:
   # - After the boot's run on an instance that holds „Überblick“ and
   #   „Mein Krypto“, the menu lists Überblick, Bestände, Allokation & Ziele,
-  #   Snapshots, Risiko, Steuern, Prognosen (Sprint 42 T3, P2), Mein
-  #   Krypto, then „Neues Dashboard“; the API's list is in the same order.
+  #   Snapshots, Risiko, Steuern, Prognosen, Cashflow, Mein Krypto, then
+  #   „Neues Dashboard“; the API's list is in the same order.
   # - „Vermögen“ stays under „Entdecken“.
   test "the starters follow „Überblick“ in the menu, before the operator's own", %{conn: conn} do
     base_world()
@@ -56,7 +56,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
 
     assert {:ok,
             %{
-              stored: ~w(holdings allocation_targets snapshots risk taxes predictions),
+              stored: ~w(holdings allocation_targets snapshots risk taxes predictions cashflow),
               counted: ["overview"]
             }} =
              Starters.seed()
@@ -73,6 +73,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
                "Risiko",
                "Steuern",
                "Prognosen",
+               "Cashflow",
                "Mein Krypto",
                "Neues Dashboard"
              ]
@@ -86,6 +87,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
                "risk",
                "taxes",
                "predictions",
+               "cashflow",
                nil
              ]
 
@@ -101,7 +103,8 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
   # Acceptance criteria:
   # - With the starters stored, Bestände, Allokation & Ziele, Snapshots,
   #   Risiko, Steuer and Prognosen (Sprint 42 T3, P2) lead to their
-  #   dashboards, on Wealth and on the tabs' pages; Cashflow to its page.
+  #   dashboards, on Wealth and on the tabs' pages; Cashflow to its page,
+  #   which still holds the form for the exchange rates.
   # - Without a stored starter (a fresh instance shows the template), every
   #   tab leads to its page, as before.
   test "Wealth's tab bar leads each passed tab to its dashboard", %{conn: conn} do

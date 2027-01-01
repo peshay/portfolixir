@@ -191,6 +191,36 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       target: "#kpi-total"
     },
     %{
+      name: "Wechselkurse nachladen →",
+      label: "Fetch exchange rates →",
+      starter: "cashflow",
+      kind: "income",
+      # „Konten & Depots“, whose section „Wechselkurse“ fetches the rates a
+      # booking had none of.
+      target: "#exchange-rates"
+    },
+    %{
+      name: "Wechselkurse nachladen →",
+      label: "Fetch exchange rates →",
+      starter: "cashflow",
+      kind: "external_flows",
+      target: "#exchange-rates"
+    },
+    %{
+      name: "Wechselkurse nachladen →",
+      label: "Fetch exchange rates →",
+      starter: "cashflow",
+      kind: "costs",
+      target: "#exchange-rates"
+    },
+    %{
+      name: "Wechselkurse nachladen →",
+      label: "Fetch exchange rates →",
+      starter: "cashflow",
+      kind: "realized_gains",
+      target: "#exchange-rates"
+    },
+    %{
       name: "Alle Kennzahlen → Bestände",
       label: "All key figures → Holdings",
       starter: "allocation_targets",
