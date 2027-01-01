@@ -13966,3 +13966,63 @@ not marked so: the low so far does not move it.
   pointer and by keyboard at 1200, 834, 1024 (beside the sidebar), 700 and
   393 px in Inter and DejaVu Sans, at 1200 px in German too, and measures
   that every row stands whole over the footer.
+
+## Amendment 2027-01-01 — A table whose cells are shaded by their figure, and a dip beside a crash *(Sprint 44 C1, W1 to W3, FR-54, FR-60; ADR-0058's and ADR-0062's amendments of 2027-01-01; board 01 of `mockups/ux-design-2027-01-01-sprint44/`, variant A, as adopted)*
+
+### The heat table
+
+„Dips im Vergleich“ (`dips`) lays the crash benchmark's falls side by side:
+`PortfolixirWeb.Dashboard.DipsTable`, `.dips-table`. It is the one table whose
+cells carry a ground of their own. Another one may take the form where a reader
+compares one figure across two dimensions; a list of one figure keeps its bar.
+
+- **A column a fall, the newest first; a row a security; last the count.** The
+  benchmark's row stands first, in bold, „(Vergleich)“ beside its name, and
+  stays there in every order.
+- **The figure always stands in the cell**, so no shade speaks alone. The shade
+  follows the displayed figure in six steps: up to 5, 10, 15, 20 and 30 %, and
+  above. A fall takes `--color-danger`, a rise `--color-positive`, mixed into
+  the tile's ground by `--heat-1` to `--heat-6`, tokens of each theme; the dark
+  theme stops earlier (46 % against 60 %), so that the figure keeps 4.5:1 on
+  every step. A figure displayed as 0 has no shade.
+- **A cell without a figure has no shade and says why in a word**: „zu jung“,
+  „läuft“, „kein Kurs“, „kein EUR-Kurs“, muted, the sentence in its tooltip.
+- **The cells stand a few pixels apart** (`border-spacing`, 5 px radius) and
+  keep their ground under the pointer: a hover would shift every shade.
+- **The count is two numbers**, „4 von 5“, under „Weniger gefallen“ or „Früher
+  zurück“ with „neueste 6“ beneath. A count of none is „—“. No average, no
+  grade, no rank.
+- **A head is a button** in its `th`, two lines high: the fall's name, or „ab
+  ‹Monat›“, over the month of its low, „läuft“ or „bis heute“. The sorted one
+  carries an arrow in the accent and `aria-sort`.
+- **The sizes.** XL six falls and the three switches in the head; L three falls,
+  „Gefallen · Erholt“ in the head and the other two in the ⋯ menu. Eight rows in
+  „Gefallen“, six in „Erholt“, whose rows have two lines. Under a tile of 440 px
+  a row is lines: the name with its count, then its falls three to a line, the
+  same rows and falls as the size has elsewhere. What is left out is counted in
+  the foot.
+- **The full size, and the Risk tab's table**, draw every security and up to
+  twenty falls. The table scrolls sideways in a region of its own
+  (`.dips-scroll`), named and focusable, the names and the head fixed.
+- **The gates**: `test/browser/dashboard_dips.js` presses and measures it at six
+  widths in both fonts and reads the contrast of every step in both themes;
+  `test/browser/crash_section_layout_test.exs` holds the Risk tab's.
+
+### A dip beside a crash
+
+- **One word per depth**: „Dip“ from 5 % to under 10 %, „Crash“ from 10 %,
+  „Rückgang“ for both. The widget of the chart is „Dips und Crashes“.
+- **On the chart** a dip's span is paler than a crash's, the running one
+  stronger than both, and the lines under the plot name the depth in words.
+- **The switch „Ab 5 % · Ab 10 %“** stands in the head of both widgets, in the
+  same words and the same order.
+- **On the Risk tab** the choice of a window lists the dips in a group of their
+  own under the crashes, and a dip carries a neutral badge „Dip“; a crash
+  carries none, since it is what the section is about.
+
+### The kinds that went
+
+„Crashes im Vergleich“ (`crashes`) and „Erholer nach Crashes“ (`rebounders`) are
+retired. A stored item became „Dips im Vergleich“ at its place, in its size and
+for its view; the second opens on „Erholt“. Their rows in the tables above stay
+as the record of what was drawn.

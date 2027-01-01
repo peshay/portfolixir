@@ -6110,8 +6110,8 @@ is read as **`GET /api/v1/dashboards/template:<key>`**
 (`template:overview`), in the same shape. Its `layout` is the stored list
 of items, each with `kind`, `size`, `col` (1 to 12), `row` (from 1),
 `settings` (`view_id`, a view overriding the dashboard's scope for this
-widget; `period`, a pinned period; and, on a performance section alone,
-`mode` and `level`, below), and, from the registry, `title` and
+widget; `period`, a pinned period; and the view it opens with, on a
+performance section `mode` and `level`, on `dips` `mode` and `depth`, below), and, from the registry, `title` and
 `source` (`routes`, `function`, `note`): the route to read what the widget
 shows. The source is always the registry's for the kind, never anything a
 layout says. Both are read-only: a write ignores an item's `title` and
@@ -6151,6 +6151,16 @@ and a value outside its list as `unsupported_value`. On the screen
 **Keep view** beside the switches stores both by this same replace, and
 removes both where they show `ttwror` and `total`; a switch alone stores
 nothing.
+
+**The view "Dips compared" opens with** (Sprint 44; ADR-0062's amendment of
+2027-01-01, point 3; the contract's entry 49, additive). An item of the kind
+`dips` takes, at `L` and `XL`, `mode`, the table, `fall` or `recovery`, and
+`depth`, the falls it compares, `dip` (from 5 %) or `crash` (from 10 %). The
+same rules hold: either alone, `fall` and `dip` where one is left out, and a
+value of the other kind refused as `unsupported_value`, whose message names
+the values of each. The securities and the order a reader picks on the
+screen are not stored. What the widget shows is
+[`GET /api/v1/crashes/comparison`](#crash-windows-adr-0058).
 
 **`PUT /api/v1/dashboards/:id`** replaces the name and the layout:
 `{"dashboard": {"name", "layout", "lock_version"}}`, all three required,
@@ -6211,8 +6221,8 @@ other value, or another parameter, answers `422` naming it.
 the write: `422` `{"errors": {"layout": [<message>], "layout_item":
 {"index", "field", "reason"}}}`, `index` the item's place in the list
 (from 0), `field` the key (`kind`, `size`, `col`, `row`, `settings`,
-`settings.view_id`, `settings.period`, `settings.mode`, `settings.level`)
-and `reason` one of `unknown_kind`, `replaced_kind` (`crashes` and
+`settings.view_id`, `settings.period`, `settings.mode`, `settings.level`,
+`settings.depth`) and `reason` one of `unknown_kind`, `replaced_kind` (`crashes` and
 `rebounders`, which are `dips` since Sprint 44, the second with
 `settings.mode` `recovery`),
 `unsupported_size`, `off_grid`, `overlap` (with `other`, the index of the
@@ -6220,9 +6230,9 @@ earlier item it meets), `unknown_view`, `no_view` (a view on a kind that
 takes none), `no_period` (a pinned period on a kind without one),
 `unsupported_period`, `unknown_period` (a pin `saved:<id>` that names no
 stored own period), `unknown_key` (a key an item does not take: an item
-names no route), `unknown_setting` (`mode` and `level` anywhere but on a
-performance section among them), `unsupported_value` (a `mode` or a `level`
-its switch does not offer), `missing`, `not_an_integer`,
+names no route), `unknown_setting` (`mode`, `level` and `depth` on a kind or
+a size that keeps none among them), `unsupported_value` (a `mode`, a `level`
+or a `depth` its switch does not offer), `missing`, `not_an_integer`,
 `not_an_object`, `too_many_items` (41 items or more, `index` 40) or
 `not_a_list`. Nothing is repaired or moved. A name of more than 60
 characters, with a control character, or blank answers `422` naming
@@ -6261,8 +6271,8 @@ as the replace does, and only on a replace. It is a write in `book` and `full`, 
 the previous name, layout or place back restores them.
 `portfolixir.dashboards.delete` takes `id` and `dry_run`; it is admin.
 The companion checks a layout's shape before any request (an item's keys,
-a size among `S`, `M`, `L`, `XL` and `row`, `col` 1 to 12, a `mode` and a
-`level` from their lists, at most 40 items, a name of at most 60 characters) and takes an item's `title` and `source` as
+a size among `S`, `M`, `L`, `XL` and `row`, `col` 1 to 12, a `mode`, a
+`level` and a `depth` from their lists, at most 40 items, a name of at most 60 characters) and takes an item's `title` and `source` as
 `get` answers them without sending them, so `get`, a change and `put` is
 one round trip; the API checks the rest and its refusals
 reach the agent as the tool's error, a stale `lock_version`'s `409` with

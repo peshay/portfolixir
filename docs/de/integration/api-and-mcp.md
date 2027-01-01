@@ -6700,8 +6700,8 @@ Vorlage liest **`GET /api/v1/dashboards/template:<key>`**
 gespeicherte Liste der Elemente, jedes mit `kind`, `size`, `col` (1 bis 12),
 `row` (ab 1), `settings` (`view_id`, eine View, die den Umfang des
 Dashboards für dieses Widget ersetzt; `period`, ein angehefteter Zeitraum;
-und, nur an einem Abschnitt „Wertentwicklung“, `mode` und `level`, siehe
-unten) und, aus der Registry, `title` und `source` (`routes`, `function`, `note`):
+und die Ansicht, mit der es öffnet, an einem Abschnitt „Wertentwicklung“
+`mode` und `level`, an `dips` `mode` und `depth`, siehe unten) und, aus der Registry, `title` und `source` (`routes`, `function`, `note`):
 die Route, unter der sich lesen lässt, was das Widget zeigt. Die Quelle ist
 immer die der Registry für die Art, nie etwas, das ein Layout sagt. Beide
 sind nur lesbar: Ein Schreibzugriff übergeht `title` und `source` eines
@@ -6745,6 +6745,16 @@ abgelehnt, ein Wert außerhalb seiner Liste als `unsupported_value`. Am
 Bildschirm speichert **Ansicht merken** neben den Schaltern beide durch
 dasselbe Ersetzen und entfernt beide, wo sie `ttwror` und `total` zeigen;
 ein Schalter allein speichert nichts.
+
+**Womit „Dips im Vergleich“ öffnet** (Sprint 44; Änderung von ADR-0062 vom
+01.01.2027, Punkt 3; Eintrag 49 des Vertrags, additiv). Ein Element der Art
+`dips` nimmt in `L` und `XL` `mode`, die Tabelle, `fall` oder `recovery`, und
+`depth`, die verglichenen Rückgänge, `dip` (ab 5 %) oder `crash` (ab 10 %). Es
+gelten dieselben Regeln: jede allein, `fall` und `dip`, wo eine fehlt, und ein
+Wert der anderen Art wird als `unsupported_value` abgelehnt, dessen Meldung
+die Werte jeder Art nennt. Die Wertpapiere und die Reihenfolge, die am
+Bildschirm gewählt werden, werden nicht gespeichert. Was das Widget zeigt, ist
+[`GET /api/v1/crashes/comparison`](#crash-fenster-adr-0058).
 
 **`PUT /api/v1/dashboards/:id`** ersetzt Namen und Layout:
 `{"dashboard": {"name", "layout", "lock_version"}}`, alle drei Pflicht,
@@ -6811,7 +6821,7 @@ Element lehnt den Schreibzugriff ab: `422` `{"errors": {"layout":
 [<Meldung>], "layout_item": {"index", "field", "reason"}}}`, `index` die
 Stelle des Elements in der Liste (ab 0), `field` der Schlüssel (`kind`,
 `size`, `col`, `row`, `settings`, `settings.view_id`, `settings.period`,
-`settings.mode`, `settings.level`) und `reason` eines von `unknown_kind`,
+`settings.mode`, `settings.level`, `settings.depth`) und `reason` eines von `unknown_kind`,
 `replaced_kind` (`crashes` und `rebounders`, seit Sprint 44 `dips`, das
 zweite mit `settings.mode` `recovery`), `unsupported_size`, `off_grid`,
 `overlap` (mit `other`, dem Index des früheren Elements, auf das es trifft),
@@ -6820,8 +6830,8 @@ zweite mit `settings.mode` `recovery`), `unsupported_size`, `off_grid`,
 `unsupported_period`, `unknown_period` (ein Pin `saved:<id>`, der keinen
 gespeicherten eigenen Zeitraum nennt), `unknown_key` (ein Schlüssel, den
 ein Element nicht nimmt: Ein Element nennt keine Route), `unknown_setting`
-(darunter `mode` und `level` überall außer an einem Abschnitt
-„Wertentwicklung“), `unsupported_value` (ein `mode` oder ein `level`, das
+(darunter `mode`, `level` und `depth` an einer Art oder Größe, die keines
+behält), `unsupported_value` (ein `mode`, ein `level` oder ein `depth`, das
 sein Schalter nicht anbietet), `missing`,
 `not_an_integer`, `not_an_object`, `too_many_items` (41 Elemente oder mehr,
 `index` 40) oder `not_a_list`. Nichts wird repariert oder verschoben. Ein
@@ -6866,7 +6876,7 @@ vorige Platz, wieder gesendet, sie wiederherstellt.
 `portfolixir.dashboards.delete` nimmt `id` und `dry_run`; es ist Admin. Der
 Begleiter prüft die Form eines Layouts vor jeder Anfrage (die Schlüssel
 eines Elements, eine Größe aus `S`, `M`, `L`, `XL` und `row`, `col` 1 bis 12,
-`mode` und `level` aus ihren Listen, höchstens 40 Elemente, ein Name von höchstens 60 Zeichen) und nimmt
+`mode`, `level` und `depth` aus ihren Listen, höchstens 40 Elemente, ein Name von höchstens 60 Zeichen) und nimmt
 `title` und `source` eines Elements, wie `get` sie liefert, ohne sie zu
 senden, damit `get`, eine Änderung und `put` ein Durchgang sind; den Rest
 prüft die API, und ihre Ablehnungen erreichen den Agenten als Fehler des Tools,

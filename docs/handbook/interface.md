@@ -120,10 +120,10 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   **Start empty**, then **Like today's pages · the starter dashboards**
   (Overview, and each screen of Wealth as its pass lands), then
   **Themes**: **Crypto Lover** (the Bitcoin cycle, performance, tops and
-  flops, distance to high and crashes compared; it asks for your crypto
+  flops, distance to high and dips compared; it asks for your crypto
   view) and **Pullbacks** (dips and crashes over the year and pinned to 1M,
-  crashes compared, tops and flops pinned to 1W and to 1M, and the
-  rebounders after the last crashes).
+  dips compared, tops and flops pinned to 1W and to 1M, and dips compared
+  once more, by the recoveries).
   Each card shows its grid in miniature, how many widgets it
   holds and which; a template whose widgets are not all built is not
   shown. A click opens a dialog with the name, suggested from the

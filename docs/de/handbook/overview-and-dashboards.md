@@ -19,7 +19,7 @@ Knopf zum Vergrößern in seinem Kopf zeigt ein Widget allein in seiner
 vollen Größe, und der Knopf an seiner Stelle führt zurück. Die
 mitgelieferte Vorlage „Überblick“ enthält
 Gesamtwert, Datenqualität, Abseits des Ziels, Wertentwicklung, Allokation
-und Drift, Tops und Flops, Crashes im Vergleich, Bitcoin-Zyklus,
+und Drift, Tops und Flops, Dips im Vergleich, Bitcoin-Zyklus,
 Verkaufsrückblick, Fällig und Snapshots. Über den Widgets nennt das Menü
 „Alles ▾“ die Ansicht, die das Dashboard liest, und die Zeitraum-Leiste,
 deine Schnellwahl neben „Zeitraum ▾“, legt den Zeitraum fest, dem jedes
@@ -141,7 +141,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   der Zeile seines Titels: **3M**, solange es der Leiste folgt (ein
   Screenreader und der Tooltip der Marke sagen **folgt · 3M**); keine
   Marke für ein Widget, dessen Lesezugriff keinen hat (Datenqualität,
-  Fällig, Abseits des Ziels, Crashes im Vergleich, Bitcoin-Zyklus,
+  Fällig, Abseits des Ziels, Dips im Vergleich, Bitcoin-Zyklus,
   Verkaufsrückblick, Snapshots), dessen Menü ⋯ das sagt; auch
   **Gesamtwert** folgt ihr, die Zeile unter dem Wert der
   kleinen Größe gilt dem Zeitraum; und wo das Widget stattdessen sein
@@ -168,7 +168,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   las (ein anderer Tab, Ihr Agent), wird die Festlegung nicht geschrieben:
   Die Seite zeigt das Dashboard, wie es gespeichert ist, und sagt es.
 - **Ein Abschnitt Wertentwicklung merkt sich seine Ansicht** (Sprint 43;
-  Ergänzung von ADR-0062 vom 31.12.2026, Punkt 3). Die Schalter der
+  Ergänzung von ADR-0062 vom 31.12.2026, Punkt 3), und seit Sprint 44 **Dips
+  im Vergleich** auf dieselbe Weise seine Tabelle und seine Tiefe. Die Schalter der
   **Wertentwicklung** als „Zeile“, % oder Wert und die Ebene, ändern nur
   diese Seite: Ein Blick auf den Wert speichert nichts. Solange sie von dem
   abweichen, womit der Abschnitt sich öffnet, steht **Ansicht merken** neben
@@ -289,7 +290,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Chart.
 - **Die Widgets der Vorlage**, in ihrer Lesereihenfolge: **Gesamtwert**,
   **Datenqualität**, **Abseits des Ziels**, **Wertentwicklung**,
-  **Allokation und Drift**, **Tops und Flops**, **Crashes im Vergleich**,
+  **Allokation und Drift**, **Tops und Flops**, **Dips im Vergleich**,
   **Bitcoin-Zyklus**, **Verkaufsrückblick**, **Fällig** und
   **Snapshots**. Die erste Reihe ist **Gesamtwert** in M neben
   **Datenqualität** und **Abseits des Ziels** in S; **Fällig** und
@@ -323,22 +324,28 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   auf 1M festgepinnte Kopie ist also der Zoom. Seine Fenster sind die von
   `GET /api/v1/crashes?min_depth=dip`, seine Linie die bereinigten
   Schlusskurse der Kurs-Route.
-- **Erholer nach Crashes** (Sprint 32, L und XL; für das Thema
-  Rücksetzer) zeigt die Erholer-Listen der letzten drei Crash-Fenster,
-  deren Fall beendet ist, nebeneinander, über die Bestände des Dashboards
-  („Im Depot“, die seiner Ansicht) oder den ganzen Katalog: der Anstieg
-  jedes Wertpapiers von seinem eigenen Tief im Fenster bis drei Monate nach
-  dem Tief des Fensters, der höchste zuerst, wie `GET
-  /api/v1/crashes/<key>/rankings?list=rebounders` ihn liefert. Seit
-  Sprint 39 bekommt jedes Fenster mit einer Antwort eine Spalte, und die
-  Spalten teilen sich die Breite der Kachel, mit bis zu sieben Zeilen
-  (drei, wo ein L drei Fenster hält); ein Fenster, für das kein
-  Wertpapier einen Wert lieferte, bekommt keine Spalte, und auf einer
-  Kachel unter 440 px außerhalb des 12-Spalten-Rasters stehen die Fenster
-  untereinander. Ein Name in mehr als einer Spalte ist nur nach seinem
-  Namen „mehrfach“ markiert: Über die Crashes hinweg wird nichts addiert
-  oder gereiht. Sein ⓘ nennt Survivorship: Was scheiterte und entfernt
-  wurde, steht in keiner Liste.
+- **Dips im Vergleich** (Sprint 44, L und XL) stellt die Rückgänge des
+  Crash-Benchmarks nebeneinander, je eine Spalte, der neueste zuerst, und
+  eine Zeile je Wertpapier, die des Benchmarks zuoberst. „Gefallen“ zeichnet
+  die Kursrendite in EUR vom Hoch eines Rückgangs bis zu seinem Tief,
+  „Erholt“ den Anstieg vom eigenen Tief des Wertpapiers über drei Monate und
+  die Tage, bis sein alter Kurs wieder erreicht war. Die letzte Spalte
+  zählt, in wie vielen beendeten Rückgängen das Wertpapier weniger fiel als
+  der Benchmark oder vor ihm zurück war: „4 von 5“. **XL** zeichnet die sechs
+  neuesten Rückgänge, **L** die drei neuesten, und beide zählen über
+  dieselben sechs; die volle Größe zeichnet jedes Wertpapier und bis zu
+  zwanzig Rückgänge und zählt über diese. Seine Schalter wählen die Tabelle,
+  die Rückgänge ab 5 % oder ab 10 % und die Wertpapiere, heute gehaltene (die
+  der Ansicht des Dashboards) oder den ganzen Katalog; in L stehen die beiden
+  letzten im Menü ⋯. **Ansicht merken** speichert die Tabelle und die Tiefe.
+  Ein Spaltenkopf sortiert. Dieselbe Tabelle steht im
+  [Risiko-Tab](/de/handbook/risk.html#crashes), dort steht auch, was jede
+  Zelle und die Zählung sagen; ein Agent liest sie mit
+  `GET /api/v1/crashes/comparison`. Das Widget ersetzt **Crashes im
+  Vergleich** und **Erholer nach Crashes**: Ein Dashboard, das eines davon
+  enthielt, enthält seit dem Update dieses Widget am selben Platz in
+  derselben Größe, das zweite öffnet mit „Erholt“. Die Listen eines einzelnen
+  Rückgangs stehen wie zuvor im Risiko-Tab.
 - **Die Abschnitte des Vermögens-Tabs Allokation & Ziele als Widgets**
   (Sprint 32 W2), jeder mit dem Code gezeichnet, mit dem Vermögen ihn
   zeichnet, aus derselben Lesung, in der Größe „Zeile“: **Kennzahlen-Zeile**
@@ -423,11 +430,6 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   listet jeden Saldo (auch S, das Cash). Jedes folgt dem Zeitraum des
   Dashboards, wo es einen hat; ein eigener Zeitraum steht da, wo Vermögen
   seinen benutzerdefinierten Bereich anbot.
-- **Crashes im Vergleich** zeigt den laufenden Fall zuerst, dann die
-  anderen, neueste zuerst, und sagt seit Sprint 32 für jedes erholte
-  Fenster, nach wie vielen Tagen ab seinem Tief die Benchmark wieder auf
-  ihrem Hoch stand („Erholt: 94 Tage“); ein laufendes oder ein
-  manuelles Fenster zeigt „—“.
 - **Die Größen sind Apples Widget-Familien** (Sprint 32; Ergänzung von
   ADR-0062 vom 25.11.2026, Punkt 3): **S** (3 Spalten mal 2 Zeilen),
   **M** (6 × 2), **L** (6 × 4) und **XL** (12 × 4, die volle Breite), jede
@@ -494,18 +496,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   den Plan-Editor auf der Seite der Klassifizierung, für den Baum und die
   Ansicht, die das Widget misst, wo auch der erste Plan entsteht. **Snapshots** zeigt das Datum des letzten Snapshots, wie viele
   es gibt und die echte TTWROR seit diesem Datum, mit ihrer Tageslinie;
-  „Vergleichen →“ öffnet seinen Vergleich. **Crashes im Vergleich** (L,
-  seine eine Größe) zeigt die Rendite des Crash-Benchmarks im neuesten
-  Fenster als Zahl, den Benchmark und dieses Fenster in ihrer Zeile und
-  daneben die Zahl der Fenster, die niedrigste Rendite des neuesten
-  Fensters und wie viele Fenster sich erholt haben („3 von 5“); darunter
-  die vier neuesten Fenster, jedes mit der Rendite des Crash-Benchmarks
-  darüber und der niedrigsten Rendite unter den heute gehaltenen
-  Wertpapieren („Im Depot“) oder im ganzen Katalog („Katalog“), der Name
-  eines Fensters und eines Wertpapiers je auf einer Zeile, die Daten und
-  die Zahl darunter; die Zahlen, die die Ranglisten der Fenster antworten
-  (`GET /api/v1/crashes/:key/rankings`); die Fenster selbst werden im
-  Risiko-Tab festgelegt, den das Menü erreicht.
+  „Vergleichen →“ öffnet seinen Vergleich.
 
 Jedes Widget zeichnet genau die Zahlen, die sein Lesezugriff antwortet und
 die Ihr Agent über die API für denselben Umfang und Zeitraum liest. Die
@@ -847,10 +838,9 @@ volle Größe.
   **Verkaufsrückblick**, **Beitrag je Position**, **Kennzahlen des
   Portfolios**, **Klumpenrisiko**, **Kennzahlen** und
   **Verrechnungskonten** öffnen ihren Abschnitt; **Gesamtwert**,
-  **Datenqualität**, **Abseits des Ziels**, **Tops und Flops**,
-  **Allokation und Drift** und **Crashes im Vergleich** ihr L;
-  **Bitcoin-Zyklus**, **Abstand zum Hoch**, **Dips und Crashes** und **Erholer
-  nach Crashes** ihr XL; **Fällig** und **Snapshots** ihr M.
+  **Datenqualität**, **Abseits des Ziels**, **Tops und Flops** und
+  **Allokation und Drift** ihr L; **Bitcoin-Zyklus**, **Abstand zum Hoch**,
+  **Dips und Crashes** und **Dips im Vergleich** ihr XL; **Fällig** und **Snapshots** ihr M.
   **Wertentwicklung nach Kategorien** aus der Vorlage (Wertentwicklung in
   XL) öffnet ihren Abschnitt auf der Ebene Kategorien im Wert, wie ihre
   Kachel ihn zeichnet; eine Ebene oder Reihe, die du dort wählst, bleibt,
