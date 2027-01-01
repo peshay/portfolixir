@@ -211,7 +211,7 @@ einem Dialog:
    seinem Wert danach — oder entfallen. Eine entfallende Umbuchung, die eine
    Gebühr oder Steuer gekostet hat, steht mit beiden in der Liste, bei
    Geldkonten wie bei Depots, darunter ihre Summe: Sie entfallen mit der
-   Umbuchung unter *Cashflow → Kosten*, und an ihrer Stelle wird nichts
+   Umbuchung im Abschnitt *Kosten* des Dashboards Cashflow, und an ihrer Stelle wird nichts
    gebucht (seit Sprint 45, Issue #1506). Kein Saldo ändert sich dadurch,
    denn eine Umbuchung bewegt nur ihren Betrag. Für Depots zeigt die
    Vorschau je betroffener Position Stückzahl, Durchschnittskosten und *Realisiert (gleit. Ø)* — das
@@ -235,8 +235,8 @@ einem Dialog:
    des dritten Depots. Ändert sich eine Buchung eines solchen
    Wertpapiers in irgendeinem Depot, während die Vorschau offen ist, hält
    das die Zusammenführung an, wie eine Änderung an den beiden Konten
-   (unten). Die realisierten Gewinne nach FIFO (Cashflow →
-   Trades, der Trades-Tab eines Wertpapiers) ändern sich nicht, außer gleiche
+   (unten). Die realisierten Gewinne nach FIFO (der Abschnitt
+   *Trades*, der Trades-Tab eines Wertpapiers) ändern sich nicht, außer gleiche
    Buchungen werden als Duplikate entfernt, was sie aus der Reihe nimmt: Ihre
    Reihe gehört dem Wertpapier, nicht dem Depot. **Buchungen, die in beiden Konten
    gleich sind** — gleicher Tag, gleiche Art, gleiche Beträge, typischerweise

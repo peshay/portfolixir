@@ -133,14 +133,14 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
       note:
         "1 trade not convertible: the buy of 2024-02-12 is booked in EUR and has no figure in " <>
           "USD, the sale's currency; the trade's cost and result are missing, and it counts in " <>
-          "no total. Remedy: a rate for 2024-02-12 — “Backfill historical rates” on Cash flow → " <>
-          "“Trades” stores it and derives the figure from it — or the figure in USD on the " <>
+          "no total. Remedy: a rate for 2024-02-12 — “Fetch historical rates” on Accounts & " <>
+          "depots → “Exchange rates” stores it and derives the figure from it — or the figure in USD on the " <>
           "booking.",
       de:
         "1 Trade ohne Umrechnung: Der Kauf vom 12.02.2024 ist in EUR gebucht und hat keinen " <>
           "Gegenwert in USD, der Währung des Verkaufs; Einstand und Ergebnis des Trades fehlen, " <>
           "und er zählt in keiner Summe. Abhilfe: ein Wechselkurs für den 12.02.2024 — " <>
-          "„Historische Wechselkurse nachladen“ unter Cashflow → „Trades“ speichert ihn und " <>
+          "„Historische Wechselkurse nachladen“ unter Konten & Depots → „Wechselkurse“ speichert ihn und " <>
           "leitet daraus den Gegenwert ab — oder der Gegenwert in USD an der Buchung."
     },
     %{
@@ -152,14 +152,14 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
       note:
         "1 trade not convertible: 2 buys it closes, of 2025-03-10, 2025-03-12, have no figure in " <>
           "USD, the sale's currency; the trade's cost and result are missing, and it counts in " <>
-          "no total. Remedy: a rate for each of those dates — “Backfill historical rates” on " <>
-          "Cash flow → “Trades” stores them and derives the figures from them — or the figures " <>
+          "no total. Remedy: a rate for each of those dates — “Fetch historical rates” on " <>
+          "Accounts & depots → “Exchange rates” stores them and derives the figures from them — or the figures " <>
           "in USD on the bookings.",
       de:
         "1 Trade ohne Umrechnung: 2 Käufe, die er schließt, vom 10.03.2025, 12.03.2025, haben " <>
           "keinen Gegenwert in USD, der Währung des Verkaufs; Einstand und Ergebnis des Trades " <>
           "fehlen, und er zählt in keiner Summe. Abhilfe: ein Wechselkurs für jeden dieser Tage " <>
-          "— „Historische Wechselkurse nachladen“ unter Cashflow → „Trades“ speichert sie und " <>
+          "— „Historische Wechselkurse nachladen“ unter Konten & Depots → „Wechselkurse“ speichert sie und " <>
           "leitet daraus die Gegenwerte ab — oder die Gegenwerte in USD an den Buchungen."
     },
     %{
@@ -171,13 +171,13 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
       note:
         "1 trade not convertible: 2 buys it closes, of 2025-04-07, have no figure in USD, the " <>
           "sale's currency; the trade's cost and result are missing, and it counts in no total. " <>
-          "Remedy: a rate for that date — “Backfill historical rates” on Cash flow → “Trades” " <>
+          "Remedy: a rate for that date — “Fetch historical rates” on Accounts & depots → “Exchange rates” " <>
           "stores it and derives the figures from it — or the figures in USD on the bookings.",
       de:
         "1 Trade ohne Umrechnung: 2 Käufe, die er schließt, vom 07.04.2025, haben keinen " <>
           "Gegenwert in USD, der Währung des Verkaufs; Einstand und Ergebnis des Trades fehlen, " <>
           "und er zählt in keiner Summe. Abhilfe: ein Wechselkurs für diesen Tag — „Historische " <>
-          "Wechselkurse nachladen“ unter Cashflow → „Trades“ speichert ihn und leitet daraus die " <>
+          "Wechselkurse nachladen“ unter Konten & Depots → „Wechselkurse“ speichert ihn und leitet daraus die " <>
           "Gegenwerte ab — oder die Gegenwerte in USD an den Buchungen."
     },
     %{
@@ -231,7 +231,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
           "the security's nor its account's (CHF); the trade's cost and result are missing, and " <>
           "it counts in no total. Remedy: correct the stored booking's currency or amounts. " <>
           "Beside it, the buy of 2025-07-07 has no figure in USD, the sale's currency. Remedy: a " <>
-          "rate for 2025-07-07 — “Backfill historical rates” on Cash flow → “Trades” stores it " <>
+          "rate for 2025-07-07 — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores it " <>
           "and derives the figure from it — or the figure in USD on the booking.",
       de:
         "1 Trade ohne Umrechnung: Der Kauf vom 09.07.2025 ist in einer Währung bepreist, die " <>
@@ -239,7 +239,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
           "Trades fehlen, und er zählt in keiner Summe. Abhilfe: Währung oder Beträge der " <>
           "gespeicherten Buchung korrigieren. Daneben hat der Kauf vom 07.07.2025 keinen " <>
           "Gegenwert in USD, der Währung des Verkaufs. Abhilfe: ein Wechselkurs für den " <>
-          "07.07.2025 — „Historische Wechselkurse nachladen“ unter Cashflow → „Trades“ speichert " <>
+          "07.07.2025 — „Historische Wechselkurse nachladen“ unter Konten & Depots → „Wechselkurse“ speichert " <>
           "ihn und leitet daraus den Gegenwert ab — oder der Gegenwert in USD an der Buchung."
     },
     %{
@@ -418,8 +418,8 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
 
       assert left_out(english, "#trades-card-excluded") == [
                "1 sale not convertible — a buy it closes has no figure in the sale's currency — " <>
-                 "is left out of the trades: Arbolia Inc. The rate backfill is under “Trades” in " <>
-                 "Cash flow."
+                 "is left out of the trades: Arbolia Inc. Historical rates are fetched under " <>
+                 "Accounts & depots → “Exchange rates”."
              ]
 
       assert ["Wrenfield Gardens AG " <> _figures] =
@@ -427,8 +427,8 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
 
       assert conn |> german() |> review() |> left_out("#trades-card-excluded") == [
                "1 Verkauf ohne Umrechnung — ein Kauf, den er schließt, hat keinen Gegenwert in " <>
-                 "der Währung des Verkaufs — fehlt bei den Trades: Arbolia Inc. Das Nachladen " <>
-                 "der Wechselkurse steht unter „Trades“ im Cashflow."
+                 "der Währung des Verkaufs — fehlt bei den Trades: Arbolia Inc. Historische " <>
+                 "Wechselkurse werden unter Konten & Depots → „Wechselkurse“ nachgeladen."
              ]
     end
 
@@ -469,7 +469,8 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
                "Left out of the trades: 1 sale with no stored rate; 1 sale whose buy has no " <>
                  "figure in its currency.",
                "1 sale with no stored rate on its close date is left out of the trades: " <>
-                 "Kestrel Inc. The rate backfill is under “Trades” in Cash flow.",
+                 "Kestrel Inc. Historical rates are fetched under Accounts & depots → “Exchange " <>
+                 "rates”.",
                "1 sale not convertible — a buy it closes has no figure in the sale's currency — " <>
                  "is left out of the trades: Arbolia Inc."
              ]
@@ -478,8 +479,8 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
                "Fehlt bei den Trades: 1 Verkauf ohne gespeicherten Wechselkurs; 1 Verkauf, " <>
                  "dessen Kauf keinen Gegenwert in seiner Währung hat.",
                "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den " <>
-                 "Trades: Kestrel Inc. Das Nachladen der Wechselkurse steht unter „Trades“ im " <>
-                 "Cashflow.",
+                 "Trades: Kestrel Inc. Historische Wechselkurse werden unter Konten & Depots → " <>
+                 "„Wechselkurse“ nachgeladen.",
                "1 Verkauf ohne Umrechnung — ein Kauf, den er schließt, hat keinen Gegenwert in " <>
                  "der Währung des Verkaufs — fehlt bei den Trades: Arbolia Inc."
              ]
@@ -541,8 +542,8 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
                "1 sale not convertible — a buy it closes has an amount of zero, which the rate " <>
                  "backfill does not complete — is left out of the trades: Allotted Fund.",
                "1 sale not convertible — a buy it closes has no figure in the sale's currency — " <>
-                 "is left out of the trades: Arbolia Inc. The rate backfill is under “Trades” in " <>
-                 "Cash flow."
+                 "is left out of the trades: Arbolia Inc. Historical rates are fetched under " <>
+                 "Accounts & depots → “Exchange rates”."
              ]
     end
   end

@@ -454,7 +454,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
       </ul>
       <p class="merge-basis">
         <%= gettext(
-          "In each cell before above (%{source} + %{target}, or %{source} · %{target}), after below. Avg. cost and “Realized (moving avg.)”: the depot's result by moving average over both depots' buys, in the security's currency, fees and taxes not included. Quantity per security = the sum of both depots, checked on every day; the market value of both depots together stays the same. Realized gains by FIFO (Cash flow → Trades, a security's Trades tab) do not change unless equal bookings are removed as duplicates, which takes them out of the queue: the FIFO queue belongs to the security, not the depot.",
+          "In each cell before above (%{source} + %{target}, or %{source} · %{target}), after below. Avg. cost and “Realized (moving avg.)”: the depot's result by moving average over both depots' buys, in the security's currency, fees and taxes not included. Quantity per security = the sum of both depots, checked on every day; the market value of both depots together stays the same. Realized gains by FIFO (the section “Trades”, a security's Trades tab) do not change unless equal bookings are removed as duplicates, which takes them out of the queue: the FIFO queue belongs to the security, not the depot.",
           source: @names.source,
           target: @names.target
         ) %>
@@ -599,7 +599,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
       </ul>
       <p class="merge-basis" data-role="dropped-transfers-sum">
         <%= PrivacyMode.html(gettext(
-          "Together: %{costs}. They leave Cash flow → Costs with the transfers; nothing is booked in their place.",
+          "Together: %{costs}. They leave the section “Costs” with the transfers; nothing is booked in their place.",
           costs: costs_phrase(@preview.internal_transfer_costs)
         )) %>
       </p>

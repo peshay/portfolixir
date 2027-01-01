@@ -189,8 +189,8 @@ everything. It takes two steps in one dialog:
    the linked depots that move, and the set balances that are adjusted —
    each with its date and its value afterwards — or dropped. A dropped
    transfer that had cost a fee or a tax is listed with both, for cash
-   accounts and depots alike, and their sum stands below: they leave *Cash
-   flow → Costs* with the transfer, and nothing is booked in their place
+   accounts and depots alike, and their sum stands below: they leave the
+   section *Costs* of the dashboard Cash flow with the transfer, and nothing is booked in their place
    (since Sprint 45, issue #1506). No balance changes by them, since a
    transfer moves its amount alone. For depots the preview shows each
    affected position's quantity, average cost and *Realized
@@ -211,7 +211,7 @@ everything. It takes two steps in one dialog:
    depot's holding. A booking of such a security changed in
    any depot while the preview is open stops the merge, as a change to the
    two accounts does (below). The
-   realized gains by FIFO (Cash flow → Trades, a security's Trades tab) do not
+   realized gains by FIFO (the section *Trades*, a security's Trades tab) do not
    change unless equal bookings are removed as duplicates, which takes them out
    of the queue: their queue belongs to the security, not the depot. **Bookings that are equal in both accounts** —
    same day, same kind, same amounts, typically one import that landed twice

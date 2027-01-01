@@ -728,8 +728,8 @@ bisher nicht. Keine Prognose, kein Kursziel.
 Die fünf zuletzt abgeschlossenen Trades mit ihrem Ergebnis, FIFO über alle
 Depots, in EUR; was die Liste auslässt, steht als eine Zeile im Fuß: bei
 **L** in kurzen Worten, die Anzahl je Grund in ihrem Tooltip und der ganze
-Hinweis für einen Screenreader, der nennt, wo das Nachladen der
-Wechselkurse steht: unter „Trades“ im Cashflow. **Zeile** zeichnet
+Hinweis für einen Screenreader, der nennt, wo fehlende Wechselkurse
+nachgeladen werden: unter Konten & Depots, „Wechselkurse“. **Zeile** zeichnet
 dieselbe Liste über die ganze Breite, mit dem ganzen Hinweis im Fuß.
 
 **Quelle:**

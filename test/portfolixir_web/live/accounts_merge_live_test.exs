@@ -529,7 +529,7 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       assert has_element?(
                view,
                "#{@dialog} .merge-basis",
-               "Realized gains by FIFO (Cash flow → Trades, a security's Trades tab) do not " <>
+               "Realized gains by FIFO (the section “Trades”, a security's Trades tab) do not " <>
                  "change unless equal bookings are removed as duplicates, which takes them " <>
                  "out of the queue"
              )

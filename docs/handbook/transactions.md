@@ -594,7 +594,8 @@ in: "Price (EUR)", no settlement block, "Currency: EUR", and a note that says
 the booking has no figure in the security's currency yet. Saving corrects the
 quantity, price, fees, taxes, date and note in EUR and never re-books the row
 as USD. Where the backfill can derive the figure, the note names it:
-**Backfill historical rates** under Cash flow → *Trades*. Once the legs are
+**Fetch historical rates** under Accounts & depots → [*Exchange
+rates*](/handbook/accounts-and-depots.html#exchange-rates-1620). Once the legs are
 stored, the row opens like any other imported cross-currency trade
 (ADR-0015, amendment of 2026-11-01).
 
