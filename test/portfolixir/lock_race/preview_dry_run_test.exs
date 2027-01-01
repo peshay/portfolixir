@@ -32,6 +32,7 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
   alias Portfolixir.Imports
   alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
+  alias Portfolixir.Lifecycle.AccountNames
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.LockRace
   alias Portfolixir.Portfolios
@@ -237,6 +238,45 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
     assert {:ok, %CashAccount{name: "Synthetic Other Cash Renamed"}} = renamed
     assert counts.unseen_names == first.unseen_names
     assert counts.total == first.total
+  end
+
+  # User story:
+  # As the operator of two databases on one server, a live one and a copy,
+  # I want an account written in the copy to leave the live preview alone,
+  # so that it does not lose its amounts to a portfolio that only shares the
+  # number of mine.
+  #
+  # Acceptance criteria:
+  # - With the account-identity lock of the portfolio's number held in another
+  #   database of the server, the dry run runs to its end and states the
+  #   amounts. (Mutation: `pg_locks` lists every database's locks, so a check
+  #   that does not ask for its own stops the run.)
+  test "a writer in another database of the server does not stop the dry run",
+       %{portfolio: portfolio} do
+    {:ok, elsewhere} =
+      Postgrex.start_link(
+        Keyword.merge(Repo.config(),
+          database: "postgres",
+          pool: DBConnection.ConnectionPool,
+          pool_size: 1
+        )
+      )
+
+    preview = preview!(file(2, 1, "XS", 600))
+
+    {:ok, counts} =
+      Postgrex.transaction(elsewhere, fn conn ->
+        Postgrex.query!(conn, "SELECT pg_advisory_xact_lock($1::int, $2::int)", [
+          AccountNames.lock_key(),
+          AccountNames.lock_portfolio_key(portfolio.id)
+        ])
+
+        Imports.reimport_counts(preview, portfolio_id: portfolio.id)
+      end)
+
+    GenServer.stop(elsewhere)
+
+    assert {:ok, _booked} = counts.amounts
   end
 
   # User story (security review 2026-10-12, H53):

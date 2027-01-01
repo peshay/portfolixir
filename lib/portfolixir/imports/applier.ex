@@ -534,6 +534,7 @@ defmodule Portfolixir.Imports.Applier do
         SELECT NOT EXISTS (
           SELECT 1 FROM pg_locks
           WHERE locktype = 'advisory' AND granted AND objsubid = 2
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
             AND classid::bigint = $1 AND objid::bigint = $2
             AND pid <> pg_backend_pid())
         """,
