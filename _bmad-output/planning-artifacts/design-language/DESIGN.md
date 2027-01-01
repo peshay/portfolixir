@@ -1839,7 +1839,9 @@ variants in `../ux-review-2026-09-12.md`. Appearance decided here:
   {colors.text-muted}, the figures right-aligned with tabular numerals and
   the second figure (change, quantity) as a 12 px line under the first.
 - **Sunburst centre:** three lines — the category in {typography.stat-label},
-  the value at 20 px weight 700, the actual/target pair at 11 px muted; the
+  the value at 15 px weight 700, short enough for the hole
+  (`Format.short_money/1`: to the cent under 10,000, whole units under a
+  million, then „1,75 Mio.“), the actual/target pair at 11 px muted; the
   centre never paints a colour of its own. *Amended 2026-11-05 (Sprint 24
   P1, #1366 line 1, the owner's report of 2026-11-04; no picture, so no
   board):* a tapped slice holds the centre until the reader lets it go: a

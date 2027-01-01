@@ -372,7 +372,7 @@ msgstr "Wertpapiere"
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:397
 #: lib/portfolixir_web/live/risk/crash_section.ex:865
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:614
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1120
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1125
 #: lib/portfolixir_web/live/transaction_management_live.ex:2069
 #: lib/portfolixir_web/live/transaction_management_live.ex:2363
 #: lib/portfolixir_web/live/transaction_management_live.ex:2820
@@ -1293,7 +1293,7 @@ msgstr "Ø Kosten"
 msgid "Avg sell"
 msgstr "Ø Verkauf"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1714
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1715
 #: lib/portfolixir_web/transaction_kind_label.ex:17
 #, elixir-autogen, elixir-format
 msgid "Buy"
@@ -1466,7 +1466,7 @@ msgstr "Stillgelegt"
 msgid "Security detail tabs"
 msgstr "Wertpapier-Detailansicht"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1713
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1714
 #: lib/portfolixir_web/transaction_kind_label.ex:18
 #, elixir-autogen, elixir-format
 msgid "Sell"
@@ -1894,9 +1894,9 @@ msgid "Total incl. cash"
 msgstr "Gesamt inkl. Cash"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:818
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1455
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1773
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:2029
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1456
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1774
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:2035
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:844
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:143
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:428
@@ -1964,7 +1964,7 @@ msgstr "Kategorie"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:630
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:980
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1681
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1682
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:603
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:614
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:841
@@ -1995,8 +1995,8 @@ msgstr "Drift"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:873
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1033
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1817
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:2007
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1819
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:2013
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:897
 #, elixir-autogen
 msgid "Unassigned"
@@ -3040,12 +3040,12 @@ msgstr "Alle Ziele innerhalb von ±5 pp — kein Rebalancing nötig."
 msgid "% (TTWROR)"
 msgstr "% (TTWROR)"
 
-#: lib/portfolixir_web/components/chart_plot.ex:845
+#: lib/portfolixir_web/components/chart_plot.ex:847
 #, elixir-autogen, elixir-format
 msgid "Apr"
 msgstr "Apr"
 
-#: lib/portfolixir_web/components/chart_plot.ex:849
+#: lib/portfolixir_web/components/chart_plot.ex:851
 #, elixir-autogen, elixir-format
 msgid "Aug"
 msgstr "Aug"
@@ -3055,53 +3055,53 @@ msgstr "Aug"
 msgid "Balance snapshot"
 msgstr "Saldo gesetzt"
 
-#: lib/portfolixir_web/components/chart_plot.ex:853
+#: lib/portfolixir_web/components/chart_plot.ex:855
 #, elixir-autogen, elixir-format
 msgid "Dec"
 msgstr "Dez"
 
-#: lib/portfolixir_web/components/chart_plot.ex:843
+#: lib/portfolixir_web/components/chart_plot.ex:845
 #, elixir-autogen, elixir-format
 msgid "Feb"
 msgstr "Feb"
 
-#: lib/portfolixir_web/components/chart_plot.ex:842
+#: lib/portfolixir_web/components/chart_plot.ex:844
 #, elixir-autogen, elixir-format
 msgid "Jan"
 msgstr "Jan"
 
-#: lib/portfolixir_web/components/chart_plot.ex:848
+#: lib/portfolixir_web/components/chart_plot.ex:850
 #, elixir-autogen, elixir-format
 msgid "Jul"
 msgstr "Jul"
 
-#: lib/portfolixir_web/components/chart_plot.ex:847
+#: lib/portfolixir_web/components/chart_plot.ex:849
 #, elixir-autogen, elixir-format
 msgid "Jun"
 msgstr "Jun"
 
-#: lib/portfolixir_web/components/chart_plot.ex:844
+#: lib/portfolixir_web/components/chart_plot.ex:846
 #, elixir-autogen, elixir-format
 msgid "Mar"
 msgstr "Mär"
 
-#: lib/portfolixir_web/components/chart_plot.ex:846
+#: lib/portfolixir_web/components/chart_plot.ex:848
 #: lib/portfolixir_web/live/transactions/history_table.ex:410
 #, elixir-autogen, elixir-format
 msgid "May"
 msgstr "Mai"
 
-#: lib/portfolixir_web/components/chart_plot.ex:852
+#: lib/portfolixir_web/components/chart_plot.ex:854
 #, elixir-autogen, elixir-format
 msgid "Nov"
 msgstr "Nov"
 
-#: lib/portfolixir_web/components/chart_plot.ex:851
+#: lib/portfolixir_web/components/chart_plot.ex:853
 #, elixir-autogen, elixir-format
 msgid "Oct"
 msgstr "Okt"
 
-#: lib/portfolixir_web/components/chart_plot.ex:850
+#: lib/portfolixir_web/components/chart_plot.ex:852
 #, elixir-autogen, elixir-format
 msgid "Sep"
 msgstr "Sep"
@@ -3143,7 +3143,7 @@ msgid "%{pp} pp below target"
 msgstr "%{pp} pp unter dem Soll"
 
 #: lib/portfolixir_web/live/classifications_live.ex:875
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1575
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1576
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:708
 #: lib/portfolixir_web/live/securities_live.ex:2046
 #, elixir-autogen, elixir-format
@@ -3166,7 +3166,7 @@ msgstr "Zusammensetzung per heute"
 #: lib/portfolixir_web/live/classifications_live.ex:2594
 #: lib/portfolixir_web/live/classifications_live.ex:2736
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:536
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1369
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1370
 #: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:228
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:365
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:320
@@ -3734,12 +3734,12 @@ msgstr "Umbenennen"
 msgid "Save name"
 msgstr "Namen speichern"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1631
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1632
 #, elixir-autogen, elixir-format
 msgid "not held"
 msgstr "ohne Bestand"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1596
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1597
 #, elixir-autogen, elixir-format
 msgid "stale target"
 msgstr "veraltetes Soll"
@@ -3759,22 +3759,22 @@ msgstr "Plan anlegen"
 msgid "No target plan yet — showing actual allocation only."
 msgstr "Noch kein Soll-Plan — es wird nur die Ist-Aufteilung gezeigt."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1570
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1571
 #, elixir-autogen, elixir-format
 msgid "at quote from %{date}"
 msgstr "zum Kurs vom %{date}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1604
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1605
 #, elixir-autogen, elixir-format
 msgid "no quote"
 msgstr "kein Kurs"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1602
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1603
 #, elixir-autogen, elixir-format
 msgid "no quote — add a price to get a unit hint"
 msgstr "kein Kurs — Kurs hinterlegen für Stück-Hinweis"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1632
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1633
 #, elixir-autogen, elixir-format
 msgid "not held in this view"
 msgstr "ohne Bestand in dieser Ansicht"
@@ -4511,14 +4511,14 @@ msgid "Not counted in the portfolio totals — no price is known for this securi
 msgstr "Nicht in den Summen berücksichtigt — für dieses Wertpapier ist kein Preis bekannt (kein Kurs und kein eigener Handel)."
 
 #: lib/portfolixir_web/live/classifications_live.ex:862
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1611
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1612
 #: lib/portfolixir_web/live/securities_live.ex:3277
 #, elixir-autogen, elixir-format
 msgid "The derived holding quantity is negative — likely an unmodeled corporate action from an imported history. Repair the security's transaction history."
 msgstr "Die abgeleitete Bestandsmenge ist negativ — vermutlich eine nicht modellierte Kapitalmaßnahme aus einer importierten Historie. Die Transaktionshistorie des Wertpapiers korrigieren."
 
 #: lib/portfolixir_web/live/classifications_live.ex:867
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1616
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1617
 #: lib/portfolixir_web/live/securities_live.ex:3282
 #, elixir-autogen, elixir-format
 msgid "negative quantity"
@@ -4690,7 +4690,7 @@ msgstr "Suchen, filtern und pflegen des investierbaren Universums."
 msgid "State the balance the bank shows; only later bookings adjust it."
 msgstr "Den Kontostand angeben, den die Bank anzeigt; nur spätere Buchungen passen ihn an."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1591
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1592
 #, elixir-autogen, elixir-format
 msgid "This position target is stale: the security was moved or unassigned. It keeps counting under the category it was filed under until re-filed on the Classifications page."
 msgstr "Dieses Positionsziel ist veraltet: Das Wertpapier wurde verschoben oder die Zuordnung entfernt. Es zählt weiter unter der Kategorie, unter der es abgelegt wurde, bis es auf der Seite Klassifizierungen neu abgelegt wird."
@@ -5801,7 +5801,7 @@ msgstr[1] "%{count} gehaltene Positionen haben einen Preis, aber keinen gespeich
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:718
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:105
 #: lib/portfolixir_web/live/risk/crash_section.ex:1049
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1090
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1095
 #: lib/portfolixir_web/prediction_label.ex:75
 #, elixir-autogen, elixir-format
 msgid "no exchange rate"
@@ -6168,7 +6168,7 @@ msgstr "unbenutzt"
 msgid "Actual allocation on %{classification}"
 msgstr "Ist-Allokation auf %{classification}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1345
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1346
 #, elixir-autogen, elixir-format
 msgid "Allocated"
 msgstr "Allokiert"
@@ -6190,8 +6190,8 @@ msgstr "Plan auf %{classification}"
 msgid "View %{name}"
 msgstr "Ansicht %{name}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1334
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1356
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1335
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1357
 #, elixir-autogen, elixir-format
 msgid "target"
 msgstr "Soll"
@@ -10165,12 +10165,12 @@ msgstr "sortiert nach Beitrag"
 msgid "p. a."
 msgstr "p. a."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1522
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1523
 #, elixir-autogen, elixir-format
 msgid "The plan allocates %{sum}%: each target is scaled up to that portion before the comparison, so %{target}% counts as %{scaled}%. The unallocated rest does not show as drift."
 msgstr "Der Plan verteilt %{sum}%: Jedes Soll wird vor dem Vergleich auf diesen Anteil hochgerechnet, %{target}% zählen als %{scaled}%. Der unverteilte Rest erscheint nicht als Abweichung."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1530
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1531
 #, elixir-autogen, elixir-format
 msgid "The plan allocates %{sum}%: each target is scaled up to that portion before the comparison. The unallocated rest does not show as drift."
 msgstr "Der Plan verteilt %{sum}%: Jedes Soll wird vor dem Vergleich auf diesen Anteil hochgerechnet. Der unverteilte Rest erscheint nicht als Abweichung."
@@ -10208,14 +10208,14 @@ msgid "The security has no currency."
 msgstr "Das Wertpapier hat keine Währung."
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:367
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1111
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1116
 #: lib/portfolixir_web/live/securities_live.ex:8088
 #, elixir-autogen, elixir-format
 msgid "1M"
 msgstr "1M"
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:368
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1112
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1117
 #: lib/portfolixir_web/live/securities_live.ex:8089
 #, elixir-autogen, elixir-format
 msgid "3M"
@@ -14112,6 +14112,7 @@ msgstr[1] "Das Ziel wird von %{count} Prognosen genannt, und eine Prognose wird 
 
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:592
 #: lib/portfolixir_web/live/risk/crash_section.ex:904
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1084
 #: lib/portfolixir_web/prediction_label.ex:181
 #, elixir-autogen, elixir-format
 msgid "%{value} pp"
@@ -14262,19 +14263,19 @@ msgstr "Bleibt bis %{date} hinter %{benchmark} zurück"
 msgid "missed"
 msgstr "verfehlt"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1091
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1096
 #: lib/portfolixir_web/prediction_label.ex:74
 #, elixir-autogen, elixir-format
 msgid "no benchmark close"
 msgstr "kein Benchmark-Kurs"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1092
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1097
 #: lib/portfolixir_web/prediction_label.ex:73
 #, elixir-autogen, elixir-format
 msgid "no end close"
 msgstr "kein Endkurs"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1089
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1094
 #: lib/portfolixir_web/prediction_label.ex:72
 #, elixir-autogen, elixir-format
 msgid "no start close"
@@ -14520,7 +14521,7 @@ msgctxt "prediction status"
 msgid "open"
 msgstr "offen"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1113
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1118
 #, elixir-autogen, elixir-format
 msgid "12M"
 msgstr "12M"
@@ -14551,12 +14552,12 @@ msgstr "Schluss %{date}"
 msgid "Comparison"
 msgstr "Vergleich"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1126
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1131
 #, elixir-autogen, elixir-format
 msgid "Difference to %{rate} % p.a."
 msgstr "Differenz zu %{rate} % p. a."
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1119
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1124
 #, elixir-autogen, elixir-format
 msgid "Fixed rate"
 msgstr "Fester Zins"
@@ -14566,17 +14567,17 @@ msgstr "Fester Zins"
 msgid "How the sold security moved after the sale: in EUR, over 1, 3 and 12 calendar months from the sale day and up to the latest close."
 msgstr "Wie sich das verkaufte Wertpapier nach dem Verkauf bewegt hat: in EUR, über 1, 3 und 12 Kalendermonate ab dem Verkaufstag und bis zum letzten Schlusskurs."
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1107
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1112
 #, elixir-autogen, elixir-format
 msgid "No close at the span's end and none in the 7 days before"
 msgstr "Kein Schlusskurs am Ende der Spanne und keiner in den 7 Tagen davor"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1095
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1100
 #, elixir-autogen, elixir-format
 msgid "No close on the sale day and none in the 7 days before"
 msgstr "Kein Schlusskurs am Verkaufstag und keiner in den 7 Tagen davor"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1098
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1103
 #, elixir-autogen, elixir-format
 msgid "No stored rate to EUR for one of the two closes"
 msgstr "Kein gespeicherter Wechselkurs nach EUR für einen der beiden Kurse"
@@ -14591,7 +14592,7 @@ msgstr "Kein Zins zum Vergleichen: einen Prozentsatz von -99,9999 bis 1000 einge
 msgid "One row per sale booking, not per FIFO lot; a sale with no matched buy counts, a delivery is not a sale."
 msgstr "Eine Zeile je Verkaufsbuchung, nicht je FIFO-Lot; ein Verkauf ohne zugeordneten Kauf zählt mit, eine Auslieferung ist kein Verkauf."
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1143
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1148
 #, elixir-autogen, elixir-format
 msgid "Per span the sold security's price return"
 msgstr "Je Spanne die Kursrendite des verkauften Wertpapiers"
@@ -14620,12 +14621,12 @@ msgstr "Verkauf"
 msgid "Start close"
 msgstr "Startkurs"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1102
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1107
 #, elixir-autogen, elixir-format
 msgid "The benchmark security has no close for the start or the end; the security's figure stays"
 msgstr "Das Benchmark-Wertpapier hat keinen Kurs für den Start oder das Ende; die Zahl des Wertpapiers bleibt"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1132
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1137
 #, elixir-autogen, elixir-format
 msgid "The security's price move"
 msgstr "Kursentwicklung des Wertpapiers"
@@ -14635,12 +14636,12 @@ msgstr "Kursentwicklung des Wertpapiers"
 msgid "The start is the close of the sale day or the last one before it, at most %{days} days older; the booked sale price stands beside it and enters no figure."
 msgstr "Start ist der Schlusskurs des Verkaufstags oder der letzte davor, höchstens %{days} Tage älter; der gebuchte Verkaufskurs steht daneben und geht in keine Zahl ein."
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1114
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1119
 #, elixir-autogen, elixir-format
 msgid "To date"
 msgstr "Bis heute"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1114
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1119
 #, elixir-autogen, elixir-format
 msgid "latest close"
 msgstr "letzter Kurs"
@@ -14661,7 +14662,7 @@ msgstr "bis %{date}"
 msgid "vs."
 msgstr "ggü."
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1118
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1123
 #, elixir-autogen, elixir-format
 msgctxt "hindsight comparison"
 msgid "None"
@@ -14776,7 +14777,7 @@ msgstr[1] "%{count} Tage nach dem Verkauf"
 msgid "%{share} of the proceeds"
 msgstr "%{share} des Erlöses"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1123
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1128
 #, elixir-autogen, elixir-format
 msgid "Difference switched − kept, in EUR"
 msgstr "Differenz gewechselt − behalten, in EUR"
@@ -14786,7 +14787,7 @@ msgstr "Differenz gewechselt − behalten, in EUR"
 msgid "Fees, inside the difference"
 msgstr "Gebühren, in der Differenz"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1121
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1126
 #, elixir-autogen, elixir-format
 msgid "Follow-on purchase"
 msgstr "Anschlusskauf"
@@ -14818,7 +14819,7 @@ msgstr "Keine Anschlusskäufe gefunden: die Käufe binnen %{days} Tagen bezahlte
 msgid "No follow-on purchases found: the sale has no cash account, or no proceeds booked on it"
 msgstr "Keine Anschlusskäufe gefunden: der Verkauf hat kein Verrechnungskonto oder keinen darauf gebuchten Erlös"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1135
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1140
 #, elixir-autogen, elixir-format
 msgid "Per span switched − kept in EUR, both before tax"
 msgstr "Je Spanne gewechselt − behalten in EUR, beide vor Steuern"
@@ -16716,7 +16717,7 @@ msgid "Halvings entered by hand · no chain source for %{chain}"
 msgstr "Halvings von Hand · keine Kettenquelle für %{chain}"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1179
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:338
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:339
 #, elixir-autogen, elixir-format
 msgid "Low band"
 msgstr "Tief-Band"
@@ -16737,7 +16738,7 @@ msgid "Segments"
 msgstr "Strecken"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:1180
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:339
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:340
 #, elixir-autogen, elixir-format
 msgid "Top band"
 msgstr "Top-Band"
@@ -17020,13 +17021,13 @@ msgid "Marks"
 msgstr "Kennzeichen"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:2067
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:382
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:383
 #, elixir-autogen, elixir-format
 msgid "Next low"
 msgstr "Nächstes Tief"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:2068
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:383
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:384
 #, elixir-autogen, elixir-format
 msgid "Next top"
 msgstr "Nächstes Top"
@@ -17097,7 +17098,7 @@ msgid "hull of the parts"
 msgstr "Hülle der Teile"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:2152
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:409
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:410
 #, elixir-autogen, elixir-format
 msgid "no part has enough data"
 msgstr "kein Teil hat genug Daten"
@@ -19567,7 +19568,7 @@ msgstr "Eine Zeile „in“ einem anderen Depot ist eine Position, die die Zusam
 msgid "The allocation read of the first portfolio in the tree picked, GET /api/v1/portfolios/:id/allocation with classification_id and view: each category's value and actual weight, its target and the drift against it (actual − target; for a plan below 100 % the category targets fill what the cash target leaves, and drift_target_weight names the target compared). The hints beside a drift are arithmetic at the valuation's price, never an order."
 msgstr "Die Allokation des ersten Portfolios im gewählten Baum, GET /api/v1/portfolios/:id/allocation mit classification_id und view: je Kategorie Wert und Ist-Gewicht, ihr Soll und die Abweichung davon (Ist − Soll; bei einem Plan unter 100 % füllen die Kategorie-Solls, was das Cash-Ziel übrig lässt, und drift_target_weight nennt das verglichene Soll). Die Hinweise neben einer Abweichung sind Rechnung zum Kurs der Bewertung, nie eine Order."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1513
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1514
 #, elixir-autogen, elixir-format
 msgid "The plan allocates %{sum}%, %{cash}% of it as the cash target: each category and position target is scaled up to fill what the cash target leaves before the comparison, so %{target}% counts as %{scaled}%. The cash target is compared as entered. The unallocated rest does not show as drift."
 msgstr "Der Plan verteilt %{sum}%, davon %{cash}% als Cash-Ziel: Jedes Kategorie- und Positions-Soll wird vor dem Vergleich auf das hochgerechnet, was das Cash-Ziel übrig lässt, %{target}% zählen als %{scaled}%. Das Cash-Ziel wird wie eingegeben verglichen. Der unverteilte Rest erscheint nicht als Abweichung."
@@ -19587,13 +19588,13 @@ msgstr "Σ Soll oberste Ebene %{sum}: Kategorie-Solls und ihre Abweichung gegen 
 msgid "Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target has no drift, and a target of 0% is a target."
 msgstr "Drift ist das Ist-Gewicht minus das Soll-Gewicht des aktiven Plans, je Kategorie des Steuerungsbaums; eine Kategorie ohne Soll hat keine Abweichung, und ein Soll von 0 % ist ein Soll."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1670
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1671
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:653
 #, elixir-autogen, elixir-format
 msgid "No drift: the plan sets no target"
 msgstr "Keine Abweichung: Der Plan setzt kein Soll"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1664
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1665
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:698
 #, elixir-autogen, elixir-format
 msgid "No target"
@@ -19778,12 +19779,12 @@ msgstr "%{name}: die Schlusskurse seit dem Halving vom %{date} auf logarithmisch
 msgid "Analog band"
 msgstr "Analog-Band"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:353
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:354
 #, elixir-autogen, elixir-format
 msgid "Analog band from the stored cycles, no price target · log axis"
 msgstr "Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch"
 
-#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:350
+#: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:351
 #, elixir-autogen, elixir-format
 msgid "Analog band, no price target"
 msgstr "Analog-Band, kein Kursziel"
@@ -21844,7 +21845,7 @@ msgid_plural "Beside it, %{count} buys it closes, of %{lot_dates}, have no figur
 msgstr[0] "Daneben hat der Kauf vom %{lot_dates} keinen Gegenwert in %{currency}, der Währung des Verkaufs. Abhilfe: ein Wechselkurs für den %{lot_dates} — „Historische Wechselkurse nachladen“ unter Konten & Depots → „Wechselkurse“ speichert ihn und leitet daraus den Gegenwert ab — oder der Gegenwert in %{currency} an der Buchung."
 msgstr[1] "Daneben haben %{count} Käufe, die er schließt, vom %{lot_dates} keinen Gegenwert in %{currency}, der Währung des Verkaufs. Abhilfe: die Wechselkurse für den %{lot_dates} — „Historische Wechselkurse nachladen“ unter Konten & Depots → „Wechselkurse“ speichert sie und leitet daraus die Gegenwerte ab — oder die Gegenwerte in %{currency} an den Buchungen."
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1130
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1135
 #, elixir-autogen, elixir-format
 msgid "Difference to the benchmark"
 msgstr "Differenz zur Benchmark"
@@ -21859,12 +21860,12 @@ msgstr "Historische Wechselkurse werden unter Konten & Depots → „Wechselkurs
 msgid "In each cell before above (%{source} + %{target}, or %{source} · %{target}), after below. Avg. cost and “Realized (moving avg.)”: the depot's result by moving average over both depots' buys, in the security's currency, fees and taxes not included. Quantity per security = the sum of both depots, checked on every day; the market value of both depots together stays the same. Realized gains by FIFO (the section “Trades”, a security's Trades tab) do not change unless equal bookings are removed as duplicates, which takes them out of the queue: the FIFO queue belongs to the security, not the depot."
 msgstr "Je Zelle oben vorher (%{source} + %{target} bzw. %{source} · %{target}), unten danach. Ø Kosten und „Realisiert (gleit. Ø)“: das Ergebnis des Depots nach gleitendem Durchschnitt über die Käufe beider Depots, in der Währung des Wertpapiers, ohne Gebühren und Steuern. Stückzahl je Wertpapier = Summe beider Depots, an jedem Tag geprüft; der Marktwert beider Depots zusammen bleibt gleich. Die realisierten Gewinne nach FIFO (der Abschnitt „Trades“, der Trades-Tab eines Wertpapiers) ändern sich nicht, außer gleiche Buchungen werden als Duplikate entfernt, was sie aus der Reihe nimmt: Die FIFO-Reihe gehört dem Wertpapier, nicht dem Depot."
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1141
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1146
 #, elixir-autogen, elixir-format
 msgid "Per span the difference, below it security vs. benchmark"
 msgstr "Je Spanne die Differenz, darunter Wertpapier ggü. Benchmark"
 
-#: lib/portfolixir_web/live/sale_hindsight_section.ex:1138
+#: lib/portfolixir_web/live/sale_hindsight_section.ex:1143
 #, elixir-autogen, elixir-format
 msgid "Per span the difference, below it security vs. rate"
 msgstr "Je Spanne die Differenz, darunter Wertpapier ggü. Zins"
@@ -21907,3 +21908,9 @@ msgstr "die Rendite in allen Zeiträumen"
 msgctxt "dashboard template"
 msgid "what comes in and what goes out"
 msgstr "was hereinkommt und was abgeht"
+
+#: lib/portfolixir_web/format.ex:75
+#, elixir-autogen, elixir-format
+msgctxt "an amount in millions"
+msgid "%{amount}m"
+msgstr "%{amount} Mio."

@@ -517,6 +517,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         "type; the quotes read answers decimals",
     {"lib/portfolixir_web/format.ex", "PortfolixirWeb.Format.file_size/1"} =>
       "a size in bytes as megabytes",
+    {"lib/portfolixir_web/format.ex", "PortfolixirWeb.Format.millions/2"} =>
+      "an amount in millions, for a place with room for a few characters",
     {"lib/portfolixir_web/format.ex", "PortfolixirWeb.Format.percent_as_displayed/1"} =>
       "a fraction as the percent the house format prints, rounded to one place, " <>
         "to decide the sign a reader sees",

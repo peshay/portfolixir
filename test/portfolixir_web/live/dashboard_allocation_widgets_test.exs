@@ -270,7 +270,8 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
     press(view, "[data-role='sunburst-figure']")
 
     assert text(view, centre <> "value") ==
-             money(route["total_value"]) <> " " <> route["base_currency"]
+             Format.short_money(Decimal.new(route["total_value"])) <>
+               " " <> route["base_currency"]
 
     press(view, "[data-role='allocation-mode-flat']")
 

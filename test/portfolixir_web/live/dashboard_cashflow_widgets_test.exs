@@ -840,7 +840,9 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
       |> Map.fetch!("spans")
       |> Enum.find(&(&1["span"] == "3m"))
 
-    signed_percent(span["difference"] || span["security"]["return"]) <> "%"
+    if span["difference"],
+      do: signed_percent(span["difference"]) <> " pp",
+      else: signed_percent(span["security"]["return"]) <> "%"
   end
 
   # Acceptance criteria:

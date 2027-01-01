@@ -1576,7 +1576,8 @@ Verkaufs, dann die Bewegung nach 1, 3 und 12 Monaten und bis heute.
 **Womit die Bewegungen verglichen werden, wählt das Widget selbst**: mit
 nichts, mit einem festen Zins pro Jahr, mit einem Wertpapier oder mit dem
 Anschlusskauf, also den Käufen, in die das Geld ging. Unter einem
-Vergleich steht in jeder Spanne zuerst die Differenz und darunter beide
+Vergleich steht in jeder Spanne zuerst die Differenz, bei zwei Renditen in
+Prozentpunkten (Pp), und darunter beide
 Bewegungen, und jeder Betrag steht in EUR.
 Die Wahl gilt, solange die Seite offen ist, wird nie gespeichert und steht
 nicht in der Adresse, und zwei Widgets nebeneinander können mit zweierlei

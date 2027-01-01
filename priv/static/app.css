@@ -7408,8 +7408,9 @@ thead .col-subject {
   white-space: nowrap;
   max-width: 100%;
 }
+/* As large as „9,34 Mio. EUR“ has room for in the hole at 375 px. */
 .sunburst-centre__value {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -15327,8 +15328,15 @@ a.widget-row:hover .widget-row__label {
 }
 
 .dashboard-widget.widget--s > .widget__foot > span {
+  height: auto;
   overflow: visible;
   white-space: normal;
+}
+
+/* Its first, empty part is what lets a scope of one line drop a part whole;
+   where the scope wraps it would push the words onto a line of their own. */
+.dashboard-widget.widget--s > .widget__foot > [data-role="widget-scope"]::before {
+  content: none;
 }
 /* --- S34 C2 end --- */
 /* --- S34 C3 begin --- */
@@ -16692,8 +16700,10 @@ a.widget__menu-option {
 
 .dashboard-catalogue__item {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   min-height: 32px;
   padding: var(--space-1) var(--space-2);
   border: 0;
@@ -16710,7 +16720,8 @@ a.widget__menu-option {
   filter: none;
 }
 
-/* The sizes as chips, as „Alle Widgets“ draws them (`.widget-size`). */
+/* The sizes as chips, as „Alle Widgets“ draws them (`.widget-size`): beside
+   the name where both fit, else under it, as the panel is 15rem wide. */
 .dashboard-catalogue__sizes {
   display: inline-flex;
   flex: none;
@@ -18427,12 +18438,18 @@ th .table-sort.dips-sort {
   justify-content: flex-end;
 }
 
+/* Every row's bar starts at one place and is as long as the others, or the
+   fills would not compare: the bar keeps its length, and the figure's box
+   is as wide as the longest a drift reads (−100,0 pp). */
 .widget-drift-table__drift .drift-bar {
-  flex: 0 1 64px;
-  min-width: 40px;
+  flex: none;
+  width: 64px;
+  min-width: 0;
 }
 
 .widget-drift-table__drift [data-role="drift-points"] {
+  min-width: 9ch;
+  text-align: end;
   white-space: nowrap;
 }
 
@@ -19957,10 +19974,6 @@ th .table-sort.dips-sort {
   margin-left: 0.25em;
 }
 
-.dashboard-widget .widget-drift-table__drift .drift-bar {
-  min-width: 24px;
-}
-
 /* Left out, never cut (Sprint 34 G2; board 05 (b)): a body too narrow
    for the five columns leaves out the last, „≈ zum Soll“, whole. Since
    Sprint 38 C1 the rule asks the body's width by the name every L uses,
@@ -20158,6 +20171,10 @@ th .table-sort.dips-sort {
      five columns fit a 357 px body. */
   .dashboard-widget .widget-drift-table__drift .drift-bar {
     display: none;
+  }
+
+  .dashboard-widget .widget-drift-table__drift [data-role="drift-points"] {
+    min-width: 0;
   }
 
   .dashboard-widget .widget-drift-table th,
@@ -20651,6 +20668,15 @@ th .table-sort.dips-sort {
 
 .chart-plot__date.is-end {
   transform: translateX(-100%);
+}
+
+/* A date a narrow plot has no room for beside the one before it: the last
+   month under „Bitcoin-Zyklus“ stood over the next halving's. The two need
+   about 100 px, and up to 70 % of the plot may lie before the halving's. */
+@container tile (width < 380px) {
+  .chart-plot__date.is-spare {
+    display: none;
+  }
 }
 /* Sprint 38 K5, „Bitcoin-Zyklus“ (board 03; board 02 ③): the line under
    the plot names what it draws, each beside a swatch in the drawing's own
@@ -21519,6 +21545,10 @@ th .table-sort.dips-sort {
 
   .dashboard-widget .widget-drift-table .drift-bar {
     display: none;
+  }
+
+  .dashboard-widget .widget-drift-table [data-role="drift-points"] {
+    min-width: 0;
   }
 
   .dashboard-widget .widget-drift-table tbody th {

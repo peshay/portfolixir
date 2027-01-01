@@ -39,6 +39,43 @@ defmodule PortfolixirWeb.FormatTest do
     ])
   end
 
+  # User story:
+  # As the operator whose allocation ring has room for a few characters,
+  # I want its amounts short, with the digits that matter,
+  # so that a large total stands inside the ring and is read at a glance.
+  #
+  # Acceptance criteria:
+  # - Under 10,000 an amount reads to the cent, under a million in whole
+  #   units, from there in millions with three digits, in the page's language.
+  # - A loss keeps its sign; a missing value reads as an em dash.
+  # - In the privacy mode it is the same placeholder as every other amount.
+  test "short money: to the cent, in whole units, then in millions" do
+    for {figure, de, en} <- [
+          {"0", "0,00", "0.00"},
+          {"9999.99", "9.999,99", "9,999.99"},
+          {"10000", "10.000", "10,000"},
+          {"863870.4", "863.870", "863,870"},
+          {"999999.4", "999.999", "999,999"},
+          {"1000000", "1,00 Mio.", "1.00m"},
+          {"1749900.55", "1,75 Mio.", "1.75m"},
+          {"-9337080", "-9,34 Mio.", "-9.34m"},
+          {"18000000", "18,0 Mio.", "18.0m"},
+          {"123456789", "123 Mio.", "123m"},
+          {"1234567890", "1.235 Mio.", "1,235m"}
+        ] do
+      for {locale, text} <- [{"de", de}, {"en", en}] do
+        drawn =
+          Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
+            Format.short_money(Decimal.new(figure))
+          end)
+
+        assert {figure, locale, drawn} == {figure, locale, text}
+      end
+    end
+
+    assert Format.short_money(nil) == "—"
+  end
+
   test "percent: a fraction in percent, one decimal, no sign on a zero" do
     assert_figures(&Format.percent/2, [
       {"0.185", "18,5", "18.5"},
@@ -293,6 +330,8 @@ defmodule PortfolixirWeb.FormatTest do
     masked = [
       Format.money(big, "de"),
       Format.money(small, "en"),
+      Format.short_money(big),
+      Format.short_money(Decimal.new("18000000")),
       Format.native_amount(big),
       Format.exact(Decimal.new("30")),
       Format.decimal(big, 2),

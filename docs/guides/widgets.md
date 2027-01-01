@@ -1506,7 +1506,8 @@ portfolio, the newest first: the price on the day of the sale, then the
 move after 1, 3 and 12 months and to date. **What the moves are compared
 with is the widget's own choice**: nothing, a fixed rate a year, a
 security, or the follow-on purchase, the buys the money went into. Under
-a comparison each span leads with the difference and has the two moves
+a comparison each span leads with the difference, for two returns in
+percentage points (pp), and has the two moves
 under it, and every amount is in EUR. The choice is kept while the page is
 open, never stored and not in the address, and two widgets side by side can
 compare with two things. It opens with the first security marked as a

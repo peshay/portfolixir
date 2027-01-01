@@ -878,7 +878,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp cell(%{status: :complete, difference: %Decimal{} = difference} = span) do
     %{
       state: :value,
-      lead: percent(difference),
+      lead: points(difference),
       lead_class: sign_class(difference),
       subs: [
         "#{percent(span.security.return)} #{gettext("vs.")} #{percent(span.benchmark.return)}"
@@ -1077,6 +1077,11 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   end
 
   defp percent(%Decimal{} = fraction), do: Format.signed_percent(fraction) <> "%"
+
+  # The difference of two returns is in percentage points: „−125,4 %“ read as
+  # a loss of more than everything.
+  defp points(%Decimal{} = fraction),
+    do: gettext("%{value} pp", value: Format.signed_percent(fraction))
 
   defp sign_class(fraction) do
     case Format.displayed_percent_sign(fraction) do
