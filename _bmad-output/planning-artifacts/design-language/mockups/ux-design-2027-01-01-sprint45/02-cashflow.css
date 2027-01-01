@@ -1,0 +1,96 @@
+/* Board styles for Sprint 45's board 02, „Cashflow“: the board's own frame as
+   the boards before it, and the section tiles at the two widths a dashboard
+   has at 1200 px and at 393 px. The colours and the type come from the app's
+   tokens (priv/static/app.css, linked by the page). */
+/* The app's Inter: app.css names it by the server's path, which a page opened
+   as a file does not reach. */
+@font-face { font-family: "Board Inter"; font-weight: 100 900; src: url("../../../../../priv/static/fonts/inter-latin-wght-normal.woff2") format("woff2-variations"); }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: "Board Inter", "Inter", system-ui, sans-serif; font-size: 14px; line-height: 1.45; }
+.mock-board { padding: 26px 32px 0; }
+.mock-board:last-child { padding-bottom: 48px; }
+.mock-board h1 { font-size: 22px; margin: 0 0 10px; }
+.mock-board h2 { font-size: 17px; margin: 0 0 6px; }
+.mock-board h2 small { font-weight: 400; color: var(--color-text-muted); font-size: 13px; margin-left: 8px; }
+.mock-synth { display: inline-block; font-size: 10px; letter-spacing: 0.06em; font-weight: 700; padding: 2px 8px; border-radius: 999px; vertical-align: middle; margin-left: 8px; background: var(--color-warning-soft); color: var(--color-warning); }
+.mock-note { max-width: 1000px; color: var(--color-text-muted); margin: 0 0 14px; }
+.mock-cols { display: flex; gap: 28px; align-items: flex-start; }
+.mock-tag { display: block; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; font-weight: 700; color: var(--color-text-muted); margin: 0 0 6px; }
+
+/* A section's tile: 924 px wide on a screen of 1200, 359 px on a phone. */
+.sec { box-sizing: border-box; display: grid; gap: 14px; padding: 16px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg-elevated); }
+.sec--desk { width: 924px; }
+.sec--phone { width: 359px; }
+.sec .hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; }
+.sec .hd i { font-style: normal; font-weight: 400; color: var(--color-text-muted); margin-left: 6px; }
+.sec .hd .dots { color: var(--color-text-muted); letter-spacing: 2px; }
+.sec .wa { font-size: 13px; font-weight: 600; color: var(--color-warning); }
+.sec .wa a, .sec .more { color: var(--color-accent); font-weight: 600; text-decoration: none; }
+.sec .ft { font-size: 12px; color: var(--color-text-muted); border-top: 1px solid var(--color-border); padding-top: 10px; }
+.sec h3 { font-size: 13px; margin: 4px 0 0; color: var(--color-text-muted); }
+.up { color: var(--color-positive); } .down { color: var(--color-danger); } .muted { color: var(--color-text-muted); }
+
+/* „Jahre, aufklappbar“: the table, and the plot of the same rows. */
+.yr { display: grid; gap: 14px; }
+.sec--desk .yr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.sec--phone .yr .plot { order: -1; }
+.yr table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+.yr th { font-size: 12px; font-weight: 600; color: var(--color-text-muted); text-align: right; padding: 4px 0 4px 8px; border-bottom: 1px solid var(--color-border); }
+.yr th:first-child, .yr td:first-child { text-align: left; padding-left: 0; }
+.yr td { text-align: right; padding: 0 0 0 8px; height: 40px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.yr td b { font-weight: 650; }
+.yr tr.m td { height: 30px; font-size: 13px; }
+.yr tr.m td:first-child { padding-left: 20px; color: var(--color-text-muted); }
+.yr tr.open td { background: var(--color-accent-soft); }
+.yr .ch { display: inline-block; width: 7px; height: 7px; margin: 0 9px 2px 3px; border-right: 2px solid var(--color-text-muted); border-bottom: 2px solid var(--color-text-muted); transform: rotate(-45deg); }
+.yr .open .ch { transform: rotate(45deg); margin-bottom: 4px; }
+.sec--phone .yr .rw { padding: 9px 0; }
+.sec--phone .yr .rw.m { padding-left: 24px; font-size: 15px; }
+.sec--phone .yr .rw.open { background: var(--color-accent-soft); }
+.sec--phone .yr .rw div b em { font-style: normal; font-weight: 400; font-size: 15px; color: var(--color-text-muted); margin-right: 6px; }
+
+.plot .cap { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--color-text-muted); margin: 0 0 8px; }
+.plot .cap b { color: var(--color-text); font-weight: 650; }
+.plot .cap i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.plot .cap i.net { height: 3px; border-radius: 2px; vertical-align: 3px; }
+.plot .box { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; font-size: 12px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.plot .ys { position: relative; width: 50px; }
+.plot .ys span { position: absolute; right: 0; transform: translateY(-50%); }
+.plot .ar { position: relative; height: 210px; }
+.sec--phone .plot .ar { height: 150px; }
+.plot .ar u { position: absolute; left: 0; right: 0; height: 1px; background: var(--color-border); }
+.plot .ar u.z { background: var(--color-border-strong); }
+.plot .ar s { position: absolute; border-radius: 2px; }
+.plot .xs { grid-column: 2; display: flex; }
+.plot .xs span { flex: 1 1 0; text-align: center; min-width: 0; }
+.p1 { background: var(--color-accent); } .p2 { background: var(--color-chart-other); } .pn { background: var(--color-text); }
+.pg { background: var(--color-positive); } .pl { background: var(--color-danger); }
+
+/* Figures, lists, and the tables that are rows on a phone. */
+.kp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.sec--phone .kp { grid-template-columns: 1fr; gap: 0; }
+.kp div { display: grid; }
+.sec--phone .kp div { grid-template-columns: 1fr auto; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--color-border); }
+.kp span { font-size: 12px; color: var(--color-text-muted); }
+.kp b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.sec--phone .kp b { font-size: 17px; }
+.two { display: grid; gap: 14px; }
+.sec--desk .two { grid-template-columns: 300px minmax(0, 1fr); gap: 28px; }
+.br { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 7px 0; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+.br b { font-weight: 650; font-variant-numeric: tabular-nums; }
+.br em { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--color-border); overflow: hidden; }
+.br em i { display: block; height: 100%; background: var(--color-accent); border-radius: 3px; }
+.tb { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tb th { font-size: 12px; font-weight: 600; color: var(--color-text-muted); text-align: right; padding: 4px 0 4px 10px; border-bottom: 1px solid var(--color-border); }
+.tb td { text-align: right; padding: 7px 0 7px 10px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.tb th:first-child, .tb td:first-child { text-align: left; padding-left: 0; }
+.tb small { display: block; color: var(--color-text-muted); font-size: 12px; }
+.rw { padding: 8px 0; border-bottom: 1px solid var(--color-border); font-size: 16px; }
+.rw div { display: flex; justify-content: space-between; gap: 12px; }
+.rw div b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.rw p { margin: 2px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 0 12px; }
+.rw p span { color: var(--color-text-muted); margin-right: 4px; }
+.rw p.four { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; }
+.rw p.four i { display: flex; justify-content: space-between; font-style: normal; }
+.rw p.four b { font-weight: 600; }
+.sg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--color-border-strong); border-radius: 8px; overflow: hidden; font-size: 13px; font-weight: 600; justify-self: start; }
+.sg span { padding: 6px 12px; color: var(--color-text-muted); } .sg .on { background: var(--color-accent-soft); color: var(--color-text); }
