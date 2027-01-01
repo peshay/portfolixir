@@ -101,15 +101,14 @@ defmodule PortfolixirWeb.SecuritiesTransactionsTabTest do
   # so that one booking has one gross figure on every screen and for the
   # agent.
   #
-  # Acceptance criteria (the registry row `securities_live.ex tx_gross/1` in
-  # page_figures_have_a_twin_test.exs):
+  # Acceptance criteria (the registry row `securities/booking_gross.ex
+  # amount/1` in page_figures_have_a_twin_test.exs):
   # - Period: none; one booking's own fields.
   # - A dividend and a bond's coupon read what Income reads: the cash credited
   #   plus the tax withheld.
   # - A trade reads quantity × price of GET /api/v1/transactions/:id, to the
   #   printed cent, its fees left out: also one an import wrote, whose stored
-  #   gross_amount is the cash moved, fees included. (The security merge
-  #   preview prints that stored amount, securities_merge_live_test.exs.)
+  #   gross_amount is the cash moved, fees included.
   test "a booking's gross is Income's, or the API's quantity × price", %{conn: conn} do
     world = base_world(name: "Gross Books")
     wrenfield = create_security!(name: "Wrenfield Example AG", ticker: "WRG")

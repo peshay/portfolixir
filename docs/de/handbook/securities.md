@@ -458,7 +458,10 @@ Buchungen und den Tag, an dem sie angelegt wurde. Dann folgt die Wahl der ISIN
 als zwei Optionen, jede mit dem Satz, welche ISIN die frühere wird; keine ist
 vorausgewählt, und *übernehmen* fragt nach dem Tag des Wechsels. Danach der
 Bestand in Stück vorher und nachher (und nach dem Entfernen der gleichen
-Buchungen), die Zahlen, die gleichen Buchungen mit ihrer eigenen Wahl, die von
+Buchungen), die Zahlen, die gleichen Buchungen mit ihrer eigenen Wahl, je mit dem
+Brutto, das der Reiter *Transaktionen* ihres Wertpapiers zeigt (seit Sprint
+45, Issue #1607: Stück × Kurs, bei einer Dividende die Gutschrift plus
+Steuer), die von
 Hand erfassten Schlusskurse, die die Kurse des bleibenden Wertpapiers
 ersetzen, die Einstellungen, die wandern oder entfallen, die Termine, die bei
 beiden stehen, und die Stammdaten, die sich unterscheiden. **In … zusammenführen**

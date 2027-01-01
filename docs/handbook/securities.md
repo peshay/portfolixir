@@ -416,7 +416,9 @@ its ISIN, its bookings and the day it was created. The ISIN choice follows as
 two options, each saying which ISIN becomes the former one; neither is
 preselected, and *Adopt* asks for the day of the change. Then the holdings in
 shares before and after (and after removing the equal bookings), the counts,
-the equal bookings with their own choice, the closes you typed by hand that
+the equal bookings with their own choice, each with the gross its security's
+*Transactions* tab prints (since Sprint 45, issue #1607: quantity × price, for
+a dividend the cash credited plus the tax), the closes you typed by hand that
 the kept security's quotes replace, the settings that move or are dropped, the
 events that stand on both, and the master data that differ. **Merge into …**
 stays disabled, with the missing choice named beside it, until every choice

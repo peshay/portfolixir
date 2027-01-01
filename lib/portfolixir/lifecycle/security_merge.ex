@@ -2209,6 +2209,8 @@ defmodule Portfolixir.Lifecycle.SecurityMerge do
       quantity: source_row.quantity,
       price: source_row.price,
       gross_amount: source_row.gross_amount,
+      taxes: source_row.taxes,
+      currency_code: source_row.currency_code,
       cash_account_id: source_row.cash_account_id,
       retires_hash: source_row.import_hash != nil
     }
