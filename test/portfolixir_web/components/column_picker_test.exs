@@ -21,6 +21,7 @@ defmodule PortfolixirWeb.ColumnPickerTest do
 
   @component "lib/portfolixir_web/components/column_picker.ex"
   @transactions "lib/portfolixir_web/live/transaction_management_live.ex"
+  @history_table "lib/portfolixir_web/live/transactions/history_table.ex"
   @positions "lib/portfolixir_web/live/dashboard/widgets/positions.ex"
   @securities "lib/portfolixir_web/live/securities_live.ex"
 
@@ -56,7 +57,7 @@ defmodule PortfolixirWeb.ColumnPickerTest do
          unrealized_pnl_abs unrealized_pnl_pct)
 
     # A column a table gains is owed here, and with it in the picker.
-    assert Enum.sort(registry(@transactions, :tx_column_keys)) == Enum.sort(transactions)
+    assert Enum.sort(registry(@history_table, :column_keys)) == Enum.sort(transactions)
     assert Enum.sort(registry(@positions, :column_keys)) == Enum.sort(positions)
 
     of_a_position = {["Position", "Identifiers", "Valuation"], positions}

@@ -44,6 +44,7 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.StoredText
   alias PortfolixirWeb.TemplateTree
+  alias PortfolixirWeb.Transactions.Figures
 
   # Reads every template of the web layer.
   @moduletag :sweep
@@ -572,7 +573,7 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   test "a hidden quantity's unit word does not tell whether it is one" do
     Gettext.with_locale(PortfolixirWeb.Gettext, "en", fn ->
       size = fn quantity ->
-        PortfolixirWeb.Transactions.Figures.phone_size(%{quantity: Decimal.new(quantity)})
+        Figures.phone_size(%{quantity: Decimal.new(quantity)})
       end
 
       # The mode of this test's own process, which ends with it.

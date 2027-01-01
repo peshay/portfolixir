@@ -15,7 +15,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.ChangedSince
   alias PortfolixirWeb.ColumnPicker
-  alias PortfolixirWeb.ControlBar
   alias PortfolixirWeb.DecimalInput
   alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.FieldLabel
@@ -26,39 +25,13 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   alias PortfolixirWeb.TransactionKindLabel
   alias PortfolixirWeb.Transactions.BookingDeleteDialog
   alias PortfolixirWeb.Transactions.Figures
+  alias PortfolixirWeb.Transactions.HistoryFilters
+  alias PortfolixirWeb.Transactions.HistoryTable
   alias PortfolixirWeb.Transactions.LedgerChecks
   alias PortfolixirWeb.Transactions.SettlementForm
 
-  # Two chip families (#707 D2, Part 4) plus the conditions the "More filters"
-  # disclosure holds. Chips within a family compose as OR -- two accounts means
-  # "either of these" -- and the families compose as AND with each other and
-  # with the disclosure.
+  # The chips' families; the other filters are the "More filters" form's.
   @chip_families ["types", "account_ids"]
-
-  # #732: the pickable columns — the human half of the API's `fields=` sparse
-  # fieldset (FR-37). Keys follow the serializers' field names where a field
-  # exists there; `security` and `account` are the human joins over the id
-  # fields — `account` over `cash_account_id` (and a transfer's
-  # `counter_cash_account_id`), else `securities_account_id` (#1084).
-  # The running-balance column is deliberately NOT here: it stays governed by
-  # its own rule (exactly one account narrowed), because a picker that can
-  # summon it outside that narrowing would fake a meaningless balance.
-  # The amount rides in the defaults (#786): a dividend row shows what was
-  # paid, not only its quantity. The currency is the amount's suffix, so its
-  # own column stays in the picker rather than in the defaults. The account
-  # rides in them too (#1084, pick J3.2 A): the amount beside it is that
-  # account's view, and a cash booking names nothing else.
-  @tx_column_defaults [
-    "date",
-    "type",
-    "security",
-    "account",
-    "quantity",
-    "price",
-    "gross_amount"
-  ]
-  @tx_column_keys @tx_column_defaults ++ ["currency", "fees", "taxes", "notes"]
-  @numeric_columns ["quantity", "price", "gross_amount", "fees", "taxes"]
 
   # The drawer's decimal fields, read by the one decimal-input rule (#869).
   # `gross_amount` is sent only by the stored cash's field (#1371),
@@ -100,7 +73,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      |> assign(:success, nil)
      |> assign(:form_errors, %{})
      |> assign(:sell_preview, nil)
-     |> assign(:tx_columns, @tx_column_defaults)
+     |> assign(:tx_columns, HistoryTable.default_columns())
      |> assign(:column_picker_open?, false)
      |> assign(:booking_open?, false)
      |> assign(:editing_id, nil)
@@ -215,11 +188,11 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                 <AppShell.icon name={:filter} />
                 <%= gettext("Filter") %>
                 <span
-                  :if={active_chip_count(assigns) > 0}
+                  :if={HistoryFilters.active_chip_count(assigns) > 0}
                   class="badge"
                   data-role="filter-sheet-count"
                 >
-                  <%= active_chip_count(assigns) %>
+                  <%= HistoryFilters.active_chip_count(assigns) %>
                 </span>
               </button>
 
@@ -250,7 +223,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                   toggles, so they carry aria-pressed rather than aria-current,
                   and the pressed state shows on the border as well as the tint
                   so it survives forced colours (UX-DR7). --%>
-            <.chip_families
+            <HistoryFilters.chip_families
               prefix="tx"
               layout={:row}
               filters={@filters}
@@ -279,7 +252,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                  remedy, with the way back to every booking. --%>
             <LedgerChecks.filter_note :if={@dq_filter} filter={@dq_filter} />
 
-            <.more_filters
+            <HistoryFilters.more_filters
               id="transaction-more-filters"
               form_id="transaction-filters"
               filters={@filters}
@@ -311,7 +284,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                     <AppShell.icon name={:x} />
                   </button>
                 </header>
-                <.chip_families
+                <HistoryFilters.chip_families
                   prefix="sheet"
                   layout={:sheet}
                   filters={@filters}
@@ -321,7 +294,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                   since={@since}
                 />
                 <div class="filter-sheet__family">
-                  <.more_filters
+                  <HistoryFilters.more_filters
                     id="sheet-more-filters"
                     form_id="sheet-transaction-filters"
                     filters={@filters}
@@ -350,47 +323,10 @@ defmodule PortfolixirWeb.TransactionManagementLive do
               </dialog>
             <% end %>
 
-            <div id="transaction-summary" class="transaction-summary" role="status">
-              <span class="summary-total">
-                <strong data-role="summary-total"><%= @summary.total %></strong>
-                <%= gettext("transactions") %>
-              </span>
-              <%= for row <- @summary.by_type do %>
-                <span class="summary-type" data-type={row.type}>
-                  <%= tx_type_label(row.type) %>:
-                  <strong data-role="summary-count"><%= row.count %></strong>
-                  · <.currency_totals totals={row.totals} />
-                </span>
-              <% end %>
-              <%!-- S35 L4 (#1577): the transfers across two currencies no sum
-                   adds, counted, and where each is corrected (listed, never
-                   rewritten). --%>
-              <%!-- The closing act: the link keeps the changed-since cut, so
-                   the count and the list it opens agree. --%>
-              <.link
-                :if={@summary.left_out > 0}
-                patch={history_path(@since && @since.raw, %{check: "cross_currency_transfer"})}
-                class="summary-left-out"
-                data-role="summary-left-out"
-              >
-                <%= ngettext(
-                  "%{count} transfer across two currencies not summed",
-                  "%{count} transfers across two currencies not summed",
-                  @summary.left_out
-                ) %>
-              </.link>
-              <%!-- #1435 (4), L5 (board ux-design-2026-11-12-sprint29/06 ⑨):
-                   the set and the currency on the line, how each kind is
-                   summed behind its ⓘ (I1). --%>
-              <div class="summary-basis" data-role="summary-basis">
-                <%= gettext("Counts and the cash moved per kind of the transactions this filter selects, summed per currency and not converted.") %>
-                <AppShell.section_info>
-                  <:line>
-                    <%= gettext("Each kind is summed in its own direction; a sell whose fees and taxes exceed its proceeds lowers the sells' sum.") %>
-                  </:line>
-                </AppShell.section_info>
-              </div>
-            </div>
+            <HistoryTable.history_summary
+              summary={@summary}
+              left_out_path={history_path(@since && @since.raw, %{check: "cross_currency_transfer"})}
+            />
 
             <%= if Enum.empty?(@filtered_transactions) do %>
               <div id="transaction-no-match" class="empty-state" role="status">
@@ -416,189 +352,22 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                   on_change="set_tx_columns"
                   on_close="close_column_picker"
                   toggle_id="tx-column-toggle"
-                  groups={tx_column_groups()}
+                  groups={HistoryTable.column_groups()}
                   selected={@tx_columns}
                 />
               </div>
-              <div
-                id="transaction-table-wrapper"
-                class="data-table-wrapper"
-                phx-hook="ColumnPrefs"
-                data-storage-key="transactions.columns"
-                data-restore-event="set_tx_columns"
-                data-current-columns={Jason.encode!(@tx_columns)}
-              >
-                <table id="transaction-list">
-                  <thead>
-                    <tr>
-                      <th :for={key <- @tx_columns} {num_attrs(key)}><%= tx_column_label(key) %></th>
-                      <%!-- The running balance is only meaningful for ONE
-                            account, so the column appears exactly when the
-                            chips narrow to one and not before — never via the
-                            picker. --%>
-                      <th :if={@balance_account} class="num col-subject">
-                        <%= gettext("Balance") %>
-                        <small><%= @balance_account.currency_code %></small>
-                      </th>
-                      <%!-- #809: row actions behind the kebab, never as
-                            standing buttons on every row (Tables pattern). --%>
-                      <th class="row-actions-head">
-                        <span class="visually-hidden"><%= gettext("Actions") %></span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <%= for group <- grouped_by_month(@filtered_transactions) do %>
-                      <tr class="tx-group-head" data-month-group={group.id}>
-                        <th
-                          colspan={length(@tx_columns) + if(@balance_account, do: 2, else: 1)}
-                          scope="colgroup"
-                        >
-                          <%!-- #1083 (pick J3 A): the count alone. The sums
-                                per kind and currency are the summary's,
-                                above, under their basis line. --%>
-                          <span class="tx-group-month"><%= group.label %></span>
-                          <span class="tx-group-subtotal">
-                            <%= ngettext("%{count} transaction", "%{count} transactions", group.count,
-                              count: group.count) %>
-                          </span>
-                        </th>
-                      </tr>
-                      <%= for transaction <- group.transactions do %>
-                        <tr data-transaction={transaction.id}>
-                          <%= for key <- @tx_columns do %>
-                            <%= case key do %>
-                              <% "quantity" -> %>
-                                <%= if transaction.type == "split" do %>
-                                  <%!-- A split carries no quantity/price of
-                                        its own: show the ratio where the
-                                        quantity would be (E17 review,
-                                        finding 7), in the column's `.num`
-                                        alignment (#913). --%>
-                                  <td class="num" data-role="split-ratio">
-                                    <%= Figures.split_ratio_label(transaction) %>
-                                  </td>
-                                <% else %>
-                                  <td class="num"><%= Format.quantity(transaction.quantity) %></td>
-                                <% end %>
-                              <% "price" -> %>
-                                <%!-- #1073: the price with the digits it was
-                                      stored with (R10c), as the notes drawer
-                                      shows it. #1148 (board 03, pick N11 A):
-                                      in its own currency, the booking's, as
-                                      the value suffix; a dash carries none. --%>
-                                <%= if transaction.type == "split" or is_nil(transaction.price) do %>
-                                  <td class="num" data-role="price">—</td>
-                                <% else %>
-                                  <td class="num" data-role="price"><%= Format.stored_figure(transaction.price) %><small class="value-suffix"><%= transaction.currency_code %></small></td>
-                                <% end %>
-                              <% "gross_amount" -> %>
-                                <%!-- The booking's money as the cash account sees it,
-                                      the currency as the value's suffix (value-slot
-                                      rule, 2026-09-12). --%>
-                                <%= case Figures.tx_money(transaction) do %>
-                                  <% nil -> %>
-                                    <td class="num" data-role="amount">—<.dq_figure filter={@dq_filter} transaction={transaction} /></td>
-                                  <% amount -> %>
-                                    <td class="num" data-role="amount">
-                                      <%= Figures.signed_money(transaction, amount, @filters["account_ids"]) %><small class="value-suffix"><%= Figures.money_currency(transaction) %></small><.dq_figure filter={@dq_filter} transaction={transaction} />
-                                    </td>
-                                <% end %>
-                              <% "account" -> %>
-                                <%!-- #1084 (pick J3.2 A): the account the
-                                      amount moved through, each stored name
-                                      in its own <bdi> (H8.8). A name that
-                                      wraps (U1 review). --%>
-                                <td class="cell-name" data-role="account"><.arrow_names names={tx_accounts(transaction, @account_names)} /></td>
-                              <% "security" -> %>
-                                <%!-- #1155 (board 08, N14 = A): a twin's
-                                      identifier after its name, decided over
-                                      the loaded history. --%>
-                                <td {cell_attrs(key)} data-role="history-security"><%= tx_cell(transaction, key) %><SecurityNames.twin_id tag={@twin_ids[transaction.security_id]} /></td>
-                              <% _other -> %>
-                                <td {cell_attrs(key)}><%= tx_cell(transaction, key) %></td>
-                            <% end %>
-                          <% end %>
-                          <td :if={@balance_account} class="num col-subject" data-role="running-balance">
-                            <%!-- Absent, never repeated: a row that does not
-                                  move this account carries no balance, because
-                                  the previous row's figure would read as
-                                  "nothing happened here". --%>
-                            <%= running_balance(@running_balances, transaction) %>
-                          </td>
-                          <td class="row-actions">
-                            <.row_kebab id={"tx-kebab-#{transaction.id}"} transaction={transaction} open?={@row_menu_id == transaction.id} twin_tags={@twin_tags} />
-                          </td>
-                        </tr>
-                      <% end %>
-                    <% end %>
-                  </tbody>
-                </table>
-              </div>
-              <%!-- #799 (UX-DR27): under 560 px the history gives way to
-                   these two-line rows — the month heads stay; date · kind
-                   over the subject, the signed amount over the size the
-                   journal never showed. --%>
-              <ul id="transaction-phone-rows" class="phone-rows" aria-label={gettext("Transactions")}>
-                <%= for group <- grouped_by_month(@filtered_transactions) do %>
-                  <li class="phone-rows__group" data-month-group={group.id}>
-                    <span class="tx-group-month"><%= group.label %></span>
-                    <span class="tx-group-subtotal">
-                      <%= ngettext("%{count} transaction", "%{count} transactions", group.count,
-                        count: group.count) %>
-                    </span>
-                  </li>
-                  <li
-                    :for={transaction <- group.transactions}
-                    class="phone-row"
-                    data-role="phone-row"
-                    data-transaction={transaction.id}
-                  >
-                    <span class="phone-row__body">
-                      <span class="phone-row__name">
-                        <%= Format.date(transaction.date) %> · <%= tx_type_label(
-                          transaction.type
-                        ) %>
-                      </span>
-                      <%!-- The Konto cell's names where the booking has no
-                            security: a transfer names both of its accounts
-                            (U1 review), one span so they flow as one line. --%>
-                      <span :if={phone_subject(transaction, @account_names) != []} class="phone-row__ids">
-                        <span data-role="phone-subject"><.arrow_names names={phone_subject(transaction, @account_names)} /><SecurityNames.twin_id tag={@twin_ids[transaction.security_id]} /></span>
-                      </span>
-                    </span>
-                    <span class="phone-row__figures">
-                      <span class="phone-row__figure" data-role="phone-amount"><%= PrivacyMode.html(Figures.phone_amount(transaction, @filters["account_ids"])) %></span>
-                      <span :if={Figures.phone_size(transaction)} class="phone-row__figure2" data-role="phone-size">
-                        <%= PrivacyMode.html(Figures.phone_size(transaction)) %>
-                      </span>
-                      <span
-                        :if={@balance_account}
-                        class="phone-row__figure2"
-                        data-role="running-balance"
-                      >
-                        <%= gettext("Balance") %> <%= running_balance(@running_balances, transaction) %><small class="value-suffix"><%= @balance_account.currency_code %></small>
-                      </span>
-                    </span>
-                    <%!-- A ledger check's line (Sprint 23 V1) is the row's own
-                          note on its second grid line, under the body and the
-                          figures: as a figure it did not wrap and widened the
-                          figures until the first column broke the date and the
-                          kind mid-word (S33 closing act, 393 px). --%>
-                    <span
-                      :if={dq_figure(@dq_filter, transaction)}
-                      class="phone-row__note"
-                      data-role="dq-figure"
-                    ><%= PrivacyMode.html(LedgerChecks.figure_text(dq_figure(@dq_filter, transaction))) %></span>
-                    <.row_kebab
-                      id={"tx-phone-kebab-#{transaction.id}"}
-                      transaction={transaction}
-                      open?={@row_menu_id == transaction.id}
-                      twin_tags={@twin_tags}
-                    />
-                  </li>
-                <% end %>
-              </ul>
+              <HistoryTable.history_rows
+                months={@months}
+                columns={@tx_columns}
+                account_ids={@filters["account_ids"]}
+                account_names={@account_names}
+                balance_account={@balance_account}
+                running_balances={@running_balances}
+                dq_filter={@dq_filter}
+                row_menu_id={@row_menu_id}
+                twin_tags={@twin_tags}
+                twin_ids={@twin_ids}
+              />
             <% end %>
           <% end %>
           <%!-- #809: one open menu at a time, rendered outside the table so
@@ -620,7 +389,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
             id={"tx-row-menu-#{open_menu_transaction.id}"}
             trigger={"tx-kebab-#{open_menu_transaction.id}"}
             label={gettext("Transaction actions")}
-            caption_name={row_name(open_menu_transaction, @twin_tags)}
+            caption_name={HistoryTable.row_name(open_menu_transaction, @twin_tags)}
             caption_kind={gettext("Transaction")}
           >
             <button
@@ -788,11 +557,16 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     chips = Map.take(socket.assigns.filters, @chip_families)
 
     fields =
-      filters |> LiveParam.form() |> Map.take(Map.keys(default_filters()) -- @chip_families)
+      filters
+      |> LiveParam.form()
+      |> Map.take(Map.keys(HistoryFilters.default_filters()) -- @chip_families)
 
     {:noreply,
      socket
-     |> assign(:filters, default_filters() |> Map.merge(fields) |> Map.merge(chips))
+     |> assign(
+       :filters,
+       HistoryFilters.default_filters() |> Map.merge(fields) |> Map.merge(chips)
+     )
      |> apply_current_filters()}
   end
 
@@ -899,7 +673,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # the state-hiding defect the counted control exists to prevent. The sheet
   # stays open: the operator is still filtering.
   def handle_event("reset_filters", _params, socket) do
-    socket = assign(socket, :filters, default_filters())
+    socket = assign(socket, :filters, HistoryFilters.default_filters())
 
     if socket.assigns.since || socket.assigns.dq_filter do
       {:noreply, push_patch(socket, to: "/transactions")}
@@ -918,7 +692,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # selection is a broken table rather than a preference, so it falls back to
   # the defaults (the securities picker's precedent).
   def handle_event("set_tx_columns", %{"columns" => columns}, socket) when is_list(columns) do
-    chosen = safe_columns(columns, @tx_column_keys, @tx_column_defaults)
+    chosen = HistoryTable.choose_columns(columns)
 
     {:noreply,
      socket
@@ -1848,8 +1622,8 @@ defmodule PortfolixirWeb.TransactionManagementLive do
         |> Map.fetch!(:rows)
         |> MapSet.new(& &1.id),
       # --- S35 L4 end ---
-      twin_tags: twin_tags(transactions),
-      twin_ids: twin_ids(transactions)
+      twin_tags: HistoryTable.twin_tags(transactions),
+      twin_ids: HistoryTable.twin_ids(transactions)
     )
     |> refresh_dq_filter()
     |> apply_current_filters()
@@ -1872,33 +1646,22 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     if query == [], do: "/transactions", else: "/transactions?" <> URI.encode_query(query)
   end
 
-  # The overview filters (#414) run in memory over the already-loaded history:
-  # the local ledger is bounded, so a client-side narrow is instant and keeps
-  # the query path simple. The summary always reflects the current filter.
-  defp default_filters,
-    do: %{
-      "types" => [],
-      "account_ids" => [],
-      "security_id" => "",
-      "from" => "",
-      "to" => "",
-      "query" => ""
-    }
-
   defp apply_current_filters(socket) do
-    filters = Map.merge(default_filters(), socket.assigns[:filters] || %{})
+    filters = Map.merge(HistoryFilters.default_filters(), socket.assigns[:filters] || %{})
 
     filtered =
       socket.assigns.transactions
-      |> filter_transactions(filters)
-      |> filter_changed_since(socket.assigns[:since])
+      |> HistoryFilters.filter_transactions(filters)
+      |> HistoryFilters.filter_changed_since(socket.assigns[:since])
       |> Enum.filter(&LedgerChecks.member?(socket.assigns[:dq_filter], &1))
 
     assign(socket,
       filters: filters,
       filtered_transactions: filtered,
-      summary: summarise(filtered, socket.assigns[:cross_currency_ids] || MapSet.new()),
-      more_filters_count: more_filters_count(filters)
+      months: HistoryTable.grouped_by_month(filtered),
+      summary:
+        HistoryTable.summarise(filtered, socket.assigns[:cross_currency_ids] || MapSet.new()),
+      more_filters_count: HistoryFilters.more_filters_count(filters)
     )
     |> assign_running_balances(filters)
   end
@@ -1920,490 +1683,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   defp assign_running_balances(socket, _filters),
     do: assign(socket, balance_account: nil, running_balances: nil)
 
-  defp filter_transactions(transactions, filters) do
-    transactions
-    |> Enum.filter(&type_match?(&1, filters["types"]))
-    |> Enum.filter(&account_match?(&1, filters["account_ids"]))
-    |> Enum.filter(&security_match?(&1, filters["security_id"]))
-    |> Enum.filter(&from_match?(&1, filters["from"]))
-    |> Enum.filter(&to_match?(&1, filters["to"]))
-    |> Enum.filter(&query_match?(&1, filters["query"]))
-  end
-
-  # The in-memory mirror of the contexts' `updated_at > cut` delta cut
-  # (`updated_since:` in Ledger/Catalog): strictly after, by record change.
-  # Mirrored rather than re-queried because the running balance folds over
-  # the FULL history (see assign_running_balances) — narrowing the load
-  # would restate opening balances as zero. Parity with the query is pinned
-  # in changed_since_view_test.exs.
-  defp filter_changed_since(transactions, nil), do: transactions
-
-  defp filter_changed_since(transactions, %{cut: cut}),
-    do: Enum.filter(transactions, &(NaiveDateTime.compare(&1.updated_at, cut) == :gt))
-
-  defp type_match?(_tx, []), do: true
-  defp type_match?(tx, types), do: tx.type in types
-
-  # An account chip selects the rows that MOVE that account's money -- both legs
-  # of a cash transfer, and nothing that has no cash leg at all (a delivery, a
-  # split). Those rows are not this account's ledger, so they leave with it.
-  defp account_match?(_tx, []), do: true
-
-  defp account_match?(tx, ids) do
-    to_string(tx.cash_account_id) in ids or
-      to_string(Map.get(tx, :counter_cash_account_id)) in ids
-  end
-
-  defp more_filters_count(filters) do
-    ["security_id", "from", "to", "query"]
-    |> Enum.count(&(Map.get(filters, &1) not in ["", nil]))
-  end
-
-  defp security_match?(_tx, blank) when blank in ["", nil], do: true
-  defp security_match?(tx, id), do: to_string(tx.security_id) == id
-
-  defp from_match?(_tx, blank) when blank in ["", nil], do: true
-
-  defp from_match?(tx, str) do
-    case BoundedDate.parse(str) do
-      {:ok, date} -> Date.compare(tx.date, date) != :lt
-      _ -> true
-    end
-  end
-
-  defp to_match?(_tx, blank) when blank in ["", nil], do: true
-
-  defp to_match?(tx, str) do
-    case BoundedDate.parse(str) do
-      {:ok, date} -> Date.compare(tx.date, date) != :gt
-      _ -> true
-    end
-  end
-
-  defp query_match?(_tx, blank) when blank in ["", nil], do: true
-
-  defp query_match?(tx, query) do
-    needle = query |> String.trim() |> String.downcase()
-
-    haystack =
-      [tx.security && tx.security.name, tx.type, tx.notes, tx.currency_code]
-      |> Enum.reject(&is_nil/1)
-      |> Enum.join(" ")
-      |> String.downcase()
-
-    needle == "" or String.contains?(haystack, needle)
-  end
-
-  # #809: the row's kebab, on the table row and on the phone row. The menu
-  # itself is rendered once at the page level so its popover is never clipped
-  # by the table scroller.
-  attr(:id, :string, required: true)
-  attr(:transaction, :map, required: true)
-  attr(:open?, :boolean, required: true)
-  attr(:twin_tags, :map, default: %{})
-
-  # #870: named for its row through the shared trigger, the booking composed
-  # from its kind, its subject and its date — a twin security's subject with
-  # its ISIN (the closing act, UAT-13), so two twins' bookings of one day
-  # never share a name.
-  defp row_kebab(assigns) do
-    ~H"""
-    <AppShell.row_kebab
-      id={@id}
-      row={row_name(@transaction, @twin_tags)}
-      open={@open?}
-      phx-click="open_row_menu"
-      phx-value-id={@transaction.id}
-    />
-    """
-  end
-
-  defp row_name(transaction, twin_tags) do
-    AppShell.row_name([
-      tx_type_label(transaction.type),
-      kebab_subject(transaction, twin_tags),
-      Format.date(transaction.date)
-    ])
-  end
-
-  defp kebab_subject(%{security: %{name: name} = security}, twin_tags) when is_binary(name),
-    do: SecurityNames.label(twin_tags, security)
-
-  defp kebab_subject(transaction, _twin_tags),
-    do: account_name(transaction.cash_account) || account_name(transaction.securities_account)
-
-  # #1155 (board 08, N14 = A): the table rule's identifiers (ISIN, else WKN,
-  # else the number) over every security of the loaded history, so a filter
-  # never adds or removes a tag.
-  defp twin_ids(transactions) do
-    transactions
-    |> Enum.flat_map(fn
-      %{security: %{id: id, name: name} = security} when is_binary(name) ->
-        [%{security_id: id, isin: security.isin, wkn: security.wkn, name: name}]
-
-      _other ->
-        []
-    end)
-    |> Enum.uniq_by(& &1.security_id)
-    |> SecurityNames.twin_id_map(& &1.name)
-  end
-
-  defp twin_tags(transactions) do
-    transactions
-    |> Enum.flat_map(fn
-      %{security: %{id: _, name: name} = security} when is_binary(name) -> [security]
-      _other -> []
-    end)
-    |> SecurityNames.tags()
-  end
-
-  # #816: the three chip families, rendered twice — once as the desktop row
-  # and once stacked inside the phone sheet. `prefix` keeps the two copies'
-  # ids apart; both drive the same `toggle_filter` event, so the filter
-  # vocabulary is learned once and works in both places.
-  attr(:prefix, :string, required: true)
-  attr(:layout, :atom, required: true)
-  attr(:filters, :map, required: true)
-  attr(:cash_accounts, :list, required: true)
-  attr(:portfolio_tags, :map, required: true)
-  attr(:transactions, :list, required: true)
-  attr(:since, :any, default: nil)
-
-  defp chip_families(assigns) do
-    ~H"""
-    <%!-- Issue 1435 (Sprint 29 L2; board
-         ux-design-2026-11-12-sprint29/06-control-bar ④): the desktop row is
-         a bar of labelled controls folded into its label column, one line
-         per family, every account chip from one edge. --%>
-    <ControlBar.bar
-      :if={@layout == :row}
-      id="transaction-chips"
-      class="filter-bar"
-      fold={:always}
-      role="group"
-      aria-label={gettext("Filter the history")}
-    >
-      <:group label={gettext("Account")} label_id="tx-family-account">
-        <span class="filter-chips" role="group" aria-labelledby="tx-family-account">
-          <.account_chips
-            prefix={@prefix}
-            filters={@filters}
-            cash_accounts={@cash_accounts}
-            portfolio_tags={@portfolio_tags}
-            transactions={@transactions}
-          />
-        </span>
-      </:group>
-      <:group label={gettext("Type")} label_id="tx-family-type">
-        <span class="filter-chips" role="group" aria-labelledby="tx-family-type">
-          <.type_chips prefix={@prefix} filters={@filters} transactions={@transactions} />
-        </span>
-      </:group>
-      <:group label={gettext("Changed since")} label_id="tx-family-since">
-        <%!-- The desktop row keeps the id it has always had. --%>
-        <ChangedSince.chips id="changed-since-chips" since={@since} label_id="tx-family-since" />
-      </:group>
-    </ControlBar.bar>
-    <div
-      :if={@layout == :sheet}
-      class="filter-sheet__families"
-      role="group"
-      aria-label={gettext("Filter the history")}
-    >
-      <span class="filter-sheet__family">
-        <span class="filter-chips__family"><%= gettext("Account") %></span>
-        <.account_chips
-          prefix={@prefix}
-          filters={@filters}
-          cash_accounts={@cash_accounts}
-          portfolio_tags={@portfolio_tags}
-          transactions={@transactions}
-        />
-      </span>
-      <span class="filter-sheet__family">
-        <span class="filter-chips__family"><%= gettext("Type") %></span>
-        <.type_chips prefix={@prefix} filters={@filters} transactions={@transactions} />
-      </span>
-      <%!-- Only the sheet copy is prefixed, so #816 adds a surface without
-            renaming one. --%>
-      <ChangedSince.chips id={"#{@prefix}-changed-since-chips"} since={@since} />
-    </div>
-    """
-  end
-
-  attr(:prefix, :string, required: true)
-  attr(:filters, :map, required: true)
-  attr(:cash_accounts, :list, required: true)
-  attr(:portfolio_tags, :map, required: true)
-  attr(:transactions, :list, required: true)
-
-  # Chips are toggles, so they carry aria-pressed rather than aria-current,
-  # and the pressed state shows on the border as well as the tint so it
-  # survives forced colours (UX-DR7).
-  defp account_chips(assigns) do
-    ~H"""
-    <%= for account <- filter_account_options(@cash_accounts, @transactions) do %>
-      <button
-        type="button"
-        id={"#{@prefix}-chip-account-#{account.id}"}
-        class={["filter-chip", to_string(account.id) in @filters["account_ids"] && "is-active"]}
-        aria-pressed={to_string(to_string(account.id) in @filters["account_ids"])}
-        phx-click="toggle_filter"
-        phx-value-family="account"
-        phx-value-option={account.id}
-      >
-        <%= account.name %>
-        <AccountNames.portfolio_tag tags={@portfolio_tags} kind={:cash} id={account.id} />
-      </button>
-    <% end %>
-    """
-  end
-
-  attr(:prefix, :string, required: true)
-  attr(:filters, :map, required: true)
-  attr(:transactions, :list, required: true)
-
-  defp type_chips(assigns) do
-    ~H"""
-    <%= for type <- filter_type_options(@transactions) do %>
-      <button
-        type="button"
-        id={"#{@prefix}-chip-type-#{type}"}
-        class={["filter-chip", type in @filters["types"] && "is-active"]}
-        aria-pressed={to_string(type in @filters["types"])}
-        phx-click="toggle_filter"
-        phx-value-family="type"
-        phx-value-option={type}
-      >
-        <%= tx_type_label(type) %>
-      </button>
-    <% end %>
-    """
-  end
-
-  # The demoted conditions, rendered twice like the chips. The DESKTOP copy
-  # keeps the ids it has always had — "the desktop chip row untouched above
-  # 560 px" (#816) — and only the sheet copy is prefixed.
-  attr(:id, :string, required: true)
-  attr(:form_id, :string, required: true)
-  attr(:filters, :map, required: true)
-  attr(:transactions, :list, required: true)
-  attr(:more_filters_count, :integer, required: true)
-
-  defp more_filters(assigns) do
-    ~H"""
-    <details id={@id} class="more-filters">
-      <summary>
-        <AppShell.icon name={:filter} />
-        <%= gettext("More filters") %>
-        <%!-- A demoted control that hides active state is a worse defect
-              than the builder it replaces, so the count comes out to the
-              summary. --%>
-        <span :if={@more_filters_count > 0} class="badge" data-role="more-filters-count">
-          <%= @more_filters_count %>
-        </span>
-      </summary>
-      <form id={@form_id} phx-change="filter_changed" class="transaction-filters">
-        <label>
-          <span><%= gettext("Security") %></span>
-          <select name="filters[security_id]">
-            <option value=""><%= gettext("All securities") %></option>
-            <%= for {id, name} <- filter_security_options(@transactions) do %>
-              <option value={id} selected={@filters["security_id"] == id}><%= name %></option>
-            <% end %>
-          </select>
-        </label>
-        <label>
-          <span><%= gettext("From") %></span>
-          <input type="text" placeholder="YYYY-MM-DD" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" maxlength="10" name="filters[from]" value={@filters["from"]} />
-        </label>
-        <label>
-          <span><%= gettext("To") %></span>
-          <input type="text" placeholder="YYYY-MM-DD" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" maxlength="10" name="filters[to]" value={@filters["to"]} />
-        </label>
-        <label class="transaction-filters-search">
-          <span><%= gettext("Search") %></span>
-          <input
-            type="text"
-            name="filters[query]"
-            value={@filters["query"]}
-            phx-debounce="200"
-            placeholder={gettext("Security, type, notes…")}
-          />
-        </label>
-      </form>
-    </details>
-    """
-  end
-
-  # The count the Filter control carries: the active chips of the three
-  # families and the URL-driven `since` and `dq` filters, so a demoted
-  # control never hides state (#800's reason, #816's surface; `dq` since the
-  # stacked PR's closing act).
-  defp active_chip_count(assigns) do
-    filters = assigns.filters
-
-    length(Map.get(filters, "account_ids", [])) +
-      length(Map.get(filters, "types", [])) +
-      if(assigns[:since], do: 1, else: 0) +
-      if(assigns[:dq_filter], do: 1, else: 0)
-  end
-
-  # Sprint 23 V1 (board 01 ①a): under a ledger check's filter, a row's
-  # second line gives the figure the check compares with the amount above.
-  attr(:filter, :map, default: nil)
-  attr(:transaction, :map, required: true)
-
-  defp dq_figure(assigns) do
-    assigns = assign(assigns, :figure, dq_figure(assigns.filter, assigns.transaction))
-
-    ~H"""
-    <small :if={@figure} class="cell-note" data-role="dq-figure"><%= PrivacyMode.html(LedgerChecks.figure_text(@figure)) %></small>
-    """
-  end
-
-  defp dq_figure(nil, _transaction), do: nil
-  defp dq_figure(%{figures: figures}, %{id: id}), do: Map.get(figures, id)
-
-  # One figure per currency, so a total always names the money it is in.
-  attr(:totals, :list, required: true)
-
-  # A kind whose every booking is left out of the sums (#1577) has none.
-  defp currency_totals(%{totals: []} = assigns), do: ~H"—"
-
-  defp currency_totals(assigns) do
-    ~H"""
-    <span :for={{entry, index} <- Enum.with_index(@totals)} class="currency-total">
-      <%= if index > 0, do: " · " %><%= Format.money(entry.total) %>
-      <small><%= entry.currency %></small>
-    </span>
-    """
-  end
-
-  defp running_balance(nil, _transaction), do: "—"
-
-  defp running_balance(balances, transaction) do
-    case Map.get(balances, transaction.id) do
-      %Decimal{} = balance -> Format.money(balance)
-      nil -> "—"
-    end
-  end
-
-  # Section the (already date-desc) history into month chunks (#414
-  # follow-up). chunk_by works because the list is pre-sorted, so consecutive
-  # same-month rows are adjacent and order is preserved. A head carries its
-  # month's count and no sum (#1083, pick J3 A): an unsigned sum across kinds
-  # is neither a cash flow nor a turnover, and the summary above already
-  # states the sums per kind and currency under its basis line.
-  defp grouped_by_month(transactions) do
-    transactions
-    |> Enum.chunk_by(fn tx -> {tx.date.year, tx.date.month} end)
-    |> Enum.map(fn chunk ->
-      first = hd(chunk)
-
-      %{
-        id: month_group_id(first.date),
-        label: month_group_label(first.date),
-        transactions: chunk,
-        count: length(chunk)
-      }
-    end)
-  end
-
-  defp month_group_id(date) do
-    "#{date.year}-#{date.month |> Integer.to_string() |> String.pad_leading(2, "0")}"
-  end
-
-  # Month names through gettext (fix round), so the German history reads
-  # "März 2026" instead of leaking strftime's English %B — same precedent as
-  # the income matrix month abbreviations (Steve UAT, reconsolidation).
-  defp month_group_label(date), do: "#{month_name(date.month)} #{date.year}"
-
-  defp month_name(1), do: gettext("January")
-  defp month_name(2), do: gettext("February")
-  defp month_name(3), do: gettext("March")
-  defp month_name(4), do: gettext("April")
-  defp month_name(5), do: gettext("May")
-  defp month_name(6), do: gettext("June")
-  defp month_name(7), do: gettext("July")
-  defp month_name(8), do: gettext("August")
-  defp month_name(9), do: gettext("September")
-  defp month_name(10), do: gettext("October")
-  defp month_name(11), do: gettext("November")
-  defp month_name(12), do: gettext("December")
-
-  # #1577 (S35 L4): a stored transfer across two currencies moved one amount
-  # in two currencies (#1490), so it has no one currency to be summed in: its
-  # kind counts it, no sum adds it, and `left_out` says how many the filter
-  # holds, for the line that leads to where each is corrected.
-  defp summarise(transactions, left_out_ids) do
-    summed? = &(not MapSet.member?(left_out_ids, &1.id))
-
-    by_type =
-      transactions
-      |> Enum.group_by(& &1.type)
-      |> Enum.map(fn {type, list} ->
-        %{
-          type: type,
-          count: length(list),
-          totals: list |> Enum.filter(summed?) |> totals_by_currency()
-        }
-      end)
-      |> Enum.sort_by(& &1.type)
-
-    %{
-      total: length(transactions),
-      by_type: by_type,
-      left_out: Enum.count(transactions, &(not summed?.(&1)))
-    }
-  end
-
-  # Booked amounts are summed **per currency** and never across them. A single
-  # figure adding dollars to euros is not a smaller lie for being one number,
-  # and UX-DR21 asks a surface to name what it aggregates -- which a
-  # currency-less total cannot do. No conversion happens here: the summary
-  # counts what was booked, and converting it would make it a different figure
-  # that would then need its own rate basis.
-  defp totals_by_currency(transactions) do
-    transactions
-    |> Enum.group_by(&Figures.money_currency/1)
-    |> Enum.map(fn {currency, list} -> %{currency: currency, total: sum_amount(list)} end)
-    |> Enum.sort_by(& &1.currency)
-  end
-
-  # The same figure the Betrag cell shows (#1209), in the kind's direction: a
-  # kind's sum is the cash its bookings moved, and a sell whose fees exceed
-  # its proceeds takes its loss off the sells' sum.
-  defp sum_amount(transactions) do
-    Enum.reduce(transactions, Decimal.new(0), fn tx, acc ->
-      Decimal.add(acc, Figures.tx_money(tx) || Decimal.new(0))
-    end)
-  end
-
-  # The distinct types / securities actually present in the history drive the
-  # filter dropdowns, so the controls never offer a value that matches nothing.
-  defp filter_type_options(transactions) do
-    transactions |> Enum.map(& &1.type) |> Enum.uniq() |> Enum.sort()
-  end
-
-  defp filter_account_options(cash_accounts, transactions) do
-    used =
-      transactions
-      |> Enum.flat_map(&[&1.cash_account_id, Map.get(&1, :counter_cash_account_id)])
-      |> Enum.reject(&is_nil/1)
-      |> MapSet.new()
-
-    Enum.filter(cash_accounts, &MapSet.member?(used, &1.id))
-  end
-
-  defp filter_security_options(transactions) do
-    transactions
-    |> Enum.filter(& &1.security)
-    |> Enum.map(&{to_string(&1.security_id), &1.security.name})
-    |> Enum.uniq()
-    |> Enum.sort_by(&elem(&1, 1))
-  end
-
   # ADR-0024: the internal portfolio binding follows the chosen depot — no
   # user-facing portfolio decision. An unknown/blank depot id adds nothing and
   # lets the changeset report the missing depot.
@@ -2414,96 +1693,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
       %{portfolio_id: portfolio_id} -> Map.put(params, "portfolio_id", portfolio_id)
       _ -> params
     end
-  end
-
-  # -- #732 column registries -------------------------------------------------
-
-  # #850: the picker's groups, every key of `@tx_column_keys` in exactly one
-  # (the picker test pins that none is dropped).
-  defp tx_column_groups do
-    [
-      {gettext("Booking"), ~w(date type security account)},
-      {gettext("Amounts"), ~w(quantity price gross_amount fees taxes)},
-      {gettext("Other"), ~w(currency notes)}
-    ]
-    |> Enum.map(fn {legend, keys} -> {legend, Enum.map(keys, &{&1, tx_column_label(&1)})} end)
-  end
-
-  defp safe_columns(requested, all_keys, defaults) do
-    case Enum.filter(all_keys, &(&1 in requested)) do
-      [] -> defaults
-      chosen -> chosen
-    end
-  end
-
-  defp tx_column_label("date"), do: gettext("Date")
-  defp tx_column_label("type"), do: gettext("Type")
-  defp tx_column_label("security"), do: gettext("Security")
-  # The chips' word for the same accounts (#1084): a booking the chip
-  # "Demo Cash" selects reads "Demo Cash" in this column.
-  defp tx_column_label("account"), do: gettext("Account")
-  defp tx_column_label("quantity"), do: gettext("Quantity")
-  defp tx_column_label("price"), do: gettext("Price")
-  defp tx_column_label("currency"), do: gettext("Currency")
-  defp tx_column_label("gross_amount"), do: gettext("Amount")
-  defp tx_column_label("fees"), do: gettext("Fees")
-  defp tx_column_label("taxes"), do: gettext("Taxes")
-  defp tx_column_label("notes"), do: gettext("Notes")
-
-  # The date reads under the locale like every other figure in this table
-  # (#786 localized the numbers and left this one; the phone row beside it has
-  # read German since #799, so the two disagreed on one route).
-  defp tx_cell(transaction, "date"), do: Format.date(transaction.date)
-  defp tx_cell(transaction, "type"), do: tx_type_label(transaction.type)
-  defp tx_cell(transaction, "security"), do: transaction.security && transaction.security.name
-  defp tx_cell(transaction, "currency"), do: transaction.currency_code
-  defp tx_cell(transaction, "fees"), do: Format.money(transaction.fees)
-  defp tx_cell(transaction, "taxes"), do: Format.money(transaction.taxes)
-  defp tx_cell(transaction, "notes"), do: transaction.notes
-
-  # The Konto column's names (#1084, pick J3.2 A): the cash account the
-  # amount moved through — the account whose view the Betrag is — both of a
-  # cash transfer's, sender first; both depots of a security transfer, the
-  # sending one first, as the delete dialog's box names them (U1 review);
-  # without a cash account the depot (a delivery); a split names none.
-  # `phone_subject/2`'s order without the security, so the phone row stays
-  # the table condensed (UX-DR27). A receiving account or depot the page's
-  # lists do not carry is left out rather than named by id.
-  defp tx_accounts(%{type: "cash_transfer"} = transaction, names) do
-    [
-      account_name(transaction.cash_account),
-      Map.get(names.cash, transaction.counter_cash_account_id)
-    ]
-    |> Enum.reject(&is_nil/1)
-  end
-
-  defp tx_accounts(%{type: "security_transfer"} = transaction, names) do
-    [
-      account_name(transaction.securities_account),
-      Map.get(names.depots, transaction.counter_securities_account_id)
-    ]
-    |> Enum.reject(&is_nil/1)
-  end
-
-  defp tx_accounts(transaction, _names) do
-    case account_name(transaction.cash_account) ||
-           account_name(transaction.securities_account) do
-      nil -> []
-      name -> [name]
-    end
-  end
-
-  defp account_name(%{name: name}) when is_binary(name), do: name
-  defp account_name(_not_loaded_or_nil), do: nil
-
-  # Stored names joined by the app's arrow, each in its own <bdi> (H8.8) and
-  # the " → " outside them: the Konto cell and the phone row's subject.
-  attr(:names, :list, required: true)
-
-  defp arrow_names(assigns) do
-    ~H"""
-    <%= for {name, index} <- Enum.with_index(@names) do %><%= if index > 0, do: " → " %><bdi><%= name %></bdi><% end %>
-    """
   end
 
   # Human, localized labels for the stored type enum; the form value and the
@@ -2601,27 +1790,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     do: ExcludedSales.definition(reason)
 
   defp sell_preview_hint(_lot), do: nil
-
-  defp num_attrs(key) when key in @numeric_columns, do: %{class: "num"}
-  defp num_attrs(_key), do: %{}
-
-  # A body cell's class (U1 review): the history is a reading table that
-  # fits its wrapper, so the names wrap (`.cell-name`), the date and the kind
-  # stay on one line, and a figure is `.num`, which never wraps.
-  defp cell_attrs("date"), do: %{class: "cell-date"}
-  defp cell_attrs("type"), do: %{class: "cell-kind"}
-  defp cell_attrs("security"), do: %{class: "cell-name"}
-  defp cell_attrs(key), do: num_attrs(key)
-
-  # The phone row's lines (#799): the subject the booking touched, the money
-  # as the cash account sees it with its currency, and the size — quantity ×
-  # price, the quantity alone, a split's ratio — where the booking has one.
-  # The subject is the security, else the Konto cell's names: a cash
-  # transfer names both of its accounts, sender first, so a row that reads
-  # as arriving in the receiver's view still says where the money came from
-  # (U1 review).
-  defp phone_subject(%{security: %{name: name}}, _names) when is_binary(name), do: [name]
-  defp phone_subject(transaction, names), do: tx_accounts(transaction, names)
 
   # Only offer depots that have a usable linked cash account; a depot without one
   # can never form a valid transaction, so it must not be a selectable dead end.

@@ -338,8 +338,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         "a sum over the buys the sale's row lists beneath it, each with the " <>
           "hindsight read's reinvestment.buys[].amount_taken"
     ],
-    {"lib/portfolixir_web/live/transaction_management_live.ex",
-     "PortfolixirWeb.TransactionManagementLive.sum_amount/1"} => [
+    {"lib/portfolixir_web/live/transactions/history_table.ex",
+     "PortfolixirWeb.Transactions.HistoryTable.sum_amount/1"} => [
       no_twin:
         "the summary's per-kind, per-currency sum over the bookings the list shows, " <>
           "each the row's Betrag cell (the same tx_money/1)"
