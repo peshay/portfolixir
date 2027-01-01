@@ -88,14 +88,14 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   @padding_top 16
   @padding_right 24
   @padding_bottom 28
-  @padding_left 56
-  # The stack's plot in these units: from 88 to 936 across, 16 to 292 down
-  # (#1366 gave it the wider left margin). Since Sprint 38 K3 its values
-  # stand in the chart language's gutter, beside the plot at every width
-  # (`ChartPlot.frame/1`), and the plot is these units stretched to its
-  # slot; the units stay, so the Total line at „ab 0“ (I43), drawn in the
-  # same units, still meets its top edge to the hundredth.
-  @stack_padding_left 88
+  # The plot of the stack and of the lines in these units: from 88 to 936
+  # across, 16 to 292 down (#1366 gave it the wider left margin). Since
+  # Sprint 38 K3 the values stand in the chart language's gutter, beside the
+  # plot at every width (`ChartPlot.frame/1`), and the plot is these units
+  # stretched to its slot; the units stay, so the Total line at „ab 0“
+  # (I43), drawn in the same units, still meets its top edge to the
+  # hundredth.
+  @padding_left 88
   @max_points 400
 
   # -- the bar ---------------------------------------------------------------------
@@ -417,9 +417,6 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
         legend: legend(bands, geometry),
         by_key: Map.new(bands, &{&1.key, &1}),
         ticks: plot_ticks(geometry, index, privacy?),
-        box:
-          {@stack_padding_left, @padding_top, @width - @padding_right - @stack_padding_left,
-           @height - @padding_top - @padding_bottom},
         other?: Enum.any?(assigns.result.bands, &(&1.kind == :other))
       )
 
@@ -451,7 +448,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
               ticks={@ticks}
               from={@geometry.first_date}
               to={@geometry.last_date}
-              box={@box}
+              box={plot_box()}
               points={@geometry.points}
             >
               <path
@@ -556,6 +553,11 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     """
   end
 
+  defp plot_box do
+    {@padding_left, @padding_top, @width - @padding_right - @padding_left,
+     @height - @padding_top - @padding_bottom}
+  end
+
   defp filters?(assigns), do: assigns.drill_paths != %{} or assigns.filters != %{}
 
   # Fewer than two days draw no plot (DESIGN.md, the chart language): its
@@ -593,8 +595,16 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     result = assigns.result
     parent = result.parent
     others = Enum.reject(result.bands, &(parent && &1.key == parent.key))
-    legend = if parent, do: [parent | others], else: others
-    geometry = lines_geometry(result.dates, legend)
+
+    # Before the first booking there is no day to place a line by.
+    legend =
+      cond do
+        result.dates == [] -> []
+        parent -> [parent | others]
+        true -> others
+      end
+
+    geometry = if legend != [], do: lines_geometry(result.dates, legend)
 
     assigns =
       assign(assigns,
@@ -602,11 +612,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
         legend: legend,
         # The thin lines first, the bold one last, on top.
         drawn: Enum.reverse(legend),
-        geometry: geometry,
-        width: @width,
-        height: @height,
-        plot_left: @padding_left,
-        plot_right: @width - @padding_right
+        geometry: geometry
       )
 
     ~H"""
@@ -621,38 +627,25 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
       <% else %>
         <div class="stack-figure__body">
           <Line.too_few_days :if={not plot?(@result)} count={length(@result.dates)} />
+          <%!-- The stack's plot (rules 4, 5 and 8 of the chart language),
+               for the stack's reason: as SVG text the values lay on each
+               other on a phone. --%>
           <div
             :if={plot?(@result)}
-            class="stack-figure__chart"
+            class="stack-figure__chart stack-parts"
             id={"lines-figure-chart" <> @id_suffix}
-            phx-hook="ChartScale"
+            data-plot-slot
           >
-            <svg
-              class="stack-chart lines-chart"
-              role="img"
-              aria-label={lines_aria_label(@result)}
-              viewBox={"0 0 #{@width} #{@height}"}
-              preserveAspectRatio="xMidYMid meet"
-              width="100%"
-              data-points={@geometry.points}
-              data-plot-top={coord(@geometry.plot_top)}
+            <ChartPlot.frame
+              id={"lines-plot" <> @id_suffix}
+              chart="lines"
+              label={lines_aria_label(@result)}
+              ticks={@geometry.ticks}
+              from={List.first(@result.dates)}
+              to={List.last(@result.dates)}
+              box={plot_box()}
+              points={@geometry.points}
             >
-              <g class="chart-axes" stroke="currentColor" stroke-opacity="0.15">
-                <line
-                  :for={{_value, y} <- @geometry.ticks}
-                  x1={@plot_left}
-                  y1={coord(y)}
-                  x2={@plot_right}
-                  y2={coord(y)}
-                />
-              </g>
-              <line
-                class="chart-zeroline"
-                x1={@plot_left}
-                y1={coord(@geometry.zero_y)}
-                x2={@plot_right}
-                y2={coord(@geometry.zero_y)}
-              />
               <g
                 :for={line <- @drawn}
                 class={[
@@ -672,35 +665,17 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                   stroke={line_stroke(line, @parent, @colors)}
                 />
               </g>
+              <%!-- A dot is a stroke without length: a circle would be
+                   stretched with the plot. --%>
               <%= for line <- @drawn, start = Map.get(@geometry.starts, line.key) do %>
-                <circle
-                  class="stack-line-start"
+                <path
+                  class={["stack-line-start", bold?(line, @parent) && "stack-line-start--bold"]}
                   data-band={line.key}
-                  cx={coord(start.x)}
-                  cy={coord(start.y)}
-                  r={if bold?(line, @parent), do: "4", else: "3.2"}
-                  fill={line_stroke(line, @parent, @colors)}
+                  d={"M#{coord(start.x)},#{coord(start.y)} h0"}
+                  stroke={line_stroke(line, @parent, @colors)}
                 />
               <% end %>
-              <g class="chart-axis-labels">
-                <text
-                  :for={{{value, y}, index} <- Enum.with_index(@geometry.ticks)}
-                  class={["chart-axis-y", index == length(@geometry.ticks) - 1 && "is-top"]}
-                  x={@plot_left - 6}
-                  y={coord(y)}
-                  text-anchor="end"
-                  dominant-baseline="central"
-                >
-                  <%= percent_tick(value, @geometry.places) %>
-                </text>
-                <text class="chart-axis-x" x={@plot_left} y={@height - 6} text-anchor="start">
-                  <%= Format.date(List.first(@result.dates)) %>
-                </text>
-                <text class="chart-axis-x" x={@plot_right} y={@height - 6} text-anchor="end">
-                  <%= Format.date(List.last(@result.dates)) %>
-                </text>
-              </g>
-            </svg>
+            </ChartPlot.frame>
           </div>
           <%!-- `data-rows`: in a dashboard section under 440 px each line
                is a row, its name and its TTWROR (Sprint 41 F3). --%>
@@ -788,7 +763,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   # The bold line in the text colour, every other in its band's colour.
   defp line_stroke(line, parent, colors) do
-    if bold?(line, parent), do: "currentColor", else: Map.get(colors, line.key) || "currentColor"
+    if bold?(line, parent),
+      do: "var(--color-text)",
+      else: Map.get(colors, line.key) || "var(--color-text)"
   end
 
   # The tooltip: the name and the TTWROR, and where a line starts late, its
@@ -927,8 +904,13 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     plot_left = @padding_left * 1.0
     plot_right = (@width - @padding_right) * 1.0
 
+    # By its date, as the stack's, so a day stands over its date.
+    first = List.first(dates)
+    days = max(Date.diff(List.last(dates), first), 1)
+    by_index = List.to_tuple(dates)
+
     x = fn i ->
-      if count <= 1, do: plot_left, else: plot_left + (plot_right - plot_left) * i / (count - 1)
+      plot_left + (plot_right - plot_left) * Date.diff(elem(by_index, i), first) / days
     end
 
     y = fn v -> plot_bottom - (plot_bottom - plot_top) * (v - lo) / (hi - lo) end
@@ -959,17 +941,14 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     ticks =
       Stream.iterate(lo, &(&1 + step))
       |> Enum.take_while(&(&1 <= hi + step / 1000))
-      |> Enum.map(&{&1, y.(&1)})
+      |> Enum.map(fn value ->
+        # The steps add up to zero within a rounding error.
+        zero? = abs(value) < step / 1000
+        value = if zero?, do: 0.0, else: value
+        %{y: y.(value), text: percent_tick(value, places(step)), zero: zero?}
+      end)
 
-    %{
-      points: MapSet.size(sampled),
-      plot_top: plot_top,
-      paths: paths,
-      starts: starts,
-      zero_y: y.(0.0),
-      ticks: ticks,
-      places: places(step)
-    }
+    %{points: MapSet.size(sampled), paths: paths, starts: starts, ticks: ticks}
   end
 
   # The runs of consecutive days on which a line has a point, each a list
@@ -1251,7 +1230,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     ticks = ChartAxis.ticks(lo, hi, own, step)
     plot_top = @padding_top * 1.0
     plot_bottom = (@height - @padding_bottom) * 1.0
-    plot_left = @stack_padding_left * 1.0
+    plot_left = @padding_left * 1.0
     plot_right = (@width - @padding_right) * 1.0
     first = List.first(dates)
     days = max(Date.diff(List.last(dates), first), 1)

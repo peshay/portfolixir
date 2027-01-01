@@ -6554,6 +6554,7 @@ details[open] > .disclosure-summary .disclosure-chevron {
 .perf-badge .is-flat {
   color: var(--color-text-muted);
 }
+.perf-badge-of,
 .perf-badge-sep,
 .perf-badge-period {
   color: var(--color-text-muted);
@@ -6836,45 +6837,11 @@ details[open] > .disclosure-summary .disclosure-chevron {
     grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
   }
 }
-.stack-chart {
-  display: block;
-  background: var(--color-chart-surface);
-  border-radius: 6px;
-}
-/* The stack's axis labels are the shared chart's (the closing act's design
-   critic, D1): the muted colour and the mono font, 9 CSS px at every chart
-   width through --chart-upx, which the ChartScale hook writes with
-   ChartCrosshair's own measurement. Without a rule they were the SVG's
-   default black, unreadable on the dark plot, and 6 px at 390 px. On a
-   narrow chart the hook flags data-axis-inside, and the values move inside
-   the plot as the shared chart's do, over a halo in the colour the stack's
-   plot is painted, --color-chart-surface. */
-.stack-chart .chart-axis-labels text {
-  fill: var(--color-text-muted);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: calc(9px * var(--chart-upx, 1));
-}
-.stack-figure__chart[data-axis-inside] .stack-chart .chart-axis-y {
-  text-anchor: start;
-  dominant-baseline: alphabetic;
-  transform: translate(calc(6px + 4px * var(--chart-upx, 1)), calc(-3px * var(--chart-upx, 1)));
-  paint-order: stroke;
-  stroke: var(--color-chart-surface);
-  stroke-width: calc(3px * var(--chart-upx, 1));
-  stroke-linejoin: round;
-}
-.stack-figure__chart[data-axis-inside] .stack-chart .chart-axis-y.is-top {
-  dominant-baseline: central;
-  transform: translate(calc(6px + 4px * var(--chart-upx, 1)), 0);
-}
 /* Sprint 38 K3: a band is a part of the chart language (board 02 ②); its
    wash, its edge and its hover are painted in the language's region, which
    replaced I33's 0.8 and the lighter part below zero of issue 1426. */
 .stack-band[phx-click] {
   cursor: pointer;
-}
-.stack-chart .chart-zeroline {
-  stroke-opacity: 0.8;
 }
 /* The basis line ends in the section's ⓘ, which holds the method (I1). */
 .stack-basis {
@@ -6948,8 +6915,13 @@ details[open] > .disclosure-summary .disclosure-chevron {
 /* FR-57 (board 03): the TTWROR series at a level, one line per band in the
    band's colour, the view's or the filter's line bold in the text colour and
    on top; a wide transparent stroke under each line is its hit target, so a
-   1.6-unit line takes a click as a band does. A late band's first point is a
-   dot. */
+   line of 1.6 px takes a click as a band does. A late band's first point is a
+   dot, the round end of a stroke without length. The strokes keep their width
+   where the plot is stretched. */
+.stack-line path,
+.stack-line-start {
+  vector-effect: non-scaling-stroke;
+}
 .stack-line__stroke {
   fill: none;
   stroke-width: 1.6;
@@ -6972,8 +6944,13 @@ details[open] > .disclosure-summary .disclosure-chevron {
   stroke-width: 2.6;
 }
 .stack-line-start {
-  stroke: var(--color-chart-surface);
-  stroke-width: 1;
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.stack-line-start--bold {
+  stroke-width: 8;
 }
 .lines-legend__parent td {
   font-weight: 700;
@@ -20401,11 +20378,7 @@ th .table-sort.dips-sort {
 
   .dashboard-widget svg text,
   .dashboard-widget .chart-frame .security-chart .chart-axis-labels text,
-  .dashboard-widget .chart-frame[data-axis-inside] .security-chart text,
-  /* „Wertentwicklung“'s lines at a level of the % series (the S41
-     closing act, gate lens, finding 2): the stack's 9 px rule outranked
-     the line above, so their axis read 9 px on a phone. */
-  .dashboard-widget .stack-chart .chart-axis-labels text {
+  .dashboard-widget .chart-frame[data-axis-inside] .security-chart text {
     font-size: calc(12px * var(--chart-upx, 1));
   }
 }

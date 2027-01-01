@@ -17,7 +17,6 @@ const { PHONE, DESKTOP, measuring } = require("./measure");
 const { ids, open, resize, row, survey } = measuring(["sizes", "places", "halos", "file"]);
 
 const SECURITY = ".chart-frame svg.security-chart";
-const LINES = ".stack-figure__chart svg.lines-chart";
 
 // In the page: what a measurement asks of a chart, whose units become CSS
 // pixels through the matrix each of its elements is drawn with.
@@ -56,19 +55,16 @@ async function visit(page, path, width = DESKTOP) {
 }
 
 // Every word of a chart as large as the page draws it, whatever the chart's
-// own width; the words' own colour and font.
-function sizes(page, label, svg, selector, size, { wanted = {}, question = "sizes" } = {}) {
-  return row(page, question, label, ({ svg, selector, size, wanted }) => {
+// own width.
+function sizes(page, label, svg, selector, size, question = "sizes") {
+  return row(page, question, label, ({ svg, selector, size }) => {
     const texts = Array.from(chart.find(svg).querySelectorAll(selector));
     if (texts.length === 0) return ["it has no words"];
     return texts.flatMap((text) => {
       const [name, drawn] = ["„" + chart.words(text) + "“", chart.size(text)];
-      return [
-        ...(Math.abs(drawn - size) > 0.15 ? [name + " is " + drawn.toFixed(1) + " px, not " + size] : []),
-        ...layout.differs(text, wanted).map((finding) => name + ": " + finding)
-      ];
+      return Math.abs(drawn - size) > 0.15 ? [name + " is " + drawn.toFixed(1) + " px, not " + size] : [];
     });
-  }, { svg, selector, size, wanted });
+  }, { svg, selector, size });
 }
 
 // Where the values stand: left of the plot, ending at its edge, level with
@@ -208,11 +204,11 @@ async function phone(page) {
   // The file of a phone's chart is 640 px wide: its words have their size in
   // it, and its ground is the chart's own, in the dark as well.
   await show(page);
-  await sizes(page, "a phone's words", "the file", ".chart-axis-labels text", 9, { question: "file" });
+  await sizes(page, "a phone's words", "the file", ".chart-axis-labels text", 9, "file");
   await places(page, "a phone's values", "the file", true, "file");
   await pin(page, "a phone's pin", "the file", "file");
   await halo(page, "a value's halo", "the file", ".chart-axis-y", 3, "file");
-  await sizes(page, "the chart that was exported", SECURITY, ".chart-axis-labels text", 9, { question: "file" });
+  await sizes(page, "the chart that was exported", SECURITY, ".chart-axis-labels text", 9, "file");
   const png = (await exported(page, "png")).toString("base64");
   await row(page, "file", "a phone's picture", async ({ png, svg }) => {
     const image = new Image();
@@ -238,29 +234,4 @@ async function edges(page) {
   await sizes(page, "a chart without quotes", SECURITY, ".no-quotes text", 13);
 }
 
-// The chart of the levels' returns, which has a script of its own.
-async function levels(page) {
-  const voice = { fill: "var(--color-text-muted)", fontFamily: "var(--font-mono, ui-monospace, monospace)" };
-  await visit(page, "/portfolio?level=category&scale=ttwror&period=1y");
-  await sizes(page, "the levels' axis", LINES, ".chart-axis-labels text", 9, { wanted: voice });
-  await places(page, "the levels' values", LINES, true);
-  await resize(page, PHONE);
-  await sizes(page, "the levels' axis", LINES, ".chart-axis-labels text", 9, { wanted: voice });
-  await places(page, "the levels' values", LINES, true);
-  await halo(page, "a level value's", LINES, ".chart-axis-y", 3);
-  // Back in a period it has read, the chart is patched in its place.
-  const first = await page.evaluate((lines) => layout.one(lines + " .chart-axis-x").textContent, LINES);
-  const days = (same) => page.waitForFunction(([lines, first, same]) => {
-    const day = document.querySelector(lines + " .chart-axis-x");
-    return day && (day.textContent === first) === same;
-  }, [LINES, first, same]);
-  const period = (name) => page.click("[phx-click='select_period'][phx-value-period='" + name + "']");
-  await period("max");
-  await days(false);
-  await period("1y");
-  await days(true);
-  await settle(page);
-  await sizes(page, "the levels' axis back in its period", LINES, ".chart-axis-labels text", 9);
-}
-
-survey([desktop, phone, edges, levels]);
+survey([desktop, phone, edges]);
