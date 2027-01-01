@@ -12,9 +12,10 @@ defmodule PortfolixirWeb.Api.V1.PerformanceController do
     with {:ok, id} <- IdParam.parse(portfolio_id),
          portfolio when not is_nil(portfolio) <- Portfolios.get_portfolio(id),
          {:ok, view} <- ViewParam.resolve(params),
-         {:ok, period} <- PeriodParam.resolve(params) do
+         {:ok, period} <- PeriodParam.resolve(params),
+         {:ok, calendar} <- PeriodParam.calendar(params) do
       include_series? = Map.get(params, "series") in ["true", "1"]
-      opts = Keyword.put(ViewParam.opts(view), :period, period)
+      opts = [period: period, calendar: calendar] ++ ViewParam.opts(view)
 
       case Performance.for_portfolio(id, opts) do
         {:ok, result} ->
@@ -36,6 +37,7 @@ defmodule PortfolixirWeb.Api.V1.PerformanceController do
       # A malformed year or half-given range (#563) is a plain 422, matching
       # the unknown-period contract.
       {:error, :invalid_period} -> invalid_period(conn)
+      {:error, :calendar} -> unprocessable(conn, %{calendar: ["is invalid: true or false"]})
       :view_not_found -> not_found(conn)
     end
   end

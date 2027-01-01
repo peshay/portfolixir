@@ -2224,11 +2224,45 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       unvalued_cash_accounts: Enum.map(result.unvalued_cash_accounts, &unvalued_cash_account/1)
     }
 
+    base = put_calendar(base, result)
+
     if include_series? do
       Map.put(base, :series, Enum.map(result.series, &performance_point/1))
     else
       base
     end
+  end
+
+  # ADR-0063 §3: the months and years, where the read was asked for them.
+  defp put_calendar(payload, %{calendar: calendar}) do
+    Map.put(payload, :calendar, %{
+      start_date: date(calendar.start_date),
+      end_date: date(calendar.end_date),
+      years: Enum.map(calendar.years, &calendar_year/1),
+      computation_basis:
+        calendar.computation_basis
+        |> computation_basis()
+        |> Map.merge(Map.take(calendar.computation_basis, ~w(window_rule time_zone assumptions)a))
+    })
+  end
+
+  defp put_calendar(payload, _result), do: payload
+
+  defp calendar_year(year) do
+    %{
+      year: year.year,
+      return: decimal(year.return),
+      result: decimal(year.result),
+      months:
+        Map.new(year.months, fn {month, figures} ->
+          {Integer.to_string(month),
+           %{
+             return: decimal(figures.return),
+             result: decimal(figures.result),
+             partial: figures.partial
+           }}
+        end)
+    }
   end
 
   # The metric's computation basis (AGENTS.md analytics rule): stated in the

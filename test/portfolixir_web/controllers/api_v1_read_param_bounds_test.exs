@@ -96,7 +96,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     asset_class_caps consumer ack_cursor page max_rows assignment actor_type operation
     include_scenarios security_id portfolio_id
     securities_account_id classification_id category_id cluster_id plan_id view_id target_id
-    running_balance_for min_depth include_manual order trades_limit)
+    running_balance_for min_depth include_manual order trades_limit calendar)
   @numbers ~w(offset days year top_n tax_year windows)
   @dates ~w(from to as_of since due_before)
 
@@ -136,7 +136,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     (@portfolio <> "/holdings") => ~w(fields securities_account_id security_id),
     (@portfolio <> "/valuation") => ~w(include_positions view),
     (@portfolio <> "/income") => ~w(limit),
-    (@portfolio <> "/performance") => ~w(view),
+    (@portfolio <> "/performance") => ~w(calendar view),
     (@portfolio <> "/performance/benchmark") => ~w(benchmark view),
     (@portfolio <> "/performance/contribution") => ~w(view),
     (@portfolio <> "/performance/bands") => ["view" | @bands],
@@ -152,6 +152,8 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     (@portfolio <> "/plans") => ~w(classification_id),
     "/api/v1/views/:view_id/valuation" => ~w(include_positions),
     "/api/v1/valuation" => ~w(include_positions),
+    "/api/v1/views/:view_id/performance" => ~w(calendar),
+    "/api/v1/performance" => ~w(calendar),
     "/api/v1/views/:view_id/performance/benchmark" => ~w(benchmark),
     "/api/v1/performance/benchmark" => ~w(benchmark),
     "/api/v1/views/:view_id/performance/bands" => ["base_currency" | @bands],

@@ -16,6 +16,9 @@ defmodule PortfolixirWeb.Api.V1.PeriodParam do
   year, a half-given or unparsable range, and a key that is none or has not
   begun (a quarter or a year to come). Precedence: an explicit range wins
   over `year`, which wins over `period`.
+
+  `calendar/1` reads the performance reads' `calendar` flag (ADR-0063 §3):
+  the months and years beside the period's figures.
   """
 
   alias Portfolixir.Periods
@@ -31,6 +34,19 @@ defmodule PortfolixirWeb.Api.V1.PeriodParam do
 
       true ->
         key(Map.get(params, "period", "max"))
+    end
+  end
+
+  @doc """
+  The `calendar` flag of a performance read: `true`, `false`, or absent or
+  empty for `false`; anything else is an error under its name.
+  """
+  @spec calendar(map()) :: {:ok, boolean()} | {:error, :calendar}
+  def calendar(params) do
+    case Map.get(params, "calendar") do
+      value when value in [nil, "", "false"] -> {:ok, false}
+      "true" -> {:ok, true}
+      _other -> {:error, :calendar}
     end
   end
 

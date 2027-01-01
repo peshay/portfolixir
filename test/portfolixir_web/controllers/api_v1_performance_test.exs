@@ -61,6 +61,60 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
     assert api_data(path(world), year: "#{start.year}")["period"] == "#{start.year}"
   end
 
+  # User story (ADR-0063 §1 and §3):
+  # As the operator's agent asked which months were good,
+  # I want the return and the result of each calendar month beside the period's,
+  # so that I read them from one call instead of asking for every month, and
+  # never add up returns that multiply.
+  #
+  # Acceptance criteria:
+  # - calendar=true adds the years, the newest first, each with its product, its
+  #   sum and twelve months; every figure is a Decimal string, a month without
+  #   holdings null, a month covered in part with its days.
+  # - The months are the whole history's, whatever period was asked for, and the
+  #   answer without them is unchanged.
+  # - A calendar= that is neither true nor false is refused by name.
+  test "calendar=true answers every month and year of the history" do
+    world = base_world()
+
+    book_days!(world, create_security!(ticker: nil), [
+      {~D[2024-11-15], deposit: "1000", buy: {"10", "100"}, close: "100"},
+      {~D[2024-11-29], close: "110"},
+      {~D[2024-12-31], close: "121"}
+    ])
+
+    asked = api_data(path(world), year: "2025", calendar: "true")
+    assert asked["period"] == "2025"
+    plain = api_data(path(world), year: "2025", calendar: "false")
+    assert Map.delete(plain, "as_of") == asked |> Map.delete("calendar") |> Map.delete("as_of")
+
+    calendar = asked["calendar"]
+    assert calendar["start_date"] == "2024-11-15"
+    assert calendar["end_date"] == "#{Clock.today()}"
+    years = for year <- calendar["years"], do: year["year"]
+    assert years == Enum.to_list(Clock.today().year..2024//-1)
+
+    first = List.last(calendar["years"])
+    none = %{"return" => nil, "result" => nil, "partial" => nil}
+    assert Map.take(first, ~w(return result)) == %{"return" => "0.21", "result" => "210"}
+
+    assert Map.keys(first["months"]) |> Enum.sort_by(&String.to_integer/1) ==
+             ~w(1 2 3 4 5 6 7 8 9 10 11 12)
+
+    assert first["months"]["10"] == none
+
+    assert first["months"]["11"] == %{
+             "return" => "0.1",
+             "result" => "100",
+             "partial" => %{"days" => 16, "days_in_month" => 30}
+           }
+
+    assert first["months"]["12"] == %{"return" => "0.1", "result" => "110", "partial" => nil}
+
+    answer = api_conn() |> get(path(world) <> "?calendar=yes") |> json_response(422)
+    assert answer == %{"errors" => %{"calendar" => ["is invalid: true or false"]}}
+  end
+
   # User story:
   # As an API client (and the LLM I connect over MCP),
   # I want a two-day window to serve its money-weighted return,

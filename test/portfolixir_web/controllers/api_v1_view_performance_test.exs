@@ -47,7 +47,7 @@ defmodule PortfolixirWeb.ApiV1ViewPerformanceTest do
   # Acceptance criteria:
   # - The read answers one figure set across portfolios, financial decimals as
   #   strings, with the view echoed.
-  # - ?period=, ?year= and ?series= work as on the portfolio's read.
+  # - ?period=, ?year=, ?series= and ?calendar= work as on the portfolio's read.
   # - An unknown and a non-integer view id are a 404, a bad period a 422.
   test "answers a view's performance across portfolios" do
     alpha = portfolio!("Alpha", "120")
@@ -77,7 +77,13 @@ defmodule PortfolixirWeb.ApiV1ViewPerformanceTest do
     assert %{"input_series" => input, "window" => _, "gaps" => _} = data["computation_basis"]
     refute input =~ "Scope:"
 
-    refute Map.has_key?(api_data(path), "series")
+    plain = api_data(path)
+    refute Map.has_key?(plain, "series")
+    refute Map.has_key?(plain, "calendar")
+
+    # Ten days lie in one year or in two.
+    years = api_data(path, %{"calendar" => "true"})["calendar"]["years"]
+    assert Enum.sum_by(years, &String.to_integer(&1["result"])) == 300
 
     this_year = Date.utc_today().year
     assert api_data(path, %{"year" => this_year})["period"] == Integer.to_string(this_year)
@@ -156,6 +162,9 @@ defmodule PortfolixirWeb.ApiV1ViewPerformanceTest do
     with_series = api_data("/api/v1/performance", %{"series" => "true"})
     assert is_list(with_series["series"])
     assert with_series["period"] == "max"
+
+    with_months = api_data("/api/v1/performance", %{"calendar" => "true"})
+    assert length(with_months["calendar"]["years"]) in 1..2
 
     for query <- ["period=nope", "from=2026-05-01&to=2026-01-01", "year=abc"] do
       answer = api_conn() |> get("/api/v1/performance?#{query}") |> json_response(422)

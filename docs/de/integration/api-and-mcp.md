@@ -4704,7 +4704,27 @@ Beispiel-Payloads für Konten:
   Wechselkurspfad der Währung kam, wenn es im Fenster liegt und das Konto am
   Tag davor Geld hielt und null zählte, sonst `null`) — nach Name sortiert,
   `[]`, wenn jeder Saldo bewertet war; `computation_basis.gaps` nennt das
-  Feld.
+  Feld. `calendar=true` ergänzt **`calendar`, die Rendite und das Ergebnis
+  jedes Kalendermonats und Jahres** (ADR-0063), aus demselben Lauf:
+  `start_date` (der erste Tag, an dem im Scope etwas lag), `end_date` (heute)
+  und `years`, das neueste zuerst, je Jahr `year`, `return`, `result` und
+  `months`, ein Objekt mit den Schlüsseln `"1"` bis `"12"` aus
+  `{return, result, partial}`. Es ist die ganze Historie, welchen Zeitraum die
+  Anfrage auch nennt. Ein Monat reicht vom Schluss vor seinem ersten Tag bis
+  zum Schluss seines letzten; sein `return` ist zeitgewichtet, sein `result`
+  der Wert am Ende abzüglich des Werts am Anfang und des Saldos aus Ein- und
+  Auszahlungen, eine Einzahlung bewegt also keines von beiden. Der `return`
+  eines Jahres ist das Produkt seiner Monate, nie ihre Summe, und gleich dem
+  `ttwror` von `year=YYYY`; sein `result` ist ihre Summe. `return` und `result`
+  sind `null` für einen Monat, in dem im Scope nichts lag, und für einen vor
+  `start_date` oder nach `end_date`, nie `0`; ein Monat, in dem nichts angelegt
+  war, woran sich messen ließe (ein überzogenes Konto), hat ein `result` und
+  den `return` `null`. `partial` ist `null` oder `{days, days_in_month}` für
+  einen Monat, den der Lauf nur zum Teil abdeckt, den ersten und den laufenden.
+  Ein Tag ist der Kalendertag dort, wo die Instanz läuft;
+  `calendar.computation_basis` nennt die Zeitzone (`time_zone`), das Fenster und
+  die Lücken. Jeder andere Wert als `true` oder `false` liefert `422` auf
+  `calendar`.
 - `GET /api/v1/portfolios/:portfolio_id/performance/benchmark` liefert den
   **Benchmark-Vergleich** (ADR-0046, FR-9): die eigenen externen Flüsse des
   Portfolios in eine Benchmark nachgebucht — die Antwort auf „war der
@@ -6431,8 +6451,8 @@ nicht journalisiert: Noch keine Regel kann sie lesen.
   Rendite immer über dieselben Konten sprechen. Geld, das die View-Grenze
   überquert, zählt als externer Fluss (ADR-0019); Geld zwischen zwei Konten
   innerhalb der View saldiert sich. `?period=` (ein Schlüssel des
-  Zeitraum-Vokabulars, Standard `max`), `?year=YYYY`, `?from=`/`?to=` (freier Zeitraum) und `?series=true`
-  verhalten sich wie beim Portfolio-Performance-Endpunkt; die Antwort spiegelt
+  Zeitraum-Vokabulars, Standard `max`), `?year=YYYY`, `?from=`/`?to=` (freier Zeitraum), `?series=true`
+  und `?calendar=true` verhalten sich wie beim Portfolio-Performance-Endpunkt; die Antwort spiegelt
   dessen Form mit `view_id` statt `portfolio_id`, alle Finanzwerte sind
   Decimal-Strings. Unbekannte und fehlerhafte View-ids liefern `404`, ein
   fehlerhafter Zeitraum `422`.
