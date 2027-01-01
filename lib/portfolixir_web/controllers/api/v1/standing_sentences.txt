@@ -56,12 +56,14 @@
 /external_flows data.computation_basis.gaps b311c3a145dfcbef
 /external_flows data.computation_basis.reference 065bd3459f0dc3c2
 /external_flows data.computation_basis.series 3c302379d2b8106c
+/external_flows data.computation_basis.totals 53d51478b465318b
 /external_flows data.conversion_note bdc2951587d12e55
 /income data.computation_basis.currency 6211f7dca1c209c0
 /income data.computation_basis.gaps 5e0fa67edede3a07
 /income data.computation_basis.positions df6555687761e154
 /income data.computation_basis.reference 5a0453bc23682bcc
 /income data.computation_basis.series 158c99149322ebf9
+/income data.computation_basis.totals 5caaa31faa55b25e
 /income data.computation_basis.transactions f8bbc9e248bde8bc
 /income data.computation_basis.window 830d278ae8cef5cd
 /income data.conversion_note e0b302302a3a32a0
@@ -116,6 +118,7 @@
 /portfolios/:portfolio_id/income data.computation_basis.positions df6555687761e154
 /portfolios/:portfolio_id/income data.computation_basis.reference 5a0453bc23682bcc
 /portfolios/:portfolio_id/income data.computation_basis.series 8ea5803fda6a7b48
+/portfolios/:portfolio_id/income data.computation_basis.totals 5caaa31faa55b25e
 /portfolios/:portfolio_id/income data.computation_basis.window d5bc545025e64bcc
 /portfolios/:portfolio_id/performance data.calendar.computation_basis.assumptions ea357dc75d70d280
 /portfolios/:portfolio_id/performance data.calendar.computation_basis.gaps c4605440b3a84bda
