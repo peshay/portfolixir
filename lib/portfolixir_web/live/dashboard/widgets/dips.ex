@@ -17,7 +17,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   XL „Ab 5 % · Ab 10 %“ and „Im Depot · Katalog“ stand beside it; an L's head
   has no room for three, so they stand in its ⋯ menu, on a phone as at the
   desk. Each widget has its own (`DashboardLive`, by the item), so one tile can
-  show the falls and another the recoveries.
+  show the falls and another the recoveries. „Ansicht merken“ stores the first
+  two, the view, in the item (`PortfolixirWeb.Dashboard.KeptView`); it stands
+  beside the switches, and in the ⋯ menu at L and at an XL too narrow for a
+  fourth control. The securities and the order are the page's alone.
 
   **Its securities.** „Im Depot“ is the widget's view, else every depot; either
   way what is held or in the catalogue *today*: a security that failed and was
@@ -31,6 +34,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   alias Portfolixir.Crashes
   alias Portfolixir.Dashboards.Widgets
   alias PortfolixirWeb.Dashboard.DipsTable
+  alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Widget
 
   # The falls read, which the count runs over, and those an L draws.
@@ -42,11 +46,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   @rows %{"fall" => 8, "recovery" => 6}
 
   @depths %{"dip" => :dip, "crash" => :crash}
-  @choices %{
-    "mode" => ~w(fall recovery),
-    "depth" => ~w(dip crash),
-    "universe" => ~w(held catalogue)
-  }
+  @universes ~w(held catalogue)
 
   @typedoc "What its table shows: `fall` or `recovery`, and the falls from `dip` or `crash`."
   @type view :: %{mode: String.t(), depth: String.t()}
@@ -65,22 +65,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
 
   # -- the controls ---------------------------------------------------------------
 
-  @doc "The view a widget opens with."
-  @spec view() :: view()
-  def view, do: %{mode: "fall", depth: "dip"}
-
   @doc "Where its securities and its order start."
   @spec pick() :: pick()
   def pick, do: %{universe: "held", sort: :count, said: false}
 
   @doc "Whether the switch `field` offers `value`, both as the page sent them."
   @spec choice?(term(), term()) :: boolean()
-  def choice?(field, value), do: value in Map.get(@choices, field, [])
+  def choice?("universe", value), do: value in @universes
+  def choice?(field, value), do: value in Map.get(Widgets.settings("dips", "XL"), field, [])
 
-  @doc "The part of the view the switch `field` turns."
-  @spec setting(String.t()) :: :mode | :depth
-  def setting("mode"), do: :mode
-  def setting("depth"), do: :depth
+  @doc "The id of the button that shows `mode` in the head of the widget with the id suffix `uid`."
+  @spec mode_id(String.t(), String.t()) :: String.t()
+  def mode_id(uid, mode), do: "dashboard-dips-mode-#{mode}#{uid}"
 
   # -- the read -----------------------------------------------------------------
 
@@ -130,6 +126,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   attr(:view, :map, required: true, doc: "%{mode, depth}, what the widget shows")
   attr(:pick, :map, required: true, doc: "its securities and its order, `pick/0`")
   attr(:busy, :boolean, default: false, doc: "whether `card` is the answer before a press")
+  attr(:keep, :boolean, default: false, doc: "whether „Ansicht merken“ can store the view")
+  attr(:said, :boolean, default: false, doc: "whether the view was stored just now")
   attr(:scope_label, :string, default: nil)
 
   def widget(assigns) do
@@ -169,17 +167,22 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
       </:info>
       <:switch>
         <div class="dips-switch">
-          <.segment item={@key} field="mode" label={gettext("View")} options={modes()} chosen={@view.mode} />
+          <.segment item={@key} field="mode" uid={@uid} label={gettext("View")} options={modes()} chosen={@view.mode} />
           <.segment :if={@head} item={@key} field="depth" label={gettext("Falls")} options={depths()} chosen={@view.depth} />
           <.segment :if={@head} item={@key} field="universe" label={gettext("Securities")} options={universes()} chosen={@universe} />
+          <KeptView.button :if={@head and @keep} item={@key} />
         </div>
       </:switch>
       <:menu :if={not @head}>
         <.choice item={@key} field="depth" label={gettext("Falls")} options={depths()} chosen={@view.depth} />
         <.choice item={@key} field="universe" label={gettext("Securities")} options={universes()} chosen={@universe} />
       </:menu>
+      <:menu :if={@keep}>
+        <KeptView.button item={@key} menu />
+      </:menu>
       <:shared>
         <span class="visually-hidden" role="status" data-role="dips-status"><%= if @ready and @pick.said and not @busy, do: DipsTable.announcement(@card) %></span>
+        <KeptView.status><%= if @said, do: kept_words(@view) %></KeptView.status>
       </:shared>
       <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="dips-skeleton"></p>
       <p :if={not @ready and @card} class="hint" data-role="dips-empty"><%= empty(@card, @view.depth, @universe) %></p>
@@ -217,11 +220,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
       {"catalogue", pgettext("crash universe", "Catalogue")}
     ]
 
+  defp kept_words(view) do
+    gettext("View kept: the widget opens with “%{mode}”, “%{depth}”.",
+      mode: modes() |> List.keyfind!(view.mode, 0) |> elem(1),
+      depth: depths() |> List.keyfind!(view.depth, 0) |> elem(1)
+    )
+  end
+
   attr(:item, :string, required: true)
   attr(:field, :string, required: true)
   attr(:label, :string, required: true)
   attr(:options, :list, required: true)
   attr(:chosen, :string, required: true)
+  attr(:uid, :string, default: nil, doc: "the item's id suffix, where the buttons take an id")
 
   defp segment(assigns) do
     ~H"""
@@ -229,6 +240,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
       <button
         :for={{value, label} <- @options}
         type="button"
+        id={@uid && mode_id(@uid, value)}
         class={["segmented-control__option", value == @chosen && "is-active"]}
         phx-click="dips_pick"
         phx-value-item={@item}

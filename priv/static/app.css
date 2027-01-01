@@ -18139,6 +18139,25 @@ th .table-sort.dips-sort {
   min-width: 0;
 }
 
+/* „Ansicht merken“ stands beside the switches; an XL on the grid too narrow
+   for a fourth control on the head's line offers it in its ⋯ menu instead,
+   as every L does, so its rows never move. */
+.dashboard-widget[data-widget-kind="dips"].is-full .widget__menu-keep {
+  display: none;
+}
+
+@container dashboard (width < 720px) or (width >= 900px) {
+  .dashboard-widget[data-widget-kind="dips"].widget--xl .widget__menu-keep {
+    display: none;
+  }
+}
+
+@container dashboard (720px <= width < 900px) {
+  .dashboard-widget[data-widget-kind="dips"].widget--xl:not(.is-full) .dips-switch > .widget__keep {
+    display: none;
+  }
+}
+
 /* A switch in the ⋯ menu: its two entries over a hairline. */
 .widget__menu-group {
   display: grid;

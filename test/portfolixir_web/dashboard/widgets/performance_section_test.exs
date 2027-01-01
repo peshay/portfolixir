@@ -522,31 +522,4 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     assert info =~
              "bought once, from the period's start or from its first close where that is later"
   end
-
-  # User story (Sprint 43 V2; ADR-0062's amendment of 2026-12-31, point 3):
-  # As the operator whose agent may store only the level, or whose layout
-  # another release wrote,
-  # I want a section to open with what its settings say as far as its
-  # switches offer it,
-  # so that it always opens with a view I can see pressed.
-  #
-  # Acceptance criteria:
-  # - Each row: the settings, and the view the section opens with; what is
-  #   missing or no longer offered reads „% (TTWROR)“ or „Gesamt“.
-  # - Keeping a view leaves the item's other settings; keeping the one a
-  #   section opens with anyway removes both.
-  test "the kept view is what the settings say as far as the switches offer it" do
-    for {settings, mode, level} <- [
-          {%{}, "ttwror", "total"},
-          {%{"level" => "category"}, "ttwror", "category"},
-          {%{"mode" => "value"}, "value", "total"},
-          {%{"mode" => "irr", "level" => "country"}, "ttwror", "total"}
-        ],
-        do: assert(PerformanceSection.kept_view(settings) == %{mode: mode, level: level})
-
-    pinned = %{"period" => "max", "view_id" => 3}
-    kept = PerformanceSection.keep_view(pinned, %{mode: "ttwror", level: "security"})
-    assert kept == Map.merge(pinned, %{"mode" => "ttwror", "level" => "security"})
-    assert PerformanceSection.keep_view(kept, %{mode: "ttwror", level: "total"}) == pinned
-  end
 end

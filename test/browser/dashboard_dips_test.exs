@@ -115,7 +115,7 @@ defmodule PortfolixirWeb.Browser.DashboardDipsTest do
   # I pressed it,
   # so that I can turn the table without looking for my place.
   test "each switch and each head answers a press, by pointer and by keyboard", %{found: found} do
-    for question <- ~w(press keyboard), do: assert_answers(found, question)
+    for question <- ~w(press keep keyboard), do: assert_answers(found, question)
   end
 
   # User story:

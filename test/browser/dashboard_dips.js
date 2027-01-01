@@ -23,6 +23,9 @@
 // - `press`: each switch and each head does what it says: „Erholt“ draws the
 //   days, „Ab 10 %“ leaves the dips out, „Katalog“ adds the securities not held,
 //   a head sorts its column and says so, the other tile as it was.
+// - `keep`: „Ansicht merken“ stands beside an XL's switches and, where their
+//   line has no room for it, in the ⋯ menu, as at L; a press says what was
+//   kept, leaves the focus beside it, and the page opens with that view.
 // - `keyboard`: Tab reaches the heads in the order they are read, Enter sorts,
 //   the focus stays on the head pressed with its ring; an entry of the ⋯ menu
 //   sends it back to ⋯.
@@ -48,7 +51,7 @@ const { walk, undone, drawn } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const shots = process.env.DASHBOARD_DIPS_SHOTS;
-const CASES = ["whole", "form", "press", "keyboard", "shade"];
+const CASES = ["whole", "form", "press", "keep", "keyboard", "shade"];
 const found = { rows: {}, attack: {} };
 for (const name of CASES) {
   found[name] = [];
@@ -295,6 +298,44 @@ async function presses(page, at) {
   await entry(page, LARGE, "depth", "dip");
 }
 
+// Where a tile offers „Ansicht merken“: in its head, its ⋯ menu, or nowhere.
+function offered(page, tile) {
+  return page.evaluate((selector) => {
+    const shown = (query) => [...document.querySelectorAll(selector + query + " [data-role='keep-view']")].some((el) => getComputedStyle(el).display !== "none");
+    return [shown(" .widget__switch") && "head", shown(" .widget__menu") && "menu"].filter(Boolean).join(" and ") || "nowhere";
+  }, tile);
+}
+
+// „Ansicht merken“ of both tiles pressed, the page opened again, and the usual
+// view kept again the same way.
+async function keeps(page, at, width) {
+  for (const [mode, words] of [["recovery", "Erholt"], ["fall", "Gefallen"]]) {
+    for (const [size, tile] of TILES) {
+      const here = at + ", " + size + " kept in „" + words + "“";
+      const place = size === "L" || (width > 720 && width < 1200) ? "menu" : "head";
+      const findings = [];
+      if ((await offered(page, tile)) !== "nowhere") findings.push("„Ansicht merken“ stands on the view it opens with");
+      await press(page, option(tile, "mode", mode));
+      const stands = await offered(page, tile);
+      if (stands !== place) findings.push("„Ansicht merken“ stands in the " + stands + ", not the " + place);
+      if (place === "menu") await page.locator(tile + " [data-role='widget-menu'] > summary").click();
+      await press(page, tile + (place === "menu" ? " .widget__menu" : " .widget__switch") + " [data-role='keep-view']");
+      const said = await page.locator(tile + " [data-role='keep-view-status']").textContent();
+      if (said.trim() !== "Ansicht gemerkt: Das Widget öffnet mit „" + words + "“, „Ab 5 %“.") findings.push("says „" + said.trim() + "“");
+      const uid = tile === LARGE ? "" : "-2";
+      const back = await focused(page);
+      if (back.id !== (place === "menu" ? "widget-menu-dips" : "dashboard-dips-mode-" + mode) + uid) findings.push("the focus stands on „" + back.id + "“");
+      if ((await offered(page, tile)) !== "nowhere") findings.push("„Ansicht merken“ stands after the press");
+      file("keep", here, findings);
+    }
+    await open(page, args.path);
+    for (const [size, tile] of TILES) {
+      const days = (await form(page, tile)).days;
+      file("keep", at + ", " + size + " opened again", days > 0 === (mode === "recovery") ? [] : ["does not open with „" + words + "“"]);
+    }
+  }
+}
+
 async function keyboard(page, at) {
   const key = "dips-2";
   await page.locator(EXTRA + " [data-role='widget-menu'] > summary").focus();
@@ -369,6 +410,7 @@ async function attack(page) {
         await open(page, args.path);
         await eachFont(page, (font) => measure(page, at + " in " + font.name, font.name, size.width));
         if (size.width === 1200 || size.width === 393) await presses(page, at);
+        if (size.width === 1200 || size.width === 1024 || size.width === 393) await keeps(page, at, size.width);
         if (size.width === 1200) {
           await keyboard(page, at);
           await shade(page, at);

@@ -77,7 +77,12 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "Dips and crashes and its source names GET /api/v1/crashes?min_depth=dip; its " <>
           "key, its sizes and a stored layout with it are as they were. The kind dips, Dips " <>
           "compared, is added at L and XL: that comparison in the item's view, which a " <>
-          "layout of PUT /api/v1/dashboards/:id (portfolixir.dashboards.put) may hold"
+          "layout of PUT /api/v1/dashboards/:id (portfolixir.dashboards.put) may hold",
+        "PUT and POST /api/v1/dashboards (portfolixir.dashboards.put), a dips item's settings, " <>
+          "added beside view_id: mode, fall or recovery, and depth, dip or crash, the view it " <>
+          "opens with, fall and dip where none is sent. mode on a performance item at row " <>
+          "stays ttwror or value. Any other value is refused as unsupported_value, whose " <>
+          "message names the values of each kind"
       ],
       removed_endpoints: [],
       removed_tools: [],

@@ -919,7 +919,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     template = open(conn, "/?full=performance")
     level!(template, id, "security")
     refute has_element?(template, "[data-role='keep-view']")
-    render_click(template, "keep_view", %{"item" => ""})
+    render_click(template, "keep_view", %{"item" => "performance"})
     assert Dashboards.list_dashboards() == []
 
     dashboard = dashboard!("Alpha", stacked([{"performance", "row"}, {"performance", "S"}]))
@@ -929,18 +929,21 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     full = open(conn, path <> "?full=performance-2")
     level!(full, id <> "-2", "category")
     refute has_element?(full, "[data-role='keep-view']")
-    render_click(full, "keep_view", %{"item" => "-2"})
+    render_click(full, "keep_view", %{"item" => "performance-2"})
     assert unstored.()
 
     view = conn |> german() |> open(path)
-    for item <- ["", "-2", "-9"], do: render_click(view, "keep_view", %{"item" => item})
+
+    for item <- ["performance", "performance-2", "performance-9", "movers", "", nil],
+        do: render_click(view, "keep_view", %{"item" => item})
+
     assert unstored.()
 
     series!(view, id, "value")
     assert has_element?(view, "[data-role='keep-view']", "Ansicht merken")
     view |> element("#dashboard-edit-start") |> render_click()
     refute has_element?(view, "[data-role='keep-view']")
-    render_click(view, "keep_view", %{"item" => ""})
+    render_click(view, "keep_view", %{"item" => "performance"})
     assert unstored.()
     view |> element("[data-role='edit-done']") |> render_click()
     assert has_element?(view, "[data-role='keep-view']")

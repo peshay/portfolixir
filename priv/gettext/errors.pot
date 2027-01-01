@@ -11,7 +11,7 @@ msgstr ""
 msgid "is invalid"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:242
+#: lib/portfolixir/dashboards/layout.ex:243
 #: lib/portfolixir_web/live/portfolio_accounts/account_form_dialog.ex:505
 #, elixir-autogen
 msgid "can't be blank"
@@ -339,62 +339,62 @@ msgstr ""
 msgid "must be after start"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:241
+#: lib/portfolixir/dashboards/layout.ex:242
 #, elixir-autogen, elixir-format
 msgid "is not a key a widget takes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:261
+#: lib/portfolixir/dashboards/layout.ex:262
 #, elixir-autogen, elixir-format
 msgid "is not a period this widget kind takes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:243
+#: lib/portfolixir/dashboards/layout.ex:244
 #, elixir-autogen, elixir-format
 msgid "is not a registered widget kind"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:255
+#: lib/portfolixir/dashboards/layout.ex:256
 #, elixir-autogen, elixir-format
 msgid "is not a setting a widget takes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:253
+#: lib/portfolixir/dashboards/layout.ex:254
 #, elixir-autogen, elixir-format
 msgid "is off the grid"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:238
+#: lib/portfolixir/dashboards/layout.ex:239
 #, elixir-autogen, elixir-format
 msgid "must be a list of widgets"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:252
+#: lib/portfolixir/dashboards/layout.ex:253
 #, elixir-autogen, elixir-format
 msgid "must be a whole number"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:240
+#: lib/portfolixir/dashboards/layout.ex:241
 #, elixir-autogen, elixir-format
 msgid "must be an object"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:239
+#: lib/portfolixir/dashboards/layout.ex:240
 #, elixir-autogen, elixir-format
 msgid "must hold at most 40 widgets"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:256
+#: lib/portfolixir/dashboards/layout.ex:257
 #, elixir-autogen, elixir-format
 msgid "names no view"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:254
+#: lib/portfolixir/dashboards/layout.ex:255
 #, elixir-autogen, elixir-format
 msgid "overlaps another widget"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:257
+#: lib/portfolixir/dashboards/layout.ex:258
 #, elixir-autogen, elixir-format
 msgid "this widget kind takes no period"
 msgstr ""
@@ -404,12 +404,12 @@ msgstr ""
 msgid "must be the whole number the dashboard was read with"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:258
+#: lib/portfolixir/dashboards/layout.ex:259
 #, elixir-autogen, elixir-format
 msgid "this widget kind takes no view"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:272
+#: lib/portfolixir/dashboards/layout.ex:273
 #, elixir-autogen, elixir-format
 msgid "leaves no place up to row 200 for the widgets it would move"
 msgstr ""
@@ -434,12 +434,12 @@ msgstr ""
 msgid "must not be after today"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:277
+#: lib/portfolixir/dashboards/layout.ex:278
 #, elixir-autogen, elixir-format
 msgid "names no own period"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:247
+#: lib/portfolixir/dashboards/layout.ex:248
 #, elixir-autogen, elixir-format
 msgid "is not a size this widget kind takes: the sizes are the families S, M, L and XL, and row"
 msgstr ""
@@ -450,7 +450,7 @@ msgstr ""
 msgid "is stored in %{stored_currency}: state it in %{currency}"
 msgstr ""
 
-#: lib/portfolixir/dashboards/layout.ex:265
+#: lib/portfolixir/dashboards/layout.ex:266
 #, elixir-autogen, elixir-format
-msgid "is not a value this setting takes: mode is ttwror or value, level is total, category or security"
+msgid "is not a value this setting takes: on performance mode is ttwror or value and level is total, category or security; on dips mode is fall or recovery and depth is dip or crash"
 msgstr ""

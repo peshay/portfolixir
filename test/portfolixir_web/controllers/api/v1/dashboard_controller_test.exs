@@ -324,23 +324,28 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     assert entries() == []
   end
 
-  # User story (ADR-0062's amendment of 2026-12-31, point 3):
+  # User story (ADR-0062's amendments of 2026-12-31 and 2027-01-01, point 3 of
+  # each):
   # As the agent the operator runs,
-  # I want to store the figure and the level the section „Performance“ opens
-  # with, and to read them back,
+  # I want to store the view the section „Performance“ and „Dips im Vergleich“
+  # open with, and to read it back,
   # so that I hand the operator a dashboard that opens on the view we chose.
   #
   # Acceptance criteria:
-  # - `settings.mode` and `settings.level` on a `performance` item at `row`
-  #   are stored and answered as sent; sent without them, the item's settings
-  #   stay empty.
+  # - `settings.mode` and `settings.level` on a `performance` item at `row`,
+  #   `settings.mode` and `settings.depth` on a `dips` item, are stored and
+  #   answered as sent; sent without them, the item's settings stay empty.
   # - A value no switch offers, another kind and another size answer 422 with
   #   the item's index, the setting and the reason, and write nothing.
   # What each setting takes, on which kind, is layout_test.exs.
-  test "a performance section's figure and level are stored, any other place refused", %{
+  test "the view a widget opens with is stored, any other value and place refused", %{
     conn: conn
   } do
     kept = %{"mode" => "value", "level" => "category"}
+
+    taken =
+      "is not a value this setting takes: on performance mode is ttwror or value and level is " <>
+        "total, category or security; on dips mode is fall or recovery and depth is dip or crash"
 
     layout = fn kind, size, settings ->
       [item("performance", "row", 1, 1), item(kind, size, 1, 2, settings)]
@@ -349,9 +354,8 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     refused =
       for {kind, size, settings, field, reason, message} <- [
             {"performance", "row", %{kept | "mode" => "irr"}, "settings.mode",
-             "unsupported_value",
-             "is not a value this setting takes: mode is ttwror or value, level is total, " <>
-               "category or security"},
+             "unsupported_value", taken},
+            {"dips", "L", %{"mode" => "value"}, "settings.mode", "unsupported_value", taken},
             {"contribution", "row", kept, "settings.level", "unknown_setting",
              "is not a setting a widget takes"},
             {"performance", "XL", kept, "settings.level", "unknown_setting",
@@ -365,17 +369,18 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
                }
       end
 
-    assert length(refused) == 3
+    assert length(refused) == 4
     assert Dashboards.list_dashboards() == []
 
-    fields = %{"name" => "Verlauf", "layout" => layout.("performance", "row", kept)}
+    turned = item("dips", "L", 1, 3, %{"mode" => "recovery", "depth" => "crash"})
+    fields = %{"name" => "Verlauf", "layout" => layout.("performance", "row", kept) ++ [turned]}
     %{"data" => created} = send_dashboard(conn, :post, "/api/v1/dashboards", fields, 201)
 
     %{"data" => read} =
       conn |> api_conn() |> get("/api/v1/dashboards/#{created["id"]}") |> json_response(200)
 
     for data <- [created, read],
-        do: assert(Enum.map(data["layout"], & &1["settings"]) == [%{}, kept])
+        do: assert(Enum.map(data["layout"], & &1["settings"]) == [%{}, kept, turned["settings"]])
   end
 
   # User story (ADR-0062 §2):

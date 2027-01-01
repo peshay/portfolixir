@@ -938,10 +938,10 @@ export const CEILING_HISTORY: readonly CeilingRow[] = [
       "falls side by side, raises each profile by its own 1,279 bytes and no more; the list's " +
       "separator and crashes.list's min_depth are paid for by that tool's own description, " +
       "which leaves the rule's name to the computation basis, and each ceiling is lowered " +
-      "to the figure measured: read 126,698, book 207,803 and full 245,858",
-    read: 126_698,
-    book: 207_803,
-    full: 245_858,
+      "to the figure measured: read 126,671, book 207,788 and full 245,843",
+    read: 126_671,
+    book: 207_788,
+    full: 245_843,
     raisedBy: {
       tools: ["portfolixir.crashes.comparison"],
       read: 1_279,
