@@ -236,6 +236,18 @@ defmodule PortfolixirWeb.AppShell do
           </div>
         </header>
 
+        <%!-- A page without its live connection says so here: the layout's
+             `connection-line-script` writes the words into the region after
+             five seconds and takes them out again. The server never fills it,
+             so the region is there, empty, before its words (#1119's rule). --%>
+        <p
+          id="connection-line"
+          class="connection-line"
+          role="status"
+          phx-update="ignore"
+          data-words={gettext("No connection to the server. The figures load once it is back.")}
+        ></p>
+
         <main class={["app-main", @main_class]}>
           <%= render_slot(@inner_block) %>
         </main>
