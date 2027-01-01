@@ -2261,7 +2261,7 @@ const taxParametersUpsertSchema = {
     solidarity_surcharge_rate: { type: "string", description: "Decimal string fraction in [0,1)" },
     saver_allowance_single: taxMoney,
     saver_allowance_joint: taxMoney,
-    church_tax_rates: { type: "array", items: { type: "string" } }
+    church_tax_rates: { type: "array", maxItems: 16, items: { type: "string" } }
   }
 };
 
@@ -2272,7 +2272,7 @@ const taxParametersUpsertZ = z.object({
   solidarity_surcharge_rate: z.string(),
   saver_allowance_single: z.string(),
   saver_allowance_joint: z.string(),
-  church_tax_rates: z.array(z.string()).optional()
+  church_tax_rates: z.array(z.string()).max(16).optional()
 });
 
 const taxHolderSchema = {
@@ -5210,7 +5210,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.tax_parameters.upsert",
     "Record statutory tax parameters for a year",
-    "Insert or replace the statutory parameters of one tax year. Use this only when the law for a year is known and missing (e.g. a newly legislated year); the built-in German history is already seeded. Rates are Decimal string fractions in [0,1)." + TAX_AMOUNTS,
+    "Insert or replace the statutory parameters of one tax year. Use this only when the law for a year is known and missing (e.g. a new law); the built-in German history is already seeded. Rates are Decimal string fractions in [0,1)." + TAX_AMOUNTS,
     taxParametersUpsertSchema,
     taxParametersUpsertZ
   ),

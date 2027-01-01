@@ -4765,7 +4765,10 @@ under "Transactions and Holdings" above.)
 - `PUT /api/v1/tax/parameters` inserts or replaces one year's parameters
   (`{"parameters": {"tax_year": 2027, ...}}`). `church_tax_rates` left out
   keeps the year's stored rates and `[]` clears them; a `null`, an empty
-  string or a list with a blank element answers `422` naming it.
+  string or a list with a blank element answers `422` naming it. The list
+  holds at most 16 rates, one for each federal state, and a longer one answers
+  `422` naming it; each is rounded half up to four decimal places before it is
+  checked, as the other rates are.
 - `GET /api/v1/tax/profiles` lists a holder's effective-dated tax profiles
   (required `holder`; a missing one returns `422 Unprocessable Entity`), newest
   `valid_from` first. The profile in force for a date is the row with the

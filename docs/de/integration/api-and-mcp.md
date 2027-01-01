@@ -5771,7 +5771,10 @@ beschrieben.)
   ersetzt sie (`{"parameters": {"tax_year": 2027, ...}}`). Fehlt
   `church_tax_rates`, bleiben die gespeicherten Sätze des Jahres, und `[]`
   leert sie; ein `null`, eine leere Zeichenkette oder eine Liste mit einem
-  leeren Element liefert `422` mit dem Namen des Feldes.
+  leeren Element liefert `422` mit dem Namen des Feldes. Die Liste hält
+  höchstens 16 Sätze, einen je Bundesland, und eine längere liefert `422` mit
+  dem Namen des Feldes; jeder wird vor der Prüfung kaufmännisch auf vier
+  Nachkommastellen gerundet, wie die übrigen Sätze.
 - `GET /api/v1/tax/profiles` listet die zeitlich gültigen Steuerprofile einer
   Person (Pflichtparameter `holder`; fehlt er, folgt `422 Unprocessable
   Entity`), das neueste `valid_from` zuerst. Für ein Datum gilt die Zeile mit

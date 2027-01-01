@@ -42,6 +42,23 @@ const FIGURES = {
 };
 
 describe("the tax tools", () => {
+  // User story (#1504, N-27):
+  // As the operator's agent writing a year's law,
+  // I want the schema to say how many church tax rates a year holds,
+  // so that a list the server refuses is refused before it is sent.
+  it("refuse more church tax rates than there are states", async () => {
+    const parameters = {
+      tax_year: 2027,
+      capital_gains_tax_rate: "0.25",
+      solidarity_surcharge_rate: "0.055",
+      saver_allowance_single: "1000.00",
+      saver_allowance_joint: "2000.00",
+      church_tax_rates: Array(17).fill("0.09")
+    };
+
+    await assertRefused([["17 rates", PARAMETERS_UPSERT, parameters, /"church_tax_rates"[^]*16/]]);
+  });
+
   // User story (ADR-0031; #667):
   // As the operator's agent sizing a trim,
   // I want the parameters, the profiles, the allowance orders and the
