@@ -24304,3 +24304,44 @@ th .table-sort.dips-sort {
     forced-color-adjust: none;
   }
 }
+
+/* Sprint 46, lane V: the choice of widgets and its preview (ADR-0062's third
+   amendment of 2027-01-01, points 4 and 5; board
+   ux-design-2027-01-01-sprint46/02). */
+
+/* The sign of a kind's form beside its name. */
+.widget-sign {
+  display: block;
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-muted);
+}
+
+.widget-sign :is(path, circle) {
+  fill: none;
+}
+
+.widget-sign__accent {
+  stroke: var(--color-accent);
+}
+
+.widget-sign__ink {
+  stroke: var(--color-text);
+}
+
+.widget-sign__muted {
+  stroke: var(--color-text-muted);
+}
+
+.widget-sign__line {
+  stroke: var(--color-border-strong);
+}
+
+.widget-sign .widget-sign__loss {
+  fill: var(--color-danger);
+}
+
+.widget-sign .widget-sign__gain {
+  fill: var(--color-positive);
+}
+/* Sprint 46, lane V: end. */
