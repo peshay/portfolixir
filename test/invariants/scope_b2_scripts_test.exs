@@ -96,6 +96,11 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
     "scripts/render-apple-touch-icon.js" =>
       {["a module or code named at run time", "the module playwright"],
        "Playwright, from wherever it is installed, draws the shipped icon's own SVG"},
+    "scripts/gates.sh" =>
+      {["the program mix deps.audit", "the program mix hex.audit", "the program npm"],
+       "the required local checks at once: the advisory databases CI's advisories job asks"},
+    "scripts/test_gates.py" =>
+      {["the program npm"], "names the program it replaces by a stub, and starts none"},
     "scripts/version-report.sh" =>
       {[
          "the program docker",
