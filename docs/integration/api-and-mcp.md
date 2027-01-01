@@ -5726,7 +5726,10 @@ tree stays intrinsic and cannot be reassigned.
 
 - `GET /api/v1/classifications` lists every classification as a tree with its
   `categories` and `assignments` (`{security_id, category_id}`). Built-in trees
-  carry `built_in: true` and a `key`.
+  carry `built_in: true` and a `key`. `assignments=count` leaves the rows out
+  and answers `assignment_count` instead, on each category (the securities
+  filed in it, not those of its children) and on the tree; `assignments=all`
+  is the answer without the parameter, and any other value a `422`.
 - `POST /api/v1/classifications` creates a custom classification from a
   `classification` object (`name`, optional `position`, `description`).
 - `PATCH /api/v1/classifications/:id` updates a custom classification's
@@ -6369,13 +6372,14 @@ and its footer says so. Keys are matched as strings and no atom is made from one
 is stored as text and drawn escaped.
 
 **MCP.** Four tools call these routes. `portfolixir.dashboards.list` reads
-`GET /api/v1/dashboards`, `GET /api/v1/widgets`, `GET /api/v1/periods`
+`GET /api/v1/dashboards`, `GET /api/v1/periods`
 and `GET /api/v1/periods/quick` and answers them as `{"data":
-{"dashboards", "widgets", "periods", "quick"}}`: the menu, the catalogue
-(each kind with its `full_form` since Sprint 41, which the tool's
-description names beside the sizes), the own periods and the quick choice
-in one call, so the catalogue needs
-no tool of its own. `portfolixir.dashboards.get`
+{"dashboards", "periods", "quick"}}`: the menu, the own periods and the
+quick choice in one call. With `include: "widgets"` it reads
+`GET /api/v1/widgets` too and answers the catalogue as `widgets` (each kind
+with its `full_form` since Sprint 41, which the tool's description names
+beside the sizes), so the catalogue needs no tool of its own; it is most of
+the answer, and only composing a dashboard needs it. `portfolixir.dashboards.get`
 reads one dashboard by `id`, or a template by `template` (its key). Both
 are reads in every profile and answer compact JSON.
 `portfolixir.dashboards.put` writes: without `id`, it creates from
@@ -6394,7 +6398,7 @@ a size among `S`, `M`, `L`, `XL` and `row`, `col` 1 to 12, a `mode`, a
 one round trip; the API checks the rest and its refusals
 reach the agent as the tool's error, a stale `lock_version`'s `409` with
 the stored dashboard among them. An agent asked for „a dashboard for
-short-term movements“ reads `list`, picks the kinds whose period rule
+short-term movements“ reads `list` with the catalogue, picks the kinds whose period rule
 answers the short periods (the tops and flops, the performance), pins
 `settings.period` where a widget should not follow the dashboard's
 period, and writes one `put`, journaled under its token.
@@ -6772,6 +6776,11 @@ more:
   gains' trades (`trades_limit`), the research log, the events and their
   queues, the policy rules and the snapshots. `truncated` (`has_more` in a
   delta read) says when rows were left out.
+- **The classification trees** come with how many securities each category
+  holds (`assignments=count`); `assignments: "all"` answers a row per
+  security.
+- **The widget catalogue** comes with `portfolixir.dashboards.list` only when
+  `include: "widgets"` asks for it.
 
 **An argument a tool does not take is refused, never dropped.** Every object
 of a tool's input is closed: the input itself and each object inside it, a

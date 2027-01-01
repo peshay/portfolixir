@@ -71,7 +71,8 @@ describe("the classification, target and plan tools", () => {
     const restyled = { description: "Core equity", color: "#2563eb" };
 
     await assertSent([
-      ["the trees", TREES, {}, "GET /api/v1/classifications"],
+      ["the trees", TREES, {}, "GET /api/v1/classifications?assignments=count"],
+      ["the trees and every assignment", TREES, { assignments: "all" }, "GET /api/v1/classifications?assignments=all"],
       ["a new tree", TREE_CREATE, { classification: tree }, "POST /api/v1/classifications", { classification: tree }],
       [
         "a tree's place",
@@ -384,7 +385,7 @@ describe("the classification, target and plan tools", () => {
       "which plan it reads": [/plan_id: as on portfolixir\.targets\.list/, /drift_basis names a draft/],
       "what min_drift keeps": /only position rows whose \|drift_weight\| meets it/,
       "what a drift is measured against": [
-        /minus its position target, renormalised for a short plan \(ADR-0040\)/,
+        /minus its position target, renormalised for a short plan/,
         /kept rows carry drift_weight and drift_target_weight \(that renormalised target\)/
       ],
       "when it carries no drift": /Without min_drift the rows carry neither/
@@ -392,7 +393,7 @@ describe("the classification, target and plan tools", () => {
     [CASH_TARGET_SET]: { "how to clear it": /clear with null/ },
     [ALLOCATION]: {
       "where the raw position targets are": /portfolixir\.targets\.list_positions/,
-      "that a target is the effective one": /Category targets are EFFECTIVE \(ADR-0030\)/,
+      "that a target is the effective one": /Category targets are EFFECTIVE/,
       "a target's three sources": [
         /the sum of its position SOLL rows, else its own weight, else its children's sum/,
         /target_source says which \(positions, own, children; null: no target\)/

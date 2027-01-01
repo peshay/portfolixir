@@ -15,7 +15,8 @@ defmodule PortfolixirWeb.ApiV1ClassificationsTest do
   import Portfolixir.WorldFixtures,
     only: [category!: 2, category!: 3, create_security!: 1, tree!: 1]
 
-  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_request: 2, api_request: 3]
+  import PortfolixirWeb.ConnCase,
+    only: [api_data: 1, api_errors: 1, api_request: 2, api_request: 3]
 
   alias Portfolixir.Classifications
 
@@ -58,6 +59,52 @@ defmodule PortfolixirWeb.ApiV1ClassificationsTest do
       |> json_response(422)
 
     assert locked["errors"]["detail"] =~ "built-in"
+  end
+
+  # User story (ADR-0054, amendment of 2027-01-01, point 3):
+  # As the agent looking for the id of a tree or a category,
+  # I want the trees with how many securities each category holds,
+  # so that a name does not cost me a row per security and tree.
+  #
+  # Acceptance criteria:
+  # - assignments=count leaves the assignments out and answers
+  #   assignment_count on every category (its own rows, not its children's)
+  #   and on the tree.
+  # - assignments=all is the answer without the parameter; any other value is
+  #   a 422 naming it.
+  test "answers how many securities a category holds in place of the rows, when asked" do
+    tree = tree!("Strategy")
+    core = category!(tree, "Core")
+    inner = category!(tree, "Inner", parent_id: core.id)
+    empty = category!(tree, "Empty")
+
+    for {name, category} <- [{"Alpha", core}, {"Beta", core}, {"Gamma", inner}] do
+      security = create_security!(name: name)
+
+      written(:put, "#{@trees}/#{tree.id}/assignments", %{
+        "security_id" => security.id,
+        "category_id" => category.id
+      })
+    end
+
+    mine = fn path -> Enum.find(api_data(path), &(&1["id"] == tree.id)) end
+    rows = mine.(@trees)
+    counted = mine.(@trees <> "?assignments=count")
+
+    assert length(rows["assignments"]) == 3
+    refute Map.has_key?(rows, "assignment_count")
+    assert mine.(@trees <> "?assignments=all") == rows
+
+    assert counted["assignment_count"] == 3
+    refute Map.has_key?(counted, "assignments")
+
+    assert Map.new(counted["categories"], &{&1["id"], &1["assignment_count"]}) ==
+             %{core.id => 2, inner.id => 1, empty.id => 0}
+
+    assert Map.drop(counted, ["assignment_count", "categories"]) ==
+             Map.drop(rows, ["assignments", "categories"])
+
+    assert %{"assignments" => ["must be all or count"]} = api_errors(@trees <> "?assignments=few")
   end
 
   # User story:

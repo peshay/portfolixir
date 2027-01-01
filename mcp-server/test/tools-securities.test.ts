@@ -251,7 +251,7 @@ describe("the security tools", () => {
     [GET]: {
       "the thesis derived from the log": /thesis_state/,
       "where a merged security went": /merged_into/,
-      "which securities have a bond reading": [/bond \(ADR-0052\)/, /maturity or coupon/],
+      "which securities have a bond reading": [/bond, for/, /maturity or coupon/],
       "what a bond's nominal is": /nominal_held \(quantity × 100, a unit being a hundredth of the face amount\)/,
       "a bond's figures and their basis": [
         /remaining_term/,

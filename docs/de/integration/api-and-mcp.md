@@ -6301,7 +6301,11 @@ neu zugeordnet werden.
 
 - `GET /api/v1/classifications` listet jede Klassifizierung als Baum mit ihren
   `categories` und `assignments` (`{security_id, category_id}`). Integrierte Bäume
-  tragen `built_in: true` und einen `key`.
+  tragen `built_in: true` und einen `key`. `assignments=count` lässt die Zeilen
+  weg und liefert stattdessen `assignment_count`, je Kategorie (die Wertpapiere,
+  die ihr selbst zugeordnet sind, nicht die ihrer Unterkategorien) und je Baum;
+  `assignments=all` ist die Antwort ohne den Parameter, jeder andere Wert eine
+  `422`.
 - `POST /api/v1/classifications` legt eine eigene Klassifizierung aus einem
   `classification`-Objekt an (`name`, optional `position`, `description`).
 - `PATCH /api/v1/classifications/:id` aktualisiert das `classification`-Objekt
@@ -6985,13 +6989,14 @@ und seine Fußzeile sagt es. Schlüssel werden als Strings verglichen, aus keine
 wird als Text gespeichert und maskiert gezeichnet.
 
 **MCP.** Vier Tools rufen diese Routen. `portfolixir.dashboards.list` liest
-`GET /api/v1/dashboards`, `GET /api/v1/widgets`, `GET /api/v1/periods`
-und `GET /api/v1/periods/quick` und liefert sie als `{"data":
-{"dashboards", "widgets", "periods", "quick"}}`: das Menü, den Katalog
-(seit Sprint 41 jede Art mit ihrer `full_form`, die die Beschreibung des
-Tools neben den Größen nennt), die eigenen Zeiträume und die Schnellwahl
-in einem Aufruf, sodass der
-Katalog kein eigenes Tool braucht.
+`GET /api/v1/dashboards`, `GET /api/v1/periods` und
+`GET /api/v1/periods/quick` und liefert sie als `{"data": {"dashboards",
+"periods", "quick"}}`: das Menü, die eigenen Zeiträume und die Schnellwahl in
+einem Aufruf. Mit `include: "widgets"` liest es auch `GET /api/v1/widgets`
+und liefert den Katalog als `widgets` (seit Sprint 41 jede Art mit ihrer
+`full_form`, die die Beschreibung des Tools neben den Größen nennt), sodass
+der Katalog kein eigenes Tool braucht; er ist der größte Teil der Antwort,
+und nur wer ein Dashboard zusammenstellt, braucht ihn.
 `portfolixir.dashboards.get` liest ein Dashboard per `id` oder eine Vorlage
 per `template` (ihr Schlüssel). Beide sind Lesungen in jedem Profil und
 antworten kompaktes JSON. `portfolixir.dashboards.put` schreibt: ohne `id`
@@ -7013,7 +7018,7 @@ senden, damit `get`, eine Änderung und `put` ein Durchgang sind; den Rest
 prüft die API, und ihre Ablehnungen erreichen den Agenten als Fehler des Tools,
 darunter die `409` einer veralteten `lock_version` mit dem gespeicherten
 Dashboard. Ein Agent, der um „ein Dashboard für kurzfristige Bewegungen“
-gebeten wird, liest `list`, wählt die Arten, deren Zeitraumregel die kurzen
+gebeten wird, liest `list` mit dem Katalog, wählt die Arten, deren Zeitraumregel die kurzen
 Zeiträume beantwortet (Tops und Flops, die Wertentwicklung), heftet
 `settings.period` an, wo ein Widget nicht dem Zeitraum des Dashboards
 folgen soll, und schreibt ein `put`, journalisiert unter seinem Token.
@@ -7436,6 +7441,11 @@ gibt:
   Research-Log, die Ereignisse und ihre Warteschlangen, die Regeln und die
   Snapshots. `truncated` (`has_more` in einem Delta-Read) sagt, wenn Zeilen
   fehlen.
+- **Die Klassifizierungsbäume** kommen mit der Zahl der Wertpapiere je
+  Kategorie (`assignments=count`); `assignments: "all"` liefert eine Zeile je
+  Wertpapier.
+- **Der Widget-Katalog** kommt mit `portfolixir.dashboards.list` nur, wenn
+  `include: "widgets"` nach ihm fragt.
 
 **Ein Argument, das ein Tool nicht nimmt, wird abgelehnt, nie verworfen.**
 Jedes Objekt der Eingabe eines Tools ist geschlossen: die Eingabe selbst und

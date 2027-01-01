@@ -97,7 +97,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     include_scenarios security_id portfolio_id
     securities_account_id classification_id category_id cluster_id plan_id view_id target_id
     running_balance_for min_depth include_manual order trades_limit calendar
-    transactions_limit)
+    transactions_limit entries assignments)
   @numbers ~w(offset days year top_n tax_year windows)
   @dates ~w(from to as_of since due_before)
 
@@ -111,6 +111,8 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   # (api_v1_performance_test); the contract takes any day as `since`. `days` is
   # cut to the read's most where it is not listed, and so is every `limit`.
   @refuses %{
+    "/api/v1/classifications" => ~w(assignments),
+    "/api/v1/contract" => ~w(entries),
     "/api/v1/journal" => ~w(actor_type limit operation resource_id resource_type since),
     "/api/v1/securities/search" => ~w(type),
     "/api/v1/securities" => ~w(data_quality fields holding_status is_benchmark is_retired
