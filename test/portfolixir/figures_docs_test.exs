@@ -83,7 +83,7 @@ defmodule Portfolixir.FiguresDocsTest do
          "plus the dividends and the bond coupons that name it, as credited",
          "interest that names no security (account interest, and a coupon stored without its bond",
          "standalone fees and taxes, and the currency effect on cash",
-         "the sum row equals the money figure in the badge",
+         "the sum row equals the money figure beside the TTWROR of the section **Performance**",
          "the ten largest by absolute amount",
          "counted zero",
          ~s("not held at the start"),
@@ -98,7 +98,7 @@ defmodule Portfolixir.FiguresDocsTest do
          "Dividenden und der Anleihekupons, die die Position nennen",
          "Zinsen ohne Wertpapier (Kontozinsen und ein Kupon, der ohne seine Anleihe gebucht ist",
          "einzelne Gebühren und Steuern sowie der Währungseffekt auf Bargeld",
-         "die Summenzeile ist genau der Betrag im Abzeichen",
+         "die Summenzeile ist genau der Betrag neben der TTWROR des Abschnitts **Wertentwicklung**",
          "die zehn mit dem größten Betrag",
          "null gezählt"
        ]},
@@ -125,15 +125,15 @@ defmodule Portfolixir.FiguresDocsTest do
          "die ISIN, wo beide eine haben und sie sich unterscheiden, sonst ebenso die WKN, sonst die Nummer des Datensatzes"
        ],
        gone: ["unterscheiden, sonst die Nummer des Datensatzes"]},
-      # The rows of Wealth's positions (#1124).
+      # The rows of the section „Positions“ (#1124).
       {@handbook,
        says: [
-         "The rows follow the page's scope, as every figure on the page does (issue #1124)",
+         "The rows follow the dashboard's view, as every figure of these sections does (issue #1124)",
          "under **Everything** they are the holdings of every portfolio, under a view the positions that view holds"
        ]},
       {@handbook_de,
        says: [
-         "Die Zeilen folgen dem Geltungsbereich der Seite, wie jede Zahl auf ihr (Issue #1124)",
+         "Die Zeilen folgen der Ansicht des Dashboards, wie jede Zahl dieser Abschnitte (Issue #1124)",
          "unter **Alles** sind es die Bestände aller Portfolios, unter einer Ansicht die Positionen, die diese Ansicht hält"
        ]}
     ])
@@ -270,7 +270,7 @@ defmodule Portfolixir.FiguresDocsTest do
          "**A trade on no cost has no return** (issue #1142)",
          ~s(the reason "No return: no cost basis" as its tooltip),
          ~s(reads "— no cost basis" where the percent stood),
-         "Wealth's optional **P&L %** column for shares delivered in at no cost",
+         "the optional **P&L %** column of the section **Positions** for shares delivered in at no cost",
          "a holding with no price keeps the plain dash"
        ]},
       {@handbook_de,
@@ -278,7 +278,7 @@ defmodule Portfolixir.FiguresDocsTest do
          "**Ein Trade ohne Kosten hat keine Rendite** (Issue #1142)",
          "Grund „Keine Rendite: keine Kostenbasis“ als Tooltip",
          "„— keine Kostenbasis“, wo die Prozentzahl stand",
-         "die optionale Spalte **G&V %** im Vermögen für Stücke, die ohne Kosten eingeliefert wurden",
+         "die optionale Spalte **G&V %** des Abschnitts **Positionen** für Stücke, die ohne Kosten eingeliefert wurden",
          "ein Bestand ohne Kurs behält den einfachen Strich"
        ]},
       # Returns, averages and totals over what is stored.
@@ -294,7 +294,7 @@ defmodule Portfolixir.FiguresDocsTest do
          "the benchmark's return over that row's slice",
          ~s("from 2026-11-28"),
          ~s("since 2026-11-28"),
-         ~s("The selected view no longer exists — showing Everything.")
+         "every section reads your default view from the next reading on, and the bar above says so"
        ]},
       {@handbook_de,
        says: [
@@ -308,14 +308,14 @@ defmodule Portfolixir.FiguresDocsTest do
          "die Rendite der Benchmark über den Abschnitt dieser Zeile",
          "„ab 28.11.2026“",
          "„seit 28.11.2026“",
-         "„Die gewählte Ansicht existiert nicht mehr — es wird Alles angezeigt.“"
+         "liest jeder Abschnitt ab dem nächsten Lesen deine Standard-Ansicht, und die Leiste darüber sagt es"
        ]},
-      # The history's sums, the cost line in the chart and where Wealth's table starts.
+      # The history's sums, the cost line in the chart and where the table under „Performance“ starts.
       {@handbook,
        says: [
          "*1 transfer across two currencies not summed*",
          "the average cost the security's **Holdings** tab states",
-         "starts at the *Opening value* card's figure",
+         "the first row starts at the figure *Start* of the value bridge",
          "carries no settlement amount or is booked in its cash account's currency",
          "the drawer fills in 909.09 EUR, 909.09 EUR and 1,000.00 USD",
          "third currency, such as GBP, leaves **Settlement amount (GBP)** empty",
@@ -332,7 +332,7 @@ defmodule Portfolixir.FiguresDocsTest do
        says: [
          "*1 Umbuchung über zwei Währungen nicht summiert*",
          "die Durchschnittskosten, die der Reiter **Bestände** des Wertpapiers nennt",
-         "die erste Zeile beginnt also beim Betrag der Karte *Anfangswert*",
+         "die erste Zeile beginnt also beim Betrag *Anfang* der Wertbrücke",
          "keinen Abrechnungsbetrag trägt oder in der Währung seines Verrechnungskontos gebucht ist",
          "trägt die Buchungsleiste 909,09 EUR, 909,09 EUR und 1.000,00 USD ein",
          "dritten Währung, etwa GBP, lässt **Abrechnungsbetrag (GBP)** leer",

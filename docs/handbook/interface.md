@@ -11,7 +11,7 @@ order: 21
 
 ## What you see here
 
-This page is about the frame every screen shares. On a wide window the menu at the side has three groups: Dashboards, with your dashboards and New dashboard; Discover, with Wealth, Securities, News and All widgets; and the quieter Maintenance at the foot. On a phone held upright it becomes a tab bar with Dashboards, Securities, News and More. The top bar holds the page's title, the eye that hides every amount, the menus for theme and accent colour, and EN and DE for the language. The result of an action appears in the page beside its control and stays until you move on. Notes are cut to two lines, with more to read the rest, and the ⓘ beside a heading says how its figures are computed.
+This page is about the frame every screen shares. On a wide window the menu at the side has three groups: Dashboards, with your dashboards and New dashboard; Discover, with Securities, News and All widgets; and the quieter Maintenance at the foot. On a phone held upright it becomes a tab bar with Dashboards, Securities, News and More. The top bar holds the page's title, the eye that hides every amount, the menus for theme and accent colour, and EN and DE for the language. The result of an action appears in the page beside its control and stays until you move on. Notes are cut to two lines, with more to read the rest, and the ⓘ beside a heading says how its figures are computed.
 
 {% include screenshot.html name="dashboard" width="1440" height="2160" alt="A dashboard with the menu at the side and the top bar above it." caption="The menu's three groups on the left; the eye, theme, accent colour and language at the top right." %}
 
@@ -86,8 +86,7 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
     opening `/dashboards/<id>`; with none stored, the shipped template
     **Overview**, marked **Template**, which opens `/`. Last comes **New
     dashboard**.
-  - **Discover**: **Wealth** (with its tabs, until its sections become
-    widgets), **Securities**, **News** and **All widgets**.
+  - **Discover**: **Securities**, **News** and **All widgets**.
   - **Maintenance**, quieter, at the foot: **Transactions** (with its Import
     tab), **Accounts & depots**, **Views**, **Classifications** and the
     **Audit journal**.
@@ -126,7 +125,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   unknown kinds too.
 - **New dashboard** (`/dashboards/new`, Sprint 32) opens a gallery:
   **Start empty**, then **Like today's pages · the starter dashboards**
-  (Overview, and each screen of Wealth as its pass lands), then
+  (every starter: Overview, Holdings, Allocation & targets, Snapshots, Risk,
+  Taxes, Predictions and Cash flow), then
   **Themes**: **Performance** (the return pinned to 1M, YTD, 3Y and Max,
   its course over the dashboard's period, the monthly returns, tops and
   flops and the contribution by position), **Crypto Lover** (the Bitcoin
@@ -149,8 +149,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   dialog, without storing anything.
 - **On a narrow window** (under 600 px, a phone held upright) the menu is a
   **tab bar at the foot**: **Dashboards**, **Securities**, **News** and
-  **More**. **More** opens a sheet with the rest of Discover (Wealth, All
-  widgets) and all of Maintenance; Esc or a tap outside closes it. On a
+  **More**. **More** opens a sheet with the rest of Discover (All widgets)
+  and all of Maintenance; Esc or a tap outside closes it. On a
   dashboard the title is the **dashboard switcher**: "Overview ▾" lists your
   dashboards and **New dashboard**. **On a short window wider than tall**
   (a phone turned sideways, under 900 px wide) the same four entries stand
@@ -159,7 +159,7 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   depends on the window's width and height only, never on the device. Every
   tab and every row of a sheet is at least 44 px tall to tap.
 
-{% include screenshot.html name="dashboard" alt="The menu on a wide window: Dashboards with the template Overview, Discover with Wealth, Securities, News and All widgets, Maintenance at the foot, beside the Overview dashboard" width="1440" height="2160" %}
+{% include screenshot.html name="dashboard" alt="The menu on a wide window: Dashboards with the template Overview, Discover with Securities, News and All widgets, Maintenance at the foot, beside the Overview dashboard" width="1440" height="2160" %}
 
 {% include screenshot.html name="widgets" alt="All widgets: the widgets by topic with their size chips and add, the later ones dashed" width="1440" height="1771" %}
 
@@ -167,11 +167,11 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 
 | A phone upright: the tab bar | More opened | A phone sideways: the rail |
 |---|---|---|
-| {% include screenshot.html name="phone-tabbar" alt="The Overview at 393 px with the tab bar Dashboards, Securities, News, More at the foot" width="393" height="852" %} | {% include screenshot.html name="phone-more" alt="The More sheet above the tab bar: Wealth and All widgets under Discover, the five Maintenance pages" width="393" height="852" %} | {% include screenshot.html name="phone-rail" alt="The Overview at 844 × 390 with the four entries as a rail at the side" width="844" height="390" %} |
+| {% include screenshot.html name="phone-tabbar" alt="The Overview at 393 px with the tab bar Dashboards, Securities, News, More at the foot" width="393" height="852" %} | {% include screenshot.html name="phone-more" alt="The More sheet above the tab bar: All widgets under Discover, the five Maintenance pages" width="393" height="852" %} | {% include screenshot.html name="phone-rail" alt="The Overview at 844 × 390 with the four entries as a rail at the side" width="844" height="390" %} |
 
 *The screens on the synthetic demo dataset (`priv/demo`).*
 
-- On a phone, a section's tab row (Wealth, Transactions) scrolls sideways
+- On a phone, a page's tab row (Transactions, a security) scrolls sideways
   instead of wrapping: the tab you are on is in view when a page opens, a fade
   marks each side beyond which more tabs lie, and the row always comes to rest
   with a whole tab at its left edge — also at its end, where a little empty
@@ -222,8 +222,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 - While values compute, the affected slot shows a placeholder plus a
   "computing" cue instead of a loading message. A computed headline value
   appears at once as the figure it is; it counts briefly only from one
-  figure to the next, when a value already shown is re-valued in place (on
-  Wealth after "Sync exchange rates"). Under a reduced-motion system
+  figure to the next, when a value already shown is re-valued in place.
+  Under a reduced-motion system
   preference all decorative motion is off and final values render
   immediately.
 - Expensive figures are recomputed by the write that invalidated them, not by
@@ -236,8 +236,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   signal) carry an explicit sign and gain/loss colour at every level — teal
   for a gain, coral for a loss, whatever the accent; unsigned magnitudes are
   in the text colour.
-- **Explanations stay out of the way** (#1351; on Wealth's Holdings tab,
-  the Overview and Cash flow, the other pages follow). Under a figure the
+- **Explanations stay out of the way** (#1351; on the dashboards, the other
+  pages follow). Under a figure the
   page keeps its **basis**: the view, the period, the currency, the as-of
   date, gross or net, the set of rows and a threshold. How a figure is
   computed sits behind the **ⓘ beside the section's heading**: the contribution's formula, the p. a. rule of the
@@ -277,8 +277,8 @@ multiplier.
 - **Charts:** an axis in a currency switches to percent of the window's
   start; where the window opens at zero or below (a buy booked before its
   money), of the first day it is above zero, and where no day is, the axis
-  has no labels, as the line under Wealth's value series then says.
-  Wealth's value series reads "Value (%)", and a line under it says
+  has no labels, as the line under the value series of **Performance** then
+  says. That series reads "Value (%)", and a line under it says
   that deposits and withdrawals count in it, so it is no return (the return
   is TTWROR). Its stacked chart keeps its shape, its axis in percent of the
   bands' total on the window's first day. A security's chart is held in its

@@ -13,7 +13,7 @@ order: 8
 
 Exchange rates and valuation explains how the values on the dashboards, Securities and Accounts & depots come about; what is stored of each currency, and the buttons that fetch more, stand on Accounts & depots, under Exchange rates. Each position is valued at its newest price, a stored close or your own last buy or sell, and converted into the portfolio's base currency at rates stored against the euro; the rates for an imported history arrive by themselves in the background. A price older than the data-quality threshold reads "stale" with its date. A position with no price, or with no exchange rate, is named as not valued instead of counting as zero. Cash is part of the portfolio: the total cash, the total including cash and the cash quote, cash as a share of the whole. An outside account's balance is set directly with Set balance, and its liquidity role decides whether it counts as deployable cash.
 
-{% include screenshot.html name="lookup-exchange-rates" alt="The Wealth page with its total, its cash and the positions valued in the base currency." caption="Every value here is in the base currency, converted at a stored exchange rate." %}
+{% include screenshot.html name="lookup-exchange-rates" alt="The data notes of the dashboard Holdings: the positions and the cash accounts with no exchange rate, each with its amount in its own currency, and Fetch exchange rates" caption="What no stored exchange rate values is left out of the totals and named here." %}
 
 ## What you can do
 
@@ -97,23 +97,24 @@ at that trade's price until the next close. The bookings are deliberately
 those of every portfolio: the portfolio totals and the security detail
 resolve prices with the same semantics, so the two screens can never
 disagree about whether a price exists. Because the valuation and the
-performance chart read the same rule, Wealth's total and the chart's value
-for today agree. Positions priced by a booking carry `price_source: "trade"`
-in the API and are counted in `trade_priced_count`; the Wealth page flags
-them as a data-quality hint and the security detail states the price it is
+performance chart read the same rule, the total of **Key figures** and the
+chart's value for today agree. Positions priced by a booking carry
+`price_source: "trade"`
+in the API and are counted in `trade_priced_count`; the section **Data
+notes** flags them as a hint and the security detail states the price it is
 valued at.
 
 A quoted position whose feed has stopped is the quieter case: its last close
 keeps valuing it as if it were today's. Every position therefore carries the
 date its price is from (`price_date` in the API), the valuation counts the
 held positions whose quote is older than the data-quality threshold
-(`stale_priced_count`), and the Wealth page's data-quality section names
-them with that date and the remedy: mark the security **retired** if its
+(`stale_priced_count`), and the section **Data notes** names them with that
+date and the remedy: mark the security **retired** if its
 listing ended, or sync its quotes — and once retired, the holding leaves the
 count and the finding, because its stale close is then expected. The same
 threshold marks the price wherever it is read: a quote older than it renders
 "stale · date" under the price in the securities list row and in the
-security's header, and beside the value in the Wealth positions table, in
+security's header, and beside the value in the section **Positions**, in
 attention tone with the glyph and the word, and the day change reads "—"
 rather than a change computed from a stale close. The retired flag is also what the
 performance figure keys on — a retired position's stale quote no longer
@@ -174,4 +175,5 @@ a credit line never counts (even when its balance is positive — type beats
 sign), and a reserve is always excluded. Every account still shows in the total
 cash, so a drawn credit line correctly reduces net worth, but the quote is
 computed over deployable cash only and never reports fake liquidity. The
-Wealth page mutes non-deployable rows and labels them with their role.
+section **Cash accounts** mutes non-deployable rows and labels them with
+their role.

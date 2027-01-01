@@ -191,7 +191,8 @@ Zeitraums) und die Cashquote; **L** die Zahlen von M und, den Körper
 füllend, den Verlauf des Werts im Zeitraum mit seiner Achse, sein letzter
 Punkt der Endwert des Zeitraums. Was die Summe auslässt, steht im Fuß in
 kurzen Worten, der ganze Satz in ihrem Tooltip; bei L hält der Tooltip
-den ganzen Hinweis mit den Namen; die Summe selbst öffnet Vermögen. Auf
+den ganzen Hinweis mit den Namen; die Summe selbst öffnet das Dashboard
+Bestände. Auf
 einem Telefon zeigt jede Größe dasselbe.
 
 **Quelle:**
@@ -351,7 +352,7 @@ Zuflüsse netto und den Endwert, und den Verlauf der Rendite in Prozent ab null,
 den Körper füllt, sein letzter Punkt die TTWROR („Gesamtwert“ in L zeigt den Verlauf
 des Werts); **XL**
 („Wertentwicklung nach Kategorien“) die Ebene und die TTWROR in seiner Zeile
-und das gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der
+und das gestapelte Chart nach Kategorien in der vollen Höhe der
 Kachel neben seiner Legendentabelle (darunter auf einer schmalen Kachel), die
 Grundlage unter der Tabelle; **Zeile** der ganze
 Abschnitt: die Reihe % oder Wert, die Ebene (Gesamt,
@@ -872,12 +873,13 @@ nichts über den nächsten; die Überlebensverzerrung steht hinter ⓘ.
 
 `summary_line` · Größen Zeile
 
-Die Zeile über dem Tab „Allokation & Ziele“ in Vermögen: Gesamt inkl. Cash,
+Die Zeile, mit der das Dashboard „Allokation & Ziele“ beginnt: Gesamt inkl.
+Cash,
 die Cashquote und die TTWROR des Zeitraums, dazu der Weg zu allen
-Kennzahlen unter Bestände. **Zeile** zeichnet sie über die ganze Breite,
-wie der Tab; auf dem Handy bricht sie um. Sie folgt dem Zeitraum des
+Kennzahlen unter Bestände. **Zeile** zeichnet sie über die ganze Breite; auf
+dem Handy bricht sie um. Sie folgt dem Zeitraum des
 Dashboards oder ihrem eigenen. Nicht „Kennzahlen“ (`wealth_key_figures`),
-das Band des Tabs Bestände.
+der erste Abschnitt von Bestände.
 
 **Quelle:**
 
@@ -898,8 +900,8 @@ das Band des Tabs Bestände.
 
 `allocation` · Größen Zeile
 
-Der Abschnitt „Allokation“ aus Vermögen, wie der Tab ihn zeichnet: Baum
-oder Positionen, das Sunburst mit seiner Legende, die Drift-Tabelle (je
+Die Ist-Gewichte neben dem Soll-Plan: Baum oder Positionen, das Sunburst mit
+seiner Legende, die Drift-Tabelle (je
 Kategorie Wert, Ist- und Sollgewicht und die Drift, eine Kategorie öffnet
 ihre Wertpapiere), die Drift-Chips und die Wahl des Baums. Die Hinweise
 neben einer Drift („Verkauf ≈ 3,20 Stück“) sind Rechnung zum Kurs der
@@ -929,7 +931,7 @@ Breite; auf dem Handy zeigt er dasselbe, seine Tabellen als Zeilen.
 
 `snapshot_comparison` · Größen Zeile
 
-Der Vergleich des Tabs „Snapshots“ in Vermögen (ADR-0027): die echte
+Der Vergleich mit einem eingefrorenen Snapshot (ADR-0027): die echte
 TTWROR seit dem Stichtag gegen das Halten der eingefrorenen Bestände, die
 Transaktionskosten seither und ob sie wieder verdient sind (nur wenn Trades
 etwas kosteten), die ausgelassenen Positionen und beide Verläufe als
@@ -983,12 +985,12 @@ Feld im Fokus.
 
 `own_rules` · Größen Zeile
 
-Ihre eigenen Regeln aus dem Tab Risiko und ihre Befunde für die Ansicht
+Ihre eigenen Regeln und ihre Befunde für die Ansicht
 des Widgets: verletzte und unbestimmte zuerst, jede mit den Worten der
 Regel neben dem gemessenen Wert und ihrer Linie; die Zählung steht oben;
 geplante Regeln, die beendeten hinter einer Aufklappung. Ein Befund sagt,
 auf welcher Seite der Linie eine Zahl liegt, nicht was zu tun ist. Regeln
-werden im Dialog des Tabs Risiko angelegt und geändert: **Regeln bearbeiten
+werden im Dialog der Seite Risiko angelegt und geändert: **Regeln bearbeiten
 →** führt dorthin.
 
 **Quelle:**
@@ -1008,7 +1010,7 @@ werden im Dialog des Tabs Risiko angelegt und geändert: **Regeln bearbeiten
 
 `key_figures` · Größen M, Zeile
 
-Die Kennzahlen des Portfolios aus dem Tab Risiko über ein Jahr: die
+Die Kennzahlen des Portfolios über ein Jahr: die
 annualisierte Volatilität, der größte Rückgang mit seinen Daten, die
 risikobereinigte Rendite und die höchste Korrelation der größten
 Positionen; unter ihrem Minimum sagt eine Kennzahl, was sie hatte und
@@ -1041,12 +1043,13 @@ nebeneinander den größten Rückgang und die risikobereinigte Rendite;
 
 `crash_section` · Größen Zeile
 
-Der ganze Abschnitt „Crashes“ aus dem Tab Risiko: das Fenster (das
+Der ganze Abschnitt „Crashes“ der Seite Risiko: das Fenster (das
 neueste, bis Sie ein anderes wählen), die Liste — Verlierer, Gewinner oder
 Erholer — und die Wertpapiere, im Depot oder der ganze Katalog, die
 Fenster-Zeile und die Rangliste, jede wie die Ranglisten-Lesung sie
 liefert. Ihre Wahl bleibt im Widget, solange die Seite offen ist. Der
-Crash-Benchmark und die Fenster werden im Tab Risiko gesetzt, verlinkt.
+Crash-Benchmark und die Fenster werden auf der Seite Risiko gesetzt,
+verlinkt.
 „Dips im Vergleich“ (`dips`) ist sein kompakter Verwandter.
 
 **Quelle:**
@@ -1200,9 +1203,10 @@ der Gesamtwert nicht über null liegt, stehen keine Anteile.
 
 `data_notes` · Größen Zeile
 
-Die Datenhinweise von Vermögen: warum eine Summe von dem abweichen kann,
+Warum eine Summe von dem abweichen kann,
 was erwartet wird — Positionen ohne Kurs oder Wechselkurs, zum
-Handelspreis oder zu einem alten Kurs, Cash ohne Kurs, negative Bestände,
+Handelspreis oder zu einem alten Kurs, Cash ohne Wechselkurs, negative
+Bestände,
 Anleihen auf zwei Skalen, Kurse, die ihren Buchungen widersprechen,
 Buchungen vor 1970. Steht nur, solange ein Hinweis besteht; ein fehlender
 Wechselkurs führt zu **Wechselkurse** unter Konten & Depots, wo er geholt
@@ -1229,8 +1233,8 @@ wird. Nur **Zeile**.
 `contribution` · Größen L, XL, Zeile
 
 Welche Position wie viel zum Ergebnis des Zeitraums beigetragen hat
-(Endwert − Anfangswert − Flüsse + Erträge − Kosten). **Zeile** ist die
-Tabelle von Vermögen: die zehn größten, „Alle anzeigen“, der keiner
+(Endwert − Anfangswert − Flüsse + Erträge − Kosten). **Zeile** ist die ganze
+Tabelle: die zehn größten, „Alle anzeigen“, der keiner
 Position zugeordnete Rest und die Summenzeile, die das Ergebnis des
 Zeitraums ist. **L** zeigt das Ergebnis des Zeitraums als Zahl, darunter
 „Ergebnis der Periode · Summe aller Beiträge“, und die sechs größten
@@ -1270,11 +1274,11 @@ größten in zwei Spalten, mit Anfangs- und Endwert.
 
 `positions` · Größen Zeile
 
-Die Positionstabelle von Vermögen: eine Zeile je Depot und Wertpapier, in
+Jede Position: eine Zeile je Depot und Wertpapier, in
 den mit der Spaltenauswahl gewählten Spalten (den Feldern der
 Bestandsprojektion), der Marktwert in der Basiswährung, wie die Summe ihn
-zählt. Die einmal gewählten Spalten gelten für Vermögen und jedes
-Dashboard. Nur **Zeile**.
+zählt. Die einmal gewählten Spalten gelten für jedes Dashboard. Nur
+**Zeile**.
 
 **Quelle:**
 

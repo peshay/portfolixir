@@ -418,7 +418,7 @@ instance is stopped from step 2 until step 6 starts it.
 1. Add the two passwords to `.env`, each from `openssl rand -hex 32`:
    `PORTFOLIXIR_OWNER_DB_PASSWORD` and `PORTFOLIXIR_APP_DB_PASSWORD`.
 2. While the instance still runs, note the three figures "Check the restore"
-   below compares: the Wealth page and the API read them only from a running
+   below compares: the dashboards and the API read them only from a running
    application. Then stop the application and the companion, back up the
    database, which keeps running, and note its trigger count:
 
@@ -883,8 +883,9 @@ below.
 ### Check the restore
 
 Compare three figures before the backup and after the restore: the total value,
-the number of holdings, and one position you know. On the Wealth page they are
-the total at the top, the rows of the Positions table and any one row of it.
+the number of holdings, and one position you know. On the dashboard Holdings
+they are the total of Key figures, the rows of Positions and any one row of
+them.
 Compare, too, the number of the database's triggers, the append-only and
 audit-journal guards among them; a restore that lost none shows the same
 number:
@@ -1137,6 +1138,22 @@ press "From 10%" and "Keep view", and a former "Crashes compared" now follows
 the dashboard's view, which it used to ignore. An agent that writes a layout
 with `crashes` or `rebounders` is refused, and the message names `dips`. Going
 back to the release before restores the backup, as always.
+
+**The pages Wealth and Cash flow are gone** (#1620, from the release that
+carries Sprint 45 on). Dashboards draw everything they showed, and their
+addresses lead there, so a bookmark keeps working: `/portfolio` opens
+Holdings, `/portfolio?tab=allocation` opens Allocation & targets, and
+`/cashflow`, each of its tabs and `/income` open Cash flow or its section. A
+view, a period, a year and the benchmarks in a link go along. A range of
+days (`from=`, `to=`) and the switches of a section (the chart's series and
+level, the classification, tree or positions) do not. Keep a range as an own
+period, and the chart's switches with "Keep view"; the classification and
+the positions are picked again each time the dashboard opens. The dashboard
+**Cash flow** joins the menu once, at the first start, after the other
+starters. The dashboards you have stored stay as they are, and a starter you
+deleted does not come back: its address then opens the page that offers the
+template. Nothing else stored changes with it, and the API serves the same
+figures.
 
 Upgrading from 0.15.x or earlier, four changes of the security pass reach an
 instance that already runs. Check them before the `up`:

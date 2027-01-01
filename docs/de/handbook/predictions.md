@@ -25,8 +25,8 @@ Urheber und Modell** stellt Operator, Agent und jedes Modell nebeneinander,
 und **Alle Prognosen** listet jede Aussage, die neueste zuerst, mit Chips
 für ihren Stand.
 
-Der Reiter „Prognosen“ unter Vermögen öffnet das Dashboard **Prognosen**,
-das die Kalibrierung und die Liste als zwei Widgets zeigt, jedes mit
+Das Dashboard **Prognosen**, im Menü unter Dashboards, zeigt die
+Kalibrierung und die Liste als zwei Widgets, jedes mit
 seinen eigenen Filtern. Diese Seite bleibt, damit ein Link auf einen
 gefilterten Bericht weiter funktioniert.
 
@@ -48,7 +48,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 
 ### Prognosen (wie die festgehaltenen Aussagen getroffen haben)
 
-Der Tab **Prognosen** im Vermögens-Bereich (`/predictions`) ist der
+Die Seite **Prognosen** (`/predictions`) ist der
 Kalibrierungsbericht aus ADR-0055: wie gut die festgehaltenen Prognosen —
 die des Agenten und Ihre eigenen — getroffen haben, **über alle
 Wertpapiere und unabhängig von der aktiven Ansicht**, was die Kopfzeile
@@ -104,10 +104,10 @@ zeigt die Zahlen, die diese Lesezugriffe antworten.
 
 ### Das Dashboard Prognosen, und die Adresse der Seite
 
-Seit Sprint 42 führt die Tab-Leiste von Vermögen „Prognosen“ zum
-Start-Dashboard **Prognosen** (`predictions`), sobald eine Buchung
-erfasst ist; vorher führt sie zu dieser Seite, denn ein Dashboard zeigt
-bei leerem Buchungsjournal nur die ersten Schritte. Der erste Start der Version
+Das Start-Dashboard **Prognosen** (`predictions`) ist der Weg aus dem Menü
+(Sprint 42), und die erste Zeile dieser Seite führt dorthin zurück. Solange
+keine Buchung erfasst ist, zeigt ein Dashboard nur die ersten Schritte, und
+die nennen diese Seite. Der erste Start der Version
 speichert es einmal, nach „Steuern“ in der Menügruppe Dashboards, im
 Journal; gelöscht, wird es nicht wieder gespeichert. Es hält zwei Widgets,
 jedes eine „Zeile“, gezeichnet mit dem Code dieser Seite, sodass ihre

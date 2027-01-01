@@ -1864,7 +1864,7 @@ jedes Wertpapier, das der Bereich am Ende des Fensters hält, nach seiner
 Kursrendite in EUR über das Fenster (die Fensterrendite, die auch die
 Crash-Ranglisten und der Verkaufsrückblick rechnen), und `contribution` ordnet
 jede Position nach ihrem Beitrag in EUR über dasselbe Fenster (ADR-0051, wie
-ihn die Beitragstabelle unter Vermögen rechnet), eine im Fenster verkaufte
+ihn der Abschnitt „Beitrag je Position“ rechnet), eine im Fenster verkaufte
 Position eingeschlossen. Stufen (a) und (b) der Leiter, bei jedem Lesen
 abgeleitet und nie gespeichert
 ([ADR-0061](/decisions/0061-tops-and-flops-per-calendar-window.html),
@@ -1911,7 +1911,7 @@ Fenster mit seinen Tagen, der Bereich, das Universum, die Kennzahl (für
 `contribution` die Größen aus ADR-0051 und was jede zählt), die Kurssuche,
 die Währung (EUR), die Reihenfolge bei Gleichstand, die Teilung in Hälften,
 der Umgang mit Lücken und `reference` `null`. Sie beschreibt nur die
-Rangliste; die Beitragstabelle von Wealth, deren Basis von ihren Summen und
+Rangliste; die Beitragsanalyse, deren Basis von ihren Summen und
 Restzeilen spricht, behält diese Basis für sich.
 
 - Ein Eintrag in `price_return` hat `security` (`id`, `name`, `isin`,
@@ -4792,7 +4792,7 @@ Beispiel-Payloads für Konten:
   `rate:0.02` sind 2 % p. a., die Tagesgeld-Baseline und in v1 auch die
   Ausdrucksform der Inflation; akzeptiert zwischen `-0.999999` und `10`, dem
   Definitionsbereich des IRR-Solvers, mit höchstens 15 Nachkommastellen, der
-  Genauigkeit der Rechnung, wie sie auch die Auswahl der Vermögensseite hält:
+  Genauigkeit der Rechnung, wie sie auch die Benchmark-Auswahl hält:
   `rate:1E-6144` ergibt `422`, und der Zins wird in einer kurzen Schreibweise
   zurückgegeben, `rate:0.0500` als `"0.05"`, auf jedem Lesezugriff, der
   `benchmark=` nimmt, `GET /api/v1/sales/hindsight` eingeschlossen, #1356), oder
@@ -4973,14 +4973,16 @@ Beispiel-Payloads für Konten:
   34. signifikanten Stelle je Tag, wenn ein Umrechnungsquotient nicht
   abbricht, wie `computation_basis.input_series` sagt). Die View- und die View-lose Form antworten in EUR
   oder in `base_currency=` (ein unterstützter Währungscode, als
-  `base_currency` zurückgegeben): die Vermögen-Seite fragt in der
-  Basiswährung ihrer Seite, so stimmen beide überein, wenn gleich gefragt;
+  `base_currency` zurückgegeben): der Abschnitt „Wertentwicklung“ eines
+  Dashboards fragt in der Basiswährung des ersten Portfolios, so stimmen
+  beide überein, wenn gleich gefragt;
   die Portfolio-Form antwortet in der Basiswährung des Portfolios. `level` ist `total` (ein Band, die Reihe),
   `category` (Standard: ein Band je Wurzelkategorie der Klassifikation, dazu
   `cash` und `unclassified`) oder `security` (ein Band je Wertpapier plus
-  `cash`). Ein Aufruf ohne `level` antwortet mit `category`; die
-  Standardebene der Vermögen-Seite ist deren eigene Wahl und ändert die der
-  API nicht. **`category_id=` filtert jede Ebene** (FR-56) auf den Teilbaum
+  `cash`). Ein Aufruf ohne `level` antwortet mit `category`; die Ebene, mit
+  der ein Abschnitt auf einem Dashboard öffnet, ist dessen eigene Wahl und
+  ändert die der API nicht. **`category_id=` filtert jede Ebene** (FR-56)
+  auf den Teilbaum
   dieser Kategorie, ohne `cash` und `unclassified`, sodass sich die Bänder
   zum Band der Kategorie eine Ebene höher summieren: auf `total` ein Band,
   die Linie der Kategorie (Schlüssel `category:<id>`); auf `category` ein
@@ -6580,7 +6582,7 @@ nicht journalisiert: Noch keine Regel kann sie lesen.
 - `GET /api/v1/performance`, `GET /api/v1/performance/benchmark` und
   `GET /api/v1/performance/contribution` sind die drei Abfragen oben **ohne
   View** (#1056): jedes Konto jedes Portfolios, jedes einmal gezählt, der
-  Bereich, den die Vermögensseite „Alles“ nennt, lesbar, bevor es eine View
+  Bereich, den die Oberfläche „Alles“ nennt, lesbar, bevor es eine View
   gibt. Jede nimmt die Parameter ihrer View-Abfrage (`benchmark=` bleibt beim
   Vergleich Pflicht) und antwortet in deren Form mit `view_id: null` (und
   `portfolio_id: null` bei der Beitragsanalyse) und ohne `view`-Spiegelung;
@@ -6588,9 +6590,9 @@ nicht journalisiert: Noch keine Regel kann sie lesen.
   Benchmark ein `422` auf `benchmark`. Keine nimmt einen Bereich: `view=`
   und `portfolio_id=` werden ignoriert, wie bei `GET /api/v1/valuation`.
   **Sie antworten in EUR**, über den
-  EUR-Hub, wie die View-Abfragen und `GET /api/v1/valuation`. Die
-  Vermögensseite rechnet ihre Alles-Zahlen in der Basiswährung des ersten
-  Portfolios, sodass beide abweichen, wenn diese nicht EUR ist, und jede
+  EUR-Hub, wie die View-Abfragen und `GET /api/v1/valuation`. Die Dashboards
+  rechnen ihre Alles-Zahlen in der Basiswährung des ersten Portfolios,
+  sodass beide abweichen, wenn diese nicht EUR ist, und jede
   Antwort sagt das: `computation_basis.input_series` schließt mit dem Bereich
   (jedes Konto jedes Portfolios, keine View) und der Währung. Eine View mit
   `include_all` und ohne Ausschluss liefert dieselben Zahlen. MCP:
@@ -6671,8 +6673,9 @@ anhand von `securities_account_id` und `security_id` jeder Zeile anwenden kann.
 ## Einstellungen
 
 Ein minimaler Schlüssel-Wert-Speicher trägt die nutzerseitigen Voreinstellungen
-(ADR-0024): die **Standard-Ansicht**, mit der Vermögensseite und Übersicht
-öffnen, wenn in der UI keine Ansicht ausdrücklich gewählt wurde, und den
+(ADR-0024): die **Standard-Ansicht**, mit der die Dashboards und die Seite
+Risiko öffnen, wenn in der UI keine Ansicht ausdrücklich gewählt wurde, und
+den
 **Crash-Benchmark**, den die Crash-Regel liest (ADR-0058 §1). Finanzielle
 Decimals kommen hier nicht vor.
 
@@ -6732,13 +6735,13 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   `data_quality`, `due`, `off_target`, `performance`, `movers`, `snapshots`,
   `allocation_drift`, `bitcoin_cycle`, `sale_review`, seit Sprint 44
   `dips`, seit Sprint 32 auch `distance_to_high`, `crash_chart` und die
-  Abschnitte der Vermögens-Tabs Allokation & Ziele, `summary_line` und
+  Abschnitte der Start-Dashboards Allokation & Ziele, `summary_line` und
   `allocation`, Snapshots, `snapshot_comparison` und `snapshot_list`,
   Risiko, `own_rules`, `key_figures`, `crash_section`, `top_holdings`,
   `concentration` und `asset_class_limits`, und Bestände,
   `performance` in `row`, `wealth_key_figures`, `data_notes`, `contribution`, `positions` und
-  `cash_accounts`, und seit Sprint 42 die Abschnitte der Vermögens-Tabs
-  Steuern, `tax_budget` und `tax_statements`, und Prognosen,
+  `cash_accounts`, und seit Sprint 42 die Abschnitte von Steuern,
+  `tax_budget` und `tax_statements`, und Prognosen,
   `prediction_calibration` und `prediction_list`, und seit Sprint 45
   `monthly_returns`, `trading_activity` und die Abschnitte von Cashflow,
   `income`, `external_flows`, `costs`, `realized_gains` und
@@ -6873,11 +6876,10 @@ und `updated_at`. Eine Start-Vorlage ist nur
 nie. Seit Sprint 32 speichert die Instanz jede **Start**-Vorlage einmal,
 beim ersten Start der Version, die sie mitbringt (diese Version:
 `overview`, `holdings`, `allocation_targets`, `snapshots`, `risk` und, seit
-Sprint 42, `taxes` und `predictions`, die Vermögens-Tabs Bestände,
-Allokation & Ziele, Snapshots, Risiko, Steuern und Prognosen; `taxes`
-hält `tax_budget` über `tax_statements` und `predictions`
+Sprint 42, `taxes` und `predictions`; `taxes` hält `tax_budget` über
+`tax_statements` und `predictions`
 `prediction_calibration` über `prediction_list`, jedes `row` über das
-Raster in der Reihenfolge des Tabs, beide `starter`, `asks_scope` `false`
+Raster, beide `starter`, `asks_scope` `false`
 und nach `risk` gelistet; und, seit Sprint 45, `cashflow`, nach
 `predictions` gelistet, mit `income`, `external_flows`, `costs`,
 `realized_gains` und `sale_hindsight` in dieser Reihenfolge, jedes `row`),
@@ -7694,9 +7696,9 @@ View: Ohne id liest jedes jedes Konto in EUR (`GET /api/v1/performance`,
 `/performance/benchmark`, `/performance/contribution`, #1056, und
 `/performance/bands`), also ist eine
 Rendite oder ein Beitrag über alles eine Abfrage, nie eine Summe von
-Portfolios — Renditen mehrerer Portfolios addieren sich nie. Die
-Vermögensseite rechnet ihre Alles-Zahlen in der Basiswährung des ersten
-Portfolios, sodass sie von diesen abweichen, wenn diese nicht EUR ist, wie
+Portfolios — Renditen mehrerer Portfolios addieren sich nie. Die Dashboards
+rechnen ihre Alles-Zahlen in der Basiswährung des ersten Portfolios, sodass
+sie von diesen abweichen, wenn diese nicht EUR ist, wie
 die `computation_basis` jeder Antwort sagt.
 
 **Prompts.** Der Begleitdienst bietet drei MCP-Prompts (`prompts/list`,

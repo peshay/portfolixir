@@ -11,7 +11,7 @@ order: 21
 
 ## Was du hier siehst
 
-Hier geht es um den Rahmen, den jede Seite teilt. Auf einem breiten Fenster hat das Menü an der Seite drei Gruppen: Dashboards, mit deinen Dashboards und „Neues Dashboard“; Entdecken, mit Vermögen, Wertpapiere, Nachrichten und „Alle Widgets“; und am Fuß, leiser, die Pflege. Auf einem hochkant gehaltenen Telefon wird es zur Tab-Leiste mit Dashboards, Wertpapiere, Nachrichten und Mehr. Die Kopfleiste trägt den Titel der Seite, das Auge, das alle Beträge verbirgt, die Menüs für Erscheinungsbild und Akzentfarbe sowie EN und DE für die Sprache. Das Ergebnis einer Aktion erscheint in der Seite neben ihrem Bedienelement und bleibt stehen, bis du weitergehst. Hinweise sind auf zwei Zeilen gekürzt, mit „mehr“ für den Rest, und das ⓘ neben einer Überschrift sagt, wie ihre Zahlen berechnet werden.
+Hier geht es um den Rahmen, den jede Seite teilt. Auf einem breiten Fenster hat das Menü an der Seite drei Gruppen: Dashboards, mit deinen Dashboards und „Neues Dashboard“; Entdecken, mit Wertpapiere, Nachrichten und „Alle Widgets“; und am Fuß, leiser, die Pflege. Auf einem hochkant gehaltenen Telefon wird es zur Tab-Leiste mit Dashboards, Wertpapiere, Nachrichten und Mehr. Die Kopfleiste trägt den Titel der Seite, das Auge, das alle Beträge verbirgt, die Menüs für Erscheinungsbild und Akzentfarbe sowie EN und DE für die Sprache. Das Ergebnis einer Aktion erscheint in der Seite neben ihrem Bedienelement und bleibt stehen, bis du weitergehst. Hinweise sind auf zwei Zeilen gekürzt, mit „mehr“ für den Rest, und das ⓘ neben einer Überschrift sagt, wie ihre Zahlen berechnet werden.
 
 {% include screenshot.html name="dashboard" width="1440" height="2160" alt="Ein Dashboard mit dem Menü an der Seite und der Kopfleiste darüber." caption="Links die drei Gruppen des Menüs; oben rechts das Auge, Erscheinungsbild, Akzentfarbe und Sprache." %}
 
@@ -86,8 +86,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
     gaben (**Platz im Menü**, im Bearbeitungsmodus eines Dashboards), jedes öffnet `/dashboards/<id>`; ohne gespeichertes Dashboard die
     mitgelieferte Vorlage **Überblick**, markiert als **Vorlage**, die `/`
     öffnet. Zuletzt kommt **Neues Dashboard**.
-  - **Entdecken**: **Vermögen** (mit seinen Reitern, bis seine Abschnitte
-    Widgets werden), **Wertpapiere**, **Nachrichten** und **Alle Widgets**.
+  - **Entdecken**: **Wertpapiere**, **Nachrichten** und **Alle Widgets**.
   - **Pflege**, ruhiger, am Fuß: **Transaktionen** (mit dem Reiter Import),
     **Konten & Depots**, **Ansichten**, **Klassifizierungen** und das
     **Audit-Journal**.
@@ -131,8 +130,9 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   Art ab.
 - **Neues Dashboard** (`/dashboards/new`, Sprint 32) öffnet eine Galerie:
   **Leer beginnen**, dann **Wie die bisherigen Seiten · die
-  Start-Dashboards** (Überblick, und jede Seite von Vermögen, sobald ihr
-  Durchgang kommt), dann **Themen**: **Performance** (die
+  Start-Dashboards** (alle: Überblick, Bestände, Allokation & Ziele,
+  Snapshots, Risiko, Steuern, Prognosen und Cashflow), dann **Themen**:
+  **Performance** (die
   Rendite auf 1M, YTD, 3J und Max festgepinnt, ihr Verlauf über den
   Zeitraum des Dashboards, die Rendite je Monat, Tops und Flops und der
   Beitrag je Position), **Krypto Lover** (Bitcoin-Zyklus,
@@ -159,7 +159,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 - **Auf einem schmalen Fenster** (unter 600 px, ein Telefon hochkant) ist
   das Menü eine **Tab-Leiste am Fuß**: **Dashboards**, **Wertpapiere**,
   **Nachrichten** und **Mehr**. **Mehr** öffnet ein Blatt mit dem Rest von
-  Entdecken (Vermögen, Alle Widgets) und der ganzen Pflege; Esc oder ein
+  Entdecken (Alle Widgets) und der ganzen Pflege; Esc oder ein
   Tipp daneben schließt es. Auf einem Dashboard ist der Titel der
   **Dashboard-Wechsler**: „Überblick ▾“ listet Ihre Dashboards und **Neues
   Dashboard**. **Auf einem niedrigen Fenster, breiter als hoch** (ein
@@ -170,7 +170,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   nie vom Gerät. Jeder Tab und jede Zeile eines Blatts ist mindestens 44 px
   hoch.
 
-{% include screenshot.html name="dashboard" alt="Das Menü auf einem breiten Fenster: Dashboards mit der Vorlage Überblick, Entdecken mit Vermögen, Wertpapiere, Nachrichten und Alle Widgets, Pflege am Fuß, neben dem Dashboard Überblick" width="1440" height="2160" %}
+{% include screenshot.html name="dashboard" alt="Das Menü auf einem breiten Fenster: Dashboards mit der Vorlage Überblick, Entdecken mit Wertpapiere, Nachrichten und Alle Widgets, Pflege am Fuß, neben dem Dashboard Überblick" width="1440" height="2160" %}
 
 {% include screenshot.html name="widgets" alt="Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips und hinzufügen, die späteren gestrichelt" width="1440" height="1808" %}
 
@@ -183,8 +183,8 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 *Die Screens auf dem synthetischen Demo-Datensatz (`priv/demo`), in der
 deutschen Oberfläche.*
 
-- Auf dem Telefon scrollt die Reiterzeile eines Bereichs (Vermögen,
-  Transaktionen) seitlich, statt umzubrechen: Der Reiter, auf dem man steht,
+- Auf dem Telefon scrollt die Reiterzeile einer Seite (Transaktionen, ein
+  Wertpapier) seitlich, statt umzubrechen: Der Reiter, auf dem man steht,
   ist beim Öffnen einer Seite sichtbar, ein Verlauf markiert jede Seite, hinter
   der weitere Reiter liegen, und die Zeile kommt immer mit einem ganzen Reiter
   am linken Rand zur Ruhe — auch an ihrem Ende, wo nach dem letzten Reiter ein
@@ -240,8 +240,8 @@ deutschen Oberfläche.*
   Platzhalter plus den Hinweis „wird berechnet" statt eines Ladetexts. Eine
   berechnete Kopfzahl erscheint sofort als die Zahl, die sie ist; sie zählt
   nur kurz von einer Zahl zur nächsten, wenn ein schon gezeigter Wert an
-  seiner Stelle neu bewertet wird (in Vermögen nach „Wechselkurse
-  synchronisieren“). Bei reduzierter Bewegung als Systemeinstellung entfällt
+  seiner Stelle neu bewertet wird. Bei reduzierter Bewegung als
+  Systemeinstellung entfällt
   alle dekorative Bewegung und Endwerte erscheinen sofort.
 - Aufwändige Kennzahlen werden von der Buchung neu berechnet, die sie
   ungültig gemacht hat, nicht von der nächsten Seite, die Sie öffnen: nach
@@ -256,8 +256,8 @@ deutschen Oberfläche.*
   Gewinn-/Verlustfarbe auf jeder Ebene — türkis für einen Gewinn,
   korallenrot für einen Verlust, unabhängig vom Akzent; vorzeichenlose
   Beträge stehen in der Textfarbe.
-- **Erklärungen treten zurück** (#1351; auf dem Tab Bestände unter
-  Vermögen, in der Übersicht und im Cashflow, die übrigen Seiten folgen).
+- **Erklärungen treten zurück** (#1351; auf den Dashboards, die übrigen
+  Seiten folgen).
   Unter einer Zahl behält die Seite ihre **Basis**: die Ansicht, den
   Zeitraum, die Währung, den Stand, brutto oder netto, die Menge der Zeilen
   und eine Schwelle. Wie eine Zahl berechnet wird, steht hinter dem **ⓘ neben
@@ -303,7 +303,8 @@ Positionen und Verhältnisse wie der Vermögensmultiplikator.
   Fensterbeginn; beginnt das Fenster bei null oder darunter (ein Kauf vor
   dem Geld, das ihn bezahlt), vom ersten Tag über null, und liegt kein Tag
   darüber, trägt die Achse keine Beschriftung, wie die Zeile unter der
-  Wertreihe unter Vermögen dann sagt. Die Wertreihe unter Vermögen heißt „Wert (%)“, und eine
+  Wertreihe der **Wertentwicklung** dann sagt. Diese Reihe heißt „Wert (%)“,
+  und eine
   Zeile darunter sagt, dass Ein- und Auszahlungen darin zählen, sie also
   keine Rendite ist (die Rendite zeigt TTWROR). Ihr gestapelter Chart behält
   seine Form, seine Achse in Prozent der Summe der Bänder am ersten Tag des

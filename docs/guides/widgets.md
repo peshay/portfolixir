@@ -174,7 +174,8 @@ quote; **L** the M's figures and, filling its body, the value's course
 over the period with its axis, its last point the period's end value. What
 the total leaves out stands in the footer in brief words, the whole
 sentence in their tooltip; at L the tooltip holds the whole note with the
-names; the total itself opens Wealth. On a phone every size shows the same.
+names; the total itself opens the dashboard Holdings. On a phone every size
+shows the same.
 
 **Source:**
 
@@ -328,7 +329,7 @@ its basis and the return's course in miniature, ending on it; **L** the TTWROR w
 dates, the IRR (under a year the period's MWR), the net inflows and the end value
 beside each other, and the return's course in percent from zero filling its body,
 its last point the TTWROR ("Total value" at L draws the value's course); **XL**
-("Performance by category") the level and the TTWROR on its line, and Wealth's
+("Performance by category") the level and the TTWROR on its line, and the
 stacked chart by category at the tile's full height beside its legend table
 (under it on a narrow tile), the basis under the table; **Row** the whole section: the % or value series,
 the level (total, categories, securities), the benchmark picker, the
@@ -829,11 +830,11 @@ next one; survivorship is named behind ⓘ.
 
 `summary_line` · sizes Row
 
-The line that heads Wealth's tab "Allocation & targets": the total incl.
-cash, the cash quote and the period's TTWROR, and the way to all key
-figures on Holdings. **Row** draws it across the full width, as the tab
-does; on a phone it wraps. It follows the dashboard's period, or its pin.
-Not "Key figures" (`wealth_key_figures`), the Holdings tab's band.
+The line that heads the dashboard "Allocation & targets": the total incl.
+cash, the cash quote and the period's TTWROR, and the way to all key figures
+on Holdings. **Row** draws it across the full width; on a phone it wraps. It
+follows the dashboard's period, or its pin.
+Not "Key figures" (`wealth_key_figures`), the first section of Holdings.
 
 **Source:**
 
@@ -854,7 +855,7 @@ Not "Key figures" (`wealth_key_figures`), the Holdings tab's band.
 
 `allocation` · sizes Row
 
-Wealth's section "Allocation", as the tab draws it: tree or positions, the
+The actual weights beside the target plan: tree or positions, the
 sunburst with its legend, the drift table (each category's value, actual
 and target weight and its drift, a category opening its securities), the
 drift chips and the choice of the tree. The hints beside a drift ("Sell ≈
@@ -884,7 +885,7 @@ across the full width; on a phone it shows the same, its tables as rows.
 
 `snapshot_comparison` · sizes Row
 
-Wealth's comparison on the tab "Snapshots" (ADR-0027): the real TTWROR
+The comparison with a frozen snapshot (ADR-0027): the real TTWROR
 since the as-of date against the frozen holdings' buy-and-hold return,
 the transaction costs since and whether they were earned back (only when
 trades cost something), the positions left out, and both series as a
@@ -936,12 +937,12 @@ opens it with that form open and its first field focused.
 
 `own_rules` · sizes Row
 
-Your own rules on the Risk tab and their findings for the widget's view:
+Your own rules and their findings for the widget's view:
 breached and undetermined first, each with the rule's words beside the
 measured value and its line; the counts head the widget; scheduled rules,
 and the retired ones behind a disclosure. A finding says which side of the
-line a figure is on, not what to do. Rules are made and changed in the
-Risk tab's dialog: **Edit rules →** leads there.
+line a figure is on, not what to do. Rules are made and changed in the Risk
+page's dialog: **Edit rules →** leads there.
 
 **Source:**
 
@@ -960,7 +961,7 @@ Risk tab's dialog: **Edit rules →** leads there.
 
 `key_figures` · sizes M, Row
 
-The Risk tab's portfolio metrics over one year: the annualized
+The portfolio metrics over one year: the annualized
 volatility, the maximum drawdown with its dates, the risk-adjusted return
 and the highest correlation of the largest positions; below its minimum a
 metric says what it had and needed, never a number. **M** the volatility as its
@@ -992,13 +993,13 @@ under it; **Row** all four with the basis line.
 
 `crash_section` · sizes Row
 
-The Risk tab's whole section "Crashes": the window (the newest until you
+The Risk page's whole section "Crashes": the window (the newest until you
 pick another), the list — losers, winners or rebounders — and the
 securities, in the depot or the whole catalogue, the window line and the
 ranked list, each as the rankings read answers it. The list and the
 securities are the switches in the widget's head, the window's choice is
 in its body. Your choice stays in the widget while the page is open. The crash benchmark and the windows
-are set on the Risk tab, linked. "Dips compared" (`dips`) is its
+are set on the Risk page, linked. "Dips compared" (`dips`) is its
 compact relative.
 
 **Source:**
@@ -1150,7 +1151,7 @@ total is not above zero no shares are stated.
 
 `data_notes` · sizes Row
 
-Wealth's data notes: why a total can differ from what is expected —
+Why a total can differ from what is expected —
 positions without a price or a rate, at a trade price or an old quote,
 cash without a rate, negative holdings, bonds on two scales, quotes that
 contradict their bookings, bookings dated before 1970. Drawn only while a
@@ -1178,7 +1179,7 @@ which fetches it. **Row** only.
 `contribution` · sizes L, XL, Row
 
 Which position made how much of the period's result (end value − start
-value − flows + income − costs). **Row** is Wealth's table: the ten
+value − flows + income − costs). **Row** is the whole table: the ten
 largest, "Show all", the remainder not attributed to a position and the
 sum row, which is the period's result. **L** shows the period's result
 as its figure, "Result of the period · sum of all contributions" under
@@ -1219,10 +1220,10 @@ end value.
 
 `positions` · sizes Row
 
-Wealth's position table: one row per depot and security, in the columns
+Every position: one row per depot and security, in the columns
 picked with its column picker (the holdings projection's fields), the
 market value in the base currency as the total sums it. The columns picked
-once hold for Wealth and every dashboard. **Row** only.
+once hold for every dashboard. **Row** only.
 
 **Source:**
 

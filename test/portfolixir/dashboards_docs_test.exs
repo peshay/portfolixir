@@ -766,7 +766,7 @@ defmodule Portfolixir.DashboardsDocsTest do
          "Eine Zeile mehr zählt die älteren",
          "ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip",
          "Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg",
-         "gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der Kachel neben seiner Legendentabelle"
+         "gestapelte Chart nach Kategorien in der vollen Höhe der Kachel neben seiner Legendentabelle"
        ],
        gone: ["zeichnen noch nicht alles, was ihre Größe zeigen soll"]},
       # On a phone, and the last three large tiles (Sprint 39).

@@ -15,7 +15,7 @@ Ein Link auf einen Abschnitt der früheren einen Seite landet auf seiner
 neuen Seite.
 
 - [Übersicht und Dashboards](/de/handbook/overview-and-dashboards.html)
-- [Vermögen](/de/handbook/wealth.html)
+- [Bestände, Performance & Cashflow](/de/handbook/wealth.html)
 - [Wertpapiere und Kurse](/de/handbook/securities.html)
 - [Transaktionen und Bestände](/de/handbook/transactions.html)
 - [Konten und Depots](/de/handbook/accounts-and-depots.html)
@@ -125,7 +125,7 @@ Verwaltung eines einzelnen Portfolio-Workflows. Sie ist bewusst eng gefasst:
   "umbuchungen-in-einer-portfolio-performance-csv": "/de/handbook/imports.html#umbuchungen-in-einer-portfolio-performance-csv",
   "verhalten-der-oberfläche": "/de/handbook/interface.html#verhalten-der-oberfläche",
   "verlinkbare-filter": "/de/handbook/securities.html#verlinkbare-filter",
-  "vermögens-seite": "/de/handbook/wealth.html#vermögens-seite",
+  "vermögens-seite": "/de/handbook/wealth.html#bestände-und-allokation",
   "was-ein-erneuter-import-bewahrt": "/de/handbook/imports.html#was-ein-erneuter-import-bewahrt",
   "was-ein-erneuter-import-zuerst-prüft-adr-0050": "/de/handbook/imports.html#was-ein-erneuter-import-zuerst-prüft-adr-0050",
   "was-eine-portfolio-performance-csv-voraussetzt": "/de/handbook/imports.html#was-eine-portfolio-performance-csv-voraussetzt",

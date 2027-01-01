@@ -14148,3 +14148,25 @@ line.
 - **The gate**: `test/browser/section_widgets.js` in its case `total` records
   every text the total's place shows over the first read and a switch of the
   view.
+
+## Amendment 2027-01-01 — What the sections above say of „Vermögen“ *(Sprint 45, #1620; ADR-0062's amendments of 2027-01-01)*
+
+The page „Vermögen“ (`/portfolio`) and its tab bar are gone, as „Cashflow“ is.
+The sections above keep their dates and their words. Read them so:
+
+- **A section of „Vermögen“ is the widget of its name** at the size „Zeile“:
+  „Bestände“ holds „Kennzahlen“, „Datenhinweise“, „Wertentwicklung“, „Beitrag je
+  Position“, „Positionen“ and „Verrechnungskonten“; „Allokation & Ziele“ holds
+  „Kennzahlen-Zeile“ and „Allokation“. What a section above rules for its
+  figures, its words and its rows holds there.
+- **The view switcher** stands on a classification's page alone; a dashboard
+  names its view in its own menu. **The period** is the dashboard's, and a range
+  of days an own period. The popover „Benutzerdefinierter Zeitraum …“ stays on a
+  security's chart.
+- **Withdrawn with the page**: its key figure band in two tiers and the phone's
+  16 px step, the separate phone lists of the positions and the contributions
+  (the tables become rows by their container's width), the dismissal of the note
+  on a merged benchmark, and every sentence naming the view „Vermögen“
+  remembers, since no page remembers one for the dashboards.
+- **The pages „Snapshots“, „Risiko“, „Steuern“ and „Prognosen“** lead back to
+  the dashboard of their name in their first line, where the tab bar stood.

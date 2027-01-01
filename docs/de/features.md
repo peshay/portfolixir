@@ -40,18 +40,19 @@ Regeln.
 Was dein Portfolio wert ist, wie es dahin kam und welche Position wie viel
 beigetragen hat: die zeitgewichtete Rendite, der interne Zinsfuß, der Beitrag
 je Position und der Cashflow, jede Zahl mit ihrer Rechengrundlage. Die
-Nachschlage-Seite [Vermögen](/de/handbook/wealth.html) enthält die Regeln
+Nachschlage-Seite [Bestände, Performance &
+Cashflow](/de/handbook/wealth.html) enthält die Regeln
 jedes Diagramms und jeder Tabelle unten.
 
-{% include screenshot.html name="lookup-wealth" alt="Der Tab „Bestände“ von Vermögen: die Kennzahlen über dem Performance-Diagramm, darüber die Ansichtsauswahl und die Zeitraumwahl" caption="Die Kennzahlen über dem Performance-Diagramm, für die Ansicht und den Zeitraum, die du wählst." %}
+{% include screenshot.html name="lookup-wealth" alt="Das Dashboard Bestände neben dem Menü: die Kennzahlen mit dem Balken, woraus das Vermögen besteht, und der Wertbrücke, darunter die Datenhinweise, darüber Ansicht und Zeitraum" caption="Die Kennzahlen des Dashboards Bestände, für die Ansicht und den Zeitraum, die du wählst." %}
 
-{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen mit ihren Balken, die drei Posten ohne Position und die Summenzeile" caption="Beitrag je Position: Jede Zeile lässt sich von Hand nachrechnen, und die Zeilen ergeben das Ergebnis des Zeitraums." width="1220" height="934" %}
+{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen mit ihren Balken, die vier Posten ohne Position und die Summenzeile" caption="Beitrag je Position: Jede Zeile lässt sich von Hand nachrechnen, und die Zeilen ergeben das Ergebnis des Zeitraums." width="1220" height="1117" %}
 
 ### Die Aufschlüsselung: welche Position wie viel beigetragen hat
 
-Neben der Rendite eines Zeitraums sagt die Portfolio-Seite, woher das
-Geldergebnis kam. Unter dem Performance-Diagramm unter **Vermögen → Bestände**
-listet die Beitragstabelle jede Position, die im Zeitraum gehalten oder
+Neben der Rendite eines Zeitraums sagt das Dashboard Bestände, woher das
+Geldergebnis kam. Sein Abschnitt **Beitrag je Position** listet jede
+Position, die im Zeitraum gehalten oder
 gehandelt wurde, mit Anfangswert, Zu-/Abflüssen, Erträgen, Kosten und Endwert
 neben ihrem Beitrag: Endwert − Anfangswert − Zu-/Abflüsse + Erträge − Kosten,
 in der Basiswährung und einschließlich der Währungsbewegung, sodass sich jede
@@ -85,18 +86,19 @@ die Methode
 
 ### Das Wertdiagramm nach Kategorien
 
-Das Wertdiagramm unter **Vermögen → Bestände** teilt sich auf Wunsch in
+Das Wertdiagramm des Abschnitts **Wertentwicklung** teilt sich auf Wunsch in
 Bänder: eine Leiste darüber wählt die Ebene (die Gesamtlinie, die Kategorien
 einer Klassifizierung oder die Wertpapiere), die Klassifizierung und die
 Reihenfolge (Größe oder Veränderung). Die Bänder ergeben an jedem Tag die
 Linie, Cash und der nicht zugeordnete Rest eingeschlossen; ein Klick auf
 eine Kategorie filtert den Stapel auf sie, auf derselben Ebene, ihre
 Unterkategorien und Wertpapiere als Bänder, ein Pfad darüber führt Stufe für
-Stufe zurück, und jede Wahl steht in der Adresse, ein Link öffnet sie also
-wieder. In der Ansicht TTWROR zeichnet dieselbe Leiste jedes Band als
+Stufe zurück, und **Ansicht merken** speichert die Ebene, mit der der
+Abschnitt öffnet. In der Ansicht TTWROR zeichnet dieselbe Leiste jedes Band
+als
 Linie, seine eigene zeitgewichtete Rendite, die Linie der Ansicht fett, ein
 erst im Zeitraum gekauftes Band ab 0 % mit einem Punkt. Eine Kategorie trägt
-auf beiden Reitern ihre Allokationsfarbe. Im Privatsphäre-Modus behält der
+die Farbe, die ihr die Allokation gibt. Im Privatsphäre-Modus behält der
 Stapel seine Form, seine Achse in Prozent der Summe am ersten Tag, und zeigt
 keinen Betrag. Dein Agent liest dieselben
 Bänder mit ihrer Berechnungsbasis über `…/performance/bands` und die
@@ -106,8 +108,9 @@ MCP-Tools `portfolixir.portfolios.bands` und `portfolixir.views.bands`
 ## Aufteilung und Ziele
 
 Du ordnest deine Wertpapiere in eigene Bäume, nach Anlageklasse, Region oder
-was immer du willst, und gibst jeder Kategorie ein Zielgewicht. Vermögen zeigt
-dann das Ist-Gewicht neben dem Soll und die Abweichung dazwischen, als Gewicht
+was immer du willst, und gibst jeder Kategorie ein Zielgewicht. Das
+Dashboard Allokation & Ziele zeigt dann das Ist-Gewicht neben dem Soll und
+die Abweichung dazwischen, als Gewicht
 und als Betrag, und unter jeder Abweichung die indikative Stückzahl, die sie
 schließen würde: Arithmetik auf Zielen, die du gesetzt hast, angezeigt und nie
 in eine Order verwandelt. Die Anleitung
@@ -118,7 +121,7 @@ enthält die Regeln.
 
 {% include screenshot.html name="guide-targets-tree" alt="Ein Baum der Demo-Instanz: das Formular für eine neue Kategorie über drei Kategorien mit ihren Positionen, ihrem Wert, ihren Kosten und ihrem Ergebnis." caption="Ein Klassifizierungsbaum: jede Kategorie mit ihren Positionen und deren Zahlen." width="1220" height="716" %}
 
-{% include screenshot.html name="guide-targets-drift" alt="Vermögen, Allokation und Ziele, als Liste der Positionen: jede Zeile mit Kategorie, Wert, Ist-Gewicht und Drift und einer Richtgröße in Stück unter der Drift." caption="Die Abweichung jeder Position, mit der indikativen Stückzahl, die sie zur heutigen Bewertung schließen würde." %}
+{% include screenshot.html name="guide-targets-drift" alt="Der Abschnitt Allokation des Dashboards Allokation & Ziele als Liste der Positionen: jede Zeile mit Kategorie, Wert, Ist-Gewicht und Drift und einer Richtgröße in Stück unter der Drift." caption="Die Abweichung jeder Position, mit der indikativen Stückzahl, die sie zur heutigen Bewertung schließen würde." %}
 
 ## Dashboards
 

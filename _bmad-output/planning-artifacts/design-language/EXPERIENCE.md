@@ -1408,7 +1408,8 @@ size that a neighbour stood in the way of.
   section widget's „Ganze Ansicht →“ leads there.
   *Replaced by the amendment of 2026-12-16: no widget's foot leads to
   „Vermögen“; a widget's full view is its own full size, and „Vermögen“
-  stays for what no widget draws, reached through the menu.*
+  stays for what no widget draws, reached through the menu.* *Withdrawn
+  2027-01-01 (issue 1620): „Vermögen“ and its tab bar are gone.*
 - **A starter is the operator's** from its first store: renamed, changed,
   deleted, it is never stored again; an unrenamed one speaks the page's
   language (the amendment of 2026-11-26 above).
@@ -1556,7 +1557,9 @@ link to a form now opens the form, not only its page.
 - **The menu and Wealth's tab bar lead back too**: „Steuern“ and
   „Snapshots“ in the menu, and the tab bar's „Steuer“ and „Snapshots“,
   open the dashboards; from the plan's editor, the menu's „Allokation &
-  Ziele“ opens the dashboard whose widget linked there.
+  Ziele“ opens the dashboard whose widget linked there. *Since 2027-01-01
+  (issue 1620) the page's first line, „← Dashboard <name>“, leads back in
+  the tab bar's place.*
 - **The dashboard reads again** when it opens, so a statement, a
   snapshot or a plan just written shows in its widgets at once.
 

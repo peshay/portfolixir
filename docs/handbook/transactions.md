@@ -425,8 +425,8 @@ Balance column is deliberately not in the picker: it stays governed by its
 own rule — it appears exactly when the chips narrow to one account — because
 a picker that could summon it outside that narrowing would show a
 meaningless figure. The former **Current holdings** panel left this page
-with issue #803: it duplicated Wealth → Holdings. Its column picker moved
-with the holdings, to **Wealth → Holdings → Positions** (issue #814).
+with issue #803: it duplicated the positions. Its column picker moved with
+them, to the section **Positions** of the dashboard Holdings (issue #814).
 
 **On the phone** (issue #799, UX-DR27): under 560 px the history gives way
 to two-line rows under the same month heads — the date and the kind over the
@@ -461,8 +461,8 @@ that settles next week, or a mistyped year — is stored and imported as
 before, but no balance, holding, cost basis or total shows it until its
 day, exactly as the performance chart applies it only on its day, and since
 issue #1689 neither do the Cash flow reports, nor the balances the preview of
-an account merge states. So the
-Wealth page's total with cash and the chart's last value state one amount
+an account merge states. So the total of **Key figures** and the chart's
+last value state one amount
 for today. "Today" is the server's day in its time zone (`TZ`); with `TZ`
 left empty that is UTC, so east of UTC a booking typed with the local date
 just after local midnight counts only from midnight UTC. Setting `TZ` to

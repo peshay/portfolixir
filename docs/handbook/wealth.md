@@ -1,7 +1,7 @@
 ---
 layout: docs
-title: Wealth
-description: "Look-up page of the Portfolixir handbook: Wealth."
+title: Holdings, performance & cash flow
+description: "Look-up page of the Portfolixir handbook: holdings, performance and cash flow."
 lang: en
 lang_en: /handbook/wealth.html
 lang_de: /de/handbook/wealth.html
@@ -11,27 +11,27 @@ order: 11
 
 ## What you see here
 
-Wealth, under Discover in the menu, is the full view of what you own. Its
-tabs are Holdings, Allocation & targets, Snapshots, Tax, Risk
-and Predictions. Holdings opens with the key figures — the total value
-including cash, the time-weighted return (TTWROR) with the period's result,
-and the money-weighted IRR — over the performance chart, the table
-Contribution by position, the Positions table and the cash accounts. A
-data-quality panel appears above the chart when something would
-skew the figures, such as a position with no price.
+What you own, what it made and how it is spread stand on two dashboards, in
+the menu under Dashboards: Holdings and Allocation & targets. Holdings opens
+with the key figures: the total value including cash over a bar of its
+parts, the period's result, the time-weighted return (TTWROR) and the
+money-weighted IRR. Notes on the data follow where something would skew the
+figures, such as a position with no price, then the performance chart, the
+contribution by position, the positions and the cash accounts.
 
-Every figure follows the view in the view switcher at the top
-(Everything by default) and the period: YTD, 1Y, 3Y, 5Y, Max, or a year or
-a range under Custom range…. Allocation & targets compares the actual
+Every figure follows the view and the period above the dashboard:
+**Everything ▾** and **Period ▾**. Allocation & targets compares the actual
 weights with your target plan in a sunburst and a drift table. The
-dividends, the interest and the closed trades are on the dashboard
-[Cash flow](#cash-flow).
+dividends, the interest and the closed trades are on the dashboard [Cash
+flow](#cash-flow).
 
-{% include screenshot.html name="lookup-wealth" alt="The Holdings tab of Wealth: the key figures over the performance chart, with the view switcher and the period control above them" caption="The three large figures at the top are the total, the TTWROR and the IRR for the chosen period." %}
+{% include screenshot.html name="lookup-wealth" alt="The dashboard Holdings beside the menu: the key figures with the bar of what the wealth consists of and the value bridge, and the data notes under them, with the view and the period above" caption="The total, the period's result, the TTWROR and the IRR stand in the first section, over the value bridge." %}
 
 ## What you can do
 
-- [Read the figures at the top for a period: the total, the return, the IRR, the cash quote, the invested capital and the wealth multiple](#wealth-page)
+- [Read the figures at the top for a period: the total, the return, the IRR,
+  the cash quote, the invested capital and the wealth
+  multiple](#holdings-and-allocation)
 - [Narrow every figure to a view](/guides/buckets-and-views.html)
 - [Compare the performance with a benchmark](#performance-ttwror)
 - [See which position made how much of the result](#contribution-by-position)
@@ -41,50 +41,58 @@ dividends, the interest and the closed trades are on the dashboard
 
 ## How it is calculated
 
-The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+The full rules of these sections, as your agent and a reviewer read them.
+Open a section to read it.
 
-### Wealth Page
+### Holdings and allocation
 
-The **Wealth** entry in the navigation opens the wealth overview, organised
-into tabs (ADR-0022): **Holdings** (value, performance, positions, data
-quality, cash) and
-**Allocation & targets** (the sunburst and drift table); **Snapshots**, **Tax**,
-**Risk** and **Predictions** follow, each described in its own section
-below. The Holdings tab opens with
-the **key-figure band in two tiers** (issue #797): three lead figures at
-full size — the total value including cash with its securities/cash
-composition, the TTWROR with the period's absolute result, and the
-money-weighted **IRR** with its basis line — over four supporting figures
-at half height: the securities value, the cash quote with the cash amount,
-the opening value with the net flows, and the wealth multiple. The currency
-is a small suffix after the digits, so no value wraps. The return figures
-cover a selectable period (year-to-date, one/three/five years, or since the
-first transaction; one year is the default) with the cumulative performance
-chart. The Allocation & targets tab does not repeat the band: it carries one
-summary line — total, cash quote, TTWROR — with a link back to Holdings.
-Among the supporting figures sit the **invested capital** —
-always two labeled numbers, the value at the period start and the net
-external flows (deposits minus withdrawals, deliveries at transaction
-value), never one merged figure, and a third, "without an exchange rate",
-where money came in with a currency's first rate — and the **wealth multiple**:
-end value ÷
-invested capital, the honest "what the money put in has become". When net
-invested capital is zero or negative the multiple reads `n/a` — never a
-negative multiple. For windows shorter than a year the money-weighted KPI
-is labeled **MWR** and shows the period figure instead of an annualized
-one, which would explode a short window (ADR-0034). Where the period had
-days without money it shows `—` and says so; the summary below names the
-rule.
+The dashboard **Holdings** draws the key figures, the data notes, the
+performance, the contribution by position, the positions and the cash
+accounts, one section under the other; **Allocation & targets** draws the
+sunburst and the drift table. Each section is a widget any dashboard can
+hold, and the [widget catalogue](/guides/widgets.html) shows them.
+
+Until Sprint 45 they were the tabs of a page of their own, Wealth, and its
+addresses lead to them (issue #1620): `/portfolio` opens Holdings and
+`/portfolio?tab=allocation` Allocation & targets. A view, a period and the
+benchmarks in the address go along, a year as the period of that year. A
+range of days and a section's own switches do not, because a dashboard's
+address has no place for them: a range is an own period now. If you deleted
+the dashboard, the address leads to the page that offers its template, which
+stores nothing until you create it.
+
+**Key figures** is the total value including cash over a bar of [what it
+consists
+of](/handbook/overview-and-dashboards.html#what-the-wealth-consists-of),
+with the securities, the cash and the cash quote under it. Beside it stand
+the period's absolute result, the TTWROR and the money-weighted **IRR**, and
+under both the value bridge: the value at the period's start, the net flows,
+the result and the value today, with the wealth multiple at its end.
+Allocation & targets carries one line of them, **Key figures line**: the
+total, the cash quote and the TTWROR, with a link to Holdings. The bridge's
+first two figures are the **invested capital**: always two labeled numbers,
+the value at the period start and the net external flows (deposits minus
+withdrawals, deliveries at transaction value), never one merged figure, and
+where money came in with a currency's first rate the section's ⓘ names a
+third, "Value without an exchange rate". The **wealth multiple** is end
+value ÷ invested capital, the honest "what the money put in has become".
+When net invested capital is zero or negative there is no multiple, never a
+negative one. For windows shorter than a year the money-weighted figure is
+labeled **MWR** and shows the period figure instead of an annualized one,
+which would explode a short window (ADR-0034). Where the period had days
+without money it shows `—` and says so; the rule stands under
+[Performance](#performance-ttwror).
 
 **Positions** (issue #814) lists the holdings projection this instance
 serves over the API — one row per depot and security, valued at the newer
 of the latest stored close and the last own booked price, as the line under
-the heading says (issue #1332; #1508) — with a **Columns**
-picker over that projection's own fields: beyond the default depot,
+the heading says (issue #1332; #1508) — with a **Columns** picker in its
+head over that projection's own fields: beyond the default depot,
 security and quantity it offers ISIN, WKN,
 currency, average cost, latest price, market value and the unrealised result
-in money and percent. The rows follow the page's scope, as every figure on
-the page does (issue #1124): under **Everything** they are the holdings of
+in money and percent. The rows follow the dashboard's view, as every figure
+of these sections does (issue #1124): under **Everything** they are the
+holdings of
 every portfolio, under a view the positions that view holds, so a holding
 the totals and the notes count is a row here. These are the same fields an agent selects with the
 holdings API's `fields=` sparse fieldset, read from the same projection, so
@@ -106,13 +114,14 @@ total sums — a USD position converted at the latest stored rate — so the
 rows add up to the total above them; the price, the average cost and the
 P&L stay in the security's own currency, each with its suffix. The choice is stored
 in the browser and survives a reload; clearing every box falls back to the
-defaults rather than leaving a table with no columns. The picker sits above
-the table, and appears only when there is a table to configure. On a phone
-(under 560 px) the positions read as two-line rows instead of the table:
-the security's name over its depot, the quantity on the right ("18 units"),
-so nothing has to be swiped sideways; the rows show the default fields, and
-the **Columns** picker is hidden there because it would change nothing. When
-two different securities carry the same name — a duplicate awaiting a
+defaults rather than leaving a table with no columns. The columns are picked
+once for every dashboard. Where a tile is narrower than its columns need,
+each position is a row instead of a line of the table: its name and its
+leading figure on one line, every other picked column named on the lines
+under it, so nothing has to be swiped sideways. That is so under 440 px with
+up to three columns, under 856 px with four to six and under 1340 px with
+more. When two different securities carry the same name — a duplicate
+awaiting a
 merge, for instance — each row shows what tells them apart after the name,
 in a smaller muted font: the ISIN where both have one and they differ, else
 the WKN on the same terms, else the record's number ("no. 42"). This holds
@@ -121,14 +130,10 @@ the Depot column can be switched off. A name that occurs only once stays
 bare, and so does one security held in two depots. The same rule tags a
 twin in the transaction history (the table and its phone rows, decided over
 the whole history, so a filter never adds or removes a tag), in the section
-Trades of the dashboard Cash flow, in the allocation's position rows and flat positions, and in
-the Overview's "Closed trades" card (#1155).
+Trades of the dashboard Cash flow, in the allocation's position rows and
+flat positions, and in the widget **Sale review** (#1155).
 
-Beside the fixed buttons, a year dropdown chains any single calendar year
-with data, and a from/to date range chains a custom span — both are pure
-re-chains of the already-computed series, clamped honestly to the available
-history (a backwards range is refused with a short note). On the
-**Allocation & targets** tab, the **allocation sunburst**
+On the dashboard **Allocation & targets**, the **allocation sunburst**
 shows the classification as concentric rings — the inner ring is the top-level
 categories, each outer ring breaks one level down with sub-category arcs nested
 inside their parent, and the **outermost ring shows the individual positions**
@@ -146,7 +151,8 @@ hover delay). The legend shows each share's value next to its percentage,
 and the chart's basis line names the plan, the top-level Σ of its targets,
 the view and the as-of date. With JavaScript disabled the slices fall back
 to the native browser tooltip. The chart scales to the available width. Pick
-any classification tree from the selector. The drift table beneath it sits
+any classification tree from the selector in the section's head. The drift
+table beneath it sits
 behind the **Data as table** disclosure every chart carries and lists every category in tree
 order with **sub-categories indented** under their parent, comparing the
 rolled-up actual weight against the stored target and restating the drift in
@@ -162,23 +168,24 @@ all** toggle above the table opens or folds the whole tree down to the single
 position. Beside it sit the **drift-threshold chips** — *Deviating by ≥ 1 pp
 / ≥ 2 pp / ≥ 5 pp*: picking one narrows the table to the categories that
 actually deviate by at least that much, in either direction, and clicking the
-active chip clears it again. Three things are worth knowing. The 5 pp step is
-the same threshold the dashboard's attention list uses, so the alerts and this
-table agree on what needs attention. A filtered table is **flat** — a kept
+active chip clears it again. Three things are worth knowing. The 5 pp step
+is the same threshold the widget **Off target** uses, so the two agree on
+what needs attention. A filtered table is **flat** — a kept
 category shows even when its parent is under the threshold and therefore gone
 — and it always keeps the *Cash* and *Unassigned* rows, which the line above
 the table states along with how many of how many categories are showing.
-Finally, the threshold rides the URL (`?drift=5`), so a bookmarked or shared
-link reopens the same filtered view; it is the same filter the API and MCP
+Finally, the threshold belongs to that section alone: it is kept while the
+dashboard is open, never stored and not on the address. It is the same
+filter the API and MCP
 offer as `min_drift=` (a weight fraction there: 5 pp is `min_drift=0.05`).
 
 What the pp is measured against matters when a plan deliberately does not sum
 to 100 %: the chips use the **same drift** as the Drift column and the
-dashboard's attention list, which under ADR-0040 is measured against the
+widget **Off target**, which under ADR-0040 is measured against the
 allocated portion — each category and position target scaled first, not the
 raw Target column. So with a plan summing to 83 % and no cash target, a
 category at 21.2 % actual against a stored 55 %
-target is 45 pp off, not 34, and the chips, the Drift column, the dashboard
+target is 45 pp off, not 34, and the chips, the Drift column, **Off target**
 and `min_drift=` all agree on that number. Where the plan carries a cash
 target, the targeted categories fill what it leaves: a target is compared as
 target × (1 − cash target) / (sum − cash target), and the cash row is
@@ -215,8 +222,8 @@ A target stored as 0 % is a target, and its row drifts by its whole weight.
 A hint that
 rounds to zero units at two decimals is not shown; the drift stays. The hint
 models no fees or taxes, and there is deliberately no order button behind it —
-acting on it stays entirely manual. On a dashboard the widget **Allocation
-and drift** [opens the same categories in
+acting on it stays entirely manual. The widget **Allocation and drift**
+[opens the same categories in
 place](/handbook/overview-and-dashboards.html#a-category-opened-in-place)
 and names, under each security's units, the price and its date they rest on.
 
@@ -244,8 +251,8 @@ on its row in the *Unassigned* bucket too. A parent category without a
 weight of its own counts with the sum of its sub-categories' targets, at
 every level: its Target column shows that sum, the line under its name reads
 *subcategories Σ 40% (no own weight)*, and the Σ header counts it, so no
-plan reads 0% at the top while it steers below. The cash
-section lists each account's balance read-only and links to **Accounts &
+plan reads 0% at the top while it steers below. The section **Cash
+accounts** lists each account's balance read-only and links to **Accounts &
 depots**, where each cash-account row shows its balance with the date of
 its last booking (*last booking 2026-03-31*: the balance is today's, the date
 is when a booking last moved it, #1085) and opens a small **Set balance**
@@ -253,13 +260,12 @@ dialog with the account already chosen:
 enter the balance the bank shows and the snapshot is recorded without
 booking individual transactions.
 
-**The page scopes to a view (ADR-0024).** The header totals and the cash
-section follow the **active view across all portfolios** — **Everything**
-(German *Alles*) is the built-in default and shows every holding, each account
-counted exactly once. Pick a view in the **view switcher** at the top of the
-page — its **Views** link (issue #720: renamed from "Manage…", ellipsis
-dropped because it navigates rather than opening a dialog) opens the Views
-page where views and their buckets are edited. That page reads list-first:
+**Every figure follows a view (ADR-0024).** The sections follow the **view
+above the dashboard, across all portfolios**: **Everything** (German
+*Alles*) is the built-in default and shows every holding, each account
+counted exactly once. Pick another under **Everything ▾** above the
+dashboard ([the scope](/handbook/overview-and-dashboards.html)). Views and
+their buckets are edited on the page **Views**, which reads list-first:
 each view's row says what it does (its include/exclude buckets as chips) and
 what it covers (the scoped total, positions and accounts), with the built-in
 **Everything** row marked as the default; each bucket's row carries its
@@ -269,28 +275,26 @@ the row menu, the create forms open from **+**, the two-step explanation is
 the ⓘ on each heading, and default buckets are set on the account row of
 Accounts & depots, which the buckets section's basis line links to.
 **Set as default** (*Als Standard festlegen*) in a view's row menu there
-remembers the choice server-side, so the Wealth page and the Overview page open on that view
-whenever no other view has been explicitly picked (an explicit pick — including
-Everything — always wins). A view, a benchmark or a language that arrives in a
+remembers the choice server-side, so every dashboard opens on that view
+unless its address or the dashboard itself names another (an explicit pick,
+including Everything, always wins). A view, a benchmark or a language that
+arrives in a
 link from another site applies to the page that link opens and is not
 remembered (E25): only a choice made on the instance itself, or typed into the
 address bar, changes what the next page shows. Reached over plain HTTP at a
 LAN name or address, where the browser does not say where a request came
 from, the instance remembers only a choice made on its own pages, and a typed
-one applies to that page (H41). That page's own links (the
-language switch, the tabs) do not pass the foreign view on, and a login in
+one applies to that page (H41). That page's own links (the language switch)
+do not pass the foreign view on, and a login in
 between drops the view, benchmark and language from the address it returns
 to. **A view deleted elsewhere** (since Sprint 40, issue #1530): when the
-active view is deleted while the page is open — in another tab, or by your
-agent — the next time the page reads its figures (a period switch, for
-one) every figure falls back to Everything at once: the header's total,
-securities and cash, the allocation, the performance with its comparisons,
-the contribution, the value chart and the positions, on both tabs. One
-notice says so: "The selected view no longer exists — showing Everything."
-A dashboard does the same, see [Overview and dashboards](/handbook/overview-and-dashboards.html).
-When the active view's buckets share an account, a
-badge next to the total — *Overlapping buckets — accounts counted once* —
-states that per-bucket figures overlap and must not be summed; the total
+view a dashboard reads is deleted while it is open, in another tab or by
+your agent, every section reads your default view from the next reading on,
+and the bar above says so, see [Overview and
+dashboards](/handbook/overview-and-dashboards.html).
+When the view's buckets share an account, a line under the total of **Key
+figures** — *Overlapping buckets: accounts counted once* — states that
+per-bucket figures overlap and must not be summed; the total
 itself is already deduplicated. View-scoped performance series carry the label
 *Composition as of today* (*Zusammensetzung per heute*): the view's current
 bucket membership applies retroactively to the whole history, and bucket
@@ -307,12 +311,14 @@ are in the [Buckets & Views Guide](/guides/buckets-and-views.html).
 
 **The target side follows the active view (ADR-0020).** The drift table's
 Target, Drift and *Σ target top level* columns reflect the **active view's plan**
-for the selected classification — actual and target always move together. Switch the
-**view switcher** at the top of the page and both sides swap to that view's plan
-at once, so two plans are never mixed into a >100% Σ or a ghost row. The
+for the selected classification — actual and target always move together.
+Pick another view above the dashboard and both sides swap to that view's
+plan at once, so two plans are never mixed into a >100% Σ or a ghost row.
+The
 built-in **Everything** view (formerly labelled *Total*) reads the
-portfolio-wide plan, the one with no view. A subtle dot on
-a view-switcher chip marks the views that already carry a plan for the current
+portfolio-wide plan, the one with no view. On a classification's page a
+subtle dot on a chip of the view switcher marks the views that already carry
+a plan for the current
 classification or a cash target, so steered views and actual-only ones are
 distinguishable at a glance.
 
@@ -338,44 +344,24 @@ view's cash target and its drift against it, and every category shows a dash
 for both, because a row without a target has no drift. The cash row's target
 is always the active view's cash target, or a dash when none is set.
 
-The page paints immediately and computes its figures **asynchronously**; each
-section fills in when its data is ready. The expensive daily performance walk
-runs once and is cached on the page — switching the period re-chains the
-cached series, so the period control responds instantly. The period tokens
-(YTD, 1Y, 3Y, 5Y, Max) and the %/value series toggle render as segmented
-controls; a from/to custom range (ISO dates, `YYYY-MM-DD`) and the walked
-calendar years sit behind the **Custom range…** control next to them. Opening
-it shows a small popover on the control itself (issue #801): the from/to pair
-on one row, one chip per year with data, **Cancel** and **Apply** — the
-section heading and the chart stay where they are. A year chip applies on
-click; Esc or Cancel closes the popover and returns focus to the control. The
-range pair is labelled and validates as a range (issue #721): a backwards or
-unparsable entry is refused with the message on the field that can fix it,
-and the popover stays open until it is corrected; an applied range or year
-closes it and shows itself as an active chip carrying the resolved dates (or
-the year) in the period control — the control always answers "what am I
-looking at". The security detail chart's custom range behaves the same way.
-The period you pick rides the page's address (issue #1432): `period=` for a
-token, `year=` for a calendar year, `from=` and `to=` for a custom range, so
-the privacy and language switches, a view chip, the Holdings and Allocation &
-targets tabs, the stacked chart's links and a reload keep it, and a link
-handed over opens it. A period in an address that is no period, or that lies
-outside the walked history (a year without data, a range before the first
-booking), opens at 1Y with one line saying so. Your last pick is also
-remembered in this browser, never on the server, so returning to Wealth
-through the sidebar reopens it; where the browser keeps nothing, Wealth opens
-at 1Y.
+A dashboard paints immediately and computes its figures **asynchronously**;
+each section fills in when its data is ready. The expensive daily
+performance walk runs once and is cached: switching the period re-chains the
+cached series, so the period control responds instantly. The period is the
+one above the dashboard, and a span of your own is an **own period** ([One
+period above every dashboard](/handbook/overview-and-dashboards.html)).
 The chart is
 downsampled to a bounded number of points, so a decade of daily history stays
 light in the browser. The chart's **Data as table** disclosure holds
 insight-level summary rows — one per year, or per month for periods up to a
 year — with the start and end value, the slice's own TTWROR and its net
 external flows, instead of a daily dump. Each row starts at the close of the
-day before it, so the first row starts at the *Opening value* card's figure
+day before it, so the first row starts at the figure *Start* of the value
+bridge
 (since Sprint 35, issue #1516): a deposit on the period's first day appears
 once, under the first row's net flows, and not in its start value as
-well. With a benchmark chosen, the table has a column per benchmark, here
-and in a dashboard's performance section (since Sprint 40, issue #1527):
+well. With a benchmark chosen, the table has a column per benchmark (since
+Sprint 40, issue #1527):
 each row shows the benchmark's return over that row's slice, bought once and
 chained by the same rule as the row's own TTWROR, so the two columns
 compare the same month or year. A row that ends before the benchmark's
@@ -385,12 +371,12 @@ the figure ("from 2026-11-28"). Money and percentages follow the chosen language
 (German `1.234.567,89`, English `1,234,567.89`; money always with two
 decimals).
 
-A **data-quality panel** appears above the chart when something would
-otherwise silently skew the figures: positions valued at their last trade
+The section **Data notes** stands under the key figures when something would
+otherwise silently skew them: positions valued at their last trade
 price because no quote exists yet, positions with no price at all (excluded
 from the totals, listed by name), positions whose price is known but that
 lack an exchange rate to the base currency (excluded from the totals; listed
-with their native price, showing what a rate sync would bring in),
+with their native price, showing what an exchange rate would bring in),
 securities whose derived holding quantity is **negative** — impossible for a
 real holding, usually import debris from an unmodeled corporate action —
 listed per depot with the security's total across all depots and linked to
@@ -413,10 +399,12 @@ its own severity — a hint for the trade-price fallback, attention for
 excluded and stale positions, a problem for negative holdings, for two
 scales and for quotes that do not match their bookings — and carries its
 remedy inside
-the note: the **Sync exchange rates** control sits in the missing-rate
-finding, and a cash account left out for want of a rate is named with its
+the note: **Fetch exchange rates →** in the missing-rate finding leads to
+the section **Exchange rates** of Accounts & depots, and a cash account left
+out for want of a rate is named with its
 balance in its own currency — "USD Settlement (1,850.00 USD)" — and also
-marked *no exchange rate* in the cash table. Negative-quantity positions are also marked
+marked *no exchange rate* in the section **Cash accounts**.
+Negative-quantity positions are also marked
 with a "negative quantity" chip wherever they appear: in the allocation
 table, in the classification tree and on the security's holdings tab.
 
@@ -448,7 +436,7 @@ first, and what is left says nothing about what was at work. An overdraft of
 return. The return goes on with the next day that does not open below zero.
 
 **Holdings without quote history** are valued at their own last trade price
-(the same fallback the data-quality panel lists). Such a position sits flat
+(the same fallback the data notes list). Such a position sits flat
 between trades, and the day a new trade sets a different price the whole
 previously-held quantity would re-price in one step. That step is a change of
 valuation basis, not a market move, so it is neutralised the same way a deposit
@@ -475,8 +463,9 @@ there. What a purchase or a transfer moves into such a currency goes out at the
 amount booked. Neither is a gain or a loss. 1,000.00 USD paid in and spent on
 ten shares, with the first dollar rate nine days later, read a TTWROR of 0 % on
 the day of that rate, whatever the shares are worth. The money result still
-contains what came in, since the total rose by it. The page names that amount
-beside the net flows, "without an exchange rate", and the IRR, the wealth
+contains what came in, since the total rose by it. The ⓘ of **Key figures**
+names that amount, "Value without an exchange rate in the period", and the
+IRR, the wealth
 multiple and the savings plan read it as money put in. What the shares made
 between the purchase and the first rate is in no return. A gap after the first
 rate is different: the last rate is carried over it.
@@ -491,12 +480,12 @@ settles on none) and when it lies above 100,000 % a year.
 
 Because a max-period TTWROR in the thousands is *not* a wealth multiple (it
 says what one unit from day one would have become, not what the actual money
-did), the same summary also carries the money-weighted companions
+did), the key figures also carry the money-weighted companions
 ([ADR-0034](/decisions/0034-money-weighted-metrics.html)): **invested
 capital** (period opening value plus net external flows, plus what came in
 less what went out without an exchange rate), the **wealth
-multiple** (end value ÷ invested capital; `n/a` at zero or negative net
-invested — never a negative multiple) and the **period MWR**, the
+multiple** (end value ÷ invested capital; none at zero or negative net
+invested, never a negative multiple) and the **period MWR**, the
 non-annualized form of the IRR that short windows display. A window of a few
 days has it too, however large the year's rate would be, as long as money was
 in it: a portfolio without flows that gains 2.5 % by 2 January
@@ -525,7 +514,7 @@ response and both performance MCP tools expose `invested_capital`,
 `unrated_value`, `wealth_multiple` and `mwr` as Decimal strings alongside
 `ttwror` and `irr`.
 
-Performance is shown on the Wealth page and available per period —
+Performance is shown on the dashboards and available per period —
 year-to-date, one, three, or five years, since the first transaction, a
 single calendar year (`year=YYYY`), or a custom `from`/`to` date range —
 over the API
@@ -538,13 +527,14 @@ valuation series for charting. The method and its trade-offs are recorded in
 
 The daily performance series is remembered between page loads and recomputed
 when data changes (a booking, a quote, an exchange rate). While that
-recomputation runs, the page shows the **last computed series** instead of a
+recomputation runs, the section **Performance** shows the **last computed
+series** instead of a
 loading skeleton — always labelled with exactly what it contains: how many
 bookings, through which date, computed when, as of which day. The label is the
 contract: a superseded number never appears without it, the swap to the fresh
 series happens in one update, and if the recomputation fails the label becomes
-an error instead of letting the old number stand. The overview page's wealth
-card serves its last known "year to date" figure the same way. (ADR-0032.)
+an error instead of letting the old number stand. The widget **Total value**
+serves its last known figure the same way. (ADR-0032.)
 
 **Benchmark comparison**
 ([ADR-0046](/decisions/0046-benchmark-comparison.html), FR-9) — *was the
@@ -557,8 +547,9 @@ by name and only with a stored quote; a security marked as a benchmark and
 also held is listed once, under Benchmarks — or a fixed annual rate typed as
 a percentage (the savings-account alternative; in this version also how
 inflation is expressed). A link may name any other security with a stored
-quote, as the API accepts it; it is then shown ticked under **Other**. The choice
-rides in the URL and is remembered like the active view; a rate is kept
+quote, as the API accepts it; it is then shown ticked under **Other**. The
+choice stands on the dashboard's address and is remembered in this browser,
+so every dashboard compares against the same benchmarks; a rate is kept
 only when the comparison can use it exactly (between −99.9999 % and 1000 %
 p.a., with at most 15 decimal places as a fraction), and a remembered rate
 that no longer meets that is dropped on the next visit. Two comparisons
@@ -604,11 +595,11 @@ period and per view, and available over the API
 
 #### The value chart by category
 
-In the **Value** series of the performance chart on **Wealth → Holdings**, a
-bar above the chart stacks the value by what it is made of (I23, FR-53):
+In the **Value** series of the section **Performance**, a bar above the
+chart stacks the value by what it is made of (I23, FR-53):
 
-- **Level**: *Total* is the one value line, unchanged; *Categories*, the
-  default (FR-56), stacks one band per top-level category of the
+- **Level**: *Total* is the one value line, unchanged; *Categories* stacks
+  one band per top-level category of the
   classification, plus cash and the unassigned rest as bands of their own; *Securities* one band per security,
   plus cash.
 - **Classification**: the tree the categories come from. By default the
@@ -626,10 +617,9 @@ bar above the chart stacks the value by what it is made of (I23, FR-53):
   step below 0 as the stack's does, and on those days the line runs that
   band's depth below the top edge, since the total is the bands above 0
   less the one below. The shaded area under the line stands on 0, not on
-  the axis' foot, so it is shaded below 0 only where the line is. The
-  choice is on the address
-  (`axis=zero`) and kept by the bar's links and the period; the
-  % (TTWROR) series and the privacy mode have no such switch.
+  the axis' foot, so it is shaded below 0 only where the line is. The choice
+  is kept when the period changes; the % (TTWROR) series and the privacy
+  mode have no such switch.
 
 Wherever an axis in an amount does not start at 0 (the value line at
 *Window*, a security's price chart, the percent axis of the privacy mode)
@@ -667,7 +657,10 @@ zero, labelled, so even a dip shallower than one step reads against a
 value. One line under the chart says what it shows,
 the window and when it was computed; its ⓘ holds how it is computed.
 
-Every choice is on the address, the filter included, so a link reopens the same stack. The bands
+The series and the level are what the section opens with once you press
+**Keep view**; the classification, the filter, the sort and the axis are
+kept while the dashboard is open, never stored and not on its address. The
+bands
 add up to the value line on every day, and a buy shows as a step in its
 band, because the bands are market values. A security that moved between
 categories is drawn in its category of today for the whole window: a
@@ -686,7 +679,8 @@ value, and no tooltip names an amount. Your agent reads the same bands over
 In the **% (TTWROR)** series the same bar stands above the chart and keeps
 the level, the filter, the classification and the sort when you switch
 series (FR-57). At *Total* without a filter the chart is the TTWROR line you
-know, with its benchmarks; Wealth opens there. At every other level each
+know, with its benchmarks; the section opens there until a view is kept. At
+every other level each
 band is a **line**, its own time-weighted return over the period, not
 stacked, because returns do not add up: its flows are its buys, sells and
 deliveries (an inflow counts at the day's start, an outflow at its end), and
@@ -706,16 +700,16 @@ before. At most eight lines are drawn, the largest by value at the
 period's end; cash and the unassigned rest have none. The legend lists the
 bold line first, then each line's TTWROR, and no amount, so the privacy
 mode leaves it as it is. A click on a line or a legend row filters as in
-the Value series. The series is on the address too (`scale=ttwror`), and
-your agent reads the same lines with `scale=ttwror` on the bands read and
+the Value series. Your agent reads the same lines with `scale=ttwror` on the
+bands read and
 tools.
 
 #### Contribution by position
 
-Directly under the performance chart on **Wealth → Holdings**, a table
-answers which position made how much of the period's result
+The section **Contribution by position** answers which position made how
+much of the period's result
 ([ADR-0051](/decisions/0051-contribution-analysis.html), FR-41). It follows
-the section's period control and the page's view, like the badge above it.
+the dashboard's period and view, as the section **Performance** does.
 Per position, in the base currency and with the currency move included, the
 contribution is end value − start value − flows + income − costs: the value
 at the end of the period, minus the value at the close of the day before it,
@@ -741,8 +735,8 @@ exchange rate, or left it for a currency without one, a fourth line, "Value
 without an exchange rate", holds it: no position earned it, and it is in no
 return. Each line is summed from its own bookings, and none is a
 balancing figure. The positions and those lines add up exactly to the
-period's money result, so the sum row equals the money figure in the badge
-("+x EUR in the period") beside the TTWROR. Deposits and removals are no
+period's money result, so the sum row equals the money figure beside the
+TTWROR of the section **Performance**. Deposits and removals are no
 result and appear nowhere.
 
 With more than ten positions, the table shows the ten largest by absolute
@@ -756,17 +750,15 @@ came on the period's first day starts at zero, and its whole value is its
 contribution, so its row says so. A position whose currency had no exchange
 rate starts with the first one: its value of that day is a flow into it, and
 its contribution is what it made from then on, less the fees of its
-purchase. A period with nothing in it shows a sentence instead of a
-table of zeros, and on a phone, or wherever the window leaves the table too
-little room for its columns, the table becomes two-line rows. There a
-row's flow names its side — "inflow into the position 2,000.00", "outflow
-from the position 1,420.00" — because the flow is the position's own: money
-paid into it by buying, or taken out of it by selling, not money leaving the
-portfolio. The row also names the position's costs where they are not zero,
-"costs 10.00", the desktop Costs column's figure, so a phone row reconciles
-as the table does (issue #1123).
+purchase. A period with nothing in it shows a sentence instead of a table of
+zeros. On a tile under 856 px, which the columns need, each position is a
+row instead: its name and its contribution with the bar on one line, and
+start value, flows, income, costs and end value named under it, so a row
+reconciles as the table does (issue #1123). A flow in either form is the
+position's own: money paid into it by buying, or taken out of it by selling,
+not money leaving the portfolio.
 Two different securities with the same name each show what tells them apart
-after the name, in the table and in the phone rows: the ISIN where both
+after the name: the ISIN where both
 have one and they differ, else the WKN on the same terms, else the record's
 number ("no. 42"), as on the Positions table. The table
 has one row per security, whichever depot holds it, so such securities are
@@ -793,7 +785,7 @@ such an account is left only where they could not: a currency the ECB does
 not publish, money held before 1999, or an instance that has not fetched
 them yet (no network, background fetches off).
 
-{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, Show all 34, the three lines not attributed to a position, the sum row, and a note naming the positions that counted zero on some days" width="1220" height="917" %}
+{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, Show all 42, the four lines not attributed to a position, the sum row, and a note naming the positions that counted zero on some days" width="1220" height="1099" %}
 
 *Contribution by position on the synthetic demo dataset.*
 
@@ -858,7 +850,7 @@ no return** (issue #1142): bonus shares booked as a buy at 0 and sold later
 made "+330.00 EUR" on nothing, and a percentage of nothing is not 0 % but
 undefined. Its percent is the muted dash with the reason "No return: no cost
 basis" as its tooltip, and its p. a. dash names the same reason before any
-other. The Overview's "Closed trades" card, and a security's Trades tab on a
+other. The "Sale review" widget, and a security's Trades tab on a
 phone, reads "— no cost basis" where the percent stood.
 
 With no closed trade the section says so and shows no figure, rather than a
@@ -1029,8 +1021,9 @@ without a quote reads its last own trade price under **Latest** with
 "Trade price · 2025-03-14" beneath it, and its unrealised P&L and returns
 are computed against it. An open lot or a closed trade on no cost shows
 the dash with "No return: no cost basis" in its "%" column, and so do the
-security's **Holdings** tab and Wealth's optional **P&L %** column for
-shares delivered in at no cost, such as a spin-off (issue #1142); a holding
+security's **Holdings** tab and the optional **P&L %** column of the section
+**Positions** for shares delivered in at no cost, such as a spin-off (issue
+#1142); a holding
 with no price keeps the plain dash. On a
 phone the table gives way to two-line rows: opened → closed over the
 quantity and the days, the result over its percent and, from a year of
@@ -1079,8 +1072,9 @@ sections, and so does a part of a year that has none, while a year's sum
 stays a figure; and a figure that rounds to zero carries no sign and no gain
 or loss colour anywhere in the app: "0.00", never "-0.00" (issue #1149).
 
-All four count a booking from its date (issue #1689), as the balances and the
-Wealth total do: a deposit, a payment or a fee dated after today is in no
+All four count a booking from its date (issue #1689), as the balances and
+the total of **Key figures** do: a deposit, a payment or a fee dated after
+today is in no
 year, month, row or total here until its day
 ([a booking counts from its date](/handbook/transactions.html)).
 
@@ -1146,8 +1140,8 @@ tool.
 
 ### Snapshots (what if I had kept it?)
 
-The **Snapshots** tab of the Wealth area freezes "the holdings I have right
-now" as a named marker and later answers: **would I have done better keeping
+A snapshot freezes "the holdings I have right now" as a named marker and
+later answers: **would I have done better keeping
 exactly those holdings?** Create a snapshot before restructuring a strategy,
 trade on, and come back to compare.
 
@@ -1158,10 +1152,11 @@ demand, so a snapshot can never drift from the data, and deleting one never
 touches a transaction. Names are unique per scope and the as-of date cannot
 lie in the future.
 
-**The comparison is the surface.** With at least one snapshot the page opens
-on the newest one's comparison; the list beneath selects which snapshot is
-compared (the row in comparison is marked, and the URL carries
-`?snapshot=`). The comparison shows the counterfactual:
+**The comparison is the surface.** With at least one snapshot the dashboard
+**Snapshots** and the page `/snapshots` open on the newest one's comparison;
+the list beneath selects which snapshot is compared (the row in comparison
+is marked, and the page's address carries `?snapshot=`). The comparison
+shows the counterfactual:
 
 - **Real (TTWROR since the as-of date)** vs. **Frozen (hold)** — the real
   time-weighted performance since the as-of date against the frozen set's
@@ -1227,7 +1222,7 @@ snapshot. Opening writes nothing; any other value of `form` opens the
 page as it is. A save leaves that address for the new snapshot's,
 replacing it in the browser's history, so back leads where the link was
 followed from, not to the empty form again. **New snapshot →** on the widgets **Snapshot list** and,
-while no snapshot exists, **Snapshots** leads there. Wealth's tab bar
-opens the dashboard **Snapshots**, which holds the comparison and the
-list as widgets; this page stays, as the form's page (see
+while no snapshot exists, **Snapshots** leads there. The dashboard
+**Snapshots** holds the comparison and the list as widgets; this page stays,
+as the form's page (see
 [Overview and dashboards](/handbook/overview-and-dashboards.html#the-dashboards-taxes-and-predictions-and-a-link-to-a-form)).

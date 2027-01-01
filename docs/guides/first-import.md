@@ -153,5 +153,6 @@ and [security matching and the mapping step](/handbook/imports.html#security-mat
   portfolio is from them.
 - [Connect your agent](/guides/connect-agent.html), so your agent reads the
   records you just imported.
-- The look-up page [Wealth](/handbook/wealth.html) explains every figure
+- The look-up page [Holdings, performance & cash
+  flow](/handbook/wealth.html) explains every figure
   the import fills in.

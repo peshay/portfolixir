@@ -37,18 +37,19 @@ look-up pages [Imports](/handbook/imports.html),
 What your portfolio is worth, how it got there and which position made how
 much: the time-weighted return, the internal rate of return, the
 contribution per position and the cash flow, each with the basis it was
-computed on. The look-up page [Wealth](/handbook/wealth.html) holds the
+computed on. The look-up page [Holdings, performance & cash
+flow](/handbook/wealth.html) holds the
 rules of every chart and table below.
 
-{% include screenshot.html name="lookup-wealth" alt="The Holdings tab of Wealth: the key figures over the performance chart, with the view switcher and the period control above them" caption="The key figures over the performance chart, for the view and the period you choose." %}
+{% include screenshot.html name="lookup-wealth" alt="The dashboard Holdings beside the menu: the key figures with the bar of what the wealth consists of and the value bridge, and the data notes under them, with the view and the period above" caption="The key figures of the dashboard Holdings, for the view and the period you choose." %}
 
-{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, the three lines not attributed to a position and the sum row" caption="Contribution by position: each row adds up by hand, and the rows add up to the period's result." width="1220" height="917" %}
+{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, the four lines not attributed to a position and the sum row" caption="Contribution by position: each row adds up by hand, and the rows add up to the period's result." width="1220" height="1099" %}
 
 ### The calculation breakdown: which position made how much
 
-Beside a period's return, the portfolio page says where the money result came
-from. Under the performance chart on **Wealth → Holdings**, the contribution
-table lists every position held or traded in the period, with its start value,
+Beside a period's return, the dashboard Holdings says where the money result
+came from. Its section **Contribution by position** lists every position
+held or traded in the period, with its start value,
 flows, income, costs and end value beside its contribution: end value − start
 value − flows + income − costs, in the base currency with the currency move
 included, so each row can be checked by hand. What no position owns is listed
@@ -80,17 +81,17 @@ and the method in
 
 ### The value chart by category
 
-The value chart on **Wealth → Holdings** splits into bands on request: one
-bar above it chooses the level (the total line, the categories of a
+The value chart of the section **Performance** splits into bands on request:
+one bar above it chooses the level (the total line, the categories of a
 classification, or the securities), the classification and the order (size
 or change). The bands add up to the line on every day, cash and the
 unassigned rest included; a click on a category filters the stack to it at
 the same level, its sub-categories and securities as bands, a path above
-leads back one level at a time, and every choice is on the address, so a
-link reopens it. In the TTWROR series the same bar draws each band as a
+leads back one level at a time, and **Keep view** stores the level the
+section opens with. In the TTWROR series the same bar draws each band as a
 line, its own time-weighted return, the view's line bold, a band bought
-into inside the period starting at 0 % with a dot. A
-category wears its allocation colour on both tabs. In the privacy mode the
+into inside the period starting at 0 % with a dot. A category wears the
+colour the allocation gives it. In the privacy mode the
 stack keeps its shape, its axis in percent of the first day's total, and
 shows no amount. Your agent reads the same bands,
 with their computation basis, over `…/performance/bands` and the MCP tools
@@ -100,7 +101,8 @@ with their computation basis, over `…/performance/bands` and the MCP tools
 ## Allocation and targets
 
 You sort your securities into trees of your own, by asset class, region or
-anything else, and give each category a target weight. Wealth then shows the
+anything else, and give each category a target weight. The dashboard
+Allocation & targets then shows the
 actual weight beside the target and the drift between them, as a weight and
 as an amount, and under each drift the indicative number of units that would
 close it: arithmetic on targets you set, shown and never turned into an
@@ -111,7 +113,7 @@ holds the rules.
 
 {% include screenshot.html name="guide-targets-tree" alt="A tree of the demo instance: the form for a new category above three categories with their positions, value, cost and result." caption="A classification tree: each category with its positions and their figures." width="1220" height="716" %}
 
-{% include screenshot.html name="guide-targets-drift" alt="Wealth, Allocation and targets, as a list of positions: each row with its category, value, actual weight and drift, and an indicative quantity under the drift." caption="The drift of each position, with the indicative quantity that would close it at today's valuation." %}
+{% include screenshot.html name="guide-targets-drift" alt="The section Allocation of the dashboard Allocation & targets as a list of positions: each row with its category, value, actual weight and drift, and an indicative quantity under the drift." caption="The drift of each position, with the indicative quantity that would close it at today's valuation." %}
 
 ## Dashboards
 
@@ -233,7 +235,7 @@ pages [Audit journal](/handbook/audit-journal.html) and
 
 {% include screenshot.html name="lookup-audit-journal" alt="The Audit journal with its filters above a list of entries, the newest first." caption="The journal: every change, the newest first, filtered by what you look for." %}
 
-{% include screenshot.html name="lookup-risk" alt="The Risk tab with the own rules and their findings above the portfolio metrics and the Crashes section." caption="Your own rules and their findings, over the risk metrics with the series they are measured on." %}
+{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the portfolio metrics and the Crashes section." caption="Your own rules and their findings, over the risk metrics with the series they are measured on." %}
 
 ### Figures that say how they were computed
 

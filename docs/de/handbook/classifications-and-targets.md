@@ -11,7 +11,7 @@ order: 7
 
 ## Was du hier siehst
 
-Unter Klassifizierungen ordnest du deine Wertpapiere in Bäume aus Kategorien: die eingebauten Bäume Anlageklasse und Währung, die jedes Wertpapier von selbst füllt, und eigene Bäume mit Namen und Farben, die du wählst. Die Übersicht hat eine Zeile je Baum mit seinen Kategorien und Ebenen, wie viele Wertpapiere zugeordnet sind und wie viele nicht, und dem Soll-Plan, den er trägt; + legt einen neuen Baum an. Ein geöffneter Baum zeigt jede Kategorie mit „Positionen“, „Wert“, „Einstand“ und „Ergebnis“, in Euro, für die Positionen, die heute in ihr stehen. Die Ansichtswahl unter dem Namen des Baums, „Alles“ oder eine deiner Ansichten, legt fest, welche Positionen jede Zahl zählt. Unter einem eigenen Baum hält der Bereich „Soll-Plan“ das Zielgewicht je Kategorie und das Cash-Ziel dieser Ansicht. Die Abweichung vom Plan liest du auf der Seite Vermögen.
+Unter Klassifizierungen ordnest du deine Wertpapiere in Bäume aus Kategorien: die eingebauten Bäume Anlageklasse und Währung, die jedes Wertpapier von selbst füllt, und eigene Bäume mit Namen und Farben, die du wählst. Die Übersicht hat eine Zeile je Baum mit seinen Kategorien und Ebenen, wie viele Wertpapiere zugeordnet sind und wie viele nicht, und dem Soll-Plan, den er trägt; + legt einen neuen Baum an. Ein geöffneter Baum zeigt jede Kategorie mit „Positionen“, „Wert“, „Einstand“ und „Ergebnis“, in Euro, für die Positionen, die heute in ihr stehen. Die Ansichtswahl unter dem Namen des Baums, „Alles“ oder eine deiner Ansichten, legt fest, welche Positionen jede Zahl zählt. Unter einem eigenen Baum hält der Bereich „Soll-Plan“ das Zielgewicht je Kategorie und das Cash-Ziel dieser Ansicht. Die Abweichung vom Plan liest du auf dem Dashboard Allokation & Ziele.
 
 {% include screenshot.html name="lookup-classifications-and-targets" alt="Ein Klassifizierungsbaum mit seinen Kategorien und ihren Zahlen, darunter der Soll-Plan." caption="Jede Kategoriezeile zeigt „Positionen“, „Wert“, „Einstand“ und „Ergebnis“ für das, was heute in ihr steht." %}
 
@@ -145,12 +145,13 @@ ohne Gebühren und Steuern der Käufe gekostet haben, das Ergebnis also vor
 ihnen; der Einstand eines abgeschlossenen Trades im Reiter Trades eines
 Wertpapiers enthält sie (Issue #1212). Das ⓘ der Basiszeile sagt es.
 
-Eine Position wird so bewertet, wie **Vermögen** sie bewertet: zum neueren
+Eine Position wird so bewertet, wie die Dashboards sie bewerten: zum neueren
 aus ihrem neuesten Kurs und ihrem letzten eigenen Buchungspreis (Issue #1368;
 #1508). Eine Wertpapierzeile, die zum Handelspreis bewertet ist, sagt „zum
 Handelspreis“ neben ihrem Wert, und die Basiszeile endet auf der Regel
 („Kurse: der neuere aus letztem Kurs und letztem eigenen Buchungspreis“). So ergeben Einstand, Wert und
-Ergebnis einer Kategorie, was Vermögen für dieselben Positionen zeigt. Keinen
+Ergebnis einer Kategorie, was der Abschnitt **Positionen** für dieselben
+Positionen zeigt. Keinen
 brauchbaren Kurs hat nur eine Position ohne Kurs und ohne eigenen Handel. Eine
 solche Position bleibt aus dem **Wert** der Kategorie heraus und zählt nicht
 als null: Der Wert ist die Summe der bewerteten Positionen, darunter steht, wie
@@ -192,7 +193,7 @@ eingeordnet ist, und, wenn nur ihre Währung sie draußen hält, dem Einstand in
 der Währung, in der er bezahlt wurde — die Liste, die dieser Hinweis zeigt.
 
 **Die Zahlen folgen der gewählten Ansicht** (#1091). Unter dem Namen des
-Baums steht der Ansichten-Umschalter der Vermögensseite — **Alles**, ein Chip
+Baums steht der Ansichten-Umschalter — **Alles**, ein Chip
 je Ansicht und **Ansichten** —, und er ist der eine Bereich dieser Seite.
 Wählt man eine Ansicht, liest jede Zahl einer Kategorie-Zeile sie:
 **Positionen** und **Wert** zählen nur die Positionen, die die Ansicht hält,
@@ -217,14 +218,15 @@ listet es jedes nicht zugeordnete Wertpapier. Sein **Wert** folgt in jedem
 Bereich der Regel der Kategorien: Er ist die Summe der bewerteten Positionen,
 darunter steht, wie viele er auslässt, und „—“ steht nur da, wenn keine
 bewertet ist. Eine Ansicht, deren Buckets
-kein Konto treffen, sagt das über dem
-Baum, mit den Worten der Vermögensseite, statt jede Zeile bei „—“ zu lassen.
-Ein Chip ist eine Navigation wie auf der Vermögensseite: Die hier gewählte
-Ansicht ist auch dort die aktive, und umgekehrt. Ein Punkt auf einem Chip
+kein Konto treffen, sagt das über dem Baum, statt jede Zeile bei „—“ zu
+lassen.
+Ein Chip ist eine Navigation, und dieser Browser merkt sich die hier
+gewählte Ansicht, für diese Seite und für Risiko; ein Dashboard liest die
+Ansicht, die sein eigenes Menü nennt. Ein Punkt auf einem Chip
 markiert eine Ansicht, die einen Plan für diesen Baum trägt — den Plan, den
 der Editor darunter zeigt, aktiv oder Entwurf; ein Cash-Ziel allein ist kein
-Plan dieses Baums (die Chips der Vermögensseite behalten ihre eigene Regel,
-siehe unten). Wird die Ansicht gelöscht, während die Seite offen ist (in
+Plan dieses Baums. Wird die Ansicht gelöscht, während die Seite offen ist
+(in
 einem anderen Tab oder über die API), schreibt Speichern, Anlegen oder
 Löschen eines Plans nichts: Die Seite fällt auf Alles zurück und sagt es, und
 die Antwort oben auf der Seite nennt die Ansicht und sagt, dass nichts
@@ -282,7 +284,7 @@ Die Zustände sind:
   zählt hier mit“). **Plan speichern** schreibt die Kategorie- und
   Positionsziele und nie das Cash-Ziel. Eine Live-**Σ**-Fußzeile nennt beide
   Teile („Σ Kategorien 95 % + Cash-Ziel 5 %“) und zeigt die Summe des Plans,
-  die eine Zahl, die auch Vermögen, die Übersicht und die API lesen (siehe
+  die eine Zahl, die auch die Dashboards und die API lesen (siehe
   [Worauf ein Plan summiert](#worauf-ein-plan-summiert)); sie aktualisiert
   sich beim Tippen:
   bei genau 100 % ein ✓, über 100 % ein ✗ mit dem gelben Abweichungshinweis.
@@ -304,8 +306,8 @@ Die Zustände sind:
   inzwischen aktiviert und steuert diese Ansicht. Der Plan wird im jetzigen
   Stand gezeigt; erneut löschen, wenn er weg soll.“), und der Editor zeigt die
   Version im jetzigen Stand. Das
-  Cash-Ziel der Ansicht bleibt und steuert weiter: Die Vermögensseite zeigt
-  dann die Cash-Zeile mit Soll und Drift und keine Kategorieziele, und die
+  Cash-Ziel der Ansicht bleibt und steuert weiter: Die Allokation zeigt dann
+  die Cash-Zeile mit Soll und Drift und keine Kategorieziele, und die
   Rückfrage und der leere Zustand sagen das („Die Kategorien haben kein Ziel.
   Cash wird am Cash-Ziel der Ansicht gemessen: 5 %.“). Für diese Ansicht
   fällt sie nur
@@ -315,7 +317,7 @@ Die Zustände sind:
 **Ein vordefinierter Baum hat keinen Plan-Editor.** Anlageklasse und Währung
 können trotzdem einen Plan tragen: Er wird über die API oder vom Agenten geschrieben
 (`portfolixir.targets.set`), und die Seite des Baums sagt das dort, wo der
-Editor stünde. Der Hinweis der Vermögensseite auf einen fehlenden Plan sagt
+Editor stünde. Der Hinweis der Allokation auf einen fehlenden Plan sagt
 denselben Satz, statt auf eine Seite ohne Editor zu verlinken. Die Zeile
 **Cash-Ziel der Ansicht** steht nur im Bereich Soll-Plan, auf der Seite eines
 vordefinierten Baums gibt es sie also nicht; das Cash-Ziel der Ansicht setzt
@@ -343,7 +345,7 @@ aus; ihre Werte werden weiter gespeichert.
 #### Worauf ein Plan summiert
 
 Eine Regel sagt, was das Ziel einer Kategorie ist und worauf ein Plan
-summiert, und der Plan-Editor, Vermögen, die Übersicht, die eigenen Regeln, die
+summiert, und der Plan-Editor, die Dashboards, die eigenen Regeln, die
 API und die MCP-Werkzeuge lesen alle diese eine Antwort (ADR-0040, Ergänzung
 vom 2026-12-05; vor Sprint 37 rollte der Editor eine leere Elternkategorie
 aus ihren Kindern auf, und jede andere Oberfläche zählte sie als 0).
@@ -422,7 +424,7 @@ Speicher, nicht der Seite (ADR-0030, Ergänzung vom 2026-12-05):
   eigene gespeicherte Zeile der Kategorie deren Summe. Ändert das Speichern
   keines davon, bleibt die Zeile unberührt, auch wo sie von der Summe
   abweicht, weil ein anderer Schreiber (die API, der Agent) sie neben den
-  Positionen gespeichert hat. Der Hinweis der Vermögensseite „In … steuern
+  Positionen gespeichert hat. Der Hinweis der Allokation „In … steuern
   die Positionsziele: ihre Summe übersteuert das gespeicherte
   Kategoriegewicht.“ bleibt dann stehen, bis ein Speichern hier eines der
   Positionsziele dieser Kategorie ändert oder die Zeile der Kategorie über
@@ -496,7 +498,7 @@ aktiven Plan. So wird eine Strategie umgebaut, ohne den alten Plan zu verlieren:
   Editors, neben **Plan duplizieren**, ein **Plan-Versions-Selektor** an die
   Stelle des Plannamens.
 - Einen **Entwurf** zu bearbeiten und zu speichern berührt den aktiven Plan
-  nie — die Vermögensseite folgt weiter dem aktiven Plan, und ein Hinweis im
+  nie — die Allokation folgt weiter dem aktiven Plan, und ein Hinweis im
   Editor sagt das auch. Das Cash-Ziel der Ansicht ist kein Teil einer
   Version: Seine Zeile im Kopf des Abschnitts bleibt auf einem Entwurf und
   auf einer archivierten Version offen, und die Σ des Entwurfs zählt den
@@ -524,7 +526,7 @@ Jede Plan-Änderung wird im Audit-Journal festgehalten.
 > **verlustfrei**: alle bereits vorhandenen Zielgewichte und das frühere
 > portfolioweite Cash-Ziel werden zum Plan ohne Ansicht (`view = null`), den
 > die Seiten damals **Gesamt** nannten. Am Verhalten ändert sich nichts — das
-> bestehende Setup erscheint einfach unter diesem Plan, und die Vermögensseite
+> bestehende Setup erscheint einfach unter diesem Plan, und die Allokation
 > liest es unter der Ansicht, die damals **Total** hieß, genau wie zuvor.
 > Benannte Ansichten starten **ohne Plan**, bis einer angelegt oder kopiert
 > wird. *(Seit #1091 heißt dieser Bereich auf jeder Seite **Alles**.)*
@@ -554,7 +556,7 @@ angezeigten Ist-Prozentsätze nur über die Blätter (plus nicht Zugeordnetes) z
 Ziele bleiben **bewusst locker**: ein Gewicht kann auf oberster Ebene und auf
 Unterebenen gesetzt werden, ohne dass die App sie zur Summe 100 % zwingt. Um diese
 Freiheit zu bewahren und zugleich Abweichungen sichtbar zu machen, zeigt die
-Vermögensseite zwei **beratende Konsistenzhinweise** — schreibgeschützt, ein
+Allokation zwei **beratende Konsistenzhinweise** — schreibgeschützt, ein
 Speichern nie blockierend:
 
 - Eine dezente Zeile unter jeder übergeordneten Kategorie mit Kind-Zielen lautet

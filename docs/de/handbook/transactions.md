@@ -474,7 +474,7 @@ nicht in der Auswahl: sie folgt weiter ihrer eigenen Regel — sie erscheint
 genau dann, wenn die Chips auf ein Konto verengen —, denn eine Auswahl, die
 sie außerhalb dieser Verengung herbeiholen könnte, zeigte eine bedeutungslose
 Zahl. Das frühere Panel **Aktuelle Bestände** hat diese Seite mit Issue #803
-verlassen: es doppelte Vermögen → Bestände, und die Bewertungsfelder der
+verlassen: es doppelte die Positionen, und die Bewertungsfelder der
 Bestände-Projektion bleiben über die schlanke `fields=`-Feldauswahl der
 Bestände-API lesbar.
 
@@ -514,8 +514,8 @@ wird wie bisher gespeichert und importiert, aber kein Saldo, kein Bestand,
 kein Einstand und keine Summe zeigt sie vor ihrem Tag, genau wie die
 Performance-Grafik sie erst an ihrem Tag anwendet; seit Issue #1689 auch
 keiner der Cashflow-Berichte und keiner der Salden, die die Vorschau einer
-Kontozusammenführung nennt. So nennen der Gesamtwert
-mit Cash auf der Vermögensseite und der letzte Wert der Grafik einen Betrag
+Kontozusammenführung nennt. So nennen der Gesamtwert der **Kennzahlen** und
+der letzte Wert der Grafik einen Betrag
 für heute. „Heute“ ist der Tag des Servers in seiner Zeitzone (`TZ`); mit
 leerem `TZ` ist das UTC, östlich von UTC zählt eine kurz nach lokaler
 Mitternacht mit dem lokalen Datum erfasste Buchung also erst ab Mitternacht

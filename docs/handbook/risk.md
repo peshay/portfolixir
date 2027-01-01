@@ -11,9 +11,11 @@ order: 16
 
 ## What you see here
 
-The **Risk** tab of Wealth answers one question: how concentrated is the
-portfolio, and how much does it move? It measures the active view, which
-the header names, and it reports without recommending.
+The page **Risk** answers one question: how concentrated is the
+portfolio, and how much does it move? It measures one view, which the header
+names, and it reports without recommending. The view is picked on the
+dashboard **Risk**, above its widgets, because this page has no control for
+it: **Edit rules →** there opens the page in the view the dashboard shows.
 
 At the top are your **Own rules** — the caps, floors and bands you set —
 with what they find, breached and undetermined ones first. Below come the
@@ -26,7 +28,7 @@ their thresholds, the **Concentration (HHI)** with its band, any
 **Asset-class caps**, and, behind a disclosure, the **Correlations** of the
 largest positions.
 
-{% include screenshot.html name="lookup-risk" alt="The Risk tab with the own rules and their findings above the portfolio metrics and the Crashes section." caption="Breached and undetermined rules come first; a rule's name opens its dialog." %}
+{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the portfolio metrics and the Crashes section." caption="Breached and undetermined rules come first; a rule's name opens its dialog." %}
 
 ## What you can do
 
@@ -37,7 +39,6 @@ largest positions.
 - [Compare the market's falls: which securities fell less, and which were back first](#crashes)
 - [Pick a market crash or a dip and see which securities fell, rose or recovered best](#crashes)
 - [Choose the crash benchmark, name a window or draw one by hand](#crashes)
-- [Open a crash window in Holdings](#crashes)
 
 ## How it is calculated
 
@@ -45,7 +46,7 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 
 ### Risk (concentration and movement)
 
-The **Risk** tab of the Wealth area shows two things that answer one question
+The page **Risk** shows two things that answer one question
 — how concentrated is the portfolio, and how much does it move — over the
 **steerable basis** of the active view (the view is named in the header).
 

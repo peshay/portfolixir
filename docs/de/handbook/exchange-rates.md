@@ -13,7 +13,7 @@ order: 8
 
 Hier steht, wie die Werte auf den Dashboards, unter Wertpapiere und Konten & Depots zustande kommen; was von jeder Währung gespeichert ist und die Schaltflächen, die mehr holen, stehen unter Konten & Depots, Abschnitt Wechselkurse. Jede Position wird zu ihrem neuesten Preis bewertet, einem gespeicherten Schlusskurs oder deinem letzten eigenen Kauf oder Verkauf, und zu Kursen, die gegen den Euro gespeichert sind, in die Basiswährung des Portfolios umgerechnet; die Kurse für eine importierte Historie kommen von selbst im Hintergrund. Ein Kurs, der älter ist als die Datenqualitäts-Schwelle, steht als „veraltet“ mit seinem Datum da. Eine Position ohne Preis oder ohne Wechselkurs wird als nicht bewertet genannt, statt als null zu zählen. Cash gehört zum Portfolio: das gesamte Cash, der Gesamtwert inklusive Cash und die Cash-Quote, Cash als Anteil am Ganzen. Den Saldo eines externen Kontos setzt du direkt mit „Saldo setzen“, und seine Liquiditätsrolle entscheidet, ob es als verfügbares Cash zählt.
 
-{% include screenshot.html name="lookup-exchange-rates" alt="Die Vermögensseite mit ihrem Gesamtwert, ihrem Cash und den Positionen, bewertet in der Basiswährung." caption="Jeder Wert hier steht in der Basiswährung, umgerechnet zu einem gespeicherten Wechselkurs." %}
+{% include screenshot.html name="lookup-exchange-rates" alt="Die Datenhinweise des Dashboards Bestände: die Positionen und Verrechnungskonten ohne Wechselkurs, jedes mit seinem Betrag in der eigenen Währung, und Wechselkurse nachladen" caption="Was kein gespeicherter Wechselkurs bewertet, fehlt in den Summen und wird hier genannt." %}
 
 ## Was du tun kannst
 
@@ -107,10 +107,11 @@ Schlusskurs zum Preis dieses Handels bewertet wird. Die Buchungen sind bewusst
 die aller Portfolios: die Portfoliosummen und die Wertpapier-Detailansicht
 lösen Preise mit derselben Logik auf, sodass die beiden Ansichten nie uneinig
 sein können, ob ein Preis existiert. Weil die Bewertung und die
-Performance-Kurve dieselbe Regel lesen, stimmen die Summe auf Vermögen und
-der Wert der Kurve für heute überein. Positionen, die eine Buchung bepreist,
+Performance-Kurve dieselbe Regel lesen, stimmen der Gesamtwert der
+**Kennzahlen** und der Wert der Kurve für heute überein. Positionen, die
+eine Buchung bepreist,
 tragen `price_source: "trade"` in der API und werden in `trade_priced_count`
-gezählt; die Vermögensseite markiert sie als Datenqualitäts-Hinweis und die
+gezählt; der Abschnitt **Datenhinweise** nennt sie in einem Hinweis und die
 Detailansicht nennt den Preis, mit dem bewertet wird.
 
 Eine bepreiste Position, deren Kursquelle versiegt ist, ist der leisere
@@ -118,14 +119,14 @@ Fall: ihr letzter Schlusskurs bewertet sie weiter, als wäre er von heute.
 Jede Position trägt deshalb das Datum, von dem ihr Preis stammt
 (`price_date` in der API), die Bewertung zählt die gehaltenen Positionen,
 deren Kurs älter ist als die Datenqualitäts-Schwelle (`stale_priced_count`),
-und der Datenqualitäts-Abschnitt der Vermögensseite nennt sie mit diesem
+und der Abschnitt **Datenhinweise** nennt sie mit diesem
 Datum und dem Mittel: das Wertpapier als **eingestellt** markieren, wenn
 seine Notierung endete, oder seine Kurse synchronisieren — und einmal
 eingestellt, verlässt die Position Zählung und Befund, weil ihr alter
 Schlusskurs dann erwartet ist. Dieselbe Schwelle markiert den Kurs überall
 dort, wo er gelesen wird: ein älterer Kurs zeigt „veraltet · Datum" unter
 dem Kurs in der Zeile der Wertpapierliste und im Kopf des Wertpapiers sowie
-neben dem Wert in der Positionstabelle der Vermögensseite, in Achtung-Ton
+neben dem Wert im Abschnitt **Positionen**, in Achtung-Ton
 mit Glyphe und Wort, und die Tagesänderung zeigt „—" statt einer aus einem
 veralteten Schlusskurs berechneten Änderung. Das
 Eingestellt-Kennzeichen ist zugleich das, worauf die Performance-Zahl
@@ -190,5 +191,6 @@ in die Cash-Quote ein; eine Kreditlinie zählt nie (auch bei positivem Saldo —
 der Typ schlägt das Vorzeichen), und eine Reserve ist immer ausgeschlossen. Jedes
 Konto bleibt im gesamten Cash, sodass eine gezogene Kreditlinie das
 Nettovermögen korrekt mindert, aber die Quote wird nur über das verfügbare Cash
-berechnet und meldet nie Schein-Liquidität. Die Vermögensseite dämpft nicht
-verfügbare Zeilen und beschriftet sie mit ihrer Rolle.
+berechnet und meldet nie Schein-Liquidität. Der Abschnitt
+**Verrechnungskonten** dämpft nicht verfügbare Zeilen und beschriftet sie
+mit ihrer Rolle.

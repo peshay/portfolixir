@@ -81,8 +81,8 @@ timing qualifiers, one unconfirmed past date, one nobody has re-read).
 The Sprint 19 PR α stories added their surfaces (step 16 of the seed):
 
 - **Foreign cash before its first rate (#1055):** "Tagesgeld CHF" receives
-  2,000.00 CHF four weeks before CHF's first stored rate, so Wealth's
-  contribution table (default period, one year) names it as counting zero on
+  2,000.00 CHF four weeks before CHF's first stored rate, so the
+  contribution table of Holdings (default period, one year) names it as counting zero on
   some days and says that its whole balance entered "Currency effect on cash"
   with the first rate.
 - **Cross-currency fees and taxes (#1051):** "Larkspur Robotics Inc", priced
@@ -101,7 +101,7 @@ The Sprint 19 PR α stories added their surfaces (step 16 of the seed):
   0.985, so the bond page shows a 5,000.00 EUR nominal and the value counts
   a hundredfold too high), "Birkenhain Wasser Anleihe 2029 1,50%" (the
   reverse) and "Ostsee Logistik 4,10% 2028/2033" (no asset class, a coupon
-  and a maturity date, booked as Kestrel is), all held: Wealth names them,
+  and a maturity date, booked as Kestrel is), all held: the data notes of Holdings name them,
   the unclassed one with its "ohne Anlageklasse" badge, and the Overview's
   data-quality line counts them. The list it opens (`?dq=two_scales`)
   carries a note per direction (#1121), and Birkenhain's own Overview the
@@ -133,8 +133,8 @@ The Sprint 21 security fixes added theirs (step 17 of the seed, amendment
 D-12); the agent is an API token, as the app reads its writes:
 
 - **A name the agent gave (H14):** "Barreserve höchstens 30 %", created by
-  the operator as "Barobergrenze" and renamed by the agent: Wealth → Risk
-  and the rule dialog mark the name as the agent's, while the version stays
+  the operator as "Barobergrenze" and renamed by the agent: the own rules on
+  Risk and the rule dialog mark the name as the agent's, while the version stays
   the operator's.
 - **A statement the agent recorded (K12):** "Beispiel Direktbank", for the
   prior tax year beside "Example Bank": the Tax page reads "recorded ·
@@ -157,12 +157,12 @@ The Sprint 21 money fixes add theirs (step 18 of the seed, plan D-14):
 - **A bond's coupon is its income (#928, round trip 2):** a portfolio of
   its own, "Anleihen", imported from `pp_json_bond_coupon_demo.json`: the
   bond "Larkspur Rail AG 4,00 % Anleihe 2031" and its coupon of 400,00 EUR,
-  which keeps its bond, beside 1,10 EUR of account interest. Wealth shows
+  which keeps its bond, beside 1,10 EUR of account interest. Holdings shows
   every portfolio at once, so read the contribution figures in a view of
   "Anleihen" alone: on Accounts & depots, tag the "Coupon-Depot" row of
   "Anleihen" (depot and cash account together) with a new bucket, say
   "Anleihen"; on Views, create a view that includes that bucket only; pick
-  it in Wealth's view switcher. Over 01.01.2026 – 30.06.2026 the
+  it in the view menu of the dashboard Holdings. Over 01.01.2026 – 30.06.2026 the
   contribution table then reads the bond 525,00 EUR (Erträge 400,00) and
   "Zinsen" 1,10 EUR, the result 526,10 EUR.
 - **The coupon file's second drop (round trip 2):** the Imports page books
@@ -228,7 +228,7 @@ cases its board drew by hand:
   step, and the axis reaches one round step below zero.
 - **A crash benchmark:** "Vanguard FTSE All-World UCITS ETF USD Acc",
   whose seeded weekly closes fall more than 10 % once in the last year, so
-  Vermögen → Risiko's Crashes section shows a detected window beside the
+  the Crashes section of Risk shows a detected window beside the
   manual one. It is chosen only while no crash benchmark is.
 
 ```bash

@@ -14,7 +14,7 @@ the screen shows, what you can do there and how it calculates.
 A link to a section of the former single page lands on its new page.
 
 - [Overview and dashboards](/handbook/overview-and-dashboards.html)
-- [Wealth](/handbook/wealth.html)
+- [Holdings, performance & cash flow](/handbook/wealth.html)
 - [Securities and quotes](/handbook/securities.html)
 - [Transactions and holdings](/handbook/transactions.html)
 - [Accounts and depots](/handbook/accounts-and-depots.html)
@@ -125,7 +125,7 @@ single portfolio workflow. It is intentionally narrow:
   "the-value-chart-by-category": "/handbook/wealth.html#the-value-chart-by-category",
   "transactions-and-holdings": "/handbook/transactions.html#transactions-and-holdings",
   "transfers-in-a-portfolio-performance-csv": "/handbook/imports.html#transfers-in-a-portfolio-performance-csv",
-  "wealth-page": "/handbook/wealth.html#wealth-page",
+  "wealth-page": "/handbook/wealth.html#holdings-and-allocation",
   "what-a-portfolio-performance-csv-requires": "/handbook/imports.html#what-a-portfolio-performance-csv-requires",
   "what-a-re-import-checks-first-adr-0050": "/handbook/imports.html#what-a-re-import-checks-first-adr-0050",
   "what-a-re-import-preserves": "/handbook/imports.html#what-a-re-import-preserves",
