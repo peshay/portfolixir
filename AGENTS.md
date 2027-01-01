@@ -348,8 +348,13 @@ contradicted an environment the owner runs (owner, 2026-11-07).
 
 ## Required Local Checks
 
-Run these before opening a PR and before every push; between pushes, a
-commit runs the tests its change touches. The list is CI's
+Run these before a PR is opened for review and before every push to one that
+is; `scripts/gates.sh` runs them all at once, in parallel parts. A **draft**
+may be pushed once the suite and the hooks are green, and CI runs the list on
+it while the work goes on. Between pushes, a commit runs the tests its change
+touches. *Why the draft:* the sprint PR opens as one with its first commit, and
+while lanes build on the same machine a full run slows them and trips the
+walks' time bounds, where CI has machines of its own (Sprint 45). The list is CI's
 `pre-commit`, `test`, `quality`, `advisories` and `browser` jobs, so a branch
 that passes here passes there. *Why:* a shorter list omitted eight of CI's checks, and a
 batch that skipped two of them cost a round (Sprint 13 retrospective); one
