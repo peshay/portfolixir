@@ -132,12 +132,17 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 - **Neues Dashboard** (`/dashboards/new`, Sprint 32) öffnet eine Galerie:
   **Leer beginnen**, dann **Wie die bisherigen Seiten · die
   Start-Dashboards** (Überblick, und jede Seite von Vermögen, sobald ihr
-  Durchgang kommt), dann **Themen**: **Krypto Lover** (Bitcoin-Zyklus,
+  Durchgang kommt), dann **Themen**: **Performance** (die
+  Rendite auf 1M, YTD, 3J und Max festgepinnt, ihr Verlauf über den
+  Zeitraum des Dashboards, die Rendite je Monat, Tops und Flops und der
+  Beitrag je Position), **Krypto Lover** (Bitcoin-Zyklus,
   Wertentwicklung, Tops und Flops, Abstand zum Hoch und Dips im
-  Vergleich; es fragt nach Ihrer Krypto-Ansicht) und **Rücksetzer** (Dips
+  Vergleich; es fragt nach Ihrer Krypto-Ansicht), **Rücksetzer** (Dips
   und Crashes über das Jahr und auf 1M festgepinnt, Dips im Vergleich,
   Tops und Flops auf 1W und auf 1M festgepinnt und noch einmal Dips im
-  Vergleich, nach den Erholungen). Jede Karte zeigt ihr Raster im
+  Vergleich, nach den Erholungen) und **Einkommen & Steuer** (Erträge,
+  Kosten, der steuerfreie Verkaufsspielraum und die Handelsaktivität).
+  Jede Karte zeigt ihr Raster im
   Kleinen, wie viele Widgets sie hält und welche; eine Vorlage, deren
   Widgets nicht alle gebaut sind, erscheint nicht. Ein Klick öffnet einen
   Dialog mit dem Namen, vorgeschlagen aus dem Titel der Vorlage und, wo

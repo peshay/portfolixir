@@ -4,7 +4,7 @@ defmodule Portfolixir.Dashboards.Templates do
   versioned with the release, never stored and never edited. „Anpassen“
   copies one into a stored dashboard (`Portfolixir.Dashboards.copy_template/3`);
   the gallery offers each (Sprint 32 S4), the starters and the themes
-  „Krypto Lover“ and „Rücksetzer“ (S5).
+  „Performance“, „Krypto Lover“, „Rücksetzer“ and „Einkommen & Steuer“.
 
   A template names only kinds that exist in its release; a template whose
   kinds are not all built is not offered. A template marked `starter` is
@@ -205,8 +205,72 @@ defmodule Portfolixir.Dashboards.Templates do
 
   # --- S32 S5 begin ---
   # The themes (I61; board 03 ①; Sprint 32 S5), offered in the gallery
-  # beside the starters, never stored by the boot.
+  # beside the starters, never stored by the boot, in the board's order.
   #
+  # „Performance“ and „Einkommen & Steuer“ waited for „Rendite je Monat“,
+  # „Handelsaktivität“ and the sections of „Cashflow“ (ADR-0062 §13).
+  #
+  # „Performance“: four returns at fixed periods over the course, whose period
+  # is the dashboard's. None of the four is 1J, the one a dashboard opens
+  # with, so no figure stands twice on the first look (the amendment of
+  # 2026-12-31, point 1).
+  @performance %{
+    key: "performance",
+    title: "Performance",
+    starter: false,
+    asks_scope: false,
+    layout: [
+      %{
+        "kind" => "performance",
+        "size" => "S",
+        "col" => 1,
+        "row" => 1,
+        "settings" => %{"period" => "1m"}
+      },
+      %{
+        "kind" => "performance",
+        "size" => "S",
+        "col" => 4,
+        "row" => 1,
+        "settings" => %{"period" => "ytd"}
+      },
+      %{
+        "kind" => "performance",
+        "size" => "S",
+        "col" => 7,
+        "row" => 1,
+        "settings" => %{"period" => "3y"}
+      },
+      %{
+        "kind" => "performance",
+        "size" => "S",
+        "col" => 10,
+        "row" => 1,
+        "settings" => %{"period" => "max"}
+      },
+      %{"kind" => "performance", "size" => "L", "col" => 1, "row" => 3, "settings" => %{}},
+      %{"kind" => "monthly_returns", "size" => "L", "col" => 7, "row" => 3, "settings" => %{}},
+      %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 7, "settings" => %{}},
+      %{"kind" => "contribution", "size" => "L", "col" => 7, "row" => 7, "settings" => %{}}
+    ]
+  }
+
+  # „Einkommen & Steuer“: what came in, what it cost, what may still be sold
+  # free of tax, and the trades that cost it, each a „Zeile“. What was paid in
+  # and out and the closed trades stay with „Cashflow“.
+  @income_tax %{
+    key: "income_tax",
+    title: "Income & tax",
+    starter: false,
+    asks_scope: false,
+    layout: [
+      %{"kind" => "income", "size" => "row", "col" => 1, "row" => 1, "settings" => %{}},
+      %{"kind" => "costs", "size" => "row", "col" => 1, "row" => 2, "settings" => %{}},
+      %{"kind" => "tax_budget", "size" => "row", "col" => 1, "row" => 3, "settings" => %{}},
+      %{"kind" => "trading_activity", "size" => "row", "col" => 1, "row" => 4, "settings" => %{}}
+    ]
+  }
+
   # „Krypto Lover“ (board 09's simulation): the cycle at XL, then the
   # performance and the tops and flops, the distance to the high and the
   # dips at L; it asks for a scope, the operator's crypto view.
@@ -292,8 +356,10 @@ defmodule Portfolixir.Dashboards.Templates do
     @predictions,
     # --- S42 P2 end ---
     @cashflow,
+    @performance,
     @krypto_lover,
-    @pullbacks
+    @pullbacks,
+    @income_tax
   ]
   @by_key Map.new(@templates, &{&1.key, &1})
 
@@ -347,8 +413,10 @@ defmodule Portfolixir.Dashboards.Templates do
   @doc "The template's title in the current locale; `nil` for an unknown key."
   @spec title(term()) :: String.t() | nil
   def title("overview"), do: pgettext("dashboard template", "Overview")
+  def title("performance"), do: pgettext("dashboard template", "Performance")
   def title("krypto_lover"), do: pgettext("dashboard template", "Crypto Lover")
   def title("pullbacks"), do: pgettext("dashboard template", "Pullbacks")
+  def title("income_tax"), do: pgettext("dashboard template", "Income & tax")
   # --- S32 W1 begin ---
   def title("holdings"), do: pgettext("dashboard template", "Holdings")
   # --- S32 W1 end ---
@@ -381,6 +449,12 @@ defmodule Portfolixir.Dashboards.Templates do
     do: pgettext("dashboard template", "key figures, performance, positions, cash accounts")
 
   # --- S32 W1 end ---
+
+  def subtitle("performance"),
+    do: pgettext("dashboard template", "the return over every period")
+
+  def subtitle("income_tax"),
+    do: pgettext("dashboard template", "what comes in and what goes out")
 
   def subtitle("krypto_lover"),
     do: pgettext("dashboard template", "cycle, halving, a crypto view")

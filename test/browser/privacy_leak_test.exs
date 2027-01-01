@@ -82,7 +82,8 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
     "[data-role='performance-course-plot']",
     # The journal's stored ratios (a probability, a weight, an exchange
     # rate, a tax rate) read as stored, a raw decimal in a table cell; its
-    # amounts, prices and quantities are bars (closing act, finding S2).
+    # amounts, prices and quantities are bars (closing act, finding S2). And a
+    # month's return, whose unit stands on the widget's switch.
     "[data-figure='ratio']"
   ]
 
@@ -98,7 +99,8 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
   # „Performance“ one category drilled into, its securities, and the unit
   # „Value“ (I23, FR-57); the allocation's tree unfolded and its flat list; a
   # drifting category opened; a year's months in the sections of „Cash
-  # flow“; and what „After the sale“ compares with (#1620).
+  # flow“; what „After the sale“ compares with; and the money of „Monthly
+  # returns“ (#1620).
   @extra_clicks [
     "#dashboard-performance-section .stack-legend__drill",
     "#dashboard-performance-section button[phx-value-level='security'][aria-pressed='false']",
@@ -110,7 +112,8 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
     "[data-widget-kind='income'] .years-table__toggle",
     "[data-widget-kind='realized_gains'] .years-table__toggle",
     "[data-widget-kind='sale_hindsight'] button[phx-value-mode='reinvestment'][aria-pressed='false']",
-    "[data-widget-kind='sale_hindsight'] button[phx-value-mode='rate'][aria-pressed='false']"
+    "[data-widget-kind='sale_hindsight'] button[phx-value-mode='rate'][aria-pressed='false']",
+    "[data-widget-kind='monthly_returns'] button[phx-value-to='money'][aria-pressed='false']"
   ]
 
   # The file the import preview's open state drops: its row 5 carries a

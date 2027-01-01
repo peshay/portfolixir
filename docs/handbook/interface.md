@@ -127,11 +127,14 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 - **New dashboard** (`/dashboards/new`, Sprint 32) opens a gallery:
   **Start empty**, then **Like today's pages · the starter dashboards**
   (Overview, and each screen of Wealth as its pass lands), then
-  **Themes**: **Crypto Lover** (the Bitcoin cycle, performance, tops and
-  flops, distance to high and dips compared; it asks for your crypto
-  view) and **Pullbacks** (dips and crashes over the year and pinned to 1M,
-  dips compared, tops and flops pinned to 1W and to 1M, and dips compared
-  once more, by the recoveries).
+  **Themes**: **Performance** (the return pinned to 1M, YTD, 3Y and Max,
+  its course over the dashboard's period, the monthly returns, tops and
+  flops and the contribution by position), **Crypto Lover** (the Bitcoin
+  cycle, performance, tops and flops, distance to high and dips compared;
+  it asks for your crypto view), **Pullbacks** (dips and crashes over the
+  year and pinned to 1M, dips compared, tops and flops pinned to 1W and to
+  1M, and dips compared once more, by the recoveries) and **Income & tax**
+  (income, costs, the tax-free trim budget and the trading activity).
   Each card shows its grid in miniature, how many widgets it
   holds and which; a template whose widgets are not all built is not
   shown. A click opens a dialog with the name, suggested from the

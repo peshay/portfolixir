@@ -1,8 +1,9 @@
 defmodule Portfolixir.Dashboards.TemplatesTest do
   # `Dashboards.Templates`: the layouts shipped in code (ADR-0062 §3 and its
   # amendments of 2026-11-25, point 5, 2026-12-03, point 4, 2026-12-13,
-  # point 2, and the second of 2027-01-01, point 1). The starters are today's screens, the themes are boards 03, 09
-  # and 11 of ux-design-2026-11-25-sprint32. Storing a starter at boot is
+  # point 2, and the second of 2027-01-01, point 1). The starters are the
+  # screens they took the place of, the themes are boards 03, 09 and 11 of
+  # ux-design-2026-11-25-sprint32. Storing a starter at boot is
   # starters_test.exs; copying one is writes_test.exs.
   use ExUnit.Case, async: true
 
@@ -77,6 +78,21 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
        {"realized_gains", "row", 1, 4},
        {"sale_hindsight", "row", 1, 5}
      ]},
+    # Board 03's four small figures, then the course, the months, the tops and
+    # flops and the contributions. The period above the dashboard is the
+    # course's, so no small figure repeats the one it starts with (1Y).
+    {"performance", "theme", false, {"Performance", "Performance"},
+     {"the return over every period", "die Rendite in allen Zeiträumen"},
+     [
+       {"performance", "S", 1, 1, %{"period" => "1m"}},
+       {"performance", "S", 4, 1, %{"period" => "ytd"}},
+       {"performance", "S", 7, 1, %{"period" => "3y"}},
+       {"performance", "S", 10, 1, %{"period" => "max"}},
+       {"performance", "L", 1, 3},
+       {"monthly_returns", "L", 7, 3},
+       {"movers", "L", 1, 7},
+       {"contribution", "L", 7, 7}
+     ]},
     {"krypto_lover", "theme", true, {"Crypto Lover", "Krypto Lover"},
      {"cycle, halving, a crypto view", "Zyklus, Halving, Krypto-Ansicht"},
      [
@@ -96,6 +112,14 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
        {"movers", "L", 1, 9, %{"period" => "1w"}},
        {"movers", "L", 7, 9, %{"period" => "1m"}},
        {"dips", "XL", 1, 13, %{"mode" => "recovery"}}
+     ]},
+    {"income_tax", "theme", false, {"Income & tax", "Einkommen & Steuer"},
+     {"what comes in and what goes out", "was hereinkommt und was abgeht"},
+     [
+       {"income", "row", 1, 1},
+       {"costs", "row", 1, 2},
+       {"tax_budget", "row", 1, 3},
+       {"trading_activity", "row", 1, 4}
      ]}
   ]
 
@@ -156,7 +180,7 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
       assert Templates.fetch(key) == {:ok, template}, key
     end
 
-    for unknown <- ["performance", :overview, nil] do
+    for unknown <- ["heatmap", :overview, nil] do
       assert Templates.fetch(unknown) == :error, inspect(unknown)
     end
   end

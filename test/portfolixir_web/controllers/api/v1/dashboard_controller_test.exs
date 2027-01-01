@@ -64,8 +64,10 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
              {"taxes", "starter", false},
              {"predictions", "starter", false},
              {"cashflow", "starter", false},
+             {"performance", "theme", false},
              {"krypto_lover", "theme", false},
-             {"pullbacks", "theme", false}
+             {"pullbacks", "theme", false},
+             {"income_tax", "theme", false}
            ]
 
     assert [overview] == [
@@ -189,7 +191,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
                %{
                  "errors" => %{
                    "detail" =>
-                     "not found: names no template; offered: overview, holdings, allocation_targets, snapshots, risk, taxes, predictions, cashflow, krypto_lover, pullbacks"
+                     "not found: names no template; offered: overview, holdings, allocation_targets, snapshots, risk, taxes, predictions, cashflow, performance, krypto_lover, pullbacks, income_tax"
                  }
                },
              path
@@ -301,7 +303,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
 
     offered =
       "overview, holdings, allocation_targets, snapshots, risk, taxes, predictions, " <>
-        "cashflow, krypto_lover, pullbacks"
+        "cashflow, performance, krypto_lover, pullbacks, income_tax"
 
     for {fields, errors} <- [
           {%{"name" => String.duplicate("x", 61)},
