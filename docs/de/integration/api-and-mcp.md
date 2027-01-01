@@ -6727,7 +6727,8 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   `performance` in `row`, `wealth_key_figures`, `data_notes`, `contribution`, `positions` und
   `cash_accounts`, und seit Sprint 42 die Abschnitte der Vermögens-Tabs
   Steuern, `tax_budget` und `tax_statements`, und Prognosen,
-  `prediction_calibration` und `prediction_list`), `title`
+  `prediction_calibration` und `prediction_list`, und seit Sprint 45
+  `monthly_returns`), `title`
   (englisch) und `title_key` (`{context, msgid}`, die Meldung, die der
   Bildschirm übersetzt), `group`, `sizes` (eine Teilmenge von `S`, `M`, `L`,
   `XL`, `row` und `full`, die kleinste zuerst; seit Sprint 34 nehmen

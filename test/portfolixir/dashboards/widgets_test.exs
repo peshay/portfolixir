@@ -21,6 +21,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"off_target", ~w(S M L), "overview", "Abseits des Ziels"},
     {"performance", ~w(S L XL row full), "performance", "Wertentwicklung"},
     {"movers", ~w(S M L), "performance", "Tops und Flops"},
+    {"monthly_returns", ~w(L row), "performance", "Rendite je Monat"},
     {"snapshots", ~w(S M), "performance", "Snapshots"},
     {"allocation_drift", ~w(L), "allocation", "Allokation und Drift"},
     {"bitcoin_cycle", ~w(L XL full), "analyses", "Bitcoin-Zyklus"},
@@ -264,6 +265,9 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   @reads %{
     "movers" =>
       {:view, ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"], {Movers, :read, 3}},
+    "monthly_returns" =>
+      {:view, ["GET /api/v1/performance", "GET /api/v1/views/:view_id/performance"],
+       {Portfolixir.Portfolios.Performance, :for_view, 2}},
     "sale_review" =>
       {:none, ["GET /api/v1/realized_gains"],
        {Portfolixir.Portfolios.RealizedGains, :newest_trades, 2}},

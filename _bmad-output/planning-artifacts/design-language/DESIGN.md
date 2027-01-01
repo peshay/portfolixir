@@ -12167,6 +12167,7 @@ phone too, its tables as rows.*
 | Abseits des Ziels (`off_target`) | S · M · L | f the count of categories · l „außerhalb ±5 pp“ · ft „In Vermögen →“ | f as S · l the threshold and the plan · b the three largest drifts in pp, worst by money first · ft as S | l the view, the plan and the tree · b every category with its drift as a bar and in money · ft as S | — |
 | Wertentwicklung (`performance`) | S · L · XL · Zeile | headed „Rendite“ · f the period's TTWROR · l its basis · c the course in miniature · ft „Ganze Ansicht →“ | — | f the TTWROR and the end value · b the value's course with its lowest and highest value *(Replaced by the amendment of 2026-12-09.)* | headed „Wertentwicklung nach Kategorien“ · b the course stacked by category with its legend *(Replaced by the amendment of 2026-12-09.)* |
 | Tops und Flops (`movers`) | S · M · L | f the highest price return · l its name · c the lowest as one row · ft „In Vermögen →“ | no figure: b from the figure's track, the three highest and the three lowest price returns with their bars | h the switch „Kursrendite · Beitrag“ · b the highest and the lowest, four a half with their bars, „+n weitere“ *(Replaced by the amendment of 2026-12-09.)* | — |
+| Rendite je Monat (`monthly_returns`) | L · Zeile | — | — | h the switch „in % · in €“ · b a table of the newest four years, each its figure and two rows of six months, a shaded cell a month · ft „ganze Jahre“, how many years are left out, what „*“ marks *(Added by the amendment of ADR-0062 of 2027-01-01, Sprint 45 H4.)* | — |
 | Snapshots (`snapshots`) | S · M | f the real TTWROR since the latest snapshot · l its date and how many · c the course in miniature · ft „Vergleichen →“ | f the same, 34 px · l „seitdem“, the date and the snapshot's name · c the frozen holdings' return, the trading costs since, the securities left out | — | — |
 | Allokation und Drift (`allocation_drift`) | L | — | — | no figure: b the top level's table, Ist, Soll, Drift with its bar, „≈ zum Soll“ · ft the plan, „Ziele bearbeiten →“ *(Replaced by the amendment of 2026-12-09.)* | — |
 | Crashes im Vergleich (`crashes`) | L | — | — | h the switch „Im Depot · Katalog“ · b the windows' table: name and dates, the benchmark's fall, the lowest return with its name, „Erholt“ · ft the benchmark, „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | — |
@@ -13993,9 +13994,10 @@ not marked so: the low so far does not move it.
 ### The heat table
 
 „Dips im Vergleich“ (`dips`) lays the crash benchmark's falls side by side:
-`PortfolixirWeb.Dashboard.DipsTable`, `.dips-table`. It is the one table whose
-cells carry a ground of their own. Another one may take the form where a reader
-compares one figure across two dimensions; a list of one figure keeps its bar.
+`PortfolixirWeb.Dashboard.DipsTable`, `.dips-table`. It and „Rendite je Monat“
+(Sprint 45, below) are the tables whose cells carry a ground of their own.
+Another one may take the form where a reader compares one figure across two
+dimensions; a list of one figure keeps its bar.
 
 - **A column a fall, the newest first; a row a security; last the count.** The
   benchmark's row stands first, in bold, „(Vergleich)“ beside its name, and
@@ -14048,3 +14050,35 @@ compares one figure across two dimensions; a list of one figure keeps its bar.
 retired. A stored item became „Dips im Vergleich“ at its place, in its size and
 for its view; the second opens on „Erholt“. Their rows in the tables above stay
 as the record of what was drawn.
+
+## Amendment 2027-01-01 — The months of the years *(Sprint 45 H3 to H5; ADR-0063; board 01 of `mockups/ux-design-2027-01-01-sprint45/`)*
+
+### The heat table of the months
+
+„Rendite je Monat“ (`monthly_returns`,
+`PortfolixirWeb.Dashboard.Widgets.MonthlyReturns`, `.months-table`) is the heat
+table of Sprint 44 with the years as rows and the months as columns.
+
+- **The steps are a month's own**: up to 1, 2, 4, 6 and 10 %, and above, in the
+  tokens `--heat-1` to `--heat-6`. They are fixed, never the widest month's share,
+  so a shade means the same in every depot and every year.
+- **The shade follows the return in both units**, its colour the sign of the
+  figure shown: a fixed step in money would mean another thing in every depot.
+  The year has none, and its figure takes the gain or loss colour.
+- **One table in two forms, by the width of its slot.** From 820 px a year is a
+  row under the months' heads. Under it a year is its name and figure and two
+  rows of six months, each cell the month's name over the figure; the name stands
+  before the rows, and under 400 px over them. A half year without a month
+  between the first booking and today is left out there.
+- **A cell holds six characters.** From five figures on every amount of the table
+  stands in thousands or in millions, and the switch names it („in Tsd. €“); the
+  tooltip has both figures of the month, the money to the cent.
+- **What has no figure says so**: „–“ for a month in which nothing was held,
+  nothing for one before the first booking or after today, „*“ after a month in
+  part, explained in the foot.
+- **L** draws the newest four years, „Zeile“ and the full size every one.
+- **A switch that shows one read another way** is `Widget.tile_switch/1`: the
+  page holds what is chosen, by the item, and stores nothing.
+- **The gate**: `test/browser/dashboard_months.js` measures it at six widths in
+  both fonts with amounts of up to seven figures, and the contrast of every step
+  in both themes.

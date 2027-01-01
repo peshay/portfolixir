@@ -646,6 +646,32 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   defp editing?(item), do: Map.get(item, :editing, false)
 
+  attr(:item, :string, required: true, doc: "the widget's key, `full_key/1`")
+  attr(:label, :string, required: true)
+  attr(:options, :list, required: true, doc: "`{value, words}` in order")
+  attr(:chosen, :string, required: true)
+
+  @doc """
+  A switch of the head that shows a tile's one read another way: the page holds
+  what is chosen, by the item, and stores nothing (`DashboardLive`,
+  `tile_switch`).
+  """
+  def tile_switch(assigns) do
+    ~H"""
+    <div class="segmented-control widget-switch" role="group" aria-label={@label} data-role="tile-switch">
+      <button
+        :for={{value, words} <- @options}
+        type="button"
+        class={["segmented-control__option", value == @chosen && "is-active"]}
+        phx-click="tile_switch"
+        phx-value-item={@item}
+        phx-value-to={value}
+        aria-pressed={to_string(value == @chosen)}
+      ><%= words %></button>
+    </div>
+    """
+  end
+
   attr(:item, :map, required: true)
   attr(:title, :string, required: true)
 

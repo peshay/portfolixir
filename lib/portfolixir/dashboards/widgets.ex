@@ -318,6 +318,24 @@ defmodule Portfolixir.Dashboards.Widgets do
       compact: true
     },
     %{
+      key: "monthly_returns",
+      title: "Monthly returns",
+      group: "performance",
+      # ADR-0063 §1 (board ux-design-2027-01-01-sprint45/01 ①): L the newest
+      # four years, „Zeile“ every year.
+      sizes: ~w(L row),
+      source: %{
+        routes: ["GET /api/v1/performance", "GET /api/v1/views/:view_id/performance"],
+        function: {Portfolixir.Portfolios.Performance, :for_view, 2},
+        note:
+          "calendar=true: the answer's calendar, whole years whatever period stands above " <>
+            "the dashboard. An L draws the newest four."
+      },
+      period: :none,
+      scope: :view,
+      compact: true
+    },
+    %{
       key: "snapshots",
       title: "Snapshots",
       group: "performance",
@@ -1185,6 +1203,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("off_target"), do: pgettext("widget kind", "Off target")
   def title("performance"), do: pgettext("widget kind", "Performance")
   def title("movers"), do: pgettext("widget kind", "Tops and flops")
+  def title("monthly_returns"), do: pgettext("widget kind", "Monthly returns")
   def title("snapshots"), do: pgettext("widget kind", "Snapshots")
   def title("allocation_drift"), do: pgettext("widget kind", "Allocation and drift")
   def title("bitcoin_cycle"), do: pgettext("widget kind", "Bitcoin cycle")

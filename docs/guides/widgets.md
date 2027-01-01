@@ -422,6 +422,57 @@ price return · 2 without a price return: …".
 <figcaption>L</figcaption>
 </figure>
 
+## Monthly returns
+
+`monthly_returns` · sizes L, Row
+
+The return of each calendar month and year, the newest year first. The
+switch in its head, "in % · in €", turns the months between their
+time-weighted return and what they earned in money; nothing of it is
+stored. The shade follows the month's return in fixed steps, up to 1, 2,
+4, 6 and 10% and above, in either unit, and the figure always stands in
+its cell. The year's return is the product of its months, in money it is
+their sum.
+
+Its years are whole, whatever period stands above the dashboard. A month
+in which nothing was held reads "–" and is no 0%; one before the first
+booking or after today is empty; an asterisk marks a month in part, the
+first one and the one today stands in. Where a month's amount has five
+figures or more, every amount stands in thousands or millions, as the
+switch then says, and a cell's tooltip has it to the cent. In the privacy
+mode the money is hidden and the per cent stays.
+
+Value that came into the total with a currency's first exchange rate, or
+left it for want of one, is in a month's money and in no return, so the
+two can have opposite signs. The foot then warns "Not all in the total".
+
+**L** draws the newest four years and counts the others; **Row** and the
+full size draw every year. Where twelve months do not fit beside each
+other, a year is two rows of six, each month named over its figure.
+
+**Source:**
+
+- `GET /api/v1/performance`
+- `GET /api/v1/views/:view_id/performance`
+
+With `calendar=true` both answer the months and years the widget draws.
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/monthly_returns-l-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/monthly_returns-l-light.png 2x" src="/assets/widgets/monthly_returns-l-light.png" alt="Monthly returns at L" loading="lazy">
+</picture>
+<figcaption>L</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/monthly_returns-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/monthly_returns-row-light.png 2x" src="/assets/widgets/monthly_returns-row-light.png" alt="Monthly returns at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
 ## Snapshots
 
 `snapshots` · sizes S, M
