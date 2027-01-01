@@ -175,8 +175,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   # - A cell without a figure says why in a word, whole in its tooltip: „zu
   #   jung“ without a close at the start, „kein Kurs“ without one at the low,
   #   „kein EUR-Kurs“ without an exchange rate, „läuft“ where the fall runs.
+  #   A security priced at the high but on no day down to the low is not too
+  #   young: „Erholt“ says „kein Kurs“ beside the figure „Gefallen“ has.
   # - A figure of 0 carries no shade; one above or below it a shade of its
-  #   sign, in six steps that end at 30 %.
+  #   sign, in six steps that end at 30 %. Two figures that read the same have
+  #   the same shade.
   test "a cell without a figure says why, and a shade follows the figure" do
     falls_world!()
     card = read("L", @fall)
@@ -186,10 +189,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
       [row | _] = card.rows
       [old | cells] = row.cells
 
+      cell = Map.merge(%{old | return: nil, return_reason: "no_close_at_start"}, cell)
+
       changed = %{
         card
         | windows: [Map.merge(first, window) | falls],
-          rows: [%{row | cells: [Map.merge(old, cell) | cells]}]
+          rows: [%{row | cells: [cell | cells]}]
       }
 
       drawn = draw(changed, "L", view)
@@ -214,12 +219,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
       assert Floki.attribute(cell, "data-step") == []
     end
 
+    priced = %{
+      return: Decimal.new("0"),
+      return_reason: nil,
+      rise: nil,
+      rise_reason: "no_close_at_start"
+    }
+
+    between = with_cell.(@recovery, priced, finished)
+    assert text(between) == "kein Kurs"
+    assert title.(between) == "Kein Schlusskurs zwischen dem Hoch und dem Tief"
+
     for {figure, step} <- [
           {"0", nil},
           {"0.0004", nil},
           {"-0.001", "fall-1"},
           {"-0.05", "fall-1"},
-          {"-0.0501", "fall-2"},
+          {"-0.0504", "fall-1"},
+          {"-0.0505", "fall-2"},
           {"-0.12", "fall-3"},
           {"-0.2", "fall-4"},
           {"-0.25", "fall-5"},
@@ -275,7 +292,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
 
     put_quotes!(index, [{day(-20), "150"}])
 
-    assert said.(read("L", @fall), @fall, "held") == "Heute ist kein Wertpapier im Depot."
+    assert said.(read("L", @fall), @fall, "held") == "Heute ist kein anderes Wertpapier im Depot."
 
     assert said.(
              Dips.read(%{Dips.ask(tile("L"), @fall, Dips.pick()) | universe: "view:999999999"}),

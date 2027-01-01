@@ -375,12 +375,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   end
 
   defp cell(assigns) do
-    reason =
-      if assigns.mode == "recovery",
-        do: assigns.cell.rise_reason,
-        else: assigns.cell.return_reason
-
-    {word, whole} = missing(reason, assigns.window, assigns.mode)
+    {word, whole} = missing(reason(assigns.mode, assigns.cell), assigns.window, assigns.mode)
     assigns = assign(assigns, word: word, whole: whole)
 
     ~H"""
@@ -388,8 +383,20 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     """
   end
 
+  # A rise without a start is either a security that was not priced at the high
+  # either, or one without a close between the high and the low: only the first
+  # is too young.
+  defp reason("recovery", %{rise_reason: "no_close_at_start", return: %Decimal{}}),
+    do: "no_close_between"
+
+  defp reason("recovery", cell), do: cell.rise_reason
+  defp reason(_fall, cell), do: cell.return_reason
+
   # Why a cell has no figure: a word for it and the whole reason. A rise is
   # measured to the end of its three months, a return to the fall's low.
+  defp missing("no_close_between", _window, _mode),
+    do: {gettext("no price"), gettext("No close between the high and the low")}
+
   defp missing("no_close_at_start", window, _mode) do
     date = Format.date(window.start)
 
@@ -418,7 +425,8 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   end
 
   @doc false
-  # The shade of a figure as displayed: its sign and its step, none at 0.
+  # The shade of a figure as displayed, so that two that read the same have the
+  # same one: its sign and its step, none at 0.
   def step(%Decimal{} = figure) do
     case Format.displayed_percent_sign(figure) do
       :negative -> "fall-#{depth(figure)}"
@@ -428,7 +436,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   end
 
   defp depth(figure) do
-    size = Decimal.abs(figure)
+    size = figure |> Decimal.round(3) |> Decimal.abs()
     Enum.count(@bounds, &(Decimal.compare(size, &1) == :gt)) + 1
   end
 
