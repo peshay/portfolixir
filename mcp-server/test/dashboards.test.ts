@@ -28,40 +28,40 @@ const ITEM = { kind: "due", size: "S", col: 1, row: 1 };
 describe("the dashboard and period tools", () => {
   // User story (ADR-0062 §8; its amendment of 2026-11-25, point 6):
   // As the agent the operator runs,
-  // I want the dashboards, the widget catalogue, the stored periods and the
-  // quick choice in one call,
-  // so that a dashboard the operator asks for is one list and one put.
+  // I want the dashboards, the stored periods and the quick choice in one
+  // call, and the widget catalogue with them when I ask for it,
+  // so that a dashboard the operator asks for is one list and one put, and
+  // finding a dashboard's id does not cost me every widget there is
+  // (ADR-0054, amendment of 2027-01-01, point 3).
   //
   // Acceptance criteria:
-  // - dashboards.list reads each of the four from its own route, no other,
-  //   and answers {data: {dashboards, widgets, periods, quick}}.
-  it("answer the dashboards, the catalogue, the periods and the quick choice in one call", async () => {
-    const asked: string[] = [];
-    const { structuredContent } = await callTool(
-      {
-        request: async (method, path) => {
-          asked.push(`${method} ${path}`);
-          return { data: `what ${path} answers` };
-        }
-      },
-      LIST,
-      {}
-    );
+  // - dashboards.list reads each of the three from its own route, no other,
+  //   and answers {data: {dashboards, periods, quick}}.
+  // - include "widgets" reads the catalogue too and answers it as widgets; any
+  //   other value is refused.
+  it("answer the dashboards, the periods and the quick choice in one call, the catalogue when asked", async () => {
+    const list = async (args: Record<string, unknown>) => {
+      const asked: string[] = [];
+      const request = async (method: string, path: string) => {
+        asked.push(`${method} ${path}`);
+        return { data: `what ${path} answers` };
+      };
+      const { structuredContent } = await callTool({ request }, LIST, args);
+      return { asked, structuredContent };
+    };
+    const data = {
+      dashboards: "what /api/v1/dashboards answers",
+      periods: "what /api/v1/periods answers",
+      quick: "what /api/v1/periods/quick answers"
+    };
+    const asked = ["GET /api/v1/dashboards", "GET /api/v1/periods", "GET /api/v1/periods/quick"];
 
-    assert.deepEqual(structuredContent, {
-      data: {
-        dashboards: "what /api/v1/dashboards answers",
-        widgets: "what /api/v1/widgets answers",
-        periods: "what /api/v1/periods answers",
-        quick: "what /api/v1/periods/quick answers"
-      }
+    assert.deepEqual(await list({}), { asked, structuredContent: { data } });
+    assert.deepEqual(await list({ include: "widgets" }), {
+      asked: [asked[0], "GET /api/v1/widgets", ...asked.slice(1)],
+      structuredContent: { data: { ...data, widgets: "what /api/v1/widgets answers" } }
     });
-    assert.deepEqual(asked, [
-      "GET /api/v1/dashboards",
-      "GET /api/v1/widgets",
-      "GET /api/v1/periods",
-      "GET /api/v1/periods/quick"
-    ]);
+    await assertRefused([["another part", LIST, { include: "themes" }, /include/]]);
   });
 
   // User story (ADR-0062 §8, §11; its amendment of 2026-11-25, points 2, 4

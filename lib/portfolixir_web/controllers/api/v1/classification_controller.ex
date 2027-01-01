@@ -15,8 +15,21 @@ defmodule PortfolixirWeb.Api.V1.ClassificationController do
   alias PortfolixirWeb.Api.V1.JSON
   alias PortfolixirWeb.Api.V1.PolicyConflict
 
-  def index(conn, _params) do
-    json(conn, %{data: Enum.map(Classifications.list_trees(), &JSON.classification_tree/1)})
+  # assignments=count (ADR-0054, amendment of 2027-01-01, point 3): a row per
+  # security and tree is most of this answer, and who looks for a category's
+  # id needs none of them.
+  def index(conn, params) do
+    case params["assignments"] do
+      all when all in [nil, "", "all"] ->
+        json(conn, %{data: Enum.map(Classifications.list_trees(), &JSON.classification_tree/1)})
+
+      "count" ->
+        trees = Enum.map(Classifications.list_trees(), &JSON.classification_tree_counts/1)
+        json(conn, %{data: trees})
+
+      _other ->
+        unprocessable(conn, %{assignments: ["must be all or count"]})
+    end
   end
 
   def create(conn, params) do

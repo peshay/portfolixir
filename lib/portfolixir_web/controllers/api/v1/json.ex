@@ -2876,6 +2876,23 @@ defmodule PortfolixirWeb.Api.V1.JSON do
     })
   end
 
+  # The same tree with a number in place of each assignment row: a category's
+  # own, not its children's.
+  def classification_tree_counts(%{classification: classification} = tree) do
+    counts = Enum.frequencies_by(tree.assignments, & &1.category_id)
+
+    classification
+    |> classification()
+    |> Map.merge(%{
+      categories:
+        Enum.map(
+          tree.categories,
+          &Map.put(category(&1), :assignment_count, Map.get(counts, &1.id, 0))
+        ),
+      assignment_count: length(tree.assignments)
+    })
+  end
+
   def classification(%Classification{} = classification) do
     %{
       id: classification.id,
