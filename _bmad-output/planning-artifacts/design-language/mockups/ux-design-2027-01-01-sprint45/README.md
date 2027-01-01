@@ -48,3 +48,11 @@ sight), four rows of three.
 - **The newest bookings are not listed under it.** No component draws a few
   bookings on a dashboard (the closed trades of „Verkaufsrückblick“ are sales with
   their gain), so the foot leads to the bookings.
+
+## Built otherwise
+
+- **①, „in Tsd. €“** stands on the switch, in either unit, and not in the foot: an
+  L beside the sidebar is 460 px wide at 1200, where the longer foot took a second
+  line and the last year's row with it.
+- **①, the width of the forms**: the block's figure stands before its rows from a
+  slot of 400 px and the table begins at 820 px, measured in both fonts.

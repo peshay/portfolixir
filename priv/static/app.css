@@ -17979,35 +17979,35 @@ th .table-sort.dips-sort {
   color: var(--color-text);
 }
 
-.dips-cell[data-step^="fall"] {
+:is(.dips-cell, .months-cell)[data-step^="fall"] {
   --heat-color: var(--color-danger);
 }
 
-.dips-cell[data-step^="rise"] {
+:is(.dips-cell, .months-cell)[data-step^="rise"] {
   --heat-color: var(--color-positive);
 }
 
-.dips-cell[data-step$="-1"] {
+:is(.dips-cell, .months-cell)[data-step$="-1"] {
   background: color-mix(in srgb, var(--heat-color) var(--heat-1), transparent);
 }
 
-.dips-cell[data-step$="-2"] {
+:is(.dips-cell, .months-cell)[data-step$="-2"] {
   background: color-mix(in srgb, var(--heat-color) var(--heat-2), transparent);
 }
 
-.dips-cell[data-step$="-3"] {
+:is(.dips-cell, .months-cell)[data-step$="-3"] {
   background: color-mix(in srgb, var(--heat-color) var(--heat-3), transparent);
 }
 
-.dips-cell[data-step$="-4"] {
+:is(.dips-cell, .months-cell)[data-step$="-4"] {
   background: color-mix(in srgb, var(--heat-color) var(--heat-4), transparent);
 }
 
-.dips-cell[data-step$="-5"] {
+:is(.dips-cell, .months-cell)[data-step$="-5"] {
   background: color-mix(in srgb, var(--heat-color) var(--heat-5), transparent);
 }
 
-.dips-cell[data-step$="-6"] {
+:is(.dips-cell, .months-cell)[data-step$="-6"] {
   background: color-mix(in srgb, var(--heat-color) var(--heat-6), transparent);
 }
 
@@ -18059,7 +18059,7 @@ th .table-sort.dips-sort {
 /* The foot's parts, a middle dot between two: on a line that wraps it ends
    the line, on the grid's one line a part that is left out takes its dot
    with it. */
-.dips-foot > span:not(:last-child)::after {
+:is(.dips-foot, .widget-foot-parts) > span:not(:last-child)::after {
   content: "\00a0· ";
 }
 
@@ -18238,6 +18238,183 @@ th .table-sort.dips-sort {
   }
 }
 /* --- S44 W1 end --- */
+
+/* --- S45 H4 begin --- */
+/* „Rendite je Monat“ (ADR-0063 §1; board ux-design-2027-01-01-sprint45/01 ①):
+   one table in two forms. Where its slot holds twelve months side by side a
+   year is a row; else it is its name and figure and two rows of six months,
+   each month's name over its figure. Its shades are the dips' own steps. */
+.months {
+  container: months / inline-size;
+  /* Holds the cells' texts for a screen reader. */
+  position: relative;
+}
+
+.months-table {
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.months-table :is(th, td) {
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.months-table .months-cell {
+  border-radius: 5px;
+  color: var(--color-text);
+  text-align: center;
+}
+
+.months-table .months-cell.is-missing {
+  color: var(--color-text-muted);
+}
+
+.months-cell__name {
+  display: block;
+  color: inherit;
+  font-size: 12px;
+}
+
+.months-table .months-table__year {
+  color: var(--color-text);
+  font-weight: 700;
+  text-align: left;
+}
+
+.months-table .months-table__total {
+  font-weight: 700;
+}
+
+.months-table__total.is-positive {
+  color: var(--color-positive);
+}
+
+.months-table__total.is-negative {
+  color: var(--color-danger);
+}
+
+/* A hidden amount no wider than a cell. */
+.months-cell .pf-mask {
+  width: 2.4em;
+}
+
+.widget-foot-parts__part {
+  white-space: nowrap;
+}
+
+@container months (width >= 820px) {
+  .months-table {
+    border-collapse: separate;
+    border-spacing: 3px;
+    table-layout: fixed;
+  }
+
+  .months-table thead th {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .months-table .months-cell {
+    padding-block: var(--space-1);
+  }
+
+  .months-cell__name {
+    display: none;
+  }
+
+  .months-table .months-table__year {
+    width: 48px;
+  }
+
+  .months-table .months-table__total {
+    width: 96px;
+    text-align: right;
+  }
+}
+
+@container months (width < 820px) {
+  .months-table,
+  .months-table tbody {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  /* Each cell names its month. */
+  .months-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .months-table tbody tr {
+    display: grid;
+    grid-template-columns: 76px repeat(6, minmax(0, 1fr));
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .months-table .months-table__year {
+    grid-row: 1;
+    grid-column: 1;
+    align-self: end;
+  }
+
+  .months-table .months-table__total {
+    grid-row: 2;
+    grid-column: 1;
+    align-self: start;
+    text-align: left;
+  }
+
+  .months-cell__mark {
+    display: none;
+  }
+
+  /* Half a year without a month of the table takes no room. */
+  .months-table tr[data-halves="1"] > [data-half="2"],
+  .months-table tr[data-halves="2"] > [data-half="1"] {
+    display: none;
+  }
+
+  .months-table tr[data-halves] > .months-cell {
+    grid-row: 1 / span 2;
+  }
+}
+
+@container months (width < 400px) {
+  .months-table tbody tr {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .months-table .months-table__year {
+    grid-column: 1 / span 3;
+  }
+
+  .months-table .months-table__total {
+    grid-row: 1;
+    grid-column: 4 / -1;
+    align-self: end;
+    text-align: right;
+  }
+
+  .months-table tr[data-halves] > .months-cell {
+    grid-row: 2;
+  }
+
+  .months-table .months-cell {
+    font-size: 12px;
+  }
+}
+/* --- S45 H4 end --- */
 
 /* --- S44 W2 begin --- */
 /* The whole table (`DipsTable`, `falls: :all`): each fall as wide as its

@@ -6132,7 +6132,8 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   `performance` at `row`, `wealth_key_figures`, `data_notes`, `contribution`, `positions` and
   `cash_accounts`, and since Sprint 42 the sections of Wealth's tabs Tax,
   `tax_budget` and `tax_statements`, and Predictions,
-  `prediction_calibration` and `prediction_list`), `title`
+  `prediction_calibration` and `prediction_list`, and since Sprint 45
+  `monthly_returns`), `title`
   (English) and `title_key` (`{context, msgid}`, the message the screen
   translates), `group`, `sizes` (a subset of `S`, `M`, `L`, `XL`, `row`
   and `full`, smallest first; since Sprint 34 `data_quality`, `due`,

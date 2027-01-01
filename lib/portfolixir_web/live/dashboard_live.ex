@@ -109,6 +109,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.Income, as: IncomeWidget
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures, as: KeyFiguresWidget
   alias PortfolixirWeb.Dashboard.Widgets.Line
+  alias PortfolixirWeb.Dashboard.Widgets.MonthlyReturns, as: MonthlyReturnsWidget
   alias PortfolixirWeb.Dashboard.Widgets.OwnRules, as: OwnRulesWidget
   alias PortfolixirWeb.Dashboard.Widgets.Performance, as: PerformanceWidget
   alias PortfolixirWeb.Dashboard.Widgets.PerformanceSection
@@ -1058,6 +1059,9 @@ defmodule PortfolixirWeb.DashboardLive do
         # The „Beitrag je Position“ widgets whose „Alle anzeigen“ is open,
         # by their id suffix.
         contribution_open: MapSet.new(),
+        # ADR-0063: what the switch of a tile shows, by the item
+        # (`Widget.full_key/1`); the page's state, never stored.
+        tile_switches: %{},
         # „Positionen“'s columns, restored by the browser under Wealth's key,
         # and its picker.
         holdings_columns: PositionsWidget.default_columns(),
@@ -1491,8 +1495,23 @@ defmodule PortfolixirWeb.DashboardLive do
     "data_notes" => DataNotesWidget,
     "contribution" => ContributionWidget,
     "positions" => PositionsWidget,
-    "cash_accounts" => CashAccountsWidget
+    "cash_accounts" => CashAccountsWidget,
+    "monthly_returns" => MonthlyReturnsWidget
   }
+
+  # The kinds whose head holds a `Widget.tile_switch/1`: what it offers is
+  # their `choices/0`.
+  @switched_kinds %{"monthly_returns" => MonthlyReturnsWidget}
+
+  defp tile_choices(%{kind: kind}) do
+    case Map.fetch(@switched_kinds, kind) do
+      {:ok, module} -> module.choices()
+      :error -> []
+    end
+  end
+
+  defp tile_choice(assigns, item),
+    do: Map.get(assigns.tile_switches, Widget.full_key(item), hd(tile_choices(item)))
 
   # The item drawn under `key`, its `Widget.full_key/1`, or nil.
   defp drawn_item(socket, key),
@@ -2762,6 +2781,17 @@ defmodule PortfolixirWeb.DashboardLive do
     else
       {:noreply, socket}
     end
+  end
+
+  # A tile's switch between two ways to show its one read, for the item it
+  # stands on and the page's life. A value its kind does not offer, or an item
+  # that is not drawn, changes nothing.
+  def handle_event("tile_switch", %{"item" => key, "to" => value}, socket) do
+    item = drawn_item(socket, key)
+
+    if item && value in tile_choices(item),
+      do: {:noreply, update(socket, :tile_switches, &Map.put(&1, key, value))},
+      else: {:noreply, socket}
   end
 
   # „Performance“ at „Zeile“: its series and its level, for the widget named
@@ -4055,6 +4085,7 @@ defmodule PortfolixirWeb.DashboardLive do
       # Sprint 32 W1.
       :sections,
       :contribution_open,
+      :tile_switches,
       :holdings_columns,
       :column_picker_open?,
       :view_states,
@@ -4936,6 +4967,18 @@ defmodule PortfolixirWeb.DashboardLive do
       show_all?={@show_all?}
       scope_label={scope_label(@item, @views)}
     />
+    """
+  end
+
+  defp widget(%{item: %{kind: "monthly_returns"} = item} = assigns) do
+    assigns =
+      assign(assigns,
+        card: Map.get(assigns.sections, {item.kind, item.scope, nil}),
+        unit: tile_choice(assigns, item)
+      )
+
+    ~H"""
+    <MonthlyReturnsWidget.widget item={@item} card={@card} unit={@unit} scope_label={scope_label(@item, @views)} />
     """
   end
 

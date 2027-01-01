@@ -446,6 +446,61 @@ Namen behält), jede Zeile mit ihrem Balken, und eine Zeile für den Rest:
 <figcaption>L</figcaption>
 </figure>
 
+## Rendite je Monat
+
+`monthly_returns` · Größen L, Zeile
+
+Die Rendite jedes Kalendermonats und Jahres, das neueste Jahr zuerst. Der
+Schalter im Kopf, „in % · in €“, zeigt die Monate als zeitgewichtete
+Rendite oder als Ergebnis in Geld; gespeichert wird davon nichts. Die
+Farbstufe folgt in beiden Einheiten der Monatsrendite, in festen Schritten
+bis 1, 2, 4, 6 und 10 % und darüber, und die Zahl steht immer in ihrer
+Zelle. Die Rendite des Jahres ist das Produkt seiner Monate, in Geld ist
+es ihre Summe.
+
+Die Jahre sind ganze Jahre, gleich welcher Zeitraum über dem Dashboard
+steht. Ein Monat, in dem nichts gehalten wurde, zeigt „–“ und ist keine
+0 %; einer vor der ersten Buchung oder nach heute ist leer; ein Sternchen
+steht an einem angebrochenen Monat, dem ersten und dem laufenden. Hat der
+Betrag eines Monats fünf oder mehr Stellen, stehen alle Beträge in
+Tausend oder Millionen, so nennt sie dann der Schalter, und der Tooltip
+einer Zelle hat sie auf den Cent. Im Privatsphäre-Modus ist das Geld verborgen,
+die Prozente bleiben.
+
+Wert, der mit dem ersten Wechselkurs einer Währung in die Summe kam oder
+sie ohne einen verließ, steckt im Geld eines Monats und in keiner Rendite;
+beide können dann entgegengesetzte Vorzeichen haben. Der Fuß warnt dann
+mit „Nicht alles enthalten“.
+
+**L** zeigt die neuesten vier Jahre und zählt die übrigen; **Zeile** und
+die volle Größe zeigen jedes Jahr. Wo zwölf Monate nicht nebeneinander
+passen, ist ein Jahr zwei Reihen zu sechs, jeder Monat über seiner Zahl
+benannt.
+
+**Quelle:**
+
+- `GET /api/v1/performance`
+- `GET /api/v1/views/:view_id/performance`
+
+Mit `calendar=true` antworten beide mit den Monaten und Jahren, die das
+Widget zeigt.
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/monthly_returns-l-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/monthly_returns-l-light.png 2x" src="/assets/widgets/monthly_returns-l-light.png" alt="Rendite je Monat in L" loading="lazy">
+</picture>
+<figcaption>L</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/monthly_returns-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/monthly_returns-row-light.png 2x" src="/assets/widgets/monthly_returns-row-light.png" alt="Rendite je Monat in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
 ## Snapshots
 
 `snapshots` · Größen S, M
