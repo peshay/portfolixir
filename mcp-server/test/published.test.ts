@@ -6,9 +6,10 @@ import { z } from "zod";
 
 import { createApiClient } from "../src/api-client.js";
 import { MCP_PROFILES } from "../src/profiles.js";
-import { allTools, listTools } from "../src/tools.js";
+import { allTools, callTool, listTools } from "../src/tools.js";
 import { connectCompanion, publishedInstructions, publishedTools } from "./support/companion.js";
 import { inputName, inputsOf, reaching } from "./support/input-schema.js";
+import { createRecordingClient } from "./support/recording-client.js";
 
 // What holds for every tool the companion publishes, held once for all of
 // them: the definition is what a host receives, the validator takes what the
@@ -43,6 +44,7 @@ function structure(schema: any): any {
     type: Array.isArray(schema.type) ? [...schema.type].sort() : schema.type,
     enum: schema.enum?.filter((value: unknown) => value !== null).sort(),
     const: schema.const,
+    default: schema.default,
     minItems: schema.minItems,
     maxItems: schema.maxItems,
     // From 1 is above 0 for an integer, and the largest integer JSON holds
@@ -190,6 +192,25 @@ const OPEN_WORLD = [
   "portfolixir.securities.logo_discover", // asks the discovery sources
   "portfolixir.chains.refresh" // Bitcoin's Esplora host (ADR-0059 §3, §11)
 ];
+
+// The limits whose default is the API's own, lower than 200; a roll-up's
+// counts the years of its matrix.
+const OWN_DEFAULT: Record<string, string> = {
+  "portfolixir.journal.list > limit": "100",
+  "portfolixir.merges.list > limit": "100",
+  "portfolixir.predictions.list > limit": "100",
+  "portfolixir.quotes.manual > limit": "100",
+  "portfolixir.sales.hindsight > limit": "100",
+  "portfolixir.news.list > limit": "20",
+  "portfolixir.news.registry > limit": "40",
+  "portfolixir.news.unlabeled > limit": "10",
+  "portfolixir.views.movers > limit": "5 each way",
+  "portfolixir.crashes.rankings > limit": "8",
+  "portfolixir.crashes.comparison > limit": "8",
+  "portfolixir.cashflow.realized_gains > limit": "100 years",
+  "portfolixir.cashflow.external_flows > limit": "100 years",
+  "portfolixir.cashflow.costs > limit": "100 years"
+};
 
 // Limits the validator holds and the published schema does not state yet. The
 // list only ever shrinks.
@@ -355,6 +376,45 @@ describe("the companion's published tool surface", () => {
     }
 
     assert.ok(typed > 300, `the walk found too few integers and yes/nos: ${typed}`);
+  });
+
+  // User story (ADR-0054, amendment of 2027-01-01, point 3):
+  // As the agent asking for the bookings, the closes or the notes,
+  // I want a list that grows with the ledger to come 200 rows at a time
+  // unless I ask for more,
+  // so that fifteen years of records do not fill the room I think in.
+  //
+  // Acceptance criteria:
+  // - Every read that takes a limit publishes 200 as its default and sends
+  //   it, but for those listed above, whose own default at the API is lower;
+  //   the realized gains' trades have a limit of their own.
+  // - A limit that is given is sent as it was given.
+  // - The server instructions say so once, and what truncated means.
+  it("asks a list for 200 rows unless it is told how many", async () => {
+    const limits = inputs.filter(({ path }) => path.length === 1 && /^(trades_)?limit$/.test(String(path[0])));
+    const needs: Record<string, unknown> = { prompt_version: "v1", key: "m:1" };
+
+    assert.deepEqual(Object.keys(OWN_DEFAULT).filter((name) => !limits.some((limit) => limit.name === name)), []);
+    assert.ok(limits.length >= 31, `the walk found too few limits: ${limits.length}`);
+
+    for (const { tool, path, schema, name } of limits) {
+      const limit = String(path[0]);
+      const rows = name in OWN_DEFAULT ? undefined : 200;
+      const required: string[] = [...(tool.inputSchema.required ?? [])];
+      if (tool.name === "portfolixir.news.list") required.push("security_id");
+      const needed = Object.fromEntries(required.map((key) => [key, needs[key] ?? 1]));
+      const sent = async (args: Record<string, unknown>) => {
+        const { client, requests } = createRecordingClient();
+        await callTool(client, tool.name, { ...needed, ...args }, { profile: /unlabeled/.test(name) ? "label" : "full" });
+        return new URL(requests[0].path, "http://portfolixir.test").searchParams.get(limit) ?? undefined;
+      };
+
+      assert.equal(schema.default, rows, name);
+      assert.equal(await sent({}), rows === undefined ? undefined : "200", name);
+      assert.equal(await sent({ [limit]: 7 }), "7", name);
+    }
+
+    assert.match((await publishedInstructions()) ?? "", /answers at most 200 rows .* truncated true/);
   });
 
   // User story (security review 2026-10-12):

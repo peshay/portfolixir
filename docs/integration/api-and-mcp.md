@@ -204,6 +204,14 @@ it is an object; an older echo (`meta.limit`, `meta.filters.limit`) stays. To
 read the rest, raise `limit` up to the read's maximum or narrow the filters;
 only the delta reads page with a cursor.
 
+Three reads answer figures beside the rows they are made from, and every row
+unless asked for fewer: a security's trades and a portfolio's income take
+`limit`, the realized gains `trades_limit` (their `limit` counts years), each
+at most `10000`. It keeps the newest rows and changes no figure. The answer
+carries the limit, `null` when none was sent, whether it cut rows
+(`truncated`, `trades_truncated`) and how many there are (`totals` per leg,
+`transactions_total`, `trades_total`).
+
 **Dates.** Every date a write stores — a booking's `date`, a rule version's
 `valid_from` and a retirement's `valid_until`, a snapshot's `as_of`, a
 research-log entry's, an event's, a tax profile's, an ISIN change's, a quote's
@@ -3610,9 +3618,10 @@ Example account payloads:
   **same** converted set as the matrix and the list, so an excluded sale is in
   none of the three; with no closed trades `hit_rate` and
   `average_holding_period_days` are `null` rather than `0`, because the
-  average of nothing is not zero. `limit` cuts only the matrix's years — the
-  figures and the list always read the full history, and
-  `computation_basis.summary` states all of this in the payload.
+  average of nothing is not zero. `limit` cuts only the matrix's years, and
+  `trades_limit` only the list, to its newest trades (echoed with
+  `trades_truncated` and `trades_total`): the figures always read the full
+  history, and `computation_basis.summary` states all of this in the payload.
 
   Since issue #984 every trade also carries **`annualized_return`**: the
   round-trip's money-weighted return per year, as a fraction (`"0.304701"`
@@ -4569,7 +4578,9 @@ Example account payloads:
   naming no security), as the other Cash-flow reads
   do; `transactions` keeps it with `converted: false`, its native amounts and
   `null` base-currency `gross`, `tax` and `net` — never its native amount at
-  parity (security review 2026-10-12, K07). `unconverted_count` counts it,
+  parity (security review 2026-10-12, K07). `limit` (at most `10000`) keeps its
+  newest payments, answered with `truncated` and `transactions_total`; the
+  years and positions count them all. `unconverted_count` counts it,
   `conversion_note` states the basis and `computation_basis` (`series`,
   `currency`, `window`, `reference`, `gaps`, `positions`) the rule.
   A booking's cash and withheld tax are read in its cash account's currency,
@@ -5350,9 +5361,10 @@ church tax withheld at a zero church-tax rate.
   its date, so the lots follow the shares held. Optional `from`/`to` (ISO dates) filter each leg by its
   own date: open lots by open date, closed round-trips by close date, orphan
   sells by sell date.
-  There is no `limit`: `from`/`to` are the bound (the FIFO matcher needs the
-  whole history, and each leg is filtered by its own date afterwards), stated
-  in the payload's `basis`.
+  Optional `limit` (at most `10000`) then keeps the newest rows of each leg,
+  answered with `truncated` and, per leg, `totals`; without it every row is
+  answered. The FIFO matcher reads the whole history either way, and the
+  payload's `basis` states it.
   Since issue #984 every closed round-trip carries `annualized_return` and
   `annualized_return_reason`, the same figure and rule as the realized-gains
   read above, and the payload carries `computation_basis.annualized_return`.
@@ -6674,6 +6686,19 @@ false`) included, and the companion checks every call against the same
 properties before it calls the API: a refused argument answers a tool error
 naming the tool and the field, and no request is made. A call the API answers
 without a body, a delete's `204`, is a result without structured content.
+
+**The companion asks for less by default; the API answers as before**
+([ADR-0054](../decisions/0054-the-agents-surface-one-authority-named-principals-escaped-text.html),
+amendment of 2027-01-01). An agent pays for every character of an answer, so
+the companion sends the smaller request, and each tool says how to ask for
+more:
+
+- **A list is asked for 200 rows** unless `limit` says otherwise, where the
+  API's own default is higher: the securities, the transactions, the quotes,
+  the exchange rates, a security's trades, a portfolio's income, the realized
+  gains' trades (`trades_limit`), the research log, the events and their
+  queues, the policy rules and the snapshots. `truncated` (`has_more` in a
+  delta read) says when rows were left out.
 
 **An argument a tool does not take is refused, never dropped.** Every object
 of a tool's input is closed: the input itself and each object inside it, a

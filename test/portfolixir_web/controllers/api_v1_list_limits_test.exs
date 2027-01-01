@@ -10,6 +10,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
+      book_cash!: 5,
       buy!: 3,
       cash!: 2,
       create_security!: 1,
@@ -24,7 +25,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
       sell!: 3
     ]
 
-  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_request: 3]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1, api_request: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog.Quotes
@@ -311,15 +312,72 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
     end
   end
 
-  # The FIFO matcher needs the whole history, and each leg is filtered by its
-  # own date (#776).
-  test "the trades read keeps from and to as its bound and takes no limit" do
+  # User story (ADR-0054, amendment of 2027-01-01, point 3; #776):
+  # As the operating agent asking for one security's trades, a portfolio's
+  # income or the realized gains,
+  # I want to ask for the newest rows alone and be told how many there are,
+  # so that fifteen years of payments do not come with every look at a figure.
+  #
+  # Acceptance criteria:
+  # - A limit keeps the newest rows: of each leg of a security's trades, of the
+  #   income's payments, of the realized gains' trades (trades_limit, since
+  #   limit is its years), in the order they had.
+  # - The answer says the limit, whether it cut rows and how many there are;
+  #   without one it holds every row, as before.
+  # - The figures beside the rows are those of the whole history: the FIFO
+  #   matching, the income's years, the three figures of the realized gains.
+  # - A limit that is no number is a 422 naming it.
+  test "a read that answers every row by itself keeps the newest when asked" do
+    %{portfolio: portfolio} = world = base_world()
     security = create_security!(name: "Traded Co")
 
-    data = api_data("/api/v1/securities/#{security.id}/trades?limit=1")
+    for month <- 1..3 do
+      buy!(world, security, quantity: "2", price: "100", date: Date.new!(2026, month, 1))
+      sell!(world, security, quantity: "1", price: "110", date: Date.new!(2026, month, 2))
 
-    assert Map.has_key?(data, "open_lots")
-    assert data["basis"]["bound"] =~ "from/to"
+      book_cash!(world, "dividend", "#{month}", Date.new!(2026, month, 3),
+        security_id: security.id
+      )
+    end
+
+    trades = "/api/v1/securities/#{security.id}/trades"
+    income = "/api/v1/portfolios/#{portfolio.id}/income"
+    gains = "/api/v1/realized_gains"
+
+    whole = api_data(trades)
+    assert {whole["limit"], whole["truncated"]} == {nil, false}
+    assert whole["totals"] == %{"open_lots" => 2, "closed_trades" => 3, "orphan_sells" => 0}
+
+    cut = api_data(trades <> "?limit=1")
+    assert {cut["limit"], cut["truncated"], cut["totals"]} == {1, true, whole["totals"]}
+    for leg <- ~w(open_lots closed_trades), do: assert(cut[leg] == Enum.take(whole[leg], -1), leg)
+    assert hd(cut["closed_trades"])["close_date"] == "2026-03-02"
+    assert cut["basis"]["bound"] =~ "the FIFO matcher always reads the whole history"
+
+    for {limit, truncated} <- [{"2", true}, {"3", false}, {"999999999", false}],
+        do: assert(api_data(trades <> "?limit=" <> limit)["truncated"] == truncated, limit)
+
+    for {path, key, limit, truncated, total} <- [
+          {income, "transactions", "limit", "truncated", "transactions_total"},
+          {gains, "trades", "trades_limit", "trades_truncated", "trades_total"}
+        ] do
+      whole = api_data(path)
+      assert {whole[limit], whole[truncated], whole[total]} == {nil, false, 3}, path
+      assert length(whole[key]) == 3, path
+
+      cut = api_data(path <> "?#{limit}=2")
+      assert {cut[limit], cut[truncated], cut[total]} == {2, true, 3}, path
+      assert cut[key] == Enum.take(whole[key], 2), path
+      assert hd(cut[key])[if(path == gains, do: "close_date", else: "date")] =~ "2026-03", path
+
+      changed = [key, limit, truncated]
+      assert Map.drop(cut, changed) == Map.drop(whole, changed), path
+    end
+
+    for path <- [trades <> "?limit=0", income <> "?limit=x", gains <> "?trades_limit=-1"] do
+      [_path, name] = Regex.run(~r/\?(\w+)=/, path)
+      assert api_errors(path) == %{name => ["is invalid"]}, path
+    end
   end
 
   # User story:

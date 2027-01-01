@@ -299,7 +299,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
           "&hhi_bands%5Blow%5D=1500&hhi_bands%5Bhigh%5D=5000" +
           "&stock_thresholds%5Bwarn%5D=5&stock_thresholds%5Bhard%5D=8&etf_thresholds%5Bwarn%5D=25"
       ],
-      ["a portfolio's income", INCOME, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/income"],
+      ["a portfolio's income", INCOME, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/income?limit=200"],
 
       [
         "a tree's result in a portfolio",

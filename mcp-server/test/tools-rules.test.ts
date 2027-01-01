@@ -70,7 +70,7 @@ describe("the policy-rule tools", () => {
   // - The findings are one read, narrowed by a view and by states.
   it("send each rule's read and write to its route", async () => {
     const rows: SentRow[] = [
-      ["a portfolio's rules", LIST, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/policy_rules"],
+      ["a portfolio's rules", LIST, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/policy_rules?limit=200"],
       [
         "a view's rules on a day",
         LIST,

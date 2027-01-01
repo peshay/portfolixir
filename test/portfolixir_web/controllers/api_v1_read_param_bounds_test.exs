@@ -96,7 +96,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     asset_class_caps consumer ack_cursor page max_rows assignment actor_type operation
     include_scenarios security_id portfolio_id
     securities_account_id classification_id category_id cluster_id plan_id view_id target_id
-    running_balance_for min_depth include_manual order)
+    running_balance_for min_depth include_manual order trades_limit)
   @numbers ~w(offset days year top_n tax_year windows)
   @dates ~w(from to as_of since due_before)
 
@@ -119,7 +119,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     "/api/v1/securities_accounts/:id/merge_preview" => ~w(target_id),
     (@security <> "/quotes") => ~w(from limit to),
     (@security <> "/quotes/manual") => ~w(from limit to),
-    (@security <> "/trades") => ~w(from to),
+    (@security <> "/trades") => ~w(from limit to),
     (@security <> "/metrics") => ~w(as_of),
     (@security <> "/cycles") => ~w(include),
     (@security <> "/notes") => ~w(limit since),
@@ -135,6 +135,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     "/api/v1/sales/hindsight" => ~w(benchmark from include limit portfolio_id security_id to),
     (@portfolio <> "/holdings") => ~w(fields securities_account_id security_id),
     (@portfolio <> "/valuation") => ~w(include_positions view),
+    (@portfolio <> "/income") => ~w(limit),
     (@portfolio <> "/performance") => ~w(view),
     (@portfolio <> "/performance/benchmark") => ~w(benchmark view),
     (@portfolio <> "/performance/contribution") => ~w(view),
@@ -177,7 +178,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     "/api/v1/merges" => ~w(limit),
     "/api/v1/exchange_rates" => ~w(limit),
     "/api/v1/snapshots" => ~w(limit),
-    "/api/v1/realized_gains" => ~w(limit),
+    "/api/v1/realized_gains" => ~w(limit trades_limit),
     "/api/v1/external_flows" => ~w(limit),
     "/api/v1/costs" => ~w(limit)
   }

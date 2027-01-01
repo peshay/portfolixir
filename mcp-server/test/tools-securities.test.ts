@@ -63,12 +63,12 @@ describe("the security tools", () => {
     ];
 
     const rows: SentRow[] = [
-      ["the catalog", LIST, {}, "GET /api/v1/securities"],
+      ["the catalog", LIST, {}, "GET /api/v1/securities?limit=200"],
       [
         "a sorted search",
         LIST,
         { query: "syn", sort: "name", direction: "asc" },
-        "GET /api/v1/securities?query=syn&sort=name&direction=asc"
+        "GET /api/v1/securities?query=syn&sort=name&direction=asc&limit=200"
       ],
       ["a page", LIST, { query: "etf", limit: 50, offset: 100 }, "GET /api/v1/securities?query=etf&limit=50&offset=100"],
       ...["held", "not_held", "all"].map(
@@ -76,7 +76,7 @@ describe("the security tools", () => {
           `the securities that are ${holding_status}`,
           LIST,
           { holding_status },
-          `GET /api/v1/securities?holding_status=${holding_status}`
+          `GET /api/v1/securities?holding_status=${holding_status}&limit=200`
         ]
       ),
       ...sets.map(
@@ -84,24 +84,24 @@ describe("the security tools", () => {
           `the ${data_quality} set`,
           LIST,
           { data_quality },
-          `GET /api/v1/securities?data_quality=${data_quality}`
+          `GET /api/v1/securities?data_quality=${data_quality}&limit=200`
         ]
       ),
-      ["the benchmarks", LIST, { is_benchmark: true }, "GET /api/v1/securities?is_benchmark=true"],
-      ["the retired", LIST, { is_retired: true }, "GET /api/v1/securities?is_retired=true"],
+      ["the benchmarks", LIST, { is_benchmark: true }, "GET /api/v1/securities?is_benchmark=true&limit=200"],
+      ["the retired", LIST, { is_retired: true }, "GET /api/v1/securities?is_retired=true&limit=200"],
       [
         "neither benchmarks nor retired",
         LIST,
         { is_benchmark: false, is_retired: false },
-        "GET /api/v1/securities?is_benchmark=false&is_retired=false"
+        "GET /api/v1/securities?is_benchmark=false&is_retired=false&limit=200"
       ],
-      ["the full projection", LIST, { projection: "full" }, "GET /api/v1/securities?projection=full"],
-      ["chosen fields", LIST, { fields }, `GET /api/v1/securities?fields=${fields.join("%2C")}`],
+      ["the full projection", LIST, { projection: "full" }, "GET /api/v1/securities?projection=full&limit=200"],
+      ["chosen fields", LIST, { fields }, `GET /api/v1/securities?fields=${fields.join("%2C")}&limit=200`],
       [
         "what changed since",
         LIST,
         { since: "2026-06-01T00:00:00Z" },
-        "GET /api/v1/securities?since=2026-06-01T00%3A00%3A00Z"
+        "GET /api/v1/securities?limit=200&since=2026-06-01T00%3A00%3A00Z"
       ]
     ];
 

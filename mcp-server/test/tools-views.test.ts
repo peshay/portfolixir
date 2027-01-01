@@ -165,7 +165,7 @@ describe("the bucket, view and snapshot tools", () => {
         { view_id: null }
       ]),
 
-      ["the snapshots", SNAPSHOTS, {}, "GET /api/v1/snapshots"],
+      ["the snapshots", SNAPSHOTS, {}, "GET /api/v1/snapshots?limit=200"],
       ["the newest snapshots", SNAPSHOTS, { limit: 2 }, "GET /api/v1/snapshots?limit=2"],
       ["a snapshot of everything", SNAPSHOT_CREATE, snapshot, "POST /api/v1/snapshots", snapshot],
       [

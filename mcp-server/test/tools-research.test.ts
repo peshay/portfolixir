@@ -63,7 +63,7 @@ describe("the research-log and event tools", () => {
     const event = { kind: "earnings", date: "2026-11-04", timing: "exact", source_quality: "primary" };
 
     const rows: SentRow[] = [
-      ["a security's log", LOG, { security_id: 7 }, "GET /api/v1/securities/7/notes"],
+      ["a security's log", LOG, { security_id: 7 }, "GET /api/v1/securities/7/notes?limit=200"],
       [
         "the log since a run",
         LOG,
@@ -99,7 +99,7 @@ describe("the research-log and event tools", () => {
         "GET /api/v1/notes/expiring?days=7&security_id=7&limit=8"
       ],
 
-      ["a security's events", EVENTS, { security_id: 7 }, "GET /api/v1/securities/7/events"],
+      ["a security's events", EVENTS, { security_id: 7 }, "GET /api/v1/securities/7/events?limit=200"],
       [
         "the events changed since a run",
         EVENTS,
@@ -115,7 +115,7 @@ describe("the research-log and event tools", () => {
         { event: { confirmed: true, checked_at: "2026-09-19" } }
       ],
       ["an event removed", EVENT_DELETE, { id: 3 }, "DELETE /api/v1/security_events/3"],
-      ["the events ahead", UPCOMING, {}, "GET /api/v1/events/upcoming"],
+      ["the events ahead", UPCOMING, {}, "GET /api/v1/events/upcoming?limit=200"],
       [
         "the earnings ahead of what is held",
         UPCOMING,

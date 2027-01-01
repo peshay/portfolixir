@@ -557,22 +557,25 @@ defmodule PortfolixirWeb.Api.V1.JSON do
     }
   end
 
-  def trades(%{open_lots: lots, closed_trades: closed, orphan_sells: orphans}) do
+  def trades(%{open_lots: lots, closed_trades: closed, orphan_sells: orphans} = trades) do
     %{
       # FR-13: state the matching method so a consumer never has to assume how
       # lots were paired against sells. Trades are matched first-in, first-out.
       method: "fifo",
-      # #776: the bound of this read is the date window, never a row count —
-      # the matcher needs the whole history, and each leg is filtered by its
-      # own date afterwards. Recorded here so the decision travels with the
-      # payload.
+      # #776: the matcher needs the whole history, so each leg is filtered by
+      # its own date, and cut to its newest rows, after it. Recorded here so
+      # the decision travels with the payload.
       basis: %{
         bound:
           "from/to: each leg is filtered by its own date (open lots by open date, " <>
-            "closed trades by close date, orphan sells by sell date); there is no " <>
-            "limit, the FIFO matcher needs the whole history",
+            "closed trades by close date, orphan sells by sell date); limit: of what " <>
+            "is left, the newest rows of each leg, counted in totals before the cut; " <>
+            "the FIFO matcher always reads the whole history",
         method: "fifo"
       },
+      limit: trades.limit,
+      truncated: trades.truncated,
+      totals: trades.totals,
       # #984: the per-trade annualized return is a metric, so its rule
       # travels here (AGENTS.md metric rule) — the same sentence the
       # realized-gains read carries.
@@ -2011,6 +2014,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
         average_holding_period_days: report.summary.average_holding_period_days,
         trade_count: report.summary.trade_count
       },
+      trades_limit: report.trades_limit,
+      trades_truncated: report.trades_truncated,
+      trades_total: report.trades_total,
       trades: Enum.map(report.trades, &realized_trade/1),
       annual:
         Enum.map(report.annual, fn year ->
@@ -2117,6 +2123,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       excluded: income.excluded,
       annual: Enum.map(income.annual, &income_year/1),
       positions: Enum.map(income.positions, &income_position/1),
+      limit: income.limit,
+      truncated: income.truncated,
+      transactions_total: income.transactions_total,
       transactions: Enum.map(income.transactions, &income_transaction/1)
     }
   end

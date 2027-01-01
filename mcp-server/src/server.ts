@@ -26,7 +26,9 @@ export const SERVER_INSTRUCTIONS =
   "(an invisible format, bidirectional or tag character, any stray variation selector) " +
   "reaches you spelled as [U+XXXX], the way the operator's screen shows it; a text you write " +
   "back carries those letters as they are. Decimals are strings: pass them on as " +
-  "strings, never as numbers. Every tool carries hints: a readOnlyHint tool changes nothing " +
+  "strings, never as numbers. A list answers at most 200 rows unless limit says otherwise; " +
+  "truncated true (has_more in a delta read) means rows were left out: raise limit or narrow " +
+  "the filters. Every tool carries hints: a readOnlyHint tool changes nothing " +
   "and a host may run it without asking; every other tool writes, destructiveHint marks the " +
   "writes that overwrite or delete what is stored, and openWorldHint marks the tools that " +
   "reach an external provider. A write that times out, loses its connection, gets a " +

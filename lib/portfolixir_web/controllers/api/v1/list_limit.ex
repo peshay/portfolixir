@@ -12,6 +12,11 @@ defmodule PortfolixirWeb.Api.V1.ListLimit do
   more rows matched than the answer holds (K17 for the five delta reads,
   #1254 for the rest): at the top level beside `data` when `data` is the
   list, inside `data` when `data` is an object.
+
+  A read whose rows come with figures made from all of them (a security's
+  trades, a portfolio's income, the realized gains) answers every row unless it
+  is asked for fewer (`optional/3`), and then says how many there are
+  (ADR-0054, amendment of 2027-01-01, point 3).
   """
 
   @quote_upsert_max_rows 10_000
@@ -35,6 +40,21 @@ defmodule PortfolixirWeb.Api.V1.ListLimit do
   end
 
   @doc """
+  As `parse/3` for a read without a default: `{:ok, nil}`, every row, when
+  `key` is absent or blank.
+  """
+  @spec optional(map(), atom(), pos_integer()) :: {:ok, pos_integer() | nil} | {:error, atom()}
+  def optional(params, key, max) when is_map(params) and is_atom(key) do
+    case Map.get(params, Atom.to_string(key)) do
+      absent when absent in [nil, ""] ->
+        {:ok, nil}
+
+      value ->
+        with {:error, :limit} <- parse(%{"limit" => value}, max, max), do: {:error, key}
+    end
+  end
+
+  @doc """
   The rows a capped read fetches for a page of `limit`: one more, so the read
   knows whether rows were left out (K17).
   """
@@ -45,7 +65,9 @@ defmodule PortfolixirWeb.Api.V1.ListLimit do
   Splits rows fetched with `fetch/1` into the page and its `truncated` flag:
   true when more rows matched than the page holds.
   """
-  @spec page([term()], pos_integer()) :: {[term()], boolean()}
+  @spec page([term()], pos_integer() | nil) :: {[term()], boolean()}
+  def page(rows, nil) when is_list(rows), do: {rows, false}
+
   def page(rows, limit) when is_list(rows) and is_integer(limit) and limit > 0 do
     {page, rest} = Enum.split(rows, limit)
     {page, rest != []}
@@ -56,7 +78,9 @@ defmodule PortfolixirWeb.Api.V1.ListLimit do
   ascending (the quote history, #771): of the rows fetched with `fetch/1`,
   the oldest is the one left out (#1254).
   """
-  @spec page_newest([term()], pos_integer()) :: {[term()], boolean()}
+  @spec page_newest([term()], pos_integer() | nil) :: {[term()], boolean()}
+  def page_newest(rows, nil) when is_list(rows), do: {rows, false}
+
   def page_newest(rows, limit) when is_list(rows) and is_integer(limit) and limit > 0 do
     {cut, page} = Enum.split(rows, -limit)
     {page, cut != []}

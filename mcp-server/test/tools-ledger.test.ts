@@ -95,12 +95,12 @@ describe("the transaction tools", () => {
         { transaction: { notes: "corrected" } }
       ],
       ["a booking removed", DELETE, { id: 7 }, "DELETE /api/v1/transactions/7"],
-      ["the bookings", LIST, {}, "GET /api/v1/transactions"],
+      ["the bookings", LIST, {}, "GET /api/v1/transactions?limit=200"],
       [
         "a depot's bookings of a quarter",
         LIST,
         { from: "2026-01-01", to: "2026-03-31", portfolio_id: 3, security_id: 9, securities_account_id: 7 },
-        "GET /api/v1/transactions?from=2026-01-01&to=2026-03-31&portfolio_id=3&security_id=9&securities_account_id=7"
+        "GET /api/v1/transactions?from=2026-01-01&to=2026-03-31&portfolio_id=3&security_id=9&securities_account_id=7&limit=200"
       ],
       [
         "chosen fields of the newest",
@@ -112,13 +112,13 @@ describe("the transaction tools", () => {
         "what changed since a run",
         LIST,
         { since: "2026-06-01T00:00:00Z" },
-        "GET /api/v1/transactions?since=2026-06-01T00%3A00%3A00Z"
+        "GET /api/v1/transactions?since=2026-06-01T00%3A00%3A00Z&limit=200"
       ],
       [
         "an account's balance after each booking",
         LIST,
         { from: "2026-02-01", running_balance_for: 7 },
-        "GET /api/v1/transactions?from=2026-02-01&running_balance_for=7"
+        "GET /api/v1/transactions?from=2026-02-01&running_balance_for=7&limit=200"
       ],
       ...reads.map(
         (read): SentRow => [
@@ -411,7 +411,8 @@ describe("the trade and cash-flow tools", () => {
   //
   // Acceptance criteria:
   // - Each row's call makes its one request, with the filters it was given
-  //   and no other; the trades take from and to, and no limit.
+  //   and no other but the 200 rows a list is asked for; the gains' own limit
+  //   is the years of their matrix, trades_limit the trades beside it.
   // - What a sale missed takes one block to include, and no other word.
   it("send each roll-up's filters to its route", async () => {
     const everything = {
@@ -425,15 +426,21 @@ describe("the trade and cash-flow tools", () => {
     };
 
     await assertSent([
-      ["a security's trades", TRADES, { security_id: 42 }, "GET /api/v1/securities/42/trades"],
+      ["a security's trades", TRADES, { security_id: 42 }, "GET /api/v1/securities/42/trades?limit=200"],
       [
         "a security's trades of a year",
         TRADES,
         { security_id: 42, from: "2026-01-01", to: "2026-12-31" },
-        "GET /api/v1/securities/42/trades?from=2026-01-01&to=2026-12-31"
+        "GET /api/v1/securities/42/trades?from=2026-01-01&to=2026-12-31&limit=200"
+      ],
+      ["the realized gains", GAINS, {}, "GET /api/v1/realized_gains?trades_limit=200"],
+      [
+        "the realized gains of the newest year, with every trade",
+        GAINS,
+        { limit: 1, trades_limit: 10000 },
+        "GET /api/v1/realized_gains?limit=1&trades_limit=10000"
       ],
       ...[
-        [GAINS, "realized_gains"],
         [FLOWS, "external_flows"],
         [COSTS, "costs"]
       ].flatMap(([tool, route]): SentRow[] => [
@@ -457,7 +464,7 @@ describe("the trade and cash-flow tools", () => {
     ]);
 
     await assertRefused([
-      ["a limit on the trades", TRADES, { security_id: 42, limit: 5 }, /"limit"/],
+      ["no trades", TRADES, { security_id: 42, limit: 0 }, /"limit"/],
       ["another block", HINDSIGHT, { include: "reinvestmnt" }, /"include"/],
       ["no block", HINDSIGHT, { include: "" }, /"include"/]
     ]);
@@ -498,7 +505,7 @@ describe("the trade and cash-flow tools", () => {
       "why one has no result":
         /unavailable_reason is missing_settlement_leg, third_currency \(a sell's proceeds null too\), other_account_currency or zero_amount/,
       "which lots have no leg": /lots_missing_leg names each lot with its reason/,
-      "that it is not capped": /no limit/
+      "which rows it keeps": /limit keeps the newest rows of each, echoed with truncated and totals/
     },
     [FLOWS]: {
       "from when a booking counts": /booking date up to today/,
