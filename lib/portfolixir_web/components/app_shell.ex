@@ -522,6 +522,7 @@ defmodule PortfolixirWeb.AppShell do
   }
 
   attr(:page, :string, required: true, values: Map.keys(@form_pages))
+  attr(:pairs, :list, default: [], doc: "the address's pairs: the view a page shows")
 
   @doc """
   The way from a page of forms back to the dashboard whose widgets lead there
@@ -529,10 +530,16 @@ defmodule PortfolixirWeb.AppShell do
   operator has none that came from its template.
   """
   def dashboard_back(assigns) do
-    assigns = assign(assigns, :dashboard, LiveMenu.starter(Map.fetch!(@form_pages, assigns.page)))
+    key = Map.fetch!(@form_pages, assigns.page)
+
+    assigns =
+      assign(assigns,
+        dashboard: LiveMenu.starter(key),
+        href: LiveMenu.starter_path(key, assigns.pairs)
+      )
 
     ~H"""
-    <a :if={@dashboard} class="page-back" data-role="dashboard-back" href={"/dashboards/#{@dashboard.id}"}>
+    <a :if={@dashboard} class="page-back" data-role="dashboard-back" href={@href}>
       <span aria-hidden="true">←</span>
       <span><%= gettext("Dashboard %{name}", name: StoredText.slot(:name))
         |> StoredText.isolate(name: Dashboards.display_name(@dashboard)) %></span>

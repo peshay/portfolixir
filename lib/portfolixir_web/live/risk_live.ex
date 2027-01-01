@@ -45,6 +45,7 @@ defmodule PortfolixirWeb.RiskLive do
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Dashboard.Widgets.OwnRules
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens
+  alias PortfolixirWeb.LiveMenu
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.Risk.CrashSection
   alias PortfolixirWeb.Risk.PolicyRuleDialog
@@ -145,7 +146,7 @@ defmodule PortfolixirWeb.RiskLive do
       page_subtitle={gettext("Concentration and movement · view: %{view}", view: @view_name)}
     >
       <div class="workspace-page">
-        <AppShell.dashboard_back page="/risk" />
+        <AppShell.dashboard_back page="/risk" pairs={[LiveMenu.scope_pair(assigns[:active_view_id])]} />
 
         <%= if is_nil(@risk) do %>
           <section class="workspace-section">
