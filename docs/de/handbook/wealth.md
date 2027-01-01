@@ -1270,8 +1270,9 @@ Zahl seiner nicht umgerechneten Zahlungen, und lässt sich aufklappen
 (#1293), und „Je Position“ sagt dann, dass die Zahlungen nicht umgerechnet
 werden konnten, statt „noch nichts gebucht“; der Hinweis nennt eine Zinszahlung ohne Wertpapier
 „Zinsen“.
-Der Bericht ist auch über die API (`GET /api/v1/portfolios/:id/income`) und das
-MCP-Tool `portfolixir.portfolios.income` verfügbar.
+Der Bericht ist auch über die API (`GET /api/v1/portfolios/:id/income`, über
+alle Portfolios `GET /api/v1/income`) und das MCP-Tool
+`portfolixir.portfolios.income` verfügbar.
 
 ### Snapshots (was wäre, wenn ich es behalten hätte?)
 

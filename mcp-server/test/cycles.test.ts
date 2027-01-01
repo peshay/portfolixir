@@ -159,7 +159,7 @@ describe("the chain, halving and cycle tools", () => {
     const says: Says = {
       [CHAINS]: { "when a chain is stale": /stale after 24 hours/ },
       [REFRESH]: {
-        "how often it runs": /once per 10 minutes/,
+        "how often it runs": /Once per 10 minutes/,
         "what a call too soon answers": /429 with retry_after/,
         "what a chain without a source answers": /422 no_source/
       },
@@ -167,29 +167,27 @@ describe("the chain, halving and cycle tools", () => {
         "that a band is no forecast": /not a forecast/,
         "what goes with a figure": /n and both ends/,
         "that the next top can rest on a low that is not final": /provisional_anchor: .* not final/,
-        "that a new high is named": /the open one's low_so_far, high_so_far/,
+        "that a new high is named": /the open one's low_so_far and high_so_far/,
         "that the parts are one evidence": /parts share their data/,
         "that it reads no past day": /no as_of/,
         "what aligned adds": /include=aligned/
       },
       [DOSSIER]: {
         "what its cycles line holds":
-          /cycles: low and top, each \[from, to, price from, price to, state, n\], .* not a forecast/,
-        "how it marks a top that rests on a low not final": /n\], then provisional while top's low is not final/
+          /\[from, to, price from, price to, state, n\], not a forecast/,
+        "how it marks a top that rests on a low not final": /provisional while the low is not final/
       },
       [EVENT]: {
         "that a coin is bound first": /422 no_halving_chain/,
         "when the chain alone writes it": /422 halving_from_chain/
       },
       "portfolixir.events.stale": { "that a confirmed halving is settled": /A confirmed halving is never listed/ },
-      "portfolixir.securities.merge_preview": {
-        "which halvings a merge drops": /dropped, a halving the target holds or of another chain/
-      },
+      "portfolixir.securities.merge_preview": {},
       [`${UPDATE} > security > halving_chain`]: {
         "what a new binding deletes": /A change deletes its halving events: halving_events_deleted/,
-        "who writes bitcoin's halvings": /on bitcoin the app writes them every 6 h/,
-        "how to have them now": /now: chains\.refresh/,
-        "who writes the others": /on the others you do \(events\.create\)/
+        "who writes bitcoin's halvings": /on bitcoin the app writes them/,
+        "how to have them now": /portfolixir\.chains\.refresh/,
+        "who writes the others": /on the others you do \(portfolixir\.events\.create\)/
       }
     };
 

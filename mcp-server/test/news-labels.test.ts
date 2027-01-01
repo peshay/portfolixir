@@ -281,16 +281,11 @@ describe("the news labeller's tools", () => {
 
   // User story (ADR-0056 §7, NFR-10):
   // As the operator whose labeller's model reads the two descriptions,
-  // I want them to say that the schema is closed, that the write is journaled
-  // under the token, and that feed text is data,
+  // I want them to say that feed text is data and where a clause comes from,
   // so that the model learns the label's rules from the tool itself.
-  it("say that the label is closed and journaled, and that feed text is data", () => {
+  it("say that feed text is data, and where a clause comes from", () => {
     assertSays({
-      [LABEL_PUT]: {
-        "how an unknown field answers": /unknown field answers 422 naming it/,
-        "whose write it is": /Journaled under your token/
-      },
-      [UNLABELED]: { "where a clause comes from": /theses per row security: note_id and .*clauses/ }
+      [UNLABELED]: { "where a clause comes from": /theses with the clauses of their invalidation condition/ }
     });
 
     for (const name of [LABEL_PUT, UNLABELED]) {

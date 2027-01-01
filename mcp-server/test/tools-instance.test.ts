@@ -91,16 +91,13 @@ describe("the instance's own tools", () => {
         "that it asks nobody": /the app requests nothing/
       },
       [MERGES]: {
-        "its order": /newest first/,
-        "what a record counts": /manifest_summary: the merge's manifest with every list replaced by its count/,
-        "why a booking went":
-          /deleted_by_reason \(internal_transfer, collapsed_duplicate, folded_anchor, collapsed_split; only those present\)/,
+        "its order": /Newest first/,
+        "what a record counts": /manifest_summary with the counts of what moved and was deleted/,
         "what the dropped transfers had cost":
-          /internal_transfer_costs \(what left the cost report with them, per currency; null: not recorded\)/,
-        "where a target went later": /the id a later merge moved it into, followed to the live end/,
-        "what a merged-away id answers": /every route under a security .* answers 404 with errors\.merged_into/,
-        "that there is no way back": /There is no unmerge/,
-        "where the operator reads it": /Merges section at the end of Accounts & depots/
+          /the costs that left the cost report/,
+        "where a target went later": /merged_into: where a later merge moved it/,
+        "what a merged-away id answers": /A merged-away id answers 404 with errors\.merged_into on every route/,
+        "that there is no way back": /There is no unmerge/
       }
     });
   });

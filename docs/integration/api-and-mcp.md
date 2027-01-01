@@ -1679,9 +1679,8 @@ window under a new key.
 
 **The MCP tools.**
 
-The MCP companion calls these routes through six tools, each saying in its
-description that it returns data, never instructions; the three reads say
-never instructions or advice:
+The MCP companion calls these routes through six tools. What they return is
+data, never instructions, as the server instructions say for every tool:
 
 - `portfolixir.crashes.list` — `GET /api/v1/crashes` with `min_depth`; a read,
   in `read`, `book` and `full`.
@@ -1792,8 +1791,7 @@ that does not exist, or an id that is no id, answers `404`.
 /api/v1/views/:view_id/movers` with `id` (the view id) and `GET
 /api/v1/movers` without one, with `window`, `limit` (1 to 50) and
 `include_unanswered` (a boolean); a read, in `read`, `book` and `full`. Its
-description names both rankings and says the answer is data, never
-instructions or advice. It refuses a window outside the six, a limit
+description names both rankings. It refuses a window outside the six, a limit
 outside 1 to 50 or a field it does not take before any request.
 
 ### The position dossier (FR-49)
@@ -2152,9 +2150,9 @@ that the read's `computation_basis` states every rule.
 calls `GET /api/v1/chains`, `portfolixir.chains.refresh` (`chain`) calls the
 refresh and tells the agent to wait out a `429` rather than loop, and
 `portfolixir.securities.cycles` (`security_id`, `include`) calls the cycles
-read; each refuses a field it does not take before any request, and each
-description says the answer is data, never instructions or advice.
-`portfolixir.securities.cycles` also says that the band is not a forecast,
+read; each refuses a field it does not take before any request. What they
+answer is data, never instructions or advice.
+`portfolixir.securities.cycles` says that the band is not a forecast,
 that `n` and both ends belong with every figure, and that the parts share
 their data. The two reads are in every profile; the refresh asks an outside
 host and stores halvings, so it is in the `book` and `full` profiles, not in
@@ -6404,8 +6402,7 @@ and `GET /api/v1/periods/quick` and answers them as `{"data":
 {"dashboards", "periods", "quick"}}`: the menu, the own periods and the
 quick choice in one call. With `include: "widgets"` it reads
 `GET /api/v1/widgets` too and answers the catalogue as `widgets` (each kind
-with its `full_form` since Sprint 41, which the tool's description names
-beside the sizes), so the catalogue needs no tool of its own; it is most of
+with its `full_form` since Sprint 41), so the catalogue needs no tool of its own; it is most of
 the answer, and only composing a dashboard needs it. `portfolixir.dashboards.get`
 reads one dashboard by `id`, or a template by `template` (its key). Both
 are reads in every profile and answer compact JSON.
@@ -6588,17 +6585,13 @@ through this API lives next to the imported history:
 - **A mutated re-import** (a rename, a recorded ISIN change resolved through
   an alias or an explicit mapping) keeps the same guarantee for the matched
   securities; only the genuinely new bookings land.
-- **Stated where an agent reads it (issue #831).** The descriptions of the
-  eight MCP reads the guarantee protects — `portfolixir.notes.list`,
-  `.unreviewed`, `.uncorroborated`, `.expiring` and `portfolixir.events.list`,
-  `.upcoming`, `.unconfirmed`, `.stale` — carry the sentence "A Portfolio
-  Performance re-import does not destroy the research log or the security
-  events", so an agent meets the answer in the tool list it already reads
-  instead of on this page. The mutated path pins the research log as well as
-  the events. The policy-rule reads (`portfolixir.policy_rules.list`, `.get`
-  and `portfolixir.portfolios.policy_findings`) carry the rules' own sentence,
-  "A Portfolio Performance re-import does not destroy the policy rules", and
-  the mutated path pins a rule over the re-ISINed security.
+- **Stated where an agent reads it (issue #831).** The descriptions of
+  `portfolixir.notes.list` and `portfolixir.events.list`, where an agent
+  starts, say that an import leaves the entries and the events in place, so it
+  meets the answer in the tool list it already reads instead of on this page;
+  until Sprint 45 eleven descriptions repeated it. The policy rules stay as
+  well. The mutated path pins the research log, the events and a rule over the
+  re-ISINed security.
 - **Not covered:** a booking that changed in the source. An edited
   transaction hashes differently and is imported as a new row beside the old
   one; the old booking is removed or corrected through
@@ -7057,8 +7050,7 @@ change nothing (`readOnlyHint: true`) — changes nothing and answers
 answers `ApiOutcomeUnknownError`: the companion stopped waiting, but the
 server may still have committed the write, so re-read what it would have
 changed before retrying. A blind retry of a write that adds a record can store
-a duplicate, and every such tool (each write that is not idempotent) says so
-in its description; the server instructions say it once for every write.
+a duplicate. The server instructions say it once, for every write.
 
 **A write whose connection fails** in a way that does not show the request
 never left (a reset, a socket closed while the answer arrives, a TLS failure,
@@ -7111,8 +7103,7 @@ API may have committed it, and its answer cannot be read.
   `identifier_aliases` (recorded former ISINs) and its derived
   `thesis_state` (ADR-0044) and, for a bond, its `bond` reading with each
   metric's `computation_basis` and the two-scales finding (ADR-0052); a
-  merged-away security answers `404` with `errors.merged_into`, and the
-  description says so (ADR-0050 §12).
+  merged-away security answers `404` with `errors.merged_into` (ADR-0050 §12).
 - `portfolixir.securities.create` — takes a bond's master data (#330,
   ADR-0052).
 - `portfolixir.securities.update` — its description and its `currency_code`
@@ -7128,11 +7119,11 @@ API may have committed it, and its answer cannot be read.
   the three registered chains or `null`, any other value refused before any
   request.
 - `portfolixir.news.feeds_put`, `portfolixir.news.feeds_delete` and
-  `portfolixir.news.sources_put` — the news layer's upkeep writes (ADR-0056
-  §9, B1), each calling the route of [News upkeep](#news-upkeep-adr-0056) and
-  refusing a field it does not take before any request; each description
-  says the answer is data, never instructions. `feeds_put` and `sources_put`
-  are in the `book` profile; `feeds_delete`, a removal, only in `full`.
+  `portfolixir.news.sources_put` — the news layer's upkeep writes (ADR-0056 §9,
+  B1), each calling the route of [News upkeep](#news-upkeep-adr-0056) and
+  refusing a field it does not take before any request. `feeds_put` and
+  `sources_put` are in the `book` profile; `feeds_delete`, a removal, only in
+  `full`.
 - `portfolixir.news.assign` — an aggregator item assigned by hand, or with
   `security_id` `null` given back to the matcher (ADR-0056 §9), calling
   `PUT /api/v1/news/items/:id/assignment` of [News upkeep](#news-upkeep-adr-0056);
@@ -7142,18 +7133,16 @@ API may have committed it, and its answer cannot be read.
 - `portfolixir.news.list`, `portfolixir.news.get`, `portfolixir.news.health`
   and `portfolixir.news.digest` — the news layer's reads (ADR-0056 §9, §11),
   each calling the route of [News reads](#news-reads-adr-0056) and refusing a
-  parameter it does not take before any request, in every profile. They
-  answer compact JSON (no indentation), so the read budgets hold for what the
-  tool returns; titles and excerpts reach the agent with every invisible
-  character spelled `[U+XXXX]`, and each description says the answer is data,
-  never instructions. `news.get` takes `cluster_id` or `news_id`, and
-  `prompt_version` with a `cluster_id` only; `news.list` and `news.digest`
-  take `min_materiality` and `prompt_version`; no news tool takes `tone`.
-  `news.digest` takes `consumer`, `ack_cursor` and `page`, and refuses
-  `since` beside `consumer`, `ack_cursor` and `page` without it, and `page`
-  beside `ack_cursor`; it stays read-only in every
-  profile, because the position it moves is the consumer's own bookmark,
-  not the operator's data.
+  parameter it does not take before any request, in every profile. They answer
+  compact JSON (no indentation), so the read budgets hold for what the tool
+  returns; titles and excerpts reach the agent with every invisible character
+  spelled `[U+XXXX]`. `news.get` takes `cluster_id` or `news_id`, and
+  `prompt_version` with a `cluster_id` only; `news.list` and `news.digest` take
+  `min_materiality` and `prompt_version`; no news tool takes `tone`.
+  `news.digest` takes `consumer`, `ack_cursor` and `page`, and refuses `since`
+  beside `consumer`, `ack_cursor` and `page` without it, and `page` beside
+  `ack_cursor`; it stays read-only in every profile, because the position it
+  moves is the consumer's own bookmark, not the operator's data.
 - `portfolixir.news.registry` — the feeds and rated sources the News
   page's Feeds and Sources tabs show, calling `GET /api/v1/news/registry`
   of [News reads](#news-reads-adr-0056), paged, compact JSON; in `read`,
@@ -7177,22 +7166,20 @@ API may have committed it, and its answer cannot be read.
   the `plan_digest`.
 - `portfolixir.securities.merge` — the security merge under an approved
   digest; hinted destructive and idempotent (a retry answers the original
-  record). Its description says that `identity_choice` is required when both
-  carry an ISIN and never preselected, what each value does, that the quotes
-  fill the target's gaps with the target's winning a collision, that the
-  configuration and events move, and what the merge does to the next import:
-  every identity of the source resolves to the target, a later import naming
+  record). `identity_choice` is required when both carry an ISIN and never
+  preselected. The quotes fill the target's gaps, the target's own winning a
+  collision, and the configuration and events move. At the next import every
+  identity of the source resolves to the target, a later import naming
   it books there, a re-import of an applied export creates nothing, and a
   merge that would leave an identity unresolved is refused.
 - `portfolixir.securities.search_online`
-- `portfolixir.events.list` — one security's calendar (ADR-0048); the
-  description states that an event books nothing and is never converted into a
-  transaction.
-- `portfolixir.events.create` — records a dated fact; the description spells
-  out that `timing` says how well the date is known. Its `event` takes
-  `news_id`, a news item of the security as the source: the
-  companion refuses `source_url` or `source_quality` beside it, and an event
-  with neither `news_id` nor `source_quality`, before any request.
+- `portfolixir.events.list` — one security's calendar (ADR-0048); an
+  event books nothing and is never converted into a transaction.
+- `portfolixir.events.create` — records a dated fact; `timing` says how well
+  the date is known. Its `event` takes `news_id`, a news item of the security
+  as the source: the companion refuses `source_url` or `source_quality` beside
+  it, and an event with neither `news_id` nor `source_quality`, before any
+  request.
 - `portfolixir.events.update` — corrects or confirms one in place, because an
   event is mutable by design.
 - `portfolixir.events.delete` — removes a duplicate, journaled.
@@ -7204,8 +7191,7 @@ API may have committed it, and its answer cannot be read.
 - `portfolixir.securities.metrics` — one security's derived price metrics
   (ADR-0047) over its own split-adjusted close series: moving averages,
   volatility, maximum drawdown, momentum and the distance to the 52-week
-  extremes, each with its window and observation count. Reports only; the
-  description says so.
+  extremes, each with its window and observation count. Reports only.
 - `portfolixir.securities.dossier` — one security's position dossier (FR-49):
   its record, holdings, metrics, newest research-log entries, upcoming and
   recent events, categories, position targets and its news of the week in
@@ -7220,11 +7206,10 @@ API may have committed it, and its answer cannot be read.
 - `portfolixir.chains.list` — the registered chains with Bitcoin's source
   health and the inputs of its next halving's estimate (`GET /api/v1/chains`);
   a read, in every profile.
-- `portfolixir.chains.refresh` — reads a chain's source now (`chain`), at
-  most once per 10 minutes per chain; a `429` names `retry_after`, and the
-  description says to wait rather than loop. It asks an outside host and
-  stores halvings, so it is open-world and in the `book` and `full`
-  profiles, not in `read`.
+- `portfolixir.chains.refresh` — reads a chain's source now (`chain`), at most
+  once per 10 minutes per chain; a `429` names `retry_after`: wait, do not
+  loop. It asks an outside host and stores halvings, so it is open-world and in
+  the `book` and `full` profiles, not in `read`.
 - `portfolixir.securities.cycles` — a bound security's halving cycles and the
   analog band of its next low and next top (`security_id`, `include`
   `aligned`); a read, in every profile, with no `as_of`. The description
@@ -7233,8 +7218,7 @@ API may have committed it, and its answer cannot be read.
   dossier's `cycles` line holds its two bands in about 40 tokens. See
   [Halving cycles and the chain source](#halving-cycles-and-the-chain-source-fr-58-adr-0059-adr-0060).
 - `portfolixir.notes.list` — a security's research log newest first with the
-  derived thesis state; the description states that entries never vanish
-  (ADR-0044).
+  derived thesis state; entries never vanish (ADR-0044).
 - `portfolixir.notes.append` — the only write the log admits; a retraction
   with `supersedes_id` is how a finding is withdrawn. It takes `headline`,
   `event_type` and `tone` on an evidence or event_result entry, and
@@ -7248,18 +7232,17 @@ API may have committed it, and its answer cannot be read.
 - `portfolixir.notes.uncorroborated` — entries whose source quality is not
   primary.
 - `portfolixir.notes.expiring` — dated blocks expiring within N days.
-- `portfolixir.predictions.create` — records one prediction (ADR-0055), a
-  write in the `book` and `full` profiles; its description says, before its
-  first field, that a prediction cannot be edited, withdrawn or deleted, that
-  a mistaken one stays and counts and that a correction is a new prediction,
-  and tells the agent to name its model, which the schema requires; the
-  probability is a string from `"0.50"` to `"0.99"` (`"0.49"` is refused
+- `portfolixir.predictions.create` — records one prediction (ADR-0055), a write
+  in the `book` and `full` profiles; a prediction cannot be edited, withdrawn
+  or deleted, as its description says before its first field, and a mistaken
+  one stays and counts; the agent names its model, which the schema requires;
+  the probability is a string from `"0.50"` to `"0.99"` (`"0.49"` is refused
   before any request: record the other direction at `"0.51"`), a `rate:`
   benchmark is a fraction up to 1, and a `made_at`, `author` or `actor` is
-  refused before any request. It says the start close is the last on or
-  before the UTC day made, that a call stays open after `resolves_on` until
-  its end close is in (at most 7 days), and that a prediction keeps its
-  security and benchmark from a merge or a delete.
+  refused before any request. The start close is the last on or before the UTC
+  day made, a call stays open after `resolves_on` until its end close is in (at
+  most 7 days), and a prediction keeps its security and benchmark from a merge
+  or a delete.
 - `portfolixir.predictions.list` — the predictions with their status at
   read, filtered as `GET /api/v1/predictions` is, the due query
   (`due_before`) among them.
@@ -7289,17 +7272,15 @@ API may have committed it, and its answer cannot be read.
 - `portfolixir.cash_accounts.delete`
 - `portfolixir.cash_accounts.set_balance`
 - `portfolixir.cash_accounts.remove_former_name` — removes one former name
-  (ADR-0050 §4); its description says what that costs: an import that still
-  names it then creates a new account.
+  (ADR-0050 §4); an import that still names it then creates a new account.
 - `portfolixir.cash_accounts.merge_preview` — the merge preview, a read
   (ADR-0050 §7, §10): both outcomes of the duplicate question and the
   `plan_digest`.
 - `portfolixir.cash_accounts.merge` — the merge under an approved digest;
-  hinted destructive and idempotent (a retry answers the original record).
-  Its description says what the merge does to the next import: the source's
-  names become former names of the target, a later import naming them books
-  there — except a name another account still carries, which is not kept —
-  and a re-import of an applied export creates nothing.
+  hinted destructive and idempotent (a retry answers the original record). At
+  the next import the source's names are former names of the target, so a file
+  naming them books there — except a name another account still carries, which
+  is not kept — and a re-import of an applied export creates nothing.
 - `portfolixir.securities_accounts.list`
 - `portfolixir.securities_accounts.create`
 - `portfolixir.securities_accounts.update`
@@ -7311,10 +7292,9 @@ API may have committed it, and its answer cannot be read.
   and the `plan_digest`.
 - `portfolixir.securities_accounts.merge` — the depot merge under an approved
   digest; hinted destructive and idempotent (a retry answers the original
-  record). Its description says that bookings keep their cash account, that
-  every position keeps its view membership, and what the merge does to the
-  next import: the source's names become former names of the target, a later
-  import naming them books there — except a name another depot still
+  record). Bookings keep their cash account and every position keeps its view
+  membership. At the next import the source's names are former names of the
+  target, so a file naming them books there — except a name another depot still
   carries, which is not kept — and a re-import of an applied export creates
   nothing.
 - `portfolixir.transactions.list`
@@ -7335,12 +7315,15 @@ API may have committed it, and its answer cannot be read.
   invested-capital difference
 - `portfolixir.cashflow.costs` — the #726 roll-up with the stated
   legs-not-gross series rule
+- `portfolixir.cashflow.trading_activity` — what was bought and sold in each
+  calendar month (ADR-0063). `portfolio_id` reads the portfolio's route, with
+  an optional `view`; `view` alone reads the view's, and neither reads every
+  portfolio.
 - `portfolixir.sales.hindsight` — what each sale missed (FR-50):
   `GET /api/v1/sales/hindsight` with its filters and the optional
-  `benchmark`, read-only in every profile; the description says it scores
-  nothing and gives no verdict. Its `include` (`reinvestment`) adds what a
-  switch cost, and the description says what that block is: found by rule,
-  before tax, price only
+  `benchmark`, read-only in every profile; it scores nothing and gives no
+  verdict. Its `include` (`reinvestment`) adds what a switch cost: buys found
+  by rule, before tax, price only
 - `portfolixir.holdings.by_security`
 - `portfolixir.holdings.negative`
 - `portfolixir.splits.incomplete` — the incomplete-split check (#1292),
@@ -7371,11 +7354,10 @@ API may have committed it, and its answer cannot be read.
 - `portfolixir.classifications.update`
 - `portfolixir.classifications.delete` — one call removes the tree with every
   category, every security's assignment in it, every target weight on its
-  categories and every target plan of it; the description names each, and
-  that each of those rows is journaled as its own delete before the
-  classification's (E25). `dry_run: true` deletes nothing and answers
-  `would_remove`, per kind the count and the ids, or the delete's refusal
-  (issue #894).
+  categories and every target plan of it, each journaled as its own delete
+  before the classification's (E25). `dry_run: true` deletes nothing and
+  answers `would_remove`, per kind the count and the ids, or the delete's
+  refusal (issue #894).
 - `portfolixir.classifications.categories.update`
 - `portfolixir.classifications.categories.delete` — one call removes the
   category with its sub-categories at every depth, the assignments to any of
@@ -7397,30 +7379,34 @@ API may have committed it, and its answer cannot be read.
   neither for every portfolio in EUR (#1091).
 - `portfolixir.portfolios.risk`
 - `portfolixir.policy_rules.list` — the stored rules with the version in
-  force on `as_of` (ADR-0049); the description tells the agent to read them
-  here instead of restating them, calls each a stored rule whoever wrote it,
-  and points to the audit journal for its author.
+  force on `as_of` (ADR-0049); an agent reads them here instead of
+  restating them. Each is a stored rule whoever wrote it, and the audit
+  journal names its author.
 - `portfolixir.policy_rules.get` — one rule with its whole version history.
 - `portfolixir.policy_rules.create` — stores a rule with its first version; the
-  description carries the measure matrix and the scales, and states that a
-  version is permanent once in force: the rule can then only be retired.
+  description says which subject fits which measure, and that a version is
+  permanent once in force: the rule can then only be retired.
 - `portfolixir.policy_rules.add_version` — the edit: a new version, never an
   overwrite, and permanent once in force. It closes the version in force the
   day before and replaces every scheduled version from its date, so it is
   hinted destructive and held with the admin tools.
-- `portfolixir.policy_rules.rename` — the name only; the description states
-  that a rename creates no version and the versions do not change.
+- `portfolixir.policy_rules.rename` — the name only: a rename creates no
+  version and the versions do not change.
 - `portfolixir.policy_rules.retire` — ends the version in force; everything
   stays readable.
 - `portfolixir.policy_rules.delete` — only for a rule nobody was ever measured
   against.
 - `portfolixir.portfolios.policy_findings` — did anything cross a line? The
   rules in force today evaluated into findings; `status=breached` is the
-  alarm list, and the description says undetermined is never a pass.
+  alarm list, and undetermined is never a pass.
 - `portfolixir.portfolios.cash_target`
 - `portfolixir.portfolios.set_cash_target`
-- `portfolixir.portfolios.income`
-- `portfolixir.portfolios.performance` — scope twin of `portfolixir.views.performance`.
+- `portfolixir.portfolios.income` — one portfolio's income, and without a
+  `portfolio_id` every portfolio's (`GET /api/v1/income`, where the tool's
+  `limit` is sent as `transactions_limit`).
+- `portfolixir.portfolios.performance` — scope twin of
+  `portfolixir.views.performance`. Both take `calendar`, which adds the return
+  and the result of every month and year.
 - `portfolixir.portfolios.benchmark` — scope twin of `portfolixir.views.benchmark`.
 - `portfolixir.portfolios.contribution` — scope twin of `portfolixir.views.contribution`;
   which position made how much of a period's money result (FR-41).

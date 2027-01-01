@@ -360,91 +360,65 @@ describe("the classification, target and plan tools", () => {
   //   when a version is copied or deleted.
   // - The category writes say which parent is refused.
   const says: Says = {
-    [CATEGORY_UPDATE]: { "which parent makes a loop": /neither the category itself nor one of its descendants/ },
+    [CATEGORY_UPDATE]: { "which parent makes a loop": /neither the category itself nor one below it/ },
 
     [TARGETS]: {
-      "which plan it reads": /plan_id reads that plan version/,
-      "which plan it refuses": /422 on plan_id when archived or of another portfolio, classification or view/
+      "which plan it reads": /plan_id one plan version/,
+      "which plan it refuses": /that is not archived/
     },
     [TARGETS_SET]: {
       "that a built-in tree is steered here":
-        /A built-in tree \(asset class, currency\) takes its plan here; no screen edits one\./,
-      "a weight's scale": /a string fraction in \[0,1\] with at most 6 decimal places/,
-      "how often a row is named": /each category row is named once per batch/,
-      "how long a batch is": /10000 at most/,
-      "that no sum is enforced": /Weight sums are not enforced/,
-      "which plan it writes": /plan_id writes that plan version/,
+        /a built-in tree's too/,
+      "a weight's scale": /a fraction from "0" to "1" with at most 6 decimals/,
+      "how often a row is named": /One row per category and per security in a call/,
+      "that no sum is enforced": /Sums are not enforced/,
+      "which plan it writes": /plan_id writes a draft/,
       "which plan it refuses":
-        /an archived plan, or one of another portfolio, classification or view, answers 422 on plan_id/
+        /never an archived one/
     },
     [POSITION_TARGETS]: {
-      "a weight's scale": /string fraction in \[0,1\]/,
-      "that no sum is enforced": /Sums are not enforced/,
-      "whose row it is": /security_id, security_name and stale/,
-      "what a stale row is": /true when its security no longer sits under the stored category/,
-      "which plan it reads": [/plan_id: as on portfolixir\.targets\.list/, /drift_basis names a draft/],
-      "what min_drift keeps": /only position rows whose \|drift_weight\| meets it/,
-      "what a drift is measured against": [
-        /minus its position target, renormalised for a short plan/,
-        /kept rows carry drift_weight and drift_target_weight \(that renormalised target\)/
-      ],
-      "when it carries no drift": /Without min_drift the rows carry neither/
+      "that no sum is enforced": /conflict where they differ/,
+      "what a stale row is": /stale: the security sits in another category by now/,
+      "which plan it reads": /plan_id, since: as on portfolixir\.targets\.list/,
+      "what min_drift keeps": /the positions at least that far off/,
+      "what a drift is measured against": /drift_weight \(actual minus target\) and drift_target_weight/
     },
-    [CASH_TARGET_SET]: { "how to clear it": /clear with null/ },
+    [CASH_TARGET_SET]: { "how to clear it": /null to clear it/ },
     [ALLOCATION]: {
-      "where the raw position targets are": /portfolixir\.targets\.list_positions/,
-      "that a target is the effective one": /Category targets are EFFECTIVE/,
-      "a target's three sources": [
-        /the sum of its position SOLL rows, else its own weight, else its children's sum/,
-        /target_source says which \(positions, own, children; null: no target\)/
-      ],
-      "what a target disagrees with": [/conflict flags a diverging explicit weight/, /has_stale a stale position row/],
-      "what a drift was measured against": [
-        /drift_target_weight is the target a drift was measured against \(null: none\)/,
-        /target \* \(1 - cash target\) \/ \(sum - cash target\)/,
-        /the cash target is never scaled/
-      ],
-      "the formula's two exceptions":
-        /\(cash target 0 on the currency tree, whose cash is distributed; an unassigned security's position target is compared as stored\)/,
+      "a target's three sources": /A category's target is the sum of its positions' targets, else its own, else its children's \(target_source\)/,
+      "what a target disagrees with": [/conflict: its own weight differs from that sum/, /stale: a position target that no longer fits/],
+      "what a drift was measured against": /drift is measured against drift_target_weight, the target scaled to the allocated portion/,
       "what a row without a target has":
-        /has_target \(rows, cash\) is false without a target: drift_weight and drift_value then null and its positions carry no category-share hint; a stored 0 is a target/,
-      "that min_drift leaves it out": /targetless categories drop out/,
-      "what the top level sums to":
-        /top_level_target_sum is the roots' targets plus the cash target \(not on the currency tree\)/,
-      "what is steered and not held": /A SOLL > 0 position not yet held appears with IST 0/,
-      "what a hint was computed with": [
-        /unit_price \(base currency\) is what that quantity was divided by, of price_date/,
-        /not held: the latest quote, of quote_date/,
-        /hint_basis own_target or category_share \(no own SOLL: its share by value\)/
-      ],
-      "when it has no hint": /both null without a quantity, as at value 0/,
-      "where its basis is": /computation_basis \(with positions\): the hints' basis and null gaps/
+        /has_target false: none, its drift null; "0" is a target/,
+      "that min_drift leaves it out": /min_drift keeps the categories at least that far off/,
+      "what is steered and not held": /held=false has a target and no holding/,
+      "what a hint was computed with": /rebalance_quantity, units to sell \(\+\) or buy \(-\): a display-only hint, never an order/
     },
 
     [PLANS]: {
-      "where the cash target is": /no cash target: it is the view's/,
-      "that the cash target's row is no version": /its row \(null classification_id\) is no version/
+      "where the cash target is": /The cash target belongs to the view, not to a version/,
+      "that the cash target's row is no version": /its row has classification_id null/
     },
     [PLAN_DUPLICATE]: {
-      "what the copy carries": /its category and position targets, not the view's cash target/
+      "what the copy carries": /The view's cash target is not copied/
     },
     [PLAN_DELETE]: {
-      "that it is one version": /^Delete one plan version /,
+      "that it is one version": /^Delete one plan version,/,
       "what keeps steering": /the view's cash target stays and keeps steering/,
-      "how that is cleared": /portfolixir\.portfolios\.set_cash_target, null/
+      "how that is cleared": /portfolixir\.portfolios\.set_cash_target with null clears it/
     }
   };
 
   for (const tool of [CATEGORY_CREATE, CATEGORY_UPDATE]) {
     says[tool] = {
       ...says[tool],
-      "which parent it takes": /must name a category of the same classification/,
-      "how deep a tree is": /a tree has at most 32 levels; any other parent answers 422/
+      "which parent it takes": /of the same tree/,
+      "how deep a tree is": /at most 32 levels deep, else 422/
     };
   }
 
   for (const tool of [TARGET_DELETE, POSITION_TARGET_DELETE]) {
-    says[tool] = { "which plan it writes": /plan_id: as on portfolixir\.targets\.set/ };
+    says[tool] = { "which plan it writes": /plan_id: a draft's, as on portfolixir\.targets\.set/ };
   }
 
   it("say what a target counts for, what a drift is measured against and what a version holds", () => {

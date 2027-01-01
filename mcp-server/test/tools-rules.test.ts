@@ -154,32 +154,28 @@ describe("the policy-rule tools", () => {
   // User story (#831's lesson: agents read descriptions, not pages; ADR-0049
   // §4, §5 and §8):
   // As the agent about to change a rule or to report a finding,
-  // I want each tool to say what stays readable, what a re-import leaves
+  // I want each tool to say what stays readable, what an import leaves
   // alone and what a finding is not,
   // so that no history is split by a rename, and a figure that could not be
   // read is never reported as a pass.
   const says: Says = {
+    [GET]: { "what an import leaves": /An import leaves rules and versions in place, with their ids/ },
     [ADD_VERSION]: {
-      "that an edit adds": /adds a new version/,
-      "what stays as it was": /never changed or deleted/
+      "that an edit adds": /a new version holds from valid_from/,
+      "what stays as it was": /both stay readable/
     },
-    [RETIRE]: { "what stays": /the rule and all its versions stay readable/ },
+    [RETIRE]: { "what stays": /all stay readable/ },
     [RENAME]: {
-      "that it is no version": [/creates NO version/, /the versions do not change/],
-      "what the journal keeps": /the journal keeps the previous name/,
-      "that a retired rule takes it": /Allowed on a retired rule/,
-      "where a new line goes": /is a new version \(portfolixir\.policy_rules\.add_version\)/
+      "that it is no version": /Creates NO version/,
+      "that a retired rule takes it": /works on a retired rule too/,
+      "where a new line goes": /A new limit, subject or severity is portfolixir\.policy_rules\.add_version/
     },
     [FINDINGS]: {
-      "what could not be read": /undetermined — the figure could not be read .*NEVER a pass/,
-      "that nothing is pushed": /PULL ONLY/,
-      "that it proposes nothing": /carries no action/
+      "what could not be read": /undetermined: the figure could not be read \(reason\), which is NEVER a pass/,
+      "that nothing is pushed": /Nothing is pushed: ask/,
+      "that it proposes nothing": /A finding proposes no trade/
     }
   };
-
-  for (const tool of [LIST, GET, FINDINGS]) {
-    says[tool] = { ...says[tool], "what a re-import leaves": /re-import does not destroy the policy rules/ };
-  }
 
   it("say what an edit keeps and what a finding is not", () => {
     assertSays(says);

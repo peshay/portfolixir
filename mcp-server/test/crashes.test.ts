@@ -1,11 +1,9 @@
-import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
   assertRefused,
   assertSays,
   assertSent,
-
   type RefusedRow,
   type Says,
   type SentRow
@@ -162,27 +160,22 @@ describe("the crash tools", () => {
 
   // User story (ADR-0058 §8, §9; the "no advice" non-goal):
   // As the operator whose agent reads crash lists,
-  // I want each crash tool to say it returns data, and the writes to say
-  // they are journaled under the agent's token,
+  // I want each crash tool to say what it counts and whom it leaves out,
   // so that a list of who fell and who rose is never read as a tip.
   //
   // Acceptance criteria:
   // - The table's words, each on its tool: the lists state what
-  //   survivorship leaves out, the writes their journal.
+  //   survivorship leaves out.
   it("say what they rank and write", () => {
-    const journaled = { "whose write it is": /Journaled under your token/ };
     const says: Says = {
       [RANKINGS]: {
-        "whom it leaves out": /Survivorship: removed ones in no list/,
-        "what a row holds": /Slim by default; projection=full adds/
+        "whom it leaves out": /What was deleted from the catalog is in no list/,
+        "what a row holds": /projection=full adds the closes/
       },
       [COMPARISON]: {
-        "what a count is": /over finished windows/,
+        "what a count is": /over finished detected windows/,
         "what it does not form": /No average, no rank/
-      },
-      [PUT]: { ...journaled, "what a misspelled field answers": /unknown field answers 422 naming it/ },
-      [DELETE]: journaled,
-      [BENCHMARK_PUT]: journaled
+      }
     };
 
     assertSays(says);

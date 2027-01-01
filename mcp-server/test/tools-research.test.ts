@@ -181,47 +181,43 @@ describe("the research-log and event tools", () => {
   // summary with its link, and a candidate's date is not missed.
   //
   // Acceptance criteria:
-  // - Every read of both says that a Portfolio Performance re-import does not
-  //   destroy them.
+  // - The log and the calendar each say that an import leaves them in place,
+  //   so that nobody backs them up or writes them again.
   // - The append says what the server sets, what the agent has to, and which
   //   of its fields only a thesis carries.
   // - The calendar's default scope is the catalog, not the holdings; a queue
   //   says what sets it apart from the one beside it.
   const says: Says = {
     [LOG]: {
-      "that nothing goes away": /NEVER vanish/,
+      "that nothing goes away": /never changed or deleted/,
       "how a finding is withdrawn": /retraction/,
+      "that a re-import keeps it": /An import leaves every entry in place/,
       "the thesis derived from it": /thesis_state/
     },
     [APPEND]: {
-      "that nobody changes an entry": /never updated or deleted, by anyone/,
-      "how a finding is withdrawn": /kind=retraction with supersedes_id/,
-      "who sets the source quality": /SET, not guessed/,
-      "which day as_of is": /as_of is the statement's cut-off date/,
-      "what valid_until is for": /valid_until carries a dated block/,
-      "how a news story is kept": /A news story: cluster_id and body/,
+      "that nobody changes an entry": /nobody can change or delete it/,
+      "how a finding is withdrawn": /withdrawn by a retraction \(kind retraction, supersedes_id on it/,
+      "who sets the source quality": /source_quality is set, not guessed/,
+      "how a news story is kept": /A news story: send cluster_id and body/,
       "what the server takes from the story":
-        /the server sets kind evidence \(or send event_result\), as_of, source_url, source_quality \(send none\)/,
+        /the server takes the rest from it/,
       "what the body is": /A summary, never the article/,
-      "where a direction goes": /portfolixir\.predictions\.create with note_id/,
-      "what it counts for": /counts for portfolixir\.notes\.unreviewed/,
-      "what a thesis's review is": /last_reviewed_at \(thesis and invalidation_check entries\)/,
-      "whose entry it is": [
-        /derived from the credential/,
-        /machine_generated is reserved for a local-model path/,
-        /journaled under the API token/
-      ]
+      "where a direction goes": /A call to score is portfolixir\.predictions\.create/
     },
     [`${APPEND} > note > as_of`]: { "that it is not in the future": /not after today/ },
-    [EVENTS]: { "that an event books nothing": /never converted into a transaction/ },
-    [EVENT]: { "what timing is": /HOW WELL YOU KNOW THE DATE/ },
-    [UPCOMING]: {
-      "whose events it lists": /WHOLE CATALOG/,
-      "that the holdings are a filter": /NEVER the default/,
-      "when a window is due": /ANY day it could fall on/,
-      "that nothing is pushed": /PULL ONLY/
+    [EVENTS]: {
+      "that an event books nothing": /An event books nothing/,
+      "that a re-import keeps it":
+        /A later Portfolio Performance import leaves events and research notes in place, with their ids/
     },
-    [STALE]: { "that it is not the unconfirmed queue": /a different read from portfolixir\.events\.unconfirmed/ }
+    [EVENT]: { "what timing is": /timing says how well you know it/ },
+    [UPCOMING]: {
+      "whose events it lists": /the whole catalog, held or not/,
+      "that the holdings are a filter": /held_only=true narrows to what is held and then misses a candidate's dates/,
+      "when a window is due": /as soon as any day of it is/,
+      "that nothing is pushed": /Nothing is pushed: ask/
+    },
+    [STALE]: { "that it is not the unconfirmed queue": /future dates included/ }
   };
 
   for (const field of ["conviction", "invalidation_condition", "time_stop"]) {
@@ -234,15 +230,6 @@ describe("the research-log and event tools", () => {
 
   it("say what an entry and an event are, and which question each queue answers", () => {
     assertSays(says);
-
-    for (const read of [LOG, UNREVIEWED, UNCORROBORATED, EXPIRING, EVENTS, UPCOMING, UNCONFIRMED, STALE]) {
-      assertSays({
-        [read]: {
-          "that a re-import keeps it":
-            /A Portfolio Performance re-import does not destroy the research log or the security events/
-        }
-      });
-    }
   });
 });
 
@@ -330,7 +317,7 @@ describe("the prediction tools", () => {
   //
   // Acceptance criteria:
   // - The write says that a call is permanent before it names a field.
-  // - The reads say so too, and until when a call is open.
+  // - The list and the single call say so too, and until when one is open.
   it("say that a call is permanent, how it is measured and when it resolves", () => {
     const reads: Says = {
       [PREDICTIONS]: {
@@ -339,8 +326,7 @@ describe("the prediction tools", () => {
         "the due query": /due_before/
       },
       [PREDICTION]: {
-        "which close it starts from": /the last on or before that day/,
-        "until when it is open": /open after it until its end close is in/,
+        "until when it is open": /open until its end close is in/,
         "the figure it is scored by": /excess/
       },
       [CALIBRATION]: {
@@ -354,25 +340,23 @@ describe("the prediction tools", () => {
     assertSays({
       ...reads,
       [PREDICT]: {
-        "that it cannot be taken back": /PERMANENT: it cannot be edited, withdrawn or deleted/,
-        "what becomes of a mistake": [/a mistaken one stays and counts/, /a correction is a new prediction/],
+        "that it cannot be taken back": /PERMANENT: nobody can change, withdraw or delete it/,
+        "what becomes of a mistake": /a mistake counts too/,
         "that it is no order": /never a trade/,
-        "what a call below 0.50 is": /0\.49 is refused before any request; record the other direction at 0\.51/,
-        "a rate's scale and its bound": /rate:0\.02 is 2 % a year, above 1 is refused/,
-        "which close it starts from": /the last close on or before the UTC day made/,
-        "until when it is open": /stays open after resolves_on until its end close is in \(at most 7 days\)/,
-        "whose model to name": /name the model you run on/,
-        "where its thesis stands": /portfolixir\.notes\.append/,
-        "what the server sets": /made_at/,
-        "what it holds in place": /from ever being merged or deleted \(retire only\)/
+        "what a call below 0.50 is": /below that, record the other direction/,
+        "a rate's scale and its bound": /rate:0\.02 for 2 % a year \(at most 1\)/,
+        "which close it starts from": /Measured from the last close up to today \(UTC\)/,
+        "until when it is open": /a call stays open until its end close is in/,
+        "where its thesis stands": /note_id: the research entry behind it/,
+        "what it holds in place": /its securities can then never be merged or deleted/
       },
       [`${PREDICT} > model`]: { "whose model to name": /the model you run on/ }
     });
 
     const write = description(PREDICT);
-    assert.ok(write.indexOf("PERMANENT") < write.indexOf("probability is"), "permanence stands before the fields");
+    assert.ok(write.indexOf("PERMANENT") < write.indexOf("\"0.50\" to"), "permanence stands before the fields");
 
-    for (const read of Object.keys(reads)) {
+    for (const read of [PREDICTIONS, PREDICTION]) {
       assertSays({ [read]: { "that a call is permanent": /permanent/i } });
     }
   });

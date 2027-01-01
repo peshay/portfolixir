@@ -1821,9 +1821,8 @@ einem neuen Schlüssel.
 
 **Die MCP-Tools.**
 
-Der MCP-Begleitdienst ruft diese Routen über sechs Tools auf, die je in ihrer
-Beschreibung sagen, dass sie Daten liefern, nie Anweisungen; die drei
-Lesezugriffe sagen nie Anweisungen oder einen Rat:
+Der MCP-Begleitdienst ruft diese Routen über sechs Tools auf. Was sie liefern,
+sind Daten, nie Anweisungen, wie es die Serveranweisungen für jedes Tool sagen:
 
 - `portfolixir.crashes.list` — `GET /api/v1/crashes` mit `min_depth`; ein
   Lesezugriff, in `read`, `book` und `full`.
@@ -1942,13 +1941,12 @@ nicht nimmt, antworten `422` mit seinem Namen. Eine Sicht, die es nicht
 gibt, oder eine Id, die keine ist, antwortet `404`.
 
 **Das MCP-Tool.** `portfolixir.views.movers` ruft `GET
-/api/v1/views/:view_id/movers` mit `id` (der Id der Sicht) und ohne sie
-`GET /api/v1/movers` auf, mit `window`, `limit` (1 bis 50) und
-`include_unanswered` (ein Boolean); ein Lesezugriff, in `read`, `book` und
-`full`. Seine Beschreibung nennt beide Ranglisten und sagt, dass die Antwort
-Daten sind, nie Anweisungen oder ein Rat. Ein Fenster außerhalb der sechs,
-ein `limit` außerhalb von 1 bis 50 oder ein Feld, das es nicht nimmt, lehnt
-es vor jeder Anfrage ab.
+/api/v1/views/:view_id/movers` mit `id` (der Id der Sicht) und ohne sie `GET
+/api/v1/movers` auf, mit `window`, `limit` (1 bis 50) und `include_unanswered`
+(ein Boolean); ein Lesezugriff, in `read`, `book` und `full`. Seine
+Beschreibung nennt beide Ranglisten. Ein Fenster außerhalb der sechs, ein
+`limit` außerhalb von 1 bis 50 oder ein Feld, das es nicht nimmt, lehnt es vor
+jeder Anfrage ab.
 
 ### Das Positionsdossier (FR-49)
 
@@ -2340,18 +2338,17 @@ ein Analog-Band und keine Prognose, die splitbereinigten Schlusskurse in der
 eigenen Währung des Wertpapiers, Zeit `min_max` und Kurs `log_step_v1`, und
 dass die `computation_basis` des Lesezugriffs jede Regel angibt.
 
-**Über MCP** (siehe [MCP-Tools](#mcp-tools)): `portfolixir.chains.list`
-ruft `GET /api/v1/chains` auf, `portfolixir.chains.refresh` (`chain`) ruft
-das Lesen auf Abruf auf und sagt dem Agenten, ein `429` abzuwarten statt zu
-wiederholen, und `portfolixir.securities.cycles` (`security_id`,
-`include`) ruft die Zyklen-Lesung auf; jedes lehnt ein Feld, das es nicht
-nimmt, vor jeder Anfrage ab, und jede Beschreibung sagt, die Antwort seien
-Daten, nie Anweisungen oder ein Rat. `portfolixir.securities.cycles` sagt
-außerdem, dass das Band keine Prognose ist, dass `n` und beide Enden zu
-jeder Zahl gehören und dass die Teile ihre Daten teilen. Die beiden
-Lesezugriffe sind in jedem Profil; das Lesen auf Abruf fragt einen Host
-außerhalb und speichert Halvings, also ist es in den Profilen `book` und
-`full`, nicht in `read`. `portfolixir.securities.update` nimmt
+**Über MCP** (siehe [MCP-Tools](#mcp-tools)): `portfolixir.chains.list` ruft
+`GET /api/v1/chains` auf, `portfolixir.chains.refresh` (`chain`) ruft das Lesen
+auf Abruf auf und sagt dem Agenten, ein `429` abzuwarten statt zu wiederholen,
+und `portfolixir.securities.cycles` (`security_id`, `include`) ruft die
+Zyklen-Lesung auf; jedes lehnt ein Feld, das es nicht nimmt, vor jeder Anfrage
+ab. Was sie antworten, sind Daten, nie Anweisungen oder ein Rat.
+`portfolixir.securities.cycles` sagt, dass das Band keine Prognose ist,
+dass `n` und beide Enden zu jeder Zahl gehören und dass die Teile ihre Daten
+teilen. Die beiden Lesezugriffe sind in jedem Profil; das Lesen auf Abruf fragt
+einen Host außerhalb und speichert Halvings, also ist es in den Profilen `book`
+und `full`, nicht in `read`. `portfolixir.securities.update` nimmt
 `halving_chain`.
 
 Die menschliche Ansicht ist der Chart des Wertpapiers (**Zyklen**), der
@@ -7022,7 +7019,7 @@ wird als Text gespeichert und maskiert gezeichnet.
 "periods", "quick"}}`: das Menü, die eigenen Zeiträume und die Schnellwahl in
 einem Aufruf. Mit `include: "widgets"` liest es auch `GET /api/v1/widgets`
 und liefert den Katalog als `widgets` (seit Sprint 41 jede Art mit ihrer
-`full_form`, die die Beschreibung des Tools neben den Größen nennt), sodass
+`full_form`), sodass
 der Katalog kein eigenes Tool braucht; er ist der größte Teil der Antwort,
 und nur wer ein Dashboard zusammenstellt, braucht ihn.
 `portfolixir.dashboards.get` liest ein Dashboard per `id` oder eine Vorlage
@@ -7230,17 +7227,12 @@ neben der importierten Historie:
   wird) hält dieselbe Garantie für die zugeordneten Wertpapiere; nur die
   wirklich neuen Buchungen landen.
 - **Dort ausgesprochen, wo ein Agent liest (Issue #831).** Die Beschreibungen
-  der acht MCP-Reads, die die Garantie schützt — `portfolixir.notes.list`,
-  `.unreviewed`, `.uncorroborated`, `.expiring` und `portfolixir.events.list`,
-  `.upcoming`, `.unconfirmed`, `.stale` — tragen den Satz „A Portfolio
-  Performance re-import does not destroy the research log or the security
-  events", sodass ein Agent die Antwort in der Tool-Liste findet, die er
-  ohnehin liest, statt auf dieser Seite. Der veränderte Pfad hält neben den
-  Terminen auch das Research-Log fest. Die Regel-Reads
-  (`portfolixir.policy_rules.list`, `.get` und
-  `portfolixir.portfolios.policy_findings`) tragen den eigenen Satz „A
-  Portfolio Performance re-import does not destroy the policy rules", und der
-  veränderte Pfad hält eine Regel über das Wertpapier mit neuer ISIN fest.
+  von `portfolixir.notes.list` und `portfolixir.events.list`, wo ein Agent
+  anfängt, sagen, dass ein Import die Einträge und die Termine stehen lässt,
+  sodass er die Antwort in der Tool-Liste findet, die er ohnehin liest, statt
+  auf dieser Seite; bis Sprint 45 wiederholten es elf Beschreibungen. Auch die
+  Regeln bleiben stehen. Der veränderte Pfad hält das Research-Log, die
+  Termine und eine Regel über das Wertpapier mit neuer ISIN fest.
 - **Nicht abgedeckt:** eine in der Quelle geänderte Buchung. Eine bearbeitete
   Transaktion hasht anders und wird als neue Zeile neben der alten importiert;
   die alte Buchung wird über `PATCH`/`DELETE /api/v1/transactions/:id`
@@ -7757,9 +7749,8 @@ andere Aufruf, der sie verpasst, ergibt `ApiOutcomeUnknownError`: Der
 Begleitdienst hat aufgehört zu warten, der Server kann den Schreibvorgang aber
 trotzdem übernommen haben, also lesen Sie vor einer Wiederholung neu, was er
 geändert hätte. Eine blinde Wiederholung eines Schreibvorgangs, der einen
-Datensatz anfügt, kann ein Duplikat speichern, und jedes solche Tool (jeder
-nicht idempotente Schreibvorgang) sagt das in seiner Beschreibung; die
-Server-Anweisungen sagen es einmal für jeden Schreibvorgang.
+Datensatz anfügt, kann ein Duplikat speichern. Die Serveranweisungen sagen es
+einmal, für jeden Schreibvorgang.
 
 **Ein Schreibvorgang, dessen Verbindung scheitert**, ohne dass sich zeigt,
 dass die Anfrage nie abging (ein Reset, ein Socket, der sich schließt, während
@@ -7818,12 +7809,11 @@ lässt sich nicht lesen.
   (FR-55): `GET /api/v1/version`, ohne Argument.
 - `portfolixir.securities.list`
 - `portfolixir.securities.get` — vollständiger Datensatz eines Wertpapiers
-  einschließlich seiner `identifier_aliases` (aufgezeichnete frühere ISINs)
-  und seines abgeleiteten `thesis_state` (ADR-0044), für eine Anleihe ihre
-  Lesung `bond` mit der `computation_basis` jeder Kennzahl und dem
-  Zwei-Skalen-Befund (ADR-0052); ein zusammengeführtes
-  Wertpapier antwortet `404` mit `errors.merged_into`, und die Beschreibung
-  sagt das (ADR-0050 §12).
+  einschließlich seiner `identifier_aliases` (aufgezeichnete frühere ISINs) und
+  seines abgeleiteten `thesis_state` (ADR-0044), für eine Anleihe ihre Lesung
+  `bond` mit der `computation_basis` jeder Kennzahl und dem Zwei-Skalen-Befund
+  (ADR-0052); ein zusammengeführtes Wertpapier antwortet `404` mit
+  `errors.merged_into` (ADR-0050 §12).
 - `portfolixir.securities.create` — nimmt die Stammdaten einer Anleihe
   entgegen (#330, ADR-0052).
 - `portfolixir.securities.update` — Beschreibung und `currency_code`-Eigenschaft
@@ -7843,8 +7833,7 @@ lässt sich nicht lesen.
   `portfolixir.news.sources_put` — die Pflege-Schreibzugriffe der
   News-Schicht (ADR-0056 §9, B1), jeder ruft die Route aus
   [News-Pflege](#news-pflege-adr-0056) auf und lehnt ein Feld, das er nicht
-  nimmt, vor jeder Anfrage ab; jede Beschreibung sagt, dass die Antwort Daten
-  sind, nie Anweisungen. `feeds_put` und `sources_put` gehören zum Profil
+  nimmt, vor jeder Anfrage ab. `feeds_put` und `sources_put` gehören zum Profil
   `book`; `feeds_delete`, ein Entfernen, nur zu `full`.
 - `portfolixir.news.assign` — ein Aggregator-Eintrag, von Hand zugeordnet
   oder mit `security_id` `null` an den Matcher zurückgegeben (ADR-0056 §9),
@@ -7859,16 +7848,14 @@ lässt sich nicht lesen.
   Parameter, den er nicht nimmt, vor jeder Anfrage ab, in jedem Profil. Sie
   antworten mit kompaktem JSON (ohne Einrückung), sodass die Lese-Budgets für
   das gelten, was das Werkzeug zurückgibt; Titel und Auszüge erreichen den
-  Agenten mit jedem unsichtbaren Zeichen als `[U+XXXX]` ausgeschrieben, und
-  jede Beschreibung sagt, dass die Antwort Daten sind, nie Anweisungen.
+  Agenten mit jedem unsichtbaren Zeichen als `[U+XXXX]` ausgeschrieben.
   `news.get` nimmt `cluster_id` oder `news_id` und `prompt_version` nur mit
   einer `cluster_id`; `news.list` und `news.digest` nehmen `min_materiality`
   und `prompt_version`; kein News-Werkzeug nimmt `tone`. `news.digest` nimmt
   `consumer`, `ack_cursor` und `page` und lehnt `since` neben `consumer`,
-  `ack_cursor` und `page` ohne ihn und `page` neben `ack_cursor` ab; es
-  bleibt in jedem Profil ein Lesewerkzeug, weil
-  die Position, die es verschiebt, das eigene Lesezeichen des Verbrauchers
-  ist, keine Daten des Betreibers.
+  `ack_cursor` und `page` ohne ihn und `page` neben `ack_cursor` ab; es bleibt
+  in jedem Profil ein Lesewerkzeug, weil die Position, die es verschiebt, das
+  eigene Lesezeichen des Verbrauchers ist, keine Daten des Betreibers.
 - `portfolixir.news.registry` — die Feeds und bewerteten Quellen, die die
   Reiter Feeds und Quellen der Seite Nachrichten zeigen; ruft
   `GET /api/v1/news/registry` aus den
@@ -7894,14 +7881,13 @@ lässt sich nicht lesen.
   nach jeder Identitätswahl und der `plan_digest`.
 - `portfolixir.securities.merge` — die Wertpapier-Zusammenführung unter einem
   freigegebenen Digest; als destruktiv und idempotent markiert (eine
-  Wiederholung antwortet mit dem ursprünglichen Protokoll). Die Beschreibung
-  sagt, dass `identity_choice` Pflicht ist, wenn beide eine ISIN tragen, und
-  nie vorausgewählt, was jeder Wert tut, dass die Kurse die Lücken des Ziels
-  füllen und bei einer Kollision der des Ziels gewinnt, dass Konfiguration
-  und Termine wandern, und was die Zusammenführung für den nächsten Import
-  bedeutet: Jede Identität der Quelle führt zum Ziel, ein späterer Import, der
-  sie nennt, bucht dorthin, ein erneut angewendeter Export legt nichts an, und
-  eine Zusammenführung, die eine Identität unaufgelöst ließe, wird abgelehnt.
+  Wiederholung antwortet mit dem ursprünglichen Protokoll). `identity_choice`
+  ist Pflicht, wenn beide eine ISIN tragen, und nie vorausgewählt. Die Kurse
+  füllen die Lücken des Ziels, bei einer Kollision gewinnt der des Ziels, und
+  Konfiguration und Termine wandern. Beim nächsten Import gilt: Jede Identität
+  der Quelle führt zum Ziel, ein späterer Import, der sie nennt, bucht dorthin,
+  ein erneut angewendeter Export legt nichts an, und eine Zusammenführung, die
+  eine Identität unaufgelöst ließe, wird abgelehnt.
 - `portfolixir.securities.search_online`
 - `portfolixir.events.list`, `portfolixir.events.create`,
   `portfolixir.events.update`, `portfolixir.events.delete` — der Kalender
@@ -7936,11 +7922,11 @@ lässt sich nicht lesen.
 - `portfolixir.chains.list` — die registrierten Ketten mit der Gesundheit
   der Bitcoin-Quelle und den Eingaben der Schätzung ihres nächsten Halvings
   (`GET /api/v1/chains`); ein Lesezugriff, in jedem Profil.
-- `portfolixir.chains.refresh` — liest die Quelle einer Kette sofort
-  (`chain`), höchstens einmal je 10 Minuten und Kette; ein `429` nennt
-  `retry_after`, und die Beschreibung sagt, abzuwarten statt zu wiederholen.
-  Es fragt einen Host außerhalb und speichert Halvings, ist also
-  open-world und in den Profilen `book` und `full`, nicht in `read`.
+- `portfolixir.chains.refresh` — liest die Quelle einer Kette sofort (`chain`),
+  höchstens einmal je 10 Minuten und Kette; ein `429` nennt `retry_after`:
+  abwarten, nicht wiederholen. Es fragt einen Host außerhalb und speichert
+  Halvings, ist also open-world und in den Profilen `book` und `full`, nicht in
+  `read`.
 - `portfolixir.securities.cycles` — die Halving-Zyklen eines gebundenen
   Wertpapiers und das Analogband seines nächsten Tiefs und Tops
   (`security_id`, `include` `aligned`); ein Lesezugriff, in jedem Profil,
@@ -7950,8 +7936,8 @@ lässt sich nicht lesen.
   Dossiers hält seine beiden Bänder in etwa 40 Token. Siehe
   [Halving-Zyklen und die Kettenquelle](#halving-zyklen-und-die-kettenquelle-fr-58-adr-0059-adr-0060).
 - `portfolixir.notes.list` — das Research-Log eines Wertpapiers, neueste
-  zuerst, mit dem abgeleiteten Thesenstand; die Beschreibung benennt, dass
-  Einträge nie verschwinden (ADR-0044).
+  zuerst, mit dem abgeleiteten Thesenstand; Einträge verschwinden nie
+  (ADR-0044).
 - `portfolixir.notes.append` — der einzige Schreibzugriff auf das Log; ein
   Widerruf mit `supersedes_id` zieht einen Befund zurück. Es nimmt
   `headline`, `event_type` und `tone` bei einem evidence- oder
@@ -7968,11 +7954,10 @@ lässt sich nicht lesen.
   `primary` ist.
 - `portfolixir.notes.expiring` — datierte Sperren, die in N Tagen ablaufen.
 - `portfolixir.predictions.create` — hält eine Prognose fest (ADR-0055), ein
-  Schreibvorgang in den Profilen `book` und `full`; seine Beschreibung sagt
-  vor dem ersten Feld, dass sich eine Prognose nicht bearbeiten,
-  zurückziehen oder löschen lässt, dass eine irrtümliche bleibt und zählt
-  und dass eine Korrektur eine neue Prognose ist, und fordert den Agenten
-  auf, sein Modell zu nennen, das das Schema verlangt; die
+  Schreibvorgang in den Profilen `book` und `full`; eine Prognose
+  lässt sich nicht bearbeiten, zurückziehen oder löschen, wie seine
+  Beschreibung vor dem ersten Feld sagt, und eine irrtümliche bleibt und
+  zählt; der Agent nennt sein Modell, das das Schema verlangt; die
   Wahrscheinlichkeit ist ein String von `"0.50"` bis `"0.99"` (`"0.49"`
   wird vor jeder Anfrage abgelehnt: die Gegenrichtung mit `"0.51"`
   festhalten), eine `rate:`-Benchmark ist ein Bruch bis 1, und ein
@@ -8012,19 +7997,18 @@ lässt sich nicht lesen.
 - `portfolixir.cash_accounts.delete`
 - `portfolixir.cash_accounts.set_balance`
 - `portfolixir.cash_accounts.remove_former_name` — entfernt einen früheren
-  Namen (ADR-0050 §4); die Beschreibung sagt, was das kostet: Ein Import, der
-  ihn noch nennt, legt dann ein neues Konto an.
+  Namen (ADR-0050 §4); ein Import, der ihn noch nennt, legt dann ein neues
+  Konto an.
 - `portfolixir.cash_accounts.merge_preview` — die Vorschau einer
   Zusammenführung, ein Lesen (ADR-0050 §7, §10): beide Ausgänge der Frage
   nach den gleichen Buchungen und der `plan_digest`.
 - `portfolixir.cash_accounts.merge` — die Zusammenführung unter einem
   freigegebenen Digest; als destruktiv und idempotent markiert (eine
-  Wiederholung antwortet mit dem ursprünglichen Protokoll). Die Beschreibung
-  sagt, was die Zusammenführung für den nächsten Import bedeutet: Die Namen
-  der Quelle werden frühere Namen des Ziels, ein späterer Import, der sie
-  nennt, bucht dorthin — außer einem Namen, den ein anderes Konto noch trägt;
-  er wird nicht übernommen —, und ein erneut angewendeter Export legt nichts
-  an.
+  Wiederholung antwortet mit dem ursprünglichen Protokoll). Beim nächsten
+  Import sind die Namen der Quelle frühere Namen des Ziels, eine Datei, die sie
+  nennt, bucht also dorthin — außer bei einem Namen, den ein anderes Konto noch
+  trägt; er wird nicht übernommen —, und ein erneut angewendeter Export legt
+  nichts an.
 - `portfolixir.securities_accounts.list`
 - `portfolixir.securities_accounts.create`
 - `portfolixir.securities_accounts.update`
@@ -8037,11 +8021,10 @@ lässt sich nicht lesen.
   Buchungen, der Bucket-Plan, `positions_basis` und der `plan_digest`.
 - `portfolixir.securities_accounts.merge` — die Depot-Zusammenführung unter
   einem freigegebenen Digest; als destruktiv und idempotent markiert (eine
-  Wiederholung antwortet mit dem ursprünglichen Protokoll). Die Beschreibung
-  sagt, dass Buchungen ihr Verrechnungskonto behalten, dass jede Position
-  ihre Ansichts-Zugehörigkeit behält, und was die Zusammenführung für den
-  nächsten Import bedeutet: Die Namen der Quelle werden frühere Namen des
-  Ziels, ein späterer Import, der sie nennt, bucht dorthin — außer einem
+  Wiederholung antwortet mit dem ursprünglichen Protokoll). Buchungen behalten
+  ihr Verrechnungskonto, und jede Position behält ihre Ansichts-Zugehörigkeit.
+  Beim nächsten Import sind die Namen der Quelle frühere Namen des Ziels, eine
+  Datei, die sie nennt, bucht also dorthin — außer bei einem
   Namen, den ein anderes Depot noch trägt; er wird nicht übernommen —, und
   ein erneut angewendeter Export legt nichts an.
 - `portfolixir.transactions.list`
@@ -8062,12 +8045,15 @@ lässt sich nicht lesen.
   Unterschied zum investierten Kapital
 - `portfolixir.cashflow.costs` — das #726-Rollup mit erklärter
   Nebenbeträge-statt-Brutto-Regel
+- `portfolixir.cashflow.trading_activity` — was in jedem Kalendermonat gekauft
+  und verkauft wurde (ADR-0063). `portfolio_id` liest die Route des Portfolios,
+  mit optionalem `view`; `view` allein liest die der Ansicht, und ohne beides
+  zählt jedes Portfolio.
 - `portfolixir.sales.hindsight` — was jedem Verkauf entging (FR-50):
   `GET /api/v1/sales/hindsight` mit seinen Filtern und dem optionalen
-  `benchmark`, nur lesend in jedem Profil; die Beschreibung sagt, dass es
-  nichts bewertet und kein Urteil fällt. Sein `include` (`reinvestment`)
-  fügt hinzu, was ein Umschichten kostete, und die Beschreibung sagt, was
-  dieser Block ist: per Regel gefunden, vor Steuern, nur Kurs
+  `benchmark`, nur lesend in jedem Profil; es bewertet nichts und fällt kein
+  Urteil. Sein `include` (`reinvestment`) fügt hinzu, was ein Umschichten
+  kostete: Käufe, per Regel gefunden, vor Steuern, nur Kurs
 - `portfolixir.holdings.by_security`
 - `portfolixir.holdings.negative`
 - `portfolixir.splits.incomplete` — die Prüfung unvollständiger Splits
@@ -8096,13 +8082,12 @@ lässt sich nicht lesen.
 - `portfolixir.classifications.create`
 - `portfolixir.classifications.categories.create`
 - `portfolixir.classifications.update`
-- `portfolixir.classifications.delete` — ein Aufruf entfernt den Baum mit
-  jeder Kategorie, jeder Zuordnung eines Wertpapiers darin, jedem Zielgewicht
-  auf seinen Kategorien und jedem Zielplan dazu; die Beschreibung nennt jedes
-  davon und dass das Audit-Journal jede dieser Zeilen als eigene Löschung
-  vor der Klassifizierung festhält (E25). `dry_run: true` löscht nichts und
-  antwortet `would_remove`, je Art die Anzahl und die ids, oder die Ablehnung
-  der Löschung (Issue #894).
+- `portfolixir.classifications.delete` — ein Aufruf entfernt den Baum mit jeder
+  Kategorie, jeder Zuordnung eines Wertpapiers darin, jedem Zielgewicht auf
+  seinen Kategorien und jedem Zielplan dazu; das Audit-Journal hält jede dieser
+  Zeilen als eigene Löschung vor der Klassifizierung fest (E25). `dry_run:
+  true` löscht nichts und antwortet `would_remove`, je Art die Anzahl und die
+  ids, oder die Ablehnung der Löschung (Issue #894).
 - `portfolixir.classifications.categories.update`
 - `portfolixir.classifications.categories.delete` — ein Aufruf entfernt die
   Kategorie mit ihren Unterkategorien in jeder Tiefe, den Zuordnungen zu
@@ -8123,35 +8108,37 @@ lässt sich nicht lesen.
   eingrenzt, `view` allein für die View über jedes Portfolio (#901), oder
   keines von beiden für jedes Portfolio in EUR (#1091).
 - `portfolixir.portfolios.risk`
-- `portfolixir.policy_rules.list` — die gespeicherten Regeln mit der am
-  `as_of` geltenden Version (ADR-0049); die Beschreibung weist den Agenten an,
-  sie hier zu lesen, statt sie zu wiederholen, nennt jede eine gespeicherte
-  Regel, wer sie auch geschrieben hat, und verweist für ihren Autor auf das
-  Audit-Journal.
+- `portfolixir.policy_rules.list` — die gespeicherten Regeln mit der am `as_of`
+  geltenden Version (ADR-0049); ein Agent liest sie hier, statt sie zu
+  wiederholen. Jede ist eine gespeicherte Regel, wer sie auch geschrieben hat,
+  und ihren Autor nennt das Audit-Journal.
 - `portfolixir.policy_rules.get` — eine Regel mit ihrer ganzen
   Versionsgeschichte.
 - `portfolixir.policy_rules.create` — legt eine Regel mit ihrer ersten Version
-  an; die Beschreibung enthält die Kennzahl-Tabelle und die Skalen und sagt,
+  an; die Beschreibung sagt, welcher Gegenstand zu welcher Kennzahl passt, und
   dass eine Version dauerhaft ist, sobald sie gilt: Die Regel lässt sich dann
   nur noch beenden.
 - `portfolixir.policy_rules.add_version` — die Änderung: eine neue Version,
   nie ein Überschreiben, und dauerhaft, sobald sie gilt. Sie schließt die
   geltende Version am Vortag und ersetzt jede geplante ab ihrem Datum; deshalb
   ist sie als destruktiv markiert und gehört zu den Admin-Tools.
-- `portfolixir.policy_rules.rename` — nur der Name; die Beschreibung sagt,
-  dass Umbenennen keine Version anlegt und die Versionen unverändert bleiben.
+- `portfolixir.policy_rules.rename` — nur der Name: Umbenennen legt keine
+  Version an, und die Versionen bleiben unverändert.
 - `portfolixir.policy_rules.retire` — beendet die geltende Version; alles
   bleibt lesbar.
 - `portfolixir.policy_rules.delete` — nur für eine Regel, an der nie gemessen
   wurde.
 - `portfolixir.portfolios.policy_findings` — wurde eine Linie überschritten?
   Die heute geltenden Regeln als Befunde; `status=breached` ist die
-  Alarmliste, und die Beschreibung sagt, dass nicht bestimmbar nie bestanden
-  ist.
+  Alarmliste, und nicht bestimmbar ist nie bestanden.
 - `portfolixir.portfolios.cash_target`
 - `portfolixir.portfolios.set_cash_target`
-- `portfolixir.portfolios.income`
-- `portfolixir.portfolios.performance` — Bereichs-Zwilling von `portfolixir.views.performance`.
+- `portfolixir.portfolios.income` — die Erträge eines Portfolios, und ohne
+  `portfolio_id` die aller Portfolios (`GET /api/v1/income`, wo das `limit` des
+  Werkzeugs als `transactions_limit` gesendet wird).
+- `portfolixir.portfolios.performance` — Bereichs-Zwilling von
+  `portfolixir.views.performance`. Beide nehmen `calendar`, das Rendite und
+  Ergebnis jedes Monats und Jahres ergänzt.
 - `portfolixir.portfolios.benchmark` — Bereichs-Zwilling von `portfolixir.views.benchmark`.
 - `portfolixir.portfolios.contribution` — Bereichs-Zwilling von `portfolixir.views.contribution`;
   welche Position wie viel zum Geldergebnis eines Zeitraums beigetragen hat

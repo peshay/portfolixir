@@ -301,39 +301,33 @@ describe("the dashboard and period tools", () => {
   it("say what they hold, take and answer", () => {
     const says: Says = {
       [LIST]: {
-        "what a dashboard carries": /name, lock_version, in_menu, read_only/,
-        "how get takes a template": /get takes a template's key as template/,
-        "where the kinds are": /data\.widgets, the catalogue: widgets, each kind's key/,
-        "a kind's sizes and full form": /sizes, full_form \(what its full size draws\)/,
-        "a kind's source, period rule and view": /source, period rule .* scope \(view: settings\.view_id\)/,
-        "what stands beside the kinds": /groups; grid \(.*\); periods; limits/,
-        "how large each size is": /families S 3x2, M 6x2, L 6x4, XL 12x4; row 12x1, content height/,
-        "the periods and the quick choice": /data\.periods, data\.quick/
+        "where the kinds are": /include=widgets: data\.widgets is the catalogue/,
+        "a kind's sizes and full form": /widget kinds with their sizes/,
+        "a kind's source, period rule and view": /periods and scope/,
+        "the periods and the quick choice": /data\.periods .* data\.quick/
       },
       [GET]: {
-        "what an item carries": /title and source \(routes it draws; both read-only, put ignores them\)/
+        "what an item carries": /title and source, the routes it draws, are read-only/
       },
       [PUT]: {
-        "what a create takes": /create \{name, layout, view_id\?\}/,
-        "what a copy takes": /copy template \(key; name\?, view_id\?\)/,
+        "what a create takes": /Without id: \{name, layout, view_id\?\}/,
+        "what a copy takes": /a template's key to copy it/,
         "what a replace takes": /\{name, layout, lock_version\} replaces/,
-        "how to make room": /arrange "push" \+ arranged_index: others make room; else an overlap is 422/,
-        "what a rename and a move take": /No layout: \{name, position, view_id or null, lock_version\?\}/,
-        "where sizes and periods stand": /Sizes, periods: list/,
-        "which widget keeps a figure and a level": /mode, level: performance row/,
-        "which keeps its table and its falls": /mode, depth: dips/,
-        "what a stale write answers": /Stale: 409 \+ stored dashboard/,
-        "what a bad item answers": /bad item: 422, index, field, reason/,
-        "whose write it is": /Journaled under the token/
+        "how to make room": /unless arrange "push" with arranged_index makes the others give way/,
+        "what a rename and a move take": /without layout only name, position or view_id/,
+        "where sizes and periods stand": /kinds and sizes: portfolixir\.dashboards\.list with include=widgets/,
+        "which widget keeps a figure and a level": /mode and level belong to the performance row/,
+        "which keeps its table and its falls": /mode and depth to dips/,
+        "what a stale write answers": /An old lock_version: 409 with the stored dashboard/,
+        "what a bad item answers": /A bad item: 422 with its index, field and reason/
       },
-      [DELETE]: { "what it leaves": /deletes nothing else/ },
+      [DELETE]: { "what it leaves": /and nothing else/ },
       [PERIOD]: {
         "a period's key": /saved:<id>/,
         "how many there are": /at most 50/,
-        "what a stale change answers": /stale lock_version 409 with the stored period/,
-        "how to delete one": /delete: true deletes/,
-        "how to set the quick choice": /quick: \[keys\] alone sets/,
-        "whose write it is": /Journaled under your token/
+        "what a stale change answers": /an old one 409 with the stored period/,
+        "how to delete one": /delete true removes it/,
+        "how to set the quick choice": /quick alone sets the period keys/
       }
     };
 

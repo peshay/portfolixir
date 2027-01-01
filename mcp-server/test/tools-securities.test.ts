@@ -235,84 +235,58 @@ describe("the security tools", () => {
   //   does and which identities resolve afterwards.
   const catalog: Says = {
     [LIST]: {
-      "when a quote is stale": /stale_quote \(no quote newer than 7 days, INCLUDING never-priced\)/,
-      "which logos are missing": /missing_logo \(none and unlocked, or file gone\)/,
-      "whom these three leave out": /none of these three holds a benchmark or a retired security/,
+      "when a quote is stale": /stale_quote \(none in 7 days\)/,
+      "which logos are missing": /missing_logo/,
+      "whom these three leave out": /these three skip benchmarks and retired ones/,
       "when a security is on two scales": /two_scales \(/,
-      "which quotes are implausible": /implausible_quote \(held or not: see findings' held;/,
-      "what a currency mismatch is": /currency_mismatch \(the provider's stated currency differs/,
-      "whom these two leave out": /both no benchmark, retired if held/,
-      "what these two add": /findings and computation_basis/,
+      "which quotes are implausible": /implausible_quote \(under 1\/2 or over 2x a booking's price that week\)/,
+      "what a currency mismatch is": /currency_mismatch/,
       "what an asset class outside the set adds":
-        /asset_class_outside_set \(stored asset_class not a class\) adds note, remedy/,
-      "that fields wins over projection": /supersedes projection/,
-      "what is_retired lists": /is_retired=true lists only the retired securities, false leaves them out/
+        /asset_class_outside_set/,
+      "what is_retired lists": /is_retired: true lists only those, false leaves them out/
     },
     [GET]: {
       "the thesis derived from the log": /thesis_state/,
       "where a merged security went": /merged_into/,
-      "which securities have a bond reading": [/bond, for/, /maturity or coupon/],
-      "what a bond's nominal is": /nominal_held \(quantity × 100, a unit being a hundredth of the face amount\)/,
-      "a bond's figures and their basis": [
-        /remaining_term/,
-        /current_yield/,
-        /yield_to_maturity/,
-        /computation_basis/
-      ],
-      "which way two scales differ": /two_scales, .* direction forward .* or reverse/
+      "what a bond's nominal is": /a unit is a hundredth of the face amount/,
+      "a bond's figures and their basis": [/remaining_term/, /current_yield/, /yield_to_maturity/],
+      "which way two scales differ": /two_scales .*too high \(direction forward\) or too low \(reverse\)/
     },
-    [CREATE]: { "the text rule of attributes": /Every key of attributes, at any depth/ },
+    [CREATE]: { "the text rule of attributes": /A key of attributes is one line of at most 255 characters/ },
     [UPDATE]: {
-      "the text rule of attributes": /Every key of attributes, at any depth/,
-      "when the currency freezes": /currency_code freezes once the security has a transaction or a quote/,
-      "what stops its quote sync": /feed MANUAL or NONE stops its quote sync/,
+      "what stops its quote sync": /feed MANUAL or NONE stops the quote sync/,
       "which identifiers it refuses, and how":
-        /422 naming the field: an isin whose check digit agrees, a WKN of six letters or digits, a ticker_symbol of printable ASCII/,
-      "what a name loses": /format characters/
+        /isin needs a check digit that agrees, a WKN six letters or digits, a ticker_symbol printable ASCII, else 422 naming the field/
     },
     [`${UPDATE} > security > currency_code`]: {
-      "when it freezes": /Frozen once the security has a transaction or a quote/
+      "when it freezes": /fixed once the security has a transaction or a quote/
     },
     [`${UPDATE} > security > is_retired`]: {
-      "the checks a retired security leaves": [/stale_quote/, /missing_quote/, /missing_logo/, /scheduled quote sync/],
-      "the way back": /false restores/,
-      "what it does to the performance": [/TTWROR/, /#610/]
+      "the checks a retired security leaves": [/stale_quote/, /missing_quote/, /missing_logo/, /no quote sync/],
+      "the way back": /false takes it back/,
+      "what it does to the performance": /can change past returns/
     },
     [DELETE]: {
       "which rule keeps it": /policy_rules/,
       "what to do when no merge carries what refers to it": /retire.*portfolixir\.securities\.update with is_retired true/,
-      "what goes with it": /category assignments, position targets, position bucket overrides/,
-      "that nothing goes unnamed": /no cascade/
+      "what goes with it": /category assignments, position targets, bucket overrides/,
+      "that nothing goes unnamed": /category assignments, position targets, bucket overrides and former ISINs go with it/
     },
-    [ISIN_CHANGE]: { "which ISIN it refuses": /check digit/ },
+    [`${ISIN_CHANGE} > new_isin`]: { "which ISIN it refuses": /a valid check digit/ },
     [MERGE]: {
-      "when it needs a choice of ISIN": /identity_choice is required when both securities carry an ISIN/,
       "whose choice it is": /never preselected/,
-      "what each choice does": [/keep_target_isin keeps the target's ISIN/, /adopt_source_isin gives the target the source's/],
-      "whose quote stays": /target's quote wins/,
-      "what moves": /category assignments, position targets/,
-      "which identities resolve": [
-        /every identity the merge checks resolves to the target/,
-        /securities merged into either before/
-      ],
-      "that it leaves none unresolved": /identity_unresolvable/
+      "whose quote stays": /the target keeps its quotes/,
+      "what moves": /Bookings, events, categories and targets move/
     },
     [MERGE_PREVIEW]: {
-      "the outcome of each choice": /after_by_identity_choice/,
-      "the quotes typed by hand that collide": /manual_collisions/,
-      "the provider's currency a target without one takes":
-        /provider_currency if it differs, carried to a target with none/,
-      "how the pooled lots restate the gains": [/fifo_realized/, /close year/, /open_lots/, /fifo_basis/],
-      "the trades without a gain": /unavailable_trades/,
-      "what an unchanged total leaves open": /no realized amount and no open cost moves; which lot a sale closes/,
-      "the external flows that move": [/flow_changes/, /boundary_removed/, /flow_basis/],
-      "whose average its result is": /moving-average/
+      "the outcome of each choice": /identity_choice_required: both carry an ISIN/,
+      "the quotes typed by hand that collide": /manual_collisions: prices entered by hand that go/
     }
   };
 
   for (const tool of [CREATE, UPDATE]) {
     catalog[`${tool} > security > coupon_rate`] = { "its scale": /percent of face/ };
-    catalog[`${tool} > security > face_value_currency_code`] = { "which codes it takes": [/ISO 4217/, /currency_code/] };
+    catalog[`${tool} > security > face_value_currency_code`] = { "which codes it takes": /as currency_code/ };
   }
 
   it("say what a security's answer holds and what a change or a merge does", () => {
@@ -329,27 +303,16 @@ describe("the security tools", () => {
     assertSays({
       [METRICS]: {
         "whose currency it is in": /own currency/,
-        "what a metric below its minimum answers": [/insufficient_data/, /NOT a reason to retry/],
-        "where the minimum stands": [/required, the minimum it needs/, /window null/],
-        "that it carries no verdict": /no signal, recommendation, rating, score or action/
+        "what a metric below its minimum answers": [/insufficient_data/, /Null without insufficient_data is undefined/],
+        "where the minimum stands": /required, the fewest it needs/
       },
       [DOSSIER]: {
-        "the read of each part": [
-          /\bsecurity: portfolixir\.securities\.get/,
-          /\bholdings: .*portfolixir\.holdings\.list.*portfolixir\.holdings\.by_security/,
-          /\bmetrics: portfolixir\.securities\.metrics/,
-          /\bresearch: .*portfolixir\.notes\.list/,
-          /\bevents: .*portfolixir\.events\.list/,
-          /\bcategories: .*portfolixir\.classifications\.list/
-        ],
+        "the read of each part": /parts names the reads/,
         "what a row of its holdings is":
-          /holdings: rows, one per depot \(securities account\) holding it, across portfolios/,
-        "which plan its targets are from": /targets: [^.]*each portfolio's active plan of the unscoped view/,
-        "where a view's plan is": /a view's plan: portfolixir\.targets\.list_positions view=/,
-        "where the drift is": /targets\.drift names the drift read/,
-        "what is left out": /quotes, trades, lots and transactions/,
-        "where a merged security went": /errors\.merged_into/,
-        "its basis": /computation_basis/
+          /holdings has a row per depot and a total/,
+        "which plan its targets are from": /each portfolio's active plan without a view/,
+        "what is left out": /Not in it: quotes, trades, lots, transactions/,
+        "where a merged security went": /errors\.merged_into/
       }
     });
   });
@@ -436,32 +399,29 @@ describe("the quote and exchange-rate tools", () => {
   it("say what stops a sync, what pins a quote and what a backfill derives", () => {
     assertSays({
       [QUOTES_SYNC]: {
-        "what stops every sync": /manual_feed \(feed MANUAL or NONE: every sync stops\)/,
-        "when a retired security syncs": /retired security syncs here; the scheduled and full runs skip it/,
+        "what stops every sync": /manual_feed \(its feed is MANUAL or NONE\)/,
+        "when a retired security syncs": /A retired security is synced only this way/,
         "when it stores nothing":
-          /currency_mismatch or invalid_currency \(another or no currency code stated: nothing stored\)/
+          /currency_mismatch or invalid_currency \(nothing stored\)/
       },
       [QUOTES_LIST]: { "the adjusted close and a row's basis": [/adjusted_close/, /provider_mirror/] },
-      [QUOTES_UPSERT]: { "whose quotes they become": /stored as manual/, "what it replaced": /replaced/ },
+      [QUOTES_UPSERT]: { "whose quotes they become": /the quote sync leaves it alone until portfolixir\.quotes\.release/, "what it replaced": /replaced/ },
       [QUOTES_RELEASE]: {
-        "what the journal keeps": /journaled under your token/,
         "what a released date holds next":
-          /The next quote sync .* stores the provider's close for a released date where sync_adapter is true/,
-        "what to read first": /portfolixir\.quotes\.manual/,
-        "where the operator does it": /Quotes tab/
+          /The next portfolixir\.quotes\.sync stores the provider's close where sync_adapter is true/,
+        "what to read first": /portfolixir\.quotes\.manual/
       },
       [QUOTES_MANUAL]: {
         "the runs of manual quotes": /stretch/,
         "whether a sync refills a day": /sync_adapter/,
-        "what a range's release removes": /range \{from, to, count\}/,
+        "what a range's release removes": /from and to add range: what releasing it removes/,
         "what releases them": /portfolixir\.quotes\.release/
       },
       [RATES_SYNC]: {
-        "what history is": /BACKFILL/,
+        "what history is": /scope history: the whole series, once/,
         "what a day without a rate stays": /stays excluded/,
         "the settlement legs it derives, and each reason it skipped one":
-          /settlement_legs: .*derived, skipped_no_rate, skipped_changed, skipped_zero_amount/,
-        "that the daily sync derives none": /latest derives none/
+          /settlement_legs counts them/
       }
     });
   });

@@ -1146,8 +1146,9 @@ count of its unconverted payments, so it can be drilled (#1293), and
 "Per position" then says the payments could not be converted instead of
 "nothing booked"; the note names an interest payment that names no security
 as "Interest". The report is also
-available over the API (`GET /api/v1/portfolios/:id/income`) and the
-`portfolixir.portfolios.income` MCP tool.
+available over the API (`GET /api/v1/portfolios/:id/income`, across all
+portfolios `GET /api/v1/income`) and the `portfolixir.portfolios.income` MCP
+tool.
 
 ### Snapshots (what if I had kept it?)
 
