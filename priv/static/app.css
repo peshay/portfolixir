@@ -14207,6 +14207,12 @@ dialog.merge-dialog {
   pointer-events: none;
 }
 
+/* An option is a <label>, which stacks from the top (`label`'s own rule):
+   its text stands in its middle, at every width. */
+.movers-switch .segmented-control__option {
+  align-content: center;
+}
+
 /* The chosen ranking is filled with the accent, as every widget's own
    switch's chosen part is (`.widget-switch`; board
    ux-design-2026-12-10-sprint39/02, rule 1; the polish list's line on
@@ -21835,9 +21841,7 @@ th .table-sort.dips-sort {
      option as wide as its words, as „Im Depot · Katalog“ is (board 02,
      rule 1: the other switches are the same; the S39 closing act, the
      design critic's finding 6: W3 drew it across the tile, each option
-     half of it, as the compact form's switch was). An option is a
-     <label>, which stacks from the top (`label`'s own rule): its text
-     stands in its middle (the S39 closing act, finding 3 of Lane W). */
+     half of it, as the compact form's switch was). */
   .dashboard-grid > .dashboard-widget .movers-switch {
     display: inline-grid;
     grid-auto-columns: max-content;
@@ -21846,7 +21850,6 @@ th .table-sort.dips-sort {
   }
 
   .dashboard-grid > .dashboard-widget .movers-switch .segmented-control__option {
-    align-content: center;
     justify-content: center;
     min-height: 44px;
     font-size: 15px;

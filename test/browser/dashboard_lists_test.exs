@@ -181,7 +181,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   drawn, its options 44 px high with their text in their middle
   #   (± 2 px; the S39 closing act), the chosen one filled with the accent
   #   (the polish list's line on this switch), and each position draws one
-  #   ranking with seven rows a half, each row inside its tile.
+  #   ranking with seven rows a half, each row inside its tile. Its text
+  #   stands in the middle at 1200 x 900 too (Sprint 45; it touched the
+  #   switch's upper edge there).
   # - Under a tile width of 440 px the halves stand one under the other,
   #   from it side by side, at L and at M (three and three); every name
   #   stands on one line in a cell of 120 px or more.
