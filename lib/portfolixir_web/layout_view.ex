@@ -1341,7 +1341,8 @@ defmodule PortfolixirWeb.LayoutView do
                 this.tooltip.className = "sunburst-tooltip";
                 this.tooltip.hidden = true;
                 this.tooltip.setAttribute("role", "status");
-                document.body.appendChild(this.tooltip);
+                // In a dialog its own, which the page's would lie under.
+                (this.el.closest("dialog") || document.body).appendChild(this.tooltip);
 
                 // #1366 (Sprint 24 P1's build on #1388): pointer events, so
                 // a touch is told from a mouse. A tap's compatibility mouse
@@ -1616,6 +1617,136 @@ defmodule PortfolixirWeb.LayoutView do
                 if (event) {
                   this.pushEventTo(this.el, event, {});
                 }
+              }
+            };
+
+            // The dialog „Widget hinzufügen“ (Sprint 46, lane V;
+            // `PortfolixirWeb.Dashboard.AddDialog`; board
+            // ux-design-2027-01-01-sprint46/02): the preview as wide as the
+            // widget will be on the dashboard under it, the list walked by
+            // the arrow keys, and the focus where a narrow window's step went.
+            Hooks.WidgetAdd = {
+              // The list and the look stand side by side (`app.css`, lane V).
+              beside: function () { return window.matchMedia("(width >= 900px)").matches; },
+              mounted: function () {
+                var self = this;
+                var el = this.el;
+                this.step = el.dataset.step;
+                this.onKeydown = function (event) { self.walk(event); };
+                // What a press in the preview may not do is leave the page: the
+                // edit under the dialog is not stored yet. A link opens a tab of
+                // its own, which LiveView then leaves to the browser; a form
+                // that would load a page is not sent.
+                this.onClick = function (event) {
+                  var link = event.target.closest && event.target.closest(".widget-add__stage a[href]");
+                  if (!link || (link.getAttribute("href") || "").charAt(0) === "#") return;
+                  link.target = "_blank";
+                  link.rel = "noopener";
+                };
+                this.onSubmit = function (event) {
+                  var form = event.target;
+                  if (form.closest(".widget-add__stage") && !form.hasAttribute("phx-submit")) event.preventDefault();
+                };
+                el.addEventListener("keydown", this.onKeydown);
+                el.addEventListener("click", this.onClick, true);
+                el.addEventListener("submit", this.onSubmit, true);
+                // The page under the dialog stays where it is. The room of its
+                // scroll bar is kept, so the dashboard keeps the width the
+                // preview is measured by.
+                var page = document.documentElement;
+                if (window.innerWidth > page.clientWidth) page.style.scrollbarGutter = "stable";
+                page.style.overflow = "hidden";
+                this.sizes = new ResizeObserver(function () { self.fit(); });
+                this.watch();
+                this.fit();
+                // Beside an empty place the first kind is shown at once.
+                if (!el.dataset.kind && this.beside()) {
+                  var first = el.querySelector("[role='radio']");
+                  if (first) this.pushEvent("add_look", { kind: first.dataset.kind });
+                }
+              },
+              updated: function () {
+                this.watch();
+                this.fit();
+                var step = this.el.dataset.step;
+                if (step === this.step) return;
+                this.step = step;
+                if (this.beside()) return;
+                // The control pressed is gone with its step.
+                var to = step === "look"
+                  ? this.el.querySelector("#widget-add-look-title")
+                  : this.row(this.el.dataset.kind);
+                if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: "nearest" }); }
+              },
+              destroyed: function () {
+                clearTimeout(this.pending);
+                this.sizes.disconnect();
+                document.documentElement.style.overflow = "";
+                document.documentElement.style.scrollbarGutter = "";
+                this.el.removeEventListener("keydown", this.onKeydown);
+                this.el.removeEventListener("click", this.onClick, true);
+                this.el.removeEventListener("submit", this.onSubmit, true);
+              },
+              row: function (kind) {
+                return kind && document.getElementById("widget-add-kind-" + kind);
+              },
+              // A group of radio buttons: the arrow keys go to the next one and
+              // look at it, where the look stands beside the list, once the key
+              // rests; each look starts reads. Enter and the space bar press it.
+              walk: function (event) {
+                var at = event.target.closest && event.target.closest("[role='radio']");
+                if (!at || event.ctrlKey || event.metaKey || event.altKey) return;
+                var rows = Array.prototype.slice.call(at.parentNode.querySelectorAll("[role='radio']"));
+                var i = rows.indexOf(at);
+                var last = rows.length - 1;
+                var to = { ArrowDown: i === last ? 0 : i + 1, ArrowRight: i === last ? 0 : i + 1,
+                  ArrowUp: i === 0 ? last : i - 1, ArrowLeft: i === 0 ? last : i - 1,
+                  Home: 0, End: last }[event.key];
+                if (to === undefined) return;
+                event.preventDefault();
+                rows[to].focus();
+                clearTimeout(this.pending);
+                if (!this.beside()) return;
+                var self = this;
+                this.pending = setTimeout(function () {
+                  self.pushEvent("add_look", { kind: rows[to].dataset.kind });
+                }, 250);
+              },
+              // The stage of this look, the page's dashboard and the preview in
+              // it: each can change its size on its own.
+              watch: function () {
+                var self = this;
+                var stage = this.el.querySelector(".widget-add__stage");
+                if (stage === this.stage) return;
+                this.stage = stage;
+                this.sizes.disconnect();
+                if (!stage) return;
+                this.js().ignoreAttributes(stage, "style");
+                this.js().ignoreAttributes(this.el, "data-columns");
+                this.like = document.querySelector(this.el.dataset.like);
+                [stage, stage.firstElementChild, this.like].forEach(function (node) {
+                  if (node) self.sizes.observe(node);
+                });
+              },
+              // The preview is laid out at the width of the page's dashboard, so
+              // the widget takes the width and the form it will have there; what
+              // is wider than the stage is drawn smaller, never cut.
+              fit: function () {
+                var stage = this.stage;
+                var tile = stage && stage.querySelector("[data-widget-kind]");
+                if (!tile) return;
+                var wide = this.like && getComputedStyle(this.like);
+                var width = wide
+                  ? this.like.clientWidth - parseFloat(wide.paddingLeft) - parseFloat(wide.paddingRight)
+                  : stage.clientWidth;
+                stage.style.setProperty("--preview-width", width + "px");
+                var grid = getComputedStyle(tile.parentNode).gridTemplateColumns.split(" ").length;
+                this.el.dataset.columns = grid === 12 ? "grid" : "one";
+                var inset = getComputedStyle(stage);
+                var room = stage.clientWidth - parseFloat(inset.paddingLeft) - parseFloat(inset.paddingRight);
+                var scale = Math.min(1, room / tile.offsetWidth);
+                stage.style.setProperty("--preview-scale", scale === 1 ? "none" : "scale(" + scale + ")");
+                stage.style.setProperty("--preview-height", Math.ceil(stage.firstElementChild.offsetHeight * scale) + "px");
               }
             };
 

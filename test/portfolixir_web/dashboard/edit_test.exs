@@ -54,7 +54,7 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
   defp step(edit, {:resize, kind, size, order}),
     do: Edit.resize(edit, key(edit, kind), size, order)
 
-  defp step(edit, {:add, kind}), do: Edit.add(edit, kind)
+  defp step(edit, {:add, kind, size}), do: Edit.add(edit, kind, size)
   defp step(edit, {:remove, kind}), do: Edit.remove(edit, key(edit, kind))
 
   defp step(edit, {:reorder, kind, direction}),
@@ -358,7 +358,9 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
     ]
 
     assert wrong(rows, refused) == []
-    assert Edit.add(edit(@three), "nonsense") == :error
+    assert Edit.add(edit(@three), "nonsense", "S") == :error
+    assert Edit.add(edit(@three), "movers", "XL") == :error
+    assert Edit.add(edit(@three), "movers", "full") == :error
 
     keys = for raw <- [1, "3", 4, "999", "x", nil], do: Edit.key(edit(@three), raw)
     assert keys == [1, 3, nil, nil, nil, nil]
@@ -448,7 +450,7 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
       {"a size", @three, {:resize, "performance", "XL"},
        {@three, ["dips", "movers"], "performance"}},
       {"a removal", @three, {:remove, "performance"}, {@three, ["dips"], "performance"}},
-      {"an addition", @three, {:add, "snapshots"}, {@three, [], nil}}
+      {"an addition", @three, {:add, "snapshots", "S"}, {@three, [], nil}}
     ]
 
     undone = fn places, step ->

@@ -256,13 +256,17 @@ async function tileWalk(browser, at) {
     "after the resize to M the total's figure is cut out of its tile: " + JSON.stringify(figure)
   );
 
-  // The S32 closing act's UAT, finding 8: „Kennzahlen“ added from the
-  // drawer at S keeps its last line in its tile, the cash's since Sprint 43
-  // K2; its note's „Rückgängig“ lies clear of the open drawer; Ctrl+Z takes
-  // the add back and says so where it can be read, in the drawer's status.
-  await page.click("[data-role='edit-catalogue-toggle'], #dashboard-catalogue-toggle");
-  await page.waitForSelector(".dashboard-catalogue.is-open", { timeout: 10000 });
-  await page.click("[data-role='edit-add'][data-kind='wealth_key_figures']");
+  // The S32 closing act's UAT, finding 8: „Kennzahlen“ added at S keeps its
+  // last line in its tile, the cash's since Sprint 43 K2; with „Widget
+  // hinzufügen“ closed its note's „Rückgängig“ is free; Ctrl+Z takes the add
+  // back and says so.
+  await page.click("[data-role='add-open']");
+  await page.click("#widget-add-kind-wealth_key_figures");
+  await page.click("[data-role='add-size'][data-size='S']");
+  await page.click("[data-role='add-widget']");
+  await page.waitForSelector("[data-role='add-said']:not(:empty)", { timeout: 10000 });
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#widget-add", { state: "detached", timeout: 10000 });
   await page.waitForSelector("[data-widget-kind='wealth_key_figures'] [data-role='kf-part'][data-part='cash']", { timeout: 10000 });
   await settle(page);
   // As full as an S gets, whatever this walk's seed books: five lines, three
@@ -279,9 +283,8 @@ async function tileWalk(browser, at) {
     const rect = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
     const w = document.querySelector("[data-widget-kind='wealth_key_figures']");
     const undo = w.querySelector("[data-role='edit-undo']");
-    const drawer = document.querySelector(".dashboard-catalogue.is-open");
     let covered = false;
-    if (undo && drawer) {
+    if (undo) {
       const u = undo.getBoundingClientRect();
       const top = document.elementFromPoint(u.left + u.width / 2, u.top + u.height / 2);
       covered = top !== null && !undo.contains(top);
@@ -304,11 +307,11 @@ async function tileWalk(browser, at) {
     added.shares.length === 5 && added.shares.every((r) => r.width > 0 && r.right <= added.tile.right + 0.5),
     "„Kennzahlen“ at S cuts a share at its tile's side: " + JSON.stringify(added)
   );
-  check(added.undo && !added.covered, "the open drawer lies over the note's „Rückgängig“: " + JSON.stringify(added));
+  check(added.undo && !added.covered, "the note's „Rückgängig“ is covered: " + JSON.stringify(added));
   await page.keyboard.press("Control+z");
   await page.waitForFunction(() => !document.querySelector("[data-widget-kind='wealth_key_figures']"), null, { timeout: 10000 });
   const undone = await page.evaluate(() => {
-    const status = document.getElementById("dashboard-catalogue-status");
+    const status = document.getElementById("dashboard-edit-status");
     const r = status.getBoundingClientRect();
     return { text: status.textContent.trim(), top: r.top, bottom: r.bottom, height: window.innerHeight };
   });
@@ -999,7 +1002,7 @@ async function editWalk(browser, at) {
     return {
       handle: shown(document.querySelector("[data-role='edit-handle']")),
       sizes: shown(document.querySelector("[data-role='edit-size']")),
-      catalogue: shown(document.querySelector("[data-role='edit-catalogue']")),
+      add: shown(document.querySelector("[data-role='add-open']")),
       up: shown(up),
       upHeight: up.getBoundingClientRect().height,
       removeHeight: remove.getBoundingClientRect().height,
@@ -1012,7 +1015,7 @@ async function editWalk(browser, at) {
   // a size changes what the phone shows, and W5 offers the switch; on
   // 2026-12-02 it changed nothing.
   check(compact.sizes, "the compact class shows no size switch");
-  check(!compact.catalogue, "the compact class shows the catalogue");
+  check(compact.add, "the compact class shows no way to add a widget");
   check(compact.up, "the compact class shows no reorder");
   check(compact.upHeight >= 44 && compact.removeHeight >= 44, "a compact edit control is under 44 px: " + JSON.stringify(compact));
   check(compact.page <= 0, "the page scrolls sideways by " + compact.page + " px at 393 px");

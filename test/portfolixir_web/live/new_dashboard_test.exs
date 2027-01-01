@@ -148,8 +148,8 @@ defmodule PortfolixirWeb.NewDashboardTest do
   # - „Leer beginnen“ opens the dialog „Leeres Dashboard“ with an empty
   #   name; „Anlegen“ stores a dashboard with an empty layout under the
   #   name, at the end of the menu, one journaled create under the UI's
-  #   actor, and opens it in the edit mode with the catalogue open, the
-  #   focus in the catalogue.
+  #   actor, and opens it in the edit mode with „Widget hinzufügen“ open,
+  #   which takes the focus.
   # - Outside the edit the empty dashboard says it is empty and links
   #   „Alle Widgets“.
   test "„Leer beginnen“ stores an empty dashboard and opens it", %{conn: conn} do
@@ -180,8 +180,8 @@ defmodule PortfolixirWeb.NewDashboardTest do
 
     {:ok, editing, _html} = live(conn, asked)
     assert has_element?(editing, "[data-role='dashboard-grid'][data-editing='true']")
-    assert has_element?(editing, "#dashboard-catalogue.is-open")
-    assert_push_event(editing, "dashboard-edit-focus", %{ids: ["dashboard-catalogue-close" | _]})
+    assert has_element?(editing, "#widget-add")
+    refute_push_event(editing, "dashboard-edit-focus", %{})
 
     {:ok, opened, _html} = live(conn, path <> "?locale=de")
     assert has_element?(opened, "[data-role='dashboard-empty']", "leer")
