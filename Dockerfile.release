@@ -12,7 +12,7 @@
 # tag this used to name was frozen and shipped an OTP with published TLS-client
 # advisories (the 2026-09-24 runtime hotfix). toolchain_test pins the parity
 # with CI.
-FROM hexpm/elixir:1.19.7-erlang-27.3.4.21-debian-bookworm-20261123-slim@sha256:793d9505a337c96cdca8a93b4b2773060989985391c16b8ab7740f3a059d29bc AS build
+FROM hexpm/elixir:1.19.7-erlang-27.3.4.21-debian-bookworm-20261218-slim@sha256:8b360de21362546c6a949fcafb96f2fc7e24f37c9c7b8b04d7ba5165dbfe1266 AS build
 
 ENV MIX_ENV=prod \
     MIX_HOME=/opt/mix \
@@ -77,7 +77,7 @@ RUN mix compile && mix phx.digest && mix release
 # --- runtime stage ---------------------------------------------------------
 # The same Debian release the build stage was built on, because the bundled
 # ERTS links against its libraries; pinned by tag and digest.
-FROM debian:bookworm-20261123-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+FROM debian:bookworm-20261218-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 # The build stage's apt route (docker/apt-install.sh, #1092). The script and
 # the optional `build_ca` secret are mounted for this step only, so neither
