@@ -1577,6 +1577,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       base_currency: allocation.base_currency,
       total_value: decimal(allocation.total_value),
       unvalued_count: allocation.unvalued_count,
+      unvalued_position_count: allocation.unvalued_position_count,
       positions_included: include_positions?,
       min_drift: decimal(min_drift),
       categories_total: length(allocation.categories),
@@ -1804,7 +1805,10 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       drift_value: decimal(category.drift_value),
       child_target_sum: decimal(category.child_target_sum),
       conflict: category.conflict,
-      has_stale: category.has_stale
+      has_stale: category.has_stale,
+      # The held securities without a value its weight leaves out, in it and
+      # in its subcategories (Sprint 43).
+      unvalued_position_count: category.unvalued_position_count
     }
 
     if include_positions? do

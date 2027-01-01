@@ -40,6 +40,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
       total_with_cash: total,
       total_value: securities,
       total_cash: cash,
+      unvalued_cash_count: 0,
       cash_quote: Decimal.new("0.2"),
       base_currency: "EUR",
       by_asset_class: Composition.by_asset_class(positions, cash, total)
@@ -242,6 +243,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
 
       assert Floki.find(draw(size, %{}), "[data-role='kf-unvalued']") == []
 
+      # A cash account without an exchange rate is in no part either (Sprint
+      # 43, lens 1); „Gesamtwert“ beside it says so too.
+      for {left_out, count, words} <- [
+            {worth, 1, "1 position, 1 cash account without a value"},
+            {valuation([{"etf", "4000"}], "6000"), 2, "2 cash accounts without a value"}
+          ] do
+        page = draw(size, %{}, %{left_out | unvalued_cash_count: count})
+        assert {size, text(page, "[data-role='kf-unvalued']")} == {size, "⚠ " <> words}
+      end
+
       PrivacyMode.put(true)
       hidden = draw(size, %{}, worth)
       PrivacyMode.put(false)
@@ -262,6 +273,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
              ]
 
       assert text(page, "[data-role='kf-unvalued']") =~ "1 Position ohne Wert"
+
+      assert text(
+               draw("S", %{}, %{worth | unvalued_cash_count: 1}),
+               "[data-role='kf-unvalued']"
+             ) =~ "1 Position, 1 Verrechnungskonto ohne Wert"
+
       assert text(page, "[data-role='widget-scope']") == "Ansicht Alles"
 
       assert for(size <- ~w(S M row), do: text(draw(size, %{}), "[data-role='widget-scope']")) ==

@@ -243,7 +243,7 @@ msgstr "Violett"
 #: lib/portfolixir_web/live/classifications_live.ex:997
 #: lib/portfolixir_web/live/classifications_live.ex:3780
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:375
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:674
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:685
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:86
 #: lib/portfolixir_web/live/dashboard_live.ex:3387
 #: lib/portfolixir_web/live/new_dashboard_live.ex:298
@@ -335,7 +335,7 @@ msgstr "Aktuelle Bestände prüfen"
 #: lib/portfolixir_web/components/app_shell.ex:649
 #: lib/portfolixir_web/live/dashboard/widgets/crash_windows.ex:101
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:201
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:449
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:472
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:1225
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:175
 #: lib/portfolixir_web/live/dashboard_live.ex:6223
@@ -356,7 +356,7 @@ msgstr "Wertpapiere"
 
 #: lib/portfolixir_web/field_label.ex:46
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:965
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:672
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:683
 #: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:169
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:268
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:207
@@ -1925,10 +1925,10 @@ msgstr "Gesamt inkl. Cash"
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1465
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1783
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:2039
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:754
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:765
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:147
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:400
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:450
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:396
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:473
 #: lib/portfolixir_web/live/dashboard_live.ex:5614
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:870
 #: lib/portfolixir_web/live/portfolio_live.ex:1783
@@ -1937,8 +1937,8 @@ msgstr "Gesamt inkl. Cash"
 msgid "Cash"
 msgstr "Cash"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:475
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:510
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:498
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:533
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:767
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:792
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:118
@@ -1948,8 +1948,8 @@ msgstr "Cash"
 msgid "TTWROR"
 msgstr "TTWROR"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:592
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:595
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:615
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:618
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:600
 #: lib/portfolixir_web/live/portfolio_live.ex:3157
 #, elixir-autogen
@@ -1985,7 +1985,7 @@ msgstr "Klassifizierung"
 #: lib/portfolixir_web/live/classifications_live.ex:1257
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:638
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:975
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:673
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:684
 #: lib/portfolixir_web/live/journal/row.ex:105
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:863
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:867
@@ -1998,9 +1998,9 @@ msgstr "Kategorie"
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:640
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:990
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1691
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:542
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:553
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:751
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:564
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:762
 #, elixir-autogen
 msgid "Actual"
 msgstr "Ist"
@@ -2011,16 +2011,16 @@ msgstr "Ist"
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:833
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:890
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:904
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:542
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:554
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:752
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:553
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:565
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:763
 #, elixir-autogen
 msgid "Target"
 msgstr "Soll"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:644
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1004
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:555
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:566
 #: lib/portfolixir_web/policy_rule_label.ex:19
 #, elixir-autogen
 msgid "Drift"
@@ -3284,7 +3284,7 @@ msgstr "Wechselkurse werden synchronisiert…"
 
 #: lib/portfolixir_web/live/classifications_live.ex:876
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1585
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:641
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:652
 #: lib/portfolixir_web/live/securities_live.ex:2048
 #, elixir-autogen, elixir-format
 msgid "units"
@@ -4901,7 +4901,7 @@ msgstr "Eingesetztes Kapital im Zeitraum: Wert zum Periodenbeginn plus externe N
 msgid "Invested capital info"
 msgstr "Info zum eingesetzten Kapital"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:592
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:615
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:594
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:597
 #: lib/portfolixir_web/live/portfolio_live.ex:3157
@@ -5442,7 +5442,7 @@ msgstr "Kein Kurs"
 msgid "Stale quote"
 msgstr "Kurs veraltet"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:383
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:379
 #: lib/portfolixir_web/live/securities_live.ex:5296
 #, elixir-autogen, elixir-format
 msgid "Unclassified"
@@ -6463,6 +6463,7 @@ msgstr[1] "%{count} Konten"
 #: lib/portfolixir_web/live/buckets_live.ex:359
 #: lib/portfolixir_web/live/buckets_live.ex:1060
 #: lib/portfolixir_web/live/classifications_live.ex:3480
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:430
 #, elixir-autogen, elixir-format
 msgid "%{count} position"
 msgid_plural "%{count} positions"
@@ -6632,7 +6633,7 @@ msgid "All key figures → Holdings"
 msgstr "Alle Kennzahlen → Bestände"
 
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:174
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:450
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:473
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:113
 #: lib/portfolixir_web/live/dashboard_live.ex:4909
 #: lib/portfolixir_web/live/portfolio_live.ex:1906
@@ -6674,7 +6675,7 @@ msgstr "Bestand"
 msgid "Reset"
 msgstr "Zurücksetzen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:651
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:662
 #: lib/portfolixir_web/live/securities/bond_strip.ex:285
 #: lib/portfolixir_web/live/securities_live.ex:5437
 #, elixir-autogen, elixir-format
@@ -6703,9 +6704,9 @@ msgid "Cost"
 msgstr "Einstand"
 
 #: lib/portfolixir_web/live/classifications_live.ex:577
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:465
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:503
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:548
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:488
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:526
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:571
 #: lib/portfolixir_web/live/income_live.ex:631
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:270
 #, elixir-autogen, elixir-format
@@ -7992,7 +7993,7 @@ msgid "quantity"
 msgstr "Stückzahl"
 
 #: lib/portfolixir/imports/portfolio_performance.ex:907
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:651
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:662
 #, elixir-autogen, elixir-format
 msgid "price"
 msgstr "Kurs"
@@ -13961,6 +13962,7 @@ msgstr "Gebühren und Steuern in Einstand und Erlös · Erträge während der Ha
 msgid "Buys and sells need a depot. Deposits, removals, interest, fees, taxes and tax refunds book on a cash account alone."
 msgstr "Käufe und Verkäufe brauchen ein Depot. Einlagen, Entnahmen, Zinsen, Gebühren, Steuern und Steuererstattungen bucht ein Verrechnungskonto allein."
 
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:431
 #: lib/portfolixir_web/valuation_notes.ex:131
 #, elixir-autogen, elixir-format
 msgid "%{count} cash account"
@@ -14439,7 +14441,7 @@ msgctxt "journal kind"
 msgid "Tax profile"
 msgstr "Steuerprofil"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:541
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:552
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:169
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:146
 #: lib/portfolixir_web/live/journal_live.ex:269
@@ -17642,7 +17644,7 @@ msgid "nothing read yet"
 msgstr "noch nichts gelesen"
 
 #: lib/portfolixir_web/components/cycle_chart.ex:355
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:568
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:591
 #, elixir-autogen, elixir-format
 msgid "on %{date}"
 msgstr "am %{date}"
@@ -18512,7 +18514,7 @@ msgctxt "journal kind"
 msgid "Dashboard"
 msgstr "Dashboard"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:770
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:781
 #: lib/portfolixir_web/live/dashboard_live.ex:5655
 #, elixir-autogen, elixir-format
 msgid "%{pp} pp"
@@ -18713,7 +18715,7 @@ msgstr "Ein Snapshot markiert die Bestände eines Tages; nichts wird kopiert. �
 msgid "A window opens when the crash benchmark's close falls 10% or more below its last high and closes when it is back at that high; detected from the stored closes at every read, never stored."
 msgstr "Ein Fenster öffnet, wenn der Crash-Benchmark 10 % oder mehr unter seinem letzten Hoch schließt, und schließt, wenn er wieder auf diesem Hoch steht; bei jedem Lesen aus den gespeicherten Schlusskursen erkannt, nie gespeichert."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:483
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:491
 #, elixir-autogen, elixir-format
 msgid "Actual: the category's value ÷ the value of the portfolio's holdings and cash in the view, each priced by its latest quote, as Wealth's allocation reads it."
 msgstr "Ist: der Wert der Kategorie ÷ dem Wert von Beständen und Cash des Portfolios in der Ansicht, jeder zum letzten Kurs bewertet, wie die Allokation in Vermögen ihn liest."
@@ -18729,7 +18731,7 @@ msgid "Compare →"
 msgstr "Vergleichen →"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1141
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:497
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:508
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the allocation."
 msgstr "Die Allokation konnte nicht geladen werden."
@@ -18747,7 +18749,7 @@ msgstr "Die Crash-Fenster konnten nicht geladen werden."
 msgid "Couldn't load the snapshots."
 msgstr "Die Snapshots konnten nicht geladen werden."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:470
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:478
 #, elixir-autogen, elixir-format
 msgid "Edit targets →"
 msgstr "Ziele bearbeiten →"
@@ -18762,12 +18764,12 @@ msgstr "Tiefstes im Katalog"
 msgid "Lowest in the depot"
 msgstr "Tiefstes im Depot"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:708
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:719
 #, elixir-autogen, elixir-format
 msgid "No active plan on %{tree}: the actual weights alone."
 msgstr "Kein aktiver Plan auf %{tree}: nur die Ist-Gewichte."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:500
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:511
 #, elixir-autogen, elixir-format
 msgid "No classification to steer by yet."
 msgstr "Noch keine Klassifizierung zum Steuern."
@@ -18789,7 +18791,7 @@ msgstr "Kein Crash-Fenster in den Schlusskursen des Benchmarks."
 msgid "No open points."
 msgstr "Keine offenen Punkte."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:503
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:514
 #, elixir-autogen, elixir-format
 msgid "No portfolio yet."
 msgstr "Noch kein Portfolio."
@@ -18814,12 +18816,12 @@ msgstr "Nichts fällig in den nächsten %{days} Tagen."
 msgid "Performance by category"
 msgstr "Wertentwicklung nach Kategorien"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:697
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:708
 #, elixir-autogen, elixir-format
 msgid "Plan “%{plan}” on %{tree}"
 msgstr "Plan „%{plan}“ auf %{tree}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:699
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:710
 #, elixir-autogen, elixir-format
 msgid "Several active plans on %{tree}"
 msgstr "Mehrere aktive Pläne auf %{tree}"
@@ -18836,7 +18838,7 @@ msgstr "TTWROR in %{period}"
 msgid "TTWROR · %{period}"
 msgstr "TTWROR · %{period}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:698
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:709
 #, elixir-autogen, elixir-format
 msgid "Targets on %{tree}"
 msgstr "Ziele auf %{tree}"
@@ -19304,14 +19306,14 @@ msgstr "nach oben"
 msgid "Editing: nothing is stored until “Done”."
 msgstr "Bearbeiten: Gespeichert wird erst mit „Fertig“."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:680
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:691
 #, elixir-autogen, elixir-format
 msgid "%{count} at ±%{pp} pp or more"
 msgid_plural "%{count} at ±%{pp} pp or more"
 msgstr[0] "%{count} bei ±%{pp} pp oder mehr"
 msgstr[1] "%{count} bei ±%{pp} pp oder mehr"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:714
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:725
 #, elixir-autogen, elixir-format
 msgid "Portfolio %{name}"
 msgstr "Portfolio %{name}"
@@ -19321,7 +19323,7 @@ msgstr "Portfolio %{name}"
 msgid "The dashboard being edited was deleted elsewhere; the edit ended unsaved."
 msgstr "Das bearbeitete Dashboard wurde anderswo gelöscht; die Bearbeitung endet ungespeichert."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:733
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:744
 #, elixir-autogen, elixir-format
 msgid "Σ target top level %{sum}: target and drift against the allocated portion"
 msgstr "Σ Soll oberste Ebene %{sum}: Soll und Abweichung gegen den verteilten Anteil"
@@ -19569,8 +19571,8 @@ msgstr "Dieser Zeitraum wurde anderswo geändert; der Dialog zeigt ihn, wie er g
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:404
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:479
 #: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:171
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:569
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:572
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:592
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:595
 #, elixir-autogen, elixir-format
 msgid "today"
 msgstr "heute"
@@ -19889,12 +19891,12 @@ msgctxt "period mark"
 msgid "own:"
 msgstr "eigener:"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:556
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:567
 #, elixir-autogen, elixir-format
 msgid "≈ to target"
 msgstr "≈ zum Soll"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:610
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:621
 #, elixir-autogen, elixir-format
 msgid "≈ to target: display only, no order"
 msgstr "≈ zum Soll: nur Anzeige, kein Auftrag"
@@ -20083,18 +20085,18 @@ msgctxt "widget kind"
 msgid "Cash accounts"
 msgstr "Verrechnungskonten"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:314
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:310
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:189
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the key figures."
 msgstr "Die Kennzahlen konnten nicht geladen werden."
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:556
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:579
 #, elixir-autogen, elixir-format
 msgid "Multiple"
 msgstr "Multiplikator"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:546
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:569
 #, elixir-autogen, elixir-format
 msgid "Net flows"
 msgstr "Nettoflüsse"
@@ -20105,7 +20107,7 @@ msgid "Result, TTWROR and IRR: the performance read over the widget's period, GE
 msgstr "Ergebnis, TTWROR und IZF: die Wertentwicklung über den Zeitraum des Widgets, GET /api/v1/performance mit den Parametern des Zeitraums. Ergebnis: Endwert − Anfangswert − Nettozuflüsse von außen. TTWROR zeitgewichtet, nicht annualisiert; IZF geldgewichtet und annualisiert, unter einem Jahr der MWR des Zeitraums, nicht annualisiert."
 
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:247
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:544
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:567
 #, elixir-autogen, elixir-format
 msgid "Start %{date}"
 msgstr "Anfang %{date}"
@@ -20120,33 +20122,33 @@ msgstr "Die Brücke: Anfangswert + Nettoflüsse + Ergebnis = Endwert derselben A
 msgid "Today by the performance read %{end}, the total %{total}: %{gap} apart"
 msgstr "Heute laut Wertentwicklung %{end}, Gesamtwert %{total}: %{gap} Abstand"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:472
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:495
 #, elixir-autogen, elixir-format
 msgid "after inflows and outflows"
 msgstr "nach Zu- und Abflüssen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:600
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:623
 #, elixir-autogen, elixir-format
 msgid "money-weighted, not annualized"
 msgstr "geldgewichtet, nicht annualisiert"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:601
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:605
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:624
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:628
 #, elixir-autogen, elixir-format
 msgid "money-weighted, p. a."
 msgstr "geldgewichtet, p. a."
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:481
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:504
 #, elixir-autogen, elixir-format
 msgid "time-weighted"
 msgstr "zeitgewichtet"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:552
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:575
 #, elixir-autogen, elixir-format
 msgid "⚠ rounding gap %{gap}: each figure is rounded to the cent, none is changed"
 msgstr "⚠ Rundungsdifferenz %{gap}: jede Zahl auf den Cent gerundet, keine angepasst"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:358
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:354
 #, elixir-autogen, elixir-format
 msgctxt "key figures"
 msgid "Total value"
@@ -20556,29 +20558,29 @@ msgstr "Die Allokation des ersten Portfolios im gewählten Baum, GET /api/v1/por
 msgid "The plan allocates %{sum}%, %{cash}% of it as the cash target: each category and position target is scaled up to fill what the cash target leaves before the comparison, so %{target}% counts as %{scaled}%. The cash target is compared as entered. The unallocated rest does not show as drift."
 msgstr "Der Plan verteilt %{sum}%, davon %{cash}% als Cash-Ziel: Jedes Kategorie- und Positions-Soll wird vor dem Vergleich auf das hochgerechnet, was das Cash-Ziel übrig lässt, %{target}% zählen als %{scaled}%. Das Cash-Ziel wird wie eingegeben verglichen. Der unverteilte Rest erscheint nicht als Abweichung."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:480
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:488
 #, elixir-autogen, elixir-format
 msgid "Where the plan's top-level targets sum to less than 100%, the drift is measured against the allocated portion: each category target is scaled to fill what the cash target leaves (without a cash target it is divided by that sum), and the target column shows the scaled target. The cash target is compared as entered."
 msgstr "Verteilt der Plan auf oberster Ebene weniger als 100 %, misst die Drift gegen den verteilten Anteil: Jedes Kategorie-Soll wird auf das hochgerechnet, was das Cash-Ziel übrig lässt (ohne Cash-Ziel durch diese Summe geteilt), und die Soll-Spalte zeigt das hochgerechnete Soll. Das Cash-Ziel wird wie eingegeben verglichen."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:728
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:739
 #, elixir-autogen, elixir-format
 msgid "Σ target top level %{sum}: category targets and their drift against the allocated portion, the cash target as entered"
 msgstr "Σ Soll oberste Ebene %{sum}: Kategorie-Solls und ihre Abweichung gegen den verteilten Anteil, das Cash-Ziel wie eingegeben"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:477
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:485
 #, elixir-autogen, elixir-format
 msgid "Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target has no drift, and a target of 0% is a target."
 msgstr "Drift ist das Ist-Gewicht minus das Soll-Gewicht des aktiven Plans, je Kategorie des Steuerungsbaums; eine Kategorie ohne Soll hat keine Abweichung, und ein Soll von 0 % ist ein Soll."
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1680
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:592
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:603
 #, elixir-autogen, elixir-format
 msgid "No drift: the plan sets no target"
 msgstr "Keine Abweichung: Der Plan setzt kein Soll"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1674
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:631
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:642
 #, elixir-autogen, elixir-format
 msgid "No target"
 msgstr "Kein Soll"
@@ -21437,7 +21439,7 @@ msgstr "Geldbetrag: %{amount}."
 msgid "Benchmark: its return from the window's high to its low. Lowest: the lowest return over the same days among the securities held today in any depot, or in the whole catalogue; each in EUR, in the closes' current display basis."
 msgstr "Benchmark: seine Rendite vom Hoch des Fensters bis zu seinem Tief. Niedrigste: die niedrigste Rendite über dieselben Tage unter den Wertpapieren, die heute in einem Depot liegen, oder im ganzen Katalog; jede in EUR, in der aktuellen Darstellungsbasis der Schlusskurse."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:486
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:494
 #, elixir-autogen, elixir-format
 msgid "“Arithmetically to target” is the drift in money with its sign turned: the amount that would close the gap at today's values, muted for a drift under ±%{pp} pp. Display only: no order, no fees or taxes."
 msgstr "„Rechnerisch zum Soll“ ist die Drift in Geld mit umgekehrtem Vorzeichen: der Betrag, der die Lücke zu heutigen Werten schlösse, gedämpft bei einer Drift unter ±%{pp} pp. Nur Anzeige: kein Auftrag, keine Gebühren oder Steuern."
@@ -21477,14 +21479,15 @@ msgstr[1] "%{count} Tage nach dem Top"
 msgid "Low so far"
 msgstr "Tief bisher"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:393
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:389
 #, elixir-autogen, elixir-format
 msgid "%{count} more class"
 msgid_plural "%{count} more classes"
 msgstr[0] "%{count} weitere Klasse"
 msgstr[1] "%{count} weitere Klassen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:295
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:503
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:421
 #, elixir-autogen, elixir-format
 msgid "%{count} position without a value"
 msgid_plural "%{count} positions without a value"
@@ -21496,7 +21499,7 @@ msgstr[1] "%{count} Positionen ohne Wert"
 msgid "A part below zero, such as an overdrawn account, is listed with its sign and draws no segment; the bar then shows the other parts in proportion. A position without a value is counted under the parts and is in none."
 msgstr "Ein Teil unter null, etwa ein überzogenes Konto, steht mit seinem Vorzeichen in der Liste und zeichnet kein Segment; der Balken zeigt dann die übrigen Teile im Verhältnis. Eine Position ohne Wert wird unter den Teilen gezählt und ist in keinem."
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:428
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:451
 #, elixir-autogen, elixir-format
 msgid "No shares: the total is not above zero."
 msgstr "Keine Anteile: Der Gesamtwert liegt nicht über null."
@@ -21506,8 +21509,8 @@ msgstr "Keine Anteile: Der Gesamtwert liegt nicht über null."
 msgid "What the total consists of: the value of each asset class and all cash, each ÷ the total incl. cash. It is by_asset_class of the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation: today's prices and rates, no period. A security counts in the class the catalog gives it."
 msgstr "Woraus der Gesamtwert besteht: der Wert jeder Anlageklasse und das ganze Cash, je ÷ Gesamtwert inkl. Cash. Das ist by_asset_class der Bewertung der Ansicht, GET /api/v1/valuation und GET /api/v1/views/:id/valuation: Kurse und Wechselkurse von heute, kein Zeitraum. Ein Wertpapier zählt in der Anlageklasse, die ihm der Katalog gibt."
 
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:306
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:309
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:302
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:305
 #, elixir-autogen, elixir-format
 msgid "share of the total value"
 msgstr "Anteil am Gesamtwert"
@@ -21563,49 +21566,61 @@ msgstr "Dieses Dashboard wurde anderswo geändert und steht hier wie gespeichert
 msgid "View kept: the section opens with %{series}, %{level}."
 msgstr "Ansicht gemerkt: Der Abschnitt öffnet mit %{series}, %{level}."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:492
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:500
 #, elixir-autogen, elixir-format
 msgid "A category's name opens it: its subcategories, then its securities. A security's units are the amount ÷ the unit price, in the base currency, of the date named: the price it is valued at, or its latest quote where it is not held. Without a target of its own it says “pro rata”: its share, by value, of the category's drift."
 msgstr "Der Name einer Kategorie öffnet sie: ihre Unterkategorien, dann ihre Wertpapiere. Die Stücke eines Wertpapiers sind der Betrag ÷ den Kurs in der Basiswährung vom genannten Tag: der Kurs, mit dem es bewertet ist, oder der letzte Kurs, wo es nicht gehalten wird. Ohne eigenes Soll steht „anteilig“ an der Zeile: sein Anteil, nach Wert, an der Drift der Kategorie."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:667
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:678
 #, elixir-autogen, elixir-format
 msgid "Back to %{category}"
 msgstr "Zurück zu %{category}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:666
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:677
 #, elixir-autogen, elixir-format
 msgid "Back to all categories"
 msgstr "Zurück zu allen Kategorien"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:607
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:618
 #, elixir-autogen, elixir-format
 msgid "Show all rows"
 msgstr "Alle Zeilen anzeigen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:489
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:497
 #, elixir-autogen, elixir-format
 msgid "The two bars: each row's actual weight and the target its drift is measured against, in the row's colour and as wide as its weight; the table names every part."
 msgstr "Die zwei Balken: das Ist-Gewicht jeder Zeile und das Soll, an dem ihre Drift gemessen wird, in der Farbe der Zeile und so breit wie ihr Gewicht; die Tabelle nennt jeden Teil."
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:651
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:662
 #, elixir-autogen, elixir-format
 msgid "of %{date}"
 msgstr "vom %{date}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:651
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:662
 #, elixir-autogen, elixir-format
 msgid "pro rata"
 msgstr "anteilig"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:610
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:621
 #, elixir-autogen, elixir-format
 msgid "“pro rata”: no target of its own, a share of the category's drift by value"
 msgstr "„anteilig“: ohne eigenes Soll, nach Wert ein Anteil an der Drift der Kategorie"
 
-#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:606
+#: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:617
 #, elixir-autogen, elixir-format
 msgid "%{shown} of %{count} row"
 msgid_plural "%{shown} of %{count} rows"
 msgstr[0] "%{shown} von %{count} Zeile"
 msgstr[1] "%{shown} von %{count} Zeilen"
+
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:413
+#, elixir-autogen, elixir-format
+msgid "%{count} cash account without a value"
+msgid_plural "%{count} cash accounts without a value"
+msgstr[0] "%{count} Verrechnungskonto ohne Wert"
+msgstr[1] "%{count} Verrechnungskonten ohne Wert"
+
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:429
+#, elixir-autogen, elixir-format
+msgid "%{positions}, %{accounts} without a value"
+msgstr "%{positions}, %{accounts} ohne Wert"

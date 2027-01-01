@@ -48,6 +48,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
       depth: opts[:depth] || if(opts[:under], do: 1, else: 0),
       name: name,
       color: nil,
+      unvalued_position_count: opts[:unvalued] || 0,
       positions: opts[:positions] || []
     })
   end
@@ -115,12 +116,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     )
   end
 
-  defp card(categories, {cash_actual, cash_target}) do
+  defp card(categories, {cash_actual, cash_target}, unvalued \\ 0) do
     %{
       state: :ok,
       allocation: %{
         categories: categories,
         cash: figures(cash_actual, cash_target),
+        unvalued_position_count: unvalued,
         has_plan: true,
         base_currency: "EUR"
       },
@@ -301,6 +303,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
           {"next to nothing", share("Alpha", rebalance_quantity: "0.0000004"),
            {"— No target", "— No drift: the plan sets no target", "0 units",
             "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
+          {"a price under a cent", own("Alpha", unit_price: "0.00042"),
+           {"15.0%", "−5.0 pp", "+5 units", "≈ +500.00 EUR · price 0.00042 EUR of 2026-12-30"}},
+          {"a price between two cents", own("Alpha", unit_price: "0.0037312345"),
+           {"15.0%", "−5.0 pp", "+5 units", "≈ +500.00 EUR · price 0.00373 EUR of 2026-12-30"}},
           {"no price", own("Alpha", rebalance_quantity: nil, unit_price: nil, hint_basis: nil),
            {"15.0%", "−5.0 pp", "", "≈ +500.00 EUR · no price"}},
           {"no hint", position("Alpha"),
@@ -400,8 +406,43 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
           )
     end
 
+    # A twin's identifier takes a line of its own under its name.
+    twins = for n <- 1..4, do: share("Security", twin_id: {:number, n})
+
+    page =
+      [category(1, "Core", {"20", "15"}, positions: twins)] |> card({"80", "85"}) |> render([1])
+
+    assert length(names(page, "row")) == 2
+
     top = for n <- 1..8, do: {"Category #{n}", "10", "10"}
     assert text(draw(top, {"20", "20"}), "[data-role='allocation-drift-rest']") =~ "7 of 9 rows"
+  end
+
+  # User story:
+  # As the operator who opened a category whose rows do not explain its target,
+  # I want the level to say how many of its securities have no value,
+  # so that a security without a price is missed by nobody.
+  #
+  # Acceptance criteria:
+  # - The top level names the read's count, an open level its category's, which
+  #   holds its subcategories' too; a level with none says nothing.
+  # - The line takes a row's room, so what the tile draws still stands whole.
+  test "a level says how many of its securities have no value" do
+    below = for n <- 1..8, do: category(n + 1, "Part #{n}", {"1", "1"}, under: 1)
+    core = category(1, "Core", {"20", "50"}, unvalued: 2)
+    warning = fn page -> texts(page, "[data-role='drift-unvalued']") end
+
+    warned = card([core | below], {"80", "50"}, 3)
+    assert warning.(render(warned)) == ["⚠ 3 positions without a value"]
+    page = render(warned, [1])
+    assert warning.(page) == ["⚠ 2 positions without a value"]
+    assert length(names(page, "row")) == 6
+
+    complete = card([%{core | unvalued_position_count: 0} | below], {"80", "50"}, 1)
+    assert warning.(render(complete)) == ["⚠ 1 position without a value"]
+    page = render(complete, [1])
+    assert warning.(page) == []
+    assert length(names(page, "row")) == 8
   end
 
   # User story:

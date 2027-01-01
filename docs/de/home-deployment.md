@@ -1199,6 +1199,16 @@ der Vermögensseite auf einen fehlenden Plan die API und den Agenten
 `PUT /api/v1/portfolios/:portfolio_id/targets` ist unverändert: Es speichert
 die Einträge, die es bekommt, und wendet keine dieser Regeln an.
 
+**Das Band des nächsten Hochs eines Zyklus kann sich bewegen** (ADR-0060,
+Ergänzung vom 2026-12-31). Sobald die gespeicherten Schlusskurse über den
+letzten Tag des Bands des nächsten Tiefs hinausreichen, wird das Band des
+nächsten Hochs auch vom bisher tiefsten Schlusskurs aus gelesen. Sein Fenster
+und seine Preisspanne können also breiter sein als vor dem Upgrade, und ein
+tieferer Schlusskurs bewegt sie erneut. Bis zum nächsten bestätigten Halving
+ist es auf jeder Seite und in `GET /api/v1/securities/:security_id/cycles`
+(`projection.next_top.provisional_anchor`) als vorläufig markiert.
+Gespeichertes ändert sich nicht.
+
 Beim Upgrade von 0.15.x oder älter erreichen vier Änderungen des
 Sicherheitsdurchgangs eine Instanz, die schon läuft. Prüfe sie vor dem `up`:
 

@@ -1118,6 +1118,15 @@ the API and the agent (`portfolixir.targets.set`) instead of linking there.
 `PUT /api/v1/portfolios/:portfolio_id/targets` is unchanged: it stores the
 entries it is given and applies none of these rules.
 
+**The band of a cycle's next top can move** (ADR-0060, amendment of
+2026-12-31). Once the stored closes reach past the last day of the next low's
+band, the next top's band is also read from the lowest close so far, so its
+window and its price range can be wider than before the upgrade, and a lower
+close moves them again. It is marked as provisional on every screen and in
+`GET /api/v1/securities/:security_id/cycles`
+(`projection.next_top.provisional_anchor`) until the next confirmed halving.
+Nothing stored changes.
+
 Upgrading from 0.15.x or earlier, four changes of the security pass reach an
 instance that already runs. Check them before the `up`:
 

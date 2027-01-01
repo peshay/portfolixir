@@ -54,8 +54,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   gone gives way to the nearest level there is (`level/2`). Until Sprint
   43 the largest drifts one level down stood under the table as rows.
 
-  A level draws the rows a tile holds whole (`drawn/2`) and counts the
-  rest beside the way to its full size, which draws them all.
+  A level draws the rows a tile holds whole (`drawn/3`) and counts the
+  rest beside the way to its full size, which draws them all. The held
+  securities without a value are in no row: the level's warning line counts
+  them (`unvalued_position_count`, the read's at the top level).
 
   The footer counts the rows off target and leads to where the targets
   are edited (`edit_href/1`): the plan editor „Soll-Plan“ on the
@@ -87,6 +89,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.Portfolio.CategoryColors
   alias PortfolixirWeb.SecurityNames
+  alias PortfolixirWeb.TransactionManagementLive
 
   # What a category's row takes off a row of the read.
   @row_figures [
@@ -101,11 +104,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # What an L tile of the grid, 448 px high, leaves a level's rows, in pixels,
   # beside the bars or the level's line, the head and the note: with the line
   # that counts the rows left out, and without it. A row is 28 px, a security
-  # with the line under it 49 (measured in both fonts, dashboard_drift.js).
+  # with the line under it 49 (measured in both fonts, dashboard_drift.js). The
+  # footer's warning line takes a row's room from either.
   @rows_height 234
   @counted_rows_height 198
   @row_height 28
   @security_height 49
+  # The identifier a twin's name carries, on a line of its own.
+  @twin_height 18
   # A quantity's decimals on the screen (ADR-0016).
   @quantity_places 6
 
@@ -305,13 +311,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
 
   @doc """
   The rows of a level the widget draws, and how many it leaves out: at its
-  full size all of them, on the tile as many as stand whole in an L.
+  full size all of them, on the tile as many as stand whole in an L, a row
+  less beside the footer's warning line (`warned?`).
   """
-  @spec drawn([map()], boolean()) :: {[map()], non_neg_integer()}
-  def drawn(rows, true), do: {rows, 0}
+  @spec drawn([map()], boolean(), boolean()) :: {[map()], non_neg_integer()}
+  def drawn(rows, true, _warned?), do: {rows, 0}
 
-  def drawn(rows, false) do
-    heights = Enum.scan(rows, 0, &(&2 + height(&1)))
+  def drawn(rows, false, warned?) do
+    heights = Enum.scan(rows, if(warned?, do: @row_height, else: 0), &(&2 + height(&1)))
 
     if List.last(heights, 0) <= @rows_height do
       {rows, 0}
@@ -320,6 +327,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       |> then(fn {shown, left_out} -> {shown, length(left_out)} end)
     end
   end
+
+  defp height(%{kind: :security, twin_id: id} = row) when not is_nil(id),
+    do: @twin_height + height(%{row | twin_id: nil})
 
   defp height(%{kind: :security, drift_value: %Decimal{}}), do: @security_height
   defp height(_row), do: @row_height
@@ -431,7 +441,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           allocation = assigns.card.allocation
           level = level(allocation, assigns.open)
           all = rows(allocation, level)
-          {rows, hidden} = drawn(all, Map.get(assigns.item, :full, false))
+          unvalued = (level || allocation).unvalued_position_count
+          {rows, hidden} = drawn(all, Map.get(assigns.item, :full, false), unvalued > 0)
           plan? = allocation.has_plan
 
           assign(assigns,
@@ -440,6 +451,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             rows: rows,
             count: length(all),
             hidden: hidden,
+            unvalued: unvalued,
             beyond: off_target(allocation),
             # Without a plan there is no target and no deviation to draw. The
             # bars are of the top level, whose table is their legend.
@@ -453,6 +465,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             rows: [],
             count: 0,
             hidden: 0,
+            unvalued: 0,
             beyond: [],
             shares: [],
             plan?: false
@@ -491,6 +504,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       <:info>
         <%= gettext("A category's name opens it: its subcategories, then its securities. A security's units are the amount ÷ the unit price, in the base currency, of the date named: the price it is valued at, or its latest quote where it is not held. Without a target of its own it says “pro rata”: its share, by value, of the category's drift.") %>
       </:info>
+      <:warning :if={@unvalued > 0} role="drift-unvalued">
+        <%= ngettext("%{count} position without a value", "%{count} positions without a value", @unvalued) %>
+      </:warning>
       <:shared>
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="allocation-drift-skeleton"></p>
         <p :if={@card == :error} class="hint" data-role="allocation-drift-failed">
@@ -576,7 +592,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
                   title={row_name(row)}
                   data-role="allocation-drift-open"
                   data-keep-scroll
-                ><span class="widget-drift-open__name" data-name-slot><%= row_name(row) %></span><span class="widget-drift-open__mark" aria-hidden="true">›</span></button><%= if row.kind == :security do %><span class="widget-drift-security" data-name-slot title={row.name}><%= row.name %></span><SecurityNames.twin_id tag={row.twin_id} /><% else %><%= if is_nil(row.opens), do: row_name(row) %><% end %>
+                ><span class="widget-drift-open__name" data-name-slot><%= row_name(row) %></span><span class="widget-drift-open__mark" aria-hidden="true">›</span></button><%= if row.kind == :security do %><span class="widget-drift-security"><span class="widget-drift-security__name" data-name-slot title={row.name}><%= row.name %></span><SecurityNames.twin_id tag={row.twin_id} /></span><% else %><%= if is_nil(row.opens), do: row_name(row) %><% end %>
               </th>
               <td class="num" data-role="drift-actual"><%= weight(row.actual_weight) %></td>
               <td class="num" data-role="drift-target"><.target row={row} /></td>
@@ -648,7 +664,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # The line under a security's row: what its quantity was computed with.
   defp hint_line(assigns) do
     ~H"""
-    <span data-role="allocation-drift-hint" data-name={@row.name}><span class="visually-hidden"><%= @row.name %> </span><span :if={@row.share?} data-role="drift-share-mark"><%= gettext("pro rata") %> · </span><span>≈ <span class="num"><%= corrective(@row) %></span> <%= @currency %></span> <%= if @row.quantity do %><span>· <%= gettext("price") %> <span class="num"><%= Format.money(@row.unit_price) %></span> <%= @currency %></span> <span><%= gettext("of %{date}", date: Format.date(@row.price_date)) %></span><% else %><span>· <%= gettext("no price") %></span><% end %></span>
+    <span data-role="allocation-drift-hint" data-name={@row.name}><span class="visually-hidden"><%= @row.name %> </span><span :if={@row.share?} data-role="drift-share-mark"><%= gettext("pro rata") %> · </span><span>≈ <span class="num"><%= corrective(@row) %></span> <%= @currency %></span> <%= if @row.quantity do %><span>· <%= gettext("price") %> <span class="num"><%= TransactionManagementLive.stored_figure(@row.unit_price) %></span> <%= @currency %></span> <span><%= gettext("of %{date}", date: Format.date(@row.price_date)) %></span><% else %><span>· <%= gettext("no price") %></span><% end %></span>
     """
   end
 

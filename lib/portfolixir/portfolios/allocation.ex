@@ -125,7 +125,10 @@ defmodule Portfolixir.Portfolios.Allocation do
     non-zero quantity, valued or not. A held-but-unpriceable security is never
     re-labelled "not held" and never receives a fabricated latest-quote buy
     hint; it keeps the existing unvalued surfaces (`unvalued_count`) and stays
-    off the valued rows.
+    off the valued rows. Since its category's weight leaves it out, the
+    category counts it in `unvalued_position_count`, with those of the
+    categories under it; the read's own counts the scope's. A security held
+    in several depots counts once.
   - A SOLL-only (unheld) entry's indicative quantity is priced at the security's
     **latest stored quote** converted to the base currency; the entry carries
     that quote's date as `quote_date` (nil without a stored quote) so the hint
@@ -258,7 +261,10 @@ defmodule Portfolixir.Portfolios.Allocation do
         "an unassigned position without its own target carries no drift share",
         "a position valued at 0 carries no drift share and no rebalance_quantity (null): it " <>
           "holds no share of its category's value and has no implied unit price",
-        "unit_price and hint_basis are null wherever rebalance_quantity is"
+        "unit_price and hint_basis are null wherever rebalance_quantity is",
+        "a held security without a value is in no weight and no position entry: a category's " <>
+          "unvalued_position_count counts those in it and its subcategories, the payload's " <>
+          "those of the whole scope, a security held in several depots once"
       ]
     }
   end
@@ -484,7 +490,7 @@ defmodule Portfolixir.Portfolios.Allocation do
 
   defp build(valuation, classification, categories, security_categories, soll) do
     %{cash_target: cash_target, has_plan: has_plan} = soll
-    steering_positions = Enum.filter(valuation.positions, & &1.valued)
+    {steering_positions, unvalued_positions} = Enum.split_with(valuation.positions, & &1.valued)
 
     # The steering basis (the 100%) is the (possibly view-scoped) valued
     # securities PLUS the deployable cash (`free_cash` accounts with a
@@ -552,6 +558,7 @@ defmodule Portfolixir.Portfolios.Allocation do
 
     children_by_parent = Enum.group_by(categories, & &1.parent_id)
     rolled = rolled_values(categories, children_by_parent, own_value_by_category)
+    unvalued = unvalued_by_category(unvalued_positions, security_categories, categories)
     kept = kept_categories(categories, rolled, entries_by_category, plan_sum)
 
     rows =
@@ -569,6 +576,7 @@ defmodule Portfolixir.Portfolios.Allocation do
             target_source: PlanSum.source(plan_sum, category.id),
             child_target_sum: Map.get(plan_sum.child_sums, category.id),
             flags: Map.get(category_flags, category.id),
+            unvalued: Map.get(unvalued, category.id, 0),
             positions: Map.fetch!(entries_by_category, category.id)
           },
           total,
@@ -591,6 +599,7 @@ defmodule Portfolixir.Portfolios.Allocation do
       base_currency: valuation.base_currency,
       total_value: total,
       unvalued_count: valuation.unvalued_count,
+      unvalued_position_count: security_count(unvalued_positions),
       has_plan: has_plan,
       categories: rows,
       cash: cash_row(counting_cash, cash_target, total, distribute_cash?),
@@ -688,6 +697,23 @@ defmodule Portfolixir.Portfolios.Allocation do
       end
     end)
   end
+
+  # How many securities nothing values stand in each category and in the ones
+  # under it: what its weight leaves out and its rows cannot name. A security
+  # sits in one category of a tree, so a parent's count is a sum.
+  defp unvalued_by_category(positions, security_categories, categories) do
+    parent_by_id = Map.new(categories, &{&1.id, &1.parent_id})
+    {by_category, _unassigned} = group_positions(positions, security_categories)
+
+    for {category_id, rows} <- by_category,
+        id <- add_ancestors(category_id, parent_by_id, MapSet.new([category_id])),
+        reduce: %{} do
+      counts -> Map.update(counts, id, security_count(rows), &(&1 + security_count(rows)))
+    end
+  end
+
+  defp security_count(positions),
+    do: positions |> MapSet.new(& &1.security_id) |> MapSet.size()
 
   defp sum_values(positions) do
     Enum.reduce(positions, @zero, &Decimal.add(&2, &1.market_value))
@@ -1100,6 +1126,7 @@ defmodule Portfolixir.Portfolios.Allocation do
       child_target_sum: values.child_target_sum,
       conflict: (flags && flags.conflict) || false,
       has_stale: (flags && flags.has_stale) || false,
+      unvalued_position_count: values.unvalued,
       positions: values.positions
     }
   end

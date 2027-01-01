@@ -291,12 +291,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
           gap: Format.signed_decimal(@apart, 2)
         ) %>
       </:warning>
-      <:warning :if={@composition && @composition.unvalued > 0} role="kf-unvalued">
-        <%= ngettext(
-          "%{count} position without a value",
-          "%{count} positions without a value",
-          @composition.unvalued
-        ) %>
+      <:warning :if={@composition && @composition.unvalued} role="kf-unvalued">
+        <%= @composition.unvalued %>
       </:warning>
       <%!-- What the shares are of (board 01 ① A): beside the view at M, left
            out first where the line is short, on a line of its own at S,
@@ -305,7 +301,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         <span :if={@scope_label}><%= @scope_label %></span>
         <span><%= if @scope_label, do: "· " %><%= gettext("share of the total value") %></span>
       </:scope>
-      <:scope :if={@composition && @item.size == "S" && @composition.unvalued == 0}>
+      <:scope :if={@composition && @item.size == "S" && is_nil(@composition.unvalued)}>
         <span class="key-figures__scope"><span :if={@scope_label} data-name-slot><%= @scope_label %></span><span><%= gettext("share of the total value") %></span></span>
       </:scope>
       <:shared>
@@ -368,7 +364,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   # The composition as the size draws it: the parts in the bar's and the
   # legend's order, each its key, name, colour and the share the valuation
-  # answers, and how many positions have no value.
+  # answers, and what no part holds, as the warning line names it.
   defp parts(%{valuation: %{by_asset_class: read}} = card, size) do
     {classes, others} =
       case @listed do
@@ -405,8 +401,35 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     %{
       parts: classes ++ List.wrap(others) ++ [cash],
       shares?: read.cash.share != nil,
-      unvalued: read.unvalued_position_count
+      unvalued: unvalued(read.unvalued_position_count, card.valuation.unvalued_cash_count)
     }
+  end
+
+  # The securities without a value and the cash accounts without an exchange
+  # rate, which „Gesamtwert“ counts beside it; nil for none of either.
+  defp unvalued(0, 0), do: nil
+
+  defp unvalued(0, accounts) do
+    ngettext(
+      "%{count} cash account without a value",
+      "%{count} cash accounts without a value",
+      accounts
+    )
+  end
+
+  defp unvalued(positions, 0) do
+    ngettext(
+      "%{count} position without a value",
+      "%{count} positions without a value",
+      positions
+    )
+  end
+
+  defp unvalued(positions, accounts) do
+    gettext("%{positions}, %{accounts} without a value",
+      positions: ngettext("%{count} position", "%{count} positions", positions),
+      accounts: ngettext("%{count} cash account", "%{count} cash accounts", accounts)
+    )
   end
 
   attr(:composition, :map, required: true)
