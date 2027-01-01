@@ -30,6 +30,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.DataCase
   alias Portfolixir.Knowledge.Events
+  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.ReviewSeedBoard
@@ -40,6 +41,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     DataCase.setup_sandbox(tags)
     ReviewSeedBoard.load_seed!()
     month_event_due_on_every_day!()
+    no_booking_of_a_fixed_day!()
 
     %{
       s: board("Klein", every_kind("S")),
@@ -77,6 +79,18 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     {:ok, _event} =
       Events.update_event(Actor.owner_ui(), event, %{date: Date.add(Clock.today(), 30)})
+  end
+
+  # The seed's bond „Larkspur Rail“ comes from a file of fixed days: each of
+  # its coupons and closes leaves 1J a year later and moved its figures
+  # (+6.548,65 until 31 December 2026, +6.598,65 from the next day). Without
+  # its bookings every figure below rests on days counted back from today.
+  defp no_booking_of_a_fixed_day! do
+    bonds = Enum.find(Portfolios.list_portfolios(), &(&1.name == "Anleihen"))
+    [_, _ | _] = bookings = Ledger.list_transactions(portfolio_id: bonds.id)
+
+    for booking <- bookings,
+        do: {:ok, _deleted} = Ledger.delete_transaction(Actor.owner_ui(), booking)
   end
 
   defp kinds(board),
@@ -281,9 +295,9 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     # together: Depot Süd's euro deposit counts as a flow, while the dollar
     # shares it bought have no rate and are left out of the value. What a
     # rate brought into the result or its want took out of it is no return
-    # (#1690): 5,980.99 EUR of the 6,548.65 were earned.
-    assert drawn["total_value"].companions["total-result"] == {"Ergebnis · 1J", "+6.548,65 EUR"}
-    assert drawn["total_value"].companions["total-irr"] == {"IRR · 1J", "+7,6%"}
+    # (#1690): 5,504.89 EUR of the 6,072.55 were earned.
+    assert drawn["total_value"].companions["total-result"] == {"Ergebnis · 1J", "+6.072,55 EUR"}
+    assert drawn["total_value"].companions["total-irr"] == {"IRR · 1J", "+8,0%"}
 
     assert shown(tile(m, "snapshots", "M"), "[data-slot='line'] [data-name-slot]") ==
              latest["name"]
@@ -320,7 +334,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
               "/securities?dq=two_scales&holding=held"},
              {"dq-implausible-quote", "Problem: 1 Kursreihe gegen ihre Buchungen",
               "/securities?dq=implausible_quote&holding=held"},
-             {"dq-quotes", "Achtung: 19 Kurse älter als 7 Tage",
+             {"dq-quotes", "Achtung: 18 Kurse älter als 7 Tage",
               "/securities?dq=stale_quote&holding=held"}
            ]
 

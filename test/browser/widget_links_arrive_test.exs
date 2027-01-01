@@ -15,7 +15,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   # (`Portfolixir.Dashboards.Starters.seed/1`), on the review seed
   # (priv/demo/finding_surfaces_seed.exs), synthetic all the way down, one
   # world the walk and its own check share. Three need a state: „Neue
-  # Abrechnung erfassen →“ shows on a stale statement, which the seed's is;
+  # Abrechnung erfassen →“ shows on a stale statement, which the seed's of
+  # last 31 December is by a booking of today, in a year's first days too;
   # „Neuer Snapshot →“ of „Snapshots“ only while no snapshot exists, and
   # „Ziele bearbeiten →“ leads to a second place while the operator has no
   # tree of their own, so both are followed in a world that holds one purchase
@@ -31,6 +32,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   use ExUnit.Case, async: false, group: :dashboards
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
+  import Portfolixir.WorldFixtures, only: [book_cash!: 5]
 
   import PortfolixirWeb.BrowserWalk,
     only: [hold_sandbox!: 2, keep_derived!: 0, run!: 2, serve!: 0]
@@ -40,6 +42,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
   alias Portfolixir.LibSource
+  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Snapshots
   alias PortfolixirWeb.ReviewSeedBoard
 
@@ -199,6 +202,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   setup_all do
     base_url = served!()
     ReviewSeedBoard.load_seed!()
+    interest_today!()
     keep_derived!()
     links = links!(false)
 
@@ -220,6 +224,14 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     ]
 
     %{links: links, result: follow!(base_url, links, victims)}
+  end
+
+  defp interest_today! do
+    cash = hd(Portfolios.list_cash_accounts())
+
+    book_cash!(%{portfolio: %{id: cash.portfolio_id}, cash: cash}, "interest", "1", Clock.today(),
+      currency_code: cash.currency_code
+    )
   end
 
   @doc "The app served for one world of this file, which holds the sandbox."
