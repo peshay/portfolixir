@@ -347,6 +347,53 @@ defmodule PortfolixirWeb.Format do
   def signed_percent(_value, _locale), do: "—"
 
   @doc """
+  `percent/2` with its unit (ADR-0062's third amendment of 2027-01-01, point 2):
+  „9,0 %“ with a no-break space in German, "9.0%" in English. For a figure that
+  stands alone; a column whose head carries the unit takes `percent/2`.
+  """
+  @spec percentage(term(), String.t() | nil) :: String.t()
+  def percentage(value, locale \\ nil), do: value |> percent(locale) |> in_percent(locale)
+
+  @doc "`signed_percent/2` with its unit, as `percentage/2`: „+9,0 %“."
+  @spec signed_percentage(term(), String.t() | nil) :: String.t()
+  def signed_percentage(value, locale \\ nil),
+    do: value |> signed_percent(locale) |> in_percent(locale)
+
+  @doc """
+  A fraction as percentage points with their unit, one decimal: `0.02` reads
+  „2,0 Pp“ (de) or "2.0 pp" (en), with a no-break space in both.
+  """
+  @spec points(term(), String.t() | nil) :: String.t()
+  def points(value, locale \\ nil), do: value |> percent(locale) |> in_points(locale)
+
+  @doc "`points/2` with the sign it is displayed with: „+2,0 Pp“."
+  @spec signed_points(term(), String.t() | nil) :: String.t()
+  def signed_points(value, locale \\ nil),
+    do: value |> signed_percent(locale) |> in_points(locale)
+
+  @doc """
+  A formatted figure with the percent sign as the locale writes it, for one that
+  counts percent itself or shows other places than one: `in_percent("2,75")`
+  reads „2,75 %“ in German. The em dash of a missing value stays alone. No page
+  writes the sign itself.
+  """
+  @spec in_percent(String.t(), String.t() | nil) :: String.t()
+  def in_percent(figure, locale \\ nil),
+    do: with_unit(figure, if((locale || current_locale()) == "de", do: "\u00A0%", else: "%"))
+
+  @doc "`in_percent/2` for percentage points: „5,0 Pp“ (de), \"5.0 pp\" (en)."
+  @spec in_points(String.t(), String.t() | nil) :: String.t()
+  def in_points(figure, locale \\ nil),
+    do:
+      with_unit(
+        figure,
+        if((locale || current_locale()) == "de", do: "\u00A0Pp", else: "\u00A0pp")
+      )
+
+  defp with_unit("—", _unit), do: "—"
+  defp with_unit(figure, unit), do: figure <> unit
+
+  @doc """
   The sign a Decimal shows once rounded to `places` decimals, the precision
   it is displayed at: `:positive`, `:negative` or `:zero`; `nil` for a
   non-number.
