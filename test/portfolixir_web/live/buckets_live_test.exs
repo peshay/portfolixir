@@ -4,7 +4,13 @@ defmodule PortfolixirWeb.BucketsLiveTest do
   # delete dialog is delete_preview_dialog_live_test; which accounts a view
   # covers, and what a refused definition leaves, is
   # test/portfolixir/buckets/views_test.
-  use PortfolixirWeb.ConnCase, async: true
+  # group: :dashboards -- the async modules that store the default view or that
+  # the migration's notice is dismissed never run at the same time: each is one
+  # row for the instance (Settings), and a sandboxed test holds it until it
+  # ends, so another module's write of the same key would wait for that long.
+  # The group is the dashboards' because dashboard_page_test.exs creates one
+  # and stores the default view, and a module has one group.
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
 
@@ -31,6 +37,7 @@ defmodule PortfolixirWeb.BucketsLiveTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Journal
+  alias Portfolixir.Settings
 
   @owner Actor.owner_ui()
 
@@ -101,8 +108,7 @@ defmodule PortfolixirWeb.BucketsLiveTest do
     assert text(view, "#views-section h2 [data-role='views-info'] p") ==
              "Two steps: 1. Create buckets — tags on depots, cash accounts and positions. " <>
                "2. Create a view — a saved include/exclude filter over buckets; exclude always " <>
-               "wins. A view is what the view switcher on the Wealth page offers, so both are " <>
-               "needed."
+               "wins. A view is what a dashboard's scope menu offers, so both are needed."
 
     assert text(view, "#buckets-section h2 [data-role='buckets-info'] p") ==
              "Buckets are overlapping tags, not a partition: a holding can carry several " <>
@@ -362,7 +368,7 @@ defmodule PortfolixirWeb.BucketsLiveTest do
     view = open(conn)
 
     for {kind, record, actions, question} <- [
-          {"view", saved, ["Edit buckets", "Rename", "Delete"], []},
+          {"view", saved, ["Edit buckets", "Set as default", "Rename", "Delete"], []},
           {"bucket", bucket, ["Rename", "Delete"],
            [
              "Delete this bucket? It is removed from every assignment and view. A position " <>
@@ -389,6 +395,84 @@ defmodule PortfolixirWeb.BucketsLiveTest do
     assert note(view) == "Bucket deleted"
     assert Buckets.get_bucket(bucket.id) == nil
     refute has_element?(view, "#bucket-#{bucket.id}")
+  end
+
+  # User story (ADR-0024; #1620: the choice left the page „Vermögen“):
+  # As a local portfolio maintainer with views of my own,
+  # I want to set which one the dashboards open on, where the views stand,
+  # so that my daily check-in starts on the slice I steer.
+  #
+  # Acceptance criteria:
+  # - The row of the default wears the badge and its menu offers nothing more;
+  #   every other row's menu sets its view as the default. "Everything", which
+  #   has no other action, has a menu only where it is not the default.
+  # - Chosen, the badge moves, the page names the view, and the dashboard opens
+  #   on it.
+  test "the default view is set in its row's menu", %{conn: conn} do
+    world = base_world(name: "Muster")
+    buy!(world, create_security!(name: "ACME"), date: day(1))
+    mine = view!("Mine", :all)
+    view = open(conn)
+
+    for {row, name, stored} <- [
+          {"view-#{mine.id}", mine.name, mine.id},
+          {"view-everything", "Everything", nil}
+        ] do
+      kebab = "##{row} button[phx-click='open_row_menu']"
+      refute has_element?(view, "##{row} [data-role='view-default']"), name
+
+      view |> element(kebab) |> render_click()
+      view |> element("[role='menu'] button", "Set as default") |> render_click()
+
+      assert note(view) == "Default view: #{name}"
+      refute has_element?(view, "[role='menu']")
+      assert has_element?(view, "##{row} [data-role='view-default']"), name
+      assert texts(view, "[data-role='view-default']") == ["Default"]
+      assert Settings.default_view_id() == stored
+
+      assert conn |> open("/") |> text("[data-role='dashboard-scope-name']") == name
+
+      if stored do
+        view |> element(kebab) |> render_click()
+        assert texts(view, "[role='menuitem']") == ["Edit buckets", "Rename", "Delete"]
+      else
+        refute has_element?(view, kebab)
+      end
+    end
+  end
+
+  # User story (ADR-0024; fix round, migration notice edge state):
+  # As a local portfolio maintainer whose portfolios were just migrated,
+  # I want a one-time "your portfolios are now views" notice on the page that
+  # lists them, so that I understand where my groupings went — once.
+  #
+  # Acceptance criteria:
+  # - After the ADR-0024 seed the notice lists the seeded views.
+  # - Dismissed, it is gone from the page and from the next visit.
+  # - Without a seeded view left there is no notice: it never announces an
+  #   empty list.
+  describe "the notice of the migration" do
+    setup do
+      name = unique("Main")
+      base_world(name: name)
+      {:ok, _summary} = Buckets.seed_scope_buckets_at_head(@owner)
+      %{name: name}
+    end
+
+    test "lists the seeded views until it is dismissed", %{conn: conn, name: name} do
+      view = open(conn)
+      assert text(view, "[data-role='migration-notice'] h2") == "Portfolios are now views"
+      assert texts(view, "[data-role='migration-views'] li") == [name]
+
+      view |> element("[data-role='dismiss-migration-notice']") |> render_click()
+      refute has_element?(view, "[data-role='migration-notice']")
+      refute has_element?(open(conn), "[data-role='migration-notice']")
+    end
+
+    test "is gone with the last seeded view", %{conn: conn} do
+      Enum.each(Buckets.migration_summary().views, &delete!("view", &1))
+      refute has_element?(open(conn), "[data-role='migration-notice']")
+    end
   end
 
   # User story (#1064; the closing act of PR γ, the design critic's #8):
@@ -468,7 +552,8 @@ defmodule PortfolixirWeb.BucketsLiveTest do
   # so that a stale page never ends under my click.
   #
   # Acceptance criteria:
-  # - A bucket's delete names the bucket as gone, and its row leaves.
+  # - A bucket's delete names the bucket as gone, and its row leaves; so does
+  #   setting a view as the default, which would otherwise seem to have worked.
   # - Every other act on a record that is gone changes nothing and says
   #   nothing.
   test "an act on a bucket or a view that is gone leaves the page standing", %{conn: conn} do
@@ -479,6 +564,8 @@ defmodule PortfolixirWeb.BucketsLiveTest do
           {"rename a view", "view", "edit_view", "#view-list form", []},
           {"delete a view", "view", "ask_delete_view", nil, []},
           {"open a view's buckets", "view", "edit_view_buckets", nil, []},
+          {"set a view as default", "view", "set_default_view", nil,
+           ["That view no longer exists. Refresh and try again."]},
           {"save a view's buckets", "view", "edit_view_buckets", "#view-bucket-form", []}
         ] do
       record = record!(kind, "Core")

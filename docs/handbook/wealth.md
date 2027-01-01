@@ -268,8 +268,8 @@ positions inheriting it, the positions tagged directly). Row actions sit in
 the row menu, the create forms open from **+**, the two-step explanation is
 the ⓘ on each heading, and default buckets are set on the account row of
 Accounts & depots, which the buckets section's basis line links to.
-**Set as default** (*Als Standard festlegen*) remembers the choice
-server-side, so the Wealth page and the Overview page open on that view
+**Set as default** (*Als Standard festlegen*) in a view's row menu there
+remembers the choice server-side, so the Wealth page and the Overview page open on that view
 whenever no other view has been explicitly picked (an explicit pick — including
 Everything — always wins). A view, a benchmark or a language that arrives in a
 link from another site applies to the page that link opens and is not
@@ -296,7 +296,7 @@ itself is already deduplicated. View-scoped performance series carry the label
 bucket membership applies retroactively to the whole history, and bucket
 changes are recorded in the audit journal. After the one-time ADR-0024
 migration that turned each portfolio into a bucket and a view of the same
-name, the page shows a **dismissible notice** listing the seeded views; the
+name, the Views page shows a **dismissible notice** listing the seeded views; the
 dismissal is remembered. (Migrated an empty database and restored data
 afterwards? Run `mix portfolixir.seed_scope_buckets` once to seed the
 missing bucket/view pairs — it is idempotent.) The default view is also readable and settable over

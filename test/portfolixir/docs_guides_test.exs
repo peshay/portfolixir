@@ -119,8 +119,8 @@ defmodule Portfolixir.DocsGuidesTest do
   # - buckets-and-views: "New view" appears behind "+ View"; a view's buckets
   #   are edited from its row's menu; a new view includes every bucket, so
   #   "Include buckets" appears once "Include all buckets" is cleared; "Set
-  #   as default" stands beside the row of views, and "Default view" is the
-  #   mark that takes its place.
+  #   as default" stands in the view's ⋮ menu, and the mark "Default" moves to
+  #   its row.
   # - The Wealth look-up page's first task names every figure of the band
   #   at the top, the wealth multiple among them.
   test "the guides say what the app does where the closing act found them wrong" do
@@ -172,7 +172,7 @@ defmodule Portfolixir.DocsGuidesTest do
              "Click **+ View**, type `My wealth` into **New view**",
              "Open the ⋮ menu at the end of the new row (**Actions for My wealth**)",
              "clear **Include all buckets**, then check `Mine` under **Include buckets**",
-             "**Set as default** beside that row; the mark **Default view** takes its place",
+             "choose **Set as default**; the mark **Default** moves to its row",
              "open the ⋮ menu of the strategy view, choose **Edit buckets**"
            ]},
           {"docs/de/guides/buckets-and-views.md",
@@ -180,7 +180,7 @@ defmodule Portfolixir.DocsGuidesTest do
              "Klicke **+ Ansicht**, tippe `Mein Vermögen` in **Neue Ansicht**",
              "Öffne das ⋮-Menü am Ende der neuen Zeile (**Aktionen für Mein Vermögen**)",
              "**Alle Buckets einbeziehen** und hake dann `Meins` unter **Buckets einbeziehen** an",
-             "**Als Standard festlegen** neben dieser Reihe; an seine Stelle tritt der Vermerk **Standard-Ansicht**",
+             "wähle **Als Standard festlegen**; der Vermerk **Standard** wandert in diese Zeile",
              "das ⋮-Menü der Strategie-Ansicht, wähle **Buckets bearbeiten**"
            ]},
           # The newcomer looked for the wealth multiple on the Wealth page
