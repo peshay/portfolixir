@@ -36,6 +36,7 @@ defmodule PortfolixirWeb.ViewScopeLiveTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.Clock
   alias Portfolixir.Settings
 
   # The instance on loopback, where the browser labels every request it
@@ -52,6 +53,8 @@ defmodule PortfolixirWeb.ViewScopeLiveTest do
   #               EUR and −200 USD
   #   the view    Bravo
   defp two_depots(_context) do
+    # Inside the year the page opens with, whatever the day is.
+    bought = Date.add(Clock.today(), -30)
     home = base_world(name: "Home", cash_name: "Home Cash", depot_name: "Home Depot")
 
     overseas =
@@ -65,11 +68,11 @@ defmodule PortfolixirWeb.ViewScopeLiveTest do
     alpha = create_security!(name: "Alpha Works", ticker: "ALPW")
     bravo = create_security!(name: "Bravo Freight", ticker: "BRVF", currency: "USD")
 
-    deposit!(home, "2000", ~D[2026-01-05])
-    buy!(home, alpha, quantity: "10", price: "100", date: ~D[2026-01-05])
-    buy!(overseas, bravo, quantity: "4", price: "50", date: ~D[2026-01-05], currency: "USD")
-    put_quote!(alpha, ~D[2026-01-06], "110")
-    put_quote!(bravo, ~D[2026-01-06], "55")
+    deposit!(home, "2000", bought)
+    buy!(home, alpha, quantity: "10", price: "100", date: bought)
+    buy!(overseas, bravo, quantity: "4", price: "50", date: bought, currency: "USD")
+    put_quote!(alpha, Date.add(bought, 1), "110")
+    put_quote!(bravo, Date.add(bought, 1), "55")
 
     buckets = [bucket!("Overseas"), bucket!("Household")]
     ids = Enum.map(buckets, & &1.id)
