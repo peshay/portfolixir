@@ -1280,12 +1280,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           data-label={segment.name}
           data-percent={segment.percent}
           data-value={text(segment.value)}
+          data-short={text(segment.short)}
           data-target={segment.target}
           phx-click="select_segment"
           phx-value-item={@item}
           phx-value-name={segment.name}
           phx-value-percent={segment.percent}
-          phx-value-amount={text(segment.value)}
+          phx-value-amount={text(segment.short)}
           phx-value-target={segment.target}
           phx-value-color={segment.color}
         >
@@ -1343,7 +1344,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   defp sunburst_centre(nil, allocation) do
     %{
       label: gettext("Allocated"),
-      value: "#{Format.money(allocation.total_value)} #{allocation.base_currency}",
+      value: "#{Format.short_money(allocation.total_value)} #{allocation.base_currency}",
       sub: "#{Format.percent(Decimal.new(1))} %",
       currency: allocation.base_currency
     }
@@ -1774,6 +1775,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           color: @cash_color,
           percent: Format.percent(weight),
           value: Format.money(value),
+          short: Format.short_money(value),
           depth: 0,
           positions: [],
           fraction_start: last_end,
@@ -1818,6 +1820,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         color: @unassigned_color,
         percent: Format.percent(weight),
         value: Format.money(value),
+        short: Format.short_money(value),
         depth: 0,
         positions: [],
         fraction_start: last_root_end,
@@ -1841,6 +1844,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           color: row.color || @fallback_color,
           percent: Format.percent(row.actual_weight),
           value: Format.money(row.market_value),
+          short: Format.short_money(row.market_value),
           # No target, no figure: a row's target weight is 0 and never
           # nil without one, so the row's own answer decides (ADR-0023,
           # amendment of 2026-12-05, point 4). A nil renders no attribute.
@@ -1907,6 +1911,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           color: color,
           percent: Format.percent(position.weight),
           value: Format.money(position.market_value),
+          short: Format.short_money(position.market_value),
           depth: depth,
           fraction_start: offset,
           fraction_end: offset + fraction
@@ -1930,6 +1935,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       color: node.color,
       percent: node.percent,
       value: node.value,
+      short: node.short,
       target: Map.get(node, :target),
       path: sector_path(r_in, r_out, node.fraction_start, node.fraction_end),
       edge: edge_path(r_out, node.fraction_start, node.fraction_end)

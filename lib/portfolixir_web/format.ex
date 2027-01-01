@@ -22,6 +22,8 @@ defmodule PortfolixirWeb.Format do
   stay too. A missing value reads as an em dash either way.
   """
 
+  use Gettext, backend: PortfolixirWeb.Gettext
+
   alias PortfolixirWeb.PrivacyMode
 
   @doc """
@@ -45,6 +47,34 @@ defmodule PortfolixirWeb.Format do
     |> unsigned_zero()
     |> Decimal.to_string(:normal)
     |> localize(locale || current_locale())
+  end
+
+  @doc """
+  An amount for a place with room for a few characters, such as the hole of
+  the allocation's ring: to the cent under 10,000, in whole units under a
+  million, and from there in millions with three digits, `1,75 Mio.` (de) or
+  `1.75m` (en), `17,5 Mio.`, `175 Mio.`. It follows the page's language, and
+  the amount to the cent is to stand elsewhere on the same page.
+  """
+  @spec short_money(term()) :: String.t() | PrivacyMode.Hidden.t()
+  def short_money(%Decimal{} = value) do
+    size = Decimal.abs(value)
+
+    cond do
+      PrivacyMode.on?() or Decimal.lt?(size, 10_000) -> money(value)
+      Decimal.lt?(size, 1_000_000) -> decimal(value, 0)
+      Decimal.lt?(size, 10_000_000) -> millions(value, 2)
+      Decimal.lt?(size, 100_000_000) -> millions(value, 1)
+      true -> millions(value, 0)
+    end
+  end
+
+  def short_money(value), do: money(value)
+
+  defp millions(value, places) do
+    pgettext("an amount in millions", "%{amount}m",
+      amount: value |> Decimal.div(1_000_000) |> decimal(places)
+    )
   end
 
   @doc """

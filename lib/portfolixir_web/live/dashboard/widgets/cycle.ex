@@ -301,7 +301,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   end
 
   # Under the plot the halvings' months, the estimated one „≈“, and the
-  # axis' last month where no halving's stands near it.
+  # axis' last month where no halving's stands near it; in a narrow tile,
+  # where the two would meet, the last month gives way (`spare`).
   defp dates(halving, next, last) do
     halvings =
       [%{date: halving, text: Format.month(halving)}] ++
@@ -311,7 +312,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
 
     if Enum.any?(halvings, &(Date.diff(&1.date, halving) / span > 0.7)),
       do: halvings,
-      else: halvings ++ [%{date: last, text: Format.month(last)}]
+      else: halvings ++ [%{date: last, text: Format.month(last), spare: true}]
   end
 
   # A band as the plot's box: its window by its price range, running while

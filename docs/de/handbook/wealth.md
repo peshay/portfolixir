@@ -154,8 +154,10 @@ Segmente keinen Text im Chart: die **Mitte** des Charts trägt den Bezugswert
 (die allokierte Summe) oder, beim Überfahren oder Antippen, Name, Wert und
 Ist-Anteil gegen Soll des berührten Segments — der Tooltip des
 Touch-Geräts — während ein Zeiger zusätzlich einen **sofortigen, eigenen
-Tooltip** erhält, der ihm folgt (keine Browser-Hover-Verzögerung). Die
-Legende zeigt zu jedem Anteil seinen Wert, und die Basiszeile des Charts
+Tooltip** erhält, der ihm folgt (keine Browser-Hover-Verzögerung). Damit er
+den Ring nicht berührt, steht ein Wert in der Mitte ab 10.000 in ganzen
+Einheiten und ab einer Million in Millionen (1,75 Mio.). Die
+Legende zeigt zu jedem Anteil seinen Wert auf den Cent, und die Basiszeile des Charts
 nennt den Plan, die Σ seiner obersten Soll-Ebene, die Ansicht und den
 Stichtag. Die Drift-Tabelle darunter sitzt hinter dem Aufklappen **Daten als
 Tabelle**, das jedes Chart trägt. Mit
@@ -1045,7 +1047,8 @@ gewählten Wertpapier — unter **Benchmarks** die auf der Seite Wertpapiere
 als Benchmark markierten, das erste davon vorgewählt, danach unter **Im
 Bestand** die heute gehaltenen, jeweils mit gespeichertem Kurs (ein Link,
 der ein anderes Wertpapier mit Kurs nennt, zeigt es unter **Weitere**) —
-und zeigt die Differenz, darunter „Wertpapier ggü. Benchmark“. Eine Spanne, die nach heute endet,
+und zeigt die Differenz, darunter „Wertpapier ggü. Benchmark“. Die Differenz
+zweier Renditen steht in Prozentpunkten (Pp). Eine Spanne, die nach heute endet,
 lautet „läuft“ mit ihrem Enddatum; einer Spanne ohne Kurs oder Wechselkurs
 steht ihr Grund („kein Startkurs“, „kein Wechselkurs“, …), sie wird nie
 geschätzt. Im Abschnitt gehört die Auswahl dem Widget allein und bleibt,

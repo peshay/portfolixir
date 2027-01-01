@@ -147,7 +147,9 @@ in-chart text: the chart's **centre** carries the reference value (the
 allocated total) or, on hover or tap, the touched slice's name, value and
 actual share against its target — the touch device's tooltip — while a
 pointer also gets an **instant custom tooltip** that follows it (no browser
-hover delay). The legend shows each share's value next to its percentage,
+hover delay). To stay clear of the ring, the centre writes a value from
+10,000 on in whole units and from a million on in millions (1.75m). The
+legend shows each share's value to the cent next to its percentage,
 and the chart's basis line names the plan, the top-level Σ of its targets,
 the view and the as-of date. With JavaScript disabled the slices fall back
 to the native browser tooltip. The chart scales to the available width. Pick
@@ -942,7 +944,7 @@ named under the field and not computed) and shows the difference to it;
 first of them the default, then under **In holdings** the ones held today,
 each with a stored quote (a link naming another quoted security shows it
 under **Other**) — and shows the difference, with "security vs. benchmark"
-under it. A span that ends after today reads "running" with its end date; a
+under it. A difference of two returns is in percentage points (pp). A span that ends after today reads "running" with its end date; a
 span without a close or a rate reads its reason ("no start close", "no
 exchange rate", …) and is never estimated. In the section the choice is the
 widget's alone, kept while the dashboard is open; on the security's own

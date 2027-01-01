@@ -136,7 +136,9 @@ defmodule PortfolixirWeb.Components.ChartPlot do
 
   attr(:dates, :list,
     default: nil,
-    doc: "the dates under the plot, `%{date: Date.t(), text: String.t()}`; nil, the month starts"
+    doc:
+      "the dates under the plot, `%{date: Date.t(), text: String.t()}`, one with `spare: true` " <>
+        "left out in a tile under 380 px; nil, the month starts"
   )
 
   attr(:role, :string, default: nil)
@@ -262,7 +264,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
       <div class="chart-plot__x" aria-hidden="true">
         <span
           :for={tick <- @g.x_ticks}
-          class={["chart-plot__date", tick.anchor && "is-" <> tick.anchor]}
+          class={["chart-plot__date", tick.anchor && "is-" <> tick.anchor, tick[:spare] && "is-spare"]}
           style={"left: #{tick.at}%"}
           data-role="plot-date"
         ><%= tick.text %></span>
@@ -694,7 +696,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   defp dates(nil, first, last, x), do: x_ticks(first, last, x)
 
   defp dates(dates, first, last, x) do
-    for %{date: %Date{} = date, text: text} <- dates, inside?(date, first, last) do
+    for %{date: %Date{} = date, text: text} = named <- dates, inside?(date, first, last) do
       at = x.(date) / @box * 100
 
       anchor =
@@ -704,7 +706,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
           true -> nil
         end
 
-      %{at: percent(x.(date)), text: text, anchor: anchor}
+      %{at: percent(x.(date)), text: text, anchor: anchor, spare: named[:spare] == true}
     end
   end
 

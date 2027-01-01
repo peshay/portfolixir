@@ -1438,7 +1438,7 @@ defmodule PortfolixirWeb.LayoutView do
                 var value = seg.getAttribute("data-value") || "";
                 var percent = seg.getAttribute("data-percent") || "";
                 var target = seg.getAttribute("data-target") || "";
-                this.paintCentre(label, value, percent, target);
+                this.paintCentre(label, seg.getAttribute("data-short") || value, percent, target);
                 this.tooltip.textContent = "";
 
                 var name = document.createElement("div");
