@@ -13359,7 +13359,11 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 - **A section's own controls are 44 px each way** in both narrow classes,
   as a tile's: a select, a small button, a column's ⓘ, a data note's
   action, a row's name that picks it, „Alle Kennzahlen → Bestände“, „Im
-  Depot ansehen →“, „Fenster bearbeiten →“. Only the targets grow.
+  Depot ansehen →“, „Fenster bearbeiten →“. Only the targets grow. *Sprint 45
+  (#1620):* its head's switches and „Ansicht merken“ are 44 px high on the
+  grid too under a coarse pointer, as Wealth's were on a tablet; a tile's
+  switch stays small there. `test/browser/control_bar.js` measures it at
+  1024 px.
 - **The phone's floor of 12 px** reaches what a tab draws smaller: a late
   benchmark's „ab 13.08.2026“ in „Daten als Tabelle“, the contribution
   table's marks and the head of its rows no position owns, and the flat
@@ -13928,7 +13932,8 @@ not marked so: the low so far does not move it.
 - **How it looks** (`.widget__keep`): the accent as outline and text on a
   clear ground, `--color-accent-soft` under the pointer, 12 px at 600 and
   30 px high as the switches beside it; in a dashboard under 720 px,
-  15 px and 44 px high, as they are.
+  15 px and 44 px high, as they are, and 44 px high on the grid under a
+  coarse pointer.
 - **Where the line does not hold it** it takes the next one: under the
   switches at their left in a dashboard under 720 px, at their right end
   on the grid, where the title keeps its longest word and the switches
