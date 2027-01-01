@@ -1541,18 +1541,19 @@ fehlende Kurse, Zeitraum und Ansicht sind wie bei „Erträge“. Nur
 Was die abgeschlossenen Trades aller Depots ergeben haben: die realisierte
 Summe, die Trefferquote mit der Zahl der Trades, über die sie geht, und
 die durchschnittliche Haltedauer; das realisierte Ergebnis je Jahr, wobei
-**ein Jahr seine zwölf Monate aufklappt**; und eine Zeile je Trade, der
-neueste zuerst, mit Tagen, Stückzahl, Einstand, Erlös, Rendite pro Jahr
-und Ergebnis. Das Wertpapier führt zu seinem Tab Trades. Eine Rendite pro
-Jahr steht erst ab 365 Tagen Haltedauer da, sonst ein Strich mit seinem
-Grund. Einstand und Erlös stehen in der Währung des Trades, das Ergebnis
-in der Basiswährung. Zehn Zeilen, dann **Alle anzeigen**. Ein Verkauf, den
+**ein Jahr seine zwölf Monate aufklappt**; und die Trades, der neueste
+zuerst, je mit Verkaufstag, Gewinn in der Basiswährung und in Prozent,
+Rendite pro Jahr und Tagen. **Ein Druck auf einen Trade öffnet ihn**:
+Kauftag, Stückzahl, Einstand und Erlös in der Währung des Trades und der
+Link auf den Tab Trades des Wertpapiers. Eine Rendite pro Jahr steht erst
+ab 365 Tagen Haltedauer da, sonst ein Strich mit seinem Grund. Zehn
+Trades, dann **Alle anzeigen**. Ein Verkauf, den
 kein Kurs umrechnet, steht in keiner Zahl, und der Fuß nennt sein
 Wertpapier und den Grund; **Wechselkurse nachladen →** steht dort nur, wo
 ein Kurs hilft. Eine Stückzahl, die ohne zugeordneten Kauf verkauft wurde,
 ist darüber benannt. Es nimmt weder Zeitraum noch Ansicht. Nur **Zeile**;
-auf einem Telefon ist ein Trade eine Zeile mit seinem Ergebnis neben dem
-Namen. Die fünf neuesten Trades allein sind der „Verkaufsrückblick“.
+auf einem Telefon ist ein Trade sein Name und sein Gewinn, bis er
+geöffnet wird. Die fünf neuesten Trades allein sind der „Verkaufsrückblick“.
 
 **Quelle:**
 

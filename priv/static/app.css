@@ -23349,7 +23349,7 @@ th .table-sort.dips-sort {
   background: var(--color-hover);
 }
 
-.widget--cashflow .data-table tbody :is(td.num, .trade-list__days) {
+.widget--cashflow .data-table tbody td.num {
   white-space: nowrap;
 }
 
@@ -23359,8 +23359,7 @@ th .table-sort.dips-sort {
   display: inline;
 }
 
-.widget--cashflow .data-table tbody .years-table__sum,
-.widget--cashflow .trade-list tbody td[data-lead] {
+.widget--cashflow .data-table tbody .years-table__sum {
   font-weight: 600;
 }
 

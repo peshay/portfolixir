@@ -4,8 +4,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
   2027-01-01, point 1; board `ux-design-2027-01-01-sprint45/02` ④; #1611):
   what the closed trades of every depot made. Three figures over all of them,
   the realized result by year with a year's months
-  (`PortfolixirWeb.Components.YearsTable`), and a row per trade, the newest
-  first. Its figures are `Portfolixir.Portfolios.RealizedGains.report/1`'s,
+  (`PortfolixirWeb.Components.YearsTable`), and an entry per trade, the newest
+  first: its gain, on a phone that alone, and what was paid and received once
+  it is open (`PortfolixirWeb.Dashboard.Figures.entries/1`). Its figures are `Portfolixir.Portfolios.RealizedGains.report/1`'s,
   the read `GET /api/v1/realized_gains` answers; the web layer computes none.
 
   The figures, the years and the rows hold the same trades: one that no rate
@@ -24,6 +25,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
   alias Portfolixir.Portfolios.RealizedGains
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Components.YearsTable
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.CashflowSection
   alias PortfolixirWeb.ExcludedSales
@@ -33,8 +35,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
 
   @doc """
   The section's read, in the dashboard's background task (no text is translated
-  here): the report, a twin's identifier on each of its trades, and its years
-  as the table of years takes them.
+  here): the report, a twin's identifier on each of its trades and the key its
+  entry keeps, and its years as the table of years takes them.
   """
   @spec read() :: map()
   def read do
@@ -50,8 +52,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
       end
 
     report
-    |> Map.update!(:trades, &SecurityNames.put_catalog_twin_ids(&1, fn t -> t.security_name end))
+    |> Map.update!(:trades, &keyed/1)
     |> Map.put(:rows, rows)
+  end
+
+  # A trade has no id: its security and the day of the sale name it, and the
+  # place among the trades that share both.
+  defp keyed(trades) do
+    {keyed, _seen} =
+      trades
+      |> SecurityNames.put_catalog_twin_ids(& &1.security_name)
+      |> Enum.map_reduce(%{}, fn trade, seen ->
+        sale = "#{trade.security_id}-#{trade.close_date}"
+        nth = Map.get(seen, sale, 0) + 1
+        {Map.put(trade, :key, "#{sale}-#{nth}"), Map.put(seen, sale, nth)}
+      end)
+
+    keyed
   end
 
   attr(:item, :map, required: true)
@@ -105,7 +122,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
       />
       <section class="cashflow-lists" aria-labelledby={@list}>
         <h3 id={@list}><%= gettext("Closed trades") %></h3>
-        <.trade_table
+        <.trades
+          id={@list <> "-list"}
           rows={CashflowSection.cut(@card.trades, @all?)}
           currency={@card.base_currency}
         />
@@ -127,38 +145,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
   # average holding period. Without a trade the section has none of them.
   defp figures(assigns) do
     ~H"""
-    <div class="kpi-band__support cashflow-figures" data-role="realized-figures">
-      <article class="stat stat--compact">
-        <span><%= gettext("Realized total") %></span>
-        <strong
-          data-role="realized-total"
-          class={sign_class(Format.displayed_sign(@summary.realized_total, 2))}
-        >
-          <%= Format.signed_decimal(@summary.realized_total, 2) %> <small class="value-suffix"><%= @currency %></small>
-        </strong>
-      </article>
-      <article class="stat stat--compact">
-        <span><%= gettext("Hit rate") %></span>
-        <strong data-role="realized-hit-rate"><%= Format.percentage(@summary.hit_rate) %></strong>
-        <small class="stat__sub">
-          <%= ngettext("over %{count} closed trade", "over %{count} closed trades",
+    <Figures.key_figures label={gettext("Closed trades")} data-role="realized-figures">
+      <:figure label={gettext("Realized total") <> " " <> @currency}>
+        <Figures.whole_amount value={@summary.realized_total} signed tone />
+      </:figure>
+      <:figure
+        label={gettext("Hit rate")}
+        line={
+          ngettext("over %{count} closed trade", "over %{count} closed trades",
             @summary.trade_count,
             count: @summary.trade_count
-          ) %>
-        </small>
-      </article>
-      <article class="stat stat--compact">
-        <span><%= gettext("Average holding period") %></span>
-        <strong data-role="realized-holding-period">
-          <%= ngettext(
-            "%{days} day",
-            "%{days} days",
-            @summary.average_holding_period_days,
-            days: Format.count(@summary.average_holding_period_days)
-          ) %>
-        </strong>
-      </article>
-    </div>
+          )
+        }
+      ><%= Format.percentage(@summary.hit_rate) %></:figure>
+      <:figure label={gettext("Average holding period")}>
+        <%= ngettext(
+          "%{days} day",
+          "%{days} days",
+          @summary.average_holding_period_days,
+          days: Format.count(@summary.average_holding_period_days)
+        ) %>
+      </:figure>
+    </Figures.key_figures>
     """
   end
 
@@ -206,60 +214,51 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
     )
   end
 
+  attr(:id, :string, required: true)
   attr(:rows, :list, required: true)
   attr(:currency, :string, required: true)
 
-  # Cost and proceeds stand in the trade's own currency, named where it is not
-  # the section's; the result in the base currency, its percent under it.
-  defp trade_table(assigns) do
+  # The gain is in the base currency. Cost and proceeds are in the trade's own,
+  # which their names say, so they share no column and stand in the detail.
+  defp trades(assigns) do
     ~H"""
-    <div class="data-table-wrapper">
-      <%!-- `data-rows="wide"`: in a section under 856 px, where eight columns
-           have no room, a trade is a row, its result beside its name and the
-           rest under it, each named. --%>
-      <table class="data-table trade-list" data-rows="wide">
-        <thead>
-          <tr>
-            <th scope="col"><%= gettext("Security") %></th>
-            <th scope="col"><%= gettext("Bought → sold") %></th>
-            <th scope="col" class="num"><%= gettext("Days") %></th>
-            <th scope="col" class="num"><%= gettext("Quantity") %></th>
-            <th scope="col" class="num"><%= gettext("Cost") %></th>
-            <th scope="col" class="num"><%= gettext("Proceeds") %></th>
-            <th scope="col" class="num"><%= gettext("p. a.") %></th>
-            <th scope="col" class="num"><%= gettext("Result") %></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr :for={trade <- @rows} data-role="realized-trade">
-            <th scope="row">
-              <.link navigate={"/securities/#{trade.security_id}?tab=trades"}><%= trade.security_name %></.link><SecurityNames.twin_id tag={trade.twin_id} />
-            </th>
-            <td class="trade-list__days" data-label=""><%= Format.date(trade.open_date) %> → <%= Format.date(trade.close_date) %></td>
-            <td class="num" data-label={gettext("Days")}><%= Format.count(trade.holding_period_days) %></td>
-            <td class="num" data-label={gettext("Quantity")}><%= Format.exact(trade.quantity) %></td>
-            <td class="num" data-label={gettext("Cost")}><.own value={trade.basis} trade={trade} currency={@currency} /></td>
-            <td class="num" data-label={gettext("Proceeds")}><.own value={trade.proceeds} trade={trade} currency={@currency} /></td>
-            <td
-              class={["num", sign_class(Format.displayed_percent_sign(trade.annualized_return))]}
-              data-label={gettext("p. a.")}
-              data-none={is_nil(trade.annualized_return)}
-            ><%= if trade.annualized_return do %><%= Format.signed_percentage(trade.annualized_return) %><% else %><.absent title={pa_absent_title(trade.annualized_return_reason)} says={pa_absent_sentence(trade.annualized_return_reason)} /><% end %></td>
-            <td class={["num", sign_class(Format.displayed_sign(trade.realized_base, 2))]} data-lead><%= Format.signed_decimal(trade.realized_base, 2) %><small class="cell-note"><%= if trade.realized_pnl_pct do %><%= Format.signed_percentage(trade.realized_pnl_pct) %><% else %><.absent title={no_return_title()} says={no_return_sentence()} /><% end %></small></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    """
-  end
-
-  attr(:value, :any, required: true)
-  attr(:trade, :map, required: true)
-  attr(:currency, :string, required: true)
-
-  defp own(assigns) do
-    ~H"""
-    <%= Format.money(@value) %><small :if={@trade.currency_code != @currency} class="value-suffix"> <%= @trade.currency_code %></small>
+    <Figures.entries
+      id={@id}
+      label={gettext("Closed trades")}
+      name_label={gettext("Security")}
+      entries={@rows}
+      entry_id={& &1.key}
+      name={& &1.security_name}
+      href={&"/securities/#{&1.security_id}?tab=trades"}
+    >
+      <:tag :let={trade}><SecurityNames.twin_id tag={trade.twin_id} /></:tag>
+      <:column :let={trade} label={gettext("Sold on")}><%= Format.date(trade.close_date) %></:column>
+      <:column
+        :let={trade}
+        label={pgettext("realized result", "Gain") <> " " <> @currency}
+        lead
+        tone={&Format.displayed_sign(&1.realized_base, 0)}
+      ><Figures.whole_amount value={trade.realized_base} signed /></:column>
+      <:column
+        :let={trade}
+        label={Format.head(pgettext("realized result", "Gain"), :percent)}
+        tone={&Format.displayed_percent_sign(&1.realized_pnl_pct)}
+      ><%= if trade.realized_pnl_pct do %><%= Format.signed_percent(trade.realized_pnl_pct) %><% else %><.absent title={no_return_title()} says={no_return_sentence()} /><% end %></:column>
+      <:column
+        :let={trade}
+        label={Format.head(gettext("p. a."), :percent)}
+        tone={&Format.displayed_percent_sign(&1.annualized_return)}
+      ><%= if trade.annualized_return do %><%= Format.signed_percent(trade.annualized_return) %><% else %><.absent title={pa_absent_title(trade.annualized_return_reason)} says={pa_absent_sentence(trade.annualized_return_reason)} /><% end %></:column>
+      <:column :let={trade} label={gettext("Days")}><%= Format.count(trade.holding_period_days) %></:column>
+      <:detail :let={trade}>
+        <Figures.facts>
+          <:fact label={gettext("Bought on")}><%= Format.date(trade.open_date) %></:fact>
+          <:fact label={gettext("Quantity")}><%= Format.exact(trade.quantity) %></:fact>
+          <:fact label={gettext("Cost") <> " " <> trade.currency_code}><%= Format.money(trade.basis) %></:fact>
+          <:fact label={gettext("Proceeds") <> " " <> trade.currency_code}><%= Format.money(trade.proceeds) %></:fact>
+        </Figures.facts>
+      </:detail>
+    </Figures.entries>
     """
   end
 
@@ -297,14 +296,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
   # Why a trade on no cost has no percentage return (#1142).
   defp no_return_title, do: gettext("No return: no cost basis")
   defp no_return_sentence, do: gettext("no return, no cost basis")
-
-  # The colour of a realised figure, decided on the sign it is displayed with
-  # (`Format.displayed_sign/2`, `Format.displayed_percent_sign/1`): one that
-  # rounds to zero has no direction.
-  defp sign_class(:positive), do: "is-positive"
-  defp sign_class(:negative), do: "is-negative"
-  defp sign_class(:zero), do: "is-flat"
-  defp sign_class(nil), do: nil
 
   defp reasons(%{excluded: %{by_reason: by_reason}}), do: by_reason
   defp reasons(_card), do: %{}

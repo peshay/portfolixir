@@ -130,6 +130,21 @@ defmodule PortfolixirWeb.PageHelpers do
   end
 
   @doc """
+  The entries of the lists `Figures.entries/1` draws in `source`, or in what
+  `within` selects of it: each one's name and its figures by name, those of
+  its detail among them, an amount to the cent as a screen reader has it.
+  """
+  @spec entries(source(), String.t()) :: [{String.t(), %{String.t() => String.t()}}]
+  def entries(source, within \\ "") do
+    for entry <- source |> document() |> Floki.find(within <> " tr[data-role='entry']") do
+      entry = Floki.filter_out([entry], ".whole-amount__brief")
+      [name | _drawn_otherwise] = texts(entry, ".entries__name")
+      facts = Enum.zip(texts(entry, ".figure-facts dt"), texts(entry, ".figure-facts dd"))
+      {name, Map.new(pairs(entry) ++ facts)}
+    end
+  end
+
+  @doc """
   What stands free on a page: every paragraph of its `main` outside a form, a
   disclosure (an ⓘ is one) and a note, whatever its class. A paragraph is named
   by its `data-role`, one that has none by its text.
@@ -181,6 +196,13 @@ defmodule PortfolixirWeb.PageHelpers do
   @doc "An amount the API answers (`\"1234.5\"`), as a page writes it, without its currency."
   @spec money(String.t()) :: String.t()
   def money(amount), do: Format.money(Decimal.new(amount))
+
+  @doc "`figure` with the minus `Format` writes in place of its hyphen."
+  @spec minus(String.t()) :: String.t()
+  def minus(figure) do
+    [minus, _one] = Decimal.new(-1) |> Format.signed_decimal(0) |> String.split("1")
+    String.replace(figure, "-", minus)
+  end
 
   @doc "A return the API answers (`\"0.084\"`), as a page writes it: with its sign and „%“."
   @spec signed_percent(String.t()) :: String.t()

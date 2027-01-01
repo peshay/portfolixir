@@ -28,11 +28,12 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
       attribute: 3,
       classes: 2,
       document: 1,
+      entries: 1,
       lines: 2,
+      minus: 1,
       node!: 2,
       open: 2,
       text: 2,
-      text: 3,
       texts: 2
     ]
 
@@ -132,7 +133,7 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
   # The section as the page shows it.
   defp section(conn, path), do: conn |> open(path) |> document() |> node!(@section)
 
-  defp rows(section), do: Floki.find(section, "[data-role='realized-trade']")
+  defp rows(section), do: Floki.find(section, "tr[data-role='entry']")
 
   # What the foot says of the sales that are in no figure.
   defp left_out(section),
@@ -142,13 +143,20 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
   defp remedy(section),
     do: Floki.attribute(section, "[data-role='realized-gains-excluded'] a", "href")
 
-  # What colours a row's return a year and its result.
-  defp tones(row), do: {tone(row, "[data-label='p. a.']"), tone(row, "[data-lead]")}
+  # The realized total to the cent, as its tooltip has it.
+  defp total(section),
+    do: attribute(section, "[data-role='realized-figures'] .whole-amount", "title")
+
+  # What colours a row's return a year, its gain and its percent.
+  defp tones(row),
+    do:
+      {tone(row, "[data-label='p. a. %']"), tone(row, "[data-lead]"),
+       tone(row, "[data-label='Gain %']")}
 
   defp tone(source, selector) do
     source
     |> classes(selector)
-    |> Enum.filter(&(&1 in ~w(is-positive is-negative is-flat)))
+    |> Enum.filter(&(&1 in ~w(is-positive is-negative)))
     |> Enum.join(" ")
   end
 
@@ -162,14 +170,15 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
   # Acceptance criteria:
   # - The realized total, the hit rate and the average holding period lead; with
   #   every sale matched and converted the foot warns of nothing.
-  # - Each trade links to its security's Trades tab. "p. a." stands directly left
-  #   of "Result": a trade held 365 days or more shows its annualized return, a
-  #   shorter one a muted dash with its reason, as its title and for the screen
-  #   reader.
-  # - Every result, percent and p. a. figure carries its sign and its colour, and
-  #   a space parts the total from its currency.
-  # - In a narrow section a trade is a row that names each figure, its dates
-  #   without a name.
+  # - Each trade links to its security's Trades tab. A phone shows its gain
+  #   alone; the sale's day, the gain in percent, the return a year and the days
+  #   held are columns from a tile of 600 px. What was paid and received, in the
+  #   trade's own currency, the quantity and the buy's day are its detail.
+  # - A trade held 365 days or more shows its annualized return, a shorter one a
+  #   muted dash with its reason, as its title and for the screen reader.
+  # - Every gain, percent and p. a. figure carries its sign and its colour; each
+  #   unit stands in the column's head alone. The gains and the total are
+  #   without cents, which their tooltips and an opened trade have.
   # - The ⓘ says what cost and proceeds hold and which trades have a p. a.
   test "the section opens on three figures and the closed trades", %{conn: conn, trades: trades} do
     {_world, %{long: long, fade: fade, quick: quick}} = seed_reach!()
@@ -177,50 +186,76 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
 
     assert Floki.find(section, ".widget-warning") == []
 
-    assert texts(section, "[data-role='realized-figures'] article") == [
-             "Realized total +60.00 EUR",
+    assert texts(section, "[data-role='realized-figures'] dl > div") == [
+             "Realized total EUR +60 +60.00",
              "Hit rate 33.3% over 3 closed trades",
              "Average holding period 497 days"
            ]
 
-    assert tone(section, "[data-role='realized-total']") == "is-positive"
+    assert tone(section, "[data-role='realized-figures'] .whole-amount") == "is-positive"
 
-    # Read without the space `text/2` puts between two elements.
-    assert text(section, "[data-role='realized-total']", sep: "") == "+60.00 EUR"
-
-    assert texts(section, "table.trade-list thead th") ==
-             ["Security", "Bought → sold", "Days", "Quantity", "Cost", "Proceeds"] ++
-               ["p. a.", "Result"]
+    assert texts(section, "[data-role='entries'] thead th") ==
+             ["Security", "Sold on", "Gain EUR", "Gain %", "p. a. %", "Days"]
 
     rows = rows(section)
 
-    assert Enum.map(rows, &texts(&1, "th, td")) == [
-             ["Quickturn Retail", "2026-02-01 → 2026-03-03", "30", "4", "200.00", "180.00"] ++
-               ["– not annualized, under one year of holding", "−20.00 −10.0%"],
-             ["Longhold Industries", "2024-01-02 → 2026-01-01", "730", "10"] ++
-               ["1,000.00", "1,440.00", "+20.0%", "+440.00 +44.0%"],
-             ["Slowfade Materials", "2023-06-01 → 2025-05-31", "730", "10"] ++
-               ["1,000.00", "640.00", "−20.0%", "−360.00 −36.0%"]
+    assert entries(section) == [
+             {"Quickturn Retail",
+              %{
+                "Sold on" => "2026-03-03",
+                "Gain EUR" => minus("-20.00"),
+                "Gain %" => minus("-10.0"),
+                "p. a. %" => "– not annualized, under one year of holding",
+                "Days" => "30",
+                "Bought on" => "2026-02-01",
+                "Quantity" => "4",
+                "Cost EUR" => "200.00",
+                "Proceeds EUR" => "180.00"
+              }},
+             {"Longhold Industries",
+              %{
+                "Sold on" => "2026-01-01",
+                "Gain EUR" => "+440.00",
+                "Gain %" => "+44.0",
+                "p. a. %" => "+20.0",
+                "Days" => "730",
+                "Bought on" => "2024-01-02",
+                "Quantity" => "10",
+                "Cost EUR" => "1,000.00",
+                "Proceeds EUR" => "1,440.00"
+              }},
+             {"Slowfade Materials",
+              %{
+                "Sold on" => "2025-05-31",
+                "Gain EUR" => minus("-360.00"),
+                "Gain %" => minus("-36.0"),
+                "p. a. %" => minus("-20.0"),
+                "Days" => "730",
+                "Bought on" => "2023-06-01",
+                "Quantity" => "10",
+                "Cost EUR" => "1,000.00",
+                "Proceeds EUR" => "640.00"
+              }}
            ]
+
+    assert texts(section, "td[data-lead] .whole-amount__brief") ==
+             [minus("-20"), "+440", minus("-360")]
 
     assert Enum.map(rows, &tones/1) == [
-             {"", "is-negative"},
-             {"is-positive", "is-positive"},
-             {"is-negative", "is-negative"}
+             {"", "is-negative", "is-negative"},
+             {"is-positive", "is-positive", "is-positive"},
+             {"is-negative", "is-negative", "is-negative"}
            ]
 
-    assert Enum.map(rows, &attribute(&1, "a", "href")) ==
+    assert Enum.map(rows, &attribute(&1, ".entries__link a", "href")) ==
              for(security <- [quick, long, fade], do: "/securities/#{security.id}?tab=trades")
 
-    dash = node!(hd(rows), "[data-label='p. a.'] .matrix-zero")
+    dash = node!(hd(rows), "[data-label='p. a. %'] .matrix-zero")
 
     assert attribute(dash, "span.matrix-zero", "title") ==
              "Not annualized under one year of holding"
 
     assert text(dash, ".visually-hidden") == "not annualized, under one year of holding"
-
-    assert Floki.attribute(hd(rows), "td[data-label]", "data-label") ==
-             ["", "Days", "Quantity", "Cost", "Proceeds", "p. a."]
 
     info = text(section, "[data-role='section-info'] p")
 
@@ -249,23 +284,28 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
     section = section(german(conn), trades)
 
     assert text(section, "h2") == "Trades"
-    assert text(section, "[data-role='realized-total']") == "−340,00 EUR"
-    assert tone(section, "[data-role='realized-total']") == "is-negative"
+    assert total(section) == minus("-340,00")
+    assert tone(section, "[data-role='realized-figures'] .whole-amount") == "is-negative"
 
     no_rate = "keine annualisierte Rendite, kein Zinssatz löst die Zahlungen dieses Trades"
     too_short = "nicht annualisiert, unter einem Jahr Haltedauer"
     rows = rows(section)
 
-    assert Enum.map(rows, &(&1 |> texts("th, td") |> Enum.take(-2))) == [
-             ["– " <> no_rate, "−400,00 −100,0\u00A0%"],
-             ["– " <> too_short, "−20,00 −10,0\u00A0%"],
-             ["+20,0\u00A0%", "+440,00 +44,0\u00A0%"],
-             ["−20,0\u00A0%", "−360,00 −36,0\u00A0%"]
-           ]
+    assert for(
+             {_name, figures} <- entries(section),
+             do: {figures["Gewinn EUR"], figures["p. a. %"]}
+           ) ==
+             [
+               {minus("-400,00"), "– " <> no_rate},
+               {minus("-20,00"), "– " <> too_short},
+               {"+440,00", "+20,0"},
+               {minus("-360,00"), minus("-20,0")}
+             ]
 
-    assert rows |> hd() |> texts("td") |> hd() == "02.11.2024 → 25.06.2026"
+    assert {"Tamarisk Mining Ltd", first} = hd(entries(section))
+    assert ["02.11.2024", "25.06.2026"] -- Map.values(first) == []
 
-    assert Floki.attribute(rows, "[data-label='p. a.'] .matrix-zero", "title") == [
+    assert Floki.attribute(rows, "[data-label='p. a. %'] .matrix-zero", "title") == [
              "Keine annualisierte Rendite: kein Zinssatz löst die Zahlungen dieses Trades",
              "Unter einem Jahr Haltedauer nicht annualisiert"
            ]
@@ -283,12 +323,12 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
   # so that no "+0.0" or "-0.00" reads as a gain or a loss.
   #
   # Acceptance criteria:
-  # - A break-even trade, a gain of 0.004 EUR and a loss of 0.003 EUR read
-  #   "0.00" over "0.0%", and "0.0%" p. a. from a year of holding, unsigned and
-  #   `is-flat`.
+  # - A break-even trade, a gain of 0.004 EUR and a loss of 0.003 EUR read "0",
+  #   "0.0" percent, and "0.0" p. a. from a year of holding, unsigned and
+  #   without a colour.
   # - So does a realized total that rounds to zero. A month that rounds to zero
   #   is a dash in the table of years, its year "0.00".
-  test "a trade or a total that rounds to zero reads unsigned and is-flat",
+  test "a trade or a total that rounds to zero reads unsigned and without a colour",
        %{conn: conn, trades: trades} do
     world = base_world()
     deposit!(world, "10000", ~D[2024-01-02])
@@ -306,18 +346,20 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
     view = open(conn, trades)
     section = view |> document() |> node!(@section)
 
-    assert text(section, "[data-role='realized-total']") == "0.00 EUR"
-    assert tone(section, "[data-role='realized-total']") == "is-flat"
+    assert total(section) == "0.00"
+    assert tone(section, "[data-role='realized-figures'] .whole-amount") == ""
+    assert texts(section, "td[data-lead] .whole-amount__brief") == ["0", "0", "0"]
 
     assert for(
-             row <- rows(section),
-             do: {text(row, "th"), row |> texts("td") |> Enum.take(-2), tones(row)}
+             {name, figures} <- entries(section),
+             do: {name, figures["Gain EUR"], figures["Gain %"], figures["p. a. %"]}
            ) == [
-             {"Hairline Loss SE", ["– not annualized, under one year of holding", "0.00 0.0%"],
-              {"", "is-flat"}},
-             {"Hairline Gain plc", ["0.0%", "0.00 0.0%"], {"is-flat", "is-flat"}},
-             {"Level Lines AG", ["0.0%", "0.00 0.0%"], {"is-flat", "is-flat"}}
+             {"Hairline Loss SE", "0.00", "0.0", "– not annualized, under one year of holding"},
+             {"Hairline Gain plc", "0.00", "0.0", "0.0"},
+             {"Level Lines AG", "0.00", "0.0", "0.0"}
            ]
+
+    assert section |> rows() |> Enum.map(&tones/1) |> Enum.uniq() == [{"", "", ""}]
 
     view |> element(@section <> " button[phx-value-year='2026']") |> render_click()
 
@@ -371,9 +413,9 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
     assert text(section, "[data-role='realized-unmatched-list']") ==
              "The sale Delivered Holdings 2026-05-12 15.0000 units"
 
-    assert text(section, "[data-role='realized-total']") == "+190.10 EUR"
+    assert total(section) == "+190.10"
     assert texts(section, "[data-role='years-table'] tbody tr") == ["2026 +190.10"]
-    assert Enum.map(rows(section), &text(&1, "th")) == ["Euro Equity"]
+    assert for({name, _figures} <- entries(section), do: name) == ["Euro Equity"]
 
     german = section(german(conn), trades)
 
@@ -388,15 +430,11 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
     put_rate!("GBP", ~D[2026-02-20], "0.85")
     section = section(conn, trades)
     assert Floki.find(section, "[data-role='realized-gains-excluded']") == []
-    assert text(section, "[data-role='realized-total']") == "+237.16 EUR"
+    assert total(section) == "+237.16"
 
-    assert ["Pound Holdings" | _] = figures = section |> rows() |> List.last() |> texts("th, td")
-
-    assert Enum.take(figures, -4) |> List.delete_at(2) == [
-             "20.00 GBP",
-             "60.00 GBP",
-             "+47.06 +200.0%"
-           ]
+    assert {"Pound Holdings", pounds} = section |> entries() |> List.last()
+    assert %{"Cost GBP" => "20.00", "Proceeds GBP" => "60.00"} = pounds
+    assert %{"Gain EUR" => "+47.06", "Gain %" => "+200.0"} = pounds
   end
 
   # User story:

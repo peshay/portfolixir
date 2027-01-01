@@ -28,7 +28,18 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1, api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, money: 1, node!: 2, open: 2, settle: 1, text: 2, texts: 2]
+    only: [
+      attribute: 3,
+      document: 1,
+      entries: 2,
+      minus: 1,
+      money: 1,
+      node!: 2,
+      open: 2,
+      settle: 1,
+      text: 2,
+      texts: 2
+    ]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
@@ -478,9 +489,10 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   # Acceptance criteria:
   # - The three figures, the years and the rows are GET
   #   /api/v1/realized_gains'; a result carries its sign.
-  # - A trade leads to its security's trades and names its dates, days,
-  #   quantity, cost, proceeds, return a year, result and its percent. One held
-  #   under a year has a dash for the return a year, which says why.
+  # - A trade leads to its security's trades and names its gain, in the base
+  #   currency and in percent, its return a year, days, dates, quantity, cost
+  #   and proceeds. One held under a year has a dash for the return a year, which
+  #   says why.
   # - Ten trades stand before the button that shows every one.
   test "trades show the route's figures, years and rows", %{conn: conn} do
     {last, before} = years()
@@ -496,12 +508,9 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     page = document(view)
     route = api_data("/api/v1/realized_gains")
 
-    assert text(page, @trades <> " [data-role='realized-total']") == "+390.10 EUR"
+    days = route["summary"]["average_holding_period_days"]
+    assert figures(page) == ["+390 +390.10", "50.0%", "#{days} days"]
     assert Decimal.equal?(Decimal.new(route["summary"]["realized_total"]), "390.10")
-    assert text(page, @trades <> " [data-role='realized-hit-rate']") == "50.0%"
-
-    assert text(page, @trades <> " [data-role='realized-holding-period']") ==
-             "#{route["summary"]["average_holding_period_days"]} days"
 
     assert rows(page, @trades) == [["#{last}", "+390.10"]]
     months = rows(press_year(view, @trades, last), @trades, "tr[data-month]")
@@ -510,29 +519,33 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     [short, long] = route["trades"]
 
     assert trades(page) == [
-             [
-               "Velden Water AG",
-               "#{at(last, 2)} → #{at(last, 4)}",
-               "#{short["holding_period_days"]}",
-               "20",
-               "600.00",
-               "500.00",
-               "– not annualized, under one year of holding",
-               "−100.00 −16.7%"
-             ],
-             [
-               "Norrland Grid AB",
-               "#{at(before, 1)} → #{at(last, 3)}",
-               "#{long["holding_period_days"]}",
-               "10",
-               "1,000.00",
-               "1,490.10",
-               signed_percent(long["annualized_return"]),
-               "+490.10 +49.0%"
-             ]
+             {"Velden Water AG",
+              %{
+                "Sold on" => "#{at(last, 4)}",
+                "Gain EUR" => minus("-100.00"),
+                "Gain %" => minus("-16.7"),
+                "p. a. %" => "– not annualized, under one year of holding",
+                "Days" => "#{short["holding_period_days"]}",
+                "Bought on" => "#{at(last, 2)}",
+                "Quantity" => "20",
+                "Cost EUR" => "600.00",
+                "Proceeds EUR" => "500.00"
+              }},
+             {"Norrland Grid AB",
+              %{
+                "Sold on" => "#{at(last, 3)}",
+                "Gain EUR" => "+490.10",
+                "Gain %" => "+49.0",
+                "p. a. %" => signed_percent(long["annualized_return"]),
+                "Days" => "#{long["holding_period_days"]}",
+                "Bought on" => "#{at(before, 1)}",
+                "Quantity" => "10",
+                "Cost EUR" => "1,000.00",
+                "Proceeds EUR" => "1,490.10"
+              }}
            ]
 
-    assert Floki.attribute(page, @trades <> " [data-role='realized-trade'] a", "href") ==
+    assert Floki.attribute(page, @trades <> " .entries__link a", "href") ==
              for(trade <- route["trades"], do: "/securities/#{trade["security_id"]}?tab=trades")
 
     for month <- 1..9 do
@@ -552,35 +565,30 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
 
   # Acceptance criteria:
   # - Days from a thousand on are grouped like every figure beside them.
-  # - Where the section's table is rows, a trade without a return a year has no
-  #   such pair, and one with it keeps it.
-  test "a trade's days are grouped, and no return a year is no pair", %{conn: conn} do
+  # - Two sales of one security on one day are two entries, each with an id of
+  #   its own, so opening one opens it alone.
+  test "a trade's days are grouped, and each trade is an entry of its own", %{conn: conn} do
     world = base_world()
     grid = create_security!(name: "Norrland Grid AB")
     buy!(world, grid, quantity: "10", price: "100", date: ~D[2015-01-05])
-    sell!(world, grid, quantity: "10", price: "150", date: ~D[2025-01-05])
+    sell!(world, grid, quantity: "4", price: "150", date: ~D[2025-01-05])
+    sell!(world, grid, quantity: "6", price: "150", date: ~D[2025-01-05])
     page = document(open_section(conn, "realized_gains"))
 
-    assert page |> trades() |> hd() |> Enum.at(2) == "3,653"
-    assert text(page, @trades <> " [data-role='realized-holding-period']") == "3,653 days"
+    assert [{_name, %{"Days" => "3,653"}}, {_same, %{"Days" => "3,653"}}] = trades(page)
+    assert List.last(figures(page)) == "3,653 days"
 
-    buy!(world, grid, quantity: "10", price: "100", date: ~D[2025-02-05])
-    sell!(world, grid, quantity: "10", price: "150", date: ~D[2025-03-05])
-    page = document(open_section(conn, "realized_gains"))
-
-    assert for(
-             row <- Floki.find(page, @trades <> " [data-role='realized-trade']"),
-             do: Floki.attribute(row, "td[data-label='p. a.']", "data-none")
-           ) == [[""], []]
+    ids = Floki.attribute(page, @trades <> " .entries__toggle", "id")
+    assert [_one, _other] = Enum.uniq(ids)
   end
 
-  defp trades(page) do
-    for row <- Floki.find(page, @trades <> " [data-role='realized-trade']"),
-        do: texts(row, "th, td")
-  end
+  defp trades(page), do: entries(page, @trades)
+
+  defp figures(page),
+    do: texts(page, @trades <> " [data-role='realized-figures'] dd[data-figure]")
 
   defp signed_percent(fraction),
-    do: fraction |> Decimal.new() |> Format.signed_percentage()
+    do: fraction |> Decimal.new() |> Format.signed_percent()
 
   # Acceptance criteria:
   # - A sale that no rate converts, or that no rate can convert, is in no
