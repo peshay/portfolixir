@@ -113,12 +113,32 @@ defmodule Portfolixir.Crashes.PeakTrough do
     if min_depth == :crash, do: Enum.filter(windows, &(&1.depth == :crash)), else: windows
   end
 
-  defp falls(points) do
+  @doc """
+  How far the last of `points` is below the highest of them, `close / high − 1`
+  over the exact fractions as `last_decline` is, whether a window runs or not:
+  zero on the day of a high, `nil` without a close. `points` is as for
+  `detect/2`.
+  """
+  @spec below_high([point()]) :: Decimal.t() | nil
+  def below_high(points) when is_list(points) do
+    case closes(points) do
+      [] ->
+        nil
+
+      closes ->
+        high = Enum.reduce(closes, &if(at_or_above?(&1, &2), do: &1, else: &2))
+        closes |> List.last() |> decline(high)
+    end
+  end
+
+  defp falls(points), do: points |> closes() |> walk()
+
+  # The closes that are prices, in date order, each with its exact fraction.
+  defp closes(points) do
     points
     |> Enum.filter(&positive?(&1.close))
     |> Enum.map(&%{date: &1.date, close: &1.close, exact: QuoteAdjustment.exact_close(&1)})
     |> Enum.sort_by(& &1.date, Date)
-    |> walk()
   end
 
   defp walk([]), do: []

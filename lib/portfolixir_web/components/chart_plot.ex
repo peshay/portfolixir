@@ -9,15 +9,12 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     1. **A course** is one line in the accent colour (`--chart-series`)
        over an area that fades from `--chart-area-top` at the line to
        nothing at the plot's foot, with a dot on its last value.
-    3. **A marked span** (`spans`) is a wash (`--chart-span-wash`, a
-       running one `--chart-span-running-wash`, a pale one the two pale
-       strengths) with an edge at its start
-       and its end; an estimated one is dashed. Every span is named in the
-       caller's legend; a span the caller gives a `label` also has its
-       name in a row above the plot, from its start to the next named
-       span's start or its own end, and the browser draws it only where it
-       fits that room whole (`phx-hook="PlotSpanLabels"`, Sprint 38 K4):
-       a name never stands cut, across an edge or over another.
+    3. **A marked span** (`spans`) is a wash (`--chart-span-wash`, a pale
+       one `--chart-span-pale-wash`) with an edge at its start and its end;
+       an estimated one is dashed. Every span is named in the caller's list.
+       The one the caller chose (`chosen: true`, Sprint 46 C2) is the strong
+       one (`--chart-span-chosen-wash`) and has its name and its figure in a
+       row above the plot, over its middle and inside the plot's width.
     4. **Horizontal hairlines at round values** (`ChartAxis.plot_ticks/3`),
        their values outside the plot, in a gutter at its left.
     5. **Type** is the interface's at 12 px with tabular figures in a
@@ -96,6 +93,11 @@ defmodule PortfolixirWeb.Components.ChartPlot do
 
   attr(:from_zero, :boolean, default: false, doc: "the value axis reaches 0")
 
+  attr(:steps, :integer,
+    default: @y_ticks,
+    doc: "about how many steps the values take; fewer for a plot that may be low"
+  )
+
   attr(:domain, :any,
     default: nil,
     doc:
@@ -107,10 +109,10 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   attr(:spans, :list,
     default: [],
     doc:
-      "marked spans, `%{from: Date.t(), to: Date.t()}` with `running: true` for a " <>
-        "running one, `pale: true` for one of the lesser kind, `estimated: true` for an " <>
-        "estimated one, `key`, the caller's " <>
-        "name for it (`data-key`), and `label`, its name above the plot where it fits"
+      "marked spans, `%{from: Date.t(), to: Date.t()}` with `pale: true` for one of " <>
+        "the lesser kind, `estimated: true` for an estimated one, `key`, the caller's " <>
+        "name for it (`data-key`), and `chosen: true` for the one named above the plot, " <>
+        "by its `label` and its `figure`"
   )
 
   attr(:scale, :atom,
@@ -156,7 +158,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     <figure
       :if={@g}
       id={@id}
-      class={["chart-plot", @g.labels != [] && "has-labels", @scale == :log && "is-log"]}
+      class={["chart-plot", @g.chosen && "has-labels", @scale == :log && "is-log"]}
       role="img"
       aria-label={@label}
       data-chart="course"
@@ -164,20 +166,8 @@ defmodule PortfolixirWeb.Components.ChartPlot do
       data-points={@g.count}
       {@rest}
     >
-      <div
-        :if={@g.labels != []}
-        id={@id <> "-labels"}
-        class="chart-plot__labels"
-        phx-hook="PlotSpanLabels"
-        aria-hidden="true"
-      >
-        <span
-          :for={label <- @g.labels}
-          class={["chart-plot__label", label.running && "is-running"]}
-          style={"left: #{label.left}%; width: #{label.room}%"}
-          data-role="plot-span-label"
-          data-key={label.key}
-        ><span class="chart-plot__label-text"><%= label.text %></span></span>
+      <div :if={@g.chosen} class="chart-plot__labels" style={"--at: #{@g.chosen.at}"} aria-hidden="true">
+        <span class="chart-plot__label" data-role="plot-span-label" data-key={@g.chosen.key}><span data-name-slot><%= @g.chosen.label %></span><span :if={@g.chosen.figure}><%= @g.chosen.figure %></span></span>
       </div>
       <div class="chart-plot__y" aria-hidden="true">
         <span class="chart-plot__sizer"><span :for={tick <- @g.y_ticks}><%= tick.text %></span></span>
@@ -202,7 +192,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
               <stop offset="1" class="chart-plot__fade-foot" />
             </linearGradient>
           </defs>
-          <g :for={span <- @g.spans} class={["chart-plot__span", span.running && "is-running", span.pale && "is-pale", span.estimated && "is-estimated"]} data-role="plot-span" data-key={span.key}>
+          <g :for={span <- @g.spans} class={["chart-plot__span", span.pale && "is-pale", span.estimated && "is-estimated", span.chosen && "is-chosen"]} data-role="plot-span" data-key={span.key}>
             <rect class="chart-plot__span-wash" x={span.x0} y="0" width={span.width} height={@box} />
             <line class="chart-plot__span-edge" x1={span.x0} y1="0" x2={span.x0} y2={@box} />
             <line class="chart-plot__span-edge" x1={span.x1} y1="0" x2={span.x1} y2={@box} />
@@ -575,7 +565,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     range = values ++ Enum.flat_map(boxes, &[Decimal.to_float(&1.low), Decimal.to_float(&1.high)])
 
     {lo, hi, ticks} =
-      value_axis(assigns.scale, Enum.min(range), Enum.max(range), assigns.from_zero, assigns.unit)
+      value_axis(assigns.scale, Enum.min(range), Enum.max(range), assigns)
 
     x = fn date -> Date.diff(date, first) / days * @box end
     y = y_scale(assigns.scale, lo, hi)
@@ -603,24 +593,24 @@ defmodule PortfolixirWeb.Components.ChartPlot do
       y_ticks: y_ticks(ticks, y, assigns.unit),
       x_ticks: dates(assigns.dates, first, last, x),
       spans: spans,
-      labels: labels(spans),
+      chosen: Enum.find(spans, &(&1.chosen and is_binary(&1.label))),
       marks: marks(assigns.marks, first, last, x),
       boxes: Enum.map(boxes, &box(&1, first, last, x, y)),
       notes: notes(boxes, first, last, x, y)
     }
   end
 
-  defp value_axis(:log, lowest, highest, _from_zero, _unit),
-    do: ChartAxis.plot_log_ticks(lowest, highest, count: @y_ticks)
+  defp value_axis(:log, lowest, highest, %{steps: steps}),
+    do: ChartAxis.plot_log_ticks(lowest, highest, count: steps)
 
   # The finest step an axis prints (`tick_text/3`): a cent, or 0.01 % of a
   # fraction shown in percent.
-  defp value_axis(_linear, lowest, highest, from_zero, unit) do
-    min_step = if unit == :percent, do: 0.0001, else: 0.01
+  defp value_axis(_linear, lowest, highest, assigns) do
+    min_step = if assigns.unit == :percent, do: 0.0001, else: 0.01
 
     ChartAxis.plot_ticks(lowest, highest,
-      from_zero: from_zero,
-      count: @y_ticks,
+      from_zero: assigns.from_zero,
+      count: assigns.steps,
       min_step: min_step
     )
   end
@@ -861,37 +851,20 @@ defmodule PortfolixirWeb.Components.ChartPlot do
         x0: coord(x0),
         x1: coord(x1),
         width: coord(max(x1 - x0, 1.0)),
-        running: Map.get(span, :running, false),
         pale: Map.get(span, :pale, false),
         estimated: Map.get(span, :estimated, false),
         key: Map.get(span, :key),
+        chosen: Map.get(span, :chosen, false),
         label: Map.get(span, :label),
-        from: x0,
-        to: x1
+        figure: Map.get(span, :figure),
+        at: at(x0, x1)
       }
     end
   end
 
-  # The names above the plot, in per cent of its width: each from its
-  # span's start to the next named span's start or its own end, whichever
-  # comes first, so two names never share room. Whether a name fits its
-  # room is the browser's to measure.
-  defp labels(spans) do
-    named = spans |> Enum.filter(&is_binary(&1.label)) |> Enum.sort_by(& &1.from)
-    nexts = Enum.map(Enum.drop(named, 1), & &1.from) ++ [nil]
-
-    for {span, next} <- Enum.zip(named, nexts) do
-      right = if next, do: min(span.to, next), else: span.to
-
-      %{
-        key: span.key,
-        text: span.label,
-        running: span.running,
-        left: percent(span.from),
-        room: percent(max(right - span.from, 0.0))
-      }
-    end
-  end
+  # Where a span's middle stands over the plot, from 0 to 1.
+  defp at(x0, x1),
+    do: :erlang.float_to_binary((x0 + x1) / 2 / @box, [:compact, decimals: 4])
 
   defp coord(value), do: :erlang.float_to_binary(value / 1, decimals: 1)
   defp percent(value), do: :erlang.float_to_binary(value / @box * 100, decimals: 2)

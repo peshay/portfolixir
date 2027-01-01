@@ -529,8 +529,9 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "risk",
       # Sprint 32 S5 (I61; board 11 ①, ②): the crash benchmark's closes with
       # every crash window shaded and named; L and XL, XL the year, a copy
-      # pinned to 1M the zoom.
-      sizes: ~w(L XL),
+      # pinned to 1M the zoom. „Zeile“ (Sprint 46 C1; board 01 ⑥) lists every
+      # fall of the period under the course, as long as it gets.
+      sizes: ~w(L XL row),
       # Opens at XL: three decades of closes need the width.
       default_size: "XL",
       form: "falls",

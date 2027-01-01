@@ -291,13 +291,21 @@ loss, a warning as one line rather than a box, and a footer of one line.
   /api/v1/securities/<id>/metrics`), in each security's own currency, and
   its ⓘ states how they are measured. It says where a price stands and
   nothing about what to do.
-- **Dips and crashes** (Sprint 32, L and XL; for the theme Pullbacks;
-  until Sprint 44 "Crash chart") draws the crash benchmark's stored closes
-  over the widget's period with every fall that lies in it shaded in red: a
-  crash from 10 % below the last high, a dip from 5 %, paler. Each is named
-  with its dates and how deep it went, the running one also with how far
-  the last close is below its high ("last close 3.0% below the high"); a
-  window you drew by hand says "manual". The switch "From 5% · From 10%"
+- **Dips and crashes** (Sprint 32, L, XL and Row; for the theme Pullbacks;
+  until Sprint 44 "Crash chart") lists the falls of the crash benchmark that
+  lie in the widget's period, the newest first: a crash from 10 % below the
+  last high, a dip from 5 %. Each says how deep it went, how long it took from
+  the high to the low and from the low back to the old high, and on which days
+  that was; the bars of a list share one scale. A fall that still runs says so
+  and has no recovery yet; a window you drew by hand says "manual". Over the
+  list stand today's distance to the high, the number of falls, the deepest
+  and the longest, and the stored closes with every fall shaded in red, a dip
+  paler. **Press a fall** and the chart marks it strongest and names it. A
+  fall nobody named reads "Dip from 2026-03" or "Crash from 2026-03"; its link
+  **Give a name** opens the form on the [Risk page](/handbook/risk.html#crashes)
+  with that fall in it, and nothing is stored before you save there. The
+  durations count calendar days between the stored dates, in months of 30.44
+  days from two months on. The switch "From 5% · From 10%"
   leaves the dips out; the page keeps it until you load it again. A dip inside a crash that has not recovered is not a
   window of its own, since the high is the same one. The widget follows the
   dashboard's period, so a copy pinned to 1M is the zoom. Its windows are
@@ -752,10 +760,11 @@ full size already.
   for each widget (`full_form` in `GET /api/v1/widgets`): its "Row" where
   it has one, else its largest size. **Performance**, **Sale review**,
   **Contribution by position**, **Portfolio metrics**, **Concentration
-  risk**, **Key figures** and **Cash accounts** open their section;
+  risk**, **Key figures**, **Cash accounts** and **Dips and crashes** open
+  their section;
   **Total value**, **Data quality**, **Off target**, **Tops and flops** and
-  **Allocation and drift** their L; **Bitcoin cycle**, **Distance to high**,
-  **Dips and crashes** and **Dips compared** their XL; **Due** and **Snapshots** their M. The template's
+  **Allocation and drift** their L; **Bitcoin cycle**, **Distance to high**
+  and **Dips compared** their XL; **Due** and **Snapshots** their M. The template's
   **Performance by category** (Performance at XL) opens its section at
   the level Categories in value, as its tile draws it; a level or a series
   you pick there is kept while it is open, never stored. A category you

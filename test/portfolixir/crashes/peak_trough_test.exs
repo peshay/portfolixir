@@ -275,6 +275,41 @@ defmodule Portfolixir.Crashes.PeakTroughTest do
            ]) == [Decimal.new("-0.01")]
   end
 
+  # User story (Sprint 46 C2):
+  # As the operator looking at the market's falls,
+  # I want how far it is below its high today, whether a fall runs or not,
+  # so that „no fall is running“ still says how close one is.
+  #
+  # Acceptance criteria:
+  # - It is the last close / the highest close - 1: a running window's
+  #   last_decline, 0 on the day of the high, a fall too small for a window
+  #   otherwise, whatever the order the closes are handed over in.
+  # - Across a split it is of the exact fractions, and closes that are no price
+  #   are skipped; without a close there is none.
+  test "the distance to the high is the last close against the highest" do
+    points = [point("2025-03-03", "100"), point("2025-03-04", "85"), point("2025-03-05", "97")]
+    [running] = PeakTrough.detect(points)
+
+    assert PeakTrough.below_high(points) == running.last_decline
+    assert PeakTrough.below_high(Enum.reverse(points)) == Decimal.new("-0.03")
+    assert Decimal.equal?(PeakTrough.below_high(points ++ [point("2025-03-06", "120")]), 0)
+
+    higher = points ++ [point("2025-03-06", "200"), point("2025-03-07", "196")]
+    assert PeakTrough.below_high(higher) == Decimal.new("-0.02")
+    assert PeakTrough.below_high(higher ++ [point("2025-03-08", "0")]) == Decimal.new("-0.02")
+
+    high = Decimal.new("100")
+    split = %{date: d("2025-03-03"), close: Decimal.div(high, 3), stored_close: high}
+
+    assert PeakTrough.below_high([
+             Map.put(split, :display_ratio, {3, 1}),
+             point("2025-03-05", "33")
+           ]) == Decimal.new("-0.01")
+
+    assert PeakTrough.below_high([]) == nil
+    assert PeakTrough.below_high([point("2025-03-03", "0")]) == nil
+  end
+
   # User story (ADR-0058, amendment of 2027-01-01, J1):
   # As the operator who wants to see more falls than the crashes,
   # I want a fall from 5 % found by the same rule and called a dip,

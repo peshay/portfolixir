@@ -134,10 +134,10 @@ amendment of 2026-12-08):
   are a light wash of each part's colour with an edge in the full colour;
   a swatch or a share bar carries the full colour, and every part has its
   row in a legend.
-- A **marked span** (a crash window, an analog band) is a wash between an
-  edge at its start and one at its end, stronger while it runs; what is
-  estimated is dashed. Its name stands on the chart only where it fits
-  whole, and the line under the chart names every span.
+- A **marked span** (a fall, an analog band) is a wash between an edge at its
+  start and one at its end; what is estimated is dashed. The fall you chose
+  in the list is the strongest and the one named above the chart; an analog
+  band is stronger while it runs.
 - The **values** stand beside the chart at round steps and the **dates**
   under it, at 12 px in the interface's type. A chart fills its tile at
   every width, and its type never scales.
@@ -754,20 +754,21 @@ the name and the distance, then the high and the drawdown.
 
 ## Dips and crashes
 
-`crash_chart` · sizes L, XL
+`crash_chart` · sizes L, XL, Row
 
-The crash benchmark's closes over the period with its falls: a crash from
-10 % below the last high, a dip from 5 %. **L** and **XL** the period's last
-close as the figure, the benchmark and that close's date on its line, the
-first, the lowest and the highest close beside each other (**XL** also how
-many windows fall in the period), and under them the closes as a course,
-each fall a light wash between two edges, a dip's paler, the running one
-stronger. The switch "From 5% · From 10%" leaves the dips out. A fall's name
-stands above the chart where it fits whole; the lines under the chart name
-the newest four, "Dip" or "Crash", with their dates and how deep they went,
-the running one also how far the last close is below its high. One more line
-counts the older ones, which the Risk page lists. On a phone the same, the
-legend under the chart.
+The crash benchmark's falls in the period, the newest first: a crash from
+10 % below the last high, a dip from 5 %. Each says what it is called, how
+deep it went, how long it took from the high to the low and from there back to
+the old high, as a bar in two parts on one scale for the list, and the dates of
+the high, the low and the recovery. One that still runs says so and has no
+recovery. Above them how far the benchmark is below its high today, how many
+falls there are, the deepest and the longest, and the closes as a course with
+every fall marked; press a fall and the course marks and names that one. A
+fall without a name reads "Dip from 2026-03", and **Give a name** opens the
+Risk page's form for it. The switch "From 5% · From 10%" leaves the dips out.
+**Row** the newest five over the whole width, the older ones one press away;
+**L** and **XL** as many as fit whole, and how many more there are. On a phone
+the same, a fall's three dates side by side under its bar.
 
 **Source:**
 
@@ -788,6 +789,14 @@ legend under the chart.
 <img srcset="/assets/widgets/crash_chart-xl-light.png 2x" src="/assets/widgets/crash_chart-xl-light.png" alt="Dips and crashes at XL" loading="lazy">
 </picture>
 <figcaption>XL</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/crash_chart-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/crash_chart-row-light.png 2x" src="/assets/widgets/crash_chart-row-light.png" alt="Dips and crashes at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
 </figure>
 
 ## Dips compared

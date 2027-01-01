@@ -12185,7 +12185,7 @@ phone too, its tables as rows.*
 | Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL | — | — | b the card „‹Name›-Zyklus“ per security with the cycle view · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | L, and the first security's chart on the range „Zyklus“ with its bands *(Replaced by the amendment of 2026-12-09.)* |
 | Verkaufsrückblick (`sale_review`) | L · Zeile | — | — | no figure: b the five newest closed trades · ft the warning in brief, „Alle Trades →“ | — |
 | Abstand zum Hoch (`distance_to_high`) | L · XL | — | — | no figure: b five held securities by their distance to the 52-week high, with the largest drawdown · ft „Wertpapiere →“ *(Replaced by the amendment of 2026-12-11.)* | eight rows |
-| Crash-Chart (`crash_chart`) | L · XL | — | — | l the benchmark and its date · b the closes with the windows shaded and named, the first, lowest, highest and last close under them · ft „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | as L, the full width *(Replaced by the amendment of 2026-12-09.)* |
+| Crash-Chart (`crash_chart`) | L · XL · Zeile | — | — | l the benchmark and its date · b the closes with the windows shaded and named, the first, lowest, highest and last close under them · ft „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | as L, the full width *(Replaced by the amendment of 2026-12-09.)* |
 | Dips im Vergleich (`dips`) | L · XL | — | — | h the switch „Gefallen · Erholt“, the other two in ⋯ · b a table: the benchmark's row, then a row per security, a shaded cell per fall for the three newest, last the count „4 von 5“ over the six newest · ft the rest, the basis | the same with six falls and the three switches in the head *(Added by the amendment of ADR-0062 of 2027-01-01, Sprint 44 W1.)* |
 | Erholer nach Crashes (`rebounders`) | L · XL | — | — | h the switch „Im Depot · Katalog“ · b the last three ended windows side by side, three rebounders each with their bars · ft „Alle Fenster →“ *(Replaced by the amendment of 2026-12-11.)* | five each *(Replaced by the amendment of 2026-12-11.)* |
 | Kennzahlen des Portfolios (`key_figures`) | M · Zeile | — | the volatility, the maximum drawdown and the risk-adjusted return side by side · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-11.)* | — | — |
@@ -12634,18 +12634,19 @@ rules) was never written here; it is gone, with no caller left.
    a loss too: the wash, and the edge at the bar's free end, over every bar.
 3. **A marked span of time** is a wash with an edge at its start and its
    end, never a block: a crash window in `--chart-span` at
-   `--chart-span-wash` (12 %), a running one at
-   `--chart-span-running-wash` (20 %), and a dip, the lesser fall, at
-   `--chart-span-pale-wash` (5 %) and `--chart-span-pale-running-wash`
-   (9 %) with the same edges, its legend row saying „Dip“ or „Crash“, so
-   no shade tells the two apart alone (Sprint 44 C1; board
-   `ux-design-2027-01-01-sprint44/01` ②); an analog band of „Bitcoin-Zyklus“
+   `--chart-span-wash` (12 %) and a dip, the lesser fall, at
+   `--chart-span-pale-wash` (5 %), their edges at `--chart-span-edge`
+   (35 %); an analog band of „Bitcoin-Zyklus“
    a box, a window in time by a range in price, in the quiet
-   `--chart-band` with the same strengths, so it never reads as a crash.
+   `--chart-band` at `--chart-span-wash`, a running one at
+   `--chart-span-running-wash` (20 %), so it never reads as a crash.
    **What is estimated is dashed, and nothing else is**: an estimated
-   span's edges and the estimated next halving's mark. A span's name
-   stands on the plot only where it fits whole and crosses no rule (the
-   hooks below); a line under the plot names every span.
+   span's edges and the estimated next halving's mark. *(Sprint 46 C2, board
+   `ux-design-2027-01-01-sprint46/01` ⑥)* **One span is the chosen one**, at
+   `--chart-span-chosen-wash` (34 %) with full edges, and it alone is named
+   above the plot, by its name and its depth; a list beside the plot names
+   every span and chooses it. Until then the running window was the strong
+   one and every name stood above its span where it fitted.
 4. **Horizontal hairlines at round values**, solid, in `--chart-rule`,
    `--chart-edge` (1 px), non-scaling. Their values stand in a gutter
    outside the plot, never on a line or an area. The zero line of the
@@ -12690,11 +12691,12 @@ rules) was never written here; it is gone, with no caller left.
 | `--chart-part-other` | `var(--color-chart-other)` | „Sonstige“, the stack's rest band and its edge |
 | `--chart-buy` | `var(--color-accent-violet)` | a month's buys, whatever the accent is *(Sprint 45 H5)* |
 | `--chart-sell` | `var(--color-text-muted)` | a month's sells *(Sprint 45 H5)* |
-| `--chart-span` | `var(--color-danger)` | a crash window's wash and edges; its legend swatch |
+| `--chart-span` | `var(--color-danger)` | a crash window's wash and edges |
 | `--chart-span-wash` | `0.12` | a span's and a box's wash |
-| `--chart-span-running-wash` | `0.2` | a running span's and a running box's wash |
+| `--chart-span-running-wash` | `0.2` | a running box's wash |
 | `--chart-span-pale-wash` | `0.05` | a dip's wash (Sprint 44 C1) |
-| `--chart-span-pale-running-wash` | `0.09` | a running dip's wash |
+| `--chart-span-chosen-wash` | `0.34` | the chosen span's wash, a crash's or a dip's (Sprint 46 C2) |
+| `--chart-span-edge` | `0.35` | the strength of every span's edges but the chosen one's (Sprint 46 C2) |
 | `--chart-band` | `var(--color-text-muted)` | an analog band's wash and edges (Sprint 38 K5) |
 | `--chart-mark` | `var(--color-warning)` | a halving's rule across the plot (K5) |
 | `--chart-track` | `var(--color-border)` | the track of a signed bar and of a share bar |
@@ -12747,16 +12749,15 @@ parts `aria-hidden`), a grid of two columns and two rows:
   within 6 % of an end. A caller may name its own (`dates`: the
   halvings' months, „≈“ before an estimated one); one at an edge is
   anchored there.
-- **The label row** (`has-labels`, a row above the area; K4): a span the
-  caller names (`label`) has its name in a room from its start to the
-  next named span's start or its own end. The server draws every name
-  hidden; the hook **`PlotSpanLabels`** (`layout_view.ex`) marks
-  `data-fits` on each name whose words fit its room whole, again on a
-  resize, once the fonts are in and after each patch. A name that does
-  not fit is absent, never cut; without script none stands, and the
-  legend still names every span. The crash chart names a window whose
-  start it draws (the running one „läuft ‹Fall›“, an unnamed one its
-  fall); one that began before the period has none.
+- **The label row** (`has-labels`, a row above the area; K4, and since
+  Sprint 46 C2 for one span): the span the caller chose (`chosen: true`) has
+  its name (`label`) and its figure there. The free room before and after the
+  words is shared as the span's middle divides the plot (`--at`), so they
+  stand over that middle and inside the plot at any width, without a script; a
+  name longer than the plot ends in an ellipsis, the figure never does.
+  *Replaced: until then the hook `PlotSpanLabels` measured every span's name
+  and drew the ones that fitted their room, so the name an operator had just
+  given could vanish.*
 - **Marks and boxes** (K5): `marks` are rules across the plot at a date
   (`--chart-mark`, the estimated one dashed, the day's in
   `--chart-rule`); `boxes` are windows in time by ranges in price, whose
@@ -12802,7 +12803,7 @@ its other cells stand.
 | Tops und Flops (`movers`) | L | — | — | the switch „Kursrendite · Beitrag“ in the head; the highest and the lowest side by side, as many rows a half as stand whole: seven (`limit: 7` on the movers read), a row with a second line counted as one and a half (on „Tag“ four); each row a name, its figure and its signed bar; one line for the rest and for what has no figure | as before |
 | Beitrag je Position (`contribution`) | L | the period's result with its currency, by its sign · „Ergebnis der Periode · Summe aller Beiträge“ | — | the six largest contributions with their signed bars; „n weitere in der Liste“ | as before |
 | Crashes im Vergleich (`crashes`) | L | the benchmark's return in the newest window (the running one first) · the benchmark, the window and its dates | „Fenster“ (all the read answers), „Tiefstes im Depot“ or „im Katalog“, „Erholt“ („0 von 2“) | the four newest windows, two lines a row: the window's and the lowest security's name on one line each (name slots), the dates („start → low“) and the lowest's figure whole on the second | as before |
-| Crash-Chart (`crash_chart`) | L · XL | the period's last close and its currency · the benchmark, „Schlusskurs ‹date›“ | „Erster · ‹date›“, „Tief“, „Hoch“; at XL also „Fenster im Zeitraum“ | the closes as a course (rule 1), each window a span (rule 3), its name above it where it fits; under the plot the legend, the newest four windows whole with their dates and their fall beside their swatches, side by side from a 640 px body, and one line counting the older ones („2 ältere Fenster, alle unter Risiko“) | „Preise, ohne Urteil“, „Alle Fenster →“ |
+| Crash-Chart (`crash_chart`) | L · XL | the period's last close and its currency · the benchmark, „Schlusskurs ‹date›“ | „Erster · ‹date›“, „Tief“, „Hoch“; at XL also „Fenster im Zeitraum“ | the closes as a course (rule 1), each window a span (rule 3), its name above it where it fits; under the plot the legend, the newest four windows whole with their dates and their fall beside their swatches, side by side from a 640 px body, and one line counting the older ones („2 ältere Fenster, alle unter Risiko“) | „Preise, ohne Urteil“, „Alle Fenster →“ *(Replaced by „Dips und Crashes“ below, Sprint 46 C2.)* |
 | Bitcoin-Zyklus (`bitcoin_cycle`) | L | „Tag ‹n›“, the days since the last confirmed halving · the security, „seit dem Halving vom ‹date›“ | the next low's and the next top's analog bands, each with its state, both ends of its price range, its window and each part's n (ADR-0060) | *(added 2026-12-31)* the low so far on the first line, „Tief bisher ‹price› am ‹date› · ‹fall› vom Top“; the closes since the halving on a log axis, the halvings as marks (the next, estimated, dashed), the day a hairline, the bands as boxes; a legend line under it | „Analog-Band, kein Kursziel“, „Ganze Ansicht →“ |
 | Bitcoin-Zyklus (`bitcoin_cycle`) | XL | as L, and the last close and its date on the line | — | the bands at the picture's left from a 560 px body (above it below that), the low so far in the next low's cell, there also with „‹n› Tage nach dem Top · ‹n› Tage nach dem Bandende“ *(added 2026-12-31)*; the picture at the tile's size, each band's name in free room beside its box | „Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch“, „Ganze Ansicht →“ |
 
@@ -13027,6 +13028,8 @@ side).
    one filled with the accent as `.widget-switch` is; „Im Depot ·
    Katalog“ of „Erholer nach Crashes“ and „Crashes im Vergleich“ the
    same. Board 04's margin note of three and three is withdrawn.
+   *(Sprint 46 C2: „Dips und Crashes“ L and XL list on the grid as many
+   falls as their height holds, off it three, and count the rest.)*
 2. **A plot off the grid is 56 % of its tile's width high**, at least
    160 px and at most 280 px. A registered length `--plot-off-grid`
    (`@property`, inherited as pixels) is computed on an L or XL tile as
@@ -13438,7 +13441,8 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   Ziels“, „Tops und Flops“, „Allokation und Drift“ and „Crashes im
   Vergleich“ their L; „Bitcoin-Zyklus“, „Abstand zum Hoch“, „Crash-Chart“
   and „Erholer nach Crashes“ their XL; „Fällig“ and „Snapshots“ their M.
-  The catalogue answers it per kind in `full_form`.
+  The catalogue answers it per kind in `full_form`. *(Sprint 46 C1:
+  „Dips und Crashes“, once „Crash-Chart“, opens its „Zeile“.)*
 - **Where it stands** (`Widget.full_item/1`): the item alone in the
   dashboard's surface, at its first column and row, over the 12 columns
   (`w: 12`), its rows the full form's; its index, id suffix, scope and
@@ -14275,3 +14279,28 @@ Each asks the width of its own place with a container query, never the window's.
   yet stands in `figure_edges_open.txt`, which only shrinks. `data-figure-edge`
   names a group the walk cannot see, and `data-figures="words"` a text whose
   numbers are no values of the tile: what explains a scale, a name with a coupon.
+
+## „Dips und Crashes“: a list of falls *(Sprint 46 C1 and C2, FR-60; ADR-0062's third amendment of 2027-01-01; board 01 ⑥ of `mockups/ux-design-2027-01-01-sprint46/`, as adopted)*
+
+- **From the top**: the benchmark and the date of its last close; four key
+  figures, today's distance to the high, the count, the deepest and the longest
+  fall; the closes with every fall marked, the chosen one strongest and named
+  (the chart language's rule 3); the falls, the newest first; what a bar's parts
+  mean.
+- **A fall** is its name, its depth at the right edge, a bar and its dates. The
+  bar has two parts on the list's one scale, the days from the high to the low
+  in `--chart-span` and those back to the old high lighter; a running one's
+  second part is hatched. The days since the one before stand by the low and by
+  the recovery, each date under its word, the three in columns that run down the
+  list. The whole entry is the button that chooses the fall; „Namen geben“, its
+  one link, stands over it.
+- **From 860 px of tile** („Zeile“ and XL at full width) an entry is one line:
+  name and depth, bar, dates. Under it the dates stand under the bar.
+- **„Zeile“** lists five and „N ältere zeigen“, which opens the others in
+  place. **L and XL** have the height of their units: the plot keeps at least
+  96 px, and beside the key figures their height, the list as many whole falls as
+  the rest holds, and the count says how
+  many more the full size has. No fall is ever cut.
+- **The durations** are calendar days between the stored dates, from 60 days on
+  in months of 30.44 days.
+- **The gate** is `test/browser/dashboard_crash_chart.js`.

@@ -1081,6 +1081,9 @@ defmodule PortfolixirWeb.DashboardLive do
         # --- S32 S5 begin ---
         distance_to_high: %{},
         crash_chart: %{},
+        # Sprint 46 C2: the fall chosen on each „Dips und Crashes“, its
+        # window's key by the item (`Widget.full_key/1`); never stored.
+        crash_falls: %{},
         # --- S32 S5 end ---
         # --- S44 W1 begin ---
         # „Dips im Vergleich“: the answers by what was asked (`Dips.ask/3`),
@@ -2460,6 +2463,19 @@ defmodule PortfolixirWeb.DashboardLive do
   # the windows read, so nothing is read again.
   def handle_event("crash_depth", %{"depth" => depth}, socket),
     do: {:noreply, assign(socket, :crash_depth, CrashChartWidget.depth(depth))}
+
+  # Sprint 46 C2: a fall pressed in the list is marked on its tile's chart. A
+  # window the tile does not hold, or an item that is no such tile, changes
+  # nothing.
+  def handle_event("crash_fall", %{"item" => key, "fall" => fall}, socket) do
+    with %{kind: "crash_chart"} = item <- drawn_item(socket, key),
+         %{period: period} = Widget.with_period(item, socket.assigns.period, false),
+         true <- CrashChartWidget.fall?(socket.assigns.crash_chart[period], fall) do
+      {:noreply, update(socket, :crash_falls, &Map.put(&1, key, fall))}
+    else
+      _none -> {:noreply, socket}
+    end
+  end
 
   # --- S44 W1 begin ---
   # A switch of „Dips im Vergleich“, for the item it stands on: its view
@@ -4327,6 +4343,7 @@ defmodule PortfolixirWeb.DashboardLive do
       :crash_depth,
       :distance_to_high,
       :crash_chart,
+      :crash_falls,
       # Sprint 44 W1.
       :dips,
       :dips_picks,
@@ -4960,10 +4977,14 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   defp widget(%{item: %{kind: "crash_chart"}} = assigns) do
-    assigns = assign(assigns, :card, Map.get(assigns.crash_chart, assigns.period))
+    assigns =
+      assign(assigns,
+        card: Map.get(assigns.crash_chart, assigns.period),
+        fall: assigns.crash_falls[Widget.full_key(assigns.item)]
+      )
 
     ~H"""
-    <CrashChartWidget.widget item={@item} card={@card} depth={@crash_depth} />
+    <CrashChartWidget.widget item={@item} card={@card} depth={@crash_depth} fall={@fall} />
     """
   end
 

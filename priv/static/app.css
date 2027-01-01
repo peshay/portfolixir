@@ -19751,7 +19751,8 @@ th .table-sort.dips-sort {
   --chart-span-wash: 0.12;
   --chart-span-running-wash: 0.2;
   --chart-span-pale-wash: 0.05;
-  --chart-span-pale-running-wash: 0.09;
+  --chart-span-chosen-wash: 0.34;
+  --chart-span-edge: 0.35;
   /* Rule 3 on the cycle's picture (Sprint 38 K5): an analog band is a
      span's wash in a quiet colour of its own, so it never reads as a
      crash; a halving is a mark across the plot. */
@@ -19889,24 +19890,27 @@ th .table-sort.dips-sort {
   fill-opacity: var(--chart-span-wash);
 }
 
-.chart-plot__span.is-running .chart-plot__span-wash {
-  fill-opacity: var(--chart-span-running-wash);
-}
-
 /* A lesser span, a dip beside a crash: its wash paler, its edges as they
    are, so its two days are read as well as a crash's (Sprint 44 C1). */
 .chart-plot__span.is-pale .chart-plot__span-wash {
   fill-opacity: var(--chart-span-pale-wash);
 }
 
-.chart-plot__span.is-pale.is-running .chart-plot__span-wash {
-  fill-opacity: var(--chart-span-pale-running-wash);
+/* The one the caller chose, whatever its kind (Sprint 46 C2). */
+.chart-plot__span.is-chosen .chart-plot__span-wash {
+  fill-opacity: var(--chart-span-chosen-wash);
 }
 
 .chart-plot__span-edge {
   stroke: var(--chart-span);
   stroke-width: var(--chart-edge);
   vector-effect: non-scaling-stroke;
+}
+
+/* Every fall since a benchmark's first close is a fence of full edges; the
+   chosen one alone keeps them (Sprint 46 C2). */
+.chart-plot__span:not(.is-chosen) .chart-plot__span-edge {
+  stroke-opacity: var(--chart-span-edge);
 }
 
 /* What is estimated is dashed, and nothing else is (rule 3). */
@@ -19925,12 +19929,11 @@ th .table-sort.dips-sort {
   transform: translate(-50%, -50%);
 }
 
-/* Sprint 38 K4, a span's name on the plot (board 02 ③, rule 3): a row
-   above the plot, in the interface's type and a text colour, never on the
-   wash's edges or a hairline; each name in its room, from its span's start
-   to the next named span's or its own end. A name is drawn only once the
-   page has measured that it fits its room whole (`data-fits`, the hook
-   PlotSpanLabels); else it is absent, and the caller's legend names it. */
+/* The chosen span's name and figure over the plot (Sprint 46 C2; board
+   ux-design-2027-01-01-sprint46/01 ⑥): a row of its own, in a text colour,
+   so the words never cross the course or a hairline. The room before and
+   after them is shared as the span's middle divides the plot (`--at`, 0 to
+   1), which keeps them over that middle and inside the plot at any width. */
 .chart-plot.has-labels {
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding-top: 0;
@@ -19946,55 +19949,36 @@ th .table-sort.dips-sort {
 }
 
 .chart-plot__labels {
-  position: relative;
+  display: flex;
   grid-row: 1;
   grid-column: 2;
-  height: 1.25em;
+  min-width: 0;
+  height: 1.5em;
+}
+
+.chart-plot__labels::before,
+.chart-plot__labels::after {
+  content: "";
+  flex: var(--at) 1 0;
+}
+
+.chart-plot__labels::after {
+  flex-grow: calc(1 - var(--at));
 }
 
 .chart-plot__label {
-  position: absolute;
-  top: 0;
-  visibility: hidden;
+  display: flex;
+  flex: 0 1 auto;
+  gap: 0.5ch;
+  min-width: 0;
   color: var(--chart-text);
   font-weight: 600;
   white-space: nowrap;
 }
 
-.chart-plot__label[data-fits] {
-  visibility: visible;
-}
-
-.chart-plot__label-text {
-  padding-left: 4px;
-}
-
-/* Sprint 38 K4, „Crash-Chart“ (board 02 ③, board 03): the legend under
-   the plot names every window in the plot's text colour, each beside a
-   swatch that is its wash with its two edges, the running one stronger,
-   so no window is named by colour alone. The windows themselves are the
-   plot's spans above. */
-.crash-chart__legend {
-  color: var(--chart-text);
-}
-
-.crash-chart__swatch {
-  background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-wash) * 100%), transparent);
-  box-shadow:
-    inset var(--chart-edge) 0 0 var(--chart-span),
-    inset calc(-1 * var(--chart-edge)) 0 0 var(--chart-span);
-}
-
-.crash-chart__swatch.is-running {
-  background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-running-wash) * 100%), transparent);
-}
-
-.crash-chart__swatch.is-pale {
-  background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-pale-wash) * 100%), transparent);
-}
-
-.crash-chart__swatch.is-pale.is-running {
-  background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-pale-running-wash) * 100%), transparent);
+.chart-plot__label > [data-name-slot] {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Sprint 38 K2: an S's course in miniature (`Line.sparkline/1`) is the
@@ -20247,7 +20231,6 @@ th .table-sort.dips-sort {
    vanished (the S39 closing act, the A11y lens's finding 4). */
 @media (forced-colors: active) {
   .chart-plot__dot,
-  .crash-chart__swatch,
   .cycle-plot__swatch--course,
   .cycle-plot__swatch--halving,
   .cycle-plot__swatch--band,
@@ -20480,76 +20463,6 @@ th .table-sort.dips-sort {
   container: tile / inline-size;
 }
 /* --- S38 K1 end --- */
-
-/* --- S38 K4 begin --- */
-/* „Crash-Chart“ L and XL (Sprint 38 K4; board 03 „Crash-Chart L · XL“):
-   the body is the plot over the legend. The plot's slot takes the height
-   the legend leaves (rule 8), and holds a plot's height of its own where
-   the tile has none (off the grid); the legend names every window, one
-   under the other, and side by side where the tile is wide enough
-   (`@container tile`, the body's own width). */
-/* Where the wide form is drawn at all (a phone draws the compact one). */
-@container dashboard (width >= 660px) {
-  .dashboard-widget[data-widget-kind="crash_chart"] > .widget__wide {
-    display: flex;
-    flex-direction: column;
-  }
-}
-
-.crash-chart {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-height: 0;
-}
-
-.crash-chart__plot {
-  display: grid;
-  flex: 1 1 10rem;
-  min-height: 4rem;
-}
-
-.crash-chart__legend {
-  display: grid;
-  flex: none;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  font-size: var(--chart-type);
-  line-height: 1.35;
-  list-style: none;
-}
-
-.crash-chart__legend-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0;
-}
-
-.crash-chart__swatch {
-  flex: none;
-  width: 12px;
-  height: 10px;
-  border-radius: 2px;
-}
-
-.crash-chart__legend-words {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-@container tile (width >= 640px) {
-  .crash-chart__legend {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--space-4);
-  }
-}
-/* --- S38 K4 end --- */
 
 /* --- S38 K3 begin --- */
 /* The stacked chart on the chart language (Sprint 38 K3; board 02 ②):
@@ -24476,3 +24389,545 @@ html:has(.dashboard-footbar.is-editing) {
 }
 
 /* Sprint 46, lane G: end. */
+
+/* Sprint 46, lane C: „Dips und Crashes“ as a list of falls (ADR-0062's third
+   amendment of 2027-01-01, points 6 and 7; board
+   ux-design-2027-01-01-sprint46/01 ⑥). */
+
+/* Top to bottom the benchmark, the key figures, the closes with the falls
+   marked on them, and the falls. It has no figure of its own, so on the grid
+   its body begins under its title. */
+.crash-falls {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.crash-falls > p {
+  margin: 0;
+}
+
+.crash-falls__basis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.crash-falls__basis > [data-name-slot] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crash-falls__plot {
+  display: grid;
+  flex: none;
+  height: 168px;
+}
+
+.crash-falls__closes > summary {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* The falls, newest first. An entry is a name with its depth, its bar with
+   its duration under them, and the three days; in a wide tile all of it
+   stands on one line, each at one edge down the list. */
+.falls__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fall {
+  position: relative;
+  display: grid;
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-1);
+  border-top: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.fall.is-chosen {
+  border-radius: var(--radius-md);
+  background: var(--color-bg-muted);
+}
+
+.fall__name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The whole entry chooses its fall; its one link stands over that. */
+.fall__name > button {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 20px;
+  text-align: start;
+}
+
+.fall__name > button > [data-name-slot] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fall__name > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+
+.fall__name > button:hover {
+  color: var(--color-accent);
+}
+
+.fall__name > button:focus-visible {
+  outline: none;
+}
+
+.fall__name > button:focus-visible::after {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.fall__name > a {
+  position: relative;
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Targets of 44 px off the grid; the name's adds nothing to its line's height. */
+@container dashboard (width < 660px) {
+  .fall__name > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -12px;
+  }
+
+  :is(.falls__older, .falls__more) {
+    min-height: 44px;
+  }
+
+  .crash-falls__closes > summary {
+    line-height: 44px;
+  }
+}
+
+.fall__depth {
+  font-size: 15px;
+  font-weight: 650;
+  text-align: end;
+}
+
+.fall__kind {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.fall__bar {
+  display: flex;
+  min-width: 0;
+}
+
+.fall__bar > i,
+.falls__legend i {
+  flex: 0 1 auto;
+  min-width: 2px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--color-danger);
+}
+
+/* The gap between the two parts, out of the second one's length. */
+.fall__bar > i + i {
+  border-inline-start: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.fall__total {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-align: end;
+}
+
+.fall__dates {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--space-2);
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.fall__dates dd {
+  margin: 0;
+}
+
+.fall__dates dt,
+.fall__dates .fall__after {
+  color: var(--color-text-muted);
+}
+
+/* The way back is the gain that made the fall good; what a running one has
+   behind it since its low is no way back yet. */
+:is(.fall__bar, .falls__legend) > i[data-part="back"],
+.falls__legend i[data-part="back"] {
+  background: color-mix(in srgb, var(--color-positive) 55%, transparent);
+}
+
+.fall__bar > i[data-part="open"],
+.falls__legend i[data-part="open"] {
+  background: repeating-linear-gradient(135deg, var(--color-danger) 0 2px, transparent 2px 5px);
+}
+
+.falls__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  list-style: none;
+}
+
+.falls__legend > li {
+  display: flex;
+  margin: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.falls__legend i {
+  width: 10px;
+}
+
+/* „N ältere zeigen“: the falls after the fifth, drawn once the button says so. */
+.falls__older {
+  margin-top: var(--space-2);
+}
+
+.falls__older[aria-expanded="false"] > .falls__hide,
+.falls__older[aria-expanded="true"] > .falls__show,
+.falls:has(> .falls__older[aria-expanded="false"]) .fall:nth-child(n + 6) {
+  display: none;
+}
+
+@container tile (width >= 860px) {
+  .crash-falls__plot {
+    height: 220px;
+  }
+
+  .falls__list {
+    grid-template-columns: fit-content(20rem) auto minmax(8rem, 1fr) repeat(4, auto);
+    column-gap: var(--space-4);
+  }
+
+  .fall,
+  .fall__dates {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: var(--space-4);
+  }
+
+  .fall__dates {
+    grid-column: 5 / -1;
+    margin: 0;
+  }
+}
+
+@container tile (width >= 1040px) {
+  .falls__list,
+  .fall,
+  .fall__dates {
+    column-gap: var(--space-5);
+  }
+
+  .fall__dates > div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 0.6ch;
+  }
+
+  .fall__dates dt {
+    grid-column: 1 / -1;
+  }
+}
+
+/* „N ältere zeigen“ of L and XL: one link for each number of falls a tile may
+   have room for, and the one that holds is drawn. Off the grid a tile is as
+   high as its content and lists three. */
+.falls__more,
+.crash-falls--fit .fall:nth-child(n + 4) {
+  display: none;
+}
+
+.crash-falls--fit .falls__more[data-shown="3"] {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* On the grid L and XL have a fixed height, so their body is measured in both
+   directions and lists as many falls as stand whole; what is left is the
+   plot's. Each step below is the height of the parts over the list, the
+   plot's least height among them, and of that many falls. */
+@container dashboard (width >= 660px) {
+  .dashboard-grid > .dashboard-widget > [data-slot="body"]:has(> .crash-falls--fit) {
+    container-type: size;
+    display: flex;
+    flex-direction: column;
+    grid-row: 2 / -2;
+    margin-top: 0;
+  }
+
+  .crash-falls--fit {
+    gap: var(--space-2);
+  }
+
+  .crash-falls--fit > .crash-falls__basis {
+    flex-wrap: nowrap;
+  }
+
+  .crash-falls--fit > .crash-falls__plot {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+
+  .crash-falls--fit .fall {
+    padding-block: var(--space-1);
+  }
+
+  .crash-falls--fit .falls__legend {
+    display: none;
+  }
+
+  .crash-falls--fit .fall:nth-child(n + 2),
+  .crash-falls--fit .falls__more[data-shown] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="1"] {
+    display: inline;
+  }
+
+  /* In a narrow L the two figures that say how it stands and how bad it was. */
+  @container tile (width < 480px) {
+    .crash-falls--fit .figure-grid__cell:nth-child(even) {
+      display: none;
+    }
+  }
+
+  /* From 480 px the key figures stand beside the plot, and a fall's three days
+     on one line under its bar, which leaves the list a second fall. */
+  @container tile (width >= 480px) {
+    .crash-falls--fit {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-columns: 17.5rem minmax(0, 1fr);
+      column-gap: var(--space-4);
+    }
+
+    .crash-falls--fit > :not(.figure-grid, .crash-falls__plot) {
+      grid-column: 1 / -1;
+    }
+
+    .crash-falls--fit > .figure-grid {
+      align-self: center;
+    }
+
+    .crash-falls--fit .falls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: var(--space-5);
+    }
+
+    .crash-falls--fit .falls__list {
+      flex: 1 0 100%;
+    }
+
+    .crash-falls--fit .falls__legend {
+      display: flex;
+      margin: 0;
+    }
+
+  }
+
+  /* Three columns the whole list shares, so each day stands under the one
+     above it, and every bar has one track. */
+  @container tile (480px <= width < 860px) {
+    .crash-falls--fit .falls__list {
+      grid-template-columns: auto auto auto;
+      justify-content: space-between;
+    }
+
+    .crash-falls--fit .fall,
+    .crash-falls--fit .fall__dates {
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
+
+    .crash-falls--fit .fall__dates > div {
+      display: flex;
+      gap: 0 0.6ch;
+      white-space: nowrap;
+    }
+
+    .crash-falls--fit :is(.fall__name, .fall__bar) {
+      grid-column: 1 / 3;
+    }
+
+    .crash-falls--fit .falls__legend > li:last-child {
+      display: none;
+    }
+  }
+}
+
+/* One more fall for each step of height that leaves the plot 96 px, or the
+   height of the key figures where they stand beside it. */
+@container tile (width < 480px) and (height >= 420px) {
+  .crash-falls--fit .fall:nth-child(2) {
+    display: grid;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="1"] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="2"] {
+    display: inline;
+  }
+}
+
+@container tile (480px <= width < 860px) and (height >= 318px) {
+  .crash-falls--fit .fall:nth-child(2) {
+    display: grid;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="1"] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="2"] {
+    display: inline;
+  }
+}
+
+@container tile (480px <= width < 860px) and (height >= 390px) {
+  .crash-falls--fit .fall:nth-child(3) {
+    display: grid;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="2"] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="3"] {
+    display: inline;
+  }
+}
+
+@container tile (860px <= width < 1040px) and (height >= 288px) {
+  .crash-falls--fit .fall:nth-child(2) {
+    display: grid;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="1"] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="2"] {
+    display: inline;
+  }
+}
+
+@container tile (860px <= width < 1040px) and (height >= 345px) {
+  .crash-falls--fit .fall:nth-child(3) {
+    display: grid;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="2"] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="3"] {
+    display: inline;
+  }
+}
+
+@container tile (width >= 1040px) and (height >= 256px) {
+  .crash-falls--fit .fall:nth-child(2) {
+    display: grid;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="1"] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="2"] {
+    display: inline;
+  }
+}
+
+@container tile (width >= 1040px) and (height >= 297px) {
+  .crash-falls--fit .fall:nth-child(3) {
+    display: grid;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="2"] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="3"] {
+    display: inline;
+  }
+}
+
+@container tile (width >= 1040px) and (height >= 338px) {
+  .crash-falls--fit .fall:nth-child(4) {
+    display: grid;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="3"] {
+    display: none;
+  }
+
+  .crash-falls--fit .falls__more[data-shown="4"] {
+    display: inline;
+  }
+}
+
+@media (forced-colors: active) {
+  .fall__bar > i,
+  .falls__legend i {
+    forced-color-adjust: none;
+  }
+}
+/* Sprint 46, lane C: end. */

@@ -148,11 +148,11 @@ Ergänzung von ADR-0062 vom 08.12.2026):
   Allokation) sind ein heller Schleier der Farbe jedes Teils mit einer
   Kante in voller Farbe; ein Farbfeld oder ein Anteilsbalken trägt die
   volle Farbe, und jeder Teil hat seine Zeile in einer Legende.
-- Eine **markierte Spanne** (ein Crash-Fenster, ein Analog-Band) ist ein
-  Schleier zwischen einer Kante an ihrem Anfang und einer an ihrem Ende,
-  stärker, solange sie läuft; was geschätzt ist, ist gestrichelt. Ihr Name
-  steht nur im Chart, wo er ganz passt, und die Zeile unter dem Chart
-  nennt jede Spanne.
+- Eine **markierte Spanne** (ein Rückgang, ein Analog-Band) ist ein
+  Schleier zwischen einer Kante an ihrem Anfang und einer an ihrem Ende; was
+  geschätzt ist, ist gestrichelt. Der Rückgang, den Sie in der Liste gewählt
+  haben, ist der stärkste und der eine, dessen Name über dem Chart steht; ein
+  Analog-Band ist stärker, solange es läuft.
 - Die **Werte** stehen neben dem Chart in runden Schritten und die
   **Daten** darunter, in 12 px in der Schrift der Oberfläche. Ein Chart
   füllt seine Kachel in jeder Breite, und seine Schrift skaliert nie.
@@ -794,21 +794,22 @@ Abstand, dann das Hoch und der Rückgang.
 
 ## Dips und Crashes
 
-`crash_chart` · Größen L, XL
+`crash_chart` · Größen L, XL, Zeile
 
-Die Schlusskurse des Crash-Benchmarks im Zeitraum mit seinen Rückgängen:
-ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip. **L** und **XL**
-der letzte Schlusskurs des Zeitraums als Zahl, der Benchmark und das Datum
-dieses Kurses in ihrer Zeile, nebeneinander der erste, der niedrigste und
-der höchste Schlusskurs (**XL** auch, wie viele Fenster in den Zeitraum
-fallen), und darunter die Schlusskurse als Verlauf, jeder Rückgang ein
-heller Schleier zwischen zwei Kanten, der eines Dips blasser, der laufende
-stärker. Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg. Der Name eines
-Rückgangs steht über dem Chart, wo er ganz passt; die Zeilen unter dem
-Chart nennen die neuesten vier, „Dip“ oder „Crash“, mit ihren Daten und wie
-tief sie gingen, den laufenden auch damit, wie weit der letzte Schlusskurs
-unter seinem Hoch liegt. Eine Zeile mehr zählt die älteren, die die Seite
-Risiko auflistet. Auf einem Telefon dasselbe, die Legende unter dem Chart.
+Die Rückgänge des Crash-Benchmarks im Zeitraum, der neueste zuerst: ab 10 %
+unter dem letzten Hoch ein Crash, ab 5 % ein Dip. Jeder sagt, wie er heißt,
+wie tief er ging, wie lange er vom Hoch bis zum Tief und von dort zurück zum
+alten Hoch brauchte, als zweiteiliger Balken auf einer Skala für die Liste,
+und die Daten von Hoch, Tief und Erholung. Einer, der noch läuft, sagt das und
+hat keine Erholung. Darüber, wie weit der Benchmark heute unter seinem Hoch
+liegt, wie viele Rückgänge es gibt, der tiefste und der längste, und die
+Schlusskurse als Verlauf, jeder Rückgang markiert; ein Druck auf einen
+Rückgang markiert und benennt ihn dort. Einer ohne Namen heißt „Dip ab
+03.2026“, und **Namen geben** öffnet sein Formular auf der Seite Risiko. Der
+Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg. **Zeile** die neuesten fünf
+über die ganze Breite, die älteren einen Druck entfernt; **L** und **XL** so
+viele, wie ganz passen, und wie viele es noch sind. Auf einem Telefon
+dasselbe, die drei Daten eines Rückgangs nebeneinander unter seinem Balken.
 
 **Quelle:**
 
@@ -829,6 +830,14 @@ Risiko auflistet. Auf einem Telefon dasselbe, die Legende unter dem Chart.
 <img srcset="/assets/widgets/crash_chart-xl-light.png 2x" src="/assets/widgets/crash_chart-xl-light.png" alt="Dips und Crashes in XL" loading="lazy">
 </picture>
 <figcaption>XL</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/crash_chart-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/crash_chart-row-light.png 2x" src="/assets/widgets/crash_chart-row-light.png" alt="Dips und Crashes in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
 </figure>
 
 ## Dips im Vergleich

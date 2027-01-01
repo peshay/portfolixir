@@ -1,59 +1,76 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   @moduledoc """
-  The widget „Dips und Crashes“ `crash_chart` (I61; Sprint 32 S5; planning
-  board `ux-design-2026-11-25-sprint32/11` ①, ②; the owner's description
-  of 2026-11-25; the dips and the title with Sprint 44 C1, board
-  `ux-design-2027-01-01-sprint44/01` ②): the crash benchmark's stored
-  closes over the widget's period, every fall from 5 % that falls into it
-  shaded and named, a dip paler than a crash, the running one stronger. It
-  follows the dashboard's period, so a copy pinned to „1M“ is the zoom.
-  „Ab 5 % · Ab 10 %“ leaves the dips out; the page keeps the choice, for
-  every such tile, and nothing is read again.
+  The widget „Dips und Crashes“ `crash_chart` (ADR-0062's third amendment of
+  2027-01-01, point 6; Sprint 46 C2, board `ux-design-2027-01-01-sprint46/01`
+  ⑥; before it Sprint 32 S5, Sprint 38 K4 and Sprint 44 C1): the falls of the
+  crash benchmark from 5 % by name, each with how deep it went, how long it
+  took down and back up, and the days of its high, its low and its recovery.
 
-  It reads what exists and computes no figure of its own (ADR-0058): the
-  windows of `Portfolixir.Crashes.list_windows/1` (`GET
-  /api/v1/crashes?min_depth=dip`; a detected window from its start to its
-  recovery, or to today while it runs, a manual one from its start to its
-  trough; how far the last close is below a running window's high is the
-  window's `last_decline`) and the benchmark's
-  closes in their display basis, `Portfolixir.Catalog.Quotes.adjusted_range/3`
-  (`GET /api/v1/securities/:security_id/quotes`, its `adjusted_close`),
-  from the period's first day to today (`Portfolixir.Dashboards.Widgets.source_params/3`).
-  The tile (Sprint 38 K4; ADR-0062's amendment of 2026-12-08, points 1
-  and 2; boards 02 ③ and 03 of `ux-design-2026-12-08-sprint38/`): the
-  period's last close as the figure, the benchmark and that close's date
-  as its line, the first, the lowest and the highest close as companions
-  (XL: and the number of windows in the period). Under them the closes as
-  the one course every tile draws (`PortfolixirWeb.Components.ChartPlot`),
-  each window a wash with an edge at its start and its end, the running
-  one stronger, and a legend under the plot that names the newest four
-  windows whole, „Dip“ or „Crash“ with their dates and their fall, each with
-  its wash as a swatch, so none is named by colour alone, and counts the older ones on
-  one line that sends to the Risk page, where all are listed. A window whose start the plot draws also has its
-  name above the plot, where the name fits whole inside its window; one
-  that began before the period has none pinned to the plot's left edge.
+  Top to bottom:
 
-  No verdict (ADR-0058 §8): the chart shows prices and names no action.
+    * the benchmark and the day of the period's last close;
+    * four key figures: today's distance to the high, how many falls the list
+      holds, the deepest and the longest of them;
+    * the benchmark's closes over the period (`ChartPlot.course/1`), each fall
+      a wash, a dip's paler, the chosen one strong and named over the plot;
+    * the falls, newest first. „Zeile“ holds them all, five drawn and the
+      others behind „N ältere zeigen“; L and XL have a fixed height, so they
+      draw as many as fit whole and count the rest in a link to the full size.
+      The stylesheet decides how many, by the height the tile has left;
+    * in „Zeile“ the period's first, lowest, highest and last close behind a
+      disclosure.
+
+  „Ab 5 % · Ab 10 %“ leaves the dips out; the page keeps the choice, for every
+  such tile, and nothing is read again. Pressing a fall chooses it on its own
+  tile; until then the newest is chosen. A fall without a name is called by its
+  kind and its month, and „Namen geben“ leads to the form on the page Risk that
+  names exactly this window (`/risk?form=name&crash=<key>`); opening it writes
+  nothing.
+
+  It reads what exists (ADR-0058): the windows of
+  `Portfolixir.Crashes.list_windows/1` (`GET /api/v1/crashes?min_depth=dip`)
+  and the benchmark's closes in their display basis,
+  `Portfolixir.Catalog.Quotes.adjusted_range/3` (`GET
+  /api/v1/securities/:security_id/quotes`, its `adjusted_close`). A duration is
+  the calendar days between two stored dates, from 60 days on in months of
+  30.44 days. A detected window runs from its high to its recovery, or to today
+  while it runs; a manual one has a start and a low, so neither a depth nor a
+  recovery. Today's distance to the high
+  (`Portfolixir.Crashes.PeakTrough.below_high/1`) is the last close against the
+  highest, whatever the period: a running window's `last_decline`.
+
+  No verdict (ADR-0058 §8): the widget shows prices and names no action.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias Phoenix.LiveView.JS
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Clock
   alias Portfolixir.Crashes
+  alias Portfolixir.Crashes.PeakTrough
   alias Portfolixir.Dashboards.Widgets
   alias PortfolixirWeb.Components.ChartPlot
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
 
   @max_points 300
 
-  # The legend's rows: the newest windows, named whole; the rest counted on
-  # one line, so that a long period's many windows never squeeze the plot
-  # out of its tile (the S38 closing act). Four fit L's body in both fonts
-  # beside a plot of the slot's height.
-  @legend_rows 4
+  # The falls „Zeile“ draws before „N ältere zeigen“.
+  @newest 5
+
+  # The most a tile of a fixed height has room for (`app.css`, „as many falls
+  # as stand whole“): an XL in the widest class, made taller by its neighbour.
+  @tile_most 4
+
+  # From this many days a duration is read in months.
+  @months_from 60
+  @days_a_month 30.44
+
+  # Before the first close of any benchmark.
+  @ever ~D[1900-01-01]
 
   @depths ~w(dip crash)
 
@@ -62,16 +79,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   def depth(value) when value in @depths, do: value
   def depth(_value), do: "dip"
 
+  @doc "Whether `key` is a fall of the answer `card`, which a press may choose."
+  @spec fall?(term(), term()) :: boolean()
+  def fall?(%{windows: windows}, key), do: Enum.any?(windows, &(&1.key == key))
+  def fall?(_card, _key), do: false
+
   # -- the read -----------------------------------------------------------------
 
   @doc """
   The widget's read for the dashboard period `period`: the crash
   benchmark, the period's `from` and `to`, its closes in date order
-  (`%{date, close}`, the display basis) and the windows that overlap it,
-  each `%{key, kind, name, depth, start, end, decline, running,
-  last_decline}`, oldest first: the crashes, the dips and the manual ones,
-  whatever the switch draws. `last_decline` is `nil` where the period ends
-  before today, whose last close is another.
+  (`%{date, close}`, the display basis), the windows that overlap it, oldest
+  first — the crashes, the dips and the manual ones, whatever the switch draws
+  —, each `%{key, kind, name, depth, start, trough, recovered_on, end, decline,
+  running}`, and `standing`, `%{distance, running}`: how far the last close is
+  below the high today and the kind of the fall that runs, `nil` for none.
   `%{state: :no_benchmark}` when none is chosen; `:error` for a period
   that does not resolve today (a quarter not yet begun, a deleted own
   period).
@@ -104,10 +126,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   end
 
   defp drawn(listing, benchmark, period, from, to, today) do
+    # Every close once: the period draws a part of them, and today's distance
+    # to the high needs the highest.
+    closes = Quotes.adjusted_range(benchmark.id, @ever, today)
+    {before, since} = Enum.split_while(closes, &(Date.compare(&1.date, from) == :lt))
+
     points =
-      benchmark.id
-      |> Quotes.adjusted_range(from, to)
+      since
+      |> Enum.take_while(&(Date.compare(&1.date, to) != :gt))
       |> Enum.map(&%{date: &1.date, close: &1.close})
+
+    running = Enum.find(listing.detected, & &1.provisional)
 
     %{
       state: :ok,
@@ -115,11 +144,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
       benchmark: %{id: benchmark.id, name: benchmark.name, currency: benchmark.currency_code},
       from: from,
       to: to,
-      drawn_from: drawn_from(benchmark.id, from, points),
+      today: today,
+      drawn_from: drawn_from(before, points, from),
       points: points,
+      standing: %{distance: PeakTrough.below_high(closes), running: running && running.depth},
       windows:
         (listing.detected ++ listing.manual)
-        |> Enum.map(&window(&1, today, to))
+        |> Enum.map(&window(&1, today))
         |> Enum.filter(&overlaps?(&1, from, to))
         |> Enum.sort_by(& &1.start, Date)
     }
@@ -128,37 +159,36 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   # Where the plot starts: the period's first day, or the benchmark's first
   # close when the period begins before any („Max“ reads from 1900), so the
   # closes fill the plot (the closing act's design critic).
-  defp drawn_from(security_id, from, [first | _]) do
-    if Quotes.at_or_before(security_id, Date.add(from, -1)), do: from, else: first.date
-  end
+  defp drawn_from([], [first | _], _from), do: first.date
+  defp drawn_from(_before, _points, from), do: from
 
-  defp drawn_from(_security_id, from, []), do: from
-
-  defp window(%{kind: "detected"} = window, today, to) do
+  defp window(%{kind: "detected"} = window, today) do
     %{
       key: window.key,
       kind: "detected",
       name: window.name,
       depth: window.depth,
       start: window.start,
+      trough: window.trough,
+      recovered_on: window.recovered_on,
       end: window.recovered_on || today,
       decline: window.decline,
-      running: window.provisional,
-      last_decline: if(to == today, do: window.last_decline)
+      running: window.provisional
     }
   end
 
-  defp window(window, _today, _to) do
+  defp window(window, _today) do
     %{
       key: window.key,
       kind: "manual",
       name: window.name,
       depth: nil,
       start: window.start,
+      trough: window.trough,
+      recovered_on: nil,
       end: window.trough,
       decline: nil,
-      running: false,
-      last_decline: nil
+      running: false
     }
   end
 
@@ -170,17 +200,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   attr(:item, :map, required: true)
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
   attr(:depth, :string, required: true, doc: "the switch: dip or crash, the least depth drawn")
+  attr(:fall, :string, default: nil, doc: "the key of the fall pressed; nil, the newest")
 
-  @doc "The widget „Dips und Crashes“ at L and XL, one form in every width class."
+  @doc "The widget „Dips und Crashes“ at L, XL and „Zeile“."
   def widget(assigns) do
     assigns = update(assigns, :card, &from_depth(&1, assigns.depth))
     ready = match?(%{state: :ok, points: [_, _ | _]}, assigns.card)
+    falls = if ready, do: Enum.reverse(assigns.card.windows), else: []
+    whole = assigns.item.size == "row"
 
     assigns =
-      assigns
-      |> assign(:ready, ready)
-      |> assign(:legend_rows, @legend_rows)
-      |> assign(:summary, if(ready, do: summary(assigns.card.points), else: nil))
+      assign(assigns,
+        key: Widget.full_key(assigns.item),
+        ready: ready,
+        whole: whole,
+        falls: falls,
+        chosen: Enum.find(falls, List.first(falls), &(&1.key == assigns.fall)),
+        summary: if(ready, do: summary(assigns.card.points))
+      )
 
     ~H"""
     <Widget.frame
@@ -191,7 +228,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
       wide_slot="body"
     >
       <:info>
-        <%= gettext("The crash benchmark's stored closes over the period, split-adjusted, in its own currency. Red: a fall as the rule detects it on every read — it opens when the close falls 5% or more below its last high and closes when it is back at that high. From 10% it is a crash, below that a dip, drawn paler; the running one is stronger. A manual window is shaded from its start to its low.") %>
+        <%= gettext("The crash benchmark's stored closes over the period, split-adjusted, in its own currency. Red: a fall as the rule detects it on every read — it opens when the close falls 5% or more below its last high and closes when it is back at that high. From 10% it is a crash, below that a dip, drawn paler; the chosen one is stronger. A manual window is shaded from its start to its low.") %>
+      </:info>
+      <:info>
+        <%= gettext("A bar is a fall's duration on one scale for the list: first the days from the high to the low, then those back to the old high. Calendar days between the stored dates, from 60 days on rounded to months.") %>
       </:info>
       <:info>
         <%= gettext("A dip inside a crash that has not recovered is not a window of its own: the high is the same one.") %>
@@ -210,37 +250,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         </div>
       </:switch>
       <:shared>
-        <%!-- Sprint 38 K4 (board 03 „Crash-Chart L · XL“): the period's
-             last close as the figure, the benchmark and that close's date
-             as its line, the first, the lowest and the highest close as
-             companions; XL adds the number of windows in the period. The
-             benchmark is a name slot: a long fund name gives way on the
-             line, whole in its tooltip (Sprint 32 L2: the head holds the
-             kind's title alone). --%>
-        <Widget.short :if={@ready} role="crash-chart-last">
-          <:figure>
-            <Widget.figure size={:m}>
-              <%= Format.money(@summary.last.close) %>
-              <:unit><%= @card.benchmark.currency %></:unit>
-            </Widget.figure>
-          </:figure>
-          <:line>
-            <span data-role="crash-chart-benchmark" data-name-slot title={@card.benchmark.name}><%= @card.benchmark.name %></span>
-            <span>· <%= pgettext("crash chart", "Close %{date}", date: Format.date(@summary.last.date)) %></span>
-          </:line>
-          <:companion>
-            <Widget.companions>
-              <:cell label={gettext("First · %{date}", date: Format.date(@summary.first.date))} role="crash-chart-first">
-                <%= Format.money(@summary.first.close) %>
-              </:cell>
-              <:cell label={pgettext("crash", "Low")} role="crash-chart-low"><%= Format.money(@summary.low.close) %></:cell>
-              <:cell label={pgettext("crash", "High")} role="crash-chart-high"><%= Format.money(@summary.high.close) %></:cell>
-              <:cell :if={@item.size == "XL"} label={gettext("Windows in the period")} role="crash-chart-count">
-                <%= length(@card.windows) %>
-              </:cell>
-            </Widget.companions>
-          </:companion>
-        </Widget.short>
         <p
           :if={match?(%{state: :ok}, @card) and not @ready}
           class="widget-subline"
@@ -272,51 +281,201 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
           <%= gettext("Too few closes of the crash benchmark in this period to draw a line.") %>
         </p>
       </:shared>
-      <%!-- Sprint 38 K4 (board 02 ③; ADR-0062's amendment of 2026-12-08,
-           point 1): the closes as the one course every tile draws, on
-           K1's plot, filling the body above the legend; each window a
-           wash with an edge at its start and its end, a dip's paler, the
-           running one stronger, never a block. The legend under the plot names the
-           newest four windows whole, each with its wash as a swatch, so
-           none is named by colour alone, and counts the rest. --%>
-      <div :if={@ready} class="crash-chart" data-role="crash-chart">
-        <div class="crash-chart__plot" data-plot-slot>
+      <div :if={@ready} class={["crash-falls", not @whole && "crash-falls--fit"]} data-role="crash-chart">
+        <p class="crash-falls__basis" data-role="crash-chart-benchmark">
+          <span data-name-slot title={@card.benchmark.name}><%= @card.benchmark.name %></span>
+          <span><%= gettext("as of %{date}", date: Format.date(@summary.last.date)) %></span>
+        </p>
+        <.key_figures card={@card} falls={@falls} depth={@depth} />
+        <div class="crash-falls__plot" data-plot-slot>
           <ChartPlot.course
             id={"dashboard-crash-chart-plot" <> @item.uid}
             label={gettext("%{benchmark} from %{from} to %{to}", benchmark: @card.benchmark.name, from: Format.date(@card.from), to: Format.date(@card.to))}
             points={plot_points(@card.points)}
             unit={{:money, @card.benchmark.currency}}
-            domain={{plot_from(@card), @card.to}}
-            spans={Enum.map(@card.windows, &span(&1, plot_from(@card)))}
+            steps={if @whole, do: 4, else: 2}
+            domain={{@card.drawn_from, @card.to}}
+            spans={Enum.map(@card.windows, &span(&1, @chosen))}
           />
         </div>
-        <ul :if={@card.windows != []} class="crash-chart__legend" data-role="crash-chart-legend">
-          <li
-            :for={window <- Enum.take(@card.windows, -@legend_rows)}
-            class="crash-chart__legend-row"
-            data-role="crash-chart-legend-row"
-            data-key={window.key}
-          >
-            <span
-              class={["crash-chart__swatch", window.running && "is-running", window.depth == :dip && "is-pale"]}
-              data-role="crash-chart-swatch"
-              aria-hidden="true"
-            ></span><span class="crash-chart__legend-words"><%= legend(window) %></span>
-          </li>
-          <li
-            :if={length(@card.windows) > @legend_rows}
-            class="crash-chart__legend-rest"
-            data-role="crash-chart-legend-rest"
-          >
-            <%= ngettext(
-              "%{count} earlier window, all on the Risk page",
-              "%{count} earlier windows, all on the Risk page",
-              length(@card.windows) - @legend_rows
-            ) %>
-          </li>
-        </ul>
+        <p :if={@falls == []} class="hint" data-role="falls-none"><%= none(@depth) %></p>
+        <.falls
+          :if={@falls != []}
+          id={"dashboard-crash-chart-falls" <> @item.uid}
+          item={@key}
+          falls={@falls}
+          chosen={@chosen}
+          whole={@whole}
+          href={Map.get(@item, :full_href)}
+        />
+        <.closes :if={@whole} id={"dashboard-crash-chart-closes" <> @item.uid} summary={@summary} currency={@card.benchmark.currency} />
       </div>
     </Widget.frame>
+    """
+  end
+
+  attr(:card, :map, required: true)
+  attr(:falls, :list, required: true)
+  attr(:depth, :string, required: true)
+
+  defp key_figures(assigns) do
+    detected = Enum.filter(assigns.falls, &(&1.kind == "detected"))
+
+    assigns =
+      assign(assigns,
+        deepest: Enum.min_by(detected, & &1.decline, Decimal, fn -> nil end),
+        longest: Enum.max_by(detected, &days/1, fn -> nil end)
+      )
+
+    ~H"""
+    <Figures.key_figures label={Widgets.title("crash_chart")} data-role="crash-chart-figures">
+      <:figure label={gettext("Below the high today")} line={running(@card.standing.running, @depth)}>
+        <%= Format.signed_percentage(@card.standing.distance) %>
+      </:figure>
+      <:figure label={gettext("Count")} line={counted(@card)}><%= length(@falls) %></:figure>
+      <:figure label={pgettext("crash", "Deepest")} line={@deepest && name(@deepest)}>
+        <%= Format.signed_percentage(@deepest && @deepest.decline) %>
+      </:figure>
+      <:figure label={pgettext("crash", "Longest")} line={@longest && name(@longest)}>
+        <%= if @longest, do: lasted(days(@longest)), else: "—" %>
+      </:figure>
+    </Figures.key_figures>
+    """
+  end
+
+  attr(:id, :string, required: true)
+  attr(:item, :string, required: true, doc: "the tile a press chooses on (`Widget.full_key/1`)")
+  attr(:falls, :list, required: true, doc: "newest first")
+  attr(:chosen, :map, required: true)
+  attr(:whole, :boolean, required: true, doc: "every fall, or the newest as many as fit")
+  attr(:href, :any, required: true, doc: "the full size's address, nil where there is none")
+
+  defp falls(assigns) do
+    shown = if assigns.whole, do: assigns.falls, else: Enum.take(assigns.falls, @tile_most)
+
+    assigns =
+      assign(assigns,
+        shown: shown,
+        longest: shown |> Enum.map(&days/1) |> Enum.max(),
+        count: length(assigns.falls),
+        older: length(assigns.falls) - @newest,
+        running: Enum.any?(shown, & &1.running)
+      )
+
+    ~H"""
+    <div class="falls">
+      <ol class="falls__list" id={@id} role="list">
+        <.fall :for={fall <- @shown} fall={fall} item={@item} chosen={fall.key == @chosen.key} longest={@longest} />
+      </ol>
+      <button
+        :if={@whole and @older > 0}
+        type="button"
+        id={@id <> "-older"}
+        class="link-button falls__older"
+        data-role="falls-older"
+        aria-controls={@id}
+        aria-expanded="false"
+        phx-click={JS.toggle_attribute({"aria-expanded", "true", "false"})}
+      >
+        <span class="falls__show"><%= ngettext("Show %{count} older", "Show %{count} older", @older) %></span>
+        <span class="falls__hide"><%= ngettext("Hide %{count} older", "Hide %{count} older", @older) %></span>
+      </button>
+      <.more :if={not @whole} href={@href} count={@count} />
+      <ul class="falls__legend" data-role="falls-legend" role="list">
+        <li><i data-part="down" aria-hidden="true"></i><%= gettext("high to low") %></li>
+        <li><i data-part="back" aria-hidden="true"></i><%= gettext("back to the old high") %></li>
+        <li :if={@running}><i data-part="open" aria-hidden="true"></i><%= gettext("still below the old high") %></li>
+        <li><%= gettext("a bar's length is the duration") %></li>
+      </ul>
+    </div>
+    """
+  end
+
+  attr(:href, :any, required: true)
+  attr(:count, :integer, required: true)
+
+  # How many falls a tile of a fixed height leaves out, said for each number it
+  # may have room for; the stylesheet draws the one that holds.
+  defp more(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :left_out,
+        for(n <- 1..@tile_most, n < assigns.count, do: {n, assigns.count - n})
+      )
+
+    ~H"""
+    <%= for {shown, rest} <- @left_out do %>
+      <.link :if={@href} patch={@href} class="link-button falls__more" data-role="falls-more" data-shown={shown}><%= ngettext("Show %{count} older", "Show %{count} older", rest) %></.link>
+      <span :if={!@href} class="falls__more" data-role="falls-more" data-shown={shown}><%= ngettext("%{count} older", "%{count} older", rest) %></span>
+    <% end %>
+    """
+  end
+
+  attr(:fall, :map, required: true)
+  attr(:item, :string, required: true)
+  attr(:chosen, :boolean, required: true)
+  attr(:longest, :integer, required: true)
+
+  defp fall(assigns) do
+    assigns = assign(assigns, name: name(assigns.fall), detected: assigns.fall.kind == "detected")
+
+    ~H"""
+    <li class={["fall", @chosen && "is-chosen"]} data-role="fall" data-key={@fall.key}>
+      <div class="fall__name">
+        <button
+          type="button"
+          phx-click="crash_fall"
+          phx-value-item={@item}
+          phx-value-fall={@fall.key}
+          aria-pressed={to_string(@chosen)}
+        ><span data-role="fall-name" data-name-slot title={@name}><%= @name %></span></button>
+        <.link :if={@detected and is_nil(@fall.name)} navigate={naming(@fall)} class="link-button"><%= gettext("Give a name") %></.link>
+      </div>
+      <span class={["fall__depth", not @detected && "fall__kind"]} data-role="fall-depth"><%= if @detected, do: Format.signed_percentage(@fall.decline), else: pgettext("crash kind", "manual") %></span>
+      <span class="fall__bar" data-role="fall-bar" aria-hidden="true"><i :for={{part, days} <- parts(@fall)} data-part={part} style={"width: #{width(days, @longest)}%"}></i></span>
+      <span class="fall__total" data-role="fall-total"><%= lasted(days(@fall)) %></span>
+      <dl class="fall__dates" data-role="fall-dates">
+        <div>
+          <dt><%= if @detected, do: pgettext("crash", "High"), else: pgettext("crash", "Start") %></dt>
+          <dd><%= Format.date(@fall.start) %></dd>
+        </div>
+        <div>
+          <dt><%= pgettext("crash", "Low") %></dt>
+          <dd><%= Format.date(@fall.trough) %></dd>
+          <dd class="fall__after"><%= after_days(Date.diff(@fall.trough, @fall.start)) %></dd>
+        </div>
+        <div :if={@detected}>
+          <dt><%= pgettext("crash", "Recovered") %></dt>
+          <dd><%= if @fall.recovered_on, do: Format.date(@fall.recovered_on), else: gettext("still running") %></dd>
+          <dd :if={@fall.recovered_on} class="fall__after"><%= after_days(Date.diff(@fall.recovered_on, @fall.trough)) %></dd>
+        </div>
+      </dl>
+    </li>
+    """
+  end
+
+  attr(:id, :string, required: true)
+  attr(:summary, :map, required: true)
+  attr(:currency, :string, required: true)
+
+  defp closes(assigns) do
+    ~H"""
+    <details id={@id} class="perf-table-disclosure crash-falls__closes" data-role="crash-chart-closes" phx-hook="DisclosureState">
+      <summary><%= gettext("Closes in the period, %{currency}", currency: @currency) %></summary>
+      <Figures.key_figures label={gettext("Closes in the period, %{currency}", currency: @currency)}>
+        <:figure
+          :for={{label, close} <- [
+            {pgettext("crash chart", "First"), @summary.first},
+            {pgettext("crash", "Low"), @summary.low},
+            {pgettext("crash", "High"), @summary.high},
+            {pgettext("crash chart", "Last"), @summary.last}
+          ]}
+          label={label}
+          line={Format.date(close.date)}
+        ><%= Format.money(close.close) %></:figure>
+      </Figures.key_figures>
+    </details>
     """
   end
 
@@ -330,6 +489,76 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   defp depth_label("dip"), do: pgettext("crash depth", "From 5%")
   defp depth_label("crash"), do: pgettext("crash depth", "From 10%")
 
+  # Whether a fall the switch draws runs today.
+  defp running(:crash, _depth), do: gettext("a crash is running")
+  defp running(:dip, "dip"), do: gettext("a dip is running")
+  defp running(_none, "dip"), do: gettext("no fall is running")
+  defp running(_none, "crash"), do: gettext("no crash is running")
+
+  defp none("dip"), do: gettext("No fall of 5% or more in this period.")
+  defp none("crash"), do: gettext("No fall of 10% or more in this period.")
+
+  # The months the falls are counted over.
+  defp counted(%{drawn_from: from, to: to, today: today}) do
+    if Date.compare(to, today) == :lt,
+      do: gettext("%{from} to %{to}", from: Format.month(from), to: Format.month(to)),
+      else: gettext("since %{month}", month: Format.month(from))
+  end
+
+  # A fall's name, or its kind and the month of its high.
+  defp name(%{name: name}) when is_binary(name), do: name
+
+  defp name(%{depth: :dip, start: start}),
+    do: gettext("Dip from %{month}", month: Format.month(start))
+
+  defp name(%{start: start}), do: gettext("Crash from %{month}", month: Format.month(start))
+
+  # The form on the page Risk that names this window (the closed list of forms
+  # an address may open, `PortfolixirWeb.Risk.CrashSection`). The fragment is
+  # what scrolls there: LiveView puts a page it navigates to without one back
+  # to its top, a frame after the form has taken the focus.
+  defp naming(fall) do
+    "/risk?" <>
+      URI.encode_query(form: "name", crash: fall.key) <> "#crash-window-edit-form"
+  end
+
+  # -- durations ------------------------------------------------------------------
+
+  # Calendar days from the high to the recovery, to today while it runs, and to
+  # the low of a window drawn by hand.
+  defp days(fall), do: Date.diff(fall.end, fall.start)
+
+  # A fall's bar: the way down, then the way back, or what of it a running fall
+  # has behind it.
+  defp parts(%{kind: "manual"} = fall), do: [{"down", days(fall)}]
+
+  defp parts(fall) do
+    down = Date.diff(fall.trough, fall.start)
+    [{"down", down}, {if(fall.running, do: "open", else: "back"), days(fall) - down}]
+  end
+
+  defp width(_days, 0), do: "0.0"
+  defp width(days, longest), do: :erlang.float_to_binary(days / longest * 100, decimals: 1)
+
+  defp lasted(days) do
+    case span_of(days) do
+      {:months, count} -> ngettext("%{count} month", "%{count} months", count)
+      {:days, count} -> ngettext("%{count} day", "%{count} days", count)
+    end
+  end
+
+  defp after_days(days) do
+    case span_of(days) do
+      {:months, count} -> ngettext("after %{count} mo.", "after %{count} mo.", count)
+      {:days, count} -> ngettext("after %{count} day", "after %{count} days", count)
+    end
+  end
+
+  defp span_of(days) when days >= @months_from, do: {:months, round(days / @days_a_month)}
+  defp span_of(days), do: {:days, days}
+
+  # -- the plot -------------------------------------------------------------------
+
   @doc false
   # The period's first, last, lowest and highest close (the earliest of
   # equal lows and highs).
@@ -342,37 +571,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     }
   end
 
-  # Where the plot starts (`drawn_from/3`).
-  defp plot_from(card), do: Map.get(card, :drawn_from, card.from)
-
   # The course the plot draws: the closes thinned to about `@max_points`,
   # their first, last, lowest and highest kept, as the plot's points.
   defp plot_points(points), do: points |> thin() |> Enum.map(&%{date: &1.date, value: &1.close})
-
-  # A window as the plot's span: a detected one from its start to its
-  # recovery (to today while it runs), a manual one to its trough; the plot
-  # clips it to the period. One whose start the plot draws has its name
-  # above it, where the name fits (board 02 ③); one that began before the
-  # period has none pinned to the plot's left edge, the legend names it.
-  defp span(window, from) do
-    %{
-      from: window.start,
-      to: window.end,
-      running: window.running,
-      pale: window.depth == :dip,
-      key: window.key,
-      label: if(Date.compare(window.start, from) != :lt, do: label(window))
-    }
-  end
-
-  # The name on the plot: the running window „läuft <Fall>“ as board 02 ③
-  # draws it, any other by its name, an unnamed one by its fall.
-  defp label(%{running: true} = window),
-    do: gettext("running %{decline}", decline: percent(window.decline))
-
-  defp label(%{name: name}) when is_binary(name), do: name
-  defp label(%{decline: %Decimal{} = decline}), do: percent(decline)
-  defp label(_window), do: gettext("unnamed")
 
   defp thin(points) when length(points) <= @max_points, do: points
 
@@ -389,38 +590,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     |> Enum.map(&elem(&1, 0))
   end
 
-  # A window's legend row (board 02 ③, board 03; Sprint 44's board 01 ②):
-  # its name, „Dip“ or „Crash“, its dates and its fall — the running one „seit
-  # <Start>, läuft“ and how far the last close is below its high —, its own
-  # dates even where it began before the period. The word stands for the name
-  # of a window without one. A manual window has no depth and no fall: it says
-  # „manuell“, or its wash would read as a crash's (ADR-0058 §4).
-  defp legend(window) do
-    dates =
-      if window.running,
-        do: gettext("since %{date}, running", date: Format.date(window.start)),
-        else: dates(window, " – ")
-
-    [window.name, depth_word(window.depth), dates, window.decline && fall(window)]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join(" · ")
+  # A fall as the plot's span, which the plot clips to the period; the chosen
+  # one with the words over it.
+  defp span(fall, chosen) do
+    %{
+      from: fall.start,
+      to: fall.end,
+      pale: fall.depth == :dip,
+      key: fall.key,
+      chosen: fall.key == chosen.key,
+      label: name(fall),
+      figure: fall.decline && Format.signed_percentage(fall.decline)
+    }
   end
-
-  defp depth_word(:dip), do: pgettext("crash depth", "Dip")
-  defp depth_word(:crash), do: pgettext("crash depth", "Crash")
-  defp depth_word(nil), do: pgettext("crash kind", "manual")
-
-  defp fall(%{last_decline: %Decimal{} = last} = window) do
-    distance = last |> Decimal.abs() |> Format.percentage()
-
-    percent(window.decline) <>
-      ", " <> gettext("last close %{distance} below the high", distance: distance)
-  end
-
-  defp fall(window), do: percent(window.decline)
-
-  defp dates(window, dash), do: Format.date(window.start) <> dash <> Format.date(window.end)
-
-  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
-  defp percent(_none), do: "—"
 end

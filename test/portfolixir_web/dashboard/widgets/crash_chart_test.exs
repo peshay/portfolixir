@@ -1,10 +1,11 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
-  # The module of the widget „Crash-Chart“, drawn without a page: the crash
-  # benchmark's closes over the period with every crash window shaded and
-  # named, each figure compared with the crash routes and the quotes route.
-  # The widget on a page, with its period, its pin and no benchmark chosen, is
-  # test/portfolixir_web/live/dashboard_crash_chart_test.exs;
-  # whether a name fits its window test/browser/dashboard_crash_chart_test.exs.
+  # The module of the widget „Dips und Crashes“, drawn without a page: the
+  # falls of the crash benchmark by name, with their depth, their durations and
+  # their dates, under its closes over the period, each figure compared with the
+  # crash routes and the quotes route.
+  # The widget on a page, with its period, its pin, the fall chosen and no
+  # benchmark chosen, is test/portfolixir_web/live/dashboard_crash_chart_test.exs;
+  # how many falls fit a tile test/browser/dashboard_crash_chart_test.exs.
   # group: :crash_benchmark -- the modules that choose the crash benchmark
   # never run at the same time (`Portfolixir.LockTable` row 27), and a module
   # that stores a dashboard is in another group.
@@ -13,7 +14,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   import Portfolixir.CrashFixtures,
-    only: [choose_crash_benchmark!: 1, crash_world!: 0, manual_window!: 3]
+    only: [
+      choose_crash_benchmark!: 1,
+      crash_world!: 0,
+      falls_world!: 0,
+      manual_window!: 3
+    ]
 
   import Portfolixir.DashboardFixtures, only: [item: 4]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2]
@@ -35,27 +41,41 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   end
 
   defp date(offset), do: Format.date(day(offset))
+  defp month(offset), do: Format.month(day(offset))
+  defp fall_of(share), do: share |> Decimal.new() |> Format.signed_percentage()
 
-  # The widget at `size` over `card`, as the page draws it.
-  defp draw(card, size \\ "L", period \\ "1y", depth \\ "dip") do
+  # The widget at `size` over `card`, as the page draws it; `opts` name the
+  # switch's depth and the fall chosen.
+  defp draw(card, size \\ "row", period \\ "max", opts \\ []) do
     [item] = Widget.items([item("crash_chart", size, 1, 1)], nil, [])
+    item = item |> Widget.with_period(period, true) |> Map.put(:full_href, "/dashboards/1?full=x")
 
     document(
       render_component(&CrashChart.widget/1,
-        item: Widget.with_period(item, period, true),
+        item: item,
         card: card,
-        depth: depth
+        depth: Keyword.get(opts, :depth, "dip"),
+        fall: Keyword.get(opts, :fall)
       )
     )
   end
 
   @chart "[data-role='crash-chart'] "
+  @row "[data-role='fall']"
 
   defp keys(drawn, selector),
     do: drawn |> Floki.find(selector) |> Enum.flat_map(&Floki.attribute(&1, "data-key"))
 
-  # Whether each node of `selector` is drawn as the running window.
-  defp running(drawn, selector), do: marked(drawn, selector, "is-running")
+  # Each fall as it is read: its name, its depth, how long it took, and the
+  # three dates with their distances.
+  defp falls(drawn) do
+    for fall <- Floki.find(drawn, @row) do
+      dates = texts(fall, "[data-role='fall-dates'] > div")
+
+      {text(fall, "[data-role='fall-name']"), text(fall, "[data-role='fall-depth']"),
+       text(fall, "[data-role='fall-total']"), dates}
+    end
+  end
 
   # Whether each node of `selector` carries `class`.
   defp marked(drawn, selector, class) do
@@ -63,199 +83,356 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
         do: class in (node |> Floki.attribute("class") |> hd() |> String.split())
   end
 
-  # Each window's wash as drawn in the plot's 1000 box: its left and right.
-  defp washes(drawn) do
-    for rect <- Floki.find(drawn, @chart <> "[data-role='plot-span'] rect") do
-      [x, width] = for name <- ~w(x width), do: rect |> Floki.attribute(name) |> hd()
-      {String.to_float(x), String.to_float(x) + String.to_float(width)}
+  # The parts of each fall's bar, in per cent of the longest.
+  defp bars(drawn) do
+    for bar <- Floki.find(drawn, "[data-role='fall-bar']") do
+      for part <- Floki.find(bar, "i") do
+        [style] = Floki.attribute(part, "style")
+        [_, width] = Regex.run(~r/\Awidth: ([\d.]+)%\z/, style)
+        {part |> Floki.attribute("data-part") |> hd(), String.to_float(width)}
+      end
     end
   end
 
-  # User story (board ux-design-2026-11-25-sprint32/11 ①, ②; Sprint 38 K4:
-  # board 02 ③, board 03 „Crash-Chart L · XL“):
-  # As the operator who looks at the last falls in their year,
-  # I want the crash benchmark's last close as the tile's figure, its first,
-  # lowest and highest close beside it, and the closes as the one course every
-  # tile draws,
-  # so that I see the falls in their context, and no figure of the tile's own.
+  # User story (Sprint 46 C2; the owner on 2027-01-01: „will lieber sehen wie
+  # die dips heißen und wie lange die dauerten und wie tief und wann wieder
+  # erholt“; ADR-0062's third amendment of 2027-01-01, point 6; board 01 ⑥):
+  # As the operator who looks at the falls of the market,
+  # I want each fall by its name, with how deep it went, how long it took down
+  # and back up, and when,
+  # so that I compare them without reading a chart.
   #
   # Acceptance criteria:
-  # - At L and XL, over 1J and 1M, the figure, its line and its companions are
-  #   the closes GET /api/v1/securities/:id/quotes answers over the period
-  #   (adjusted_close); XL adds the number of windows drawn.
-  # - The course holds those closes, in one form at every width.
-  test "the figure, its companions and the course are the quotes route's" do
-    %{index: index} = crash_world!()
+  # - The falls of GET /api/v1/crashes?min_depth=dip stand newest first, each
+  #   with its name, its depth, its total duration, and the high, the low and
+  #   the recovery with their dates and their distances.
+  # - One without a name reads „Dip ab ‹Monat›“ or „Crash ab ‹Monat›“ and links
+  #   to the form that names exactly this window; a named one does not.
+  # - One still running says so, lasts until today and has no recovery.
+  # - A window drawn by hand says „manuell“ in place of a depth, and has neither
+  #   a recovery nor a link.
+  # - A duration is the days between two stored dates; from 60 days it is
+  #   rounded to months.
+  test "the falls are listed newest first, each with its depth, its durations and its dates" do
+    %{keys: keys} = falls_world!()
+    by_hand = manual_window!("Synthetic drawn fall", -600, -520)
+    drawn = draw(CrashChart.read("max"))
+    listed = api_data("/api/v1/crashes?min_depth=dip")
 
-    for {period, windows} <- [{"1y", 2}, {"1m", 1}], size <- ~w(L XL) do
-      read = CrashChart.read(period)
-      drawn = draw(read, size, period)
-      quotes = api_data("/api/v1/securities/#{index.id}/quotes?from=#{read.from}&to=#{read.to}")
+    newest_first =
+      (listed["detected"] ++ listed["manual"])
+      |> Enum.sort_by(& &1["start"], :desc)
+      |> Enum.map(& &1["key"])
+
+    assert keys(drawn, @row) == newest_first
+
+    assert falls(drawn) == [
+             {"Dip ab #{month(-30)}", fall_of("-0.08"), "30 Tage",
+              ["Hoch #{date(-30)}", "Tief #{date(-10)} nach 20 Tagen", "Erholt läuft noch"]},
+             {"Autumn", fall_of("-0.15"), "2 Monate",
+              [
+                "Hoch #{date(-400)}",
+                "Tief #{date(-380)} nach 20 Tagen",
+                "Erholt #{date(-340)} nach 40 Tagen"
+              ]},
+             {"Synthetic drawn fall", "manuell", "3 Monate",
+              ["Beginn #{date(-600)}", "Tief #{date(-520)} nach 3 Mon."]},
+             {"Dip ab #{month(-700)}", fall_of("-0.06"), "50 Tage",
+              [
+                "Hoch #{date(-700)}",
+                "Tief #{date(-685)} nach 15 Tagen",
+                "Erholt #{date(-650)} nach 35 Tagen"
+              ]},
+             {"Spring", fall_of("-0.12"), "2 Monate",
+              [
+                "Hoch #{date(-900)}",
+                "Tief #{date(-870)} nach 30 Tagen",
+                "Erholt #{date(-830)} nach 40 Tagen"
+              ]},
+             {"Dip ab #{month(-1100)}", fall_of("-0.07"), "50 Tage",
+              [
+                "Hoch #{date(-1100)}",
+                "Tief #{date(-1085)} nach 15 Tagen",
+                "Erholt #{date(-1050)} nach 35 Tagen"
+              ]},
+             {"Crash ab #{month(-1300)}", fall_of("-0.21"), "3 Monate",
+              [
+                "Hoch #{date(-1300)}",
+                "Tief #{date(-1270)} nach 30 Tagen",
+                "Erholt #{date(-1200)} nach 2 Mon."
+              ]},
+             {"Dip ab #{month(-1500)}", fall_of("-0.06"), "50 Tage",
+              [
+                "Hoch #{date(-1500)}",
+                "Tief #{date(-1480)} nach 20 Tagen",
+                "Erholt #{date(-1450)} nach 30 Tagen"
+              ]}
+           ]
+
+    unnamed = for name <- [:last, :fifth, :third, :second, :first], do: keys[name]
+    named = [keys.sixth, by_hand, keys.fourth]
+
+    for fall <- Floki.find(drawn, @row), [key] = Floki.attribute(fall, "data-key") do
+      links =
+        for link <- Floki.find(fall, "a"),
+            do: {Floki.text(link), hd(Floki.attribute(link, "href"))}
+
+      address =
+        "/risk?" <> URI.encode_query(form: "name", crash: key) <> "#crash-window-edit-form"
+
+      assert {key, links} ==
+               {key, if(key in unnamed, do: [{"Namen geben", address}], else: [])}
+
+      assert key in (unnamed ++ named)
+    end
+  end
+
+  # User story (Sprint 46 C2; board 01 ⑥):
+  # As the operator who compares how long the falls took,
+  # I want every fall's bar on one scale, its way down apart from its way back,
+  # so that the longest is the longest bar, and I see where the time went.
+  #
+  # Acceptance criteria:
+  # - Each bar is the days from the high to the low and from there to the
+  #   recovery, as a share of the longest fall listed, which fills the track.
+  # - A running fall's second part says that it is not made up; a window drawn
+  #   by hand has its way down alone.
+  # - A legend names the parts, the third only where a fall runs.
+  test "every bar is on the scale of the longest fall, in two parts" do
+    falls_world!()
+    manual_window!("Synthetic drawn fall", -600, -550)
+    drawn = draw(CrashChart.read("max"))
+
+    assert bars(drawn) == [
+             [{"down", 20.0}, {"open", 10.0}],
+             [{"down", 20.0}, {"back", 40.0}],
+             [{"down", 50.0}],
+             [{"down", 15.0}, {"back", 35.0}],
+             [{"down", 30.0}, {"back", 40.0}],
+             [{"down", 15.0}, {"back", 35.0}],
+             [{"down", 30.0}, {"back", 70.0}],
+             [{"down", 20.0}, {"back", 30.0}]
+           ]
+
+    legend = ["vom Hoch zum Tief", "zurück zum alten Hoch", "noch unter dem alten Hoch"]
+    length = "Balkenlänge ist die Dauer"
+    assert texts(drawn, "[data-role='falls-legend'] > li") == legend ++ [length]
+
+    ended = draw(CrashChart.read("max"), "row", "max", depth: "crash")
+    assert texts(ended, "[data-role='falls-legend'] > li") == Enum.take(legend, 2) ++ [length]
+  end
+
+  # User story (Sprint 46 C2; board 01 ⑥):
+  # As the operator who opens the widget,
+  # I want how far the market is below its high today, how many falls there
+  # were, and the deepest and the longest of them, before I read the list,
+  # so that one look says where it stands.
+  #
+  # Acceptance criteria:
+  # - The distance is the running fall's `last_decline` of GET /api/v1/crashes,
+  #   and where none runs the last close of the quotes route against the highest
+  #   before it; the line under it says whether a fall runs.
+  # - The count, the deepest and the longest are over the falls the list holds,
+  #   each of the two with its fall's name; a window drawn by hand counts and is
+  #   neither.
+  test "the key figures are today's distance to the high, the count, the deepest, the longest" do
+    %{index: index} = falls_world!()
+    manual_window!("Synthetic drawn fall", -1000, -400)
+
+    figures = fn drawn -> texts(drawn, "[data-role='crash-chart-figures'] dl > div") end
+    since = "seit #{month(-1500)}"
+
+    running =
+      "/api/v1/crashes?min_depth=dip"
+      |> api_data()
+      |> Map.fetch!("detected")
+      |> Enum.find_value(& &1["last_decline"])
+
+    assert fall_of(running) == fall_of("-0.0625")
+
+    assert figures.(draw(CrashChart.read("max"))) == [
+             "Heute unter dem Hoch #{fall_of(running)} Dip läuft",
+             "Anzahl 8 #{since}",
+             "Tiefster #{fall_of("-0.21")} Crash ab #{month(-1300)}",
+             "Längster 3 Monate Crash ab #{month(-1300)}"
+           ]
+
+    # „Ab 10 %“: the dip that runs is none of the crashes.
+    assert figures.(draw(CrashChart.read("max"), "row", "max", depth: "crash")) == [
+             "Heute unter dem Hoch #{fall_of(running)} kein Crash läuft",
+             "Anzahl 4 #{since}",
+             "Tiefster #{fall_of("-0.21")} Crash ab #{month(-1300)}",
+             "Längster 3 Monate Crash ab #{month(-1300)}"
+           ]
+
+    # A new high, and a close 2 % below it.
+    put_quotes!(index, [{day(-1), "200"}, {day(0), "196"}])
+
+    assert ["Heute unter dem Hoch " <> today | _] = figures.(draw(CrashChart.read("max")))
+    assert today == "#{fall_of("-0.02")} kein Rückgang läuft"
+
+    # A period that has ended says from when to when it counts.
+    year = day(-800).year
+    assert ["Heute" <> _, counted | _] = figures.(draw(CrashChart.read("year:#{year}")))
+    assert counted =~ ~r/\AAnzahl \d+ 01\.#{year} bis 12\.#{year}\z/
+  end
+
+  # User story (Sprint 46 C2; board 01 ⑥):
+  # As the operator whose period holds more falls than a screen,
+  # I want the newest five and a button for the others, and in a tile of a
+  # fixed height a link that says how many more there are,
+  # so that nothing is cut and nothing is missing.
+  #
+  # Acceptance criteria:
+  # - „Zeile“ holds every fall, the sixth and older ones behind „N ältere
+  #   zeigen“, a button that names the list it opens; five falls have none.
+  # - L and XL hold at most four; a link to the full size counts the rest for
+  #   each number of falls the tile may have room for. Where there is no full
+  #   size to go to (the edit mode, a preview) the count is text.
+  test "„Zeile“ lists every fall, a tile the newest and how many more there are" do
+    falls_world!()
+    card = CrashChart.read("max")
+    drawn = draw(card)
+
+    assert length(Floki.find(drawn, @row)) == 7
+    older = "button[data-role='falls-older']"
+    assert text(drawn, older) == "2 ältere zeigen 2 ältere ausblenden"
+    assert attribute(drawn, older, "aria-expanded") == "false"
+    list = attribute(drawn, older, "aria-controls")
+    assert Floki.find(drawn, "ol##{list} > li#{@row}") |> length() == 7
+
+    few = draw(CrashChart.read("max"), "row", "max", depth: "crash")
+    assert length(Floki.find(few, @row)) == 3
+    assert Floki.find(few, older) == []
+
+    for size <- ~w(L XL) do
+      tile = draw(card, size)
+      assert {size, length(Floki.find(tile, @row))} == {size, 4}
+      more = "a[data-role='falls-more']"
+
+      assert {size, texts(tile, more)} ==
+               {size, for(rest <- 6..3//-1, do: "#{rest} ältere zeigen")}
+
+      assert tile |> Floki.find(more) |> Floki.attribute("href") |> Enum.uniq() ==
+               ["/dashboards/1?full=x"]
+
+      assert Floki.find(tile, older) == []
+    end
+
+    [item] = Widget.items([item("crash_chart", "XL", 1, 1)], nil, [])
+    item = Widget.with_period(item, "max", true)
+    still = render_component(&CrashChart.widget/1, item: item, card: card, depth: "dip")
+    assert texts(still, "[data-role='falls-more']") == ~w(6 5 4 3) |> Enum.map(&"#{&1} ältere")
+    assert still |> document() |> Floki.find("a[data-role='falls-more']") == []
+  end
+
+  # User story (board ux-design-2026-11-25-sprint32/11 ①, ②; Sprint 46 C2):
+  # As the operator who looks at the last falls in their year,
+  # I want the closes as the one course every tile draws, each fall a wash on
+  # it, and the fall I chose stronger and named,
+  # so that I see the fall I read about in its context.
+  #
+  # Acceptance criteria:
+  # - Over 1J and 1M, at every size, the course holds the closes GET
+  #   /api/v1/securities/:id/quotes answers over the period (adjusted_close);
+  #   their first, lowest, highest and last, and the benchmark, stand in the
+  #   widget too, the last with its date.
+  # - The windows that overlap the period are washes, oldest first, one begun
+  #   before it too, a dip's paler.
+  # - The newest fall is chosen until another is: its entry says so, its wash
+  #   is the strong one, and its name and its depth stand over the plot. A
+  #   choice the period does not hold is the newest again.
+  test "the course is the quotes route's, and the chosen fall is marked on it" do
+    %{index: index, keys: keys} = crash_world!()
+    inner = manual_window!("Synthetic inner fall", -20, -8)
+
+    for {period, expected} <- [
+          {"1y", [keys.dip, keys.running, inner]},
+          {"1m", [keys.running, inner]}
+        ],
+        size <- ~w(L XL row) do
+      card = CrashChart.read(period)
+      drawn = draw(card, size, period)
+      at = {period, size}
+      quotes = api_data("/api/v1/securities/#{index.id}/quotes?from=#{card.from}&to=#{card.to}")
       closes = Enum.map(quotes, &Decimal.new(&1["adjusted_close"]))
-      dates = Enum.map(quotes, &Format.date(Date.from_iso8601!(&1["date"])))
+      last = quotes |> List.last() |> Map.fetch!("date") |> Date.from_iso8601!() |> Format.date()
 
-      shown =
-        for selector <- ["[data-slot='figure']", "[data-slot='line']"] do
-          text(drawn, selector)
-        end
+      assert {at, attribute(drawn, @chart <> "figure[data-chart='course']", "data-points")} ==
+               {at, "#{length(closes)}"}
 
-      assert {period, size, shown} ==
-               {period, size,
-                [
-                  money(List.last(closes)) <> " EUR",
-                  "Synthetic Crash Index · Schlusskurs " <> List.last(dates)
-                ]}
+      assert {at, text(drawn, "[data-role='crash-chart-benchmark']")} ==
+               {at, "Synthetic Crash Index Stand #{last}"}
 
-      companions = [
-        "Erster · #{hd(dates)} #{money(hd(closes))}",
-        "Tief #{money(Enum.min(closes, Decimal))}",
-        "Hoch #{money(Enum.max(closes, Decimal))}"
-      ]
+      if size == "row" do
+        assert {at, texts(drawn, "[data-role='crash-chart-closes'] dd[data-figure]")} ==
+                 {at,
+                  for(
+                    close <- [
+                      hd(closes),
+                      Enum.min(closes, Decimal),
+                      Enum.max(closes, Decimal),
+                      List.last(closes)
+                    ],
+                    do: money(close)
+                  )}
+      end
 
-      counted = if size == "XL", do: ["Fenster im Zeitraum #{windows}"], else: []
+      span = @chart <> "[data-role='plot-span']"
+      assert {at, keys(drawn, span)} == {at, expected}
+      assert {at, marked(drawn, span, "is-chosen")} == {at, Enum.map(expected, &(&1 == inner))}
+      assert {at, marked(drawn, span, "is-pale")} == {at, Enum.map(expected, fn _ -> false end)}
 
-      assert {period, size, texts(drawn, "[data-slot='companions'] [data-role^='crash-chart-']")} ==
-               {period, size, companions ++ counted}
+      label = @chart <> "[data-role='plot-span-label']"
+      assert {at, texts(drawn, label)} == {at, ["Synthetic inner fall"]}
+      pressed = @row <> ":has([aria-pressed='true'])"
+      assert {at, pressed(drawn)} == {at, [inner]}, pressed
 
-      assert attribute(drawn, @chart <> "figure[data-chart='course']", "data-points") ==
-               "#{length(closes)}"
+      chosen = draw(card, size, period, fall: keys.running)
+      assert {at, pressed(chosen)} == {at, [keys.running]}
 
-      assert Floki.find(drawn, "[data-form='compact']") == []
+      assert {at, texts(chosen, label)} ==
+               {at, ["Crash ab #{month(-35)} #{fall_of("-0.122137404580152")}"]}
+
+      assert pressed(draw(card, size, period, fall: "d:0:2020-01-01")) == [inner]
     end
 
     assert Date.diff(CrashChart.read("1m").from, day(0)) in -31..-28
   end
 
-  # User story (Sprint 38 K4; board 02 ③, board 03 „Crash-Chart“):
-  # As the operator whose own falls lie across the crash benchmark's,
-  # I want every window that touches the period drawn as a wash of its own,
-  # the running one stronger, and named whole under the plot,
-  # so that no window hides another or is named by colour alone.
-  #
-  # Acceptance criteria:
-  # - The windows of GET /api/v1/crashes that overlap the period, oldest
-  #   first, one begun before it too; a window inside another keeps its wash
-  #   inside the other's.
-  # - The legend names each with its depth in a word, its dates and its fall,
-  #   the running one „seit <Start>, läuft“ and how far the last close is below
-  #   its high; one stored by hand has no depth and no fall, and says
-  #   „manuell“ there, or its wash would read as a crash's.
-  # - On the plot a window's name stands at its start, so one begun before
-  #   the period has none there: a named window by its name, the running one
-  #   by its fall.
-  test "every window is a wash, a legend row, and a name where its start is drawn" do
-    %{keys: keys} = crash_world!()
-    early = manual_window!("Synthetic early fall", -40, -20)
-    inner = manual_window!("Synthetic inner fall", -20, -8)
-
-    listed = api_data("/api/v1/crashes")
-
-    assert Enum.sort(Enum.map(listed["detected"] ++ listed["manual"], & &1["key"])) ==
-             Enum.sort([early, inner | Map.values(keys)])
-
-    windows = [
-      {keys.dip, "Synthetic dip · Crash · #{date(-60)} – #{date(-35)} · −15,4\u00A0%",
-       "Synthetic dip"},
-      {early, "Synthetic early fall · manuell · #{date(-40)} – #{date(-20)}",
-       "Synthetic early fall"},
-      {keys.running,
-       "Crash · seit #{date(-35)}, läuft · −12,2\u00A0%, zuletzt 9,9\u00A0% unter dem Hoch",
-       "läuft −12,2\u00A0%"},
-      {inner, "Synthetic inner fall · manuell · #{date(-20)} – #{date(-8)}",
-       "Synthetic inner fall"}
-    ]
-
-    for {period, begun_before} <- [{"1y", []}, {"1m", [early, keys.running]}], size <- ~w(L XL) do
-      drawn = period |> CrashChart.read() |> draw(size, period)
-      expected = if period == "1m", do: tl(windows), else: windows
-      expected_keys = for {key, _legend, _name} <- expected, do: key
-      row = "[data-role='crash-chart-legend-row']"
-
-      assert {period, size, keys(drawn, @chart <> "[data-role='plot-span']")} ==
-               {period, size, expected_keys}
-
-      assert {period, size, Enum.zip(keys(drawn, row), texts(drawn, row))} ==
-               {period, size, for({key, legend, _name} <- expected, do: {key, legend})}
-
-      label = @chart <> "[data-role='plot-span-label']"
-
-      assert {period, size, Enum.zip(keys(drawn, label), texts(drawn, label))} ==
-               {period, size,
-                for({key, _legend, name} <- expected, key not in begun_before, do: {key, name})}
-
-      # Four windows are named whole; more are counted, in the next case.
-      assert texts(drawn, "[data-role='crash-chart-legend-rest']") == []
-
-      stronger = Enum.map(expected_keys, &(&1 == keys.running))
-      assert running(drawn, @chart <> "[data-role='plot-span']") == stronger
-      assert running(drawn, "[data-role='crash-chart-swatch']") == stronger
-
-      [{outer_left, outer_right}, {left, right}] = drawn |> washes() |> Enum.take(-2)
-      assert outer_left <= left and left < right and right <= outer_right
-    end
+  defp pressed(drawn) do
+    for fall <- Floki.find(drawn, @row),
+        Floki.find(fall, "button[aria-pressed='true']") != [],
+        do: fall |> Floki.attribute("data-key") |> hd()
   end
 
-  # User story (Sprint 44 C1; ADR-0058's amendment of 2027-01-01, J1; board
-  # ux-design-2027-01-01-sprint44/01 ②):
+  # User story (Sprint 44 C1; ADR-0058's amendment of 2027-01-01, J1, J2):
   # As the operator who looks for more moments than the crashes,
-  # I want the falls from 5 % drawn beside those from 10 %, paler and named
-  # „Dip“, and a switch that leaves them out,
+  # I want the falls from 5 % beside those from 10 %, called „Dip“, and a
+  # switch that leaves them out,
   # so that I see every fall of the market and never take a dip for a crash.
   #
   # Acceptance criteria:
   # - „Ab 5 %“ draws the windows of GET /api/v1/crashes?min_depth=dip, each
-  #   dip's wash and swatch paler; the legend says „Dip“ or „Crash“, so the
-  #   two are told apart without the shade.
-  # - „Ab 10 %“ draws the windows of GET /api/v1/crashes and counts them.
-  # - The running dip says how far the last close is below its high: 100 at
-  #   the high, 97 today, so 3 %; a period that ends before today cannot say.
-  test "the dips stand beside the crashes, paler and by name, and the switch leaves them out" do
-    index = create_security!(name: "Synthetic Dip Index", ticker: "SDX")
+  #   dip's wash paler; „Ab 10 %“ those of GET /api/v1/crashes, on the plot and
+  #   in the list.
+  test "the switch leaves the dips out of the plot and the list" do
+    %{keys: keys} = falls_world!()
+    card = CrashChart.read("max")
 
-    closes = [
-      {-300, "90"},
-      {-280, "84"},
-      {-260, "91"},
-      {-200, "78"},
-      {-150, "92"},
-      {-30, "100"},
-      {-10, "94"},
-      {-1, "97"}
-    ]
-
-    put_quotes!(index, for({offset, close} <- closes, do: {day(offset), close}))
-
-    choose_crash_benchmark!(index)
-    [dip, crash, running] = for start <- [-300, -260, -30], do: "d:#{index.id}:#{day(start)}"
-    card = CrashChart.read("1y")
-
-    for {depth, keys, pale, legend} <- [
-          {"dip", [dip, crash, running], [true, false, true],
-           [
-             "Dip · #{date(-300)} – #{date(-260)} · −6,7\u00A0%",
-             "Crash · #{date(-260)} – #{date(-150)} · −14,3\u00A0%",
-             "Dip · seit #{date(-30)}, läuft · −6,0\u00A0%, zuletzt 3,0\u00A0% unter dem Hoch"
-           ]},
-          {"crash", [crash], [false], ["Crash · #{date(-260)} – #{date(-150)} · −14,3\u00A0%"]}
+    for {depth, pale} <- [
+          {"dip", [true, false, true, false, true, false, true]},
+          {"crash", [false, false, false]}
         ] do
       listed = api_data("/api/v1/crashes?min_depth=#{depth}")["detected"]
-      drawn = draw(card, "XL", "1y", depth)
-      row = "[data-role='crash-chart-legend-row']"
+      listed = Enum.map(listed, & &1["key"])
+      drawn = draw(card, "row", "max", depth: depth, fall: keys.last)
+      span = @chart <> "[data-role='plot-span']"
 
-      assert {depth, keys} == {depth, Enum.map(listed, & &1["key"])}
-      assert {depth, keys(drawn, @chart <> "[data-role='plot-span']")} == {depth, keys}
-
-      assert {depth, Enum.zip(keys(drawn, row), texts(drawn, row))} ==
-               {depth, Enum.zip(keys, legend)}
-
-      for selector <- [@chart <> "[data-role='plot-span']", "[data-role='crash-chart-swatch']"],
-          do:
-            assert(
-              {depth, selector, marked(drawn, selector, "is-pale")} == {depth, selector, pale}
-            )
-
-      assert text(drawn, "[data-role='crash-chart-count']") ==
-               "Fenster im Zeitraum #{length(keys)}"
+      assert {depth, keys(drawn, span)} == {depth, listed}
+      assert {depth, marked(drawn, span, "is-pale")} == {depth, pale}
+      assert {depth, keys(drawn, @row)} == {depth, Enum.reverse(listed)}
+      assert {depth, pressed(drawn)} == {depth, [List.last(listed)]}
 
       assert attribute(drawn, "[data-role='crash-depth'] [aria-pressed='true']", "data-depth") ==
                depth
@@ -265,44 +442,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
              "Ab 5\u00A0%",
              "Ab 10\u00A0%"
            ]
-
-    ended = CrashChart.read("year:#{day(-30).year}")
-
-    if Date.compare(ended.to, day(0)) == :lt,
-      do: refute(ended |> draw() |> text("[data-role='crash-chart-legend']") =~ "zuletzt")
   end
 
-  # User story (the S38 closing act):
-  # As the operator whose crash chart reads a long period with many windows,
-  # I want the legend to name the newest ones whole and count the rest,
-  # so that the legend never squeezes the plot out of its tile.
-  #
-  # Acceptance criteria:
-  # - With six windows in the period the legend names the newest four, oldest
-  #   first, and one line under them counts the other two.
-  # - Every window keeps its wash on the plot.
-  test "the legend names the newest four windows and counts the rest" do
-    %{keys: keys} = crash_world!()
+  # Acceptance criteria (Sprint 46 C2):
+  # - A period without a fall says so in place of the list, and has no deepest
+  #   and no longest.
+  test "a period without a fall says so" do
+    index = create_security!(name: "Synthetic Calm Index", ticker: "SCX")
+    put_quotes!(index, [{day(-20), "100"}, {day(-10), "98"}, {day(-1), "101"}])
+    choose_crash_benchmark!(index)
 
-    [one, two, three, four] =
-      for {name, start, trough} <- [
-            {"one", -58, -55},
-            {"two", -50, -47},
-            {"three", -30, -27},
-            {"four", -20, -17}
-          ],
-          do: manual_window!("Synthetic fall #{name}", start, trough)
+    for {depth, sentence} <- [
+          {"dip", "Kein Rückgang ab 5\u00A0% in diesem Zeitraum."},
+          {"crash", "Kein Rückgang ab 10\u00A0% in diesem Zeitraum."}
+        ] do
+      drawn = draw(CrashChart.read("1m"), "row", "1m", depth: depth)
+      assert text(drawn, "[data-role='falls-none']") == sentence
+      assert Floki.find(drawn, @row) == []
+      assert Floki.find(drawn, "[data-role='plot-span-label']") == []
 
-    card = CrashChart.read("3m")
-    named = [two, keys.running, three, four]
-
-    for size <- ~w(L XL) do
-      drawn = draw(card, size, "3m")
-      assert keys(drawn, @chart <> "[data-role='plot-span']") == [keys.dip, one | named]
-      assert keys(drawn, "[data-role='crash-chart-legend-row']") == named
-
-      assert text(drawn, "[data-role='crash-chart-legend-rest']") ==
-               "2 ältere Fenster, alle unter Risiko"
+      assert ["Heute unter dem Hoch" <> _, "Anzahl 0" <> _, "Tiefster —", "Längster —"] =
+               texts(drawn, "[data-role='crash-chart-figures'] dl > div")
     end
   end
 
@@ -322,7 +482,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     card = CrashChart.read("max")
     first = hd(card.points).date
 
-    for size <- ~w(L XL) do
+    for size <- ~w(L XL row) do
       dates = card |> draw(size, "max") |> texts(@chart <> ".chart-plot__date")
       assert length(dates) in 1..5, inspect(dates)
 
@@ -351,7 +511,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
            "Zu wenige Schlusskurse der Crash-Benchmark in diesem Zeitraum für eine Linie."},
           {"year:#{day(0).year + 1}", "failed", "Die Crash-Fenster konnten nicht geladen werden."}
         ] do
-      drawn = draw(CrashChart.read(period))
+      drawn = draw(CrashChart.read(period), "L", period)
       assert {period, texts(drawn, "[data-role='crash-chart-#{role}']")} == {period, [sentence]}
       assert {period, Floki.find(drawn, "[data-role='crash-chart']")} == {period, []}
     end
@@ -361,15 +521,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   # As the operator looking at a year of daily closes on the crash chart,
   # I want the line thinned to what the tile can show, never losing the
   # period's lowest and highest close,
-  # so that the chart stays light and still shows the extremes its companions
-  # name.
+  # so that the chart stays light and still shows the extremes named under it.
   #
   # Acceptance criteria:
   # - With 360 daily closes in 1J, the course holds at most 300 points (the
   #   read keeps all 360).
   # - The highest close is drawn at its round value's height on the axis and
   #   the lowest at its own, though each falls between the points kept by the
-  #   step; the companions name both.
+  #   step; the closes under the list name both.
   test "a long line is thinned and keeps its lowest and highest close" do
     index = create_security!(name: "Synthetic Daily Index", ticker: "SDI")
 
@@ -386,7 +545,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     card = CrashChart.read("1y")
     assert length(card.points) == 360
 
-    drawn = draw(card, "XL")
+    drawn = draw(card, "row", "1y")
     points = String.to_integer(attribute(drawn, @chart <> "[data-chart='course']", "data-points"))
     assert points <= 300
 
@@ -400,7 +559,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     assert Enum.min(ys) == at.(150.0)
     assert Enum.max(ys) == at.(50.0)
 
-    assert text(drawn, "[data-role='crash-chart-high']") == "Hoch #{money("150")}"
-    assert text(drawn, "[data-role='crash-chart-low']") == "Tief #{money("50")}"
+    closes = texts(drawn, "[data-role='crash-chart-closes'] dl > div")
+    assert "Hoch #{money("150")} #{date(-100)}" in closes
+    assert "Tief #{money("50")} #{date(-200)}" in closes
   end
 end
