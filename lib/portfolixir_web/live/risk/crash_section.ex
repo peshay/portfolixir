@@ -1479,6 +1479,12 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     Enum.join([gettext("Crash windows") | parts], " · ")
   end
 
+  # Where a form's focus goes back to (the layout's `InlineForm`): the
+  # button of its row, in the table or in the phone row; and once the row is
+  # gone, the disclosure's own line.
+  defp row_button(role, key), do: "[data-role='#{role}'][phx-value-key='#{key}']"
+  defp focus_fallback, do: "#crash-windows > summary"
+
   # Board 02 ④ (Q2): the crash benchmark chosen in place, from the
   # pickers' groups („Benchmarks“, „Im Bestand“, and „Weitere“ for a chosen
   # one neither offers), written through the API's own path, journaled.
@@ -1487,7 +1493,14 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     assigns = assign(assigns, groups: BenchmarkChoices.groups(chosen))
 
     ~H"""
-    <form id="crash-benchmark-form" class="crash-benchmark-form" phx-submit="crash_save_benchmark" phx-target={@myself}>
+    <form
+      id="crash-benchmark-form"
+      class="crash-benchmark-form"
+      phx-submit="crash_save_benchmark"
+      phx-target={@myself}
+      phx-hook="InlineForm"
+      data-focus-fallback={focus_fallback()}
+    >
       <label for="crash-benchmark"><%= gettext("Crash benchmark") %></label>
       <select id="crash-benchmark" name="crash_benchmark">
         <option :if={is_nil(@benchmark)} value="" disabled selected><%= gettext("— choose —") %></option>
@@ -1521,24 +1534,56 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   end
 
   # Naming a detected window, or drawing or editing a manual one (§3, §4).
+  # It opens away from the window's row, so it says which window it is for by
+  # its dates (#1729); a window gone meanwhile has none.
   defp window_form(assigns) do
-    window =
+    {window, opened_by} =
       case assigns.form do
-        {_kind, key} -> Enum.find(assigns.windows, &(&1.key == key))
-        :manual_new -> nil
+        {kind, key} ->
+          role = if kind == :name, do: "crash-name-open", else: "crash-manual-edit"
+          {Enum.find(assigns.windows, &(&1.key == key)), row_button(role, key)}
+
+        :manual_new ->
+          {nil, "[data-role='crash-add-window']"}
       end
+
+    name_only? = match?({:name, _}, assigns.form)
 
     assigns =
       assign(assigns,
-        name_only?: match?({:name, _}, assigns.form),
+        name_only?: name_only?,
+        opened_by: opened_by,
+        name_label:
+          if(name_only? and window,
+            do: gettext("Name for the decline from %{date}", date: Format.date(window.start)),
+            else: gettext("Name")
+          ),
+        title:
+          if(window && not name_only?,
+            do:
+              gettext("Window from %{start} to %{trough}",
+                start: Format.date(window.start),
+                trough: Format.date(window.trough)
+              )
+          ),
         value: fn field, stored -> Map.get(assigns.posted, field, stored) end,
         window: window
       )
 
     ~H"""
-    <form id="crash-window-edit-form" class="crash-edit-form" phx-submit="crash_window_save" phx-target={@myself}>
+    <form
+      id="crash-window-edit-form"
+      class="crash-edit-form"
+      phx-submit="crash_window_save"
+      phx-target={@myself}
+      phx-hook="InlineForm"
+      data-focus-return={@opened_by}
+      data-focus-fallback={focus_fallback()}
+      aria-labelledby={@title && "crash-window-edit-title"}
+    >
+      <p :if={@title} id="crash-window-edit-title" class="crash-edit-form__title"><%= @title %></p>
       <label>
-        <%= gettext("Name") %>
+        <%= @name_label %>
         <input type="text" name="window[name]" value={@value.("name", @window && @window.name)} required />
       </label>
       <%= unless @name_only? do %>
@@ -1589,7 +1634,15 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       assign(assigns, value: fn field, stored -> Map.get(assigns.posted, field, stored) end)
 
     ~H"""
-    <form id="crash-from-name-form" class="crash-edit-form" phx-submit="crash_from_name_save" phx-target={@myself}>
+    <form
+      id="crash-from-name-form"
+      class="crash-edit-form"
+      phx-submit="crash_from_name_save"
+      phx-target={@myself}
+      phx-hook="InlineForm"
+      data-focus-return={row_button("crash-from-name-open", @name.key)}
+      data-focus-fallback={focus_fallback()}
+    >
       <label>
         <%= gettext("Name") %>
         <input type="text" name="window[name]" value={@value.("name", @name.name)} required />

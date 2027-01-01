@@ -236,7 +236,10 @@ changes the windows:
 - **Every window** with its name, high, low, decline, recovery, the longest
   gap between two closes in days, and its kind. A detected window is named
   with **Name**, renamed with **Rename**, and its name removed with **Delete
-  name**; a name never moves its dates, which stay the rule's.
+  name**; a name never moves its dates, which stay the rule's. The form opens
+  above the list with the cursor in it and says which window it is for, such
+  as "Name for the decline from 2026-03-07"; after **Save** or **Cancel** you
+  are back at the window's button.
 - **Add window** draws a **manual** window: a name (at most 80 characters),
   a high and a low, the low after the high, neither in the future. It may
   overlap a detected window or another manual one, such as the first weeks
