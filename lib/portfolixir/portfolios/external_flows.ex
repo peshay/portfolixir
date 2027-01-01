@@ -55,11 +55,19 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
     limit = Keyword.get(opts, :limit)
     accounts = Map.new(Portfolios.list_cash_accounts(), &{&1.id, &1.name})
 
-    {converted, excluded} =
+    bookings =
       Ledger.list_transactions()
       |> Ledger.counts_as_of(opts[:as_of])
       |> Enum.filter(&(&1.type in ["deposit", "removal"]))
-      |> Enum.map(&convert_flow(&1, base, accounts))
+
+    rates =
+      bookings
+      |> Enum.flat_map(&[{cash_currency(&1), &1.date}, {base, &1.date}])
+      |> Fx.dated_rates(:on)
+
+    {converted, excluded} =
+      bookings
+      |> Enum.map(&convert_flow(&1, base, accounts, rates))
       |> Enum.split_with(&match?({:ok, _}, &1))
 
     converted = Enum.map(converted, fn {:ok, flow} -> flow end)
@@ -128,7 +136,7 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
     end
   end
 
-  defp convert_flow(tx, base, accounts) do
+  defp convert_flow(tx, base, accounts, rates) do
     flow = %{
       date: tx.date,
       kind: tx.type,
@@ -136,7 +144,7 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
       amount: tx.gross_amount
     }
 
-    case Fx.convert_on(tx.gross_amount, cash_currency(tx), base, tx.date) do
+    case Fx.convert_dated(tx.gross_amount, cash_currency(tx), base, tx.date, rates) do
       {:ok, converted} -> {:ok, Map.put(flow, :amount_base, converted)}
       {:error, :no_rate} -> {:excluded, flow}
     end

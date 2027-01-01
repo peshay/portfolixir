@@ -382,6 +382,74 @@ defmodule Portfolixir.Fx do
     end
   end
 
+  @typedoc "EUR-hub rates by currency and day, as `dated_rates/2` loads them."
+  @type dated_rates :: %{{String.t(), Date.t()} => Decimal.t()}
+
+  @doc """
+  The EUR-hub rates a list of bookings is converted at, in the two queries of
+  `hub_series/3` however many they are: `needed` names each booking's currency
+  and the one it becomes, with its day. `:on` takes the rate stored on exactly
+  that day (`rate_on/3`), `:through` the most recent one on or before it
+  (`rate/3`). A day without one is absent, which is `:no_rate` for
+  `convert_dated/5`.
+  """
+  @spec dated_rates([{String.t(), Date.t()}], :on | :through) :: dated_rates()
+  def dated_rates([], _reading), do: %{}
+
+  def dated_rates(needed, reading) when is_list(needed) and reading in [:on, :through] do
+    days = needed |> Enum.uniq() |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    every_day = Enum.map(needed, &elem(&1, 1))
+    first = Enum.min(every_day, Date)
+    # The series opens with a rate carried forward: dated before the first
+    # booking, it is no booking's own.
+    series = days |> Map.keys() |> hub_series(Date.add(first, -1), Enum.max(every_day, Date))
+
+    for {currency, wanted} <- days,
+        {day, rate} <- rates_of_days(currency, series[currency], wanted, reading),
+        into: %{},
+        do: {{currency, day}, rate}
+  end
+
+  defp rates_of_days(@hub, _series, wanted, _reading), do: Enum.map(wanted, &{&1, @one})
+
+  defp rates_of_days(_currency, series, wanted, :on) do
+    wanted = MapSet.new(wanted)
+    Enum.filter(series, fn {day, _rate} -> day in wanted end)
+  end
+
+  defp rates_of_days(_currency, series, wanted, :through) do
+    {found, _later, _standing} =
+      wanted
+      |> Enum.sort(Date)
+      |> Enum.reduce({[], series, nil}, fn day, {found, series, standing} ->
+        {passed, later} = Enum.split_while(series, &(Date.compare(elem(&1, 0), day) != :gt))
+        standing = List.last(passed) || standing
+        {if(standing, do: [{day, elem(standing, 1)} | found], else: found), later, standing}
+      end)
+
+    found
+  end
+
+  @doc """
+  `convert_on/4` or `convert/4`, as `rates` was loaded `:on` or `:through`
+  (`dated_rates/2`): the same arithmetic in the same order, so the result is
+  Decimal-identical and only the lookup moves from a query to memory.
+  """
+  @spec convert_dated(Decimal.t(), String.t(), String.t(), Date.t(), dated_rates()) ::
+          {:ok, Decimal.t()} | {:error, :no_rate}
+  def convert_dated(%Decimal{} = amount, from, to, _date, _rates) when from == to,
+    do: {:ok, amount}
+
+  def convert_dated(%Decimal{} = amount, from, to, %Date{} = date, rates) do
+    case rates do
+      %{{^from, ^date} => from_rate, {^to, ^date} => to_rate} ->
+        {:ok, Decimal.mult(amount, Decimal.div(to_rate, from_rate))}
+
+      _missing ->
+        {:error, :no_rate}
+    end
+  end
+
   defp eur_rate_on(@hub, _date), do: {:ok, @one}
 
   defp eur_rate_on("GBX", date) do
