@@ -103,6 +103,18 @@ function check(condition, message) {
           labels: labels,
           box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
           spans: [...figure.querySelectorAll("[data-role='plot-span']")].map((span) => span.dataset.key),
+          // How strong a window's wash and its swatch are drawn.
+          washes: [...figure.querySelectorAll("[data-role='plot-span']")].map((span) => {
+            const swatch = figure.querySelector(
+              "[data-role='crash-chart-legend-row'][data-key='" + span.dataset.key + "'] [data-role='crash-chart-swatch']"
+            );
+            const alpha = swatch && getComputedStyle(swatch).backgroundColor.match(/[/,]\s*([\d.]+)\)$/);
+            return {
+              key: span.dataset.key,
+              wash: parseFloat(getComputedStyle(span.querySelector("rect")).fillOpacity),
+              swatch: alpha ? parseFloat(alpha[1]) : 1
+            };
+          }),
           rows: rows
         };
       })
@@ -175,6 +187,31 @@ function check(condition, message) {
           if (meet) broken.push(chart.widget + ": „" + a.text + "“ and „" + b.text + "“ overprint");
         })
       );
+    }
+    // Sprint 44 C1: the dip of the year beside its crashes.
+    const year = charts.find((chart) => !chart.widget.endsWith("-2"));
+    const dips = year.rows.filter((row) => /(^|· )Dip ·/.test(row.text)).map((row) => row.key);
+    if (dips.length !== 1) broken.push(year.widget + ": " + dips.length + " rows say „Dip“, one window is a dip");
+    const pale = year.washes.find((span) => span.key === dips[0]);
+    for (const span of year.washes) {
+      if (pale && span.key !== pale.key && !(pale.wash < span.wash && pale.swatch < span.swatch)) {
+        broken.push(year.widget + ": the dip " + JSON.stringify(pale) + " is not paler than " + JSON.stringify(span));
+      }
+    }
+    await page.click("#" + year.widget + " [data-role='crash-depth'] [data-depth='crash']");
+    const drawn = (role) =>
+      page.$$eval("#" + year.widget + " [data-role='" + role + "']", (all) => all.map((one) => one.dataset.key));
+    await page
+      .waitForFunction(
+        ([id, key]) => !document.querySelector("#" + id + " [data-role='plot-span'][data-key='" + key + "']"),
+        [year.widget, dips[0]],
+        { timeout: 15000 }
+      )
+      .catch(() => broken.push(year.widget + ": „Ab 10 %“ leaves the dip on the plot"));
+    const rest = year.spans.filter((key) => key !== dips[0]).sort().join();
+    for (const role of ["plot-span", "crash-chart-legend-row"]) {
+      const left = (await drawn(role)).sort().join();
+      if (left !== rest) broken.push(year.widget + ": „Ab 10 %“ leaves " + left + " as " + role + ", not " + rest);
     }
     check(broken.length === 0, "the crash chart's names: " + broken.join("; "));
 

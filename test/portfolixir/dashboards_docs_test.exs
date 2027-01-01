@@ -743,8 +743,11 @@ defmodule Portfolixir.DashboardsDocsTest do
          "In the **privacy mode** an axis of amounts keeps its lines and shows no value.",
          "since Sprint 39 \"Distance to high\" L, \"Rebounders after crashes\" L and XL and \"Portfolio metrics\" M do too",
          "the period's last close as the figure",
-         "the lines under the chart name the newest four windows",
-         "one more line counts the older ones",
+         "the lines under the chart name the newest four",
+         "One more line counts the older ones",
+         # Dips beside crashes (Sprint 44 C1).
+         "a crash from 10 % below the last high, a dip from 5 %",
+         "\"From 5% · From 10%\" leaves the dips out",
          "stacked chart by category at the tile's full height beside its legend table",
          "a table of the four newest windows, two lines a row"
        ],
@@ -760,8 +763,10 @@ defmodule Portfolixir.DashboardsDocsTest do
          "Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und zeigt keinen Wert.",
          "seit Sprint 39 auch „Abstand zum Hoch“ L, „Erholer nach Crashes“ L und XL und „Kennzahlen des Portfolios“ M",
          "der letzte Schlusskurs des Zeitraums als Zahl",
-         "die Zeilen unter dem Chart nennen die neuesten vier Fenster",
-         "eine Zeile mehr zählt die älteren",
+         "die Zeilen unter dem Chart nennen die neuesten vier",
+         "Eine Zeile mehr zählt die älteren",
+         "ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip",
+         "Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg",
          "gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der Kachel neben seiner Legendentabelle",
          "eine Tabelle der vier neuesten Fenster, zwei Zeilen je Fenster"
        ],

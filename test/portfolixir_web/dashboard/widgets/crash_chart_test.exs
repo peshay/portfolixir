@@ -11,7 +11,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
-  import Portfolixir.CrashFixtures, only: [crash_world!: 0, manual_window!: 3]
+
+  import Portfolixir.CrashFixtures,
+    only: [choose_crash_benchmark!: 1, crash_world!: 0, manual_window!: 3]
+
   import Portfolixir.DashboardFixtures, only: [item: 4]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
@@ -34,13 +37,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   defp date(offset), do: Format.date(day(offset))
 
   # The widget at `size` over `card`, as the page draws it.
-  defp draw(card, size \\ "L", period \\ "1y") do
+  defp draw(card, size \\ "L", period \\ "1y", depth \\ "dip") do
     [item] = Widget.items([item("crash_chart", size, 1, 1)], nil, [])
 
     document(
       render_component(&CrashChart.widget/1,
         item: Widget.with_period(item, period, true),
-        card: card
+        card: card,
+        depth: depth
       )
     )
   end
@@ -51,9 +55,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     do: drawn |> Floki.find(selector) |> Enum.flat_map(&Floki.attribute(&1, "data-key"))
 
   # Whether each node of `selector` is drawn as the running window.
-  defp running(drawn, selector) do
+  defp running(drawn, selector), do: marked(drawn, selector, "is-running")
+
+  # Whether each node of `selector` carries `class`.
+  defp marked(drawn, selector, class) do
     for node <- Floki.find(drawn, selector),
-        do: node |> Floki.attribute("class") |> hd() |> String.contains?("is-running")
+        do: class in (node |> Floki.attribute("class") |> hd() |> String.split())
   end
 
   # Each window's wash as drawn in the plot's 1000 box: its left and right.
@@ -129,8 +136,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   # - The windows of GET /api/v1/crashes that overlap the period, oldest
   #   first, one begun before it too; a window inside another keeps its wash
   #   inside the other's.
-  # - The legend names each with its dates and its fall, the running one
-  #   „seit <Start>, läuft“; one stored by hand has no fall.
+  # - The legend names each with its depth in a word, its dates and its fall,
+  #   the running one „seit <Start>, läuft“ and how far the last close is below
+  #   its high; one stored by hand has no depth and no fall.
   # - On the plot a window's name stands at its start, so one begun before
   #   the period has none there: a named window by its name, the running one
   #   by its fall.
@@ -145,9 +153,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
              Enum.sort([early, inner | Map.values(keys)])
 
     windows = [
-      {keys.dip, "Synthetic dip · #{date(-60)} – #{date(-35)} · -15,4%", "Synthetic dip"},
+      {keys.dip, "Synthetic dip · Crash · #{date(-60)} – #{date(-35)} · -15,4%", "Synthetic dip"},
       {early, "Synthetic early fall · #{date(-40)} – #{date(-20)}", "Synthetic early fall"},
-      {keys.running, "ohne Namen · seit #{date(-35)}, läuft · -12,2%", "läuft -12,2%"},
+      {keys.running, "Crash · seit #{date(-35)}, läuft · -12,2%, zuletzt 9,9% unter dem Hoch",
+       "läuft -12,2%"},
       {inner, "Synthetic inner fall · #{date(-20)} – #{date(-8)}", "Synthetic inner fall"}
     ]
 
@@ -179,6 +188,79 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
       [{outer_left, outer_right}, {left, right}] = drawn |> washes() |> Enum.take(-2)
       assert outer_left <= left and left < right and right <= outer_right
     end
+  end
+
+  # User story (Sprint 44 C1; ADR-0058's amendment of 2027-01-01, J1; board
+  # ux-design-2027-01-01-sprint44/01 ②):
+  # As the operator who looks for more moments than the crashes,
+  # I want the falls from 5 % drawn beside those from 10 %, paler and named
+  # „Dip“, and a switch that leaves them out,
+  # so that I see every fall of the market and never take a dip for a crash.
+  #
+  # Acceptance criteria:
+  # - „Ab 5 %“ draws the windows of GET /api/v1/crashes?min_depth=dip, each
+  #   dip's wash and swatch paler; the legend says „Dip“ or „Crash“, so the
+  #   two are told apart without the shade.
+  # - „Ab 10 %“ draws the windows of GET /api/v1/crashes and counts them.
+  # - The running dip says how far the last close is below its high: 100 at
+  #   the high, 97 today, so 3 %; a period that ends before today cannot say.
+  test "the dips stand beside the crashes, paler and by name, and the switch leaves them out" do
+    index = create_security!(name: "Synthetic Dip Index", ticker: "SDX")
+
+    closes = [
+      {-300, "90"},
+      {-280, "84"},
+      {-260, "91"},
+      {-200, "78"},
+      {-150, "92"},
+      {-30, "100"},
+      {-10, "94"},
+      {-1, "97"}
+    ]
+
+    put_quotes!(index, for({offset, close} <- closes, do: {day(offset), close}))
+
+    choose_crash_benchmark!(index)
+    [dip, crash, running] = for start <- [-300, -260, -30], do: "d:#{index.id}:#{day(start)}"
+    card = CrashChart.read("1y")
+
+    for {depth, keys, pale, legend} <- [
+          {"dip", [dip, crash, running], [true, false, true],
+           [
+             "Dip · #{date(-300)} – #{date(-260)} · -6,7%",
+             "Crash · #{date(-260)} – #{date(-150)} · -14,3%",
+             "Dip · seit #{date(-30)}, läuft · -6,0%, zuletzt 3,0% unter dem Hoch"
+           ]},
+          {"crash", [crash], [false], ["Crash · #{date(-260)} – #{date(-150)} · -14,3%"]}
+        ] do
+      listed = api_data("/api/v1/crashes?min_depth=#{depth}")["detected"]
+      drawn = draw(card, "XL", "1y", depth)
+      row = "[data-role='crash-chart-legend-row']"
+
+      assert {depth, keys} == {depth, Enum.map(listed, & &1["key"])}
+      assert {depth, keys(drawn, @chart <> "[data-role='plot-span']")} == {depth, keys}
+
+      assert {depth, Enum.zip(keys(drawn, row), texts(drawn, row))} ==
+               {depth, Enum.zip(keys, legend)}
+
+      for selector <- [@chart <> "[data-role='plot-span']", "[data-role='crash-chart-swatch']"],
+          do:
+            assert(
+              {depth, selector, marked(drawn, selector, "is-pale")} == {depth, selector, pale}
+            )
+
+      assert text(drawn, "[data-role='crash-chart-count']") ==
+               "Fenster im Zeitraum #{length(keys)}"
+
+      assert attribute(drawn, "[data-role='crash-depth'] [aria-pressed='true']", "data-depth") ==
+               depth
+    end
+
+    assert texts(draw(card), "[data-role='crash-depth'] button") == ["Ab 5 %", "Ab 10 %"]
+    ended = CrashChart.read("year:#{day(-30).year}")
+
+    if Date.compare(ended.to, day(0)) == :lt,
+      do: refute(ended |> draw() |> text("[data-role='crash-chart-legend']") =~ "zuletzt")
   end
 
   # User story (the S38 closing act):

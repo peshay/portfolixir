@@ -651,7 +651,10 @@ defmodule Portfolixir.Crashes do
       recovery:
         "a window closes on the first close at or above its peak (recovered_on) and the " <>
           "walk continues from it; a window not recovered by the last close is " <>
-          "provisional, its trough the lowest close so far"
+          "provisional, its trough the lowest close so far",
+      last_decline:
+        "the last close / peak - 1 of a provisional window, negative like decline, which " <>
+          "is the trough's; null in a recovered one"
     }
   end
 end

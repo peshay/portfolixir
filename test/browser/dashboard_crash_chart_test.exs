@@ -50,10 +50,10 @@ defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
 
-    # Invented names and figures: an index that fell and recovered, and is
-    # falling again since five weeks; a manual window a few days before
-    # that, which also began before the last month. Both start before the
-    # zoom's first day.
+    # Invented names and figures: an index that fell and recovered, dipped by
+    # 7.1% in the year, and is falling again since five weeks; a manual window
+    # a few days before that, which also began before the last month. Both
+    # start before the zoom's first day.
     deposit!(base_world(), "1000", day(-720))
     index = create_security!(name: "Synthetic Crash Index", ticker: "SCI")
 
@@ -61,6 +61,9 @@ defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
       {day(-700), "120"},
       {day(-600), "90"},
       {day(-500), "125"},
+      {day(-300), "126"},
+      {day(-260), "117"},
+      {day(-200), "127"},
       {day(-60), "130"},
       {day(-45), "110"},
       {day(-35), "131"},
@@ -104,6 +107,9 @@ defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
   #   Over the year every window begins inside the period and has its
   #   name; the manual dip, three days before the running window, has no
   #   room: its name is absent from the plot and whole in the legend.
+  # - Over the year the dip (Sprint 44 C1) is washed paler than every crash,
+  #   on the plot and in its swatch, and its row says „Dip“; „Ab 10 %“ takes
+  #   it off the plot and out of the legend and leaves every other window.
   test "the crash chart names every window whole under its plot", %{
     base_url: base_url,
     path: path

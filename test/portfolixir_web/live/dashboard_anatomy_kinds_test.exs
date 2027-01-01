@@ -450,7 +450,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     assert shown(tile(l, "performance", "L"), ".widget__head h2") == "Wertentwicklung"
     chart = tile(l, "crash_chart", "L")
-    assert shown(chart, ".widget__head h2") == "Crash-Chart"
+    assert shown(chart, ".widget__head h2") == "Dips und Crashes"
     assert shown(chart, "[data-role='crash-chart-benchmark']") =~ "Vanguard"
   end
 

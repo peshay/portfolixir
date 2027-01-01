@@ -245,6 +245,36 @@ defmodule Portfolixir.Crashes.PeakTroughTest do
              detect(points ++ [point("2025-03-07", "84")])
   end
 
+  # User story (Sprint 44 C1):
+  # As the operator, and every agent I run, reading a fall that still runs,
+  # I want how far the newest close is below its high beside how deep it went,
+  # so that a fall almost made up does not read as if it stood at its low.
+  #
+  # Acceptance criteria:
+  # - A window not recovered by the last close answers last_decline, that
+  #   close / peak - 1, negative like its decline; at the low the two are
+  #   equal. A recovered window answers nil.
+  # - Across a 3:1 split the one division is of the exact fractions: 33 after
+  #   a high of 100 stored before it is 1 % below, to the last digit.
+  test "a running fall names how far the last close is below its high" do
+    points = [point("2025-03-03", "100"), point("2025-03-04", "85"), point("2025-03-05", "97")]
+    last = fn points -> points |> PeakTrough.detect() |> Enum.map(& &1.last_decline) end
+
+    assert last.(points) == [Decimal.new("-0.03")]
+    assert last.(Enum.take(points, 2)) == [Decimal.new("-0.15")]
+    assert last.(points ++ [point("2025-03-06", "100")]) == [nil]
+
+    high = Decimal.new("100")
+    display = Decimal.div(high, 3)
+    before_split = %{date: d("2025-03-03"), close: display, stored_close: high}
+
+    assert last.([
+             Map.put(before_split, :display_ratio, {3, 1}),
+             point("2025-03-04", "28"),
+             point("2025-03-05", "33")
+           ]) == [Decimal.new("-0.01")]
+  end
+
   # User story (ADR-0058, amendment of 2027-01-01, J1):
   # As the operator who wants to see more falls than the crashes,
   # I want a fall from 5 % found by the same rule and called a dip,

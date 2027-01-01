@@ -61,7 +61,8 @@ defmodule PortfolixirWeb.Api.V1.Contract do
         "GET /api/v1/crashes (portfolixir.crashes.list) takes min_depth: crash, the default, " <>
           "answers the falls of 10 % or more as before, dip those from 5 % too. Each detected " <>
           "window carries depth, crash or dip, and the computation basis min_depth and the " <>
-          "threshold answered from",
+          "threshold answered from. A provisional window names last_decline, the last " <>
+          "close / peak - 1 as a Decimal string beside its decline, null in a recovered one",
         "GET /api/v1/crashes/:key/rankings (portfolixir.crashes.rankings) and the name's " <>
           "PUT take a dip's key like a crash's; the answer's window carries depth, null for a " <>
           "manual one",
@@ -71,7 +72,10 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "with a window's key, as return:<key>) and limit (8, at most 50). It answers the " <>
           "windows, newest first, the crash benchmark's own row as reference, and per " <>
           "security a cell per window with the figures the rankings answer, plus fell_less " <>
-          "and back_first, each {count, n} over the finished detected windows"
+          "and back_first, each {count, n} over the finished detected windows",
+        "GET /api/v1/widgets (portfolixir.dashboards.list): the kind crash_chart is titled " <>
+          "Dips and crashes and its source names GET /api/v1/crashes?min_depth=dip; its " <>
+          "key, its sizes and a stored layout with it are as they were"
       ],
       removed_endpoints: [],
       removed_tools: [],

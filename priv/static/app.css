@@ -19735,6 +19735,8 @@ a.widget__menu-option {
   --chart-span: var(--color-danger);
   --chart-span-wash: 0.12;
   --chart-span-running-wash: 0.2;
+  --chart-span-pale-wash: 0.05;
+  --chart-span-pale-running-wash: 0.09;
   /* Rule 3 on the cycle's picture (Sprint 38 K5): an analog band is a
      span's wash in a quiet colour of its own, so it never reads as a
      crash; a halving is a mark across the plot. */
@@ -19876,6 +19878,16 @@ a.widget__menu-option {
   fill-opacity: var(--chart-span-running-wash);
 }
 
+/* A lesser span, a dip beside a crash: its wash paler, its edges as they
+   are, so its two days are read as well as a crash's (Sprint 44 C1). */
+.chart-plot__span.is-pale .chart-plot__span-wash {
+  fill-opacity: var(--chart-span-pale-wash);
+}
+
+.chart-plot__span.is-pale.is-running .chart-plot__span-wash {
+  fill-opacity: var(--chart-span-pale-running-wash);
+}
+
 .chart-plot__span-edge {
   stroke: var(--chart-span);
   stroke-width: var(--chart-edge);
@@ -19960,6 +19972,14 @@ a.widget__menu-option {
 
 .crash-chart__swatch.is-running {
   background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-running-wash) * 100%), transparent);
+}
+
+.crash-chart__swatch.is-pale {
+  background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-pale-wash) * 100%), transparent);
+}
+
+.crash-chart__swatch.is-pale.is-running {
+  background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-pale-running-wash) * 100%), transparent);
 }
 
 /* Sprint 38 K2: an S's course in miniature (`Line.sparkline/1`) is the

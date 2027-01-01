@@ -428,7 +428,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     },
     %{
       key: "crash_chart",
-      title: "Crash chart",
+      title: "Dips and crashes",
       group: "risk",
       # Sprint 32 S5 (I61; board 11 ①, ②): the crash benchmark's closes with
       # every crash window shaded and named; L and XL, XL the year, a copy
@@ -436,10 +436,10 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L XL),
       source: %{
         routes: ["GET /api/v1/crashes", "GET /api/v1/securities/:security_id/quotes"],
-        function: {Portfolixir.Crashes, :list_windows, 0},
+        function: {Portfolixir.Crashes, :list_windows, 1},
         note:
-          "The windows of GET /api/v1/crashes that overlap the period (a detected one from " <>
-            "its start to recovered_on, or to today while provisional; a manual one to its " <>
+          "The windows of GET /api/v1/crashes?min_depth=dip that overlap the period (a " <>
+            "detected one from its start to recovered_on, or to today while provisional; a manual one to its " <>
             "trough) over the crash benchmark's quotes from the period's from to its to, " <>
             "their adjusted_close."
       },
@@ -1155,7 +1155,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("bitcoin_cycle"), do: pgettext("widget kind", "Bitcoin cycle")
   def title("sale_review"), do: pgettext("widget kind", "Sale review")
   def title("distance_to_high"), do: pgettext("widget kind", "Distance to high")
-  def title("crash_chart"), do: pgettext("widget kind", "Crash chart")
+  def title("crash_chart"), do: pgettext("widget kind", "Dips and crashes")
   def title("rebounders"), do: pgettext("widget kind", "Rebounders after crashes")
   # --- S32 W2 begin ---
   def title("summary_line"), do: pgettext("widget kind", "Key figures line")
