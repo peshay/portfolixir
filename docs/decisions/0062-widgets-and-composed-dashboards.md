@@ -8,7 +8,7 @@ description: "Every user-visible function becomes a registered widget that draws
 
 - **Status:** Accepted. Amended on 2026-11-25, 2026-12-02, 2026-12-03,
   2026-12-08, 2026-12-10, 2026-12-13, 2026-12-15, 2026-12-17, 2026-12-31 and
-  twice on 2027-01-01.
+  three times on 2027-01-01.
 - **Date:** 2026-11-21
 - **Builds on:** 0002, 0017, 0022.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0062-widgets-and-composed-dashboards.md)
@@ -453,3 +453,59 @@ their record (ADR-0063).
 7. **The pages of snapshots, risk, taxes and predictions stay** for their forms,
    worklists and filters, and are reached from the widgets. A section on them
    that a widget draws goes from the page, so that one figure has one place.
+
+## Amendment: a widget seen before it is added, one set of rules for figures, a list entry that opens (2027-01-01, third)
+
+Every registered widget was read at the widths of a folding phone, closed and
+open. Of 39 kinds, 9 wanted a rebuild and 17 a correction, most of them for one
+reason: each widget had set its figures its own way.
+
+1. **The 12-column grid begins at a dashboard 660 px wide** (§6, until now 720).
+   *Why:* a folding phone opened beside the unfolded menu leaves the dashboard
+   683 px, and it drew the phone's layout there for want of 37 px. An S is
+   165 px wide at the new edge and was 180 at the old one; what does not fit it
+   is left out as before.
+2. **Figures follow one set of rules** in every widget, as plots follow one chart
+   language (the amendment of 2026-12-08): the name on the left and the figure on
+   the right, the figures of a group at one edge, the unit once in the head, no
+   cents in an overview, a true minus, one scale per list, even grids and one
+   spelling. `DESIGN.md` holds them, shared components draw them, and a walk
+   measures the edges of every kind in every size. *Why components:* a rule
+   every widget keeps by itself is broken by the next one. The exact amount
+   stays within reach: in the table under a plot, in an opened entry, in the
+   figure's tooltip. The API's figures are unchanged (ADR-0003).
+3. **In a tile under 600 px a list entry shows its name and one figure, and
+   opens its other figures in place.** From 600 px the list is a table. This
+   replaces „nothing is left out“ for the „Zeile“ (the amendment of 2026-12-13,
+   point 1) and point 3 of 2026-12-10: every figure is still there at every
+   width, and on a phone some are one tap away. *Why:* written out, six figures
+   per entry made a list of 18 positions 1,700 px high and set each figure at an
+   edge of its own. Which entries are open is not stored.
+4. **A widget is seen before it is added.** The choice of a widget shows a sign
+   of its form, one sentence, and then the widget itself with the instance's
+   figures in each of its sizes. It is one dialog, in the edit mode and on „Alle
+   Widgets“, and the edit mode has its button at the foot of the window at every
+   width (§7). A preview reads and never writes, and its item is in no layout.
+   *Why:* a title and „S M L“ did not say what a widget shows, so it had to be
+   added to be seen. In one column the edit mode offered no way to add at all.
+5. **The registry holds the sentence and a recommended size** of each kind, and
+   the API's catalog answers both. *Why:* an agent that composes a dashboard has
+   the same question as the operator. The dialog opens in the recommended size.
+6. **„Dips und Crashes“ lists the falls by name**: how deep, how long down and
+   how long back up, with the dates of the high, the low and the recovery. The
+   course stays above the list, and choosing a fall marks it there. A fall
+   without a name links to the form that gives one (the amendment of 2026-12-17,
+   point 3). *Why:* the tile's largest figure was the index's level, and a fall's
+   duration stood nowhere.
+7. **„Dips und Crashes“ and „Bitcoin-Zyklus“ gain the „Zeile“**, which is the
+   recommended size of both. *Why:* from 900 px an XL is 496 px high, which holds
+   a large plot or the table under it, not both.
+8. **„Kennzahlen-Zeile“ (`summary_line`) becomes a form of „Kennzahlen“** in the
+   size „Zeile“ (`form`: `full` or `line`), because it repeated three of its
+   figures. One migration turns the stored items, as it did for the crash
+   widgets (the amendment of 2027-01-01, points 2 and 4), and a layout sent with
+   the old kind is refused and names the new one.
+9. **„Kennzahlen des Portfolios“ is called „Risiko-Kennzahlen“.** The kind keeps
+   its key. *Why:* beside „Kennzahlen“ nobody could tell the two apart.
+10. **„Positionen“ shows value and share from the start**, with the quantity as
+    a further column. A choice of columns the operator has stored stays.
