@@ -3323,16 +3323,21 @@ const exchangeRateSyncSchema = {
 
 const exchangeRateSyncZ = z.object({ scope: z.enum(["latest", "history"]).optional() });
 
-// ADR-0044 §8 (#752): the contract-version read; since= is an ISO date.
+// ADR-0044 §8 (#752): the contract-version read; since= is an ISO date. Without
+// since it answers a summary (ADR-0054, amendment of 2027-01-01, point 4).
 const contractGetSchema = {
   type: "object",
   additionalProperties: false,
   properties: {
-    since: { type: "string", description: "ISO date; only entries dated strictly after it return" }
+    since: { type: "string", description: "ISO date; answers the changes dated strictly after it, in full" },
+    entries: { type: "string", enum: ["summary", "all"] }
   }
 };
 
-const contractGetZ = z.object({ since: optionalString() });
+const contractGetZ = z.object({
+  since: optionalString(),
+  entries: z.enum(["summary", "all"]).optional()
+});
 
 // --- Sprint 28 V1 begin ---
 // FR-55: the version read takes no argument.
@@ -4101,7 +4106,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.contract.get",
     "Contract version of this surface",
-    "What the API and MCP surface offers and when it last changed (ADR-0044 §8): version, last_changed_at, endpoints_total, tools_total and the manifest entries newest first — each naming the endpoints, tools and parameters a change touched. Tool descriptions are read once at connect time; this read is how you notice they moved. Poll it with since=<the last_changed_at you stored>: changed=true with the entries that moved means re-read the tool list and descriptions; changed=false means nothing on the surface changed. A meta-test ties the router and the tool inventory to the manifest, so a change without an entry cannot ship.",
+    "Have these tools changed since you read their list? Answers the surface's version, last_changed_at, its totals and the newest ten changes in one line each. Store last_changed_at and poll with since=<the last_changed_at you stored>: changed true brings every later change in full, with the endpoints, tools and parameters it touched, and means re-read the tool list and descriptions. entries=all answers every change there ever was, hundreds of thousands of characters.",
     contractGetSchema,
     contractGetZ
   ),
@@ -5757,7 +5762,7 @@ export async function callTool(
 async function apiCall(client: ApiClient, name: string, args: Record<string, any>): Promise<unknown> {
   switch (name) {
     case "portfolixir.contract.get":
-      return client.request("GET", withQuery("/api/v1/contract", args, ["since"]));
+      return client.request("GET", withQuery("/api/v1/contract", args, ["since", "entries"]));
     // --- Sprint 28 V1 begin ---
     case "portfolixir.version":
       return client.request("GET", "/api/v1/version");

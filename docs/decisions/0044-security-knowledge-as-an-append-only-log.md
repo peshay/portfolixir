@@ -130,7 +130,8 @@ changed on which day, under a version number that rises with the changes. An
 agent can ask it for the changes after a day. The list must match the router
 and the companion's tools. *Why:* an agent reads the description of a tool
 once, when it connects. Functions built for the agent stayed unknown to it,
-and it asked for them again.
+and it asked for them again. ADR-0054's amendment of 2027-01-01 (point 4)
+narrows this: asked for nothing more, the read answers a summary.
 
 ### What stays out
 

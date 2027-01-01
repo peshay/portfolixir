@@ -29,6 +29,7 @@ describe("the instance's own tools", () => {
     await assertSent([
       ["the contract", CONTRACT, {}, "GET /api/v1/contract"],
       ["what moved since a day", CONTRACT, { since: "2026-09-01" }, "GET /api/v1/contract?since=2026-09-01"],
+      ["every change there was", CONTRACT, { entries: "all" }, "GET /api/v1/contract?entries=all"],
       ["the version", VERSION, {}, "GET /api/v1/version"],
       ["the journal", JOURNAL, {}, "GET /api/v1/journal"],
       [
@@ -57,19 +58,22 @@ describe("the instance's own tools", () => {
   });
 
   // Acceptance criteria:
-  // - An actor or an operation the journal does not know and a version since
-  //   a day are refused before any request.
+  // - An actor or an operation the journal does not know, a version since a
+  //   day and a form of the contract it does not have are refused before any
+  //   request.
   it("refuse a filter they do not have, before any request", async () => {
     await assertRefused([
       ["the journal of another actor", JOURNAL, { actor_type: "agent" }, /"actor_type"/],
       ["the journal of another operation", JOURNAL, { operation: "merge" }, /"operation"/],
+      ["the contract in another form", CONTRACT, { entries: "full" }, /"entries"/],
       ["the version since a day", VERSION, { since: "2026-11-01" }, /"since"/]
     ]);
   });
 
   // Acceptance criteria:
-  // - The contract says when to read the tool list again; the version, its
-  //   three kinds and that the app requests nothing for it.
+  // - The contract says when to read the tool list again, and what all of it
+  //   costs (#1524); the version, its three kinds and that the app requests
+  //   nothing for it.
   // - The merges say what a record holds, the removed bookings per reason,
   //   what a merged-away id answers, that there is no way back, and where the
   //   operator reads the same list.
@@ -77,7 +81,9 @@ describe("the instance's own tools", () => {
     assertSays({
       [CONTRACT]: {
         "what to store": /since=<the last_changed_at you stored>/,
-        "what a change asks for": /re-read the tool list and descriptions/
+        "what a change asks for": /re-read the tool list and descriptions/,
+        "what it answers by itself": /the newest ten changes in one line each/,
+        "what all of them cost": /entries=all answers every change .* hundreds of thousands of characters/
       },
       [VERSION]: {
         "its three kinds": [/kind release/, /build \(value branch/, /or unknown/],

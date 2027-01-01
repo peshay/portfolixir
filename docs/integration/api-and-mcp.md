@@ -6503,15 +6503,20 @@ how an agent learns that the list or the descriptions moved.
 
 - `GET /api/v1/contract` returns the **contract manifest**: `version` (an
   integer, the newest entry's), `last_changed_at` (ISO date),
-  `endpoints_total`, `tools_total`, and `entries` newest first — each with
-  `version`, `date`, `summary`, the `endpoints` (`"VERB /api/v1/path"`) and
-  `tools` the change added, `parameters` (one sentence per parameter added to
-  an existing read) and any `removed_endpoints` / `removed_tools`. Optional
-  `since=YYYY-MM-DD` narrows the entries to those dated **strictly after**
-  that day and answers `changed` — the `?since=` idea applied to the contract
-  instead of the rows: store `last_changed_at`, poll with it, and re-read the
-  tool list and descriptions when `changed` is `true`. An invalid `since` is
-  a `422`.
+  `endpoints_total`, `tools_total`, and `entries` newest first. Asked for
+  nothing more it is a **summary** of under 4,000 characters: the newest ten
+  entries in one line each (`version`, `date`, `summary`), beside
+  `entries_total`, how many there are. `entries=all` answers every entry in
+  full, several hundred thousand characters: `version`, `date`, `summary`, the
+  `endpoints` (`"VERB /api/v1/path"`) and `tools` the change added,
+  `parameters` (one sentence per parameter added to an existing read) and any
+  `removed_endpoints` / `removed_tools`. Optional `since=YYYY-MM-DD` narrows
+  the entries to those dated **strictly after** that day, answers them in full
+  (with `entries=summary`, the newest ten in one line each) and answers
+  `changed` — the `?since=` idea applied to the contract instead of the rows:
+  store `last_changed_at`, poll with it, and re-read the tool list and
+  descriptions when `changed` is `true`. An invalid `since` or `entries` is a
+  `422`.
 - The manifest is **code-maintained** (`PortfolixirWeb.Api.V1.Contract`) and
   a meta-test ties the router's `/api/v1` inventory and the MCP companion's
   tool and prompt inventories to it in both directions, so a route, tool or
@@ -6960,7 +6965,8 @@ write answered `2xx` with such a body answers `ApiOutcomeUnknownError` too: the
 API may have committed it, and its answer cannot be read.
 
 - `portfolixir.contract.get` — the contract-version read (ADR-0044 §8):
-  what the surface offers and when it last changed, pollable with `since=`.
+  what the surface offers and when it last changed, a summary unless asked with
+  `since=` or `entries=all`.
 - `portfolixir.version` — the version this instance was built from (FR-55):
   `GET /api/v1/version`, no argument.
 - `portfolixir.securities.list`

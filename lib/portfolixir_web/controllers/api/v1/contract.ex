@@ -4671,6 +4671,30 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   def entries_since(%Date{} = since),
     do: Enum.filter(@entries, &(Date.compare(&1.date, since) == :gt))
 
+  @line_length 180
+
+  @doc """
+  An entry's summary as one line of at most #{@line_length} characters, for the
+  read that lists the newest entries: without the numbers of the decisions and
+  issues it cites, which an agent cannot open, and cut at a word.
+  """
+  @spec line(String.t()) :: String.t()
+  def line(summary) do
+    text =
+      summary
+      |> String.replace(~r/\s*\([^()]*(?:#|\b[A-Z]{1,3}-?)\d[^()]*\)/, "")
+      |> String.replace(~r/#\d+(?:, #\d+)*: /, "")
+      |> String.replace(~r/,? ?#\d+/, "")
+      |> String.trim_leading(": ")
+
+    if String.length(text) <= @line_length do
+      text
+    else
+      cut = String.slice(text, 0, @line_length - 1)
+      String.replace(cut, ~r/[\s,;:.]*\s\S*\z/, "") <> "…"
+    end
+  end
+
   @doc "Every endpoint the surface offers today: the union of the entries, removals applied."
   @spec endpoints() :: MapSet.t(String.t())
   def endpoints, do: current(:endpoints, :removed_endpoints)
