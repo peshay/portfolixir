@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.DashboardDipsTest do
   import Phoenix.LiveViewTest
   import Portfolixir.CrashFixtures, only: [falls_world!: 0]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
-  import Portfolixir.WorldFixtures, only: [day: 1]
+  import Portfolixir.WorldFixtures, only: [day: 1, view!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
@@ -27,6 +27,7 @@ defmodule PortfolixirWeb.DashboardDipsTest do
       texts: 2
     ]
 
+  alias Portfolixir.Repo
   alias PortfolixirWeb.Format
 
   @large "#dashboard-dips "
@@ -35,7 +36,9 @@ defmodule PortfolixirWeb.DashboardDipsTest do
   setup %{conn: conn} do
     world = falls_world!()
     dashboard = dashboard!("Dips", stacked([{"dips", "L"}, {"dips", "XL"}]))
-    {:ok, Map.merge(world, %{view: open(conn, "/?dashboard=#{dashboard.id}")})}
+
+    {:ok,
+     Map.merge(world, %{view: open(conn, "/?dashboard=#{dashboard.id}"), dashboard: dashboard})}
   end
 
   defp press(view, selector) do
@@ -184,6 +187,81 @@ defmodule PortfolixirWeb.DashboardDipsTest do
     end
 
     assert names(view, @large) == elem(compared("universe=held&min_depth=dip&order=fell_less"), 0)
+  end
+
+  # User story (Sprint 44 W1; ADR-0062's amendment of 2027-01-01, point 3):
+  # As the operator who reads the recoveries every day,
+  # I want „Ansicht merken“ to keep the table and the falls I chose, per tile,
+  # so that each opens with them on every device, and a short look at the
+  # other view changes nothing.
+  #
+  # Acceptance criteria:
+  # - Where the switches show the kept view no „Ansicht merken“ is drawn; a
+  #   switch away draws it, beside the switches at XL and in the ⋯ menu at L,
+  #   and stores nothing.
+  # - A press stores `mode` and `depth` beside the item's other settings; the
+  #   button leaves, a status line says what the tile opens with, the focus
+  #   goes to the switch or back to ⋯, and a new page opens with it. The
+  #   securities and the order are not kept.
+  # - The full size keeps the view of its tile.
+  # - On the view a tile opens with anyway a press removes the two settings,
+  #   and no other.
+  test "„Ansicht merken“ keeps each tile's own view, a switch alone nothing", %{conn: conn} do
+    everything = view!("Synthetic Everything", :all)
+    [large, extra] = stacked([{"dips", "L"}, {"dips", "XL"}])
+    scoped = %{"view_id" => everything.id}
+    dashboard = dashboard!("Gemerkt", [Map.put(large, "settings", scoped), extra])
+    path = "/dashboards/#{dashboard.id}"
+    view = open(conn, path)
+    keep = "[data-role='keep-view']"
+
+    stored = fn -> Enum.map(Repo.reload!(dashboard).layout, & &1["settings"]) end
+
+    shown = fn view, tile ->
+      for field <- ~w(mode depth),
+          do:
+            attribute(
+              view,
+              tile <> "[data-role='dips-#{field}'] [aria-pressed='true']",
+              "phx-value-to"
+            )
+    end
+
+    refute has_element?(view, keep)
+    press(view, pick(@extra, "mode", "recovery"))
+    press(view, pick(@extra, "universe", "catalogue"))
+    press(view, pick(@large, "depth", "crash"))
+    assert has_element?(view, @extra <> ".widget__switch " <> keep, "Keep view")
+    assert has_element?(view, @large <> ".widget__menu " <> keep)
+    refute has_element?(view, @large <> ".widget__switch " <> keep)
+    assert stored.() == [scoped, %{}]
+
+    press(view, @extra <> ".widget__switch " <> keep)
+
+    assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-dips-mode-recovery-2" | _]})
+
+    assert text(view, @extra <> "[data-role='keep-view-status'][role='status']") ==
+             "View kept: the widget opens with “Recovered”, “From 5%”."
+
+    press(view, @large <> ".widget__menu " <> keep)
+    assert_push_event(view, "dashboard-edit-focus", %{ids: ["widget-menu-dips" | _]})
+    refute has_element?(view, keep)
+
+    fell = Map.merge(scoped, %{"mode" => "fall", "depth" => "crash"})
+    assert stored.() == [fell, %{"mode" => "recovery", "depth" => "dip"}]
+
+    fresh = open(conn, path)
+    assert shown.(fresh, @large) == ~w(fall crash)
+    assert shown.(fresh, @extra) == ~w(recovery dip)
+    assert attribute(fresh, pick(@extra, "universe", "held"), "aria-pressed") == "true"
+    refute has_element?(fresh, keep)
+
+    full = open(conn, path <> "?full=dips")
+    assert shown.(full, @large) == ~w(fall crash)
+    press(full, pick(@large, "depth", "dip"))
+    press(full, @large <> ".widget__switch " <> keep)
+    assert stored.() == [scoped, %{"mode" => "recovery", "depth" => "dip"}]
+    refute has_element?(full, keep)
   end
 
   # Acceptance criteria:

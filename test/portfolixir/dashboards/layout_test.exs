@@ -30,8 +30,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     no_period: "this widget kind takes no period",
     unsupported_period: "is not a period this widget kind takes",
     unsupported_value:
-      "is not a value this setting takes: mode is ttwror or value, level is total, category " <>
-        "or security",
+      "is not a value this setting takes: on performance mode is ttwror or value and level is " <>
+        "total, category or security; on dips mode is fall or recovery and depth is dip or crash",
     unknown_period: "names no own period"
   }
 
@@ -297,67 +297,87 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     )
   end
 
-  # User story (ADR-0062's amendment of 2026-12-31, point 3):
+  # User story (ADR-0062's amendments of 2026-12-31 and 2027-01-01, point 3 of
+  # each):
   # As the operator, or the agent I run,
-  # I want the section „Wertentwicklung“ to hold the figure and the level it
-  # opens with,
-  # so that it opens as it was kept, on every device.
+  # I want the section „Wertentwicklung“ and „Dips im Vergleich“ to hold the
+  # view they open with,
+  # so that each opens as it was kept, on every device.
   #
   # Acceptance criteria:
-  # - `performance` at „Zeile“ takes `mode` and `level`, both or one, beside a
-  #   view and a period, each a value its switch offers, stored as sent.
-  # - Any other value is refused, and so is either setting at another size and
-  #   on every other kind, with the item's index.
-  test "the performance section keeps a figure and a level, no other widget does" do
+  # - `performance` at „Zeile“ takes `mode` and `level`, `dips` at L and XL
+  #   `mode` and `depth`, all or one, beside a view and a period, each a value
+  #   its own switch offers, stored as sent.
+  # - Any other value is refused, the other kind's `mode` too, and so is each
+  #   setting at another size and on every other kind, with the item's index.
+  # - The refusal of a value names every value the switches offer, by kind.
+  test "a widget keeps the view its switches offer, no other widget does" do
     view = view!("Synthetic Growth", :all)
-    section = fn settings -> [item("performance", "row", 1, 1, settings)] end
-    kept = %{"mode" => "value", "level" => "category"}
-    beside = Map.merge(kept, %{"view_id" => view.id, "period" => "max"})
+    dips = %{"mode" => ~w(fall recovery), "depth" => ~w(dip crash)}
 
-    for settings <- [kept, beside, %{"mode" => "value"}, %{"level" => "security"}] do
-      assert Layout.validate(section.(settings)) == {:ok, section.(settings)}
+    kept = %{
+      {"performance", "row"} => %{
+        "mode" => ~w(ttwror value),
+        "level" => ~w(total category security)
+      },
+      {"dips", "L"} => dips,
+      {"dips", "XL"} => dips
+    }
+
+    one = fn {kind, size}, settings -> [item(kind, size, 1, 1, settings)] end
+    row = {"performance", "row"}
+    shown = %{"mode" => "value", "level" => "category"}
+
+    for {place, settings} <- [
+          {row, shown},
+          {row, Map.merge(shown, %{"view_id" => view.id, "period" => "max"})},
+          {{"dips", "L"}, %{"mode" => "recovery", "depth" => "crash", "view_id" => view.id}},
+          {{"dips", "XL"}, %{"depth" => "crash"}}
+        ] do
+      assert Layout.validate(one.(place, settings)) == {:ok, one.(place, settings)}
     end
 
-    assert Layout.validate(section.(%{mode: "value", level: "category"})) ==
-             {:ok, section.(kept)}
+    assert Layout.validate(one.(row, %{mode: "value", level: "category"})) ==
+             {:ok, one.(row, shown)}
 
-    taken = [{"mode", ~w(ttwror value)}, {"level", ~w(total category security)}]
-
-    refused =
-      [{"mode", ["category", "irr", "Value", "value "]}, {"level", ["value", "group", "Total"]}]
-      |> Enum.map(fn {key, values} -> {key, values ++ ["", nil, 1, true, ["value"], %{}]} end)
-
-    behind_a_due = fn kind, size, settings ->
-      [item("due", "S", 1, 1), item(kind, size, 1, 3, settings)]
-    end
-
-    elsewhere =
+    places =
       for kind <- Widgets.kinds(),
           size <- kind.sizes,
           {:ok, _dimensions} <- [Widgets.dimensions(size)],
-          {kind.key, size} != {"performance", "row"},
           do: {kind.key, size}
 
-    assert {"performance", "XL"} in elsewhere
-    assert {"contribution", "row"} in elsewhere
+    assert Map.keys(kept) -- places == []
+    assert [row, {"performance", "XL"}, {"contribution", "row"}] -- places == []
+
+    values = %{
+      "mode" => ~w(ttwror value fall recovery),
+      "level" => ~w(total category security),
+      "depth" => ~w(dip crash)
+    }
+
+    never = ["irr", "Value", "value ", "group", "", nil, 1, true, ["value"], %{}]
 
     assert_answers(
-      for({key, values} <- taken, value <- values, do: {value, section.(%{key => value}), :ok}) ++
-        for(
-          {key, values} <- refused,
-          value <- values,
-          do:
-            {{key, value}, behind_a_due.("performance", "row", %{key => value}),
-             {1, "settings." <> key, :unsupported_value}}
-        ) ++
-        for(
-          {kind, size} <- elsewhere,
-          {key, [value | _]} <- taken,
-          do:
-            {{kind, size, key}, behind_a_due.(kind, size, %{key => value}),
-             {1, "settings." <> key, :unknown_setting}}
-        )
+      for {kind, size} = place <- places,
+          {name, known} <- values,
+          offered = get_in(kept, [place, name]),
+          value <- if(offered, do: known ++ never, else: [hd(known)]) do
+        answer =
+          cond do
+            is_nil(offered) -> {1, "settings." <> name, :unknown_setting}
+            value in offered -> :ok
+            true -> {1, "settings." <> name, :unsupported_value}
+          end
+
+        {{place, name, value}, [item("due", "S", 1, 1), item(kind, size, 1, 3, %{name => value})],
+         answer}
+      end
     )
+
+    for {{kind, _size}, settings} <- kept,
+        {name, offered} <- settings,
+        word <- [kind, name | offered],
+        do: assert(Layout.message(:unsupported_value) =~ word)
   end
 
   test "a layout is a list of at most 40 items, refused as a whole" do

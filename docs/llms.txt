@@ -176,9 +176,9 @@ into context; one that defers schemas pays only for the names. Measured per
 profile as the serialized `tools/list` answer, with tokens approximated as bytes
 / 4 to bytes / 3.5:
 
-- `read`: 93 tools, at most 126,698 bytes, about 31,000 to 37,000 tokens
-- `book`: 149 tools, at most 207,803 bytes, about 51,000 to 60,000 tokens
-- `full`: 184 tools, at most 245,858 bytes, about 61,000 to 71,000 tokens
+- `read`: 93 tools, at most 126,671 bytes, about 31,000 to 37,000 tokens
+- `book`: 149 tools, at most 207,788 bytes, about 51,000 to 60,000 tokens
+- `full`: 184 tools, at most 245,843 bytes, about 61,000 to 71,000 tokens
 
 A test holds the companion under these byte figures, and they only ever move
 down, or up by a new tool's own schema and no more (the position dossier's,

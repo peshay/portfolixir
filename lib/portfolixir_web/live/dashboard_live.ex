@@ -89,6 +89,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Components.CycleChart
   alias PortfolixirWeb.Dashboard.DipsTable
   alias PortfolixirWeb.Dashboard.Edit
+  alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Dashboard.PeriodMenu
   alias PortfolixirWeb.Dashboard.Widget
@@ -1022,11 +1023,10 @@ defmodule PortfolixirWeb.DashboardLive do
         # --- S32 S5 end ---
         # --- S44 W1 begin ---
         # „Dips im Vergleich“: the answers by what was asked (`Dips.ask/3`),
-        # and by the item (`Widget.full_key/1`) the view its switches show,
-        # its securities and its order, and the answer it last drew, which
-        # it keeps while the next one reads. The page's state, never stored.
+        # and by the item (`Widget.full_key/1`) its securities and its order,
+        # and the answer it last drew, which it keeps while the next one
+        # reads. The page's state, never stored.
         dips: %{},
-        dips_views: %{},
         dips_picks: %{},
         dips_shown: %{},
         # --- S44 W1 end ---
@@ -1064,11 +1064,11 @@ defmodule PortfolixirWeb.DashboardLive do
         # and its picker.
         holdings_columns: PositionsWidget.default_columns(),
         column_picker_open?: false,
-        # „Performance“ at „Zeile“: each widget's series and level as
-        # switched on this page, by its id suffix, stored by „Ansicht
-        # merken“ alone (`PerformanceSection`; Sprint 43 V2), and the
-        # suffix and the view just kept, for that section's status line.
-        performance_sections: %{},
+        # The view each widget that keeps one shows, as switched on this
+        # page, by the item (`Widget.full_key/1`), stored by „Ansicht
+        # merken“ alone (`KeptView`; Sprint 43 V2, Sprint 44 W1), and the
+        # item and the view just kept, for that widget's status line.
+        view_states: %{},
         view_kept: nil,
         # --- S32 W1 end ---
         # --- S42 T1 begin ---
@@ -1473,13 +1473,19 @@ defmodule PortfolixirWeb.DashboardLive do
     "cash_accounts" => CashAccountsWidget
   }
 
-  defp performance_section(socket, uid, field, value) do
-    case Enum.find(socket.assigns.items, &(&1.kind == "performance" and &1.uid == uid)) do
+  # The item drawn under `key`, its `Widget.full_key/1`, or nil.
+  defp drawn_item(socket, key),
+    do: Enum.find(socket.assigns.items, &(Widget.full_key(&1) == key))
+
+  # A switch of the item drawn under `key` pressed: the setting `name` of its
+  # view turned to `value` on this page, and read.
+  defp switch_view(socket, key, name, value) do
+    case drawn_item(socket, key) do
       %{} = item ->
-        state = socket.assigns |> performance_state(item) |> Map.put(field, value)
+        state = socket.assigns |> view_state(item) |> KeptView.switch(name, value)
 
         socket
-        |> update(:performance_sections, &Map.put(&1, uid, state))
+        |> update(:view_states, &Map.put(&1, key, state))
         |> assign(:view_kept, nil)
         |> start_widget_reads()
 
@@ -1508,69 +1514,88 @@ defmodule PortfolixirWeb.DashboardLive do
   # A section's read key: its kind, scope and period; „Performance“ at
   # „Zeile“ also its series and level.
   defp section_key(%{kind: "performance"} = item, assigns) do
-    state = performance_state(assigns, item)
+    state = view_state(assigns, item)
     {item.kind, item.scope, {item.period, state.mode, state.level}}
   end
 
   defp section_key(item, _assigns), do: {item.kind, item.scope, item.period}
 
-  # The section's series and level: as switched on this page, else where
-  # its full size starts (`Widget.full_item/1`, Sprint 41 F3), else as its
-  # item keeps them, „% (TTWROR)“ at „Gesamt“ where it keeps none.
-  defp performance_state(assigns, item) do
-    Map.get_lazy(assigns[:performance_sections] || %{}, item.uid, fn ->
-      item[:section_start] || PerformanceSection.kept_view(item.settings)
+  # What the switches of `item` show: as pressed on this page, else where
+  # its full size starts (`Widget.full_item/1`, Sprint 41 F3), else the view
+  # its item keeps.
+  defp view_state(assigns, item) do
+    Map.get_lazy(assigns[:view_states] || %{}, Widget.full_key(item), fn ->
+      item[:section_start] || KeptView.of(item.kind, item.size, item.settings)
     end)
   end
 
   # --- S43 V2 begin ---
-  # Whether „Ansicht merken“ can store what the section `item` shows
-  # (ADR-0062's amendment of 2026-12-31, point 3): on a stored dashboard,
-  # for an item that is a „Zeile“ on the grid (a tile's full size is a
-  # section whose item takes no view), and where the switches differ from
-  # the view it keeps.
-  defp view_to_keep?(%{board: %{dashboard: %{}}} = assigns, %{size: "row"} = item),
-    do:
-      not Map.get(item, :full, false) and
-        performance_state(assigns, item) != PerformanceSection.kept_view(item.settings)
+  # Whether „Ansicht merken“ can store what `item` shows (ADR-0062's
+  # amendments of 2026-12-31 and 2027-01-01, point 3 of each): on a stored
+  # dashboard, for an item whose stored size keeps a view (a „Performance“
+  # L's full size is a section whose item takes none), and where the switches
+  # differ from the view it keeps.
+  defp view_to_keep?(assigns, item) do
+    size = stored_size(assigns.board, item.index)
 
-  defp view_to_keep?(_assigns, _item), do: false
+    Widgets.settings(item.kind, size) != %{} and
+      view_state(assigns, item) != KeptView.of(item.kind, size, item.settings)
+  end
 
-  # Stores the view the section `uid` shows, by the write a pin uses, and
-  # draws the section from the item from then on. The button is gone where
+  defp stored_size(%{dashboard: %{layout: layout}}, index) do
+    case Enum.at(layout, index) do
+      %{"size" => size} -> size
+      nil -> nil
+    end
+  end
+
+  defp stored_size(_template, _index), do: nil
+
+  # Stores the view the widget `key` shows, by the write a pin uses, and
+  # draws the widget from its item from then on. The button is gone where
   # its view was stored, and where the stored dashboard is drawn instead
-  # (`pinned_board/3`), so the focus goes to the level beside it.
-  defp keep_view(socket, uid) do
-    item = Enum.find(socket.assigns.items, &(&1.kind == "performance" and &1.uid == uid))
+  # (`pinned_board/3`), so the focus goes to the switch beside it, or to the
+  # ⋯ the button stood in.
+  defp keep_view(socket, key, from) do
+    item = drawn_item(socket, key)
 
     if item && view_to_keep?(socket.assigns, item) do
-      view = performance_state(socket.assigns, item)
+      view = view_state(socket.assigns, item)
+      size = stored_size(socket.assigns.board, item.index)
       version = socket.assigns.board.dashboard.lock_version
-      socket = store_settings(socket, item.index, &PerformanceSection.keep_view(&1, view), :view)
+
+      socket =
+        store_settings(socket, item.index, &KeptView.keep(&1, item.kind, size, view), :view)
 
       if socket.assigns.board.dashboard.lock_version == version,
         do: socket,
-        else: view_kept(socket, uid, view)
+        else: view_kept(socket, key, view, from)
     else
       socket
     end
   end
 
-  defp view_kept(socket, uid, view) do
+  defp view_kept(socket, key, view, from) do
     socket =
       if socket.assigns.pin_error,
         do: socket,
         else:
           socket
-          |> update(:performance_sections, &Map.delete(&1, uid))
-          |> assign(:view_kept, {uid, view})
+          |> update(:view_states, &Map.delete(&1, key))
+          |> assign(:view_kept, {key, view})
 
-    levels =
-      for %{kind: "performance", uid: ^uid} = item <- socket.assigns.items,
-          do: PerformanceSection.level_id(uid, performance_state(socket.assigns, item).level)
+    beside =
+      case drawn_item(socket, key) do
+        nil -> []
+        _item when from == "menu" -> ["widget-menu-" <> key]
+        item -> [view_switch_id(item, view_state(socket.assigns, item))]
+      end
 
-    push_event(socket, "dashboard-edit-focus", %{ids: levels ++ ["app-topbar-title"]})
+    push_event(socket, "dashboard-edit-focus", %{ids: beside ++ ["app-topbar-title"]})
   end
+
+  defp view_switch_id(%{kind: "dips"} = item, view), do: DipsWidget.mode_id(item.uid, view.mode)
+  defp view_switch_id(item, view), do: PerformanceSection.level_id(item.uid, view.level)
 
   # --- S43 V2 end ---
 
@@ -1597,27 +1622,26 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 S5 end ---
 
   # --- S44 W1 begin ---
-  defp dips_item(socket, key),
-    do: Enum.find(socket.assigns.items, &(&1.kind == "dips" and Widget.full_key(&1) == key))
-
-  defp dips_view(assigns, item),
-    do: Map.get(assigns.dips_views, Widget.full_key(item), DipsWidget.view())
+  defp dips_item(socket, key) do
+    with %{kind: "dips"} = item <- drawn_item(socket, key), do: item, else: (_other -> nil)
+  end
 
   defp dips_pick(assigns, item),
     do: Map.get(assigns.dips_picks, Widget.full_key(item), DipsWidget.pick())
 
   defp dips_ask(assigns, item),
-    do: DipsWidget.ask(item, dips_view(assigns, item), dips_pick(assigns, item))
+    do: DipsWidget.ask(item, view_state(assigns, item), dips_pick(assigns, item))
 
   defp dips_picked(socket, item, "universe", universe) do
     pick = %{dips_pick(socket.assigns, item) | universe: universe}
-    update(socket, :dips_picks, &Map.put(&1, Widget.full_key(item), pick))
+
+    socket
+    |> update(:dips_picks, &Map.put(&1, Widget.full_key(item), pick))
+    |> start_widget_reads()
   end
 
-  defp dips_picked(socket, item, field, value) do
-    view = Map.put(dips_view(socket.assigns, item), DipsWidget.setting(field), value)
-    update(socket, :dips_views, &Map.put(&1, Widget.full_key(item), view))
-  end
+  defp dips_picked(socket, item, field, value),
+    do: switch_view(socket, Widget.full_key(item), field, value)
 
   # The answer `item` draws and whether it is the one before its last press,
   # which stays while the next is read: the table and the pressed head keep
@@ -2209,7 +2233,7 @@ defmodule PortfolixirWeb.DashboardLive do
     item = dips_item(socket, key)
 
     if item && DipsWidget.choice?(field, value) do
-      socket = socket |> dips_picked(item, field, value) |> start_widget_reads() |> dips_settled()
+      socket = socket |> dips_picked(item, field, value) |> dips_settled()
 
       if params["from"] == "menu",
         do:
@@ -2724,23 +2748,24 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # „Performance“ at „Zeile“: its series and its level, for the widget named
   # by its id suffix; the page's state, read again, not stored by a switch.
-  # „Ansicht merken“ (Sprint 43 V2) stores the two the widget shows.
   def handle_event("set_chart_mode", %{"mode" => mode, "item" => uid}, socket)
       when is_binary(mode) and is_binary(uid) do
     if mode in PerformanceSection.modes(),
-      do: {:noreply, performance_section(socket, uid, :mode, mode)},
+      do: {:noreply, switch_view(socket, "performance" <> uid, "mode", mode)},
       else: {:noreply, socket}
   end
-
-  def handle_event("keep_view", %{"item" => uid}, socket) when is_binary(uid),
-    do: {:noreply, keep_view(socket, uid)}
 
   def handle_event("performance_level", %{"level" => level, "item" => uid}, socket)
       when is_binary(level) and is_binary(uid) do
     if level in PerformanceSection.levels(),
-      do: {:noreply, performance_section(socket, uid, :level, level)},
+      do: {:noreply, switch_view(socket, "performance" <> uid, "level", level)},
       else: {:noreply, socket}
   end
+
+  # „Ansicht merken“ (Sprint 43 V2): the view the widget `key` shows, stored
+  # in its item; `from` says whether its ⋯ menu or its head was pressed.
+  def handle_event("keep_view", %{"item" => key} = params, socket),
+    do: {:noreply, keep_view(socket, key, params["from"])}
 
   # --- S42 T1 begin ---
   # A tax widget's own switch (ADR-0062's amendment of 2026-12-13, point
@@ -3957,7 +3982,6 @@ defmodule PortfolixirWeb.DashboardLive do
       :rebounders,
       # Sprint 44 W1.
       :dips,
-      :dips_views,
       :dips_picks,
       :dips_shown,
       # --- S32 W2 begin ---
@@ -3981,7 +4005,7 @@ defmodule PortfolixirWeb.DashboardLive do
       :contribution_open,
       :holdings_columns,
       :column_picker_open?,
-      :performance_sections,
+      :view_states,
       :view_kept,
       # --- S42 P1 begin ---
       :prediction_filters,
@@ -4479,7 +4503,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W1 begin ---
   # „Performance“ at „Zeile“: Wealth's section (Sprint 32 W1).
   defp widget(%{item: %{kind: "performance", size: "row"} = item} = assigns) do
-    state = performance_state(assigns, item)
+    state = view_state(assigns, item)
 
     assigns =
       assign(assigns,
@@ -4492,7 +4516,7 @@ defmodule PortfolixirWeb.DashboardLive do
         action: (assigns.board && assigns.board[:path]) || "/",
         kept: benchmark_kept(assigns.page_address),
         keep: not assigns.editing and view_to_keep?(assigns, item),
-        said: assigns.view_kept == {item.uid, state}
+        said: assigns.view_kept == {Widget.full_key(item), state}
       )
 
     ~H"""
@@ -4593,13 +4617,16 @@ defmodule PortfolixirWeb.DashboardLive do
 
   defp widget(%{item: %{kind: "dips"} = item} = assigns) do
     {card, busy} = dips_card(assigns, item)
+    view = view_state(assigns, item)
 
     assigns =
       assign(assigns,
         card: card,
         busy: busy,
-        view: dips_view(assigns, item),
-        pick: dips_pick(assigns, item)
+        view: view,
+        pick: dips_pick(assigns, item),
+        keep: not assigns.editing and view_to_keep?(assigns, item),
+        said: assigns.view_kept == {Widget.full_key(item), view}
       )
 
     ~H"""
@@ -4609,6 +4636,8 @@ defmodule PortfolixirWeb.DashboardLive do
       busy={@busy}
       view={@view}
       pick={@pick}
+      keep={@keep}
+      said={@said}
       scope_label={scope_label(@item, @views)}
     />
     """

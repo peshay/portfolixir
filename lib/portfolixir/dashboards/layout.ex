@@ -10,9 +10,10 @@ defmodule Portfolixir.Dashboards.Layout do
   `period` (a pin, one of the dashboard periods the kind answers) and what
   the registry lets the kind keep at that size
   (`Portfolixir.Dashboards.Widgets.settings/2`): `mode` and `level`, the
-  view „Wertentwicklung“ opens with at „Zeile“ (ADR-0062's amendment of
-  2026-12-31, point 3). At any other size and on any other kind these two
-  are no setting.
+  view „Wertentwicklung“ opens with at „Zeile“, and `mode` and `depth`, the
+  one „Dips im Vergleich“ opens with (ADR-0062's amendments of 2026-12-31
+  and 2027-01-01, point 3 of each). At any other size and on any other kind
+  they are no setting.
 
   `validate/2` refuses the **first** bad item, naming its index (0-based,
   the item's place in the list sent), the field and the reason; nothing is
@@ -264,7 +265,7 @@ defmodule Portfolixir.Dashboards.Layout do
     do:
       dgettext_noop(
         "errors",
-        "is not a value this setting takes: mode is ttwror or value, level is total, category or security"
+        "is not a value this setting takes: on performance mode is ttwror or value and level is total, category or security; on dips mode is fall or recovery and depth is dip or crash"
       )
 
   def message(:no_room),
