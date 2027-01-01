@@ -76,6 +76,41 @@ defmodule PortfolixirWeb.FormatTest do
     assert Format.short_money(nil) == "—"
   end
 
+  # User story (Sprint 46 F3; ADR-0062's third amendment of 2027-01-01, point 2):
+  # As the operator who reads an overview,
+  # I want its amounts in whole units,
+  # so that I compare them without reading cents that decide nothing there.
+  #
+  # Acceptance criteria:
+  # - An amount reads in whole units, half a unit rounded away from zero, in
+  #   the page's language; its signed form carries a plus on a gain.
+  # - The sign is the displayed one: an amount that rounds to zero has none,
+  #   and `displayed_sign/2` at no places agrees with it.
+  # - A missing value is an em dash; in the privacy mode the placeholder.
+  test "whole money: no cents, and a sign only where a digit is left" do
+    rows = [
+      # {figure, German, English, signed German, displayed sign}
+      {"1753898.12", "1.753.898", "1,753,898", "+1.753.898", :positive},
+      {"142977.5", "142.978", "142,978", "+142.978", :positive},
+      {"0.5", "1", "1", "+1", :positive},
+      {"0.49", "0", "0", "0", :zero},
+      {"0", "0", "0", "0", :zero},
+      {"-0.49", "0", "0", "0", :zero},
+      {"-0.5", "-1", "-1", "-1", :negative},
+      {"-21930.4", "-21.930", "-21,930", "-21.930", :negative}
+    ]
+
+    assert_figures(
+      &Format.whole_money/2,
+      for({figure, de, en, _, _} <- rows, do: {figure, de, en})
+    )
+
+    for {figure, _de, _en, signed, sign} <- rows, figure = Decimal.new(figure) do
+      assert Format.signed_whole_money(figure, "de") == signed
+      assert Format.displayed_sign(figure, 0) == sign
+    end
+  end
+
   test "percent: a fraction in percent, one decimal, no sign on a zero" do
     assert_figures(&Format.percent/2, [
       {"0.185", "18,5", "18.5"},
@@ -295,6 +330,8 @@ defmodule PortfolixirWeb.FormatTest do
       assert Format.signed_percent(value) == "—"
       assert Format.decimal(value, 2) == "—"
       assert Format.signed_decimal(value, 2) == "—"
+      assert Format.whole_money(value) == "—"
+      assert Format.signed_whole_money(value) == "—"
       assert Format.native_amount(value) == "—"
       assert Format.date(value) == "—"
       assert Format.month(value) == "—"
@@ -332,6 +369,8 @@ defmodule PortfolixirWeb.FormatTest do
       Format.money(small, "en"),
       Format.short_money(big),
       Format.short_money(Decimal.new("18000000")),
+      Format.whole_money(big),
+      Format.signed_whole_money(small),
       Format.native_amount(big),
       Format.exact(Decimal.new("30")),
       Format.decimal(big, 2),
