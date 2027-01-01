@@ -360,7 +360,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
           "in EUR",
           "drei Monate",
           "Ein Minus heißt: Am Ende steht es unter diesem Tief, auch wenn",
-          "nur was heute im Depot oder im Katalog ist",
+          "nur, was heute im Depot oder im Katalog ist",
           "sagt nichts über den nächsten"
         ],
         do: assert(info =~ part)
