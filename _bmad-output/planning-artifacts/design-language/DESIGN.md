@@ -14252,6 +14252,13 @@ Each asks the width of its own place with a container query, never the window's.
     server draws anew keeps what was open.
   - **One table in both forms**: no figure stands twice, and a screen reader
     meets rows with a head and each figure with its column's name.
+  - **A detail** (`detail`), where an entry has more figures than a table of
+    564 px holds: the entry opens in the table too, by its name, and the detail
+    stands under it on the muted surface, mostly `facts/1`, a name at the left
+    and its figure at the right edge, one a line and at most 26 rem wide. The
+    entry's link ends it. Nothing a list would scroll sideways for is a column.
+  - **A note** (`note`) stands under its entry, open or not: a warning, a claim.
+    What tells two entries of one name apart (`tag`) is never cut.
 - **A value against its target or limit** (`target_bar/1`, its list's one scale
   from `target_scale/1`): a track of 8 px, the bar in the accent for the value,
   a stroke of 2 px in the text's colour, 3 px over each side, for the target,

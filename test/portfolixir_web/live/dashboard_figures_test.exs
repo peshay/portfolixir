@@ -156,6 +156,9 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
   # - A name that links is the link in the table, and on a phone the opened
   #   entry ends in the link, with words of its own.
   # - A sum is the table's foot, drawn as an entry.
+  # - What a column has no room for is the entry's detail: figures by name, or
+  #   a table of its own, which the entry opens at every width. What must not
+  #   be folded away, a warning or a claim, is a note under the entry.
   describe "entries/1" do
     @entries [
       %{
@@ -274,6 +277,69 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
       assert texts(doc, "tfoot td[data-lead]") == ["455.669"]
       assert attribute(doc, "tfoot tr", "id") == ["positions-list-sum"]
       assert length(Floki.find(doc, "tbody tr")) == 2
+    end
+
+    # What a table of five columns has no room for: a detail opens under its
+    # entry at every width, and a note stands under it always.
+    defp detailed(attrs \\ %{}) do
+      assigns = Map.merge(%{entries: @entries, href: &"/securities/#{&1.id}"}, attrs)
+
+      drawn(~H"""
+      <Figures.entries
+        id="sales"
+        label="Verkäufe"
+        name_label="Wertpapier"
+        entries={@entries}
+        entry_id={& &1.id}
+        name={& &1.name}
+        href={@href}
+        open_label="Wertpapier öffnen"
+      >
+        <:tag :let={entry}>{if entry.id == 7, do: " ISIN 1"}</:tag>
+        <:column :let={entry} label="Gewinn EUR">{entry.result}</:column>
+        <:note :let={entry} given={&(&1.id == 9)}>Zu {entry.name} fehlt ein Kauf.</:note>
+        <:detail :let={entry}>
+          <Figures.facts>
+            <:fact label="Stück">{entry.units}</:fact>
+            <:fact label="Erlös EUR" tone={:negative}>{entry.value}</:fact>
+          </Figures.facts>
+        </:detail>
+      </Figures.entries>
+      """)
+    end
+
+    test "a detail is the last part of an entry, which opens at every width" do
+      doc = detailed()
+
+      # An entry of one figure has its button for it, and is marked for the
+      # styles, which open no other entry in a table.
+      assert [_, _] = Floki.find(doc, "tbody tr[data-detailed]")
+      assert Floki.find(entries(), "tr[data-detailed]") == []
+      assert texts(doc, "tbody th button") == ["Weltaktien Breit UCITS ETF ISIN 1", "Bitcoin"]
+      assert texts(doc, "[data-name-slot]") |> Enum.uniq() == Enum.map(@entries, & &1.name)
+
+      assert [_, _] = Floki.find(doc, "tbody td.entries__detail")
+
+      assert texts(doc, "tbody td.entries__detail dt") == [
+               "Stück",
+               "Erlös EUR",
+               "Stück",
+               "Erlös EUR"
+             ]
+
+      assert texts(doc, "tbody td.entries__detail dd") == ~w(2.410 318.204 2,15 137.465)
+      assert texts(doc, "tbody td.entries__detail dd.is-negative") == ~w(318.204 137.465)
+
+      # Its link stays the last line.
+      assert texts(doc, "tbody td:last-child") == ["Wertpapier öffnen", "Wertpapier öffnen"]
+    end
+
+    test "a note stands under the entries that have one" do
+      doc = detailed()
+
+      assert texts(doc, "td.entries__note") == ["Zu Bitcoin fehlt ein Kauf."]
+      assert texts(doc, "#sales-9 td.entries__note") == ["Zu Bitcoin fehlt ein Kauf."]
+      assert Floki.find(entries(), ".entries__note, .entries__detail") == []
     end
 
     test "holds no row's head for a list without an entry" do

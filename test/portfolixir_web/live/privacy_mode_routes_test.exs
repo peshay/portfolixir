@@ -48,14 +48,18 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   # and ratios of returns; the predictions' calibration report holds Brier
   # scores, sharpness and probability bands, ratios of probabilities; the
   # journal's stored ratios (a probability, a weight, an exchange rate) read
-  # as stored, a raw decimal in a table cell.
+  # as stored, a raw decimal in a table cell; a list whose head has the unit
+  # writes a percentage and percentage points without it.
   @plain_selectors [
     "[data-role^='risk-metric-']",
     "#prediction-calibration",
     "[id^='dashboard-prediction-calibration']",
     "[data-role='prediction-bands']",
     "[data-role='prediction-groups']",
-    "[data-figure='ratio']"
+    "[data-figure='ratio']",
+    ".entries [data-label$='%']",
+    ".entries [data-label$='Pp']",
+    ".entries [data-label$='pp']"
   ]
 
   # A page's views are many but finite; this bounds a link that would
