@@ -43,6 +43,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   alias Portfolixir.Crashes
   alias Portfolixir.Dashboards.Widgets
   alias PortfolixirWeb.Components.ChartPlot
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
 
@@ -253,9 +254,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         <p :if={@card == :error} class="hint" data-role="crash-chart-failed">
           <%= gettext("Couldn't load the crash windows.") %>
         </p>
-        <p :if={match?(%{state: :no_benchmark}, @card)} class="hint" data-role="crash-chart-empty">
+        <Missing.note
+          :if={match?(%{state: :no_benchmark}, @card)}
+          role="crash-chart-empty"
+          ways={[Missing.crash_benchmark()]}
+        >
           <%= gettext("No crash benchmark chosen: the windows are detected on its closes.") %>
-        </p>
+        </Missing.note>
         <%!-- The body's slot, so on the grid it stands under the
              benchmark's line, not over it (the S39 closing act). --%>
         <p

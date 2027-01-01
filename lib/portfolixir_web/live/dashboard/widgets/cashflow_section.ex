@@ -15,6 +15,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashflowSection do
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
 
   # The rows a list shows before „Alle … anzeigen“.
@@ -78,7 +79,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashflowSection do
       <:scope>
         <%= if @read?, do: gettext("All years · all portfolios · %{currency}", currency: @card.base_currency) %>
       </:scope>
-      <p :if={@read? && @empty} class="hint" data-role={@role <> "-empty"}><%= @empty %></p>
+      <p :if={@read? && @empty && @excluded} class="hint" data-role={@role <> "-empty"}><%= @empty %></p>
+      <%!-- Bookings are missing only where none was left out for its rate. --%>
+      <Missing.note
+        :if={@read? && @empty && is_nil(@excluded)}
+        role={@role <> "-empty"}
+        ways={[Missing.booking()]}
+      ><%= @empty %></Missing.note>
       <%= if @read? && is_nil(@empty), do: render_slot(@inner_block) %>
     </Widget.frame>
     """

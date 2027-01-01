@@ -111,7 +111,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
         ] do
       assert DistanceToHigh.read(view.id) == answer
       page = draw("L", answer)
-      assert texts(page, ".hint") == [sentence]
+
+      assert texts(page, "[data-role='distance-failed'], [data-role='distance-empty']") == [
+               sentence
+             ]
+
       assert Floki.find(page, "[data-role='distance-table']") == []
     end
   end

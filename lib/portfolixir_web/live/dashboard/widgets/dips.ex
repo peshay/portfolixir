@@ -41,6 +41,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Dashboard.DipsTable
   alias PortfolixirWeb.Dashboard.KeptView
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
 
   # The falls a tile reads, which its count runs over, those the full size
@@ -324,7 +325,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
 
     ~H"""
     <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="dips-skeleton"></p>
-    <p :if={not @ready and @card} class="hint" data-role="dips-empty"><%= empty(@card, @view.depth, @universe) %></p>
+    <Missing.note
+      :if={match?(%{state: :no_benchmark}, @card)}
+      role="dips-empty"
+      ways={[Missing.crash_benchmark()]}
+    ><%= empty(@card, @view.depth, @universe) %></Missing.note>
+    <p
+      :if={not @ready and @card && not match?(%{state: :no_benchmark}, @card)}
+      class="hint"
+      data-role="dips-empty"
+    ><%= empty(@card, @view.depth, @universe) %></p>
     <DipsTable.table :if={@ready} id={@id} read={@card} mode={@view.mode} falls={@falls} item={@item} target={@target} />
     """
   end

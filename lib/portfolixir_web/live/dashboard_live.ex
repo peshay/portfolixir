@@ -92,6 +92,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.DipsTable
   alias PortfolixirWeb.Dashboard.Edit
   alias PortfolixirWeb.Dashboard.KeptView
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Dashboard.PeriodMenu
   alias PortfolixirWeb.Dashboard.PreviewLive
@@ -4643,8 +4644,9 @@ defmodule PortfolixirWeb.DashboardLive do
       <:shared>
         <%!-- Sprint 31 D4: drawn when nothing is due, its quiet line in
              place of the list (a widget leaves no gap in the grid). --%>
-        <p :if={@upcoming_events == []} class="hint" data-role="upcoming-empty">
-          <%= gettext("Nothing due in the next %{days} days.", days: upcoming_days()) %>
+        <p :if={@upcoming_events == []} class="hint">
+          <span data-role="upcoming-empty"><%= gettext("Nothing due in the next %{days} days.", days: upcoming_days()) %></span>
+          <%= gettext("Dates are recorded over the API or MCP.") %>
         </p>
         <%!-- Sprint 34 C2 and C3 (ADR-0062's amendment of 2026-12-03, point
              1; the content table's S and M): at every width the next date
@@ -4678,9 +4680,15 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   defp widget(%{item: %{kind: "off_target"}} = assigns) do
+    report = Map.get(assigns.attention, assigns.item.scope)
+
     assigns =
-      assigns
-      |> assign(:report, Map.get(assigns.attention, assigns.item.scope))
+      assign(assigns,
+        report: report,
+        # Without an active plan there is no target to be off: a count of 0
+        # and „nichts umzuschichten“ would say something was checked.
+        planned: match?(%{basis: %{plan_names: [_ | _]}}, report)
+      )
 
     ~H"""
     <%!-- ADR-0022: the dashboard answers "does anything need me?". Drift
@@ -4739,7 +4747,7 @@ defmodule PortfolixirWeb.DashboardLive do
              content table's S): at every width the count of the categories
              off target and the threshold it is over; the plan and the tree
              behind ⓘ and the link, the list M's (C1). --%>
-        <Widget.short :if={@item.size in ["S", "M"] && @report} role="off-target-count">
+        <Widget.short :if={@item.size in ["S", "M"] && @planned} role="off-target-count">
           <:figure>
             <Widget.figure size={:s}><%= @report.count %><:unit><%= ngettext("category", "categories", @report.count) %></:unit></Widget.figure>
           </:figure>
@@ -4777,13 +4785,21 @@ defmodule PortfolixirWeb.DashboardLive do
         <%!-- The body's slot, so on the grid it stands under the basis
              line, not over it (the S39 closing act). --%>
         <p
-          :if={@item.size == "L" && @report && @report.alerts == []}
+          :if={@item.size == "L" && @planned && @report.alerts == []}
           class="hint"
           data-role="all-clear"
           data-slot="body"
         >
           <%= gettext("All targets within ±%{pp} — nothing needs rebalancing.", pp: threshold()) %>
         </p>
+        <Missing.note
+          :if={@report && not @planned}
+          role="off-target-missing"
+          ways={[Missing.targets(@report.edit_href)]}
+          data-slot="body"
+        >
+          <%= gettext("No target weights set yet.") %>
+        </Missing.note>
       </:shared>
       <ul :if={@item.size == "L" && @report && @report.alerts != []} class="attention-list">
         <li :for={alert <- @report.alerts}>
@@ -5664,9 +5680,9 @@ defmodule PortfolixirWeb.DashboardLive do
         </p>
         <%!-- Sprint 31 D4: drawn with no closed trade, its quiet line in
              place of the list (a widget leaves no gap in the grid). --%>
-        <p :if={@card == :none} class="hint" data-role="trades-card-empty">
+        <Missing.note :if={@card == :none} role="trades-card-empty" ways={[Missing.booking()]}>
           <%= gettext("No closed sales booked yet.") %>
-        </p>
+        </Missing.note>
         <AppShell.data_note
           :if={@card == :error}
           severity={:problem}
@@ -6061,7 +6077,7 @@ defmodule PortfolixirWeb.DashboardLive do
   defp attention_report(view_id, context) do
     case Classifications.default_classification() do
       nil ->
-        %{alerts: [], count: 0, basis: nil}
+        %{alerts: [], count: 0, basis: nil, edit_href: AllocationDriftWidget.edit_href(nil)}
 
       classification ->
         alerts =
@@ -6074,7 +6090,9 @@ defmodule PortfolixirWeb.DashboardLive do
         %{
           alerts: Enum.take(alerts, @max_alerts),
           count: length(alerts),
-          basis: attention_basis(classification, view_id)
+          basis: attention_basis(classification, view_id),
+          edit_href:
+            AllocationDriftWidget.edit_href(%{state: :ok, tree: classification, view_id: view_id})
         }
     end
   end
@@ -6818,7 +6836,17 @@ defmodule PortfolixirWeb.DashboardLive do
           :if={@error}
           severity={:problem}
         ><%= @error %></AppShell.data_note></div>
+      <%!-- Without a booking a dashboard draws its first steps and no widget
+           (`wizard/1`), and no read starts: there is nothing to look at yet
+           (Sprint 46 V7). --%>
+      <Missing.note
+        :if={@transactions_count == 0}
+        ways={[Missing.import_file(), Missing.booking()]}
+      >
+        <%= gettext("There is no booking yet. A dashboard draws its widgets from the first one on.") %>
+      </Missing.note>
       <div
+        :if={@transactions_count > 0}
         class="dashboard-grid"
         style={Widget.grid_rows(@items)}
         data-role="preview-grid"

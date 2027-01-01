@@ -1329,7 +1329,7 @@ async function narrowWalk(browser, dashboards) {
         await eachFont(wide, async (font) => {
           const o = await partsOverlap(wide);
           const notes = await wide.evaluate(() =>
-            [...document.querySelectorAll("[data-role='all-clear'], [data-role='crash-chart-empty']")].filter((n) => n.getClientRects().length > 0).map((n) => n.closest(".dashboard-widget").dataset.widgetKind + " " + n.closest(".dashboard-widget").dataset.size)
+            [...document.querySelectorAll("[data-role='all-clear'], [data-role='off-target-missing'], [data-role='crash-chart-empty']")].filter((n) => n.getClientRects().length > 0).map((n) => n.closest(".dashboard-widget").dataset.widgetKind + " " + n.closest(".dashboard-widget").dataset.size)
           );
           measured.states.push({ at: where + " " + size.width + " (" + font.name + ")", tiles: o.tiles, parts: o.parts, notes });
           if (notes.length === 0) errors.push(where + " " + size.width + " px (" + font.name + "): no tile draws its note, so none was measured");

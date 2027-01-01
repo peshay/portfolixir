@@ -43,6 +43,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Risk
   alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
 
@@ -186,6 +187,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
     """
   end
 
+  defp no_position(assigns) do
+    ~H"""
+    <Missing.note ways={[Missing.booking()]}><%= gettext("No valued position in this view.") %></Missing.note>
+    """
+  end
+
   attr(:risk, :map, required: true)
   attr(:defaults, :map, required: true)
   attr(:table_id, :string, default: "risk-top-holdings")
@@ -194,7 +201,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   def top_holdings(assigns) do
     ~H"""
     <%= if @risk.top_holdings == [] do %>
-      <p class="empty-state"><%= gettext("No valued position in this view.") %></p>
+      <.no_position />
     <% else %>
       <div class="data-table-wrapper">
         <%!-- `data-rows`: in a dashboard section under 440 px each holding
@@ -262,6 +269,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
     doc: "the ids' prefix: empty on the tab, the widget's on a dashboard"
   )
 
+  attr(:rules, :any,
+    default: :here,
+    doc: "whose own rules the note leads to, as `Missing.own_rules/1` takes it"
+  )
+
   @doc """
   The asset-class caps — none configured on the tab, so none to exceed —
   and the correlations of the largest positions behind a disclosure.
@@ -271,10 +283,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
     <%!-- The tab reads the lens with its shipped defaults, and caps are
          opt-in per request (FR9): no cap is ever configured here, so the
          section says so rather than rendering a list that can only be
-         empty. --%>
-    <p class="empty-state">
+         empty. The line that stays is an own rule (Sprint 46 V7). --%>
+    <Missing.note ways={[Missing.own_rules(@rules)]}>
       <%= gettext("No cap configured — there is nothing to exceed.") %>
-    </p>
+      <:more><%= gettext("A cap counts for one request to the API. A line that stays is an own rule.") %></:more>
+    </Missing.note>
 
     <details class="perf-table-disclosure" id={@prefix <> "risk-correlations"}>
       <summary class="disclosure-summary">
@@ -454,7 +467,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
       ]}
     >
       <:body :let={%{risk: risk, defaults: defaults}}>
-        <Widget.short :if={@item.size == "S"} role="risk-hhi">
+        <%!-- Without a name there is no concentration: an index of 0 would
+             read „niedrig“ (Sprint 46 V7). --%>
+        <.no_position :if={no_name?(risk)} />
+        <Widget.short :if={@item.size == "S" and not no_name?(risk)} role="risk-hhi">
           <:figure>
             <Widget.figure size={:s}><span data-band={risk.hhi.band}><%= Format.plain_decimal(risk.hhi.value, 0) %></span></Widget.figure>
           </:figure>
@@ -465,7 +481,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
             </div>
           </:companion>
         </Widget.short>
-        <.hhi :if={@item.size != "S"} risk={risk} defaults={defaults} scale={true} />
+        <.hhi :if={@item.size != "S" and not no_name?(risk)} risk={risk} defaults={defaults} scale={true} />
       </:body>
     </.frame>
     """
@@ -486,11 +502,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
       info={[caps_info()]}
     >
       <:body :let={%{risk: risk}}>
-        <.caps risk={risk} prefix={"dashboard-asset-class-limits" <> @item.uid <> "-"} />
+        <.caps
+          risk={risk}
+          prefix={"dashboard-asset-class-limits" <> @item.uid <> "-"}
+          rules={@item.scope}
+        />
       </:body>
     </.frame>
     """
   end
+
+  # The index is 0 only where no name has a value.
+  defp no_name?(%{hhi: %{value: value}}), do: Decimal.equal?(value, 0)
 
   attr(:kind, :string, required: true)
   attr(:item, :map, required: true)

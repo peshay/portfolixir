@@ -24557,4 +24557,45 @@ html:has(.dashboard-footbar.is-editing) {
     padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
   }
 }
+
+/* What a widget has nothing to show for, and the way to where it is entered
+   (board 02 ③); in the preview and on a dashboard the same. */
+.widget-missing {
+  /* In front of the tile's wide form, which is empty then but lies over it. */
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-1);
+  text-align: left;
+}
+
+.widget-missing__way {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .widget-missing__way {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* On a dashboard it is a quiet line; where the widget is only looked at, what
+   it lacks is the news, so it stands in the well the board draws. */
+.widget-add__stage .widget-missing {
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border-strong);
+  background: var(--color-bg-muted);
+}
+
+/* Where "Choose crash benchmark →" and "Edit rules →" arrive: clear of the
+   top bar. */
+#risk-crashes,
+#policy-rules {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
+}
 /* Sprint 46, lane V: end. */

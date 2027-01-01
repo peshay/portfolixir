@@ -287,7 +287,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
     said = fn card, view, universe ->
       drawn = draw(card, "L", view, %{universe: universe})
       assert Floki.find(drawn, "[data-role='dips-table']") == []
-      text(drawn, "[data-slot='body']")
+      assert [_body] = Floki.find(drawn, "[data-slot='body']")
+      text(drawn, "[data-role='dips-empty']")
     end
 
     assert [_busy] =

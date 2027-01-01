@@ -60,6 +60,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
 
@@ -152,9 +153,9 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
               <%= gettext("Couldn't load the tops and flops.") %>
             </AppShell.data_note>
           <% @f.empty? -> %>
-            <p class="empty-state" data-role="movers-empty">
+            <Missing.note role="movers-empty" ways={[Missing.booking()]}>
               <%= gettext("No holdings in this view.") %>
-            </p>
+            </Missing.note>
           <% true -> %>
         <% end %>
         <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
