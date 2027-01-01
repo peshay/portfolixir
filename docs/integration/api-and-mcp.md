@@ -4556,6 +4556,31 @@ Example account payloads:
   band (a booking, a quote, an exchange rate, a category, a classification)
   makes the next read compute afresh. A `from`/`to` range is computed on
   every read.
+- `GET /api/v1/portfolios/:portfolio_id/trading_activity`,
+  `GET /api/v1/views/:view_id/trading_activity` and
+  `GET /api/v1/trading_activity` return **what was bought and sold in each
+  calendar month** of a period (ADR-0063), the first in the portfolio's base
+  currency with an optional `view=`, the other two in EUR across all
+  portfolios. `period`, `year` and `from`/`to` are the performance read's.
+  `months` holds one entry per calendar month, the oldest first: `month`
+  (`YYYY-MM`), `buys` and `sells` (Decimal strings, each booking at quantity
+  times price, converted at the rate stored for its own day), `buy_count` and
+  `sell_count`, `fees` and `taxes` of the same bookings, which are in neither
+  sum, `deliveries_in` and `deliveries_out` (counts: a delivery is no trade),
+  `excluded_count` and `partial`. `totals` holds the sums. Splits, transfers
+  between two depots and cash bookings do not appear. A trade without a rate
+  for its day is in the counts and in no sum: `excluded_count` says how many of
+  a month, `excluded` (`count`, `currencies`) how many of the period. The window
+  starts with the scope's first trade or delivery where the period starts before
+  it; from there every month is listed, one without a trade with zeros.
+  `partial` is `null`, or `{days, days_in_month}` for a month the period or
+  today cuts. `start_date` is `null` and `months` empty when the period holds no
+  day after that first booking. A view holds a trade when it holds the traded
+  position, wherever the cash account is. A booking dated before 1970 is in no
+  figure, and `suspect_dates` names its day. `computation_basis` states all of
+  it, with the zone a day is counted in. A bad period is a `422`, an unknown
+  portfolio or view a `404`. The figures are sums of bookings: whether that is
+  much or little is not said.
 - `GET /api/v1/portfolios/:portfolio_id/income` returns the **retrospective
   income report**: the dividends and interest already booked in the ledger,
   aggregated three ways (no forecast — the dividend calendar is a separate

@@ -70,6 +70,7 @@ defmodule Portfolixir.Ledger do
     |> filter_transaction_eq(:portfolio_id, opts[:portfolio_id])
     |> filter_transaction_eq(:security_id, opts[:security_id])
     |> filter_transaction_eq(:securities_account_id, opts[:securities_account_id])
+    |> filter_transaction_kinds(opts[:kinds])
     |> filter_transaction_from(opts[:from])
     |> filter_transaction_to(opts[:to])
     |> filter_transaction_updated_since(opts[:updated_since])
@@ -105,6 +106,11 @@ defmodule Portfolixir.Ledger do
 
   defp filter_transaction_eq(query, :securities_account_id, id),
     do: where(query, [t], t.securities_account_id == ^id)
+
+  defp filter_transaction_kinds(query, nil), do: query
+
+  defp filter_transaction_kinds(query, kinds) when is_list(kinds),
+    do: where(query, [t], t.type in ^kinds)
 
   defp filter_transaction_from(query, nil), do: query
   defp filter_transaction_from(query, %Date{} = from), do: where(query, [t], t.date >= ^from)

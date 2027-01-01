@@ -140,6 +140,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     (@portfolio <> "/performance/benchmark") => ~w(benchmark view),
     (@portfolio <> "/performance/contribution") => ~w(view),
     (@portfolio <> "/performance/bands") => ["view" | @bands],
+    (@portfolio <> "/trading_activity") => ~w(view),
     (@portfolio <> "/allocation") => ~w(include_positions min_drift tax_context view),
     (@portfolio <> "/category-results") => ~w(view),
     (@portfolio <> "/risk") => ~w(asset_class_caps etf_thresholds hhi_bands risk_free_rate

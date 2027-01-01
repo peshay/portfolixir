@@ -252,6 +252,19 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
           "the non-goal names"
     },
     # --- S33 L1 end ---
+    # The read of what was bought and sold in each calendar month (ADR-0063 §2):
+    # its routes, its modules and its widget's module. Exactly `trading activity`;
+    # any other name with `trading` is still caught.
+    %{
+      phrases: [~w(trading activity)],
+      kinds: [:route, :module],
+      class: :permanent,
+      adr: "ADR-0063",
+      reason:
+        "a read-only sum of the buys and sells the operator has booked, per calendar month " <>
+          "(ADR-0063 §2): it places, proposes and sizes no trade, so not the automated " <>
+          "trading the non-goal names"
+    },
     %{
       phrases: [~w(sync now)],
       kinds: [:event],
@@ -329,6 +342,8 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     {:event, "submit_trade"},
     {:event, "buy_now"},
     {:route, "POST /api/v1/portfolios/:portfolio_id/trades/execute"},
+    {:route, "POST /api/v1/trading"},
+    {:module, "Portfolixir.Portfolios.TradingActivity.AutoTrading"},
     {:table, "news_articles"},
     {:table, "news_archives"},
     {:module, "Portfolixir.Knowledge.NewsArchive"},
@@ -378,6 +393,8 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     {:event, "sync_now"},
     {:module, "Portfolixir.Ledger.TradeMatcher"},
     {:route, "GET /api/v1/securities/:security_id/trades"},
+    {:route, "GET /api/v1/views/:view_id/trading_activity"},
+    {:module, "Portfolixir.Portfolios.TradingActivity"},
     {:event, "record_trade"},
     {:event, "close_buy_dialog"},
     {:route, "GET /api/v1/portfolios/:portfolio_id/allocation"},
