@@ -147,7 +147,7 @@ defmodule Portfolixir.News.Promotion do
   end
 
   # The story's security `FOR KEY SHARE` before the scope lock and any news
-  # row (`Portfolixir.LockTable`, row 13 against a promotion): a security
+  # row (`Portfolixir.LockTable`, row 13 against row 33): a security
   # merge holds both securities `FOR UPDATE` and then UPDATEs the source's
   # items and stories, so a promotion that held the members and then had
   # the note's foreign key ask the security closed a cycle with it (Sprint
