@@ -117,7 +117,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   defp weight(value), do: Format.percent(Decimal.new(value)) <> "%"
 
   defp points(row) do
-    sign = if Decimal.negative?(drift(row)), do: "−", else: "+"
+    sign = if Decimal.negative?(drift(row)), do: "-", else: "+"
     sign <> Format.percent(Decimal.abs(drift(row))) <> " pp"
   end
 
@@ -483,27 +483,27 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     for {core, satellite, cash, shown, basis} <- [
           {"0.32", "0.08", nil,
            [
-             {"Core", "80.0%", "−55.0 pp", "+2,200.00"},
+             {"Core", "80.0%", "-55.0 pp", "+2,200.00"},
              {"Satellite", "20.0%", "+5.0 pp", "-200.00"},
              {"Cash", "—No target", "—No drift: the plan sets no target", nil}
            ], " · Σ target top level 40.0%: target and drift against the allocated portion"},
           {"0.32", "0.08", "0",
            [
-             {"Core", "80.0%", "−55.0 pp", "+2,200.00"},
+             {"Core", "80.0%", "-55.0 pp", "+2,200.00"},
              {"Satellite", "20.0%", "+5.0 pp", "-200.00"},
              {"Cash", "0.0%", "+50.0 pp", "-2,000.00"}
            ], " · Σ target top level 40.0%: target and drift against the allocated portion"},
           {"0.2", "0.1", "0.2",
            [
-             {"Core", "53.3%", "−28.3 pp", "+1,133.33"},
-             {"Satellite", "26.7%", "−1.7 pp", "+66.67"},
+             {"Core", "53.3%", "-28.3 pp", "+1,133.33"},
+             {"Satellite", "26.7%", "-1.7 pp", "+66.67"},
              {"Cash", "20.0%", "+30.0 pp", "-1,200.00"}
            ],
            " · Σ target top level 50.0%: category targets and their drift against the " <>
              "allocated portion, the cash target as entered"},
           {"0.3", "0.25", "0.45",
            [
-             {"Core", "30.0%", "−5.0 pp", "+200.00"},
+             {"Core", "30.0%", "-5.0 pp", "+200.00"},
              {"Satellite", "25.0%", "0.0 pp", "0.00"},
              {"Cash", "45.0%", "+5.0 pp", "-200.00"}
            ], ""}
@@ -540,8 +540,13 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
       assert bar == List.delete(targets, {"Cash", "0.0%"})
 
-      assert text(page, "#{@drift} [data-role='allocation-drift-basis']") ==
-               "Plan “Plan One” on Steering" <> basis
+      scope = "#{@drift} [data-role='widget-scope']"
+
+      assert [plan, _off_target, "· View Everything" | portion] =
+               texts(page, scope <> " > span")
+
+      assert Enum.join([plan | portion], " ") == "Plan “Plan One” on Steering" <> basis
+      assert page |> node!(scope) |> Floki.attribute("title") == [text(page, scope)]
 
       info = text(page, "#{@drift} [data-role='section-info']")
       assert info =~ "without a cash target it is divided by that sum"
@@ -714,8 +719,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     dashboard!("Drift", stacked([{"off_target", "S"}, {"allocation_drift", "L"}]))
     page = conn |> open("/") |> document()
 
-    assert text(page, "#{@drift} [data-role='allocation-drift-basis']") ==
-             "Portfolio First Synthetic · No active plan on Steering: the actual weights alone."
+    assert text(page, "#{@drift} [data-role='widget-scope']") ==
+             "No active plan on Steering: the actual weights alone. · View Everything · " <>
+               "Portfolio First Synthetic"
 
     assert text(page, "#{@off_target} [data-role='attention-explainer']") ==
              "Categories ±5 pp or more off their target weight, at every tree level, in every portfolio."

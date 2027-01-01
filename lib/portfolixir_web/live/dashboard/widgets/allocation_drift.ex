@@ -284,6 +284,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     |> Map.take([:name, :color | @row_figures])
     |> Map.merge(%{
       kind: :category,
+      id: category.category_id,
       opens: if(opens?(category, categories), do: category.category_id)
     })
   end
@@ -312,16 +313,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   @doc """
   The rows of a level the widget draws, and how many it leaves out: at its
   full size all of them, on the tile as many as stand whole in an L, a row
-  less beside the footer's warning line (`warned?`). Cash, the last row of
+  less for each line beside them (`lines`: the footer's warning, the rows off
+  target that are not listed). Cash, the last row of
   the top level, keeps its place: it is what a category's amount to target
   is taken from or put into.
   """
-  @spec drawn([map()], boolean(), boolean()) :: {[map()], non_neg_integer()}
-  def drawn(rows, true, _warned?), do: {rows, 0}
+  @spec drawn([map()], boolean(), non_neg_integer()) :: {[map()], non_neg_integer()}
+  def drawn(rows, true, _lines), do: {rows, 0}
 
-  def drawn(rows, false, warned?) do
+  def drawn(rows, false, lines) do
     {cash, others} = Enum.split_with(rows, &(&1.kind == :cash))
-    taken = @row_height * (length(cash) + if(warned?, do: 1, else: 0))
+    taken = @row_height * (length(cash) + lines)
     heights = Enum.scan(others, taken, &(&2 + height(&1)))
 
     if List.last(heights, taken) <= @rows_height do
@@ -418,6 +420,29 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     Enum.filter(categories ++ cash_rows, &Allocation.off_target?/1)
   end
 
+  # The categories off target under the open level that no drawn row shows,
+  # the widest drift first: a level can read calm while one below it is far
+  # off, and the tile may have left a row out.
+  defp unlisted(allocation, level, rows) do
+    listed = for %{kind: :category, id: id} <- rows, into: MapSet.new(), do: id
+
+    allocation
+    |> off_target()
+    |> Enum.filter(fn
+      %{category_id: id} = category ->
+        not MapSet.member?(listed, id) and under?(category, level, allocation.categories)
+
+      _cash ->
+        false
+    end)
+    |> Enum.sort_by(&Decimal.abs(&1.drift_weight), {:desc, Decimal})
+  end
+
+  defp under?(_category, nil, _categories), do: true
+
+  defp under?(%{category_id: id} = category, %{category_id: open}, categories),
+    do: id != open and open in up(category, categories)
+
   @doc "The threshold in percentage points, as the screens say it: `\"5\"`."
   @spec threshold_pp() :: String.t()
   def threshold_pp,
@@ -446,7 +471,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           level = level(allocation, assigns.open)
           all = rows(allocation, level)
           unvalued = (level || allocation).unvalued_position_count
-          {rows, hidden} = drawn(all, Map.get(assigns.item, :full, false), unvalued > 0)
+
+          {rows, hidden, unlisted} =
+            fitted(allocation, level, all, Map.get(assigns.item, :full, false), unvalued)
+
           plan? = allocation.has_plan
 
           assign(assigns,
@@ -456,6 +484,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             count: length(all),
             hidden: hidden,
             unvalued: unvalued,
+            unlisted: unlisted,
             beyond: off_target(allocation),
             # Without a plan there is no target and no deviation to draw. The
             # bars are of the top level, whose table is their legend, and they
@@ -474,6 +503,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             count: 0,
             hidden: 0,
             unvalued: 0,
+            unlisted: [],
             beyond: [],
             shares: [],
             untargeted: false,
@@ -487,14 +517,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       id={"dashboard-allocation-drift" <> @uid}
       item={@item}
       title={Widgets.title("allocation_drift")}
-      scope_label={foot_label(@ready, @plan?, @beyond, @scope_label)}
+      scope_label={@ready && foot(@card, @plan?, @beyond, @scope_label) |> Enum.map_join(" · ", &elem(&1, 1)) || @scope_label}
       action_href={edit_href(@card)}
       action_label={gettext("Edit targets →")}
       action_role="allocation-edit-targets"
     >
       <%!-- Sprint 32 L2 (board 07 ③): the plan the drift is measured
-           against is the footer's scope, before the count and the view. --%>
-      <:scope :if={@ready}><span data-role="allocation-drift-basis"><%= basis_line(@card, @plan?) %></span><%= if label = foot_label(@ready, @plan?, @beyond, @scope_label), do: " · " <> label %></:scope>
+           against is the footer's scope, before the count and the view; what
+           else the figures rest on follows. Each is a part of its own, so a
+           line too short for all leaves the last ones out, never the plan. --%>
+      <:scope :if={@ready}><span :for={{{role, part}, index} <- Enum.with_index(foot(@card, @plan?, @beyond, @scope_label))} data-role={"allocation-drift-#{role}"}><%= if index > 0, do: " · " %><%= part %></span></:scope>
       <:info>
         <%= gettext("Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target has no drift, and a target of 0% is a target.") %>
       </:info>
@@ -631,6 +663,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <span><%= ngettext("%{shown} of %{count} row", "%{shown} of %{count} rows", @count, shown: @count - @hidden) %></span>
         <.link :if={Map.get(@item, :full_href)} patch={@item.full_href}><%= gettext("Show all rows") %></.link>
       </p>
+      <p :if={@unlisted != []} class="hint widget-drift-hint widget-drift-unlisted" data-role="allocation-drift-unlisted" title={Enum.map_join(@unlisted, ", ", &(&1.name <> " " <> points(&1.drift_weight)))}><span><%= gettext("Not listed here, at ±%{pp} pp or more:", pp: threshold_pp()) %></span> <span data-name-slot><%= hd(@unlisted).name %></span> <span class={["num", sign_class(hd(@unlisted).drift_weight)]}><%= points(hd(@unlisted).drift_weight) %></span><span :if={length(@unlisted) > 1}> · <%= ngettext("%{count} more", "%{count} more", length(@unlisted) - 1) %></span></p>
       <%!-- A level the plan does not reach: why its columns hold dashes. --%>
       <p :if={@untargeted} class="hint widget-drift-hint" data-role="allocation-drift-untargeted"><%= gettext("The plan sets no target on this level, so there is no drift here.") %></p>
       <%!-- ADR-0023: arithmetic, display only, said once, on every level. --%>
@@ -675,7 +708,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # The line under a security's row: what its quantity was computed with.
   defp hint_line(assigns) do
     ~H"""
-    <span data-role="allocation-drift-hint" data-name={@row.name}><span class="visually-hidden"><%= @row.name %> </span><span :if={@row.share?} data-role="drift-share-mark"><%= gettext("pro rata") %> · </span><span>≈ <span class="num"><%= corrective(@row) %></span> <%= @currency %></span> <%= if @row.quantity do %><span>· <%= gettext("price") %> <span class="num"><%= TransactionManagementLive.stored_figure(@row.unit_price) %></span> <%= @currency %></span> <span><%= gettext("of %{date}", date: Format.date(@row.price_date)) %></span><% else %><span>· <%= gettext("no price") %></span><% end %></span>
+    <span data-role="allocation-drift-hint" data-name={@row.name}><span class="visually-hidden"><%= @row.name %> </span><span :if={@row.share?} data-role="drift-share-mark"><%= gettext("pro rata") %> · </span><span>≈ <span class="num"><%= corrective(@row) %></span> <%= @currency %></span> <%= if @row.quantity do %><span>· <%= gettext("price") %> <span class="num"><%= TransactionManagementLive.stored_figure(@row.unit_price) %></span> <%= @currency %></span> <span><%= gettext("of %{date}", date: Format.date(@row.price_date)) %></span><% else %><span>· <%= if @row.price_date, do: gettext("no exchange rate"), else: gettext("no price") %></span><% end %></span>
     """
   end
 
@@ -702,8 +735,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     end
   end
 
-  defp foot_label(true, true, beyond, scope_label) do
-    count =
+  # The footer's parts in the order they are left out from the end: the plan,
+  # the rows off target, the view, then the portfolio where there are several
+  # (MO4) and what the targets are measured against.
+  defp foot(card, plan?, beyond, scope_label) do
+    for {_role, part} = named <- [
+          basis: basis_line(card, plan?),
+          count: plan? && count_line(beyond),
+          view: scope_label,
+          portfolio:
+            card.portfolio_name && gettext("Portfolio %{name}", name: card.portfolio_name),
+          portion: plan? && portion(card.allocation)
+        ],
+        part,
+        do: named
+  end
+
+  defp count_line(beyond),
+    do:
       ngettext(
         "%{count} at ±%{pp} pp or more",
         "%{count} at ±%{pp} pp or more",
@@ -711,36 +760,36 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         pp: threshold_pp()
       )
 
-    if scope_label, do: count <> " · " <> scope_label, else: count
-  end
+  # The rows of the level that are drawn, how many are not, and the
+  # categories off target nobody would see: naming those takes a line, which
+  # may take a row.
+  defp fitted(allocation, level, all, full?, unvalued) do
+    lines = if unvalued > 0, do: 1, else: 0
+    {rows, hidden} = drawn(all, full?, lines)
 
-  defp foot_label(_ready, _plan?, _beyond, scope_label), do: scope_label
+    if unlisted(allocation, level, rows) == [] do
+      {rows, hidden, []}
+    else
+      {rows, hidden} = drawn(all, full?, lines + 1)
+      {rows, hidden, unlisted(allocation, level, rows)}
+    end
+  end
 
   defp basis_line(card, true) do
     tree = ClassificationName.display(card.tree)
 
-    plan =
-      case card.plan_names do
-        [name] -> gettext("Plan “%{plan}” on %{tree}", plan: name, tree: tree)
-        [] -> gettext("Targets on %{tree}", tree: tree)
-        _several -> gettext("Several active plans on %{tree}", tree: tree)
-      end
-
-    portfolio(card) <> plan <> portion(card.allocation)
+    case card.plan_names do
+      [name] -> gettext("Plan “%{plan}” on %{tree}", plan: name, tree: tree)
+      [] -> gettext("Targets on %{tree}", tree: tree)
+      _several -> gettext("Several active plans on %{tree}", tree: tree)
+    end
   end
 
   defp basis_line(card, false),
     do:
-      portfolio(card) <>
-        gettext("No active plan on %{tree}: the actual weights alone.",
-          tree: ClassificationName.display(card.tree)
-        )
-
-  # With several portfolios, the one the widget reads (MO4).
-  defp portfolio(%{portfolio_name: name}) when is_binary(name),
-    do: gettext("Portfolio %{name}", name: name) <> " · "
-
-  defp portfolio(_card), do: ""
+      gettext("No active plan on %{tree}: the actual weights alone.",
+        tree: ClassificationName.display(card.tree)
+      )
 
   # ADR-0040 §2, as Wealth's basis line says it: a plan whose top level
   # allocates less than 100 % measures target and drift against that
@@ -750,23 +799,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp portion(
          %{drift_basis: "allocated_portion", top_level_target_sum: %Decimal{} = sum} = allocation
        ) do
-    line =
-      if cash_beside?(allocation) do
-        gettext(
-          "Σ target top level %{sum}: category targets and their drift against the allocated portion, the cash target as entered",
-          sum: weight(sum)
-        )
-      else
-        gettext(
-          "Σ target top level %{sum}: target and drift against the allocated portion",
-          sum: weight(sum)
-        )
-      end
-
-    " · " <> line
+    if cash_beside?(allocation) do
+      gettext(
+        "Σ target top level %{sum}: category targets and their drift against the allocated portion, the cash target as entered",
+        sum: weight(sum)
+      )
+    else
+      gettext(
+        "Σ target top level %{sum}: target and drift against the allocated portion",
+        sum: weight(sum)
+      )
+    end
   end
 
-  defp portion(_allocation), do: ""
+  defp portion(_allocation), do: nil
 
   # A stored cash target above 0 with a row of its own (on the currency
   # tree cash sits inside the categories, #407).
@@ -784,12 +830,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp weight(%Decimal{} = value), do: Format.percent(value) <> "%"
   defp weight(_none), do: "—"
 
-  @doc "A drift in signed percentage points, as the table draws it."
+  @doc "A drift in signed percentage points, in the sign every figure has (`Format`)."
   @spec points(Decimal.t()) :: String.t()
   def points(drift_weight) do
     sign =
       case Format.displayed_percent_sign(drift_weight) do
-        :negative -> "−"
+        :negative -> "-"
         :positive -> "+"
         _zero -> ""
       end

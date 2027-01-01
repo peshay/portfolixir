@@ -703,12 +703,18 @@ the dashboard (Sprint 43; ADR-0062's amendment of 2026-12-31, point 4).
   a minus over it. Units × price is the amount, but for rounding. With
   **pro rata** in front, the security has no target of its own, and the
   amount is its share, by value, of the category's drift. Without a price
-  the line says "no price" and no units are named; a row the plan gives no
+  the line says "no price", with a quote that no exchange rate values "no
+  exchange rate", and no units are named; a row the plan gives no
   drift names neither. A level the plan sets no target in, as below a plan
   for the top level alone, says so in a line of its own.
 - **A security without a value** has no row, since no weight can be said of
   it. The footer's warning counts those in the open category and under it,
   "1 position without a value".
+- **What is off target and not listed is named.** Two categories under one
+  name can cancel each other out. So a line under the table names the category
+  furthest off target, from ±5 pp on, that no row of the open level shows, and
+  how many more there are: "Not listed here, at ±5 pp or more: Platforms
+  -9.0 pp · 2 more". The tooltip names them all.
 - **It stays a display** (ADR-0023). Every level with a drift says "display
   only, no order". Nothing on it creates, stores or sends one, and no fees or taxes
   are in it.

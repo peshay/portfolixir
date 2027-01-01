@@ -255,7 +255,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     ~H"""
     <Widget.frame
       id={"dashboard-wealth-key-figures" <> @item.uid}
-      item={@item}
+      item={frame_item(@item)}
       title={Widgets.title("wealth_key_figures")}
       class="widget-key-figures"
       scope_label={@scope_label}
@@ -460,7 +460,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     """
   end
 
-  defp share(%Decimal{} = share), do: Format.percent(share) <> " %"
+  # An S draws what the total consists of today and no figure of a period, so
+  # it has no period to mark or to set; its stored pin waits for a larger size.
+  defp frame_item(%{size: "S"} = item), do: Map.put(item, :period_state, :none)
+  defp frame_item(item), do: item
+
+  defp share(%Decimal{} = share), do: Format.percent(share) <> "%"
   defp share(_none), do: "—"
 
   attr(:valuation, :map, required: true)
@@ -472,7 +477,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     ~H"""
     <p class="key-figures__split">
       <span data-role="kf-securities"><%= gettext("Securities") %> <b class="num"><%= Format.money(@valuation.total_value) %></b></span>
-      <span data-role="kf-cash"><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b> · <span class="key-figures__quote"><%= gettext("Cash quote") %> <%= Format.percent(@valuation.cash_quote) %> %</span></span>
+      <span data-role="kf-cash"><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b> · <span class="key-figures__quote"><%= gettext("Cash quote") %> <%= Format.percent(@valuation.cash_quote) %>%</span></span>
     </p>
     """
   end

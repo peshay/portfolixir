@@ -180,7 +180,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
            "a kind on the S board without a row"
 
     parts = texts(tile(s, "wealth_key_figures", "S"), "[data-slot='parts'] [data-role='kf-part']")
-    assert length(parts) == 5 and List.last(parts) =~ ~r/\ACash -?[\d.]+,\d %\z/, inspect(parts)
+    assert length(parts) == 5 and List.last(parts) =~ ~r/\ACash -?[\d.]+,\d%\z/, inspect(parts)
 
     # „Datenqualität“'s line opens its most severe finding's list; „Tops und
     # Flops“ names the highest on its line and the lowest beside its return.
@@ -374,7 +374,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     assert for(
              row <- Floki.find(drifts, "[data-slot='body'] [data-role='drift-alert']"),
              do: {shown(row, "[data-name-slot]"), shown(row, ".num")}
-           ) == [{"Growth", "−29,9 pp"}, {"Global Core", "−18,8 pp"}, {"Platforms", "−11,1 pp"}]
+           ) == [{"Growth", "-29,9 pp"}, {"Global Core", "-18,8 pp"}, {"Platforms", "-11,1 pp"}]
 
     movers = tile(m, "movers", "M")
     assert shown(movers, ".widget__head h2") == "Tops und Flops"

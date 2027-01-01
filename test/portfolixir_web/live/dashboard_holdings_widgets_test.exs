@@ -151,7 +151,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
     assert at.("kf-cash") ==
              "Cash #{money(valuation["total_cash"])} · Cash quote " <>
-               Format.percent(Decimal.new(valuation["cash_quote"])) <> " %"
+               Format.percent(Decimal.new(valuation["cash_quote"])) <> "%"
 
     assert at.("kf-result-value") == signed(result)
     assert at.("kf-ttwror-value") == signed_percent(perf["ttwror"])
@@ -208,7 +208,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     %{"classes" => classes, "cash" => cash} = api_data("/api/v1/valuation")["by_asset_class"]
     assert length(classes) == 5
 
-    percent = &(Format.percent(Decimal.new(&1)) <> " %")
+    percent = &(Format.percent(Decimal.new(&1)) <> "%")
 
     lines =
       for part <- classes,
@@ -227,6 +227,10 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
         ] do
       tile = "[data-widget-kind='wealth_key_figures'][data-size='#{size}'] "
       assert {size, texts(page, tile <> "[data-role='kf-part']")} == {size, expected}
+
+      # An S says nothing of a period, so it marks none.
+      marked? = Floki.find(page, tile <> "[data-role='widget-period']") != []
+      assert {size, marked?} == {size, size != "S"}
 
       segment = tile <> "[data-role='kf-segment'][data-part='etf']"
       assert {size, attribute(page, segment, "style") =~ "background: #123456"} == {size, true}

@@ -798,11 +798,12 @@ defmodule PortfolixirWeb.Components.CycleChart do
     segment_labels =
       for s <- segments, s.label_visible?, do: Map.take(s, [:line, :text]) |> Map.merge(s.label)
 
-    band_labels = Enum.flat_map(events(payload), &band_label(&1, payload, scale))
+    extreme_boxes = Enum.map(extremes, &label_box(&1.label_x, &1.y, &1.anchor, &1.lines))
+    band_labels = Enum.flat_map(events(payload), &band_label(&1, payload, scale, extreme_boxes))
 
     taken =
       Enum.map(band_labels, &label_box(&1.x, &1.y, &1.anchor, &1.lines)) ++
-        Enum.map(extremes, &label_box(&1.label_x, &1.y, &1.anchor, &1.lines)) ++
+        extreme_boxes ++
         Enum.map(segment_labels, &label_box(&1.x, &1.y, "middle", [&1.text]))
 
     %{
@@ -1116,9 +1117,13 @@ defmodule PortfolixirWeb.Components.CycleChart do
     %{x_value: h.x_value, text: text, estimate?: h.estimate?, anchor: "start"}
   end
 
-  defp band_label(%{band: nil}, _payload, _scale), do: []
+  defp band_label(%{band: nil}, _payload, _scale, _taken), do: []
 
-  defp band_label(event, payload, scale) do
+  # A band's label stands beside it on the side with more room. Where it
+  # would cover an extreme's label there, as a low so far past the low's band
+  # does, it takes the first free place: on the other side, beside that
+  # extreme's label, or over it (Sprint 43, closing act, lens 3).
+  defp band_label(event, payload, scale, taken) do
     band = event.band
 
     if overlaps?(band.window, scale.first, scale.last) do
@@ -1126,20 +1131,38 @@ defmodule PortfolixirWeb.Components.CycleChart do
       right = scale.x.(band.window.to)
       top = scale.y.(band.price.to)
       middle = (scale.x0 + scale.x1) / 2
+      y = clamp(top + 9, scale.y0 + 9, scale.y1 - 40)
+      lines = band_lines(event, payload.currency_code)
+      before = {max(left - 4, scale.x0 + 4), "end"}
+      behind = {min(right + 4, scale.x1 - 4), "start"}
+      sides = if (left + right) / 2 > middle, do: [before, behind], else: [behind, before]
+      sides = for {x, anchor} <- sides, do: {x, y, anchor}
+      box = fn {x, y, anchor} -> label_box(x, y, anchor, lines) end
+      covered = Enum.filter(taken, &covers?(box.(hd(sides)), &1))
 
-      {x, anchor} =
-        if (left + right) / 2 > middle,
-          do: {max(left - 4, scale.x0 + 4), "end"},
-          else: {min(right + 4, scale.x1 - 4), "start"}
+      beside =
+        for {l, r, _top, _bottom} <- covered,
+            {x, anchor} <- [{r + 4, "start"}, {l - 4, "end"}],
+            do: {x, y, anchor}
+
+      over =
+        for {_left, _right, edge, _bottom} <- covered,
+            {x, _y, anchor} <- sides,
+            do: {x, max(edge - 4 - (length(lines) - 1) * @label_lead, scale.y0 + 9), anchor}
+
+      {x, y, anchor} =
+        Enum.find(sides ++ beside ++ over, hd(sides), fn place ->
+          inside?(box.(place), scale) and not Enum.any?(taken, &covers?(box.(place), &1))
+        end)
 
       [
         %{
           event: event.event,
           kind: event_kind(event.event),
           x: coord(x),
-          y: coord(clamp(top + 9, scale.y0 + 9, scale.y1 - 40)),
+          y: coord(y),
           anchor: anchor,
-          lines: band_lines(event, payload.currency_code)
+          lines: lines
         }
       ]
     else
