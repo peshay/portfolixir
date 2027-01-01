@@ -626,7 +626,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
           <tr class="hs-grouprow">
             <th colspan={if @show_name?, do: 3, else: 2}></th>
             <th colspan="4" class="hs-group">
-              <%= gettext("After the sale") %> <span class="hs-group__sub">· <%= @group_head %></span>
+              <span class="hs-group__sub"><%= @group_head %></span>
             </th>
           </tr>
           <tr>
@@ -782,7 +782,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp start_cell(%{row: %{start: nil}} = assigns) do
     ~H"""
     <td class="num trade-pa--na" data-label={gettext("Start close")} title={reason_title(@row.start_reason)}>
-      <span aria-hidden="true">—</span> <span class="stat__sub"><%= reason_text(@row.start_reason) %></span>
+      <span aria-hidden="true">–</span> <span class="stat__sub"><%= reason_text(@row.start_reason) %></span>
     </td>
     """
   end
@@ -826,7 +826,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   end
 
   defp sale_line(row) do
-    price = if row.price, do: Format.decimal(row.price, 2), else: "—"
+    price = if row.price, do: Format.decimal(row.price, 2), else: "–"
     "#{Format.exact(row.quantity)} × #{price} #{row.currency_code}"
   end
 
@@ -844,14 +844,21 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   # A row's spans as `{label, cell}`: the sale's own spans in modes 1 and 2,
   # its reinvestment block's in mode 3 (none for a sale with no match).
-  defp cells(row, false), do: Enum.map(row.spans, &{&1.span, cell(&1)})
+  defp cells(row, false), do: Enum.map(row.spans, &{&1.span, &1 |> startless(row) |> cell()})
   defp cells(%{reinvestment: block}, true), do: Enum.map(block.spans, &{&1.span, switch_cell(&1)})
+
+  # Without a start close a running span will have no figure either, so it says
+  # that and no end date.
+  defp startless(%{status: :pending}, %{start: nil, start_reason: reason}),
+    do: %{status: :incomplete, reason: reason}
+
+  defp startless(span, _row), do: span
 
   attr(:cell, :map, required: true)
 
   defp cell_body(assigns) do
     ~H"""
-    <span class={["hs-lead", @cell.lead_class]}><%= if @cell.lead do %><%= @cell.lead %><% else %><span aria-hidden="true">—</span><% end %><%= if @cell[:suffix] do %> <small class="value-suffix"><%= @cell.suffix %></small><% end %></span><%= for line <- @cell.subs do %><%= " " %><span class="stat__sub"><%= PrivacyMode.html(line) %></span><% end %>
+    <span class={["hs-lead", @cell.lead_class]}><%= if @cell.lead do %><%= @cell.lead %><% else %><span aria-hidden="true">–</span><% end %><%= if @cell[:suffix] do %> <small class="value-suffix"><%= @cell.suffix %></small><% end %></span><%= for line <- @cell.subs do %><%= " " %><span class="stat__sub"><%= PrivacyMode.html(line) %></span><% end %>
     """
   end
 
@@ -876,7 +883,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
       state: :missing,
       lead: nil,
       lead_class: nil,
-      subs: ["#{percent(own)} #{gettext("vs.")} —", reason_text(reason)],
+      subs: ["#{percent(own)} #{gettext("vs.")} –", reason_text(reason)],
       title: reason_title(reason)
     }
   end
@@ -975,7 +982,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp invested_cell(assigns) do
     ~H"""
-    <td class="num trade-pa--na" data-none data-role="hindsight-invested"><span aria-hidden="true">—</span></td>
+    <td class="num trade-pa--na" data-none data-role="hindsight-invested"><span aria-hidden="true">–</span></td>
     """
   end
 
@@ -1046,7 +1053,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   end
 
   defp buy_name(%{security: %{name: name}}), do: name
-  defp buy_name(_buy), do: "—"
+  defp buy_name(_buy), do: "–"
 
   defp buy_line(buy, days, currency) do
     amount =
@@ -1141,25 +1148,20 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp group_head(%{benchmark: {:rate, rate}}),
     do: gettext("Difference to %{rate} % p.a.", rate: rate_text(rate))
 
-  defp group_head(%{benchmark: {:security, security}}),
-    do: gettext("Difference to %{name}", name: security.name)
+  # The chooser names the security, so neither the head nor the legend does.
+  defp group_head(%{benchmark: {:security, _security}}),
+    do: gettext("Difference to the benchmark")
 
   defp group_head(_none), do: gettext("The security's price move")
 
   defp legend_text(%{mode: :reinvestment}),
     do: gettext("Per span switched − kept in EUR, both before tax")
 
-  defp legend_text(%{benchmark: {:rate, rate}}),
-    do:
-      gettext("Per span the difference to %{rate} % p.a., below it security vs. rate",
-        rate: rate_text(rate)
-      )
+  defp legend_text(%{benchmark: {:rate, _rate}}),
+    do: gettext("Per span the difference, below it security vs. rate")
 
-  defp legend_text(%{benchmark: {:security, security}}),
-    do:
-      gettext("Per span the difference to %{name}, below it security vs. benchmark",
-        name: security.name
-      )
+  defp legend_text(%{benchmark: {:security, _security}}),
+    do: gettext("Per span the difference, below it security vs. benchmark")
 
   defp legend_text(_none), do: gettext("Per span the sold security's price return")
 

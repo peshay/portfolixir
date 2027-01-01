@@ -747,7 +747,6 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert has_element?(view, "select[name='benchmark'] option[selected]", held.name)
     by_held = api_span("security:#{held.id}", sale, "3m")
     assert lead(view, sale, "3m") == percent(by_held["difference"])
-    assert view |> section() |> text(".hs-legend") =~ held.name
   end
 
   # Acceptance criteria (#1416, B2; ADR-0058 F5):

@@ -13403,6 +13403,10 @@ dialog.merge-dialog {
 .hs-table td.num {
   white-space: nowrap;
 }
+/* Two hidden amounts in a cell leave the last span its room. */
+.hs-table .pf-mask {
+  width: 2.4em;
+}
 
 /* One row per sale booking. The spans are a column group whose head says
    what the lead figure is; each cell is the lead figure over its sub-lines
@@ -23597,6 +23601,16 @@ th .table-sort.dips-sort {
   color: var(--color-text);
 }
 
+/* Four measured spans beside a name fill a laptop's section: 12 px between
+   two columns and a narrower name keep the last one in it. */
+.widget--cashflow .hs-table :is(th, td) {
+  padding-inline: var(--space-2) var(--space-1);
+}
+
+.widget--cashflow .hs-table td[data-role="hindsight-name"] {
+  min-width: 6rem;
+}
+
 /* A matched sale and the buys under it are one row. */
 .widget--cashflow .hs-table tbody tr.hs-has-detail > td {
   border-bottom: 0;
@@ -23688,6 +23702,10 @@ th .table-sort.dips-sort {
 .cashflow-lists {
   container: cashflow-lists / inline-size;
   margin-top: var(--space-5);
+}
+
+.cashflow-lists .contribution-show-all {
+  margin-top: var(--space-4);
 }
 
 .cashflow-lists__parts {

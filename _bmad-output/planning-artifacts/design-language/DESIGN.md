@@ -9295,8 +9295,9 @@ comparison (a LiveView test compares them).
    security's own return, as with „Ohne“.
 3. **The table** `.data-table.hs-table` in `.hs-table-wrapper`, one row per
    sale booking, newest first. A group row names the four spans' lead
-   figure („Nach dem Verkauf · Differenz zu <Name>“, „… · Differenz zu
-   3,00 % p. a.“, „… · Kursentwicklung des Wertpapiers“). Columns:
+   figure („Differenz zur Benchmark“, „Differenz zu 3,00 % p. a.“,
+   „Kursentwicklung des Wertpapiers“; *amended 2027-01-01: the section's
+   title and the chooser say the rest, each once*). Columns:
    Wertpapier (a link to its Trades tab, the twin identifier where two
    rows' names read the same; not on the security page); Verkauf (the date
    over „quantity × booked price currency“); Startkurs (the close in EUR,
@@ -9310,19 +9311,21 @@ comparison (a LiveView test compares them).
      return against the benchmark's or the rate's);
    - „Ohne“: the security's own price return, no sub-line;
    - not ended (`pending`): „läuft“ over „bis <end date>“, muted
-     (`.hs-span--open`), no figure;
+     (`.hs-span--open`), no figure; without a start close the dash over
+     „kein Startkurs“ instead, for it will have none then either;
    - not measurable (`incomplete`): the muted dash (`.trade-pa--na`) over
      the reason in words („kein Startkurs“, „kein Endkurs“, „kein
      Wechselkurs“, „kein Benchmark-Kurs“), the long reason as the cell's
      title; where only the benchmark is missing, the security's own figure
-     stays („+2,7% ggü. —“).
+     stays („+2,7% ggü. –“). The dash is „–“, as in the other cash-flow
+     sections.
 5. **Under 560 px** the table gives way to `ul.phone-rows.hs-phone-rows`:
    per sale its name, „Verkauf <date> · quantity × price“, the start
    close, and the four spans as a 2 × 2 grid (`dl.hs-grid`) of label over
    lead figure over sub-line, every figure the table row has; the chooser
    spans the row.
 6. **The legend** `.summary-basis.hs-legend`: what the lead figure is („Je
-   Spanne die Differenz zu <Name>, darunter Wertpapier ggü. Benchmark“)
+   Spanne die Differenz, darunter Wertpapier ggü. Benchmark“)
    and „Kursrendite: Ausschüttungen nach dem Verkauf nicht enthalten“.
    Past the read's 100 rows a hint names the cut.
 
@@ -9355,7 +9358,7 @@ with the API's for the same sale).
 1. **The address** `hindsight=reinvestment`; its link drops the rate and
    benchmark parameters. An unknown `hindsight` value (misspelled, another
    case, empty) is the default comparison, never an error.
-2. **The group head** „Nach dem Verkauf · Differenz gewechselt − behalten,
+2. **The group head** „Differenz gewechselt − behalten,
    in EUR“; the third column is **„Angelegt“** instead of „Startkurs“: what
    the matched buys took, in the sale's cash-account currency, over „94,3 %
    des Erlöses“ (the read's `share_of_proceeds_matched`).

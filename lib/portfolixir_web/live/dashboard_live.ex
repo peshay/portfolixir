@@ -119,8 +119,8 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.PredictionRead
   # --- S42 P1 end ---
   alias PortfolixirWeb.Dashboard.Widgets.Positions, as: PositionsWidget
-  alias PortfolixirWeb.Dashboard.Widgets.RiskLens, as: RiskLensWidget
   alias PortfolixirWeb.Dashboard.Widgets.RealizedGains, as: RealizedGainsWidget
+  alias PortfolixirWeb.Dashboard.Widgets.RiskLens, as: RiskLensWidget
   alias PortfolixirWeb.Dashboard.Widgets.SaleHindsight, as: SaleHindsightWidget
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotComparison, as: SnapshotComparisonWidget
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotList, as: SnapshotListWidget

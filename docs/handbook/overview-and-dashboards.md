@@ -24,8 +24,8 @@ names the view the dashboard reads, and the period bar, your quick choice
 beside Period ▾, sets the period every widget follows.
 
 The menu's Dashboards group lists Overview and the starters Holdings,
-Allocation & targets, Snapshots, Risk, Taxes and Predictions, then the
-dashboards you made. A
+Allocation & targets, Snapshots, Risk, Taxes, Predictions and Cash flow,
+then the dashboards you made. A
 widget with nothing to report keeps its place with one quiet line.
 
 {% include screenshot.html name="lookup-overview-and-dashboards" alt="The Overview dashboard: the scope and period bar above a grid of widgets, from Total value and Data quality at the top to Due and Snapshots further down" caption="The bar at the top sets the view and the period that every widget reads." %}
@@ -353,7 +353,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   already holds dashboards), and is yours from then on; deleted, it is not
   stored again. **In the menu the starters follow "Overview"**: Overview,
   Holdings, Allocation & targets, Snapshots, Risk, Taxes, Predictions
-  (Sprint 42), then the dashboards you made (Sprint 32 W5). **Wealth's
+  (Sprint 42), Cash flow (Sprint 45), then the dashboards you made
+  (Sprint 32 W5). **Wealth's
   tab bar** leads Holdings, Allocation & targets, Snapshots, Risk, Tax and
   Predictions to their dashboards once they are stored, and to their
   pages while no booking is recorded (a dashboard then shows only the
@@ -786,12 +787,48 @@ full size already.
   cannot do, named for what is done there: "Edit targets →" (Allocation
   and drift), "Edit rules →" (Own rules), "New snapshot →" (Snapshot
   list, and Snapshots while none exists), "Compare →" (Snapshots),
-  "Check securities →" (Data quality) and "Edit statements →" (Recorded
-  statements). Since Sprint 42 a link to a form opens that form on its
+  "Check securities →" (Data quality), "Edit statements →" (Recorded
+  statements) and "Fetch exchange rates →" (the four sections of Cash flow
+  a missing rate leaves something out of). Since Sprint 42 a link to a form opens that form on its
   page, ready to fill in ([below](#the-dashboards-taxes-and-predictions-and-a-link-to-a-form)).
   A row's name still opens its
   security, Bitcoin cycle's line names its security as a link to its
   chart, and Wealth, Risk, Snapshots and Cash flow stay in the menu.
+
+### The dashboard Cash flow
+
+Sprint 45 ships one more starter (ADR-0062's second amendment of
+2027-01-01): what came in, what was paid in and out, what it cost and what
+the sales made, one section under the other. The first start of the release
+stores it once, after "Predictions" in the menu, journaled under the system
+actor; deleted, it is not stored again.
+
+- **Five sections**, each a "Row" and each a widget any dashboard can hold:
+  **Income**, **Deposits & withdrawals**, **Costs**, **Trades** and **After
+  the sale**. The [widget catalogue](/guides/widgets.html#income) shows them
+  and says what each counts.
+- **A row per year, and a year opens.** Income, deposits, costs and the
+  realized result stand as one row per year, the newest first; a press on a
+  year opens its twelve months under it, and the plot beside the table
+  shows that year's months instead of the years. One year is open at a
+  time. A month in which nothing was booked shows a dash, not 0.00. In the
+  privacy mode the amounts are hidden and the plot's axis shows no value.
+- **Every year, every portfolio.** None of the five follows the
+  dashboard's period or view, and the footer says so: "All years · all
+  portfolios · EUR".
+- **After the sale chooses its own comparison** in its head: nothing, a
+  fixed rate, a security or the follow-on purchase. The choice is the
+  widget's alone, kept while the dashboard is open, never stored and not in
+  the address.
+- **A missing exchange rate** leaves a booking out of every figure of its
+  section, and the footer names what is left out. **Fetch exchange rates →**
+  beside it leads to the section "Exchange rates" of Accounts & depots; it
+  stands only where a rate brings something in.
+- **Your agent** reads the same figures at `GET /api/v1/income`,
+  `GET /api/v1/external_flows`, `GET /api/v1/costs`,
+  `GET /api/v1/realized_gains` and `GET /api/v1/sales/hindsight`, and the
+  template under the key `cashflow`; see [API and
+  MCP](/integration/api-and-mcp.html#dashboards-and-widgets-adr-0062).
 
 ### The dashboards Taxes and Predictions, and a link to a form
 

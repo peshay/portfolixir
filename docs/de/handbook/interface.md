@@ -121,11 +121,11 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   noch kein Dashboard gespeichert, bietet die Wahl an, die Vorlage
   **Überblick** mit dem Widget zu kopieren oder ein **Neues Dashboard**
   anzulegen. Die Widgets, die der Umbau der weiteren Screens bringt, stehen
-  **gestrichelt** da, mit „kommt mit dem Umbau seines Screens“ (Beiträge je
-  Position, Prognosen und unter **Einkommen und Steuer** Einkommen, Gebühren und
-  Steuern, Freibetrag): Sie stehen dort, damit man weiß, dass sie kommen,
-  und lassen sich noch nicht hinzufügen — auch die API lehnt sie in einem
-  Layout als unbekannte Art ab.
+  **gestrichelt** da, mit „kommt mit dem Umbau seines Screens“ (seit Sprint
+  45 Prognosen als Kachel und, unter **Einkommen und Steuer**, Freibetrag):
+  Sie stehen dort, damit man weiß, dass sie kommen, und lassen sich noch
+  nicht hinzufügen; auch die API lehnt sie in einem Layout als unbekannte
+  Art ab.
 - **Neues Dashboard** (`/dashboards/new`, Sprint 32) öffnet eine Galerie:
   **Leer beginnen**, dann **Wie die bisherigen Seiten · die
   Start-Dashboards** (Überblick, und jede Seite von Vermögen, sobald ihr

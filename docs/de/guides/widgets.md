@@ -125,7 +125,8 @@ Menüs ⋯. Eine „Zeile“ ist schon ihre volle Größe.
   geschrieben.
 - Ein Fuß führt nur zu einem Formular oder einer Arbeitsliste: „Ziele
   bearbeiten →“, „Regeln bearbeiten →“, „Neuer Snapshot →“, „Vergleichen
-  →“, „Wertpapiere prüfen →“ und „Abrechnungen bearbeiten →“. Ein Link zu
+  →“, „Wertpapiere prüfen →“, „Abrechnungen bearbeiten →“ und
+  „Wechselkurse nachladen →“. Ein Link zu
   einem Formular öffnet dessen Seite mit dem Formular offen (Sprint 42):
   „Neuer Snapshot →“ das Formular der Seite Snapshots, „Ziele bearbeiten
   →“ den Plan-Editor der Klassifizierung, „Abrechnung erfassen →“ und
@@ -1357,3 +1358,151 @@ auf ihrer ersten Zeile.
 </figure>
 
 <!-- S42 end -->
+
+## Erträge
+
+`income` · Größen Zeile
+
+Jede Dividende und jede Zinszahlung aller Portfolios, eine Zeile je Jahr,
+das neueste zuerst: Dividenden, Zinsen und ihre Summe, vor einbehaltener
+Steuer. **Ein Jahr klappt seine zwölf Monate auf**; ein Monat ohne Zahlung
+zeigt einen Strich, keine Null. Der Chart zeichnet dieselben Zeilen,
+Dividenden und Zinsen als einen Balken je Jahr, und die Monate, solange
+ein Jahr aufgeklappt ist. Unter den Jahren stehen die fünf Wertpapiere,
+die über alle Jahre am meisten gezahlt haben, und die Liste je Position:
+ihre Zahlungen, der Tag der letzten, Brutto, einbehaltene Steuer und
+Netto, zehn Zeilen, dann **Alle anzeigen**. Die Beträge stehen in der
+Basiswährung, umgerechnet zum gespeicherten Kurs am Tag der Zahlung oder
+dem letzten davor. Eine Zahlung ohne einen solchen Kurs steht in keiner
+Zahl; der Fuß nennt sie, und **Wechselkurse nachladen →** führt dorthin,
+wo Kurse geholt werden. Es nimmt weder Zeitraum noch Ansicht: Jedes Jahr
+steht da, wie der Fuß sagt. Nur **Zeile**; auf einem Telefon steht der
+Chart über den Jahren, und eine Position ist eine Zeile mit ihrem Netto
+neben dem Namen.
+
+**Quelle:**
+
+- `GET /api/v1/income`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/income-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/income-row-light.png 2x" src="/assets/widgets/income-row-light.png" alt="Erträge in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+## Ein- & Auszahlungen
+
+`external_flows` · Größen Zeile
+
+Was in die Portfolios eingezahlt und aus ihnen entnommen wurde, eine Zeile
+je Jahr: Einzahlungen, Auszahlungen und das Netto aus beiden. Nur Geld:
+Ein- und ausgelieferte Wertpapiere stehen in keinem von beiden, und eine
+Umbuchung zwischen zwei eigenen Konten ist keines von beiden. Im Chart
+steigen Einzahlungen von der Nulllinie auf, Auszahlungen fallen darunter,
+und eine Marke zeigt das Netto. **Ein Jahr klappt seine zwölf Monate auf.** Beträge, fehlende
+Kurse, Zeitraum und Ansicht sind wie bei „Erträge“. Nur **Zeile**; auf
+einem Telefon steht der Chart über den Jahren.
+
+**Quelle:**
+
+- `GET /api/v1/external_flows`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/external_flows-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/external_flows-row-light.png 2x" src="/assets/widgets/external_flows-row-light.png" alt="Ein- & Auszahlungen in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+## Kosten
+
+`costs` · Größen Zeile
+
+Die Gebühren und Steuern in jeder Buchung und die eigenen Gebühren- und
+Steuerbuchungen, eine Zeile je Jahr: Gebühren, Steuern und ihre Summe.
+Eine Steuererstattung ist von den Steuern abgezogen, ein Monat kann also
+unter null liegen. **Ein Jahr klappt seine zwölf Monate auf.** Beträge,
+fehlende Kurse, Zeitraum und Ansicht sind wie bei „Erträge“. Nur
+**Zeile**; auf einem Telefon steht der Chart über den Jahren.
+
+**Quelle:**
+
+- `GET /api/v1/costs`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/costs-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/costs-row-light.png 2x" src="/assets/widgets/costs-row-light.png" alt="Kosten in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+## Trades
+
+`realized_gains` · Größen Zeile
+
+Was die abgeschlossenen Trades aller Depots ergeben haben: die realisierte
+Summe, die Trefferquote mit der Zahl der Trades, über die sie geht, und
+die durchschnittliche Haltedauer; das realisierte Ergebnis je Jahr, wobei
+**ein Jahr seine zwölf Monate aufklappt**; und eine Zeile je Trade, der
+neueste zuerst, mit Tagen, Stückzahl, Einstand, Erlös, Rendite pro Jahr
+und Ergebnis. Das Wertpapier führt zu seinem Tab Trades. Eine Rendite pro
+Jahr steht erst ab 365 Tagen Haltedauer da, sonst ein Strich mit seinem
+Grund. Einstand und Erlös stehen in der Währung des Trades, das Ergebnis
+in der Basiswährung. Zehn Zeilen, dann **Alle anzeigen**. Ein Verkauf, den
+kein Kurs umrechnet, steht in keiner Zahl, und der Fuß nennt sein
+Wertpapier und den Grund; **Wechselkurse nachladen →** steht dort nur, wo
+ein Kurs hilft. Eine Stückzahl, die ohne zugeordneten Kauf verkauft wurde,
+ist darüber benannt. Es nimmt weder Zeitraum noch Ansicht. Nur **Zeile**;
+auf einem Telefon ist ein Trade eine Zeile mit seinem Ergebnis neben dem
+Namen. Die fünf neuesten Trades allein sind der „Verkaufsrückblick“.
+
+**Quelle:**
+
+- `GET /api/v1/realized_gains`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/realized_gains-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/realized_gains-row-light.png 2x" src="/assets/widgets/realized_gains-row-light.png" alt="Trades in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+## Nach dem Verkauf
+
+`sale_hindsight` · Größen Zeile
+
+Wie sich jedes verkaufte Wertpapier nach seinem Verkauf bewegt hat, eine
+Zeile je Verkauf aller Portfolios, der neueste zuerst: der Kurs am Tag des
+Verkaufs, dann die Bewegung nach 1, 3 und 12 Monaten und bis heute.
+**Womit die Bewegungen verglichen werden, wählt das Widget selbst**: mit
+nichts, mit einem festen Zins pro Jahr, mit einem Wertpapier oder mit dem
+Anschlusskauf, also den Käufen, in die das Geld ging. Unter einem
+Vergleich steht in jeder Spanne zuerst die Differenz und darunter beide
+Bewegungen, und jeder Betrag steht in EUR.
+Die Wahl gilt, solange die Seite offen ist, wird nie gespeichert und steht
+nicht in der Adresse, und zwei Widgets nebeneinander können mit zweierlei
+vergleichen. Es öffnet mit dem ersten als Benchmark markierten Wertpapier
+oder ohne Vergleich. Zehn Zeilen, dann **Alle anzeigen**; eine Zeile unter
+der Tabelle erklärt die Zeichen, die eine Spanne tragen kann. Eine noch
+nicht beendete Spanne sagt „läuft“; ohne Kurs am Tag des Verkaufs oder in
+den 7 Tagen davor sagt sie stattdessen „kein Startkurs“. Keine Summe
+und keine Rangliste: Eine Bewegung nach einem Verkauf ist eine Zahl, kein
+Urteil. Es nimmt weder Zeitraum noch Ansicht. Nur **Zeile**; auf einem
+Telefon stehen die vier Spannen eines Verkaufs zu zweit nebeneinander.
+
+**Quelle:**
+
+- `GET /api/v1/sales/hindsight`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/sale_hindsight-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/sale_hindsight-row-light.png 2x" src="/assets/widgets/sale_hindsight-row-light.png" alt="Nach dem Verkauf in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>

@@ -6131,7 +6131,9 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   `cash_accounts`, and since Sprint 42 the sections of Wealth's tabs Tax,
   `tax_budget` and `tax_statements`, and Predictions,
   `prediction_calibration` and `prediction_list`, and since Sprint 45
-  `monthly_returns`), `title`
+  `monthly_returns`, `trading_activity` and the sections of Cash flow,
+  `income`, `external_flows`, `costs`, `realized_gains` and
+  `sale_hindsight`), `title`
   (English) and `title_key` (`{context, msgid}`, the message the screen
   translates), `group`, `sizes` (a subset of `S`, `M`, `L`, `XL`, `row`
   and `full`, smallest first; since Sprint 34 `data_quality`, `due`,
@@ -6157,7 +6159,7 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   and the field keeps its value).
 - `groups`: `{key, title}` in order (`overview`, `performance`,
   `allocation`, `risk`, `analyses` and, since Sprint 42, `tax`, titled
-  "Taxes").
+  "Taxes", and since Sprint 45 `cashflow`, titled "Cash flow").
 
 **The four kinds of Sprint 42** (ADR-0062's amendments of 2026-12-13,
 point 2, and of 2026-12-17; the contract's entry 41, additive) each take
@@ -6182,6 +6184,26 @@ choice of its own by calling the route with those parameters. The read's
 pages `/tax` and `/predictions` stay, and `/tax?form=statement`,
 `/tax?form=order` and `/snapshots?form=new` open a page with that form
 open, a screen address that no route serves and that writes nothing.
+
+**The five kinds of Cash flow** (ADR-0062's second amendment of 2027-01-01,
+points 1 and 2, additive) are the sections of the dashboard „Cash flow“.
+Each takes `row` alone (so `full_form` is `row`), `period` `"none"` and
+`scope` `none`, stands in the group `cashflow`, and draws one read over
+every portfolio and every year:
+
+| `key` | `source.routes` | What the widget draws |
+|---|---|---|
+| `income` | `GET /api/v1/income` | `annual` by year with each month's `dividends`, `interest` and `total`, the five securities of the highest gross, and `positions` |
+| `external_flows` | `GET /api/v1/external_flows` | `annual` by year with each month's `deposits`, `withdrawals` and `net` |
+| `costs` | `GET /api/v1/costs` | `annual` by year with each month's `fees`, `taxes` and `total` |
+| `realized_gains` | `GET /api/v1/realized_gains` | `summary`, `annual` by year with its months, and `trades`, newest first |
+| `sale_hindsight` | `GET /api/v1/sales/hindsight` | each sale with its spans, against the comparison chosen in the widget |
+
+The year that is open, the rows shown beyond the first ten and the
+comparison of `sale_hindsight` are the screen's: kept while it is open,
+never stored, never part of a layout and not in its address. An agent asks
+for a comparison of its own with that route's `benchmark`, and for the
+follow-on purchase with `include=reinvestment`.
 - `grid`: `columns` (12), `max_row` (200), `max_items` (40), `sizes` (each
   grid size's `{columns, rows, family, height}`: `S` 3 × 2, `M` 6 × 2, `L`
   6 × 4, `XL` 12 × 4, Apple's widget families small, medium, large and
@@ -6239,7 +6261,9 @@ Allocation & targets, Snapshots, Risk, Tax and Predictions; `taxes`
 holds `tax_budget` above `tax_statements` and `predictions`
 `prediction_calibration` above `prediction_list`, each `row` across the
 grid in the tab's order, both `starter`, `asks_scope` `false` and listed
-after `risk`), journaled
+after `risk`; and, since Sprint 45, `cashflow`, listed after
+`predictions`, holding `income`, `external_flows`, `costs`,
+`realized_gains` and `sale_hindsight` in that order, each `row`), journaled
 under the system actor `dashboard_starters` (`resource_type`
 `dashboard_seed` records the key, so a starter deleted is never stored
 again); each copy answers its `template_key`. An instance that
