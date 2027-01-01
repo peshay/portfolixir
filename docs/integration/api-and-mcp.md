@@ -6302,7 +6302,8 @@ layout says. Both are read-only: a write ignores an item's `title` and
 unknown id, a key that names no template and an id that is neither answer
 `404`; a key that names no template says which keys are offered (`"not
 found: names no template; offered: overview, holdings, allocation_targets,
-snapshots, risk, taxes, predictions, krypto_lover, pullbacks"`).
+snapshots, risk, taxes, predictions, cashflow, performance, krypto_lover,
+pullbacks, income_tax"`).
 
 **`POST /api/v1/dashboards`** creates one from `{"dashboard": {"name",
 "layout", "view_id"}}` (the layout defaults to empty, the view to none) or

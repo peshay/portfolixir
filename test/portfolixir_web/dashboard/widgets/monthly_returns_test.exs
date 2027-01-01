@@ -347,6 +347,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
   # Acceptance criteria:
   # - Neither a figure nor a tooltip holds an amount, and no thousands on the
   #   switch tell their size.
+  # - A month's per cent, which stands without its sign, is marked as a ratio
+  #   and its money is not, so the privacy walk tells them apart.
   test "the privacy mode hides the money and keeps the per cent" do
     on_exit(fn -> PrivacyMode.put(false) end)
     card = card(%{1 => {"0.021", "204.5"}, 2 => {"-0.004", "-41.26"}})
@@ -364,6 +366,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
     assert [{"2025", ["", "" | _gaps], total}] = rows(money)
     assert total == "€"
     assert length(Floki.find(money, "[data-role='months-figure'] .pf-mask")) == 2
+
+    ratios = &length(Floki.find(&1, "[data-role='months-figure'][data-figure='ratio']"))
+    assert {ratios.(hidden), ratios.(money)} == {12, 0}
 
     for drawn <- [hidden, money] do
       refute Floki.raw_html(drawn) =~ "204"

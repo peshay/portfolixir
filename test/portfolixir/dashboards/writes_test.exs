@@ -407,7 +407,7 @@ defmodule Portfolixir.Dashboards.WritesTest do
         {"dry run, no such", Dashboards.dry_run_delete_dashboard(agent(), gone.id), :not_found}
       ] ++
         for(
-          key <- ["performance", "Overview", "overview ", :overview, nil, 1, ""],
+          key <- ["heatmap", "Overview", "overview ", :overview, nil, 1, ""],
           do: {{"copy", key}, copy.(key, %{}), :not_found}
         ) ++
         for(
