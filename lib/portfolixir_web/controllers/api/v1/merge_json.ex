@@ -17,6 +17,17 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
                    "account's bookings before the merge; on a day both accounts carry " <>
                    "anchors, the target's last one holds both and the others are deleted."
 
+  # #1506 (ADR-0050 §5, amended 2027-01-01): what leaves the cost report with
+  # the transfers a merge drops.
+  @transfer_costs_basis "fees and taxes: as booked on each transfer between the two, which the " <>
+                          "merge deletes, in currency_code, the currency GET /api/v1/costs " <>
+                          "reads them in (the booking's cash account's, its own without one), " <>
+                          "never converted; internal_transfer_costs: their sum per currency. " <>
+                          "They leave that report with the transfer (one dated after today is " <>
+                          "not in it yet), and no booking takes their place. No balance and no " <>
+                          "quantity changes by them: a transfer moves its amount or its units " <>
+                          "alone."
+
   @reimport_note "After the merge the source's name and former names are former names of " <>
                    "the target: a Portfolio Performance import naming them books onto the " <>
                    "target — except a name another cash account still carries as its live or " <>
@@ -33,6 +44,7 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
       target: account(preview.target),
       guards: Enum.map(preview.guards, &guard/1),
       internal_transfers: Enum.map(preview.internal_transfers, &transfer/1),
+      internal_transfer_costs: Enum.map(preview.internal_transfer_costs, &cost/1),
       key_equal_pairs: Enum.map(preview.key_equal_pairs, &pair/1),
       choice_required: preview.choice_required,
       linked_depots: preview.linked_depots,
@@ -46,6 +58,7 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
         "true" => outcome(Map.fetch!(preview.outcomes, true))
       },
       balance_basis: @balance_basis,
+      transfer_costs_basis: @transfer_costs_basis,
       reimport_note: @reimport_note
     }
   end
@@ -126,6 +139,7 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
       target: depot(preview.target),
       guards: Enum.map(preview.guards, &guard/1),
       internal_transfers: Enum.map(preview.internal_transfers, &security_transfer/1),
+      internal_transfer_costs: Enum.map(preview.internal_transfer_costs, &cost/1),
       key_equal_pairs: Enum.map(preview.key_equal_pairs, &depot_pair/1),
       choice_required: preview.choice_required,
       position_buckets: Enum.map(preview.position_buckets, &position_buckets/1),
@@ -138,6 +152,7 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
         "false" => depot_outcome(Map.fetch!(preview.outcomes, false)),
         "true" => depot_outcome(Map.fetch!(preview.outcomes, true))
       },
+      transfer_costs_basis: @transfer_costs_basis,
       positions_basis: @positions_basis,
       flow_basis: @flow_basis,
       reimport_note: @depot_reimport_note
@@ -506,9 +521,12 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
   recorded and the live end of the chain in `merged_into` — who did it,
   when, and the manifest summarized (`Portfolixir.Lifecycle.manifest_summary/1`):
   every list replaced by its count, every other value as stored (the
-  operator's choices among them), and the removed bookings counted per
-  reason in `transactions.deleted_by_reason`. The full manifest and
-  snapshot stay on the record the merge answered.
+  operator's choices among them), the removed bookings counted per
+  reason in `transactions.deleted_by_reason`, and, where a transfer was
+  dropped, what it took out of the cost report in
+  `transactions.internal_transfer_costs`, `null` for a record written before
+  a merge recorded it. The full manifest and snapshot stay on the record the
+  merge answered.
   """
   def listed(%{record: %MergeRecord{} = record} = listed) do
     %{
@@ -524,8 +542,18 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
       actor_type: Atom.to_string(record.actor_type),
       actor_label: record.actor_label,
       inserted_at: JSON.datetime(record.inserted_at),
-      manifest_summary: Lifecycle.manifest_summary(record.manifest)
+      manifest_summary: manifest_summary(record.manifest)
     }
+  end
+
+  defp manifest_summary(manifest) do
+    case Lifecycle.manifest_summary(manifest) do
+      %{"transactions" => %{"internal_transfer_costs" => [_ | _] = costs}} = summary ->
+        put_in(summary, ["transactions", "internal_transfer_costs"], Enum.map(costs, &cost/1))
+
+      summary ->
+        summary
+    end
   end
 
   @doc "A guard's result, its code the refusal it answers when it fails."
@@ -573,6 +601,15 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
       securities_account_id: transfer.securities_account_id,
       counter_securities_account_id: transfer.counter_securities_account_id,
       retires_hash: transfer.retires_hash
+    }
+    |> Map.merge(cost(transfer))
+  end
+
+  defp cost(cost) do
+    %{
+      currency_code: cost.currency_code,
+      fees: JSON.decimal(cost.fees),
+      taxes: JSON.decimal(cost.taxes)
     }
   end
 
@@ -762,6 +799,7 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
       counter_cash_account_id: transfer.counter_cash_account_id,
       retires_hash: transfer.retires_hash
     }
+    |> Map.merge(cost(transfer))
   end
 
   defp pair(pair) do

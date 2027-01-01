@@ -2,8 +2,9 @@ defmodule Portfolixir.Lifecycle.MergeFlow do
   @moduledoc """
   The parts of a lifecycle merge every merge kind shares (ADR-0050 §8, §10,
   §12): reading the operator's consent, answering a retry of a completed
-  merge, the guard results a preview and a refusal carry, and the JSON form
-  of the record a merge writes.
+  merge, the guard results a preview and a refusal carry, what the transfers
+  a merge drops had cost (§5), and the JSON form of the record a merge
+  writes.
 
   Shared by the cash-account merge (`Portfolixir.Lifecycle.CashMerge`), the
   depot merge (`Portfolixir.Lifecycle.DepotMerge`) and the security merge
@@ -20,7 +21,10 @@ defmodule Portfolixir.Lifecycle.MergeFlow do
 
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.MergeRecord
+  alias Portfolixir.Portfolios.Costs
   alias Portfolixir.Repo
+
+  @zero Decimal.new("0")
 
   @typedoc "One guard's result: its refusal code, what it checks, and the outcome in words."
   @type guard :: %{code: atom(), check: String.t(), passed: boolean(), detail: String.t()}
@@ -90,6 +94,40 @@ defmodule Portfolixir.Lifecycle.MergeFlow do
   @spec recorded_choice([term()], boolean() | nil) :: boolean() | nil
   def recorded_choice([], _collapse), do: nil
   def recorded_choice(_pairs, collapse), do: collapse
+
+  @typedoc "Fees and taxes in one currency, as the cost report reads them."
+  @type cost :: %{fees: Decimal.t(), taxes: Decimal.t(), currency_code: String.t()}
+
+  @doc """
+  What the manifest says a removed row had cost (§5, amended 2027-01-01,
+  #1506): the fees and taxes of a dropped transfer, which the cost report
+  counted and no longer does. Any other removed row states none: a collapsed
+  duplicate's cost still stands on the booking that stays, and a folded
+  anchor has none. `row` comes with its `:cash_account` preloaded
+  (`Portfolixir.Portfolios.Costs.booked/1`).
+  """
+  @spec dropped_cost(struct(), atom()) :: cost() | %{}
+  def dropped_cost(row, :internal_transfer), do: Costs.booked(row)
+  def dropped_cost(_row, _reason), do: %{}
+
+  @doc """
+  The sum of `costs`, one entry per currency in the order of the codes:
+  amounts of two currencies are never added. A currency whose transfers were
+  all free says 0, which is a figure; no transfer at all says `[]`.
+  """
+  @spec cost_sums([cost()]) :: [cost()]
+  def cost_sums(costs) do
+    costs
+    |> Enum.group_by(& &1.currency_code)
+    |> Enum.sort_by(fn {currency, _same} -> currency end)
+    |> Enum.map(fn {currency, same} ->
+      %{
+        currency_code: currency,
+        fees: Enum.reduce(same, @zero, &Decimal.add(&2, &1.fees)),
+        taxes: Enum.reduce(same, @zero, &Decimal.add(&2, &1.taxes))
+      }
+    end)
+  end
 
   @doc "A guard's result."
   @spec guard(atom(), String.t(), boolean(), String.t()) :: guard()

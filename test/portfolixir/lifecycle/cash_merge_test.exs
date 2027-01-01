@@ -37,6 +37,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      book!: 3,
       book_cash!: 4,
       bucket!: 1,
       cash!: 2,
@@ -61,6 +62,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Costs
   alias Portfolixir.Portfolios.SecuritiesAccount
 
   setup do
@@ -874,6 +876,135 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     end
   end
 
+  describe "the cost a dropped transfer takes along (§5, amended 2027-01-01)" do
+    # User story (#1506; N-29 of the security review of 2026-11-11, D-6):
+    # As the operator folding one account into another,
+    # I want every transfer the merge drops to state the fees and taxes
+    # booked on it, before the merge and on its record,
+    # so that a cost report that shrinks with the merge was announced, and
+    # can be traced afterwards.
+    #
+    # Acceptance criteria:
+    # - Each dropped transfer carries its fees and taxes, in the currency the
+    #   cost report reads them in, whichever way the money went; one without
+    #   a cost says 0, and a transfer to a third account, which moves, is not
+    #   among them.
+    # - Their sum is what the cost report loses across the merge, to the
+    #   cent; the merged balance is the one both accounts had, because a
+    #   transfer moves its amount alone.
+    # - Nothing is booked in their place: no booking is created.
+    # - The record's manifest holds the figures of each dropped transfer, and
+    #   only of those.
+    test "each dropped transfer states what leaves the cost report", ctx do
+      %{source: s, target: t} = ctx
+      third = cash!(ctx.portfolio, "Broker cash")
+      book!(ctx, s, "deposit", "1000.00", ~D[2025-01-02])
+
+      [out, back, free] =
+        for {from, to, costs, day} <- [
+              {s, t, %{fees: "1.50", taxes: "0.25"}, ~D[2025-02-01]},
+              {t, s, %{fees: "0.40"}, ~D[2025-02-02]},
+              {s, t, %{}, ~D[2025-02-03]}
+            ],
+            do: transfer!(ctx, from, to, costs, day)
+
+      moved = transfer!(ctx, s, third, %{fees: "9.00"}, ~D[2025-02-04])
+      kept = book!(ctx, s, "fee", "5.00", ~D[2025-02-05])
+
+      before = costs_of(2025)
+      balances = Decimal.add(balance(s), balance(t))
+      preview = preview!(ctx)
+
+      assert Enum.map(
+               preview.internal_transfers,
+               &{&1.id, dec(&1.fees), dec(&1.taxes), &1.currency_code}
+             ) == [
+               {out.id, dec("1.50"), dec("0.25"), "EUR"},
+               {back.id, dec("0.40"), dec("0"), "EUR"},
+               {free.id, dec("0"), dec("0"), "EUR"}
+             ]
+
+      assert [%{currency_code: "EUR", fees: fees, taxes: taxes}] =
+               preview.internal_transfer_costs
+
+      assert {dec(fees), dec(taxes)} == {dec("1.90"), dec("0.25")}
+
+      mark = journal_mark()
+      record = merge!(ctx, false, preview)
+
+      assert costs_of(2025) == {
+               dec(Decimal.sub(elem(before, 0), fees)),
+               dec(Decimal.sub(elem(before, 1), taxes))
+             }
+
+      assert costs_of(2025) == {dec("14.00"), dec("0")}
+      assert balance(t) == dec(balances)
+
+      refute Enum.any?(
+               entries_since(mark),
+               &(&1.resource_type == "transaction" and &1.operation == :create)
+             )
+
+      for kept <- [moved, kept],
+          do: assert(Repo.get(Transaction, kept.id).cash_account_id == t.id)
+
+      assert Enum.map(
+               record.manifest["transactions"]["deleted"],
+               &Map.take(&1, ~w(id reason currency_code fees taxes))
+             ) ==
+               for(
+                 {row, fees, taxes} <- [
+                   {out, "1.5", "0.25"},
+                   {back, "0.4", "0"},
+                   {free, "0", "0"}
+                 ],
+                 do: %{
+                   "id" => row.id,
+                   "reason" => "internal_transfer",
+                   "currency_code" => "EUR",
+                   "fees" => fees,
+                   "taxes" => taxes
+                 }
+               )
+    end
+
+    # User story (#1506):
+    # As the operator who approved the cost the merge takes out of the
+    # report,
+    # I want a merge refused when that cost was corrected since,
+    # so that I never confirm one figure and lose another.
+    #
+    # Acceptance criteria:
+    # - A dropped transfer's fee or tax edited after the preview answers
+    #   plan_changed; the fresh preview states the new figure; nothing is
+    #   written, and the fresh digest merges.
+    test "a cost corrected after the preview refuses the merge", ctx do
+      transfer = transfer!(ctx, ctx.source, ctx.target, %{fees: "1.50"}, ~D[2025-02-01])
+
+      for {edit, figures} <- [
+            {%{fees: "2.50"}, {"2.5", "0"}},
+            {%{taxes: "0.10"}, {"2.5", "0.1"}}
+          ] do
+        preview = preview!(ctx)
+        {:ok, _} = Ledger.update_transaction(agent(), Repo.reload!(transfer), edit)
+        before = fingerprint()
+
+        assert {:error, {:plan_changed, fresh}} =
+                 try_merge(ctx, %{plan_digest: preview.plan_digest})
+
+        assert [%{fees: fees, taxes: taxes}] = fresh.internal_transfers
+        assert {dec(fees), dec(taxes)} == {dec(elem(figures, 0)), dec(elem(figures, 1))}
+        assert fingerprint() == before
+      end
+
+      assert %MergeRecord{} = merge!(ctx, nil)
+    end
+
+    test "an account pair without a transfer states no cost", ctx do
+      assert %{internal_transfers: [], internal_transfer_costs: []} = preview!(ctx)
+    end
+  end
+
   describe "refusals and consent (§7 guards, §8, §10, §16 invariant 13)" do
     # User story (with #965; ADR-0054 §4):
     # As the operator about to merge the wrong pair,
@@ -1283,6 +1414,23 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   defp book!(ctx, account, type, amount, date),
     do: book_cash!(%{portfolio: ctx.portfolio, cash: account}, type, amount, date)
 
+  # A transfer of 10.00 with the costs booked on it.
+  defp transfer!(ctx, from, to, costs, date) do
+    book!(
+      ctx,
+      "cash_transfer",
+      Map.merge(
+        %{
+          cash_account_id: from.id,
+          counter_cash_account_id: to.id,
+          gross_amount: "10.00",
+          date: date
+        },
+        costs
+      )
+    )
+  end
+
   # A buy without an amount: 0.333333333333 at 3.333333, so the balance
   # carries 1.111110999998888889, more places than an amount holds.
   defp fraction_buy!(depot, cash, fund, date),
@@ -1301,6 +1449,15 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       balances = balances_at(rows, date)
       {date, dec(Decimal.add(balances.(ctx.source.id), balances.(ctx.target.id)))}
     end)
+  end
+
+  # The fees and the taxes the cost report (GET /api/v1/costs) states for
+  # `year`.
+  defp costs_of(year) do
+    case Enum.find(Costs.report(base_currency: "EUR").annual, &(&1.year == year)) do
+      nil -> {dec("0"), dec("0")}
+      %{fees_total: fees, taxes_total: taxes} -> {dec(fees), dec(taxes)}
+    end
   end
 
   defp merged_balances(ctx, dates) do

@@ -9,7 +9,9 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
   kinds of row, each journaled with its hash retired:
 
     * the security transfers between S and T, void once both legs are one
-      depot (§5, reason `internal_transfer`);
+      depot (§5, reason `internal_transfer`); the fees and taxes the cost
+      report counted on them leave it, and the preview and the record state
+      them;
     * the source rows paired with a target row of equal #533 key (§8), and
       only when the operator chose `collapse_key_equal: true` (reason
       `collapsed_duplicate`, superseded by the paired target row).
@@ -41,11 +43,11 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
 
   ## The preview (`preview/2`) — a read
 
-  Both depots, the guards, the transfers the merge deletes, the key-equal
-  pairs, each position's bucket plan, the former names the target gains and —
-  because the choice is not an input (§10) — the outcome of **both** values of
-  `collapse_key_equal`: every affected position (every security S holds rows
-  of) with its quantity, moving-average cost and realized result for S and T
+  Both depots, the guards, the transfers the merge deletes with what each had
+  cost, the key-equal pairs, each position's bucket plan, the former names
+  the target gains and — because the choice is not an input (§10) — the
+  outcome of **both** values of `collapse_key_equal`: every affected position
+  (every security S holds rows of) with its quantity, moving-average cost and realized result for S and T
   before and for T after (`Portfolixir.Ledger.position_figures/3`: every
   booking of the security in the portfolio, a third depot's included, cut
   at today as the holdings read is; the cost basis is legitimately restated,
@@ -125,6 +127,7 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
   alias Portfolixir.Lifecycle.MergeWriter
   alias Portfolixir.Lifecycle.PlanDigest
   alias Portfolixir.Lifecycle.PositionMembership
+  alias Portfolixir.Portfolios.Costs
   alias Portfolixir.Portfolios.SecuritiesAccount
   alias Portfolixir.Repo
 
@@ -517,7 +520,7 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
       figure_rows: data.figure_rows,
       source_buckets: data.source_buckets,
       target_buckets: data.target_buckets,
-      transfers: transfers,
+      transfers: Repo.preload(transfers, :cash_account),
       s_rows: s_rows,
       t_rows: t_rows,
       s_all: s_all,
@@ -817,6 +820,8 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
       target: depot_view(plan.target, plan.t_all, plan.target_buckets),
       guards: plan.guards,
       internal_transfers: Enum.map(plan.transfers, &transfer_view/1),
+      internal_transfer_costs:
+        plan.transfers |> Enum.map(&Costs.booked/1) |> MergeFlow.cost_sums(),
       key_equal_pairs: Enum.map(plan.pairs, &pair_view/1),
       choice_required: plan.pairs != [],
       position_buckets: Enum.map(plan.memberships, &membership_view/1),
@@ -852,6 +857,7 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
       counter_securities_account_id: row.counter_securities_account_id,
       retires_hash: row.import_hash != nil
     }
+    |> Map.merge(Costs.booked(row))
   end
 
   defp pair_view({source_row, target_row}) do
@@ -1201,6 +1207,7 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
               superseded_by: by,
               import_hash: row.import_hash
             }
+            |> Map.merge(MergeFlow.dropped_cost(row, reason))
           end)
       },
       position_bucket_overrides: overrides,

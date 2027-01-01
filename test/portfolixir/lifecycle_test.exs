@@ -256,7 +256,21 @@ defmodule Portfolixir.LifecycleTest do
     #   `deleted_by_reason` beside it counts the reasons present, `%{}` for
     #   none; a row without a reason counts as "unknown".
     # - A manifest without removed bookings to list gets no such split.
+    # - Dropped transfers (#1506): `internal_transfer_costs` beside the split
+    #   sums the fees and taxes they carried, one entry per currency, as
+    #   decimals, so the page parses none and the API prints them; `nil`,
+    #   never 0, for a record written before a merge recorded them; no such
+    #   key where no transfer was dropped.
     test "a manifest is summarized as counts, the removed bookings per reason" do
+      transfer = fn currency, fees, taxes ->
+        %{
+          "reason" => "internal_transfer",
+          "currency_code" => currency,
+          "fees" => fees,
+          "taxes" => taxes
+        }
+      end
+
       removed = fn reasons ->
         for {reason, id} <- Enum.with_index(reasons, 1), do: %{"id" => id, "reason" => reason}
       end
@@ -282,7 +296,29 @@ defmodule Portfolixir.LifecycleTest do
                    "collapsed_duplicate" => 1,
                    "folded_anchor" => 1,
                    "collapsed_split" => 1
-                 }
+                 },
+                 "internal_transfer_costs" => nil
+               }
+             }},
+            {"what the dropped transfers cost",
+             %{
+               "transactions" => %{
+                 "deleted" => [
+                   transfer.("USD", "2", "0"),
+                   transfer.("EUR", "1.5", "0.25"),
+                   %{"reason" => "collapsed_duplicate"},
+                   transfer.("EUR", "0.4", "0")
+                 ]
+               }
+             },
+             %{
+               "transactions" => %{
+                 "deleted" => 4,
+                 "deleted_by_reason" => %{"internal_transfer" => 3, "collapsed_duplicate" => 1},
+                 "internal_transfer_costs" => [
+                   %{currency_code: "EUR", fees: Decimal.new("1.9"), taxes: Decimal.new("0.25")},
+                   %{currency_code: "USD", fees: Decimal.new("2"), taxes: Decimal.new("0")}
+                 ]
                }
              }},
             {"rows that name no reason",

@@ -202,8 +202,13 @@ einem Dialog:
    Umbuchungen zwischen den beiden, die entfallen (sie heben sich auf,
    sobald die beiden eines sind), die verknüpften Depots, die umziehen, und
    die gesetzten Salden, die angepasst werden — jeder mit seinem Datum und
-   seinem Wert danach — oder entfallen. Für Depots zeigt sie je betroffener
-   Position Stückzahl, Durchschnittskosten und *Realisiert (gleit. Ø)* — das
+   seinem Wert danach — oder entfallen. Eine entfallende Umbuchung, die eine
+   Gebühr oder Steuer gekostet hat, steht mit beiden in der Liste, bei
+   Geldkonten wie bei Depots, darunter ihre Summe: Sie entfallen mit der
+   Umbuchung unter *Cashflow → Kosten*, und an ihrer Stelle wird nichts
+   gebucht (seit Sprint 45, Issue #1506). Kein Saldo ändert sich dadurch,
+   denn eine Umbuchung bewegt nur ihren Betrag. Für Depots zeigt die
+   Vorschau je betroffener Position Stückzahl, Durchschnittskosten und *Realisiert (gleit. Ø)* — das
    Ergebnis des Depots nach gleitendem Durchschnitt — vorher und nachher
    sowie einen Split, dessen Rundung sich unterscheidet, sobald beide
    Historien vereint sind. Diese Zahlen falten jede Buchung des Wertpapiers
@@ -319,7 +324,9 @@ heißt es *die neuesten 100*. Jede Zeile nennt:
   eine Zeile je Tabelle, die die Zusammenführung geändert hat — verschobene
   und entfernte Buchungen, jede Entfernung mit ihrem Grund (*Duplikat
   entfernt*, *interne Umbuchung entfallen*, *gesetzter Saldo desselben Tages
-  entfallen*, *Split zusammengelegt*), gesetzte Salden, frühere Namen, Kurse,
+  entfallen*, *Split zusammengelegt*), die Gebühren und Steuern, die mit
+  entfallenen Umbuchungen aus den Kosten fielen (*nicht festgehalten* bei
+  einer Zusammenführung vor Sprint 45), gesetzte Salden, frühere Namen, Kurse,
   Klassifizierungen, Buckets der Position und Ähnliches —, dann Ihre Wahl für
   gleiche Buchungen und bei einem Wertpapier die ISIN, wo die Quelle eine
   trug (#1067), und die bestandene

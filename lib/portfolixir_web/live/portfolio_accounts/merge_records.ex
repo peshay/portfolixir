@@ -33,6 +33,8 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
   alias Portfolixir.Lifecycle
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PortfolioAccounts.MergePreview
+  alias PortfolixirWeb.PrivacyMode
 
   # The API's default page; at the limit the summary says "the newest 100"
   # (UX-DR26), which is why one more record is read than is shown.
@@ -50,6 +52,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
     ["transactions", "deleted_by_reason", "internal_transfer"] => :bookings,
     ["transactions", "deleted_by_reason", "folded_anchor"] => :bookings,
     ["transactions", "deleted_by_reason", "collapsed_split"] => :bookings,
+    ["transactions", "internal_transfer_costs"] => :transfer_costs,
     ["transactions", "restated"] => :set_balances,
     ["restated_anchors"] => :set_balances,
     ["securities_accounts", "repointed"] => :linked_depots,
@@ -92,6 +95,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
   # last (board 02, ③).
   @lines [
     :bookings,
+    :transfer_costs,
     :set_balances,
     :linked_depots,
     :quotes,
@@ -123,6 +127,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
   @doc "The fixed label of a disclosure line."
   @spec line_label(atom()) :: String.t()
   def line_label(:bookings), do: pgettext("merge record", "Bookings")
+  def line_label(:transfer_costs), do: pgettext("merge record", "Transfer costs")
   def line_label(:set_balances), do: gettext("Set balances")
   def line_label(:linked_depots), do: pgettext("merge record", "Linked depots")
   def line_label(:quotes), do: gettext("Quotes")
@@ -348,7 +353,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
       <dl class="merge-manifest__counts">
         <%= for {label, value} <- @lines do %>
           <dt><%= label %></dt>
-          <dd><%= value %></dd>
+          <dd><%= PrivacyMode.html(value) %></dd>
         <% end %>
       </dl>
       <p class="merge-manifest__basis">
@@ -489,6 +494,17 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
         Enum.map(named, fn {reason, n} -> nonzero(n, &removed_for(reason, &1)) end) ++
         [nonzero(unnamed, &ngettext("%{count} removed", "%{count} removed", &1))]
     )
+  end
+
+  # What the dropped transfers took out of the cost report (ADR-0050 §5,
+  # amended 2027-01-01). The key stands where a transfer was dropped; its
+  # null is a record written before a merge recorded the figures, which is
+  # no 0 (#1506).
+  defp line_value(:transfer_costs, _kind, summary) do
+    case summary do
+      %{"transactions" => %{"internal_transfer_costs" => costs}} -> transfer_costs(costs)
+      _no_transfer_dropped -> nil
+    end
   end
 
   defp line_value(:set_balances, _kind, summary) do
@@ -733,6 +749,20 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
               depots: pngettext("merge check", "%{count} depot", "%{count} depots", depots)
             )
         end
+    end
+  end
+
+  defp transfer_costs(nil), do: pgettext("merge record", "not recorded")
+
+  defp transfer_costs(costs) do
+    case Enum.filter(costs, &MergePreview.cost?/1) do
+      [] ->
+        nil
+
+      costs ->
+        pgettext("merge record", "%{costs}, no longer in the costs",
+          costs: MergePreview.costs_phrase(costs)
+        )
     end
   end
 

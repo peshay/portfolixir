@@ -59,6 +59,30 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
        "1 same-day set balance dropped · 1 split collapsed · 1 removed",
      "1 verschoben · 1 Duplikat entfernt · 2 interne Umbuchungen entfallen · " <>
        "1 gesetzter Saldo desselben Tages entfallen · 1 Split zusammengelegt · 1 entfernt"},
+    {"Transfer costs", "Kosten der Umbuchungen", :cash_account,
+     %{
+       "transactions.internal_transfer_costs" => [
+         %{currency_code: "EUR", fees: Decimal.new("1.504"), taxes: Decimal.new("0.25")}
+       ]
+     }, "fees 1.504 EUR, taxes 0.25 EUR, no longer in the costs",
+     "Gebühren 1,504 EUR, Steuern 0,25 EUR, nicht mehr in den Kosten"},
+    {"Transfer costs", "Kosten der Umbuchungen", :securities_account,
+     %{
+       "transactions.internal_transfer_costs" => [
+         %{currency_code: "CHF", fees: Decimal.new("0"), taxes: Decimal.new("0")},
+         %{currency_code: "EUR", fees: Decimal.new("4"), taxes: Decimal.new("0")},
+         %{currency_code: "USD", fees: Decimal.new("0"), taxes: Decimal.new("2")}
+       ]
+     }, "fees 4.00 EUR, taxes 0.00 EUR · fees 0.00 USD, taxes 2.00 USD, no longer in the costs",
+     "Gebühren 4,00 EUR, Steuern 0,00 EUR · Gebühren 0,00 USD, Steuern 2,00 USD, nicht mehr in den Kosten"},
+    {"Transfer costs", "Kosten der Umbuchungen", :cash_account,
+     %{
+       "transactions.internal_transfer_costs" => [
+         %{currency_code: "EUR", fees: Decimal.new("0"), taxes: Decimal.new("0")}
+       ]
+     }, nil, nil},
+    {"Transfer costs", "Kosten der Umbuchungen", :cash_account,
+     %{"transactions.internal_transfer_costs" => nil}, "not recorded", "nicht festgehalten"},
     {"Set balances", "Gesetzte Salden", :cash_account,
      %{"transactions.restated" => 2, "restated_anchors" => 1},
      "2 adjusted · 1 now covers both accounts", "2 angepasst · 1 gilt jetzt für beide Konten"},
@@ -179,6 +203,9 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
   # - Each line has a fixed label in both languages, names every figure of
   #   its table that is not zero, and is left out without one; a removed
   #   booking no reason explains is said as removed.
+  # - Dropped transfers state the fees and taxes that left the costs, per
+  #   currency with every digit; a record written before a merge recorded
+  #   them says "not recorded", never 0 (#1506).
   # - An ISIN only the source had is named on the ISIN line and not counted
   #   among the adopted fields; a blank one is none.
   # - Without an ISIN on either side, or with two and no recorded choice, there
@@ -209,6 +236,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
   test "the lines keep one order" do
     figures = %{
       "transactions.moved" => 1,
+      "transactions.internal_transfer_costs" => nil,
       "transactions.restated" => 1,
       "securities_accounts.repointed" => 1,
       "quotes.moved" => 1,
@@ -233,6 +261,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
 
     assert in_locale("en", labels) == [
              "Bookings",
+             "Transfer costs",
              "Set balances",
              "Linked depots",
              "Quotes",
@@ -253,6 +282,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
 
     assert in_locale("de", labels) == [
              "Buchungen",
+             "Kosten der Umbuchungen",
              "Gesetzte Salden",
              "Verknüpfte Depots",
              "Kurse",

@@ -2867,7 +2867,11 @@ Example quote sync response:
     `bucket_ids` and `former_names`; `guards`; `linked_depots` (the source's,
     which move to the target);
   - `internal_transfers`: the transfers between the two, which the merge
-    deletes — both legs become one account;
+    deletes — both legs become one account —, each with its `fees` and
+    `taxes` in `currency_code`, the currency `GET /api/v1/costs` reads them
+    in; `internal_transfer_costs`, their sum per currency (`[]` without a
+    transfer), which leaves that report with them; nothing is booked in its
+    place (since Sprint 45, `transfer_costs_basis`);
   - `key_equal_pairs`: a source booking whose day, kind and amounts equal a
     target booking's, paired one to one, lowest id first, and
     `choice_required` when there is one;
@@ -2929,7 +2933,8 @@ Example quote sync response:
   and is never preselected: ask the operator. It answers `201 Created` with
   the **merge record** (`id`, `kind`, `source_id`, `target_id`,
   `portfolio_id`, `source_snapshot`, `manifest` — every booking moved,
-  restated or deleted, the depots re-pointed, the bucket links removed, the
+  restated or deleted (a dropped transfer with its `fees`, `taxes` and
+  `currency_code`), the depots re-pointed, the bucket links removed, the
   names appended, the choice, `null` where the preview listed no
   `key_equal_pairs` —, `plan_digest`, `actor_type`, `actor_label`,
   `inserted_at`) and `already_applied: false`. In one transaction, one
@@ -3007,7 +3012,10 @@ Example quote sync response:
   - `source` and `target`, each with its `cash_account_id`, `bucket_ids` (the
     default set), `former_names` and `transaction_count`; `guards`;
   - `internal_transfers`: the security transfers between the two, which the
-    merge deletes — both legs become one depot;
+    merge deletes — both legs become one depot —, each with its `fees` and
+    `taxes` in `currency_code`, and `internal_transfer_costs`, their sum per
+    currency, as for a cash account (since Sprint 45,
+    `transfer_costs_basis`);
   - `key_equal_pairs`: a source booking whose day, kind, security, cash
     account and amounts equal a target booking's, paired one to one, lowest
     id first, each naming both depot legs (`securities_account_id`,
@@ -3162,8 +3170,12 @@ Example quote sync response:
   `transactions.deleted` (still every booking the merge removed)
   `transactions.deleted_by_reason`, the same rows counted per reason
   (`internal_transfer`, `collapsed_duplicate`, `folded_anchor`,
-  `collapsed_split`; only the reasons present, `{}` when none), and the
-  operator's choices as given — `collapse_key_equal` only where the merge
+  `collapsed_split`; only the reasons present, `{}` when none),
+  `transactions.internal_transfer_costs` where a transfer between the two was
+  dropped — the `fees` and `taxes` that left the cost report with it, one
+  entry per `currency_code`, and `null` for a merge recorded before Sprint
+  45, which means not recorded, never 0 —, and the operator's choices as
+  given — `collapse_key_equal` only where the merge
   had key-equal pairs, a security merge's `identity_choice` and
   `isin_changed_on` only where it made that choice (a record written by an
   earlier version may hold them as sent). `meta` carries `order`, `count`

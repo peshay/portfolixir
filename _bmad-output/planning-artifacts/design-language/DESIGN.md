@@ -3145,7 +3145,10 @@ adds. Built by Sprint 16 Lane L5a in
   removed under it; a basis line (as of today, computed from the bookings,
   checked before saving); `.merge-counts` (bookings that move, transfers
   dropped, set balances adjusted and dropped, equal bookings, and — board 13
-  — the linked depots that move); the restated set balances as a table
+  — the linked depots that move); the dropped transfers that had cost a fee
+  or a tax as a table (Date · Amount, for a depot Security · Quantity ·
+  Fees · Taxes) over their sum, in both kinds, and no table where none had
+  (ADR-0050 §5, #1506); the restated set balances as a table
   (Date · Account · Set · + other account · After), each only where the
   merge changes it; the equal bookings as `fieldset.merge-choice` with its
   table and two `.merge-option` radios, **neither checked**, each stating

@@ -3139,7 +3139,12 @@ Beispiel-Antwort für Kurssynchronisierung:
     `transaction_count`, `bucket_ids` und `former_names`; `guards`;
     `linked_depots` (die der Quelle, die zum Ziel wechseln);
   - `internal_transfers`: die Umbuchungen zwischen beiden, die die
-    Zusammenführung löscht — beide Seiten werden ein Konto;
+    Zusammenführung löscht — beide Seiten werden ein Konto —, je mit `fees`
+    und `taxes` in `currency_code`, der Währung, in der
+    `GET /api/v1/costs` sie liest; `internal_transfer_costs`, ihre Summe je
+    Währung (`[]` ohne Umbuchung), die mit ihnen aus diesem Bericht
+    entfällt; an ihrer Stelle wird nichts gebucht (seit Sprint 45,
+    `transfer_costs_basis`);
   - `key_equal_pairs`: eine Buchung der Quelle, deren Tag, Art und Beträge
     denen einer Buchung des Ziels gleichen, eins zu eins gepaart, kleinste
     ID zuerst, und `choice_required`, sobald es eine gibt;
@@ -3206,7 +3211,8 @@ Beispiel-Antwort für Kurssynchronisierung:
   und nennt, wie viele —, und nie vorbelegt: den Operator fragen. Die
   Antwort ist `201 Created` mit dem **Zusammenführungsprotokoll** (`id`,
   `kind`, `source_id`, `target_id`, `portfolio_id`, `source_snapshot`,
-  `manifest` — jede verschobene, angepasste oder gelöschte Buchung, die
+  `manifest` — jede verschobene, angepasste oder gelöschte Buchung (eine
+  entfallene Umbuchung mit `fees`, `taxes` und `currency_code`), die
   umgehängten Depots, die entfernten Bucket-Verknüpfungen, die angehängten
   Namen, die Wahl, `null`, wo die Vorschau keine `key_equal_pairs` nannte
   —, `plan_digest`, `actor_type`, `actor_label`,
@@ -3293,7 +3299,9 @@ Beispiel-Antwort für Kurssynchronisierung:
   - `source` und `target`, je mit `cash_account_id`, `bucket_ids` (der
     Standardmenge), `former_names` und `transaction_count`; `guards`;
   - `internal_transfers`: die Wertpapierumbuchungen zwischen beiden, die die
-    Zusammenführung löscht — beide Seiten werden ein Depot;
+    Zusammenführung löscht — beide Seiten werden ein Depot —, je mit `fees`
+    und `taxes` in `currency_code`, und `internal_transfer_costs`, ihre Summe
+    je Währung, wie beim Geldkonto (seit Sprint 45, `transfer_costs_basis`);
   - `key_equal_pairs`: eine Buchung der Quelle, deren Tag, Art, Wertpapier,
     Verrechnungskonto und Beträge denen einer Buchung des Ziels gleichen,
     eins zu eins gepaart, niedrigste ID zuerst, jede mit beiden Depot-Seiten
@@ -3469,8 +3477,12 @@ Beispiel-Antwort für Kurssynchronisierung:
   `transactions.deleted` (weiterhin jede Buchung, die die Zusammenführung
   entfernt hat) `transactions.deleted_by_reason`, dieselben Zeilen je Grund
   gezählt (`internal_transfer`, `collapsed_duplicate`, `folded_anchor`,
-  `collapsed_split`; nur die vorkommenden Gründe, `{}` wenn keine), und die
-  Wahl des Operators, wie gegeben — `collapse_key_equal` nur, wo die
+  `collapsed_split`; nur die vorkommenden Gründe, `{}` wenn keine),
+  `transactions.internal_transfer_costs`, wo eine Umbuchung zwischen beiden
+  entfiel — die `fees` und `taxes`, die mit ihr aus dem Kostenbericht
+  entfielen, ein Eintrag je `currency_code`, und `null` für eine vor Sprint 45
+  festgehaltene Zusammenführung: nicht festgehalten, nie 0 —, und die Wahl
+  des Operators, wie gegeben — `collapse_key_equal` nur, wo die
   Zusammenführung gleiche Buchungspaare hatte, bei einer
   Wertpapier-Zusammenführung `identity_choice` und `isin_changed_on` nur, wo
   sie diese Wahl getroffen hat (ein Protokoll einer früheren Version kann sie

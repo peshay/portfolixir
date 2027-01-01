@@ -201,7 +201,7 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       assert Enum.zip(texts(view, "#{counts} dt"), texts(view, "#{counts} dd")) == [
                {"5", "bookings move to Savings"},
                {"1",
-                "transfer between the two accounts is dropped — they cancel out in the balance"},
+                "transfer between the two accounts is dropped — they cancel out in the balance; no fees or taxes"},
                {"2", "set balances are adjusted — table"},
                {"2", "bookings are equal in both accounts — choice below"}
              ]

@@ -75,8 +75,9 @@ defmodule PortfolixirWeb.Browser.TablesAndMergePreviewTest do
   # - A target's name and balance are in the text colour at weight 400, its
   #   meta line muted; a disabled target's name and balance are muted, its
   #   reason at weight 400.
-  # - The balances, the sum's terms, its other answer and the two-line
-  #   figures of a phone are in tabular digits.
+  # - The balances, the sum's terms, its other answer, the two-line
+  #   figures of a phone and the cost of a dropped transfer are in tabular
+  #   digits; the dropped transfers fit the dialog's width (#1506).
   # - The sum's operators stand between its terms, and before the labels
   #   where it is a list.
   # - The merge of two securities shows their identifiers in the monospace
@@ -120,6 +121,19 @@ defmodule PortfolixirWeb.Browser.TablesAndMergePreviewTest do
           currency_code: "EUR"
         })
     end
+
+    {:ok, _transfer} =
+      Ledger.create_transaction(owner, %{
+        portfolio_id: seeded.portfolio_id,
+        cash_account_id: left.id,
+        counter_cash_account_id: right.id,
+        type: "cash_transfer",
+        date: ~D[2025-04-02],
+        gross_amount: "1234567.89",
+        fees: "1234.50",
+        taxes: "1234.25",
+        currency_code: "EUR"
+      })
 
     buckets =
       for n <- 1..6 do

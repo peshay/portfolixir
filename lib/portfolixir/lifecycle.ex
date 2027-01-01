@@ -42,6 +42,7 @@ defmodule Portfolixir.Lifecycle do
   alias Portfolixir.Journal
   alias Portfolixir.Lifecycle.CashMerge
   alias Portfolixir.Lifecycle.DepotMerge
+  alias Portfolixir.Lifecycle.MergeFlow
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Lifecycle.SecurityMerge
@@ -183,9 +184,15 @@ defmodule Portfolixir.Lifecycle do
   counted per the reason the manifest names in
   `transactions.deleted_by_reason` (`internal_transfer`,
   `collapsed_duplicate`, `folded_anchor`, `collapsed_split`; only the
-  reasons present, `%{}` when nothing was removed). `GET /api/v1/merges`
-  and the merge list on Accounts & depots both read this, so the agent and
-  the operator read the same figures (Sprint 17 V1).
+  reasons present, `%{}` when nothing was removed). Where the merge dropped
+  a transfer between its two accounts, `transactions.internal_transfer_costs`
+  sums the fees and taxes the dropped transfers took out of the cost report
+  (#1506), one `currency_code`, `fees` and `taxes` per currency, the two
+  as decimals (`t:Portfolixir.Lifecycle.MergeFlow.cost/0`), and is `nil` for
+  a record written before a merge recorded them: not recorded is never said
+  as 0. `GET /api/v1/merges` and the merge list on Accounts & depots both
+  read this, so the agent and the operator read the same figures (Sprint 17
+  V1).
   """
   @spec manifest_summary(map()) :: map()
   def manifest_summary(manifest) when is_map(manifest) do
@@ -193,7 +200,11 @@ defmodule Portfolixir.Lifecycle do
 
     case manifest do
       %{"transactions" => %{"deleted" => deleted}} when is_list(deleted) ->
-        put_in(summary, ["transactions", "deleted_by_reason"], deleted_by_reason(deleted))
+        Map.update!(summary, "transactions", fn transactions ->
+          transactions
+          |> Map.put("deleted_by_reason", deleted_by_reason(deleted))
+          |> put_transfer_costs(Enum.filter(deleted, &internal_transfer?/1))
+        end)
 
       _no_bookings ->
         summary
@@ -209,6 +220,27 @@ defmodule Portfolixir.Lifecycle do
       %{"reason" => reason} when is_binary(reason) -> reason
       _unnamed -> "unknown"
     end)
+  end
+
+  defp internal_transfer?(row), do: match?(%{"reason" => "internal_transfer"}, row)
+
+  defp put_transfer_costs(transactions, []), do: transactions
+
+  defp put_transfer_costs(transactions, transfers),
+    do: Map.put(transactions, "internal_transfer_costs", transfer_costs(transfers))
+
+  defp transfer_costs(transfers) do
+    if Enum.all?(transfers, &match?(%{"fees" => _, "taxes" => _, "currency_code" => _}, &1)) do
+      transfers
+      |> Enum.map(fn row ->
+        %{
+          currency_code: row["currency_code"],
+          fees: Decimal.new(row["fees"]),
+          taxes: Decimal.new(row["taxes"])
+        }
+      end)
+      |> MergeFlow.cost_sums()
+    end
   end
 
   @doc """

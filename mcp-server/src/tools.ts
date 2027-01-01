@@ -4457,16 +4457,17 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.cash_accounts.merge_preview",
     "Preview a cash-account merge",
-    "Preview merging a cash account (id, the source) into another cash account of the same portfolio " +
-      "(target_id, the one to keep) — a read that writes nothing (ADR-0050 §7, §10). Answers the plan_digest " +
+    "Preview merging a cash account (id, the source) into another of the same portfolio " +
+      "(target_id, kept) — a read that writes nothing (ADR-0050 §7, §10). Answers the plan_digest " +
       "portfolixir.cash_accounts.merge takes, both accounts (balance, transaction_count, bucket_ids, " +
-      "former_names), the guards, the transfers between the two (the merge deletes them), the key_equal_pairs " +
-      "(a source booking whose day, kind and amounts equal a target booking's), the names the target gains " +
-      "(former_names.after), and outcome_by_collapse_key_equal with \"false\" and \"true\": the target's " +
+      "former_names), the guards, the transfers between the two (deleted, each with its cost; " +
+      "internal_transfer_costs, the fees and taxes that leave the cost report), the key_equal_pairs " +
+      "(equal in day, kind and amounts), " +
+      "former_names.after, and outcome_by_collapse_key_equal with \"false\" and \"true\": the target's " +
       "balance and booking count after, the bookings moved and deleted, every balance anchor as stated + " +
       "other_balance = after (a restated anchor absorbs a later import row dated on or before it), the external " +
       "flows a collapse removes or moves, and the third accounts and positions a collapsed booking changes. " +
-      "Show the operator both outcomes; the choice is theirs. Decimals are strings. A pair that may not merge " +
+      "Show both outcomes; the choice is the operator's. Decimals: strings. A pair that may not merge " +
       "answers 409 with errors.code (same_account, not_live, portfolio_mismatch, currency_mismatch, " +
       "liquidity_role_mismatch, buckets_mismatch, legacy_hashed_anchor, or unstorable_anchor: a restated balance " +
       "anchor would need more than 6 decimal places — record the amount of each trade errors.bookings " +
@@ -4545,15 +4546,16 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.securities_accounts.merge_preview",
     "Preview a depot merge",
-    "Preview merging a depot (id, the source) into another depot of the same portfolio (target_id, the one to " +
-      "keep) — a read that writes nothing (ADR-0050 §7, §10). Answers the plan_digest " +
+    "Preview merging a depot (id, the source) into another of the same portfolio (target_id, " +
+      "kept) — a read that writes nothing (ADR-0050 §7, §10). Answers the plan_digest " +
       "portfolixir.securities_accounts.merge takes, both depots, the guards, the security transfers between " +
-      "the two (deleted), the key_equal_pairs (a source booking equal to a target booking in day, kind, " +
+      "the two (deleted, each with its cost; internal_transfer_costs, the fees and taxes that leave the cost " +
+      "report), the key_equal_pairs (equal in day, kind, " +
       "security, cash account and amounts), position_buckets (per security: both depots' effective buckets " +
       "and the source override's action), former_names.after, and outcome_by_collapse_key_equal with \"false\" and \"true\": the target's " +
       "booking count after, the bookings moved and deleted, positions (every security the source holds: " +
       "quantity, cost_basis, avg_cost and realized_result on the source and the target before and on the target " +
-      "after — moving-average figures, restated as both depots' lots combine; the FIFO realized gains do not " +
+      "after — moving-average, restated as the lots combine; the FIFO realized gains do not " +
       "change unless equal bookings are removed), rounding_differences (per " +
       "position and split date, the combined position rounded once less the two rounded apart — expected, " +
       "never a refusal, no bound per split), the cash accounts a collapsed booking changes, flow_changes " +
@@ -4950,16 +4952,15 @@ const declaredTools: DeclaredTool[] = [
     "portfolixir.merges.list",
     "List merges",
     "List the lifecycle merges this instance recorded (ADR-0050 §12), newest first: every merge of a cash " +
-      "account, a depot or a security into another (portfolixir.cash_accounts.merge, " +
-      "portfolixir.securities_accounts.merge, portfolixir.securities.merge). Each record carries id, kind " +
+      "account, a depot or a security into another. Each record carries id, kind " +
       "(cash_account, securities_account or security), source {id, name} (the name recorded), target {id, name, merged_into} — merged_into is null while the target lives, " +
       "otherwise the id a later merge moved it into, followed to the live end —, portfolio_id (null for a " +
-      "security), actor_type and actor_label (for a token, the name of its token entry), inserted_at, and " +
+      "security), actor_type and actor_label (a token's entry name), inserted_at, and " +
       "manifest_summary: the merge's manifest with every " +
       "list replaced by its count, transactions.deleted_by_reason (internal_transfer, collapsed_duplicate, folded_anchor, " +
-      "collapsed_split; only those present) and the operator's choices as given (each only where " +
-      "one was made). A read of a merged-away id — one security, cash " +
-      "account or depot, and every route under a security (its quotes, trades, metrics, notes, events, logo) — " +
+      "collapsed_split; only those present), transactions.internal_transfer_costs (what left the cost report with " +
+      "them, per currency; null: not recorded) and the operator's choices (where made). A read of a merged-away id — one security, cash " +
+      "account or depot, and every route under a security (quotes, trades, metrics, notes, events, logo) — " +
       "answers 404 with errors.merged_into. There is no unmerge: the record and the journal's before-images " +
       "(portfolixir.journal.list) make a merge reconstructable. limit keeps the newest records " +
       "(default 100, max 1000), echoed with truncated. The operator reads them in the Merges section at the " +
