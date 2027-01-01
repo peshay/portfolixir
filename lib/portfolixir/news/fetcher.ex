@@ -48,7 +48,10 @@ defmodule Portfolixir.News.Fetcher do
   the day's `errors` count one more (§6's `err_24h`). A 429 or a 5xx also
   backs off: `failures` counts one more and `retry_at` is the clock plus
   the feed's interval times 2^failures, at most a day (`backoff_minutes/2`).
-  A failure is the feed's own: nothing here touches another feed.
+  A failure is the feed's own: nothing here touches another feed. A feed
+  given another URL during the request answers `url_changed` and records
+  nothing, whether the old address answered or failed (#1497): the outcome
+  was the old address's, and the new one is fetched when the feed is due.
   """
 
   require Logger
@@ -121,9 +124,7 @@ defmodule Portfolixir.News.Fetcher do
 
         case parse(body) do
           {:ok, items} ->
-            {:ok, summary} = Ingest.ingest(feed, items, now)
-            record(actor, feed, now, :ok)
-            {:ok, summary}
+            ingested(actor, feed, now, Ingest.ingest(feed, items, now))
 
           {:error, code} ->
             failed(actor, feed, now, code)
@@ -134,9 +135,19 @@ defmodule Portfolixir.News.Fetcher do
     end
   end
 
+  defp ingested(actor, feed, now, {:ok, summary}) do
+    record(actor, feed, now, :ok)
+    {:ok, summary}
+  end
+
+  # The record is the new address's, which nobody has fetched yet.
+  defp ingested(_actor, _feed, _now, {:error, :url_changed}), do: {:error, "url_changed"}
+
   defp failed(actor, feed, now, code) do
-    record(actor, feed, now, {:error, code})
-    {:error, code}
+    case record(actor, feed, now, {:error, code}) do
+      :ok -> {:error, code}
+      :url_changed -> {:error, "url_changed"}
+    end
   end
 
   defp clock(opts) do
@@ -276,18 +287,26 @@ defmodule Portfolixir.News.Fetcher do
   @doc """
   Records a failure the fetch could not record itself (its task raised or
   was killed, `Portfolixir.News.Scheduler`): `last_fetch_at`, `last_error`
-  and one more error in the day's row, as `fetch/2` records one.
+  and one more error in the day's row, as `fetch/2` records one; nothing
+  when the stored feed has another URL than `feed`.
   """
   @spec record_failure(Feed.t(), DateTime.t(), code()) :: :ok
-  def record_failure(%Feed{} = feed, %DateTime{} = now, code) when is_binary(code),
-    do: record(actor(), feed, now, {:error, code})
+  def record_failure(%Feed{} = feed, %DateTime{} = now, code) when is_binary(code) do
+    _recorded = record(actor(), feed, now, {:error, code})
+    :ok
+  end
 
   defp actor, do: Actor.system_job("news_fetch")
 
-  defp record(%Actor{label: job}, %Feed{id: id}, now, outcome) do
+  # `:url_changed` when the feed has another URL than the one fetched: its
+  # record is the new address's.
+  defp record(%Actor{label: job}, %Feed{id: id, url: fetched}, now, outcome) do
     case Repo.get(Feed, id) do
       nil ->
         :ok
+
+      %Feed{url: url} when url != fetched ->
+        :url_changed
 
       feed ->
         if match?({:error, _code}, outcome), do: Ingest.add_to_day(id, now, errors: 1)
