@@ -1,15 +1,15 @@
 defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
-  # The widget „Crashes im Vergleich“ on the template, its figures compared
+  # The widget „Crashes im Vergleich“ on a dashboard, its figures compared
   # with the crash routes' answers for the same window and universe. The order
   # of its windows, their days to recover and a tile with one window or none
   # are test/portfolixir_web/dashboard/widgets/crashes_test.exs.
   # group: :crash_benchmark -- the modules that choose the crash benchmark
-  # never run at the same time (`Portfolixir.LockTable` row 27). It reads the
-  # template, so it stores no dashboard, whose group is another.
+  # never run at the same time (`Portfolixir.LockTable` row 27).
   use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest
   import Portfolixir.CrashFixtures, only: [crash_world!: 0, manual_window!: 3]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.WorldFixtures, only: [base_world: 0, day: 1, deposit!: 3]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
@@ -28,6 +28,9 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
   alias PortfolixirWeb.Format
 
   @tile "#dashboard-crashes "
+
+  defp open_tile(conn),
+    do: open(conn, "/dashboards/#{dashboard!("Crashes", stacked([{"crashes", "L"}])).id}")
 
   # The losers' first entry and the benchmark's return over a window, as the
   # rankings route answers them.
@@ -64,7 +67,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
     listed = api_data("/api/v1/crashes")
     assert {length(listed["detected"]), length(listed["manual"])} == {3, 1}
 
-    view = open(conn, "/")
+    view = open_tile(conn)
 
     for {universe, label, dip_lowest} <- [
           {"held", "Lowest in the depot", "Synthetic Holding"},
@@ -137,7 +140,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
   #   line, no table, and no word for a benchmark in its footer.
   test "without a crash benchmark the widget says so", %{conn: conn} do
     deposit!(base_world(), "1000", day(-30))
-    view = open(conn, "/")
+    view = open_tile(conn)
 
     assert text(view, @tile <> "[data-role='crashes-empty']") ==
              "No crash benchmark chosen: the windows are detected on its closes."

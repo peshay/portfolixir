@@ -25,7 +25,7 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
        {"performance", "XL", 1, 3},
        {"allocation_drift", "L", 1, 7},
        {"movers", "L", 7, 7},
-       {"crashes", "L", 1, 11},
+       {"dips", "L", 1, 11},
        {"bitcoin_cycle", "L", 7, 11},
        {"sale_review", "L", 1, 15},
        {"due", "M", 7, 15},
@@ -65,18 +65,18 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
        {"performance", "L", 1, 5},
        {"movers", "L", 7, 5},
        {"distance_to_high", "L", 1, 9},
-       {"crashes", "L", 7, 9}
+       {"dips", "L", 7, 9}
      ]},
     {"pullbacks", "theme", false, {"Pullbacks", "Rücksetzer"},
-     {"the falls compared, short tops and flops, rebounders",
-      "Crashes im Vergleich, kurze Tops und Flops, Erholer"},
+     {"the falls and the recoveries compared, short tops and flops",
+      "Rückgänge und Erholungen im Vergleich, kurze Tops und Flops"},
      [
        {"crash_chart", "XL", 1, 1},
        {"crash_chart", "L", 1, 5, %{"period" => "1m"}},
-       {"crashes", "L", 7, 5},
+       {"dips", "L", 7, 5},
        {"movers", "L", 1, 9, %{"period" => "1w"}},
        {"movers", "L", 7, 9, %{"period" => "1m"}},
-       {"rebounders", "XL", 1, 13}
+       {"dips", "XL", 1, 13, %{"mode" => "recovery"}}
      ]}
   ]
 
@@ -120,7 +120,8 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
   # - The gallery offers the templates of the table in its order, the starters
   #   before the themes, each with its group, its title and its line in the
   #   page's language; only „Krypto Lover“ asks for a scope.
-  # - Each layout holds exactly its widgets, pinned periods included, and
+  # - Each layout holds exactly its widgets, pinned periods and the view „Dips
+  #   im Vergleich“ opens with included, and
   #   passes the validation unchanged, so its copy saves.
   # - A template is found by its key as a string and by nothing else.
   test "each template holds its widgets, its group and its words" do

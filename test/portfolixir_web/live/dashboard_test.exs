@@ -96,7 +96,7 @@ defmodule PortfolixirWeb.DashboardTest do
           {"dashboard-performance", "stack-skeleton"},
           {"dashboard-allocation-drift", "allocation-drift-skeleton"},
           {"dashboard-movers", "movers-skeleton"},
-          {"dashboard-crashes", "crashes-skeleton"},
+          {"dashboard-dips", "dips-skeleton"},
           {"dashboard-trades", "trades-card-skeleton"},
           {"dashboard-snapshots", "snapshots-skeleton"}
         ] do

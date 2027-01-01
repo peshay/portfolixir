@@ -41,6 +41,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `item/4,5`, `stacked/1`, `every_kind_stacked/0`, `dashboard!/2,3`, `template_copy!/1` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, every kind in every size on such layouts, a stored dashboard with or without a view of its own, a stored copy of a template. |
 | `fill_menu!/1` | `Portfolixir.DashboardFixtures` | A number of dashboards without a widget, up to the most an instance keeps. |
 | `overview_until_sprint33_layout/0` | `Portfolixir.DashboardFixtures` | The Overview's layout as releases up to Sprint 33 stored it. |
+| `crash_kinds_until_sprint44_layout/1`, `crash_kinds_as_dips_layout/1` | `Portfolixir.DashboardFixtures` | A layout of the two crash kinds as releases up to Sprint 43 stored it, and as the migration leaves it. |
 | `load_seed!/0,1`, `seed_output!/0,1`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, what it printed, also as a run on another day, and the wait for a dashboard drawn over it. |
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
 | `answer/3` | `PortfolixirWeb.MergeFlowsCase` | A choice of a merge dialog, answered by the card that says it. |

@@ -41,7 +41,7 @@ defmodule Portfolixir.Dashboards.Templates do
       %{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 3, "settings" => %{}},
       %{"kind" => "allocation_drift", "size" => "L", "col" => 1, "row" => 7, "settings" => %{}},
       %{"kind" => "movers", "size" => "L", "col" => 7, "row" => 7, "settings" => %{}},
-      %{"kind" => "crashes", "size" => "L", "col" => 1, "row" => 11, "settings" => %{}},
+      %{"kind" => "dips", "size" => "L", "col" => 1, "row" => 11, "settings" => %{}},
       %{"kind" => "bitcoin_cycle", "size" => "L", "col" => 7, "row" => 11, "settings" => %{}},
       %{"kind" => "sale_review", "size" => "L", "col" => 1, "row" => 15, "settings" => %{}},
       %{"kind" => "due", "size" => "M", "col" => 7, "row" => 15, "settings" => %{}},
@@ -190,7 +190,7 @@ defmodule Portfolixir.Dashboards.Templates do
   #
   # „Krypto Lover“ (board 09's simulation): the cycle at XL, then the
   # performance and the tops and flops, the distance to the high and the
-  # crashes at L; it asks for a scope, the operator's crypto view.
+  # dips at L; it asks for a scope, the operator's crypto view.
   @krypto_lover %{
     key: "krypto_lover",
     title: "Crypto Lover",
@@ -201,15 +201,16 @@ defmodule Portfolixir.Dashboards.Templates do
       %{"kind" => "performance", "size" => "L", "col" => 1, "row" => 5, "settings" => %{}},
       %{"kind" => "movers", "size" => "L", "col" => 7, "row" => 5, "settings" => %{}},
       %{"kind" => "distance_to_high", "size" => "L", "col" => 1, "row" => 9, "settings" => %{}},
-      %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 9, "settings" => %{}}
+      %{"kind" => "dips", "size" => "L", "col" => 7, "row" => 9, "settings" => %{}}
     ]
   }
 
   # „Rücksetzer“ as board 11 draws it (D-15; the owner's description of
   # 2026-11-25; the name the owner's silence kept): the crash chart over
-  # the year and pinned to 1M as the zoom, the crashes compared, the tops
-  # and flops pinned to 1W and to 1M, the rebounders. The board's tops and
-  # flops tiles are 6 × 4, the kind's L (it takes no M).
+  # the year and pinned to 1M as the zoom, the dips compared, the tops and
+  # flops pinned to 1W and to 1M, the dips again in „Erholt“ (Sprint 44 W3:
+  # both were kinds of their own). The board's tops and flops tiles are
+  # 6 × 4, the kind's L (it takes no M).
   @pullbacks %{
     key: "pullbacks",
     title: "Pullbacks",
@@ -224,7 +225,7 @@ defmodule Portfolixir.Dashboards.Templates do
         "row" => 5,
         "settings" => %{"period" => "1m"}
       },
-      %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 5, "settings" => %{}},
+      %{"kind" => "dips", "size" => "L", "col" => 7, "row" => 5, "settings" => %{}},
       %{
         "kind" => "movers",
         "size" => "L",
@@ -239,7 +240,13 @@ defmodule Portfolixir.Dashboards.Templates do
         "row" => 9,
         "settings" => %{"period" => "1m"}
       },
-      %{"kind" => "rebounders", "size" => "XL", "col" => 1, "row" => 13, "settings" => %{}}
+      %{
+        "kind" => "dips",
+        "size" => "XL",
+        "col" => 1,
+        "row" => 13,
+        "settings" => %{"mode" => "recovery"}
+      }
     ]
   }
 
@@ -356,7 +363,11 @@ defmodule Portfolixir.Dashboards.Templates do
     do: pgettext("dashboard template", "cycle, halving, a crypto view")
 
   def subtitle("pullbacks"),
-    do: pgettext("dashboard template", "the falls compared, short tops and flops, rebounders")
+    do:
+      pgettext(
+        "dashboard template",
+        "the falls and the recoveries compared, short tops and flops"
+      )
 
   # --- S32 W2 begin ---
   def subtitle("allocation_targets"),
