@@ -279,6 +279,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     # - On a dashboard scoped to a view, „Regeln bearbeiten →“ of „Eigene
     #   Regeln“ opens /risk?view=<id>; a lens widget's foot leads nowhere
     #   since Sprint 41 F4 (its „Ganze Ansicht“ opened the same).
+    # - On one at Everything it opens /risk?view=total, so the page shows
+    #   Everything whatever view this browser remembers; Risk's way back
+    #   keeps the view it shows (#1620: no other control changes it there).
     # - The lens' and the rules' read for a view that no longer exists
     #   answer what they answer for Everything.
     test "the figures and the way to the tab keep the view, and a deleted view reads Everything",
@@ -301,6 +304,10 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       href = "/risk?view=#{scope.id}"
       assert Floki.find(page, "#dashboard-concentration .widget__foot a") == []
       assert [_] = Floki.find(page, "#dashboard-own-rules a[href='#{href}']")
+
+      everything = dashboard!("Alles", layout, nil)
+      page = conn |> open("/dashboards/#{everything.id}") |> document()
+      assert [_] = Floki.find(page, "#dashboard-own-rules a[href='/risk?view=total']")
 
       gone = view!("Weg", :all)
       {:ok, _} = Buckets.delete_view(Actor.owner_ui(), gone)
@@ -357,7 +364,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       assert text(Floki.find(widget, "[data-role='policy-rules-summary']")) =~ "1 breached"
       assert text(Floki.find(widget, "[data-role='policy-rules-summary']")) =~ ~r/^1 breached · /
       assert Floki.find(widget, "[phx-click='edit_rule'], [phx-click='new_rule']") == []
-      assert [_] = Floki.find(widget, "a[href='/risk'][data-role='own-rules-edit']")
+      assert [_] = Floki.find(widget, "a[href='/risk?view=total'][data-role='own-rules-edit']")
 
       tab = conn |> open("/risk") |> document()
 

@@ -372,8 +372,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
   end
 
   # The tab, where the dialog makes and changes a rule, on the scope.
-  defp full_href(nil), do: "/risk"
-  defp full_href(view_id), do: "/risk?" <> URI.encode_query([{"view", view_id}])
+  # Everything is named too: the page would open the view this browser
+  # remembers, and a new rule belongs to the view the page shows.
+  defp full_href(view_id), do: "/risk?" <> URI.encode_query([{"view", view_id || "total"}])
 
   # -- helpers moved from the tab (Sprint 32 W4) --------------------------------------
 

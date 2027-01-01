@@ -104,6 +104,7 @@ defmodule PortfolixirWeb.StartersMenuTest do
   # - With the starters stored, /snapshots, /risk, /tax and /predictions each
   #   link the dashboard that came from its template, by the name it carries
   #   now, and the menu marks that dashboard.
+  # - Risk's link keeps the view Risk shows; the other pages read no view.
   # - Without one, no page shows the link, and the menu marks „Alle Widgets“.
   # - No page draws the tab bar of the area that is gone.
   test "a page of forms leads back to its dashboard", %{conn: conn} do
@@ -140,13 +141,20 @@ defmodule PortfolixirWeb.StartersMenuTest do
       address = "/dashboards/#{stored[template].id}"
       link = Floki.find(doc, "a[data-role='dashboard-back']")
 
-      assert {path, Enum.map(link, &href/1)} == {path, [address]}
+      back = if path == "/risk", do: address <> "?scope=total", else: address
+      assert {path, Enum.map(link, &href/1)} == {path, [back]}
 
       assert {path, Floki.text(link)} == {path, "←Dashboard #{names[template]}"}
 
       assert {path, current(doc)} == {path, [address]}
       assert Floki.find(doc, "#area-tabs") == []
     end
+
+    view = view!("Kern", :all)
+    doc = conn |> page("/risk?view=#{view.id}") |> Floki.parse_document!()
+
+    assert doc |> Floki.find("a[data-role='dashboard-back']") |> Enum.map(&href/1) ==
+             ["/dashboards/#{stored["risk"].id}?scope=#{view.id}"]
   end
 
   defp current(doc),
