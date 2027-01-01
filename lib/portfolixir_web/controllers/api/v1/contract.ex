@@ -116,7 +116,13 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "position valued at 0, one without a price, and one without a target of its own " <>
           "in a category without a target or in no category. computation_basis gains " <>
           "unit_price and hint_basis, a line each. For Core held 600 above 540 in ten " <>
-          "shares: rebalance_quantity 1, unit_price 60, hint_basis category_share"
+          "shares: rebalance_quantity 1, unit_price 60, hint_basis category_share",
+        "GET /api/v1/portfolios/:portfolio_id/allocation " <>
+          "(portfolixir.portfolios.allocation), added: unvalued_position_count, an integer, " <>
+          "on the payload and on every category: the held securities without a value, which " <>
+          "no weight and no position entry holds; a category's counts those of its " <>
+          "subcategories too, the payload's the whole scope's. A security held in several " <>
+          "depots counts once; unvalued_count, a holding per depot, is as it was"
       ],
       removed_endpoints: [],
       removed_tools: [],

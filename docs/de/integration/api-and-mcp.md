@@ -5222,7 +5222,11 @@ Beispiel-Payloads für Konten:
   eine gehaltene Position bewertet ist, `quote_date` (unten) den einer
   Position ohne Bestand. Mit den Positionszeilen nennt `computation_basis` im
   Payload, was der Drift-Anteil (`drift_value`), `unit_price` und
-  `hint_basis` sind, und diese Lücken. Einträge kommen größte zuerst,
+  `hint_basis` sind, und diese Lücken. Ein gehaltenes Wertpapier ohne Wert
+  (ohne Kurs oder ohne Wechselkurs) steht in keinem Gewicht und in keiner
+  Positionszeile: `unvalued_position_count` (Ganzzahl) zählt solche
+  Wertpapiere, an einer Kategorie die in ihr und ihren Unterkategorien, am
+  Payload die des ganzen Ausschnitts, ein in mehreren Depots gehaltenes einmal. Einträge kommen größte zuerst,
   Wertpapiere über Depots zusammengeführt; das ist es, was der äußerste Ring des Sunburst rendert.
   **Positions-Soll (ADR-0030 Slice 2a):** die `positions` einer Kategorie sind
   die Vereinigung ihrer gehaltenen Positionen und der Positions-Ziel-Zeilen des

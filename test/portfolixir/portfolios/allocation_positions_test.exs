@@ -456,6 +456,9 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   # - "Held" is a quantity, not a value: a held security that cannot be
   #   valued gets no row of an unheld one and no hint; `unvalued_count`
   #   counts it.
+  # - Every row counts the held securities nothing values in it and under it
+  #   (Sprint 43, lens 1): its weight leaves them out, and its rows cannot
+  #   name them. A security held in two depots counts once.
   test "a held but unpriceable security is not turned into a not-held SOLL row" do
     {world, tree, [core]} = world!("1100", ["Core"])
     held = hold!(world, core, "Held", "1000")
@@ -469,6 +472,22 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
     assert allocation.unvalued_count == 1
     assert [row] = allocation.categories
     assert Enum.map(row.positions, &{&1.security_name, &1.held}) == [{"Held", true}]
+    assert {allocation.unvalued_position_count, row.unvalued_position_count} == {1, 1}
+
+    below = category!(tree, "Below", parent_id: core.id)
+    deep = assign_to!(below, fund!("Deep", "JPY"))
+    second = add_depot(world.portfolio, depot_name: "Second Depot", cash_name: "Second Cash")
+    for at <- [world, Map.merge(world, second)], do: buy!(at, deep, quantity: "5", price: "10")
+    nowhere = fund!("Nowhere", "JPY")
+    buy!(world, nowhere, quantity: "5", price: "10")
+    put_targets!(world, [{core, held, "0.5"}, {core, unpriceable, "0.3"}, {below, "0.1"}])
+
+    allocation = read!(world, tree, %{unpriceable => "10", deep => "10", nowhere => "10"})
+
+    assert allocation.unvalued_position_count == 3
+
+    assert Enum.map(allocation.categories, &{&1.name, &1.unvalued_position_count}) ==
+             [{"Core", 2}, {"Below", 1}]
   end
 
   # User story (#570):

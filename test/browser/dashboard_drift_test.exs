@@ -86,6 +86,18 @@ defmodule PortfolixirWeb.Browser.DashboardDriftTest do
         hold!.(satellite, "Synthetic Satellite Holding Number #{n}", "#{3000 + n * 100}", "33.77")
       end
 
+    # Two of one name, which their numbers tell apart.
+    for _twin <- 1..2, do: hold!.(global, long <> " C", "100", "10")
+
+    # Held and without a value, no rate leading from the yen: the warning line
+    # of the top level, of Core, of Global and of Satellite.
+    for category <- [global, satellite] do
+      security = create_security!(name: "Synthetic Yen Holding", ticker: nil, currency: "JPY")
+      buy!(world, security, quantity: "10", price: "10", date: Date.add(today, -30))
+      put_quote!(security, today, "10")
+      assign!(security, category)
+    end
+
     put_targets!(
       world,
       [

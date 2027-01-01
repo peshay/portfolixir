@@ -20983,10 +20983,22 @@ a.widget__menu-option {
     white-space: nowrap;
   }
 
-  .dashboard-widget .widget-drift-open__name {
+  .dashboard-widget :is(.widget-drift-open__name, .widget-drift-security__name) {
     overflow: hidden;
     overflow-wrap: normal;
     text-overflow: ellipsis;
+  }
+
+  /* Of two securities with one name the identifier tells which: it stays
+     whole, on a line of its own where the name leaves it no room. */
+  .widget-drift-security {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
+  }
+
+  .widget-drift-security__name {
+    max-width: 100%;
   }
 }
 

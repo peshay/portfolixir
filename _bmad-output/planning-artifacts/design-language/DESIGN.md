@@ -12198,8 +12198,10 @@ cash quote, which „Gesamtwert“ and „Cash“ hold.*
   as „Allokation“ draws them (`CategoryColors.asset_class/2`); the cash is
   `CategoryColors.cash/0`, the summed classes `CategoryColors.others/0`.
 - **The foot** says what the shares are of, „Anteil am Gesamtwert“, beside
-  the view at M and under it at S. Positions without a value are its warning
-  line, „n Positionen ohne Wert“; at S that line takes the other's place.
+  the view at M and under it at S. What no part holds is its warning line:
+  „n Positionen ohne Wert“, „n Verrechnungskonten ohne Wert“ for accounts
+  without an exchange rate, or both, „1 Position, 1 Verrechnungskonto ohne
+  Wert“; at S that line takes the other's place.
 - **On the grid** the parts stand in a slot of their own, `parts`, from the
   figure's track to the foot, and size only the rest between them, so the
   figures and lines of the tiles beside them stay on their tracks.

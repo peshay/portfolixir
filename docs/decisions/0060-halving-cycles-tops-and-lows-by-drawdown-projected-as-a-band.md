@@ -241,7 +241,10 @@ still read from the halving and the last top alone.
 1. **The low so far is shown.** While the open window has an anchored top, its
    lowest point so far (§2) is named wherever the next low's band is drawn:
    its date, its close, the days since the top, the change from the top and,
-   where it lies after the band, the days after the band's end.
+   where it lies after the band, the days after the band's end. The dashboard
+   tile at L leaves both counts of days out, where they would take a second
+   line from the picture; the tile at XL, the card, the dossier and the API
+   state them.
 2. **It becomes a provisional anchor for the next top.** Once the window of
    the next low's band has ended, the low so far starts the part low to top
    (§4). A lower close moves it, and the band of the next top moves with it.
