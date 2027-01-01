@@ -507,7 +507,8 @@ sagt die Zeile „kein Kurs“, und keine Stücke stehen in der Zeile.
 **Eine Kachel zeichnet nur ganze Zeilen**, auf jeder Ebene: bis zu acht
 Kategorien oder vier Wertpapiere mit ihrer Zeile. Was sie auslässt, zählt
 sie, „4 von 12 Zeilen“, und **Alle Zeilen anzeigen** daneben führt zur
-[vollen Größe](#die-volle-größe), die alle zeichnet. Welche Ebene offen ist,
+[vollen Größe](#die-volle-größe), die alle zeichnet. Cash behält seine
+Zeile, und die Balken zeichnen den Teil jeder Zeile. Welche Ebene offen ist,
 gehört der Seite: Es wird nie gespeichert, und eine neu geöffnete Seite
 beginnt auf der obersten Ebene.
 

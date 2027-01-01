@@ -2345,7 +2345,7 @@ defmodule PortfolixirWeb.DashboardLive do
     if Edit.changed?(edit) do
       case save_edit(edit) do
         {:ok, dashboard} ->
-          {:noreply, saved(socket, dashboard, gettext("Dashboard saved."))}
+          {:noreply, socket |> forget_switches() |> saved(dashboard, gettext("Dashboard saved."))}
 
         # S34 E1: a name the rules refuse is said at the field, which takes
         # the focus; nothing was stored and the edit stays open.
@@ -2955,6 +2955,12 @@ defmodule PortfolixirWeb.DashboardLive do
     |> own_address(dashboard)
     |> push_event("dashboard-edit-focus", %{ids: ["dashboard-edit-start"]})
   end
+
+  # What the page itself holds of a widget, a section's switches and an open
+  # level, goes by the widget's place among its kind. A stored arrangement may
+  # give that place to another widget, so each is drawn as it is stored.
+  defp forget_switches(socket),
+    do: assign(socket, performance_sections: %{}, allocation_drift_open: %{}, view_kept: nil)
 
   # `/` names the menu's first dashboard: where the one the page shows is no
   # longer that, the page takes the shown one's own address, its query kept,

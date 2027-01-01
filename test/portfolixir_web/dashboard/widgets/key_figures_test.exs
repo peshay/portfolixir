@@ -250,7 +250,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
             {valuation([{"etf", "4000"}], "6000"), 2, "2 cash accounts without a value"}
           ] do
         page = draw(size, %{}, %{left_out | unvalued_cash_count: count})
-        assert {size, text(page, "[data-role='kf-unvalued']")} == {size, "⚠ " <> words}
+        # At S the line is as brief as the one „Gesamtwert“ shows beside it,
+        # the counts its tooltip and a screen reader's.
+        brief = if size == "S", do: "Not all in the total ", else: ""
+        assert {size, text(page, "[data-role='kf-unvalued']")} == {size, "⚠ " <> brief <> words}
+
+        assert {size,
+                page
+                |> Floki.find("[data-role='kf-unvalued'] [title]")
+                |> Floki.attribute("title")} ==
+                 {size, if(size == "S", do: [words], else: [])}
       end
 
       PrivacyMode.put(true)

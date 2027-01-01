@@ -292,7 +292,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         ) %>
       </:warning>
       <:warning :if={@composition && @composition.unvalued} role="kf-unvalued">
-        <%= @composition.unvalued %>
+        <%!-- At S the counts need up to three lines: the line is „Gesamtwert“'s
+             brief one there, the counts in its tooltip. --%>
+        <%= if @item.size == "S" do %><span title={@composition.unvalued}><span aria-hidden="true"><%= gettext("Not all in the total") %></span><span class="visually-hidden"> <%= @composition.unvalued %></span></span><% else %><%= @composition.unvalued %><% end %>
       </:warning>
       <%!-- What the shares are of (board 01 ① A): beside the view at M, left
            out first where the line is short, on a line of its own at S,

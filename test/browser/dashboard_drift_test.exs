@@ -51,7 +51,7 @@ defmodule PortfolixirWeb.Browser.DashboardDriftTest do
   end
 
   # Invented names and figures: three levels, names as long as a fund's legal
-  # one, quantities with six decimals, amounts of seven digits, and more rows
+  # one, a category's as long as a phone is wide, quantities with six decimals, amounts of seven digits, and more rows
   # than a tile holds on each kind of level: ten categories at the top, twelve
   # below one of them, twelve securities in another.
   defp world! do
@@ -63,7 +63,7 @@ defmodule PortfolixirWeb.Browser.DashboardDriftTest do
     global = category!(tree, "Global", parent_id: core.id)
     regional = category!(tree, "Regional", parent_id: core.id)
     satellite = category!(tree, "Satellite")
-    broad = category!(tree, "Broad")
+    broad = category!(tree, "Broad Markets of Emerging and Frontier Regions in One")
     regions = for n <- 1..12, do: category!(tree, "Region #{n}", parent_id: broad.id)
     reserves = for n <- 1..6, do: category!(tree, "Reserve #{n}")
 

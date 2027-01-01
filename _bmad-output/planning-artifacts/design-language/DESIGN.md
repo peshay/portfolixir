@@ -13841,7 +13841,8 @@ consists of and prints neither the total nor the cash quote, which
   the view at M and under it at S. What no part holds is its warning line:
   „n Positionen ohne Wert“, „n Verrechnungskonten ohne Wert“ for accounts
   without an exchange rate, or both, „1 Position, 1 Verrechnungskonto ohne
-  Wert“; at S that line takes the other's place.
+  Wert“. At S it says „Nicht alles enthalten“, as „Gesamtwert“ beside it
+  does, the counts in its tooltip, and takes the other line's place.
 - **On the grid** the parts stand in a slot of their own, `parts`, from the
   figure's track to the foot, and size only the rest between them, so the
   figures and lines of the tiles beside them stay on their tracks.
@@ -13929,7 +13930,11 @@ not marked so: the low so far does not move it.
   server counts, by the heights measured on a tile of 448 px (28 px a row,
   49 px a security with its line, 18 px more for the identifier of a name
   two securities share, on a line of its own), so every class shows the same
-  rows.
+  rows. Cash keeps its row, the last, and the two bars draw the part of every
+  row, drawn or not: a part left out would read as an empty one.
+- **A level the plan sets no target in says so** in the place of the line on
+  the amounts: „Der Plan setzt auf dieser Ebene kein Soll, deshalb gibt es
+  hier keine Drift.“
 - **What no row can name is counted too**: held securities without a value,
   „1 Position ohne Wert“, the footer's warning line, for the open level and
   what lies under it. It takes a row's room.

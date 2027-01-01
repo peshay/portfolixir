@@ -20928,6 +20928,7 @@ a.widget__menu-option {
   display: flex;
   gap: 0 var(--space-2);
   align-items: baseline;
+  min-width: 0;
   font-size: 13px;
 }
 
