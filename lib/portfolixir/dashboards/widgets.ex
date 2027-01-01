@@ -39,6 +39,10 @@ defmodule Portfolixir.Dashboards.Widgets do
       `DESIGN.md`, its one size where it has only one, and the largest for
       the two whose picture needs the width, `bitcoin_cycle` and
       `crash_chart`.
+    * `form` — the form of its picture (`"line"`, `"table"`, …), which the
+      choice of widgets draws as a small sign
+      (`PortfolixirWeb.Dashboard.WidgetSign`; Sprint 46 V2); the API does not
+      answer it.
     * `source` — the one existing read it draws: the `/api/v1` route
       templates (`routes`, `GET` each), the context function behind them
       (`function`, `{module, name, arity}`) and, where the widget's figures
@@ -205,6 +209,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S M L),
       # Opens at S: the figure and its return are the S whole.
       default_size: "S",
+      form: "number",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -236,6 +241,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S M L),
       # Opens at M: the S counts, the M names the findings and links each.
       default_size: "M",
+      form: "list",
       source: %{
         routes: [
           "GET /api/v1/securities",
@@ -269,6 +275,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S M),
       # Opens at M: the kind of event and the dates after it come with the M.
       default_size: "M",
+      form: "dates",
       source: %{
         routes: ["GET /api/v1/events/upcoming"],
         function: {Portfolixir.Knowledge.Events, :upcoming, 1},
@@ -290,6 +297,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S M L),
       # Opens at L: every category with its bar; the M stops at three.
       default_size: "L",
+      form: "target",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/allocation"],
         function: {Portfolixir.Portfolios.Allocation, :for_portfolio, 3},
@@ -313,6 +321,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S L XL row full),
       # Opens at „Zeile“: only „Zeile“ switches between the value, the return and the categories.
       default_size: "row",
+      form: "line",
       source: %{
         routes: [
           "GET /api/v1/performance",
@@ -339,6 +348,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S M L),
       # Opens at M: both ends side by side; the S names one of each.
       default_size: "M",
+      form: "bars",
       source: %{
         routes: ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"],
         function: {Portfolixir.Portfolios.Performance.Movers, :read, 3},
@@ -358,6 +368,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L row),
       # Opens at L: four years of cells fit half the width.
       default_size: "L",
+      form: "heat",
       source: %{
         routes: ["GET /api/v1/performance", "GET /api/v1/views/:view_id/performance"],
         function: {Portfolixir.Portfolios.Performance, :for_view, 2},
@@ -379,6 +390,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(M L row),
       # Opens at L: the costs are the L's; the M has the bars alone.
       default_size: "L",
+      form: "bars",
       source: %{
         routes: [
           "GET /api/v1/trading_activity",
@@ -401,6 +413,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S M),
       # Opens at M: the frozen holdings beside the real return, which the S leaves out.
       default_size: "M",
+      form: "number",
       source: %{
         routes: [
           "GET /api/v1/snapshots",
@@ -424,6 +437,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # ①, finding 6).
       sizes: ~w(L),
       default_size: "L",
+      form: "target",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/allocation"],
         function: {Portfolixir.Portfolios.Allocation, :for_portfolio, 3},
@@ -442,6 +456,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L XL full),
       # Opens at XL: the chart of the cycles comes with the XL.
       default_size: "XL",
+      form: "line",
       source: %{
         routes: ["GET /api/v1/securities/:security_id/cycles"],
         function: {Portfolixir.Catalog.SecurityCycles, :for_security, 2},
@@ -462,6 +477,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L row),
       # Opens at L: the latest sales are five rows; „Zeile“ adds the older ones.
       default_size: "L",
+      form: "table",
       source: %{
         routes: ["GET /api/v1/realized_gains"],
         function: {Portfolixir.Portfolios.RealizedGains, :newest_trades, 2},
@@ -486,6 +502,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L XL),
       # Opens at L: its bars fit half the width.
       default_size: "L",
+      form: "bars",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -515,6 +532,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L XL),
       # Opens at XL: three decades of closes need the width.
       default_size: "XL",
+      form: "falls",
       source: %{
         routes: ["GET /api/v1/crashes", "GET /api/v1/securities/:security_id/quotes"],
         function: {Portfolixir.Crashes, :list_windows, 1},
@@ -538,6 +556,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L XL),
       # Opens at XL: six falls and whole names; the L has room for three.
       default_size: "XL",
+      form: "heat",
       source: %{
         routes: ["GET /api/v1/crashes/comparison", "GET /api/v1/views/:view_id/valuation"],
         function: {Portfolixir.Crashes, :comparison, 2},
@@ -564,6 +583,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # is the performance read's over the period, by performance's rule.
       sizes: ~w(row),
       default_size: "row",
+      form: "number",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -592,6 +612,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # section widget in the size „Zeile“.
       sizes: ~w(row),
       default_size: "row",
+      form: "ring",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/allocation"],
         function: {Portfolixir.Portfolios.Allocation, :for_portfolio, 3},
@@ -617,6 +638,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # a snapshot carries its own scope, so it takes no view.
       sizes: ~w(row),
       default_size: "row",
+      form: "line",
       source: %{
         routes: [
           "GET /api/v1/snapshots",
@@ -641,6 +663,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # snapshot is made and deleted on the tab, linked („Neuer Snapshot →“).
       sizes: ~w(row),
       default_size: "row",
+      form: "dates",
       source: %{
         routes: ["GET /api/v1/snapshots"],
         function: {Portfolixir.Portfolios.Snapshots, :list_snapshots, 1},
@@ -661,6 +684,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # findings (ADR-0049 §9); the rule dialog stays on the Risk tab.
       sizes: ~w(row),
       default_size: "row",
+      form: "target",
       source: %{
         routes: [
           "GET /api/v1/portfolios/:portfolio_id/policy_findings",
@@ -686,6 +710,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(M row),
       # Opens at „Zeile“: the correlation is „Zeile“'s alone.
       default_size: "row",
+      form: "number",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/risk"],
         function: {Portfolixir.Portfolios.Risk, :for_portfolio, 2},
@@ -706,6 +731,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # „Dips im Vergleich“ (`dips`) is its compact relative.
       sizes: ~w(row),
       default_size: "row",
+      form: "bars",
       source: %{
         routes: [
           "GET /api/v1/crashes",
@@ -731,6 +757,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # Sprint 32 W4: the lens's Top-N single names, generic thresholds.
       sizes: ~w(row),
       default_size: "row",
+      form: "target",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/risk"],
         function: {Portfolixir.Portfolios.Risk, :for_portfolio, 2},
@@ -749,6 +776,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S row),
       # Opens at S: one figure and the scale that explains it.
       default_size: "S",
+      form: "number",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/risk"],
         function: {Portfolixir.Portfolios.Risk, :for_portfolio, 2},
@@ -766,6 +794,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # Sprint 32 W4: the asset-class caps and the correlations' table.
       sizes: ~w(row),
       default_size: "row",
+      form: "target",
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/risk"],
         function: {Portfolixir.Portfolios.Risk, :for_portfolio, 2},
@@ -792,6 +821,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S M row),
       # Opens at „Zeile“: the total and the split together are „Zeile“'s alone.
       default_size: "row",
+      form: "number",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -821,6 +851,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # „Zeile“ only, drawn only while a note exists (plan W1).
       sizes: ~w(row),
       default_size: "row",
+      form: "list",
       source: %{
         routes: [
           "GET /api/v1/valuation",
@@ -852,6 +883,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L XL row),
       # Opens at L: the five that count most; „Zeile“ has every position.
       default_size: "L",
+      form: "bars",
       source: %{
         routes: [
           "GET /api/v1/performance/contribution",
@@ -876,6 +908,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # W1); a fixed tile would show neither.
       sizes: ~w(row),
       default_size: "row",
+      form: "table",
       source: %{
         routes: [
           "GET /api/v1/portfolios/:portfolio_id/holdings",
@@ -902,6 +935,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(S row),
       # Opens at „Zeile“: the S sums the accounts, „Zeile“ lists them.
       default_size: "row",
+      form: "table",
       source: %{
         routes: ["GET /api/v1/valuation", "GET /api/v1/views/:view_id/valuation"],
         function: {Portfolixir.Portfolios.Valuation, :for_view, 2},
@@ -929,6 +963,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "tax",
       sizes: ~w(row),
       default_size: "row",
+      form: "table",
       source: %{
         routes: ["GET /api/v1/tax/trim_budget"],
         function: {Portfolixir.Tax, :holder_summary, 2},
@@ -956,6 +991,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "tax",
       sizes: ~w(row),
       default_size: "row",
+      form: "table",
       source: %{
         routes: ["GET /api/v1/tax/statement_snapshots"],
         function: {Portfolixir.Tax, :list_snapshots, 1},
@@ -983,6 +1019,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "analyses",
       sizes: ~w(row),
       default_size: "row",
+      form: "number",
       source: %{
         routes: ["GET /api/v1/predictions/calibration"],
         function: {Portfolixir.Predictions, :calibration_report, 2},
@@ -1002,6 +1039,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "analyses",
       sizes: ~w(row),
       default_size: "row",
+      form: "list",
       source: %{
         routes: ["GET /api/v1/predictions"],
         function: {Portfolixir.Predictions, :list_with_resolution, 2},
@@ -1027,6 +1065,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "cashflow",
       sizes: ~w(row),
       default_size: "row",
+      form: "bars",
       source: %{
         routes: ["GET /api/v1/income"],
         function: {Portfolixir.Portfolios.Income, :report, 1},
@@ -1046,6 +1085,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "cashflow",
       sizes: ~w(row),
       default_size: "row",
+      form: "bars",
       source: %{
         routes: ["GET /api/v1/external_flows"],
         function: {Portfolixir.Portfolios.ExternalFlows, :report, 1},
@@ -1062,6 +1102,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "cashflow",
       sizes: ~w(row),
       default_size: "row",
+      form: "bars",
       source: %{
         routes: ["GET /api/v1/costs"],
         function: {Portfolixir.Portfolios.Costs, :report, 1},
@@ -1078,6 +1119,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "cashflow",
       sizes: ~w(row),
       default_size: "row",
+      form: "table",
       source: %{
         routes: ["GET /api/v1/realized_gains"],
         function: {Portfolixir.Portfolios.RealizedGains, :report, 1},
@@ -1096,6 +1138,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       group: "cashflow",
       sizes: ~w(row),
       default_size: "row",
+      form: "table",
       source: %{
         routes: ["GET /api/v1/sales/hindsight"],
         function: {Portfolixir.Portfolios.Performance.SaleHindsight, :report, 1},
@@ -1135,6 +1178,7 @@ defmodule Portfolixir.Dashboards.Widgets do
           group: String.t(),
           sizes: [size()],
           default_size: size(),
+          form: String.t(),
           source: %{routes: [String.t()], function: mfa(), note: String.t() | nil},
           period: period_rule(),
           scope: :view | :none,
