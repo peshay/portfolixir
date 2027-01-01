@@ -3116,8 +3116,15 @@ defmodule PortfolixirWeb.DashboardLive do
   # What the page itself holds of a widget, a section's switches and an open
   # level, goes by the widget's place among its kind. A stored arrangement may
   # give that place to another widget, so each is drawn as it is stored.
-  defp forget_switches(socket),
-    do: assign(socket, performance_sections: %{}, allocation_drift_open: %{}, view_kept: nil)
+  defp forget_switches(socket) do
+    assign(socket,
+      view_states: %{},
+      view_kept: nil,
+      dips_picks: %{},
+      dips_shown: %{},
+      allocation_drift_open: %{}
+    )
+  end
 
   # `/` names the menu's first dashboard: where the one the page shows is no
   # longer that, the page takes the shown one's own address, its query kept,

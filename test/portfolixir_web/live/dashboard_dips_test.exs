@@ -302,6 +302,30 @@ defmodule PortfolixirWeb.DashboardDipsTest do
   end
 
   # Acceptance criteria:
+  # - A tile that takes a removed one's place opens in its own stored view and
+  #   order, not with the switches of the one that stood there.
+  test "a tile that takes a removed one's place opens as it is kept", %{
+    view: view,
+    dashboard: dashboard,
+    keys: keys
+  } do
+    first = names(view, @large)
+    press(view, pick(@large, "mode", "recovery"))
+    press(view, pick(@large, "universe", "catalogue"))
+    press(view, column(@large, keys.fifth))
+
+    press(view, "#dashboard-edit-start")
+    press(view, "#dashboard-edit-remove-1")
+    press(view, "#dashboard-edit-done")
+
+    assert [%{"size" => "XL"}] = Repo.reload!(dashboard).layout
+    assert attribute(view, pick(@large, "mode", "fall"), "aria-pressed") == "true"
+    assert attribute(view, pick(@large, "universe", "held"), "aria-pressed") == "true"
+    assert names(view, @large) == first
+    refute has_element?(view, "[data-role='keep-view']")
+  end
+
+  # Acceptance criteria:
   # - The page stands before the comparison is read: the tile is a busy
   #   placeholder until then, and a page opened in German draws it all.
   test "the comparison loads after the page", %{conn: conn} do
