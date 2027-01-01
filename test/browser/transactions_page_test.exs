@@ -66,6 +66,9 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
   #   with the keyboard, loads the next bookings and hands the focus to the
   #   first of them, in view and without moving the page; the last load takes
   #   the button with it.
+  # - typing: at 1200 and at 390 px a quantity typed key by key into the
+  #   drawer arrives whole; the focus stays in the field and the field where
+  #   it stands.
   test "the history, the booking drawer and the focus after a dialog hold in a browser" do
     world = base_world(cash_name: "Verrechnungskonto Nord", depot_name: "Depot Langfristig")
     savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2").cash
@@ -95,6 +98,13 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
                one_lot: "6",
                two_lots: "15"
              }
-           }) == %{"history" => [], "costs" => [], "lots" => [], "focus" => [], "next" => []}
+           }) == %{
+             "history" => [],
+             "costs" => [],
+             "lots" => [],
+             "focus" => [],
+             "next" => [],
+             "typing" => []
+           }
   end
 end

@@ -389,6 +389,48 @@ async function nextBookings(page) {
   return errors;
 }
 
+// --- Typing in a dialog (WCAG 3.2.2) ----------------------------------------
+
+// A quantity typed key by key into the booking drawer, beside the history and
+// as the phone's sheet: the server answers each key with a patch, which must
+// leave the focus in the field and the field where it stands.
+async function typingStays(page) {
+  const errors = [];
+  for (const width of [1200, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await nextFrame(page);
+    await page.click("#open-booking");
+    await page.waitForSelector("#booking-drawer[open]");
+    await choose(page, "type", "buy");
+    const field = "#transaction-form [name='transaction[quantity]']";
+    await page.click(field);
+    const read = () =>
+      page.evaluate((field) => {
+        const input = document.querySelector(field);
+        const has = document.activeElement;
+        return {
+          value: input.value,
+          focus: has === input ? null : has.getAttribute("aria-label") || has.id || has.tagName,
+          top: input.getBoundingClientRect().top
+        };
+      }, field);
+    const before = await read();
+    for (const key of "125") {
+      await page.keyboard.type(key);
+      await nextFrame(page);
+      await page.waitForFunction(() => !document.querySelector("#transaction-form.phx-change-loading"));
+      await nextFrame(page);
+    }
+    const after = await read();
+    const at = "at " + width + " px: ";
+    if (after.value !== "125") errors.push(at + "typed 125, the quantity holds „" + after.value + "“");
+    if (after.focus) errors.push(at + "the focus leaves the quantity for „" + after.focus + "“");
+    if (Math.abs(after.top - before.top) > 1) errors.push(at + "the quantity moves by " + (after.top - before.top) + " px");
+    await closed(page, "#booking-drawer", () => page.click("#booking-cancel"));
+  }
+  return errors;
+}
+
 (async () => {
   const browser = await launchChromium();
   const broken = {};
@@ -397,7 +439,14 @@ async function nextBookings(page) {
     await page.addInitScript(countLines);
     await visit(page, args.base_url + "/transactions?locale=de");
     await settle(page);
-    const questions = { history: historyFits, costs: costsStayOpen, lots: lotsFit, focus: focusReturns, next: nextBookings };
+    const questions = {
+      history: historyFits,
+      costs: costsStayOpen,
+      lots: lotsFit,
+      focus: focusReturns,
+      next: nextBookings,
+      typing: typingStays
+    };
     for (const [name, ask] of Object.entries(questions)) {
       broken[name] = await ask(page).catch((error) => [String(error && error.message)]);
       if (name === "lots") await closed(page, "#booking-drawer", () => page.click("#booking-cancel")).catch(() => {});

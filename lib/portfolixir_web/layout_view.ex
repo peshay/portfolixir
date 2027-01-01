@@ -1502,6 +1502,12 @@ defmodule PortfolixirWeb.LayoutView do
                 // handles the key itself, because only showModal() fires
                 // `cancel`.
                 this.sheetBelow = parseInt(this.el.getAttribute("data-sheet-below") || "0", 10);
+                // The template never renders `open`, so a patch would remove
+                // it. Opening the dialog again brings it back and puts the
+                // focus on its first control: of a word typed into a form
+                // that answers each key, one letter arrived. LiveView is
+                // told to leave the attribute alone.
+                this.js().ignoreAttributes(this.el, "open");
                 this.showModal();
                 var self = this;
                 this.onCancel = function (e) {
@@ -1534,9 +1540,8 @@ defmodule PortfolixirWeb.LayoutView do
                   }
                 });
               },
-              // morphdom strips the client-set `open` attribute on every
-              // server patch (the template never renders it), which would
-              // silently hide the dialog mid-interaction — re-assert it.
+              // A dialog that is closed after a patch all the same would be
+              // hidden mid-interaction: it opens again.
               updated: function () {
                 this.showModal();
               },
