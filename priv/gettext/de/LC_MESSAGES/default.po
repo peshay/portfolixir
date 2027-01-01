@@ -21656,7 +21656,7 @@ msgstr "Kein anderes Wertpapier im Katalog."
 #: lib/portfolixir_web/live/dashboard/widgets/dips.ex:352
 #, elixir-autogen, elixir-format
 msgid "Only what is held or in the catalogue today is in the table: a security that failed and was removed is missing, so the rows read better than the past was. A count of past falls says nothing about the next one."
-msgstr "In der Tabelle steht nur was heute im Depot oder im Katalog ist: Ein Wertpapier, das gescheitert ist und entfernt wurde, fehlt, die Zeilen lesen sich also besser, als es war. Wie oft etwas in vergangenen Rückgängen zutraf, sagt nichts über den nächsten."
+msgstr "In der Tabelle steht nur, was heute im Depot oder im Katalog ist: Ein Wertpapier, das gescheitert ist und entfernt wurde, fehlt, die Zeilen lesen sich also besser, als es war. Wie oft etwas in vergangenen Rückgängen zutraf, sagt nichts über den nächsten."
 
 #: lib/portfolixir_web/live/dashboard/widgets/dips.ex:465
 #, elixir-autogen, elixir-format
