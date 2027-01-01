@@ -582,6 +582,51 @@ defmodule Portfolixir.News.TablesTest do
       end
     end
 
+    # User story (#1497; ADR-0056 §4):
+    # As the operator reading an issuer's news as its own word,
+    # I want the database to refuse an item filed under another security or
+    # category than its feed names,
+    # so that no later writer can file one company's release as another's.
+    #
+    # Acceptance criteria:
+    # - An issuer's, a regulator's and a thematic feed's item with another
+    #   security or category: a field error, and refused by the database. An
+    #   aggregator names none, so its items may carry any.
+    # - Only a new item is held to it: one stored before its feed moved can
+    #   still be moved, so a merge, which moves the feed first, and a row an
+    #   earlier release filed wrongly block nothing.
+    test "a new item is filed where its feed is bound" do
+      [security, other] = [security!(), security!("Larkspur Robotics Inc")]
+      [category, elsewhere] = [category!(), category!()]
+      issuer = issuer_feed!(security)
+      regulatory = feed!(%{class: "regulatory", security_id: security.id})
+      thematic = feed!(%{class: "thematic", category_id: category.id})
+      aggregator = feed!(%{class: "aggregator"})
+      found = %{assignment: "assigned", security_id: other.id, tier: "secondary"}
+
+      for {feed, attrs} <- [
+            {issuer, %{security_id: other.id}},
+            {regulatory, %{security_id: other.id}},
+            {thematic, %{category_id: elsewhere.id, tier: "secondary"}}
+          ] do
+        {:error, changeset} = %Item{} |> Item.changeset(item_attrs(feed, attrs)) |> Repo.insert()
+
+        assert {feed.class, errors_on(changeset)} ==
+                 {feed.class, %{feed_id: ["is bound to another security or category"]}}
+
+        assert {feed.class, raw_insert("news_items", raw_item(feed, attrs))} ==
+                 {feed.class, "news_items_feed_binding_check"}
+      end
+
+      assert raw_insert("news_items", raw_item(aggregator, found)) == :inserted
+
+      item = item!(issuer)
+      actor!()
+      issuer |> Ecto.Changeset.change(security_id: other.id) |> Repo.update!()
+      assert %Item{} = item |> Ecto.Changeset.change(title: "Corrected") |> Repo.update!()
+      assert %Item{} = item |> Ecto.Changeset.change(security_id: other.id) |> Repo.update!()
+    end
+
     # User story (ADR-0056 §4, §8, §12):
     # As the maintainer of the matcher and the clustering,
     # I want an item's URL, domain, language and hashes stored in one
