@@ -29,6 +29,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     # The themes' kinds (I61).
     {"distance_to_high", ~w(L XL), "analyses", "Abstand zum Hoch"},
     {"crash_chart", ~w(L XL), "risk", "Dips und Crashes"},
+    {"dips", ~w(L XL), "risk", "Dips im Vergleich"},
     {"rebounders", ~w(L XL), "risk", "Erholer nach Crashes"},
     # The sections of Wealth's tabs (I57): „Allokation & Ziele“,
     {"summary_line", ~w(row), "allocation", "Kennzahlen-Zeile"},
@@ -266,6 +267,9 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     "allocation" =>
       {:view, ["GET /api/v1/portfolios/:portfolio_id/allocation"],
        {Portfolixir.Portfolios.Allocation, :for_portfolio, 3}},
+    "dips" =>
+      {:view, ["GET /api/v1/crashes/comparison", "GET /api/v1/views/:view_id/valuation"],
+       {Portfolixir.Crashes, :comparison, 2}},
     "snapshot_comparison" =>
       {:none,
        [

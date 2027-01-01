@@ -448,6 +448,26 @@ defmodule Portfolixir.Dashboards.Widgets do
       compact: true
     },
     %{
+      key: "dips",
+      title: "Dips compared",
+      group: "risk",
+      # Sprint 44 W1 (ADR-0062's amendment of 2027-01-01; board
+      # ux-design-2027-01-01-sprint44/01 ①): six falls at XL, three at L.
+      sizes: ~w(L XL),
+      source: %{
+        routes: ["GET /api/v1/crashes/comparison", "GET /api/v1/views/:view_id/valuation"],
+        function: {Portfolixir.Crashes, :comparison, 2},
+        note:
+          "min_depth=dip or crash, windows=6 (20 at the full size), over universe=view:<id> " <>
+            "(the widget's view; held without one) or universe=catalogue; order is the " <>
+            "column's: fell_less, back_first, name, or return, rise or days_back with a " <>
+            "window's key. An L draws the three newest windows, its counts run over the six."
+      },
+      period: :none,
+      scope: :view,
+      compact: true
+    },
+    %{
       key: "rebounders",
       title: "Rebounders after crashes",
       group: "risk",
@@ -1156,6 +1176,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("sale_review"), do: pgettext("widget kind", "Sale review")
   def title("distance_to_high"), do: pgettext("widget kind", "Distance to high")
   def title("crash_chart"), do: pgettext("widget kind", "Dips and crashes")
+  def title("dips"), do: pgettext("widget kind", "Dips compared")
   def title("rebounders"), do: pgettext("widget kind", "Rebounders after crashes")
   # --- S32 W2 begin ---
   def title("summary_line"), do: pgettext("widget kind", "Key figures line")

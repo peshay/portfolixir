@@ -711,6 +711,47 @@ Risiko auflistet. Auf einem Telefon dasselbe, die Legende unter dem Chart.
 <figcaption>XL</figcaption>
 </figure>
 
+## Dips im Vergleich
+
+`dips` · Größen L, XL
+
+Die neuesten Rückgänge der Crash-Benchmark nebeneinander: eine Spalte je
+Rückgang, eine Zeile je Wertpapier, die der Benchmark zuerst. „Gefallen“
+zeigt die Kursrendite in EUR vom Hoch bis zum Tief eines Rückgangs,
+„Erholt“ den Anstieg vom eigenen Tief des Wertpapiers über drei Monate und
+darunter die Tage, bis sein alter Kurs zurück war, oder „noch nicht“. Die
+letzte Spalte zählt, in wie vielen abgeschlossenen Rückgängen das
+Wertpapier weniger fiel als die Benchmark oder vor ihr zurück war: „4 von
+5“. Der Farbton einer Zelle folgt ihrer Zahl. Ein Spaltenkopf sortiert.
+**XL** zeigt die sechs neuesten Rückgänge, **L** die drei neuesten; beide
+zählen über dieselben sechs. Die Schalter: gefallen oder erholt, Rückgänge
+ab 5 % oder ab 10 %, heute gehalten oder der ganze Katalog; ein L hat die
+letzten beiden im ⋯-Menü. Auf dem Telefon drei Wertpapiere, jedes mit Name
+und Zählung über seinen drei neuesten Rückgängen. Wie oft etwas in
+vergangenen Rückgängen zutraf, sagt nichts über den nächsten; die
+Überlebensverzerrung steht hinter ⓘ.
+
+**Quelle:**
+
+- `GET /api/v1/crashes/comparison`
+- `GET /api/v1/views/:view_id/valuation`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/dips-l-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/dips-l-light.png 2x" src="/assets/widgets/dips-l-light.png" alt="Dips im Vergleich in L" loading="lazy">
+</picture>
+<figcaption>L</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/dips-xl-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/dips-xl-light.png 2x" src="/assets/widgets/dips-xl-light.png" alt="Dips im Vergleich in XL" loading="lazy">
+</picture>
+<figcaption>XL</figcaption>
+</figure>
+
 ## Erholer nach Crashes
 
 `rebounders` · Größen L, XL

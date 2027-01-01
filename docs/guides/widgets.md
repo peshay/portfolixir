@@ -682,6 +682,45 @@ legend under the chart.
 <figcaption>XL</figcaption>
 </figure>
 
+## Dips compared
+
+`dips` · sizes L, XL
+
+The newest falls of the crash benchmark side by side: a column per fall, a
+row per security, the benchmark's own row first. "Fell" draws the price
+return in EUR from a fall's high to its low, "Recovered" the rise from the
+security's own low over three months and under it the days until its old
+price was back, or "not yet". The last column counts in how many finished
+falls the security fell less than the benchmark, or was back before it: "4
+of 5". A cell's shade follows its figure. A column's head sorts. **XL**
+draws the six newest falls, **L** the three newest; both count over the
+same six. The switches: fell or recovered, falls from 5 % or from 10 %, held
+today or the whole catalogue; an L keeps the last two in its ⋯ menu. On a
+phone three securities, each its name and count over its three newest falls.
+A count of past falls says nothing about the next one; survivorship is
+named behind ⓘ.
+
+**Source:**
+
+- `GET /api/v1/crashes/comparison`
+- `GET /api/v1/views/:view_id/valuation`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/dips-l-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/dips-l-light.png 2x" src="/assets/widgets/dips-l-light.png" alt="Dips compared at L" loading="lazy">
+</picture>
+<figcaption>L</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/dips-xl-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/dips-xl-light.png 2x" src="/assets/widgets/dips-xl-light.png" alt="Dips compared at XL" loading="lazy">
+</picture>
+<figcaption>XL</figcaption>
+</figure>
+
 ## Rebounders after crashes
 
 `rebounders` · sizes L, XL
