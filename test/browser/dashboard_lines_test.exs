@@ -101,6 +101,27 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
           end)
       })
 
+    # The period of one day, whose money-weighted return is a dash with its
+    # reason: the words must fit every size that draws it (on a line of their
+    # own they raised the M's to 236 px).
+    {:ok, one_day} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Ein Tag",
+        "layout" =>
+          ([{"total_value", "M"}, {"wealth_key_figures", "M"}] ++
+             [{"total_value", "L"}, {"performance", "L"}])
+          |> Enum.with_index()
+          |> Enum.map(fn {{kind, size}, i} ->
+            %{
+              "kind" => kind,
+              "size" => size,
+              "col" => 1 + rem(i, 2) * 6,
+              "row" => 1 + div(i, 2) * 2,
+              "settings" => %{"period" => "1d"}
+            }
+          end)
+      })
+
     keep_derived!()
 
     dashboards = %{
@@ -108,7 +129,8 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
       pullbacks: pullbacks.id,
       total: total.id,
       medium: medium.id,
-      companions: companions.id
+      companions: companions.id,
+      one_day: one_day.id
     }
 
     %{found: run!(@script, %{base_url: base_url, dashboards: dashboards})}
@@ -177,7 +199,7 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
        %{found: found} do
     assert found["errors"] == []
 
-    for key <- ~w(overview pullbacks total medium companions) do
+    for key <- ~w(overview pullbacks total medium companions one_day) do
       measured = found["measured"][key]
       assert length(measured) == 8
       assert Enum.all?(measured, &(&1["tiles"] > 0 and &1["footers"] > 0))

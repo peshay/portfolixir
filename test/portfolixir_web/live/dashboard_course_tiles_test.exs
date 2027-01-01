@@ -44,7 +44,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       texts: 2
     ]
 
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -104,6 +104,12 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   defp companions(view, tile) do
     cells = tile <> " [data-slot='companions'] .widget-companions__cell"
     for cell <- view |> document() |> Floki.find(cells), do: {text(cell, "dt"), text(cell, "dd")}
+  end
+
+  # The companion of `tile` that is the money-weighted return, with the words
+  # beside its figure.
+  defp money_weighted(view, tile) do
+    view |> companions(tile) |> Enum.find(fn {label, _shown} -> label =~ ~r/^(MWR|IRR) / end)
   end
 
   # The line an S draws, and the one its values give: a figure per day of the
@@ -259,7 +265,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # Acceptance criteria:
   # - „Gesamtwert“ M and L and „Wertentwicklung“ L draw „—“ where GET
   #   /api/v1/performance answers mwr null with mwr_reason
-  #   days_without_money, and say the rule behind their ⓘ.
+  #   days_without_money, say why beside it and the rule behind their ⓘ.
   test "a money-weighted return missing for days without money says so", %{conn: conn} do
     world = base_world()
     alpha = create_security!(name: "Alpha Works", ticker: nil)
@@ -275,11 +281,56 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     view = open(conn, board!([{"total_value", "M"}, {"total_value", "L"}, {"performance", "L"}]))
 
     for tile <- ["#dashboard-wealth", "#dashboard-wealth-2", "#dashboard-performance"] do
-      assert {tile, {"MWR · 1Y", "—"} in companions(view, tile)} == {tile, true}
+      assert {tile, money_weighted(view, tile)} ==
+               {tile, {"MWR · 1Y", "— no figure, days without money"}}
 
       assert text(view, tile <> " [data-role='section-info']") =~
                "held no money on more than one in twenty of its days",
              tile
+    end
+  end
+
+  # User story (the owner's report of 2027-01-01):
+  # As the operator who opens a dashboard on 1 January with the period YTD,
+  # I want each tile that shows a money-weighted return to say why there is
+  # none, in the words of the section „Kennzahlen“,
+  # so that the same dash is not explained in one tile and left open in the
+  # next.
+  #
+  # Acceptance criteria:
+  # - Over one day „Gesamtwert“ M and L, „Kennzahlen“ M and „Wertentwicklung“
+  #   L say it beside the dash, in English and in German.
+  # - Over a year each shows its figure and no word.
+  test "a money-weighted return missing for a single day says so in every tile", %{conn: conn} do
+    seed()
+
+    path =
+      board!([
+        {"total_value", "M"},
+        {"total_value", "L"},
+        {"wealth_key_figures", "M"},
+        {"performance", "L"}
+      ])
+
+    tiles =
+      ["#dashboard-wealth", "#dashboard-wealth-2", "#dashboard-wealth-key-figures"] ++
+        ["#dashboard-performance"]
+
+    figure = signed_percent(api_data("/api/v1/performance?period=1y")["irr"])
+    view = open(conn, path <> "?period=1y")
+
+    for tile <- tiles,
+        do: assert({tile, money_weighted(view, tile)} == {tile, {"IRR · 1Y", figure}})
+
+    for {reader, day, words} <- [
+          {conn, "1D", "no figure, one day only"},
+          {german(conn), "1T", "keine Angabe, nur ein Tag"}
+        ] do
+      view = open(reader, path <> "?period=1d")
+
+      for tile <- tiles do
+        assert {tile, money_weighted(view, tile)} == {tile, {"MWR · #{day}", "— " <> words}}
+      end
     end
   end
 

@@ -244,7 +244,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
   defp companions(assigns) do
     ~H"""
     <Widget.companions>
-      <:cell label={KeyFiguresWidget.money_weighted_label(@result) <> " · " <> @label} role="performance-irr">
+      <:cell
+        label={KeyFiguresWidget.money_weighted_label(@result) <> " · " <> @label}
+        role="performance-irr"
+        why={KeyFiguresWidget.no_rate(@result)}
+      >
         <span class={sign_class(KeyFiguresWidget.money_weighted_value(@result))}><%= percent(KeyFiguresWidget.money_weighted_value(@result)) %></span>
       </:cell>
       <:cell label={gettext("Net inflows")} role="performance-net-flows">

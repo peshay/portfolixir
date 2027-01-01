@@ -12069,7 +12069,7 @@ with its `data-slot`:
 | ① the title line | `title` | the head: the title (it wraps, never cut), its ⓘ, the period mark, the widget's own switch, ⋯ |
 | ② the figure | `figure` | the headline figure (`Widget.figure/1`), with its unit |
 | ③ its line | `line` | one muted line under the figure: its basis, its name, its date |
-| ④ the companions | `companions` | the course in miniature, one companion, or at M two or three companions side by side (`Widget.companions/1`: a 13 px label over each figure) |
+| ④ the companions | `companions` | the course in miniature, one companion, or at M two or three companions side by side (`Widget.companions/1`: a 13 px label over each figure; where the read gives the reason for a missing figure, its words beside the dash, `why`, on the figure's line) |
 | ⑤ the body | `body` | the course or a list; a part with no slot counts as body |
 | ⑥ the footer | `footer` | a warning line, the scope at the left, one link at the right |
 

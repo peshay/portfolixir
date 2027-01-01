@@ -365,8 +365,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   # so that I neither take the dash for a fault nor for a zero.
   #
   # Acceptance criteria:
-  # - The „Zeile“ says it under the dash; both sizes say the rule behind the
-  #   widget's ⓘ, in English and in German.
+  # - Both sizes say it with the dash, and the rule behind the widget's ⓘ, in
+  #   English and in German.
   # - A period with a figure says neither, nor does one of a year or more,
   #   whose figure is the IRR.
   test "a period with days without money says why it states no MWR" do
@@ -387,7 +387,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
         assert text(row, "[data-role='section-info']") =~ rule
 
         tile = draw("M", Map.merge(under_a_year, none))
-        assert text(tile, "[data-role='kf-irr'] dd") == "—"
+        assert text(tile, "[data-role='kf-irr'] dd") == "— " <> words
         assert text(tile, "[data-role='section-info']") =~ rule
 
         for {changes, name} <- [{under_a_year, "a figure"}, {Map.put(none, :irr, nil), "a year"}] do
@@ -405,7 +405,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   # so that a period of one day does not read as a figure that failed.
   #
   # Acceptance criteria:
-  # - The „Zeile“ says it under the dash, in English and in German.
+  # - Both sizes say it with the dash, in English and in German.
   # - A longer period says it neither with a figure nor without one.
   test "a period of one day says why it states no MWR" do
     today = Clock.today()
@@ -421,9 +421,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
         assert {language, text(one_day, "[data-role='kf-irr-value']")} == {language, "—"}
         assert text(one_day, under) == words
 
+        tile = draw("M", Map.put(none, :start_date, today))
+        assert text(tile, "[data-role='kf-irr'] dd") == "— " <> words
+
         for changes <- [%{}, none] do
           longer = draw("row", Map.put(changes, :start_date, Date.add(today, -1)))
           refute text(longer, under) == words
+
+          tile = draw("M", Map.put(changes, :start_date, Date.add(today, -1)))
+          refute text(tile, "[data-role='kf-irr']") =~ words
         end
       end)
     end

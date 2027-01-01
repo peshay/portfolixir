@@ -1119,6 +1119,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   slot(:cell, required: true, doc: "one companion: its figure, the label over it") do
     attr(:label, :string, required: true)
     attr(:role, :string)
+    attr(:why, :string, doc: "why the figure is a dash, beside it; nil where there is one")
   end
 
   @doc """
@@ -1127,14 +1128,19 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   Sprint 34 C4): side by side in the companions' slot, each a small label
   over its figure, the figure on one line and never cut; a companion with
   no room beside the others wraps under them whole. Each figure is the
-  kind's read's: a companion adds none.
+  kind's read's: a companion adds none. Where the read gives a reason for a
+  missing figure, the words stand beside its dash (`why`): a line of their
+  own would raise an M past its two units.
   """
   def companions(assigns) do
     ~H"""
     <dl class="widget-companions" data-anatomy="companions">
       <div :for={cell <- @cell} class="widget-companions__cell" data-role={cell[:role]}>
         <dt><%= cell.label %></dt>
-        <dd class="num"><%= render_slot(cell) %></dd>
+        <dd class="num">
+          <%= render_slot(cell) %>
+          <small :if={cell[:why]} class="widget-companions__why"><%= cell.why %></small>
+        </dd>
       </div>
     </dl>
     """

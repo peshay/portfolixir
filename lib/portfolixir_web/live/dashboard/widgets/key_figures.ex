@@ -161,8 +161,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   @doc """
   Why the period states no money-weighted figure, in the words that stand
-  under its dash: one day alone has no rate (YTD on 1 January), and the days
-  without money. Nil where there is a figure, or no word for its reason.
+  with its dash: one day alone has no rate (YTD on 1 January), and the days
+  without money. Nil where there is a figure, or no word for its reason. Every
+  place that draws the figure says them: „Kennzahlen“, „Gesamtwert“ and
+  „Wertentwicklung“ at each size, and Wealth's band.
   """
   @spec no_rate(map() | nil) :: String.t() | nil
   def no_rate(%{start_date: %Date{} = day, end_date: day} = performance) do
@@ -554,7 +556,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       <:cell label={gettext("TTWROR") <> " · " <> @label} role="kf-ttwror">
         <span class={@performance && percent_sign_class(@performance.ttwror)}><%= if @performance, do: percent(@performance.ttwror), else: "—" %></span>
       </:cell>
-      <:cell label={money_weighted_label(@performance) <> " · " <> @label} role="kf-irr">
+      <:cell
+        label={money_weighted_label(@performance) <> " · " <> @label}
+        role="kf-irr"
+        why={no_rate(@performance)}
+      >
         <span class={@performance && percent_sign_class(money_weighted_value(@performance))}><%= if @performance, do: percent(money_weighted_value(@performance)), else: "—" %></span>
       </:cell>
     </Widget.companions>

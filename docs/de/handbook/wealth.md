@@ -560,7 +560,10 @@ die Rate eines Jahres über das ganze Fenster; die Rate der Tage mit Geld würde
 sonst auf die Tage ohne Geld hochgerechnet. Eine Ansicht, deren 1.000,00 am
 19. Dezember eingingen und am 22. bei 1.010,00 stehen, zeigt für das laufende
 Jahr ein Ergebnis von 10,00 und eine TTWROR von 1 %, aber keine MWR: Sie läse
-sich als +224,6 %. Ein Zeitraum, der unter null beginnt, mit einem überzogenen
+sich als +224,6 %. Ein einzelner Tag, etwa das laufende Jahr am 1. Januar, hat
+keine Jahresrate: Die MWR zeigt `—` mit „keine Angabe, nur ein Tag“. Jede
+Kachel eines Dashboards, die die MWR zeigt, sagt dieselben Worte neben ihrem
+Strich. Ein Zeitraum, der unter null beginnt, mit einem überzogenen
 Konto, zählt diese Schuld als Geld, das am ersten Tag empfangen wurde (Issue
 #1710). Er hat weder IRR noch MWR, wenn mehr als einer von zwanzig dieser Tage
 ohne Geld endete, wie lang er auch ist, denn die Rate dieser Tage ist die Rate
