@@ -90,7 +90,10 @@ defmodule PortfolixirWeb.DashboardEditTest do
   end
 
   # The bar's status line: what its buttons did, never a step.
-  defp bar(view), do: text(view, "#dashboard-edit-status")
+  # What is said of no widget: while the edit is open in the bar at the foot,
+  # beside „Fertig“, and once it has ended in the status line at the top.
+  defp bar(view), do: text(view, "#dashboard-edit-said")
+  defp top(view), do: text(view, "#dashboard-edit-status")
 
   # A test whose steps start reads (another size, an added widget, another
   # period) ends with `settle/1`: a read that outlives the test loses its
@@ -292,6 +295,64 @@ defmodule PortfolixirWeb.DashboardEditTest do
     assert bar(view) == ""
     assert stored(dashboard) == dashboard
     assert journal_count() == 1
+  end
+
+  # User story:
+  # As the operator arranging a dashboard on a phone, an unfolded phone or at
+  # the desk,
+  # I want „Widget hinzufügen“ and „Fertig“ in reach at the foot of the window
+  # wherever I have scrolled to, and what the page answers beside them,
+  # so that I neither scroll back to add and to save nor miss a refusal.
+  #
+  # Acceptance criteria:
+  # - Outside the edit the page has no such bar; the region its answers are
+  #   said in stands there empty, so that a screen reader hears the first.
+  # - In the edit mode the bar is the last thing on the page: „Widget
+  #   hinzufügen“, then „Fertig“; both only there. „Zurücksetzen“, the name,
+  #   the place and „Dashboard löschen …“ keep their place at the top.
+  # - The bar says that nothing is stored until „Fertig“, and the status line
+  #   at the top is silent, so nothing is said twice; once saved it is the
+  #   other way round.
+  # - A save refused for the stored version leads to what it asks, the focus
+  #   on „Gespeicherte Fassung laden“.
+  test "„Widget hinzufügen“ and „Fertig“ stand in a bar at the foot", %{conn: conn} do
+    dashboard = dashboard!("Alpha", three())
+    view = conn |> german() |> open("/dashboards/#{dashboard.id}")
+
+    refute has_element?(view, "#dashboard-footbar button")
+    assert has_element?(view, "#dashboard-edit-said[role='status'][aria-live='polite']", "")
+    assert {bar(view), top(view)} == {"", ""}
+
+    press(view, "edit-start")
+
+    assert texts(view, "#dashboard-workspace > #dashboard-footbar.is-editing:last-child button") ==
+             ["Widget hinzufügen", "Fertig"]
+
+    assert texts(view, "[data-role='add-open'], [data-role='edit-done']") ==
+             ["Widget hinzufügen", "Fertig"]
+
+    assert texts(view, ".dashboard-edit-actions button") ==
+             ["Zurücksetzen", "Dashboard löschen …"]
+
+    assert {bar(view), top(view)} ==
+             {"Bearbeiten: Gespeichert wird erst mit „Fertig“.", ""}
+
+    key(view, "performance", "ArrowRight")
+    press(view, "edit-done")
+    refute has_element?(view, "#dashboard-footbar button")
+    assert {bar(view), top(view)} == {"", "Dashboard gespeichert."}
+
+    press(view, "edit-start")
+    key(view, "performance", "ArrowRight")
+
+    {:ok, _stored} =
+      Dashboards.update_dashboard(Actor.api_token_rw("test-agent"), dashboard.id, %{
+        "name" => "Agent's"
+      })
+
+    press(view, "edit-done")
+    assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-edit-load-stored"]})
+    assert has_element?(view, "button#dashboard-edit-load-stored", "Gespeicherte Fassung laden")
   end
 
   # User story:
@@ -515,7 +576,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     refute has_element?(view, "[data-role='edit-handle']")
     assert has_element?(view, "[data-role='edit-start']")
     assert has_element?(view, at("dips", "widget-menu"))
-    assert bar(view) == "Dashboard gespeichert."
+    assert top(view) == "Dashboard gespeichert."
 
     press(view, "edit-start")
     press(view, "edit-done")
@@ -681,7 +742,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     pick_period(view, "3m")
 
     refute has_element?(view, "[data-role='edit-handle']")
-    assert bar(view) =~ "deleted elsewhere; the edit ended unsaved"
+    assert top(view) =~ "deleted elsewhere; the edit ended unsaved"
     settle(view)
   end
 end

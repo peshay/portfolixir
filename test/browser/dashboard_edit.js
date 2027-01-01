@@ -65,25 +65,28 @@ function drawnWith(page, css, ask) {
   });
 }
 
-// What the live regions say: the bar's status line and every widget's
-// note, each trimmed, the empty left out.
+// What the live regions say: the status line at the top, the bar at the foot
+// and every widget's note, each trimmed, the empty left out.
 function status(page) {
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll("#dashboard-edit-status, [data-role='edit-note']"))
+    Array.from(document.querySelectorAll("#dashboard-edit-status, #dashboard-edit-said, [data-role='edit-note']"))
       .map((el) => el.textContent.trim())
       .filter((text) => text !== "")
   );
 }
 
-// `text` said in the region `where` names: "bar" (the status line) or a
-// widget's kind (its note).
+// `text` said in the region `where` names: "top" (the status line, once the
+// edit has ended), "foot" (the bar at the foot, while it is open) or a widget's
+// kind (its note).
 async function said(page, text, where) {
   try {
     await page.waitForFunction(
       ([text, where]) => {
         const region =
-          where === "bar"
+          where === "top"
             ? document.getElementById("dashboard-edit-status")
+            : where === "foot"
+            ? document.getElementById("dashboard-edit-said")
             : document.querySelector("[data-widget-kind='" + where + "'] [data-role='edit-note']");
         return region !== null && region.textContent.trim() === text;
       },
@@ -311,7 +314,7 @@ async function tileWalk(browser, at) {
   await page.keyboard.press("Control+z");
   await page.waitForFunction(() => !document.querySelector("[data-widget-kind='wealth_key_figures']"), null, { timeout: 10000 });
   const undone = await page.evaluate(() => {
-    const status = document.getElementById("dashboard-edit-status");
+    const status = document.getElementById("dashboard-edit-said");
     const r = status.getBoundingClientRect();
     return { text: status.textContent.trim(), top: r.top, bottom: r.bottom, height: window.innerHeight };
   });
@@ -341,7 +344,7 @@ async function tileWalk(browser, at) {
 // the edit bar's „Name“ field and „Dashboard löschen …“, and the delete
 // dialog's focus. At 393 px the field takes the bar's line and every
 // control of the bar is 44 px high or more, inside the window; at 1200 px
-// the field stands on the line of „Fertig“ and the delete at the line's
+// the field stands on the line of „Zurücksetzen“ and the delete at the line's
 // end. „Dashboard löschen …“ opens the dialog with the focus on
 // „Abbrechen“, and Esc closes it with the focus back on the button.
 // „Platz im Menü“ is reached by Tab from the name and chosen by a key, and
@@ -365,7 +368,7 @@ function bar(page) {
       actions: box(actions),
       form: box(document.getElementById("dashboard-edit-name-form")),
       input: box(document.getElementById("dashboard-edit-name")),
-      done: box(document.getElementById("dashboard-edit-done")),
+      reset: box(actions.querySelector("[data-role='edit-reset']")),
       remove: box(document.getElementById("dashboard-delete")),
       last: [...actions.querySelectorAll("button")].pop().id,
       controls: controls,
@@ -434,7 +437,7 @@ async function refusal(page) {
     return {
       error: el.getBoundingClientRect().toJSON(),
       lines: range.getClientRects().length,
-      status: document.getElementById("dashboard-edit-status").textContent.trim()
+      status: document.getElementById("dashboard-edit-said").textContent.trim()
     };
   });
   return { ...(await bar(page)), said };
@@ -548,8 +551,8 @@ async function barWalk(browser, at) {
   const wide = await bar(page);
   console.error("the bar at 1200 px: " + JSON.stringify(wide));
   const middle = (b) => b.top + b.height / 2;
-  if (Math.abs(middle(wide.input) - middle(wide.done)) > 2) {
-    broken.push("1200 px: the name field does not stand on the line of „Fertig“");
+  if (Math.abs(middle(wide.input) - middle(wide.reset)) > 2) {
+    broken.push("1200 px: the name field does not stand on the line of „Zurücksetzen“");
   }
   if (Math.abs(wide.remove.right - wide.actions.right) > 1) {
     broken.push("1200 px: „Dashboard löschen …“ does not end the bar's line");
@@ -849,11 +852,11 @@ async function classWalk(browser, dashboard) {
       order = await readingOrder(page);
       if (shots) await page.screenshot({ path: path.join(shots, "edit-classes-393.png"), fullPage: true });
       await page.click("[data-role='edit-done']");
-      await said(page, "Dashboard saved.", "bar");
+      await said(page, "Dashboard saved.", "top");
     } else {
       if (shots) await page.screenshot({ path: path.join(shots, "edit-classes-700.png"), fullPage: true });
       await page.click("[data-role='edit-reset']");
-      await said(page, "Unsaved changes discarded.", "bar");
+      await said(page, "Unsaved changes discarded.", "foot");
     }
   }
   await leave(page.context());
@@ -891,7 +894,7 @@ async function editWalk(browser, at) {
   await startEditing(page);
 
   const live = await page.evaluate(() => {
-    const region = document.getElementById("dashboard-edit-status");
+    const region = document.getElementById("dashboard-edit-said");
     return region.getAttribute("role") + "/" + region.getAttribute("aria-live");
   });
   check(live === "status/polite", "the edit region is " + live + ", not a polite status");
@@ -906,12 +909,19 @@ async function editWalk(browser, at) {
 
   const perfHandle = "[data-widget-kind='performance'] [data-role='edit-handle']";
   await page.focus(perfHandle);
-  const scrollBefore = await page.evaluate(() => window.scrollY);
   // Down onto Dips compared: it makes room (Sprint 32 E2).
   await page.keyboard.press("ArrowDown");
   await said(page, "Performance moved down, column 1, row 2 · 1 widget made room", "performance");
   check(JSON.stringify(await place(page, "dips")) === JSON.stringify([7, 5, "L"]),
     "Dips compared did not make room: " + JSON.stringify(await place(page, "dips")));
+  // The answer, at the tile's foot, is read over the bar at the window's.
+  await settle(page);
+  const answer = await page.evaluate(() => ({
+    note: document.querySelector("[data-widget-kind='performance'] .widget__note.is-shown").getBoundingClientRect().bottom,
+    bar: document.getElementById("dashboard-footbar").getBoundingClientRect().top
+  }));
+  check(answer.note <= answer.bar, "the bar at the foot covers the widget's note: " + JSON.stringify(answer));
+  const scrollBefore = await page.evaluate(() => window.scrollY);
   await page.keyboard.press("ArrowUp");
   await said(page, "Performance moved up, column 1, row 1", "performance");
   check((await status(page)).length === 1, "more than the widget's note speaks: " + JSON.stringify(await status(page)));
@@ -921,7 +931,7 @@ async function editWalk(browser, at) {
   });
   check(kept === "performance", "the focus left Performance's handle: " + kept);
   const scrollAfter = await page.evaluate(() => window.scrollY);
-  check(scrollAfter === scrollBefore, "the arrow keys scrolled the page by " + (scrollAfter - scrollBefore) + " px");
+  check(scrollAfter === scrollBefore, "the arrow key scrolled the page by " + (scrollAfter - scrollBefore) + " px");
 
   // A drag of Tops und Flops' handle below the last row of the grid.
   const drop = await page.evaluate(() => {
@@ -988,7 +998,7 @@ async function editWalk(browser, at) {
   }
 
   await page.click("[data-role='edit-done']");
-  await said(page, "Dashboard saved.", "bar");
+  await said(page, "Dashboard saved.", "top");
   check((await page.$("[data-role='edit-handle']")) === null, "the edit mode stayed open after „Done“");
 
   // The compact class, by touch from here on: reorder, size and remove only.
@@ -1027,7 +1037,7 @@ async function editWalk(browser, at) {
   await page.click("[data-widget-kind='dips'] [data-role='edit-up']");
   await said(page, "Dips compared moved up, position 1 of 3", "dips");
   await page.click("[data-role='edit-reset']");
-  await said(page, "Unsaved changes discarded.", "bar");
+  await said(page, "Unsaved changes discarded.", "foot");
 
   // Under 660 px of dashboard (two units, no 12-column grid): reorder,
   // size and remove, no handle that drags nothing (the owner's report of
@@ -1048,7 +1058,7 @@ async function editWalk(browser, at) {
   await page.click("[data-widget-kind='dips'] [data-role='edit-up']");
   await said(page, "Dips compared moved up, position 1 of 3", "dips");
   await page.click("[data-role='edit-reset']");
-  await said(page, "Unsaved changes discarded.", "bar");
+  await said(page, "Unsaved changes discarded.", "foot");
 
   // The unfolded phone: the grid, a size that changes the tile's width,
   // a drag that places, by touch as by mouse.
@@ -1094,7 +1104,7 @@ async function editWalk(browser, at) {
     await page.screenshot({ path: path.join(shots, "edit-mode-820.png"), fullPage: true });
   }
   await page.click("[data-role='edit-reset']");
-  await said(page, "Unsaved changes discarded.", "bar");
+  await said(page, "Unsaved changes discarded.", "foot");
   await leave(page.context());
   return { broken: errors };
 }

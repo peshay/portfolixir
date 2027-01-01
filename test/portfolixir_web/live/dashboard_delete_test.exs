@@ -75,7 +75,7 @@ defmodule PortfolixirWeb.DashboardDeleteTest do
     view = edit(conn, snapshots)
     assert "Snapshots" in texts(view, "#dashboard-switcher a")
 
-    button = ".dashboard-edit-actions #dashboard-edit-done + #dashboard-delete.button-danger"
+    button = ".dashboard-edit-actions > #dashboard-delete.button-danger:last-child"
     assert text(view, button) == "Dashboard löschen …"
     ask(view)
     assert has_element?(view, @dialog, "Snapshots")

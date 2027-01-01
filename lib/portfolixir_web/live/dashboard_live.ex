@@ -2749,12 +2749,13 @@ defmodule PortfolixirWeb.DashboardLive do
         {:error, %Ecto.Changeset{} = changeset} ->
           {:noreply, refused_save(socket, changeset)}
 
+        # The stored version and the two ways on stand at the page's top, and
+        # „Fertig“ at its foot: the focus leads there.
         {:error, :stale, stored} ->
           {:noreply,
-           assign(socket,
-             edit: Edit.stale(edit, stored),
-             edit_say: stale_sentence()
-           )}
+           socket
+           |> assign(edit: Edit.stale(edit, stored), edit_say: stale_sentence())
+           |> push_event("dashboard-edit-focus", %{ids: ["dashboard-edit-load-stored"]})}
 
         {:error, :not_found} ->
           {:noreply, push_navigate(socket, to: "/")}
@@ -2763,13 +2764,17 @@ defmodule PortfolixirWeb.DashboardLive do
         # the edit read the menu. The select offers what there is now.
         {:error, {:invalid_fields, %{"place" => _message}}} ->
           {:noreply,
-           assign(socket,
+           socket
+           |> assign(
              edit: Edit.in_menu(edit, Dashboards.menu_place(edit.dashboard.id)),
              edit_say:
                gettext(
                  "The menu has fewer places now, so nothing was saved; check the place, then choose “Done” again."
                )
-           )}
+           )
+           |> push_event("dashboard-edit-focus", %{
+             ids: ["dashboard-edit-place", "dashboard-edit-done"]
+           })}
 
         {:error, _refusal} ->
           {:noreply, assign(socket, :edit_say, gettext("Couldn't save the dashboard."))}
@@ -3728,7 +3733,7 @@ defmodule PortfolixirWeb.DashboardLive do
           period_pin={@period_pin}
           period_say={@period_say}
           edit={@edit}
-          edit_say={@edit_say}
+          edit_say={if is_nil(@edit), do: @edit_say}
           edit_name_error={@edit_name_error}
         />
         <AddDialog.dialog
@@ -3770,6 +3775,7 @@ defmodule PortfolixirWeb.DashboardLive do
           <.workflow_path :if={first_run?(assigns)} />
           <.overview {assigns} />
         <% end %>
+        <.footbar :if={@board && @board.dashboard} edit={@edit} say={@edit && @edit_say} />
       </div>
     </AppShell.shell>
     """
@@ -3918,7 +3924,8 @@ defmodule PortfolixirWeb.DashboardLive do
         >
         </div>
         <%!-- Sprint 31 D6 (ADR-0062 §7; board 03): „Bearbeiten“ on a stored
-             dashboard; in the edit mode „Zurücksetzen“ and „Fertig“. --%>
+             dashboard; in the edit mode what it edits beside the widgets, and
+             „Zurücksetzen“. „Fertig“ stands at the foot (`footbar/1`). --%>
         <div
           :if={@board.dashboard}
           class={["dashboard-edit-actions", @edit && "dashboard-edit-actions--editing"]}
@@ -3971,30 +3978,11 @@ defmodule PortfolixirWeb.DashboardLive do
             </form>
             <button
               type="button"
-              id="dashboard-add-open"
-              class="button-secondary"
-              phx-click="add_open"
-              aria-haspopup="dialog"
-              data-role="add-open"
-            >
-              <%= gettext("Add widget") %>
-            </button>
-            <button
-              type="button"
               class="button-secondary"
               phx-click="edit_reset"
               data-role="edit-reset"
             >
               <%= gettext("Reset") %>
-            </button>
-            <button
-              type="button"
-              id="dashboard-edit-done"
-              class="button-primary"
-              phx-click="edit_done"
-              data-role="edit-done"
-            >
-              <%= gettext("Done") %>
             </button>
             <%!-- Sprint 34 E2 (#1567; board 01 A ②): the bar's last
                  button, in the danger style; it opens the delete dialog. --%>
@@ -4020,9 +4008,9 @@ defmodule PortfolixirWeb.DashboardLive do
           <% end %>
         </div>
       </div>
-      <%!-- Every edit step is said here, a refusal too (ADR-0062 §7); the
-           region exists before the first step, so the first is heard. No
-           whitespace inside, so `:empty` holds. --%>
+      <%!-- What ended the edit is said here: saved, deleted, the stored
+           version shown. A step of an open one is said at its widget or at
+           the foot (`footbar/1`). No whitespace inside, so `:empty` holds. --%>
       <p
         id="dashboard-edit-status"
         class="dashboard-edit-status"
@@ -4055,6 +4043,54 @@ defmodule PortfolixirWeb.DashboardLive do
           data-role="period-pin-status"
         ><%= @pin_error %></AppShell.data_note></div>
     </section>
+    """
+  end
+
+  attr(:edit, :any, required: true)
+  attr(:say, :string, default: nil)
+
+  # The edit mode's bar at the foot of the window (ADR-0062's third amendment
+  # of 2027-01-01, point 4; Sprint 46 V5; board
+  # `ux-design-2027-01-01-sprint46/02`): „Widget hinzufügen“ and „Fertig“ in
+  # reach wherever the page is scrolled to, at every width. It is the page's
+  # last element and sticks to the window's foot, so at the page's end it
+  # stands under the last widget and covers none.
+  #
+  # What belongs to no widget is said here, a refused save too (ADR-0062 §7).
+  # The region exists before the edit does, so its first words are heard. No
+  # whitespace inside, so `:empty` holds.
+  defp footbar(assigns) do
+    ~H"""
+    <div id="dashboard-footbar" class={["dashboard-footbar", @edit && "workspace-section is-editing"]}>
+      <p
+        id="dashboard-edit-said"
+        class="dashboard-edit-status"
+        role="status"
+        aria-live="polite"
+      ><%= @say %></p>
+      <%= if @edit do %>
+        <button
+          type="button"
+          id="dashboard-add-open"
+          class="button-primary"
+          phx-click="add_open"
+          aria-haspopup="dialog"
+          data-role="add-open"
+        >
+          <AppShell.icon name={:plus} />
+          <%= gettext("Add widget") %>
+        </button>
+        <button
+          type="button"
+          id="dashboard-edit-done"
+          class="button-secondary"
+          phx-click="edit_done"
+          data-role="edit-done"
+        >
+          <%= gettext("Done") %>
+        </button>
+      <% end %>
+    </div>
     """
   end
 
@@ -4104,6 +4140,7 @@ defmodule PortfolixirWeb.DashboardLive do
       <div class="dashboard-edit-stale__actions">
         <button
           type="button"
+          id="dashboard-edit-load-stored"
           class="button-primary"
           phx-click="edit_load_stored"
           data-role="edit-load-stored"

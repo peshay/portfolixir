@@ -24462,4 +24462,90 @@ dialog.widget-add {
     display: none;
   }
 }
+
+/* The edit mode's bar at the foot of the window: the page's last element,
+   stuck to the window's foot, so at the page's end it stands under the last
+   widget. On a phone it stands on the navigation, which keeps the device's
+   inset; elsewhere it keeps it itself. Its side gutter is the section's. */
+#dashboard-workspace {
+  display: flex;
+  flex-direction: column;
+}
+
+#dashboard-workspace > * {
+  min-width: 0;
+}
+
+.dashboard-footbar.is-editing {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-3);
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+}
+
+.dashboard-footbar > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+/* The answer stands after the buttons, on a phone over them. */
+.dashboard-footbar.is-editing > .dashboard-edit-status {
+  order: 1;
+  flex: 1 1 16rem;
+  margin-left: var(--space-2);
+}
+
+/* A control the keyboard reaches stops over the bar, not under it. */
+html:has(.dashboard-footbar.is-editing) {
+  scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+@media (pointer: coarse) {
+  .dashboard-footbar > button {
+    min-height: 44px;
+  }
+}
+
+@media (width < 600px) {
+  .dashboard-footbar.is-editing {
+    bottom: calc(56px + env(safe-area-inset-bottom));
+    padding-bottom: var(--space-3);
+  }
+
+  .dashboard-footbar > button {
+    min-height: 44px;
+  }
+
+  .dashboard-footbar > .button-primary {
+    flex: 1 1 auto;
+  }
+
+  .dashboard-footbar.is-editing > .dashboard-edit-status {
+    order: -1;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  html:has(.dashboard-footbar.is-editing) {
+    scroll-padding-bottom: calc(160px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The navigation is a rail at the side here, so the foot is free. */
+@media (width <= 900px) and (height <= 540px) and (orientation: landscape) {
+  .dashboard-footbar.is-editing {
+    bottom: 0;
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+}
 /* Sprint 46, lane V: end. */
