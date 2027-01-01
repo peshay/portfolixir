@@ -8,8 +8,8 @@ description: Every financial write leaves one entry with its actor and the recor
 
 - **Status:** Accepted
 - **Date:** 2026-06-14
-- **Amended:** three times in Sprint 16, once in Sprint 21, on 2026-11-04 and on
-  2026-12-24. The sections below state the rules as amended.
+- **Amended:** three times in Sprint 16, once in Sprint 21, on 2026-11-04, on
+  2026-12-24 and on 2027-01-01. The sections below state the rules as amended.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0017-append-only-audit-journal.md)
 
 ## Context
@@ -77,6 +77,9 @@ does by itself, such as creating the built-in classification trees once.
 ### What is journaled
 
 - **Committed writes only.** A refused write leaves no entry.
+- **One request that leaves the instance.** A logo fetched from a web address
+  that someone gives is recorded before the request goes out (amendment of
+  2027-01-01).
 - **Imports and category assignments one by one.** An imported booking leaves
   its own `create` entry under the import's actor. A bulk assignment of
   categories leaves one entry per security, and all of it is saved or none.
@@ -184,6 +187,20 @@ See "What is not journaled".
 The record had said that every restore switches the triggers off ("What the
 database enforces"). A create that stored nothing leaves no entry ("What `before`
 and `after` hold").
+
+### Amendment (2027-01-01): a logo request is recorded before it leaves, and a page is bounded in bytes
+
+1. **Logo requests (#1501):** setting a logo by its web address leaves an entry
+   with the code `logo_fetch` under whoever asked, filed under the security. It
+   is saved on its own before the request goes out, so it stays when no image
+   is stored. *Why:* only the stored logo named the host, so a request that
+   brought no image left no trace, although the host had heard from the server.
+2. **The host alone:** the entry never holds the address. *Why:* a path or a
+   query can carry a credential, and no entry can be deleted.
+3. **What counts as leaving:** the lookup of the host's name does. An address
+   that is refused without one leaves no entry, because nothing left.
+4. **No figure moves:** the entry marks no derived figure as outdated.
+5. **Reading (#1503):** see "Reading the journal".
 
 ## Consequences
 

@@ -28,6 +28,9 @@ defmodule Portfolixir.Net.UrlPolicyTest do
   # - Only https, however it is written; no userinfo, with or without a
   #   password; a host is required. Each refusal names its reason.
   # - A port, a query and a fragment are the caller's.
+  # - A host is a name in ASCII, as the name service takes it, or an address,
+  #   of at most 253 characters: what a log or the journal keeps of a URL is
+  #   short and holds nothing but the host (#1501).
   test "a URL passes only as https with a host and without userinfo" do
     rows = [
       {"https://images.example.com/logo.png", :ok},
@@ -45,7 +48,16 @@ defmodule Portfolixir.Net.UrlPolicyTest do
       {"https://user:pass@images.example.com/x.png", :userinfo},
       {"https://user:@images.example.com/x.png", :userinfo},
       {"https://user@images.example.com/x.png", :userinfo},
-      {"https:///x.png", :host}
+      {"https:///x.png", :host},
+      {"https://xn--bcher-kva.example.com/x.png", :ok},
+      {"https://my_bucket.example.com./x.png", :ok},
+      {"https://#{String.duplicate("a.", 126)}a/x.png", :ok},
+      {"https://#{String.duplicate("a.", 126)}aa/x.png", :host},
+      {"https://images.example.com;token=abc/x.png", :host},
+      {"https://images.example.com token/x.png", :host},
+      {"https://images.example.com\n/x.png", :host},
+      {"https://images%2Eexample.com/x.png", :host},
+      {"https://b\u00FCcher.example.com/x.png", :host}
     ]
 
     assert for({url, expected} <- rows, verdict(url) != expected, do: {url, verdict(url)}) == []

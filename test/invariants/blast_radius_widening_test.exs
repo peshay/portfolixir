@@ -3,6 +3,7 @@ defmodule Portfolixir.Invariants.BlastRadiusWideningTest do
 
   import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
 
+  alias Portfolixir.Catalog.LogoFetch
   alias Portfolixir.Catalog.QuoteWrite
   alias Portfolixir.Derived.BlastRadius
   alias Portfolixir.Ledger.Transaction
@@ -69,6 +70,7 @@ defmodule Portfolixir.Invariants.BlastRadiusWideningTest do
   @merge "a merge's own record: the rows it moves are journaled one by one"
   @news "a news item's place or label, which no walk, quote, rate or rule reads"
   @crash "a window's name or span, which the crash rankings read when asked"
+  @request "a request that left the instance; an image it brings is journaled as the security's"
   @arrangement "what a dashboard shows and over which span, read when it is drawn"
   @no_portfolio %{
     {"policy_rule", "PolicyRule"} => @standard,
@@ -85,7 +87,8 @@ defmodule Portfolixir.Invariants.BlastRadiusWideningTest do
     {"crash_manual_window", "ManualWindow"} => @crash,
     {"dashboard", "Dashboard"} => @arrangement,
     {"period", "SavedPeriod"} => @arrangement,
-    {"dashboard_seed", "Seed"} => @arrangement
+    {"dashboard_seed", "Seed"} => @arrangement,
+    {"logo_fetch", "LogoFetch"} => @request
   }
 
   test "a record that cannot be resolved recomputes every portfolio, but for what no figure reads" do
@@ -107,7 +110,8 @@ defmodule Portfolixir.Invariants.BlastRadiusWideningTest do
       ~w(merge_record retired_import_hash),
     "the taxpayer's side, read from the bookings" =>
       ~w(allowance_order tax_parameters tax_profile tax_statement_snapshot),
-    "how the app is arranged, not what it holds" => ~w(dashboard period setting)
+    "how the app is arranged, not what it holds" => ~w(dashboard period setting),
+    "a request that left the instance, not a record of the security" => ~w(logo_fetch)
   }
 
   test "a record that cannot be resolved recomputes every security, but for what holds none of its data" do
@@ -177,10 +181,11 @@ defmodule Portfolixir.Invariants.BlastRadiusWideningTest do
   defp words({:sigil_w, _, [{:<<>>, _, [text]}, _]}), do: String.split(text)
 
   # A bulk write's aggregate, a record that lost its ids, and the struct of
-  # every table and every kind of booking with nothing filled in.
+  # what the journal alone holds, of every table and of every kind of booking
+  # with nothing filled in.
   defp unresolved do
     [%{}, %{id: nil, portfolio_id: nil, security_id: nil}] ++
-      Enum.map([QuoteWrite | stored()], &struct/1) ++
+      Enum.map([LogoFetch, QuoteWrite | stored()], &struct/1) ++
       for kind <- Transaction.kinds(), do: %Transaction{type: kind}
   end
 

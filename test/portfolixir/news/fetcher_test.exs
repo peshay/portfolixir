@@ -196,9 +196,9 @@ defmodule Portfolixir.News.FetcherTest do
             {"https://Elsewhere.EXAMPLE.com./feed.xml?token=secret",
              "url_not_allowed:host_not_allowed:elsewhere.example.com"},
             {"https://[2001:DB8::1]/feed.xml", "url_not_allowed:host_not_allowed:[2001:db8::1]"},
-            {"https://ev%0Ail.example.com/feed.xml", "url_not_allowed:host_not_allowed"},
-            {"https://" <> String.duplicate("a", 254) <> ".example.com/",
-             "url_not_allowed:host_not_allowed"}
+            # #1501: what names no host is refused for its form, before the list.
+            {"https://ev%0Ail.example.com/feed.xml", "url_not_allowed:host"},
+            {"https://" <> String.duplicate("a", 254) <> ".example.com/", "url_not_allowed:host"}
           ] do
         assert fetch(feed, redirecting(location)) == {:error, code}, location
         assert_received {:requested, "newsroom.example.com", "/start.xml", _}

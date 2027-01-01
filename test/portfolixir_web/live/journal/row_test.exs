@@ -12,6 +12,7 @@ defmodule PortfolixirWeb.Journal.RowTest do
     {"transaction", "Transaction", "Transaktion", "/transactions"},
     {"security", "Security", "Wertpapier", "/securities/9"},
     {"security_quotes", "Quotes", "Kurse", "/securities/9"},
+    {"logo_fetch", "Logo fetch", "Logo-Abruf", "/securities/12"},
     {"security_event", "Security event", "Termin", "/securities/12"},
     {"security_note", "Research note", "Research-Notiz", "/securities/12"},
     {"prediction", "Prediction", "Prognose", nil},
@@ -112,15 +113,20 @@ defmodule PortfolixirWeb.Journal.RowTest do
       {"a note by its security's name", entry("security_note", after: %{"security_id" => 12}),
        "Research note 9 · Alder Creek Fund", "Research-Notiz 9 · Alder Creek Fund"},
       {"a note on a security that is gone", entry("security_note", after: %{"security_id" => 13}),
-       "Research note 9 · Security 13", "Research-Notiz 9 · Wertpapier 13"}
+       "Research note 9 · Security 13", "Research-Notiz 9 · Wertpapier 13"},
+      {"a logo fetch by its security's name", entry("logo_fetch", after: %{"security_id" => 14}),
+       "Logo fetch 9 · Birch Hollow SE", "Logo-Abruf 9 · Birch Hollow SE"}
     ]
 
-    for {row, stored, english, german} <- names do
-      assert Row.build(stored, %{12 => "Alder Creek Fund"}).entity == english, row
+    security_names = %{12 => "Alder Creek Fund", 14 => "Birch Hollow SE"}
 
-      assert in_german(fn -> Row.build(stored, %{12 => "Alder Creek Fund"}).entity end) == german,
-             row
+    for {row, stored, english, german} <- names do
+      assert Row.build(stored, security_names).entity == english, row
+      assert in_german(fn -> Row.build(stored, security_names).entity end) == german, row
     end
+
+    # The names the page looks up for these entries, in one read.
+    assert names |> Enum.map(&elem(&1, 1)) |> Row.security_ids() == [12, 13, 14]
   end
 
   defp entry(kind, fields) do

@@ -148,8 +148,8 @@ defmodule Portfolixir.Catalog.LogoStore do
     end)
   end
 
-  # A manual override records the host its URL named (H61): the one fetch a
-  # caller points the instance at is then recoverable from the journal.
+  # A manual override's bookkeeping keeps the host its URL named (H61), so
+  # the stored image says where it came from.
   defp url_opts(url, :manual, opts), do: Keyword.put(opts, :source_host, URI.parse(url).host)
   defp url_opts(_url, _source, opts), do: opts
 
@@ -159,12 +159,24 @@ defmodule Portfolixir.Catalog.LogoStore do
   Stored with `logo_source = "manual"`, `logo_source_host` (the URL's host)
   and `logo_locked = true`, so the background discovery never overwrites a
   manual choice; journaled under `actor` (H61).
+
+  The request itself is journaled first (#1501,
+  `Catalog.record_logo_fetch/3`): this is the one fetch whose host a caller
+  names, and the host hears from the instance whether or not an image comes
+  back. The lookup of its name tells someone too, so the entry is written
+  before it: an address that the policy refuses without one leaves no entry,
+  one refused for what its name resolves to does.
   """
   @spec store_manual_override(Actor.t(), Security.t(), String.t(), keyword()) ::
           {:ok, Security.t()} | {:error, term()}
   def store_manual_override(%Actor{} = actor, %Security{} = security, url, opts \\ [])
       when is_binary(url) do
-    download_and_store(actor, security, url, :manual, Keyword.put(opts, :lock, true))
+    unresolved = [allowed_hosts: allowed_hosts_for(:manual), resolve: false]
+
+    with :ok <- UrlPolicy.check(url, unresolved),
+         :ok <- Catalog.record_logo_fetch(actor, security, URI.parse(url).host) do
+      download_and_store(actor, security, url, :manual, Keyword.put(opts, :lock, true))
+    end
   end
 
   @doc """

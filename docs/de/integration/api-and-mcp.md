@@ -2833,7 +2833,13 @@ Hand gesetzt. Ein manuelles Logo oder ein ausdrückliches „kein Logo“
   Der Journaleintrag nennt den Prinzipal des Tokens, und sein Nachher-Abbild
   trägt `logo_source_host`, den Host, den die URL nannte, und `logo_sha256`,
   den SHA-256 der gespeicherten Datei in Hexadezimalziffern mit
-  Kleinbuchstaben.
+  Kleinbuchstaben. Der Abruf selbst wird vorher journalisiert, bevor etwas an
+  den Host hinausgeht (Issue #1501): ein Eintrag `logo_fetch` unter dem
+  Prinzipal des Tokens, abgelegt unter der ID des Wertpapiers, dessen
+  Nachher-Abbild `security_id` und `host` enthält und sonst nichts aus der URL.
+  Er bleibt stehen, wenn kein Bild gespeichert wird. Nur eine URL, die ohne
+  Auflösung ihres Hostnamens abgelehnt wird (nicht `https`, ein Benutzername
+  darin, eine ausgeschriebene private Adresse), hinterlässt keinen.
 - `DELETE /api/v1/securities/:security_id/logo` entfernt das Logo und hält die
   ausdrückliche Entscheidung „kein Logo“ fest (die Zeile zeigt wieder ihre
   Initialen oder ihre Flagge); auch das sperrt das Wertpapier gegen die Suche.
@@ -7361,7 +7367,8 @@ statt eine Lücke zu hinterlassen. Die Einträge stehen unter diesen
 `resource_type`-Codes:
 
 - Wertpapiere und ihre ISIN-Aliasse: `security`, `security_identifier_alias`;
-  die Kurse, die jemand schreibt: `security_quotes`;
+  die Kurse, die jemand schreibt: `security_quotes`; der Abruf eines Logos über
+  seine URL: `logo_fetch`;
 - Portfolios, Geldkonten und Depots: `portfolio`, `cash_account`,
   `securities_account`;
 - Buchungen, auch die eines angewandten Imports (Akteur `import_session`):
