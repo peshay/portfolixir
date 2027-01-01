@@ -588,6 +588,27 @@ function measureOffGrid(page) {
   });
 }
 
+// The switch's words stand in the middle of their options, at every width.
+function uncentred(options, at) {
+  const errors = [];
+  for (const o of options) {
+    if (o.offset === null) errors.push(at + ": „Tops und Flops“'s switch has an option with no text to measure");
+    else if (Math.abs(o.offset) > 2) errors.push(at + ": „Tops und Flops“'s option „" + o.text + "“ stands its text " + o.offset + " px from its middle");
+  }
+  return errors;
+}
+
+// The switch on the 12-column grid, in both fonts.
+async function switchOnGrid(page, at) {
+  const errors = [];
+  const results = await eachFont(page, async (font) => ({ at: at + " (" + font.name + ")", o: await measureOffGrid(page) }));
+  for (const r of results) {
+    if (r.o.options.length !== 2) errors.push(r.at + ": „Tops und Flops“ draws " + r.o.options.length + " options of its switch, not 2");
+    errors.push(...uncentred(r.o.options, r.at));
+  }
+  return { errors, measured: [] };
+}
+
 // The rules off the grid (see the header). Answers the breaks.
 function offGridBroken(m, at) {
   const errors = [];
@@ -595,9 +616,8 @@ function offGridBroken(m, at) {
   if (m.options.length !== 2) errors.push(at + ": „Tops und Flops“ draws " + m.options.length + " options of its switch, not 2");
   for (const o of m.options) {
     if (o.height < TAP - 0.5) errors.push(at + ": „Tops und Flops“'s switch has an option " + o.height + " px high, under " + TAP);
-    if (o.offset === null) errors.push(at + ": „Tops und Flops“'s switch has an option with no text to measure");
-    else if (Math.abs(o.offset) > 2) errors.push(at + ": „Tops und Flops“'s option „" + o.text + "“ stands its text " + o.offset + " px from its middle");
   }
+  errors.push(...uncentred(m.options, at));
   if (m.fill !== m.accent) errors.push(at + ": „Tops und Flops“'s chosen option is filled " + m.fill + ", not the accent " + m.accent);
   const [high, low] = m.halves;
   if (high && low) {
@@ -708,6 +728,7 @@ async function walk(browser) {
   if (Math.abs(tile.width - TILE.width) > 1 || Math.abs(tile.height - TILE.height) > 1)
     errors.push("1200 x 900: „Tops und Flops“ L is " + tile.width + " x " + tile.height + ", not " + TILE.width + " x " + TILE.height);
   add(await both(page, "1200 x 900", { ...whole, beside: true }));
+  add(await switchOnGrid(page, "1200 x 900"));
   add(await distance(page, "1200 x 900"));
   await markedAt(DESK);
   await undone(page, async () => {
