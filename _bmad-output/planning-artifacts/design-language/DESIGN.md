@@ -12606,7 +12606,10 @@ rules) was never written here; it is gone, with no caller left.
    a band's upper edge (a band below zero, its foot), a piece's outer
    arc. **A small mark carries the full colour**: a legend's swatch, the
    share bars of „Allokation und Drift“ L. Every part has its legend row;
-   a colour never names a part alone.
+   a colour never names a part alone. **The bars of „Jahre, aufklappbar“**
+   (`YearsTable`, the sections of „Cashflow“; Sprint 45) are large areas
+   where a year is one of a few, so they are drawn the same way, a gain and
+   a loss too: the wash, and the edge at the bar's free end, over every bar.
 3. **A marked span of time** is a wash with an edge at its start and its
    end, never a block: a crash window in `--chart-span` at
    `--chart-span-wash` (12 %), a running one at
