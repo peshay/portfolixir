@@ -187,6 +187,75 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert Widgets.full_form(nil) == nil
   end
 
+  # The size each kind opens in when it is chosen (Sprint 46 V1).
+  @opens_in %{
+    "total_value" => "S",
+    "data_quality" => "M",
+    "due" => "M",
+    "off_target" => "L",
+    "performance" => "row",
+    "movers" => "M",
+    "monthly_returns" => "L",
+    "trading_activity" => "L",
+    "snapshots" => "M",
+    "allocation_drift" => "L",
+    "bitcoin_cycle" => "XL",
+    "sale_review" => "L",
+    "distance_to_high" => "L",
+    "crash_chart" => "XL",
+    "dips" => "XL",
+    "key_figures" => "row",
+    "concentration" => "S",
+    "wealth_key_figures" => "row",
+    "contribution" => "L",
+    "cash_accounts" => "row"
+  }
+
+  # User story (Sprint 46 V1; ADR-0062's third amendment of 2027-01-01,
+  # point 4):
+  # As the operator, or the agent I run, choosing a widget,
+  # I want each kind to say in one sentence what it shows, and to open in the
+  # size it reads best in,
+  # so that I choose by what a widget answers and not by its title and the
+  # letters „S M L“.
+  #
+  # Acceptance criteria:
+  # - Every kind has one sentence, an English msgid that ends in a full stop,
+  #   of at most 80 characters, no two alike and none its title; the screen
+  #   reads it in the operator's language.
+  # - Every kind has a recommended size, one the grid takes: the size of the
+  #   table above, and „Zeile“ where it is the kind's only one.
+  # - An unknown key, an atom or another term has neither.
+  test "every kind says what it shows, and in which size it opens" do
+    for kind <- Widgets.kinds() do
+      assert String.match?(kind.description, ~r/\A[A-Z][^.!?\n]{10,78}\.\z/), kind.key
+      refute kind.description =~ kind.title, kind.key
+
+      assert Gettext.with_locale(PortfolixirWeb.Gettext, "en", fn ->
+               Widgets.description(kind.key)
+             end) == kind.description
+
+      assert Widgets.default_size(kind.key) == Map.get(@opens_in, kind.key, "row"),
+             kind.key
+
+      assert kind.default_size == Widgets.default_size(kind.key), kind.key
+      assert kind.default_size in kind.sizes, kind.key
+      assert {:ok, _cells} = Widgets.dimensions(kind.default_size), kind.key
+    end
+
+    for kind <- Widgets.kinds(), not is_map_key(@opens_in, kind.key) do
+      assert kind.sizes == ["row"], kind.key
+    end
+
+    descriptions = Enum.map(Widgets.kinds(), & &1.description)
+    assert descriptions == Enum.uniq(descriptions)
+
+    for unknown <- ["total_values", :performance, nil] do
+      assert Widgets.description(unknown) == nil
+      assert Widgets.default_size(unknown) == nil
+    end
+  end
+
   # User story:
   # As the operator reading the app in German,
   # I want each widget's title in the words the boards use,

@@ -6747,9 +6747,15 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   `income`, `external_flows`, `costs`, `realized_gains` und
   `sale_hindsight`), `title`
   (englisch) und `title_key` (`{context, msgid}`, die Meldung, die der
-  Bildschirm übersetzt), `group`, `sizes` (eine Teilmenge von `S`, `M`, `L`,
+  Bildschirm übersetzt), `description` (seit Sprint 46, dritte Ergänzung von
+  ADR-0062 vom 01.01.2027, Punkt 4: ein englischer Satz, der sagt, was das
+  Widget zeigt; der Bildschirm übersetzt ihn), `group`, `sizes` (eine
+  Teilmenge von `S`, `M`, `L`,
   `XL`, `row` und `full`, die kleinste zuerst; seit Sprint 34 nehmen
-  `data_quality`, `due`, `off_target` und `movers` `M`), `full_form` (seit
+  `data_quality`, `due`, `off_target` und `movers` `M`), `default_size`
+  (seit Sprint 46: die seiner `sizes`, in der es alles zeigt, was sein Satz
+  sagt, nie `full`; in ihr öffnet es die Auswahl am Bildschirm, und in ihr
+  platziert man es, solange nichts für eine andere spricht), `full_form` (seit
   Sprint 41, Ergänzung von ADR-0062 vom 15.12.2026, Punkt 6: die Größe,
   die die volle Größe des Widgets zeichnet, immer eine seiner `sizes` und
   nie `full` — seine `row`, wo es eine nimmt, sonst seine größte
