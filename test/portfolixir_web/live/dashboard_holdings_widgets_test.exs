@@ -51,6 +51,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
+  alias Portfolixir.Journal
   alias Portfolixir.Repo
   alias PortfolixirWeb.Format
 
