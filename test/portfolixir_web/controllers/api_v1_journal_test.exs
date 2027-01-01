@@ -173,6 +173,85 @@ defmodule PortfolixirWeb.ApiV1JournalTest do
              read(%{"limit" => "999999"})
   end
 
+  # User story (#1503, N-26):
+  # As the agent reading the journal after a run of large writes,
+  # I want a page whose images are bounded in bytes, saying what it left out,
+  # so that no few dozen entries take the whole journal away from me.
+  #
+  # Acceptance criteria:
+  # - A page carries at most 4 MiB of before and after. What does not fit is
+  #   left out, the largest entries first: both images null, and `omitted`
+  #   with the bytes of each, null for an image the entry never had. An entry
+  #   sent whole says `omitted: null`.
+  # - Every entry stays on its page, in its order, in either direction.
+  # - `omitted.since` with limit=1 answers that entry whole; it is null for an
+  #   entry larger than a page alone, which no read answers whole.
+  test "a page is bounded in bytes, and an entry it leaves out says its sizes" do
+    at = DateTime.add(DateTime.utc_now(), -10, :minute)
+    left_out = large_entry!(at, 800_000, 1_000_000)
+    second = large_entry!(at, 700_000, 1_000_000)
+    first = large_entry!(at, 0, 1_500_000)
+    too_large = large_entry!(at, 2_500_000, 2_500_000)
+    small = entry!(at)
+
+    cut = DateTime.to_iso8601(DateTime.add(at, -1, :second))
+    page = read(%{"resource_type" => "security"})
+    delta = read(%{"resource_type" => "security", "since" => cut})
+
+    assert ids(page) == [small, too_large, first, second, left_out]
+    assert ids(delta) == Enum.reverse(ids(page))
+    assert %{"truncated" => false, "has_more" => false, "meta" => %{"count" => 5}} = delta
+
+    for body <- [page, delta] do
+      entries = Map.new(body["data"], &{&1["id"], &1})
+
+      assert lengths(entries[small]) == {11, 11}
+      assert lengths(entries[first]) == {nil, 1_500_000}
+      assert lengths(entries[second]) == {700_000, 1_000_000}
+      for id <- [small, first, second], do: assert(entries[id]["omitted"] == nil)
+
+      assert lengths(entries[left_out]) == {nil, nil}
+      assert %{"since" => since} = omitted = entries[left_out]["omitted"]
+      assert omitted["before_bytes"] == 800_000 + byte_size(~s({"name": ""}))
+      assert omitted["after_bytes"] == 1_000_000 + byte_size(~s({"name": ""}))
+
+      assert [%{"id" => ^left_out, "omitted" => nil} = alone] =
+               read(%{"since" => since, "limit" => "1"})["data"]
+
+      assert lengths(alone) == {800_000, 1_000_000}
+
+      assert lengths(entries[too_large]) == {nil, nil}
+      assert %{"since" => nil, "before_bytes" => bytes} = entries[too_large]["omitted"]
+      assert bytes > 2_500_000
+    end
+  end
+
+  # How long the stored name is before and after; nil for an image not there.
+  defp lengths(entry) do
+    length = &(&1 && String.length(&1["name"]))
+    {length.(entry["before"]), length.(entry["after"])}
+  end
+
+  # An entry whose images hold a name of that many characters, built in the
+  # database so the test holds no copy of it; 0 is an image the entry lacks.
+  defp large_entry!(inserted_at, before, now) do
+    %{rows: [[id]]} =
+      Repo.query!(
+        """
+        INSERT INTO audit_journal
+          (actor_type, operation, resource_type, resource_id, before, after, inserted_at)
+        VALUES
+          ('owner_ui', 'upsert', 'security', '1',
+           CASE WHEN $1::int > 0 THEN jsonb_build_object('name', repeat('b', $1::int)) END,
+           jsonb_build_object('name', repeat('a', $2::int)), $3)
+        RETURNING id
+        """,
+        [before, now, inserted_at]
+      )
+
+    id
+  end
+
   # User story (FR-28; #811; Sprint 24 J2):
   # As the agent narrowing the journal,
   # I want a filter value it does not know refused by name,

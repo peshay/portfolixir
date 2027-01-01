@@ -156,6 +156,24 @@ defmodule PortfolixirWeb.FormatTest do
     end
   end
 
+  # User story (#1503):
+  # As the operator choosing a file or reading how large a stored value is,
+  # I want one form for a size, a small one never said as none,
+  # so that the same size reads the same wherever it stands.
+  test "a size in bytes: whole kilobytes, rounded up, then megabytes" do
+    for {bytes, text} <- [
+          {0, "1 KB"},
+          {1, "1 KB"},
+          {1024, "1 KB"},
+          {1025, "2 KB"},
+          {1_048_575, "1024 KB"},
+          {1_048_576, "1.0 MB"},
+          {5_000_000, "4.8 MB"}
+        ] do
+      assert Format.file_size(bytes) == text, "#{bytes} bytes"
+    end
+  end
+
   test "without a given locale every form follows the page's language" do
     figure = Decimal.new("1234.5")
 
@@ -168,6 +186,7 @@ defmodule PortfolixirWeb.FormatTest do
         Format.signed_decimal(figure, 2),
         Format.native_amount(figure),
         Format.exact(figure),
+        Format.file_size(1_572_864),
         Format.date(~D[2026-01-05]),
         Format.month(~D[2026-01-05]),
         Format.utc_instant(~U[2026-01-05 07:30:00Z])
@@ -184,6 +203,7 @@ defmodule PortfolixirWeb.FormatTest do
              "+1.234,50",
              "1.234,50",
              "1.234,5",
+             "1,5 MB",
              "05.01.2026",
              "01.2026",
              "05.01.2026 07:30 UTC"
@@ -199,6 +219,7 @@ defmodule PortfolixirWeb.FormatTest do
              "+1,234.50",
              "1,234.50",
              "1,234.5",
+             "1.5 MB",
              "2026-01-05",
              "2026-01",
              "2026-01-05 07:30 UTC"

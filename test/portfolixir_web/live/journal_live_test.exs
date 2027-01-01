@@ -332,6 +332,32 @@ defmodule PortfolixirWeb.JournalLiveTest do
            )
   end
 
+  # User story (#1503, N-26):
+  # As the operator reading the journal after a very large write,
+  # I want its entry on the page with the size of the values it left out,
+  # so that one entry never stops the page, nor reads as a change of nothing.
+  #
+  # Acceptance criteria:
+  # - The entry keeps its row, in its place among the others, and its line
+  #   says the size of each image; it has no fold of values.
+  # - The entries beside it show their change as before.
+  test "an entry too large for the page says the size of its values", %{conn: conn} do
+    change = %{resource_type: "a_later_kind", operation: :update, before: %{"name" => "Fern"}}
+    older = entry!(Map.put(change, :after, %{"name" => "Moss"}))
+    large = entry!(Map.put(change, :after, %{"name" => String.duplicate("x", 5_000_000)}))
+    newer = entry!(Map.put(change, :after, %{"name" => "Reed"}))
+
+    {:ok, view, _html} = live(conn, "/journal?locale=de&resource_type=a_later_kind")
+
+    assert page_ids(view) == [newer.id, large.id, older.id]
+
+    assert change_lines(view, "#journal-entry-#{large.id}") ==
+             ["Gespeicherte Werte wegen ihrer Größe ausgelassen: vorher 1 KB, danach 4,8 MB"]
+
+    refute has_element?(view, "#journal-entry-#{large.id} details")
+    assert change_lines(view, "#journal-entry-#{older.id}") == ["name: Fern → Moss"]
+  end
+
   # User story:
   # As the operator reading further back than one page,
   # I want the page to page as the API does — a limit, and whether more

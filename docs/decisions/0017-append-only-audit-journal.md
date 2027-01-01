@@ -132,7 +132,9 @@ are not journaled either. *Why:* they are operating state.
 ### Reading the journal
 
 The journal can be read through the API, the MCP companion and a page
-(ADR-0022).
+(ADR-0022). All three read one page of it, bounded in entries and in bytes. An
+entry whose values do not fit stays on the page and says their size. *Why:* a
+few dozen large entries stopped the page and the API (#1503).
 
 ### Rollout status
 

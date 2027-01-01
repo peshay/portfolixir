@@ -265,4 +265,70 @@ defmodule Portfolixir.JournalTest do
 
     assert Decimal.equal?(close, "42.50")
   end
+
+  # User story (#1503, N-26):
+  # As the operator and the agent reading a page of the journal,
+  # I want its images bounded in bytes together, the largest left out first,
+  # so that a page is answered whatever the journal holds.
+  #
+  # Acceptance criteria:
+  # - The bound counts the JSON text of both images; a page that reaches it
+  #   exactly is whole.
+  # - A small entry never loses its images to a large one before it; of equals
+  #   the page's order decides. The answer keeps the order of the page.
+  # - An entry left out has no image, the bytes of each, and whether it would
+  #   fit a page alone.
+  test "the images of a page fit its bytes, the largest left out first" do
+    image = fn bytes -> if bytes, do: %{"n" => String.duplicate("x", bytes - 9)} end
+
+    ids =
+      for {key, before, now} <- [
+            {:large, 60, 60},
+            {:first_equal, nil, 40},
+            {:second_equal, 40, nil},
+            {:small, 10, 10}
+          ],
+          into: %{} do
+        row = %{actor_type: :owner_ui, operation: :upsert, resource_type: "setting"}
+
+        entry =
+          struct!(Journal.Entry, Map.merge(row, %{before: image.(before), after: image.(now)}))
+
+        {Repo.insert!(entry).id, {key, before, now}}
+      end
+
+    page = Journal.list_entries(resource_type: "setting", order: :asc, images: false)
+    assert Enum.map(page, & &1.id) == ids |> Map.keys() |> Enum.sort()
+    assert Enum.all?(page, &(&1.before == nil and &1.after == nil))
+
+    for {max_bytes, whole} <- [
+          {220, [:large, :first_equal, :second_equal, :small]},
+          {219, [:first_equal, :second_equal, :small]},
+          {100, [:first_equal, :second_equal, :small]},
+          {99, [:first_equal, :small]},
+          {20, [:small]},
+          {19, []}
+        ] do
+      answer = Journal.load_images(page, max_bytes)
+      assert Enum.map(answer, & &1.id) == Enum.map(page, & &1.id)
+
+      for entry <- answer do
+        {key, before, now} = ids[entry.id]
+        row = "#{key} on a page of #{max_bytes} bytes"
+
+        if key in whole do
+          assert {entry.before, entry.after, entry.omitted} == {image.(before), image.(now), nil},
+                 row
+        else
+          fits_alone = (before || 0) + (now || 0) <= max_bytes
+
+          assert {entry.before, entry.after, entry.omitted} ==
+                   {nil, nil, %{before_bytes: before, after_bytes: now, fits_alone: fits_alone}},
+                 row
+        end
+      end
+    end
+
+    assert Journal.load_images([], 1) == []
+  end
 end

@@ -74,8 +74,11 @@ nennt Reihenfolge, Schnitt („seit 28.10.2026 (UTC)“), Anzahl, Filter und
 dass die Zeiten in UTC stehen. Die Seite zeigt die neuesten 100; „Ältere
 Einträge zeigen“ fügt jeweils eine Seite hinzu, innerhalb des Schnitts, bis
 zum Maximum der API von 1000, darüber hinaus erreicht ein Filter oder ein
-späteres „Seit“ ältere Einträge. Auf dem
-Telefon ist jeder Eintrag eine zweizeilige Zeile. Die Seite liest nur;
+späteres „Seit“ ältere Einträge. Die gespeicherten Werte einer Seite sind
+zusammen höchstens 4 MiB; auf einer größeren Seite sagen die größten Einträge
+„Gespeicherte Werte wegen ihrer Größe ausgelassen“ mit der Größe vorher und
+danach, und „Nur dieser Eintrag“ gibt ihnen eine Seite mit weniger daneben.
+Auf dem Telefon ist jeder Eintrag eine zweizeilige Zeile. Die Seite liest nur;
 nichts auf ihr ändert das Journal.
 
 Das Löschen eines Geldkontos, eines Depots oder eines Wertpapiers nimmt nie

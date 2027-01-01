@@ -22,6 +22,9 @@ defmodule Portfolixir.Journal do
 
   The read surface (`list_entries/1`) default-filters to real (non-scenario)
   writes; pass `include_scenarios: true` to include persisted what-if entries.
+  What a page shows is bounded in bytes as well as in entries:
+  `list_entries(images: false)` reads the entries without their snapshots, and
+  `load_images/2` adds the snapshots that fit one page (#1503).
   """
   import Ecto.Query
 
@@ -34,6 +37,19 @@ defmodule Portfolixir.Journal do
   alias Portfolixir.Repo
 
   @actor_setting "portfolixir.journal_actor"
+
+  # A decoded snapshot and its JSON answer take up to about 90 bytes of heap
+  # for each byte stored (a list of one-letter texts is the worst measured), so
+  # a page of 4 MiB stays inside the 512 MiB one process may hold
+  # (`Portfolixir.HeapCap`), and one of 8 MiB does not.
+  @max_image_bytes 4 * 1024 * 1024
+
+  # Measuring reads every snapshot of the page inside the database, at about
+  # 150 MB a second: a page of the largest writes takes longer than the pool's
+  # default 15 seconds.
+  @measure_timeout 60_000
+
+  @head_fields Entry.__schema__(:fields) -- [:before, :after]
 
   @doc """
   Appends an audit-journal step to `multi`, recording one entry for the write
@@ -166,6 +182,9 @@ defmodule Portfolixir.Journal do
   stamped with. Option `:order` is `:desc` (the default: newest first, the
   page) or `:asc` (oldest first, by `inserted_at` and then the id: the API's
   paged delta, K17).
+
+  Option `images: false` leaves `before` and `after` unread, for a page that
+  adds them with `load_images/2`.
   """
   @spec list_entries(keyword()) :: [Entry.t()]
   def list_entries(opts \\ []) when is_list(opts) do
@@ -178,8 +197,75 @@ defmodule Portfolixir.Journal do
     |> filter_since(opts[:since])
     |> order_entries(Keyword.get(opts, :order, :desc))
     |> maybe_limit(opts[:limit])
+    |> select_images(Keyword.get(opts, :images, true))
     |> Repo.all()
   end
+
+  @doc """
+  Adds `before` and `after` to one page of entries read with `images: false`,
+  as many as fit `max_bytes` of JSON together (#1503, N-26). The smallest
+  entries are added first, so a large one never costs a small one its
+  snapshots; among equals the page's order decides. An entry left out keeps
+  both snapshots `nil` and says why in `omitted`: the bytes of each
+  (`before_bytes`, `after_bytes`; `nil` for a snapshot the entry does not
+  have) and `fits_alone`, whether a page of this entry only would carry them.
+
+  The sizes are measured in the database, before a snapshot is loaded.
+  """
+  @spec load_images([Entry.t()], pos_integer()) :: [Entry.t()]
+  def load_images(entries, max_bytes \\ @max_image_bytes) when is_list(entries) do
+    sizes = entries |> Enum.map(& &1.id) |> image_sizes()
+    images = entries |> fitting(sizes, max_bytes) |> images()
+
+    Enum.map(entries, fn entry ->
+      case Map.fetch(images, entry.id) do
+        {:ok, {before, after_image}} -> %{entry | before: before, after: after_image}
+        :error -> %{entry | omitted: omitted(Map.fetch!(sizes, entry.id), max_bytes)}
+      end
+    end)
+  end
+
+  defp image_sizes(ids) do
+    from(e in Entry,
+      where: e.id in ^ids,
+      select:
+        {e.id,
+         {fragment("octet_length(?::text)", e.before), fragment("octet_length(?::text)", e.after)}}
+    )
+    |> Repo.all(timeout: @measure_timeout)
+    |> Map.new()
+  end
+
+  defp fitting(entries, sizes, max_bytes) do
+    entries
+    |> Enum.map(&{&1.id, total(sizes[&1.id])})
+    |> Enum.sort_by(fn {_id, bytes} -> bytes end)
+    |> Enum.reduce_while({[], 0}, fn {id, bytes}, {ids, sum} ->
+      if sum + bytes <= max_bytes,
+        do: {:cont, {[id | ids], sum + bytes}},
+        else: {:halt, {ids, sum}}
+    end)
+    |> elem(0)
+  end
+
+  defp images(ids) do
+    from(e in Entry, where: e.id in ^ids, select: {e.id, {e.before, e.after}})
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  defp omitted({before_bytes, after_bytes} = sizes, max_bytes) do
+    %{
+      before_bytes: before_bytes,
+      after_bytes: after_bytes,
+      fits_alone: total(sizes) <= max_bytes
+    }
+  end
+
+  defp total({before_bytes, after_bytes}), do: (before_bytes || 0) + (after_bytes || 0)
+
+  defp select_images(query, true), do: query
+  defp select_images(query, false), do: select(query, [e], struct(e, ^@head_fields))
 
   defp insert_entry(
          repo,

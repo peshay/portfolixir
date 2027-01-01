@@ -7,6 +7,10 @@ defmodule Portfolixir.Journal.Entry do
   serialized `before`/`after` snapshots. Rows are never updated or deleted —
   the schema carries `inserted_at` only, and the database enforces append-only
   with triggers (see the `create_audit_journal` migration).
+
+  `omitted` is no column: a page read (`Portfolixir.Journal.load_images/2`)
+  sets it on an entry whose snapshots it left out for their size, to the bytes
+  each has and whether a read of the entry alone carries them.
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -27,6 +31,7 @@ defmodule Portfolixir.Journal.Entry do
     field(:before, :map)
     field(:after, :map)
     field(:scenario_id, :integer)
+    field(:omitted, :map, virtual: true)
 
     timestamps(updated_at: false, type: :utc_datetime_usec)
   end

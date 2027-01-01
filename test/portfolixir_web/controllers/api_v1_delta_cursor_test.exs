@@ -131,4 +131,21 @@ defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
           do: assert(parse.(%{"since" => since}) == {:error, :since}, inspect(since))
     end
   end
+
+  # User story (#1503):
+  # As an agent told that one row was left out of a page for its size,
+  # I want the `since` that starts a page at that row,
+  # so that `limit=1` answers it alone, the first row of a table included.
+  test "a page can be started at a row, the first one too" do
+    stamp = ~U[2026-06-01 08:00:00.250000Z]
+
+    for {id, cut, after_id} <- [
+          {7, ~N[2026-06-01 08:00:00.250000], 6},
+          {2, ~N[2026-06-01 08:00:00.250000], 1},
+          {1, ~N[2026-06-01 08:00:00.249999], nil}
+        ] do
+      since = SinceParam.starting_at(stamp, id)
+      assert {:ok, %{cut: ^cut, after_id: ^after_id}} = SinceParam.parse_page(%{"since" => since})
+    end
+  end
 end

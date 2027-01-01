@@ -34,6 +34,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   alias Portfolixir.Tax.Parameters, as: TaxParameters
   alias Portfolixir.Tax.Profile, as: TaxProfile
   alias Portfolixir.Tax.StatementSnapshot
+  alias PortfolixirWeb.Api.V1.SinceParam
 
   # Slim listing projection (FR-33): a FIXED whitelist for routine listings so
   # notes, feed config, attributes and timestamps don't ride along on every
@@ -2857,8 +2858,19 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       resource_id: entry.resource_id,
       before: entry.before,
       after: entry.after,
+      omitted: journal_omitted(entry),
       scenario_id: entry.scenario_id,
       inserted_at: datetime(entry.inserted_at)
+    }
+  end
+
+  defp journal_omitted(%JournalEntry{omitted: nil}), do: nil
+
+  defp journal_omitted(%JournalEntry{omitted: omitted} = entry) do
+    %{
+      before_bytes: omitted.before_bytes,
+      after_bytes: omitted.after_bytes,
+      since: if(omitted.fits_alone, do: SinceParam.starting_at(entry.inserted_at, entry.id))
     }
   end
 
