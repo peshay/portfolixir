@@ -88,11 +88,13 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Components.CycleChart
   alias PortfolixirWeb.Components.YearsTable
+  alias PortfolixirWeb.Dashboard.AddDialog
   alias PortfolixirWeb.Dashboard.DipsTable
   alias PortfolixirWeb.Dashboard.Edit
   alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Dashboard.PeriodMenu
+  alias PortfolixirWeb.Dashboard.PreviewLive
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Allocation, as: AllocationWidget
   alias PortfolixirWeb.Dashboard.Widgets.AllocationDrift, as: AllocationDriftWidget
@@ -203,7 +205,7 @@ defmodule PortfolixirWeb.DashboardLive do
         edit_note: nil,
         edit_name_error: nil,
         delete_preview: nil,
-        catalogue_open: false,
+        adding: nil,
         # Sprint 41 F2: the item the address names at its full size
         # (`?full=`), and the one the page draws so (nil: the grid).
         full: nil,
@@ -2541,20 +2543,36 @@ defmodule PortfolixirWeb.DashboardLive do
     {:noreply, socket |> leave_full_address() |> start_edit(dashboard, false)}
   end
 
-  # The catalogue's drawer (Sprint 31 closing act, DS4; board 02 ④): under
-  # 1400 px it lies over the page, closed until „Widget hinzufügen“ opens
-  # it, so the widgets keep their width; × or Esc closes it, the focus back
-  # on „Widget hinzufügen“. From 1400 px CSS sets it beside the grid and the
-  # two buttons are not drawn.
-  def handle_event("edit_catalogue", params, %{assigns: %{edit: %Edit{}}} = socket) do
-    open = Map.get(params, "open") == "true"
+  # „Widget hinzufügen“ (Sprint 46 V4; `PortfolixirWeb.Dashboard.AddDialog`):
+  # the dialog in which a widget is seen before it is added. What is chosen in
+  # it is the dialog's; an add is a step of the edit, said in the dialog.
+  def handle_event("add_open", _params, %{assigns: %{edit: %Edit{}}} = socket),
+    do: {:noreply, assign(socket, :adding, %{dialog: AddDialog.open(), last: nil})}
+
+  # Closed, the focus goes to the widget added last, whose note then stands in
+  # view; with none added the dialog gives it back to its opener.
+  def handle_event("add_close", _params, %{assigns: %{adding: %{last: last}}} = socket) do
+    socket = assign(socket, :adding, nil)
 
     {:noreply,
-     socket
-     |> assign(:catalogue_open, open)
-     |> push_event("dashboard-edit-focus", %{
-       ids: if(open, do: ["dashboard-catalogue-close"], else: ["dashboard-catalogue-toggle"])
-     })}
+     if(last,
+       do: push_event(socket, "dashboard-edit-focus", %{ids: focus_ids(:handle, last)}),
+       else: socket
+     )}
+  end
+
+  def handle_event(event, params, %{assigns: %{adding: %{} = adding}} = socket)
+      when event in ~w(add_look add_size add_group add_back) do
+    dialog = AddDialog.press(adding.dialog, event, params)
+    {:noreply, assign(socket, :adding, %{adding | dialog: dialog})}
+  end
+
+  def handle_event(
+        "add_widget",
+        _params,
+        %{assigns: %{edit: %Edit{} = edit, adding: %{dialog: dialog}}} = socket
+      ) do
+    {:noreply, added(socket, Edit.add(edit, dialog.kind, dialog.size))}
   end
 
   # The keyboard path: the keys the handle sends (`phx-keydown`).
@@ -2620,32 +2638,18 @@ defmodule PortfolixirWeb.DashboardLive do
     end)
   end
 
-  def handle_event("edit_add", %{"kind" => kind}, %{assigns: %{edit: %Edit{} = edit}} = socket),
-    do: {:noreply, stepped(socket, Edit.add(edit, kind), :handle)}
-
   # „Rückgängig“ at the widget, and Ctrl+Z (the DashboardEdit hook): the
   # last step taken back, that one only (Sprint 32 E2; board 01 ③).
-  # The undo of an add takes away the widget its note stood at (the S32
-  # closing act's UAT, finding 8): with the catalogue open, where the add
-  # was asked, it is said in the catalogue's status, which stays in view;
-  # else in the bar.
-  def handle_event("edit_undo", _params, %{assigns: %{edit: %Edit{} = edit}} = socket) do
-    case Edit.undo(edit) do
-      {:ok, edit, say, nil} when socket.assigns.catalogue_open ->
-        {:noreply,
-         socket
-         |> assign(edit: edit, edit_say: nil)
-         |> note(:catalogue, say, false)
-         |> assign_items()
-         |> start_added_reads()}
+  # While the dialog „Widget hinzufügen“ is open it is said there.
+  def handle_event(
+        "edit_undo",
+        _params,
+        %{assigns: %{edit: %Edit{} = edit, adding: %{}}} = socket
+      ),
+      do: {:noreply, added(socket, Edit.undo(edit))}
 
-      {:ok, edit, say, key} ->
-        {:noreply, stepped(socket, {:ok, edit, say, key}, :handle)}
-
-      :error ->
-        {:noreply, socket}
-    end
-  end
+  def handle_event("edit_undo", _params, %{assigns: %{edit: %Edit{} = edit}} = socket),
+    do: {:noreply, stepped(socket, Edit.undo(edit), :handle)}
 
   # --- S34 E1 begin ---
   # The bar's „Name“ field (#1567; ADR-0062's amendment of 2026-12-03,
@@ -3255,27 +3259,34 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S31 D6 begin ---
   # The edit opened (ADR-0062 §7). The focus goes to the first widget's
   # handle, else „Fertig“ (Sprint 31 closing act, Y3: the button pressed is
-  # gone from the page); with the catalogue open, to its first entry.
-  defp start_edit(socket, dashboard, catalogue_open) do
+  # gone from the page); the dialog „Widget hinzufügen“, opened with the edit
+  # on a dashboard begun empty, takes it itself.
+  defp start_edit(socket, dashboard, adding?) do
     edit = Edit.start(dashboard, Dashboards.menu_place(dashboard.id))
     socket = assign(socket, full: nil, full_shown: nil)
 
-    focus =
-      case {catalogue_open, Edit.reading_keys(edit)} do
-        {true, _keys} -> ["dashboard-catalogue-close", "dashboard-catalogue-first"]
-        {false, [first | _rest]} -> ["dashboard-edit-handle-#{first}", "dashboard-edit-done"]
-        {false, []} -> ["dashboard-edit-done"]
-      end
+    socket =
+      socket
+      |> assign(
+        edit: edit,
+        edit_say: gettext("Editing: nothing is stored until “Done”."),
+        edit_note: nil,
+        adding: if(adding?, do: %{dialog: AddDialog.open(), last: nil})
+      )
+      |> assign_items()
 
-    socket
-    |> assign(
-      edit: edit,
-      edit_say: gettext("Editing: nothing is stored until “Done”."),
-      edit_note: nil,
-      catalogue_open: catalogue_open
-    )
-    |> assign_items()
-    |> push_event("dashboard-edit-focus", %{ids: focus})
+    case {adding?, Edit.reading_keys(edit)} do
+      {true, _keys} ->
+        socket
+
+      {false, [first | _rest]} ->
+        push_event(socket, "dashboard-edit-focus", %{
+          ids: ["dashboard-edit-handle-#{first}", "dashboard-edit-done"]
+        })
+
+      {false, []} ->
+        push_event(socket, "dashboard-edit-focus", %{ids: ["dashboard-edit-done"]})
+    end
   end
 
   # Sprint 41 F2: the edit mode opened from the full size draws every
@@ -3291,11 +3302,11 @@ defmodule PortfolixirWeb.DashboardLive do
     do: push_patch(socket, to: with_full(socket.assigns.page_address, nil), replace: true)
 
   # „Leer beginnen“ on „Neues Dashboard“ opens the new dashboard with
-  # `?edit=catalogue`: the edit mode with the catalogue open (planning board
-  # 01 ③; Sprint 31 closing act). The address then drops the request, so a
-  # reload shows the dashboard, and with it a full size it names, which
-  # the edit does not draw (Sprint 41 closing act, finding 2): one patch,
-  # its other pairs kept in their order.
+  # `?edit=catalogue`: the edit mode with „Widget hinzufügen“ open (planning
+  # board 01 ③; Sprint 31 closing act; the dialog since Sprint 46 V4). The
+  # address then drops the request, so a reload shows the dashboard, and with
+  # it a full size it names, which the edit does not draw (Sprint 41 closing
+  # act, finding 2): one patch, its other pairs kept in their order.
   defp open_requested_edit(socket, %{"edit" => "catalogue"}, uri) do
     case {connected?(socket), socket.assigns} do
       {true, %{board: %{dashboard: %Dashboards.Dashboard{} = dashboard}, edit: nil}} ->
@@ -3335,8 +3346,8 @@ defmodule PortfolixirWeb.DashboardLive do
   # control the step names, and a read started for a widget the page has
   # not read yet. The bar's status line carries no step any more; it says
   # a step only when no widget is left to say it at (the last one
-  # removed). A refused step is said at its widget, an add refused at the
-  # catalogue, and changes nothing else.
+  # removed). A refused step is said at its widget and changes nothing else;
+  # an add is said in its dialog (`added/2`).
   #
   # The focus goes to the first of a list of ids the page has drawn and
   # shows (the DashboardEdit hook), since the narrow classes hide the
@@ -3364,13 +3375,34 @@ defmodule PortfolixirWeb.DashboardLive do
   defp stepped(socket, {:refused, say, key}, _focus) do
     socket
     |> assign(:edit_say, nil)
-    |> note(key || :catalogue, say, false)
+    |> note(key, say, false)
     |> assign_items()
   end
 
   defp stepped(socket, :error, _focus), do: socket
 
-  # The note at the widget `at` (or the catalogue). The same words said
+  # A step asked in the dialog „Widget hinzufügen“ (Sprint 46 V4), an add or
+  # its undo: said there, the focus left there. The note stands at the widget
+  # added too, for when the dialog is closed.
+  defp added(socket, {:ok, edit, say, key}) do
+    %{dialog: dialog} = socket.assigns.adding
+    undo = Edit.undoable?(edit)
+
+    socket
+    |> assign(edit: edit, edit_say: nil, edit_note: nil)
+    |> then(&if(key, do: note(&1, key, say, undo), else: &1))
+    |> assign(:adding, %{dialog: AddDialog.say(dialog, say, undo), last: key})
+    |> assign_items()
+    |> start_added_reads()
+  end
+
+  defp added(socket, {:refused, say, _key}) do
+    update(socket, :adding, &%{&1 | dialog: AddDialog.say(&1.dialog, say, false)})
+  end
+
+  defp added(socket, :error), do: socket
+
+  # The note at the widget `at`. The same words said
   # again at the same place carry a no-break space more or less at their
   # end, so the live region's text changes and a screen reader announces
   # them again; the words stay the same (Sprint 31 closing act, the a11y
@@ -3551,7 +3583,7 @@ defmodule PortfolixirWeb.DashboardLive do
       delete_preview: nil,
       edit_note: nil,
       edit_name_error: nil,
-      catalogue_open: false
+      adding: nil
     )
     |> push_patch(to: to)
     |> assign(:edit_say, say)
@@ -3698,8 +3730,19 @@ defmodule PortfolixirWeb.DashboardLive do
           edit={@edit}
           edit_say={@edit_say}
           edit_name_error={@edit_name_error}
-          catalogue_open={@catalogue_open}
         />
+        <AddDialog.dialog
+          :if={@adding}
+          dialog={@adding.dialog}
+          like="#dashboard-overview"
+          focus_fallback="#dashboard-add-open"
+        >
+          <%= live_render(
+            @socket,
+            PreviewLive,
+            AddDialog.preview(@adding.dialog, @scope_id, @period, assigns)
+          ) %>
+        </AddDialog.dialog>
         <PeriodMenu.dialog :if={@period_dialog} dialog={@period_dialog} />
         <DeletePreviewDialog.dialog
           :if={@delete_preview}
@@ -3762,7 +3805,6 @@ defmodule PortfolixirWeb.DashboardLive do
   attr(:edit, :any, default: nil)
   attr(:edit_say, :string, default: nil)
   attr(:edit_name_error, :string, default: nil)
-  attr(:catalogue_open, :boolean, default: false)
 
   # The bar above the widgets (planning board 01 ①): the dashboard's scope
   # („Gesamt ▾“), the period (board 05 A: 1T … Max, on a narrow window a
@@ -3929,13 +3971,11 @@ defmodule PortfolixirWeb.DashboardLive do
             </form>
             <button
               type="button"
-              id="dashboard-catalogue-toggle"
-              class="button-secondary dashboard-catalogue-toggle"
-              phx-click="edit_catalogue"
-              phx-value-open={to_string(not @catalogue_open)}
-              aria-expanded={to_string(@catalogue_open)}
-              aria-controls="dashboard-catalogue"
-              data-role="edit-catalogue-toggle"
+              id="dashboard-add-open"
+              class="button-secondary"
+              phx-click="add_open"
+              aria-haspopup="dialog"
+              data-role="add-open"
             >
               <%= gettext("Add widget") %>
             </button>
@@ -4078,97 +4118,6 @@ defmodule PortfolixirWeb.DashboardLive do
     """
   end
 
-  attr(:open, :boolean, default: false)
-
-  # The catalogue beside the grid (board 03, „Widget hinzufügen“): every
-  # registered kind under its group, with its grid sizes; a tap adds it at
-  # the first free place in its first size. The compact class has none
-  # (ADR-0062 §7: no placement there).
-  attr(:note, :map, default: nil)
-
-  defp catalogue(assigns) do
-    assigns =
-      assign(
-        assigns,
-        :groups,
-        Widgets.groups()
-        |> Enum.map(fn group ->
-          {group, Enum.filter(Dashboards.widgets(), &(&1.group == group))}
-        end)
-        |> Enum.reject(fn {_group, kinds} -> kinds == [] end)
-      )
-
-    assigns =
-      assign(
-        assigns,
-        :first,
-        assigns.groups |> List.first() |> elem(1) |> List.first() |> Map.get(:key)
-      )
-
-    ~H"""
-    <aside
-      id="dashboard-catalogue"
-      class={["dashboard-catalogue", @open && "is-open"]}
-      data-role="edit-catalogue"
-      aria-labelledby="dashboard-catalogue-title"
-      phx-keydown="edit_catalogue"
-      phx-key="Escape"
-      phx-value-open="false"
-    >
-      <div class="dashboard-catalogue__head">
-        <h2 id="dashboard-catalogue-title"><%= gettext("Add widget") %></h2>
-        <button
-          type="button"
-          id="dashboard-catalogue-close"
-          class="dashboard-catalogue__close"
-          phx-click="edit_catalogue"
-          phx-value-open="false"
-          aria-label={gettext("Close the catalogue")}
-          title={gettext("Close the catalogue")}
-          data-role="edit-catalogue-close"
-        ><span aria-hidden="true">×</span></button>
-      </div>
-      <%!-- An add refused (the 41st widget, no place up to row 200), or
-           an add taken back, is said here, where it was asked (Sprint 32
-           E2); under the head, so it is in view whatever the list's
-           scroll (the S32 closing act's UAT, finding 8). No whitespace
-           inside, so `:empty` holds. --%>
-      <p
-        id="dashboard-catalogue-status"
-        class="dashboard-catalogue__status"
-        role="status"
-        aria-live="polite"
-        data-role="edit-note"
-      ><%= if match?(%{at: :catalogue}, @note), do: @note.say %></p>
-      <section :for={{group, kinds} <- @groups} class="dashboard-catalogue__group">
-        <h3><%= Widgets.group_title(group) %></h3>
-        <button
-          :for={kind <- kinds}
-          type="button"
-          id={if kind.key == @first, do: "dashboard-catalogue-first"}
-          class="dashboard-catalogue__item"
-          phx-click="edit_add"
-          phx-value-kind={kind.key}
-          data-role="edit-add"
-          data-kind={kind.key}
-        >
-          <span><%= Widgets.title(kind.key) %></span>
-          <%!-- The sizes as chips, as „Alle Widgets“ draws them (Sprint 31
-               closing act; board 02 ④). --%>
-          <span class="dashboard-catalogue__sizes"><span
-              :for={size <- Edit.grid_sizes(kind.key)}
-              class="widget-size"
-              data-role="edit-add-size"
-            ><%= Widget.size_label(size) %></span></span>
-        </button>
-      </section>
-      <p class="dashboard-catalogue__note">
-        <%= gettext("A tap adds a widget at the first free place. An agent can do the same over the API and MCP.") %>
-      </p>
-    </aside>
-    """
-  end
-
   defp scope_href(path, value, period),
     do: path <> "?" <> URI.encode_query([{"scope", value}] ++ period_pairs(period))
 
@@ -4287,7 +4236,6 @@ defmodule PortfolixirWeb.DashboardLive do
           {widget_assigns(assigns)}
         />
       </div>
-      <.catalogue :if={@edit} open={@catalogue_open} note={@edit_note} />
     </div>
     """
   end

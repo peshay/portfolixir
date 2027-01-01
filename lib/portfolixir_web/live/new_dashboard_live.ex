@@ -20,7 +20,7 @@ defmodule PortfolixirWeb.NewDashboardLive do
   for „Krypto Lover“, board 03 ②; the S32 closing act). **„Anlegen“** stores it under
   the UI's actor as one journaled create (`Dashboards.create_dashboard/2`,
   `Dashboards.copy_template/3`) and opens it: „Leer beginnen“ in the edit
-  mode with the catalogue open (Sprint 31 closing act), a copy as it
+  mode with „Widget hinzufügen“ open (Sprint 31 closing act), a copy as it
   reads. A refused name is said at the field; the 51st dashboard is
   refused with the reason.
 
@@ -83,8 +83,8 @@ defmodule PortfolixirWeb.NewDashboardLive do
 
     case create(picked, name, view_id) do
       {:ok, dashboard} ->
-        # „Leer beginnen“ opens the edit mode with the catalogue (board 01
-        # ③'s caption; Sprint 31 closing act).
+        # „Leer beginnen“ opens the edit mode with „Widget hinzufügen“ (board
+        # 01 ③'s caption; Sprint 31 closing act).
         to =
           if picked == :empty,
             do: "/dashboards/#{dashboard.id}?edit=catalogue",

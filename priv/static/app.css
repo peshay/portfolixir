@@ -16279,10 +16279,8 @@ a.widget__menu-option {
    ux-design-2026-11-21-idea-i56 03, its edit-mode frame; Sprint 31 D6) =====
    „Bearbeiten“ at the bar's end; in the edit mode each widget is outlined
    dashed in the accent, with its handle at the top's middle, × at its
-   right and the size switch at its foot; the catalogue stands beside the
-   grid in the wide class and under it in the medium class. The compact
-   class (under 600 px) shows „nach oben“ and „nach unten“ in the handle's
-   place and no catalogue: no placement on a grid it does not show. */
+   right and the size switch at its foot. The compact class (under 600 px)
+   shows „nach oben“ and „nach unten“ in the handle's place. */
 .dashboard-edit-actions {
   display: inline-flex;
   flex-wrap: wrap;
@@ -16455,8 +16453,7 @@ a.widget__menu-option {
 
 .widget__handle:focus-visible,
 .widget__edit-button:focus-visible,
-.widget__size:focus-visible,
-.dashboard-catalogue__item:focus-visible {
+.widget__size:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
@@ -16668,80 +16665,6 @@ a.widget__menu-option {
   }
 }
 
-/* The catalogue: under the grid in the medium class, beside it in the
-   wide class (below). */
-.dashboard-catalogue {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-elevated);
-}
-
-.dashboard-catalogue h2 {
-  margin: 0;
-  font-size: 15px;
-}
-
-.dashboard-catalogue__group {
-  display: grid;
-  gap: 2px;
-}
-
-.dashboard-catalogue__group h3 {
-  margin: var(--space-2) 0 var(--space-1);
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.dashboard-catalogue__item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-2);
-  min-height: 32px;
-  padding: var(--space-1) var(--space-2);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  box-shadow: none;
-  color: var(--color-text);
-  font-weight: 500;
-  text-align: left;
-}
-
-.dashboard-catalogue__item:hover {
-  background: var(--color-hover);
-  filter: none;
-}
-
-/* The sizes as chips, as „Alle Widgets“ draws them (`.widget-size`): beside
-   the name where both fit, else under it, as the panel is 15rem wide. */
-.dashboard-catalogue__sizes {
-  display: inline-flex;
-  flex: none;
-  gap: 3px;
-  white-space: nowrap;
-}
-
-/* An add refused stands in the catalogue, where it was asked (Sprint 32
-   E2); out of the flow while empty. */
-.dashboard-catalogue__status {
-  margin: var(--space-2) 0 0;
-  color: var(--color-warning);
-  font-size: 13px;
-}
-
-.dashboard-catalogue__status:empty {
-  position: absolute;
-}
-
 /* Sprint 32 E2 (ADR-0062's amendment of 2026-11-25, point 1; planning
    board ux-design-2026-11-25-sprint32/01 ② and ③): the widgets the last
    step moved, outlined in orange until the next step, and the step's note
@@ -16754,8 +16677,6 @@ a.widget__menu-option {
   outline-offset: -1px;
 }
 
-/* Over the open catalogue's drawer too (z-index 40), so its „Rückgängig“
-   is never under it (the S32 closing act's UAT, finding 8). */
 .widget__note {
   position: absolute;
   top: calc(100% + var(--space-1));
@@ -16810,17 +16731,10 @@ a.widget__menu-option {
   outline-offset: 2px;
 }
 
-.dashboard-catalogue__note {
-  margin: var(--space-2) 0 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
-
 @media (pointer: coarse) {
   .widget__edit-button,
   .widget__size,
-  .widget__handle,
-  .dashboard-catalogue__item {
+  .widget__handle {
     min-width: 44px;
     min-height: 44px;
   }
@@ -16878,13 +16792,6 @@ a.widget__menu-option {
   }
 }
 
-/* The compact class: no catalogue beside the grid (ADR-0062 §7). */
-@media (width < 600px) {
-  .dashboard-catalogue {
-    display: none;
-  }
-}
-
 /* Where the dashboard draws no grid (the two narrow classes): ↑ and ↓,
    ×, and the size switch. Every control the edit mode shows has an effect
    the page shows (the owner's report of 2026-12-02 from an unfolded
@@ -16918,116 +16825,7 @@ a.widget__menu-option {
   }
 }
 
-/* The catalogue's head: its title and, where it is a drawer, its ×. The
-   drawer's two buttons are drawn only where the catalogue is a drawer
-   (Sprint 31 closing act, DS4; board ux-design-2026-11-21-sprint31/02 ④). */
-.dashboard-catalogue__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.dashboard-catalogue-toggle,
-.dashboard-catalogue__close {
-  display: none;
-}
-
-.dashboard-catalogue__close {
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  box-shadow: none;
-  color: var(--color-text-muted);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.dashboard-catalogue__close:hover {
-  background: var(--color-hover);
-  filter: none;
-}
-
-.dashboard-catalogue__close:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-/* The wide class under 1400 px: the catalogue is a drawer over the page,
-   closed until „Widget hinzufügen“ opens it, so the grid keeps the width
-   it has outside the edit (beside the grid it shrank 924 → 668 px at
-   1200 px and widgets' content reached past their frames). */
-@media (1000px <= width < 1400px) {
-  .dashboard-catalogue-toggle {
-    display: inline-flex;
-  }
-
-  .dashboard > .dashboard-catalogue {
-    display: none;
-  }
-
-  /* The open drawer lies over the grid's own cell, not over the bar
-     above it: a fixed drawer from the window's top covered
-     „Zurücksetzen“ and „Fertig“ (Sprint 31 UAT, finding 8; board 02 ⑩).
-     It starts under the bar, stays under the top bar while the page
-     scrolls, and the grid keeps its width. The rows lose their gap so an
-     empty status region above the grid adds no band; a shown one keeps
-     its distance by its margin. */
-  .dashboard:has(> .dashboard-catalogue.is-open) {
-    row-gap: 0;
-  }
-
-  .dashboard:has(> .dashboard-catalogue.is-open) > .dashboard-status:not(:empty) {
-    margin-bottom: var(--space-4);
-  }
-
-  .dashboard:has(> .dashboard-catalogue.is-open) > .dashboard-grid,
-  .dashboard > .dashboard-catalogue.is-open {
-    grid-row: 2;
-    grid-column: 1;
-  }
-
-  .dashboard > .dashboard-catalogue.is-open {
-    position: sticky;
-    z-index: 40;
-    top: calc(var(--topbar-height) + var(--space-2));
-    display: grid;
-    width: min(20rem, 90vw);
-    max-height: calc(100dvh - var(--topbar-height) - var(--space-4));
-    justify-self: end;
-    align-self: start;
-    overflow-y: auto;
-    box-shadow: var(--shadow-panel);
-  }
-
-  .dashboard-catalogue.is-open .dashboard-catalogue__close {
-    display: inline-grid;
-  }
-}
-
-/* From 1400 px: the catalogue beside the grid; the grid's columns drawn
-   faintly behind the widgets in the whole wide class (board 03). */
-@media (width >= 1400px) {
-  .dashboard:has(> .dashboard-catalogue) {
-    grid-template-columns: minmax(0, 1fr) 15rem;
-    align-items: start;
-  }
-
-  .dashboard:has(> .dashboard-catalogue) > #dashboard-load-error {
-    grid-column: 1 / -1;
-  }
-
-  .dashboard > .dashboard-catalogue {
-    position: sticky;
-    top: var(--space-4);
-  }
-}
-
+/* The grid's columns drawn faintly behind the widgets (board 03). */
 @container dashboard (width >= 660px) {
   .dashboard-grid[data-editing="true"] {
     background-image: linear-gradient(
@@ -24343,5 +24141,325 @@ th .table-sort.dips-sort {
 
 .widget-sign .widget-sign__gain {
   fill: var(--color-positive);
+}
+
+/* „Widget hinzufügen“: the choice and the look in one native dialog. Under
+   900 px it is the whole window and shows one of the two at a time; from
+   900 px they stand side by side. Each half scrolls by itself, its head and
+   its foot stay. */
+dialog.widget-add {
+  --add-inset: var(--space-4);
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 0;
+}
+
+.widget-add__panes {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.widget-add__choice,
+.widget-add__look {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.widget-add__look {
+  background: var(--color-bg);
+}
+
+.widget-add__look > .hint {
+  margin: auto;
+  padding: var(--add-inset);
+}
+
+[data-step="choose"] > .widget-add__look,
+[data-step="look"] > .widget-add__choice {
+  display: none;
+}
+
+.widget-add__head {
+  display: grid;
+  gap: var(--space-3);
+  padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--add-inset) var(--space-3);
+}
+
+/* The title's line is as high as × in the corner, which stands over both
+   halves and which it leaves room for. */
+.widget-add__head h2,
+.widget-add__title {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding-right: var(--space-8);
+}
+
+.widget-add__title h3 {
+  margin: 0;
+}
+
+.widget-add__head :is(h2, h3) {
+  font-size: var(--text-h3-size);
+  font-weight: var(--text-h3-weight);
+  line-height: 1.3;
+}
+
+.widget-add__back {
+  font-size: 20px;
+}
+
+.widget-add__close {
+  position: absolute;
+  top: calc(var(--space-4) + env(safe-area-inset-top));
+  right: calc(var(--add-inset) + env(safe-area-inset-right));
+}
+
+.widget-add__groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.widget-add__list,
+.widget-add__scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--add-inset) calc(var(--space-4) + env(safe-area-inset-bottom));
+}
+
+.widget-add__kind {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--color-text);
+  font-weight: 400;
+  text-align: left;
+}
+
+.widget-add__kind:hover {
+  background: var(--color-hover);
+  filter: none;
+}
+
+.widget-add__kind[aria-checked="true"] {
+  border-radius: var(--radius-md);
+  background: var(--color-selected);
+}
+
+.widget-add__kind:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.widget-add__words {
+  display: grid;
+  min-width: 0;
+}
+
+.widget-add__name {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.widget-add__sentence {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.widget-add__size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* The dashboard's twelve columns, those the size takes filled. */
+.widget-add__columns {
+  display: inline-flex;
+  width: 118px;
+  flex: none;
+  justify-content: space-between;
+}
+
+.widget-add__columns i {
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--color-border-strong);
+}
+
+.widget-add__columns i.is-taken {
+  background: var(--color-accent);
+}
+
+[data-columns="one"] .widget-add__width--grid,
+.widget-add__panes:not([data-columns="one"]) .widget-add__width--column {
+  display: none;
+}
+
+/* The stage: the preview laid out at the width of the page's dashboard
+   (`--preview-width`) and drawn no wider than the stage (`--preview-scale`),
+   both measured by the `WidgetAdd` hook. The inset keeps the widget's
+   hairline and its focus rings; what lies beside the widget in the twelve
+   columns is cut. */
+.widget-add__stage {
+  --preview-width: 100%;
+  --preview-height: auto;
+  --preview-scale: none;
+  box-sizing: content-box;
+  height: var(--preview-height);
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-x: clip;
+}
+
+.widget-add__canvas {
+  width: var(--preview-width);
+  transform: var(--preview-scale);
+  transform-origin: 0 0;
+}
+
+.widget-add__canvas .dashboard {
+  padding: 0;
+}
+
+.widget-add__canvas .dashboard-grid {
+  overflow: visible;
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+}
+
+.widget-add__canvas .dashboard-widget {
+  border-radius: var(--surface-radius);
+  background: var(--color-bg-elevated);
+}
+
+/* „Benchmark …“ loads the page anew with what was ticked and remembers it:
+   nothing a preview may do. */
+.widget-add__canvas [data-role="benchmark-picker"] {
+  display: none;
+}
+
+.widget-add__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--add-inset) calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+}
+
+.widget-add__said {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: 13px;
+}
+
+.widget-add__place {
+  color: var(--color-text-muted);
+}
+
+/* What was just said takes the place of the note. */
+[data-role="add-said"]:not(:empty) ~ .widget-add__place {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .widget-add__head h2,
+  .widget-add__title {
+    min-height: 44px;
+  }
+
+  .widget-add__said .link-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* One step at a time: the answer stands over the button, which takes the
+   line, in reach of the thumb. */
+@media (width < 900px) {
+  .widget-add__foot {
+    flex-direction: column-reverse;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .widget-add__foot .button-primary {
+    justify-content: center;
+  }
+
+  /* The note keeps to the wide window; here its line belongs to the widget.
+     The region of the answer stays, without a height while it is silent. */
+  .widget-add__place {
+    display: none;
+  }
+
+  .widget-add__said:has([data-role="add-said"]:not(:empty)) {
+    margin-bottom: var(--space-2);
+  }
+}
+
+@media (width >= 900px) {
+  dialog.widget-add {
+    --add-inset: var(--space-5);
+    width: min(100vw - 2 * var(--space-5), 1440px);
+    height: min(100dvh - 2 * var(--space-5), 960px);
+    margin: auto;
+    border-radius: var(--radius-lg);
+  }
+
+  .widget-add__panes {
+    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  }
+
+  .widget-add__panes > .widget-add__choice,
+  .widget-add__panes > .widget-add__look {
+    display: flex;
+  }
+
+  .widget-add__look {
+    border-left: 1px solid var(--color-border);
+  }
+
+  .widget-add__choice .widget-add__head h2 {
+    padding-right: 0;
+  }
+
+  .widget-add__back {
+    display: none;
+  }
 }
 /* Sprint 46, lane V: end. */

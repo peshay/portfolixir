@@ -193,14 +193,12 @@ defmodule PortfolixirWeb.Browser.WidgetFitTest do
   #   long as the others.
   # - No two dates under „Bitcoin-Zyklus“'s picture stand over each other.
   # - A small tile's footer stands whole inside its tile.
-  # - Every size in the add panel stands inside the panel.
   # - The walk names each of these when it is broken on purpose.
   for {question, what} <- [
         ring: "the amount in the allocation ring stays inside its hole",
         bars: "the drift bars are drawn to one length from one place",
         dates: "the dates under the cycle's picture keep clear of each other",
-        feet: "a small tile's footer stands whole inside its tile",
-        chips: "the add panel's sizes stand inside the panel"
+        feet: "a small tile's footer stands whole inside its tile"
       ] do
     test what, %{found: found} do
       assert_answers(found, unquote(Atom.to_string(question)))

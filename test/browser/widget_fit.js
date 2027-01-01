@@ -17,7 +17,6 @@
 // - `feet`: the words of a small tile's footer stand whole inside the tile;
 //   on the 12-column grid at 834, 951 (the menu unfolded and folded) and
 //   1200 px.
-// - `chips`: the add panel's sizes stand inside the panel; at 1440 px.
 //
 // The walk is its own check (`attack`): each rule is broken on the page and
 // seen named, then taken back.
@@ -32,7 +31,7 @@ const { eachFont } = require("./fonts");
 const { walk, drawn, undone } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
-const QUESTIONS = ["ring", "bars", "dates", "feet", "chips"];
+const QUESTIONS = ["ring", "bars", "dates", "feet"];
 const found = { rows: {}, attack: [] };
 for (const name of QUESTIONS) {
   found[name] = [];
@@ -110,18 +109,6 @@ function measure(question) {
     }
   }
 
-  if (question === "chips") {
-    for (const panel of document.querySelectorAll(".dashboard-catalogue")) {
-      const style = getComputedStyle(panel);
-      const edge = panel.getBoundingClientRect().right - parseFloat(style.paddingRight);
-      for (const chip of panel.querySelectorAll("[data-role='edit-add-size']")) {
-        rows += 1;
-        const past = chip.getBoundingClientRect().right - edge;
-        if (past > 0.5) wrong.push(words(chip.closest("button")) + ": a size " + Math.round(past) + " px past the panel's edge");
-      }
-    }
-  }
-
   return { wrong, rows };
 }
 
@@ -130,8 +117,7 @@ const BREAKS = {
   ring: ".sunburst-centre__value { font-size: 34px !important }",
   bars: ".widget-drift-table tr:nth-child(2) .drift-bar { flex: none !important; width: 31px !important; min-width: 0 !important }",
   dates: ".chart-plot__date { font-size: 60px !important; display: block !important }",
-  feet: ".widget--s > .widget__foot > span > * { position: relative; top: 30px }",
-  chips: ".dashboard-catalogue__sizes { position: relative; left: 90px }"
+  feet: ".widget--s > .widget__foot > span > * { position: relative; top: 30px }"
 };
 
 async function ask(page, label, questions) {
@@ -194,17 +180,6 @@ async function run() {
       });
       await leave(ctx);
     }));
-
-    const ctx = await context(browser, 1440, "de");
-    const page = await ctx.newPage();
-    await step("chips", "1440", async () => {
-      await open(page, args.path);
-      await page.click("[data-role='edit-start']");
-      await page.waitForSelector(".dashboard-catalogue [data-role='edit-add-size']");
-      await ask(page, "1440", ["chips"]);
-      await attack(page, "1440", ["chips"]);
-    });
-    await leave(ctx);
   } finally {
     await leave(browser);
   }

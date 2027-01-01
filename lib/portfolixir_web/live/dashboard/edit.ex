@@ -40,9 +40,8 @@ defmodule PortfolixirWeb.Dashboard.Edit do
       step where making room would change it, or where making room moved
       only the widget sized and the layout laid out again would end lower,
       with more empty cells; the S39 closing act);
-    * **remove**, after which the gaps close; **add** a kind from the
-      catalogue in its first grid size (the registry lists a kind's sizes
-      smallest first) at the first free place, row by row, column by
+    * **remove**, after which the gaps close; **add** a kind in one of its
+      grid sizes at the first free place, row by row, column by
       column (`Portfolixir.Dashboards.Layout.first_free/2`, as „Alle
       Widgets“ adds one); the 41st widget and a grid with no place up to
       row 200 are refused;
@@ -551,13 +550,13 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   end
 
   @doc """
-  Adds the kind `kind` in its first grid size at the first free place,
-  row by row, column by column.
+  Adds the kind `kind` in `size` at the first free place, row by row, column
+  by column; `:error` for a size the kind does not take on the grid.
   """
-  @spec add(t(), term()) :: step()
-  def add(%__MODULE__{} = edit, kind) do
+  @spec add(t(), term(), term()) :: step()
+  def add(%__MODULE__{} = edit, kind, size) do
     with {:ok, registered} <- Widgets.fetch(kind),
-         [size | _rest] <- grid_sizes(registered.key) do
+         true <- size in grid_sizes(registered.key) do
       case Layout.first_free(edit.layout, size) do
         {:ok, %{"col" => col, "row" => row}} ->
           added(edit, registered.key, size, {col, row})

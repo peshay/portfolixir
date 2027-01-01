@@ -40,8 +40,13 @@ defmodule PortfolixirWeb.DashboardEditTest do
   defp size(view, kind, size, params \\ %{}),
     do: view |> element(at(kind, "edit-size") <> "[data-size='#{size}']") |> render_click(params)
 
-  defp add(view, kind),
-    do: view |> element("[data-role='edit-add'][data-kind='#{kind}']") |> render_click()
+  # Added in the dialog, which is closed again.
+  defp add(view, kind, size) do
+    press(view, "add-open")
+    view |> element("#widget-add-kind-#{kind}") |> render_click()
+    render_click(view, "add_size", %{"size" => size})
+    for role <- ~w(add-widget add-close), do: press(view, role)
+  end
 
   defp key(view, kind, key),
     do: view |> element(at(kind, "edit-handle")) |> render_keydown(%{"key" => key})
@@ -93,8 +98,8 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
   # User story:
   # As the operator looking at a dashboard of my own,
-  # I want „Bearbeiten“ to give each widget a handle, its sizes and ×, and
-  # the catalogue beside the grid, each control named for its widget,
+  # I want „Bearbeiten“ to give each widget a handle, its sizes and ×, and a
+  # way to add another, each control named for its widget,
   # so that I can rearrange it where I read it, by sight or by ear.
   #
   # Acceptance criteria:
@@ -106,12 +111,11 @@ defmodule PortfolixirWeb.DashboardEditTest do
   #   menu is hidden; „Zurücksetzen“ and „Fertig“ replace „Bearbeiten“.
   # - ⓘ, ⋯, ↑ and ↓ name their widget; a widget without a period draws no
   #   mark for it.
-  # - The catalogue lists every registered kind with its sizes, as a button
-  #   that adds it.
+  # - „Widget hinzufügen“ is offered; its dialog is not open.
   # - The live region says the edit mode began; nothing is written.
   # - The same refusal twice changes the note's text, so it is announced
   #   again; the words stay the same.
-  test "„Bearbeiten“ opens the edit mode with handles, sizes, × and the catalogue",
+  test "„Bearbeiten“ opens the edit mode with handles, sizes, × and a way to add",
        %{conn: conn} do
     template = conn |> german() |> open("/")
     refute has_element?(template, "[data-role='edit-start']")
@@ -163,18 +167,8 @@ defmodule PortfolixirWeb.DashboardEditTest do
     assert [_mark] = Floki.find(page, at("performance", "widget-period"))
     assert Floki.find(page, at("dips", "widget-period")) == []
 
-    assert text(page, "[data-role='edit-catalogue'] h2") == "Widget hinzufügen"
-
-    added =
-      page
-      |> Floki.find("[data-role='edit-catalogue'] [data-role='edit-add']")
-      |> Enum.flat_map(&Floki.attribute(&1, "data-kind"))
-
-    assert Enum.sort(added) == Enum.sort(Enum.map(Dashboards.widgets(), & &1.key))
-
-    assert text(page, "[data-role='edit-add'][data-kind='performance']") =~
-             "Wertentwicklung S L XL Zeile"
-
+    assert text(page, "#dashboard-add-open") == "Widget hinzufügen"
+    assert Floki.find(page, "#widget-add") == []
     assert journal_count() == 1
 
     said = fn -> view |> node!(at("performance", "edit-note")) |> Floki.text() end
@@ -327,76 +321,43 @@ defmodule PortfolixirWeb.DashboardEditTest do
   end
 
   # User story:
-  # As the operator composing a dashboard,
-  # I want to add a widget from the catalogue in one tap,
-  # so that I need not find a free place first.
+  # As the operator who added a widget from the dialog,
+  # I want it to stand in the edit like any other,
+  # so that I arrange it, or take it back, where it is.
   #
   # Acceptance criteria:
-  # - A catalogue entry adds its kind in its smallest grid size at the
-  #   first free place (row by row, column by column) and says where:
-  #   „Snapshots hinzugefügt, Spalte 7, Zeile 5, Größe S“.
-  # - The added widget reads its source (its body is drawn, not a hole),
-  #   and the focus goes to its handle.
-  # - A kind the registry does not hold changes nothing.
+  # - It stands at the first free place (row by row, column by column) in the
+  #   size it was looked at in; its note says so at the widget, for when the
+  #   dialog is closed: „Snapshots hinzugefügt, Spalte 7, Zeile 5, Größe S“,
+  #   with „Rückgängig“.
+  # - It reads its source (its body is drawn, not a hole).
   # - An undo takes the widget away, and the note that stood at it goes with
-  #   it: it is said in the bar, or at the catalogue while that is open.
-  test "the catalogue adds a widget at the first free place in its smallest size",
-       %{conn: conn} do
+  #   it: it is said in the bar.
+  # - Nothing is stored.
+  test "an added widget stands at the first free place, its note at it", %{conn: conn} do
     dashboard = dashboard!("Alpha", three())
     view = open_editing(conn, dashboard)
 
-    add(view, "snapshots")
+    add(view, "snapshots", "S")
     assert place(view, "snapshots") == {7, 5, "S"}
 
     assert notes(view) ==
              [{"snapshots", "Snapshots hinzugefügt, Spalte 7, Zeile 5, Größe S", true}]
 
-    assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-edit-handle-" <> _ | _]})
-
     # L is 6 wide and 4 rows tall: no room beside Snapshots, the first
     # free place is under it.
-    add(view, "allocation_drift")
+    add(view, "allocation_drift", "L")
     assert place(view, "allocation_drift") == {7, 7, "L"}
 
     settle(view)
     assert has_element?(view, "[data-widget-kind='snapshots'] [data-form='wide']")
-
-    render_click(view, "edit_add", %{"kind" => "nonsense"})
     assert view |> document() |> Floki.find("[data-widget-kind]") |> length() == 5
     assert journal_count() == 1
 
     render_click(view, "edit_undo", %{})
     refute has_element?(view, "[data-widget-kind='allocation_drift']")
     assert bar(view) == "Letzter Schritt rückgängig gemacht"
-
-    render_click(view, "edit_catalogue", %{"open" => "true"})
-    add(view, "allocation_drift")
-    render_click(view, "edit_undo", %{})
-    refute has_element?(view, "[data-widget-kind='allocation_drift']")
-    assert text(view, "#dashboard-catalogue-status") == "Letzter Schritt rückgängig gemacht"
     settle(view)
-  end
-
-  # User story:
-  # As the operator whose dashboard is full,
-  # I want an add that cannot be done to be said where I asked for it,
-  # so that I see why nothing was added.
-  #
-  # Acceptance criteria:
-  # - With 40 widgets, a catalogue entry adds nothing and the catalogue's
-  #   own polite region says why; no widget and not the bar says it.
-  test "the 41st widget is refused at the catalogue", %{conn: conn} do
-    forty = for n <- 0..39, do: item("due", "S", 1 + rem(n, 4) * 3, 1 + div(n, 4) * 2)
-    view = open_editing(conn, dashboard!("Voll", forty))
-
-    add(view, "snapshots")
-    refute has_element?(view, "[data-widget-kind='snapshots']")
-
-    assert text(view, "#dashboard-catalogue-status[role='status'][aria-live='polite']") ==
-             "Snapshots kann nicht hinzugefügt werden: Ein Dashboard hält höchstens 40 Widgets."
-
-    assert notes(view) == []
-    assert bar(view) == ""
   end
 
   # User story:
@@ -536,7 +497,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
     size(view, "movers", "S")
     press(view, "performance", "edit-remove")
-    add(view, "snapshots")
+    add(view, "snapshots", "S")
     assert stored(dashboard) == dashboard
     assert journal_count() == 1
 
@@ -593,37 +554,6 @@ defmodule PortfolixirWeb.DashboardEditTest do
     press(view, "edit-done")
     assert stored(dashboard) == dashboard
     assert journal_count() == 1
-  end
-
-  # User story:
-  # As the operator editing at a desk narrower than 1400 px,
-  # I want the catalogue to open over the page when I ask for it,
-  # so that the widgets keep their width while I arrange them.
-  #
-  # Acceptance criteria:
-  # - The edit mode draws „Widget hinzufügen“ (aria-expanded false) and
-  #   the catalogue closed; the button opens it (aria-expanded true, the
-  #   focus on its ×).
-  # - × and Esc close it, the focus back on „Widget hinzufügen“.
-  test "„Widget hinzufügen“ opens the catalogue, × and Esc close it", %{conn: conn} do
-    view = open_editing(conn, dashboard!("Alpha", three()))
-    toggle = element(view, "#dashboard-catalogue-toggle")
-
-    assert has_element?(view, "#dashboard-catalogue-toggle[aria-expanded='false']")
-    refute has_element?(view, "#dashboard-catalogue.is-open")
-
-    render_click(toggle)
-    assert has_element?(view, "#dashboard-catalogue.is-open")
-    assert has_element?(view, "#dashboard-catalogue-toggle[aria-expanded='true']")
-    assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-catalogue-close"]})
-
-    view |> element("#dashboard-catalogue-close") |> render_click()
-    refute has_element?(view, "#dashboard-catalogue.is-open")
-    assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-catalogue-toggle"]})
-
-    render_click(toggle)
-    view |> element("#dashboard-catalogue") |> render_keydown(%{"key" => "Escape"})
-    refute has_element?(view, "#dashboard-catalogue.is-open")
   end
 
   # User story:

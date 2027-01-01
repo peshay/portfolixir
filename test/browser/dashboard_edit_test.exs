@@ -127,10 +127,9 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   lie clear of the title and its ⓘ.
   # - „Gesamtwert“ sized to M shows its figure inside its tile.
   # - The S32 closing act's UAT, finding 8: no footer's words cut beside
-  #   the size switch („A..“); „Kennzahlen“ added from the open drawer at S
-  #   shows its last line inside its tile, its note's „Rückgängig“ lies
-  #   clear of the drawer, and Ctrl+Z on the add is said in the drawer's
-  #   status, in view.
+  #   the size switch („A..“); „Kennzahlen“ added at S shows its last line
+  #   inside its tile, its note's „Rückgängig“ is free once the dialog is
+  #   closed, and Ctrl+Z on the add is said in view.
   test "the edit controls lie over the tiles, and „Gesamtwert“ at M keeps its figure", %{
     found: found
   } do
@@ -331,7 +330,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   inside the window, with „Undo“; Ctrl+Z takes the step back.
   # - „Done“ stores the layout drawn, as one journal entry after the create.
   # - At 393 px the edit mode offers reorder, size and remove (44 px
-  #   targets), no handle and no catalogue, and the page never scrolls
+  #   targets) and a way to add, no handle, and the page never scrolls
   #   sideways; a reorder is said with its position.
   # - At 640 px (two units, no 12-column grid) it offers reorder, size and
   #   remove, no handle, which would drag nothing there (the owner's report
