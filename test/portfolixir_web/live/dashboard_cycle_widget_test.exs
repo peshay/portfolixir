@@ -404,6 +404,8 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   # - L and XL: „vorläufig“ stands by the next top's state, its parts name
   #   „Tief → Top“ with its n, its prices are the route's; at XL the band's
   #   name on the plot carries the mark too. The next low's head has none.
+  # - The tile's ⓘ says what „vorläufig“ means while the mark stands, and
+  #   that the ways to the next top disagree where the route says so.
   # - The dossier's line for the next top ends with the mark.
   # - On the band's last day no surface marks it.
   test "the tile, the chart and the route read the next top from one provisional low" do
@@ -433,6 +435,12 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
 
         assert text(Floki.find(tile, "[data-role='cycle-low-so-far']")) =~
                  "Tief bisher #{places(low["close"])} USD am #{date(low["date"])}"
+
+        info = text(Floki.find(tile, "[data-role='section-info']"))
+        assert {name, info =~ "„vorläufig“: Das nächste Top zählt auch vom"} == {name, marked?}
+
+        assert {name, info =~ "Die Wege zum nächsten Top sind uneinig"} ==
+                 {name, next_top["agree_reason"] == "parts_disjoint"}
 
         [cell] = Floki.find(tile, "[data-event='next_top']")
 

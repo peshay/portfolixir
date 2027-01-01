@@ -13939,10 +13939,16 @@ not marked so: the low so far does not move it.
   sehen, ab ±5 pp: Platforms -9,0 pp · 2 weitere“, all of them in its tooltip.
   *Why:* two drifts under one name cancel each other out, and the level above
   reads calm. The line takes a row's room; its name alone gives way.
-- **The footer's parts stand for themselves**, the plan first, then the count,
-  the view, the portfolio where there are several, and what the targets are
-  measured against. Where the line is short the last ones go, and the tooltip
-  has all of them.
+- **Targets that do not add up are named** on the open level: „Im Plan ergeben die
+  Ziele der Unterkategorien 43,0%, nicht 33,0%.“, the plan's own figures, as
+  its editor shows them (the read's `child_target_sum`). *Why:* the amounts below then point the other way than the
+  category's own, and the tile alone gave no reason. The line takes a row's
+  room.
+- **The footer's parts stand for themselves**: the portfolio where there are
+  several, the plan, the count, the view, and what the targets are measured
+  against. Where the line is short the last ones go, and the tooltip has all of
+  them. *Why the portfolio first:* a tile beside it that reads every portfolio
+  gives the same category another share.
 - **A level the plan sets no target in says so** in the place of the line on
   the amounts: „Der Plan setzt auf dieser Ebene kein Soll, deshalb gibt es
   hier keine Drift.“

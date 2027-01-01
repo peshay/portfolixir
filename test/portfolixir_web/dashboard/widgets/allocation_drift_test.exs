@@ -49,6 +49,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
       name: name,
       color: nil,
       unvalued_position_count: opts[:unvalued] || 0,
+      child_target_sum: opts[:children] && Decimal.new(opts[:children]),
       positions: opts[:positions] || []
     })
   end
@@ -473,6 +474,42 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     assert List.last(names(page, "row")) == "Cash"
     assert text(page, "[data-role='allocation-drift-rest']") =~ "6 of 8 rows"
     assert length(names(render(card(top, {"65", "65"})), "row")) == 8
+  end
+
+  # User story (Sprint 43, closing act):
+  # As the operator whose subcategories' targets do not add up to their
+  # category's,
+  # I want the open level to say so,
+  # so that amounts that point the other way than the category's have a reason.
+  #
+  # Acceptance criteria:
+  # - Under the open level's table: the read's `child_target_sum` and the
+  #   category's own target, as the plan has them.
+  # - Sums that print alike, a level whose subcategories have no target, and
+  #   the top level get no line. The line takes a row's room.
+  test "targets that do not add up to their category's are named on its level" do
+    line = fn page -> texts(page, "[data-role='allocation-drift-split']") end
+
+    draw = fn sum, below, path ->
+      core = category(1, "Core", {"41", "33"}, children: sum)
+      others = for n <- 2..(below + 1), do: category(n, "Region #{n}", {"1", "1"}, under: 1)
+      render(card([core | others], {"59", "67"}), path)
+    end
+
+    page = draw.("0.43", 2, [1])
+
+    assert line.(page) == [
+             "In the plan the subcategories' targets add up to 43.0%, not to 33.0%."
+           ]
+
+    assert line.(draw.("0.43", 2, [])) == []
+    assert line.(draw.("0.3304", 2, [1])) == []
+    assert line.(draw.(nil, 2, [1])) == []
+
+    page = draw.("0.08", 8, [1])
+    assert line.(page) == ["In the plan the subcategories' targets add up to 8.0%, not to 33.0%."]
+    assert text(page, "[data-role='allocation-drift-rest']") =~ "6 of 8 rows"
+    assert Floki.find(draw.(nil, 8, [1]), "[data-role='allocation-drift-rest']") == []
   end
 
   # User story (Sprint 43, closing act):

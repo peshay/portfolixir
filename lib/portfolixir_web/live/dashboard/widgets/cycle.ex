@@ -97,6 +97,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
     assigns =
       assign(assigns,
         payload: payload,
+        top: get_in(payload, [Access.key(:projection), Access.key(:next_top)]) || %{},
         xl: xl,
         cycle: payload && cycle(payload, assigns.closes, xl)
       )
@@ -113,6 +114,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
         <%= gettext(
           "The range the stored cycles give from the current anchors, with its n and both ends: not a forecast."
         ) %>
+      </:info>
+      <:info :if={@top[:provisional_anchor]}>
+        <%= gettext("“provisional”: the next top also counts from the low so far, which a lower close moves. It is final once the window closes with the next halving.") %>
+      </:info>
+      <:info :if={@top[:agree_reason] == :parts_disjoint}>
+        <%= gettext("The ways to the next top disagree: the band covers them all, and no way leads to a part in its middle. The security's chart draws each way.") %>
       </:info>
       <:shared>
         <%= if @cycle do %>

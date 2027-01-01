@@ -173,7 +173,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **Edit** (ADR-0062 §7) on a dashboard of your own switches it into the
   edit mode; the template has none (**Customize** copies it first). Each
   widget gets a handle, a size switch with the sizes its kind takes and
-  **×**, and the catalogue **Add widget** opens beside the grid: a tap
+  **×**, and the catalogue **Add widget** opens beside the grid (below 600 px
+  there is none: **All widgets** adds one there, outside the edit mode): a tap
   adds the widget at the first free place in its smallest size. Drag a
   handle on the wide grid, or focus it and use the arrow keys (one column
   or row per press) and Delete. **The others make room** (Sprint 32): a
@@ -715,6 +716,11 @@ the dashboard (Sprint 43; ADR-0062's amendment of 2026-12-31, point 4).
   furthest off target, from ±5 pp on, that no row of the open level shows, and
   how many more there are: "Not listed here, at ±5 pp or more: Platforms
   -9.0 pp · 2 more". The tooltip names them all.
+- **Targets that do not add up are named.** Where the targets of an open
+  category's subcategories add up to another figure than its own, a line says
+  both: "In the plan the subcategories' targets add up to 43.0%, not to
+  33.0%". Their amounts can then point the other way than the category's; the plan's editor
+  is the place to settle it.
 - **It stays a display** (ADR-0023). Every level with a drift says "display
   only, no order". Nothing on it creates, stores or sends one, and no fees or taxes
   are in it.
@@ -731,7 +737,9 @@ the dashboard (Sprint 43; ADR-0062's amendment of 2026-12-31, point 4).
 
 Your agent reads each position's `rebalance_quantity`, `unit_price`,
 `price_date` and `hint_basis` on
-`GET /api/v1/portfolios/:portfolio_id/allocation`.
+`GET /api/v1/portfolios/:portfolio_id/allocation`. **Its sign is the other
+way round**: `rebalance_quantity` carries the drift's, so "+5 units" here is
+`-5` there, and above 0 is units to sell.
 
 ### The full size
 

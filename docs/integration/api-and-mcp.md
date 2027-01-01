@@ -4946,8 +4946,8 @@ church tax withheld at a zero church-tax rate.
   `rebalance_quantity` is. `price_date` names the day of the price a held
   position is valued at, `quote_date` (below) the one of a position not held.
   With the position rows, the payload's `computation_basis` states what the
-  drift share (`drift_value`), `unit_price` and `hint_basis` are, and lists
-  these gaps. A held security without a value (no price, or no exchange rate)
+  drift share (`drift_value`), `rebalance_quantity` with its sign, `unit_price`
+  and `hint_basis` are, and lists these gaps. A held security without a value (no price, or no exchange rate)
   is in no weight and no position entry: `unvalued_position_count` (integer)
   counts such securities, on a category those in it and its subcategories, on
   the payload those of the whole scope, a security held in several depots once.
