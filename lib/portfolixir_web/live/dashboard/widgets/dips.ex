@@ -344,7 +344,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   defp info_lines do
     [
       gettext(
-        "Each column is a fall of the crash benchmark, from its high to its low, the newest first. “Fell” is the price return in EUR between those two days, “Recovered” the rise from the security's own low to three months after the benchmark's, over the days until its old price was back. GET /api/v1/crashes/comparison."
+        "Each column is a fall of the crash benchmark, from its high to its low, the newest first. “Fell” is the price return in EUR between those two days, “Recovered” the rise from the security's own low to three months after the benchmark's, over the days from that low until its old price was back. A minus there says that it ends below that low, also where the old price was back in between. GET /api/v1/crashes/comparison."
       ),
       gettext(
         "The count is over the finished falls in which both prices are known: a running fall can still go lower and is not counted. An equal figure is not better."

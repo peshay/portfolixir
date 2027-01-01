@@ -138,8 +138,10 @@ size.
 
 - **Fell** shows each security's price return in EUR from the fall's high to
   its low. **Recovered** shows its rise from its own low over three months
-  and under it the days until it closed at its old price again, or **not
-  yet**.
+  and under it the days from that low until it closed at its old price again,
+  or **not yet**. A minus there is no mistake: at the end of the three months,
+  or today, the security stands below that low, also where its old price was
+  back in between. **0 days** is one that never fell below its old price.
 - **From 5%** takes dips and crashes, **From 10%** crashes only; **In depot**
   and **Catalogue** choose the securities.
 - **The last column counts.** "Fell less" says in how many falls the security

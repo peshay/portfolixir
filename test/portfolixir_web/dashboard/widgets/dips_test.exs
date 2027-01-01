@@ -338,7 +338,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   # so that „4 von 5“ is not read as a promise.
   #
   # Acceptance criteria:
-  # - The ⓘ names the route, the measured span of both views, that only what
+  # - The ⓘ names the route, the measured span of both views, what a loss in
+  #   „Erholt“ means beside the days until back (the operator's walk read
+  #   „-5,0% / 7 Tage“ as a recovery), that only what
   #   is held today or in the catalogue today is in it, and that a count says
   #   nothing about the next fall.
   # - The foot names the price return in EUR and the securities held today, in
@@ -357,6 +359,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
           "GET /api/v1/crashes/comparison",
           "in EUR",
           "drei Monate",
+          "Ein Minus heißt: Am Ende steht es unter diesem Tief, auch wenn",
           "nur was heute im Depot oder im Katalog ist",
           "sagt nichts über den nächsten"
         ],
