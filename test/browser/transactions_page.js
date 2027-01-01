@@ -431,6 +431,47 @@ async function typingStays(page) {
   return errors;
 }
 
+// --- „Weitere Filter“ (WCAG 3.2.2) -------------------------------------------
+
+// The search typed letter by letter into the fold „Weitere Filter“, on the
+// page and in the phone's sheet: each letter narrows the history, whose patch
+// must neither fold the filters nor take the focus out of the field.
+async function filtersStayOpen(page) {
+  const errors = [];
+  for (const [width, fold] of [[1200, "#transaction-more-filters"], [390, "#sheet-more-filters"]]) {
+    await page.setViewportSize({ width, height: 700 });
+    await nextFrame(page);
+    const at = "at " + width + " px: ";
+    if (width < 600) await page.click("#transaction-filter-sheet-toggle");
+    await page.click(fold + " > summary");
+    await page.click(fold + " [name='filters[query]']");
+    await page.keyboard.type("K");
+    await page.waitForSelector(fold + " [data-role='more-filters-count']", { state: "attached" });
+    await nextFrame(page);
+    const now = await page.evaluate((fold) => {
+      const details = document.querySelector(fold);
+      const field = details.querySelector("[name='filters[query]']");
+      return { open: details.open, focused: document.activeElement === field };
+    }, fold);
+    if (!now.open) errors.push(at + "the first letter folds the filters shut");
+    if (!now.focused) errors.push(at + "the first letter takes the focus out of the search");
+    if (now.open && now.focused) {
+      await page.keyboard.type("estrel");
+      const narrowed = await page
+        .waitForFunction(() => {
+          const rows = [...document.querySelectorAll("#transaction-list tbody tr[data-transaction]")];
+          return rows.length > 0 && rows.every((row) => row.textContent.includes("Kestrel NV"));
+        }, null, { timeout: 5000 })
+        .then(() => true, () => false);
+      if (!narrowed) errors.push(at + "the word typed on does not narrow the history");
+    }
+    if (!now.open) await page.click(fold + " > summary");
+    await page.fill(fold + " [name='filters[query]']", "");
+    await page.waitForSelector(fold + " [data-role='more-filters-count']", { state: "detached" });
+  }
+  return errors;
+}
+
 (async () => {
   const browser = await launchChromium();
   const broken = {};
@@ -445,7 +486,8 @@ async function typingStays(page) {
       lots: lotsFit,
       focus: focusReturns,
       next: nextBookings,
-      typing: typingStays
+      typing: typingStays,
+      filters: filtersStayOpen
     };
     for (const [name, ask] of Object.entries(questions)) {
       broken[name] = await ask(page).catch((error) => [String(error && error.message)]);
