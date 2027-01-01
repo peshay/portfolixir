@@ -141,7 +141,7 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     # The phone's filter sheets, and the named family they use.
     %{file: "live/securities_live.ex", match: ~s(class="filter-sheet__family"), reason: @sheet},
     %{
-      file: "live/transaction_management_live.ex",
+      file: "live/transactions/history_filters.ex",
       match: ~s(class="filter-sheet__families"),
       reason: @sheet
     },
@@ -209,7 +209,7 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     },
     %{file: "live/snapshots_live.ex", match: ~s(id="snapshot-create-form"), reason: @form_field},
     %{
-      file: "live/transaction_management_live.ex",
+      file: "live/transactions/history_filters.ex",
       match: ~s(class="transaction-filters"),
       reason:
         @form_field <>
