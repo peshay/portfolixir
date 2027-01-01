@@ -15,7 +15,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, settle: 1, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers,
-    only: [german: 1, put_preference_cookie: 3]
+    only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -194,8 +194,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   # so that I read the scores with their uncertainty without the API.
   #
   # Acceptance criteria:
-  # - "Predictions" is Wealth's last tab, current on the page; the subtitle says
-  #   it spans every security, whatever the view.
+  # - The subtitle says that it spans every security, whatever the view.
   # - The cards and the rows by author and model are the API's.
   # - A chip filters the report and puts the filter in the address; an address
   #   with an author and a model opens filtered; a model no stored one can be
@@ -203,11 +202,6 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   test "the report is the API's calibration, filtered by its chips and its address", %{conn: conn} do
     world()
     view = open(conn, "/predictions")
-
-    tabs = view |> document() |> Floki.find("nav[data-role='area-tabs'] a.area-tab")
-    assert length(tabs) == 7
-    assert tabs |> List.last() |> Floki.attribute("href") == ["/predictions"]
-    assert tabs |> List.last() |> Floki.attribute("aria-current") == ["page"]
 
     assert render(view) =~
              "How well the recorded predictions have scored · across all securities, independent of the view"
@@ -427,9 +421,6 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
     refute has_element?(view, "[data-role='prediction-brier']")
     refute has_element?(view, "#prediction-list-table")
-
-    view = conn |> german() |> open("/predictions")
-    assert text(view, ".area-tab[href='/predictions']") == "Prognosen"
   end
 
   # User story:

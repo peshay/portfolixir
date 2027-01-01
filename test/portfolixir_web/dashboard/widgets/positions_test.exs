@@ -1,6 +1,5 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.PositionsTest do
-  # The module of the section „Positionen“, called without a page: Wealth and
-  # the widget draw its one table. That table against the API's rows is
+  # The module of the section „Positionen“, called without a page. Its table against the API's rows is
   # test/portfolixir_web/live/dashboard_holdings_widgets_test.exs.
   use ExUnit.Case, async: true
 
@@ -143,7 +142,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PositionsTest do
   # so that a name never breaks between the figure and its percent sign.
   #
   # Acceptance criteria:
-  # - The table Wealth and the widget „Positionen“ draw binds „4,00“ to „%“
+  # - The table binds „4,00“ to „%“
   #   with a no-break space; a percent sign after a word keeps its space.
   test "a percent in a security's name never breaks from its figure" do
     for {stored, drawn} <- [

@@ -12,8 +12,8 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   #   css_unused_rules_test.exs reads from the sources: no template and no
   #   rule of the stylesheet names a compact form.
   # - Ids of its own: no DOM id stands twice on a page, nor is drawn by two
-  #   kinds, since a page that draws one id twice cannot be patched (Wealth's
-  #   „Kennzahlen“ and Risk's once drew the same).
+  #   kinds, since a page that draws one id twice cannot be patched
+  #   („Kennzahlen“ and Risk's „Kennzahlen“ once drew the same).
   #
   # Synthetic data only.
   use PortfolixirWeb.ConnCase, async: true

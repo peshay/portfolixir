@@ -18,9 +18,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       newest first (P2) and under them the dips in a group of their own, then **Liste** (Verlierer · Gewinner · Erholer) and
       **Wertpapiere** (Im Depot · Ganzer Katalog);
     * the window line: its name, its kind, its dates, the crash benchmark's
-      fall in its own currency, its recovery, and „Im Depot ansehen“ —
-      Holdings with the window as a custom range, or one line why not when
-      the window ends before the view's first booking (F4);
+      fall in its own currency and its recovery;
     * the list: eight entries as `Portfolixir.Crashes.rankings/3` answers
       them, each a bar against the crash benchmark's dashed line, its
       figure, the difference in points and, for the rebounders, the days to
@@ -64,9 +62,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias Portfolixir.Actor
-  alias Portfolixir.Clock
   alias Portfolixir.Crashes
-  alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Settings
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.BenchmarkChoices
@@ -118,7 +114,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
 
     socket =
       socket
-      |> assign(Map.take(assigns, [:id, :view_id, :base_currency]))
+      |> assign(Map.take(assigns, [:id, :view_id]))
       |> assign(:catalogue_only, Map.get(assigns, :catalogue_only, false))
       |> assign(:embedded, embedded)
       |> then(fn socket ->
@@ -151,24 +147,18 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   defp load(socket) do
     listing = Crashes.list_windows(min_depth: :dip)
     windows = ordered(listing)
-    view_id = socket.assigns.view_id
     params = socket.assigns.params
 
     window = chosen_window(windows, params["crash"])
     list = if params["crash_list"] in @lists, do: params["crash_list"], else: "losers"
 
     # #1366 (board 02 ⑥): without a portfolio there is no depot, so the
-    # section reads the whole catalogue and asks for no first booking.
-    {universe, first_date} =
+    # section reads the whole catalogue.
+    universe =
       cond do
-        socket.assigns.catalogue_only ->
-          {"catalogue", nil}
-
-        params["crash_universe"] in @universes ->
-          {params["crash_universe"], first_date(view_id, socket.assigns.base_currency)}
-
-        true ->
-          {"depot", first_date(view_id, socket.assigns.base_currency)}
+        socket.assigns.catalogue_only -> "catalogue"
+        params["crash_universe"] in @universes -> params["crash_universe"]
+        true -> "depot"
       end
 
     socket
@@ -177,8 +167,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       windows: windows,
       window: window,
       list: list,
-      universe: universe,
-      first_date: first_date
+      universe: universe
     )
     |> rank()
     |> compare()
@@ -273,17 +262,6 @@ defmodule PortfolixirWeb.Risk.CrashSection do
 
   # A manual window has no depth: its dates are the operator's.
   defp dip?(window), do: Map.get(window, :depth) == :dip
-
-  # The day Holdings' analysis starts for the view (`first_date`, the check
-  # its range makes, F4); nil without any booking.
-  defp first_date(view_id, base_currency) do
-    opts = if base_currency, do: [base_currency: base_currency], else: []
-
-    case Performance.view_analysis(view_id, opts) do
-      %{first_date: first} -> first
-      _none -> nil
-    end
-  end
 
   # -- the events -------------------------------------------------------------
 
@@ -552,8 +530,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     assigns =
       assign(assigns,
         benchmark: assigns.listing.benchmark,
-        reason: assigns.listing.reason,
-        today: Clock.today()
+        reason: assigns.listing.reason
       )
 
     ~H"""
@@ -641,9 +618,6 @@ defmodule PortfolixirWeb.Risk.CrashSection do
           benchmark={@benchmark}
           ranking={@ranking}
           list={@list}
-          first_date={@first_date}
-          today={@today}
-          view={@params["view"]}
           catalogue_only={@catalogue_only}
         />
         <p :if={Map.get(@window, :provisional, false)} class="hint crash-provisional" data-role="crash-ongoing-hint">
@@ -798,17 +772,9 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   end
 
   # The window line: name, kind, dates, the benchmark's fall in its own
-  # currency, the recovery, and „Im Depot ansehen“ or why not (F4).
+  # currency and the recovery.
   defp window_line(assigns) do
-    assigns =
-      assign(assigns,
-        provisional: Map.get(assigns.window, :provisional, false),
-        link:
-          if(assigns.catalogue_only,
-            do: :catalogue,
-            else: holdings_link(assigns.window, assigns.first_date, assigns.today, assigns.view)
-          )
-      )
+    assigns = assign(assigns, :provisional, Map.get(assigns.window, :provisional, false))
 
     ~H"""
     <p class="crash-window" data-role="crash-window">
@@ -844,51 +810,11 @@ defmodule PortfolixirWeb.Risk.CrashSection do
           <%= gettext("(low + 3 months)") %>
         <% end %>
       </span>
-      <%= case @link do %>
-        <% :catalogue -> %>
-          <span class="hint" data-role="crash-catalogue-only">
-            <%= pgettext("crash universe", "Whole catalogue") %>
-          </span>
-        <% {:link, href} -> %>
-          <.link navigate={href} class="crash-window__link" data-role="crash-holdings-link">
-            <%= gettext("View in holdings →") %>
-          </.link>
-        <% {:none, nil} -> %>
-          <span class="crash-window__nolink" data-role="crash-holdings-none">
-            <%= gettext("The view has no booking yet.") %>
-          </span>
-        <% {:none, first} -> %>
-          <span class="crash-window__nolink" data-role="crash-holdings-none">
-            <%= gettext("The view begins on %{date}: there was no depot in this window.",
-              date: Format.date(first)
-            ) %>
-          </span>
-      <% end %>
+      <span :if={@catalogue_only} class="hint" data-role="crash-catalogue-only">
+        <%= pgettext("crash universe", "Whole catalogue") %>
+      </span>
     </p>
     """
-  end
-
-  # Holdings with the window as a custom range: from its high to its low,
-  # or to today while it is ongoing. A window that ends before the view's
-  # first booking would open on Holdings' one-year fallback, so it links
-  # nothing and says why (F4), as Holdings' own range check decides. The
-  # address's view rides along (#1366), so Holdings opens on the view the
-  # page was opened with, not the one it remembers.
-  defp holdings_link(window, first_date, today, view) do
-    to = if Map.get(window, :provisional, false), do: today, else: window.trough
-
-    cond do
-      is_nil(first_date) ->
-        {:none, nil}
-
-      Date.compare(to, first_date) == :lt ->
-        {:none, first_date}
-
-      true ->
-        pairs = [from: Date.to_iso8601(window.start), to: Date.to_iso8601(to)]
-        pairs = if is_binary(view) and view != "", do: [{:view, view} | pairs], else: pairs
-        {:link, "/portfolio?" <> URI.encode_query(pairs)}
-    end
   end
 
   attr(:kind, :string, required: true)

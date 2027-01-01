@@ -88,22 +88,12 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
       labelled: false,
       reason: @no_visible_label
     },
-    # Sprint 32 W1: the series toggle moved with Wealth's section
-    # „Performance“ to its section widget, which Wealth draws it with.
     %{
       file: "live/dashboard/widgets/performance_section.ex",
       match: ~s(data-role="chart-series"),
       labelled: false,
       reason: @no_visible_label
     },
-    %{
-      file: "live/portfolio_live.ex",
-      match: ~s(data-role="period-tokens"),
-      labelled: false,
-      reason: @no_visible_label
-    },
-    # Wealth's allocation bar, moved with its section into the widget
-    # „Allokation“'s module (Sprint 32 W2), which Wealth renders.
     %{
       file: "live/dashboard/widgets/allocation.ex",
       match: ~s|aria-label={gettext("Allocation view")}|,
@@ -266,8 +256,8 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   #   stands outside `ControlBar.bar` in lib/portfolixir_web/, unless an
   #   exception names it with its reason.
   # - The bars the inventory found without a visible label (`income_live.ex`,
-  #   `portfolio_live.ex`'s performance bars and the allocation bar it
-  #   draws from `dashboard/widgets/allocation.ex` (Sprint 32 W2), the Tax
+  #   the series toggle of `dashboard/widgets/performance_section.ex`, the
+  #   allocation bar of `dashboard/widgets/allocation.ex`, the Tax
   #   page's scope from `dashboard/widgets/tax_scope.ex` (Sprint 42 T1),
   #   Prognosen' status) are registered with that reason, and each still has
   #   no visible label.

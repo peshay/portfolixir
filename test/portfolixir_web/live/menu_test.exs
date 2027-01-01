@@ -37,7 +37,7 @@ defmodule PortfolixirWeb.MenuTest do
   defp ids(nodes, selector),
     do: nodes |> Floki.find(selector) |> Enum.flat_map(&Floki.attribute(&1, "id"))
 
-  @discover ~w(nav-portfolio nav-securities nav-news nav-widgets)
+  @discover ~w(nav-securities nav-news nav-widgets)
   @maintenance ~w(nav-transactions nav-portfolios nav-buckets nav-classifications nav-journal)
 
   # User story:
@@ -51,8 +51,8 @@ defmodule PortfolixirWeb.MenuTest do
   # - Three groups in this order: „Dashboards“, „Entdecken“, „Pflege“.
   # - With none stored, „Dashboards“ holds the template „Überblick“ marked
   #   „Vorlage“ (it opens /), then „Neues Dashboard“ (/dashboards/new).
-  # - „Entdecken“ holds Vermögen, Wertpapiere, Nachrichten, „Alle Widgets“
-  #   (/widgets); „Pflege“, marked quiet, Transaktionen, Konten & Depots,
+  # - „Entdecken“ holds Wertpapiere, Nachrichten, „Alle Widgets“ (/widgets);
+  #   „Pflege“, marked quiet, Transaktionen, Konten & Depots,
   #   Ansichten, Klassifizierungen, Audit-Journal.
   test "a fresh instance's menu: the template, Entdecken, Pflege at the foot", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/?locale=de")
@@ -66,7 +66,6 @@ defmodule PortfolixirWeb.MenuTest do
     assert has_element?(view, "#nav-dashboard[href='/']", "Überblick")
     assert has_element?(view, "#nav-dashboard .nav-badge", "Vorlage")
     assert has_element?(view, "#nav-new-dashboard[href='/dashboards/new']", "Neues Dashboard")
-    assert has_element?(view, "#nav-portfolio[href='/portfolio']", "Vermögen")
     assert has_element?(view, "#nav-widgets[href='/widgets']", "Alle Widgets")
     assert has_element?(view, "#nav-journal[href='/journal']", "Audit-Journal")
     assert has_element?(view, "#app-sidebar .nav-group--quiet #nav-journal")
@@ -130,13 +129,6 @@ defmodule PortfolixirWeb.MenuTest do
     pages = [
       {"/", "nav-dashboard", "tab-dashboards"},
       {"/dashboards/new", "nav-new-dashboard", "tab-dashboards"},
-      {"/portfolio", "nav-portfolio", "tab-more"},
-      {"/portfolio?tab=allocation", "nav-portfolio", "tab-more"},
-      {"/cashflow", "nav-portfolio", "tab-more"},
-      {"/snapshots", "nav-portfolio", "tab-more"},
-      {"/tax", "nav-portfolio", "tab-more"},
-      {"/risk", "nav-portfolio", "tab-more"},
-      {"/predictions", "nav-portfolio", "tab-more"},
       {"/securities", "nav-securities", "tab-securities"},
       {"/news", "nav-news", "tab-news"},
       {"/widgets", "nav-widgets", "tab-more"},
@@ -169,8 +161,7 @@ defmodule PortfolixirWeb.MenuTest do
   # Acceptance criteria:
   # - #app-tabbar holds four entries: „Dashboards“ (/), „Wertpapiere“,
   #   „Nachrichten“ and „Mehr“, a button opening the sheet #app-more.
-  # - The sheet holds the rest of „Entdecken“ (Vermögen, „Alle Widgets“)
-  #   and all of „Pflege“, under their group names.
+  # - The sheet holds the rest of „Entdecken“ („Alle Widgets“) and all of „Pflege“, under their group names.
   test "the compact tab bar and its „Mehr“ sheet", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/?locale=de")
 
@@ -190,7 +181,7 @@ defmodule PortfolixirWeb.MenuTest do
     assert texts(sheet, "h3") == ["Entdecken", "Pflege"]
 
     assert sheet |> Floki.find("a") |> Enum.flat_map(&Floki.attribute(&1, "href")) ==
-             ~w(/portfolio /widgets /transactions /portfolios /buckets /classifications /journal)
+             ~w(/widgets /transactions /portfolios /buckets /classifications /journal)
   end
 
   # User story:

@@ -194,14 +194,7 @@ dieselbe Liste wieder öffnet.
 **Die Fensterzeile** nennt das Fenster (oder „Ohne Namen“), ob es
 **erkannt** oder **manuell** ist, und **Dip**, wo es einer ist, sein Hoch
 und sein Tief, den Fall des
-Crash-Benchmarks in seiner eigenen Währung und den Tag seiner Erholung. **Im
-Depot ansehen** öffnet die Bestände unter Vermögen mit dem Fenster als
-eigenem Zeitraum, vom Hoch bis zum Tief (bis heute, solange es läuft), in
-der Ansicht, die die Adresse der Seite nennt. Ein
-Fenster, das vor der ersten Buchung dieser Ansicht endet, zeigt keinen Link,
-sondern eine Zeile: „Die Ansicht beginnt am …: in diesem Fenster gab es kein
-Depot“, weil die Bestände einen anderen Zeitraum öffnen würden, als der Link
-nennt; eine Ansicht ohne jede Buchung sagt es.
+Crash-Benchmarks in seiner eigenen Währung und den Tag seiner Erholung.
 
 **Die Liste** zeigt acht Wertpapiere, jedes als Balken seiner Zahl in EUR
 gegen eine gestrichelte Linie, den Crash-Benchmark auf dieselbe Weise
@@ -282,7 +275,7 @@ und Aktionen darunter, Rückgang und Erholung rechts.
 **Ohne Portfolio** hat die Seite Risiko keine Bestände zu messen, aber der
 Abschnitt Crashes steht unter ihrer Leerzeile trotzdem, über den ganzen
 Katalog: die Fenster, ihre Listen und die Wahl des Crash-Benchmarks, ohne
-die Wahl „Wertpapiere“ und ohne „Im Depot ansehen“.
+die Wahl „Wertpapiere“.
 
 Der **Privatsphäre-Modus** ändert in diesem Abschnitt nichts: Er hält nur
 Prozente, Daten und Tageszahlen.

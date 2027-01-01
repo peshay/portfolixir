@@ -15,6 +15,7 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -162,18 +163,18 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
   # User story (#1142, the unrealized side, the issue's own example; board 02
   # "Nachher"):
   # As a local portfolio maintainer holding shares delivered in at no cost,
-  # I want the Holdings tab's "%", in the row and in the total, and Wealth's
-  # "P&L %" to show the dash with its reason, in the dash's colour,
+  # I want the Holdings tab's "%", in the row and in the total, and "P&L %" on a
+  # dashboard to show the dash with its reason, in the dash's colour,
   # so that 336.00 on no cost is not printed as "0.00 %" in the gain colour.
   #
   # Acceptance criteria:
   # - Fennwick's Holdings tab "%" cell is the reason dash, not the gain
   #   colour of the amount beside it, and so is the total's; the Overview's
   #   tile prints the amount and no percent.
-  # - Wealth's "P&L %" cell for Fennwick is the reason dash.
+  # - The "P&L %" cell of the positions for Fennwick is the reason dash.
   # - A holding with no price keeps the plain dash on both pages, with no
   #   reason: its percentage is missing for want of a price, not of a cost.
-  test "the Holdings tab and Wealth's P&L % show the reason dash on no cost", %{
+  test "the Holdings tab and the positions' P&L % show the reason dash on no cost", %{
     conn: conn,
     fennwick: fennwick,
     kestrel: kestrel
@@ -193,14 +194,14 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
     unpriced = open(conn, "/securities/#{kestrel.id}?tab=holdings")
     assert_plain_dash(unpriced, row <> " > td:nth-child(6)")
 
-    wealth = open(conn, "/portfolio")
+    board = open(conn, starter_path!("holdings"))
 
-    render_change(wealth, "set_holdings_columns", %{
+    render_change(board, "set_holdings_columns", %{
       "columns" => ["security", "unrealized_pnl_pct"]
     })
 
     held =
-      for row <- wealth |> document() |> Floki.find("#holdings-positions-table tbody tr"),
+      for row <- board |> document() |> Floki.find("table.holdings-positions-table tbody tr"),
           into: %{},
           do: {text(row, "td:nth-child(1)"), row}
 

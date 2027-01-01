@@ -4,15 +4,15 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   # languages and in the privacy mode (I23, FR-53, FR-56, FR-57; #1366,
   # #1426, #1433; issue 1435). What the browser makes of the markup is
   # measured by test/browser/stacked_parts_test.exs, chart_language_test.exs
-  # and control_bar_test.exs; that Wealth hands over the answer of its
-  # address, by test/portfolixir_web/live/wealth_stacked_chart_live_test.exs.
+  # and control_bar_test.exs; that a dashboard hands over the answer
+  # of its period, by test/portfolixir_web/live/dashboard_stacked_chart_live_test.exs.
   # Every name and figure is synthetic.
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, node!: 2, path_points: 1, text: 1, text: 2, texts: 2]
+    only: [attribute: 3, classes: 2, node!: 2, path_points: 1, text: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Portfolio.StackedChart
   alias PortfolixirWeb.PrivacyMode
@@ -111,7 +111,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   defp lines(answer, assigns \\ []), do: draw(&StackedChart.lines/1, answer, assigns)
 
   defp draw(component, answer, assigns) do
-    assigns = Map.merge(%{result: answer, colors: %{}, drill_paths: %{}}, Map.new(assigns))
+    assigns = Map.merge(%{result: answer, colors: %{}}, Map.new(assigns))
     component |> render_component(assigns) |> Floki.parse_fragment!()
   end
 
@@ -681,7 +681,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   test "the ⓘ holds the method of what is drawn" do
     view = line("total", nil, ["0", "0", "0", "0", "0"])
     flat = answer([band("category:1", "Growth", [100, 100, 100, 100, 100])])
-    drill = [drill_paths: %{"category:1" => "/portfolio?level=category&category=1"}]
+    drill = [item: "", filters: %{"category:1" => 1}]
     categories = answer([line("category:1", "Growth", ["0", "0", "0", "0", "0"])], parent: view)
 
     click = "A click on a category filters the stack to it and keeps the level"
@@ -748,12 +748,11 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     total = line("total", nil, ["0", "0", "0", "0", "0"])
 
     for {name, read, english, german} <- [
-          {"the sort by change", fn -> text(bar([]), "[data-sort='change']") end, "Change",
-           "Veränderung"},
-          {"the axis' label", fn -> text(bar([level: :total], axis()), "#stack-axis-label") end,
-           "Axis", "Achse"},
-          {"the axis' choices",
-           fn -> text(bar([level: :total], axis()), "[data-role='stack-axis']") end,
+          {"the sort by change", fn -> text(bar(sort: "size"), "[data-sort='change']") end,
+           "Change", "Veränderung"},
+          {"the axis' label", fn -> text(bar(axis: "zero"), "#stack-axis-label-2") end, "Axis",
+           "Achse"},
+          {"the axis' choices", fn -> text(bar(axis: "zero"), "[data-role='stack-axis']") end,
            "Window From 0", "Ausschnitt ab 0"},
           {"the legend's change", fn -> text(stack(overdrawn()), "th:last-child") end, "Change",
            "Veränd."},
@@ -778,100 +777,92 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
 
   # -- the bar -----------------------------------------------------------------------
 
-  @paths %{
-    total: "/portfolio?level=total",
-    category: "/portfolio?level=category&tree=7",
-    security: "/portfolio?level=security&tree=7",
-    size: "/portfolio?level=category&tree=7&sort=size",
-    change: "/portfolio?level=category&tree=7&sort=change"
-  }
-
   @classifications [%{id: 7, key: nil, name: "Strategy"}, %{id: 8, key: "asset_class", name: "x"}]
 
-  defp bar(stack, assigns \\ []) do
-    (&StackedChart.bar/1)
-    |> render_component(
-      Map.merge(
-        %{
-          stack: Enum.into(stack, %{level: :category, sort: :size, category: nil}),
-          paths: @paths,
-          crumbs: [],
-          classifications: @classifications,
-          classification_id: 7
-        },
-        Map.new(assigns)
-      )
-    )
+  # The bar of the section `-2`, as the page gives it its parts.
+  defp bar(parts) do
+    (&StackedChart.controls/1)
+    |> render_component(Keyword.merge([item: "-2", id_suffix: "-2", crumbs: []], parts))
     |> Floki.parse_fragment!()
   end
 
-  # The axis as the page offers it, at the total only.
-  defp axis, do: [axis: :window, paths: Map.merge(@paths, %{window: "/w", zero: "/z"})]
+  # A segmented control's options: `{text, the choice it sends, chosen?}`.
+  defp options(doc, choice) do
+    for button <- Floki.find(doc, "[data-role='stack-#{choice}'] button") do
+      chosen? = attribute(button, "button", "aria-pressed") == "true"
+      assert "is-active" in classes(button, "button") == chosen?
 
-  # A segmented control's options: `{text, address, chosen?}`.
-  defp options(doc, role) do
-    for link <- Floki.find(doc, "[data-role='#{role}'] a") do
-      chosen? = Floki.attribute(link, "aria-current") == ["true"]
+      assert press(button) |> Map.take(~w(phx-click phx-value-item)) == %{
+               "phx-click" => "stack_view",
+               "phx-value-item" => "-2"
+             }
 
-      assert "is-active" in (link |> Floki.attribute("class") |> hd() |> String.split()) ==
-               chosen?
-
-      {text(link), hd(Floki.attribute(link, "href")), chosen?}
+      {text(button), press(button)["phx-value-#{choice}"], chosen?}
     end
   end
 
-  # User story (I23, FR-53; issue 1435; board 01 A):
-  # As the operator choosing the stack's level, classification and sort, by
+  # What a press on the one element sends.
+  defp press(element) do
+    [{_tag, attributes, _children}] = List.wrap(element)
+    for {"phx-" <> _ = name, value} <- attributes, into: %{}, do: {name, value}
+  end
+
+  # User story (I23, FR-53; issue 1435; board 01 A; ADR-0062's amendment of
+  # 2027-01-01, point 6):
+  # As the operator choosing the chart's classification, order and axis, by
   # pointer, keyboard or screen reader,
-  # I want each control named, each choice a link and the chosen one marked,
-  # and the path to the filter I am in above them,
-  # so that I know what I am looking at and every choice can be handed over
-  # as an address.
+  # I want each control named, the chosen option marked, and the path to the
+  # filter I am in above them,
+  # so that I know what I am looking at and how to step back.
   #
   # Acceptance criteria:
   # - Under a filter the breadcrumb is a navigation named "Stack": each step
-  #   up a link, the last one the place shown (`aria-current="location"`),
-  #   which a script can focus.
-  # - Level and sort are groups named by their labels; their options patch
-  #   the address, the chosen one is `aria-current`.
+  #   up sets its filter, the last one is the place shown
+  #   (`aria-current="location"`), which a script can focus.
+  # - Order and axis are groups named by their labels; a press names the
+  #   section and the option, the chosen one is `aria-pressed`.
   # - The classification is a select with its label; a built-in tree reads
-  #   in the page's language. Its change reaches the page's
-  #   `select_stack_classification`.
-  test "the bar names its groups, links its choices and marks the chosen ones" do
+  #   in the page's language. Its change names the section too.
+  # - Every id carries the section's suffix.
+  test "the bar names its groups and its section, and marks the chosen options" do
     doc =
-      bar([sort: :change],
-        crumbs: [{"All categories", "/portfolio?level=category&tree=7"}, {"Growth", nil}]
+      bar(
+        sort: "change",
+        axis: "window",
+        trees: @classifications,
+        tree: 7,
+        crumbs: [{"All categories", ""}, {"Income", "3"}, {"Dividends", "5"}]
       )
 
     assert attribute(doc, "[data-role='stack-crumbs']", "aria-label") == "Stack"
-    assert text(doc, "nav[data-role='stack-crumbs']") == "All categories › Growth"
+    assert text(doc, "nav[data-role='stack-crumbs']") == "All categories › Income › Dividends"
 
-    assert attributes(doc, "[data-role='stack-crumbs'] a", "href") == [
-             "/portfolio?level=category&tree=7"
-           ]
+    assert for(step <- Floki.find(doc, "[data-role='stack-crumbs'] button"), do: press(step)) ==
+             for(
+               filter <- ["", "3"],
+               do: %{
+                 "phx-click" => "stack_view",
+                 "phx-value-item" => "-2",
+                 "phx-value-filter" => filter
+               }
+             )
 
-    assert text(doc, "#stack-crumbs-current[aria-current='location'][tabindex='-1']") == "Growth"
+    assert text(doc, "#stack-crumbs-current-2[aria-current='location'][tabindex='-1']") ==
+             "Dividends"
 
-    assert options(doc, "stack-level") == [
-             {"Total", "/portfolio?level=total", false},
-             {"Categories", "/portfolio?level=category&tree=7", true},
-             {"Securities", "/portfolio?level=security&tree=7", false}
-           ]
+    assert options(doc, "sort") == [{"Size", "size", false}, {"Change", "change", true}]
+    assert options(doc, "axis") == [{"Window", "window", true}, {"From 0", "zero", false}]
 
-    assert options(doc, "stack-sort") == [
-             {"Size", "/portfolio?level=category&tree=7&sort=size", false},
-             {"Change", "/portfolio?level=category&tree=7&sort=change", true}
-           ]
-
-    for {role, name} <- [{"stack-level", "Level"}, {"stack-sort", "Sort"}] do
+    for {role, name} <- [{"stack-axis", "Axis"}, {"stack-sort", "Sort"}] do
       assert attribute(doc, "[data-role='#{role}']", "role") == "group"
       assert text(doc, "#" <> attribute(doc, "[data-role='#{role}']", "aria-labelledby")) == name
     end
 
-    form = node!(doc, "form#stack-classification-form")
-    assert Floki.attribute(form, "phx-change") == ["select_stack_classification"]
-    assert text(form, "label[for='stack-classification']") == "Classification"
-    assert attribute(form, "select#stack-classification", "name") == "tree"
+    form = node!(doc, "form#stack-classification-form-2")
+    assert Floki.attribute(form, "phx-change") == ["stack_view"]
+    assert attribute(form, "input[type='hidden'][name='item']", "value") == "-2"
+    assert text(form, "label[for='stack-classification-2']") == "Classification"
+    assert attribute(form, "select#stack-classification-2", "name") == "tree"
 
     assert for(
              option <- Floki.find(form, "option"),
@@ -889,24 +880,69 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   # so that none of them is dead.
   #
   # Acceptance criteria:
-  # - The sort stands at both stacked levels, the classification where it
-  #   groups or filters, the axis only where the page offers it, and the
-  #   breadcrumb only where there is a path.
-  test "each level has the controls that do something there" do
-    growth = %{id: 1, name: "Growth"}
-
-    for {name, stack, assigns, groups} <- [
-          {"the total", [level: :total], [], ["Level"]},
-          {"the total with its axis", [level: :total], axis(), ["Level", "Axis"]},
-          {"the categories", [level: :category], [], ["Level", "Classification", "Sort"]},
-          {"the securities", [level: :security], [], ["Level", "Sort"]},
-          {"a category's securities", [level: :security, category: growth], [],
-           ["Level", "Classification", "Sort"]}
+  # - Each control stands where its choice is given and nowhere else; with
+  #   none, and no path, there is no bar. Which level gives which is
+  #   test/portfolixir_web/live/dashboard_stacked_chart_live_test.exs.
+  test "the bar holds the controls it is given, and is absent without one" do
+    for {name, parts, groups} <- [
+          {"an axis", [axis: "zero"], ["Axis"]},
+          {"an order", [sort: "size"], ["Sort"]},
+          {"a classification", [trees: @classifications], ["Classification"]},
+          {"all three", [axis: "zero", sort: "size", trees: @classifications],
+           ["Axis", "Classification", "Sort"]},
+          {"a path alone", [crumbs: [{"All categories", ""}, {"Growth", "1"}]], []}
         ] do
-      doc = bar(stack, assigns)
-      assert texts(doc, ".control-bar__label") == groups, name
-      assert Floki.find(doc, "[data-role='stack-crumbs']") == [], name
-      assert [{_, _, true}] = Enum.filter(options(doc, "stack-level"), &elem(&1, 2)), name
+      doc = bar(parts)
+      assert {name, texts(doc, ".control-bar__label")} == {name, groups}
+      assert {name, length(Floki.find(doc, "nav"))} == {name, if(parts[:crumbs], do: 1, else: 0)}
     end
+
+    assert bar([]) == []
+  end
+
+  # User story (FR-56; ADR-0062's amendment of 2027-01-01, point 6):
+  # As the operator pressing a band, or its name beside the chart,
+  # I want the section filtered to it, where it is a category,
+  # so that I look into a category without leaving the page, and nothing
+  # that looks like a filter does nothing.
+  #
+  # Acceptance criteria:
+  # - At „Kategorien“ a category and the unassigned rest are filters; cash,
+  #   "Other" and the filter's own "(direct)" band are none, nor is any band
+  #   at another level.
+  # - A press on the band and one on its row's name send the same filter; a
+  #   band that is none, and a figure without a section, send nothing.
+  test "a category's band is a filter, every other band is not" do
+    bands = [
+      band("category:1", "Growth", [300, 310, 320, 330, 340]),
+      band("unclassified", nil, [50, 50, 50, 50, 40]),
+      band("cash", nil, [20, 20, 20, 20, 21]),
+      band("other", nil, [10, 10, 10, 10, 9])
+    ]
+
+    result = %{answer(bands) | level: :category}
+    filters = %{"category:1" => 1, "unclassified" => :unclassified}
+    assert StackedChart.filters(result) == filters
+    assert StackedChart.filters(%{result | level: :security}) == %{}
+    assert StackedChart.filters(%{result | category_id: 1}) == %{}
+
+    doc = stack(result, item: "-2", filters: filters)
+
+    for {key, filter} <- %{"category:1" => "1", "unclassified" => "unclassified"},
+        pressed <- ["path.stack-band[data-band='#{key}']", "tr[data-band='#{key}'] button"] do
+      assert {pressed, doc |> Floki.find(pressed) |> Enum.take(1) |> press()} ==
+               {pressed,
+                %{
+                  "phx-click" => "stack_view",
+                  "phx-value-item" => "-2",
+                  "phx-value-filter" => filter
+                }}
+    end
+
+    for key <- ["cash", "other"] do
+      assert Floki.find(doc, "[data-band='#{key}'][phx-click], [data-band='#{key}'] button") == []
+    end
+
+    assert Floki.find(stack(result, filters: filters), "[phx-click]") == []
   end
 end

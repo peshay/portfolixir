@@ -1,6 +1,6 @@
-defmodule PortfolixirWeb.PortfolioDataQualityTest do
-  # The section "Data quality" on Wealth → Holdings (/portfolio), on a world
-  # that has every finding a page can show at once. Which holdings a finding
+defmodule PortfolixirWeb.DashboardDataNotesWidgetTest do
+  # „Datenhinweise“ on the starter „Bestände“, on a world that has every
+  # finding the widget can show at once. Which holdings a finding
   # names is test/portfolixir_web/dashboard/widgets/data_notes_test.exs; the
   # bonds on two scales, the quotes that contradict their bookings and the
   # days before 1970 are bond_master_data_live_test.exs,
@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -31,7 +32,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
 
   alias Portfolixir.Clock
 
-  @notes "#portfolio-data-quality [role='status'][data-role='dq-notes']"
+  @notes "#dashboard-data-notes [role='status'][data-role='dq-notes']"
 
   defp security!(name, opts \\ []), do: create_security!([name: name, ticker: nil] ++ opts)
 
@@ -53,7 +54,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
   #   told apart; the second and a cash account without a rate say the amount
   #   in their own currency, nothing converted (UX-DR25). They clamp and never
   #   fold.
-  # - The rates are fetched from the note that needs them, from no other place.
+  # - The note that needs the rates leads to where they are fetched.
   # - A position valued at its last trade price and one at an old quote are
   #   named, the second with the day of its price.
   # - The cash table marks the account it leaves out in its own row.
@@ -82,8 +83,8 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
     buy!(world, old, quantity: "3", price: "20")
     put_quote!(old, day(-40), "21")
 
-    page = open(conn, "/portfolio")
-    assert text(page, "#portfolio-data-quality h2") =~ "Data quality"
+    page = open(conn, starter_path!("holdings"))
+    assert text(page, "#dashboard-data-notes h2") == "Data notes"
 
     assert notes(page, "#{@notes} > .data-note") == [
              {"dq-negative-holdings", "problem",
@@ -121,10 +122,9 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
     assert controls(actions.("dq-negative-holdings")) ==
              [{"a", ["/securities/#{doomed.id}?tab=transactions"]}]
 
-    assert text(actions.("dq-missing-fx")) == "Sync exchange rates"
-    assert [_once] = page |> document() |> Floki.find("[phx-click='sync_rates']")
+    assert controls(actions.("dq-missing-fx")) == [{"a", ["/portfolios#exchange-rates"]}]
 
-    unvalued = "#portfolio-cash table.cash-table tr:has([data-role='cash-unvalued'])"
+    unvalued = "#dashboard-cash-accounts table tr:has([data-role='cash-unvalued'])"
     assert texts(page, unvalued) == ["USD Cash 500.00 USD ⚠ no exchange rate"]
   end
 
@@ -153,8 +153,6 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
   # Acceptance criteria:
   # - A balance is written "1.850,00 USD"; one below a cent keeps its digits.
   # - An empty account holds nothing the total leaves out and is not named.
-  # - Where no position misses a rate, this note holds the control that
-  #   fetches them.
   test "the note on cash without a rate names each balance, in German", %{conn: conn} do
     world = base_world()
 
@@ -163,7 +161,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
       if balance, do: deposit!(%{world | cash: account}, balance, day(-2), currency: "USD")
     end
 
-    page = open(german(conn), "/portfolio")
+    page = open(german(conn), starter_path!("holdings"))
     note = "#{@notes} > [data-role='dq-unvalued-cash']"
 
     said = text(page, "#{note} .data-note__text")
@@ -172,7 +170,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
     assert said =~ "Cent USD (0,004 USD)"
     refute said =~ "Leer USD"
 
-    assert text(page, "#{note} .data-note__actions") == "Wechselkurse synchronisieren"
+    assert text(page, "#{note} .data-note__actions") == "Wechselkurse nachladen →"
   end
 
   # User story (#1366, Sprint 29 PR 2's fixer on #1461):
@@ -189,7 +187,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
     deliver_untraded!(world, security!("Held Unpriced AG"), "3", date: day(-10))
     security!("Watched Unpriced AG")
 
-    page = open(conn, "/portfolio")
+    page = open(conn, starter_path!("holdings"))
 
     [href] =
       page

@@ -377,7 +377,9 @@ defmodule Portfolixir.Dashboards.Templates do
   @spec subtitle(term()) :: String.t() | nil
   def subtitle("overview"), do: pgettext("dashboard template", "as today's start page")
   # --- S32 W1 begin ---
-  def subtitle("holdings"), do: pgettext("dashboard template", "as Wealth › Holdings")
+  def subtitle("holdings"),
+    do: pgettext("dashboard template", "key figures, performance, positions, cash accounts")
+
   # --- S32 W1 end ---
 
   def subtitle("krypto_lover"),
@@ -392,27 +394,31 @@ defmodule Portfolixir.Dashboards.Templates do
 
   # --- S32 W2 begin ---
   def subtitle("allocation_targets"),
-    do: pgettext("dashboard template", "as Wealth's tab today")
+    do: pgettext("dashboard template", "the actual weights beside the target plan")
 
   # --- S32 W2 end ---
 
   # --- S32 W3 begin ---
-  def subtitle("snapshots"), do: pgettext("dashboard template", "as Wealth's tab today")
+  def subtitle("snapshots"),
+    do: pgettext("dashboard template", "the comparison with a snapshot, every snapshot")
 
   # --- S32 W3 end ---
 
   # --- S32 W4 begin ---
-  def subtitle("risk"), do: pgettext("dashboard template", "as Wealth's tab today")
+  def subtitle("risk"),
+    do: pgettext("dashboard template", "own rules, portfolio metrics, crashes, concentration")
 
   # --- S32 W4 end ---
 
   # --- S42 T3 begin ---
-  def subtitle("taxes"), do: pgettext("dashboard template", "as Wealth's tab today")
+  def subtitle("taxes"),
+    do: pgettext("dashboard template", "tax-free trim budget, recorded statements")
 
   # --- S42 T3 end ---
 
   # --- S42 P2 begin ---
-  def subtitle("predictions"), do: pgettext("dashboard template", "as Wealth's tab today")
+  def subtitle("predictions"),
+    do: pgettext("dashboard template", "the calibration, every prediction")
 
   # --- S42 P2 end ---
 

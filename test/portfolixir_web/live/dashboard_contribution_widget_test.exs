@@ -1,12 +1,14 @@
-defmodule PortfolixirWeb.PerformanceContributionLiveTest do
-  # „Beitrag je Position“ on Wealth → Holdings → Performance (FR-41,
-  # ADR-0051 §12): what the page owns, which is the read it asks for its
-  # period and its view, the control that shows every position, and that the
-  # table's sum never leaves the badge's figure. What the table draws for a
-  # given answer is test/portfolixir_web/components/contribution_table_test.exs.
+defmodule PortfolixirWeb.DashboardContributionWidgetTest do
+  # „Beitrag je Position“ on the starter „Bestände“ (FR-41, ADR-0051 §12), on
+  # worlds whose sum a reader can check: the read it asks for its period and
+  # its view, the control that shows every position, and that the table's sum is
+  # the money figure of the badge of „Performance“ above it. The widget's sizes
+  # are dashboard_holdings_widgets_test.exs; what the table draws for a given
+  # answer is test/portfolixir_web/components/contribution_table_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -29,7 +31,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [document: 1, money: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
+    only: [document: 1, lines: 2, money: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Format
 
@@ -134,7 +136,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
 
   # -- reading the page -------------------------------------------------------------
 
-  @table "#contribution-table"
+  @table "#dashboard-contribution-block-table"
 
   # The table's rows under `role`, each cell as it reads.
   defp rows(view, role) do
@@ -144,10 +146,9 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
 
   defp names(view), do: view |> rows("contribution-row") |> Enum.map(&hd/1)
 
-  defp scope(view), do: text(view, "#performance-contribution [data-role='contribution-scope']")
+  defp scope(view), do: text(view, "#dashboard-contribution [data-role='contribution-scope']")
 
-  defp pick(view, period),
-    do: view |> element("button[phx-value-period='#{period}']") |> render_click()
+  defp starter(conn, query \\ ""), do: open(conn, starter_path!("holdings") <> query)
 
   # The period's result as the table sums it and as the badge above it states
   # it.
@@ -158,16 +159,16 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
 
   # User story (FR-41, ADR-0051 §1–§3 and §12, board pick A; Sprint 40 P3,
   # #1603, R-048, the parity pin; #1154; #1690):
-  # As a local portfolio maintainer reading my period result on Wealth,
-  # I want a table directly under the performance chart that says which
-  # position made how much of it, with what no position owns listed apart,
-  # held against the contribution read my agent gets,
-  # so that the "+x EUR in the period" beside the TTWROR has an address and
-  # the page and the API cannot drift apart unnoticed.
+  # As a local portfolio maintainer reading my period result,
+  # I want a table under the performance chart that says which position made
+  # how much of it, with what no position owns listed apart, held against the
+  # contribution read my agent gets,
+  # so that the "+x EUR" beside the TTWROR has an address and the page and the
+  # API cannot drift apart unnoticed.
   #
   # Acceptance criteria (the registry row
   # `contribution_table.ex sum/1` in page_figures_have_a_twin_test.exs):
-  # - Under the chart stands the read of the section's period, 1Y, and view
+  # - It is the read of the dashboard's period, 1Y, and view
   #   (`GET /api/v1/performance/contribution?period=1y`): its positions in its
   #   order, largest contribution first, a position sold inside the period
   #   too, then its remainder lines. The franc account's 2,500.00 stand in the
@@ -178,16 +179,10 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   #   `totals.result`, which is the badge's money figure to the cent.
   # - Two positions of one name are told apart, by the WKN here, which the
   #   page's read carries and the API's does not.
-  # - The table is not on the Allocation & targets tab.
   test "the table is the contribution read, and its sum the badge's figure", %{conn: conn} do
     sum_world()
-    view = open(conn, "/portfolio")
+    view = starter(conn)
     read = api_data("/api/v1/performance/contribution", period: "1y")
-
-    blocks = "#portfolio-performance #performance-figure, #performance-contribution"
-
-    assert view |> document() |> Floki.find(blocks) |> Floki.attribute("id") ==
-             ["performance-figure", "performance-contribution"]
 
     assert scope(view) == "1Y · View Everything · sorted by contribution"
 
@@ -236,11 +231,32 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     # The world's own figures, so an empty read cannot pass by matching.
     assert sums == ["0.00", "+1,900.00", "+30.00", "10.00", "2,100.00", "+2,725.00 EUR"]
     assert sum_and_badge(view) == {"+2,725.00 EUR", "+2,725.00 EUR"}
-
-    refute conn |> open("/portfolio?tab=allocation") |> has_element?("#performance-contribution")
   end
 
   defp signed(amount), do: Format.signed_decimal(Decimal.new(amount), 2)
+
+  # User story (#1351, board ux-design-2026-11-01-sprint22/01-i1 ① ② ③):
+  # As the operator reading "Contribution by position",
+  # I want the formula and the method behind one ⓘ at its head,
+  # so that the table is followed by nothing but what it is computed in, and
+  # the formula is one tap away.
+  #
+  # Acceptance criteria:
+  # - The head's ⓘ holds the formula, the start value's day, the read and what
+  #   adds up to the result, one per line.
+  test "the method sits behind the head's ⓘ", %{conn: conn} do
+    sum_world()
+    info = "#dashboard-contribution .widget__head [data-role='section-info']"
+
+    assert [formula, start, read, sum] = conn |> starter() |> lines(info <> " [role='tooltip']")
+    assert formula == "Contribution = end value − start value − flows + income − costs"
+    assert start == "start value: the close of the day before the period"
+    assert read =~ "GET /api/v1/performance/contribution"
+
+    assert sum ==
+             "positions and remainder lines add up to exactly the result in the period; " <>
+               "deposits and removals are no result"
+  end
 
   # User story (FR-41, ADR-0051 §12):
   # As a local portfolio maintainer with many positions,
@@ -249,21 +265,17 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   # so that the table stays readable while its sum never leaves one out.
   #
   # Acceptance criteria:
-  # - The control opens every row, in the table and in the phone's rows, and
-  #   closes them again.
+  # - The control opens every row and closes them again.
   # - The sum covers every position, shown or not, and equals the badge.
   test "the control shows every position and the ten largest again", %{conn: conn} do
     twelve_world()
-    view = open(conn, "/portfolio")
+    view = starter(conn)
 
     ten = for gain <- Enum.to_list(10..3//-1) ++ [-40, -50], do: "Moves #{gain}"
     all = for gain <- Enum.to_list(10..1//-1) ++ [-40, -50], do: "Moves #{gain}"
 
     for shown <- [ten, all, ten] do
       assert names(view) == Enum.map(shown, &(&1 <> " not held at the start"))
-
-      assert texts(view, "#contribution-phone-rows li[data-security-id] .phone-row__name") ==
-               shown
 
       assert sum_and_badge(view) == {"-35.00 EUR", "-35.00 EUR"}
       view |> element("#{@table} button[data-role='contribution-show-all']") |> render_click()
@@ -276,13 +288,13 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   # so that its sum keeps answering the badge above it.
   #
   # Acceptance criteria:
-  # - The table opens on the section's period (1Y) and recomputes when the
+  # - The table opens on the dashboard's period (1Y) and recomputes when the
   #   period changes; its scope line names the period.
   # - Under each period the sum row equals the badge's money figure; a zero
   #   takes the badge's flat colour, whatever the TTWROR beside it.
   test "a period change updates the table with the badge", %{conn: conn} do
     delta_world()
-    view = open(conn, "/portfolio")
+    view = starter(conn)
 
     assert rows(view, "contribution-row") ==
              [["Delta Shipping ASA", "1,500.00", "0.00", "0.00", "0.00", "1,500.00", "0.00"]]
@@ -290,7 +302,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     assert sum_and_badge(view) == {"0.00 EUR", "0.00 EUR"}
     assert has_element?(view, "[data-role='period-badge-money'].is-flat", "0.00 EUR")
 
-    pick(view, "max")
+    render_hook(view, "set_period", %{"period" => "max"})
     settle(view)
 
     assert scope(view) =~ "Max · "
@@ -302,54 +314,9 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     assert sum_and_badge(view) == {"+500.00 EUR", "+500.00 EUR"}
   end
 
-  # User story (#1058):
-  # As a local portfolio maintainer clicking through periods quickly,
-  # I want the table to land for the period I stopped on,
-  # so that the walks for the periods I passed neither run beside it nor
-  # overwrite it.
-  #
-  # Acceptance criteria:
-  # - Four switches in a row, without waiting for a table, end with the
-  #   table and its scope line on the last period and the sum on the badge.
-  test "rapid period switches land the table for the last one", %{conn: conn} do
-    delta_world()
-    view = open(conn, "/portfolio")
-
-    for period <- ~w(3y ytd 5y max), do: pick(view, period)
-    settle(view)
-
-    assert scope(view) =~ "Max · "
-    assert sum_and_badge(view) == {"+500.00 EUR", "+500.00 EUR"}
-  end
-
-  # User story (FR-41 review round, ADR-0051 §12, ADR-0032 §6):
-  # As a local portfolio maintainer whose data changes while the page is open
-  # (a second tab, an agent's booking, an import, the background quote sync),
-  # I want a period switch to keep the table's sum on the badge's figure,
-  # so that the two never answer from different data.
-  #
-  # Acceptance criteria:
-  # - After a booking lands behind the open page, a period switch shows a sum
-  #   row equal to the badge's money figure, both reading the new booking.
-  # What the page shows once its view is deleted in another tab is
-  # view_scope_test.exs.
-  test "data that changes behind the open page: a period switch keeps the sum on the badge",
-       %{conn: conn} do
-    world = delta_world()
-    view = open(conn, "/portfolio")
-
-    # Booked behind the open page, as an agent or a second tab would.
-    book_cash!(world, "interest", "50", day(-10))
-
-    pick(view, "max")
-    settle(view)
-
-    assert sum_and_badge(view) == {"+550.00 EUR", "+550.00 EUR"}
-  end
-
   # User story (FR-41, ADR-0051 §6):
   # As a local portfolio maintainer working in a view,
-  # I want the contribution table scoped to the page's view,
+  # I want the contribution table scoped to the dashboard's view,
   # so that it breaks down the same result the badge shows for that view.
   #
   # Acceptance criteria:
@@ -358,26 +325,26 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   # - A dividend credited inside the view for a position outside it is that
   #   security's income: an ordinary row, held at neither end (ADR-0051 §6).
   # - Without a view (Everything) every position is a row.
-  test "the table follows the page's view", %{conn: conn} do
+  test "the table follows the dashboard's view", %{conn: conn} do
     %{world: world, outside: outside, view: scoped} = two_depot_world()
     # Credited to Giro A, inside the view, for the position in Depot B.
     book_cash!(world, "dividend", "6", day(-20), security_id: outside.id)
 
     table = [
-      {"/portfolio", "View Everything",
+      {"", "View Everything",
        [
          ["Inside Holdings AG not held at the start", "0.00", "+500.00", "0.00", "+20.00"],
          ["Outside Holdings AG not held at the start", "0.00", "+500.00", "+6.00", "-44.00"]
        ], "-24.00 EUR"},
-      {"/portfolio?view=#{scoped.id}", "View #{scoped.name}",
+      {"?scope=#{scoped.id}", "View #{scoped.name}",
        [
          ["Inside Holdings AG not held at the start", "0.00", "+500.00", "0.00", "+20.00"],
          ["Outside Holdings AG held at neither end", "0.00", "0.00", "+6.00", "+6.00"]
        ], "+26.00 EUR"}
     ]
 
-    for {path, name, rows, sum} <- table do
-      view = conn |> get(path) |> open(path)
+    for {query, name, rows, sum} <- table do
+      view = starter(conn, query)
       assert scope(view) =~ " · #{name} · "
 
       assert for(

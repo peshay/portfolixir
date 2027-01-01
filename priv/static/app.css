@@ -1191,11 +1191,8 @@ textarea {
 
 /* Direct child only: the label. Nested spans (count-up digits, sign spans,
    the recomputing cue) carry their own typography — the descendant form
-   painted the KPI values themselves as 12px uppercase labels. The label row
-   of a card with an inline ⓘ (`.stat__head`, issue 797) carries the same
-   label voice. */
-.stat > span,
-.stat__head > span {
+   painted the KPI values themselves as 12px uppercase labels. */
+.stat > span {
   color: var(--color-text-muted);
   font-size: 12px;
   font-weight: 650;
@@ -6447,14 +6444,6 @@ details[open] > .cat-summary::before {
   }
 }
 
-/* Portfolio overview ----------------------------------------------------- */
-.portfolio-overview .section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
 /* Custom-range disclosure (issue 669): a quiet text summary with a defined
    chevron, never the raw browser triangle ({components.disclosure}); the
    year re-chain and the from/to fields live in its body, out of the
@@ -6810,12 +6799,10 @@ details[open] > .disclosure-summary .disclosure-chevron {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.stack-crumbs a,
 .stack-crumbs .link-button {
   color: var(--color-accent);
   text-decoration: none;
 }
-.stack-crumbs a:hover,
 .stack-crumbs .link-button:hover {
   text-decoration: underline;
 }
@@ -6885,7 +6872,7 @@ details[open] > .disclosure-summary .disclosure-chevron {
    chart: a thumb gets 44 px there, so the rows grow with them. */
 @media (pointer: coarse), (width < 600px) {
   .stack-legend .stack-legend__drill,
-  .stack-crumbs :is(a, .link-button) {
+  .stack-crumbs .link-button {
     display: inline-flex;
     align-items: center;
     min-width: 44px;
@@ -7213,14 +7200,6 @@ thead .col-subject {
 .transaction-summary .summary-basis {
   flex-basis: 100%;
   margin: 0;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-/* The same basis voice outside `.transaction-summary`'s flex row: the class
-   was descendant-scoped, so a section that used it on its own rendered an
-   ordinary body paragraph where a muted basis line was meant. */
-#portfolio-positions .summary-basis {
-  margin: 0 0 var(--space-2);
   font-size: 12px;
   color: var(--color-text-muted);
 }
@@ -7615,21 +7594,12 @@ button.income-bar-label.is-active {
   margin-right: 3px;
 }
 
-/* Issue 792: the account the totals leave out says so in its own row, and
-   the rate sync sits inside the finding's note as its remedy. */
+/* Issue 792: the account the totals leave out says so in its own row. */
 .cash-unvalued {
   margin-left: 6px;
   color: var(--color-warning);
   font-size: 12px;
   white-space: nowrap;
-}
-
-.fx-sync {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
 }
 
 /* No top margin (issue 1069, rule ⑤ of board
@@ -7728,6 +7698,27 @@ button.income-bar-label.is-active {
    tabs by tabbing, which scrolls them into view. */
 .area-tabs::-webkit-scrollbar {
   display: none;
+}
+/* The way from a page of forms back to its dashboard (#1620). */
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 34px;
+  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+.page-back:hover,
+.page-back:focus-visible {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+@media (pointer: coarse) {
+  .page-back {
+    min-height: 44px;
+  }
 }
 /* First-level tabs (issue 668, DESIGN.md → Tabs): icon + label with the
    accent underline; min-height instead of a padding-derived height, and the
@@ -9969,7 +9960,6 @@ select:disabled {
 .link-button:focus-visible,
 .data-note a:focus-visible,
 .stack-legend__drill:focus-visible,
-.stack-crumbs a:focus-visible,
 .stack-crumbs [aria-current]:focus-visible,
 a.sidebar-version__text:focus-visible,
 .summary-left-out:focus-visible,
@@ -10232,40 +10222,9 @@ a.sidebar-version__text:hover {
   font-size: 22px;
 }
 
-@media (max-width: 560px) {
-  /* compact card value (issue 1086; board ux-design-2026-10-04/06-phone-wealth,
-     rule ④): on a half-width compact card of Wealth's KPI band the value
-     steps down from 22 px to 16 px, the ramp's next step down that fits
-     ({typography.subsection-title}), so a six-figure amount and its
-     currency suffix share a line (EXPERIENCE.md → Value slot: a value never
-     wraps inside its slot). A seven-figure amount still drops its suffix —
-     the digits never break — and that is the fallback, not the design.
-     Scoped to the band the board draws: Risk's metric cards are compact
-     cards too, and there a computed value would read at the 16 px of the
-     "not computable" sentence (.stat-empty). */
-  #portfolio-kpis .stat--compact strong {
-    font-size: 16px;
-  }
-}
-
-/* The label row: label and inline ⓘ side by side, so the tooltip reads with
-   the label instead of pinning to the corner where the sub-line now sits. */
-.stat__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.stat__head .metric-tooltip--inline {
-  margin-left: 0;
-}
-
 /* The value suffix (DESIGN.md → Amendment 2026-09-12): stat-label size and
    muted colour, 4 px after the digits; the digits never wrap, the suffix
-   may drop to its own line on a narrow card. Under 560 px Wealth's compact
-   cards step their value down so it keeps its suffix on its line (issue
-   1086, the 560 px rule above); a wider compact card may still drop it. The
+   may drop to its own line on a narrow card. The
    rule is a property of the value slot, not of the stat card, so the
    selector carries no ancestor — a table cell and the Overview's value
    card use the same suffix. */
@@ -10703,7 +10662,6 @@ dialog.filter-sheet::backdrop {
   #realized-trades-table-wrapper,
   #detail-closed-trades-table-wrap,
   #quotes-table-wrapper,
-  #holdings-positions-wrapper,
   #crash-windows-table-wrapper {
     display: none;
   }
@@ -10724,16 +10682,11 @@ dialog.filter-sheet::backdrop {
 
   /* The column pickers configure tables that are not on the phone: the rows
      are a fixed composition (UX-DR27), so the controls would do nothing.
-     Wealth's Positions toggle joins them with its rows (issue 1065), and so
-     does its panel: one opened on a wider window stays open across a
-     resize, and it sits in the section head, outside the hidden wrapper.
-     The securities list's panel joins them for the same reason (issue
-     1151). */
+     The securities list's panel joins its toggle, because one opened on a
+     wider window stays open across a resize (issue 1151). */
   #column-picker,
   #toggle-column-popover,
-  .column-picker-bar,
-  #holdings-column-toggle,
-  #holdings-column-picker {
+  .column-picker-bar {
     display: none;
   }
 
@@ -13133,8 +13086,7 @@ dialog.merge-dialog {
 }
 
 /* Above ten positions: the hidden count and the control, on one line. */
-.contribution-table tr.contribution-table__more td,
-.contribution-phone-rows__more .phone-row__body {
+.contribution-table tr.contribution-table__more td {
   color: var(--color-text-muted);
 }
 
@@ -13181,55 +13133,6 @@ dialog.merge-dialog {
 .contribution-table tr.contribution-table__sum td {
   font-weight: 700;
   border-top: 2px solid var(--color-border-strong);
-}
-
-/* The rows take over where the table's columns stop fitting, not under a
-   560 px viewport (issue 1366 line 2, the owner's report of 2026-11-04; board
-   ux-design-2026-11-05-sprint24-p1): a container query on the block, as
-   the accounts table became its card in issue 1145, so the sidebar's 220, 72 or
-   0 px never decides it. Measured on the review seed: the German table
-   needs 814 px of columns and the wrapper's 2 px border, the same in every
-   period; it scrolled sideways from a 1090 px window with the sidebar open
-   down to 900 px, and from 856 px to 561 px without it. A figure longer
-   than the seed's still has UX-DR15's scroller above the bound. */
-#performance-contribution {
-  container: contribution / inline-size;
-}
-
-@container contribution (width < 820px) {
-  #contribution-table-wrap {
-    display: none;
-  }
-
-  #contribution-phone-rows {
-    display: block;
-  }
-}
-
-/* UX-DR27: the phone row is the transactions shape — two children, body
-   and figures, no logo, no kebab. The remainder sits on the muted band, the
-   sum is bold under a strong rule, as in the table. */
-#contribution-phone-rows .phone-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-/* The band bleeds into the list's gutter by its own padding, so the
-   remainder's name and figure keep the other rows' edges and the figures
-   stay one right-aligned column (board
-   ux-review-2026-10-03/01-contribution-repairs, R5). */
-#contribution-phone-rows .contribution-phone-rows__rest {
-  margin-inline: calc(-1 * var(--space-2));
-  padding-inline: var(--space-2);
-  background: var(--color-bg-muted);
-}
-
-#contribution-phone-rows .contribution-phone-rows__sum {
-  border-top: 2px solid var(--color-border-strong);
-}
-
-#contribution-phone-rows .contribution-phone-rows__sum .phone-row__name,
-#contribution-phone-rows .contribution-phone-rows__sum .phone-row__figure {
-  font-weight: 700;
 }
 
 /* The Quotes tab at 390 px (Sprint 18 U5, board
@@ -13314,18 +13217,9 @@ dialog.merge-dialog {
   text-overflow: ellipsis;
 }
 
-/* ===== Wealth at 390 px and the twin names (Sprint 19 U4; board
-   ux-design-2026-10-04/06-phone-wealth, picks J6 A and J6.2 A) ===== */
-/* Rule ①, issue 1065: under 560 px the Positions table gives way to
-   two-line rows (UX-DR27) — the name over the depot, the quantity on the
-   right. Two children, no logo, no kebab: the trades row's two tracks. The
-   phone lists' 560 px block hides the table's wrapper and its column
-   toggle. */
-#holdings-phone-rows .phone-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-/* Rule ②, issue 1057: where two rows of one table would read the same, each
+/* ===== The twin names (Sprint 19 U4; board
+   ux-design-2026-10-04/06-phone-wealth, pick J6.2 A) ===== */
+/* Issue 1057: where two rows of one table would read the same, each
    carries a short identifier after the name — the ISIN, else the WKN, else
    "Nr. <id>" — in muted mono, the identifier voice of the securities list's
    row. Only on a collision; a unique name stays bare. A visually hidden
@@ -13648,18 +13542,6 @@ dialog.merge-dialog {
 }
 .crash-window .badge {
   align-self: center;
-}
-.crash-window__link {
-  margin-left: auto;
-  color: var(--color-accent);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.crash-window__nolink {
-  margin-left: auto;
-  font-size: 12.5px;
-  color: var(--color-text-muted);
 }
 .crash-provisional {
   margin: 0;
@@ -14016,10 +13898,6 @@ dialog.merge-dialog {
    bar and the difference in points (the days back on a third) — and the
    column heads leave for the labels in the rows. */
 @container crash-section (max-width: 560px) {
-  .crash-window__link,
-  .crash-window__nolink {
-    margin-left: 0;
-  }
   /* Two lines per entry: the zero line and the benchmark's dashed line
      stay on the bar's line, never across the name above it. */
   .crash-track__zero,
@@ -22591,7 +22469,6 @@ th .table-sort.dips-sort {
 
   .dashboard-grid > .dashboard-widget.widget--row .data-note__actions > a,
   .dashboard-grid > .dashboard-widget.widget--row .row-target,
-  .dashboard-grid > .dashboard-widget.widget--row .crash-window__link,
   .dashboard-grid > .dashboard-widget.widget--row .crash-rule .link-button,
   .dashboard-grid > .dashboard-widget.widget--row .crash-unanswered .link-button,
   .dashboard-grid > .dashboard-widget.widget--row .kpi-summary__link,

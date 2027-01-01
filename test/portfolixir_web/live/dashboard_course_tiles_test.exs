@@ -10,7 +10,9 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [has_element?: 2, render_component: 2]
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5, stacked: 1]
+
+  import Portfolixir.DashboardFixtures,
+    only: [dashboard!: 2, item: 5, stacked: 1, starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -142,7 +144,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   #
   # Acceptance criteria:
   # - Every size: the total and its currency of GET /api/v1/valuation, a link
-  #   to Wealth on the same period named with the scope, and the TTWROR of GET
+  #   to „Bestände“ on the same scope and period named with the scope, and the TTWROR of GET
   #   /api/v1/performance under it; no card in the tile. The ⓘ says of the
   #   money-weighted return what Wealth's does: it is the base currency's,
   #   exchange rates included (ADR-0034 §3).
@@ -161,9 +163,11 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     from = Clock.today() |> Date.shift(month: -3) |> Date.add(1)
     quarter = "?from=#{from}&to=#{Clock.today()}"
 
-    for {label, picked, asked, weighted, wealth} <- [
-          {"1Y", "", "?period=1y", {"IRR · 1Y", "irr"}, ""},
-          {"3M", "?period=3m", quarter, {"MWR · 3M", "mwr"}, quarter}
+    holdings = starter_path!("holdings")
+
+    for {label, picked, asked, weighted, period} <- [
+          {"1Y", "", "?period=1y", {"IRR · 1Y", "irr"}, "1y"},
+          {"3M", "?period=3m", quarter, {"MWR · 3M", "mwr"}, "3m"}
         ] do
       read = api_data("/api/v1/performance#{asked}&series=true")
       view = open(conn, path <> picked)
@@ -174,7 +178,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
                   signed_percent(read["ttwror"]) <> " TTWROR · " <> label}
 
         assert {label, tile, attribute(view, tile <> " [data-slot='figure'] a", "href")} ==
-                 {label, tile, "/portfolio" <> wealth}
+                 {label, tile, "#{holdings}?scope=total&period=#{period}"}
 
         refute has_element?(view, tile <> " .stat"), tile
 
@@ -440,37 +444,29 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # so that an empty pair of axes does not read as a broken chart.
   #
   # Acceptance criteria:
-  # - At each level and in both series, on a dashboard, and on Wealth: no
-  #   plot is drawn and the line says why and what draws one.
+  # - At each level and in both series no plot is drawn and the line says why
+  #   and what draws one.
   # - The table under it stays: the values of that day, or the returns.
   # - Over a longer period the plot is drawn and the line is gone.
-  test "the section draws no axes around one day, on a dashboard and on Wealth", %{conn: conn} do
+  test "the section draws no axes around one day", %{conn: conn} do
     seed()
-    plot = " .perf-figure :is(.chart-frame, .stack-figure__chart)"
-    said = " .perf-figure [data-role='course-one-day']"
+    figure = "#dashboard-performance-section .perf-figure"
+    plot = figure <> " :is(.chart-frame, .stack-figure__chart)"
+    said = figure <> " [data-role='course-one-day']"
 
     for level <- ~w(total category security), mode <- ~w(ttwror value) do
       settings = %{"level" => level, "mode" => mode}
       board = dashboard!("#{level} #{mode}", [item("performance", "row", 1, 1, settings)])
-      today = Date.to_iso8601(Clock.today())
+      name = "#{level} #{mode}"
 
-      for {page, one_day, longer} <- [
-            {"#dashboard-performance-section", "/dashboards/#{board.id}?period=1d",
-             "/dashboards/#{board.id}?period=1y"},
-            {"#portfolio-performance",
-             "/portfolio?level=#{level}&scale=#{mode}&from=#{today}&to=#{today}",
-             "/portfolio?level=#{level}&scale=#{mode}&period=1y"}
-          ] do
-        view = open(conn, one_day)
-        name = "#{page} #{level} #{mode}"
-        assert {name, text(view, page <> said)} == {name, @one_day}
-        refute has_element?(view, page <> plot), name
-        assert has_element?(view, page <> " .perf-figure table"), name
+      view = open(conn, "/dashboards/#{board.id}?period=1d")
+      assert {name, text(view, said)} == {name, @one_day}
+      refute has_element?(view, plot), name
+      assert has_element?(view, figure <> " table"), name
 
-        view = open(conn, longer)
-        refute has_element?(view, page <> said), name
-        assert has_element?(view, page <> plot), name
-      end
+      view = open(conn, "/dashboards/#{board.id}?period=1y")
+      refute has_element?(view, said), name
+      assert has_element?(view, plot), name
     end
   end
 

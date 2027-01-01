@@ -15,15 +15,15 @@ defmodule PortfolixirWeb.ViewSwitcherTest do
     Gettext.with_locale(PortfolixirWeb.Gettext, language, fn ->
       render_component(
         &ViewSwitcher.view_switcher/1,
-        Keyword.merge([current_path: "/portfolio", views: [@mine, @house]], assigns)
+        Keyword.merge([current_path: "/classifications/3", views: [@mine, @house]], assigns)
       )
     end)
   end
 
   # User story (#1122, board 01, found while drawing 4; #720 D4; ADR-0024
   # modification 6):
-  # As the operator arriving on Wealth from the Overview,
-  # I want the row of views named by the word the Overview's view sentence
+  # As the operator arriving on a target plan from a dashboard,
+  # I want the row of views named by the word the dashboard's view sentence
   # uses, in my language, with the page that manages views one link away,
   # so that both pages speak of the same thing and I find where views are
   # made.
@@ -111,44 +111,15 @@ defmodule PortfolixirWeb.ViewSwitcherTest do
   #   parameter stays, a view already there is replaced.
   test "a view's link keeps the rest of the page's address" do
     for {current_path, everything, mine} <- [
-          {"/portfolio", "/portfolio?view=total", "/portfolio?view=7"},
-          {"/portfolio?tab=allocation", "/portfolio?tab=allocation&view=total",
-           "/portfolio?tab=allocation&view=7"},
-          {"/portfolio?alloc=positions&tab=allocation&view=8",
-           "/portfolio?alloc=positions&tab=allocation&view=total",
-           "/portfolio?alloc=positions&tab=allocation&view=7"}
+          {"/classifications/3", "/classifications/3?view=total", "/classifications/3?view=7"},
+          {"/risk?crash=3", "/risk?crash=3&view=total", "/risk?crash=3&view=7"},
+          {"/risk?crash=3&crash_list=winners&view=8",
+           "/risk?crash=3&crash_list=winners&view=total",
+           "/risk?crash=3&crash_list=winners&view=7"}
         ] do
       row = switcher(current_path: current_path)
       assert attribute(row, "#view-switch-total", "href") == everything
       assert attribute(row, "#view-switch-7", "href") == mine
-    end
-  end
-
-  # User story (ADR-0024, user-settable default view):
-  # As a local portfolio maintainer,
-  # I want the row to say when the view I look at is my default, and to offer
-  # making it so when it is not,
-  # so that I can pin my daily scope without editing configuration.
-  #
-  # Acceptance criteria:
-  # - The view shown is the default, Everything included: it is marked.
-  # - It is not: the button "Set as default" stands instead.
-  # - A page that does not handle the button shows neither.
-  test "the default view is marked, any other can be made it" do
-    for {active, default, shown?, marker, button} <- [
-          {@mine, 7, true, ["Default view"], []},
-          {@mine, nil, true, [], ["Set as default"]},
-          {nil, nil, true, ["Default view"], []},
-          {nil, 7, true, [], ["Set as default"]},
-          {@mine, 7, false, [], []},
-          {@mine, nil, false, [], []}
-        ] do
-      row = switcher(active_view: active, default_view_id: default, show_default_control: shown?)
-
-      assert {texts(row, "[data-role='default-view-marker']"),
-              texts(row, "button[data-role='set-default-view'][phx-click='set_default_view']")} ==
-               {marker, button},
-             "shown #{inspect(active)}, default #{inspect(default)}, control #{shown?}"
     end
   end
 end

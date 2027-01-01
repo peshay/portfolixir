@@ -61,7 +61,7 @@ defmodule PortfolixirWeb.BenchmarkScopeTest do
   end
 
   # User story (#572, ADR-0046 §4; E25 S4, F06):
-  # As a local portfolio maintainer coming back to Wealth,
+  # As a local portfolio maintainer coming back to a dashboard,
   # I want the benchmarks I chose last still chosen, and one remembered before
   # it was refused forgotten,
   # so that I choose them once.

@@ -102,8 +102,7 @@ an empty instance.
    - "Dashboards": the "Overview" and the other ready-made dashboards, such
      as "Holdings" and "Allocation & targets", and "New dashboard" for one of
      your own.
-   - "Discover": "Wealth" with value, performance and allocation,
-     "Securities", "News" and "All widgets".
+   - "Discover": "Securities", "News" and "All widgets".
    - "Maintenance": "Transactions", where the import lives,
      "Accounts & depots", "Views", "Classifications" and the
      "Audit journal", which records every change.

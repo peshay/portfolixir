@@ -1,8 +1,8 @@
-defmodule PortfolixirWeb.WealthAllocationPlanTest do
-  # Wealth's tab „Allokation & Ziele“ beside a plan (ADR-0023, ADR-0040): the
-  # target and the drift of each category, the drift and the hint of each
-  # position, in the tree and in the list of single positions, and what the tab
-  # finds in the plan. A figure is the allocation route's.
+defmodule PortfolixirWeb.DashboardAllocationPlanTest do
+  # „Allokation“ on the starter „Allokation & Ziele“ beside a plan (ADR-0023,
+  # ADR-0040): the target and the drift of each category, the drift and the
+  # hint of each position, in the tree and in the list of single positions, and
+  # what the section finds in the plan. A figure is the allocation route's.
   #
   # What the section says for a given read, the sentences of the drift's basis
   # in both languages among them, is dashboard/widgets/allocation_test.exs, the
@@ -13,6 +13,8 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [element: 2, has_element?: 2, render_click: 1]
+
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -36,7 +38,6 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  @page "/portfolio?tab=allocation"
   @legacy "tr[data-role='allocation-category'][data-name='Legacy']"
 
   # The category `name` as the allocation route answers it, its positions in it.
@@ -98,7 +99,7 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
 
   # User story (ADR-0023, amendment of 2026-12-05):
   # As the operator who typed 0 % for a category I still hold,
-  # I want Wealth to show that target and how far I am from it,
+  # I want the allocation to show that target and how far I am from it,
   # so that a holding I decided to wind down reads as off target, not as a
   # category the plan forgot.
   test "a stored 0 % is shown as a target with its drift", %{conn: conn} do
@@ -107,7 +108,7 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
     assert %{"has_target" => true, "drift_weight" => "0.08", "drift_value" => "80"} = legacy
     assert [%{"rebalance_quantity" => "10", "drift_value" => drift}] = legacy["positions"]
 
-    view = open(conn, @page)
+    view = open(conn, starter_path!("allocation_targets"))
 
     assert texts(view, "#{@legacy} td") ==
              ["▸ Legacy", "80.00", "8.0%", "0.0%", money(legacy["drift_value"]) <> " EUR"]
@@ -126,7 +127,7 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
 
   # User story (ADR-0023, amendment of 2026-12-05):
   # As the operator holding a category my plan does not name,
-  # I want Wealth to print no drift and no hint for it, and to say why,
+  # I want the allocation to print no drift and no hint for it, and to say why,
   # so that I am never told to sell a holding the plan leaves alone.
   test "a category the plan does not name has a dash and no hint", %{conn: conn} do
     legacy = legacy!(nil)
@@ -134,7 +135,7 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
     assert %{"has_target" => false, "drift_weight" => nil, "drift_value" => nil} = legacy
     assert [%{"drift_value" => nil, "rebalance_quantity" => nil}] = legacy["positions"]
 
-    view = open(conn, @page)
+    view = open(conn, starter_path!("allocation_targets"))
 
     # A dash is hidden from a screen reader, which hears the reason.
     assert texts(view, "#{@legacy} td") ==
@@ -211,14 +212,14 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
     assert Decimal.lt?(gold["rebalance_quantity"], "0.005")
     drift = money(gold["drift_value"]) <> " EUR"
 
-    view = open(conn, @page)
+    view = open(conn, starter_path!("allocation_targets"))
 
     assert text(view, "[data-role='target-sum-top-level']") =~
              ~r/80\.0% — drift against the allocated portion$/
 
     refute "is-target-mismatch" in classes(view, "[data-role='target-sum-top-level']")
 
-    assert text(view, "#tip-soll-ist [data-role='drift-basis-tip']") =~
+    assert text(view, "#dashboard-allocation-tip-soll-ist [data-role='drift-basis-tip']") =~
              "The plan allocates 80.0%: each target is scaled up to that portion before the " <>
                "comparison, so 40.0% counts as 50.0%."
 
@@ -278,7 +279,7 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
   # A finding clamps under an id of its own, and its text holds no link the
   # clamp could cut.
   defp findings(view) do
-    list = "#portfolio-allocation [role='status'].allocation-findings > *"
+    list = "#dashboard-allocation [role='status'].allocation-findings > *"
 
     for finding <- view |> document() |> Floki.find(list) do
       assert ["data-note", "data-note--" <> severity, "data-note--clamped"] =
@@ -301,7 +302,7 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
   test "the plan's findings: the problem leads, each clamps, its remedy in the actions",
        %{conn: conn} do
     flawed_plan!()
-    view = open(conn, @page)
+    view = open(conn, starter_path!("allocation_targets"))
 
     assert findings(view) == [
              {"target-conflict-note", "problem",
@@ -321,7 +322,7 @@ defmodule PortfolixirWeb.WealthAllocationPlanTest do
     assert text(view, "[data-role='target-sum-top-level']") =~ ~r/110\.0%$/
     assert "is-target-mismatch" in classes(view, "[data-role='target-sum-top-level']")
 
-    assert conn |> german() |> open(@page) |> findings() == [
+    assert conn |> german() |> open(starter_path!("allocation_targets")) |> findings() == [
              {"target-conflict-note", "problem",
               "In Core steuern die Positionsziele: ihre Summe übersteuert das gespeicherte " <>
                 "Kategoriegewicht.",

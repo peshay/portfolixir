@@ -10,11 +10,6 @@ defmodule PortfolixirWeb.ViewSwitcher do
   with that scope. Because it is a cross-page preference, the same choice is in
   force on the next surface too.
 
-  With `show_default_control` the switcher also renders the "set as default"
-  affordance (ADR-0024 user-settable default view): a `set_default_view` click
-  event for the hosting LiveView when the active selection is not the default,
-  or a "Default view" marker when it is.
-
   Per-bucket figures are **overlapping facets**, never a partition: a holding can
   carry several buckets, so two buckets' values can both include it and must not
   be read as a sum. The helper copy states that rule wherever the switcher
@@ -31,11 +26,6 @@ defmodule PortfolixirWeb.ViewSwitcher do
   # (ADR-0020, #468). `nil` in this list marks the Total/Gesamt chip. Optional so
   # surfaces without a classification context render the switcher unchanged.
   attr(:planned_view_ids, :list, default: [])
-
-  # The default-view affordance (ADR-0024): opt-in per surface so pages whose
-  # LiveView does not handle `set_default_view` render the switcher unchanged.
-  attr(:show_default_control, :boolean, default: false)
-  attr(:default_view_id, :any, default: nil)
 
   def view_switcher(assigns) do
     ~H"""
@@ -93,23 +83,6 @@ defmodule PortfolixirWeb.ViewSwitcher do
         <PortfolixirWeb.AppShell.icon name={:settings} size={13} />
         <%= gettext("Views") %>
       </a>
-      <%= if @show_default_control do %>
-        <%= if (@active_view && @active_view.id) == @default_view_id do %>
-          <span class="hint" data-role="default-view-marker">
-            <%= gettext("Default view") %>
-          </span>
-        <% else %>
-          <button
-            type="button"
-            class="button-mini"
-            data-role="set-default-view"
-            phx-click="set_default_view"
-            title={gettext("Open the Wealth page and dashboard on this view by default")}
-          >
-            <%= gettext("Set as default") %>
-          </button>
-        <% end %>
-      <% end %>
       <%= if @views == [] do %>
         <p class="view-switcher__empty" data-role="no-views">
           <%= gettext("No views yet —") %>

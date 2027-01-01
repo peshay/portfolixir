@@ -15,41 +15,20 @@ defmodule PortfolixirWeb.LiveMenu do
   shell rendered outside a LiveView mount (a component rendered alone)
   offers every template; it reads nothing.
 
-  `ledger_booked?/0` answers whether the ledger holds a booking, read at
-  most once per mount and only when asked: Wealth's tab bar asks it while
-  a starter dashboard is stored, because a dashboard draws only the
-  first-run wizard while the ledger holds none (Sprint 42 closing act,
-  lens 2 F2).
+  `starter/2` and `starter_path/2` find the dashboard that came from a
+  template: where an address of a removed page leads
+  (`PortfolixirWeb.RedirectController`), what a page of forms belongs to, and
+  where a figure's line leads that names a screen and no item.
   """
 
   alias Portfolixir.Dashboards
-  alias Portfolixir.Ledger
 
   @key :portfolixir_menu_dashboards
-  @booked_key :portfolixir_menu_ledger_booked
 
   @doc "Reads the menu's dashboard entries for this LiveView's process."
   def on_mount(:default, _params, _session, socket) do
     put(Dashboards.entries())
-    Process.delete(@booked_key)
     {:cont, socket}
-  end
-
-  @doc """
-  Whether the ledger holds a booking, as this process read it first since
-  its mount.
-  """
-  @spec ledger_booked?() :: boolean()
-  def ledger_booked? do
-    case Process.get(@booked_key) do
-      nil ->
-        booked = Ledger.any_transaction?()
-        Process.put(@booked_key, booked)
-        booked
-
-      booked ->
-        booked
-    end
   end
 
   @doc "Keeps `entries` as the menu's dashboard entries of this process."
@@ -67,4 +46,33 @@ defmodule PortfolixirWeb.LiveMenu do
       nil -> Enum.map(Dashboards.templates(), &%{type: :template, template: &1})
     end
   end
+
+  @doc """
+  The stored dashboard that came from the template `key`, the first in the
+  menu's order, or `nil`.
+  """
+  @spec starter(String.t(), [Dashboards.entry()]) :: Dashboards.Dashboard.t() | nil
+  def starter(key, entries \\ entries()) do
+    Enum.find_value(entries, fn
+      %{type: :dashboard, dashboard: %{template_key: ^key} = dashboard} -> dashboard
+      _entry -> nil
+    end)
+  end
+
+  @doc """
+  The address of the starter `key` with the address's `pairs`, or, where none
+  is stored, of the page that offers its template, which has no use for them.
+  """
+  @spec starter_path(String.t(), [{String.t(), String.t()}], [Dashboards.entry()]) :: String.t()
+  def starter_path(key, pairs \\ [], entries \\ entries()) do
+    case {starter(key, entries), pairs} do
+      {nil, _pairs} -> "/dashboards/new?template=#{key}"
+      {%{id: id}, []} -> "/dashboards/#{id}"
+      {%{id: id}, pairs} -> "/dashboards/#{id}?" <> URI.encode_query(pairs)
+    end
+  end
+
+  @doc "The pair of a dashboard's address that names the view `view_id`, nil for Everything."
+  @spec scope_pair(integer() | nil) :: {String.t(), String.t()}
+  def scope_pair(view_id), do: {"scope", to_string(view_id || "total")}
 end

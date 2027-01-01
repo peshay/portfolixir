@@ -2,23 +2,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
   @moduledoc """
   The section widget „Verrechnungskonten“ `cash_accounts` (I57; Sprint 32
   W1; ADR-0062's amendment of 2026-11-25, point 3; planning board
-  `ux-design-2026-11-25-sprint32/02` ①): Wealth's section „Cash accounts“
-  of the tab „Bestände“, moved here so that one code path draws it on
-  Wealth (`table/1`, which `PortfolixirWeb.PortfolioLive` renders) and on a
-  dashboard (`widget/1`).
+  `ux-design-2026-11-25-sprint32/02` ①): the cash accounts
+  and their balances.
 
   Its figures are the view valuation's (ADR-0024), `Portfolixir.Portfolios.Valuation.for_view/2`,
   the read `GET /api/v1/valuation` and `GET /api/v1/views/:view_id/valuation`
   answer: `cash_balances`, each account's balance in its own currency,
   and at S `total_cash`, the cash of every valued account, reserves and
   credit lines included (the cash quote counts only the deployable share,
-  `counting_cash`). Both are read in the first portfolio's base currency,
-  as Wealth reads them.
+  `counting_cash`). Both are read in the first portfolio's base currency.
   Setting a balance stays on „Konten & Depots“, linked (ADR-0022's
   amendment of 2026-11-21, point 3).
 
-    * **Zeile** — the section as Wealth draws it: the table of accounts
-      and balances, an account outside the cash quote muted with its role;
+    * **Zeile** — the table of accounts and balances, an account outside the cash quote muted with its role;
     * **S** — the scope's cash and how many accounts it sums: the valued
       ones, an account without a rate path left out of both;
     * one form in every width class (ADR-0062's amendment of 2026-12-13,
@@ -62,13 +58,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
     %{valuation: valuation, tags: AccountNames.load_portfolio_tags()}
   end
 
-  # -- Wealth's section, moved ---------------------------------------------------
+  # -- the table ----------------------------------------------------------------
 
   attr(:valuation, :map, required: true, doc: "the view valuation")
   attr(:tags, :map, required: true, doc: "`AccountNames.load_portfolio_tags/0`")
 
   @doc """
-  The table of Wealth's section „Cash accounts“, as Wealth drew it: each
+  The table of the accounts: each
   account and its balance in its own currency, an account the cash quote
   leaves out muted and named by its role, an account without a rate path
   marked; then the pointer to where a balance is set (issue 670).
@@ -148,7 +144,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
       scope_label={@scope_label}
     >
       <:info>
-        <%= gettext("Each cash account of the view with its balance in its own currency, as Wealth lists them: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation, its cash_balances. A reserve or a credit line is muted: the cash quote leaves it out.") %>
+        <%= gettext("Each cash account of the view with its balance in its own currency: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation, its cash_balances. A reserve or a credit line is muted: the cash quote leaves it out.") %>
       </:info>
       <:info :if={@item.size == "S"}>
         <%= gettext("The figure is the cash of all valued cash accounts of the view in the base currency, reserves and credit lines included: the valuation's total_cash; an account without an exchange rate is left out. The cash quote counts only the deployable share, the valuation's counting_cash.") %>

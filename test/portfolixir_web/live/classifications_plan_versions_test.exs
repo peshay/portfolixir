@@ -208,7 +208,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     assert "data-note--note" in classes(view, note)
 
     assert text(view, note <> " .data-note__body") ==
-             "Archived — this version steers nothing and is read-only; the Wealth page " <>
+             "Archived: this version steers nothing and is read-only; the allocation " <>
                "follows the active plan. To change it, activate it or duplicate it as a draft. " <>
                "Activate · Duplicate as draft"
 
@@ -241,7 +241,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     pick(view, draft)
     refute has_element?(view, note)
     assert has_element?(view, ".soll-plan-versions button[phx-click=activate_soll_plan]")
-    assert text(view, "[data-role=soll-version-hint]") =~ ~r/^Draft — /
+    assert text(view, "[data-role=soll-version-hint]") =~ ~r/^Draft: /
     assert has_element?(view, "#soll-plan-form input[type=number]:not([disabled])")
   end
 
@@ -445,7 +445,8 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     for {locale, beside_an_active_plan, without_one} <- [
           {"en",
            %{
-             active: "Delete this view's plan? The Wealth page falls back to actual-only for it.",
+             active:
+               "Delete this view's plan? The allocation then shows the actual weights only.",
              draft: "Delete the draft “Idea”? The active plan keeps steering.",
              archived: "Delete the archived version “Plan”? The active plan keeps steering."
            },
@@ -456,7 +457,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
            }},
           {"de",
            %{
-             active: "Plan dieser Ansicht löschen? Die Vermögensseite zeigt dann nur noch IST.",
+             active: "Plan dieser Ansicht löschen? Die Allokation zeigt dann nur noch IST.",
              draft: "Entwurf „Idea“ löschen? Der aktive Plan steuert weiter.",
              archived: "Archivierte Version „Plan“ löschen? Der aktive Plan steuert weiter."
            },

@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.DataNotesTest do
-  # The section „Datenhinweise“ and Wealth's "Data quality", without a page:
-  # what they find, and the notes drawn from it. How Wealth draws every finding
-  # is test/portfolixir_web/live/portfolio_data_quality_test.exs; that it finds
+  # The section „Datenhinweise“, without a page: what it finds, and the notes
+  # drawn from it. How a dashboard draws every
+  # finding is test/portfolixir_web/live/dashboard_data_notes_widget_test.exs; that it finds
   # a bond on two scales, and draws its notes in German,
   # test/portfolixir_web/live/bond_master_data_live_test.exs. Which bookings a
   # quote contradicts is test/portfolixir/portfolios/quote_plausibility_test.exs.

@@ -11,7 +11,9 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
 
   import Phoenix.LiveViewTest
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1]
+
+  import Portfolixir.DashboardFixtures,
+    only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1, starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -30,6 +32,8 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, document: 1, money: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
@@ -124,23 +128,23 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
            ]
 
     assert text(view, line <> "[data-role='kpi-summary']") =~ "TTWROR 1Y"
-    assert has_element?(view, line <> "a[href='/portfolio']")
-    assert conn |> open("/portfolio?tab=allocation") |> texts(figures) == drawn
+    href = "/dashboards/new?template=holdings"
+    assert attribute(view, line <> "a.kpi-summary__link", "href") == href
   end
 
   # User story (Sprint 38 K3; board ux-design-2026-12-08-sprint38/02 ②):
   # As the operator who steers the allocation from a dashboard,
-  # I want Wealth's section „Allokation“ as a widget — tree or positions,
+  # I want the section „Allokation“ as a widget — tree or positions,
   # the ring, the drift table with the display-only hints, the
   # classification choice —
-  # so that it reads as Wealth's tab reads, each figure the API's, and two
-  # neighbours of one colour stay apart in the ring.
+  # so that each figure is the API's, and two neighbours of one colour stay
+  # apart in the ring.
   #
   # Acceptance criteria:
   # - On the default tree (the own one), each category row of the drift
   #   table shows the name, value, actual and target weight and the drift
   #   value GET /api/v1/portfolios/:id/allocation?classification_id=
-  #   answers; Wealth's tab shows the same rows with the same module.
+  #   answers.
   # - Every piece of the ring is filled in its colour with no opacity of
   #   its own, its strength the stylesheet's, and has one edge, an open arc
   #   in the piece's colour drawn after every piece, so no wash covers it;
@@ -171,11 +175,6 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
                money(category["drift_value"]) <> " " <> route["base_currency"]
              ]
     end
-
-    assert conn
-           |> open("/portfolio?tab=allocation")
-           |> texts("#portfolio-allocation table.drift-table tbody tr") ==
-             Enum.map(rows, &text/1)
 
     pieces = Floki.find(page, @widget <> "svg.sunburst path.sunburst-seg")
     edges = Floki.find(page, @widget <> "svg.sunburst path.sunburst-seg__edge")
@@ -398,20 +397,38 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   # As the operator whose dashboard reads one view,
   # I want the allocation's basis to name it and the summary line's way out
   # to keep it,
-  # so that Wealth opens on the view the widget showed.
+  # so that „Bestände“ opens on the view and the period the widget showed.
   #
   # Acceptance criteria:
-  # - On a dashboard scoped to a view, the summary line's link opens
-  #   /portfolio?view=<id>; the allocation's basis line names the view.
-  test "on a view, the way to Wealth keeps the view", %{conn: conn} do
+  # - On a dashboard scoped to a view, the summary line's link opens the
+  #   dashboard stored from „Bestände“ with the view as its scope and the
+  #   period; the allocation's basis line names the view. Over every account
+  #   the link says so, else „Bestände“ would open on its own scope.
+  # - In German the link reads „Alle Kennzahlen → Bestände“.
+  test "on a view, the way to „Bestände“ keeps the view", %{conn: conn} do
     world!()
     scope = view!("Alles drin", :all)
 
     layout = [item("summary_line", "row", 1, 1), item("allocation", "row", 1, 2)]
     dashboard!("Ansicht", layout, scope.id)
+    unscoped = dashboard!("Alles", layout)
+
+    holdings = starter_path!("holdings")
+    link = "#dashboard-summary-line a.kpi-summary__link"
+
+    for {asked, pairs} <- [
+          {"/", "scope=#{scope.id}&period=1y"},
+          {"/dashboards/#{unscoped.id}?period=3m", "scope=total&period=3m"}
+        ],
+        do:
+          assert(
+            {asked, conn |> open(asked) |> attribute(link, "href")} ==
+              {asked, "#{holdings}?#{pairs}"}
+          )
+
+    assert conn |> german() |> open("/") |> text(link) == "Alle Kennzahlen → Bestände"
 
     view = open(conn, "/")
-    assert has_element?(view, "#dashboard-summary-line a[href='/portfolio?view=#{scope.id}']")
     assert text(view, @widget <> "[data-role='allocation-basis']") =~ "Alles drin"
   end
 

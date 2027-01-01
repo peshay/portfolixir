@@ -1,13 +1,13 @@
 defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   # What „Gesamtwert“ says its total leaves out: where the note stands, at
-  # which size it says how much, and Wealth's view beside it. How the note
+  # which size it says how much. How the note
   # names, groups, counts and shortens is
   # test/portfolixir_web/valuation_notes_test.exs; a total over the default
   # view dashboard_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1, starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -27,7 +27,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, node!: 2, open: 2, text: 2, text: 3, texts: 2]
 
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -113,7 +113,12 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     refute has_element?(view, "#{@line} button")
     refute has_element?(view, "#{@line} a")
-    assert has_element?(view, "#{@tile} a#dashboard-wealth-card[href='/portfolio']")
+
+    assert has_element?(
+             view,
+             "#{@tile} a#dashboard-wealth-card[href='/dashboards/new?template=holdings']"
+           )
+
     refute has_element?(view, "#{@tile} .widget__foot > a")
     refute has_element?(view, "section.grid #dashboard-wealth-card")
   end
@@ -158,7 +163,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   #
   # Acceptance criteria:
   # - S, M and L show the same brief words, with no link of their own and no
-  #   note box; the total opens Wealth.
+  #   note box; the total opens „Bestände“.
   # - Behind them S and M say how many of what are out and name none; L says
   #   the whole note, every name with its native balance.
   test "every size says the note in brief, L the whole of it behind", %{conn: conn} do
@@ -190,7 +195,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
       assert {size, attribute(view, "#{tile} #{@line}", "title")} == {size, behind}
 
       assert {size, attribute(view, "#{tile} #dashboard-wealth-card#{uid}", "href")} ==
-               {size, "/portfolio"}
+               {size, "/dashboards/new?template=holdings"}
 
       for extra <- ["#{@line} a", ".data-note", ".widget__foot a"],
           do: refute(has_element?(view, "#{tile} #{extra}"), "#{size}: #{extra}")
@@ -200,46 +205,40 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
     refute text(view, @tile <> "-2") =~ "USD Settlement"
   end
 
-  # User story (#1122, board 01 ④; #1222):
-  # As the operator who follows the total to Wealth while Wealth remembers
-  # another view,
-  # I want the widget to say so, whether or not its total leaves something
-  # out,
+  # User story (#1122, board 01 ④; #1222; #1620):
+  # As the operator who follows the total to „Bestände“,
+  # I want it to open on the scope and the period the total counts,
   # so that I do not land on another scope's figure and wonder where the
   # rest went.
   #
   # Acceptance criteria:
-  # - With nothing left out, the status region holds that one sentence and no
-  #   note; both views' names stand in `<bdi>`.
-  # - With something left out the sentence follows the note, which ends once
-  #   where its last name ends in a full stop, with one group and with two.
-  # - The total's link carries the widget's period and never the view.
-  test "the total names Wealth's other view, beside a note and alone", %{conn: conn} do
+  # - The total's link carries the widget's scope, every account included,
+  #   and its period, whatever view the dashboard stores.
+  # - With nothing left out, the status region is empty. With something left
+  #   out the note ends once where its last name ends in a full stop, with
+  #   one group and with two.
+  test "the total leads to „Bestände“ on its own scope and period", %{conn: conn} do
     world = world()
     bucket = bucket!("neu")
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [bucket.id])
     other = view!("Nur Neuzugang", [bucket])
-    conn = put_preference_cookie(conn, "portfolixir_view", "#{other.id}")
-
-    sentence =
-      "Vermögen ist gerade auf die Ansicht „#{other.name}“ eingegrenzt; " <>
-        "diese Summe zählt „Alles“."
+    holdings = starter_path!("holdings")
+    link = "a#dashboard-wealth-card"
 
     view = conn |> german() |> open("/")
     refute has_element?(view, "#{@tile} #{@line}")
-    alone = "#dashboard-wealth-card-status > [data-role='wealth-card-view']"
-    assert text(view, alone, sep: "") == sentence
-    assert texts(view, alone <> " bdi") == [other.name, "Alles"]
+    assert text(view, "#dashboard-wealth-card-status") == ""
+    assert attribute(view, link, "href") == holdings <> "?scope=total&period=1y"
+
+    view = open(conn, "/?scope=#{other.id}&period=ytd")
+    assert attribute(view, link, "href") == holdings <> "?scope=#{other.id}&period=ytd"
 
     unpriced!(world, "Harborline Freight Inc.")
     view = conn |> german() |> open("/")
 
     assert whole_note(view) ==
              "Nicht in der Summe: 1 gehaltene Position ohne Preis — " <>
-               "Harborline Freight Inc. " <> sentence
-
-    assert texts(view, "#{@line} [data-role='wealth-card-view'] bdi") == [other.name, "Alles"]
-    refute has_element?(view, alone)
+               "Harborline Freight Inc."
 
     usd_account!(world, "USD Settlement", "1850")
     view = open(conn, "/?period=ytd")
@@ -247,12 +246,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
     assert whole_note(view) ==
              "Not in the total: 1 cash account, 1 position with no price. " <>
                "1 cash account with no exchange rate to EUR — USD Settlement (1,850.00 USD) · " <>
-               "1 held position with no price — Harborline Freight Inc. " <>
-               "Wealth is currently scoped to the view “#{other.name}”; " <>
-               "this total counts “Everything”."
-
-    assert has_element?(view, "a#dashboard-wealth-card[href='/portfolio?period=ytd']")
-    refute has_element?(view, "a[href*='view=']")
+               "1 held position with no price — Harborline Freight Inc."
   end
 
   # User story (#1320; #1081, review round):

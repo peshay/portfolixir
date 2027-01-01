@@ -1,19 +1,18 @@
 defmodule PortfolixirWeb.Portfolio.ContributionTable do
   @moduledoc """
-  The contribution table on Wealth → Holdings → Performance (FR-41,
-  ADR-0051 §12; board `mockups/fr41-2026-09-25/01-contribution-surface`,
-  pick A): which position made how much of the period's money result.
+  The table of the widget „Beitrag je Position“ at „Zeile“ (FR-41, ADR-0051
+  §12; board `mockups/fr41-2026-09-25/01-contribution-surface`, pick A):
+  which position made how much of the period's money result.
 
-  It sits directly under the performance chart, inside the section, and
-  reads the section's period and the page's view, so its sum row is the
-  money figure of the section's badge ("+x EUR in the period"). The figures
-  are `Portfolixir.Portfolios.Performance.Contribution`'s, the same the
+  Its sum row is the money figure of „Performance“'s badge over the same
+  period and view. The figures are
+  `Portfolixir.Portfolios.Performance.Contribution`'s, the same the
   contribution read answers, so both users read one table.
 
   The anatomy (DESIGN.md → Amendment 2026-10-03 → the contribution table):
 
-    * a head — the `h3` and a muted scope line: period · view · order, the
-      order left out where the empty state lists nothing;
+    * a muted scope line: period · view · order, the order left out where the
+      empty state lists nothing;
     * one row per position, largest contribution first: start value, flows
       (signed, uncoloured: a direction, not a gain), income, costs, end value
       and the contribution, signed in its sign colour with the drift bar's
@@ -37,7 +36,8 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
       counted zero, the attention note naming each one (UX-DR25); an account
       also marks the line „Value without an exchange rate“, which holds what
       its first rate brings in (#1055, board J2 A; #1690);
-    * under 560 px two-line rows beside the table (UX-DR27).
+    * in a tile under 440 px each row becomes a position with its figures as
+      labelled pairs under it (UX-DR27).
 
   An empty window is the empty-state sentence, never a table of zeros
   (ADR-0051 §4).
@@ -105,48 +105,24 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   attr(:period_label, :string, required: true)
   attr(:view_name, :string, required: true)
 
-  # Sprint 32 W1: the widget „Beitrag je Position“ draws this block on a
-  # dashboard, where a second one needs its own ids and its „Alle anzeigen“
+  # A second block on a dashboard needs its own ids, and its „Alle anzeigen“
   # names the widget it opens.
-  attr(:id, :string, default: "performance-contribution")
-  attr(:toggle_value, :string, default: nil, doc: "phx-value-item of „Alle anzeigen“")
-  attr(:titled, :boolean, default: true, doc: "false in a widget, whose head names the table")
-  attr(:labelled_by, :string, default: nil, doc: "the id naming the table where it has no title")
+  attr(:id, :string, required: true)
+  attr(:toggle_value, :string, required: true, doc: "phx-value-item of „Alle anzeigen“")
+  attr(:labelled_by, :string, required: true, doc: "the id of the head that names the table")
 
-  attr(:phone_rows, :boolean,
-    default: true,
-    doc: "false in a dashboard section, whose table is rows itself under 440 px (Sprint 41 N2)"
-  )
-
-  @doc "The block, placed by the page directly under the performance chart."
+  @doc "The block: its scope line, the table, its basis and the note under them."
   def table(assigns) do
     f = figures(assigns.contribution, assigns.show_all?)
 
     assigns =
       assigns
       |> assign(:f, f)
-      # Wealth's ids as before; a widget's under its own id (Sprint 32 W1).
-      |> assign(:prefix, id_prefix(assigns.id))
       |> assign(:scope, scope_line(assigns.period_label, assigns.view_name, f))
 
     ~H"""
     <div id={@id} class="contribution" data-role="contribution">
       <div class="contribution__head">
-        <%!-- I1 (#1351, board ux-design-2026-11-01-sprint22/01-i1 ①):
-             the method sentences of the basis line sit in the heading's ⓘ;
-             the basis clause stays under the table (②). --%>
-        <div :if={@titled} class="section-title">
-          <h3 id={@prefix <> "-title"}><%= gettext("Contribution by position") %></h3>
-          <AppShell.section_info>
-            <:line><%= gettext("Contribution = end value − start value − flows + income − costs") %></:line>
-            <:line><%= gettext("start value: the close of the day before the period") %></:line>
-            <:line>
-              <%= gettext(
-                "positions and remainder lines add up to exactly the result in the period; deposits and removals are no result"
-              ) %>
-            </:line>
-          </AppShell.section_info>
-        </div>
         <span class="contribution__scope" data-role="contribution-scope"><%= @scope %></span>
       </div>
       <%= cond do %>
@@ -173,25 +149,24 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
           </p>
           <.unvalued_note
             :if={@f.unvalued_accounts != []}
-            prefix={@prefix}
+            id={@id}
             unvalued={[]}
             accounts={@f.unvalued_accounts}
           />
         <% true -> %>
-          <.desktop_table
+          <.positions
             f={@f}
             show_all?={@show_all?}
-            prefix={@prefix}
+            id={@id}
             toggle_value={@toggle_value}
             labelled_by={@labelled_by}
           />
-          <.phone_rows :if={@phone_rows} f={@f} show_all?={@show_all?} prefix={@prefix} toggle_value={@toggle_value} />
           <p class="summary-basis" data-role="contribution-basis">
             <%= gettext("per position in %{currency}, currency move included", currency: @f.currency) %>
           </p>
           <.unvalued_note
             :if={@f.unvalued != [] or @f.unvalued_accounts != []}
-            prefix={@prefix}
+            id={@id}
             unvalued={@f.unvalued}
             accounts={@f.unvalued_accounts}
           />
@@ -200,28 +175,24 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
     """
   end
 
-  defp id_prefix("performance-contribution"), do: "contribution"
-  defp id_prefix(id), do: id
-
   attr(:f, :map, required: true)
   attr(:show_all?, :boolean, required: true)
-  attr(:prefix, :string, required: true)
+  attr(:id, :string, required: true)
   attr(:toggle_value, :string, required: true)
-  attr(:labelled_by, :string, default: nil)
+  attr(:labelled_by, :string, required: true)
 
-  defp desktop_table(assigns) do
+  defp positions(assigns) do
     ~H"""
-    <div id={@prefix <> "-table-wrap"} class="data-table-wrapper">
+    <div id={@id <> "-table-wrap"} class="data-table-wrapper">
       <%!-- `data-rows="wide"`: in a dashboard section under 820 px, the
            width its columns take, the table is rows (Sprint 41 N2; board
            ux-design-2026-12-13-sprint41/02 A):
            the name and the contribution on one line, the other columns as
-           pairs under it, each named by `data-label`. Wealth's page keeps
-           its own phone rows. --%>
+           pairs under it, each named by `data-label`. --%>
       <table
-        id={@prefix <> "-table"}
+        id={@id <> "-table"}
         class="data-table contribution-table"
-        aria-labelledby={@labelled_by || @prefix <> "-title"}
+        aria-labelledby={@labelled_by}
         data-rows="wide"
       >
         <thead>
@@ -333,79 +304,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   defp pair_label(:costs), do: pgettext("row pair", "Costs")
   defp pair_label(:end), do: pgettext("row pair", "End")
 
-  attr(:f, :map, required: true)
-  attr(:show_all?, :boolean, required: true)
-
-  # UX-DR27: the same rows as two-line rows, shown under 560 px by the phone
-  # lists' block, out of the layout above it. The name over the next most
-  # important figures, the contribution on the right. No bar: the drift bar
-  # is hidden on the phone, and the row is its text.
-  attr(:prefix, :string, required: true)
-  attr(:toggle_value, :string, required: true)
-
-  defp phone_rows(assigns) do
-    ~H"""
-    <ul
-      id={@prefix <> "-phone-rows"}
-      class="phone-rows contribution-phone-rows"
-      aria-label={gettext("Contribution by position")}
-    >
-      <li
-        :for={position <- @f.shown}
-        class="phone-row"
-        data-role="contribution-row"
-        data-security-id={position.security_id}
-      >
-        <span class="phone-row__body">
-          <span class="phone-row__name"><%= position_name(position) %><SecurityNames.twin_id tag={position.twin_id} /></span>
-          <span class="phone-row__ids"><%= PrivacyMode.html(phone_line(position)) %></span>
-        </span>
-        <span class="phone-row__figures">
-          <span class={["phone-row__figure", sign_class(position.contribution)]}>
-            <%= signed_money(position.contribution) %>
-          </span>
-        </span>
-      </li>
-      <li :if={@f.total > shown_limit()} class="phone-row contribution-phone-rows__more">
-        <span class="phone-row__body">
-          <span :if={@f.hidden > 0} class="phone-row__ids"><%= hidden_sentence(@f.hidden) %></span>
-          <span><.show_all_button show_all?={@show_all?} total={@f.total} toggle_value={@toggle_value} /></span>
-        </span>
-      </li>
-      <li class="phone-row contribution-phone-rows__rest" data-role="contribution-phone-rest">
-        <span class="phone-row__body">
-          <span class="phone-row__name"><%= gettext("Not attributed to a position") %></span>
-          <span class="phone-row__ids">
-            <%= PrivacyMode.html(
-              Enum.join(
-                Enum.map(@f.lines, &phone_rest(&1, @f.remainder[&1])) ++
-                  Enum.map(@f.unvalued_accounts, &account_mark/1),
-                " · "
-              )
-            ) %>
-          </span>
-        </span>
-        <span class="phone-row__figures">
-          <span class={["phone-row__figure", sign_class(@f.remainder_total)]}>
-            <%= signed_money(@f.remainder_total) %>
-          </span>
-        </span>
-      </li>
-      <li class="phone-row contribution-phone-rows__sum" data-role="contribution-phone-sum">
-        <span class="phone-row__body">
-          <span class="phone-row__name"><%= gettext("Sum = result in the period") %></span>
-          <span class="phone-row__ids"><%= gettext("positions and remainder lines") %></span>
-        </span>
-        <span class="phone-row__figures">
-          <span class={["phone-row__figure", sign_class(@f.sum)]}>
-            <%= signed_money(@f.sum) %> <small class="value-suffix"><%= @f.currency %></small>
-          </span>
-        </span>
-      </li>
-    </ul>
-    """
-  end
-
   attr(:show_all?, :boolean, required: true)
   attr(:total, :integer, required: true)
   attr(:toggle_value, :string, required: true)
@@ -443,7 +341,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   # balance, never a converted one (UX-DR25 clause 2). An account still at
   # zero on the period's last day reads "until the end of the period" (pin
   # a2), after the ones whose rate came or that were emptied.
-  attr(:prefix, :string, required: true)
+  attr(:id, :string, required: true)
 
   defp unvalued_note(assigns) do
     {through_end, earlier} = Enum.split_with(assigns.accounts, & &1.unvalued_through_end)
@@ -452,7 +350,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
     ~H"""
     <AppShell.data_note
       severity={:attention}
-      id={@prefix <> "-unvalued-note"}
+      id={@id <> "-unvalued-note"}
       data-role="contribution-unvalued"
       clamp
     >
@@ -518,7 +416,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
       largest: positions |> Enum.map(&Decimal.abs(&1.contribution)) |> max_decimal(),
       lines: lines(contribution),
       remainder: contribution.remainder,
-      remainder_total: contribution.totals.remainder,
       # The walk's own result, which the badge's walk reads too (I9): the
       # positions and the remainder lines add up to it (I1), but a rate whose
       # reciprocal does not terminate leaves a residue near the 34th digit
@@ -702,77 +599,9 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
         "Came into the total with a currency's first exchange rate, or left it for a currency without one; in no return"
       )
 
-  defp phone_rest(:interest, amount),
-    do: gettext("Interest %{amount}", amount: signed_money(amount))
-
-  defp phone_rest(:standalone_fees_and_taxes, amount),
-    do: gettext("Fees/taxes %{amount}", amount: signed_money(amount))
-
-  defp phone_rest(:cash_currency_effect, amount),
-    do: gettext("Currency %{amount}", amount: signed_money(amount))
-
-  defp phone_rest(@unrated_line, amount),
-    do: gettext("Without a rate %{amount}", amount: signed_money(amount))
-
-  # The phone row's second line: the two ends (or, held at one end or
-  # neither, the words for it), the flows, the income and the costs where
-  # they are not zero — the basis line's order — and the marker of a
-  # position that counted zero. #1123 (board 04 ②): the costs are the
-  # desktop column's figure, unsigned, so a phone row reconciles too.
-  defp phone_line(position) do
-    ends =
-      held_note(position) ||
-        "#{Format.money(position.start_value)} → #{Format.money(position.end_value)}"
-
-    [
-      ends,
-      phone_flow(position.net_flows),
-      phone_income(position.income),
-      phone_costs(position.costs),
-      phone_zero(position)
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join(" · ")
-  end
-
-  # The flow is the position's own (the formula's "Zu-/Abflüsse"), so the
-  # words name the side: said bare, "Abfluss" beside a gain read as money
-  # leaving the portfolio (#1090, board 08 ⑤).
-  # Each clause is there when its figure reads not zero: the displayed sign
-  # at two places (#1149), so 0,004 names no "0,00" (the γ closing act, G4).
-  defp phone_flow(flows) do
-    case Format.displayed_sign(flows, 2) do
-      :positive ->
-        gettext("inflow into the position %{amount}", amount: Format.money(flows))
-
-      :negative ->
-        gettext("outflow from the position %{amount}",
-          amount: Format.money(Decimal.abs(flows))
-        )
-
-      _zero ->
-        nil
-    end
-  end
-
-  defp phone_income(income) do
-    if Format.displayed_sign(income, 2) == :zero,
-      do: nil,
-      else: gettext("income %{amount}", amount: Format.money(income))
-  end
-
-  defp phone_costs(costs) do
-    if Format.displayed_sign(costs, 2) == :zero,
-      do: nil,
-      else: gettext("costs %{amount}", amount: Format.money(costs))
-  end
-
-  defp phone_zero(%{unvalued_days: 0}), do: nil
-  defp phone_zero(%{unvalued_days: days}), do: days_at_zero(days)
-
   # -- numbers ----------------------------------------------------------------------
 
-  # The badge's own rule (`PortfolixirWeb.PortfolioLive`): a plus before a
+  # The badge's own rule (`PerformanceSection.badge/1`): a plus before a
   # positive amount, the minus from the number itself, two decimals — so the
   # sum row and the badge print the same characters. The sign and its colour
   # are the figure's as displayed (#1149, board 04 found while drawing 2): a

@@ -169,8 +169,6 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
       "sweeps expired login-throttle entries from its ETS table (ADR-0045)",
     "Portfolixir.Imports.PreviewStore" =>
       "sweeps expired import previews; the preview itself waits for a confirm",
-    "PortfolixirWeb.PortfolioLive" =>
-      "clears the FX-sync success flash three seconds after it shows; dies with the page",
     "PortfolixirWeb.ImportsLive" =>
       "shows the recount's cue once the dry run has run half a second (#1180); " <>
         "writes nothing, dies with the page",

@@ -10,7 +10,8 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   import Phoenix.LiveViewTest,
     only: [element: 2, has_element?: 2, has_element?: 3, live: 2, render_click: 1]
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5, stacked: 1]
+  import Portfolixir.DashboardFixtures,
+    only: [dashboard!: 2, item: 5, stacked: 1, starter_path!: 1]
 
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, document: 1, node!: 2, settle: 1, text: 2, texts: 2]
@@ -107,18 +108,17 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   end
 
   # User story (ADR-0032 §6; #1366):
-  # As the operator opening Wealth's „Allocation“ tab while the series is
-  # recomputed,
+  # As the operator opening „Allokation & Ziele“ while the series is recomputed,
   # I want the summary line, which has no room for a last known figure's name,
   # to hold the return's place as busy,
   # so that I do not take the gap for a missing figure.
-  test "the Allocation tab holds the return's place as busy until it is there", %{
+  test "the summary line holds the return's place as busy until it is there", %{
     conn: conn,
     book: book
   } do
     book.(~D[2024-01-02])
     supersede!(book, ~D[2024-04-02])
-    {:ok, page, html} = live(conn, "/portfolio?tab=allocation")
+    {:ok, page, html} = live(conn, starter_path!("allocation_targets"))
 
     summary = "[data-role='kpi-summary']"
     waiting = ".value-slot-pending[aria-busy='true'][data-waits='performance']"
@@ -331,7 +331,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   end
 
   # The walk is stored in `derived_values`, as the application configures it.
-  # A table that takes no further row ends Wealth's walk, and none of its
+  # A table that takes no further row ends the walk, and none of the page's
   # other reads, in an error; the sandbox takes the constraint back.
   defp refuse_fresh_walks! do
     DerivedConfig.enable!(lifetimes: [performance_view_analysis: :durable])

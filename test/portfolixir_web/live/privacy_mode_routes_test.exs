@@ -29,12 +29,15 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
       sell!: 3
     ]
 
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5, template_copy!: 1]
+  import PortfolixirWeb.PageHelpers, only: [settle: 1]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
+  alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Predictions
 
@@ -47,6 +50,7 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   @plain_selectors [
     "[data-role^='risk-metric-']",
     "#prediction-calibration",
+    "[id^='dashboard-prediction-calibration']",
     "[data-role='prediction-bands']",
     "[data-role='prediction-groups']",
     "[data-figure='ratio']"
@@ -55,11 +59,6 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   # A page's views are many but finite; this bounds a link that would
   # generate new addresses forever.
   @max_addresses 250
-
-  # --- Sprint 28 S6 lens begin ---
-  # Wealth's single value line over the Max window, which opens at zero.
-  @zero_start "/portfolio?level=total&period=max"
-  # --- Sprint 28 S6 lens end ---
 
   setup do
     world = base_world(name: "Privacy Routes")
@@ -144,8 +143,8 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
     {:ok, tree} =
       Classifications.create_classification(Actor.owner_ui(), %{name: "Synthetic Strategy"})
 
-    # A category holding one fund, so Wealth's stacked chart (I23) has a
-    # category to drill into; the other fund stays unclassified.
+    # A category holding one fund, so the stacked chart (I23) has a category
+    # to drill into; the other fund stays unclassified.
     {:ok, core} =
       Classifications.create_category(Actor.owner_ui(), %{
         classification_id: tree.id,
@@ -200,9 +199,17 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
     Portfolixir.NewsFixtures.chart_note!(next)
     # --- S28 N9 end ---
 
-    # Sprint 31 D3: a stored dashboard, the template's copy, so
-    # `/dashboards/:id` has an address.
-    {:ok, dashboard} = Portfolixir.Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+    # `/dashboards/:id` has an address per template, and one for the section
+    # „Performance“ in each view it stores (I23, FR-57).
+    templates = for %{key: key} <- Templates.templates(), do: address(template_copy!(key))
+
+    views = for mode <- ~w(value ttwror), level <- ~w(total category security), do: {mode, level}
+
+    charts =
+      for {{mode, level}, index} <- Enum.with_index(views, 1),
+          do: item("performance", "row", 1, index, %{"mode" => mode, "level" => level})
+
+    total = item("performance", "row", 1, 1, %{"mode" => "value", "level" => "total"})
 
     %{
       sold: sold,
@@ -210,9 +217,14 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
       tree: tree,
       core: core,
       bonds: [forward, reverse],
-      dashboard: dashboard
+      dashboards: templates,
+      charts: address(dashboard!("Charts", charts)),
+      # The single value line over the Max window, which opens at zero.
+      zero_start: address(dashboard!("Total", [total])) <> "?period=max"
     }
   end
+
+  defp address(%{id: id}), do: "/dashboards/#{id}"
 
   defp bond!(name, coupon) do
     {:ok, bond} =
@@ -247,37 +259,25 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   #   render answers below 400 and its connected render does not crash.
   # - From each page, its in-place views are opened the same way: Cash
   #   flow's facets, "After the sale"'s four comparison modes, a security's
-  #   detail tabs, any link to the same path that names a tab, and Wealth's
-  #   stacked chart (I23; Sprint 27 plan D-8, carry-forward 2): its bar's
-  #   levels and sorts and a category drilled into, opened from the value
-  #   series' category stack. Since #1433 (D-A2) the stack keeps its shape
-  #   in the mode, so each level is walked, the filter (a category, the
-  #   unassigned rest) at each level, and a band that changes sign; since
-  #   FR-57 (Sprint 28 S4) the TTWROR series' lines at each level and under
-  #   a filter, reached from its own bar.
+  #   detail tabs and any link to the same path that names a tab.
+  # - The stored dashboards among them are a copy of every template, and the section
+  #   „Performance“ in both series at each level; on it a category and the
+  #   unassigned rest drilled into and the order by change, which are presses
+  #   and no addresses; and a band that changes sign (#1433, D-A2).
   # - No page's text names an amount or a quantity, and none draws a hidden
   #   figure as its stand-in text instead of the bar.
   # - The Diagramm tab and the Übersicht draw a kept note's pin and name no
   #   amount; switched off by „Notizen“, they draw none and still name no
   #   amount (S28 N9, ADR-0056 A2).
   # - #1474 (Sprint 31 M5): each address is requested over HTTP once, its
-  #   connected render joining that response as a browser does, and the
-  #   stack's views are patched into the page open for the same view and
-  #   period, as its own links patch them, instead of each mounting the
-  #   page and walking the whole history again.
+  #   connected render joining that response as a browser does.
   test "every page and every in-place view renders with the privacy mode on and names no amount",
        ctx do
     start = shell_paths(ctx)
-    {visited, reads} = counting_reads(fn -> walk(start, MapSet.new(start), []) end)
+    {visited, requests} = counting_requests(fn -> walk(start, MapSet.new(start), []) end)
 
-    assert reads.http == length(visited),
-           "the walk requested #{reads.http} pages over HTTP for #{length(visited)} addresses"
-
-    stack_pages = visited |> Enum.map(&stack_page/1) |> Enum.reject(&is_nil/1) |> Enum.uniq()
-
-    assert reads.stack_mounts == length(stack_pages),
-           "the walk mounted the stack #{reads.stack_mounts} times for #{length(stack_pages)} " <>
-             "open pages (#{inspect(stack_pages)})"
+    assert requests == length(visited),
+           "the walk requested #{requests} pages over HTTP for #{length(visited)} addresses"
 
     # Each kind of view was reached, so the walk did not pass by reading less.
     for expected <- [
@@ -295,40 +295,27 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
           # --- S28 N8 begin ---
           "/securities/#{ctx.next.id}?tab=news",
           # --- S28 N8 end ---
-          "/portfolio?level=category",
-          "/portfolio?level=security",
-          "/portfolio?level=security&category=#{ctx.core.id}",
-          "/portfolio?level=category&sort=change",
-          # --- Sprint 28 S6 begin ---
-          "/portfolio?level=total",
-          "/portfolio?level=category&category=#{ctx.core.id}",
-          "/portfolio?level=total&category=#{ctx.core.id}",
-          "/portfolio?level=category&category=unclassified",
-          # --- Sprint 28 S6 end ---
-          # --- Sprint 28 S4 begin ---
-          # FR-57: the TTWROR series keeps the bar, each band a line.
-          "/portfolio?level=category&scale=ttwror",
-          "/portfolio?level=security&scale=ttwror",
-          "/portfolio?level=category&category=#{ctx.core.id}&scale=ttwror",
-          # --- Sprint 28 S4 end ---
-          # --- Sprint 28 S6 lens begin ---
-          @zero_start
-          # --- Sprint 28 S6 lens end ---
+          ctx.charts,
+          ctx.zero_start
         ] do
       assert expected in visited, "the walk never opened #{expected}"
     end
 
-    # --- Sprint 28 S6 begin ---
     # The cash band changes sign in the window, so the walk read its part
     # below zero at the stacked levels.
-    for address <- ["/portfolio?level=category", "/portfolio?level=security"] do
-      {:ok, view, _html} = live(masked_conn(), address)
-      render_async(view, 5_000)
-      assert has_element?(view, "path.stack-band--negative[data-band='cash']"), address
-      assert has_element?(view, "path.stack-band[data-band='cash']:not([data-part])"), address
-    end
+    {:ok, charts, _html} = live(masked_conn(), ctx.charts)
+    settle(charts)
+    parts = fn suffix -> charts |> render() |> bands("cash", suffix) end
+    assert parts.(".stack-band--negative") == 2
+    assert parts.(":not([data-part])") == 2
 
-    # --- Sprint 28 S6 end ---
+    for filter <- ["#{ctx.core.id}", "unclassified"], event <- drill(filter) do
+      render_click(charts, "stack_view", event)
+      settle(charts)
+      filtered = has_element?(charts, "#dashboard-performance-section-2 .stack-crumbs__sep")
+      assert filtered == (event["filter"] != ""), inspect(event)
+      refute_amounts("#{ctx.charts}, #{inspect(event)}", render(charts))
+    end
 
     # --- Sprint 28 S6 lens begin ---
     # The value line of a window that opens at zero reads in percent of its
@@ -337,14 +324,14 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
     {:ok, %{series: [day_one | _rest]}} = Performance.for_view(nil, period: "max")
     assert Decimal.equal?(day_one.value, 0), "the Max window opens at #{inspect(day_one)}"
 
-    plain = @zero_start |> zero_start_render(build_conn()) |> value_ticks()
-    masked = @zero_start |> zero_start_render(masked_conn()) |> value_ticks()
+    plain = ctx.zero_start |> zero_start_render(build_conn()) |> value_ticks()
+    masked = ctx.zero_start |> zero_start_render(masked_conn()) |> value_ticks()
     assert length(plain) == 5 and length(masked) == 5, inspect({plain, masked})
     assert Enum.all?(masked, &String.ends_with?(&1, "%")), inspect(masked)
 
     for tick <- masked, amount <- plain do
       refute abs(tick_number(tick) - tick_number(amount)) < 1,
-             "#{@zero_start} prints the amount #{amount} as #{tick}"
+             "#{ctx.zero_start} prints the amount #{amount} as #{tick}"
     end
 
     # --- Sprint 28 S6 lens end ---
@@ -368,7 +355,8 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   # --- Sprint 28 S6 lens begin ---
   defp zero_start_render(path, conn) do
     {:ok, view, _html} = live(put_preference_cookie(conn, "portfolixir_locale", "de"), path)
-    html = render_async(view, 5_000)
+    settle(view)
+    html = render(view)
     assert html =~ ~s(data-chart-mode="value"), "#{path} draws no value line"
     html
   end
@@ -376,7 +364,7 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   defp value_ticks(html) do
     html
     |> LazyHTML.from_document()
-    |> LazyHTML.query("#performance-figure .chart-axis-y")
+    |> LazyHTML.query("#dashboard-performance-section [data-role='plot-value']")
     |> Enum.map(&String.trim(LazyHTML.text(&1)))
   end
 
@@ -406,75 +394,49 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
         ["/classifications/#{ctx.tree.id}"]
 
       "/dashboards/:id" ->
-        ["/dashboards/#{ctx.dashboard.id}"]
-
-      # The value series' category stack, from which the walk follows the
-      # bar's links: the stack shows only in the value series.
-      "/portfolio" ->
-        # --- Sprint 28 S6 lens: the Max window, which opens at zero ---
-        ["/portfolio", "/portfolio?level=category", @zero_start]
+        ctx.dashboards ++ [ctx.charts, ctx.zero_start]
 
       path ->
         if String.contains?(path, ":"), do: flunk("no address for #{path}"), else: [path]
     end)
   end
 
-  # The walk's reads (#1474): its HTTP requests, and its connected mounts
-  # of the stack's views, counted while `fun` runs.
-  defp counting_reads(fun) do
-    counter = :counters.new(2, [:atomics])
-    handler = "privacy-walk-reads-#{inspect(self())}"
-
-    :telemetry.attach_many(
-      handler,
-      [[:phoenix, :endpoint, :stop], [:phoenix, :live_view, :mount, :start]],
-      &__MODULE__.count_read/4,
-      counter
-    )
+  # The walk's HTTP requests (#1474), counted while `fun` runs.
+  defp counting_requests(fun) do
+    counter = :counters.new(1, [:atomics])
+    handler = "privacy-walk-requests-#{inspect(self())}"
+    stop = [:phoenix, :endpoint, :stop]
+    :telemetry.attach(handler, stop, &__MODULE__.count_request/4, counter)
 
     try do
-      result = fun.()
-      {result, %{http: :counters.get(counter, 1), stack_mounts: :counters.get(counter, 2)}}
+      {fun.(), :counters.get(counter, 1)}
     after
       :telemetry.detach(handler)
     end
   end
 
   @doc false
-  def count_read([:phoenix, :endpoint, :stop], _measurements, _metadata, counter),
-    do: :counters.add(counter, 1, 1)
+  def count_request(_event, _measurements, _metadata, counter), do: :counters.add(counter, 1, 1)
 
-  def count_read([:phoenix, :live_view, :mount, :start], _measurements, metadata, counter) do
-    %{socket: socket, params: params} = metadata
-
-    if socket.view == PortfolixirWeb.PortfolioLive and Phoenix.LiveView.connected?(socket) and
-         is_map(params) and stack_params?(params),
-       do: :counters.add(counter, 2, 1)
+  # How many of a band's paths the page draws that `suffix` narrows to.
+  defp bands(html, key, suffix) do
+    html
+    |> LazyHTML.from_document()
+    |> LazyHTML.query("path.stack-band[data-band='#{key}']#{suffix}")
+    |> Enum.count()
   end
 
-  # A view of the stacked chart (I23): Wealth's Holdings tab naming a
-  # level. Its page is the address's path, view and period, which only a
-  # mount reads (the view) or which reloads more than the stack (the
-  # period); everything else a stack view names, a patch applies.
-  defp stack_page(path) do
-    uri = URI.parse(path)
-    params = URI.decode_query(uri.query || "")
-
-    if uri.path == "/portfolio" and stack_params?(params),
-      do: {uri.path, params["view"], params["period"]}
+  # Presses on the second section of `ctx.charts`, the value's categories: into
+  # `filter`, ordered by change, and back.
+  defp drill(filter) do
+    for choice <- [%{"filter" => filter}, %{"sort" => "change"}, %{"filter" => ""}],
+        do: Map.put(choice, "item", "-2")
   end
 
-  defp stack_params?(params),
-    do: Map.has_key?(params, "level") and not Map.has_key?(params, "tab")
+  defp walk([], _seen, visited), do: Enum.reverse(visited)
 
-  # `pages` holds the stack's open pages (`stack_page/1`), each the view
-  # its later stack views are patched into.
-  defp walk(paths, seen, visited, pages \\ %{})
-
-  defp walk([], _seen, visited, _pages), do: Enum.reverse(visited)
-
-  defp walk([path | rest], seen, visited, pages) do
-    {html, pages} = open!(path, pages)
+  defp walk([path | rest], seen, visited) do
+    html = open!(path)
     refute_amounts(path, html)
 
     fresh =
@@ -485,55 +447,28 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
 
     seen = Enum.reduce(fresh, seen, &MapSet.put(&2, &1))
     assert MapSet.size(seen) <= @max_addresses, "the walk keeps finding new addresses"
-    walk(rest ++ fresh, seen, [path | visited], pages)
+    walk(rest ++ fresh, seen, [path | visited])
   end
 
   # The page's HTTP render and its connected render; the connected one's
-  # markup is returned, with the open pages. The connected render joins the
-  # HTTP response, as a browser does, instead of requesting the page a
-  # second time. A view of the stack is patched into the page open for its
-  # view and period, as the stack's own links patch it: a fresh mount of
-  # each walked the whole history, the contribution and the header again
-  # for a change of the bands alone, 80 times (#1474). Its HTTP render
-  # still mounts the address itself.
-  defp open!(path, pages) do
+  # markup is returned. The connected render joins the HTTP response, as a
+  # browser does, instead of requesting the page a second time.
+  defp open!(path) do
     conn = crash_named(path, "HTTP", fn -> get(masked_conn(), path) end)
 
     assert conn.status < 400,
            "#{path} answered #{conn.status} with the privacy mode on"
 
-    page = stack_page(path)
-
     crash_named(path, "connected", fn ->
-      case pages[page] do
-        nil ->
-          case live(conn) do
-            {:ok, view, _html} -> {render_async(view, 5_000), open_page(pages, page, view)}
-            {:error, {kind, %{to: to}}} -> flunk("#{path} answered a #{kind} to #{to}")
-          end
+      case live(conn) do
+        {:ok, view, _html} ->
+          settle(view)
+          render(view)
 
-        view ->
-          render_patch(view, path)
-          {settled!(view, path, 3), pages}
+        {:error, {kind, %{to: to}}} ->
+          flunk("#{path} answered a #{kind} to #{to}")
       end
     end)
-  end
-
-  defp open_page(pages, nil, _view), do: pages
-  defp open_page(pages, page, view), do: Map.put(pages, page, view)
-
-  # A patched view read once nothing on it is still computing: a section
-  # that waits shows `aria-busy`, the stack's skeleton among them, and a
-  # load a patch asked for while another ran starts only when that one
-  # lands, so the walk never reads the page with less on it.
-  defp settled!(view, path, tries) do
-    html = render_async(view, 5_000)
-
-    cond do
-      not String.contains?(html, ~s(aria-busy="true")) -> html
-      tries > 1 -> settled!(view, path, tries - 1)
-      true -> flunk("#{path} was still computing when the walk read it")
-    end
   end
 
   defp crash_named(path, render, fun) do
@@ -556,9 +491,8 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   end
 
   # The addresses of the views a page links in place: a link to the same
-  # path naming a tab, a hindsight mode or a stack level (I23), the facets,
-  # the comparison modes, and a detail tab's button as the address that
-  # opens it.
+  # path naming a tab or a hindsight mode, the facets, the comparison modes,
+  # and a detail tab's button as the address that opens it.
   defp views(html, path) do
     doc = LazyHTML.from_document(html)
     %URI{path: own} = URI.parse(path)
@@ -582,7 +516,7 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   end
 
   defp in_place?(nil), do: false
-  defp in_place?(query), do: query =~ ~r/(^|&)(tab|hindsight|level)=/
+  defp in_place?(query), do: query =~ ~r/(^|&)(tab|hindsight)=/
 
   # The walk's text scan (test/browser/privacy_leak.js), on the server's
   # markup, text node by text node: an amount in German form outside a

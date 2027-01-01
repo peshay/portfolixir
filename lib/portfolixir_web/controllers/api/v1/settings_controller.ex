@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Api.V1.SettingsController do
   @moduledoc """
   JSON API for the minimal user preferences (ADR-0024): the default-view
-  preference the Wealth page and dashboard open on (`view_id` is `null` for
+  preference the dashboards, Risk and the target plans open on (`view_id` is `null` for
   the built-in Everything scope), and the crash benchmark (ADR-0058 §1), the
   security whose closes the crash rule reads. No financial decimals are
   involved. A change is journaled under the request's actor (H61).

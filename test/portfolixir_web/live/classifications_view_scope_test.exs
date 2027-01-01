@@ -503,15 +503,13 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
   # User story (#1091; pick J10 A, "its side effect"):
   # As a local portfolio maintainer,
-  # I want a view chosen on the classification screen to be the active view
-  # on Wealth too,
-  # so that there is one answer to "which view is active" across the app.
+  # I want the view I chose on one tree to be the active view on the next,
+  # so that I compare two trees on the same slice of my wealth.
   #
   # Acceptance criteria:
   # - Each chip is a link to this tree with `?view=`; following it stores the
-  #   choice the way Wealth's chips do (ViewScope's cookie), and Wealth then
-  #   opens on that view.
-  test "a chip is a navigation, and Wealth opens on the view it picked",
+  #   choice (ViewScope's cookie), and another tree then opens on that view.
+  test "a chip is a navigation, and the next tree opens on the view it picked",
        %{conn: conn, tree: tree, view: view} do
     # On loopback, where the browser labels every request it sends, a choice
     # made by following the page's own links is remembered (H41).
@@ -525,8 +523,8 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     followed = get(conn, path(tree, view))
     assert remembered(followed, "portfolixir_view") == "#{view.id}"
 
-    wealth = followed |> recycle() |> open("/portfolio")
-    assert has_element?(wealth, "#view-switch-#{view.id}.is-active")
+    other = followed |> recycle() |> open("/classifications/#{tree!("Regionen").id}")
+    assert has_element?(other, "#view-switch-#{view.id}.is-active")
   end
 
   # User story (#1091, review round; the coordinator's decision):

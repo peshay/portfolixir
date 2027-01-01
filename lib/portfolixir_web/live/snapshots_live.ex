@@ -292,7 +292,7 @@ defmodule PortfolixirWeb.SnapshotsLive do
       page_subtitle={gettext("Freeze a depot state and compare against it")}
     >
       <div class="workspace-page">
-        <AppShell.area_tabs tabs={AppShell.wealth_tabs(:snapshots)} />
+        <AppShell.dashboard_back page="/snapshots" />
 
         <%!-- Compare-click feedback rides the canonical inline-result slot
              (design-critic fix round): the alert region exists before the

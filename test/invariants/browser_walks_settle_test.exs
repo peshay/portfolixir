@@ -109,7 +109,7 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
     (async () => {
       const browser = await launchChromium();
       const page = await browser.newPage();
-      await visit(page, base + "/portfolio");
+      await visit(page, base + "/securities");
       await page.click("#detail-tab-chart");
       await follow(page, () => page.click("#nav-securities"));
       await leave(browser);
@@ -126,8 +126,8 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
     goto =
       String.replace(
         clean,
-        "await visit(page, base + \"/portfolio\");",
-        "await page.goto(base + \"/portfolio\");"
+        "await visit(page, base + \"/securities\");",
+        "await page.goto(base + \"/securities\");"
       )
 
     assert {:direct, "goto", 8} in violations(goto)

@@ -5600,15 +5600,15 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.settings.get_default_view",
     "Get default view",
-    "Which view do the Wealth page and the dashboard open on? view_id null is Everything.",
+    "Which view do the dashboards, Risk and the plans open on? view_id null is Everything.",
     emptyObjectSchema,
     emptyObjectZ
   ),
   tool(
     "portfolixir.settings.set_default_view",
     "Set default view",
-    "Choose the view the Wealth page and the dashboard open on; null, or no view_id, is " +
-      "Everything.",
+    "Choose the view the dashboards, Risk and the plans open on; null, or no view_id, " +
+      "is Everything.",
     defaultViewSchema,
     defaultViewZ
   ),

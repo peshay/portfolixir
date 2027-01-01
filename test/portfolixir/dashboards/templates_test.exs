@@ -9,8 +9,6 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Templates
 
-  @as_the_tab {"as Wealth's tab today", "wie der Tab in Vermögen heute"}
-
   # {key, group, asks for a scope, title, subtitle, places}; a title and a
   # subtitle in English and in German, a place with its settings where it has
   # any.
@@ -32,7 +30,8 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
        {"snapshots", "M", 7, 17}
      ]},
     {"holdings", "starter", false, {"Holdings", "Bestände"},
-     {"as Wealth › Holdings", "wie Vermögen › Bestände"},
+     {"key figures, performance, positions, cash accounts",
+      "Kennzahlen, Performance, Positionen, Verrechnungskonten"},
      [
        {"wealth_key_figures", "row", 1, 1},
        {"data_notes", "row", 1, 2},
@@ -42,10 +41,15 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
        {"cash_accounts", "row", 1, 6}
      ]},
     {"allocation_targets", "starter", false, {"Allocation & targets", "Allokation & Ziele"},
-     @as_the_tab, [{"summary_line", "row", 1, 1}, {"allocation", "row", 1, 2}]},
-    {"snapshots", "starter", false, {"Snapshots", "Snapshots"}, @as_the_tab,
+     {"the actual weights beside the target plan", "die Ist-Gewichte neben dem Soll-Plan"},
+     [{"summary_line", "row", 1, 1}, {"allocation", "row", 1, 2}]},
+    {"snapshots", "starter", false, {"Snapshots", "Snapshots"},
+     {"the comparison with a snapshot, every snapshot",
+      "der Vergleich mit einem Snapshot, alle Snapshots"},
      [{"snapshot_comparison", "row", 1, 1}, {"snapshot_list", "row", 1, 2}]},
-    {"risk", "starter", false, {"Risk", "Risiko"}, @as_the_tab,
+    {"risk", "starter", false, {"Risk", "Risiko"},
+     {"own rules, portfolio metrics, crashes, concentration",
+      "eigene Regeln, Kennzahlen des Portfolios, Crashes, Konzentration"},
      [
        {"own_rules", "row", 1, 1},
        {"key_figures", "row", 1, 2},
@@ -54,9 +58,12 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
        {"concentration", "row", 1, 5},
        {"asset_class_limits", "row", 1, 6}
      ]},
-    {"taxes", "starter", false, {"Taxes", "Steuern"}, @as_the_tab,
+    {"taxes", "starter", false, {"Taxes", "Steuern"},
+     {"tax-free trim budget, recorded statements",
+      "steuerfreier Verkaufsspielraum, erfasste Abrechnungen"},
      [{"tax_budget", "row", 1, 1}, {"tax_statements", "row", 1, 2}]},
-    {"predictions", "starter", false, {"Predictions", "Prognosen"}, @as_the_tab,
+    {"predictions", "starter", false, {"Predictions", "Prognosen"},
+     {"the calibration, every prediction", "die Kalibrierung, alle Prognosen"},
      [{"prediction_calibration", "row", 1, 1}, {"prediction_list", "row", 1, 2}]},
     # Board 02 of ux-design-2027-01-01-sprint45: what came in, what was paid
     # in and out, what it cost, then the trades and what followed a sale.

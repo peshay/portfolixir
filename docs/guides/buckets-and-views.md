@@ -89,7 +89,7 @@ everything else held.
    Plans are bound to the view (ADR-0020): `Retirement` now carries its own
    plan, and other views keep theirs — or none.
    <!-- screenshot: classifications-target-plan-for-view -->
-5. Open **Wealth** and switch to `Retirement`. The Target and Drift columns
+5. Open **Allocation & targets** and switch to `Retirement`. The Target and Drift columns
    now measure only the strategy's holdings against the strategy's plan; the
    drift amounts state what to trim or add inside the strategy.
 
@@ -144,7 +144,7 @@ the motivating case of ADR-0018 (see
    buckets** and check `Store of value` under **Exclude buckets**. Exclude
    always wins: even if the account also carries an included bucket, it stays
    out. Press **Save view**.
-3. Check the result on **Wealth**: under the built-in **Everything** view the
+3. Check the result on **Allocation & targets**: under the built-in **Everything** view the
    position counts toward the total as before; under the strategy view it
    disappears from the 100 % basis and the drift table, so every other
    category's actual weight is measured against the steered mix only.

@@ -117,16 +117,15 @@ defmodule Portfolixir.CrashDocsTest do
 
   # User story (FR-54, ADR-0058 amendment F4):
   # As the operator who reads the handbook,
-  # I want the Crashes section of Wealth › Risk described with the labels the
+  # I want the Crashes section of the Risk page described with the labels the
   # screen shows, in English and in German,
   # so that I find a control under the name I read.
   #
   # Acceptance criteria:
   # - Each label is bold and spelled as the screen spells it in that language.
   # - The section says when a window opens, where it starts, when it has
-  #   recovered, how far a rebound is measured, when „View in holdings“ is
-  #   missing, that privacy mode hides nothing here and that it is no advice,
-  #   and links the API's section.
+  #   recovered, how far a rebound is measured, that privacy mode hides
+  #   nothing here and that it is no advice, and links the API's section.
   # - It describes the comparison of the falls: its switches, what a cell
   #   without a figure says, what its count leaves out and does not say.
   # - The privacy mode's own section names the Crashes section.
@@ -142,7 +141,6 @@ defmodule Portfolixir.CrashDocsTest do
       {"crash universe", "In depot"},
       {"crash universe", "Whole catalogue"},
       {"crash", "in depot"},
-      "View in holdings →",
       "Days to pre-crash close",
       "not yet",
       {"crash", "provisional"},
@@ -180,7 +178,6 @@ defmodule Portfolixir.CrashDocsTest do
              "the last day at the high",
              "recovered",
              "three calendar months",
-             "the first booking of this view",
              "**Privacy mode** changes nothing",
              "gives no advice",
              "integration/api-and-mcp.html#crash-windows-adr-0058"
@@ -198,7 +195,6 @@ defmodule Portfolixir.CrashDocsTest do
              "letzten Tag am Hoch",
              "erholt",
              "drei Kalendermonate",
-             "der ersten Buchung dieser Ansicht",
              "**Privatsphäre-Modus** ändert in diesem Abschnitt nichts",
              "gibt keinen Rat",
              "integration/api-and-mcp.html#crash-fenster-adr-0058"

@@ -101,19 +101,15 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
       {"live/risk/crash_section.ex",
        "Risk, whose section „Crashes“ holds the forms that name, add, change and delete a " <>
          "crash window and choose the benchmark"},
-    {"crash_section", "View in holdings →"} =>
-      {"live/risk/crash_section.ex",
-       "Holdings over the days of the window picked (/portfolio?from=…&to=…): no period a " <>
-         "widget takes names a crash window's days"},
     {"income", "Fetch exchange rates →"} => {@section, @rates},
     {"external_flows", "Fetch exchange rates →"} => {@section, @rates},
     {"costs", "Fetch exchange rates →"} => {@section, @rates},
     {"realized_gains", "Fetch exchange rates →"} => {@section, @rates},
     {"summary_line", "All key figures → Holdings"} =>
       {"live/dashboard/widgets/summary_line.ex",
-       "open: Holdings' key figures, which the widget „Kennzahlen“ draws too. The line is " <>
-         "Wealth's own, link included, moved onto a dashboard before the rule; the link's " <>
-         "place there is the owner's to decide, with the pages"}
+       "open: Holdings' key figures, which the widget „Kennzahlen“ draws too. The line " <>
+         "stood with its link on a page before the rule; the link's place on a dashboard is " <>
+         "the owner's to decide"}
   }
 
   # The texts with an arrow in a widget's source that name no link.
@@ -200,7 +196,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
         document("""
         <section data-widget-kind="movers">
           <a href="/securities/1">Synthetic AG</a>
-          <a href="/portfolio">Full table → <b>Wealth</b></a>
+          <a href="/securities">Full table → <b>Securities</b></a>
           <a href="/risk" aria-label="Details in Risk →">Details</a>
           <footer class="widget__foot"><a href="/risk">Risk</a><a href="/risk">Risk</a></footer>
         </section>
@@ -211,7 +207,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
 
     assert tile |> Enum.map(&elem(&1, 1)) |> Enum.sort() == [
              {"movers", "Details in Risk → Details"},
-             {"movers", "Full table → Wealth"},
+             {"movers", "Full table → Securities"},
              {"movers", "Risk"},
              {"movers", "Risk"}
            ]
@@ -227,7 +223,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
         #: lib/portfolixir_web/live/b.ex:2 lib/portfolixir_web/live/b.ex:9
         msgctxt "crash"
         msgid "All %{count} positions "
-        "in Wealth →"
+        "in Accounts →"
         msgstr ""
 
         #: lib/portfolixir_web/live/c.ex:3
@@ -243,8 +239,8 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
       )
 
     assert texts == [
-             {"live/a.ex", "All %{count} positions in Wealth →"},
-             {"live/b.ex", "All %{count} positions in Wealth →"},
+             {"live/a.ex", "All %{count} positions in Accounts →"},
+             {"live/b.ex", "All %{count} positions in Accounts →"},
              {"live/c.ex", "One trade → Cash flow"}
            ]
   end
@@ -310,8 +306,8 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
      ''', []},
     {"the warning line's link, and a warning without one",
      ~S'''
-     <:warning href="/portfolio" link={gettext("Wealth")}>x</:warning>
-     <:warning href="/portfolio" link={gettext("Sync on Wealth →")}>x</:warning>
+     <:warning href="/portfolios" link={gettext("Accounts")}>x</:warning>
+     <:warning href="/portfolios" link={gettext("Fetch exchange rates →")}>x</:warning>
      <:warning role="apart"><%= gettext("apart") %></:warning>
      ''', [":warning"]},
     {"links in the foot and the scope, and one in the body",

@@ -535,7 +535,7 @@ defmodule Portfolixir.Dashboards.Widgets do
         routes: ["GET /api/v1/portfolios/:portfolio_id/allocation"],
         function: {Portfolixir.Portfolios.Allocation, :for_portfolio, 3},
         note:
-          "The allocation read of the first portfolio, as Wealth reads it: " <>
+          "The allocation read of the first portfolio: " <>
             "classification_id the tree picked (the default steering tree until one is), " <>
             "view= the widget's view; min_drift= is the drift chips'."
       },
@@ -719,7 +719,7 @@ defmodule Portfolixir.Dashboards.Widgets do
         ],
         function: {Portfolixir.Portfolios.Performance, :for_view, 2},
         note:
-          "Wealth's key figures: the shares of the asset classes and the cash, " <>
+          "The shares of the asset classes and the cash, " <>
             "by_asset_class of the valuation read, at every size; at row also its total, " <>
             "securities, cash and cash quote; at M and row " <>
             "result (end_value - start_value - net_external_flows), " <>
@@ -747,7 +747,7 @@ defmodule Portfolixir.Dashboards.Widgets do
         ],
         function: {Portfolixir.Portfolios.Valuation, :for_view, 2},
         note:
-          "Wealth's section „Data quality“: the valuation read's positions without a " <>
+          "The valuation read's positions without a " <>
             "price or a rate, at a trade price or an old quote, and its cash without a " <>
             "rate; the performance read's suspect_dates; the negative holdings; the bonds " <>
             "on two scales and the implausible quotes " <>
@@ -772,7 +772,7 @@ defmodule Portfolixir.Dashboards.Widgets do
         ],
         function: {Portfolixir.Portfolios.Performance.Contribution, :for_view, 2},
         note:
-          "Wealth's table „Contribution by position“: the positions, the remainder and " <>
+          "The positions, the remainder and " <>
             "totals.result of the contribution read with the period's parameters; L and " <>
             "XL the largest positions by the absolute contribution."
       },
@@ -795,7 +795,7 @@ defmodule Portfolixir.Dashboards.Widgets do
         ],
         function: {Portfolixir.Ledger, :holdings_for_portfolio, 1},
         note:
-          "Wealth's section „Positions“: each portfolio's holdings projection narrowed to " <>
+          "Each portfolio's holdings projection narrowed to " <>
             "the view's depots and securities, the picker's columns its fields; the market " <>
             "value the view valuation's positions[].market_value for the same depot and " <>
             "security."
@@ -814,7 +814,7 @@ defmodule Portfolixir.Dashboards.Widgets do
         routes: ["GET /api/v1/valuation", "GET /api/v1/views/:view_id/valuation"],
         function: {Portfolixir.Portfolios.Valuation, :for_view, 2},
         note:
-          "Wealth's section „Cash accounts“: the valuation read's cash_balances, each " <>
+          "The valuation read's cash_balances, each " <>
             "account's balance in its own currency; at S its total_cash."
       },
       period: :none,

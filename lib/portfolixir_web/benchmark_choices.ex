@@ -7,7 +7,8 @@ defmodule PortfolixirWeb.BenchmarkChoices do
   name and only with a stored quote — `Portfolixir.Catalog.BenchmarkSecurity.choices/0`,
   the same rule `resolve/1` applies, so whatever is offered compares.
 
-  Both pickers read it: Holdings' „Benchmark…“ (`PortfolioLive`) and
+  Both pickers read it: the section „Performance“'s „Benchmark…“
+  (`PortfolixirWeb.Dashboard.Widgets.PerformanceSection`) and
   „Nach dem Verkauf“'s select (`SaleHindsightSection`).
 
   A security the address names that the rule accepts but neither group

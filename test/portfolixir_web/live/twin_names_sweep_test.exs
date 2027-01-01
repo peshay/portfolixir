@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -35,8 +36,9 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
     security
   end
 
-  # "Arbolia Inc." twice (two ISINs) and "Larkspur Rail AG" once, each bought
-  # and partly sold, quoted at both ends, in one category of a plan.
+  # "Arbolia Inc." twice (two ISINs) and "Larkspur Rail AG" once, each bought,
+  # partly sold and paying a dividend, quoted at both ends, in one category of a
+  # plan.
   defp twin_world do
     world = WorldFixtures.base_world(name: "Twins", cash_name: "Giro", depot_name: "Depot")
     start = Date.add(Clock.today(), -20)
@@ -61,6 +63,7 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
     for security <- [arbolia_a, arbolia_b, larkspur] do
       WorldFixtures.buy!(world, security, quantity: "4", price: "100", date: start)
       WorldFixtures.sell!(world, security, quantity: "1", price: "110", date: sold)
+      WorldFixtures.book_cash!(world, "dividend", "3", sold, security_id: security.id)
       WorldFixtures.put_quotes!(security, [{start, "100"}, {Clock.today(), "110"}])
 
       {:ok, _} =
@@ -114,11 +117,13 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
   # - The history's security cell and its phone row: each twin's name carries
   #   its ISIN (`.twin-id`, a visually hidden "ISIN" before the value); the
   #   unique name stays bare. Decided over the loaded history.
-  # - Cash flow → closed trades, the table and its phone rows, the same.
-  # - Wealth's allocation tree position rows and the flat positions, the same.
+  # - A dashboard's closed trades, its income by position and the securities
+  #   that paid most, the same.
+  # - The position rows of a dashboard's allocation tree and its list of positions, the
+  #   same.
   # - The Overview's "Closed trades" card, the same.
   test "the history, the trades, the allocation and the Overview tag a twin", %{conn: conn} do
-    world = twin_world()
+    twin_world()
 
     {:ok, history, _html} = live(conn, "/transactions")
 
@@ -130,32 +135,7 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
     assert phone |> Enum.filter(&(&1 =~ "Arbolia")) |> Enum.uniq() |> tagged?()
     assert "Larkspur Rail AG" in phone
 
-    {:ok, trades, _html} = live(conn, "/cashflow?tab=realized")
-    settle(trades)
-
-    names = texts(trades, "[data-role='realized-trade'] [data-role='trade-name']")
-    assert names |> Enum.filter(&(&1 =~ "Arbolia")) |> tagged?()
-    assert "Larkspur Rail AG" in names
-
-    phone = texts(trades, "#realized-trades-phone-rows .phone-row__name")
-    assert phone |> Enum.filter(&(&1 =~ "Arbolia")) |> tagged?()
-    assert "Larkspur Rail AG" in phone
-
-    {:ok, flat, _html} =
-      live(
-        conn,
-        "/portfolio?tab=allocation&classification=#{world.classification.id}&alloc=positions"
-      )
-
-    settle(flat)
-
-    names = texts(flat, "[data-role='flat-position'] [data-role='position-name']")
-    assert names |> Enum.filter(&(&1 =~ "Arbolia")) |> tagged?()
-    assert "Larkspur Rail AG" in names
-
-    {:ok, tree, _html} =
-      live(conn, "/portfolio?tab=allocation&classification=#{world.classification.id}")
-
+    {:ok, tree, _html} = live(conn, starter_path!("allocation_targets"))
     settle(tree)
     tree |> element(~s(.drift-table [data-role="toggle-positions"])) |> render_click()
 
@@ -163,7 +143,14 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
     assert names |> Enum.filter(&(&1 =~ "Arbolia")) |> tagged?()
     assert "Larkspur Rail AG" in names
 
-    {:ok, overview, _html} = live(conn, "/")
+    tree |> element("[data-role='allocation-mode-flat']") |> render_click()
+    settle(tree)
+
+    names = texts(tree, "[data-role='flat-position'] [data-role='position-name']")
+    assert names |> Enum.filter(&(&1 =~ "Arbolia")) |> tagged?()
+    assert "Larkspur Rail AG" in names
+
+    {:ok, overview, _html} = live(conn, starter_path!("overview"))
     settle(overview)
 
     # The card's name line carries its "sold …" sub-line after the name.
@@ -171,5 +158,18 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
     assert Enum.any?(names, &String.starts_with?(&1, "Arbolia Inc. ISIN #{@arbolia_a} sold"))
     assert Enum.any?(names, &String.starts_with?(&1, "Arbolia Inc. ISIN #{@arbolia_b} sold"))
     assert Enum.any?(names, &String.starts_with?(&1, "Larkspur Rail AG sold"))
+
+    {:ok, sections, _html} = live(conn, starter_path!("cashflow"))
+    settle(sections)
+
+    for named <- [
+          "[data-role='realized-trade'] th",
+          "[data-role='income-position'] th",
+          "[data-role='income-contributor'] .contributor-name"
+        ] do
+      names = texts(sections, named)
+      assert names |> Enum.filter(&(&1 =~ "Arbolia")) |> tagged?(), named
+      assert "Larkspur Rail AG" in names, named
+    end
   end
 end

@@ -67,7 +67,7 @@
 /income data.computation_basis.transactions f8bbc9e248bde8bc
 /income data.computation_basis.window 830d278ae8cef5cd
 /income data.conversion_note e0b302302a3a32a0
-/movers data.contribution.computation_basis.figure 6ab72067f9135a42
+/movers data.contribution.computation_basis.figure 44f56d8cbad34074
 /movers data.contribution.computation_basis.gaps ad40192c808f0925
 /movers data.contribution.computation_basis.input_series d8afaa6a6cfb3631
 /movers data.contribution.computation_basis.scope.rule aa8f2ad24d02f3c6
@@ -301,7 +301,7 @@
 /valuation data.by_asset_class.computation_basis.share 8451b43716a49b2c
 /valuation data.by_asset_class.computation_basis.window 9fec835ca6196bbc
 /valuation data.valuation_note 7a1defad5e2790b5
-/views/:view_id/movers data.contribution.computation_basis.figure 6ab72067f9135a42
+/views/:view_id/movers data.contribution.computation_basis.figure 44f56d8cbad34074
 /views/:view_id/movers data.contribution.computation_basis.gaps ad40192c808f0925
 /views/:view_id/movers data.contribution.computation_basis.input_series d8afaa6a6cfb3631
 /views/:view_id/movers data.contribution.computation_basis.scope.rule bf78f34298a921a2

@@ -1,6 +1,5 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
-  # The module of the section „Allokation“, drawn without a page, as Wealth
-  # and a dashboard draw it, on maps in the shape
+  # The module of the section „Allokation“, drawn without a page, on maps in the shape
   # `Portfolixir.Portfolios.Allocation.for_portfolio/3` answers; the way to a
   # plan, which differs by whose tree it is, and a holding below zero on trees
   # that are stored. Its figures are
@@ -605,7 +604,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
           {["category", "category"], ~w(Small World Tiny Loose Cash), "Category ↓"}
         ] do
       sort =
-        Enum.reduce(clicks, Allocation.default_sort(), fn key, sort ->
+        Enum.reduce(clicks, Allocation.initial_state().flat_sort, fn key, sort ->
           {:ok, sort} = Allocation.sort(sort, key)
           sort
         end)

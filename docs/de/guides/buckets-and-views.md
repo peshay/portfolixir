@@ -98,7 +98,7 @@ unabhängig von allem anderen im Bestand.
    `Altersvorsorge` trägt jetzt einen eigenen Plan, andere Ansichten
    behalten ihre — oder keinen.
    <!-- screenshot: classifications-target-plan-for-view -->
-5. Öffne **Vermögen** und wechsle zu `Altersvorsorge`. Die SOLL- und
+5. Öffne **Allokation & Ziele** und wechsle zu `Altersvorsorge`. Die SOLL- und
    Drift-Spalten messen jetzt nur die Bestände der Strategie gegen den Plan
    der Strategie; die Drift-Beträge zeigen, was innerhalb der Strategie zu
    trimmen oder aufzustocken ist.
@@ -157,7 +157,7 @@ verzerren — der Auslöser von ADR-0018 (siehe
    bearbeiten** und hake `Wertspeicher` unter **Buckets ausschließen** an.
    Ausschluss gewinnt immer: Selbst wenn das Konto auch einen einbezogenen
    Bucket trägt, bleibt es draußen. Drücke **Speichern**.
-3. Prüfe das Ergebnis auf **Vermögen**: Unter der eingebauten Ansicht
+3. Prüfe das Ergebnis auf **Allokation & Ziele**: Unter der eingebauten Ansicht
    **Alles** zählt die Position wie bisher zur Gesamtsumme; unter der
    Strategie-Ansicht verschwindet sie aus der 100-%-Basis und der
    Drift-Tabelle, sodass die IST-Gewichte aller anderen Kategorien nur noch

@@ -1,27 +1,17 @@
 defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
-  # ADR-0050 §12 (L5a): "/securities/:id and a benchmark parameter naming a
-  # merged-away security redirect to the survivor with a notice" — board 03's
-  # note for an old link, and board 13's for the Wealth page. Which parameters
-  # a redirect can carry is LiveParam.carried/1 (live_param_test.exs). Every
-  # name is synthetic.
+  # ADR-0050 §12 (L5a): /securities/:id naming a merged-away security leads to
+  # the survivor with a notice, board 03's note for an old link. What a
+  # benchmark merged away does is dashboard_benchmark_live_test.exs. Every name
+  # is synthetic.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [
-      base_world: 1,
-      buy!: 3,
-      create_security!: 1,
-      deposit!: 3,
-      merge_security!: 2,
-      merge_security!: 3,
-      put_quotes!: 2
-    ]
+    only: [create_security!: 1, merge_security!: 2, merge_security!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias PortfolixirWeb.Format
 
@@ -142,134 +132,6 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
 
     assert has_element?(view, "#security-row-#{target.id}.is-selected")
     assert has_element?(view, "#security-detail-pane [data-role='merged-notice']")
-  end
-
-  # User story:
-  # As the operator whose benchmark was merged into another security,
-  # I want the Wealth page to compare against the survivor and say so once,
-  # so that the comparison neither vanishes silently nor swaps behind my
-  # back.
-  #
-  # Acceptance criteria:
-  # - /portfolio?benchmark[]=security:<merged-away id> redirects to the same
-  #   page naming the survivor, and the page remembers the survivor.
-  # - The performance section notes that the benchmark named a security
-  #   merged into the survivor, with the date; it can be dismissed.
-  # - The note is not shown without a merge behind it, whatever the URL says.
-  test "a benchmark naming a merged-away security redirects to the survivor", %{conn: conn} do
-    %{source: source, target: target} = benchmark_world!()
-
-    path = "/portfolio?benchmark[]=security:#{source.id}"
-    conn = get(conn, path)
-
-    assert {:error, {:redirect, %{to: to}}} = live(conn, path)
-
-    assert Enum.filter(query_pairs(to), &(elem(&1, 0) == "benchmark[]")) ==
-             [{"benchmark[]", "security:#{target.id}"}]
-
-    conn = get(conn, to)
-    {:ok, view, _html} = live(conn, to)
-    render_async(view)
-
-    assert has_element?(view, "[data-role='benchmark-chip']", "Bench ETF")
-
-    assert view |> element("[data-role='benchmark-merged']") |> render() =~
-             "The benchmark named a security that was merged into “Bench ETF” on " <>
-               "#{Format.date(Clock.today(), "en")}; the comparison now uses it."
-
-    view |> element("[data-role='benchmark-merged'] button") |> render_click()
-    refute has_element?(view, "[data-role='benchmark-merged']")
-
-    # Remembered: the next visit carries the survivor and no note.
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
-    assert has_element?(view, "[data-role='benchmark-chip']", "Bench ETF")
-    refute has_element?(view, "[data-role='benchmark-merged']")
-
-    # A crafted notice parameter without a merge behind it shows nothing, nor
-    # does a merge into a security the page does not compare against.
-    for query <- [
-          "benchmark_merged=#{target.id}",
-          "benchmark_rate=2&benchmark_merged=#{source.id}"
-        ] do
-      {:ok, view, _html} = live(conn, "/portfolio?" <> query)
-      refute has_element?(view, "[data-role='benchmark-merged']"), query
-    end
-  end
-
-  # User story (review finding M-8; Sprint 32 closing act, PR 2, coverage):
-  # As the operator opening a bookmarked Wealth link whose benchmark was
-  # merged away since,
-  # I want the redirect to keep the period, the view, the fixed rate beside
-  # the benchmark and every other choice of the link,
-  # so that only the merged benchmark changes.
-  #
-  # Acceptance criteria:
-  # - The redirect keeps period, from, to, year, classification, alloc,
-  #   drift and positions as the link gave them, names the survivor, and
-  #   drops only the selectors it replaces.
-  # - A fixed rate (`benchmark_rate=2`) stays as its selector; the page then
-  #   names both benchmarks.
-  test "the survivor redirect keeps every other choice of the link", %{conn: conn} do
-    %{source: source, target: target, start: start} = benchmark_world!()
-
-    kept = [
-      {"alloc", "value"},
-      {"classification", "asset_class"},
-      {"drift", "5"},
-      {"from", Date.to_iso8601(start)},
-      {"period", "custom"},
-      {"positions", "all"},
-      {"tab", "performance"},
-      {"to", Date.to_iso8601(Clock.today())},
-      {"year", "2025"}
-    ]
-
-    merged_away = [{"benchmark[]", "security:#{source.id}"}, {"benchmark_rate", "2"}]
-    path = "/portfolio?" <> URI.encode_query(kept ++ merged_away)
-
-    conn = get(conn, path)
-    assert {:error, {:redirect, %{to: to}}} = live(conn, path)
-
-    query = query_pairs(to)
-    assert kept -- query == [], "not kept by the redirect"
-
-    selectors = for {"benchmark[]", selector} <- query, do: selector
-    assert "security:#{target.id}" in selectors
-    refute "security:#{source.id}" in selectors
-    assert Enum.any?(selectors, &String.starts_with?(&1, "rate:"))
-
-    conn = get(conn, to)
-    {:ok, view, _html} = live(conn, to)
-    render_async(view)
-
-    assert has_element?(view, "[data-role='benchmark-chip']", "Bench ETF")
-    assert has_element?(view, "[data-role='benchmark-chip']", "2.00 % p.a.")
-  end
-
-  # A held position over twenty days, and two benchmarks of one name, the
-  # first merged into the second.
-  defp benchmark_world! do
-    Classifications.ensure_builtins()
-    world = base_world(name: "Mein Depot", cash_name: "Giro", depot_name: "Depot")
-    held = create_security!(name: "World ETF", ticker: "WLD")
-    today = Clock.today()
-    start = Date.add(today, -20)
-    put_quotes!(held, [{start, "100"}, {Date.add(today, -1), "120"}])
-    deposit!(world, "1000", start)
-    buy!(world, held, quantity: "10", price: "100", date: start)
-
-    [source, target] =
-      for _twin <- 1..2 do
-        security = security!("Bench ETF")
-        owner = Actor.owner_ui()
-        {:ok, security} = Catalog.update_security(owner, security, %{is_benchmark: true})
-        put_quotes!(security, [{start, "50"}, {Date.add(today, -1), "55"}])
-        security
-      end
-
-    merge_security!(source, target)
-    %{source: source, target: target, start: start}
   end
 
   # Two of the same name, so a merge resolves the source's stored identity.

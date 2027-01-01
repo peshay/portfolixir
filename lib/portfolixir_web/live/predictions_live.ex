@@ -171,7 +171,7 @@ defmodule PortfolixirWeb.PredictionsLive do
       }
     >
       <div class="workspace-page">
-        <AppShell.area_tabs tabs={AppShell.wealth_tabs(:predictions)} />
+        <AppShell.dashboard_back page="/predictions" />
 
         <%= case @answer do %>
           <% nil -> %>

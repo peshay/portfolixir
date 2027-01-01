@@ -38,14 +38,12 @@ defmodule PortfolixirWeb.RiskLiveTest do
 
   # User story (FR-8/FR-9/FR-10 and FR-40, ADR-0047 §9, Sprint 14 D-2 / E1-A):
   # As the operator,
-  # I want a Risk tab in Wealth that shows how concentrated my portfolio is
+  # I want a Risk page that shows how concentrated my portfolio is
   # and how much it moves,
   # so that the concentration lens and the portfolio metrics the agent reads
   # are visible to me on a screen as well.
   #
   # Acceptance criteria:
-  # - Wealth carries a sixth area tab, "Risk", at /risk, marked current there,
-  #   and the sidebar keeps Wealth active.
   # - The four portfolio metrics render over the one-year window with the
   #   read's figures.
   # - The Top-N table shows each name's weight and the threshold it is above
@@ -53,15 +51,12 @@ defmodule PortfolixirWeb.RiskLiveTest do
   #   asset class as the catalogue labels it.
   # - The HHI renders with its band; the correlation matrix sits behind a
   #   closed disclosure.
-  test "renders the concentration lens and the portfolio metrics on a sixth Wealth tab", %{
+  test "renders the concentration lens and the portfolio metrics on its page", %{
     conn: conn
   } do
     world = risk_world!()
     risk = Risk.for_portfolio(world.portfolio.id)
     view = open(conn, "/risk")
-
-    assert text(view, ~s([data-role="area-tabs"] a[href="/risk"][aria-current="page"])) == "Risk"
-    assert has_element?(view, "#nav-portfolio[aria-current='page']")
 
     metric = &text(view, "#risk-metrics [data-role='risk-metric-#{&1}'] strong")
     year = &risk.metrics[&1]["365d"].value

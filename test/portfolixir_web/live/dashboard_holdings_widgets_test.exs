@@ -74,18 +74,18 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   end
 
   # User story:
-  # As the operator who keeps Wealth's sections as a dashboard,
+  # As the operator who keeps the sections of my holdings on a dashboard,
   # I want the section „Verrechnungskonten“ as a widget,
-  # so that each cash account's balance stands on my dashboard as Wealth
-  # shows it, and the same as the API answers.
+  # so that each cash account's balance stands on my dashboard as the API
+  # answers it.
   #
   # Acceptance criteria:
   # - At „Zeile“ it lists each cash account of the scope with its balance
   #   and currency, equal to GET /api/v1/valuation's cash_balances, in
-  #   the order Wealth lists them; Wealth's section lists the same rows.
+  #   their order.
   # - At S it shows the scope's cash, GET /api/v1/valuation's total_cash.
   # - Setting a balance stays on Accounts & depots: the widget links there.
-  test "Verrechnungskonten: each balance as Wealth and the valuation read give it",
+  test "Verrechnungskonten: each balance as the valuation read gives it",
        %{conn: conn} do
     seed()
     dashboard!("Bestände", stacked([{"cash_accounts", "row"}, {"cash_accounts", "S"}]))
@@ -106,14 +106,11 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
     assert text(page, "#dashboard-cash-accounts-2 [data-slot='figure'][data-role='cash-total']") ==
              money(valuation["total_cash"]) <> " EUR"
-
-    assert conn |> page("/portfolio") |> texts("#portfolio-cash [data-role='cash-account']") ==
-             Enum.map(rows, &text/1)
   end
 
   # User story (board 06, variant A; Sprint 41 N4, ADR-0062's amendment of
   # 2026-12-13, point 1: one form in every width class):
-  # As the operator who reads Wealth's key figures on a dashboard, at the
+  # As the operator who reads the key figures on a dashboard, at the
   # desk or on a phone,
   # I want the section „Kennzahlen“ with its value bridge whole,
   # so that the total, its split, the period's result, TTWROR and IRR and
@@ -171,10 +168,6 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
            |> Decimal.add(cents.(flows))
            |> Decimal.add(cents.(result))
            |> Decimal.equal?(cents.(end_value))
-
-    wealth = page(conn, "/portfolio")
-    assert text(wealth, "#kpi-ttwror strong") == at.("kf-ttwror-value")
-    assert text(wealth, "[data-role='period-gain'] b") == at.("kf-result-value")
   end
 
   # User story (ADR-0062, amendment of 2026-12-31, points 1 and 2):
@@ -312,7 +305,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #   names the same five.
   # - „Alle 11 anzeigen“ stands in the table and opens every position in
   #   the widget, as on Wealth.
-  test "Beitrag je Position: the contributions of the period as Wealth and the API give them",
+  test "Beitrag je Position: the contributions of the period as the API gives them",
        %{conn: conn} do
     %{home: home} = seed()
     today = Clock.today()
@@ -362,11 +355,6 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     assert text(sum, "[data-lead]") =~ signed(read["totals"]["result"])
     assert Enum.map(pairs(sum), &elem(&1, 0)) == ~w(Start Flows Income Costs End)
     assert Floki.find(widget, "h3") == []
-
-    assert conn
-           |> page("/portfolio")
-           |> texts("#contribution-table [data-role='contribution-row']") ==
-             Enum.map(rows, &text/1)
 
     show_all = element(view, "#dashboard-contribution table [data-role='contribution-show-all']")
     assert text(show_all) == "Show all 11"
@@ -431,19 +419,19 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   end
 
   # User story:
-  # As the operator who keeps Wealth's position table on a dashboard,
+  # As the operator who keeps the table of positions on a dashboard,
   # I want the section „Positionen“ as a widget with its column picker,
-  # so that the positions read as on Wealth, in the columns I picked.
+  # so that the positions stand in the columns I picked.
   #
   # Acceptance criteria:
-  # - The widget lists one row per depot and security, the rows Wealth's
-  #   table lists, each named by its security and led by its quantity, the
-  #   holdings read's (GET /api/v1/portfolios/:id/holdings).
+  # - The widget lists one row per depot and security, each named by its
+  #   security and led by its quantity, the holdings read's (GET
+  #   /api/v1/portfolios/:id/holdings).
   # - Its column picker adds the market value, which equals the view
   #   valuation's market_value for the same depot and security
-  #   (GET /api/v1/valuation); the choice is written to the same browser
-  #   key as Wealth's.
-  test "Positionen: the positions and their picked columns as Wealth has them", %{conn: conn} do
+  #   (GET /api/v1/valuation); the choice is written to the browser's key
+  #   the columns were kept under before the section was a widget.
+  test "Positionen: the positions and their picked columns as the API gives them", %{conn: conn} do
     %{home: home, away: away, security: security} = seed()
     buy!(away, security, quantity: "7", price: "100", date: Date.add(Clock.today(), -200))
     dashboard!("Bestände", stacked([{"positions", "row"}]))
@@ -471,11 +459,6 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
                    do: {"Alpha Werke", Format.exact(Decimal.new(quantity))}
              )
 
-    assert conn
-           |> page("/portfolio")
-           |> texts("#holdings-positions-table [data-role='holdings-position']") ==
-             Enum.map(rows, &text/1)
-
     view |> element("#dashboard-positions-column-toggle") |> render_click()
 
     view
@@ -499,21 +482,20 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
   # User story (with #1366 line 8, #1320's remainder):
   # As the operator who wants to know why a total may be off,
-  # I want Wealth's data notes as a widget that stands only when a note
-  # exists, two securities of one name told apart in it,
-  # so that my dashboard says what Wealth says, and nothing when all is
-  # well.
+  # I want the data notes as a widget that stands only when a note exists,
+  # two securities of one name told apart in it,
+  # so that my dashboard says what is off, and nothing when all is well.
   #
   # Acceptance criteria:
   # - Without a note the widget draws nothing; in the edit mode it says
   #   so in one quiet line.
   # - Held positions without any price give the note „no price at all“
-  #   naming each as Wealth's section does, two of one name with what tells
+  #   naming each, two of one name with what tells
   #   them apart (their ISIN); GET /api/v1/valuation's unvalued_count counts
   #   the same.
   # - A held position with a price and no rate is in a note of its own, with
   #   its price in a bare bracket: the sentence says it is a price.
-  test "Datenhinweise: Wealth's notes when one exists, and nothing otherwise", %{conn: conn} do
+  test "Datenhinweise: the notes when one exists, and nothing otherwise", %{conn: conn} do
     %{home: home} = seed()
     dashboard!("Bestände", stacked([{"data_notes", "row"}]))
 
@@ -549,33 +531,26 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
     no_rate = text(notes, "#dashboard-data-notes [data-role='dq-missing-fx'] .data-note__text")
     assert no_rate =~ ": Harborline Freight (12.40 USD)."
-
-    wealth = page(conn, "/portfolio")
-    assert text(wealth, "#portfolio-data-quality [data-role='dq-no-price']") == note
-
-    assert text(wealth, "#portfolio-data-quality [data-role='dq-missing-fx'] .data-note__text") ==
-             no_rate
   end
 
   # User story:
-  # As the operator who keeps Wealth's performance chart on a dashboard,
+  # As the operator who keeps the performance chart on a dashboard,
   # I want the section „Performance“ as a Zeile with its series, its
   # level, its benchmark picker and „Daten als Tabelle“,
-  # so that the chart reads on the dashboard's period as on Wealth.
+  # so that the chart reads on the dashboard's period.
   #
   # Acceptance criteria:
-  # - The badge's TTWROR and result equal GET /api/v1/performance?period=1y
-  #   and Wealth's badge on the same period; „Daten als Tabelle“ lists
-  #   Wealth's rows, each led by its TTWROR, its start, end and flows
-  #   named pairs with the currency.
+  # - The badge's TTWROR and result equal GET /api/v1/performance?period=1y;
+  #   „Daten als Tabelle“ leads each row by its TTWROR, its start, end and
+  #   flows named pairs with the currency.
   # - „Wert“ switches the widget's series, „Kategorien“ and „Wertpapiere“
   #   its level: the bands of
   #   GET /api/v1/performance/bands?level=<level>&period=1y are drawn, and
   #   under the plot each is a row that leads with its end value and names
   #   its share and its change; nothing is stored.
   # - The benchmark picker sends its GET form to the dashboard's own
-  #   address, so the remembered selection is Wealth's.
-  test "Performance: Wealth's chart, badge and table; the series and the level switch",
+  #   address, so the page remembers the selection where it stands.
+  test "Performance: the chart, the badge and the table; the series and the level switch",
        %{conn: conn} do
     seed()
     dashboard = dashboard!("Bestände", stacked([{"performance", "row"}]))
@@ -583,7 +558,6 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     path = "/dashboards/#{dashboard.id}"
     view = open(conn, path)
     widget = node!(view, "#dashboard-performance-section")
-    wealth = page(conn, "/portfolio")
 
     result =
       perf["end_value"]
@@ -594,13 +568,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     badge = text(widget, "[data-role='period-badge']")
     assert badge =~ signed_percent(perf["ttwror"])
     assert badge =~ signed(result)
-    assert text(wealth, "[data-role='period-badge']") == badge
 
     rows = Floki.find(widget, "table[data-rows][data-role='perf-summary-table'] tbody tr")
     assert rows != []
-
-    assert texts(wealth, "#portfolio-performance [data-role='perf-summary-table'] tbody tr") ==
-             Enum.map(rows, &text/1)
 
     for row <- rows do
       assert attribute(row, "[data-lead]", "data-lead-label") == "TTWROR"
@@ -661,7 +631,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # I want „Kategorien“ and „Wertpapiere“ in the % series to draw one
   # line per band the route answers, and a benchmark in the address to be
   # drawn and named in the widget,
-  # so that the dashboard's chart reads as Wealth's at every level.
+  # so that the dashboard's chart names and compares every level.
   #
   # Acceptance criteria:
   # - In the % series, „Kategorien“ draws the view's line and one line

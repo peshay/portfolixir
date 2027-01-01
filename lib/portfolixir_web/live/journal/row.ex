@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.Journal.Row do
   alias Portfolixir.Ledger.Transaction
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.Journal.Change
+  alias PortfolixirWeb.LiveMenu
   alias PortfolixirWeb.TransactionKindLabel
 
   # Every `resource_type` code a journaled writer files under, in the order
@@ -226,12 +227,13 @@ defmodule PortfolixirWeb.Journal.Row do
   defp page(type, _id, _image) when type in ~w(bucket view), do: "/buckets"
   defp page("classification", id, _image), do: "/classifications/#{id}"
 
-  defp page("category", _id, %{"classification_id" => classification_id})
-       when is_integer(classification_id),
+  defp page(type, _id, %{"classification_id" => classification_id})
+       when type in ~w(category target target_plan) and is_integer(classification_id),
        do: "/classifications/#{classification_id}"
 
+  # The plan of a cash target names no classification.
   defp page(type, _id, _image) when type in ~w(target target_plan),
-    do: "/portfolio?tab=allocation"
+    do: LiveMenu.starter_path("allocation_targets")
 
   defp page(type, _id, _image) when type in ~w(policy_rule policy_rule_version), do: "/risk"
 

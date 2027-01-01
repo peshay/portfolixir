@@ -34,8 +34,8 @@ defmodule PortfolixirWeb.ColumnPickerTest do
   # picker never pushes the table down when it opens.
   #
   # Acceptance criteria:
-  # - The transaction history, Wealth's positions, the dashboard's and the
-  #   securities list each have one toggle, "Columns" or the icon named so,
+  # - The transaction history, a dashboard's positions and the securities
+  #   list each have one toggle, "Columns" or the icon named so,
   #   that reports whether its picker is open.
   # - The picker is one dialog over the page (`.popover.column-picker`), no
   #   `<details>`, with a name, a heading and the columns in named groups.
@@ -60,15 +60,12 @@ defmodule PortfolixirWeb.ColumnPickerTest do
     assert Enum.sort(registry(@history_table, :column_keys)) == Enum.sort(transactions)
     assert Enum.sort(registry(@positions, :column_keys)) == Enum.sort(positions)
 
-    of_a_position = {["Position", "Identifiers", "Valuation"], positions}
-
     pickers = [
       {@transactions, "/transactions", "tx-column-toggle", "tx-column-picker", "tx-column-form",
        {["Booking", "Amounts", "Other"], transactions}},
-      {@positions, "/portfolio", "holdings-column-toggle", "holdings-column-picker",
-       "holdings-column-form", of_a_position},
       {@positions, "/dashboards/#{dashboard.id}", "dashboard-positions-column-toggle",
-       "dashboard-positions-column-picker", "dashboard-positions-column-form", of_a_position},
+       "dashboard-positions-column-picker", "dashboard-positions-column-form",
+       {["Position", "Identifiers", "Valuation"], positions}},
       {@securities, "/securities", "toggle-column-popover", "column-picker",
        "securities-column-form",
        {["Core data", "Prices", "Online source", "Other", "Classifications"],

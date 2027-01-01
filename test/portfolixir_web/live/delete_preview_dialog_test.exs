@@ -253,12 +253,12 @@ defmodule PortfolixirWeb.DeletePreviewDialogTest do
           {"en", "Cannot delete", "Growth is read by policy rules:",
            "“Spielgeld <b>klein</b>” (in force, view “Everything”)",
            "“Breit streuen” (retired, view “Spekulativ”)",
-           "A rule that has been in force keeps its subject as part of its history, so the delete stays blocked; retiring the rule on Wealth → Risk stops its evaluation.",
+           "A rule that has been in force keeps its subject as part of its history, so the delete stays blocked; retiring the rule on the Risk page stops its evaluation.",
            "Close"},
           {"de", "Kann nicht gelöscht werden", "Growth wird von eigenen Regeln gelesen:",
            "„Spielgeld <b>klein</b>“ (gilt, Ansicht „Alles“)",
            "„Breit streuen“ (beendet, Ansicht „Spekulativ“)",
-           "Eine Regel, die gegolten hat, behält ihren Bezug als Teil ihrer Geschichte; darum bleibt das Löschen gesperrt. Sie auf „Vermögen → Risiko“ zu beenden, stoppt ihre Auswertung.",
+           "Eine Regel, die gegolten hat, behält ihren Bezug als Teil ihrer Geschichte; darum bleibt das Löschen gesperrt. Sie auf der Seite „Risiko“ zu beenden, stoppt ihre Auswertung.",
            "Schließen"}
         ] do
       html = drawn(:view, locale, state: :refused, rules: rules)

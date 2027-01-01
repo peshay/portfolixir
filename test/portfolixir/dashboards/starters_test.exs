@@ -338,7 +338,7 @@ defmodule Portfolixir.Dashboards.StartersTest do
   #
   # Acceptance criteria:
   # - An instance as Sprint 44 left it: „Überblick“, a dashboard of the
-  #   operator's own, then the six starters of Wealth's tabs at „Überblick“'s
+  #   operator's own, then the six starters that came after it at „Überblick“'s
   #   position, the seven recorded. The run stores „Cashflow“ alone, counts
   #   nothing, and records it.
   # - A starter the operator deleted before the update stays away.

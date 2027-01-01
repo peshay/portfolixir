@@ -243,7 +243,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "income, costs and end_value, summed per column (totals answers result only); " <>
           "period 1Y, view Everything",
       pin:
-        {"test/portfolixir_web/live/performance_contribution_live_test.exs",
+        {"test/portfolixir_web/live/dashboard_contribution_widget_test.exs",
          "the table is the contribution read, and its sum the badge's figure"}
     ],
     {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.month_bars/2"} => [

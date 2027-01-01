@@ -566,7 +566,7 @@ defmodule Portfolixir.Portfolios.Performance.Movers do
           "sold inside it included (held_at_end false)",
       figure:
         "each position's contribution in EUR by ADR-0051 (Contribution.for_view/2, the read " <>
-          "Wealth's table makes for a custom range): end_value - start_value - net_flows + " <>
+          "GET /api/v1/performance/contribution makes over the same days): end_value - start_value - net_flows + " <>
           "income - costs (ADR-0051 §1). start_value is the close of the day before from " <>
           "(0 when not held then) and end_value the close of to (0 when sold out); " <>
           "net_flows counts a buy + price × quantity and a sell - price × quantity at the " <>

@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.DisplayedDatesLiveTest do
-  # Sprint 19 PR γ U3 (issues 1061 and 1087's Wealth half; board
+  # Sprint 19 PR γ U3 (issues 1061 and 1087's half about the figures; board
   # ux-design-2026-10-04/05-dates-charts, its "Heute / Nachher" repairs and
   # the sweep its "found while drawing" 3 widened them to). UX-DR19 as
   # amended on 2026-10-03: a date the page only shows follows the page's
@@ -13,7 +13,11 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, open: 2, text: 1, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
@@ -179,7 +183,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     end
   end
 
-  describe "Wealth (issue 1087's Wealth half)" do
+  describe "Wealth (issue 1087's half about the figures)" do
     defp wealth_world! do
       Classifications.ensure_builtins()
       {:ok, _tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategie"})
@@ -209,10 +213,10 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     end
 
     # User story (board 05, #1087 "Heute / Nachher"; U3 review, finding 1):
-    # As a German-speaking operator reading Wealth's data quality and its
-    # performance chart,
-    # I want the notes, the basis line under the chart and every place that
-    # names the period to print their dates as DD.MM.YYYY,
+    # As a German-speaking operator reading the data notes and the
+    # performance chart of a dashboard,
+    # I want the notes, the basis line under the chart and its months to
+    # print their dates as DD.MM.YYYY,
     # so that "Nordic Timber Holdings AB (2026-08-29)" and "berechnet
     # 2026-10-04 00:09 UTC" stop reading as raw data in a German page, and
     # one page does not name one period in two date forms.
@@ -223,15 +227,9 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     # - The suspect-dates note reads the year-0219 booking "07.03.0219".
     # - The basis line reads "<from> – <to> · berechnet DD.MM.YYYY HH:MM UTC".
     # - A per-month table under the chart names its months MM.YYYY.
-    # - After a custom range its chip, the period badge, the TTWROR card and
-    #   the contribution scope read "<from> – <to>" in DD.MM.YYYY, and none
-    #   of them prints ISO.
-    test "the notes, the basis line, the month rows and a custom range read German dates",
-         %{conn: conn} do
+    test "the notes, the basis line and the month rows read German dates", %{conn: conn} do
       wealth_world!()
-
-      {:ok, view, _html} = live(german(conn), "/portfolio")
-      render_async(view)
+      view = conn |> german() |> open(starter_path!("holdings"))
 
       assert text(view, ~s([data-role="dq-stale-priced"])) =~
                "Nordic Timber Holdings AB (#{de(day(-40))})"
@@ -250,25 +248,6 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
       months = texts(view, ~s([data-role="perf-summary-table"] tbody tr td:first-child))
       assert months != []
       assert Enum.all?(months, &(&1 =~ ~r/^\d{2}\.\d{4}$/))
-
-      render_submit(view, "select_range", %{
-        "from" => Date.to_iso8601(day(-90)),
-        "to" => Date.to_iso8601(day(-1))
-      })
-
-      render_async(view)
-      range = "#{de(day(-90))} – #{de(day(-1))}"
-      assert text(view, ~s([data-role="custom-period-chip"])) == range
-
-      for selector <- [
-            ~s([data-role="period-badge"]),
-            "#kpi-ttwror",
-            ~s([data-role="contribution-scope"])
-          ] do
-        read = text(view, selector)
-        assert read =~ range, "#{selector}: #{read}"
-        refute read =~ @iso, "#{selector}: #{read}"
-      end
     end
   end
 
@@ -289,13 +268,13 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     # User story (Sprint 19 U3 review):
     # As the maintainer keeping the date sweep swept,
     # I want one test to read the main German pages in the states an
-    # operator puts them in — a custom range, a since chip, every tab of a
-    # security — and find no ISO date in their visible text,
+    # operator puts them in — a since chip, every tab of a security — and
+    # find no ISO date in their visible text,
     # so that a raw `<%= date %>`, which the source scan cannot see, is
     # caught where it shows.
     #
     # Acceptance criteria:
-    # - Wealth with a custom range applied, its Allocation tab, Cash flow,
+    # - The dashboards „Bestände“ and „Allokation & Ziele“, Cash flow,
     #   Transactions with the "7 Tage" chip, Securities with a since day,
     #   Accounts & depots, Tax, Risk and every detail tab of a held security
     #   with quotes, a booking, a research entry and a calendar fact print no
@@ -326,24 +305,14 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
           checked_at: day(-1)
         })
 
-      {:ok, view, _html} = live(german(conn), "/portfolio")
-      render_async(view)
-
-      render_submit(view, "select_range", %{
-        "from" => Date.to_iso8601(day(-90)),
-        "to" => Date.to_iso8601(day(-1))
-      })
-
-      render_async(view)
-      states = [{"/portfolio (custom range)", render(view)}]
-
       {:ok, view, _html} = live(german(conn), "/transactions")
       view |> element("#changed-since-chips-7d") |> render_click()
-      states = [{"/transactions (7 Tage)", render(view)} | states]
+      states = [{"/transactions (7 Tage)", render(view)}]
 
       pages =
         [
-          "/portfolio?tab=allocation",
+          starter_path!("holdings"),
+          starter_path!("allocation_targets"),
           "/cashflow",
           "/securities?since=#{Date.to_iso8601(day(-3))}"
         ] ++
@@ -406,7 +375,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     # As a German-speaking operator comparing a snapshot with today,
     # I want the snapshot list's as-of day and the comparison table's days
     # as DD.MM.YYYY,
-    # so that the snapshot page reads its dates as Wealth does.
+    # so that the snapshot page reads its dates as the dashboards do.
     #
     # Acceptance criteria:
     # - The list's as-of cell reads "15.02.2026".

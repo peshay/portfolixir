@@ -68,7 +68,7 @@ defmodule PortfolixirWeb.NavigationTest do
           {german(conn),
            "Keine Verbindung zum Server. Die Zahlen laden, sobald sie wieder steht."}
         ],
-        path <- ["/", "/portfolio", "/securities"] do
+        path <- ["/", "/transactions", "/securities"] do
       html = reader |> get(path) |> html_response(200)
       line = ".app-frame > .topbar + #connection-line[role='status']"
 
@@ -92,7 +92,7 @@ defmodule PortfolixirWeb.NavigationTest do
   #
   # Acceptance criteria:
   # - Every entry is a link; there is none for a page that does not exist,
-  #   and none for one a tab leads to (cash flow, imports).
+  #   and none for one a tab leads to (imports).
   test "the sidebar lists the pages by what they are for", %{conn: conn} do
     page = open(conn, "/")
 
@@ -100,7 +100,6 @@ defmodule PortfolixirWeb.NavigationTest do
       {"Dashboards", [{"Overview Template", "/"}, {"New dashboard", "/dashboards/new"}]},
       {"Discover",
        [
-         {"Wealth", "/portfolio"},
          {"Securities", "/securities"},
          {"News", "/news"},
          {"All widgets", "/widgets"}
@@ -124,30 +123,15 @@ defmodule PortfolixirWeb.NavigationTest do
 
   # User story (ADR-0022):
   # As the operator,
-  # I want Wealth's pages to share one row of tabs, and the booking history
-  # and the import another,
-  # so that analytics live in one place and importing is one more way to
-  # record transactions.
+  # I want the booking history and the import to share one row of tabs,
+  # so that importing is one more way to record transactions.
   #
   # Acceptance criteria:
   # - Every page of an area draws the same tabs and marks its own.
   test "the pages of an area share its tabs, each marking its own", %{conn: conn} do
-    # Wealth's pages draw their tabs once there is an account.
-    base_world()
+    tabs = [{"History", "/transactions"}, {"Import", "/imports"}]
 
-    wealth = [
-      {"Holdings", "/portfolio"},
-      {"Allocation & targets", "/portfolio?tab=allocation"},
-      {"Cash flow", "/cashflow"},
-      {"Snapshots", "/snapshots"},
-      {"Tax", "/tax"},
-      {"Risk", "/risk"},
-      {"Predictions", "/predictions"}
-    ]
-
-    transactions = [{"History", "/transactions"}, {"Import", "/imports"}]
-
-    for tabs <- [wealth, transactions], {name, path} <- tabs do
+    for {name, path} <- tabs do
       page = open(conn, path)
       assert {path, links(page, "nav[data-role='area-tabs']")} == {path, tabs}
 

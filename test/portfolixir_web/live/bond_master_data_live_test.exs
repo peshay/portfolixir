@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.BondMasterDataLiveTest do
   # #330 (ADR-0052; Sprint 18 pick H3 = A, board
   # ux-design-2026-10-02/03-bond-master-data): the bond strip on a bond's
-  # Overview, its states, the two-scales note on the Overview and in Wealth →
+  # Overview, its states, the two-scales note on the Overview and on „Bestände“ →
   # Holdings → data quality. Where the data is entered is
   # securities/security_form_dialog_bond_test.exs. German pages, as the board
   # draws them. Every bond, ISIN, figure and date is invented.
@@ -10,7 +10,8 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
   import Phoenix.Component, only: [sigil_H: 2]
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, put_quote!: 3]
-  import PortfolixirWeb.PageHelpers, only: [text: 1, text: 2, text: 3, texts: 2]
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 1, text: 2, text: 3, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
@@ -292,7 +293,7 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
   # User story (#330, the two-scales guard W1 and W2; bond discovery,
   # point 5):
   # As the operator whose export booked a bond's nominal as its quantity,
-  # I want a problem note on the bond's Overview and in Wealth → Holdings →
+  # I want a problem note on the bond's Overview and on „Bestände“ → Holdings →
   # data quality naming the two scales, with the way to the bookings,
   # so that the hundredfold value the return hides cannot pass unnoticed.
   #
@@ -300,14 +301,14 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
   # - Bought 10.000 at 0,985 and quoted 97,25: the Overview's problem note
   #   names both scales, the buy and its date, the consequence, and links to
   #   the security's Transactions tab; the figures stay as they are.
-  # - Wealth → Holdings lists the bond in a problem note linking to the same
+  # - „Bestände“ lists the bond in a problem note linking to the same
   #   tab, with its quote and price per unit.
   # - A bond in the hundredth reading, held beside it, raises neither note.
-  test "a bond priced on two scales is named on its Overview and in Wealth data quality", %{
+  test "a bond priced on two scales is named on its Overview and in „Datenhinweise“", %{
     conn: conn
   } do
     world = base_world()
-    # The Wealth page reads its allocation against a classification.
+    # „Bestände“ reads its allocation against a classification.
     {:ok, _tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategie"})
     face = bond!()
     buy!(world, face, quantity: "10000", price: "0.985", date: ~D[2026-03-12])
@@ -333,10 +334,9 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
 
     assert text(view, ~s([data-role="bond-strip"])) =~ "Nominal im Bestand 1.000.000,00 EUR"
 
-    {:ok, wealth, _html} = live(german(conn), "/portfolio")
-    render_async(wealth)
+    board = conn |> german() |> open(starter_path!("holdings"))
 
-    dq = text(wealth, ~s([data-role="dq-two-scales"]))
+    dq = text(board, ~s([data-role="dq-two-scales"]))
     assert dq =~ "Eine Anleihe ist auf zwei Skalen bepreist"
     assert dq =~ "Stückzahl ihrer Buchungen gegen das Nominal der Abrechnung prüfen"
     assert dq =~ "Musterland Anleihe 2031 (Kurs 97,25 · Preis je Stück 0,985)"
@@ -344,11 +344,11 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
     # Pick Q1, correction 2 (closing act): the entries, the note's remedy
     # links, sit in its actions, never under the clamp.
     assert has_element?(
-             wealth,
+             board,
              ~s([data-role="dq-two-scales"] .data-note__actions a[href="/securities/#{face.id}?tab=transactions"])
            )
 
-    refute has_element?(wealth, ~s([data-role="dq-two-scales"] .data-note__text a))
+    refute has_element?(board, ~s([data-role="dq-two-scales"] .data-note__text a))
 
     refute dq =~ "Musterland Anleihe 2029"
 
@@ -359,7 +359,7 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
   # User story (#1068, D-15; board 02, pins 3 and 4):
   # As the operator whose bonds may be priced on two scales either way, or
   # carry master data but no asset class,
-  # I want Wealth's data quality to name a bond whose quotes sit near 1
+  # I want „Datenhinweise“ to name a bond whose quotes sit near 1
   # beside bookings near 100 in a problem note of its own, with the way to
   # its quotes, and to mark a named bond that has no asset class,
   # so that a bond counting a hundredfold too low is named, and I see why a
@@ -380,7 +380,7 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
   # - The unclassed bond's own Overview shows the bond block and the forward
   #   note; the reverse bond's shows the block and no two-scales note, since
   #   that note's sentence states the forward direction only.
-  test "Wealth names the reverse case in a note of its own, and marks a bond without a class",
+  test "„Datenhinweise“ names the reverse case in a note of its own, and marks a bond without a class",
        %{conn: conn} do
     world = base_world()
     {:ok, _tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategie"})
@@ -415,10 +415,9 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
     buy!(world, share, quantity: "10", price: "4", date: ~D[2026-03-12])
     put_quote!(share, quoted_on, "100")
 
-    {:ok, wealth, _html} = live(german(conn), "/portfolio")
-    render_async(wealth)
+    board = conn |> german() |> open(starter_path!("holdings"))
 
-    reverse_note = text(wealth, ~s([data-role="dq-two-scales-reverse"]))
+    reverse_note = text(board, ~s([data-role="dq-two-scales-reverse"]))
 
     assert reverse_note =~
              "Eine Anleihe ist auf zwei Skalen bepreist (Kurse um 1, gebuchter Preis je Stück um 100) " <>
@@ -432,13 +431,13 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
     refute reverse_note =~ "Kestrel"
 
     assert has_element?(
-             wealth,
+             board,
              ~s([data-role="dq-two-scales-reverse"].data-note--problem .data-note__actions a[href="/securities/#{reverse.id}?tab=quotes"])
            )
 
-    refute has_element?(wealth, ~s([data-role="dq-two-scales-reverse"] .data-note__text a))
+    refute has_element?(board, ~s([data-role="dq-two-scales-reverse"] .data-note__text a))
 
-    forward_note = text(wealth, ~s([data-role="dq-two-scales"]))
+    forward_note = text(board, ~s([data-role="dq-two-scales"]))
 
     assert forward_note =~
              "2 Anleihen sind auf zwei Skalen bepreist (Kurse um 100, gebuchter Preis je Stück um 1) " <>
@@ -455,20 +454,20 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
     # Closing act (UAT): each link's text is the name alone, so its
     # underline ends at the name (the space between entries, which this
     # page's DOM does not keep, is data_notes_test.exs).
-    assert texts(wealth, ~s([data-role="dq-two-scales"] a)) == [
+    assert texts(board, ~s([data-role="dq-two-scales"] a)) == [
              "Kestrel Anleihe 2030 2,75%",
              "Ostsee Logistik 4,10% 2028/2033"
            ]
 
     assert has_element?(
-             wealth,
+             board,
              ~s([data-role="dq-two-scales"] a[href="/securities/#{unclassed.id}?tab=transactions"])
            )
 
-    assert texts(wealth, ~s([data-role="dq-two-scales"] .badge.badge--neutral)) ==
+    assert texts(board, ~s([data-role="dq-two-scales"] .badge.badge--neutral)) ==
              ["ohne Anlageklasse"]
 
-    refute render(wealth) =~ "Ostsee Holz ("
+    refute render(board) =~ "Ostsee Holz ("
 
     # The unclassed bond is read as a bond on its own Overview too; the
     # reverse case never carries the forward sentence (since #1112 it has a

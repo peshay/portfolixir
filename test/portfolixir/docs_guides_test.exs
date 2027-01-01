@@ -155,7 +155,7 @@ defmodule Portfolixir.DocsGuidesTest do
              "\"Save cash target\"",
              "The \"Drift\" column shows it as an amount",
              "Only the Cash row has a target",
-             "it opens the dashboard of that name"
+             "In the sidebar, under \"Dashboards\", choose \"Allocation & targets\"."
            ]},
           {"docs/de/guides/targets.md",
            [
@@ -165,7 +165,7 @@ defmodule Portfolixir.DocsGuidesTest do
              "„Cash-Ziel speichern“",
              "Die Spalte „Drift“ zeigt sie als Betrag",
              "Nur die Zeile Cash hat ein Soll",
-             "Er öffnet das Dashboard dieses Namens"
+             "Wähle in der Seitenleiste unter „Dashboards“ den Eintrag „Allokation & Ziele“."
            ]},
           {"docs/guides/buckets-and-views.md",
            [

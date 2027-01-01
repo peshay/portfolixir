@@ -145,7 +145,7 @@ defmodule PortfolixirWeb.RiskLive do
       page_subtitle={gettext("Concentration and movement · view: %{view}", view: @view_name)}
     >
       <div class="workspace-page">
-        <AppShell.area_tabs tabs={AppShell.wealth_tabs(:risk)} />
+        <AppShell.dashboard_back page="/risk" />
 
         <%= if is_nil(@risk) do %>
           <section class="workspace-section">
@@ -163,7 +163,6 @@ defmodule PortfolixirWeb.RiskLive do
             id="risk-crashes-section"
             params={@crash_params}
             view_id={nil}
-            base_currency={nil}
             catalogue_only={true}
           />
         <% else %>
@@ -212,7 +211,6 @@ defmodule PortfolixirWeb.RiskLive do
             id="risk-crashes-section"
             params={@crash_params}
             view_id={@active_view_id}
-            base_currency={@portfolio.base_currency_code}
           />
 
           <section class="workspace-section" aria-labelledby="risk-top-title">

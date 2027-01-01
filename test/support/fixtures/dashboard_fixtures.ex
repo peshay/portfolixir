@@ -93,6 +93,16 @@ defmodule Portfolixir.DashboardFixtures do
     |> store!()
   end
 
+  @doc """
+  The address of the starter `key`, stored as the boot stores it: the first
+  dashboard of the menu that came from the template, made where none did.
+  """
+  @spec starter_path!(String.t()) :: String.t()
+  def starter_path!(key) do
+    stored = Enum.find(Dashboards.list_dashboards(), &(&1.template_key == key))
+    "/dashboards/#{(stored || template_copy!(key)).id}"
+  end
+
   defp store!(changeset) do
     last = Repo.aggregate(Dashboard, :max, :position) || 0
     position = min(last + 1, Dashboard.max_position())

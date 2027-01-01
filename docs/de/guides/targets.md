@@ -12,7 +12,7 @@ Diese Anleitung ist für dich, wenn du eine Mischung im Kopf hast, etwa ein
 Drittel in einem weltweiten Kern, einiges in Einzelaktien und eine
 Cash-Reserve, und sehen willst, wie weit deine Bestände davon entfernt sind.
 Du baust einen Baum aus Kategorien, gibst jeder ein Zielgewicht und liest die
-Abweichung auf der Vermögensseite. Am Ende weißt du auch, was die kleinen
+Abweichung auf einem Dashboard. Am Ende weißt du auch, was die kleinen
 Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
 
 ## Was du brauchst
@@ -78,10 +78,8 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    bestätigt es oben. Willst du einzelne Wertpapiere steuern, lässt dich
    eine Kategorie mit Wertpapieren ihre Positionen aufklappen und jeder ein
    eigenes Ziel geben; die Kategorie folgt dann deren Summe.
-6. **Öffne die Allokation auf der Vermögensseite.** Wähle in der
-   Seitenleiste unter „Entdecken“ den Eintrag „Vermögen“ und dann den
-   Reiter „Allokation & Ziele“. Er öffnet das Dashboard dieses Namens, das
-   auch unter „Dashboards“ in der Seitenleiste steht. Wähl deinen Baum in der Auswahl rechts
+6. **Öffne die Allokation.** Wähle in der Seitenleiste unter „Dashboards“
+   den Eintrag „Allokation & Ziele“. Wähl deinen Baum in der Auswahl rechts
    neben „Allokation“. Das Sunburst-Diagramm zeigt deine Kategorien als
    Ringe, die Positionen ganz außen, und die Zeile unter der Überschrift
    nennt den Plan, die Summe seiner Ziele auf oberster Ebene, die Ansicht
@@ -113,14 +111,14 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    eigenes Ziel ist es ihr Anteil an der Lücke ihrer Kategorie. Sie ist
    eine Richtgröße, keine Order und keine Empfehlung.
 
-   {% include screenshot.html name="guide-targets-drift" alt="Vermögen, Allokation und Ziele, als Liste der Positionen: jede Zeile mit Kategorie, Wert, Ist-Gewicht und Drift und einer Richtgröße in Stück unter der Drift." caption="Die Liste der Positionen: jede Drift mit der Richtgröße, die sie zur heutigen Bewertung schließen würde." %}
+   {% include screenshot.html name="guide-targets-drift" alt="Das Dashboard Allokation und Ziele, als Liste der Positionen: jede Zeile mit Kategorie, Wert, Ist-Gewicht und Drift und einer Richtgröße in Stück unter der Drift." caption="Die Liste der Positionen: jede Drift mit der Richtgröße, die sie zur heutigen Bewertung schließen würde." %}
 {: .doc-steps}
 
 {% include callout.html text="Die Stückzahlen unter der Drift sind Rechnung. Sie berücksichtigen keine Gebühren und keine Steuern, eine Zahl, die auf null Stück rundet, entfällt, und hinter ihnen gibt es keinen Order-Knopf. Ob und wie du auf eine Abweichung reagierst, entscheidest du, außerhalb von Portfolixir." %}
 
 ## Wenn etwas nicht passt
 
-- **Die Vermögensseite zeigt keine Spalten Soll und Drift**, sondern den
+- **Das Dashboard zeigt keine Spalten Soll und Drift**, sondern den
   Hinweis *Kein Soll-Plan für diese Ansicht — es wird nur die
   Ist-Aufteilung gezeigt.* Die gewählte Ansicht hat für diesen Baum
   keinen Plan. Sein Link öffnet den Plan-Editor mit Ansicht und Baum schon

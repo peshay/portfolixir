@@ -210,56 +210,30 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
 
   # User story (ADR-0058 §2.5, §9, F4; #1366):
   # As the operator,
-  # I want an ongoing window marked as such, and „Im Depot ansehen“ to open
-  # Holdings in the view I was reading over exactly the window's days, or to
-  # say why it cannot,
-  # so that a link never opens another period or another view than it names.
+  # I want an ongoing window marked as such, and a window from before my
+  # view's first booking to keep its list,
+  # so that I take no moving low for a final one and can still read what fell.
   #
   # Acceptance criteria:
   # - The ongoing window: „läuft“ in its option, „vorläufig“ beside its low,
-  #   the hint that the low and the lists move; the link's range ends today.
-  # - The 2022 window links /portfolio?view=<id>&from=<start>&to=<trough>,
-  #   and Holdings opened by that link shows those days, no fallback line.
-  # - The 2020 window ends before the view's first booking: no link, one
-  #   line naming the view's first day; the list still answers.
-  test "an ongoing window, and „Im Depot ansehen“ with the window as the range or a line why not",
+  #   the hint that the low and the lists move; a finished one has neither.
+  # - The 2020 window ends before the view's first booking: its list answers.
+  test "an ongoing window is marked, one before the view's first booking keeps its list",
        %{conn: conn} do
     world = bear_market_world!()
     {:ok, view, _html} = live(conn, risk_path(world))
-
-    link = fn ->
-      view
-      |> element("a[data-role=crash-holdings-link]")
-      |> render()
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.attribute("href")
-    end
 
     assert view |> element("#crash-window option[value='#{world.ongoing}']") |> render() =~
              "ongoing"
 
     assert view |> element("[data-role=crash-window]") |> render() =~ "provisional"
     assert has_element?(view, "[data-role=crash-ongoing-hint]")
-    assert link.() == ["/portfolio?view=#{world.view.id}&from=#{day(-20)}&to=#{day(0)}"]
 
     view |> element("#crash-window-form") |> render_change(%{"crash" => world.bear})
-    assert [href] = link.()
-    assert href == "/portfolio?view=#{world.view.id}&from=2022-01-03&to=2022-10-12"
-
-    holdings = open(conn, href)
-    assert has_element?(holdings, "#performance-from[value='2022-01-03']")
-    assert has_element?(holdings, "#performance-to[value='2022-10-12']")
-    refute has_element?(holdings, "[data-role=period-fallback]")
+    refute view |> element("[data-role=crash-window]") |> render() =~ "provisional"
+    refute has_element?(view, "[data-role=crash-ongoing-hint]")
 
     view |> element("#crash-window-form") |> render_change(%{"crash" => world.spring})
-    refute has_element?(view, "a[data-role=crash-holdings-link]")
-
-    assert has_element?(
-             view,
-             "[data-role=crash-holdings-none]",
-             "The view begins on #{Format.date(~D[2021-05-04])}"
-           )
-
     assert_same_as_api(view, world.spring, "losers", "view:#{world.view.id}")
   end
 
@@ -888,7 +862,6 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
     refute has_element?(view, @comparison <> "[data-role='dips-universe']")
 
     refute has_element?(view, "[data-role=crash-universe]")
-    refute has_element?(view, "[data-role=crash-holdings-link]")
     refute has_element?(view, "[data-role=crash-held]")
     assert has_element?(view, "#crash-windows-table tr[data-key='#{key}']")
 

@@ -312,7 +312,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
   #
   # Acceptance criteria:
   # - With value that crossed for want of a rate, the ⓘ holds the sentence
-  #   „Kennzahlen“, „Wertentwicklung“ and Wealth give such a result; without
+  #   „Kennzahlen“ and „Wertentwicklung“ give such a result; without
   #   any it does not.
   # - The foot then warns with the words „Gesamtwert“ has for it, in either
   #   unit, since the two can have opposite signs.

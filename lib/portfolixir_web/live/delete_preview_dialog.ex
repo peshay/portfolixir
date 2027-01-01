@@ -477,7 +477,7 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
             </ul>
             <p class="muted" data-role="delete-preview-refusal-why">
               <%= gettext(
-                "A rule that has been in force keeps its subject as part of its history, so the delete stays blocked; retiring the rule on Wealth → Risk stops its evaluation."
+                "A rule that has been in force keeps its subject as part of its history, so the delete stays blocked; retiring the rule on the Risk page stops its evaluation."
               ) %>
             </p>
           <% :concurrent -> %>

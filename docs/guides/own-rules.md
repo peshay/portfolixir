@@ -12,7 +12,7 @@ An **own rule** writes down a limit you hold the portfolio to — "no single
 security above 10 %", "cash never below 5 %", "bonds within 3 percentage
 points of their target" — so that it is checked every time the Risk page is
 read, instead of living in your head or in an agent's prompt, where limits
-drift. The section **Own rules** at the top of **Wealth → Risk** lists the
+drift. The section **Own rules** at the top of the Risk page lists the
 rules of the active view with what each one finds. This guide walks through
 writing a rule, reading its finding, changing it and ending it, with the
 labels the screen uses. The decision behind the model is recorded in
@@ -74,11 +74,10 @@ elsewhere, read in the rule's view.
 
 ## Writing a rule
 
-1. Open **Wealth → Risk**. The page header names the active view
-   ("Concentration and movement · view: Everything"). The new rule will
-   belong to that view. To write a rule for another view, pick that view in
-   the view switcher on **Wealth → Holdings** first; the choice holds on every
-   Wealth tab.
+1. Open the dashboard **Risk** in the sidebar, pick the view the rule is for
+   at the top, and click **Edit rules →** under **Own rules**. The Risk page
+   opens in that view and names it in its header ("Concentration and movement
+   · view: Everything"). The new rule will belong to that view.
 2. Click **New rule**. The dialog's first line repeats the view: "Evaluated
    in the view “Everything”, on its steerable basis."
 3. Give it a **Name** in your own words, for example `Single names at most
@@ -207,8 +206,7 @@ dialog before anything is deleted, and on the securities page after Delete —
 names each rule with its status and its view, as in
 “Single names at most 10 %” (in force, view “Everything”), and each name links
 to Risk in the view the rule applies in. Following the link makes that view
-the active view on every Wealth tab, the way picking it in the view switcher
-does.
+the active one on the Risk page and on the classifications' target plans.
 
 Retiring the rule stops its evaluation but does not free the object: a version
 that has been in force keeps its subject as the record of what the standard
