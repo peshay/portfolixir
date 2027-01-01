@@ -489,6 +489,42 @@ defmodule Portfolixir.DashboardsDocsTest do
        "**What stays: a section („Zeile“, „Ganz“) keeps its narrow form**",
        "| Kennzahlen des Portfolios (`key_figures`) | M | **the volatility**"
      ]},
+    # Sprint 43 D1: a section per change of the sprint; a cell, a list or a
+    # sentence one of them replaced says so.
+    {@design, "## Amendment 2026-12-31 — „Kennzahlen“ draws what the wealth consists of",
+     "2026-12-31",
+     says: [
+       "**S** lists four classes",
+       "**M** lists seven classes",
+       "„n weitere Klassen“",
+       "„Anteil am Gesamtwert“",
+       "`CategoryColors.asset_class/2`"
+     ],
+     replaces: [
+       "| Kennzahlen (`wealth_key_figures`) | S · M · Zeile |",
+       "**„Kennzahlen“ overlaps „Gesamtwert“** at S and M"
+     ]},
+    {@design, "## Amendment 2026-12-31 — A band that can still move says „vorläufig“",
+     "2026-12-31",
+     says: [
+       "„offen · vorläufig“",
+       "„ab Tief bisher ‹Monat›“",
+       "„Hoch bisher,",
+       "„Bänder und ihre Teile“",
+       "`test/browser/cycle_card.js`"
+     ],
+     replaces: []},
+    {@design, "## Amendment 2026-12-31 — „Ansicht merken“ beside a section's switches",
+     "2026-12-31", says: ["`.widget__keep`", "`test/browser/dashboard_period.js`"], replaces: []},
+    {@design, "## Amendment 2026-12-31 — „Allokation und Drift“ opens a category in place",
+     "2026-12-31",
+     says: [
+       "„‹ Alle“",
+       "„anteilig“",
+       "„4 von 12 Zeilen“",
+       "**`test/browser/dashboard_drift.js`**"
+     ],
+     replaces: []},
     # Sprint 41 D1: the address, the keys and the focus are one written rule.
     {@experience, "## Amendment 2026-12-16 — A widget's full size, opened and left", "2026-12-16",
      says: [
@@ -505,7 +541,20 @@ defmodule Portfolixir.DashboardsDocsTest do
        "„Ziele bearbeiten →“",
        "„Wertpapiere prüfen →“"
      ],
-     replaces: ["each section widget's „Ganze Ansicht →“ leads there."]}
+     replaces: ["each section widget's „Ganze Ansicht →“ leads there."]},
+    # Sprint 43 D1: what a press keeps, opens and leaves alone.
+    {@experience, "## Amendment 2026-12-31 — A section keeps its view, a category opens in place",
+     "2026-12-31",
+     says: [
+       "**A switch alone stores nothing.**",
+       "„Ansicht merken“",
+       "**The focus goes to the way back**",
+       "never stored, journaled or in the",
+       "„Alle Zeilen anzeigen“",
+       "„nur Anzeige, kein Auftrag“",
+       "„vorläufig“ comes and goes with the stored closes"
+     ],
+     replaces: []}
   ]
 
   # User story (Sprints 34, 38, 39 and 41, each plan's row D1; ADR-0062's
@@ -537,7 +586,7 @@ defmodule Portfolixir.DashboardsDocsTest do
 
     for {path, heading, date, content} <- @amendments do
       [says: terms, replaces: lines] = content
-      amendment = DocsHandbook.section!(path, heading, " ## ")
+      amendment = amendment!(path, heading)
       assert {heading, Enum.reject(terms, &String.contains?(amendment, &1))} == {heading, []}
 
       document = DocsHandbook.text!(path)
@@ -549,6 +598,15 @@ defmodule Portfolixir.DashboardsDocsTest do
         attack = String.replace(document, line <> own, line <> bare, global: false)
         assert unmarked(attack, lines, date) == [line]
       end
+    end
+  end
+
+  # The amendment `heading` opens, up to the next one; the newest ends with its
+  # document.
+  defp amendment!(path, heading) do
+    case path |> DocsHandbook.text!() |> String.split(heading, parts: 2) do
+      [_before, rest] -> rest |> String.split(" ## ", parts: 2) |> hd()
+      _absent -> flunk("#{path} has no section #{heading}")
     end
   end
 
@@ -766,6 +824,34 @@ defmodule Portfolixir.DashboardsDocsTest do
          "auf dem Telefon zeigt L denselben",
          "Auf einem Telefon die Fenster als Liste.",
          "behält die schmale Form ihres Abschnitts"
+       ]},
+      # The parts of the wealth, a level opened in place, a kept view and a band
+      # that can still move (Sprint 43).
+      {@guide,
+       says: [
+         "**Keep view**",
+         "**A category opens in place** (Sprint 43).",
+         "**A tile draws whole rows only**",
+         "the next top is also reckoned from the low so far",
+         "S and M do not state the total"
+       ],
+       gone: [
+         "largest drifts one level down",
+         "are the page's, never stored",
+         "**S** draws the total and its split"
+       ]},
+      {@guide_de,
+       says: [
+         "**Ansicht merken**",
+         "**Eine Kategorie öffnet sich an Ort und Stelle** (Sprint 43).",
+         "**Eine Kachel zeichnet nur ganze Zeilen**",
+         "rechnet das nächste Top auch ab dem Tief bisher",
+         "S und M nennen den Gesamtwert nicht"
+       ],
+       gone: [
+         "größten Abweichungen eine Ebene tiefer",
+         "gehören der Seite und werden nie gespeichert",
+         "**S** zeichnet den Gesamtwert und seine Aufteilung"
        ]},
       # The full size, and what a foot still links (Sprint 41).
       {"docs/handbook/overview-and-dashboards.md",

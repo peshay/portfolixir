@@ -29,7 +29,9 @@ on one row set their title, figure and line on the same lines, and the
 widgets that end on one row set their footers on one line.
 
 - **S** is the short form: a figure, its line, the course in miniature or
-  one companion. An S never draws a list.
+  one companion. An S never draws a list. "Key figures" has a bar and its
+  legend in the figure's place: its answer is what the wealth consists of
+  (Sprint 43).
 - **M** is the S with its companions, or with a short list under it: the
   three most severe findings, the next three dates, the three largest
   drifts, the three highest and lowest returns.
@@ -106,6 +108,8 @@ its full size already.
   chart runs across the width, a third as high as it is wide on a wide
   screen and a little over half on a phone (160 to 480 px), and its table stands under it, at every width; the XL tile
   on the wide grid keeps its table beside its chart.
+- A category you opened in "Allocation and drift" stays open at the full
+  size and after it; there every row is drawn (Sprint 43).
 - **Shrink**, Esc or the browser's back return to the dashboard. Nothing
   is stored and nothing is written to the audit journal.
 - A footer leads only to a form or a worklist: "Edit targets →", "Edit
@@ -327,8 +331,16 @@ stacked chart by category at the tile's full height beside its legend table
 the level (total, categories, securities), the benchmark picker, the
 period's badge, the chart and "Data as table"; at the levels of the
 categories and the securities the chart runs across the width and its
-table stands under it, at every width (Sprint 41). The series and the level
-are the page's, never stored; the benchmarks are the ones picked on Wealth.
+table stands under it, at every width (Sprint 41). The benchmarks are the
+ones picked on Wealth.
+
+Pressing a switch of the **Row** changes this page only and stores nothing.
+To have the section open that way from now on, press **Keep view** beside
+the switches (Sprint 43): it stands there while the switches differ from
+what the section opens with, and the next page, on any device, opens with
+the view you kept. The
+[handbook](/handbook/overview-and-dashboards.html#overview-page) has the
+rules.
 
 **Source:**
 
@@ -449,13 +461,30 @@ not value and left out.
 
 Actual and target as two share bars, each part in its category's colour
 and as wide as its weight; under them each top-level category of the
-steering tree and cash: actual and target weight, the drift with its bar,
-and in the column „≈ to target“ the amount that would close the gap, muted
-for a drift under ±5 pp — arithmetic for display, never an order. Under the table, the
-largest drifts one level down (±5 pp or more, at most three), each with its
-drift and its amount to target, and a line counting the categories off
-target below the top level it leaves out. Without an active plan the table of actual
-weights stands alone.
+steering tree and cash: actual and target weight, the drift, and in the
+column "≈ to target" the amount that would close the gap, muted for a drift
+under ±5 pp — arithmetic for display, never an order. Where the widget is
+560 px wide or more, a bar stands beside each drift. Without an active plan
+the table of actual weights stands alone.
+
+**A category opens in place** (Sprint 43). A name with "›" has something
+below it: press it, and the table shows its subcategories and the
+securities that stand right in it, down to the last level. The line above
+the table names the category with its actual weight and its target and leads
+back, one level at a time. The two share bars belong to the top level.
+
+**A security's row** gives the units to the target and, on a line under
+them, what they rest on: the amount, the price of one unit and that price's
+date. "pro rata" in front marks a security without a target of its own: its
+amount is its share, by value, of the category's drift. Without a price the
+line says "no price", and no units stand in the row.
+
+**A tile draws whole rows only**, on every level: up to eight categories, or
+four securities with their line. What it leaves out it counts, "4 of 12
+rows", and **Show all rows** beside it leads to the
+[full size](#the-full-size), which draws them all. Which level is open
+belongs to the page: it is never stored, and a page opened anew starts at
+the top.
 
 **Source:**
 
@@ -513,7 +542,15 @@ room, and the last close on the line. Under the bands, at XL under the next
 low's, stands the running cycle's **low so far**, also when it came after
 the band's window: its price, its date and its fall from the cycle's top, at
 **XL** also the days after that top and after the band's end. It is not
-final until the next halving. Not a forecast, no price target.
+final until the next halving.
+
+Once the stored closes reach past the next low's window, the next top is
+also reckoned from the low so far (Sprint 43). Its state then carries the
+mark "provisional", at XL its name on the picture too where the picture has
+room: a lower close moves the low so far, and with it one way into that
+band. Until the next low's window is past, and after the halving has made
+the low final, the mark is not there. The next low's band does not move with
+the low so far. Not a forecast, no price target.
 
 **Source:**
 
@@ -939,16 +976,31 @@ of the largest positions behind a disclosure.
 
 `wealth_key_figures` · sizes S, M, Row
 
-Wealth's key figures as the owner picked them (board 06, variant A): the
-total incl. cash with its split into securities and cash, the period's
-result, TTWROR and IRR on one line, and under them the value bridge start
-+ net flows + result = today with the multiple (for a period that has
-ended, the bridge ends on its last day, "on \<date>", and is not set
-against today's total). The bridge is the performance read's own figures
-at the cent; where the rounded cents do not
-add up, the gap is shown, never moved into a figure. **S** draws the total
-and its split, **M** the total, its split and beside each other under them
-the three returns, **Row** all of it.
+What the wealth consists of and what the period made of it. Every size
+draws one bar: a part per asset class, the largest first, and the cash at
+its end, each in the colour its class has in "Allocation", with a legend of
+the shares under it (Sprint 43).
+
+- **S** draws the bar and its legend: four classes, or the three largest
+  and one line for the others together, and the cash.
+- **M** lists up to seven classes, or six and the rest, and under them,
+  beside each other, the period's result, TTWROR and IRR.
+- **Row** names every class and puts the total incl. cash over the bar;
+  under it the securities and the cash in money and the cash quote, beside
+  it the three returns, and below them the value bridge start + net flows +
+  result = today with the multiple.
+
+For a period that has ended, the bridge ends on its last day, "on \<date>",
+and is not set against today's total. The bridge is the performance read's
+own figures at the cent; where the rounded cents do not add up, the gap is
+shown, never moved into a figure.
+
+S and M do not state the total: "Total value" does. A share is a part of the
+total including cash. Securities without an asset class are the part
+"Unclassified"; positions without a value are in no share, and the footer
+counts them as a warning. A part below zero, an overdrawn account for
+example, has its line in the legend and no part of the bar, and where the
+total is not above zero no shares are stated.
 
 **Source:**
 
