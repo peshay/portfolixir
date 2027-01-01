@@ -10,6 +10,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
+      book_cash!: 4,
       book_cash!: 5,
       buy!: 3,
       cash!: 2,
@@ -142,9 +143,10 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
     [traded, held, noted] =
       for name <- ["Traded Co", "Held Co", "Noted Co"], do: create_security!(name: name)
 
-    # Two years of deposits, fees, closed trades: the three roll-ups.
+    # Two years of deposits, interest, fees, closed trades: the four roll-ups.
     for year <- [2025, 2026] do
       deposit!(world, "1000", Date.new!(year, 1, 10))
+      book_cash!(world, "interest", "5", Date.new!(year, 1, 20))
       buy!(world, traded, price: "100", fees: "1.50", date: Date.new!(year, 2, 1))
       sell!(world, traded, quantity: "1", price: "110", date: Date.new!(year, 3, 1))
     end
@@ -213,6 +215,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
       {"/api/v1/securities/#{held.id}/quotes/manual", "stretches", 100, 1_000},
       {"/api/v1/snapshots", "snapshots", 1_000, 10_000},
       {"/api/v1/realized_gains", "annual", 100, 1_000},
+      {"/api/v1/income", "annual", 100, 1_000},
       {"/api/v1/external_flows", "annual", 100, 1_000},
       {"/api/v1/costs", "annual", 100, 1_000},
       {"/api/v1/notes/unreviewed", "positions", 1_000, 10_000},
@@ -280,8 +283,8 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
   # so that a shorter answer never reads as a shorter history.
   #
   # Acceptance criteria:
-  # - The realized gains, the external flows and the costs keep the newest
-  #   years of their annual matrix.
+  # - The realized gains, the income, the external flows and the costs keep the
+  #   newest years of their annual matrix.
   # - computation_basis.window says how many, or that the history is full, and
   #   where the years are the bookings' own that one dated ahead counts from
   #   its day (#1689).
@@ -291,6 +294,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
 
     for year <- [2024, 2025, 2026] do
       deposit!(world, "100", Date.new!(year, 1, 10))
+      book_cash!(world, "interest", "5", Date.new!(year, 1, 20))
       buy!(world, security, price: "100", fees: "1.50", date: Date.new!(year, 2, 1))
       sell!(world, security, quantity: "1", price: "110", date: Date.new!(year, 3, 1))
     end
@@ -299,6 +303,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
 
     for {path, grouping} <- [
           {"/api/v1/realized_gains", "grouped by each trade's close date"},
+          {"/api/v1/income", booked},
           {"/api/v1/external_flows", booked},
           {"/api/v1/costs", booked}
         ],
@@ -320,8 +325,9 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
   #
   # Acceptance criteria:
   # - A limit keeps the newest rows: of each leg of a security's trades, of the
-  #   income's payments, of the realized gains' trades (trades_limit, since
-  #   limit is its years), in the order they had.
+  #   income's payments (transactions_limit over every portfolio), of the
+  #   realized gains' trades (trades_limit), since limit is the years of these
+  #   two, in the order they had.
   # - The answer says the limit, whether it cut rows and how many there are;
   #   without one it holds every row, as before.
   # - The figures beside the rows are those of the whole history: the FIFO
@@ -359,6 +365,8 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
 
     for {path, key, limit, truncated, total} <- [
           {income, "transactions", "limit", "truncated", "transactions_total"},
+          {"/api/v1/income", "transactions", "transactions_limit", "transactions_truncated",
+           "transactions_total"},
           {gains, "trades", "trades_limit", "trades_truncated", "trades_total"}
         ] do
       whole = api_data(path)
@@ -374,7 +382,12 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
       assert Map.drop(cut, changed) == Map.drop(whole, changed), path
     end
 
-    for path <- [trades <> "?limit=0", income <> "?limit=x", gains <> "?trades_limit=-1"] do
+    for path <- [
+          trades <> "?limit=0",
+          income <> "?limit=x",
+          "/api/v1/income?transactions_limit=0",
+          gains <> "?trades_limit=-1"
+        ] do
       [_path, name] = Regex.run(~r/\?(\w+)=/, path)
       assert api_errors(path) == %{name => ["is invalid"]}, path
     end

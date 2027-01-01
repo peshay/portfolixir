@@ -4117,6 +4117,24 @@ Beispiel-Payloads für Konten:
   erfassen). Der Grund eines Trades ist der erste, den seine Lots nennen,
   aus `third_currency`, `other_account_currency`, `zero_amount` und
   `missing_settlement_leg`.
+- `GET /api/v1/income` (Issue #1611) liefert den Ertragsbericht über alle
+  Portfolios: Dividenden und Zinsen je Jahr und Monat, eine Tabelle je
+  Position und die Zahlungen, in den Feldern von `GET
+  /api/v1/portfolios/:portfolio_id/income` (unten) ohne dessen
+  `portfolio_id`. Ein Wertpapier, das in zwei Portfolios zahlt, hat eine
+  Zeile je Zahlungswährung. Jeder Betrag steht in der Basiswährung des
+  ersten Portfolios, wie in den Schwester-Abfragen unten, zum Kurs, den der
+  Bericht eines Portfolios nimmt: dem neuesten gespeicherten am oder vor dem
+  Buchungstag. Wo die Portfolios eine Basiswährung teilen, ist jede Zahl die
+  Summe ihrer eigenen Berichte. Eine Zahlung ohne solchen Kurs steht in
+  keiner Summe und ist in `excluded` benannt. `limit` begrenzt `annual` auf
+  die neuesten Jahre (Standard 100, max. 1000) und `transactions` auf die
+  Zahlungen dieser Jahre; `positions` bleiben die der ganzen Historie.
+  `computation_basis.window` nennt den Schnitt, wenn Jahre wegfielen, und die
+  Antwort nennt das angewandte `limit` und `truncated`. `transactions_limit`
+  behält davon die neuesten Zahlungen (ohne ihn alle, höchstens 10000) und
+  ändert keine Zahl; die Antwort nennt ihn mit `transactions_truncated` und
+  `transactions_total`.
 - `GET /api/v1/external_flows` (Issue #725) liefert das
   Ein-/Auszahlungs-Rollup: die gebuchten externen **Cash**-Flüsse (`deposit`
   und `removal`) über alle Portfolios, je Jahr und Monat mit Einzahlungen,

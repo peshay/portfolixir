@@ -2113,9 +2113,19 @@ defmodule PortfolixirWeb.Api.V1.JSON do
     }
   end
 
-  def income(income) do
+  def income(%{portfolio_id: portfolio_id} = income),
+    do: Map.put(income_figures(income), :portfolio_id, portfolio_id)
+
+  # Over every portfolio (#1611): `limit` counts its years, so the bound of its
+  # payments has fields of its own.
+  def income(income),
+    do:
+      income
+      |> income_figures()
+      |> Map.merge(Map.take(income, [:transactions_limit, :transactions_truncated]))
+
+  defp income_figures(income) do
     %{
-      portfolio_id: income.portfolio_id,
       base_currency: income.base_currency,
       conversion_note: income.conversion_note,
       computation_basis: income.computation_basis,

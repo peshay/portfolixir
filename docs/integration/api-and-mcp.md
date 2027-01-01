@@ -3751,6 +3751,23 @@ Example account payloads:
   complete (issue #1311; remedy: enter the figures on the booking by hand).
   A trade's reason is the first its lots name of `third_currency`,
   `other_account_currency`, `zero_amount` and `missing_settlement_leg`.
+- `GET /api/v1/income` (issue #1611) returns the income report across all
+  portfolios: dividends and interest per year and month, a table per position
+  and the payments, in the fields of `GET
+  /api/v1/portfolios/:portfolio_id/income` (below) without its
+  `portfolio_id`. A security paid into two portfolios has one row per payment
+  currency. Every amount is in the first portfolio's base currency, as in the
+  sibling reads below, at the rate the report of one portfolio takes: the
+  most recent stored on or before the booking date. Where the portfolios
+  share a base currency, each figure is the sum of their own reports'. A
+  payment without such a rate is excluded from every total and named in
+  `excluded`. `limit` bounds `annual` to its newest years (default 100, max
+  1000) and `transactions` to the payments of those years; `positions` stay
+  the whole history's. `computation_basis.window` names the cut when years
+  were dropped, and the answer echoes the applied `limit` and `truncated`.
+  `transactions_limit` keeps the newest payments of them (all without it, at
+  most 10000) and changes no figure; the answer echoes it with
+  `transactions_truncated` and `transactions_total`.
 - `GET /api/v1/external_flows` (issue #725) returns the Deposits &
   withdrawals roll-up: the booked external **cash** flows (`deposit` and
   `removal`) across all portfolios, per year and month with deposits,

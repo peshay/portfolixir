@@ -68,7 +68,7 @@ defmodule Portfolixir.ApiDocsTest do
   test "each growing list read names its limit where it is described" do
     reads = ~w(
       securities/:security_id/notes notes/unreviewed notes/uncorroborated notes/expiring
-      securities/:security_id/quotes transactions realized_gains external_flows costs snapshots
+      securities/:security_id/quotes transactions realized_gains income external_flows costs snapshots
       securities/:security_id/trades exchange_rates
     )
 
