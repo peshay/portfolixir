@@ -119,7 +119,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
             title={fall_title(window, @mode, @sorted)}
             data-key={window.key}
           >
-            <span data-name-slot><%= fall_name(window) %></span>
+            <bdi data-name-slot><%= fall_name(window) %></bdi>
             <:sub><%= fall_when(window, @mode) %></:sub>
           </.head>
           <.head by="count" sorted={@sorted} item={@item} target={@target} class="dips-table__count" title={count_title(@mode, length(@read.windows))}>
@@ -147,7 +147,13 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
               <small><SecurityNames.twin_id tag={row.twin_id} /></small>
             </span>
           </th>
-          <.cell :for={cell <- row.cells} cell={cell} mode={@mode} window={@by_key[cell.key]} />
+          <.cell
+            :for={cell <- row.cells}
+            cell={cell}
+            mode={@mode}
+            window={@by_key[cell.key]}
+            since={row.first_close_on}
+          />
           <td class="dips-table__count" data-role="dips-count"><%= count(row, @mode) %></td>
         </tr>
       </tbody>
@@ -353,6 +359,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   attr(:cell, :map, required: true)
   attr(:mode, :string, required: true)
   attr(:window, :map, required: true)
+  attr(:since, :any, default: nil, doc: "the day of the security's first close")
 
   defp cell(%{mode: "recovery", cell: %{rise: %Decimal{}}} = assigns) do
     ~H"""
@@ -375,7 +382,11 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   end
 
   defp cell(assigns) do
-    {word, whole} = missing(reason(assigns.mode, assigns.cell), assigns.window, assigns.mode)
+    {word, whole} =
+      assigns.mode
+      |> reason(assigns.cell, assigns.window, assigns.since)
+      |> missing(assigns.window, assigns.mode)
+
     assigns = assign(assigns, word: word, whole: whole)
 
     ~H"""
@@ -383,24 +394,34 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     """
   end
 
-  # A rise without a start is either a security that was not priced at the high
-  # either, or one without a close between the high and the low: only the first
-  # is too young.
-  defp reason("recovery", %{rise_reason: "no_close_at_start", return: %Decimal{}}),
-    do: "no_close_between"
+  # A figure without a start: the security's closes begin later, and it is too
+  # young; or it was priced before and has no close at the high, or, for a
+  # rise, which starts at its own low, none between the high and the low.
+  defp reason(mode, cell, window, since) do
+    reason = if mode == "recovery", do: cell.rise_reason, else: cell.return_reason
 
-  defp reason("recovery", cell), do: cell.rise_reason
-  defp reason(_fall, cell), do: cell.return_reason
+    cond do
+      reason != "no_close_at_start" -> reason
+      since && Date.compare(since, window.start) == :gt -> "too_young"
+      cell.return_reason == "no_close_at_start" -> reason
+      true -> "no_close_between"
+    end
+  end
 
   # Why a cell has no figure: a word for it and the whole reason. A rise is
   # measured to the end of its three months, a return to the fall's low.
   defp missing("no_close_between", _window, _mode),
     do: {gettext("no price"), gettext("No close between the high and the low")}
 
+  defp missing("too_young", window, _mode) do
+    date = Format.date(window.start)
+    {gettext("too young"), gettext("Its closes start after the high on %{date}", date: date)}
+  end
+
   defp missing("no_close_at_start", window, _mode) do
     date = Format.date(window.start)
 
-    {gettext("too young"),
+    {gettext("no price"),
      gettext("No close in the seven days up to the high on %{date}", date: date)}
   end
 

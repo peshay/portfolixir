@@ -5,11 +5,11 @@ defmodule Portfolixir.Portfolios.Performance.WindowSeries do
   measures many windows of many securities without a query for each (ADR-0058,
   amendment of 2027-01-01, J3).
 
-  `load/3` reads the span with a constant number of queries: the closes, the
-  split events and the EUR-hub rates. `for_security/2` puts one security's
-  closes into the current display basis (ADR-0028 §2), so a caller that walks
-  the securities one after the other holds one adjusted series at a time.
-  `WindowReturn`'s functions take the result as their source and look closes
+  `map/4` walks the securities one after the other, each with its closes in the
+  current display basis (ADR-0028 §2). The split events and the EUR-hub rates
+  are read once, the closes for twenty securities at a time: years of closes of
+  every security in the memory of one process would pass its cap
+  (`Portfolixir.HeapCap`) in a large depot. `WindowReturn`'s functions take the result as their source and look closes
   and rates up in it by the same rules they query by: the last positive close
   on or before a date within its staleness bound, and the most recent rate on
   or before a close's own date.
@@ -23,6 +23,9 @@ defmodule Portfolixir.Portfolios.Performance.WindowSeries do
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Fx
+
+  # How many securities' closes are in memory at once.
+  @at_a_time 20
 
   @enforce_keys [:security_id, :closes, :by_date, :rates]
   defstruct [:security_id, :closes, :by_date, :rates]
@@ -38,35 +41,36 @@ defmodule Portfolixir.Portfolios.Performance.WindowSeries do
           rates: tuple()
         }
 
-  @typedoc "What `load/3` read, for `for_security/2`."
-  @type loaded :: %{closes: map(), splits: map(), rates: map()}
+  @doc """
+  What `fun` answers for each of `securities` with its series from `from` to
+  `to`, in their order.
+  """
+  @spec map([Security.t()], Date.t(), Date.t(), (Security.t(), t() -> answer)) :: [answer]
+        when answer: term()
+  def map(securities, %Date{} = from, %Date{} = to, fun)
+      when is_list(securities) and is_function(fun, 2) do
+    splits = securities |> Enum.map(& &1.id) |> Quotes.split_events_by_security()
+    rates = securities |> Enum.map(& &1.currency_code) |> Fx.hub_series(from, to)
 
-  @doc "Reads the closes, splits and rates of `securities` from `from` to `to`."
-  @spec load([Security.t()], Date.t(), Date.t()) :: loaded()
-  def load(securities, %Date{} = from, %Date{} = to) when is_list(securities) do
-    ids = Enum.map(securities, & &1.id)
+    securities
+    |> Enum.chunk_every(@at_a_time)
+    |> Enum.flat_map(fn some ->
+      closes = some |> Enum.map(& &1.id) |> Quotes.positive_ranges(from, to)
 
-    %{
-      closes: Quotes.positive_ranges(ids, from, to),
-      splits: Quotes.split_events_by_security(ids),
-      rates: securities |> Enum.map(& &1.currency_code) |> Fx.hub_series(from, to)
-    }
-  end
+      Enum.map(some, fn %Security{id: id} = security ->
+        adjusted =
+          closes
+          |> Map.get(id, [])
+          |> QuoteAdjustment.adjust_series(Map.get(splits, id, []), security)
 
-  @doc "The series of `security` out of what `load/3` read."
-  @spec for_security(loaded(), Security.t()) :: t()
-  def for_security(loaded, %Security{id: id} = security) do
-    closes =
-      loaded.closes
-      |> Map.get(id, [])
-      |> QuoteAdjustment.adjust_series(Map.get(loaded.splits, id, []), security)
-
-    %__MODULE__{
-      security_id: id,
-      closes: closes,
-      by_date: Map.new(closes, &{&1.date, &1}),
-      rates: loaded.rates |> Map.get(security.currency_code, []) |> List.to_tuple()
-    }
+        fun.(security, %__MODULE__{
+          security_id: id,
+          closes: adjusted,
+          by_date: Map.new(adjusted, &{&1.date, &1}),
+          rates: rates |> Map.get(security.currency_code, []) |> List.to_tuple()
+        })
+      end)
+    end)
   end
 
   @doc """

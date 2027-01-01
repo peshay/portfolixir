@@ -1411,8 +1411,11 @@ parameters, each optional, an empty value counted as absent:
   `measured_to`, the day the rises beside it are measured to,
   `rise_provisional` (`true` while the recovery span has not ended or the
   window still runs) and `completes_on`;
-- `rows` — at most `limit`, each with `security`, `held`, `cells` in the
-  windows' order, and the two counts;
+- `rows` — at most `limit`, each with `security`, `held`, `first_close_on`,
+  `cells` in the windows' order, and the two counts. `first_close_on` is the
+  day of the security's first stored close above 0, `null` without one: where
+  a cell says `no_close_at_start`, a later day means that the security was not
+  priced yet, an earlier one that its closes have a gap there;
 - a cell — `key`, `return` (the EUR price return from `start` to `trough`) and
   `rise` with `back_on`, `days_back` and `not_yet`: the figures the rankings of
   that window answer for the security, digit for digit. A figure that cannot be

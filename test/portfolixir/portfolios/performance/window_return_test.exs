@@ -396,12 +396,18 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturnTest do
     buy!(depot, divided, quantity: "1", price: "90", date: ~D[2021-03-01])
     split!(divided, ~D[2021-03-05], {3, 1})
 
-    securities = [pence, unrated, divided]
-    loaded = WindowSeries.load(securities, ~D[2021-02-22], ~D[2021-03-20])
+    series =
+      WindowSeries.map(
+        [pence, unrated, divided],
+        ~D[2021-02-22],
+        ~D[2021-03-20],
+        fn security, series -> {security, series} end
+      )
+
+    assert Enum.map(series, &elem(&1, 0)) == [pence, unrated, divided]
 
     answers =
-      for security <- securities,
-          series = WindowSeries.for_security(loaded, security),
+      for {security, series} <- series,
           from <- Date.range(~D[2021-03-01], ~D[2021-03-20]),
           to <- Date.range(from, ~D[2021-03-20]) do
         stored = WindowReturn.price_return(security, from, to)

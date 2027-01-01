@@ -70,6 +70,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
           depth: String.t(),
           order: String.t(),
           windows: pos_integer(),
+          falls: pos_integer(),
           limit: pos_integer() | :all
         }
 
@@ -93,14 +94,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   @doc "The read `item` draws in `view` with what its controls hold."
   @spec ask(map(), map(), pick()) :: ask()
   def ask(item, view, pick) do
-    {windows, limit} =
-      if item[:full], do: {@windows_full, :all}, else: {@windows, Map.fetch!(@rows, view.mode)}
+    {windows, falls, limit} =
+      cond do
+        item[:full] -> {@windows_full, @windows_full, :all}
+        item.size == "L" -> {@windows, @falls_l, Map.fetch!(@rows, view.mode)}
+        true -> {@windows, @windows, Map.fetch!(@rows, view.mode)}
+      end
 
     %{
       universe: universe(pick.universe, item.scope),
       depth: view.depth,
       order: DipsTable.order(pick.sort, view.mode),
       windows: windows,
+      falls: falls,
       limit: limit
     }
   end
@@ -123,17 +129,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   @doc """
   The comparison `ask` names with its `state`: `:ok`, `:no_benchmark`,
   `:no_fall` where the benchmark's closes hold none of the depth, or `:no_view`.
-  An order by a fall the answer does not show, one that left the newest or that
-  the other depth hides, falls back to the view's own count; the answer's
-  `order` says which it has.
+  An order by a fall the widget does not draw, one that left the newest, that
+  the other depth hides or that only the full size shows, falls back to the
+  view's own count; the answer's `order` says which it has.
   """
   @spec read(ask()) :: map()
   def read(ask) do
-    opts = [min_depth: Map.fetch!(@depths, ask.depth), windows: ask.windows, limit: ask.limit]
-
-    with {:error, :invalid_order} <- Crashes.comparison(ask.universe, [order: ask.order] ++ opts) do
-      order = if ask.order =~ ~r/\A(rise|days_back):/, do: "back_first", else: "fell_less"
-      Crashes.comparison(ask.universe, [order: order] ++ opts)
+    with {:ok, read} <- compare(ask, ask.order),
+         true <- drawn?(ask.order, Enum.take(read.windows, ask.falls)) do
+      {:ok, read}
+    else
+      {:error, :view_not_found} -> {:error, :view_not_found}
+      _a_fall_not_drawn -> compare(ask, count_of(ask.order))
     end
     |> case do
       {:ok, %{benchmark: nil}} -> %{state: :no_benchmark}
@@ -142,6 +149,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
       {:error, :view_not_found} -> %{state: :no_view}
     end
   end
+
+  defp compare(ask, order) do
+    Crashes.comparison(ask.universe,
+      order: order,
+      min_depth: Map.fetch!(@depths, ask.depth),
+      windows: ask.windows,
+      limit: ask.limit
+    )
+  end
+
+  # Whether the fall an order goes by is one of `windows`; a count and the name
+  # go by none.
+  defp drawn?(order, windows) do
+    case String.split(order, ":", parts: 2) do
+      [_figure, key] -> Enum.any?(windows, &(&1.key == key))
+      [_order] -> true
+    end
+  end
+
+  defp count_of("rise:" <> _key), do: "back_first"
+  defp count_of("days_back:" <> _key), do: "back_first"
+  defp count_of(_order), do: "fell_less"
 
   # -- the widget ---------------------------------------------------------------
 
