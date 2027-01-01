@@ -43,7 +43,7 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
   alias PortfolixirWeb.SecurityNames
   alias PortfolixirWeb.StoredText
   alias PortfolixirWeb.TransactionKindLabel
-  alias PortfolixirWeb.TransactionManagementLive
+  alias PortfolixirWeb.Transactions.Figures
 
   @zero Decimal.new("0")
 
@@ -352,8 +352,8 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
       name:
         Format.date(transaction.date) <> " · " <> TransactionKindLabel.label(transaction.type),
       ids: if(ids == [], do: nil, else: {:safe, ids}),
-      figure: TransactionManagementLive.phone_amount(transaction, account_ids),
-      figure2: TransactionManagementLive.phone_size(transaction)
+      figure: Figures.phone_amount(transaction, account_ids),
+      figure2: Figures.phone_size(transaction)
     }
   end
 
@@ -489,8 +489,8 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
   # quantity, which may be a fraction.
   defp clause({:quantity, depot, security, delta}, position) do
     quantity = Decimal.abs(delta)
-    n = TransactionManagementLive.plural_count(quantity)
-    bindings = [depot: StoredText.slot(:depot), quantity: format_quantity(quantity)]
+    n = Format.plural_count(quantity)
+    bindings = [depot: StoredText.slot(:depot), quantity: Format.quantity(quantity)]
     bindings = bindings ++ [security: StoredText.slot(:security)]
 
     text =
@@ -792,10 +792,4 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
   end
 
   defp bdi(text), do: text |> StoredText.bdi() |> elem(1)
-
-  defp format_quantity(%Decimal{} = quantity) do
-    normalized = Decimal.normalize(quantity)
-    places = normalized.exp |> Kernel.-() |> max(0) |> min(8)
-    Format.decimal(normalized, places)
-  end
 end

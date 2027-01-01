@@ -19,11 +19,13 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   alias PortfolixirWeb.DecimalInput
   alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.FieldLabel
+  alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityNames
   alias PortfolixirWeb.TransactionKindLabel
   alias PortfolixirWeb.Transactions.BookingDeleteDialog
+  alias PortfolixirWeb.Transactions.Figures
   alias PortfolixirWeb.Transactions.LedgerChecks
   alias PortfolixirWeb.Transactions.SettlementForm
 
@@ -474,10 +476,10 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                                         finding 7), in the column's `.num`
                                         alignment (#913). --%>
                                   <td class="num" data-role="split-ratio">
-                                    <%= split_ratio_label(transaction) %>
+                                    <%= Figures.split_ratio_label(transaction) %>
                                   </td>
                                 <% else %>
-                                  <td class="num"><%= format_quantity(transaction.quantity) %></td>
+                                  <td class="num"><%= Format.quantity(transaction.quantity) %></td>
                                 <% end %>
                               <% "price" -> %>
                                 <%!-- #1073: the price with the digits it was
@@ -488,18 +490,18 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                                 <%= if transaction.type == "split" or is_nil(transaction.price) do %>
                                   <td class="num" data-role="price">—</td>
                                 <% else %>
-                                  <td class="num" data-role="price"><%= stored_figure(transaction.price) %><small class="value-suffix"><%= transaction.currency_code %></small></td>
+                                  <td class="num" data-role="price"><%= Format.stored_figure(transaction.price) %><small class="value-suffix"><%= transaction.currency_code %></small></td>
                                 <% end %>
                               <% "gross_amount" -> %>
                                 <%!-- The booking's money as the cash account sees it,
                                       the currency as the value's suffix (value-slot
                                       rule, 2026-09-12). --%>
-                                <%= case tx_money(transaction) do %>
+                                <%= case Figures.tx_money(transaction) do %>
                                   <% nil -> %>
                                     <td class="num" data-role="amount">—<.dq_figure filter={@dq_filter} transaction={transaction} /></td>
                                   <% amount -> %>
                                     <td class="num" data-role="amount">
-                                      <%= signed_money(transaction, amount, @filters["account_ids"]) %><small class="value-suffix"><%= money_currency(transaction) %></small><.dq_figure filter={@dq_filter} transaction={transaction} />
+                                      <%= Figures.signed_money(transaction, amount, @filters["account_ids"]) %><small class="value-suffix"><%= Figures.money_currency(transaction) %></small><.dq_figure filter={@dq_filter} transaction={transaction} />
                                     </td>
                                 <% end %>
                               <% "account" -> %>
@@ -554,7 +556,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                   >
                     <span class="phone-row__body">
                       <span class="phone-row__name">
-                        <%= PortfolixirWeb.Format.date(transaction.date) %> · <%= tx_type_label(
+                        <%= Format.date(transaction.date) %> · <%= tx_type_label(
                           transaction.type
                         ) %>
                       </span>
@@ -566,9 +568,9 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                       </span>
                     </span>
                     <span class="phone-row__figures">
-                      <span class="phone-row__figure" data-role="phone-amount"><%= PrivacyMode.html(phone_amount(transaction, @filters["account_ids"])) %></span>
-                      <span :if={phone_size(transaction)} class="phone-row__figure2" data-role="phone-size">
-                        <%= PrivacyMode.html(phone_size(transaction)) %>
+                      <span class="phone-row__figure" data-role="phone-amount"><%= PrivacyMode.html(Figures.phone_amount(transaction, @filters["account_ids"])) %></span>
+                      <span :if={Figures.phone_size(transaction)} class="phone-row__figure2" data-role="phone-size">
+                        <%= PrivacyMode.html(Figures.phone_size(transaction)) %>
                       </span>
                       <span
                         :if={@balance_account}
@@ -2020,7 +2022,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     AppShell.row_name([
       tx_type_label(transaction.type),
       kebab_subject(transaction, twin_tags),
-      PortfolixirWeb.Format.date(transaction.date)
+      Format.date(transaction.date)
     ])
   end
 
@@ -2272,7 +2274,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   defp currency_totals(assigns) do
     ~H"""
     <span :for={{entry, index} <- Enum.with_index(@totals)} class="currency-total">
-      <%= if index > 0, do: " · " %><%= PortfolixirWeb.Format.money(entry.total) %>
+      <%= if index > 0, do: " · " %><%= Format.money(entry.total) %>
       <small><%= entry.currency %></small>
     </span>
     """
@@ -2282,7 +2284,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
 
   defp running_balance(balances, transaction) do
     case Map.get(balances, transaction.id) do
-      %Decimal{} = balance -> PortfolixirWeb.Format.money(balance)
+      %Decimal{} = balance -> Format.money(balance)
       nil -> "—"
     end
   end
@@ -2364,7 +2366,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # that would then need its own rate basis.
   defp totals_by_currency(transactions) do
     transactions
-    |> Enum.group_by(&money_currency/1)
+    |> Enum.group_by(&Figures.money_currency/1)
     |> Enum.map(fn {currency, list} -> %{currency: currency, total: sum_amount(list)} end)
     |> Enum.sort_by(& &1.currency)
   end
@@ -2374,7 +2376,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # its proceeds takes its loss off the sells' sum.
   defp sum_amount(transactions) do
     Enum.reduce(transactions, Decimal.new(0), fn tx, acc ->
-      Decimal.add(acc, tx_money(tx) || Decimal.new(0))
+      Decimal.add(acc, Figures.tx_money(tx) || Decimal.new(0))
     end)
   end
 
@@ -2451,12 +2453,12 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # The date reads under the locale like every other figure in this table
   # (#786 localized the numbers and left this one; the phone row beside it has
   # read German since #799, so the two disagreed on one route).
-  defp tx_cell(transaction, "date"), do: PortfolixirWeb.Format.date(transaction.date)
+  defp tx_cell(transaction, "date"), do: Format.date(transaction.date)
   defp tx_cell(transaction, "type"), do: tx_type_label(transaction.type)
   defp tx_cell(transaction, "security"), do: transaction.security && transaction.security.name
   defp tx_cell(transaction, "currency"), do: transaction.currency_code
-  defp tx_cell(transaction, "fees"), do: PortfolixirWeb.Format.money(transaction.fees)
-  defp tx_cell(transaction, "taxes"), do: PortfolixirWeb.Format.money(transaction.taxes)
+  defp tx_cell(transaction, "fees"), do: Format.money(transaction.fees)
+  defp tx_cell(transaction, "taxes"), do: Format.money(transaction.taxes)
   defp tx_cell(transaction, "notes"), do: transaction.notes
 
   # The Konto column's names (#1084, pick J3.2 A): the cash account the
@@ -2508,12 +2510,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # ledger keep the machine "buy"/"sell". One shared table for both
   # transaction surfaces, every kind covered, no fallback (#785).
   defp tx_type_label(kind), do: TransactionKindLabel.label(kind)
-
-  defp split_ratio_label(%{split_ratio_numerator: p, split_ratio_denominator: q})
-       when is_integer(p) and is_integer(q),
-       do: "#{p}:#{q}"
-
-  defp split_ratio_label(_transaction), do: "—"
 
   # Issue #620: the FIFO consumption preview for the sell being entered.
   # Computed on every form change once type=sell, a security and a positive
@@ -2576,12 +2572,12 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     end)
   end
 
-  defp signed_or_dash(value), do: PortfolixirWeb.Format.signed_decimal(value, 2)
+  defp signed_or_dash(value), do: Format.signed_decimal(value, 2)
 
   # Decided on the figure as displayed, two places (#1149): a gain that
   # reads "0,00" carries no colour.
   defp gain_class(%Decimal{} = value) do
-    case PortfolixirWeb.Format.displayed_sign(value, 2) do
+    case Format.displayed_sign(value, 2) do
       :positive -> "is-positive"
       :negative -> "is-negative"
       :zero -> nil
@@ -2617,20 +2613,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   defp cell_attrs("security"), do: %{class: "cell-name"}
   defp cell_attrs(key), do: num_attrs(key)
 
-  # The quantity in its own scale under the locale's separators (#786):
-  # "0,05", "30", "1.000" — never the stored twelve-place scale.
-  defp format_quantity(nil), do: ""
-
-  defp format_quantity(%Decimal{} = quantity) do
-    normalized = Decimal.normalize(quantity)
-    places = normalized.exp |> Kernel.-() |> max(0) |> min(8)
-    PortfolixirWeb.Format.decimal(normalized, places)
-  end
-
-  # A cash transfer is not here: its sign is the account in view's
-  # (`signed_money/3`).
-  @outflow_kinds ~w(buy removal fee tax)
-
   # The phone row's lines (#799): the subject the booking touched, the money
   # as the cash account sees it with its currency, and the size — quantity ×
   # price, the quantity alone, a split's ratio — where the booking has one.
@@ -2640,144 +2622,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # (U1 review).
   defp phone_subject(%{security: %{name: name}}, _names) when is_binary(name), do: [name]
   defp phone_subject(transaction, names), do: tx_accounts(transaction, names)
-
-  @doc """
-  The booking's money as the history's phone row shows it — signed as the
-  cash account sees it, with its currency — or "—" (#799). The delete
-  dialog names a booking with it (U1, #912). `account_ids` are the account
-  chips in view: a cash transfer reads from its receiving side when they
-  select that account and not its sender (board 03, found while drawing).
-  """
-  def phone_amount(transaction, account_ids \\ []) do
-    case tx_money(transaction) do
-      nil ->
-        "—"
-
-      amount ->
-        "#{signed_money(transaction, amount, account_ids)} #{money_currency(transaction)}"
-    end
-  end
-
-  @doc """
-  The booking's size as the history's phone row shows it — quantity × price,
-  the quantity alone, a split's ratio — or `nil` (#799); the delete dialog's
-  second figure (U1, #912). The price keeps its stored digits, as the Price
-  column does (#1073), and names its own currency, the booking's (#1148,
-  board 03, pick N11 A): "8 × 100,00 USD". A split's ratio carries none.
-  """
-  def phone_size(%{type: "split"} = transaction), do: split_ratio_label(transaction)
-
-  def phone_size(%{quantity: %Decimal{} = quantity, price: %Decimal{} = price} = transaction),
-    do: "#{format_quantity(quantity)} × #{stored_figure(price)} #{transaction.currency_code}"
-
-  def phone_size(%{quantity: %Decimal{} = quantity}),
-    do:
-      ngettext("%{quantity} unit", "%{quantity} units", plural_count(quantity),
-        quantity: format_quantity(quantity)
-      )
-
-  def phone_size(_transaction), do: nil
-
-  @doc """
-  The count a quantity's plural follows: one unit is a unit, any other
-  quantity — a fraction included — is units (U1 closing act, R10b). In the
-  privacy mode the quantity is hidden, and so is whether it is one: every
-  quantity is units (the privacy lens of the Sprint 26 closing act).
-  """
-  def plural_count(%Decimal{} = quantity) do
-    if Decimal.equal?(quantity, 1) and not PrivacyMode.on?(), do: 1, else: 2
-  end
-
-  # The currency a booking's money is in: the cash a booking moves is in its
-  # cash account's currency (ADR-0015, amendment of 2026-10-07, point 1) — for
-  # a cross-currency trade that is not the booking's currency, which is the
-  # security's (closing act, UAT: a EUR debit read "CHF"). A booking that
-  # moves no cash shows its quantity × price, in the booking's currency.
-  defp money_currency(%{cash_account: %{currency_code: code}} = transaction)
-       when is_binary(code) do
-    if cash_moved(transaction), do: code, else: transaction.currency_code
-  end
-
-  defp money_currency(transaction), do: transaction.currency_code
-
-  # The booking's money, on the same basis as the summary's sums (#1209): the
-  # cash it moved in its cash account, read from the projection's own cash
-  # leg, so a buy's fees and taxes are in it and a sell's out of it whichever
-  # route stored the row (the API and the drawer's same-currency buy store no
-  # gross amount), and the column adds up to the balance's change. It is
-  # stated in the kind's own direction, which `signed_money/3` turns back
-  # into the account's, so the sign shown is the leg's: a sell whose fees
-  # exceed its proceeds reads negative. A kind with no cash leg keeps its
-  # stored amount, else quantity × price; a split has none.
-  defp tx_money(%{type: "split"}), do: nil
-
-  defp tx_money(transaction) do
-    case cash_moved(transaction) do
-      %Decimal{} = cash -> in_kind_direction(transaction, cash)
-      nil -> stored_value(transaction)
-    end
-  end
-
-  defp in_kind_direction(%{type: type}, cash) when type in ["cash_transfer" | @outflow_kinds],
-    do: outflow(cash)
-
-  defp in_kind_direction(_transaction, cash), do: cash
-
-  defp cash_moved(%{type: "split"}), do: nil
-  defp cash_moved(transaction), do: Projection.cash_amount(transaction)
-
-  defp stored_value(%{gross_amount: %Decimal{} = gross}), do: gross
-
-  defp stored_value(%{quantity: %Decimal{} = quantity, price: %Decimal{} = price}),
-    do: Decimal.mult(quantity, price)
-
-  defp stored_value(_transaction), do: nil
-
-  # Signed as the cash account sees it: what leaves the account is negative,
-  # what arrives is positive. A balance snapshot is a level, not a flow, and
-  # keeps its stored sign. A cash transfer has two accounts, and the sign is
-  # the one in view's (board 03, found while drawing, item 1): with the
-  # account chips selecting its receiving account and not its sender, the
-  # money arrives — as the running balance beside it says. Otherwise, the
-  # sender first as the Konto cell names it, it leaves.
-  #
-  # #1147 (board 03, pick N10 A): a flow states its direction in text, "+"
-  # on every inflow and "-" on every outflow, and takes no gain/loss colour —
-  # a flow's sign is a direction, not a gain (the contribution table's rule).
-  # A figure that rounds to zero carries no sign (`Format.signed_decimal/2`).
-  # A booking that moves no cash (a delivery, a security transfer) has no
-  # direction in a cash account and keeps its bare figure, as a level does.
-  defp signed_money(%{type: "balance_adjustment"}, %Decimal{} = amount, _account_ids),
-    do: PortfolixirWeb.Format.money(amount)
-
-  defp signed_money(%{type: "cash_transfer"} = transaction, %Decimal{} = amount, account_ids) do
-    if receiving_view?(transaction, account_ids),
-      do: flow(amount),
-      else: flow(outflow(amount))
-  end
-
-  defp signed_money(%{type: type}, %Decimal{} = amount, _account_ids)
-       when type in @outflow_kinds,
-       do: flow(outflow(amount))
-
-  defp signed_money(transaction, %Decimal{} = amount, _account_ids) do
-    if cash_moved(transaction),
-      do: flow(amount),
-      else: PortfolixirWeb.Format.money(amount)
-  end
-
-  defp flow(amount), do: PortfolixirWeb.Format.signed_decimal(amount, 2)
-
-  # A zero leaves nothing, so it carries no minus: a buy at price 0 reads
-  # "0,00", never "-0,00" (#1209).
-  defp outflow(amount) do
-    if Decimal.equal?(amount, 0), do: Decimal.new(0), else: Decimal.negate(amount)
-  end
-
-  defp receiving_view?(transaction, account_ids) do
-    to_string(transaction.counter_cash_account_id) in account_ids and
-      to_string(transaction.cash_account_id) not in account_ids
-  end
 
   # Only offer depots that have a usable linked cash account; a depot without one
   # can never form a valid transaction, so it must not be a selectable dead end.
@@ -3033,7 +2877,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   end
 
   defp kind_facts(%Transaction{type: "split"} = tx, _cash, _depot),
-    do: [fact(gettext("Ratio (new:old shares)"), "ratio", :input, split_ratio_label(tx))]
+    do: [fact(gettext("Ratio (new:old shares)"), "ratio", :input, Figures.split_ratio_label(tx))]
 
   defp kind_facts(%Transaction{type: "cash_transfer"} = tx, cash, _depot) do
     [
@@ -3120,45 +2964,10 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     do: %{label: label, field: field, control: control, value: value, num?: false}
 
   defp amount_fact(label, value, field \\ "gross_amount"),
-    do: %{fact(label, field, :input, stored_figure(value)) | num?: true}
-
-  @doc """
-  A stored figure with the digits it was stored with, up to four decimal
-  places — trailing zeros trimmed, at least two places — never rounded to
-  two (the closing act, R10c): a price of 41.1234 reads 41.1234, an amount
-  of 1500 1,500.00. *Amended 2026-10-07 (the γ closing act, edge-case
-  hunter #2):* at most four places, so a price the PP JSON importer derived
-  as amount ÷ shares at the column's scale 6 reads 72.6212, not 72.621176.
-
-  *Amended again 2026-10-07 (the closing act's cascade, layer 2):* a figure
-  under 1 keeps at least three significant digits — its stored digits up to
-  two places past its first non-zero one, never fewer than four — so a
-  stored 0.000045 reads 0.000045, not "0.0000", and 0.001234 reads
-  0.00123. No non-zero figure prints as zero.
-
-  The notes drawer's facts, the history's Price column, the phone row's size
-  and the security's Transaktionen tab read it (#1073). Decimal throughout:
-  the scale comes from the normalized value, and only a place past the
-  cap is rounded.
-  """
-  def stored_figure(%Decimal{} = value) do
-    %Decimal{coef: coef, exp: exp} = Decimal.normalize(value)
-    stored = max(-exp, 0)
-
-    # The first non-zero decimal place of a figure under 1 (5 for 0.000045),
-    # else 0: the cap reaches two places past it.
-    first =
-      if coef != 0 and Decimal.lt?(Decimal.abs(value), 1),
-        do: -(exp + length(Integer.digits(coef))) + 1,
-        else: 0
-
-    PortfolixirWeb.Format.decimal(value, max(2, min(stored, max(4, first + 2))))
-  end
-
-  def stored_figure(value), do: PortfolixirWeb.Format.decimal(value, 2)
+    do: %{fact(label, field, :input, Format.stored_figure(value)) | num?: true}
 
   defp quantity_fact(quantity),
-    do: %{fact(gettext("Quantity"), "quantity", :input, format_quantity(quantity)) | num?: true}
+    do: %{fact(gettext("Quantity"), "quantity", :input, Format.quantity(quantity)) | num?: true}
 
   # Every kind whose facts name an account requires it (the ledger's
   # per-kind matrix and CHECK constraints), so no id is nil here; an
@@ -3619,11 +3428,11 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           <%= if @sell_preview.price_restated,
             do:
               gettext("Priced at the latest stored price, in the shares of the sale's day: %{price}.",
-                price: stored_figure(@sell_preview.sell_price)
+                price: Format.stored_figure(@sell_preview.sell_price)
               ),
             else:
               gettext("Priced at the latest stored price: %{price}.",
-                price: stored_figure(@sell_preview.sell_price)
+                price: Format.stored_figure(@sell_preview.sell_price)
               ) %>
         </p>
         <%!-- #1369 (board 02 ①b): without a quote, the price the holdings
@@ -3637,13 +3446,13 @@ defmodule PortfolixirWeb.TransactionManagementLive do
             do:
               gettext(
                 "Priced at the last own trade price, in the shares of the sale's day: %{price} (%{date}).",
-                price: stored_figure(@sell_preview.sell_price),
-                date: PortfolixirWeb.Format.date(@sell_preview.price_date)
+                price: Format.stored_figure(@sell_preview.sell_price),
+                date: Format.date(@sell_preview.price_date)
               ),
             else:
               gettext("Priced at the last own trade price: %{price} (%{date}).",
-                price: stored_figure(@sell_preview.sell_price),
-                date: PortfolixirWeb.Format.date(@sell_preview.price_date)
+                price: Format.stored_figure(@sell_preview.sell_price),
+                date: Format.date(@sell_preview.price_date)
               ) %>
         </p>
         <div :if={@sell_preview.lots != []} class="data-table-wrapper">
@@ -3664,14 +3473,14 @@ defmodule PortfolixirWeb.TransactionManagementLive do
             <tbody>
               <%= for lot <- @sell_preview.lots do %>
                 <tr>
-                  <td><%= PortfolixirWeb.Format.date(lot.open_date) %></td>
+                  <td><%= Format.date(lot.open_date) %></td>
                   <%!-- #1337 (board 03 ①): the history's formats — the
                        quantity in its own scale, the price by the stored-
                        figure rule — so one booking reads alike on both. --%>
-                  <td><%= format_quantity(lot.quantity) %></td>
+                  <td><%= Format.quantity(lot.quantity) %></td>
                   <td data-role="preview-buy-price">
                     <%= if lot.entry_price do %>
-                      <%= stored_figure(lot.entry_price) %>
+                      <%= Format.stored_figure(lot.entry_price) %>
                       <small><%= @sell_preview.currency_code %></small>
                     <% else %>
                       —
@@ -3717,7 +3526,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           data-role="sell-shortfall"
         >
           <%= gettext("%{quantity} of the entered quantity is not covered by open lots.",
-            quantity: format_quantity(@sell_preview.shortfall)
+            quantity: Format.quantity(@sell_preview.shortfall)
           ) %>
         </p>
       </section>

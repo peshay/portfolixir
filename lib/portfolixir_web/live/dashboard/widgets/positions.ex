@@ -37,7 +37,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityNames
-  alias PortfolixirWeb.TransactionManagementLive
 
   # #814: the columns are the API's own (`Ledger.holdings_for_portfolio/1`
   # through `JSON.holding_fields/0`), so the picker offers the figures an
@@ -328,7 +327,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
 
   defp holdings_decimal(value), do: to_string(value)
 
-  defp holdings_price(%Decimal{} = price), do: TransactionManagementLive.stored_figure(price)
+  defp holdings_price(%Decimal{} = price), do: Format.stored_figure(price)
   defp holdings_price(_none), do: "—"
 
   defp holdings_percent(%Decimal{} = fraction), do: Format.signed_percent(fraction) <> "%"
@@ -346,7 +345,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
     ngettext(
       "%{quantity} unit",
       "%{quantity} units",
-      TransactionManagementLive.plural_count(quantity),
+      Format.plural_count(quantity),
       quantity: holdings_decimal(quantity)
     )
   end

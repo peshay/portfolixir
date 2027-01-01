@@ -104,7 +104,6 @@ defmodule PortfolixirWeb.Components.SecurityChart do
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.TransactionKindLabel
-  alias PortfolixirWeb.TransactionManagementLive
 
   @width 960
   @height 320
@@ -1027,7 +1026,7 @@ defmodule PortfolixirWeb.Components.SecurityChart do
     gettext("%{kind} %{quantity} at %{price} %{currency}",
       kind: TransactionKindLabel.label(tx.type),
       quantity: Format.exact(chart_decimal(tx.quantity)),
-      price: TransactionManagementLive.stored_figure(chart_decimal(tx.price)),
+      price: Format.stored_figure(chart_decimal(tx.price)),
       currency: tx_currency(tx, currency_code)
     )
   end
@@ -1036,7 +1035,7 @@ defmodule PortfolixirWeb.Components.SecurityChart do
     gettext("%{kind} on %{date} at %{price} %{currency}",
       kind: TransactionKindLabel.label(tx.type),
       date: Format.date(tx.date),
-      price: TransactionManagementLive.stored_figure(chart_decimal(tx.price)),
+      price: Format.stored_figure(chart_decimal(tx.price)),
       currency: tx_currency(tx, currency_code)
     )
   end

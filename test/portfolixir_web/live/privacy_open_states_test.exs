@@ -572,7 +572,7 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   test "a hidden quantity's unit word does not tell whether it is one" do
     Gettext.with_locale(PortfolixirWeb.Gettext, "en", fn ->
       size = fn quantity ->
-        PortfolixirWeb.TransactionManagementLive.phone_size(%{quantity: Decimal.new(quantity)})
+        PortfolixirWeb.Transactions.Figures.phone_size(%{quantity: Decimal.new(quantity)})
       end
 
       # The mode of this test's own process, which ends with it.

@@ -72,7 +72,6 @@ defmodule PortfolixirWeb.SecuritiesLive do
   alias PortfolixirWeb.SecurityEventLabel
   alias PortfolixirWeb.SecurityNames
   alias PortfolixirWeb.StoredText
-  alias PortfolixirWeb.TransactionManagementLive
   alias PortfolixirWeb.Transactions.BookingDeleteDialog
 
   @ranges ~w(1M 3M 6M YTD 1Y 3Y 5Y MAX)
@@ -2465,7 +2464,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
                          currency rule too (#1148, pick N11 A): a dash
                          carries no suffix. --%>
                     <td class="num" data-role="price">
-                      <%= PortfolixirWeb.TransactionManagementLive.stored_figure(tx.price) %>
+                      <%= Format.stored_figure(tx.price) %>
                       <small :if={tx.price}><%= tx.currency_code %></small>
                     </td>
                     <%!-- #1213 (board 09, N9 variant A): a cross-currency
@@ -3023,7 +3022,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
     ngettext(
       "%{quantity} unit",
       "%{quantity} units",
-      TransactionManagementLive.plural_count(shown),
+      Format.plural_count(shown),
       quantity: Format.decimal(shown, 4)
     )
   end
@@ -4183,7 +4182,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
         ngettext(
           "%{quantity} unit",
           "%{quantity} units",
-          TransactionManagementLive.plural_count(h.quantity),
+          Format.plural_count(h.quantity),
           quantity: Format.exact(h.quantity)
         )
 
