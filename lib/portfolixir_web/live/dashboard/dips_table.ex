@@ -27,6 +27,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.SecurityNames
 
   # The shade's steps: a figure up to the first bound takes step 1, one above
   # the last step 6.
@@ -74,9 +75,24 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   attr(:id, :string, required: true)
   attr(:read, :map, required: true, doc: "an answer of `Portfolixir.Crashes.comparison/2`")
   attr(:mode, :string, required: true, doc: "fall or recovery")
-  attr(:falls, :integer, required: true, doc: "how many of the answer's falls are drawn")
+
+  attr(:falls, :any,
+    required: true,
+    doc: "how many of the answer's falls are drawn; `:all` in a region that scrolls sideways"
+  )
+
   attr(:item, :string, default: nil, doc: "whose heads they are, sent with a press")
   attr(:target, :any, default: nil)
+
+  # Every fall: the names stay while the falls scroll under them. The region
+  # takes the focus, so the arrow keys scroll it, and its name says that it does.
+  def table(%{falls: :all} = assigns) do
+    ~H"""
+    <div class="dips-scroll" data-role="dips-scroll" role="region" tabindex="0" aria-label={gettext("Comparison of the falls, scrolls sideways")}>
+      <.table id={@id} read={@read} mode={@mode} falls={length(@read.windows)} item={@item} target={@target} />
+    </div>
+    """
+  end
 
   def table(assigns) do
     windows = Enum.take(assigns.read.windows, assigns.falls)
@@ -88,7 +104,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
         by_key: Map.new(windows, &{&1.key, &1}),
         sorted: sorted(assigns.read.order),
         reference: assigns.read.reference && drawn(assigns.read.reference.cells, keys),
-        rows: Enum.map(assigns.read.rows, &%{&1 | cells: drawn(&1.cells, keys)})
+        rows: assigns.read.rows |> told_apart() |> Enum.map(&%{&1 | cells: drawn(&1.cells, keys)})
       )
 
     ~H"""
@@ -120,7 +136,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
       <tbody>
         <tr :if={@reference} class="is-reference" data-role="dips-reference">
           <th scope="row" class="dips-table__name">
-            <span class="dips-table__benchmark">
+            <span class="dips-table__tagged">
               <bdi title={@read.benchmark.name} data-name-slot><%= @read.benchmark.name %></bdi>
               <small><%= pgettext("dips", "(benchmark)") %></small>
             </span>
@@ -135,7 +151,11 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
           data-security-id={row.security.id}
         >
           <th scope="row" class="dips-table__name">
-            <bdi title={row.security.name} data-name-slot><%= row.security.name %></bdi>
+            <bdi :if={is_nil(row.twin_id)} title={row.security.name} data-name-slot><%= row.security.name %></bdi>
+            <span :if={row.twin_id} class="dips-table__tagged">
+              <bdi title={row.security.name} data-name-slot><%= row.security.name %></bdi>
+              <small><SecurityNames.twin_id tag={row.twin_id} /></small>
+            </span>
           </th>
           <.cell :for={{cell, index} <- row.cells} cell={cell} index={index} mode={@mode} window={@by_key[cell.key]} />
           <td class="dips-table__count" data-role="dips-count"><%= count(row, @mode) %></td>
@@ -149,6 +169,20 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
 
   defp drawn(cells, keys) do
     cells |> Enum.filter(&(&1.key in keys)) |> Enum.with_index()
+  end
+
+  # UAT-13's rule, as every table: two rows whose names read the same carry
+  # what tells them apart.
+  defp told_apart(rows) do
+    rows
+    |> Enum.map(
+      &Map.merge(&1, %{
+        security_id: &1.security.id,
+        isin: &1.security.isin,
+        wkn: Map.get(&1.security, :wkn)
+      })
+    )
+    |> SecurityNames.put_twin_ids(& &1.security.name)
   end
 
   # -- a head ------------------------------------------------------------------

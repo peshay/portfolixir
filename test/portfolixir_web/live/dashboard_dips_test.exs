@@ -264,6 +264,43 @@ defmodule PortfolixirWeb.DashboardDipsTest do
     refute has_element?(full, keep)
   end
 
+  # User story (Sprint 44 W2):
+  # As the operator who enlarges the tile,
+  # I want the full size in the view and the order I left the tile in,
+  # so that I go on reading where I was.
+  #
+  # Acceptance criteria:
+  # - „Vergrößern“ draws every fall in the tile's view and order, and a fall
+  #   the tile does not show sorts there.
+  # - Back in the tile, whose falls do not hold that one, the rows have the
+  #   count's order again.
+  test "the full size goes on in the tile's view and order", %{view: view, keys: keys} do
+    order = fn order ->
+      read =
+        api_data(
+          "/api/v1/crashes/comparison?windows=20&universe=held&min_depth=dip&order=" <> order
+        )
+
+      Enum.map(read["rows"], & &1["security"]["name"])
+    end
+
+    falls = fn -> view |> document() |> Floki.find(@large <> "th[data-key]") |> length() end
+
+    press(view, column(@large, keys.fifth))
+    press(view, "#widget-full-open-dips")
+    assert falls.() == 7
+    assert names(view, @large) == order.("return:" <> keys.fifth)
+
+    press(view, column(@large, keys.first))
+    assert names(view, @large) == order.("return:" <> keys.first)
+    assert attribute(view, @large <> "th[data-key='#{keys.first}']", "aria-sort") == "descending"
+
+    press(view, "#widget-full-close-dips")
+    assert falls.() == 3
+    assert names(view, @large) == order.("fell_less")
+    assert attribute(view, @large <> "th.dips-table__count", "aria-sort") == "descending"
+  end
+
   # Acceptance criteria:
   # - The page stands before the comparison is read: the tile is a busy
   #   placeholder until then, and a page opened in German draws it all.

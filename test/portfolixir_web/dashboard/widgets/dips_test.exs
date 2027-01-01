@@ -67,7 +67,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   defp figure(%{"rise" => rise, "days_back" => days}, "recovery"),
     do: signed_percent(rise) <> " " <> if(days, do: "#{days} T", else: "noch nicht")
 
-  # The running fall is the only one without a close at its end.
+  # A row's cells: only the running fall runs, another without a close at its
+  # end has no price.
+  defp figures(cells, windows, mode) do
+    for {cell, window} <- Enum.zip(cells, windows) do
+      shown = figure(cell, mode)
+      if shown == "läuft" and not window["provisional"], do: "kein Kurs", else: shown
+    end
+  end
+
   defp word("no_close_at_start"), do: "zu jung"
   defp word("no_close_at_end"), do: "läuft"
 
@@ -340,6 +348,79 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
            ]
 
     refute text(drawn) =~ ~r/Durchschnitt|Note|Rang|Punkt/
+  end
+
+  # User story (Sprint 44 W2):
+  # As the operator with more falls and more securities than a tile holds,
+  # I want the full size to put all of them in one table,
+  # so that I can look past the newest falls and under the first rows.
+  #
+  # Acceptance criteria:
+  # - Every security of the scope and up to twenty falls, each cell the
+  #   figure GET /api/v1/crashes/comparison answers for twenty windows; the
+  #   count runs over all of them and its head says over how many.
+  # - The table stands in a region a keyboard reaches, which says what it holds
+  #   and that it scrolls sideways; a tile's table stands in none.
+  # - The foot leaves nothing out.
+  test "the full size holds every fall and every security in a table that scrolls sideways" do
+    falls_world!()
+    for n <- 1..9, do: create_security!(name: "Synthetic Extra #{n}", ticker: "SX#{n}")
+
+    for {view, count} <- [{@fall, "fell_less"}, {@recovery, "back_first"}] do
+      pick = %{Dips.pick() | universe: "catalogue"}
+      full = Widget.full_item(tile("L"))
+      card = full |> Dips.ask(view, pick) |> Dips.read()
+
+      drawn =
+        document(render_component(&Dips.widget/1, item: full, card: card, view: view, pick: pick))
+
+      read =
+        api_data(
+          "/api/v1/crashes/comparison?min_depth=dip&windows=20&limit=50&universe=catalogue&order=" <>
+            count
+        )
+
+      assert length(read["windows"]) == 7
+      assert length(read["rows"]) == 13
+
+      assert drawn |> rows() |> tl() ==
+               for(
+                 row <- read["rows"],
+                 do:
+                   {row["security"]["name"], figures(row["cells"], read["windows"], view.mode),
+                    counted(row[count])}
+               )
+
+      assert text(drawn, "th.dips-table__count") =~ "neueste 7"
+
+      assert [region] = Floki.find(drawn, "[data-role='dips-scroll']")
+      assert Floki.attribute(region, "role") == ["region"]
+      assert Floki.attribute(region, "tabindex") == ["0"]
+
+      assert Floki.attribute(region, "aria-label") == [
+               "Vergleich der Rückgänge, seitwärts scrollbar"
+             ]
+
+      assert [_table] = Floki.find(region, "table")
+      refute text(drawn, "[data-role='dips-foot']") =~ "weitere"
+    end
+
+    assert Floki.find(draw(read("XL", @fall), "XL", @fall), "[data-role='dips-scroll']") == []
+  end
+
+  # Acceptance criteria:
+  # - Two securities whose names read the same carry what tells them apart, at
+  #   every size, as every table of the app does; no other row does.
+  test "same-named securities are told apart" do
+    %{wild: wild} = falls_world!()
+    twin = create_security!(name: "Synthetic Wild", ticker: "SWT")
+    pick = %{universe: "catalogue"}
+
+    for size <- ~w(L XL) do
+      drawn = size |> read(@fall, pick) |> draw(size, @fall, pick)
+      tags = texts(drawn, "[data-role='dips-row'] .twin-id")
+      assert Enum.sort(tags) == Enum.sort(["Nr. #{wild.id}", "Nr. #{twin.id}"])
+    end
   end
 
   # Acceptance criteria:
