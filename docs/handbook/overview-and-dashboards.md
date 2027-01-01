@@ -28,7 +28,7 @@ Allocation & targets, Snapshots, Risk, Taxes, Predictions and Cash flow,
 then the dashboards you made. A
 widget with nothing to report keeps its place with one quiet line.
 
-{% include screenshot.html name="lookup-overview-and-dashboards" alt="The Overview dashboard: the scope and period bar above a grid of widgets, from Total value and Data quality at the top to Due and Snapshots further down" caption="The bar at the top sets the view and the period that every widget reads." %}
+{% include screenshot.html name="lookup-overview-and-dashboards" alt="The Overview dashboard: the scope and period bar above a grid of widgets, Total value, Data quality and Off target at the top, the performance by category under them, then Allocation and drift and Tops and flops" caption="The bar at the top sets the view and the period that every widget reads." %}
 
 ## What you can do
 
@@ -360,7 +360,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   ([Wealth's](/handbook/wealth.html#holdings-and-allocation), [Cash
   flow's](/handbook/wealth.html#cash-flow)).
 
-  {% include screenshot.html name="lookup-wealth" alt="The starter Holdings beside the menu: Overview, Holdings, Allocation & targets, Snapshots and Risk under Dashboards; the key figures with the value bridge and the data notes" %}
+  {% include screenshot.html name="lookup-wealth" alt="The starter Holdings beside the menu: the eight dashboards an instance starts with under Dashboards; the key figures with the value bridge and the data notes" %}
 - **The sections of "Holdings"** (Sprint 32 W1), in the size "Row" (the full
   width, as tall as its content).
   **Key figures** is the total over a bar of what it consists of, a part
@@ -636,7 +636,7 @@ rankings over
 `portfolixir.views.movers`); the card's figures are theirs for the same
 window. A ranking orders figures; it does not say what to buy or sell.
 
-{% include screenshot.html name="dashboard" alt="The Overview: the total value card, the key-figure strip, the Closed trades card with four round-trips, the Off target list, the due dates and the data-quality line" width="1440" height="2160" %}
+{% include screenshot.html name="dashboard" alt="The Overview at full length: Total value, Data quality, Off target, Performance by category, Allocation and drift, Tops and flops, Dips compared, Bitcoin cycle, Sale review, Due and Snapshots" width="1440" height="2160" %}
 
 *The Overview on the synthetic demo dataset. Every
 screenshot in this handbook comes from that dataset (`priv/demo`), never from

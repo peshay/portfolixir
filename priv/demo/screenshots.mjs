@@ -218,6 +218,15 @@ async function securityTab(page, name, tab) {
   await visit(page, `/securities/${id}?tab=${tab}`);
 }
 
+// A security's pane as tall as the splitter lets it be: where it opens, a
+// window of 900 px ends above the tab's first row.
+async function tallPane(page) {
+  const splitter = page.locator("#securities-detail-splitter");
+  await splitter.press("Home");
+  await splitter.blur();
+  await page.waitForTimeout(300);
+}
+
 async function login(page, base = BASE) {
   await page.goto(`${base}/login`);
   const field = page.locator('input[name="session[password]"]');
@@ -310,11 +319,14 @@ async function capture(lang, theme) {
   await settle(page);
   await windowShot(page, name("cash-flow"));
 
-  await visit(page, "/securities");
+  // The list with one security open under it.
+  await securityTab(page, "Apple Inc.", "overview");
+  await tallPane(page);
   await windowShot(page, name("lookup-securities"));
 
   // A security's own Trades tab: a closed trade held over a year.
   await securityTab(page, "Wrenfield Gardens AG", "trades");
+  await tallPane(page);
   await windowShot(page, name("trades-tab"));
 
   // The Quotes tab's release dialog for manual quotes, opened, not confirmed.
@@ -349,15 +361,15 @@ async function capture(lang, theme) {
     to: "#merge-records-disclosure",
   });
 
-  // Classifications: the index; the Strategies tree with its target plan,
-  // and its categories; then its allocation on the starter dashboard
+  // Classifications: the Strategies tree with its target plan, and its
+  // categories, in the window and alone; then its allocation on the starter dashboard
   // „Allokation & Ziele“, as the positions worklist with each drift and its
   // indicative correction (ADR-0023).
   await visit(page, "/classifications");
-  await windowShot(page, name("lookup-classifications-and-targets"));
   const strategies = await idOf(page, "/classifications/", "Strategies");
   await visit(page, `/classifications/${strategies}`);
   await windowShot(page, name("guide-targets-plan"));
+  await windowShotAt(page, name("lookup-classifications-and-targets"), "#assignment-nudge");
   await sectionShot(page, name("guide-targets-tree"), {
     from: "#assignment-nudge",
     to: "#unsorted",

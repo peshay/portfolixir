@@ -31,7 +31,7 @@ Snapshots, Risiko, Steuern, Prognosen und Cashflow —, danach deine eigenen
 Dashboards. Ein Widget, das
 nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
 
-{% include screenshot.html name="lookup-overview-and-dashboards" alt="Das Dashboard „Überblick“: die Leiste mit Ansicht und Zeitraum über einem Raster von Widgets, oben Gesamtwert und Datenqualität, weiter unten Fällig und Snapshots" caption="Die Leiste oben legt die Ansicht und den Zeitraum fest, die jedes Widget liest." %}
+{% include screenshot.html name="lookup-overview-and-dashboards" alt="Das Dashboard „Überblick“: die Leiste mit Ansicht und Zeitraum über einem Raster von Widgets, oben Gesamtwert, Datenqualität und Abseits des Ziels, darunter die Wertentwicklung nach Kategorien, dann Allokation und Drift und Tops und Flops" caption="Die Leiste oben legt die Ansicht und den Zeitraum fest, die jedes Widget liest." %}
 
 ## Was du tun kannst
 
@@ -405,7 +405,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Vermögen](/de/handbook/wealth.html#bestände-und-allokation), [die von
   Cashflow](/de/handbook/wealth.html#cashflow)).
 
-  {% include screenshot.html name="lookup-wealth" alt="Das Start-Dashboard Bestände neben dem Menü: Überblick, Bestände, Allokation & Ziele, Snapshots und Risiko unter Dashboards; die Kennzahlen mit der Wertbrücke und die Datenhinweise" %}
+  {% include screenshot.html name="lookup-wealth" alt="Das Start-Dashboard Bestände neben dem Menü: unter Dashboards die acht, mit denen eine Instanz beginnt; die Kennzahlen mit der Wertbrücke und die Datenhinweise" %}
 - **Die Abschnitte von „Bestände“** (Sprint 32 W1), in der Größe „Zeile“
   (volle Breite, so hoch wie ihr Inhalt). **Kennzahlen** zeigt den
   Gesamtwert über einem
@@ -712,7 +712,7 @@ Ansicht.“. Ihr Agent liest dieselben Ranglisten über
 dasselbe Fenster. Eine Rangliste ordnet Zahlen; sie sagt nicht, was zu
 kaufen oder zu verkaufen ist.
 
-{% include screenshot.html name="dashboard" alt="Die Übersicht: die Wert-Karte, die Kennzahlenleiste, die Karte Abgeschlossene Trades mit vier Rundläufen, die Ziel-Abweichungen, die fälligen Termine und die Datenqualitätszeile" width="1440" height="2160" %}
+{% include screenshot.html name="dashboard" alt="Der Überblick in voller Länge: Gesamtwert, Datenqualität, Abseits des Ziels, Wertentwicklung nach Kategorien, Allokation und Drift, Tops und Flops, Dips im Vergleich, Bitcoin-Zyklus, Verkaufsrückblick, Fällig und Snapshots" width="1440" height="2160" %}
 
 *Die Übersicht auf dem synthetischen Demo-Datensatz. Jeder Screenshot in
 diesem Handbuch stammt aus diesem Datensatz (`priv/demo`), nie von einer

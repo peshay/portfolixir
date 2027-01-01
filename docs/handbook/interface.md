@@ -159,9 +159,9 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   depends on the window's width and height only, never on the device. Every
   tab and every row of a sheet is at least 44 px tall to tap.
 
-{% include screenshot.html name="dashboard" alt="The menu on a wide window: Dashboards with the template Overview, Discover with Securities, News and All widgets, Maintenance at the foot, beside the Overview dashboard" width="1440" height="2160" %}
+{% include screenshot.html name="dashboard" alt="The menu on a wide window: Dashboards with the eight an instance starts with, Discover with Securities, News and All widgets, Maintenance at the foot, beside the Overview dashboard" width="1440" height="2160" %}
 
-{% include screenshot.html name="widgets" alt="All widgets: the widgets by topic with their size chips and add, the later ones dashed" width="1440" height="1771" %}
+{% include screenshot.html name="widgets" alt="All widgets: the widgets by topic with their size chips and add, the later ones dashed" width="1440" height="2282" %}
 
 {% include screenshot.html name="new-dashboard" alt="New dashboard: Start empty beside the templates, like today's pages and by theme, and over them the Empty dashboard dialog with its name and Create" %}
 

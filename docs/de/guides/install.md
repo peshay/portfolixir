@@ -124,7 +124,7 @@ siehst, stammt aus einer leeren Instanz.
    schaut), wählen ein helles oder dunkles Design, eine Akzentfarbe und die
    Sprache.
 
-   {% include screenshot.html name="guide-install-first" alt="Der leere Überblick nach der ersten Anmeldung: vier Karten mit 0 und die Seitenleiste mit ihren drei Gruppen." caption="Der erste Bildschirm: ein leerer Überblick. Der Import füllt ihn." %}
+   {% include screenshot.html name="guide-install-first" alt="Der leere Überblick nach der ersten Anmeldung: der Workflow-Pfad über vier Karten mit 0 und die Seitenleiste mit ihren drei Gruppen." caption="Der erste Bildschirm: ein leerer Überblick. Der Import füllt ihn." %}
 {: .doc-steps}
 
 {% include callout.html text="Bleibt `PORTFOLIXIR_UI_PASSWORD` leer, ist die Weboberfläche für jeden offen, der sie erreicht, ganz ohne Anmeldung. Lass es gesetzt. Änderst du es später, endet jede Anmeldung mit dem alten Passwort." %}

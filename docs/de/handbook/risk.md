@@ -30,7 +30,7 @@ ihren Schwellen, **Klumpenrisiko (HHI)** mit seinem Band,
 **Anlageklassen-Obergrenzen**, sofern gesetzt, und hinter einer
 Aufklappfläche die **Korrelationen** der größten Positionen.
 
-{% include screenshot.html name="lookup-risk" alt="Der Reiter Risiko mit den eigenen Regeln und ihren Befunden über den Kennzahlen des Portfolios und dem Abschnitt Crashes." caption="Verletzte und nicht bestimmbare Regeln stehen zuerst; der Name einer Regel öffnet ihren Dialog." %}
+{% include screenshot.html name="lookup-risk" alt="Die Seite Risiko mit den eigenen Regeln und ihren Befunden über den Kennzahlen des Portfolios." caption="Verletzte und nicht bestimmbare Regeln stehen zuerst; der Name einer Regel öffnet ihren Dialog." %}
 
 ## Was du tun kannst
 

@@ -38,7 +38,7 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    category. A sub-category counts toward its parent: if Growth has the
    sub-categories Platforms and Global Core, Growth's weight is their sum.
 
-   {% include screenshot.html name="guide-targets-tree" alt="A tree of the demo instance: the form for a new category above three categories with their positions, value, cost and result." caption="Each category says how many positions it holds and what they are worth. A note above counts the securities in no category yet." width="1220" height="716" %}
+   {% include screenshot.html name="guide-targets-tree" alt="A tree of the demo instance: the form for a new category above three categories with their positions, value, cost and result." caption="Each category says how many positions it holds and what they are worth. A note above counts the securities in no category yet." width="1220" height="732" %}
 3. **File your securities.** Securities that sit in no category of this
    tree are listed under "Unsorted" at the foot of the tree, and a note at
    the top counts them: they do not count toward the target and actual

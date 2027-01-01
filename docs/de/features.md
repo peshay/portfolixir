@@ -119,7 +119,7 @@ hindurch; die Nachschlage-Seite
 [Klassifizierungen und Ziele](/de/handbook/classifications-and-targets.html)
 enthält die Regeln.
 
-{% include screenshot.html name="guide-targets-tree" alt="Ein Baum der Demo-Instanz: das Formular für eine neue Kategorie über drei Kategorien mit ihren Positionen, ihrem Wert, ihren Kosten und ihrem Ergebnis." caption="Ein Klassifizierungsbaum: jede Kategorie mit ihren Positionen und deren Zahlen." width="1220" height="716" %}
+{% include screenshot.html name="guide-targets-tree" alt="Ein Baum der Demo-Instanz: das Formular für eine neue Kategorie über drei Kategorien mit ihren Positionen, ihrem Wert, ihren Kosten und ihrem Ergebnis." caption="Ein Klassifizierungsbaum: jede Kategorie mit ihren Positionen und deren Zahlen." width="1220" height="732" %}
 
 {% include screenshot.html name="guide-targets-drift" alt="Der Abschnitt Allokation des Dashboards Allokation & Ziele als Liste der Positionen: jede Zeile mit Kategorie, Wert, Ist-Gewicht und Drift und einer Richtgröße in Stück unter der Drift." caption="Die Abweichung jeder Position, mit der indikativen Stückzahl, die sie zur heutigen Bewertung schließen würde." %}
 
@@ -134,7 +134,7 @@ die Nachschlage-Seite
 [Übersicht und Dashboards](/de/handbook/overview-and-dashboards.html)
 enthält die Regeln.
 
-{% include screenshot.html name="lookup-overview-and-dashboards" alt="Das Dashboard „Überblick“: die Leiste mit Ansicht und Zeitraum über einem Raster von Widgets, oben Gesamtwert und Datenqualität, weiter unten Fällig und Snapshots" caption="Der Überblick: eine Leiste für Ansicht und Zeitraum, darunter die Widgets." %}
+{% include screenshot.html name="lookup-overview-and-dashboards" alt="Das Dashboard „Überblick“: die Leiste mit Ansicht und Zeitraum über einem Raster von Widgets, oben Gesamtwert, Datenqualität und Abseits des Ziels, darunter die Wertentwicklung nach Kategorien, dann Allokation und Drift und Tops und Flops" caption="Der Überblick: eine Leiste für Ansicht und Zeitraum, darunter die Widgets." %}
 
 {% include screenshot.html name="new-dashboard" alt="Neues Dashboard: Leer beginnen neben den Vorlagen, wie die heutigen Seiten und nach Themen, darüber der Dialog Leeres Dashboard mit dem Namen und Anlegen" caption="Ein neues Dashboard beginnt leer oder aus einer Vorlage." %}
 
@@ -263,7 +263,7 @@ was vorher stand. Die Nachschlage-Seiten
 
 {% include screenshot.html name="lookup-audit-journal" alt="Das Audit-Journal mit seinen Filtern über der Liste der Einträge, die neuesten zuerst." caption="Das Journal: jede Änderung, die neueste zuerst, gefiltert nach dem, was du suchst." %}
 
-{% include screenshot.html name="lookup-risk" alt="Der Reiter Risiko mit den eigenen Regeln und ihren Befunden über den Kennzahlen des Portfolios und dem Abschnitt Crashes." caption="Deine eigenen Regeln und ihre Befunde, über den Risikokennzahlen mit der Reihe, über die sie gemessen sind." %}
+{% include screenshot.html name="lookup-risk" alt="Die Seite Risiko mit den eigenen Regeln und ihren Befunden über den Kennzahlen des Portfolios." caption="Deine eigenen Regeln und ihre Befunde, über den Risikokennzahlen mit der Reihe, über die sie gemessen sind." %}
 
 ### Zahlen, die sagen, wie sie berechnet wurden
 

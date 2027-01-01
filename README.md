@@ -153,9 +153,9 @@ stood before.
 
 ## See it in action
 
-A quick tour of the portfolio view — switching the accent colour (violet, teal,
-coral), flipping to dark mode, and a custom strategy classification showing the
-target-vs-actual allocation with per-category drift for rebalancing:
+A quick tour of two dashboards: "Holdings" in each accent colour (violet, teal,
+coral) and in dark mode, then "Allocation & targets" with a custom strategy
+classification, its actual and target weights and the drift of each category:
 
 ![Portfolixir tour: accent colours, dark mode, and target-vs-actual rebalancing](docs/screenshots/tour.gif)
 

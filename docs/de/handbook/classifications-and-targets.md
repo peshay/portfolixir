@@ -13,7 +13,7 @@ order: 7
 
 Unter Klassifizierungen ordnest du deine Wertpapiere in Bäume aus Kategorien: die eingebauten Bäume Anlageklasse und Währung, die jedes Wertpapier von selbst füllt, und eigene Bäume mit Namen und Farben, die du wählst. Die Übersicht hat eine Zeile je Baum mit seinen Kategorien und Ebenen, wie viele Wertpapiere zugeordnet sind und wie viele nicht, und dem Soll-Plan, den er trägt; + legt einen neuen Baum an. Ein geöffneter Baum zeigt jede Kategorie mit „Positionen“, „Wert“, „Einstand“ und „Ergebnis“, in Euro, für die Positionen, die heute in ihr stehen. Die Ansichtswahl unter dem Namen des Baums, „Alles“ oder eine deiner Ansichten, legt fest, welche Positionen jede Zahl zählt. Unter einem eigenen Baum hält der Bereich „Soll-Plan“ das Zielgewicht je Kategorie und das Cash-Ziel dieser Ansicht. Die Abweichung vom Plan liest du auf dem Dashboard Allokation & Ziele.
 
-{% include screenshot.html name="lookup-classifications-and-targets" alt="Ein Klassifizierungsbaum mit seinen Kategorien und ihren Zahlen, darunter der Soll-Plan." caption="Jede Kategoriezeile zeigt „Positionen“, „Wert“, „Einstand“ und „Ergebnis“ für das, was heute in ihr steht." %}
+{% include screenshot.html name="lookup-classifications-and-targets" alt="Ein Klassifizierungsbaum: das Formular für eine neue Kategorie über den Kategorien, jede mit Positionen, Wert, Einstand und Ergebnis." caption="Jede Kategoriezeile zeigt „Positionen“, „Wert“, „Einstand“ und „Ergebnis“ für das, was heute in ihr steht." %}
 
 ## Was du tun kannst
 
