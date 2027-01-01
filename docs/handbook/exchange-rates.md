@@ -11,14 +11,14 @@ order: 8
 
 ## What you see here
 
-Exchange rates and valuation has no screen of its own: it explains how the values on Wealth, Securities and Accounts & depots come about. Each position is valued at its newest price, a stored close or your own last buy or sell, and converted into the portfolio's base currency at rates stored against the euro; the rates for an imported history arrive by themselves in the background. A price older than the data-quality threshold reads "stale" with its date. A position with no price, or with no exchange rate, is named as not valued instead of counting as zero. Cash is part of the portfolio: the total cash, the total including cash and the cash quote, cash as a share of the whole. An outside account's balance is set directly with Set balance, and its liquidity role decides whether it counts as deployable cash.
+Exchange rates and valuation explains how the values on the dashboards, Securities and Accounts & depots come about; what is stored of each currency, and the buttons that fetch more, stand on Accounts & depots, under Exchange rates. Each position is valued at its newest price, a stored close or your own last buy or sell, and converted into the portfolio's base currency at rates stored against the euro; the rates for an imported history arrive by themselves in the background. A price older than the data-quality threshold reads "stale" with its date. A position with no price, or with no exchange rate, is named as not valued instead of counting as zero. Cash is part of the portfolio: the total cash, the total including cash and the cash quote, cash as a share of the whole. An outside account's balance is set directly with Set balance, and its liquidity role decides whether it counts as deployable cash.
 
 {% include screenshot.html name="lookup-exchange-rates" alt="The Wealth page with its total, its cash and the positions valued in the base currency." caption="Every value here is in the base currency, converted at a stored exchange rate." %}
 
 ## What you can do
 
-- [Bring a position without an exchange rate into the totals](#exchange-rates-and-valuation)
-- [Load the historical rates for an imported history](#exchange-rates-and-valuation)
+- [Bring a position without an exchange rate into the totals](/handbook/accounts-and-depots.html#exchange-rates-1620)
+- [Load the historical rates for an imported history](/handbook/accounts-and-depots.html#exchange-rates-1620)
 - [Find the positions whose price is stale](#exchange-rates-and-valuation)
 - [Set an outside account's balance from your banking app](#cash-and-cash-quote)
 - [Choose whether an account counts as free cash, credit line or reserve](#cash-and-cash-quote)
@@ -51,9 +51,10 @@ balance then counts zero until its currency's first rate and is named under
 the contribution table (see *Contribution by position*). A currency the ECB
 does not publish, and a booking before 1999, are fetched for once; the
 instance does not try again on every start. Without a network it tries
-again at the next start or import. By hand, **Backfill historical rates** in
-Cash flow's exclusion notes, or `scope=history` on the exchange-rate sync
-endpoint and MCP tool, fetches the same series.
+again at the next start or import. By hand, **Fetch historical rates** in the
+section [Exchange rates](/handbook/accounts-and-depots.html#exchange-rates-1620)
+of Accounts & depots, or `scope=history` on the exchange-rate sync endpoint and
+MCP tool, fetches the same series.
 
 **A first import's trades get their settlement legs from the same run**
 (issue #1196, ADR-0015). An import stores the two legs of a dollar share

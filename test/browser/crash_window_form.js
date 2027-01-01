@@ -39,6 +39,8 @@ const read = (page) =>
       focus: box(active),
       form: box(form),
       words: form && form.innerText,
+      fields: form && Math.max(...[...form.querySelectorAll("label")].map((label) => box(label).bottom)),
+      buttons: form && [...form.querySelectorAll("button")].map(box),
       top: document.querySelector(".topbar").getBoundingClientRect().bottom,
       bottom: tabs && tabs.getClientRects().length ? tabs.getBoundingClientRect().top : window.innerHeight
     };
@@ -85,6 +87,9 @@ async function run(browser) {
       opened += 1;
       if (seen.field !== "window[name]") errors.push(at + "the focus is on " + (seen.field || seen.role || seen.tag) + ", not in the name's field");
       if (!inside(seen.form, seen)) errors.push(at + "the form is at " + JSON.stringify(seen.form) + ", outside " + seen.top + " to " + seen.bottom);
+      const [save, cancel] = seen.buttons;
+      if (save.top !== cancel.top) errors.push(at + "the two buttons stand on two lines");
+      if (phone && save.top < seen.fields) errors.push(at + "the buttons stand beside a field");
       if (!seen.words.includes(title)) errors.push(at + "the form reads „" + seen.words + "“, not „" + title + "“");
     };
     const returns = async (key, role, after) => {

@@ -382,8 +382,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   the level switch on the widget, for this page only until you press **Keep
   view**; the benchmark picker sets the same benchmarks Wealth uses. **Data
   notes** stands only while a
-  note exists; syncing exchange rates
-  stays on Wealth, linked. **Contribution by position** is Wealth's table
+  note exists; a missing exchange rate leads to Accounts & depots, where
+  **Exchange rates** fetches it. **Contribution by position** is Wealth's table
   (also L and XL, the largest contributions with their bar). **Positions**
   keeps its column picker, the columns picked once for Wealth and every
   dashboard. **Cash accounts** lists each balance (also S, the cash). Each

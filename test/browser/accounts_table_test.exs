@@ -15,7 +15,18 @@ defmodule PortfolixirWeb.Browser.AccountsTableTest do
   use ExUnit.Case, async: false
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
-  import Portfolixir.WorldFixtures, only: [add_depot: 2, base_world: 1, cash!: 2, deposit!: 3]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      cash!: 2,
+      cash!: 3,
+      deposit!: 3,
+      deposit!: 4,
+      put_rate!: 3
+    ]
+
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
@@ -101,10 +112,28 @@ defmodule PortfolixirWeb.Browser.AccountsTableTest do
     assert found["chips"] == []
   end
 
+  # User story (#1620; the closing act's design critic):
+  # As the operator on a phone whose figures leave a currency out,
+  # I want each currency's rates and its first booking before them in view,
+  # so that I see which of the two fetches helps without dragging the table.
+  #
+  # Acceptance criteria (in Inter and in the fallback font, at 390 px):
+  # - A currency booked before its rates begin and one without any rate: no
+  #   cell of the table is cut by its frame or by the cell beside it.
+  # - The table stands under its heading, without room for a fetch that says
+  #   nothing yet.
+  # - That the two buttons answer a thumb is the touch walk's
+  #   (touch_and_focus_test).
+  test "the exchange rates fit a phone", %{found: found} do
+    assert found["rates"] == []
+  end
+
   # A pair with one set of buckets, a scope and a tag; a pair with a set each,
   # one of them a tag with a long name; a cash account of its own with a name
   # of one long word and no bucket. The first account's balance has seven
-  # digits, the widest the table's bound was measured with.
+  # digits, the widest the table's bound was measured with. Two accounts in a
+  # currency of their own, one with rates that begin after its booking, one
+  # with none.
   defp world! do
     muster = base_world(cash_name: "Test-Cash", depot_name: "Depot Muster")
 
@@ -116,6 +145,13 @@ defmodule PortfolixirWeb.Browser.AccountsTableTest do
 
     cash!(muster.portfolio, "Haushaltsgemeinschaftsruecklagenkonto")
     deposit!(muster, "4230150.15", ~D[2026-01-02])
+
+    for {name, currency} <- [{"Dollarkonto", "USD"}, {"Frankenkonto", "CHF"}] do
+      foreign = %{muster | cash: cash!(muster.portfolio, name, currency)}
+      deposit!(foreign, "60", ~D[2026-01-02], currency: currency)
+    end
+
+    put_rate!("USD", ~D[2026-02-02], "1.0832")
 
     wealth = bucket!(%{name: "Wealth", dimension: "scope", color: @wealth})
     long_term = bucket!(%{name: "Langfristig", color: @long_term})

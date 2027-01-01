@@ -1612,10 +1612,12 @@ defmodule PortfolixirWeb.Risk.CrashSection do
           />
         </label>
       <% end %>
-      <button type="submit" class="button-primary"><%= gettext("Save") %></button>
-      <button type="button" class="button-ghost" phx-click="crash_cancel" phx-target={@myself}>
-        <%= gettext("Cancel") %>
-      </button>
+      <div class="crash-edit-form__actions">
+        <button type="submit" class="button-primary"><%= gettext("Save") %></button>
+        <button type="button" class="button-ghost" phx-click="crash_cancel" phx-target={@myself}>
+          <%= gettext("Cancel") %>
+        </button>
+      </div>
       <ul :if={@errors != []} class="crash-form__errors" role="alert">
         <li :for={error <- @errors}><%= error %></li>
       </ul>
@@ -1664,10 +1666,12 @@ defmodule PortfolixirWeb.Risk.CrashSection do
           required
         />
       </label>
-      <button type="submit" class="button-primary"><%= gettext("Create") %></button>
-      <button type="button" class="button-ghost" phx-click="crash_cancel" phx-target={@myself}>
-        <%= gettext("Cancel") %>
-      </button>
+      <div class="crash-edit-form__actions">
+        <button type="submit" class="button-primary"><%= gettext("Create") %></button>
+        <button type="button" class="button-ghost" phx-click="crash_cancel" phx-target={@myself}>
+          <%= gettext("Cancel") %>
+        </button>
+      </div>
       <ul :if={@errors != []} class="crash-form__errors" role="alert">
         <li :for={error <- @errors}><%= error %></li>
       </ul>

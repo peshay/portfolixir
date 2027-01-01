@@ -60,6 +60,11 @@ defmodule PortfolixirWeb.LiveComponentPayloadTest do
         {"/portfolios", "row_merge", %{"kind" => "cash", "id" => cash.id}, "#merge-dialog"},
         {"/portfolios", "row_merge", %{"kind" => "depot", "id" => depot.id}, "#merge-dialog"}
       ],
+      # #1620: the rates' two fetches, a section mounted with the page. The
+      # tests' provider is a fake.
+      PortfolixirWeb.PortfolioAccounts.ExchangeRates => [
+        {"/portfolios", "dismiss_result", %{}, "#exchange-rates"}
+      ],
       # ADR-0050 §9 (L5b): the security merge of the securities page.
       PortfolixirWeb.Securities.MergeDialog => [
         {"/securities", "row_action", %{"action" => "merge", "id" => security.id},

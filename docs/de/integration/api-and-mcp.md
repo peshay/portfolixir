@@ -6239,6 +6239,17 @@ Scope-Leiter).
   Paare werden durch Triangulation abgeleitet, und `GBX` (Pence) wird als
   `GBP × 100` behandelt.
   `limit` behält die jüngsten Kurse (Standard 50000, max. 200000).
+  Neben den Zeilen, gleich bei welchem Limit, sagt `coverage`, was von jeder
+  Währung gespeichert ist, die die Instanz nutzt (#1620): `{currency,
+  first_date, newest_date, newest_rate, first_booking_date, gap}`, eine je
+  Währung eines Kontos, der Basis eines Portfolios, einer Buchung oder eines
+  gebuchten Wertpapiers, ohne den EUR-Hub und mit `GBX` als `GBP`. `gap` ist
+  wahr, wo eine Buchung in der Währung älter ist als ihr erster gespeicherter
+  Kurs oder keiner gespeichert ist: Dort helfen die heutigen Kurse nicht,
+  `scope=history` schon, wo der Anbieter den Tag veröffentlicht. `limit=1`
+  liefert die Abdeckung mit einer Zeile. Die Ansicht für Menschen ist der
+  Abschnitt **Wechselkurse** unter Konten & Depots
+  (`/portfolios#exchange-rates`).
   Jeder Wechselkurs, den ein Schreibweg speichert, ist wie ein Kurs begrenzt:
   positiv, auf seine 15 Nachkommastellen gerundet, und nicht nach morgen
   datiert. Eine Synchronisierung verwirft einen Anbieterkurs außerhalb der
@@ -6270,9 +6281,9 @@ Scope-Leiter).
   Anbieterfehler oder Kurse, die die Datenbank nicht speichern kann, liefern
   `502 Bad Gateway`, und nichts wird gespeichert. Ein Backfill läuft zur Zeit:
   Während einer läuft, liefert ein zweiter `409 Conflict`. Die menschliche
-  Sicht ist die
-  Schaltfläche **Historische Wechselkurse nachladen** in den Ausschluss-Hinweisen
-  auf `/cashflow`. Seit Issue #1120 (Sprint-20-D-5) führt die Instanz dieses
+  Sicht ist der
+  Abschnitt **Wechselkurse** unter Konten & Depots
+  (`/portfolios#exchange-rates`) mit einer Schaltfläche je `scope`. Seit Issue #1120 (Sprint-20-D-5) führt die Instanz dieses
   Backfill auch **von selbst** aus, einmal, nach ihrem Start-Abgleich und
   nach einem Import, wenn eine Buchung oder ein Verrechnungskonto in einer
   Nicht-EUR-Währung vor dem frühesten gespeicherten Kurs dieser Währung

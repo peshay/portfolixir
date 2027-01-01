@@ -1127,7 +1127,8 @@ Wealth's data notes: why a total can differ from what is expected —
 positions without a price or a rate, at a trade price or an old quote,
 cash without a rate, negative holdings, bonds on two scales, quotes that
 contradict their bookings, bookings dated before 1970. Drawn only while a
-note exists; syncing exchange rates stays on Wealth, linked. **Row** only.
+note exists; a missing rate leads to **Exchange rates** on Accounts & depots,
+which fetches it. **Row** only.
 
 **Source:**
 

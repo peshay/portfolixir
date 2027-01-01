@@ -127,16 +127,12 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       target: "#securities-panel > .toolbar"
     },
     %{
-      name: "Wechselkurse auf Vermögen abrufen →",
-      label: "Sync exchange rates on Wealth →",
+      name: "Wechselkurse nachladen →",
+      label: "Fetch exchange rates →",
       starter: "holdings",
       kind: "data_notes",
-      # Wealth, where the remedy „Wechselkurse synchronisieren“ stands: its
-      # first figure. The link landing on the remedy itself waits for the
-      # pages' sprint (the Sprint 42 plan, „Left out“: the link and the two
-      # exchange-rate remedies go with the pages, ADR-0062's amendment of
-      # 2026-12-17, point 7).
-      target: "#kpi-total"
+      # The section „Wechselkurse“ of Accounts & depots, at its two fetches.
+      target: "#exchange-rates h2"
     },
     %{
       name: "Neue Abrechnung erfassen →",

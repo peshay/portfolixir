@@ -18,9 +18,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
   two scales and the quotes that contradict their bookings (the securities'
   data-quality findings, `GET /api/v1/securities?data_quality=…`).
 
-  A remedy that writes — „Wechselkurse abrufen“ — stays on Wealth: the
-  dashboard's note links there (ADR-0022's amendment of 2026-11-21, point
-  3). Sprint 32 D-8: the merge with the kind „Datenqualität“ waits for its
+  A remedy that writes — fetching exchange rates — is no widget's: the note
+  links to the section „Wechselkurse“ of Accounts & depots (ADR-0022's
+  amendment of 2026-11-21, point 3; ADR-0062's second amendment of
+  2027-01-01, point 4). Sprint 32 D-8: the merge with the kind „Datenqualität“ waits for its
   own board.
   """
   use Phoenix.Component
@@ -36,6 +37,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Dashboard.Widgets.CashflowSection
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityNames
@@ -596,7 +598,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
       </:info>
       <.notes :if={@shown} f={@f} prefix={"dashboard-data-notes" <> @item.uid}>
         <:fx_sync>
-          <a href="/portfolio" data-role="data-notes-fx-link"><%= gettext("Sync exchange rates on Wealth →") %></a>
+          <a href={CashflowSection.rates_path()} data-role="data-notes-fx-link"><%= gettext("Fetch exchange rates →") %></a>
         </:fx_sync>
       </.notes>
       <p :if={not @shown} class="hint" data-role="data-notes-none">

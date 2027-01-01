@@ -5675,6 +5675,16 @@ level (d)).
   against the EUR hub (`1 base_currency = rate quote_currency`); other pairs are
   derived by triangulation, and `GBX` (pence) is handled as `GBP × 100`.
   `limit` keeps the most recent rates (default 50000, max 200000).
+  Beside the rows, and whatever the limit, `coverage` says what is stored of
+  each currency the instance uses (#1620): `{currency, first_date,
+  newest_date, newest_rate, first_booking_date, gap}`, one per currency of an
+  account, a portfolio's base, a booking or a booked security, without the
+  EUR hub and with `GBX` read as `GBP`. `gap` is true where a booking in the
+  currency is older than its first stored rate, or none is stored: today's
+  rates do not help there, `scope=history` does, where the provider publishes
+  the day. `limit=1` answers the coverage with one row. The human view is the
+  section **Exchange rates** of Accounts & depots
+  (`/portfolios#exchange-rates`).
   Every rate a writer stores is bounded like a quote: positive once rounded
   to its 15 decimal places, and dated no later than tomorrow. A sync drops a
   provider rate outside the bound instead of failing the run, and the
@@ -5700,8 +5710,8 @@ level (d)).
   `422` naming `scope`, and a provider failure, or rates the database cannot
   store, returns `502 Bad Gateway` with nothing stored. One backfill runs at a
   time: while one runs, a second answers `409 Conflict`. The
-  human view is the **Backfill historical rates** control inside the
-  exclusion notes on `/cashflow`. Since issue #1120 (Sprint 20 D-5) the
+  human view is the section **Exchange rates** of Accounts & depots
+  (`/portfolios#exchange-rates`) with a button for each scope. Since issue #1120 (Sprint 20 D-5) the
   instance also runs this backfill **by itself**, once, after its boot sync
   and after an import, when a booking or a cash account in a non-EUR
   currency predates that currency's earliest stored rate, unless background

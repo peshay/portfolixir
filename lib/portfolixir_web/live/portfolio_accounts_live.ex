@@ -8,7 +8,9 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
   Bucket membership is editable as chips with a popover picker, creation runs
   through a single dialog (`PortfolixirWeb.PortfolioAccounts.AccountFormDialog`),
   and the minimal read-only list of every portfolio record stays (ADR-0024
-  modification 1: no invisible writable resource). No portfolio decision
+  modification 1: no invisible writable resource), and the exchange rates are
+  fetched in a section of their own
+  (`PortfolixirWeb.PortfolioAccounts.ExchangeRates`). No portfolio decision
   appears anywhere — the internal compatibility binding resolves to one
   deterministic default portfolio.
   """
@@ -31,6 +33,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.PortfolioAccounts.AccountFormDialog
+  alias PortfolixirWeb.PortfolioAccounts.ExchangeRates
   alias PortfolixirWeb.PortfolioAccounts.MergeDialog
   alias PortfolixirWeb.PortfolioAccounts.MergeRecords
   alias PortfolixirWeb.PortfolioAccounts.RenameDialog
@@ -305,6 +308,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
             <.account_menu :if={@account_menu} menu={@account_menu} split_pairs={@split_pairs} rows={@rows} />
           <% end %>
         </section>
+
+        <.live_component module={ExchangeRates} id="exchange-rates" accounts={@cash_accounts} />
 
         <%!-- ADR-0050 §12 (Sprint 17 V1, pick G2-A): every merge, newest
              first, read-only — after the accounts it changed, before the

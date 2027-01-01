@@ -424,8 +424,9 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   oder Wert) und Ebene wechseln am Widget, nur für diese Seite, bis du
   **Ansicht merken** drückst; die
   Benchmark-Auswahl setzt dieselben Benchmarks, die Vermögen nutzt.
-  **Datenhinweise** steht nur, solange ein Hinweis besteht; Wechselkurse
-  abrufen bleibt auf Vermögen, verlinkt. **Beitrag je Position** ist die
+  **Datenhinweise** steht nur, solange ein Hinweis besteht; ein fehlender
+  Wechselkurs führt zu Konten & Depots, wo **Wechselkurse** ihn holt.
+  **Beitrag je Position** ist die
   Tabelle von Vermögen (auch L und XL, die größten Beiträge mit ihrem
   Balken). **Positionen** behält seine Spaltenauswahl, die einmal
   gewählten Spalten für Vermögen und jedes Dashboard. **Verrechnungskonten**

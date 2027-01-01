@@ -2939,6 +2939,18 @@ defmodule PortfolixirWeb.Api.V1.JSON do
     }
   end
 
+  @doc "What is stored of one used currency's rates (`Portfolixir.Fx.Coverage`)."
+  def rate_coverage(row) do
+    %{
+      currency: row.currency,
+      first_date: date(row.first_date),
+      newest_date: date(row.newest_date),
+      newest_rate: decimal(row.newest_rate),
+      first_booking_date: date(row.first_booking_date),
+      gap: row.gap
+    }
+  end
+
   def fx_sync_result(%{provider: provider, status: status, upserted: upserted} = result) do
     %{
       provider: Atom.to_string(provider),

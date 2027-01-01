@@ -27,7 +27,8 @@ defmodule Portfolixir.Fx.HistoryGaps do
   tries again.
 
   Read-only except `record_sought/1`; four grouped queries and one
-  settings read, issued by the background trigger, never by a read path.
+  settings read, issued by the background trigger and by the one read of
+  what is stored per currency (`Portfolixir.Fx.Coverage`).
   """
 
   import Ecto.Query
@@ -77,9 +78,12 @@ defmodule Portfolixir.Fx.HistoryGaps do
   def record_sought(currencies) when is_list(currencies),
     do: Settings.add_fx_history_sought(currencies)
 
-  # `%{currency => earliest booking date}` over the four ways a booking is
-  # in a currency, GBX read as GBP and the hub left out.
-  defp earliest_bookings do
+  @doc """
+  `%{currency => earliest booking date}` over the four ways a booking is in
+  a currency (see the module doc), GBX read as GBP and the hub left out.
+  """
+  @spec earliest_bookings() :: %{String.t() => Date.t()}
+  def earliest_bookings do
     own =
       from(t in Transaction,
         where: not is_nil(t.currency_code),
@@ -140,8 +144,10 @@ defmodule Portfolixir.Fx.HistoryGaps do
     |> Map.new()
   end
 
-  defp stored_currency(nil), do: nil
-  defp stored_currency(@hub), do: nil
-  defp stored_currency("GBX"), do: "GBP"
-  defp stored_currency(code) when is_binary(code), do: code
+  @doc "The currency whose stored rate converts `code`: GBP for GBX, nil for the hub."
+  @spec stored_currency(String.t() | nil) :: String.t() | nil
+  def stored_currency(nil), do: nil
+  def stored_currency(@hub), do: nil
+  def stored_currency("GBX"), do: "GBP"
+  def stored_currency(code) when is_binary(code), do: code
 end

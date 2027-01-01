@@ -124,7 +124,6 @@ const SMALL = [
   ".icon-mini",
   ".soll-positions-toggle",
   ".quick-assign-select",
-  ".section-head > .button-secondary",
   ".section-head-controls select",
   ".control-bar__group > select",
   ".current-only-label > input",
