@@ -637,10 +637,11 @@ Einmal-gekauft-Paar und die beiden IRRs auf identischen Flüssen, unter einem
 Jahr die beiden MWRs. Jede Seite wird nach ihren eigenen Tagen ohne Geld
 gefragt: Ein Portfolio, das am zehnten Tag all sein Geld verloren hat, zeigt
 `—` neben der eigenen MWR der Benchmark. Wurde das Geld des Portfolios
-ausgezahlt, sagt die Zeile für beide „keine Angabe, Tage ohne Geld“. Ein
-Fluss
-vor dem ersten Kurs der Benchmark bleibt außen vor, und der Block nennt das
-abgedeckte Fenster. Das synthetische Portfolio ist reibungsfrei, was den
+ausgezahlt, sagt die Zeile für beide „keine Angabe, Tage ohne Geld“.
+Beginnen die Kurse der Benchmark später als der Zeitraum, nennt der Block
+ihren ersten Kurs: „ab dem ersten Kurs am 28.11.2026: 2 Flüsse bis dahin gehen
+über den Anfangswert ein“. Ein Fluss davor wird nicht an seinem Tag angelegt,
+er steckt im Wert, mit dem der Vergleich beginnt. Das synthetische Portfolio ist reibungsfrei, was den
 Vergleich gegen das reale Portfolio verzerrt — die konservative Richtung.
 Eine Zeile unter den Zeilen nennt, wie groß diese Verzerrung war: „Im
 Zeitraum gezahlt: Gebühren … · Steuern … — die Benchmark zahlt keine.“ —

@@ -73,6 +73,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     )
   end
 
+  # What a benchmark first closed on `first_close` covers of the year: the days
+  # after it, or none without a close.
+  defp late_window(first_close) do
+    %{
+      start_date: first_close && Date.add(first_close, 1),
+      end_date: @year.end_date,
+      rebase_day: first_close
+    }
+  end
+
   # The benchmark card over the last year, across all portfolios.
   defp card(comparisons, assigns \\ []) do
     render_component(
@@ -324,25 +334,30 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   # so that a shorter benchmark history never reads as a shorter portfolio.
   #
   # Acceptance criteria:
-  # - The line names the covered window's first day and counts the flows
-  #   before it; one flow is no plural.
+  # - The line names the benchmark's first close, as its row in the table and
+  #   the ⓘ do, not the day after it on which the covered window begins
+  #   (#1609), and counts the flows until then; one flow is no plural.
   # - Without a covered window it says so and names no day.
   # - A benchmark that leaves nothing out has no line.
   # - The ⓘ does not claim that every benchmark was held throughout.
-  test "the coverage line names the first day and counts the flows left out" do
-    march = ~D[2025-03-02]
+  test "the coverage line names the first close and counts the flows until then" do
+    march = ~D[2025-03-01]
 
     assert text(card([comparison()]), "#tip-benchmark") =~
              "held from the period's start, or from its first close where that is later"
 
-    for {locale, first_day, flows, line} <- [
+    for {locale, first_close, flows, line} <- [
           {"en", march, 0, nil},
-          {"en", march, 1, "from 2025-03-02 — 1 earlier flow enters through the opening value"},
-          {"en", march, 2, "from 2025-03-02 — 2 earlier flows enter through the opening value"},
+          {"en", march, 1,
+           "from its first close on 2025-03-01: 1 flow until then enters through the opening value"},
+          {"en", march, 2,
+           "from its first close on 2025-03-01: 2 flows until then enter through the opening value"},
           {"en", nil, 1, "no covered window — 1 flow before the benchmark's first priced day"},
           {"en", nil, 2, "no covered window — 2 flows before the benchmark's first priced day"},
-          {"de", march, 1, "ab 02.03.2025 — 1 früherer Fluss geht über den Anfangswert ein"},
-          {"de", march, 2, "ab 02.03.2025 — 2 frühere Flüsse gehen über den Anfangswert ein"},
+          {"de", march, 1,
+           "ab dem ersten Kurs am 01.03.2025: 1 Fluss bis dahin geht über den Anfangswert ein"},
+          {"de", march, 2,
+           "ab dem ersten Kurs am 01.03.2025: 2 Flüsse bis dahin gehen über den Anfangswert ein"},
           {"de", nil, 1,
            "kein abgedecktes Fenster — 1 Fluss vor dem ersten bepreisten Tag der Benchmark"},
           {"de", nil, 2,
@@ -352,11 +367,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
 
       late =
         comparison(
-          window: %{start_date: first_day, end_date: ~D[2025-12-31]},
+          window: late_window(first_close),
           excluded_flows: List.duplicate(%{date: ~D[2025-01-15], amount: Decimal.new(500)}, flows)
         )
 
-      row = {locale, first_day, flows}
+      row = {locale, first_close, flows}
 
       assert {row, texts(card([late]), "[data-role='benchmark-coverage']")} ==
                {row, List.wrap(line)}
@@ -449,12 +464,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   #
   # Acceptance criteria:
   # - A card that says all it can prints its name, each benchmark's row and the
-  #   costs, and nothing else; the ⓘ prints no figure.
+  #   costs, and nothing else; the ⓘ prints no figure beside the first close's
+  #   day.
   test "the card prints the comparison and the costs, and no figure for the rest" do
     drawn =
       card([
         comparison(
-          window: %{start_date: ~D[2025-03-02], end_date: ~D[2025-12-31]},
+          window: late_window(~D[2025-03-01]),
           excluded_flows: [%{date: ~D[2025-01-15], amount: Decimal.new(500)}],
           costs_paid: %{
             fees: Decimal.new("7"),
@@ -470,13 +486,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
 
     assert text(rows) ==
              "Bench ETF savings plan: +50.00 EUR bought once: +20.0% vs +10.0% · MWR: +4.0% vs +3.0% " <>
-               "from 2025-03-02 — 1 earlier flow enters through the opening value"
+               "from its first close on 2025-03-01: 1 flow until then enters through the opening value"
 
     assert text(costs, sep: "") ==
              "Paid in the period: fees\u00a07.00 EUR · taxes\u00a01.50 EUR; the benchmark pays none. " <>
                "1 cost in USD has no stored rate on its booking day and is not included."
 
-    refute text(drawn, "#tip-benchmark") =~ ~r/\d/
+    refute drawn |> text("#tip-benchmark") |> String.replace("2025-03-01", "") =~ ~r/\d/
   end
 
   # User story (S40 V2; ADR-0046's amendment of 2026-12-12, points 2 and 5):
