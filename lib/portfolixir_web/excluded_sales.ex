@@ -62,6 +62,24 @@ defmodule PortfolixirWeb.ExcludedSales do
   end
 
   @doc """
+  What the section „Trades“ leaves out, in its foot: each reason's count with
+  the securities it names, „1 Verkauf ohne gespeicherten Kurs (Velden Water
+  AG)“, joined by "; ", or `nil` where nothing is left out. What a reason
+  means stands in the section's ⓘ (`definitions/0`).
+  """
+  @spec left_out(map()) :: String.t() | nil
+  def left_out(by_reason) do
+    case for(
+           reason <- @reasons,
+           %{count: count, securities: names} when count > 0 <- [Map.get(by_reason, reason)],
+           do: "#{label(reason, count)} (#{Enum.join(names, ", ")})"
+         ) do
+      [] -> nil
+      sales -> gettext("In no figure: %{sales}", sales: Enum.join(sales, "; "))
+    end
+  end
+
+  @doc """
   Whether `by_reason` holds a reason the rate backfill can fix: a sale with
   no stored rate at its close date, or a buy with no figure in the sale's
   currency (board `ux-design-2026-11-03-sprint23-i1`, Income; #1359). The

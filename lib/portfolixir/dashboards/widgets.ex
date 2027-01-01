@@ -943,6 +943,39 @@ defmodule Portfolixir.Dashboards.Widgets do
       period: :none,
       scope: :none,
       compact: true
+    },
+    %{
+      key: "realized_gains",
+      title: "Trades",
+      group: "cashflow",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/realized_gains"],
+        function: {Portfolixir.Portfolios.RealizedGains, :report, 1},
+        note:
+          "summary as three figures; annual as a row per year, each opening its months; and " <>
+            "trades, a row per closed trade, the newest first."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
+    },
+    %{
+      key: "sale_hindsight",
+      title: "After the sale",
+      group: "cashflow",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/sales/hindsight"],
+        function: {Portfolixir.Portfolios.Performance.SaleHindsight, :report, 1},
+        note:
+          "rows with their four spans against the comparison chosen in the widget: benchmark " <>
+            "none, rate:<decimal> or security:<id>, or include=reinvestment; without a " <>
+            "choice the first flagged benchmark."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
     }
     # --- S45 C end ---
   ]
@@ -1248,6 +1281,8 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("income"), do: pgettext("widget kind", "Income")
   def title("external_flows"), do: pgettext("widget kind", "Deposits & withdrawals")
   def title("costs"), do: pgettext("widget kind", "Costs")
+  def title("realized_gains"), do: pgettext("widget kind", "Trades")
+  def title("sale_hindsight"), do: pgettext("widget kind", "After the sale")
   # --- S45 C end ---
   def title(_key), do: nil
 

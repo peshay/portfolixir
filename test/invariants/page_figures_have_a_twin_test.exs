@@ -435,6 +435,10 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     {"lib/portfolixir_web/live/dashboard/widgets/line.ex",
      "PortfolixirWeb.Dashboard.Widgets.Line.path/3"} =>
       "the line widget's SVG path: the span between low and high for the y scale",
+    {"lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex",
+     "PortfolixirWeb.Dashboard.Widgets.MonthlyReturns.step/2"} =>
+      "a cell's shade, which of the six fixed steps the month's return lies in; " <>
+        "the return is printed from the read",
     {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex",
      "PortfolixirWeb.Dashboard.Widgets.PerformanceSection.anchored_returns/2"} =>
       "a benchmark's drawn level, its growth set on the portfolio's level at the " <>
@@ -532,6 +536,18 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
      "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.threshold_pp/0"} =>
       "Allocation.off_target_threshold/0 (a fraction) as the percentage points " <>
         "the screens name",
+    {"lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex",
+     "PortfolixirWeb.Dashboard.Widgets.MonthlyReturns.displayed_sign/2"} =>
+      "the sign of a month's or a year's result in the unit the table prints it in, " <>
+        "for its colour",
+    {"lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex",
+     "PortfolixirWeb.Dashboard.Widgets.MonthlyReturns.figure/2"} =>
+      "the calendar's result of a month or a year in thousands or millions where " <>
+        "the table stands in them; the tooltip has it to the cent",
+    {"lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex",
+     "PortfolixirWeb.Dashboard.Widgets.MonthlyReturns.scale/1"} =>
+      "the largest month in thousands or millions, to pick the unit the whole table " <>
+        "stands in",
     {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex",
      "PortfolixirWeb.Dashboard.Widgets.PerformanceSection.active_rate_percent/1"} =>
       "the chosen fixed rate (a fraction) as the percent the picker's field shows",

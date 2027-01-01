@@ -11,20 +11,36 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, base_world: 1, book_cash!: 4, book_cash!: 5, create_security!: 1]
+    only: [
+      account_trade!: 5,
+      base_world: 0,
+      base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
+      buy!: 3,
+      cash!: 3,
+      create_security!: 1,
+      put_quotes!: 2,
+      put_rate!: 3,
+      sell!: 3
+    ]
 
-  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, document: 1, money: 1, node!: 2, open: 2, settle: 1, text: 2, texts: 2]
 
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
+  alias Portfolixir.Actor
+  alias Portfolixir.Catalog
   alias Portfolixir.Clock
 
   @income "#dashboard-income"
   @flows "#dashboard-external-flows"
   @costs "#dashboard-costs"
+  @trades "#dashboard-realized-gains"
+  @after_sale "#dashboard-sale-hindsight"
 
   # Last year and the year before: whole years in the past, whatever day the
   # test runs on.
@@ -66,8 +82,9 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   # Acceptance criteria:
   # - Every row is GET /api/v1/income's: a year's dividends, interest and sum,
   #   and the months of the year that is open. Opening a year closes the other.
-  # - The five securities that paid most stand with their gross and net, a
-  #   security paid in two currencies once.
+  # - The five securities that paid most stand by gross, which the heading
+  #   says once; the net follows only where it is another figure. A security
+  #   paid in two currencies stands once.
   # - Each position names its payments, the last one, gross, tax and net in
   #   the base currency; one paid in another currency names its own net too.
   # - The foot says that every year counts and no view filters it.
@@ -113,10 +130,12 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     closed = press_year(view, @income, before)
     assert rows(closed, @income, "tr[data-month]") == []
 
+    assert hd(texts(page, @income <> " .cashflow-lists h3")) == "Top contributors, gross"
+
     assert texts(page, @income <> " [data-role='income-contributor']") == [
              "Velden Water AG 440.00 net 402.50",
-             "Norrland Grid AB 80.00 net 80.00",
-             "Interest 12.34 net 12.34"
+             "Norrland Grid AB 80.00",
+             "Interest 12.34"
            ]
 
     shown =
@@ -173,6 +192,173 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
              "/portfolios#exchange-rates"
 
     assert Floki.find(page, @income <> " [data-role='income-position']") == []
+  end
+
+  # User story:
+  # As the operator reading what was withheld for tax,
+  # I want a position's gross, tax and net in one currency down the column and
+  # its own net beside them,
+  # so that 30.00 withheld is never read as dollars beside euros, and the sums
+  # of two payments at two rates are right.
+  #
+  # Acceptance criteria:
+  # - A security paid in two currencies has a row for each, each payment
+  #   converted at its own day's rate: 125 dollars at 1.25 and 55 at 1.10 are
+  #   150.00. The row in the other currency names its net in it.
+  # - „Top contributors“ lists the security once, both rows summed.
+  # - Taxed interest that names no security stands under „Interest“, a coupon
+  #   under its bond, both with their tax.
+  test "a position stands in the base currency and names its own net", %{conn: conn} do
+    put_rate!("USD", ~D[2025-04-09], "1.25")
+    put_rate!("USD", ~D[2025-10-06], "1.10")
+    world = base_world()
+    dollars = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
+    payer = create_security!(name: "Dollar Payer", currency: "USD")
+    bond = create_security!(name: "Rail Bond 2031", asset_class: "bond")
+    dividend = %{security_id: payer.id, currency_code: "USD"}
+
+    book_cash!(dollars, "dividend", "100.00", ~D[2025-04-15], Map.put(dividend, :taxes, "25.00"))
+    book_cash!(world, "dividend", "30.00", ~D[2025-06-02], security_id: payer.id)
+    book_cash!(world, "interest", "36.81", ~D[2025-06-30], taxes: "13.19")
+    book_cash!(world, "interest", "7.50", ~D[2025-09-15], security_id: bond.id, taxes: "2.50")
+    book_cash!(dollars, "dividend", "44.00", ~D[2025-10-15], Map.put(dividend, :taxes, "11.00"))
+
+    page = document(open_section(conn, "income"))
+
+    assert texts(page, @income <> " .income-positions thead th") ==
+             ["Security", "Payments", "Last payment", "Gross", "Withheld tax", "Net"]
+
+    assert texts(page, @income <> " [data-role='income-position']") == [
+             "Dollar Payer 2 2025-10-15 150.00 30.00 120.00 144.00 USD",
+             "Interest 1 2025-06-30 50.00 13.19 36.81",
+             "Dollar Payer 1 2025-06-02 30.00 – 30.00",
+             "Rail Bond 2031 1 2025-09-15 10.00 2.50 7.50"
+           ]
+
+    assert texts(page, @income <> " [data-role='income-contributor']") == [
+             "Dollar Payer 180.00 net 150.00",
+             "Interest 50.00 net 36.81",
+             "Rail Bond 2031 10.00 net 7.50"
+           ]
+  end
+
+  # User story (security review 2026-10-12, K07; #1293):
+  # As the operator whose payments have no stored rate,
+  # I want them out of every figure and their year kept with the reason,
+  # so that I read a total for what it is, and no year reads as one without
+  # income.
+  #
+  # Acceptance criteria:
+  # - A year with nothing but such payments keeps its row: its sum is a dash
+  #   that says how many could not be converted, never "0.00".
+  # - The note names each currency with its securities and says „Interest“ for
+  #   the interest that names none.
+  # - 100.00 EUR and 3,300.00 TWD are nowhere 3,400.00.
+  test "a year no rate converts keeps its row and says why it has no sum", %{conn: conn} do
+    world = base_world()
+    dollars = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
+    taipei = %{world | cash: cash!(world.portfolio, "Taipei Cash", "TWD")}
+    payer = create_security!(name: "Payer Inc")
+    dollar_payer = create_security!(name: "Dollar Payer", currency: "USD")
+    taipei_payer = create_security!(name: "Taipei Payer", currency: "TWD")
+
+    book_cash!(dollars, "dividend", "20.00", ~D[2024-03-01],
+      security_id: dollar_payer.id,
+      currency_code: "USD"
+    )
+
+    book_cash!(dollars, "interest", "5.00", ~D[2024-09-30], currency_code: "USD")
+    book_cash!(world, "dividend", "100", ~D[2025-03-14], security_id: payer.id)
+
+    book_cash!(taipei, "dividend", "3300", ~D[2025-03-17],
+      security_id: taipei_payer.id,
+      currency_code: "TWD"
+    )
+
+    view = open_section(conn, "income")
+    page = document(view)
+    unconverted = "2 payments not convertible — in no total"
+
+    assert rows(page, @income) ==
+             [["2025", "100.00", "–", "100.00"], ["2024", "–", "–", "– " <> unconverted]]
+
+    assert attribute(page, @income <> " tr[data-year='2024'] [data-lead] span[title]", "title") ==
+             unconverted
+
+    assert text(page, @income <> " [data-role='income-excluded'] .widget-warning__text") ==
+             "3 payments without an exchange rate, in no figure: " <>
+               "TWD (Taipei Payer), USD (Dollar Payer, Interest)"
+
+    assert texts(page, @income <> " [data-role='income-position']") ==
+             ["Payer Inc 1 2025-03-14 100.00 – 100.00"]
+
+    refute render(view) =~ "3,400.00"
+  end
+
+  # User story (#672; #1150):
+  # As the operator opening the sections,
+  # I want each one's ⓘ to say what its figures count, what they leave out and
+  # at which rate they are converted,
+  # so that "income" is not read as all the money that came in, and in German
+  # „Kurs“ keeps meaning a security's price.
+  #
+  # Acceptance criteria:
+  # - The ⓘ of each names what stands in another section, and for deposits and
+  #   withdrawals why the performance's invested capital can differ.
+  # - Income converts at the newest rate on or before the day, the others at
+  #   the day's own; each says that what has none is in no figure.
+  # - In German the ⓘ and the note on what is left out say „Wechselkurs“, never
+  #   „Kurs“ alone.
+  test "each section says what it counts, and German keeps Kurs for a price", %{conn: conn} do
+    pounds =
+      base_world(name: "Pounds", cash_name: "Pound cash", cash_currency: "GBP", depot_name: "P")
+
+    equity = create_security!(name: "Pound Equity", ticker: nil, currency: "GBP")
+    booked = [currency_code: "GBP"]
+    book_cash!(pounds, "deposit", "100", ~D[2026-01-05], booked)
+    buy!(pounds, equity, quantity: "2", price: "10", date: ~D[2026-01-09], currency: "GBP")
+    book_cash!(pounds, "dividend", "3", ~D[2026-02-10], [security_id: equity.id] ++ booked)
+    book_cash!(pounds, "fee", "5", ~D[2026-02-20], booked)
+    sell!(pounds, equity, quantity: "2", price: "30", date: ~D[2026-02-20], currency: "GBP")
+
+    kinds = ~w(income external_flows costs realized_gains)
+    dashboard = dashboard!("Said", stacked(Enum.map(kinds, &{&1, "row"})))
+    address = "/dashboards/#{dashboard.id}"
+    info = " [data-role='section-info'] p"
+    english = conn |> open(address) |> document()
+
+    for {root, said} <- [
+          {@income,
+           ["Realized results, deposits, withdrawals and costs are not in it"] ++
+             ["at the newest stored rate on or before its day"]},
+          {@flows,
+           ["Dividends, interest, realized results and costs are not in it"] ++
+             ["nor are securities delivered in or out and the jump a set balance makes"] ++
+             ["at the rate stored on its own day"]},
+          {@costs, ["Tax refunds are taken off the taxes", "at the rate stored on its own day"]},
+          {@trades,
+           ["income received while a trade was open not included"] ++
+             ["at the rate stored on the day of the sale"]}
+        ],
+        part <- said do
+      assert text(english, root <> info) =~ part, root
+      assert text(english, root <> info) =~ "in no figure and named here", root
+    end
+
+    german = conn |> german() |> open(address) |> document()
+
+    for {root, left_out} <- [
+          {@income, "1 Zahlung ohne Wechselkurs, in keiner Zahl: GBP (Pound Equity)"},
+          {@flows, "1 Buchung ohne Wechselkurs ihres Tages, in keiner Zahl: Pound cash"},
+          {@costs, "1 Kostenbuchung ohne Wechselkurs ihres Tages, in keiner Zahl: GBP"},
+          {@trades, "In keiner Zahl: 1 Verkauf ohne gespeicherten Wechselkurs (Pound Equity)"}
+        ] do
+      said = text(german, root <> info)
+      noted = text(german, root <> " .widget-warning__text")
+      assert {root, noted} == {root, left_out}
+      assert said =~ "Wechselkurs", root
+      refute said <> noted =~ ~r/(zum|kein|ohne|gespeicherte[nr]?) Kurs\b/, root
+    end
   end
 
   # User story (#1611):
@@ -282,6 +468,334 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
              "2 costs without the rate of their day, in no figure: CHF"
   end
 
+  # User story (#1611):
+  # As the operator asking what my sales made,
+  # I want the result, the hit rate and the holding period over every closed
+  # trade, a year's result with its months, and a row per trade,
+  # so that one section answers it, whatever depot a trade sat in.
+  #
+  # Acceptance criteria:
+  # - The three figures, the years and the rows are GET
+  #   /api/v1/realized_gains'; a result carries its sign.
+  # - A trade leads to its security's trades and names its dates, days,
+  #   quantity, cost, proceeds, return a year, result and its percent. One held
+  #   under a year has a dash for the return a year, which says why.
+  # - Ten trades stand before the button that shows every one.
+  test "trades show the route's figures, years and rows", %{conn: conn} do
+    {last, before} = years()
+    world = base_world()
+    grid = create_security!(name: "Norrland Grid AB")
+    water = create_security!(name: "Velden Water AG")
+    buy!(world, grid, quantity: "10", price: "100", date: at(before, 1))
+    sell!(world, grid, quantity: "10", price: "150", fees: "9.90", date: at(last, 3))
+    buy!(world, water, quantity: "20", price: "30", date: at(last, 2))
+    sell!(world, water, quantity: "20", price: "25", date: at(last, 4))
+
+    view = open_section(conn, "realized_gains")
+    page = document(view)
+    route = api_data("/api/v1/realized_gains")
+
+    assert text(page, @trades <> " [data-role='realized-total']") == "+390.10 EUR"
+    assert Decimal.equal?(Decimal.new(route["summary"]["realized_total"]), "390.10")
+    assert text(page, @trades <> " [data-role='realized-hit-rate']") == "50.0%"
+
+    assert text(page, @trades <> " [data-role='realized-holding-period']") ==
+             "#{route["summary"]["average_holding_period_days"]} days"
+
+    assert rows(page, @trades) == [["#{last}", "+390.10"]]
+    months = rows(press_year(view, @trades, last), @trades, "tr[data-month]")
+    assert Enum.slice(months, 1..3) == [["Feb", "–"], ["Mar", "+490.10"], ["Apr", "-100.00"]]
+
+    [short, long] = route["trades"]
+
+    assert trades(page) == [
+             [
+               "Velden Water AG",
+               "#{at(last, 2)} → #{at(last, 4)}",
+               "#{short["holding_period_days"]}",
+               "20",
+               "600.00",
+               "500.00",
+               "– not annualized, under one year of holding",
+               "-100.00 -16.7%"
+             ],
+             [
+               "Norrland Grid AB",
+               "#{at(before, 1)} → #{at(last, 3)}",
+               "#{long["holding_period_days"]}",
+               "10",
+               "1,000.00",
+               "1,490.10",
+               "#{signed_percent(long["annualized_return"])}%",
+               "+490.10 +49.0%"
+             ]
+           ]
+
+    assert Floki.attribute(page, @trades <> " [data-role='realized-trade'] a", "href") ==
+             for(trade <- route["trades"], do: "/securities/#{trade["security_id"]}?tab=trades")
+
+    for month <- 1..9 do
+      buy!(world, water, quantity: "1", price: "10", date: at(before, month))
+      sell!(world, water, quantity: "1", price: "11", date: at(before, month, 20))
+    end
+
+    view = open_section(conn, "realized_gains")
+    assert length(trades(document(view))) == 10
+
+    view
+    |> element(@trades <> " [data-role='cashflow-show-all']", "Show all 11")
+    |> render_click()
+
+    assert length(trades(document(view))) == 11
+  end
+
+  defp trades(page) do
+    for row <- Floki.find(page, @trades <> " [data-role='realized-trade']"),
+        do: texts(row, "th, td")
+  end
+
+  defp signed_percent(fraction),
+    do: fraction |> Decimal.new() |> PortfolixirWeb.Format.signed_percent()
+
+  # Acceptance criteria:
+  # - A sale that no rate converts, or that no rate can convert, is in no
+  #   figure: the foot counts each reason and names its securities. It leads to
+  #   the exchange rates only where one of them helps.
+  # - A quantity sold without a matched buy is named by its security, its day
+  #   and its quantity. Both notes are the foot's warning line, one under the
+  #   other, and the list of the sales stands under its sentence.
+  # - Without a sale the section says so and draws no table.
+  test "trades name the sales they leave out", %{conn: conn} do
+    {last, before} = years()
+    world = base_world()
+    book_cash!(world, "deposit", "500.00", at(before, 1))
+    empty = document(open_section(conn, "realized_gains"))
+
+    assert text(empty, @trades <> " [data-role='realized-gains-empty']") ==
+             "No closed sales booked yet."
+
+    assert Floki.find(empty, @trades <> " table") == []
+
+    dollar =
+      base_world(name: "Abroad", cash_name: "Dollars", cash_currency: "USD", depot_name: "D")
+
+    given = create_security!(name: "Saltmarsh Mining plc", ticker: nil, currency: "USD")
+    buy!(dollar, given, quantity: "10", price: "10", currency: "USD", date: at(before, 2))
+
+    account_trade!(world, "sell", given, at(before, 3),
+      quantity: 10,
+      price: "12",
+      gross_amount: 120
+    )
+
+    sold = create_security!(name: "Velden Water AG")
+    sell!(world, sold, quantity: "15", price: "20", date: at(last, 5))
+
+    page = document(open_section(conn, "realized_gains"))
+    warning = @trades <> " [data-role='realized-gains-excluded']"
+
+    assert text(page, warning <> " .widget-warning__text") ==
+             "In no figure: 1 sale whose buy was paid in another currency (Saltmarsh Mining plc)"
+
+    assert Floki.find(page, warning <> " a") == []
+
+    assert text(page, @trades <> " [data-role='realized-unmatched-list']") ==
+             "The sale Velden Water AG #{at(last, 5)} 15.0000 units"
+
+    assert Floki.attribute(page, @trades <> " .widget__foot .widget-warning", "data-role") ==
+             ["realized-unmatched", "realized-gains-excluded"]
+
+    assert text(page, @trades <> " [data-role='realized-unmatched'] .widget-warning__text") =~
+             "1 sale has no matched buy for all or part of its quantity"
+
+    assert Floki.find(page, @trades <> " [data-role='realized-unmatched'] + details") != []
+    assert Floki.find(page, @trades <> " .data-note") == []
+
+    pound = create_security!(name: "Norrland Grid AB", ticker: nil, currency: "USD")
+    buy!(dollar, pound, quantity: "10", price: "10", currency: "USD", date: at(before, 2))
+    sell!(dollar, pound, quantity: "10", price: "12", currency: "USD", date: at(last, 2))
+
+    page = document(open_section(conn, "realized_gains"))
+
+    assert text(page, warning <> " .widget-warning__text") ==
+             "In no figure: 1 sale with no stored rate (Norrland Grid AB); " <>
+               "1 sale whose buy was paid in another currency (Saltmarsh Mining plc)"
+
+    assert attribute(page, warning <> " a", "href") == "/portfolios#exchange-rates"
+  end
+
+  # User story (#1611):
+  # As the operator asking how a security moved on after I sold it,
+  # I want a row per sale with its four spans, and to choose in the section
+  # what they are compared with,
+  # so that two comparisons can stand on one dashboard.
+  #
+  # Acceptance criteria:
+  # - Every sale is GET /api/v1/sales/hindsight's, in its order, and a span
+  #   leads with the route's figure: the price move, or its difference to the
+  #   chosen comparison.
+  # - „Fixed rate“ asks for a rate, and with one the spans lead with the
+  #   difference to it; what is no rate is named and compares with nothing.
+  #   „Security“ compares with the one picked, „Follow-on purchase“ with the
+  #   buys the money went into.
+  # - The choice belongs to the section: the address stays, and a second
+  #   section keeps its own. A crafted choice changes nothing.
+  # - A press shows at once; the rows before it stay, marked busy, until the
+  #   new ones are read.
+  test "after the sale compares with what the section chose", %{conn: conn} do
+    {sale, bench} = sold_and_compared!()
+
+    dashboard =
+      dashboard!("Twice", stacked([{"sale_hindsight", "row"}, {"sale_hindsight", "row"}]))
+
+    view = open(conn, "/dashboards/#{dashboard.id}")
+    settle(view)
+    [first, second] = Enum.map(sections(view, "sale_hindsight"), &("#" <> &1))
+
+    assert lead(view, second, sale, "3m") ==
+             route_lead(%{"benchmark" => "security:#{bench.id}"}, sale)
+
+    # While the answer is read, the rows before it stay under the new choice.
+    pressed = view |> element(second <> " button[phx-value-mode='none']") |> render_click()
+    pressed = Floki.parse_document!(pressed)
+    assert attribute(pressed, second, "aria-busy") == "true"
+    assert [_row] = Floki.find(pressed, second <> " [data-sale='#{sale.id}']")
+    assert attribute(pressed, second <> " [aria-pressed='true']", "phx-value-mode") == "none"
+
+    settle(view)
+    assert Floki.attribute(document(view), second, "aria-busy") == []
+    assert lead(view, second, sale, "3m") == route_lead(%{}, sale)
+    assert lead(view, second, sale, "3m") == "+20.0%"
+
+    choose(view, second, "rate")
+    assert lead(view, second, sale, "3m") == "+20.0%"
+    compare(view, second, "rate", "5")
+    assert lead(view, second, sale, "3m") == route_lead(%{"benchmark" => "rate:0.05"}, sale)
+
+    compare(view, second, "rate", "five")
+    assert text(document(view), second <> " [data-role='hindsight-rate-error']") =~ "Not a rate"
+    assert lead(view, second, sale, "3m") == "+20.0%"
+
+    choose(view, second, "reinvestment")
+    assert text(document(view), second <> " .hs-nobuys") =~ "No follow-on purchases found"
+
+    # The first section still compares with the flagged benchmark.
+    assert lead(view, first, sale, "3m") ==
+             route_lead(%{"benchmark" => "security:#{bench.id}"}, sale)
+
+    page = document(view)
+
+    for params <- [
+          %{},
+          %{"item" => "none", "mode" => "none"},
+          %{"item" => String.trim_leading(first, "#"), "mode" => "advice"},
+          %{"item" => "sale_hindsight", "mode" => %{}},
+          %{"item" => "sale_hindsight", "benchmark" => "x"},
+          %{"item" => "sale_hindsight", "rate" => []}
+        ],
+        do: render_click(view, "hindsight_choose", params)
+
+    settle(view)
+    assert document(view) == page
+  end
+
+  # Acceptance criteria:
+  # - The sales of every security stand in the route's order, one without a
+  #   close too, each leading to its security's trades.
+  # - A row names the sale's day, quantity and booked price and the close the
+  #   spans start from; no column of the table is missing on a phone, where the
+  #   section draws the same rows and no second list.
+  # - Without a sale the section says so.
+  test "after the sale draws each sale once, with its names", %{conn: conn} do
+    book_cash!(base_world(name: "Cash only"), "deposit", "500.00", ~D[2024-12-02])
+    empty = document(open_section(conn, "sale_hindsight"))
+
+    assert text(empty, @after_sale <> " [data-role='sale-hindsight-empty']") ==
+             "No sale booked yet."
+
+    {sale, _bench} = sold_and_compared!()
+    bare = create_security!(name: "Synthetic Unpriced Fund")
+    world = base_world(name: "Second", cash_name: "Second cash", depot_name: "Second depot")
+    sell!(world, bare, quantity: "2", price: "12", date: ~D[2025-06-02])
+    view = open_section(conn, "sale_hindsight")
+    choose(view, @after_sale, "none")
+    page = document(view)
+    route = api_data("/api/v1/sales/hindsight")["rows"]
+    assert length(route) == 2
+
+    assert Floki.attribute(page, @after_sale <> " [data-role='hindsight-row']", "data-sale") ==
+             Enum.map(route, &Integer.to_string(&1["sale_id"]))
+
+    assert Floki.attribute(page, @after_sale <> " [data-role='hindsight-name'] a", "href") ==
+             for(
+               security <- [bare.id, sale.security_id],
+               do: "/securities/#{security}?tab=trades"
+             )
+
+    assert [row] = Floki.find(page, @after_sale <> " [data-sale='#{sale.id}']")
+
+    assert texts(row, "td, th") |> Enum.take(3) == [
+             "Synthetic Sold Fund",
+             "2025-01-15 10 × 101.50 EUR",
+             "100.00 EUR"
+           ]
+
+    assert Floki.attribute(row, "td[data-label]", "data-label") ==
+             ["Start close", "1M", "3M", "12M", "To date"]
+  end
+
+  # A fund sold on 2025-01-15 and a flagged benchmark with closes on the same
+  # days, so every span has an end.
+  defp sold_and_compared! do
+    world = base_world()
+    sold = create_security!(name: "Synthetic Sold Fund")
+    buy!(world, sold, quantity: "10", price: "90", date: ~D[2024-12-02])
+    sale = sell!(world, sold, quantity: "10", price: "101.50", date: ~D[2025-01-15])
+    bench = create_security!(name: "Synthetic Bench Index")
+    {:ok, bench} = Catalog.update_security(Actor.owner_ui(), bench, %{is_benchmark: true})
+
+    for {security, closes} <- [{sold, ~w(100 110 120 90)}, {bench, ~w(200 204 210 220)}] do
+      days = [~D[2025-01-15], ~D[2025-02-14], ~D[2025-04-15], ~D[2026-01-15]]
+      put_quotes!(security, Enum.zip(days, closes))
+    end
+
+    {sale, bench}
+  end
+
+  defp sections(view, kind) do
+    for section <- Floki.find(document(view), "[data-widget-kind='#{kind}']"),
+        do: section |> Floki.attribute("id") |> hd()
+  end
+
+  defp choose(view, root, mode) do
+    view |> element("#{root} button[phx-value-mode='#{mode}']") |> render_click()
+    settle(view)
+  end
+
+  defp compare(view, root, "rate", rate) do
+    view
+    |> form("#{root} [data-role='hindsight-rate-form']", %{"rate" => rate})
+    |> render_submit()
+
+    settle(view)
+  end
+
+  defp lead(view, root, sale, span),
+    do: text(document(view), "#{root} [data-sale='#{sale.id}'] [data-span='#{span}'] .hs-lead")
+
+  # The figure the route leads a span with, as the screen writes it.
+  defp route_lead(params, sale) do
+    span =
+      "/api/v1/sales/hindsight"
+      |> api_data(params)
+      |> Map.fetch!("rows")
+      |> Enum.find(&(&1["sale_id"] == sale.id))
+      |> Map.fetch!("spans")
+      |> Enum.find(&(&1["span"] == "3m"))
+
+    signed_percent(span["difference"] || span["security"]["return"]) <> "%"
+  end
+
   # Acceptance criteria:
   # - Two sections of one kind open their years apart, and a crafted toggle
   #   changes neither nor ends the page.
@@ -324,18 +838,24 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     book_cash!(world, "dividend", "4321.00", at(last, 5), security_id: water.id)
     book_cash!(world, "deposit", "5432.00", at(last, 5))
     book_cash!(world, "fee", "6543.00", at(last, 5))
+    buy!(world, water, quantity: "1", price: "7654.00", date: at(last, 5))
+    sell!(world, water, quantity: "1", price: "8765.00", date: at(last, 6))
+    put_quotes!(water, [{at(last, 6), "9876.00"}])
 
-    kinds = ~w(income external_flows costs)
+    kinds = ~w(income external_flows costs realized_gains sale_hindsight)
     dashboard = dashboard!("Private", stacked(Enum.map(kinds, &{&1, "row"})))
     conn = put_preference_cookie(conn, "portfolixir_privacy", "on")
     view = open(conn, "/dashboards/#{dashboard.id}")
     settle(view)
-    for root <- [@income, @flows, @costs], do: press_year(view, root, last)
+    for root <- [@income, @flows, @costs, @trades], do: press_year(view, root, last)
     html = render(view)
 
-    for root <- [@income, @flows, @costs],
+    for root <- [@income, @flows, @costs, @trades, @after_sale],
         do: assert(Floki.find(Floki.parse_document!(html), root <> " .pf-mask") != [], root)
 
-    for digits <- ~w(4,321 4321 5,432 5432 6,543 6543), do: refute(html =~ digits, digits)
+    for digits <- ~w(4321 5432 6543 7654 8765 1111), {head, tail} = String.split_at(digits, 1) do
+      refute html =~ digits, digits
+      refute html =~ "#{head},#{tail}", digits
+    end
   end
 end

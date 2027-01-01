@@ -32,9 +32,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashflowSection do
   attr(:title, :string, required: true)
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or the read's answer")
   attr(:excluded, :string, default: nil, doc: "what no rate converts, in words; nil without one")
+
+  attr(:rates?, :boolean,
+    default: true,
+    doc:
+      "whether an exchange rate brings in what is left out; without one the warning has no link"
+  )
+
   attr(:empty, :string, default: nil, doc: "why no year has a figure; nil where one has")
+
+  attr(:reading, :boolean,
+    default: false,
+    doc: "the card answers the choice before, kept in place while the new one is read"
+  )
+
   slot(:info, required: true)
   slot(:controls)
+  slot(:foot, doc: "a note of the section's own, over the warning")
   slot(:inner_block, required: true, doc: "the section's content, drawn once the answer is here")
 
   @doc "The frame of one of the sections."
@@ -42,16 +56,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashflowSection do
     assigns = assign(assigns, role: role(assigns.item), read?: is_map(assigns.card))
 
     ~H"""
-    <Widget.frame id={dom_id(@item)} item={@item} title={@title} class="widget--single-form">
+    <Widget.frame id={dom_id(@item)} item={@item} title={@title} class="widget--single-form widget--cashflow" aria-busy={@reading && "true"}>
       <:info :for={line <- @info}><%= render_slot(line) %></:info>
       <:warning
         :if={@excluded}
         role={@role <> "-excluded"}
-        href={rates_path()}
+        href={if @rates?, do: rates_path()}
         link={gettext("Fetch exchange rates →")}
       ><%= @excluded %></:warning>
+      <:foot :if={@foot != [] and @read?}><%= render_slot(@foot) %></:foot>
       <:controls><%= render_slot(@controls) %></:controls>
       <:shared>
+        <p :if={@reading} class="recomputing-cue" role="status" data-role={@role <> "-reading"}>
+          <span class="spinner"></span><%= gettext("figures of the previous comparison · loading") %>
+        </p>
         <div :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role={@role <> "-skeleton"}></div>
         <p :if={@card == :error} class="hint" data-role={@role <> "-failed"}>
           <%= gettext("Couldn't load the bookings.") %>

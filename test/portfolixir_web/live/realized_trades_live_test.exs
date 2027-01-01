@@ -505,8 +505,7 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
 
     assert text(page, "#realized-unmatched .data-note__text") ==
              "1 sale has no matched buy for all or part of its quantity (shares from an " <>
-               "inbound delivery, for example): that quantity is not included in the three " <>
-               "figures, the rows or the matrix."
+               "inbound delivery, for example): that quantity is in none of these figures."
 
     assert text(page, "#realized-unmatched .data-note__actions") ==
              "The sale Delivered Holdings 2026-05-12 15.0000 units"
@@ -521,7 +520,7 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
     assert text(in_german, "#realized-unmatched .data-note__text") ==
              "1 Verkauf hat für seine ganze Stückzahl oder einen Teil davon keinen " <>
                "zugeordneten Kauf (z. B. aus einer Einlieferung): Diese Stückzahl ist in " <>
-               "keiner der drei Kennzahlen, keiner Zeile und nicht in der Matrix enthalten."
+               "keiner dieser Zahlen enthalten."
 
     assert text(in_german, "#realized-unmatched .data-note__actions") ==
              "Der Verkauf Delivered Holdings 12.05.2026 15,0000 Stück"

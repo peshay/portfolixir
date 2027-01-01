@@ -46,6 +46,13 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   and the cost line of its latest measured span open in a row under it; a
   sale with no match reads its reason across the spans. An unknown
   `hindsight` value is the default comparison.
+
+  **The section widget „Nach dem Verkauf“** draws the same read
+  (`PortfolixirWeb.Dashboard.Widgets.SaleHindsight`; #1611): `read/2` for a
+  choice, `compare_bar/1`, `table/1`, `legend/1` and `info_lines/1` are its
+  parts. On a page the choice is the address; on a dashboard it is the
+  widget's own, a map of the same parameters that `choose/2` changes, because
+  two widgets of the kind can compare with different things.
   """
   use Phoenix.LiveComponent
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -97,7 +104,18 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp load(socket) do
     %{uri: uri, security_id: security_id} = socket.assigns
-    params = query_params(uri)
+    assign(socket, uri |> query_params() |> read(security_id))
+  end
+
+  @doc """
+  The sales of every portfolio, or of one security, against the comparison
+  `params` names (`hindsight`, `hindsight_rate`, `hindsight_benchmark`, as an
+  address carries them): the comparison as it was resolved, the benchmarks it
+  can be made with, the report and a row per sale. No text is translated here
+  but the groups' names, which `compare_bar/1` writes itself.
+  """
+  @spec read(map(), integer() | nil) :: map()
+  def read(params, security_id \\ nil) do
     groups = BenchmarkChoices.groups()
     comparison = comparison(params, groups)
     groups = BenchmarkChoices.with_chosen(groups, chosen(comparison))
@@ -116,13 +134,57 @@ defmodule PortfolixirWeb.SaleHindsightSection do
       )
       |> SecurityNames.put_twin_ids(& &1.row.security.name)
 
-    assign(socket,
-      comparison: comparison,
-      groups: groups,
-      report: report,
-      rows: rows
-    )
+    %{comparison: comparison, groups: groups, report: report, rows: rows}
   end
+
+  # -- a widget's own choice ---------------------------------------------------
+
+  @choice_params %{rate: [@rate_param], security: [@benchmark_param]}
+
+  @doc "The choice `params` makes, without the parameters its comparison does not read."
+  @spec choice(map()) :: map()
+  def choice(params) do
+    mode = Map.get(@mode_params, params[@param_prefix])
+    Map.take(params, [@param_prefix | Map.get(@choice_params, mode, [])])
+  end
+
+  @doc "The comparison a choice names; nil where it names none and the read decides."
+  @spec mode(map()) :: atom() | nil
+  def mode(params), do: Map.get(@mode_params, params[@param_prefix])
+
+  @doc """
+  `params` after the chooser sent `change`: a mode of `modes/0`, a typed rate
+  or a benchmark's id. A rate stays in the choice while another comparison is
+  looked at. Anything else is `:error`.
+  """
+  @spec choose(map(), map()) :: {:ok, map()} | :error
+  def choose(params, %{"mode" => mode}) when is_map_key(@mode_params, mode),
+    do: {:ok, Map.put(params, @param_prefix, mode)}
+
+  def choose(params, %{"rate" => raw}) when is_binary(raw),
+    do: {:ok, Map.merge(params, %{@param_prefix => "rate", @rate_param => typed_rate(raw)})}
+
+  def choose(params, %{"benchmark" => raw}) do
+    case LiveParam.id(raw) do
+      nil ->
+        :error
+
+      id ->
+        {:ok,
+         Map.merge(params, %{
+           @param_prefix => "security",
+           @benchmark_param => Integer.to_string(id)
+         })}
+    end
+  end
+
+  def choose(_params, _change), do: :error
+
+  # A typed rate as it is kept and shown again: a string without what is no
+  # text, cut at the longest one echoed.
+  defp typed_rate(raw),
+    do:
+      raw |> LiveParam.string() |> to_string() |> String.trim() |> String.slice(0, @max_rate_echo)
 
   # -- the comparison, from the address ----------------------------------------
 
@@ -263,13 +325,8 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   @impl true
   def handle_event("rate", %{"rate" => raw}, socket) do
-    raw =
-      raw |> LiveParam.string() |> to_string() |> String.trim() |> String.slice(0, @max_rate_echo)
-
-    {:noreply,
-     push_patch(socket,
-       to: path_with(socket.assigns.uri, [{@param_prefix, "rate"}, {@rate_param, raw}])
-     )}
+    pairs = [{@param_prefix, "rate"}, {@rate_param, typed_rate(raw)}]
+    {:noreply, push_patch(socket, to: path_with(socket.assigns.uri, pairs))}
   end
 
   def handle_event("benchmark", %{"benchmark" => raw}, socket) do
@@ -303,8 +360,6 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   def render(assigns) do
     assigns =
       assign(assigns,
-        group_head: group_head(assigns.comparison),
-        legend: legend(assigns.comparison),
         show_name?: is_nil(assigns.security_id),
         switch?: assigns.comparison.mode == :reinvestment,
         spans: span_heads()
@@ -334,155 +389,14 @@ defmodule PortfolixirWeb.SaleHindsightSection do
         </div>
       <% end %>
 
-      <%!-- Issue 1435 (Sprint 29 L2; board
-           ux-design-2026-11-12-sprint29/06-control-bar ②): a bar of
-           labelled controls; the full-width comparison does not fit beside
-           a label column on a phone, so below 560 px every label stands
-           above its control (B), from one edge. The label column from 860
-           px (Sprint 29 L3 set 840; PR 2's closing act): the English line
-           with a benchmark needs 798 px in Inter and 834 px in DejaVu Sans,
-           the fallback font, and the fold stands 16 px above the wider. --%>
-      <ControlBar.bar class="hs-compare-bar" fold={860} floor={560} data-role="hindsight-compare">
-        <:group label={gettext("Comparison")} label_id={"#{@id}-compare-label"}>
-          <nav class="segmented-control" aria-labelledby={"#{@id}-compare-label"}>
-            <.link
-              :for={mode <- modes()}
-              patch={mode_path(@uri, mode, @comparison)}
-              class={["segmented-control__option", @comparison.mode == mode && "is-active"]}
-              aria-current={if @comparison.mode == mode, do: "true"}
-              data-mode={mode}
-            >
-              <%= mode_label(mode) %>
-            </.link>
-          </nav>
-        </:group>
-        <:group
-          :if={@comparison.mode == :rate}
-          label={gettext("Fixed rate % p.a.")}
-          for={"#{@id}-rate"}
-          form={[
-            id: "#{@id}-rate-form",
-            "phx-submit": "rate",
-            "phx-target": @myself,
-            "data-role": "hindsight-rate-form"
-          ]}
-        >
-          <span class="hs-compare-bar__field">
-            <input
-              type="text"
-              inputmode="decimal"
-              class="num"
-              autocomplete="off"
-              id={"#{@id}-rate"}
-              name="rate"
-              value={DecimalInput.value(@comparison.rate_input)}
-              aria-invalid={@comparison.rate_error && "true"}
-              aria-describedby={@comparison.rate_error && "#{@id}-rate-error"}
-            />
-            <button type="submit"><%= gettext("Apply") %></button>
-          </span>
-        </:group>
-        <:group
-          :if={@comparison.mode == :security and @groups != []}
-          form={[
-            id: "#{@id}-benchmark-form",
-            "phx-change": "benchmark",
-            "phx-target": @myself,
-            "data-role": "hindsight-benchmark-form"
-          ]}
-        >
-          <span class="hs-compare-bar__field">
-            <label for={"#{@id}-benchmark"} class="visually-hidden"><%= gettext("Benchmark") %></label>
-            <%!-- #1416 (B2; board 02 ③, Q1 A): „Benchmarks“ then „Im
-                 Bestand“ as optgroups of the native select. --%>
-            <select id={"#{@id}-benchmark"} name="benchmark">
-              <optgroup :for={group <- @groups} label={group.label} data-group={group.key}>
-                <option
-                  :for={security <- group.securities}
-                  value={security.id}
-                  selected={benchmark_id(@comparison.benchmark) == Integer.to_string(security.id)}
-                >
-                  <%= BenchmarkChoices.label(group, security) %>
-                </option>
-              </optgroup>
-            </select>
-          </span>
-        </:group>
-        <:group :if={@comparison.mode == :security and @groups == []}>
-          <span class="hint" data-role="benchmark-none">
-            <%= gettext("No benchmark securities yet — mark one on the Securities page.") %>
-          </span>
-        </:group>
-      </ControlBar.bar>
-      <p
-        :if={@comparison.rate_error}
-        id={"#{@id}-rate-error"}
-        class="hint"
-        role="alert"
-        data-role="hindsight-rate-error"
-      >
-        <%= gettext("Not a rate to compare with: enter a percentage from -99.9999 to 1000, such as 2.5.") %>
-      </p>
-
-      <div class="data-table-wrapper hs-table-wrapper">
-        <table class="data-table hs-table">
-          <thead>
-            <tr class="hs-grouprow">
-              <th colspan={if @show_name?, do: 3, else: 2}></th>
-              <th colspan="4" class="hs-group">
-                <%= gettext("After the sale") %> <span class="hs-group__sub">· <%= @group_head %></span>
-              </th>
-            </tr>
-            <tr>
-              <th :if={@show_name?}><%= gettext("Security") %></th>
-              <th><%= gettext("Sale") %></th>
-              <th class="num">
-                <%= if @switch?, do: gettext("Invested"), else: gettext("Start close") %>
-              </th>
-              <th :for={{label, sub} <- @spans} class="num">
-                <%= label %><span :if={sub} class="hs-th-sub"><%= sub %></span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <%= for entry <- @rows do %>
-              <tr
-                data-role="hindsight-row"
-                data-sale={entry.row.sale_id}
-                class={matched?(entry.row, @switch?) && "hs-has-detail"}
-              >
-                <td :if={@show_name?} data-role="hindsight-name">
-                  <.link navigate={"/securities/#{entry.security_id}?tab=trades"}>
-                    <%= entry.row.security.name %><SecurityNames.twin_id tag={entry.twin_id} />
-                  </.link>
-                </td>
-                <td class="hs-sale">
-                  <%= Format.date(entry.row.date) %> <span class="stat__sub"><%= PrivacyMode.html(sale_line(entry.row)) %></span>
-                </td>
-                <%= if @switch? do %>
-                  <.invested_cell block={entry.row.reinvestment} />
-                  <td :if={not matched?(entry.row, true)} colspan="4" class="hs-nobuys">
-                    <%= no_match_text(entry.row.reinvestment.reason) %>
-                  </td>
-                <% else %>
-                  <.start_cell row={entry.row} />
-                <% end %>
-                <.span_cell :for={{label, cell} <- cells(entry.row, @switch?)} label={label} cell={cell} />
-              </tr>
-              <tr
-                :if={matched?(entry.row, @switch?)}
-                class="hs-detail"
-                data-role="hindsight-detail"
-                data-sale={entry.row.sale_id}
-              >
-                <td colspan={if @show_name?, do: 7, else: 6}>
-                  <.switch_detail row={entry.row} />
-                </td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
-      </div>
+      <.compare_bar
+        id={@id}
+        mode={@comparison.mode}
+        comparison={@comparison}
+        groups={@groups}
+        choose={{:address, @uri, @myself}}
+      />
+      <.table rows={@rows} comparison={@comparison} show_name?={@show_name?} phone_rows />
 
       <ul class="phone-rows hs-phone-rows" aria-label={gettext("After the sale")}>
         <li
@@ -525,26 +439,278 @@ defmodule PortfolixirWeb.SaleHindsightSection do
         </li>
       </ul>
 
-      <p :if={@report.truncated} class="hint" data-role="hindsight-truncated">
-        <%= ngettext(
-          "The newest sale; older ones are left out.",
-          "The newest %{count} sales; older ones are left out.",
-          @report.limit
-        ) %>
-      </p>
-      <p class="summary-basis hs-legend">
-        <%= @legend %> · <%= gettext("Price return: distributions after the sale not included") %>
-      </p>
+      <.legend report={@report} comparison={@comparison} />
     </section>
+    """
+  end
+
+  attr(:id, :string, required: true, doc: "the prefix of the controls' ids")
+  attr(:mode, :atom, required: true, doc: "the comparison that is pressed")
+  attr(:comparison, :map, required: true, doc: "the one the rows are drawn for (`read/2`)")
+  attr(:groups, :list, required: true)
+
+  attr(:choose, :any,
+    required: true,
+    doc:
+      "where a choice goes: `{:address, uri, target}` on a page, `{:widget, key}` to the " <>
+        "dashboard's `hindsight_choose` for that widget"
+  )
+
+  @doc "The chooser „Vergleich“, the one field its comparison needs, and a refused rate."
+  def compare_bar(assigns) do
+    ~H"""
+    <%!-- Issue 1435 (Sprint 29 L2; board
+         ux-design-2026-11-12-sprint29/06-control-bar ②): a bar of
+         labelled controls; the full-width comparison does not fit beside
+         a label column on a phone, so below 560 px every label stands
+         above its control (B), from one edge. The label column from 860
+         px (Sprint 29 L3 set 840; PR 2's closing act): the English line
+         with a benchmark needs 798 px in Inter and 834 px in DejaVu Sans,
+         the fallback font, and the fold stands 16 px above the wider. --%>
+    <ControlBar.bar class="hs-compare-bar" fold={860} floor={560} data-role="hindsight-compare">
+      <:group label={gettext("Comparison")} label_id={"#{@id}-compare-label"}>
+        <.mode_control id={@id} mode={@mode} comparison={@comparison} choose={@choose} />
+      </:group>
+      <:group
+        :if={@mode == :rate}
+        label={gettext("Fixed rate % p.a.")}
+        for={"#{@id}-rate"}
+        form={[
+          {:id, "#{@id}-rate-form"},
+          {:"data-role", "hindsight-rate-form"} | form_to(@choose, :"phx-submit", "rate")
+        ]}
+      >
+        <span class="hs-compare-bar__field">
+          <.choose_item choose={@choose} />
+          <input
+            type="text"
+            inputmode="decimal"
+            class="num"
+            autocomplete="off"
+            id={"#{@id}-rate"}
+            name="rate"
+            value={DecimalInput.value(@comparison.rate_input)}
+            aria-invalid={@comparison.rate_error && "true"}
+            aria-describedby={@comparison.rate_error && "#{@id}-rate-error"}
+          />
+          <button type="submit"><%= gettext("Apply") %></button>
+        </span>
+      </:group>
+      <:group
+        :if={@mode == :security and @groups != []}
+        form={[
+          {:id, "#{@id}-benchmark-form"},
+          {:"data-role", "hindsight-benchmark-form"}
+          | form_to(@choose, :"phx-change", "benchmark")
+        ]}
+      >
+        <span class="hs-compare-bar__field">
+          <.choose_item choose={@choose} />
+          <label for={"#{@id}-benchmark"} class="visually-hidden"><%= gettext("Benchmark") %></label>
+          <%!-- #1416 (B2; board 02 ③, Q1 A): „Benchmarks“ then „Im
+               Bestand“ as optgroups of the native select. --%>
+          <select id={"#{@id}-benchmark"} name="benchmark">
+            <optgroup :for={group <- @groups} label={BenchmarkChoices.group_label(group.key)} data-group={group.key}>
+              <option
+                :for={security <- group.securities}
+                value={security.id}
+                selected={benchmark_id(@comparison.benchmark) == Integer.to_string(security.id)}
+              >
+                <%= BenchmarkChoices.label(group, security) %>
+              </option>
+            </optgroup>
+          </select>
+        </span>
+      </:group>
+      <:group :if={@mode == :security and @groups == []}>
+        <span class="hint" data-role="benchmark-none">
+          <%= gettext("No benchmark securities yet — mark one on the Securities page.") %>
+        </span>
+      </:group>
+    </ControlBar.bar>
+    <p
+      :if={@comparison.rate_error}
+      id={"#{@id}-rate-error"}
+      class="hint"
+      role="alert"
+      data-role="hindsight-rate-error"
+    >
+      <%= gettext("Not a rate to compare with: enter a percentage from -99.9999 to 1000, such as 2.5.") %>
+    </p>
+    """
+  end
+
+  attr(:id, :string, required: true)
+  attr(:mode, :atom, required: true)
+  attr(:comparison, :map, required: true)
+  attr(:choose, :any, required: true)
+
+  # A comparison is a link of the page, which its address keeps, and a button
+  # of a widget, which keeps it itself.
+  defp mode_control(%{choose: {:address, uri, _target}} = assigns) do
+    assigns = assign(assigns, :uri, uri)
+
+    ~H"""
+    <nav class="segmented-control" aria-labelledby={"#{@id}-compare-label"}>
+      <.link
+        :for={mode <- modes()}
+        patch={mode_path(@uri, mode, @comparison)}
+        class={["segmented-control__option", @mode == mode && "is-active"]}
+        aria-current={if @mode == mode, do: "true"}
+        data-mode={mode}
+      >
+        <%= mode_label(mode) %>
+      </.link>
+    </nav>
+    """
+  end
+
+  defp mode_control(%{choose: {:widget, key}} = assigns) do
+    assigns = assign(assigns, :key, key)
+
+    ~H"""
+    <div class="segmented-control" role="group" aria-labelledby={"#{@id}-compare-label"}>
+      <button
+        :for={mode <- modes()}
+        type="button"
+        class={["segmented-control__option", @mode == mode && "is-active"]}
+        aria-pressed={to_string(@mode == mode)}
+        phx-click="hindsight_choose"
+        phx-value-item={@key}
+        phx-value-mode={mode}
+      ><%= mode_label(mode) %></button>
+    </div>
+    """
+  end
+
+  # A field's form: its event goes to the section on a page, to the dashboard
+  # with the widget's key (`choose_item/1`) in a widget.
+  defp form_to({:address, _uri, target}, binding, event),
+    do: [{binding, event}, {:"phx-target", target}]
+
+  defp form_to({:widget, _key}, binding, _event), do: [{binding, "hindsight_choose"}]
+
+  attr(:choose, :any, required: true)
+
+  defp choose_item(%{choose: {:widget, key}} = assigns) do
+    assigns = assign(assigns, :key, key)
+    ~H|<input type="hidden" name="item" value={@key} />|
+  end
+
+  defp choose_item(assigns), do: ~H""
+
+  attr(:rows, :list, required: true)
+  attr(:comparison, :map, required: true)
+  attr(:show_name?, :boolean, default: true)
+
+  attr(:phone_rows, :boolean,
+    default: false,
+    doc:
+      "the page's two-line rows stand under it and it hides under 560 px; without them it is " <>
+        "a section's, whose table is rows on a phone (`data-rows`)"
+  )
+
+  @doc "The table: a row per sale, its four spans, and under a switched one the buys."
+  def table(assigns) do
+    assigns =
+      assign(assigns,
+        group_head: group_head(assigns.comparison),
+        switch?: assigns.comparison.mode == :reinvestment,
+        spans: span_heads()
+      )
+
+    ~H"""
+    <div class={["data-table-wrapper", @phone_rows && "hs-table-wrapper"]}>
+      <table class="data-table hs-table" data-rows={if not @phone_rows, do: "wide"}>
+        <thead>
+          <tr class="hs-grouprow">
+            <th colspan={if @show_name?, do: 3, else: 2}></th>
+            <th colspan="4" class="hs-group">
+              <%= gettext("After the sale") %> <span class="hs-group__sub">· <%= @group_head %></span>
+            </th>
+          </tr>
+          <tr>
+            <th :if={@show_name?}><%= gettext("Security") %></th>
+            <th><%= gettext("Sale") %></th>
+            <th class="num">
+              <%= if @switch?, do: gettext("Invested"), else: gettext("Start close") %>
+            </th>
+            <th :for={{label, sub} <- @spans} class="num">
+              <%= label %><span :if={sub} class="hs-th-sub"><%= sub %></span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <%= for entry <- @rows do %>
+            <tr
+              data-role="hindsight-row"
+              data-sale={entry.row.sale_id}
+              class={matched?(entry.row, @switch?) && "hs-has-detail"}
+            >
+              <td :if={@show_name?} data-role="hindsight-name">
+                <.link navigate={"/securities/#{entry.security_id}?tab=trades"}>
+                  <%= entry.row.security.name %><SecurityNames.twin_id tag={entry.twin_id} />
+                </.link>
+              </td>
+              <td class="hs-sale">
+                <%= Format.date(entry.row.date) %> <span class="stat__sub"><%= PrivacyMode.html(sale_line(entry.row)) %></span>
+              </td>
+              <%= if @switch? do %>
+                <.invested_cell block={entry.row.reinvestment} />
+                <td :if={not matched?(entry.row, true)} colspan="4" class="hs-nobuys">
+                  <%= no_match_text(entry.row.reinvestment.reason) %>
+                </td>
+              <% else %>
+                <.start_cell row={entry.row} />
+              <% end %>
+              <.span_cell
+                :for={{{label, cell}, {head, _sub}} <- Enum.zip(cells(entry.row, @switch?), @spans)}
+                label={label}
+                head={head}
+                cell={cell}
+              />
+            </tr>
+            <tr
+              :if={matched?(entry.row, @switch?)}
+              class="hs-detail"
+              data-role="hindsight-detail"
+              data-sale={entry.row.sale_id}
+            >
+              <td colspan={if @show_name?, do: 7, else: 6}>
+                <.switch_detail row={entry.row} />
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
+  attr(:report, :map, required: true)
+  attr(:comparison, :map, required: true)
+
+  @doc "What the lead figure is, that it is a price return, and that older sales are left out."
+  def legend(assigns) do
+    assigns = assign(assigns, :legend, legend_text(assigns.comparison))
+
+    ~H"""
+    <p :if={@report.truncated} class="hint" data-role="hindsight-truncated">
+      <%= ngettext(
+        "The newest sale; older ones are left out.",
+        "The newest %{count} sales; older ones are left out.",
+        @report.limit
+      ) %>
+    </p>
+    <p class="summary-basis hs-legend">
+      <%= @legend %> · <%= gettext("Price return: distributions after the sale not included") %>
+    </p>
     """
   end
 
   attr(:section, :boolean, default: false)
   attr(:switch, :boolean, default: false)
 
-  # The computation basis in words (AGENTS.md: every (a)-(c) metric states
-  # its basis; the payload's `computation_basis` says the same for the
-  # agent), one clause per line after the first.
   defp info(assigns) do
     ~H"""
     <details
@@ -555,12 +721,22 @@ defmodule PortfolixirWeb.SaleHindsightSection do
       data-role="hindsight-info"
     >
       <summary aria-label={gettext("About this section")}>ⓘ</summary>
-      <p role="tooltip"><%= for {line, index} <- Enum.with_index(info_lines()) do %><br :if={index == 1} /><br :if={index > 0} /><%= line %><% end %><%= for {line, index} <- Enum.with_index(if(@switch, do: switch_info_lines(), else: [])) do %><br :if={index == 0} /><br /><%= line %><% end %></p>
+      <p role="tooltip"><%= for {line, index} <- Enum.with_index(move_lines()) do %><br :if={index == 1} /><br :if={index > 0} /><%= line %><% end %><%= for {line, index} <- Enum.with_index(if(@switch, do: switch_lines(), else: [])) do %><br :if={index == 0} /><br /><%= line %><% end %></p>
     </details>
     """
   end
 
-  defp info_lines do
+  @doc """
+  The computation basis in words, a clause each (AGENTS.md: every (a)-(c)
+  metric states its basis; the payload's `computation_basis` says the same for
+  the agent): of the price moves, and of the follow-on purchase where `mode`
+  is that comparison.
+  """
+  @spec info_lines(atom()) :: [String.t()]
+  def info_lines(:reinvestment), do: move_lines() ++ switch_lines()
+  def info_lines(_mode), do: move_lines()
+
+  defp move_lines do
     [
       gettext(
         "How the sold security moved after the sale: in EUR, over 1, 3 and 12 calendar months from the sale day and up to the latest close."
@@ -586,7 +762,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   # Mode 3's three clauses (ADR-0057 §§1-3): the rule, the two sides, the
   # costs; the payload's `computation_basis.reinvestment` says the same.
-  defp switch_info_lines do
+  defp switch_lines do
     [
       gettext(
         "Follow-on purchase: the buys from the sale's cash account, on the sale day or up to %{days} days after it, take the proceeds in date order until they are used up; the last one counts pro rata; sales and buys on the same day share pro rata.",
@@ -605,7 +781,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp start_cell(%{row: %{start: nil}} = assigns) do
     ~H"""
-    <td class="num trade-pa--na" title={reason_title(@row.start_reason)}>
+    <td class="num trade-pa--na" data-label={gettext("Start close")} title={reason_title(@row.start_reason)}>
       <span aria-hidden="true">—</span> <span class="stat__sub"><%= reason_text(@row.start_reason) %></span>
     </td>
     """
@@ -613,7 +789,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp start_cell(assigns) do
     ~H"""
-    <td class="num">
+    <td class="num" data-label={gettext("Start close")}>
       <%= Format.decimal(@row.start.eur_value, 2) %> <small class="value-suffix">EUR</small><%= for line <- start_subs(@row) do %><%= " " %><span class="stat__sub"><%= PrivacyMode.html(line) %></span><% end %>
     </td>
     """
@@ -655,11 +831,12 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   end
 
   attr(:label, :string, required: true)
+  attr(:head, :string, required: true, doc: "the column's name, which a row on a phone shows")
   attr(:cell, :map, required: true)
 
   defp span_cell(assigns) do
     ~H"""
-    <td class={["num", "hs-span" | span_classes(@cell)]} title={@cell.title} data-span={@label}>
+    <td class={["num", "hs-span" | span_classes(@cell)]} title={@cell.title} data-span={@label} data-label={@head}>
       <.cell_body cell={@cell} />
     </td>
     """
@@ -790,7 +967,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp invested_cell(%{block: %{status: :matched}} = assigns) do
     ~H"""
-    <td class="num" data-role="hindsight-invested">
+    <td class="num" data-label={gettext("Invested")} data-role="hindsight-invested">
       <%= Format.decimal(invested(@block), 2) %> <small class="value-suffix"><%= @block.currency_code %></small> <span class="stat__sub"><%= share_text(@block) %></span>
     </td>
     """
@@ -798,7 +975,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp invested_cell(assigns) do
     ~H"""
-    <td class="num trade-pa--na" data-role="hindsight-invested"><span aria-hidden="true">—</span></td>
+    <td class="num trade-pa--na" data-none data-role="hindsight-invested"><span aria-hidden="true">—</span></td>
     """
   end
 
@@ -969,22 +1146,22 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp group_head(_none), do: gettext("The security's price move")
 
-  defp legend(%{mode: :reinvestment}),
+  defp legend_text(%{mode: :reinvestment}),
     do: gettext("Per span switched − kept in EUR, both before tax")
 
-  defp legend(%{benchmark: {:rate, rate}}),
+  defp legend_text(%{benchmark: {:rate, rate}}),
     do:
       gettext("Per span the difference to %{rate} % p.a., below it security vs. rate",
         rate: rate_text(rate)
       )
 
-  defp legend(%{benchmark: {:security, security}}),
+  defp legend_text(%{benchmark: {:security, security}}),
     do:
       gettext("Per span the difference to %{name}, below it security vs. benchmark",
         name: security.name
       )
 
-  defp legend(_none), do: gettext("Per span the sold security's price return")
+  defp legend_text(_none), do: gettext("Per span the sold security's price return")
 
   # A rate is a percentage and stays in the privacy mode (P1).
   defp rate_text(rate), do: Format.plain_decimal(Decimal.mult(rate, 100), 2)

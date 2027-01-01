@@ -46,12 +46,21 @@ defmodule PortfolixirWeb.BenchmarkChoices do
     %{flagged: flagged, held: held} = BenchmarkSecurity.choices()
 
     [
-      %{key: :flagged, label: pgettext("benchmark picker", "Benchmarks"), securities: flagged},
-      %{key: :held, label: pgettext("benchmark picker", "In holdings"), securities: held}
+      %{key: :flagged, label: group_label(:flagged), securities: flagged},
+      %{key: :held, label: group_label(:held), securities: held}
     ]
     |> Enum.reject(&(&1.securities == []))
     |> with_chosen(chosen)
   end
+
+  @doc """
+  The name of a group in the current locale: for a screen that read its groups
+  in a task, which has none.
+  """
+  @spec group_label(:flagged | :held | :other) :: String.t()
+  def group_label(:flagged), do: pgettext("benchmark picker", "Benchmarks")
+  def group_label(:held), do: pgettext("benchmark picker", "In holdings")
+  def group_label(:other), do: pgettext("benchmark picker", "Other")
 
   @doc "The name `security`'s option reads in `group`, its twin's tag included."
   @spec label(group(), Security.t()) :: String.t()
@@ -72,10 +81,7 @@ defmodule PortfolixirWeb.BenchmarkChoices do
         labelled(groups)
 
       other ->
-        labelled(
-          groups ++
-            [%{key: :other, label: pgettext("benchmark picker", "Other"), securities: other}]
-        )
+        labelled(groups ++ [%{key: :other, label: group_label(:other), securities: other}])
     end
   end
 
