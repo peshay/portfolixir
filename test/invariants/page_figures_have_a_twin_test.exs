@@ -300,12 +300,12 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "a sum over the per-account totals the same sentence names " <>
             "(correction_totals/1, its own row), formed only when all share one currency"
       ],
-    {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.top_contributors/1"} =>
-      [
-        no_twin:
-          "a per-security sum over the rows of the positions table on the same page, " <>
-            "each row the income read's positions[] (one per security and payment currency)"
-      ],
+    {"lib/portfolixir_web/live/dashboard/widgets/income.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Income.contributors/1"} => [
+      no_twin:
+        "a per-security sum over the rows of the list per position in the same section, " <>
+          "each row the income read's positions[] (one per security and payment currency)"
+    ],
     {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.accumulated_months/2"} =>
       [
         no_twin:
@@ -334,6 +334,17 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   }
 
   @geometry %{
+    {"lib/portfolixir_web/components/years_table.ex",
+     "PortfolixirWeb.Components.YearsTable.drawn/3"} =>
+      "a slot's amounts as floats for its bars' ends and the plot's axis; the " <>
+        "table beside it prints the Decimals themselves",
+    {"lib/portfolixir_web/components/years_table.ex",
+     "PortfolixirWeb.Components.YearsTable.tick/3"} =>
+      "an axis tick, a float the scale chose, as the Decimal its label " <>
+        "prints at the step's places",
+    {"lib/portfolixir_web/live/dashboard/widgets/income.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Income.share/2"} =>
+      "a contributor's gross over the largest one's, the width of the bar under it",
     {"lib/portfolixir_web/components/chart_plot.ex",
      "PortfolixirWeb.Components.ChartPlot.corners/5"} =>
       "a price box's corners as floats for the plot's x and y scales; the " <>

@@ -42,11 +42,10 @@ defmodule PortfolixirWeb.WidgetsLive do
   # none is a registered kind (`widget_catalogue_test.exs` holds that).
   # „Allokation“ left the list when Sprint 32 W2 registered it; „Kennzahlen“,
   # „Konzentration“ and „Anlageklassen-Grenzen“ when W4 registered them;
-  # „Beitrag je Position“ when W1 did.
+  # „Beitrag je Position“ when W1 did; „Einkommen“ and „Gebühren und
+  # Steuern“ when Sprint 45 registered „Erträge“ and „Kosten“.
   @later [
     %{key: "predictions", group: "analyses", sizes: ~w(S L)},
-    %{key: "income", group: "income_tax", sizes: ~w(M L)},
-    %{key: "fees_and_taxes", group: "income_tax", sizes: ~w(L)},
     %{key: "tax_allowance", group: "income_tax", sizes: ~w(S)}
   ]
 
@@ -402,7 +401,5 @@ defmodule PortfolixirWeb.WidgetsLive do
   defp group_title(group), do: Widgets.group_title(group)
 
   defp later_title("predictions"), do: pgettext("widget kind", "Predictions")
-  defp later_title("income"), do: pgettext("widget kind", "Income")
-  defp later_title("fees_and_taxes"), do: pgettext("widget kind", "Fees and taxes")
   defp later_title("tax_allowance"), do: pgettext("widget kind", "Tax allowance")
 end

@@ -126,6 +126,7 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
              %{"key" => "allocation", "title" => "Allocation"},
              %{"key" => "risk", "title" => "Risk"},
              %{"key" => "analyses", "title" => "Analyses"},
+             %{"key" => "cashflow", "title" => "Cash flow"},
              # Sprint 42 T1: the tab „Steuern“'s sections.
              %{"key" => "tax", "title" => "Taxes"}
            ]

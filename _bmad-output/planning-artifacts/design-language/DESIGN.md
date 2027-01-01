@@ -12208,10 +12208,16 @@ The kinds drawn only at „Zeile“, each the section of its screen:
 | Erfasste Abrechnungen (`tax_statements`) | Zeile |
 | Kalibrierung (`prediction_calibration`) | Zeile |
 | Alle Prognosen (`prediction_list`) | Zeile |
+| Erträge (`income`) | Zeile |
+| Ein- & Auszahlungen (`external_flows`) | Zeile |
+| Kosten (`costs`) | Zeile |
 
 *Added by the amendment of 2026-12-18: the last four rows, the sections of
 Wealth's tabs „Steuern“ and „Prognosen“ (Sprint 42), each drawn by its
 widget on the page too; what each draws is in that amendment.*
+*Added by ADR-0062's second amendment of 2027-01-01: the rows from „Erträge“
+on, the sections of „Cashflow“ (Sprint 45; board
+`mockups/ux-design-2027-01-01-sprint45/02-cashflow`).*
 
 **Where the build differs from board 02**, each the next widget pass's
 (the Sprint 34 plan, D-2 and „Why this cut“; ADR-0062's amendment of
@@ -12680,6 +12686,7 @@ rules) was never written here; it is gone, with no caller left.
 | `--chart-zero` | `var(--color-border-strong)` | the stack's zero line and the signed bar's zero mark: one role, where zero is (see below) |
 | `--chart-gain` | `var(--color-positive)` | a signed bar's fill for a plus (C3) |
 | `--chart-loss` | `var(--color-danger)` | a signed bar's fill for a minus (C3) |
+| `--chart-net` | `var(--color-text)` | the net of two opposite bars: a rule across its slot, and its swatch (Sprint 45 C3) |
 | `--chart-text` | `var(--color-text-muted)` | the plot's type: values, dates, names, the legends |
 | `--chart-surface` | `var(--color-chart-surface)` (`#ffffff` light, `#131a23` dark) | the dot's 2 px ring, the gap between two pieces of the ring and between two parts of a share bar |
 | `--chart-line` | `2px` | a course |

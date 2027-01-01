@@ -22,6 +22,7 @@ defmodule PortfolixirWeb.IncomeLive do
   alias Portfolixir.Portfolios.RealizedGains
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.CappedAsync
+  alias PortfolixirWeb.Dashboard.Widgets.Income, as: IncomeWidget
   alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
@@ -215,24 +216,6 @@ defmodule PortfolixirWeb.IncomeLive do
     {:noreply, assign(socket, fx_backfilling: false, fx_backfill_result: :error)}
   end
 
-  # K07: each currency with the securities it was paid for, as the realized
-  # note names its securities — "CHF (Velden Water AG)"; an interest payment
-  # naming no security is named "Interest" (#1293), so an interest-only
-  # exclusion still says what it is.
-  defp excluded_currencies(currencies) do
-    Enum.map_join(currencies, ", ", fn %{currency_code: code} = entry ->
-      case excluded_names(entry) do
-        [] -> code
-        names -> "#{code} (#{Enum.join(names, ", ")})"
-      end
-    end)
-  end
-
-  defp excluded_names(%{securities: names, interest_count: count}) when count > 0,
-    do: names ++ [gettext("Interest")]
-
-  defp excluded_names(%{securities: names}), do: names
-
   # #1155 (board 08, N14 = A): a twin's identifier on each closed trade,
   # decided over every trade of the report (the table and its phone rows).
   defp realized_report do
@@ -279,7 +262,7 @@ defmodule PortfolixirWeb.IncomeLive do
       assigns
       |> assign(:months, @months)
       |> assign(:income_bars, income_bars(assigns.income.annual))
-      |> assign(:top_contributors, top_contributors(assigns.income.positions))
+      |> assign(:top_contributors, IncomeWidget.contributors(assigns.income.positions))
 
     ~H"""
     <AppShell.shell page_address={@page_address}
@@ -1079,7 +1062,7 @@ defmodule PortfolixirWeb.IncomeLive do
               @income.excluded.count,
               count: @income.excluded.count,
               currency: @income.base_currency,
-              currencies: excluded_currencies(@income.excluded.currencies)
+              currencies: IncomeWidget.excluded_currencies(@income.excluded.currencies)
             ) %>
             <.fx_backfill_reason />
             <:actions>
@@ -1534,23 +1517,6 @@ defmodule PortfolixirWeb.IncomeLive do
     ~H"""
     <td class="num">—<small class="cell-note"><%= gettext("not convertible") %></small></td>
     """
-  end
-
-  # #1274's review: "Top contributors" ranks securities, not position rows.
-  # A security paid in two currencies has a row per currency; its entries
-  # are summed in the base currency (converted rows only) into one.
-  defp top_contributors(positions) do
-    positions
-    |> Enum.group_by(& &1.security_id)
-    |> Enum.map(fn {_security_id, [first | _] = rows} ->
-      %{
-        security_name: first.security_name,
-        gross: Enum.reduce(rows, Decimal.new(0), &Decimal.add(&2, &1.gross)),
-        net: Enum.reduce(rows, Decimal.new(0), &Decimal.add(&2, &1.net))
-      }
-    end)
-    |> Enum.sort_by(& &1.gross, {:desc, Decimal})
-    |> Enum.take(5)
   end
 
   defp income_bars([]), do: []

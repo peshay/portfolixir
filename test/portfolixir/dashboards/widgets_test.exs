@@ -53,7 +53,11 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"tax_statements", ~w(row), "tax", "Erfasste Abrechnungen"},
     # and „Prognosen“.
     {"prediction_calibration", ~w(row), "analyses", "Kalibrierung"},
-    {"prediction_list", ~w(row), "analyses", "Alle Prognosen"}
+    {"prediction_list", ~w(row), "analyses", "Alle Prognosen"},
+    # The sections of „Cashflow“.
+    {"income", ~w(row), "cashflow", "Erträge"},
+    {"external_flows", ~w(row), "cashflow", "Ein- & Auszahlungen"},
+    {"costs", ~w(row), "cashflow", "Kosten"}
   ]
 
   # User story:
@@ -64,7 +68,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #
   # Acceptance criteria:
   # - The registry holds exactly the kinds of the table, in its order, each
-  #   with those sizes and in that group; the groups are the catalogue's six.
+  #   with those sizes and in that group; the groups are the catalogue's seven.
   # - Every kind is registered as drawing on a phone (ADR-0062 §1; since
   #   the amendment of 2026-12-10 a sized kind draws its size's content).
   # - Lookup is by string key; an unknown string, an atom or another term
@@ -74,7 +78,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert registered == for({key, sizes, group, _german} <- @registry, do: {key, sizes, group})
 
     assert Widgets.keys() == Enum.map(@registry, &elem(&1, 0))
-    assert Widgets.groups() == ~w(overview performance allocation risk analyses tax)
+    assert Widgets.groups() == ~w(overview performance allocation risk analyses cashflow tax)
 
     for kind <- Widgets.kinds() do
       assert Widgets.fetch(kind.key) == {:ok, kind}, kind.key
@@ -187,7 +191,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   # Acceptance criteria:
   # - The title is an English msgid; the screen's German is the board's name.
   # - The group titles read Überblick, Performance, Allokation, Risiko,
-  #   Analysen and, since Sprint 42 T1, Steuern.
+  #   Analysen, Cashflow and Steuern.
   test "titles are English msgids translated to the boards' German" do
     for {key, _sizes, _group, german} <- @registry do
       {:ok, kind} = Widgets.fetch(key)
@@ -201,7 +205,16 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
 
     assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
              Enum.map(Widgets.groups(), &Widgets.group_title/1)
-           end) == ["Überblick", "Performance", "Allokation", "Risiko", "Analysen", "Steuern"]
+           end) ==
+             [
+               "Überblick",
+               "Performance",
+               "Allokation",
+               "Risiko",
+               "Analysen",
+               "Cashflow",
+               "Steuern"
+             ]
   end
 
   # User story:
@@ -309,7 +322,11 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
       {:none, ["GET /api/v1/predictions/calibration"],
        {Portfolixir.Predictions, :calibration_report, 2}},
     "prediction_list" =>
-      {:none, ["GET /api/v1/predictions"], {Portfolixir.Predictions, :list_with_resolution, 2}}
+      {:none, ["GET /api/v1/predictions"], {Portfolixir.Predictions, :list_with_resolution, 2}},
+    "income" => {:none, ["GET /api/v1/income"], {Portfolixir.Portfolios.Income, :report, 1}},
+    "external_flows" =>
+      {:none, ["GET /api/v1/external_flows"], {Portfolixir.Portfolios.ExternalFlows, :report, 1}},
+    "costs" => {:none, ["GET /api/v1/costs"], {Portfolixir.Portfolios.Costs, :report, 1}}
   }
 
   # User story:

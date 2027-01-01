@@ -14,6 +14,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
+      book_cash!: 5,
       buy!: 3,
       cash!: 3,
       create_security!: 0,
@@ -32,6 +33,12 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   alias Portfolixir.Portfolios.Snapshots
   alias Portfolixir.SourceAliases
   alias PortfolixirWeb.TemplateTree
+
+  # What the sections of „Cashflow“ leave out for want of a rate.
+  @section "live/dashboard/widgets/cashflow_section.ex"
+  @rates "the section „Exchange rates“ of „Accounts & depots“ (/portfolios#exchange-rates), whose " <>
+           "form fetches the historical series: the write that brings the named bookings into " <>
+           "the figures"
 
   # {the widget's kind, the link's words} => {the file that draws it, why the
   # widget may lead there}. A link that leads to more than one place has a
@@ -94,6 +101,9 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
       {"live/risk/crash_section.ex",
        "Holdings over the days of the window picked (/portfolio?from=…&to=…): no period a " <>
          "widget takes names a crash window's days"},
+    {"income", "Fetch exchange rates →"} => {@section, @rates},
+    {"external_flows", "Fetch exchange rates →"} => {@section, @rates},
+    {"costs", "Fetch exchange rates →"} => {@section, @rates},
     {"summary_line", "All key figures → Holdings"} =>
       {"live/dashboard/widgets/summary_line.ex",
        "open: Holdings' key figures, which the widget „Kennzahlen“ draws too. The line is " <>
@@ -345,6 +355,8 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     buy!(world, create_security!(), date: Date.add(today, -30))
     dollars = %{world | cash: cash!(world.portfolio, "Synthetic Dollars", "USD")}
     deposit!(dollars, "250", Date.add(today, -30), currency: "USD")
+    book_cash!(dollars, "interest", "3", Date.add(today, -30), currency_code: "USD")
+    book_cash!(dollars, "fee", "1", Date.add(today, -30), currency_code: "USD")
 
     # Of last year, the year the tax widgets open on, and stale on each of its
     # days: 370 days before the first days of a year lay in the year before it.
