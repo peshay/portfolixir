@@ -14,6 +14,7 @@
 // - running: no two figures in one text with a „·“, a „/“ or a comma between.
 // - outside: no text is cut but a name that ends in an ellipsis, nothing leaves
 //   its tile, and nothing in it scrolls sideways.
+// - minus: a figure below zero carries the minus (U+2212) and no hyphen.
 // - drawn: the tile draws something under its head.
 //
 // A note's sentence (`.data-note`) may quote two figures, and
@@ -58,6 +59,8 @@ function look(page, { longer = false } = {}) {
       "(?<![\\d.,:\\-\\p{L}])(?:" + SIGN + "\\s?" + DIGITS + "|" + DIGITS + "\\s?" + UNIT + "|\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?(?![.,]?\\d)|\\d+[.,]\\d+(?![.,]?\\d))",
       "gu"
     );
+    // A hyphen before a digit, and no range, no date and no part of a word.
+    const HYPHEN = /(?<![\p{L}\d.,)])-\s?(?=\d)/u;
     const spread = (values) => Math.max(...values) - Math.min(...values);
     const named = (el) => el.tagName.toLowerCase() + (el.classList.length ? "." + el.classList[0] : "");
     const path = (el, root) => {
@@ -200,8 +203,8 @@ function look(page, { longer = false } = {}) {
       }
     }
     return tiles.map((tile) => {
-      const findings = { edges: [], running: [], outside: [], drawn: [] };
-      const asked = { edges: 0, running: 0, outside: 0, drawn: 1 };
+      const findings = { edges: [], running: [], outside: [], minus: [], drawn: [] };
+      const asked = { edges: 0, running: 0, outside: 0, minus: 0, drawn: 1 };
       const all = texts(tile);
       const leaves = all.filter((leaf) => leaf.inked && !leaf.svg);
       const frame = tile.getBoundingClientRect();
@@ -245,6 +248,8 @@ function look(page, { longer = false } = {}) {
 
       for (const leaf of all) {
         asked.outside += 1;
+        if (/\d/.test(leaf.text)) asked.minus += 1;
+        if (HYPHEN.test(leaf.text)) findings.minus.push(quote(leaf.text) + " has a hyphen for a minus in " + place(leaf.el, tile));
         const out = Math.max(frame.left - leaf.box.left, leaf.box.right - frame.right);
         if (leaf.inked && out > TOLERANCE) findings.outside.push(quote(leaf.text) + " leaves the tile by " + out.toFixed(1) + " px");
         if (!leaf.cut || /auto|scroll/.test(leaf.cut.overflowX)) continue;
@@ -289,7 +294,7 @@ const ATTACKS = {
     el.closest(".dashboard-widget").querySelector(".widget__head h2").dataset.figureEdge = "own";
   }],
   "two figures with a dot": ["column", "running", (el) => (el.textContent = "12,4 % · 3,1 %")],
-  "two figures with a slash": ["column", "running", (el) => (el.textContent = "-1.200 / 340,50")],
+  "two figures with a slash": ["column", "running", (el) => (el.textContent = "−1.200 / 340,50")],
   "two figures in a comma phrase": ["column", "running", (el) => (el.textContent = "12,4 %, davon 3,1 %")],
   "two figures in parts of a line": ["column", "running", (el) => (el.innerHTML = "<b>12,4 %</b> · <b>3,1 %</b>")],
   "two figures called words": ["column", "running", (el) => {
@@ -297,6 +302,9 @@ const ATTACKS = {
     el.textContent = "12,4 % · 3,1 %";
   }],
   "two figures for a screen reader": ["column", null, (el) => el.insertAdjacentHTML("beforeend", "<span class='visually-hidden'>12,4 % · 3,1 %</span>")],
+  "a hyphen for a minus": ["column", "minus", (el) => (el.textContent = "-12,4")],
+  "a hyphen for a minus in a sentence": ["column", "minus", (el) => (el.textContent = "von -12,4 an")],
+  "a range with a hyphen": ["column", null, (el) => (el.textContent = "10-12")],
   "a figure out of its tile": ["column", "outside", (el) => (el.style.cssText += "; position: relative; left: 3000px")],
   "a figure that ends in an ellipsis": ["column", "outside", (el) => (el.innerHTML = "<span style='display:block; width:20px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap'>1.234.567,89</span>")],
   "a list that scrolls sideways": ["column", "outside", (el) => (el.innerHTML = "<div style='width:30px; overflow-x:auto; white-space:nowrap'>ein langer Name</div>")],
@@ -377,7 +385,7 @@ async function walk(browser, id, answer) {
   const browser = await launchChromium();
   const answer = {
     findings: [],
-    asked: { edges: 0, running: 0, outside: 0, drawn: 0 },
+    asked: { edges: 0, running: 0, outside: 0, minus: 0, drawn: 0 },
     seen: {},
     attacks: [],
     tried: Object.fromEntries(Object.keys(ATTACKS).map((name) => [name, 0]))

@@ -60,8 +60,8 @@ defmodule PortfolixirWeb.Browser.FigureEdgesTest do
   # - Every registered kind in every size it takes, at windows of 382 px, of
   #   951 px beside the unfolded menu and of 1200 px, in Inter and in DejaVu
   #   Sans, as it loads and with its entries and disclosures open, and in
-  #   English at 951 px: the rules `edges`, `running`, `outside` and `drawn`
-  #   of the script.
+  #   English at 951 px: the rules `edges`, `running`, `outside`, `minus` and
+  #   `drawn` of the script.
   # - A kind and size that breaks one stands in `figure_edges_open.txt`; one
   #   that breaks none does not.
   test "a widget's figures end at one edge, in a place of their own", %{found: found} do

@@ -342,10 +342,10 @@ defmodule Portfolixir.DocsTest do
       {@design <> "EXPERIENCE.md",
        says: [
          "**Colour independence (binding):** gain/loss, SOLL/IST over/underweight, buy/sell",
-         "signed values render an explicit sign (the house hyphen-minus) or ▲/▼",
-         "| Gain / loss | an explicit sign (the house hyphen-minus) on the value |"
+         "signed values render an explicit sign (the house plus and minus) or ▲/▼",
+         "| Gain / loss | an explicit sign (the house plus and minus) on the value |"
        ],
-       gone: ["\u2212"]},
+       gone: ["hyphen-minus"]},
       {@design <> "DESIGN.md",
        says: [
          "the engine's contribution row carries the WKN",

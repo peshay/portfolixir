@@ -2778,8 +2778,8 @@ B and C of the board).
    - **Measured** and **Line** as `.num` columns, on the measure's own scale:
      weight and volatility `12.4 %`, drawdown `-12.0 %`, drift `-1.2 pp`, HHI
      `6,800`; a band's line reads `lower … upper`. Negative figures carry the
-     hyphen-minus every other figure in the app carries (the board drew U+2212;
-     the spec follows the app, closing act F30). A value and its unit are
+     minus every other figure in the app carries (*since Sprint 46 F2 the true
+     one, U+2212, and "12.4%" in English: "Figures: one set of rules"*). A value and its unit are
      joined by a non-breaking space, so a narrow cell breaks a band only at
      `…`. **Below 720 px** the Line column steps aside and the line rides
      under the measured value (`.policy-rule__line-sub`, "Line 30.0 %");
@@ -4802,8 +4802,8 @@ bound. The heading below keeps its name; the rows are the same.
 - **The unvalued note** names each position with its own days and reason,
   because several positions can count zero for different reasons; the board
   drew one.
-- **Signs** are the house formats (`Format`): a hyphen-minus, not the
-  board's typographic minus, as the badge prints them.
+- **Signs** are the house formats (`Format`), as the badge prints them: since
+  Sprint 46 F2 the board's typographic minus (U+2212).
 - **The "show all" control**, which the board named but did not draw, is a
   table row between the positions and the remainder, where the hidden rows
   would appear.
@@ -14232,8 +14232,8 @@ Each asks the width of its own place with a container query, never the window's.
   alone.
 - **Key figures** (`key_figures/1`): a label of 12 px in the muted colour, the
   figure of 17 px at weight 650 under it, an optional line of 12 px under that.
-  From 280 px of room a grid of equal columns, 12 px apart: one to three figures
-  in as many, four two by two and from 480 px side by side, five and six three a
+  From 280 px of room a grid of equal columns, 8 px apart and from 480 px 12:
+  one to three figures in as many, four two by two and from 480 px side by side, five and six three a
   line. A label that wraps keeps every figure of its line at one height; a
   column grows with its figure rather than cut it. Under 280 px, an S, each is a
   row, its figure at the right edge. Up to six; more are a list.
@@ -14260,7 +14260,10 @@ Each asks the width of its own place with a container query, never the window's.
 - **The gates**: `test/browser/figure_parts.js` measures the components at eight
   widths in both fonts. `test/browser/figure_edges.js` measures every widget in
   every size at three: the figures of a group at one right edge, no two figures in
-  one text, nothing cut and nothing beside its tile. What does not keep the rules
+  one text, no hyphen for a minus, nothing cut and nothing beside its tile.
+  `test/invariants/displayed_units_test.exs` reads the web layer's source and both
+  catalogues: a figure's unit and its minus come from `PortfolixirWeb.Format`, and
+  a message takes the figure with its unit. What does not keep the rules
   yet stands in `figure_edges_open.txt`, which only shrinks. `data-figure-edge`
   names a group the walk cannot see, and `data-figures="words"` a text whose
   numbers are no values of the tile: what explains a scale, a name with a coupon.

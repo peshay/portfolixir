@@ -121,6 +121,8 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
     use Phoenix.Router
     import Phoenix.LiveView.Router
 
+    alias PortfolixirWeb.Browser.FigurePartsTest
+
     pipeline :page do
       plug(:app_pipeline)
     end
@@ -131,11 +133,11 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
       live_session :parts,
         session: {__MODULE__, :session, []},
         on_mount: [PortfolixirWeb.LiveLocale] do
-        live("/figure-parts", PortfolixirWeb.Browser.FigurePartsTest.PartsLive)
+        live("/figure-parts", FigurePartsTest.PartsLive)
       end
     end
 
-    def session(_conn), do: %{"widths" => PortfolixirWeb.Browser.FigurePartsTest.widths()}
+    def session(_conn), do: %{"widths" => FigurePartsTest.widths()}
 
     defp app_pipeline(conn, _opts), do: PortfolixirWeb.Router.browser(conn, [])
   end
