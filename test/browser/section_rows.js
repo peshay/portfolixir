@@ -17,9 +17,9 @@
 //   and no seam). Every head cell of the table is still read by assistive
 //   technology, and one that holds a control is seen.
 // - category: where the flat worklist of „Allokation & Ziele“ is a table, at
-//   700 and 834 px, a category's swatch stands on its name's first line; on
+//   690 and 834 px, a category's swatch stands on its name's first line; on
 //   the grid (834 px) a name of one or two words up to 16 characters lies on
-//   one line (at 700 px the table's words fill the tile).
+//   one line (at 690 px the table's words fill the tile).
 // - agent_mark: at 390 and 393 px the „·“ of an agent's mark after a rule's
 //   name or words („· Agent“) stands on the line of the word before it.
 // - lines: at 1200 and 393 px „Bitcoin-Zyklus“' link to its security is drawn
@@ -339,7 +339,7 @@ const ASK = {
       const short = c.name.length <= 16 && c.name.split(/\s+/).length <= 2;
       return [
         ...(c.swatchOff ? [at + ": the swatch of „" + c.name + "“ stands off its name's first line (" + c.width + " px)"] : []),
-        ...(size.width >= 720 && short && c.lines > 1 ? [at + ": „" + c.name + "“ wraps to " + c.lines + " lines in its " + c.width + " px"] : [])
+        ...(size.width >= 834 && short && c.lines > 1 ? [at + ": „" + c.name + "“ wraps to " + c.lines + " lines in its " + c.width + " px"] : [])
       ];
     });
     return { findings, measured: { tables: table ? 1 : 0, swatches: cells.filter((c) => c.swatch).length } };
@@ -423,7 +423,7 @@ function rowForm(victims = {}) {
     async inFont(page, label, size, font, unasked = []) {
       if (size.width === 393 && !unasked.includes("words")) await ask(page, "words", label, size, font);
       if (size.width < 400) await ask(page, "agent_mark", label, size, font);
-      if (size.width === 700 || size.width === 834) await ask(page, "category", label, size, font);
+      if (size.width === 690 || size.width === 834) await ask(page, "category", label, size, font);
     },
 
     // The full size `key`, opened from its address and settled, before

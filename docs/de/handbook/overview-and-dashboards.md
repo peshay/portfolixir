@@ -211,7 +211,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Abgelehnt werden nur ein Schritt aus dem Raster, das 41. Widget und ein
   Widget ohne Platz bis Zeile 200, angesagt am Widget (ein Hinzufügen am
   Katalog). Wo das Dashboard kein Raster aus zwölf Spalten zeichnet (ein
-  Telefon, ein Fenster, dessen Dashboard schmaler als 720 px ist), bietet
+  Telefon, ein Fenster, dessen Dashboard schmaler als 660 px ist), bietet
   der Modus **nach oben**, **nach unten**, den Größenschalter unter der
   Fußzeile jedes Widgets und **×**, aber keinen Griff, der nur im Raster
   zieht. Eine Größe ändert das Widget auch dort an Ort und Stelle, weil
@@ -269,8 +269,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Ein Start-Dashboard, das eine spätere Version mitbringt, steht direkt
   nach dem Überblick.
 - **Die Breite entscheidet das Layout, nie das Gerät.** Sobald das
-  Dashboard selbst 720 px breit ist (ein aufgeklapptes Telefon oder ein
-  Tablet, und ab etwa 1000 px neben der Seitenleiste), stehen die Widgets
+  Dashboard selbst 660 px breit ist (ein aufgeklapptes Telefon oder ein
+  Tablet, und ab etwa 930 px neben der Seitenleiste), stehen die Widgets
   in einem Raster aus 12 Spalten an den Plätzen und in den Größen, die das
   Layout ihnen gibt; schmaler, ab 600 px Fensterbreite, in einem Raster
   aus zwei Einheiten, in der Lesereihenfolge des Layouts (Zeile, dann

@@ -9,8 +9,8 @@
 // in the only argument. LiveViewTest lays nothing out, so what stands in a tile
 // is measured here.
 //
-// Every tile is walked at 1440, 1200, 1024 and, under a finger, 834 px beside
-// the sidebar (the grid), 700 (two units) and 393 px (one column), in Inter and
+// Every tile is walked at 1440, 1200, 951 and, under a finger, 834 px beside
+// the sidebar (the grid), 690 (two units) and 393 px (one column), in Inter and
 // in DejaVu Sans (fonts.js), in German. Findings are filed by case:
 //
 // - `whole`: every cell that holds a figure stands whole inside the tile, over
@@ -64,9 +64,9 @@ const TRADES = ["M", "L", "row"].map((size, n) => ({ size, tile: "#dashboard-tra
 const WINDOWS = [
   { width: 1440, height: 900 },
   { width: 1200, height: 900 },
-  { width: 1024, height: 768 },
+  { width: 951, height: 537 },
   { width: 834, height: 1112, hasTouch: true },
-  { width: 700, height: 900 },
+  { width: 690, height: 900 },
   { width: 393, height: 852 }
 ];
 
@@ -117,7 +117,7 @@ function whole(page, tile) {
     }
     const title = tile.querySelector(".widget__head h2");
     if (title.scrollWidth > title.clientWidth + 1) findings.push("the title is cut to " + title.clientWidth + " px");
-    const grid = document.querySelector("[data-role='dashboard-grid']").clientWidth >= 720;
+    const grid = document.querySelector("[data-role='dashboard-grid']").clientWidth >= 658;
     for (const el of tile.querySelectorAll(".widget__switch button")) {
       const { height } = el.getBoundingClientRect();
       if (height < (grid ? 23.5 : 43.5)) findings.push("a target " + Math.round(height) + " px high: " + said(el));

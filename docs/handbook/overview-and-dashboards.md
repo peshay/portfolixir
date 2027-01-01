@@ -189,7 +189,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   that one step, as **Ctrl+Z** (⌘Z) does. Only a step off the grid, the
   41st widget and a widget with no place up to row 200 are refused, said
   at the widget (an add at the catalogue). Where the dashboard draws no
-  12-column grid (a phone, a window whose dashboard is under 720 px wide)
+  12-column grid (a phone, a window whose dashboard is under 660 px wide)
   the edit mode offers **up**, **down**, the size switch under each
   widget's footer and **×**, but no handle, which drags on the grid only.
   A size changes the widget in place there too, since a size shows the
@@ -241,8 +241,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   **Done**. A starter that a later release brings stands directly after
   Overview.
 - **The width decides the layout, never the device.** Once the dashboard
-  itself is 720 px wide (an unfolded phone or a tablet, and from about
-  1000 px beside the sidebar) the widgets stand on a 12-column grid at the
+  itself is 660 px wide (an unfolded phone or a tablet, and from about
+  930 px beside the sidebar) the widgets stand on a 12-column grid at the
   places and sizes the layout gives them; narrower, from a 600 px window,
   they stand on a grid of two units, in the layout's reading order (row,
   then column), two S that follow one another side by side and every

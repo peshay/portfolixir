@@ -30,8 +30,8 @@
 // - at 834 x 1112 and 760 x 580 (the narrower grid, a body that grows
 //   with its rows) and in a body narrowed to 288 px at 1200 x 900: the
 //   same rows, each whole;
-// - „Abstand zum Hoch“ L, at 1200 x 900, 834 x 1112, 760 x 580, 1024 x
-//   768 beside the sidebar, 700 and 393 px (two units, one column) and in
+// - „Abstand zum Hoch“ L, at 1200 x 900, 834 x 1112, 760 x 580, 951 x
+//   537 beside the sidebar, 690 and 393 px (two units, one column) and in
 //   a body narrowed to 288 px at 393 px, where its tile grows with its
 //   rows: nine rows, each whole inside the body, each name on one line
 //   (the line boxes its text draws), every part of a row inside the row,
@@ -39,7 +39,7 @@
 //   where the body is under 404 px (a tile under 440 px), each row is two
 //   lines, the 52-week high and the
 //   largest drawdown under the name, and on the 12-column grid, at every
-//   width (also at 834 x 1112, 760 x 580 and 1024 x 768 beside the
+//   width (also at 834 x 1112, 760 x 580 and 951 x 537 beside the
 //   sidebar, where an L is under 440 px), the table's four columns and
 //   the tile needing no more height than the grid's L (the closing act of
 //   Sprint 39); at L and XL
@@ -49,7 +49,7 @@
 // - at every window, one ranking drawn, the one the switch chose;
 // - off the grid (Sprint 39 W3; ADR-0062's amendment of 2026-12-10,
 //   points 1 and 4; board 02 of ux-design-2026-12-10-sprint39, rules 1
-//   and 4), at 393 x 852 (one column) and 700 x 900 (two units): the
+//   and 4), at 393 x 852 (one column) and 690 x 900 (two units): the
 //   switch drawn with targets of 44 px, its chosen option filled with the
 //   accent, and for each of its positions one
 //   ranking with seven rows a half, as on the grid; under a tile width
@@ -98,9 +98,9 @@ const NARROWER = [
   { width: 760, height: 580 }
 ];
 // A window beside the sidebar whose dashboard is the 12-column grid with
-// an L under 440 px (the closing act of Sprint 39: 359 to 440 px on a
-// dashboard of 721 to about 880 px).
-const BESIDE = { width: 1024, height: 768 };
+// an L under 440 px (the closing act of Sprint 39: 329 to 440 px on a
+// dashboard of 660 to about 880 px).
+const BESIDE = { width: 951, height: 537 };
 // An L at 1200 px (board 03).
 const TILE = { width: 462, height: 448 };
 // The narrowest body a tile is laid out for (the Sprint 38 plan).
@@ -118,7 +118,7 @@ const DISTANCE_TILES = ["dashboard-distance", "dashboard-distance-2"];
 // One column and two units (dashboard_widths.js).
 const PHONES = [
   { width: 393, height: 852 },
-  { width: 700, height: 900 }
+  { width: 690, height: 900 }
 ];
 const CONTRIBUTION_XL = 8;
 const MOVERS_M = 3;
@@ -317,11 +317,11 @@ function measureDistance(page) {
     });
     const foot = tile.querySelector("[data-role='distance-foot']");
     const head = [...body.querySelectorAll("thead th")].filter(drawn).length;
-    // The 12-column grid: a dashboard (`container: dashboard`) 720 px wide
+    // The 12-column grid: a dashboard (`container: dashboard`) 660 px wide
     // or more, where an L is as high as the grid's four rows make it (as
     // „Tops und Flops“ L above) and a tile whose content needs more makes
     // its row grow; it stands alone in its rows.
-    const grid = tile.closest(".dashboard").getBoundingClientRect().width >= 720;
+    const grid = tile.closest(".dashboard-grid").clientWidth >= 658;
     return {
       body: Math.round(body.getBoundingClientRect().width),
       grid,
@@ -337,7 +337,7 @@ function measureDistance(page) {
 function distanceBroken(m, at) {
   const errors = [];
   // Two lines a row off the grid only (the closing act of Sprint 39: on
-  // a dashboard of 721 to about 880 px an L is 359 to 440 px wide, and its
+  // a dashboard of 660 to about 880 px an L is 329 to 440 px wide, and its
   // rows took the phone's two lines there, the tile 737 to 773 px high).
   const two = m.body < DISTANCE_ROWS_UNDER && !m.grid;
   if (m.grid && m.height > m.l + 1) errors.push(at + ": „Abstand zum Hoch“ L needs " + m.height + " px on the grid, more than the grid's L of " + m.l + " px");

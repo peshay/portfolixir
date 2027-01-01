@@ -80,13 +80,13 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #
   # Acceptance criteria:
   # - On every starter dashboard and the gallery's dashboards (every kind
-  #   in every grid size), light and dark, at 1200, 834, 760, 700, 360
+  #   in every grid size), light and dark, at 1200, 834, 951, 690, 360
   #   and 393 px, in Inter and in DejaVu Sans: every plot's text at 12 px or
   #   more, in the interface's type, inside its plot and across no rule;
   #   every plot at least 95 % of its slot's height; no filled shape over a
   #   twentieth of a plot at an opacity of 0.5 or more; one stroke width
   #   for a course.
-  # - Off the grid (700 and 393 px, a dashboard under 720 px), the plot of
+  # - Off the grid (690 and 393 px, a dashboard under 660 px), the plot of
   #   an L or an XL is 56 % of its tile's width high, 160 to 280 px
   #   (ADR-0062's amendment of 2026-12-10, point 2; Sprint 39 W2), and
   #   the rule measured a plot at each of the two widths. In a tile under
@@ -118,7 +118,7 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
 
     # The height rule off the grid measured a plot at each narrow width
     # (Sprint 39 W2): a rule that finds no L or XL there checks nothing.
-    for width <- ["393", "700"] do
+    for width <- ["393", "690"] do
       at_width =
         measured
         |> Enum.filter(fn {key, _m} -> String.split(key, " ") |> Enum.at(2) == width end)
@@ -142,7 +142,7 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
     values = measured |> Enum.map(fn {_key, m} -> m["values"] end) |> Enum.sum()
     assert values > 0, "the walk measured no axis value against its plot"
 
-    for width <- ~w(1200 834 760 700 360 393) do
+    for width <- ~w(1200 834 951 690 360 393) do
       kinds =
         measured
         |> Enum.filter(fn {key, _m} -> String.split(key, " ") |> Enum.at(2) == width end)

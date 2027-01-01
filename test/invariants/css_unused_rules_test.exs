@@ -46,7 +46,7 @@ defmodule Portfolixir.Invariants.CssUnusedRulesTest do
           {"", ~s(<div class="kpi-strip">), ["the KPI strip: a.ex"]},
           {".key-figures, .key-figures--s { gap: 8px; }", "",
            ["the band of „Kennzahlen“ at S: rule .key-figures, .key-figures--s"]},
-          {~s|@container dashboard (width >= 720px) { .a [data-form="compact"] { gap: 8px; } }|,
+          {~s|@container dashboard (width >= 660px) { .a [data-form="compact"] { gap: 8px; } }|,
            "", [~s(a widget's compact form: rule .a [data-form="compact"])]},
           {"", ~s(<div data-form="compact">), ["a widget's compact form: a.ex"]},
           {"", ~s(<div class="widget__compact">), ["a widget's compact form: a.ex"]},

@@ -144,7 +144,8 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #
   # Acceptance criteria:
   # - On a fresh „Überblick“ and a fresh „Rücksetzer“, at 1200 x 900,
-  #   834 x 1112 and 760 x 580, in Inter and in DejaVu Sans: the tiles that
+  #   834 x 1112, 760 x 580, 951 x 537 (a dashboard of 683 px beside the
+  #   sidebar) and 694 x 900 (660 px, where the grid begins), in Inter and in DejaVu Sans: the tiles that
   #   start on a row share the tops of their title, figure and line within
   #   1 px (a slot compared only between tiles that both draw it); the
   #   tiles that end on a row share the top of their footer within 1 px, a
@@ -167,7 +168,7 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #   „Datenqualität“, „Fällig“, „Abseits des Ziels“ and „Tops und Flops“,
   #   Sprint 34 C3, a fifth the M's with companions, „Gesamtwert“,
   #   „Kennzahlen“ and „Snapshots“, C4, and „Kennzahlen des Portfolios“,
-  #   Sprint 39 R3), at the three widths and at
+  #   Sprint 39 R3), at those windows and at
   #   393 x 852, in Inter and in DejaVu Sans: no drawn element inside a
   #   tile, „Zeile“ included, is wider than its box where its overflow is
   #   not visible, held to fewer lines by a line clamp, or ends in „…“ —
@@ -201,7 +202,7 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
 
     for key <- ~w(overview pullbacks total medium companions one_day) do
       measured = found["measured"][key]
-      assert length(measured) == 8
+      assert length(measured) == 12
       assert Enum.all?(measured, &(&1["tiles"] > 0 and &1["footers"] > 0))
     end
   end

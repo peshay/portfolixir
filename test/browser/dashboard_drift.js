@@ -7,7 +7,7 @@
 // scrolls nothing, so what an operator meets after the press is measured here.
 //
 // The second of the two widgets is walked, so the page has scrolled to it: at
-// 1200 x 900, 834 x 1112 and 1024 x 768 beside the sidebar (the grid), 700 x
+// 1200 x 900, 834 x 1112 and 951 x 537 beside the sidebar (the grid), 690 x
 // 900 (two units) and 393 x 852 (one column), in Inter and in DejaVu Sans
 // (fonts.js); and once more in German at 1200 px, whose words are longer and
 // whose tile has one height. Findings are filed by case:
@@ -62,8 +62,8 @@ const BACK_ID = "dashboard-allocation-drift-back-2";
 const WINDOWS = [
   { width: 1200, height: 900 },
   { width: 834, height: 1112 },
-  { width: 1024, height: 768 },
-  { width: 700, height: 900 },
+  { width: 951, height: 537 },
+  { width: 690, height: 900 },
   { width: 393, height: 852 }
 ];
 
@@ -144,7 +144,7 @@ function whole(page) {
         if (t.right > h.right + 0.5 || t.left < h.left - 0.5) findings.push("„" + texts.currentNode.data.trim() + "“ leaves its cell: " + said(part));
       }
     }
-    if (document.querySelector("[data-role='dashboard-grid']").clientWidth < 720) {
+    if (document.querySelector("[data-role='dashboard-grid']").clientWidth < 658) {
       for (const el of wide.querySelectorAll("button, a[href]")) {
         const r = el.getBoundingClientRect();
         if (r.width < 43.5 || r.height < 43.5) findings.push("a target of " + Math.round(r.width) + " x " + Math.round(r.height) + " px: " + said(el));

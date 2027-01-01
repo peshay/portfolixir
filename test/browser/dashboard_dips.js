@@ -7,8 +7,8 @@
 // LiveViewTest lays nothing out and keeps no focus, so what stands in the
 // tile and where a press leaves the operator is measured here.
 //
-// Both tiles are walked at 1440, 1200, 1024 and, under a finger, 834 px beside
-// the sidebar (the grid), 700 (two units) and 393 px (one column), in Inter
+// Both tiles are walked at 1440, 1200, 951 and, under a finger, 834 px beside
+// the sidebar (the grid), 690 (two units) and 393 px (one column), in Inter
 // and in DejaVu Sans (fonts.js), in German, whose words are the longer.
 // Findings are filed by case:
 //
@@ -78,9 +78,9 @@ const TILES = [
 const WINDOWS = [
   { width: 1440, height: 900 },
   { width: 1200, height: 900 },
-  { width: 1024, height: 768 },
+  { width: 951, height: 537 },
   { width: 834, height: 1112, hasTouch: true },
-  { width: 700, height: 900 },
+  { width: 690, height: 900 },
   { width: 393, height: 852 }
 ];
 
@@ -133,7 +133,7 @@ function whole(page, tile) {
     const title = tile.querySelector(".widget__head h2");
     if (title.clientWidth < 60) findings.push("the title is cut to " + title.clientWidth + " px");
     const finger = matchMedia("(pointer: coarse)").matches;
-    const grid = document.querySelector("[data-role='dashboard-grid']").clientWidth >= 720;
+    const grid = document.querySelector("[data-role='dashboard-grid']").clientWidth >= 658;
     for (const el of tile.querySelectorAll(".widget__switch button, .dips-sort")) {
       const r = el.getBoundingClientRect();
       const least = finger && (el.matches(".dips-sort") || !grid) ? 43.5 : 23.5;
@@ -251,7 +251,8 @@ async function measure(page, at, font, width) {
       const drew = await form(page, tile);
       const falls = size === "XL" ? 6 : 3;
       const rows = Math.min(mode === "fall" ? 8 : 6, args.securities);
-      const line = drew.grid >= 720 ? falls : drew.body < 404 ? 3 : falls;
+      // The phone's form stands on the narrowest grids too (951 px: 683 px).
+      const line = drew.grid >= 718 ? falls : drew.body < 404 ? 3 : falls;
       file("form", here, [
         ...(drew.falls === falls ? [] : ["draws " + drew.falls + " falls, not " + falls]),
         ...(drew.names.length === rows ? [] : ["draws " + drew.names.length + " securities, not " + rows]),
@@ -325,7 +326,7 @@ async function keeps(page, at, width) {
   for (const [mode, words] of [["recovery", "Erholt"], ["fall", "Gefallen"]]) {
     for (const [size, tile] of TILES) {
       const here = at + ", " + size + " kept in „" + words + "“";
-      const place = size === "L" || (width > 720 && width < 1200) ? "menu" : "head";
+      const place = size === "L" || (width > 693 && width < 1200) ? "menu" : "head";
       const findings = [];
       if ((await offered(page, tile)) !== "nowhere") findings.push("„Ansicht merken“ stands on the view it opens with");
       const switches = () => page.evaluate((selector) => [...document.querySelectorAll(selector + " .dips-switch > .segmented-control")].map((el) => Math.round(el.getBoundingClientRect().left)), tile);
@@ -604,7 +605,7 @@ async function attack(page) {
         await open(page, args.path);
         await eachFont(page, (font) => measure(page, at + " in " + font.name, font.name, size.width));
         if (size.width === 1200 || size.width === 393) await presses(page, at);
-        if (size.width === 1200 || size.width === 1024 || size.width === 393) await keeps(page, at, size.width);
+        if (size.width === 1200 || size.width === 951 || size.width === 393) await keeps(page, at, size.width);
         if (size.width === 1200 || size.width === 834 || size.width === 393) await full(page, at, size.width);
         if (size.width === 1200) {
           await keyboard(page, at);

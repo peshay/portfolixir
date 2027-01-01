@@ -232,7 +232,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   # find it so on the desk.
   #
   # Acceptance criteria:
-  # - At 700 px (two units) and 393 px (one column), by touch, in the
+  # - At 690 px (two units) and 393 px (one column), by touch, in the
   #   edit mode: every sized tile whose kind takes more than one size
   #   shows its size switch inside its tile and the window, each size
   #   44 px each way; no tile shows the grid's handle; each shows ↑ and
@@ -261,7 +261,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
        %{found: %{"classes" => result}, classes: classes} do
     assert result["broken"] == []
 
-    for width <- ~w(700 393) do
+    for width <- ~w(690 393) do
       assert %{"tiles" => 6, "offered" => 5, "shown" => 5, "targets" => 13} =
                result["measured"][width],
              "#{width}: #{inspect(result["measured"])}"
@@ -275,7 +275,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     # left 42.
     assert result["measured"]["1200"] == %{"tiles" => 6, "empty" => 18}
 
-    assert result["measured"]["700"]["columns"] == 2
+    assert result["measured"]["690"]["columns"] == 2
     assert result["measured"]["393"]["columns"] == 1
     assert result["order"] == ~w(due total_value movers snapshots allocation_drift data_quality)
 
@@ -289,7 +289,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
     caught = result["caught"]
 
-    for width <- ~w(700 393) do
+    for width <- ~w(690 393) do
       assert Enum.any?(
                caught,
                &(&1 =~ "#{width} px: the size M on „Total value“ reordered the tiles")
@@ -297,7 +297,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
              "#{width}: #{inspect(caught)}"
     end
 
-    for width <- ~w(700 393), kind <- ~w(total_value due movers snapshots) do
+    for width <- ~w(690 393), kind <- ~w(total_value due movers snapshots) do
       assert Enum.any?(
                caught,
                &(&1 =~ "#{width} px: #{kind} " and &1 =~ "shows no size switch")
