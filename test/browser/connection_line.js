@@ -2,8 +2,7 @@
 // by test/browser/connection_line_test.exs, which boots the endpoint, stores
 // a dashboard and passes the base URL and its id.
 //
-// Both of LiveView's transports are the walk's to give: the WebSocket is
-// refused, held or let through, and a long poll is refused like it. Every
+// The connection is the walk's to give (settle.js, `holdConnection`). Every
 // change of the line's words is noted from the page's first script on, with
 // its time, so a line that came and went between two looks is seen. Three
 // pages at each width:
@@ -17,7 +16,7 @@
 "use strict";
 
 const { launchChromium } = require("./launch");
-const { settle, visit, leave } = require("./settle");
+const { settle, visit, leave, holdConnection } = require("./settle");
 
 const { base_url: base, id } = JSON.parse(process.argv[2]);
 const WIDTHS = [1200, 393];
@@ -25,25 +24,10 @@ const HEIGHT = 852;
 
 const found = { errors: [], told: 0, quiet: 0 };
 
-// A page at `width` whose connection the walk holds: `line.open` says whether
-// a socket reaches the server, `line.wait` after how long.
+// A page at `width` whose connection the walk holds (`holdConnection`).
 async function newPage(browser, width) {
   const context = await browser.newContext({ viewport: { width, height: HEIGHT }, locale: "de-DE" });
-  const line = { open: true, wait: 0, refused: 0, sockets: new Set() };
-  await context.routeWebSocket(/\/live\/websocket/, async (ws) => {
-    if (!line.open) {
-      line.refused += 1;
-      return ws.close({ code: 1013 });
-    }
-    const early = [];
-    let server = null;
-    ws.onMessage((message) => (server ? server.send(message) : early.push(message)));
-    if (line.wait) await new Promise((done) => setTimeout(done, line.wait));
-    server = ws.connectToServer();
-    early.splice(0).forEach((message) => server.send(message));
-    line.sockets.add(ws);
-  });
-  await context.route(/\/live\/longpoll/, (route) => (line.open ? route.continue() : route.abort()));
+  const line = await holdConnection(context);
   await context.addInitScript(() => {
     window.__said = [];
     let last = "";
@@ -144,10 +128,10 @@ async function tells(page, line, at, lost) {
     await visit(page, url);
     await settle(page);
     if ((await said(page)).length) found.errors.push(width + " px, lost: the line came before the loss");
-    line.open = false;
     const at = await page.evaluate(() => performance.now());
-    for (const ws of line.sockets) await ws.close({ code: 1012 });
+    await line.lose(page);
     await tells(page, line, width + " px, lost", at);
+    if (line.refused === 0) found.errors.push(width + " px, lost: the page asked for no new connection");
     await leave(context);
   }
 
@@ -173,7 +157,7 @@ async function tells(page, line, at, lost) {
   } catch (error) {
     found.errors.push(String(error && error.stack));
   } finally {
-    await browser.close();
+    await leave(browser);
   }
   process.stdout.write(JSON.stringify(found) + "\n");
 })().catch((error) => {

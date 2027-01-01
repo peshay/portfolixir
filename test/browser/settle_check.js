@@ -13,15 +13,17 @@
 // one that never connects; then the way out of a page (Sprint 29 M2): a
 // live page (one with the LiveView client) is left only once its load has
 // landed, one whose load never lands fails the walk that leaves it, and a
-// page without the client is left at once; and a live page left by any way but
-// the helper's fails the walk at its end. Driven by settle_check_test.exs.
+// page without the client is left at once; a live page left by any way but
+// the helper's fails the walk at its end; and a page the walk takes the
+// connection from loses it only once its load has landed. Driven by
+// settle_check_test.exs.
 //
 // Prints one JSON object on stdout: each case's answer, the time it took
 // and, for a load, whether it had landed when the wait returned.
 "use strict";
 
 const { launchChromium } = require("./launch");
-const { settle, visit, draw, follow, leave } = require("./settle");
+const { settle, visit, draw, follow, leave, holdConnection } = require("./settle");
 
 const CONNECTED = '<div data-phx-main class="phx-connected">';
 // The LiveView client's mark on a live page (window.liveSocket).
@@ -133,6 +135,29 @@ const CLIENT = "<script>window.liveSocket = {};</script>";
     started = Date.now();
     await follow(plain, () => null);
     out.withoutClient = { ms: Date.now() - started };
+
+    // A connection the walk holds: a page with a load that lands after 1 s
+    // loses its socket (the walk's own, no server here) only then, and stays.
+    // That a new one is refused is counted in connection_line.js, which has a
+    // client that asks for one.
+    const context = await browser.newContext();
+    const line = await holdConnection(context);
+    const losing = await context.newPage();
+    await draw(
+      losing,
+      CLIENT +
+        CONNECTED +
+        '<div id="load" aria-busy="true"></div></div>' +
+        "<script>" +
+        "window.__landed = false;" +
+        'setTimeout(() => { document.getElementById("load").removeAttribute("aria-busy"); window.__landed = true; }, 1000);' +
+        "</script>"
+    );
+    const landed = () => losing.evaluate(() => window.__landed === true);
+    line.sockets.add({ close: async () => (out.lost = { landed: await landed(), shut: !line.open }) });
+    await line.lose(losing);
+    out.lost.kept = line.sockets.size;
+    out.lost.marked = await losing.evaluate(() => window.__settleLeaving);
 
     // Live pages served at an address, each left once: what `leave` says of it.
     const URL_A = "http://walk.test/a";
