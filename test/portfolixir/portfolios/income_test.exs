@@ -27,11 +27,14 @@ defmodule Portfolixir.Portfolios.IncomeTest do
   defp base(row), do: {digits(row.gross), digits(row.tax), digits(row.net)}
   defp native(row), do: {digits(row.native_gross), digits(row.native_tax), digits(row.native_net)}
 
-  # The months of a year that hold a payment: dividends and interest.
+  # The months of a year that hold a payment: dividends and interest; a
+  # month's total is their sum.
   defp paid_months(year) do
     for month <- 1..12,
-        %{dividends: dividends, interest: interest} = Map.fetch!(year.months, month),
-        not (Decimal.equal?(dividends, 0) and Decimal.equal?(interest, 0)),
+        %{dividends: dividends, interest: interest, total: total} =
+          Map.fetch!(year.months, month),
+        Decimal.equal?(total, Decimal.add(dividends, interest)) or flunk("month #{month}"),
+        not Decimal.equal?(total, 0),
         do: {month, digits(dividends), digits(interest)}
   end
 

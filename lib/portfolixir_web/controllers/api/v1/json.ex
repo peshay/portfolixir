@@ -2076,7 +2076,8 @@ defmodule PortfolixirWeb.Api.V1.JSON do
                 {Integer.to_string(month),
                  %{
                    deposits: decimal(series.deposits),
-                   withdrawals: decimal(series.withdrawals)
+                   withdrawals: decimal(series.withdrawals),
+                   net: decimal(series.net)
                  }}
               end)
           }
@@ -2150,7 +2151,11 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       months:
         Map.new(year.months, fn {month, series} ->
           {Integer.to_string(month),
-           %{dividends: decimal(series.dividends), interest: decimal(series.interest)}}
+           %{
+             dividends: decimal(series.dividends),
+             interest: decimal(series.interest),
+             total: decimal(series.total)
+           }}
         end)
     }
   end

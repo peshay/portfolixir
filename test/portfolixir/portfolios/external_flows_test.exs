@@ -14,13 +14,14 @@ defmodule Portfolixir.Portfolios.ExternalFlowsTest do
 
   alias Portfolixir.Portfolios.ExternalFlows
 
-  # A year as its months with a flow, {deposits, withdrawals}, and its totals.
+  # A year as its months with a flow, {deposits, withdrawals, net}, and its
+  # totals.
   defp figures(year) do
     months =
       for month <- 1..12,
-          %{deposits: deposits, withdrawals: withdrawals} = year.months[month],
-          flows = {digits(deposits), digits(withdrawals)},
-          flows != {"0", "0"},
+          %{deposits: deposits, withdrawals: withdrawals, net: net} = year.months[month],
+          flows = {digits(deposits), digits(withdrawals), digits(net)},
+          flows != {"0", "0", "0"},
           into: %{},
           do: {month, flows}
 
@@ -38,8 +39,8 @@ defmodule Portfolixir.Portfolios.ExternalFlowsTest do
   # Acceptance criteria:
   # - Two series per month and year with a net, the newest year first; a
   #   deposit in dollars counts at its own day's rate. Interest is no flow.
-  # - The payload states the basis and what the invested capital counts
-  #   beside it.
+  # - The payload states the basis, how a month's and a year's net are formed
+  #   and what the invested capital counts beside it.
   test "deposits and withdrawals add up per month and year, on the stated basis" do
     world = base_world()
     deposit!(world, "1000.00", ~D[2017-02-10])
@@ -56,13 +57,15 @@ defmodule Portfolixir.Portfolios.ExternalFlowsTest do
     report = ExternalFlows.report(base_currency: "EUR")
 
     assert Enum.map(report.annual, &figures/1) == [
-             {2017, %{2 => {"1000", "0"}, 3 => {"600", "200"}}, ["1600", "200", "1400"]},
-             {2016, %{12 => {"0", "50"}}, ["0", "50", "-50"]}
+             {2017, %{2 => {"1000", "0", "1000"}, 3 => {"600", "200", "400"}},
+              ["1600", "200", "1400"]},
+             {2016, %{12 => {"0", "50", "-50"}}, ["0", "50", "-50"]}
            ]
 
     assert report.excluded == %{count: 0, accounts: []}
     assert report.computation_basis.series =~ "deposit"
     assert report.computation_basis.gaps =~ "excluded"
+    assert report.computation_basis.totals =~ "net is its deposits less its withdrawals"
     assert report.computation_basis.excludes =~ "deliver"
   end
 
@@ -85,7 +88,7 @@ defmodule Portfolixir.Portfolios.ExternalFlowsTest do
     report = ExternalFlows.report(base_currency: "EUR")
 
     assert Enum.map(report.annual, &figures/1) == [
-             {2017, %{4 => {"300", "0"}}, ["300", "0", "300"]}
+             {2017, %{4 => {"300", "0", "300"}}, ["300", "0", "300"]}
            ]
 
     assert report.excluded == %{count: 1, accounts: ["GBP Cash"]}
@@ -117,7 +120,7 @@ defmodule Portfolixir.Portfolios.ExternalFlowsTest do
     report = ExternalFlows.report(base_currency: "EUR")
 
     assert Enum.map(report.annual, &figures/1) == [
-             {2017, %{5 => {"100", "50"}}, ["100", "50", "50"]}
+             {2017, %{5 => {"100", "50", "50"}}, ["100", "50", "50"]}
            ]
 
     assert report.excluded.count == 0
