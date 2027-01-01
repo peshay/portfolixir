@@ -64,7 +64,7 @@ to its full text as it was signed.
 | [0023](0023-drift-sign-and-display-only-rebalancing-hints.html) | Drift sign convention and display-only rebalancing hints | Accepted, amended 2026-12-05 |
 | [0024](0024-buckets-and-views-replace-portfolios-in-the-ui.html) | Buckets and views replace portfolios as the user-facing grouping | Accepted |
 | [0025](0025-automation-recipes-boundary.html) | Automation recipes — docs in the repo, broker scripts outside | Accepted |
-| [0026](0026-epic-batch-workflow.html) | Epic-batch workflow — humans review decisions and behavior | Accepted; amended by 0036, 0038 and 0043; two-PR amendment 2026-10-08, severity amendment 2026-11-01, fix-lane amendment 2026-11-30, first-slice amendment 2026-12-05 |
+| [0026](0026-epic-batch-workflow.html) | Epic-batch workflow — humans review decisions and behavior | Accepted; amended by 0036, 0038 and 0043; two-PR amendment 2026-10-08, severity amendment 2026-11-01, fix-lane amendment 2026-11-30, first-slice amendment 2026-12-05, order and size amendment 2027-01-01 |
 | [0027](0027-plan-versions-and-depot-snapshots.html) | Named plan versions and ledger-marker depot snapshots | Accepted, last amended 2026-12-05 |
 | [0028](0028-corporate-actions-as-ledger-events.html) | Corporate actions as ledger events — splits as a first-class kind | Accepted, last amended 2026-12-04 |
 | [0029](0029-stable-identities-and-reimport-survival.html) | Stable identities and re-import survival — identity ladder with ISIN-change aliases | Accepted, amended by 0050, noted by 0053 |
@@ -92,7 +92,7 @@ to its full text as it was signed.
 | [0051](0051-contribution-analysis.html) | Contribution analysis — which position made how much of a period's result, summing exactly to the period's money result | Accepted, last amended 2026-12-03 |
 | [0052](0052-bond-master-data-in-dedicated-columns.html) | Bond master data in dedicated columns, read with display-only metrics | Accepted |
 | [0053](0053-a-pp-csv-books-its-gesamtpreis.html) | A Portfolio Performance CSV books its Gesamtpreis — read as PP writes it, hashed as before, corrected by a separate confirm | Accepted, last amended 2026-12-24; notes 0029 |
-| [0054](0054-the-agents-surface-one-authority-named-principals-escaped-text.html) | The agent's surface — one authority for every token, the journal names the credential, and the companion spells what the operator cannot see | Accepted, last amended 2026-10-31 |
+| [0054](0054-the-agents-surface-one-authority-named-principals-escaped-text.html) | The agent's surface — one authority for every token, the journal names the credential, and the companion spells what the operator cannot see | Accepted, last amended 2027-01-01 |
 | [0055](0055-predictions-scored-for-calibration.html) | Predictions — permanent records of a stated call, resolved against stored quotes and scored for calibration | Accepted, amended 2026-11-05 |
 | [0056](0056-news-layer-fetched-matched-stored-labelled-outside.html) | The news layer — feeds fetched, matched and deduplicated by rule inside the app, labelled by a model outside it | Accepted, last amended 2026-11-24 |
 | [0057](0057-what-a-switch-cost-the-purchase-the-money-went-into.html) | What a switch cost — a sale compared with the purchases its money went into, found by rule | Accepted, amended 2026-11-06 |
@@ -101,3 +101,4 @@ to its full text as it was signed.
 | [0060](0060-halving-cycles-tops-and-lows-by-drawdown-projected-as-a-band.html) | Halving cycles — tops and lows by each window's maximum drawdown, the next ones as an analog band, never a point | Accepted, last amended 2026-12-31 |
 | [0061](0061-tops-and-flops-per-calendar-window.html) | Tops and flops — per calendar window, by price return and by money contribution, side by side | Accepted, last amended 2026-11-21 |
 | [0062](0062-widgets-and-composed-dashboards.html) | Every function a widget — dashboards composed from widgets, one period above them | Accepted, last amended 2027-01-01 |
+| [0063](0063-returns-per-calendar-month-and-the-trading-activity.html) | Returns per calendar month, and what was bought and sold in it | Accepted |
