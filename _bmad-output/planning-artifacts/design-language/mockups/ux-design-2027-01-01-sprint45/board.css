@@ -1,0 +1,89 @@
+/* Board styles for the Sprint 45 board of Lane H. The colours and the type
+   come from the app's tokens (priv/static/app.css, linked by the page). */
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  src: url("../../../../../priv/static/fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+body { margin: 0; padding: 28px 40px 48px; background: var(--color-bg); color: var(--color-text); font-family: "Inter", system-ui, sans-serif; font-size: 14px; line-height: 1.45; }
+h1 { font-size: 21px; margin: 0 0 8px; }
+h2 { font-size: 17px; margin: 34px 0 4px; }
+h2 small { font-weight: 400; color: var(--color-text-muted); font-size: 13px; margin-left: 8px; }
+p.note { max-width: 1000px; color: var(--color-text-muted); margin: 0 0 12px; }
+p.note b, p.cap b { color: var(--color-text); }
+.synth { font-size: 10px; letter-spacing: 0.06em; font-weight: 700; padding: 2px 8px; border-radius: 999px; vertical-align: middle; margin-left: 8px; background: var(--color-warning-soft); color: var(--color-warning); }
+.cols { display: flex; flex-wrap: wrap; gap: 22px 24px; align-items: flex-start; }
+.col { display: grid; gap: 6px; }
+.tag { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; font-weight: 700; color: var(--color-accent); }
+p.cap { font-size: 13px; color: var(--color-text-muted); margin: 0; }
+
+/* A tile at the grid's own sizes: M 588 x 240, L 588 x 496, „Zeile“ as high
+   as its content; on a phone 359 px wide and as high as its content. */
+.tile { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: var(--color-bg-elevated); border: 1px solid var(--color-border); border-radius: 14px; }
+.tile--m { width: 588px; height: 240px; }
+.tile--l { width: 588px; height: 496px; }
+.tile--row { width: 1200px; }
+.tile--phone { width: 359px; }
+.hd { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.hd > span:first-child { flex: 1 1 auto; }
+.hd i { font-style: normal; color: var(--color-text-muted); letter-spacing: 1px; font-weight: 400; }
+.seg { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: 8px; overflow: hidden; font-size: 12px; font-weight: 600; }
+.seg span { padding: 4px 10px; color: var(--color-text-muted); }
+.seg .on { background: var(--color-accent-soft); color: var(--color-text); }
+.ft { margin-top: auto; font-size: 12px; color: var(--color-text-muted); }
+
+/* „Rendite je Monat“: a year is its name and figure and twelve cells. */
+.up { --heat: var(--color-positive); }
+.down { --heat: var(--color-danger); }
+.cell { border-radius: 5px; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.h1 { background: color-mix(in srgb, var(--heat) var(--heat-1), transparent); }
+.h2 { background: color-mix(in srgb, var(--heat) var(--heat-2), transparent); }
+.h3 { background: color-mix(in srgb, var(--heat) var(--heat-3), transparent); }
+.h4 { background: color-mix(in srgb, var(--heat) var(--heat-4), transparent); }
+.h5 { background: color-mix(in srgb, var(--heat) var(--heat-5), transparent); }
+.h6 { background: color-mix(in srgb, var(--heat) var(--heat-6), transparent); }
+.none { color: var(--color-text-muted); }
+.year b { font-weight: 700; }
+.year .fig { font-variant-numeric: tabular-nums; font-weight: 700; }
+.fig.up { color: var(--color-positive); }
+.fig.down { color: var(--color-danger); }
+
+.years { display: grid; gap: 12px; }
+.block { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 0 10px; align-items: center; }
+.block .year { display: grid; gap: 1px; }
+.block .months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+.block .cell { display: grid; padding: 3px 0 4px; font-size: 13px; line-height: 1.25; }
+.block .cell small { font-size: 12px; }
+.tile--phone .block { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.tile--phone .block .year { display: flex; justify-content: space-between; }
+.tile--phone .block .cell { font-size: 12px; }
+
+.cal45 { width: 100%; border-collapse: separate; border-spacing: 3px; table-layout: fixed; font-size: 13px; }
+.cal45 thead th { font-size: 12px; font-weight: 600; color: var(--color-text-muted); padding: 2px 0; text-align: center; background: none; border: 0; }
+.cal45 thead th:first-child, .cal45 td:first-child { text-align: left; width: 54px; }
+.cal45 thead th:last-child, .cal45 td:last-child { text-align: right; width: 84px; }
+.cal45 tbody td { padding: 6px 0; border: 0; }
+
+/* „Handelsaktivität“: buys above the zero line, sells under it. */
+.sums { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 14px; }
+.sums b { font-variant-numeric: tabular-nums; }
+.sums span { white-space: nowrap; }
+.sums i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; }
+.buy { background: var(--color-accent-violet); }
+.sell { background: var(--color-text-muted); }
+.plot { flex: 1 1 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 4px 8px; min-height: 0; font-size: 12px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.plot .y { position: relative; width: 44px; }
+.plot .y span { position: absolute; right: 0; transform: translateY(-50%); }
+.plot .area { position: relative; }
+.plot .rule { position: absolute; left: 0; right: 0; height: 1px; background: var(--color-border); }
+.plot .rule.zero { background: var(--color-border-strong); }
+.plot .bar { position: absolute; }
+.plot .bar.buy { border-radius: 3px 3px 0 0; }
+.plot .bar.sell { border-radius: 0 0 3px 3px; }
+.plot .x { grid-column: 2; position: relative; height: 17px; }
+.plot .x span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.beside { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 12px; color: var(--color-text-muted); }
+.beside div { display: grid; }
+.beside b { font-size: 15px; color: var(--color-text); font-variant-numeric: tabular-nums; }
+.beside small { font-size: 12px; }
+.more { font-size: 13px; color: var(--color-accent); font-weight: 600; }
