@@ -1355,7 +1355,9 @@ carries:
   `name` (`null` while unnamed), `start` (the peak's date), `peak_close`,
   `trough`, `trough_close`, `decline` (the fall from peak to trough as a
   fraction, negative; the closes and the decline as decimal strings in the
-  benchmark's own currency), `depth` (`crash` when the trough lies at least
+  benchmark's own currency), `last_decline` (the same of the last close,
+  while the window runs; `null` once it recovered), `depth` (`crash` when the
+  trough lies at least
   10 % below the peak, `dip` from 5 % to under that; a dip that falls on is a
   crash under the same key and name), `recovered_on` (`null` while ongoing),
   `provisional` and `max_gap_days`, the longest span in calendar days between

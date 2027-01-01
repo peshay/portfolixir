@@ -672,20 +672,23 @@ Abstand, dann das Hoch und der Rückgang.
 <figcaption>XL</figcaption>
 </figure>
 
-## Crash-Chart
+## Dips und Crashes
 
 `crash_chart` · Größen L, XL
 
-Die Schlusskurse des Crash-Benchmarks im Zeitraum mit seinen Crash-Fenstern.
-**L** und **XL** der letzte Schlusskurs des Zeitraums als Zahl, der
-Benchmark und das Datum dieses Kurses in ihrer Zeile, nebeneinander der
-erste, der niedrigste und der höchste Schlusskurs (**XL** auch, wie viele
-Fenster in den Zeitraum fallen), und darunter die Schlusskurse als Verlauf,
-jedes Fenster ein heller Schleier zwischen zwei Kanten, das laufende
-stärker. Der Name eines Fensters steht über dem Chart, wo er ganz passt;
-die Zeilen unter dem Chart nennen die neuesten vier Fenster mit ihren Daten
-und ihrem Fall, und eine Zeile mehr zählt die älteren, die die Seite Risiko
-auflistet. Auf einem Telefon dasselbe, die Legende unter dem Chart.
+Die Schlusskurse des Crash-Benchmarks im Zeitraum mit seinen Rückgängen:
+ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip. **L** und **XL**
+der letzte Schlusskurs des Zeitraums als Zahl, der Benchmark und das Datum
+dieses Kurses in ihrer Zeile, nebeneinander der erste, der niedrigste und
+der höchste Schlusskurs (**XL** auch, wie viele Fenster in den Zeitraum
+fallen), und darunter die Schlusskurse als Verlauf, jeder Rückgang ein
+heller Schleier zwischen zwei Kanten, der eines Dips blasser, der laufende
+stärker. Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg. Der Name eines
+Rückgangs steht über dem Chart, wo er ganz passt; die Zeilen unter dem
+Chart nennen die neuesten vier, „Dip“ oder „Crash“, mit ihren Daten und wie
+tief sie gingen, den laufenden auch damit, wie weit der letzte Schlusskurs
+unter seinem Hoch liegt. Eine Zeile mehr zählt die älteren, die die Seite
+Risiko auflistet. Auf einem Telefon dasselbe, die Legende unter dem Chart.
 
 **Quelle:**
 
@@ -695,7 +698,7 @@ auflistet. Auf einem Telefon dasselbe, die Legende unter dem Chart.
 <figure class="widget-gallery">
 <picture>
 <source srcset="/assets/widgets/crash_chart-l-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/crash_chart-l-light.png 2x" src="/assets/widgets/crash_chart-l-light.png" alt="Crash-Chart in L" loading="lazy">
+<img srcset="/assets/widgets/crash_chart-l-light.png 2x" src="/assets/widgets/crash_chart-l-light.png" alt="Dips und Crashes in L" loading="lazy">
 </picture>
 <figcaption>L</figcaption>
 </figure>
@@ -703,7 +706,7 @@ auflistet. Auf einem Telefon dasselbe, die Legende unter dem Chart.
 <figure class="widget-gallery">
 <picture>
 <source srcset="/assets/widgets/crash_chart-xl-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/crash_chart-xl-light.png 2x" src="/assets/widgets/crash_chart-xl-light.png" alt="Crash-Chart in XL" loading="lazy">
+<img srcset="/assets/widgets/crash_chart-xl-light.png 2x" src="/assets/widgets/crash_chart-xl-light.png" alt="Dips und Crashes in XL" loading="lazy">
 </picture>
 <figcaption>XL</figcaption>
 </figure>

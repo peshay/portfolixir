@@ -212,12 +212,20 @@ defmodule PortfolixirWeb.Api.V1.CrashControllerTest do
   # - min_depth=dip answers every fall of 5 % and more, each with its depth;
   #   without it, empty or as crash, the read answers the crashes, and the
   #   basis names the depth and the threshold it answered from.
+  # - The fall that runs names how far the last close is below its high,
+  #   last_decline beside decline; null in a window that recovered.
   # - A dip's key is ranked and named like a crash's.
   # - Another value, and any other parameter, answers 422 naming it (§9; the
   #   closed reads of ADR-0056 §9).
   test "the dips are answered when they are asked for" do
     %{index: index, key: crash} = crash_world!()
-    put_quotes!(index, [{~D[2020-09-01], "110"}, {~D[2020-09-08], "102"}])
+
+    put_quotes!(index, [
+      {~D[2020-09-01], "110"},
+      {~D[2020-09-08], "102"},
+      {~D[2020-09-09], "104.5"}
+    ])
+
     dip = "d:#{index.id}:2020-09-01"
 
     for {params, windows, depth, threshold} <- [
@@ -231,7 +239,11 @@ defmodule PortfolixirWeb.Api.V1.CrashControllerTest do
 
       basis = data["computation_basis"]
       assert {params, basis["min_depth"], basis["threshold"]} == {params, depth, threshold}
+      assert basis["last_decline"] =~ "the last close / peak - 1"
     end
+
+    assert [%{"last_decline" => nil}, %{"last_decline" => "-0.05"}] =
+             api_data(@crashes, %{min_depth: "dip"})["detected"]
 
     assert %{"window" => %{"key" => ^dip, "depth" => "dip"}} = api_data(rankings(dip))
     body = %{window: %{name: "Synthetic Autumn Dip"}}

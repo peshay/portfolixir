@@ -12602,7 +12602,11 @@ rules) was never written here; it is gone, with no caller left.
 3. **A marked span of time** is a wash with an edge at its start and its
    end, never a block: a crash window in `--chart-span` at
    `--chart-span-wash` (12 %), a running one at
-   `--chart-span-running-wash` (20 %); an analog band of „Bitcoin-Zyklus“
+   `--chart-span-running-wash` (20 %), and a dip, the lesser fall, at
+   `--chart-span-pale-wash` (5 %) and `--chart-span-pale-running-wash`
+   (9 %) with the same edges, its legend row saying „Dip“ or „Crash“, so
+   no shade tells the two apart alone (Sprint 44 C1; board
+   `ux-design-2027-01-01-sprint44/01` ②); an analog band of „Bitcoin-Zyklus“
    a box, a window in time by a range in price, in the quiet
    `--chart-band` with the same strengths, so it never reads as a crash.
    **What is estimated is dashed, and nothing else is**: an estimated
@@ -12654,6 +12658,8 @@ rules) was never written here; it is gone, with no caller left.
 | `--chart-span` | `var(--color-danger)` | a crash window's wash and edges; its legend swatch |
 | `--chart-span-wash` | `0.12` | a span's and a box's wash |
 | `--chart-span-running-wash` | `0.2` | a running span's and a running box's wash |
+| `--chart-span-pale-wash` | `0.05` | a dip's wash (Sprint 44 C1) |
+| `--chart-span-pale-running-wash` | `0.09` | a running dip's wash |
 | `--chart-band` | `var(--color-text-muted)` | an analog band's wash and edges (Sprint 38 K5) |
 | `--chart-mark` | `var(--color-warning)` | a halving's rule across the plot (K5) |
 | `--chart-track` | `var(--color-border)` | the track of a signed bar and of a share bar |

@@ -28,7 +28,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"sale_review", ~w(L row), "analyses", "Verkaufsrückblick"},
     # The themes' kinds (I61).
     {"distance_to_high", ~w(L XL), "analyses", "Abstand zum Hoch"},
-    {"crash_chart", ~w(L XL), "risk", "Crash-Chart"},
+    {"crash_chart", ~w(L XL), "risk", "Dips und Crashes"},
     {"rebounders", ~w(L XL), "risk", "Erholer nach Crashes"},
     # The sections of Wealth's tabs (I57): „Allokation & Ziele“,
     {"summary_line", ~w(row), "allocation", "Kennzahlen-Zeile"},

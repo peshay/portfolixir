@@ -310,15 +310,19 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   /api/v1/securities/<id>/metrics`), in der eigenen Währung des
   Wertpapiers, und sein ⓘ sagt, wie sie gemessen sind. Es sagt, wo ein
   Kurs steht, und nichts darüber, was zu tun ist.
-- **Crash-Chart** (Sprint 32, L und XL; für das Thema Rücksetzer)
-  zeichnet die gespeicherten Schlusskurse der Crash-Benchmark über den
-  Zeitraum des Widgets, jedes Crash-Fenster darin rot hinterlegt und mit
-  seinem Rückgang benannt, das laufende kräftiger („läuft −11,2 %“);
-  darunter der erste und der letzte Schlusskurs des Zeitraums, sein Tief
-  und sein Hoch. Es folgt dem Zeitraum des Dashboards, eine auf 1M
-  festgepinnte Kopie ist also der Zoom. Seine Fenster sind die von `GET
-  /api/v1/crashes`, seine Linie die bereinigten Schlusskurse der
-  Kurs-Route.
+- **Dips und Crashes** (Sprint 32, L und XL; für das Thema Rücksetzer;
+  bis Sprint 44 „Crash-Chart“) zeichnet die gespeicherten Schlusskurse der
+  Crash-Benchmark über den Zeitraum des Widgets, jeden Rückgang darin rot
+  hinterlegt: ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip,
+  blasser. Jeder ist mit seinen Daten und seiner Tiefe benannt, der laufende
+  auch damit, wie weit der letzte Schlusskurs unter seinem Hoch liegt
+  („zuletzt 3,0% unter dem Hoch“). Der Schalter „Ab 5 % · Ab 10 %“ lässt die
+  Dips weg; er gilt bis zum nächsten Laden der Seite. Ein Dip innerhalb
+  eines Crashs, der noch nicht erholt ist, ist kein eigenes Fenster, denn
+  das Hoch ist dasselbe. Das Widget folgt dem Zeitraum des Dashboards, eine
+  auf 1M festgepinnte Kopie ist also der Zoom. Seine Fenster sind die von
+  `GET /api/v1/crashes?min_depth=dip`, seine Linie die bereinigten
+  Schlusskurse der Kurs-Route.
 - **Erholer nach Crashes** (Sprint 32, L und XL; für das Thema
   Rücksetzer) zeigt die Erholer-Listen der letzten drei Crash-Fenster,
   deren Fall beendet ist, nebeneinander, über die Bestände des Dashboards
@@ -845,7 +849,7 @@ volle Größe.
   **Verrechnungskonten** öffnen ihren Abschnitt; **Gesamtwert**,
   **Datenqualität**, **Abseits des Ziels**, **Tops und Flops**,
   **Allokation und Drift** und **Crashes im Vergleich** ihr L;
-  **Bitcoin-Zyklus**, **Abstand zum Hoch**, **Crash-Chart** und **Erholer
+  **Bitcoin-Zyklus**, **Abstand zum Hoch**, **Dips und Crashes** und **Erholer
   nach Crashes** ihr XL; **Fällig** und **Snapshots** ihr M.
   **Wertentwicklung nach Kategorien** aus der Vorlage (Wertentwicklung in
   XL) öffnet ihren Abschnitt auf der Ebene Kategorien im Wert, wie ihre

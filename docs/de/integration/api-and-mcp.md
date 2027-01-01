@@ -1470,7 +1470,9 @@ denselben Schlüsseln und Namen. Ein anderer Wert ergibt `422` mit
   `name` (`null`, solange unbenannt), `start` (das Datum des Hochs),
   `peak_close`, `trough`, `trough_close`, `decline` (der Fall vom Hoch zum
   Tiefpunkt als Bruch, negativ; die Kurse und der Rückgang als
-  Dezimal-Strings in der eigenen Währung des Benchmarks), `depth` (`crash`,
+  Dezimal-Strings in der eigenen Währung des Benchmarks), `last_decline`
+  (dasselbe für den letzten Kurs, solange das Fenster läuft; `null`, sobald es
+  erholt ist), `depth` (`crash`,
   wenn der Tiefpunkt mindestens 10 % unter dem Hoch liegt, `dip` ab 5 % bis
   darunter; ein Dip, der weiter fällt, ist ein Crash unter demselben Schlüssel
   und Namen), `recovered_on`

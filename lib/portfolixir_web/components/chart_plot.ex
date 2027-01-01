@@ -10,7 +10,8 @@ defmodule PortfolixirWeb.Components.ChartPlot do
        over an area that fades from `--chart-area-top` at the line to
        nothing at the plot's foot, with a dot on its last value.
     3. **A marked span** (`spans`) is a wash (`--chart-span-wash`, a
-       running one `--chart-span-running-wash`) with an edge at its start
+       running one `--chart-span-running-wash`, a pale one the two pale
+       strengths) with an edge at its start
        and its end; an estimated one is dashed. Every span is named in the
        caller's legend; a span the caller gives a `label` also has its
        name in a row above the plot, from its start to the next named
@@ -107,7 +108,8 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     default: [],
     doc:
       "marked spans, `%{from: Date.t(), to: Date.t()}` with `running: true` for a " <>
-        "running one, `estimated: true` for an estimated one, `key`, the caller's " <>
+        "running one, `pale: true` for one of the lesser kind, `estimated: true` for an " <>
+        "estimated one, `key`, the caller's " <>
         "name for it (`data-key`), and `label`, its name above the plot where it fits"
   )
 
@@ -198,7 +200,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
               <stop offset="1" class="chart-plot__fade-foot" />
             </linearGradient>
           </defs>
-          <g :for={span <- @g.spans} class={["chart-plot__span", span.running && "is-running", span.estimated && "is-estimated"]} data-role="plot-span" data-key={span.key}>
+          <g :for={span <- @g.spans} class={["chart-plot__span", span.running && "is-running", span.pale && "is-pale", span.estimated && "is-estimated"]} data-role="plot-span" data-key={span.key}>
             <rect class="chart-plot__span-wash" x={span.x0} y="0" width={span.width} height={@box} />
             <line class="chart-plot__span-edge" x1={span.x0} y1="0" x2={span.x0} y2={@box} />
             <line class="chart-plot__span-edge" x1={span.x1} y1="0" x2={span.x1} y2={@box} />
@@ -707,6 +709,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
         x1: coord(x1),
         width: coord(max(x1 - x0, 1.0)),
         running: Map.get(span, :running, false),
+        pale: Map.get(span, :pale, false),
         estimated: Map.get(span, :estimated, false),
         key: Map.get(span, :key),
         label: Map.get(span, :label),

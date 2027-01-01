@@ -279,13 +279,18 @@ loss, a warning as one line rather than a box, and a footer of one line.
   /api/v1/securities/<id>/metrics`), in each security's own currency, and
   its ⓘ states how they are measured. It says where a price stands and
   nothing about what to do.
-- **Crash chart** (Sprint 32, L and XL; for the theme Pullbacks) draws the
-  crash benchmark's stored closes over the widget's period with every
-  crash window that falls into it shaded in red and named with its
-  decline, the running one stronger ("running −11.2%"); under it the
-  period's first and last close, its low and its high. It follows the
+- **Dips and crashes** (Sprint 32, L and XL; for the theme Pullbacks;
+  until Sprint 44 "Crash chart") draws the crash benchmark's stored closes
+  over the widget's period with every fall that lies in it shaded in red: a
+  crash from 10 % below the last high, a dip from 5 %, paler. Each is named
+  with its dates and how deep it went, the running one also with how far
+  the last close is below its high ("last close 3.0% below the high"). The
+  switch "From 5% · From 10%" leaves the dips out; the page keeps it until
+  you load it again. A dip inside a crash that has not recovered is not a
+  window of its own, since the high is the same one. The widget follows the
   dashboard's period, so a copy pinned to 1M is the zoom. Its windows are
-  `GET /api/v1/crashes`'s, its line the quotes route's adjusted closes.
+  `GET /api/v1/crashes?min_depth=dip`'s, its line the quotes route's
+  adjusted closes.
 - **Rebounders after crashes** (Sprint 32, L and XL; for the theme
   Pullbacks) shows the rebounders' lists of the last three crash windows
   whose fall has ended side by side, over the dashboard's holdings
@@ -759,7 +764,7 @@ full size already.
   risk**, **Key figures** and **Cash accounts** open their section;
   **Total value**, **Data quality**, **Off target**, **Tops and flops**,
   **Allocation and drift** and **Crashes compared** their L; **Bitcoin
-  cycle**, **Distance to high**, **Crash chart** and **Rebounders after
+  cycle**, **Distance to high**, **Dips and crashes** and **Rebounders after
   crashes** their XL; **Due** and **Snapshots** their M. The template's
   **Performance by category** (Performance at XL) opens its section at
   the level Categories in value, as its tile draws it; a level or a series

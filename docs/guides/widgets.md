@@ -644,20 +644,22 @@ the name and the distance, then the high and the drawdown.
 <figcaption>XL</figcaption>
 </figure>
 
-## Crash chart
+## Dips and crashes
 
 `crash_chart` · sizes L, XL
 
-The crash benchmark's closes over the period with its crash windows. **L**
-and **XL** the period's last close as the figure, the benchmark and that
-close's date on its line, the first, the lowest and the highest close
-beside each other (**XL** also how many windows fall in the period), and
-under them the closes as a course, each window a light wash between two
-edges, the running one stronger. A window's name stands above the chart
-where it fits whole; the lines under the chart name the newest four windows
-with their dates and their fall, and one more line counts the older ones,
-which the Risk page lists. On a phone the same, the legend under the
-chart.
+The crash benchmark's closes over the period with its falls: a crash from
+10 % below the last high, a dip from 5 %. **L** and **XL** the period's last
+close as the figure, the benchmark and that close's date on its line, the
+first, the lowest and the highest close beside each other (**XL** also how
+many windows fall in the period), and under them the closes as a course,
+each fall a light wash between two edges, a dip's paler, the running one
+stronger. The switch "From 5% · From 10%" leaves the dips out. A fall's name
+stands above the chart where it fits whole; the lines under the chart name
+the newest four, "Dip" or "Crash", with their dates and how deep they went,
+the running one also how far the last close is below its high. One more line
+counts the older ones, which the Risk page lists. On a phone the same, the
+legend under the chart.
 
 **Source:**
 
@@ -667,7 +669,7 @@ chart.
 <figure class="widget-gallery">
 <picture>
 <source srcset="/assets/widgets/crash_chart-l-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/crash_chart-l-light.png 2x" src="/assets/widgets/crash_chart-l-light.png" alt="Crash chart at L" loading="lazy">
+<img srcset="/assets/widgets/crash_chart-l-light.png 2x" src="/assets/widgets/crash_chart-l-light.png" alt="Dips and crashes at L" loading="lazy">
 </picture>
 <figcaption>L</figcaption>
 </figure>
@@ -675,7 +677,7 @@ chart.
 <figure class="widget-gallery">
 <picture>
 <source srcset="/assets/widgets/crash_chart-xl-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/crash_chart-xl-light.png 2x" src="/assets/widgets/crash_chart-xl-light.png" alt="Crash chart at XL" loading="lazy">
+<img srcset="/assets/widgets/crash_chart-xl-light.png 2x" src="/assets/widgets/crash_chart-xl-light.png" alt="Dips and crashes at XL" loading="lazy">
 </picture>
 <figcaption>XL</figcaption>
 </figure>

@@ -151,7 +151,8 @@ defmodule PortfolixirWeb.DashboardReboundersAndCrashChartTest do
   # - Both say „Kein Crash-Benchmark gewählt“ and draw no list and no chart.
   # - The rebounders keep „Im Depot · Katalog“, „Im Depot“ pressed until the
   #   other is chosen.
-  # - The crash chart follows the dashboard's period, its pinned copy its own.
+  # - The crash chart follows the dashboard's period, its pinned copy its own;
+  #   „Ab 5 %“ is pressed until „Ab 10 %“ is chosen, on both.
   test "with no crash benchmark the crash widgets say so in their frames", %{conn: conn} do
     deposit!(base_world(), "100", day(0))
 
@@ -165,8 +166,8 @@ defmodule PortfolixirWeb.DashboardReboundersAndCrashChartTest do
     view = conn |> german() |> open("/dashboards/#{dashboard.id}")
 
     for {tile, title, role} <- [
-          {"#dashboard-crash-chart", "Crash-Chart", "crash-chart"},
-          {"#dashboard-crash-chart-2", "Crash-Chart", "crash-chart"},
+          {"#dashboard-crash-chart", "Dips und Crashes", "crash-chart"},
+          {"#dashboard-crash-chart-2", "Dips und Crashes", "crash-chart"},
           {"#dashboard-rebounders", "Erholer nach Crashes", "rebounders"}
         ] do
       assert {tile, text(view, tile <> " h2")} == {tile, title}
@@ -182,6 +183,12 @@ defmodule PortfolixirWeb.DashboardReboundersAndCrashChartTest do
     period = "[data-role='widget-period']"
     assert text(view, "#dashboard-crash-chart #{period}") == "folgt · 1J"
     assert text(view, "#dashboard-crash-chart-2 #{period}") == "eigener: 1M"
+
+    depth = "[data-depth][aria-pressed='true']"
+    assert text(view, "#dashboard-crash-chart #{depth}") == "Ab 5 %"
+    view |> element("#dashboard-crash-chart [data-depth='crash']") |> render_click()
+    assert text(view, "#dashboard-crash-chart #{depth}") == "Ab 10 %"
+    assert text(view, "#dashboard-crash-chart-2 #{depth}") == "Ab 10 %"
 
     pressed = "#dashboard-rebounders [data-universe][aria-pressed='true']"
     assert text(view, pressed) == "Im Depot"

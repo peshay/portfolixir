@@ -44,7 +44,10 @@ defmodule Portfolixir.Crashes.PeakTrough do
   (or to the last close while it is ongoing), so a window drawn over a stale
   stretch reads as such (§7.8). Its `decline` is `trough / peak − 1`, the
   one division of the two exact fractions, at `Decimal`'s working
-  precision; `peak_close` and `trough_close` are the display closes.
+  precision; `peak_close` and `trough_close` are the display closes. An
+  ongoing window also names `last_decline`, the same of the series' last
+  close (Sprint 44 C1), so a fall almost made up does not read as if it
+  stood at its low; a recovered one has none.
 
   Order: the series is sorted by date before the walk, so any read order of
   the same closes gives the same windows (§7.1); a series holds one close
@@ -74,6 +77,7 @@ defmodule Portfolixir.Crashes.PeakTrough do
           trough: Date.t(),
           trough_close: Decimal.t(),
           decline: Decimal.t(),
+          last_decline: Decimal.t() | nil,
           depth: depth(),
           recovered_on: Date.t() | nil,
           provisional: boolean(),
@@ -170,6 +174,7 @@ defmodule Portfolixir.Crashes.PeakTrough do
       trough: trough.date,
       trough_close: trough.close,
       decline: decline(trough, peak),
+      last_decline: if(is_nil(recovered_on), do: decline(open.last, peak)),
       depth: if(at_least?(:crash, peak, trough), do: :crash, else: :dip),
       recovered_on: recovered_on,
       provisional: is_nil(recovered_on),
@@ -194,7 +199,8 @@ defmodule Portfolixir.Crashes.PeakTrough do
     |> Decimal.compare(peak) != :lt
   end
 
-  # trough / peak − 1 = (c·b) / (a·d) − 1: the one division.
+  # trough / peak − 1 = (c·b) / (a·d) − 1, for the last close too: the one
+  # division.
   defp decline(%{exact: {c, d}}, %{exact: {a, b}}) do
     Decimal.mult(c, b)
     |> Decimal.div(Decimal.mult(a, d))

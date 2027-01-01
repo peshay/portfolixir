@@ -1012,6 +1012,7 @@ defmodule PortfolixirWeb.DashboardLive do
         snapshots: nil,
         crashes: %{},
         crash_universe: Map.get(socket.assigns, :crash_universe, "held"),
+        crash_depth: Map.get(socket.assigns, :crash_depth, "dip"),
         # --- S32 S5 begin ---
         distance_to_high: %{},
         crash_chart: %{},
@@ -2106,6 +2107,11 @@ defmodule PortfolixirWeb.DashboardLive do
     socket = assign(socket, :crash_universe, CrashesWidget.universe(universe))
     {:noreply, start_widget_reads(socket)}
   end
+
+  # Sprint 44 C1: „Ab 5 % · Ab 10 %“ on „Dips und Crashes“ draws fewer of
+  # the windows read, so nothing is read again.
+  def handle_event("crash_depth", %{"depth" => depth}, socket),
+    do: {:noreply, assign(socket, :crash_depth, CrashChartWidget.depth(depth))}
 
   # The S32 closing act (PR 2's design critic): „Liste“ and „Wertpapiere“
   # of a „Crashes“ widget stand in its frame's head, which the page draws,
@@ -3819,6 +3825,7 @@ defmodule PortfolixirWeb.DashboardLive do
       :snapshots,
       :crashes,
       :crash_universe,
+      :crash_depth,
       :distance_to_high,
       :crash_chart,
       :rebounders,
@@ -4438,7 +4445,7 @@ defmodule PortfolixirWeb.DashboardLive do
     assigns = assign(assigns, :card, Map.get(assigns.crash_chart, assigns.period))
 
     ~H"""
-    <CrashChartWidget.widget item={@item} card={@card} />
+    <CrashChartWidget.widget item={@item} card={@card} depth={@crash_depth} />
     """
   end
 

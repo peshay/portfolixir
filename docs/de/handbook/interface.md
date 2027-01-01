@@ -125,8 +125,8 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   Start-Dashboards** (Überblick, und jede Seite von Vermögen, sobald ihr
   Durchgang kommt), dann **Themen**: **Krypto Lover** (Bitcoin-Zyklus,
   Wertentwicklung, Tops und Flops, Abstand zum Hoch und Crashes im
-  Vergleich; es fragt nach Ihrer Krypto-Ansicht) und **Rücksetzer** (der
-  Crash-Chart über das Jahr und auf 1M festgepinnt, Crashes im Vergleich,
+  Vergleich; es fragt nach Ihrer Krypto-Ansicht) und **Rücksetzer** (Dips
+  und Crashes über das Jahr und auf 1M festgepinnt, Crashes im Vergleich,
   Tops und Flops auf 1W und auf 1M festgepinnt und die Erholer nach den
   letzten Crashes). Jede Karte zeigt ihr Raster im
   Kleinen, wie viele Widgets sie hält und welche; eine Vorlage, deren

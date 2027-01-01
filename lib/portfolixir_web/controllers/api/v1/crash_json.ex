@@ -155,6 +155,7 @@ defmodule PortfolixirWeb.Api.V1.CrashJSON do
       :trough,
       :trough_close,
       :decline,
+      :last_decline,
       :depth,
       :recovered_on,
       :provisional,

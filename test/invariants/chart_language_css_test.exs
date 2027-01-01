@@ -20,7 +20,8 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
 
   # The tokens of board 02, rule 7.
   @tokens ~w(--chart-series --chart-area-top --chart-area-foot --chart-part-wash
-             --chart-span --chart-span-wash --chart-span-running-wash --chart-track
+             --chart-span --chart-span-wash --chart-span-running-wash
+             --chart-span-pale-wash --chart-span-pale-running-wash --chart-track
              --chart-rule --chart-text --chart-surface --chart-line --chart-line-mini
              --chart-edge --chart-type --chart-band --chart-mark)
 
