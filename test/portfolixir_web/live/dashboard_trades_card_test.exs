@@ -213,7 +213,8 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
 
     assert text(view, note, sep: "") ==
              "1 sale with no stored rate on its close date is left out of the trades: " <>
-               "Pound Co. The rate backfill is under “Trades” in Cash flow."
+               "Pound Co. Historical rates are fetched under Accounts & depots → “Exchange " <>
+               "rates”."
 
     assert text(view, @basis) ==
              "The most recently closed · result in EUR · FIFO across every depot, " <>
@@ -225,7 +226,8 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
 
     assert text(de_view, note, sep: "") ==
              "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den " <>
-               "Trades: Pound Co. Das Nachladen der Wechselkurse steht unter „Trades“ im Cashflow."
+               "Trades: Pound Co. Historische Wechselkurse werden unter Konten & Depots → " <>
+               "„Wechselkurse“ nachgeladen."
 
     assert text(de_view, @basis) ==
              "Der zuletzt abgeschlossene · Ergebnis in EUR · FIFO über alle Depots, " <>
@@ -237,7 +239,8 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
     assert conn |> open("/") |> text(note, sep: "") ==
              "3 sales with no stored rate on their close dates are left out of the trades: " <>
                "Pound Co, Twin Pound plc · ISIN GB0000000102, Twin Pound plc · ISIN " <>
-               "GB0000000101. The rate backfill is under “Trades” in Cash flow."
+               "GB0000000101. Historical rates are fetched under Accounts & depots → “Exchange " <>
+               "rates”."
   end
 
   # User story (#1030):

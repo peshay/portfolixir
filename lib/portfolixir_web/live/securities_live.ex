@@ -2620,8 +2620,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
 
       <%= if @trades.closed_trades != [] or @trades.orphan_sells != [] do %>
         <%!-- I1 (board ux-design-2026-11-03-sprint23-i1 ①): the list's
-             rules sit in the ⓘ beside its heading, as on Cash flow's
-             facet; its depots and gross/net clauses stay as the basis line
+             rules sit in the ⓘ beside its heading, as in the
+             section „Trades“; its depots and gross/net clauses stay as the basis line
              under the list (②). --%>
         <div class="section-title">
           <h3 class="detail-section-title"><%= gettext("Closed trades (FIFO)") %></h3>
@@ -2714,8 +2714,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
                  with the rate remedy. --%>
             <%= if trade.third != nil and legless_beside(lots) != [] do %>
               <%= ngettext(
-                "Beside it, the buy of %{lot_dates} has no figure in %{currency}, the sale's currency. Remedy: a rate for %{lot_dates} — “Backfill historical rates” on Cash flow → “Trades” stores it and derives the figure from it — or the figure in %{currency} on the booking.",
-                "Beside it, %{count} buys it closes, of %{lot_dates}, have no figure in %{currency}, the sale's currency. Remedy: the rates for %{lot_dates} — “Backfill historical rates” on Cash flow → “Trades” stores them and derives the figures from them — or the figures in %{currency} on the bookings.",
+                "Beside it, the buy of %{lot_dates} has no figure in %{currency}, the sale's currency. Remedy: a rate for %{lot_dates} — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores it and derives the figure from it — or the figure in %{currency} on the booking.",
+                "Beside it, %{count} buys it closes, of %{lot_dates}, have no figure in %{currency}, the sale's currency. Remedy: the rates for %{lot_dates} — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores them and derives the figures from them — or the figures in %{currency} on the bookings.",
                 length(legless_beside(lots)),
                 lot_dates: lot_dates(legless_beside(lots)),
                 currency: trade.currency_code || @currency_code
@@ -2724,8 +2724,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
             <%= if trade.third == nil do %>
             <%= if lots == [lot] do %>
               <%= ngettext(
-                "%{count} trade not convertible: the buy of %{lot_date} is booked in %{lot_currency} and has no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for %{lot_date} — “Backfill historical rates” on Cash flow → “Trades” stores it and derives the figure from it — or the figure in %{currency} on the booking.",
-                "%{count} trades not convertible: the buy of %{lot_date} is booked in %{lot_currency} and has no figure in %{currency}, the sale's currency; the trades' cost and result are missing, and they count in no total. Remedy: a rate for %{lot_date} — “Backfill historical rates” on Cash flow → “Trades” stores it and derives the figure from it — or the figure in %{currency} on the booking.",
+                "%{count} trade not convertible: the buy of %{lot_date} is booked in %{lot_currency} and has no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for %{lot_date} — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores it and derives the figure from it — or the figure in %{currency} on the booking.",
+                "%{count} trades not convertible: the buy of %{lot_date} is booked in %{lot_currency} and has no figure in %{currency}, the sale's currency; the trades' cost and result are missing, and they count in no total. Remedy: a rate for %{lot_date} — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores it and derives the figure from it — or the figure in %{currency} on the booking.",
                 1,
                 lot_date: Format.date(lot.open_date),
                 lot_currency: lot.currency_code,
@@ -2736,16 +2736,16 @@ defmodule PortfolixirWeb.SecuritiesLive do
                    leg; lots of one day ask for one rate (the closing act). --%>
               <%= if one_lot_date?(lots) do %>
               <%= ngettext(
-                "1 trade not convertible: %{count} buy it closes, of %{lot_dates}, has no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for that date — “Backfill historical rates” on Cash flow → “Trades” stores it and derives the figures from it — or the figures in %{currency} on the bookings.",
-                "1 trade not convertible: %{count} buys it closes, of %{lot_dates}, have no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for that date — “Backfill historical rates” on Cash flow → “Trades” stores it and derives the figures from it — or the figures in %{currency} on the bookings.",
+                "1 trade not convertible: %{count} buy it closes, of %{lot_dates}, has no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for that date — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores it and derives the figures from it — or the figures in %{currency} on the bookings.",
+                "1 trade not convertible: %{count} buys it closes, of %{lot_dates}, have no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for that date — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores it and derives the figures from it — or the figures in %{currency} on the bookings.",
                 length(lots),
                 lot_dates: lot_dates(lots),
                 currency: trade.currency_code || @currency_code
               ) %>
               <% else %>
               <%= ngettext(
-                "1 trade not convertible: %{count} buy it closes, of %{lot_dates}, has no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for each of those dates — “Backfill historical rates” on Cash flow → “Trades” stores them and derives the figures from them — or the figures in %{currency} on the bookings.",
-                "1 trade not convertible: %{count} buys it closes, of %{lot_dates}, have no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for each of those dates — “Backfill historical rates” on Cash flow → “Trades” stores them and derives the figures from them — or the figures in %{currency} on the bookings.",
+                "1 trade not convertible: %{count} buy it closes, of %{lot_dates}, has no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for each of those dates — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores them and derives the figures from them — or the figures in %{currency} on the bookings.",
+                "1 trade not convertible: %{count} buys it closes, of %{lot_dates}, have no figure in %{currency}, the sale's currency; the trade's cost and result are missing, and it counts in no total. Remedy: a rate for each of those dates — “Fetch historical rates” on Accounts & depots → “Exchange rates” stores them and derives the figures from them — or the figures in %{currency} on the bookings.",
                 length(lots),
                 lot_dates: lot_dates(lots),
                 currency: trade.currency_code || @currency_code
@@ -2764,7 +2764,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
              page can supply the missing buy; the basis line states the
              limit (UX-DR26). It names rows left out of the trades, so it
              clamps and keeps its count first; the sells' list sits in its
-             actions, below the cut (I1, as on Cash flow's facet). --%>
+             actions, below the cut (I1, as in the section „Trades“). --%>
         <AppShell.data_note
           :if={@trades.orphan_sells != []}
           severity={:attention}

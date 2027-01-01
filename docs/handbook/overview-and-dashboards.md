@@ -504,14 +504,14 @@ the base currency in its sign colour, and under it the return — **per year**
 ("p. a.") from 365 days of holding and where a rate solves the flows,
 **over the whole holding period** ("total") otherwise, as the basis line
 says — each row linking to that security's Trades tab; since Sprint 41
-its footer leads to no other screen, and the Trades facet is reached under
-Cash flow. Its basis
+its footer leads to no other screen; every closed trade is in the section
+Trades of the dashboard Cash flow. Its basis
 line says it covers **every depot, whatever the view**: the rest of the
 Overview follows the selected view, the trades do not. It lists results, not
 activity, and is absent where no trade has closed; a sale whose close-date
-rate is missing is named on the card, the note ending with where the rate
-backfill is, "under “Trades” in Cash flow", after the sentences it
-helps with; two
+rate is missing is named on the card, the note ending with where
+historical rates are fetched, "under Accounts & depots → “Exchange rates”",
+after the sentences it helps with; two
 securities of one name are each named with their ISIN (issue #1320) —
 an **Off target** list (issue #718 — the
 card is named for what it contains, per UX-DR21) — every targeted category,

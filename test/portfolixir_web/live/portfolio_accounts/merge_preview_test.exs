@@ -536,7 +536,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
                "2025-02-02 1,200.00 EUR fees 0.004 EUR, taxes 0.00 EUR"
              ],
              [
-               "Together: fees 1.504 EUR, taxes 0.25 EUR. They leave Cash flow → Costs with the transfers; nothing is booked in their place."
+               "Together: fees 1.504 EUR, taxes 0.25 EUR. They leave the section “Costs” with the transfers; nothing is booked in their place."
              ]
            }
 
@@ -551,7 +551,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
                "02.02.2025 1.200,00 EUR Gebühren 0,004 EUR, Steuern 0,00 EUR"
              ],
              [
-               "Zusammen: Gebühren 1,504 EUR, Steuern 0,25 EUR. Mit den Umbuchungen entfallen sie unter Cashflow → Kosten; an ihrer Stelle wird nichts gebucht."
+               "Zusammen: Gebühren 1,504 EUR, Steuern 0,25 EUR. Mit den Umbuchungen entfallen sie im Abschnitt „Kosten“; an ihrer Stelle wird nichts gebucht."
              ]
            }
 
@@ -566,7 +566,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
                "2025-03-02 · Kestrel 1.5 shares fees 2.00 USD, taxes 0.00 USD"
              ],
              [
-               "Together: fees 4.00 EUR, taxes 1.00 EUR · fees 2.00 USD, taxes 0.00 USD. They leave Cash flow → Costs with the transfers; nothing is booked in their place."
+               "Together: fees 4.00 EUR, taxes 1.00 EUR · fees 2.00 USD, taxes 0.00 USD. They leave the section “Costs” with the transfers; nothing is booked in their place."
              ]
            }
 

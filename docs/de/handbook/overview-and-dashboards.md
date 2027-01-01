@@ -563,13 +563,14 @@ darunter der Rendite — **pro Jahr** („p. a.") ab 365 Tagen Haltedauer und
 wo ein Zinssatz die Zahlungen löst, **über die ganze Haltedauer** („gesamt")
 sonst, wie die Basiszeile sagt —, jede Zeile verlinkt auf
 den Trades-Tab ihres Wertpapiers; seit Sprint 41 führt ihr Fuß zu keinem
-anderen Bildschirm, und die Facette Trades erreichst du unter Cashflow. Ihre Basiszeile sagt, dass sie **alle Depots
+anderen Bildschirm; jeder abgeschlossene Trade steht im Abschnitt Trades des
+Dashboards Cashflow. Ihre Basiszeile sagt, dass sie **alle Depots
 unabhängig von der Ansicht** abdeckt: der Rest der Übersicht folgt der
 gewählten Ansicht, die Trades nicht. Sie zeigt Ergebnisse, keine Aktivität,
 und fehlt, solange kein Trade abgeschlossen ist; ein Verkauf ohne
-gespeicherten Kurs an seinem Schlussdatum wird auf der Karte genannt, und
-die Notiz endet damit, wo das Nachladen steht, „unter „Trades“ im
-Cashflow“, gleich nach den Sätzen, denen es hilft; zwei Wertpapiere gleichen Namens
+gespeicherten Wechselkurs an seinem Schlussdatum wird auf der Karte genannt, und
+die Notiz endet damit, wo historische Wechselkurse nachgeladen werden, „unter
+Konten & Depots → „Wechselkurse““, gleich nach den Sätzen, denen es hilft; zwei Wertpapiere gleichen Namens
 werden je mit ihrer ISIN genannt (Issue #1320) — eine Liste
 **Ziel-Abweichungen** (Issue #718 — die Karte ist nach ihrem Inhalt benannt,
 gemäß UX-DR21) — jede Kategorie mit Ziel und die Cash-Zeile, wo die

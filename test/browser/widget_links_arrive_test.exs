@@ -240,6 +240,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     base_url = served!()
     ReviewSeedBoard.load_seed!()
     interest_today!()
+    unrated_fee!()
     keep_derived!()
     links = links!(false)
 
@@ -268,6 +269,16 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
 
     book_cash!(%{portfolio: %{id: cash.portfolio_id}, cash: cash}, "interest", "1", Clock.today(),
       currency_code: cash.currency_code
+    )
+  end
+
+  # „Kosten“ shows its link for a cost no rate converts, which the seed has
+  # none of: a fee on its dollar account, whose rate is not stored.
+  defp unrated_fee! do
+    cash = Enum.find(Portfolios.list_cash_accounts(), &(&1.currency_code == "USD"))
+
+    book_cash!(%{portfolio: %{id: cash.portfolio_id}, cash: cash}, "fee", "1", Clock.today(),
+      currency_code: "USD"
     )
   end
 

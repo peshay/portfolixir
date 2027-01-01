@@ -665,8 +665,8 @@ ist: „Preis (EUR)“, kein Abrechnungsblock, „Währung: EUR“ und ein Hinwe
 die Buchung noch keinen Gegenwert in der Wertpapierwährung hat. Speichern
 korrigiert Stückzahl, Preis, Gebühren, Steuern, Datum und Notiz in EUR und bucht
 die Zeile nie als USD um. Kann das Nachladen den Gegenwert ableiten, nennt der
-Hinweis den Weg: **Historische Wechselkurse nachladen** unter Cashflow →
-*Trades*. Sind die Abrechnungsangaben gespeichert, öffnet die Zeile wie jeder
+Hinweis den Weg: **Historische Wechselkurse nachladen** unter Konten &
+Depots → [*Wechselkurse*](/de/handbook/accounts-and-depots.html#wechselkurse-1620). Sind die Abrechnungsangaben gespeichert, öffnet die Zeile wie jeder
 andere importierte Handel über zwei Währungen (ADR-0015, Ergänzung vom
 01.11.2026).
 

@@ -467,7 +467,7 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   #
   # Acceptance criteria:
   # - The drawer shows "Preis (EUR)" with the stored 80, "Währung: EUR", no
-  #   settlement, and a note that names the rate backfill.
+  #   settlement, and a note that says where a rate for its day is fetched.
   # - A save without a change moves nothing, one with a note the note alone,
   #   on the row and in the API's read of it.
   # - A price of 81 stores 81.00 EUR and the cash the drawer prefills,
@@ -494,7 +494,7 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
 
     note = text(view, "[data-role='legless-booking']")
     assert note =~ "In EUR gebucht — das Wertpapier notiert in USD"
-    assert note =~ "Cashflow → „Trades“"
+    assert note =~ "Konten & Depots → „Wechselkurse“"
 
     save(view)
     assert figures(legless) == before

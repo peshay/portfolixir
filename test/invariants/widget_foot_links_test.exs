@@ -113,7 +113,16 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   }
 
   # The texts with an arrow in a widget's source that name no link.
+  @rates_place "where the missing rates are fetched, in words: the page and its section"
   @no_link %{
+    {"live/dashboard_live.ex",
+     "%{count} sale with no stored rate on its close date is left out of the trades: %{securities} Historical rates are fetched under Accounts & depots → “Exchange rates”."} =>
+      @rates_place,
+    {"live/dashboard_live.ex",
+     "%{count} sale with no stored rate on its close date is left out of the trades: %{securities}. Historical rates are fetched under Accounts & depots → “Exchange rates”."} =>
+      @rates_place,
+    {"live/dashboard_live.ex",
+     "Historical rates are fetched under Accounts & depots → “Exchange rates”."} => @rates_place,
     {"live/dashboard/widgets/realized_gains.ex", "Bought → sold"} =>
       "a column's heading: from the day of purchase to the day of the sale",
     {"live/dashboard/widgets/snapshot_comparison.ex",

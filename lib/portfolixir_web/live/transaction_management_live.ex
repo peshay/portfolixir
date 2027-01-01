@@ -2521,7 +2521,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           <%= if @editing_legless.backfill?,
             do:
               gettext(
-                "“Backfill historical rates” under Cash flow → “Trades” derives the figure."
+                "“Fetch historical rates” under Accounts & depots → “Exchange rates” derives the figure."
               ) %>
         </AppShell.data_note>
 
