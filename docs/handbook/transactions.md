@@ -481,11 +481,15 @@ with two linked fields: the settlement amount in the account's currency and
 the rate — account units per one unit of the security's currency. Typing one
 derives the other, and the one typed last stays as typed: after the amount
 from the broker statement, a changed quantity or price adjusts the rate, never
-the amount; a note, a fee or a date changes neither. Both are prefilled from the stored exchange rates on or before the
-booking date and say so — a suggestion, the broker statement wins; with no
-stored rate the block says that too and waits for the statement's figure. The
-price is entered in the security's currency, fees and taxes in the account's.
-Choosing a depot whose account is in another currency empties the settlement
+the amount; a note, a fee or a date changes neither. Both are prefilled from
+the stored exchange rates on or before the booking date and say so — a
+suggestion, the broker statement wins; with no stored rate the block says that
+too and waits for the statement's figure. The suggested amount is worked out at
+the unrounded rate and rounded once, to the cent (since Sprint 45, issue
+#1608): 100,000 USD at 1.10 USD per euro is 90,909.09 EUR, while the rate field
+shows six decimal places. The rate itself is not saved from its field: it
+follows from the two amounts, as the note below the fields says. The price is
+entered in the security's currency, fees and taxes in the account's. Choosing a depot whose account is in another currency empties the settlement
 and suggests it in that currency, since an amount settled in euros is none in
 pounds; the fees and taxes stay as typed, so check them against the statement.
 Saved, the booking is in the security's currency, and its cash amount is

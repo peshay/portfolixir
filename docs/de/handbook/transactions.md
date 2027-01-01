@@ -539,7 +539,12 @@ Preis den Kurs an, nie den Betrag; eine Notiz, eine Gebühr oder ein Datum ände
 keines von beiden. Beide sind aus den gespeicherten Wechselkursen
 am oder vor dem Buchungstag vorbelegt und sagen das — ein Vorschlag, die
 Abrechnung des Brokers gilt; ohne gespeicherten Kurs sagt der Block auch das und
-wartet auf den Betrag der Abrechnung. Der Preis wird in der Wertpapierwährung
+wartet auf den Betrag der Abrechnung. Der vorgeschlagene Betrag wird mit dem
+ungerundeten Kurs berechnet und einmal gerundet, auf den Cent (seit Sprint 45,
+Issue #1608): 100.000 USD bei 1,10 USD je Euro sind 90.909,09 EUR, während das
+Kursfeld sechs Nachkommastellen zeigt. Der Kurs selbst wird nicht aus seinem
+Feld gespeichert: Er ergibt sich aus den beiden Beträgen, wie der Hinweis unter
+den Feldern sagt. Der Preis wird in der Wertpapierwährung
 eingegeben, Gebühren und Steuern in der Kontowährung. Wer ein Depot mit einem
 Konto in anderer Währung wählt, dem leert das Formular die Abrechnung und
 schlägt sie in dieser Währung neu vor, denn ein in Euro abgerechneter Betrag ist

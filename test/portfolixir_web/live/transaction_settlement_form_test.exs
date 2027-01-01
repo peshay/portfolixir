@@ -198,55 +198,69 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   # so that the suggestion the form makes and the rate it names as its
   # source cannot drift apart unnoticed.
   #
-  # Acceptance criteria (the registry row `settlement_form.ex prefill/3` in
-  # page_figures_have_a_twin_test.exs):
+  # Acceptance criteria (the registry row `settlement_form.ex product/2` in
+  # page_figures_have_a_twin_test.exs; #1608):
   # - The stored rate of the booking day (GET /api/v1/exchange_rates) is
-  #   1 EUR = 1.10 USD. The prefilled rate equals 1 / 1.10 at the form's
-  #   six places, 0.909091; the prefilled amount equals the security amount
-  #   × that rate, at the cent: 2,000 USD reads 1,818.18 EUR.
-  #
-  # Findings, stated as they stand:
-  # - S2: the amount multiplies the rate already rounded to six places, so
-  #   it parts from the stored rate's own conversion once the trade is
-  #   large: 100,000 USD prefills 90,909.10 EUR, where 100,000 / 1.10 is
-  #   90,909.09 (#1608).
-  # - S3: saved as prefilled, the booking stores the rate its two amounts
-  #   imply, 1,818.18 / 2,000 = 0.909090, not the 0.909091 the field showed
-  #   (ADR-0015: the rate is not sent, the ledger derives it). The help says
-  #   "suggested", not that the saved rate follows from the amounts.
+  #   1 EUR = 1.10 USD. The prefilled rate is 1 / 1.10 at the form's six
+  #   places, 0.909091.
+  # - The amount is the security amount × the unrounded 1 / 1.10, rounded
+  #   once, to the cent: 2,000 USD reads 1,818.18 EUR, 100,000 USD reads
+  #   90,909.09, not the 90,909.10 the rounded rate gives.
+  # - While the suggestion stands, a changed quantity, a changed price and a
+  #   typed security amount give that same figure; a rate through two stored
+  #   ones, USD to GBP, is not rounded between them either.
+  # - Saved as prefilled, the booking stores the rate its two amounts give,
+  #   1,818.18 / 2,000 = 0.909090, and the help says that it does.
   test "the prefilled rate and amount are the stored exchange rate's",
        %{conn: conn, world: world, usd: usd} do
     [%{"rate" => stored}] =
       Enum.filter(api_data("/api/v1/exchange_rates"), &(&1["date"] == to_string(@day)))
 
     eur_per_usd = Decimal.div(Decimal.new(1), Decimal.new(stored))
-    rate = Decimal.round(eur_per_usd, 6)
+    assert_decimal(Decimal.round(eur_per_usd, 6), "0.909091")
 
-    in_euros = fn dollars, rate ->
-      dollars |> Decimal.new() |> Decimal.mult(rate) |> Decimal.round(2)
+    converted = Decimal.mult(Decimal.new("100000"), eur_per_usd)
+    assert_decimal(Decimal.round(converted, 2), "90909.09")
+
+    drawer = fn figures ->
+      conn |> open("/transactions") |> record() |> fill(world, usd, figures)
     end
 
-    view = conn |> open("/transactions") |> record() |> fill(world, usd)
-    assert settlement(view) == {"1818.18", "0.909091"}
-    assert_decimal(rate, "0.909091")
-    assert_decimal(in_euros.("2000", rate), "1818.18")
+    shown = [
+      {"2,000 USD", drawer.([])},
+      {"100,000 USD", drawer.(quantity: "1000", price: "100")},
+      {"the quantity changed", drawer.([]) |> change(:quantity, "500")},
+      {"the price changed", drawer.([]) |> change(:price, "10000")}
+    ]
 
-    # S2: a large trade prefilled, not re-derived from a changed quantity.
-    large =
-      conn
-      |> open("/transactions")
-      |> record()
-      |> fill(world, usd, quantity: "1000", price: "100")
+    assert for({name, view} <- shown, do: {name, settlement(view)}) == [
+             {"2,000 USD", {"1818.18", "0.909091"}},
+             {"100,000 USD", {"90909.09", "0.909091"}},
+             {"the quantity changed", {"90909.09", "0.909091"}},
+             {"the price changed", {"90909.09", "0.909091"}}
+           ]
 
-    assert settlement(large) == {"90909.10", "0.909091"}
-    assert_decimal(in_euros.("100000", rate), "90909.10")
-    assert_decimal(in_euros.("100000", eur_per_usd), "90909.09")
+    [{_name, view} | _large] = shown
 
-    # S3: saved as prefilled.
+    assert text(view, "#settlement-help") =~
+             "The saved rate follows from the amounts in USD and EUR."
+
     booking = added(fn -> save(view) end)
     read = api_data("/api/v1/transactions/#{booking.id}")
     assert_decimal(Decimal.new(read["settlement_amount"]), "1818.18")
     assert_decimal(Decimal.new(read["settlement_fx_rate"]), "0.909090")
+
+    put_rate!("GBP", @day, "0.85")
+    gbp = add_depot(world.portfolio, cash_name: "GBP", depot_name: "SF 2", cash_currency: "GBP")
+
+    edited =
+      conn
+      |> open("/transactions")
+      |> edit(booking)
+      |> change(:securities_account_id, gbp.depot.id)
+      |> change(:security_amount, "100000")
+
+    assert settlement(edited) == {"77272.73", "0.772727"}
   end
 
   # User story:

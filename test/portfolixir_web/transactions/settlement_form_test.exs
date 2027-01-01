@@ -35,7 +35,9 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
   #   changes that.
   # - A changed quantity or price moves the figure that was not typed; a
   #   note, a fee or a date moves neither.
-  # - While neither was typed, the amount follows the suggested rate.
+  # - While neither was typed, a note moves nothing; what a changed figure
+  #   does to a suggestion is transaction_settlement_form_test, where the
+  #   stored rate is.
   # - An amount typed before the quantity and the price stands alone.
   test "the figure typed last stands, the other one follows it" do
     amount = %{"settlement_source" => "amount", "settlement_amount" => "1800.00"}
@@ -71,9 +73,6 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
       {"the date after the rate",
        Map.merge(rate, %{"settlement_amount" => "1840.01", "date" => "2024-06-12"}), "date",
        {"1840.01", "0.92", "rate"}},
-      {"the quantity after a suggestion",
-       Map.merge(suggested, %{"settlement_amount" => "1800.00", "quantity" => "20"}), "quantity",
-       {"3600.00", "0.9", "stored"}},
       {"a note after a suggestion",
        Map.merge(suggested, %{"settlement_amount" => "1800.01", "notes" => "n"}), "notes",
        {"1800.01", "0.9", "stored"}},
@@ -208,10 +207,9 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
   #   give; the stored figures put the stored three back, whatever the rate
   #   the two amounts give to the last digit.
   # - Typed euros or a typed rate stand, and the dollars follow the figures.
-  # - Typed dollars move the rate, or the euros where a rate is typed or
-  #   suggested. They are the trade's, not a settlement I typed: the next
-  #   quantity or price works both amounts out anew, at the rate that stood
-  #   before them.
+  # - Typed dollars move the rate, or the euros where a rate is typed. They
+  #   are the trade's, not a settlement I typed: the next quantity or price
+  #   works both amounts out anew, at the rate that stood before them.
   # - An emptied rate is the booking's own again, but for euros I typed.
   # - A note, a fee, a side and a date move nothing.
   test "a stored trade's settlement follows its figures at its own rate" do
@@ -248,9 +246,6 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
       {"the dollars after the euros",
        typed.(%{"settlement_amount" => "1900", "security_amount" => "2000.04"}, "amount"),
        "security_amount", {"1900", "2000.04", "0.949981", "amount"}},
-      {"the dollars after a suggestion",
-       typed.(%{"settlement_fx_rate" => "0.9", "security_amount" => "2000.04"}, "stored"),
-       "security_amount", {"1800.04", "2000.04", "0.9", "stored"}},
       {"no dollars", Map.put(own, "security_amount", ""), "security_amount",
        {"1818.18", nil, "0.909091", "own"}},
       {"the rate emptied", Map.put(own, "settlement_fx_rate", ""), "settlement_fx_rate",
@@ -414,6 +409,9 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
   # - Without a stored rate the hint asks for the statement's figure.
   # - Once I typed a figure it names no rate; a stored trade names its own.
   #   How the cash is worked out is said in every case.
+  # - Where a save derives the rate, the hint says that it follows from the
+  #   two amounts (#1608); a stored trade saved as it is keeps its own, and
+  #   a trade worth nothing sends the form's.
   test "the hint names the booking day in the page's language" do
     english =
       "The cash amount is the settlement amount plus fees and taxes on a buy, less them on a sale; fees and taxes are in EUR."
@@ -424,14 +422,15 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
     rows = [
       {"en", "stored", "2024-06-11",
        "Rate suggested from the stored exchange rates on or before 2024\u201106\u201111. " <>
-         english},
+         "The saved rate follows from the amounts in USD and EUR. " <> english},
       {"de", "stored", "2024-06-11",
        "Kurs aus den gespeicherten Wechselkursen am oder vor dem 11.06.2024 vorgeschlagen. " <>
-         german},
+         "Der gespeicherte Kurs ergibt sich aus den Beträgen in USD und EUR. " <> german},
       {"de", "none", "2024-06",
        "Kein gespeicherter Wechselkurs am oder vor dem 2024\u201106 — Abrechnungsbetrag aus der Abrechnung des Brokers eintragen. " <>
-         german},
-      {"en", "amount", "2024-06-11", english},
+         "Der gespeicherte Kurs ergibt sich aus den Beträgen in USD und EUR. " <> german},
+      {"en", "amount", "2024-06-11",
+       "The saved rate follows from the amounts in USD and EUR. " <> english},
       {"en", "own", "2024-06-11",
        "The settlement amounts follow this booking's own rate, 0.90909 EUR per USD. " <> english}
     ]
@@ -453,5 +452,10 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
       end
 
     assert shown == rows
+
+    Gettext.put_locale(PortfolixirWeb.Gettext, "en")
+    nothing = Map.merge(@trade, %{"settlement_source" => "rate", "price" => "0"})
+    html = render_component(&SettlementForm.fieldset/1, pair: @pair, form: nothing, errors: %{})
+    assert text(html, "#settlement-help") == english
   end
 end
