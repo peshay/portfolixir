@@ -40,7 +40,8 @@ widget may draw a new figure.
 
 - **Buys and sells are summed per calendar month at their booking value**,
   quantity times price, converted to EUR at the rate of the booking's day. Fees
-  and taxes are stated beside them and are in neither.
+  and taxes are stated beside them and are in neither. One portfolio's own read
+  converts to that portfolio's base currency, as its performance does.
 - **Deliveries in and out are counted apart** and are no trade. Splits and
   transfers between the operator's own depots do not appear.
 - A booking without a rate for its day is left out of the sums and counted.

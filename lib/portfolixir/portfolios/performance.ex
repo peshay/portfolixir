@@ -458,7 +458,7 @@ defmodule Portfolixir.Portfolios.Performance do
 
     window =
       period
-      |> contribution_window(today, walk_start(transactions, today))
+      |> period_window(today, walk_start(transactions, today))
       |> from_baseline(opts)
       |> with_bands(opts)
 
@@ -488,7 +488,7 @@ defmodule Portfolixir.Portfolios.Performance do
 
     window =
       period
-      |> contribution_window(today, first)
+      |> period_window(today, first)
       |> from_baseline(opts)
       |> with_bands(opts)
 
@@ -722,6 +722,10 @@ defmodule Portfolixir.Portfolios.Performance do
   end
 
   def validate_period(_period), do: {:error, :invalid_period}
+
+  @doc false
+  # The first day a booking is no data error, for the reads beside the walk.
+  def earliest_plausible, do: @earliest_plausible
 
   defp do_summarise(%{daily: []} = analysis, period) do
     empty_result(analysis, period)
@@ -2716,13 +2720,15 @@ defmodule Portfolixir.Portfolios.Performance do
     unrated_value: Decimal.new("0")
   }
 
-  # The window a contribution is kept over: exactly the window `do_summarise/2`
-  # chains -- the start clamped to the first walked day, the end clamped to
-  # today -- or `nil` when it holds no walked day (an empty result, never a
-  # table of zeros, ADR-0051 §4).
-  defp contribution_window(_period, _today, nil), do: nil
+  # The window a contribution is kept over, and the one the trading activity
+  # sums over (ADR-0063 §2): exactly the window `do_summarise/2` chains -- the
+  # start clamped to the first walked day, the end clamped to today -- or `nil`
+  # when it holds no walked day (an empty result, never a table of zeros,
+  # ADR-0051 §4).
+  @doc false
+  def period_window(_period, _today, nil), do: nil
 
-  defp contribution_window(period, today, first_date) do
+  def period_window(period, today, first_date) do
     start_date = clamp_start(period_start(period, today), first_date)
     end_date = period_end(period, today)
 

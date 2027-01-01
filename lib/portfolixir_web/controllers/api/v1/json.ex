@@ -2322,6 +2322,50 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   defp everything_basis(payload, _scoped), do: payload
 
   @doc """
+  What was bought and sold per month (ADR-0063 §2): amounts as strings, counts
+  as numbers, a month as `YYYY-MM`.
+  """
+  def trading_activity(activity) do
+    everything_basis(
+      %{
+        portfolio_id: activity.portfolio_id,
+        view_id: activity.view_id,
+        period: period_field(activity.period),
+        base_currency: activity.base_currency,
+        start_date: date(activity.start_date),
+        end_date: date(activity.end_date),
+        months:
+          Enum.map(activity.months, fn month ->
+            month
+            |> trading_figures()
+            |> Map.merge(%{
+              month: Calendar.strftime(month.month, "%Y-%m"),
+              partial: month.partial
+            })
+          end),
+        totals: trading_figures(activity.totals),
+        excluded: activity.excluded,
+        suspect_dates: Enum.map(activity.suspect_dates, &date/1),
+        computation_basis:
+          activity.computation_basis
+          |> computation_basis()
+          |> Map.merge(
+            Map.take(activity.computation_basis, ~w(window_rule time_zone assumptions)a)
+          )
+      },
+      activity
+    )
+  end
+
+  defp trading_figures(figures) do
+    amounts = Map.new(~w(buys sells fees taxes)a, &{&1, decimal(Map.fetch!(figures, &1))})
+
+    figures
+    |> Map.take(~w(buy_count sell_count deliveries_in deliveries_out excluded_count)a)
+    |> Map.merge(amounts)
+  end
+
+  @doc """
   The benchmark comparison (ADR-0046 §4, #572): both comparisons with every
   financial value a string, the requested and the covered window, the flows
   excluded from the replay, and the computation basis with the frictionless

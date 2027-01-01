@@ -288,6 +288,9 @@ defmodule PortfolixirWeb.Router do
     # I23, FR-53 (Sprint 27 S2): the stacked value chart's bands, in the
     # performance family's three forms.
     get("/portfolios/:portfolio_id/performance/bands", BandsController, :index)
+    # ADR-0063 §2 (Sprint 45 H2): what was bought and sold per month, in the
+    # performance family's three forms.
+    get("/portfolios/:portfolio_id/trading_activity", TradingActivityController, :index)
     get("/portfolios/:portfolio_id/income", IncomeController, :index)
     get("/portfolios/:portfolio_id/allocation", AllocationController, :index)
 
@@ -473,6 +476,8 @@ defmodule PortfolixirWeb.Router do
     get("/performance/benchmark", ViewBenchmarkController, :total)
     get("/performance/contribution", ViewContributionController, :total)
     get("/performance/bands", ViewBandsController, :total)
+    get("/views/:view_id/trading_activity", TradingActivityController, :show)
+    get("/trading_activity", TradingActivityController, :total)
     # --- S30 T2 begin ---
     # ADR-0061 §9 (Sprint 30, T2): the tops and flops per calendar window, a
     # view's and everything's; closed (an unknown parameter answers 422).

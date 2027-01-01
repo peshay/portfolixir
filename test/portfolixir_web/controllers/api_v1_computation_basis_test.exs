@@ -65,6 +65,8 @@ defmodule PortfolixirWeb.ApiV1ComputationBasisTest do
       {book <> "/performance/benchmark?" <> benchmark, [], @parts},
       {book <> "/performance/contribution", [], @parts},
       {book <> "/performance/bands", [], @parts},
+      {book <> "/trading_activity", [], @parts},
+      {"/trading_activity", [], @parts},
       {"/performance", [], @parts},
       {"/performance/benchmark?" <> benchmark, [], @parts},
       {"/performance/contribution", [], @parts},

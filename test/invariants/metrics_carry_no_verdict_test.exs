@@ -123,6 +123,8 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   ]
   @result_note ["basis_note: Invested, current value and result over "]
   @rules_note ["rules_note: A rule is a stored standard over a figur"]
+  # How many were booked of each.
+  @trade_counts ~w(buy_count sell_count)
 
   # Every other GET route of the API, walked over `every_read!/0`, each with
   # what it holds of the words above, as in @reads; a route without a row holds
@@ -141,6 +143,9 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
       "findings_note: A finding is a stored rule applied to a "
     ],
     "/portfolios/:portfolio_id/policy_rules" => @rules_note,
+    "/portfolios/:portfolio_id/trading_activity" => @trade_counts,
+    "/views/:view_id/trading_activity" => @trade_counts,
+    "/trading_activity" => @trade_counts,
     "/portfolios/:portfolio_id/snapshots/:id/comparison" => [
       "costs_scope: the fees and taxes on the buys and sells",
       "method: buy_and_hold_vs_ttwror"

@@ -5007,6 +5007,34 @@ Beispiel-Payloads für Konten:
   Wechselkurs, eine Kategorie, eine Klassifizierung), lässt die nächste
   Abfrage neu rechnen. Ein Bereich `from`/`to` wird bei jeder Abfrage
   berechnet.
+- `GET /api/v1/portfolios/:portfolio_id/trading_activity`,
+  `GET /api/v1/views/:view_id/trading_activity` und
+  `GET /api/v1/trading_activity` liefern, **was in jedem Kalendermonat** eines
+  Zeitraums **gekauft und verkauft wurde** (ADR-0063), die erste in der
+  Basiswährung des Portfolios mit optionalem `view=`, die beiden anderen in EUR
+  über alle Portfolios. `period`, `year` und `from`/`to` sind die der
+  Performance-Abfrage. `months` hat einen Eintrag je Kalendermonat, den ältesten
+  zuerst: `month` (`YYYY-MM`), `buys` und `sells` (Decimal-Strings, jede Buchung
+  mit Stückzahl mal Kurs, umgerechnet zum gespeicherten Wechselkurs ihres
+  eigenen Tages), `buy_count` und `sell_count`, `fees` und `taxes` derselben
+  Buchungen, die in keiner der beiden Summen stehen, `deliveries_in` und
+  `deliveries_out` (Anzahlen: Eine Ein- oder Auslieferung ist kein Handel),
+  `excluded_count` und `partial`. `totals` hat die Summen. Splits, Überträge
+  zwischen zwei Depots und reine Geldbuchungen kommen nicht vor. Ein Handel ohne
+  Wechselkurs für seinen Tag steht in den Anzahlen und in keiner Summe:
+  `excluded_count` sagt, wie viele es im Monat sind, `excluded` (`count`,
+  `currencies`), wie viele im Zeitraum. Das Fenster beginnt mit dem ersten
+  Handel oder der ersten Lieferung im Scope, wenn der Zeitraum früher beginnt;
+  von da an steht jeder Monat in der Liste, einer ohne Handel mit Nullen.
+  `partial` ist `null` oder `{days, days_in_month}` für einen Monat, den der
+  Zeitraum oder der heutige Tag abschneidet. `start_date` ist `null` und
+  `months` leer, wenn der Zeitraum keinen Tag ab dieser ersten Buchung hat. Eine
+  View enthält einen Handel, wenn sie die gehandelte Position enthält, wo immer
+  das Verrechnungskonto liegt. Eine Buchung mit einem Datum vor 1970 steht in
+  keiner Zahl, und `suspect_dates` nennt ihren Tag. `computation_basis` sagt das
+  alles, mit der Zeitzone, in der ein Tag zählt. Ein fehlerhafter Zeitraum
+  liefert `422`, ein unbekanntes Portfolio oder eine unbekannte View `404`. Die
+  Zahlen sind Summen von Buchungen: Ob das viel oder wenig ist, steht nicht da.
 - `GET /api/v1/portfolios/:portfolio_id/income` liefert den **retrospektiven
   Ertragsbericht**: die bereits im Ledger gebuchten Dividenden und Zinsen, auf drei
   Arten aggregiert (keine Prognose — der Dividendenkalender ist eine separate
