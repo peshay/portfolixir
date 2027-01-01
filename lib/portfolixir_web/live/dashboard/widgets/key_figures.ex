@@ -285,6 +285,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       <:info :if={@item.size == "row"}>
         <%= gettext("The total incl. cash, the securities, the cash and the cash quote: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation. The cash is every valued cash account's, reserves and credit lines included (total_cash); the cash quote is deployable cash ÷ (securities + deployable cash), a reserve or a credit line left out of it.") %>
       </:info>
+      <:info :if={@item.size == "row" && overlapping?(@valuation)}>
+        <%= gettext("This view's buckets share accounts. Each account is counted once, so per-bucket figures may overlap and must not be summed.") %>
+      </:info>
       <:info :if={@item.size != "S"}>
         <%= gettext("Result, TTWROR and IRR: the performance read over the widget's period, GET /api/v1/performance with the period's parameters. Result: end value − start value − net external flows. TTWROR time-weighted, not annualized; IRR money-weighted and annualized, under a year the period MWR, not annualized.") %>
       </:info>
@@ -346,6 +349,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       <div :if={@valuation && @item.size == "row"} class={["key-figures", "key-figures--" <> String.downcase(@item.size)]}>
         <div class="key-figures__total">
           <.total valuation={@valuation} />
+          <small :if={overlapping?(@valuation)} class="hint" data-role="overlap-badge">
+            <%= gettext("Overlapping buckets: accounts counted once") %>
+          </small>
           <.composition composition={@composition} />
           <.split valuation={@valuation} />
         </div>
@@ -364,6 +370,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     </Widget.frame>
     """
   end
+
+  # Whether the view's buckets share at least one account (ADR-0024,
+  # modification 2): the total counts it once, the buckets' own figures each.
+  defp overlapping?(%{overlap: %{overlapping?: overlapping?}}), do: overlapping?
+  defp overlapping?(_valuation), do: false
 
   attr(:valuation, :map, required: true)
 

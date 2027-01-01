@@ -87,7 +87,9 @@ loss, a warning as one line rather than a box, and a footer of one line.
   remembers stay as they are. Where the view the address names has since
   been deleted (in another tab, or before a link to it was followed), every
   widget reads your default view instead, and the bar says "The selected
-  view no longer exists · reads …". A widget of a stored dashboard may read a view
+  view no longer exists · reads …". Where the view matches no account,
+  because its buckets were deleted or sit on none any more, every figure is
+  0 and the bar says why, with a link to the views. A widget of a stored dashboard may read a view
   of its own; where that view has since been deleted, the widget reads the
   dashboard's scope and its footer says "Its view no longer exists · reads …".
 - **A dashboard's own view** (Sprint 32). A dashboard may hold a view of
@@ -372,7 +374,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   read, in the size "Row" (the full width, as tall as its content).
   **Key figures** is the total over a bar of what it consists of, a part
   per asset class and the cash, with the securities, the cash and the cash
-  quote under it; the period's result, TTWROR and IRR beside it; and the
+  quote under it; where the view's buckets share an account, a line says
+  that each account is counted once; the period's result, TTWROR and IRR beside it; and the
   value bridge start + net flows + result = today with the multiple. The
   bridge's figures are the performance read's own, and where their rounded
   cents do not add up the gap is shown, never moved into a figure. At S and

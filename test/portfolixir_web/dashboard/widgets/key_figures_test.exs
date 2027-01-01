@@ -473,6 +473,33 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     end
   end
 
+  # User story (ADR-0024, modification 2; #1620: the badge left „Vermögen“):
+  # As the operator whose view reads two buckets that share an account,
+  # I want „Kennzahlen“ to say that the total counts the account once,
+  # so that I do not add the buckets' own figures up to a larger one.
+  #
+  # Acceptance criteria:
+  # - The „Zeile“ says so under the total, the rule behind its ⓘ; a view whose
+  #   buckets share nothing, and Everything, say neither.
+  # - S and M draw no total, so they say neither.
+  test "the total of a view whose buckets overlap says that each account counts once" do
+    note = "[data-role='overlap-badge']"
+    rule = "may overlap and must not be summed"
+    held = valuation([{"etf", "4000"}], "6000")
+
+    for {size, overlap, said} <- [
+          {"row", true, ["Overlapping buckets: accounts counted once"]},
+          {"row", false, []},
+          {"M", true, []},
+          {"S", true, []}
+        ] do
+      page = draw(size, %{}, Map.put(held, :overlap, %{overlapping?: overlap}))
+
+      assert {size, overlap, texts(page, note)} == {size, overlap, said}
+      assert text(page, "[data-role='section-info']") =~ rule == (said != []), size
+    end
+  end
+
   # User story (Sprint 34 closing act, correctness lens, finding 3; #1149's
   # rule; Sprint 41 N4 for the „Zeile“):
   # As the operator who reads „Kennzahlen“ at M or as a „Zeile“,

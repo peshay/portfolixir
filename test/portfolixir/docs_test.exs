@@ -242,7 +242,7 @@ defmodule Portfolixir.DocsTest do
   # so that I find the button, the field or the state it means.
   test "the guides name the screen's labels in each language" do
     buckets =
-      ["*Overlapping buckets — accounts counted once*", "**Set as default**", "**Views**"] ++
+      ["*Overlapping buckets: accounts counted once*", "**Set as default**", "**Views**"] ++
         ["**Everything**", "**Save plan**", "**Portfolio records (compatibility)**"] ++
         ["*Optional: a bucket tag for the accounts this import creates.*", "**Exclude buckets**"] ++
         ["*Composition as of today*"]

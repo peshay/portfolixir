@@ -61,8 +61,8 @@ counting twice.
 **The counts-once guarantee.** In a view's total, every account is counted
 exactly once, no matter how many of the view's buckets it carries. The joint account
 tagged `Mine` and `Partner` appears once in `Household`, not twice. When a
-view's buckets share an account, the Wealth page shows a badge next to the
-total — *Overlapping buckets — accounts counted once* — stating that
+view's buckets share an account, **Key figures** shows a line under the
+total — *Overlapping buckets: accounts counted once* — stating that
 the per-bucket figures are overlapping facets and must not be summed; the
 total itself is already deduplicated.
 

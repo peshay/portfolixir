@@ -68,7 +68,7 @@ Gemeinschaftskonto je doppelt zählt.
 Konto genau einmal gezählt, egal wie viele der einbezogenen Buckets es trägt. Das mit
 `Meins` und `Partner` markierte Gemeinschaftskonto erscheint in `Haushalt`
 einmal, nicht doppelt. Teilen sich die Buckets einer Ansicht ein Konto, zeigt
-die Vermögensseite ein Badge neben der Summe — *Überlappende Buckets – Konten
+**Kennzahlen** eine Zeile unter der Summe — *Überlappende Buckets: Konten
 nur einmal gezählt* — als Erinnerung, dass die Werte je Bucket überlappende
 Facetten sind und nicht summiert werden dürfen; die Summe selbst ist bereits
 dedupliziert.

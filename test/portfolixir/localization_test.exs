@@ -17,7 +17,7 @@ defmodule Portfolixir.LocalizationTest do
   # plural noun, or they part the value from the noun behind them. A word that
   # is a noun too ("closes") does not belong here.
   @no_noun ~w(absorbs afterwards ambiguous as becomes books carries claims contains does has
-              holds is its keeps less stays this times vs was the without)
+              holds is its keeps less matches stays this times vs was the without)
 
   # A value before a plural noun, outside `ngettext/3`, by the words of the
   # message around it: why it is never one, or what a one reads as.
