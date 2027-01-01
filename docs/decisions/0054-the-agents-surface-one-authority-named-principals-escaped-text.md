@@ -6,7 +6,8 @@ description: "Every API token may read and write everything. Its name tells the 
 
 # ADR-0054: the agent's surface — one authority for every token, the journal names the credential, and the companion spells what the operator cannot see
 
-- **Status:** Accepted on 2026-10-08, amended on 2026-10-29 and 2026-10-31
+- **Status:** Accepted on 2026-10-08, amended on 2026-10-29, 2026-10-31
+  and 2027-01-01
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0054-the-agents-surface-one-authority-named-principals-escaped-text.md)
 - **Supersedes:** the architecture's decision D4, a second token that may only
   read. It also answers OD-4 of the Data-Import PRD: the agent's token may
@@ -148,3 +149,45 @@ operator's pages still name a record by its name.
 
 A name has at most 32 characters of `a-z`, `0-9`, `_` and `-`, and the first is
 a letter or a digit.
+
+## Amendment (2027-01-01): an answer sends what is new in it, and a description says what its tool is for
+
+An agent pays for every character of a tool list and of an answer with the room
+it has to think. Measured on 2027-01-01 on synthetic data: the full list takes
+61,000 to 70,000 tokens. A list of 1,302 bookings without a limit takes about
+190,000, the contract's first read about 100,000, and 80 to 90 % of a
+performance answer are the same sentences on how it is computed, sent again
+with every call.
+
+1. **The companion asks for less by default, the API answers as before.** The
+   API's routes keep their defaults, so nothing that reads them changes. The
+   companion sends the smaller request, and each of its tools says how to ask
+   for more. *Why there:* the companion is the surface an agent reads, and a
+   script on the API has no room to save.
+2. **The basis of a figure has a short form** (`basis=short`). Every fact of
+   this one answer stays: the series, the window, the reference, the counts of
+   gaps. The sentences that are the same in every answer are left out, and
+   `omitted` names each of them. `basis=full` brings them. The API answers
+   `full` unless asked, the companion asks for `short`. *Why not leave the
+   basis out:* an agent must see that a figure has one, and which part of it it
+   has not read.
+3. **A list is bounded.** The companion asks a list that grows with the ledger
+   for 200 rows unless told otherwise, and the answer says when it was cut.
+   What repeats with every call stands behind a switch: the catalog of widgets
+   in the list of dashboards, the assignments in the list of classifications.
+4. **The contract's read answers a summary** unless it is asked for the changes
+   since a day or for all of them: the version, the day of the last change, the
+   totals and the newest entries in one line each. This narrows ADR-0044 §8,
+   which had promised one cheap read.
+5. **A description says in its first sentence, in everyday words, which question
+   the tool answers.** It carries no number of a decision, a requirement or an
+   issue, no sentence that the server's instructions already say, and no
+   sentence that stands in three tools or more. A test holds these rules, a
+   length for each description, and a list of everyday questions that must each
+   find its tool. *Why:* a client that loads tools on demand finds them by
+   these words, and one of two questions asked in the app's own first use found
+   the wrong ones.
+
+What this does not do: no tool is merged or removed, and the profiles stay. The
+five pairs of reads for a portfolio and for a view cost about 2,000 tokens
+together, which is less than a broken client costs.

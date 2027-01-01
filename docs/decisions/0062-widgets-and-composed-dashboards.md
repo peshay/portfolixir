@@ -8,7 +8,7 @@ description: "Every user-visible function becomes a registered widget that draws
 
 - **Status:** Accepted. Amended on 2026-11-25, 2026-12-02, 2026-12-03,
   2026-12-08, 2026-12-10, 2026-12-13, 2026-12-15, 2026-12-17, 2026-12-31 and
-  2027-01-01.
+  twice on 2027-01-01.
 - **Date:** 2026-11-21
 - **Builds on:** 0002, 0017, 0022.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0062-widgets-and-composed-dashboards.md)
@@ -415,3 +415,41 @@ Overview's address `/` opens the first dashboard.
    one, so that an agent's stored layout does not lose a tile in silence.
 5. The crash chart keeps its kind and draws the dips too, paler than the
    crashes and named in words.
+
+## Amendment: „Cashflow“ is a dashboard, and two pages go (2027-01-01, second)
+
+It answers the points of §13 on cash flow, on a removed page's address and on
+the buttons for exchange rates, and the heatmap and the trading activity have
+their record (ADR-0063).
+
+1. **Five sections carry the cash flow:** income, deposits and withdrawals, fees
+   and taxes, trades, and what happened after a sale. They form the starter
+   „Cashflow“. Each is one content at every width.
+2. **A table of years by months is a table of years, and a year opens its
+   months in place.** A row is a year or a month, a column is a series. *Why:*
+   twelve months and a sum beside each other need 800 to 1,000 px and had to
+   scroll sideways in their box, on a phone always and for two of them on a
+   desktop too. Turned around, the same figures need three or four columns.
+   Beside the table, or above it in a narrow tile, a plot draws the same rows.
+   Which year is open is not stored.
+3. **Income is read for every portfolio**, as the four other reads are. *Why:*
+   the page showed the first portfolio's income beside the costs of all. The
+   read for one portfolio stays.
+4. **The page of cash flow and the page Wealth are removed**, and Wealth leaves
+   the menu. They held no form any more. What they still held moves:
+   - **fetching exchange rates**, today's and the historical ones, to a section
+     „Wechselkurse“ on the page of accounts and depots, whose currencies they
+     are. A widget that leaves something out for want of a rate links there;
+   - **the default view** to the page of views.
+5. **The address of a removed page leads on.** It answers a redirect to the
+   dashboard that took its place: to the stored starter, or to its template
+   where the operator has deleted or never had it. A tab leads to the widget
+   that draws it, in its full size. A period and a view in the address go along.
+   *Why:* links in notes, in an agent's memory and in the browser's history
+   stay good.
+6. **The address of a dashboard does not name a widget's switch.** *Why:* a
+   dashboard can hold two items of a kind, and the kept view answers the wish to
+   find a switch as it was left.
+7. **The pages of snapshots, risk, taxes and predictions stay** for their forms,
+   worklists and filters, and are reached from the widgets. A section on them
+   that a widget draws goes from the page, so that one figure has one place.
