@@ -143,6 +143,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxBudget do
             </span>
           <% else %>
             <%= gettext("No statement recorded for this year.") %>
+            <a :if={@record_href} class="widget-missing__way" href={@record_href} data-role="budget-record-first"><%= gettext("Record a statement →") %></a>
           <% end %>
         </p>
         <%!-- What is wrong with the budget is a data note beside the

@@ -131,7 +131,10 @@ defmodule PortfolixirWeb.RiskLiveTest do
            ]},
           {"English", english, tip.(caps), ["Caps are set per request over the API."]},
           {"English", english, "#{caps} > p.empty-state",
-           ["No cap configured — there is nothing to exceed."]},
+           [
+             "No cap configured — there is nothing to exceed. A cap counts for one request " <>
+               "to the API. A line that stays is an own rule. Edit rules →"
+           ]},
           {"English", english, pairs,
            [
              "Pearson correlation of daily returns over one year between the 3 largest positions, " <>
@@ -155,7 +158,11 @@ defmodule PortfolixirWeb.RiskLiveTest do
           {"German", german, tip.(caps),
            ["Obergrenzen werden pro Abfrage über die API gesetzt."]},
           {"German", german, "#{caps} > p.empty-state",
-           ["Keine Obergrenze konfiguriert — es gibt nichts zu überschreiten."]},
+           [
+             "Keine Obergrenze konfiguriert — es gibt nichts zu überschreiten. Eine Obergrenze " <>
+               "gilt nur für eine Anfrage an die API. Eine Grenze, die bleibt, ist eine eigene " <>
+               "Regel. Regeln bearbeiten →"
+           ]},
           {"German", german, pairs,
            [
              "Pearson-Korrelation der Tagesrenditen über ein Jahr zwischen den 3 größten " <>

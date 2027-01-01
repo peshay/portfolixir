@@ -20,7 +20,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   # „Neuer Snapshot →“ of „Snapshots“ only while no snapshot exists, and
   # „Ziele bearbeiten →“ leads to a second place while the operator has no
   # tree of their own, so both are followed in a world that holds one purchase
-  # and nothing else (the module below).
+  # and nothing else (the module below), and with them what a widget says it
+  # lacks (Sprint 46 V7).
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #
@@ -226,7 +227,81 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       kind: "trading_activity",
       # The list where a booking is corrected and deleted.
       target: "#transaction-history-heading"
+    },
+    # What a widget lacks (Sprint 46 V7), each where it is entered.
+    %{
+      name: "Ziele bearbeiten →",
+      label: "Edit targets →",
+      starter: "overview",
+      kind: "off_target",
+      # As „Allokation und Drift“ leads there: the note of the built-in tree.
+      target: "#builtin-plan-note",
+      focus: true,
+      ring: 6,
+      new: true
+    },
+    %{
+      name: "Regeln bearbeiten →",
+      label: "Edit rules →",
+      starter: "risk",
+      kind: "asset_class_limits",
+      target: "#policy-rules-title",
+      new: true
+    },
+    %{
+      name: "Wertpapiere bearbeiten →",
+      label: "Edit securities →",
+      starter: "overview",
+      kind: "bitcoin_cycle",
+      target: "#securities-panel > .toolbar",
+      new: true
+    },
+    %{
+      name: "Crash-Benchmark wählen →",
+      label: "Choose crash benchmark →",
+      starter: "missing",
+      kind: "crash_chart",
+      target: "#risk-crashes-title",
+      new: true
+    },
+    %{
+      name: "Crash-Benchmark wählen →",
+      label: "Choose crash benchmark →",
+      starter: "missing",
+      kind: "dips",
+      target: "#risk-crashes-title",
+      new: true
+    },
+    %{
+      name: "Neuer Snapshot →",
+      label: "New snapshot →",
+      starter: "snapshots",
+      kind: "snapshot_comparison",
+      target: "#snapshot-create-name",
+      form: true,
+      new: true
+    },
+    %{
+      name: "Abrechnung erfassen →",
+      label: "Record a statement →",
+      starter: "taxes",
+      kind: "tax_budget",
+      target: "#tax-statement-holder",
+      form: true,
+      new: true
     }
+    | for(
+        kind <- ~w(sale_review income external_flows costs realized_gains sale_hindsight),
+        do: %{
+          name: "Transaktion erfassen →",
+          label: "Record transaction →",
+          starter: if(kind == "sale_review", do: "overview", else: "cashflow"),
+          kind: kind,
+          # The button that opens the booking form.
+          target: "#open-booking",
+          new: true
+        }
+      )
   ]
 
   setup_all do
@@ -291,11 +366,13 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     assert "taxes" in stored and "overview" in stored
 
     trades = dashboard!("Trades", [item("trading_activity", "L", 1, 1)])
+    missing = dashboard!("Missing", [item("crash_chart", "XL", 1, 1), item("dips", "L", 1, 7)])
 
     paths =
       Dashboards.list_dashboards()
       |> Map.new(&{&1.template_key, "/dashboards/#{&1.id}"})
       |> Map.put("trades", "/dashboards/#{trades.id}?period=max")
+      |> Map.put("missing", "/dashboards/#{missing.id}")
 
     for link <- @links,
         Map.get(link, :new, false) == new,

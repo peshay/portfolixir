@@ -309,7 +309,13 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   fälliger Termin, kein abgeschlossener Trade, kein Wertpapier mit der
   Zyklus-Ansicht, kein Snapshot —, behält seinen Platz mit einer ruhigen
   Zeile („Keine offenen Punkte.“, „Nichts fällig in den nächsten 30
-  Tagen.“, „Noch keine abgeschlossenen Verkäufe gebucht.“).
+  Tagen.“, „Noch keine abgeschlossenen Verkäufe gebucht.“). Wird das
+  Fehlende auf einer Seite eingetragen, führt ein Link dorthin (Sprint 46):
+  **Transaktion erfassen →**, **Crash-Benchmark wählen →**, **Ziele
+  bearbeiten →** bei **Abseits des Ziels** ohne Plan. Die Vorschau in
+  **Widget hinzufügen** sagt dasselbe, und vor der ersten Buchung, solange
+  ein Dashboard statt Widgets die ersten Schritte zeigt, sagt sie das und
+  verlinkt den Import.
 - **Abstand zum Hoch** (Sprint 32, L und XL; für das Thema Krypto Lover)
   listet die Wertpapiere, die die Ansicht des Dashboards heute hält, mit
   ihrem Abstand zum 52-Wochen-Hoch, ihrem 52-Wochen-Hoch und ihrem größten

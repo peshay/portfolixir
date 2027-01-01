@@ -33,6 +33,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
   alias Portfolixir.Portfolios.QuotePlausibility
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.CashflowSection
   alias PortfolixirWeb.Format
@@ -576,12 +577,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
       assign(assigns,
         f: f,
         shown: f != nil and any?(f),
-        editing: Map.get(assigns.item, :editing, false)
+        drawn_empty:
+          Map.get(assigns.item, :editing, false) or Map.get(assigns.item, :preview, false)
       )
 
     ~H"""
     <Widget.frame
-      :if={@shown or @editing}
+      :if={@shown or @drawn_empty}
       id={"dashboard-data-notes" <> @item.uid}
       item={@item}
       title={Portfolixir.Dashboards.Widgets.title("data_notes")}
@@ -595,9 +597,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
           <a href={CashflowSection.rates_path()} data-role="data-notes-fx-link"><%= gettext("Fetch exchange rates →") %></a>
         </:fx_sync>
       </.notes>
-      <p :if={not @shown} class="hint" data-role="data-notes-none">
-        <%= gettext("No data note: drawn only when one exists.") %>
-      </p>
+      <Missing.note :if={not @shown} role="data-notes-none">
+        <%= gettext("There is no note right now. The widget stands on the dashboard only while there is one.") %>
+      </Missing.note>
     </Widget.frame>
     """
   end

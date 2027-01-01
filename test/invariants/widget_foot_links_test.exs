@@ -43,6 +43,13 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
            "buttons fetch today's rates and the historical ones: the write that brings what is named into " <>
            "the figures"
 
+  # What a widget with nothing to show says it lacks (Sprint 46 V7).
+  @missing "live/dashboard/missing.ex"
+  @record "with nothing booked that the widget reads, the Transactions page (/transactions), whose " <>
+            "head holds the button „Transaktion erfassen“: the form that books the first"
+  @benchmark "with no crash benchmark chosen, Risk's section „Crashes“ (/risk#risk-crashes), which " <>
+               "holds the form that chooses it"
+
   # {the widget's kind, the link's words} => {the file that draws it, why the
   # widget may lead there}. A link that leads to more than one place has a
   # reason for each, as a list; test/browser/widget_links_arrive_test.exs
@@ -61,6 +68,30 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
       {"live/dashboard/widgets/trading_activity.ex",
        "the Transactions page (/transactions): the list with the forms that correct and delete a " <>
          "booking the widget counts"},
+    {"off_target", "Edit targets →"} =>
+      {@missing,
+       "with no target set, where „Allokation und Drift“ leads to set one, by the same function: " <>
+         "the plan editor, or on a built-in tree the note in its place"},
+    {"asset_class_limits", "Edit rules →"} =>
+      {@missing,
+       "Risk's rule editor: a cap counts for one request to the API, and the form that keeps a " <>
+         "line of the operator's own is the rule's"},
+    {"bitcoin_cycle", "Edit securities →"} =>
+      {@missing,
+       "with no security that shows the cycle view, the securities list, whose form of a security " <>
+         "holds the halving chain the view comes with"},
+    {"crash_chart", "Choose crash benchmark →"} => {@missing, @benchmark},
+    {"dips", "Choose crash benchmark →"} => {@missing, @benchmark},
+    {"snapshot_comparison", "New snapshot →"} =>
+      {@missing,
+       "with no snapshot yet, the page with its form „Neuer Snapshot“ open " <>
+         "(/snapshots?form=new), the form that stores the first"},
+    {"sale_review", "Record transaction →"} => {@missing, @record},
+    {"income", "Record transaction →"} => {@missing, @record},
+    {"external_flows", "Record transaction →"} => {@missing, @record},
+    {"costs", "Record transaction →"} => {@missing, @record},
+    {"realized_gains", "Record transaction →"} => {@missing, @record},
+    {"sale_hindsight", "Record transaction →"} => {@missing, @record},
     {"own_rules", "Edit rules →"} =>
       {"live/dashboard/widgets/own_rules.ex",
        "Risk's rule editor: a form that adds, changes and deletes the own rules the widget measures"},
@@ -84,6 +115,10 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
       {"live/dashboard/widgets/tax_budget.ex",
        "the Tax page with its statement form open for the widget's taxpayer and year " <>
          "(/tax?form=statement): the form that records the statement the stale budget lacks"},
+    {"tax_budget", "Record a statement →"} =>
+      {"live/dashboard/widgets/tax_budget.ex",
+       "with no statement for the year, the Tax page with its statement form open for the " <>
+         "widget's taxpayer and year (/tax?form=statement): the form that records it"},
     {"tax_statements", "Record a statement →"} =>
       {"live/dashboard/widgets/tax_statements.ex",
        "the Tax page with its statement form open for the widget's taxpayer and year " <>
@@ -115,6 +150,9 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # The texts with an arrow in a widget's source that name no link.
   @rates_place "where the missing rates are fetched, in words: the page and its section"
   @no_link %{
+    {@missing, "Import bookings →"} =>
+      "in the preview alone, which draws no widget while nothing is booked: the import, where a " <>
+        "first ledger comes from",
     {"live/dashboard_live.ex",
      "%{count} sale with no stored rate on its close date is left out of the trades: %{securities} Historical rates are fetched under Accounts & depots → “Exchange rates”."} =>
       @rates_place,

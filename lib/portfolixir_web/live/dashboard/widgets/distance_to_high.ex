@@ -28,6 +28,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
   alias Portfolixir.Catalog.SecurityMetrics
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Ledger.HeldSecurities
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
@@ -159,9 +160,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
         <p :if={@card == :error or match?(%{state: :no_view}, @card)} class="hint" data-role="distance-failed">
           <%= gettext("Couldn't load the distances.") %>
         </p>
-        <p :if={@ready and @rows == []} class="hint" data-role="distance-empty">
+        <Missing.note :if={@ready and @rows == []} role="distance-empty" ways={[Missing.booking()]}>
           <%= gettext("No security held in this view.") %>
-        </p>
+        </Missing.note>
       </:shared>
       <table :if={@rows != []} class="data-table widget-distance-table" data-role="distance-table">
         <thead>

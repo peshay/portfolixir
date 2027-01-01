@@ -150,7 +150,7 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
       assert stale == route["staleness"]["warning"]
     else
       assert {basis, route["institutions"], stale} ==
-               {"No statement recorded for this year.", [], false}
+               {"No statement recorded for this year. Record a statement →", [], false}
     end
 
     route

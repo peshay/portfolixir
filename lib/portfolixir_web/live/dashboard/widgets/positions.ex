@@ -29,6 +29,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.ColumnPicker
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.SecurityNames
@@ -446,8 +447,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
       </AppShell.section_info>
     </div>
     <%= if @rows == [] do %>
-      <div id={@prefix <> "-none"} class="empty-state" role="status">
-        <%= gettext("No holdings yet") %>
+      <div id={@prefix <> "-none"} role="status">
+        <Missing.note ways={[Missing.booking()]}><%= gettext("No holdings yet") %></Missing.note>
       </div>
     <% else %>
       <div

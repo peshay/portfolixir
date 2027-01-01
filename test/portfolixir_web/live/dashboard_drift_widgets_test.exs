@@ -417,14 +417,14 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     world = base_world()
     deposit!(world, "1000", Date.add(Clock.today(), -40))
     dashboard!("Drift", stacked([{"off_target", "L"}, {"allocation_drift", "L"}]))
-    all_clear = "All targets within ±5\u00A0pp — nothing needs rebalancing."
+    no_target = "No target weights set yet."
 
     page = conn |> open("/") |> document()
 
     assert text(page, "#{@drift} [data-role='allocation-drift-empty']") ==
              "No classification to steer by yet."
 
-    assert text(page, "#{@off_target} [data-role='all-clear']") == all_clear
+    assert text(page, "#{@off_target} [data-role='off-target-missing']") == no_target
     assert texts(page, "#{@off_target} [data-role='attention-basis']") == []
 
     tree = tree!("Steering")
@@ -442,7 +442,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
              ["Core", "Cash"]
 
     assert Floki.find(page, "#{@drift} [data-role='drift-share']") == []
-    assert text(page, "#{@off_target} [data-role='all-clear']") == all_clear
+    assert text(page, "#{@off_target} [data-role='off-target-missing']") == no_target
 
     assert text(page, "#{@off_target} [data-role='attention-basis']") ==
              "View Everything — no active plan on Steering"
@@ -734,7 +734,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # so that the count is never read against a plan that is not there.
   #
   # Acceptance criteria:
-  # - A steering tree and no plan: „beyond ±5 pp · no active plan“.
+  # - A steering tree and no plan: no count, for nothing was measured; the tile
+  #   says no target is set.
   # - Two portfolios, each with its own active plan on the tree: „beyond
   #   ±5 pp · several active plans“.
   test "„Abseits des Ziels“ M names no plan, or several, in its line", %{conn: conn} do
@@ -745,7 +746,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     dashboard!("Drift", stacked([{"off_target", "M"}]))
     line = fn -> conn |> open("/") |> text("#{@off_target} [data-slot='line']") end
 
-    assert line.() == "beyond ±5\u00A0pp · no active plan"
+    assert conn |> open("/") |> text("#{@off_target} [data-role='off-target-missing']") ==
+             "No target weights set yet."
 
     second =
       base_world(name: "Second Synthetic", cash_name: "Second Cash", depot_name: "Second Depot")

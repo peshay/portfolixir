@@ -34,6 +34,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
   alias Portfolixir.Portfolios.Snapshots
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Components.SecurityChart
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
@@ -326,9 +327,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
         <p :if={@card == :error} class="hint" data-role="snapshot-comparison-failed">
           <%= gettext("Could not load the comparison") %>
         </p>
-        <p :if={@card == %{state: :none}} class="hint" data-role="snapshot-comparison-none">
+        <Missing.note
+          :if={@card == %{state: :none}}
+          role="snapshot-comparison-none"
+          ways={[Missing.snapshot()]}
+        >
           <%= gettext("No snapshots yet.") %>
-        </p>
+        </Missing.note>
         <div :if={@comparison} data-role="snapshot-comparison">
           <.body prefix={@id <> "-"} comparison={@comparison} />
         </div>

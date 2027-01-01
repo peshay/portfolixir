@@ -303,7 +303,11 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       assert api_data(lens)["hhi"]["band"] == "concentrated"
       assert %{"band" => "low", "value" => value} = api_data(lens <> "?view=#{scope.id}")["hhi"]
       assert Decimal.equal?(value, 0)
-      assert text(page, "#dashboard-concentration [data-role='risk-hhi'] strong") == "0 low"
+      # An index of 0 is no low concentration: there is no name to weigh.
+      assert Floki.find(page, "#dashboard-concentration [data-role='risk-hhi']") == []
+
+      assert text(page, "#dashboard-concentration [data-role='widget-missing'] span") ==
+               "No valued position in this view."
 
       href = "/risk?view=#{scope.id}"
       assert Floki.find(page, "#dashboard-concentration .widget__foot a") == []

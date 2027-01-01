@@ -276,7 +276,12 @@ loss, a warning as one line rather than a box, and a footer of one line.
   A widget with nothing to say — no
   finding, no due date, no closed trade, no security with the cycle view,
   no snapshot — keeps its place with one quiet line ("No open points.",
-  "Nothing due in the next 30 days.", "No closed sales booked yet.").
+  "Nothing due in the next 30 days.", "No closed sales booked yet."). Where
+  what is missing is entered on a screen, a link leads there (Sprint 46):
+  **Record transaction →**, **Choose crash benchmark →**, **Edit targets →**
+  for an **Off target** without a plan. The preview in **Add widget** says the
+  same, and before the first booking, when a dashboard shows its first steps
+  in place of widgets, it says that and links the import.
 - **Distance to high** (Sprint 32, L and XL; for the theme Krypto Lover)
   lists the securities the dashboard's view holds today with their
   distance to the 52-week high, their 52-week high and their largest

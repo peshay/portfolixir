@@ -45,6 +45,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   alias Portfolixir.Dashboards.Widgets
   alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Components.CycleChart
+  alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
@@ -186,9 +187,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
             </div>
           </div>
         <% else %>
-          <p class="hint" data-role="cycles-empty">
+          <Missing.note role="cycles-empty" ways={[Missing.securities()]}>
             <%= gettext("No security shows the cycle view yet.") %>
-          </p>
+            <:more><%= gettext("It comes with the halving chain, set in a security's form.") %></:more>
+          </Missing.note>
         <% end %>
       </:shared>
     </Widget.frame>
