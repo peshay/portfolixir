@@ -2,6 +2,10 @@ default_install_hook_types:
   - pre-commit
   - commit-msg
 
+# A hook that names no stage runs at the commit and not a second time on the
+# same tree at commit-msg, where only the authorship check reads anything new.
+default_stages: [pre-commit, pre-push, manual]
+
 repos:
   # Every hook is local and builds no environment of its own (H65, the
   # 2026-10-12 security review). A remote hook repository is installed by

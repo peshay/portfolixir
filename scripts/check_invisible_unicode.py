@@ -420,8 +420,24 @@ def gitattributes_binary(paths: list[str]) -> set[str]:
     return marked
 
 
+def holds_suspect(text: str) -> bool:
+    """True if a character of the text may be a violation, wherever it stands.
+
+    Each different character is asked about once: a text has a few hundred of
+    them and up to millions of characters, and the walk that finds a
+    violation's line and column is only needed where there is one. No ASCII
+    character is forbidden, and a BOM is a suspect until its place is known.
+    """
+    if text.isascii():
+        return False
+    return any(ord(char) == BOM or classify(ord(char)) is not None for char in set(text))
+
+
 def scan_text(path: str, text: str, allowlist: list[AllowlistEntry]) -> list[Violation]:
     """Scan decoded text for forbidden code points."""
+    if not holds_suspect(text):
+        return []
+
     violations: list[Violation] = []
     line = 1
     col = 0
