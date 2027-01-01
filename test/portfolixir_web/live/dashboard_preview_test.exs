@@ -27,8 +27,8 @@ defmodule PortfolixirWeb.DashboardPreviewTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.DatabaseProbe
   alias Portfolixir.Dashboards.Widgets
+  alias Portfolixir.DatabaseProbe
   alias PortfolixirWeb.Dashboard.PreviewLive
   alias PortfolixirWeb.DashboardLive
   alias PortfolixirWeb.LiveSource

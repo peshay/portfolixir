@@ -147,8 +147,8 @@ defmodule PortfolixirWeb.DashboardPlaceTest do
   #   and moves nothing; „Weiter bearbeiten“ keeps the place chosen, and the
   #   next „Fertig“ stores it. A place not touched follows the stored menu.
   # - Where a dashboard was deleted meanwhile, so that the place chosen is gone,
-  #   nothing is stored, the status line says why, and the select offers the
-  #   places there are, the last one chosen.
+  #   nothing is stored, the bar at the foot says why, and the select, which
+  #   takes the focus, offers the places there are, the last one chosen.
   test "a save the menu has overtaken moves nothing and keeps the place chosen", %{
     conn: conn,
     boards: [alpha, beta, gamma]
@@ -182,7 +182,8 @@ defmodule PortfolixirWeb.DashboardPlaceTest do
     journaled = journal_count()
     press(view, "edit-done")
 
-    assert text(view, @status) =~ "Das Menü hat inzwischen weniger Plätze"
+    assert text(view, "#dashboard-edit-said") =~ "Das Menü hat inzwischen weniger Plätze"
+    assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-edit-place" | _]})
     assert places(view) == {~w(1 2), "2"}
     assert stored_menu() == ~w(Alpha Gamma)
     assert journal_count() == journaled

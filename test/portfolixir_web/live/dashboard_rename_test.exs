@@ -116,7 +116,7 @@ defmodule PortfolixirWeb.DashboardRenameTest do
     dashboard: dashboard
   } do
     view = open_editing(conn, dashboard)
-    status = text(view, "#dashboard-edit-status")
+    status = text(view, "#dashboard-edit-said")
     assert status =~ "Fertig"
 
     for {name, sentence} <- [
@@ -137,7 +137,7 @@ defmodule PortfolixirWeb.DashboardRenameTest do
              )
 
       assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-edit-name"]})
-      assert text(view, "#dashboard-edit-status") == status
+      assert text(view, "#dashboard-edit-said") == status
       assert has_element?(view, "[data-role='edit-handle']")
       assert stored(dashboard) == dashboard
       assert journal_count() == 1

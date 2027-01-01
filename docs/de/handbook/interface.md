@@ -150,7 +150,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   danach fragt, fragt auch nach seiner **Ansicht**, der eigenen des
   Dashboards (keine folgt der in der Leiste). **Anlegen** speichert es, ein
   Schreibvorgang im Audit-Journal, und öffnet es (Leer beginnen im
-  Bearbeitungsmodus mit offenem Katalog); es steht am Ende des Menüs. Ein Name, der
+  Bearbeitungsmodus mit offenem **Widget hinzufügen**); es steht am Ende des Menüs. Ein Name, der
   leer ist, länger als 60 Zeichen oder ein Steuerzeichen trägt, wird am
   Feld abgelehnt; mit 50 gespeicherten Dashboards, mehr hält eine Instanz
   nicht, wird ein neues mit diesem Grund abgelehnt. Eine Adresse kann eine

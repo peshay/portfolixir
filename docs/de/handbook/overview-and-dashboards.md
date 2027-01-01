@@ -192,10 +192,17 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
 - **Bearbeiten** (ADR-0062 §7) schaltet ein eigenes Dashboard in den
   Bearbeitungsmodus; die Vorlage hat keinen (**Anpassen** kopiert sie
   zuerst). Jedes Widget erhält einen Griff, einen Größenschalter mit den
-  Größen seiner Art und **×**, und neben dem Raster öffnet sich der Katalog
-  **Widget hinzufügen** (unter 600 px gibt es ihn nicht: Dort fügt **Alle
-  Widgets** eines hinzu, außerhalb des Bearbeitungsmodus): Antippen fügt das Widget am ersten freien Platz in
-  seiner kleinsten Größe hinzu. Ein Griff lässt sich im breiten Raster
+  Größen seiner Art und **×**. Eine Leiste am Fuß des Fensters, auch auf dem
+  Telefon, hält **Widget hinzufügen** und **Fertig** bereit, wohin Sie auch
+  gescrollt haben. **Widget hinzufügen** öffnet einen Dialog, in dem Sie ein
+  Widget sehen, bevor Sie es hinzufügen: jede Art mit dem, was sie zeigt, nach
+  Themen, und das Widget selbst mit Ihren eigenen Zahlen, in der Ansicht und
+  im Zeitraum des Dashboards, in jeder seiner Größen, so breit, wie es auf dem
+  Dashboard stünde (ein Streifen aus zwölf Feldern zeigt, wie viel davon die
+  Größe einnimmt). Ansehen speichert nichts. **Hinzufügen** setzt das Widget
+  in der Größe, die Sie sehen, an den ersten freien Platz, sagt, wohin, und
+  bietet **Rückgängig** an; der Dialog bleibt für das nächste offen. Ein Griff
+  lässt sich im breiten Raster
   ziehen oder fokussieren und mit den Pfeiltasten (eine Spalte oder Zeile
   je Druck) und Entf bedienen. **Die anderen rücken nach** (Sprint 32):
   Eine Größenänderung, ein Verschieben oder ein Hinzufügen landet dort, wo
@@ -209,8 +216,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Spalte 1, Zeile 1 · 7 Widgets sind nachgerückt“) und **Rückgängig**
   daneben, das genau diesen Schritt zurücknimmt, wie **Strg+Z** (⌘Z).
   Abgelehnt werden nur ein Schritt aus dem Raster, das 41. Widget und ein
-  Widget ohne Platz bis Zeile 200, angesagt am Widget (ein Hinzufügen am
-  Katalog). Wo das Dashboard kein Raster aus zwölf Spalten zeichnet (ein
+  Widget ohne Platz bis Zeile 200, angesagt am Widget (ein Hinzufügen in
+  seinem Dialog). Wo das Dashboard kein Raster aus zwölf Spalten zeichnet (ein
   Telefon, ein Fenster, dessen Dashboard schmaler als 660 px ist), bietet
   der Modus **nach oben**, **nach unten**, den Größenschalter unter der
   Fußzeile jedes Widgets und **×**, aber keinen Griff, der nur im Raster

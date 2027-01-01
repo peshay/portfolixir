@@ -141,8 +141,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   template's title and, where a dashboard of yours already has it, as
   "… (2)"; a theme that asks for one also asks for its **view**, the
   dashboard's own (none follows the bar's). **Create** stores it, one write
-  in the audit journal, and opens it (Start empty in the edit mode with the
-  catalogue open); it joins the end of the menu. A name that is empty, longer than 60 characters or carries a
+  in the audit journal, and opens it (Start empty in the edit mode with
+  **Add widget** open); it joins the end of the menu. A name that is empty, longer than 60 characters or carries a
   control character is refused at the field; with 50 dashboards stored,
   the most an instance keeps, a new one is refused with that reason. An
   address can name a template (`/dashboards/new?template=risk`) and opens its

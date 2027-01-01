@@ -149,8 +149,8 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   bar, „Platz im Menü“ among them, is 44 px high or more and inside the
   #   window; „Dashboard löschen
   #   …“ is the bar's last button; the page does not scroll sideways.
-  # - At 1200 px the field stands on the line of „Fertig“, and the delete
-  #   ends the line.
+  # - At 1200 px the field stands on the line of „Zurücksetzen“, and the
+  #   delete ends the line.
   # - At both, Tab goes from the name to „Platz im Menü“, a digit chooses the
   #   place, the focus staying, and „Zurücksetzen“ shows the one read again.
   # - At both, the delete opens the dialog with the focus on „Abbrechen“;
@@ -177,12 +177,12 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
     assert Enum.any?(
              caught,
-             &(&1 =~ "1200 px, an empty name: a refused name moved dashboard-delete")
+             &(&1 =~ "834 px, an empty name: a refused name moved dashboard-delete")
            )
 
     assert Enum.any?(
              caught,
-             &(&1 =~ "393 px, an empty name: a refused name moved dashboard-edit-done")
+             &(&1 =~ "393 px, an empty name: a refused name moved edit-reset")
            )
 
     assert Dashboards.get_dashboard(bar.id)
@@ -322,7 +322,8 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   # - On the wide grid, an arrow key on a widget's handle moves it one
   #   column and the polite live region at the widget says so; a step onto
   #   other widgets moves them on (Sprint 32 E2); the focus stays on the
-  #   handle and the page does not scroll.
+  #   handle, the key does not scroll the page, and the answer stands over
+  #   the bar at the foot.
   # - A drag of a handle below the grid places the widget in the row under
   #   the last, at the column under its corner, and says so.
   # - Board ux-design-2026-11-25-sprint32/01 ①: a size clicked on the last

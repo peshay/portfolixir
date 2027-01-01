@@ -174,9 +174,15 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **Edit** (ADR-0062 §7) on a dashboard of your own switches it into the
   edit mode; the template has none (**Customize** copies it first). Each
   widget gets a handle, a size switch with the sizes its kind takes and
-  **×**, and the catalogue **Add widget** opens beside the grid (below 600 px
-  there is none: **All widgets** adds one there, outside the edit mode): a tap
-  adds the widget at the first free place in its smallest size. Drag a
+  **×**. A bar at the foot of the window, on a phone too, holds **Add widget**
+  and **Done** wherever you have scrolled to. **Add widget** opens a dialog in
+  which you see a widget before you add it: every kind with what it shows, by
+  topic, and the widget itself with your own figures, in the dashboard's view
+  and period, in each of its sizes, as wide as it would stand on the dashboard
+  (a strip of twelve fields shows how much of it the size takes). Looking
+  stores nothing. **Add** puts the widget, in the size you look at, at the
+  first free place, says where and offers **Undo**; the dialog stays open for
+  the next one. Drag a
   handle on the wide grid, or focus it and use the arrow keys (one column
   or row per press) and Delete. **The others make room** (Sprint 32): a
   resize, a move or an add lands where you put it; every widget it would
@@ -188,7 +194,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   row 1 · 7 widgets made room") and **Undo** beside it, which takes back
   that one step, as **Ctrl+Z** (⌘Z) does. Only a step off the grid, the
   41st widget and a widget with no place up to row 200 are refused, said
-  at the widget (an add at the catalogue). Where the dashboard draws no
+  at the widget (an add in its dialog). Where the dashboard draws no
   12-column grid (a phone, a window whose dashboard is under 660 px wide)
   the edit mode offers **up**, **down**, the size switch under each
   widget's footer and **×**, but no handle, which drags on the grid only.
