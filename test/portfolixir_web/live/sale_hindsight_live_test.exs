@@ -56,6 +56,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   defp api_block(sale), do: api_row(%{"include" => "reinvestment"}, sale)["reinvestment"]
 
   defp percent(string), do: string |> Decimal.new() |> Format.signed_percent() |> Kernel.<>("%")
+  defp points(string), do: string |> Decimal.new() |> Format.signed_percent() |> Kernel.<>(" pp")
   defp money(string), do: string |> Decimal.new() |> Format.decimal(2)
   defp signed_money(string), do: string |> Decimal.new() |> Format.signed_decimal(2)
 
@@ -208,7 +209,8 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   #   too), and no security column.
   # - With the flagged benchmark chosen, a span reads the difference over
   #   "security vs. benchmark", and the difference is the API's for the
-  #   same request (benchmark=security:<id>), to the displayed digit.
+  #   same request (benchmark=security:<id>), to the displayed digit, in
+  #   percentage points, as a difference of two returns is no percentage.
   # - A span that has not ended reads "running" over "until <date>"; a
   #   span the read cannot measure reads its reason ("no start close") with
   #   the long reason as the cell's title.
@@ -228,8 +230,8 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert Floki.find(section, "[data-role='hindsight-name']") == []
 
     api = api_span("security:#{bench.id}", sale, "1m")
-    assert text(section, span(sale, "1m") <> " .hs-lead") == percent(api["difference"])
-    assert text(section, span(sale, "1m") <> " .hs-lead") == "+8.0%"
+    assert text(section, span(sale, "1m") <> " .hs-lead") == points(api["difference"])
+    assert text(section, span(sale, "1m") <> " .hs-lead") == "+8.0 pp"
 
     assert text(section, span(sale, "1m") <> " .stat__sub") ==
              "#{percent(api["security"]["return"])} vs. #{percent(api["benchmark"]["return"])}"
@@ -296,7 +298,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     type_rate(view, "2.5 %")
     assert_patch(view, "#{here}&hindsight=rate&hindsight_rate=2.5+%25")
     rated = api_span("rate:0.025", sale, "3m")
-    assert lead(view, sale, "3m") == percent(rated["difference"])
+    assert lead(view, sale, "3m") == points(rated["difference"])
     refute has_element?(view, "[data-role='hindsight-rate-error']")
 
     type_rate(view, "2,5x")
@@ -311,7 +313,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
 
     assert_patch(view, "#{here}&hindsight=security&hindsight_benchmark=#{bench.id}")
     by_bench = api_span("security:#{bench.id}", sale, "3m")
-    assert lead(view, sale, "3m") == percent(by_bench["difference"])
+    assert lead(view, sale, "3m") == points(by_bench["difference"])
   end
 
   # User story (closing act, UAT persona on V3):
@@ -370,7 +372,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert has_element?(view, "[data-role='hindsight-compare'] a.is-active", "Fixed rate")
     assert has_element?(view, "input[name='rate'][value='3']")
     rated = api_span("rate:0.03", sale, "1m")
-    assert lead(view, sale, "1m") == percent(rated["difference"])
+    assert lead(view, sale, "1m") == points(rated["difference"])
 
     render_patch(view, "#{here}&hindsight=rate&hindsight_rate=1e999")
     assert has_element?(view, "[data-role='hindsight-rate-error'][role='alert']")
@@ -652,7 +654,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     render_patch(view, "#{here}&hindsight=rate&hindsight_rate=3")
     section = assert_masked(view)
     assert text(section, ".hs-group") =~ "Difference to 3.00 % p.a."
-    assert text(section, span(sale, "3m") <> " .hs-lead") =~ "%"
+    assert text(section, span(sale, "3m") <> " .hs-lead") =~ "pp"
 
     {:ok, view, _html} = live(conn, "#{tab(switch.sold)}&hindsight=reinvestment")
     section = assert_masked(view)
@@ -736,7 +738,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert_patch(view, "#{here}&hindsight=security&hindsight_benchmark=#{held.id}")
     assert has_element?(view, "select[name='benchmark'] option[selected]", held.name)
     by_held = api_span("security:#{held.id}", sale, "3m")
-    assert lead(view, sale, "3m") == percent(by_held["difference"])
+    assert lead(view, sale, "3m") == points(by_held["difference"])
   end
 
   # Acceptance criteria (#1416, B2; ADR-0058 F5):
@@ -757,7 +759,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     {:ok, view, _html} = live(conn, link)
     assert has_element?(view, "select[name='benchmark'] option[selected]", watched.name)
     by_watched = api_span("security:#{watched.id}", sale, "3m")
-    assert lead(view, sale, "3m") == percent(by_watched["difference"])
+    assert lead(view, sale, "3m") == points(by_watched["difference"])
 
     {:ok, view, _html} = live(conn, link <> "&locale=de")
 
