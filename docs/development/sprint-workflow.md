@@ -78,6 +78,19 @@ which has no plan and no close-out.
   did from then on was to cut one area into sprints: „Cashflow“ and the pages
   it replaces were moved by three plans in a row
   ([ADR-0026, amendment of 2027-01-01](../decisions/0026-epic-batch-workflow.html)).
+- **A plan that removes a page lists what the page draws and who else reads
+  what the page sets**, and the guides that lead through it change in the
+  commit that removes it.
+  *Why:* Sprint 45's inventory named a widget for every figure of Wealth and
+  not that Risk showed the view which only that page could set; a link to a
+  new rule would have landed in another view (Sprint 45 retrospective,
+  process finding 1).
+- **A criterion on time names a portfolio whose base currency is not the
+  euro, and a sprint that adds a figure per day, month or year runs the suite
+  once on another date.**
+  *Why:* „Cashflow“ met its time in euro and took 3.0 s in Swiss francs, and
+  one test was right on the day it was written only (Sprint 45 retrospective,
+  process findings 2 and 3).
 - **The plan counts the closing act by its lenses**: one commit per
   expected finding, about five a lens, and it names the lenses in the
   order they run, a gate lens before the design critic and the UAT

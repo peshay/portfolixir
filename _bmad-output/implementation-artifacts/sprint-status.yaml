@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2027-01-01 (Sprint 44 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2027-01-01 (Sprint 45 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -50,9 +50,27 @@ story_location: _bmad-output/implementation-artifacts
 
 # ---------------------------------------------------------------------------
 # CLOSE-OUT LOG -- newest first, at most twenty lines an entry (sprint
-# workflow §5). Entries up to Sprint 33 are in sprint-status-archive.yaml;
+# workflow §5). Entries up to Sprint 35 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2027-01-01, Sprint 45) -- one sprint PR, branch
+# agent/claude/sprint-45; 82 commits with this close-out against the plan's
+# about 78. Shrink: O's last story (the sections the form pages draw a second
+# time), the first to go by the plan; a line on #1358. OPEN at this record; the
+# session merges it on the owner's word in chat.
+# D-1: 1 PASS: all 17 issues closed, each with a test that failed first;
+# 2 PASS: the full list at 166,998 bytes (schema-budget.test.ts), a performance
+# answer at 677 characters; 3 PASS: 44 to 224 ms and 4.5 MB (the history's live
+# test; before, the 512 MiB cap killed it); 4 PASS (dashboard_cashflow_test.exs,
+# 1200, 834 and 393 px, both fonts); 5 PASS (redirect_controller_test.exs,
+# widget_links_arrive_test.exs); 6 PASS: every gate passes.
+# Regressions the sprint introduced, counted apart: nine S2 and about a dozen
+# S3, all fixed on the branch. Older: lines on #1356, #1358 and #1693.
+# One migration (risk tier): a check on news items, new rows only. epics.md:
+# FR-60 extended. ADRs: 0063 new; 0017, 0026, 0050, 0054 and 0062 amended. API:
+# contract 50, not additive in three points it names. Retrospective:
+# sprint-45-retro-2027-01-01.md; UAT: uat-sprint45-2027-01-01/ (thirteen steps).
 #
 # CLOSED OUT (2027-01-01, Sprint 44) -- one sprint PR, branch
 # agent/claude/sprint-44; 21 commits with this close-out against D-3's about
@@ -232,46 +250,6 @@ story_location: _bmad-output/implementation-artifacts
 # decided for Sprint 37. M declined decimal 3.2 (#1583) and BMAD 7.2.
 # Retrospective: sprint-36-retro-2026-12-05.md; UAT: uat-sprint36-2026-12-05/.
 # epics.md unchanged (no FR coverage moved).
-#
-# CLOSED OUT (2026-12-04, Sprint 35) -- one sprint PR, #1586, branch
-# claude/blissful-meitner-jwstp5; 47 commits with this close-out
-# against D-3's about 45 (26 build, 19 closing act, two records); no shrink.
-# OPEN, not merged at this record; closes #1511 #1512 #1515 #1516 #1522
-# #1493 #1494 #1495 #1577 #1584 #1585.
-# D-1: 1 PASS (UAT: depot merge after a third depot's transfer, cash merge
-# after a 2:1 split, -6 and both boundary flows; previews equal the holdings
-# read after the apply; on main cost 0 and -3); 2 PASS (the cost line ends
-# at the holdings read's 75,00, steps and stays on the chart; Wealth's first
-# row starts at the card's 0,00); 3 PASS (the table names the misread
-# deposit; the account line is today's balance read's move, pinned to the
-# ledger); 4 PASS (stated cash on create, update and the cross-to-one
-# currency update; group nodes refused; Discard waits); 5 PASS; 6 PASS (F3's
-# pins seen red against mutations); 7 PASS: every gate, CI green, no S1.
-# Regressions the sprint introduced, counted apart: 13 (one S1, one S2,
-# eleven S3), 11 fixed on the branch, 2 S3 recorded (#1362, #1355). Older,
-# fixed: S1 #1584, #1585 and the cross-to-one currency update, three S2.
-# M declined decimal 3.2 (#1583). Retrospective: sprint-35-retro-2026-12-04.md;
-# UAT: uat-sprint35-2026-12-04/. epics.md unchanged (no FR coverage moved).
-#
-# CLOSED OUT (2026-12-04, Sprint 34) -- one sprint PR, #1580, branch
-# claude/optimistic-clarke-eoo73r; 34 commits with this close-out against
-# D-3's about 45 (18 build, 14 closing act, two records); no shrink. OPEN,
-# not merged at this record; closes #1567.
-# D-1: 1 PASS (the UAT persona: every row of „Überblick“ and „Rücksetzer“
-# at 1200, 834 and 760 px, titles, figures, lines and footers at 0 px; on
-# main the first row's footers 22 to 41 px apart; the lines walk in Inter
-# and DejaVu Sans); 2 PASS (left out whole, only names end in „…“, at the
-# four widths); 3 PASS (every S one content at every width, the four M's
-# and the M companions from existing reads); 4 PASS (rename and delete on
-# the screen, a deleted starter stays deleted after a restart, both
-# journaled as owner_ui); 5 PASS (no figure, version or migration; contract
-# entry 35 only); 6 PASS: every gate by registration, CI green, no S1.
-# Regressions the sprint introduced, counted apart: 9 (one S2, eight S3),
-# all fixed on the branch; six S3 recorded on #1358. Older: an S2 fixed
-# („Fällig“'s „+n“), five S3 on #1358, „Kennzahlen des Portfolios“ M's
-# slots wait for a content decision (D-2's overlap). M1 declined decimal
-# 3.2 and BMAD 7.1. Retrospective: sprint-34-retro-2026-12-04.md; UAT:
-# uat-sprint34-2026-12-03/. epics.md: FR-60's row and a dated reconciliation.
 #
 
 development_status:

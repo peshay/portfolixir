@@ -10,6 +10,46 @@
 # CLOSE-OUT / RECONCILIATION LOG -- newest first
 # ---------------------------------------------------------------------------
 #
+# CLOSED OUT (2026-12-04, Sprint 35) -- one sprint PR, #1586, branch
+# claude/blissful-meitner-jwstp5; 47 commits with this close-out
+# against D-3's about 45 (26 build, 19 closing act, two records); no shrink.
+# OPEN, not merged at this record; closes #1511 #1512 #1515 #1516 #1522
+# #1493 #1494 #1495 #1577 #1584 #1585.
+# D-1: 1 PASS (UAT: depot merge after a third depot's transfer, cash merge
+# after a 2:1 split, -6 and both boundary flows; previews equal the holdings
+# read after the apply; on main cost 0 and -3); 2 PASS (the cost line ends
+# at the holdings read's 75,00, steps and stays on the chart; Wealth's first
+# row starts at the card's 0,00); 3 PASS (the table names the misread
+# deposit; the account line is today's balance read's move, pinned to the
+# ledger); 4 PASS (stated cash on create, update and the cross-to-one
+# currency update; group nodes refused; Discard waits); 5 PASS; 6 PASS (F3's
+# pins seen red against mutations); 7 PASS: every gate, CI green, no S1.
+# Regressions the sprint introduced, counted apart: 13 (one S1, one S2,
+# eleven S3), 11 fixed on the branch, 2 S3 recorded (#1362, #1355). Older,
+# fixed: S1 #1584, #1585 and the cross-to-one currency update, three S2.
+# M declined decimal 3.2 (#1583). Retrospective: sprint-35-retro-2026-12-04.md;
+# UAT: uat-sprint35-2026-12-04/. epics.md unchanged (no FR coverage moved).
+#
+# CLOSED OUT (2026-12-04, Sprint 34) -- one sprint PR, #1580, branch
+# claude/optimistic-clarke-eoo73r; 34 commits with this close-out against
+# D-3's about 45 (18 build, 14 closing act, two records); no shrink. OPEN,
+# not merged at this record; closes #1567.
+# D-1: 1 PASS (the UAT persona: every row of „Überblick“ and „Rücksetzer“
+# at 1200, 834 and 760 px, titles, figures, lines and footers at 0 px; on
+# main the first row's footers 22 to 41 px apart; the lines walk in Inter
+# and DejaVu Sans); 2 PASS (left out whole, only names end in „…“, at the
+# four widths); 3 PASS (every S one content at every width, the four M's
+# and the M companions from existing reads); 4 PASS (rename and delete on
+# the screen, a deleted starter stays deleted after a restart, both
+# journaled as owner_ui); 5 PASS (no figure, version or migration; contract
+# entry 35 only); 6 PASS: every gate by registration, CI green, no S1.
+# Regressions the sprint introduced, counted apart: 9 (one S2, eight S3),
+# all fixed on the branch; six S3 recorded on #1358. Older: an S2 fixed
+# („Fällig“'s „+n“), five S3 on #1358, „Kennzahlen des Portfolios“ M's
+# slots wait for a content decision (D-2's overlap). M1 declined decimal
+# 3.2 and BMAD 7.1. Retrospective: sprint-34-retro-2026-12-04.md; UAT:
+# uat-sprint34-2026-12-03/. epics.md: FR-60's row and a dated reconciliation.
+#
 # CLOSED OUT (2026-12-03, Sprint 33) -- one sprint PR, #1575, branch
 # claude/jolly-newton-rozoo6; 65 commits with this close-out against D-4's
 # about 45 (37 build, 25 closing act, one flaky test, two records); the
