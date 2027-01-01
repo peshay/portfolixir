@@ -18,7 +18,7 @@ capital-gains tax at that bank. The figures are copied from the statement,
 never worked out from your transactions; the statement stays the authority,
 and none of this is tax advice.
 
-Wealth's tab "Tax" opens the dashboard **Taxes**, which shows the budget
+The dashboard **Taxes**, in the menu under Dashboards, shows the budget
 and the recorded statements as two widgets, each with its own taxpayer
 and tax year. This page stays as the home of the forms: a widget's link
 opens it with the form ready to fill in.
@@ -29,7 +29,7 @@ composition beside it; a note says when it is stale or incomplete. Below it
 are the recorded statements, each check finding on its row, and the forms to
 record a statement or an allowance order.
 
-{% include screenshot.html name="lookup-tax" alt="The Tax tab with the trim-budget meter for one taxpayer and year above the list of recorded statements." caption="The remaining amount is the meter's value; its as-of date and the banks it covers are on its basis line." %}
+{% include screenshot.html name="lookup-tax" alt="The Tax page with the trim-budget meter for one taxpayer and year above the list of recorded statements." caption="The remaining amount is the meter's value; its as-of date and the banks it covers are on its basis line." %}
 
 ## What you can do
 
@@ -46,7 +46,7 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 
 ### Tax (recorded broker statements)
 
-The **Tax** tab of the Wealth area records the tax block of a broker statement
+The page **Tax** records the tax block of a broker statement
 — the `Verlustverrechnungstöpfe` / `Freistellungsauftrag` section of an annual
 `Steuerreport` or `Erträgnisaufstellung` — and reads the **tax-free trim
 budget** off it: how much realised equity gain is still free of
@@ -164,10 +164,10 @@ Everything on this page is available over the
 
 ### The dashboard Taxes, and a form's address
 
-Since Sprint 42 Wealth's tab bar leads "Tax" to the starter dashboard
-**Taxes** (`taxes`), once a booking is recorded; before, it leads to
-this page, since a dashboard shows only the first steps while the
-ledger is empty. The first start of the release stores it once, after
+The starter dashboard **Taxes** (`taxes`) is the way in from the menu
+(Sprint 42), and this page's first line leads back to it. While no booking
+is recorded a dashboard shows only the first steps, which name this page.
+The first start of the release stores it once, after
 "Risk" in the menu's Dashboards group, journaled; deleted, it is not
 stored again. It holds two widgets, each a "Row" drawn with this page's
 own code, so their figures are this page's: **Tax-free trim budget**

@@ -65,10 +65,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   release that brings a starter dashboard, the instance stores it once as
   a dashboard of yours, recorded in the audit journal under the system
   ("dashboard_starters"): this release brings **Overview**,
-  **Allocation & targets**, **Snapshots** and **Risk**, Wealth's tabs (each
-  stored
-  under its English
-  name, which you can rename). From then on
+  **Allocation & targets**, **Snapshots** and **Risk** (each stored under
+  its English name, which you can rename). From then on
   it is yours to rename, change, reorder or delete, and one you deleted is
   never stored again. An instance that already stores a dashboard of yours
   gets no second Overview: it counts as seeded; the other starters are
@@ -83,8 +81,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **The scope.** Above the widgets, **Everything ▾** names the view the
   dashboard reads: your default view, else Everything, as the Overview
   always read it. Picking another puts it in the address only
-  (`/?scope=<view id>`, `/?scope=total`); your default and the view Wealth
-  remembers stay as they are. Where the view the address names has since
+  (`/?scope=<view id>`, `/?scope=total`); your default stays as it is. Where
+  the view the address names has since
   been deleted (in another tab, or before a link to it was followed), every
   widget reads your default view instead, and the bar says "The selected
   view no longer exists · reads …". Where the view matches no account,
@@ -108,8 +106,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   quarter, last quarter, Q1 to Q4 of this year, YTD, last year), your
   **own periods** and the **years** (this one and the five before). A
   quarter that has not begun is shown but cannot be picked. The period you
-  pick is the one every widget that takes one reads; **1Y** is the
-  default, as on Wealth. The button names the active period where no chip
+  pick is the one every widget that takes one reads; **1Y** is the default.
+  The button names the active period where no chip
   of the quick choice does, and an own period always, with its dates
   beside it. **★** beside a period in the menu puts it into the quick
   choice or takes it out (up to six); the quick choice is stored on the
@@ -125,8 +123,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   calendar ones too (`/?period=prev_quarter`, "Last quarter"; see "The
   period vocabulary" in the API reference), so a link opens a dashboard on
   its period; a value that is no period, or a quarter or year that has not
-  begun, opens 1Y. Your pick is remembered in this browser (as Wealth's
-  period and the theme are; the active period is not stored on the
+  begun, opens 1Y. Your pick is remembered in this browser (as the theme is;
+  the active period is not stored on the
   server, so a phone and a desk can show different ones) and stays when
   you open another dashboard. Under 600 px the quick choice is a strip of
   its own that you swipe sideways.
@@ -307,73 +305,64 @@ loss, a warning as one line rather than a box, and a footer of one line.
   securities, held today (the dashboard's view) or the whole catalogue; at L
   the last two stand in the ⋯ menu, and its foot begins with what you chose
   there. **Keep view** stores the table and the depth. A column's head sorts. The same table stands on the
-  [Risk tab](/handbook/risk.html#crashes), which says what each cell and the
+  [Risk page](/handbook/risk.html#crashes), which says what each cell and the
   count mean; an agent reads it as `GET /api/v1/crashes/comparison`.
   It took the place of **Crashes compared** and **Rebounders after crashes**:
   a dashboard that held one of them holds this widget in the same place and
   size since the upgrade, the second opening on "Recovered". The lists of one
-  fall are on the Risk tab, as before.
-- **The sections of Wealth's tab Allocation & targets as widgets**
-  (Sprint 32 W2), each drawn with the code Wealth draws it with, from the
-  same read, in the size "Row": **Key figures line** is the line that
-  heads the tab — the total incl. cash, the cash quote and the period's
+  fall are on the Risk page, as before.
+- **The sections of "Allocation & targets"** (Sprint 32 W2), in the size
+  "Row": **Key figures line** is the line that heads the dashboard — the
+  total incl. cash, the cash quote and the period's
   TTWROR, with the way to all key figures on Holdings; it follows the
-  dashboard's period. **Allocation** is the tab's section: tree or
-  positions, the sunburst, the drift table with its display-only hints
+  dashboard's period. **Allocation** is tree or positions, the sunburst, the
+  drift table with its display-only hints
   ("Sell ≈ 3.20 units", arithmetic, never an order), the drift chips and
   the choice of the tree. Its controls change only that widget while the
   page is open, and nothing is stored; the targets are edited on the
   Classifications page, linked from the plan line. The starter dashboard
-  **Allocation & targets** holds the two, in the tab's order.
-- **The sections of Wealth's tab Snapshots as widgets** (Sprint 32 W3),
-  in the size "Row": **Comparison against a snapshot** is the tab's
-  comparison — the real TTWROR since the as-of date against the frozen
+  **Allocation & targets** holds the two.
+- **The sections of "Snapshots"** (Sprint 32 W3), in the size "Row":
+  **Comparison against a snapshot** is the real TTWROR since the as-of date
+  against the frozen
   holdings' buy-and-hold, the transaction costs where trades cost
-  something, the chart and its table — for the newest snapshot until the
+  something, the chart and its table, for the newest snapshot until the
   list picks another. **Snapshot list** lists every snapshot with its
   scope and as-of date; a name picks the one the dashboard compares, while
   the page is open, nothing stored. A snapshot is made and deleted on the
   Snapshots page: **New snapshot →** opens it with that form open and its
   first field focused (`/snapshots?form=new`). The starter dashboard
-  **Snapshots** holds the two, in the tab's order.
-- **The sections of Wealth's tab Risk as widgets** (Sprint 32 W4), each
-  drawn with the code the tab draws it with, in the size "Row": **Own
-  rules** (the findings, breached and undetermined first; rules are made
-  and changed in the tab's dialog, **Edit rules →**), **Portfolio
+  **Snapshots** holds the two.
+- **The sections of "Risk"** (Sprint 32 W4), each drawn with the code the
+  Risk page draws it with, in the size "Row": **Own
+  rules** (the findings, breached and undetermined first; rules are made and
+  changed in that page's dialog, **Edit rules →**), **Portfolio
   metrics** (also M, the volatility, the drawdown and the risk-adjusted
-  return), **Crashes** (the tab's whole section, its window, list and
+  return), **Crashes** (that page's whole section, its window, list and
   securities chosen in the widget; the crash benchmark and the windows set
-  on the tab), **Largest single names**, **Concentration risk** (also S,
+  on the page), **Largest single names**, **Concentration risk** (also S,
   the HHI and its track) and **Asset-class caps** with the correlations. A
   threshold or a band is the lens's arithmetic, never advice. The starter
-  dashboard **Risk** holds the six, in the tab's order.
-- **The starter dashboard "Holdings"** (Sprint 32 W1) is Wealth's tab
-  Holdings as a dashboard: its six sections as widgets of the size "Row",
-  in the tab's order — key figures, data notes, performance, contribution
-  by position, positions, cash accounts. It is stored once, on the first
+  dashboard **Risk** holds the six, in the page's order.
+- **The starter dashboard "Holdings"** (Sprint 32 W1) holds six sections as
+  widgets of the size "Row": key figures, data notes, performance,
+  contribution by position, positions, cash accounts. It is stored once, on
+  the first
   start of the release, beside "Overview" (also on an instance that
   already holds dashboards), and is yours from then on; deleted, it is not
   stored again. **In the menu the starters follow "Overview"**: Overview,
   Holdings, Allocation & targets, Snapshots, Risk, Taxes, Predictions
   (Sprint 42), Cash flow (Sprint 45), then the dashboards you made
-  (Sprint 32 W5). **Wealth's
-  tab bar** leads Holdings, Allocation & targets, Snapshots, Risk, Tax and
-  Predictions to their dashboards once they are stored, and to their
-  pages while no booking is recorded (a dashboard then shows only the
-  first steps, and the pages of Tax, Predictions and Risk already show
-  statements, predictions and rules); the
-  page of Cash flow is gone
-  ([its addresses](/handbook/wealth.html#cash-flow) open the dashboard),
-  the pages of Tax and Predictions stay reachable by their
-  address, and Wealth stays under
-  Discover for what no widget draws; since Sprint 41 no widget's footer
-  leads there, since a widget's full view is its own [full
-  size](#the-full-size).
+  (Sprint 32 W5). The pages **Snapshots**, **Risk**, **Tax** and
+  **Predictions** stay for their forms and their addresses; each leads back
+  to the dashboard of its name in its first line. The pages Wealth and Cash
+  flow are gone since Sprint 45, and their addresses open the dashboards
+  ([Wealth's](/handbook/wealth.html#holdings-and-allocation), [Cash
+  flow's](/handbook/wealth.html#cash-flow)).
 
-  {% include screenshot.html name="starters" alt="The starter Holdings beside the menu: Overview, Holdings, Allocation & targets, Snapshots and Risk under Dashboards; the key figures with the value bridge and the data notes" %}
-- **The sections of Wealth's tab Holdings as widgets** (Sprint 32 W1):
-  each draws its section with the code Wealth draws it with, from the same
-  read, in the size "Row" (the full width, as tall as its content).
+  {% include screenshot.html name="lookup-wealth" alt="The starter Holdings beside the menu: Overview, Holdings, Allocation & targets, Snapshots and Risk under Dashboards; the key figures with the value bridge and the data notes" %}
+- **The sections of "Holdings"** (Sprint 32 W1), in the size "Row" (the full
+  width, as tall as its content).
   **Key figures** is the total over a bar of what it consists of, a part
   per asset class and the cash, with the securities, the cash and the cash
   quote under it; where the view's buckets share an account, a line says
@@ -383,17 +372,19 @@ loss, a warning as one line rather than a box, and a footer of one line.
   cents do not add up the gap is shown, never moved into a figure. At S and
   M it is the bar and its shares without the total
   ([below](#what-the-wealth-consists-of)).
-  **Performance** as a Row is Wealth's section: the % or value series and
+  **Performance** as a Row is the whole section: the % or value series and
   the level switch on the widget, for this page only until you press **Keep
-  view**; the benchmark picker sets the same benchmarks Wealth uses. **Data
+  view**; the benchmark picker sets the same benchmarks for every dashboard.
+  **Data
   notes** stands only while a
   note exists; a missing exchange rate leads to Accounts & depots, where
-  **Exchange rates** fetches it. **Contribution by position** is Wealth's table
-  (also L and XL, the largest contributions with their bar). **Positions**
-  keeps its column picker, the columns picked once for Wealth and every
-  dashboard. **Cash accounts** lists each balance (also S, the cash). Each
-  follows the dashboard's period where it has one; an own period stands
-  where Wealth offered its custom range.
+  **Exchange rates** fetches it. **Contribution by position** is the table
+  of every position (also L and XL, the largest contributions with their
+  bar). **Positions**
+  keeps its column picker, the columns picked once for every dashboard.
+  **Cash accounts** lists each balance (also S, the cash). Each
+  follows the dashboard's period where it has one; a range of days is an own
+  period.
 - **The sizes are Apple's widget families** (Sprint 32; ADR-0062's
   amendment of 2026-11-25, point 3): **S** (3 columns by 2 rows), **M**
   (6 × 2), **L** (6 × 4) and **XL** (12 × 4, the full width), each a
@@ -409,8 +400,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **"Row"** (Sprint 32) is one more size, for a section of a screen
   placed as a widget: the full width and as tall as its content, every
   widget after it starting below it; on a narrow window it draws the same
-  content across the dashboard's whole width (Sprint 41). **Sale
-  review** takes it first; the sections of Wealth follow.
+  content across the dashboard's whole width (Sprint 41). **Sale review**
+  took it first; every section has it.
 - **One content per size** (Sprint 34; ADR-0062's amendment of
   2026-12-03). A size shows the same at every width: the width no longer
   decides what a widget shows. Every widget fills the same parts in the
@@ -434,11 +425,12 @@ loss, a warning as one line rather than a box, and a footer of one line.
   last column —, a note wraps between its words, and only a name may end
   in "…". What each widget shows at each size, with its pictures, is in
   the [Widget Catalogue](/guides/widgets.html).
-- **The four widgets from Wealth's sections.** **Performance** at S shows
+- **Performance, Allocation and drift, and Snapshots at their smaller
+  sizes.** **Performance** at S shows
   the period's TTWROR and the return's course in miniature, at L the TTWROR
   with the IRR, the net inflows and the end value beside it and the
-  return's course in percent under them, at XL (the template's) Wealth's
-  stacked chart by category, whose full size opens the section at the level
+  return's course in percent under them, at XL (the template's) the stacked
+  chart by category, whose full size opens the section at the level
   Categories in value. **Allocation and drift** shows actual and target as
   two share bars, each part in its category's colour, and under them each
   top-level category of the steering tree and cash with its actual and
@@ -477,29 +469,24 @@ USD)") — "Not in the total: 2 cash accounts with no exchange rate to
 EUR — USD Settlement (1,850.00 USD), US Broker (60.00 USD) · 1 held position
 with no price — Placeholder Anleihe 2031 3,25%." Each
 group names at most six, then "+N"; an account with a zero balance leaves
-nothing out and is not named; Wealth's data-quality section offers **Sync
-exchange rates**. The card itself opens
-Wealth on the card's period, year to date (`/portfolio?period=ytd`, read on
-arrival; a plain visit opens at the period you last picked in this browser,
-else 1Y), and on the
-view you last picked there: where that view is not the one the card counts,
-the note says so before the link ("Wealth is currently scoped to the view
-“Nur Neuzugang”; this total counts “Everything”."), and nothing is chosen
-for you (issue #1122). When the total leaves nothing out, there is no note;
-where Wealth remembers another view all the same, one quiet line under the
-total says so (issue #1222). Two securities of one name in the note are
+nothing out and is not named; the section **Data notes** of Holdings leads
+to where the rates are fetched. The card itself opens the dashboard
+**Holdings** on the card's view and period (issue #1122). When the total
+leaves nothing out, there is no note. Two securities of one name in the note
+are
 each named with what tells them apart, "Twin Fonds · ISIN DE0000000201"
 (issue #1320). Since Sprint 38 every size says the note in brief on the
 footer's line, "Not all in the total"; the whole note, as quoted above, is
 its tooltip and what a screen reader reads (ADR-0062's amendment of
 2026-12-08, point 2); since Sprint 41 the footer carries no link, and the
-total itself opens Wealth on the widget's period. The wide widget no longer carries the **key-figure strip**
+total itself opens the dashboard Holdings on the widget's view and period.
+The wide widget no longer carries the **key-figure strip**
 of issue #798 (TTWROR with IRR, cash quote, last booking, quote
 freshness): since Sprint 32 each size shows more of the total, not four
 other answers in its frame (board ux-design-2026-11-25-sprint32/01 ④);
 nor does it on a phone, where every size shows what it shows on the grid
-— the **Sale review** widget, today's
-**Closed trades** card (UX-DR2 as amended
+— the **Sale review** widget, once the card
+**Closed trades** (UX-DR2 as amended
 2026-10-01, issue #984): the five most recently closed round-trips, newest first, each
 with the date it was sold and how long it was held, its realised result in
 the base currency in its sign colour, and under it the return — **per year**
@@ -520,8 +507,8 @@ card is named for what it contains, per UX-DR21) — every targeted category,
 and the cash row where the view has a cash target, whose
 allocation drift is at least **±5 percentage points** (ADR-0023 sign: positive =
 overweight), worst first, each row carrying a decorative drift bar around
-zero beside its text and linking into the Wealth area's Allocation & targets
-tab, under a basis line naming the view, classification tree and
+zero beside its text and linking to the dashboard Allocation & targets,
+under a basis line naming the view, classification tree and
 active plan the drift steers against (or that several plans are active, or
 none) — and the **data-quality line**: one note listing the **held**
 securities without a recent quote, asset class, or logo, the held bonds
@@ -598,8 +585,7 @@ renders only when at least one count is non-zero; clean holdings and a clean
 ledger show nothing (no all-clear badge). The **Due**
 card's dates follow the interface language (15.10.2026 in German). There is
 deliberately no activity feed: the audit journal owns the forensic detail,
-and the Closed trades card shows what a sale realised, never the booking
-itself.
+and **Sale review** shows what a sale realised, never the booking itself.
 
 The **Tops and flops** widget (FR-59, ADR-0061) answers "what moved, and what did it mean for
 me?" for the same scope as the value card — the default view, else
@@ -621,7 +607,7 @@ before its latest one, the two dates under its name ("Thu 2026-11-12 → Fri
 2026-11-13"; at L without the weekdays), elsewhere "last close
 …" where that close is before today — and **Contribution**, each position
 by what it added or cost in EUR over the window, as **Contribution by
-position** on Wealth counts it, a position sold in the window included and
+position** counts it, a position sold in the window included and
 marked **sold**. Under each list stands what has no figure: "2 without a
 price return: 1 without a close at the start, 1 without an exchange rate",
 "1 position not valued on any day of the period" and "1 position without a
@@ -630,18 +616,15 @@ of exactly 0.00, such as a fund with no stored quote valued at its trade
 price every day, stands in neither half, so such funds do not fill
 **Lowest**; nothing is ranked as a zero it does not have. A position that
 had no price on some days of the window counts zero on those days, as in
-Wealth, and stays ranked with the mark "3 days at zero" — a gain made of
+that table, and stays ranked with the mark "3 days at zero" — a gain made of
 such days can stand in **Highest**, marked. The ⓘ names the view, the window and its
 dates, and the method. The switch **Price return · Contribution** stands in
 the widget's head, and every row of both rankings carries a bar, centred on
 zero and scaled so the largest listed fills 45 %; at S the widget shows the
 two highest and the two lowest price returns with their bars. Each name
 opens its security; since Sprint 41 its footer leads to no other screen,
-and its full size shows the L across the dashboard. Where the view Wealth
-last showed is not the card's, a sentence under the ⓘ names both ("Wealth
-is currently scoped to the view “…”; this card shows “Everything”."), as
-the note under the value card does, so a contribution read on Wealth is
-not taken for the card's. On a phone it shows what its size shows on the
+and its full size shows the L across the dashboard. On a phone it shows what
+its size shows on the
 grid, its two halves one under the other. In the privacy mode every
 contribution is hidden, its sign colour, order and bar kept; the percentages
 stay. The card reads in the
@@ -787,8 +770,8 @@ full size already.
   mode, and **Edit** at the full size opens the edit mode over every
   widget. The read-only template opens a full size too.
 - **A footer leads only to a form.** Since Sprint 41 no widget's footer
-  leads to another screen's view of what the widget shows: the links to
-  the full view, to Wealth, to the Risk tab's windows, to the trades and to
+  leads to another screen's view of what the widget shows: the links to the
+  full view, to the Risk page's windows, to the trades and to
   the securities are gone. A link stays where it leads to what a widget
   cannot do, named for what is done there: "Edit targets →" (Allocation
   and drift), "Edit rules →" (Own rules), "New snapshot →" (Snapshot
@@ -800,7 +783,7 @@ full size already.
   page, ready to fill in ([below](#the-dashboards-taxes-and-predictions-and-a-link-to-a-form)).
   A row's name still opens its
   security, Bitcoin cycle's line names its security as a link to its
-  chart, and Wealth, Risk and Snapshots stay in the menu.
+  chart, and every dashboard stands in the menu.
 
 ### The dashboard Cash flow
 
@@ -840,18 +823,18 @@ actor; deleted, it is not stored again.
 ### The dashboards Taxes and Predictions, and a link to a form
 
 Sprint 42 ships two more starters (ADR-0062's amendments of 2026-12-13,
-point 2, and of 2026-12-17): Wealth's tabs Tax and Predictions as
-dashboards. The first start of the release stores each once, after
+point 2, and of 2026-12-17): the pages Tax and Predictions as dashboards.
+The first start of the release stores each once, after
 "Risk" in the menu (Overview, Holdings, Allocation & targets, Snapshots,
 Risk, Taxes, Predictions, then yours), journaled under the system actor;
-deleted, it is not stored again. Wealth's tab bar leads "Tax" and
-"Predictions" to them once a booking is recorded, and to their pages
-before. A dashboard holds no figure: nothing stored, no
+deleted, it is not stored again. While no booking is recorded a dashboard
+shows only the first steps, which name the pages. A dashboard holds no
+figure: nothing stored, no
 booking and no read changes with them.
 
 - **Taxes** holds **Tax-free trim budget** and **Recorded statements**,
   **Predictions** holds **Calibration** and **All predictions**, each a
-  "Row" in the tab's order, drawn with the page's own code from the same
+  "Row" in the page's order, drawn with the page's own code from the same
   read, so its figures are the page's. Each can stand on any dashboard;
   the [widget catalogue](/guides/widgets.html#tax-free-trim-budget) shows
   them.
@@ -892,8 +875,7 @@ booking and no read changes with them.
   kept. After a save the page stays where the
   form is, as before: a statement saved shows its list (the first back
   then reopens the empty form, the next returns to the dashboard), and a
-  snapshot made opens its comparison. The menu and the tab bar lead back
-  too.
+  snapshot made opens its comparison. The menu leads back too.
 - **Your agent** reads the same: the catalogue (`GET /api/v1/widgets`,
   and in `portfolixir.dashboards.list`) lists the four kinds `tax_budget`,
   `tax_statements` (group `tax`), `prediction_calibration` and

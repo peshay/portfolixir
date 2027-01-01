@@ -149,7 +149,8 @@ and targets](/handbook/classifications-and-targets.html#classifications-targets-
 for trees and plans, with
 [editing a target plan](/handbook/classifications-and-targets.html#editing-a-target-plan-on-the-classifications-page)
 and [plan versions](/handbook/classifications-and-targets.html#plan-versions-duplicate-draft-activate),
-and [Wealth](/handbook/wealth.html#wealth-page) for the sunburst, the drift
+and [Holdings and allocation](/handbook/wealth.html#holdings-and-allocation)
+for the sunburst, the drift
 table and the positions list.
 
 ## What comes next

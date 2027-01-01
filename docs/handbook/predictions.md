@@ -24,11 +24,11 @@ probability** splits the calls into five bands, **By author and model** sets
 the operator, the agent and each model side by side, and **All predictions**
 lists every call, newest first, with chips for its status.
 
-Wealth's tab "Predictions" opens the dashboard **Predictions**, which shows
+The dashboard **Predictions**, in the menu under Dashboards, shows
 the calibration and the list as two widgets, each with its own filters.
 This page stays, so that a link to a filtered report keeps working.
 
-{% include screenshot.html name="lookup-predictions" alt="The Predictions tab with the author and model chips above the calibration figures and the list of all predictions." caption="The Brier score stands beside the reference 0.25; lower is better." %}
+{% include screenshot.html name="lookup-predictions" alt="The Predictions page with the author and model chips above the calibration figures and the list of all predictions." caption="The Brier score stands beside the reference 0.25; lower is better." %}
 
 ## What you can do
 
@@ -46,7 +46,7 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 
 ### Predictions (how the recorded calls have scored)
 
-The **Predictions** tab of the Wealth area (`/predictions`) is the
+The page **Predictions** (`/predictions`) is the
 calibration report of ADR-0055: how well the recorded predictions — the
 agent's and your own — have scored, **across all securities and
 independent of the active view**, which its subtitle says. It measures
@@ -96,10 +96,10 @@ shows the figures those reads answer.
 
 ### The dashboard Predictions, and the page's address
 
-Since Sprint 42 Wealth's tab bar leads "Predictions" to the starter
-dashboard **Predictions** (`predictions`), once a booking is recorded;
-before, it leads to this page, since a dashboard shows only the first
-steps while the ledger is empty. The first start of the release
+The starter dashboard **Predictions** (`predictions`) is the way in from the
+menu (Sprint 42), and this page's first line leads back to it. While no
+booking is recorded a dashboard shows only the first steps, which name this
+page. The first start of the release
 stores it once, after "Taxes" in the menu's Dashboards group, journaled;
 deleted, it is not stored again. It holds two widgets, each a "Row" drawn
 with this page's own code, so their figures are this page's:

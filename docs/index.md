@@ -38,7 +38,7 @@ lang_de: /de/index.html
     <div class="home-group-body">
       <h3>Value and performance</h3>
       <p>Time-weighted return, internal rate of return, contribution per position and cash flow, every figure with the basis it was computed on.</p>
-      <a href="{{ '/handbook/wealth.html' | relative_url }}">To wealth →</a>
+      <a href="{{ '/handbook/wealth.html' | relative_url }}">To performance →</a>
     </div>
   </article>
   <article class="home-group">

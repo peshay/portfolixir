@@ -34,7 +34,7 @@ Bildschirm stapeln sich Depot und Verrechnungskonto zu einer Karte.
 
 - [Ein Depot mit seinem Verrechnungskonto anlegen](#konten-und-depots)
 - [Ein Depot oder ein Verrechnungskonto mit Buckets markieren](/de/guides/buckets-and-views.html)
-- [Den Saldo eines Verrechnungskontos auf den Stand der Bank setzen](/de/handbook/wealth.html#vermögens-seite)
+- [Den Saldo eines Verrechnungskontos auf den Stand der Bank setzen](/de/handbook/wealth.html#bestände-und-allokation)
 - [Ein Konto umbenennen und seinen früheren Namen behalten](#umbenennen-zusammenführen-und-löschen-adr-0050-4-7-8-10)
 - [Zwei Konten zusammenführen, die eigentlich eines sind, oder ein ungenutztes löschen](#umbenennen-zusammenführen-und-löschen-adr-0050-4-7-8-10)
 - [Die heutigen oder die historischen Wechselkurse holen](#wechselkurse-1620)
@@ -70,8 +70,9 @@ ein „Coupon-Cash“ und ein „Coupon-Depot“ führen. Wo ein anderes Portfol
 Konto derselben Art und desselben Namens hat, zeigt das Konto nach seinem
 Namen den Namen seines Portfolios, kleiner und gedämpft — auf dieser Seite,
 in den Konto-Chips der Transaktionshistorie, in den Depot- und Kontolisten
-der Buchungsleiste („Coupon-Depot · Anleihen (Coupon-Cash)“) und in der
-Cash-Tabelle von Vermögen. Ein Konto, dessen Namen kein anderes Portfolio
+der Buchungsleiste („Coupon-Depot · Anleihen (Coupon-Cash)“) und im
+Abschnitt **Verrechnungskonten** eines Dashboards. Ein Konto, dessen Namen
+kein anderes Portfolio
 verwendet, bleibt ohne Zusatz (#1333).
 
 **Bucket-Chips (#559).** Jede Zeile zeigt ihre Bucket-Zugehörigkeiten als
@@ -218,7 +219,7 @@ einem Dialog:
    Ergebnis des Depots nach gleitendem Durchschnitt — vorher und nachher
    sowie einen Split, dessen Rundung sich unterscheidet, sobald beide
    Historien vereint sind. Diese Zahlen falten jede Buchung des Wertpapiers
-   in jedem Depot des Portfolios, wie die Bestände des Vermögens (seit
+   in jedem Depot des Portfolios, wie der Abschnitt **Positionen** (seit
    Sprint 35, Issue #1511): Anteile, die aus einem dritten Depot umgebucht
    wurden, tragen den Einstand, den sie dort hatten, wo sie früher mit einem
    Einstand von 0 standen, und eine Buchung mit Datum nach heute steht erst

@@ -392,7 +392,8 @@ und beide lesen dieselbe Vorschau.
 
 Die Vorschau zeigt alles, was die Zusammenführung tut, bevor etwas
 geschrieben wird: die Position beider Wertpapiere in jedem Depot vorher und
-nachher, gezählt, wie die Bestände des Vermögens sie zählen (seit Sprint 35,
+nachher, gezählt, wie der Abschnitt **Positionen** sie zählt (seit Sprint
+35,
 Issue #1584: eine Buchung mit Datum nach heute steht erst ab ihrem Datum in
 der Zahl), die realisierten Gewinne (FIFO) je Abschlussjahr und den noch
 offenen Einstand vorher und nachher, die Buchungen, die bei beiden stehen (Sie entscheiden, ob es
@@ -496,8 +497,8 @@ danach mit dem Wertpapier, auf dem es jetzt liegt, und der Bildschirm ebenso:
 Ein Link oder Lesezeichen auf die Seite des Duplikats öffnet das Wertpapier,
 in das es zusammengeführt wurde, mit einem Hinweis darauf und dem Tag der
 Zusammenführung, und ein Benchmark, der das Duplikat nannte, stellt den
-Vergleich der Vermögens-Seite auf dieses Wertpapier um, mit demselben Hinweis
-unter der Performance-Überschrift. Ein Rückgängigmachen gibt es nicht; das
+Vergleich der **Wertentwicklung** auf dieses Wertpapier um, mit demselben
+Hinweis in diesem Abschnitt. Ein Rückgängigmachen gibt es nicht; das
 Protokoll der Zusammenführung und das Audit-Journal zeigen, was sie getan hat.
 
 #### Identitätsfelder, die einfrieren (ADR-0050 §11)
@@ -848,7 +849,7 @@ erfassten Einlieferung — (Kurse um 100, Buchungen um 1), wird deshalb in
 einem **Problem**-Hinweis oben in ihrer Übersicht genannt, mit dem Kurs, der
 Buchung und einem Link auf ihren Tab **Transaktionen**, wo
 die Stückzahl gegen das Nominal der Abrechnung geprüft wird, und im
-**Datenqualitäts**-Panel unter Vermögen → Bestände, wo die Summe gelesen
+Abschnitt **Datenhinweise** des Dashboards Bestände, wo die Summe gelesen
 wird, die sie aufbläht. Beide nennen sie auch dann, wenn eine Buchung nach
 diesem Kurs den Preis von heute stellt. Umgerechnet wird nichts: Die Zahlen
 bleiben wie gebucht, bis die Buchungen korrigiert sind.
@@ -857,7 +858,8 @@ Auch der **umgekehrte Fall** wird genannt (Issue #1068): gespeicherte Kurse
 um 1 neben Buchungen um 100 — ein letzter Kurs von 1/500 bis 1/20 eines
 gebuchten Preises je Stück und selbst höchstens 5. Die Kurse sind dann kein
 Prozent vom Nennwert, und die Anleihe zählt hundertfach **zu niedrig** in
-jeder Summe. Vermögen nennt sie in einem eigenen Problem-Hinweis, jeder Name
+jeder Summe. **Datenhinweise** nennt sie in einem eigenen Problem-Hinweis,
+jeder Name
 verlinkt auf den Tab **Kurse** des Wertpapiers, wo die gespeicherten Kurse
 geprüft werden; auch hier wird nichts umgerechnet. Die eigene Übersicht des
 Wertpapiers nennt ihn ebenfalls, in einem Problem-Hinweis oben mit dem
@@ -1059,8 +1061,8 @@ es so: Es verlässt die Datenqualitäts-Hinweise des Katalogs (veralteter oder
 fehlender Kurs, fehlendes Logo) und die Katalogzahlen, die die Übersicht in
 Klammern zeigt (ein Wertpapier, das Sie nicht mehr halten, öffnet die Zeile
 der Übersicht gar nicht, Issue #1417), und eine
-stillgelegte Position verlässt die Datenqualitäts-Zeilen der Vermögensseite
-zu veraltetem Kurs, Handelspreis und fehlendem Kurs, weil ihr versiegter
+stillgelegte Position verlässt die Datenhinweise zu veraltetem Kurs,
+Handelspreis und fehlendem Kurs, weil ihr versiegter
 Kurs erwartet ist. Der Hinweis *Kein Wechselkurs* behält es, weil ein
 fehlender Wechselkurs die Bewertung weiter verhindert. Die Performance-Zahl
 wertet seinen veralteten Kurs nicht mehr als Marktbeobachtung, eine spätere
@@ -1108,7 +1110,7 @@ gelöscht; eine korrigierte Aussage ist eine neue, und beide zählen. Der
 Tab zeigt dieselben Zahlen, die `GET /api/v1/predictions?security_id=`
 antwortet. Ein Wertpapier mit Prognosen lässt sich nicht löschen, und die
 Lösch-Bestätigung nennt sie unter dem, was blockiert. Wie alle Aussagen
-zusammen getroffen haben, zeigt **Vermögen → Prognosen**.
+zusammen getroffen haben, zeigt das Dashboard **Prognosen**.
 
 ### Kurse und Charts
 
@@ -1271,8 +1273,8 @@ die Liste auch die verkauften — dorthin verlinkt das „(im Katalog n)" der
 Zeile, wo beide Zahlen abweichen (Issue #1417) —, und die Seite eines
 verkauften trägt den Hinweis ebenso: Er sagt, dass der Vergleich nach dem
 Verkauf und die Renditen über die Haltedauer falsch sind, wo der eines
-gehaltenen Wert oder Einstand nennt. Vermögen → Bestände nennt jede
-Position seines Bereichs mit der Buchung und dem Kurs ihres Tages und
+gehaltenen Wert oder Einstand nennt. Der Abschnitt **Datenhinweise** nennt
+jede Position seiner Ansicht mit der Buchung und dem Kurs ihres Tages und
 verlinkt auf den Tab **Kurse** des Wertpapiers. Der Agent liest dieselbe
 Menge, mit der Buchung, der jedes Wertpapier widerspricht, ob es gehalten
 ist, und der Regel, über
@@ -1370,7 +1372,11 @@ hineinpassen.
 Der Detailbereich zeigt einen serverseitig gerenderten SVG-Preischart mit:
 
 - Zeitraum-Buttons (1M / 3M / 6M / YTD / 1J / 3J / 5J / Max). Der Kurse-Tab
-  nennt denselben Zeitraum.
+  nennt denselben Zeitraum. **Benutzerdefinierter Zeitraum …** daneben nimmt
+  ein Von- und ein Bis-Datum (`JJJJ-MM-TT`) in einem kleinen Popover am
+  Bedienelement: Eine verdrehte oder unlesbare Eingabe wird am Feld
+  abgelehnt, das sie beheben kann, und der angewendete Zeitraum steht als
+  Chip mit seinen Daten neben den Buttons, bis einer von ihnen ihn ersetzt.
 - Einem Schalter *Log scale* (logarithmische Y-Achse).
 - Einem Schalter *Show transactions*, der Kauf-/Verkauf-Marker aus dem Ledger
   überlagert — formcodierte Dreiecke (▲ Kauf, ▼ Verkauf), die Richtung ist

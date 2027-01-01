@@ -183,13 +183,13 @@ defmodule Portfolixir.DocsGuidesTest do
              "wähle **Als Standard festlegen**; der Vermerk **Standard** wandert in diese Zeile",
              "das ⋮-Menü der Strategie-Ansicht, wähle **Buckets bearbeiten**"
            ]},
-          # The newcomer looked for the wealth multiple on the Wealth page
-          # and found it only in the folded rules: the first task names
-          # every figure of the band at the top.
+          # The newcomer looked for the wealth multiple and found it only in
+          # the folded rules: the first task names every figure of the
+          # section „Key figures“.
           {"docs/handbook/wealth.md",
-           ["the invested capital and the wealth multiple](#wealth-page)"]},
+           ["the invested capital and the wealth multiple](#holdings-and-allocation)"]},
           {"docs/de/handbook/wealth.md",
-           ["eingesetztes Kapital und Vermögens-Multiplikator](#vermögens-seite)"]}
+           ["eingesetztes Kapital und Vermögens-Multiplikator](#bestände-und-allokation)"]}
         ] do
       flat = path |> File.read!() |> String.replace(~r/\s+/, " ")
 

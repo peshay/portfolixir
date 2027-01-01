@@ -1717,7 +1717,8 @@ rankings side by side: `price_return` ranks each security the scope holds at
 the window's end by its EUR price return over the window (the window return
 the crash rankings and sale hindsight compute), and `contribution` ranks each
 position by its money contribution in EUR over the same window (ADR-0051, as
-Wealth's contribution table computes it), a position sold inside the window
+the section "Contribution by position" computes it), a position sold inside
+the window
 included. Ladder levels (a) and (b), derived at every read and never stored
 ([ADR-0061](/decisions/0061-tops-and-flops-per-calendar-window.html)).
 Every answer is data, never advice: `highest` and `lowest` describe order,
@@ -1761,7 +1762,7 @@ per reason; a missing figure is never ranked as zero), and its
 the universe, the figure (for `contribution`, ADR-0051's terms and what
 each counts), the close lookup, the currency (EUR), the tie order, the split
 into halves, the treatment of gaps and `reference` `null`. It describes the
-ranking only; Wealth's contribution table, whose basis speaks of its totals
+ranking only; the contribution read, whose basis speaks of its totals
 and remainder lines, keeps that basis to itself.
 
 - A `price_return` entry has `security` (`id`, `name`, `isin`, `wkn`,
@@ -4366,7 +4367,7 @@ Example account payloads:
   `rate:0.02` is 2 % p.a., the savings-account baseline and, in v1, how
   inflation is expressed; accepted between `-0.999999` and `10`, the IRR
   solver's own domain, with at most 15 decimal places, the engine's scale,
-  as the Wealth page's selector holds it: `rate:1E-6144` answers `422`, and
+  as the benchmark picker holds it: `rate:1E-6144` answers `422`, and
   the rate is echoed in one short spelling, `rate:0.0500` as `"0.05"`, on
   every read that takes `benchmark=`, `GET /api/v1/sales/hindsight` included,
   #1356) or
@@ -4526,13 +4527,15 @@ Example account payloads:
   (at the category level within one unit in the 34th significant digit per
   band added when a conversion quotient does not terminate, as
   `computation_basis.input_series` states). The view and view-less forms answer in EUR, or in `base_currency=` (a
-  supported currency code, echoed as `base_currency`): the Wealth screen
-  asks in its page's base currency, so the two agree when asked alike; the
+  supported currency code, echoed as `base_currency`): the section
+  "Performance" of a dashboard asks in the first portfolio's base currency,
+  so the two agree when asked alike; the
   portfolio form answers in the portfolio's base currency. `level` is `total` (one band, the series), `category` (the default: one
   band per root category of the classification, plus `cash` and
   `unclassified`) or `security` (one band per security plus `cash`). A call
-  without `level` answers `category`; the Wealth screen's default level is
-  its own choice and does not change the API's. **`category_id=` filters
+  without `level` answers `category`; the level a dashboard's section opens
+  with is its own choice and does not change the API's. **`category_id=`
+  filters
   every level** (FR-56) to that category's subtree, without `cash` and
   `unclassified`, so the bands add up to the category's band one level up:
   at `total` one band, the category's line (key `category:<id>`); at
@@ -5996,16 +5999,17 @@ a view is not journaled: no rule can read it yet.
 - `GET /api/v1/performance`, `GET /api/v1/performance/benchmark` and
   `GET /api/v1/performance/contribution` are the three reads above **with no
   view** (#1056): every account of every portfolio, each counted once, the
-  scope Wealth calls Everything, readable before any view exists. Each takes
+  scope the screens call Everything, readable before any view exists. Each
+  takes
   its view read's parameters (`benchmark=` stays required on the comparison)
   and answers its view read's shape with `view_id: null` (and `portfolio_id:
   null` on the contribution) and no `view` echo; a bad period is a `422`, a
   missing or refused benchmark a `422` on `benchmark`. None takes a scope:
   `view=` and `portfolio_id=` are ignored, as on `GET /api/v1/valuation`.
   **They answer in EUR**,
-  the hub, as the view reads and `GET /api/v1/valuation` do. Wealth computes
-  its Everything figures in the first portfolio's base currency, so the two
-  differ when that is not EUR, and each payload says so:
+  the hub, as the view reads and `GET /api/v1/valuation` do. The dashboards
+  compute their Everything figures in the first portfolio's base currency,
+  so the two differ when that is not EUR, and each payload says so:
   `computation_basis.input_series` closes on the scope (every account in
   every portfolio, no view) and the currency. A view with `include_all` and
   nothing excluded reads the same figures. MCP: `portfolixir.views.performance`,
@@ -6083,8 +6087,9 @@ client can apply the buckets/views model itself using each row's
 ## Settings
 
 A minimal keyed preference store backs the user-facing defaults (ADR-0024).
-It carries the **default view** the Wealth page and dashboard open on when no
-explicit view was chosen in the UI, and the **crash benchmark** the crash
+It carries the **default view** the dashboards and the Risk page open on
+when no explicit view was chosen in the UI, and the **crash benchmark** the
+crash
 rule reads (ADR-0058 §1). No financial decimals are involved.
 
 - `GET /api/v1/settings/default_view` returns the current default:
@@ -6137,13 +6142,13 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   `due`, `off_target`, `performance`, `movers`, `snapshots`,
   `allocation_drift`, `bitcoin_cycle`, `sale_review`, since Sprint 44
   `dips`, and since Sprint 32 `distance_to_high`, `crash_chart` and the
-  sections of Wealth's tabs Allocation & targets, `summary_line` and
+  sections of the starters Allocation & targets, `summary_line` and
   `allocation`, Snapshots, `snapshot_comparison` and `snapshot_list`,
   Risk, `own_rules`, `key_figures`, `crash_section`, `top_holdings`,
   `concentration` and `asset_class_limits`, and Holdings,
   `performance` at `row`, `wealth_key_figures`, `data_notes`, `contribution`, `positions` and
-  `cash_accounts`, and since Sprint 42 the sections of Wealth's tabs Tax,
-  `tax_budget` and `tax_statements`, and Predictions,
+  `cash_accounts`, and since Sprint 42 the sections of Taxes, `tax_budget`
+  and `tax_statements`, and Predictions,
   `prediction_calibration` and `prediction_list`, and since Sprint 45
   `monthly_returns`, `trading_activity` and the sections of Cash flow,
   `income`, `external_flows`, `costs`, `realized_gains` and
@@ -6270,11 +6275,10 @@ dashboard is stored, and then only `overview`, the one the page opens at
 Sprint 32 the instance stores each **starter** template once, on the first
 start of the release that brings it (this release: `overview`,
 `holdings`, `allocation_targets`, `snapshots`, `risk` and, since
-Sprint 42, `taxes` and `predictions`, Wealth's tabs Holdings,
-Allocation & targets, Snapshots, Risk, Tax and Predictions; `taxes`
-holds `tax_budget` above `tax_statements` and `predictions`
+Sprint 42, `taxes` and `predictions`; `taxes` holds `tax_budget` above
+`tax_statements` and `predictions`
 `prediction_calibration` above `prediction_list`, each `row` across the
-grid in the tab's order, both `starter`, `asks_scope` `false` and listed
+grid, both `starter`, `asks_scope` `false` and listed
 after `risk`; and, since Sprint 45, `cashflow`, listed after
 `predictions`, holding `income`, `external_flows`, `costs`,
 `realized_gains` and `sale_hindsight` in that order, each `row`), journaled
@@ -7006,8 +7010,9 @@ contribution and bands tools need no view either: without an id each reads every
 account in EUR (`GET /api/v1/performance`, `/performance/benchmark`,
 `/performance/contribution`, #1056, and `/performance/bands`), so a return or a contribution of
 everything is one read, never a sum of portfolios — returns of several
-portfolios never add up. Wealth computes its Everything figures in the first
-portfolio's base currency, so they differ from these when that is not EUR, as
+portfolios never add up. The dashboards compute their Everything figures in
+the first portfolio's base currency, so they differ from these when that is
+not EUR, as
 each payload's `computation_basis` says.
 
 **Prompts.** The companion offers three MCP prompts (`prompts/list`,

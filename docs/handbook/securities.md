@@ -357,8 +357,9 @@ Your agent has the same merge
 tools), and both read the same preview.
 
 The preview shows everything the merge does before anything is written: each
-depot's position of both securities before and after, counted as Wealth's
-holdings count it (since Sprint 35, issue #1584: a booking dated after today
+depot's position of both securities before and after, counted as the section
+**Positions** counts it (since Sprint 35, issue #1584: a booking dated after
+today
 is not in the figure until its date), the realized gains
 (FIFO) per close year and the cost still open, before and after, the
 bookings that appear on both (you decide whether they are duplicates —
@@ -448,8 +449,8 @@ kept. A read of the duplicate's id afterwards answers with the security it
 now lives on, and so does the screen: a link or bookmark to the duplicate's
 page opens the security it was merged into, with a note saying so and the
 day of the merge, and a benchmark that named the duplicate switches the
-Wealth page's comparison to that security, with the same note under the
-performance heading. There is no unmerge; the merge record and the audit
+comparison of **Performance** to that security, with the same note in that
+section. There is no unmerge; the merge record and the audit
 journal show what it did.
 
 #### Identity fields that freeze (ADR-0050 §11)
@@ -771,7 +772,8 @@ per unit — a buy's, or a priced inbound delivery's — (quotes near 100,
 bookings near 1) is therefore named in a **problem** note at the top of its
 Overview, with the quote, the booking and a link to its **Transactions**
 tab, where the quantity is checked against the nominal on the statement;
-and in the **data-quality** panel of Wealth → Holdings, where the total it
+and in the section **Data notes** of the dashboard Holdings, where the total
+it
 inflates is read. Both keep naming it when a booking newer than that quote
 is the price on today. Nothing is converted: the figures stay as booked
 until the bookings are corrected.
@@ -779,8 +781,9 @@ until the bookings are corrected.
 The **reverse case** is named too (issue #1068): stored quotes near 1
 beside bookings near 100 — a latest quote 1/500 to 1/20 of a booked price
 per unit, and itself at most 5. The quotes are then not percent of face,
-and the bond counts a hundred times **too low** in every total. Wealth names
-it in a problem note of its own, each name linking to the security's
+and the bond counts a hundred times **too low** in every total. **Data
+notes** names it in a problem note of its own, each name linking to the
+security's
 **Quotes** tab, where the stored quotes are checked; again nothing is
 converted. The security's own Overview names it too, in a problem note at
 the top with the latest quote, the booking and a link to its **Quotes** tab
@@ -963,8 +966,9 @@ ended — sold out or delisted — stays in the catalog because its bookings do.
 **Retire** in its row menu marks it so: it leaves the catalog's data-quality
 reminders (stale or missing quote, missing logo) and the catalogue counts
 the Overview shows in parentheses (a security you no longer hold does not
-open the Overview's line at all, issue #1417), and a retired holding leaves the Wealth page's data-quality rows
-for a stale quote, a trade price and no price at all, because its stopped
+open the Overview's line at all, issue #1417), and a retired holding leaves
+the data notes for a stale quote, a trade price and no price at all, because
+its stopped
 feed is expected. The *Missing FX* reminder keeps it, because a missing rate
 still breaks the valuation. The performance figure no longer counts its
 stale quote as a market observation, so a later booking restates the basis
@@ -1005,8 +1009,8 @@ recorded over the API or MCP (`POST /api/v1/predictions`,
 deleted; a corrected call is a new one, and both count. The tab shows the
 same figures `GET /api/v1/predictions?security_id=` answers. A security
 with predictions cannot be deleted, and the delete confirmation names
-them among what blocks. How all calls score together is on
-**Wealth → Predictions**.
+them among what blocks. How all calls score together is on the dashboard
+**Predictions**.
 
 ### Quotes and Charts
 
@@ -1159,8 +1163,8 @@ the list holds the sold ones too — the line's "(n in the catalog)" links
 there where the two differ (issue #1417) — and a sold one's page carries
 the note too, saying that its comparison after the sale and its returns
 over the holding period are wrong, where a held one's says its value or
-cost is. Wealth → Holdings names each position of its
-scope with the booking and the quote of its day, linking to the security's
+cost is. The section **Data notes** names each position of its view with the
+booking and the quote of its day, linking to the security's
 **Quotes** tab. The agent reads the same set, with the booking each
 security contradicts, whether it is held, and the rule, over
 `GET /api/v1/securities?data_quality=implausible_quote`. Nothing is
@@ -1249,6 +1253,10 @@ The detail pane shows a server-rendered SVG price chart with:
 
 - Time-range buttons (1M / 3M / 6M / YTD / 1Y / 3Y / 5Y / Max; in German
   1J / 3J / 5J). The Quotes tab names the same range.
+  **Custom range…** beside them takes a from and a to date (`YYYY-MM-DD`) in
+  a small popover on the control: a backwards or unreadable entry is refused
+  at the field that can fix it, and the range applied stands beside the
+  buttons as a chip with its dates until one of them replaces it.
 - A *Log scale* toggle (logarithmic Y-axis).
 - A *Show transactions* toggle that overlays buy/sell markers from the
   ledger — shape-coded triangles (▲ buy, ▼ sell), so the direction is

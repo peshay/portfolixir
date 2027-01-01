@@ -19,8 +19,8 @@ noch frei von Kapitalertragsteuer ist. Die Zahlen werden aus der Abrechnung
 übernommen und nie aus deinen Buchungen berechnet; maßgeblich bleibt die
 Abrechnung, und nichts davon ist Steuerberatung.
 
-Der Reiter „Steuern“ unter Vermögen öffnet das Dashboard **Steuern**, das
-den Spielraum und die erfassten Abrechnungen als zwei Widgets zeigt, jedes
+Das Dashboard **Steuern**, im Menü unter Dashboards, zeigt den Spielraum und
+die erfassten Abrechnungen als zwei Widgets, jedes
 mit seiner eigenen Person und seinem eigenen Steuerjahr. Diese Seite
 bleibt das Zuhause der Formulare: der Link eines Widgets öffnet sie mit
 dem Formular bereit zum Ausfüllen.
@@ -50,7 +50,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 
 ### Steuern (erfasste Bankabrechnungen)
 
-Der Reiter **Steuern** im Vermögens-Bereich erfasst den Steuerblock einer
+Die Seite **Steuern** erfasst den Steuerblock einer
 Bankabrechnung — den Abschnitt `Verlustverrechnungstöpfe` /
 `Freistellungsauftrag` eines Steuerreports oder einer Erträgnisaufstellung —
 und liest daraus den **steuerfreien Verkaufsspielraum** ab: wie viel
@@ -179,10 +179,10 @@ Alles auf dieser Seite ist auch über
 
 ### Das Dashboard Steuern, und die Adresse eines Formulars
 
-Seit Sprint 42 führt die Tab-Leiste von Vermögen „Steuern“ zum
-Start-Dashboard **Steuern** (`taxes`), sobald eine Buchung erfasst ist;
-vorher führt sie zu dieser Seite, denn ein Dashboard zeigt bei leerem
-Buchungsjournal nur die ersten Schritte. Der erste Start der Version
+Das Start-Dashboard **Steuern** (`taxes`) ist der Weg aus dem Menü (Sprint
+42), und die erste Zeile dieser Seite führt dorthin zurück. Solange keine
+Buchung erfasst ist, zeigt ein Dashboard nur die ersten Schritte, und die
+nennen diese Seite. Der erste Start der Version
 speichert es einmal, nach „Risiko“ in der Menügruppe Dashboards, im
 Journal; gelöscht, wird es nicht wieder gespeichert. Es hält zwei Widgets,
 jedes eine „Zeile“, gezeichnet mit dem Code dieser Seite, sodass ihre

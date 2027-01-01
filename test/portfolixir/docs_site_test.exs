@@ -564,7 +564,7 @@ defmodule Portfolixir.DocsSiteTest do
       {"docs/features.md",
        says: [
          "never calls a language model",
-         "**Wealth → Holdings**",
+         "Its section **Contribution by position** lists",
          "no order-placing broker connection",
          "no bank or broker sync",
          "no advice",
@@ -577,7 +577,7 @@ defmodule Portfolixir.DocsSiteTest do
       {"docs/de/features.md",
        says: [
          "nie ein Sprachmodell auf",
-         "**Vermögen → Bestände**",
+         "Sein Abschnitt **Beitrag je Position** listet",
          "keine Broker-Anbindung, die Orders platziert",
          "keine Bank- oder Broker-Synchronisierung",
          "keine Beratung",

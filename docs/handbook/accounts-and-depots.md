@@ -31,7 +31,8 @@ cash account stack into a card.
 
 - [Add a depot and its cash account](#accounts-and-depots)
 - [Tag a depot or a cash account with buckets](/guides/buckets-and-views.html)
-- [Set a cash account's balance to what the bank shows](/handbook/wealth.html#wealth-page)
+- [Set a cash account's balance to what the bank
+  shows](/handbook/wealth.html#holdings-and-allocation)
 - [Rename an account and keep its former name](#rename-merge-and-delete-adr-0050-4-7-8-10)
 - [Merge two accounts that are really one, or delete an unused one](#rename-merge-and-delete-adr-0050-4-7-8-10)
 - [Fetch today's exchange rates, or the historical ones](#exchange-rates-1620)
@@ -64,7 +65,8 @@ file is imported into two portfolios, both may hold a "Coupon-Cash" and a
 the same name, the account shows its portfolio's name after its own, in a
 smaller muted font — on this page, in the transaction history's account
 chips, in the booking drawer's depot and cash account lists ("Coupon-Depot ·
-Anleihen (Coupon-Cash)") and in Wealth's cash table. An account whose name
+Anleihen (Coupon-Cash)") and in the section **Cash accounts** of a
+dashboard. An account whose name
 no other portfolio uses stays bare (#1333).
 
 **Bucket chips (#559).** Each row shows its bucket memberships as chips —
@@ -197,7 +199,8 @@ everything. It takes two steps in one dialog:
    (moving avg.)* — the depot's result by moving average — before and after,
    and a split whose rounding differs once both histories are combined.
    These figures fold every booking of the security in every depot of the
-   portfolio, as Wealth's holdings do (since Sprint 35, issue #1511): shares
+   portfolio, as the section **Positions** does (since Sprint 35, issue
+   #1511): shares
    transferred in from a third depot carry the cost they had there, where
    they used to stand at a cost of 0, and a booking dated after today is not
    in the figure until its date. The realized result reads a dash where a

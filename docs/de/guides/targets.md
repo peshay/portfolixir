@@ -161,7 +161,8 @@ für Bäume und Pläne, mit [einen Soll-Plan
 bearbeiten](/de/handbook/classifications-and-targets.html#einen-soll-plan-auf-der-klassifizierungsseite-bearbeiten)
 und
 [Plan-Versionen](/de/handbook/classifications-and-targets.html#plan-versionen-duplizieren-entwurf-aktivieren),
-und [Vermögen](/de/handbook/wealth.html#vermögens-seite) für das
+und [Bestände und
+Allokation](/de/handbook/wealth.html#bestände-und-allokation) für das
 Sunburst-Diagramm, die Drift-Tabelle und die Liste der Positionen.
 
 ## Was danach kommt

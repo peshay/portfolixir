@@ -51,7 +51,7 @@ defmodule Portfolixir.TargetsDocsTest do
          "**Cash target of the view** (*Cash-Ziel der Ansicht*)",
          "its own **Save cash target**",
          "**Save plan** writes the category and position targets and never the cash target",
-         "The view's cash target stays and keeps steering: the Wealth page then shows the cash row with its target and drift and no category targets",
+         "The view's cash target stays and keeps steering: the allocation then shows the cash row with its target and drift and no category targets",
          "falls back to actual-only only when the view has no cash target either",
          "the scope loses its category targets, and the view's cash target stays",
          "Set the cash target in the row **Cash target of the view**"
@@ -61,7 +61,7 @@ defmodule Portfolixir.TargetsDocsTest do
        says: [
          "mit eigenem **Cash-Ziel speichern**",
          "**Plan speichern** schreibt die Kategorie- und Positionsziele und nie das Cash-Ziel",
-         "Das Cash-Ziel der Ansicht bleibt und steuert weiter: Die Vermögensseite zeigt dann die Cash-Zeile mit Soll und Drift und keine Kategorieziele",
+         "Das Cash-Ziel der Ansicht bleibt und steuert weiter: Die Allokation zeigt dann die Cash-Zeile mit Soll und Drift und keine Kategorieziele",
          "fällt sie nur dann auf nur IST zurück, wenn die Ansicht auch kein Cash-Ziel hat",
          "der Geltungsbereich verliert seine Kategorieziele, und das Cash-Ziel der Ansicht bleibt",
          "Setze das Cash-Ziel in der Zeile **Cash-Ziel der Ansicht**"

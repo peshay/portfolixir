@@ -91,8 +91,8 @@ const HEIGHT = 900;
 // choice: `PortfolixirWeb.Locale` reads Accept-Language), and the words a
 // step looks for on the page.
 const LANGUAGES = {
-  de: { locale: "de-DE", holdings: "Bestände", cashflow: "Cashflow", securityMerge: "Wertpapier" },
-  en: { locale: "en-US", holdings: "Holdings", cashflow: "Cash flow", securityMerge: "Security" },
+  de: { locale: "de-DE", holdings: "Bestände", allocation: "Allokation & Ziele", cashflow: "Cashflow", securityMerge: "Wertpapier" },
+  en: { locale: "en-US", holdings: "Holdings", allocation: "Allocation & targets", cashflow: "Cash flow", securityMerge: "Security" },
 };
 const THEMES = ["light", "dark"];
 
@@ -107,6 +107,9 @@ function allowed(raw) {
 }
 
 const written = [];
+
+// A widget on a dashboard, by its kind.
+const widget = (kind) => `[data-widget-kind="${kind}"]`;
 
 async function settle(page) {
   await page.waitForSelector("[data-phx-main].phx-connected", { timeout: 15_000 });
@@ -163,25 +166,26 @@ async function pageShot(page, file) {
   await save(page, file);
 }
 
-// One section of a longer page, cropped to the main column: from 24 px above
-// `from` to 24 px below `to` (default: the same element), at the page's own
-// side margins. The window is as tall as the page, so nothing is scrolled and
-// no sticky header or translucent top bar overlaps the section.
-async function sectionShot(page, file, { from, to = from }) {
+// One section of a longer page, cropped to the main column: from `margin` px
+// above `from` to as many below `to` (default: the same element), at the
+// page's own side margins. A dashboard's sections touch, so one of them is
+// cropped with none. The window is as tall as the page, so nothing is
+// scrolled and no sticky header or translucent top bar overlaps the section.
+async function sectionShot(page, file, { from, to = from, margin = 24 }) {
   await page.evaluate(() => window.scrollTo(0, 0));
   const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.setViewportSize({ width: WIDTH, height: pageHeight });
   await page.waitForTimeout(300);
 
   const clip = await page.evaluate(
-    ({ start, end }) => {
+    ({ start, end, margin }) => {
       const first = document.querySelector(start);
       const last = document.querySelector(end);
       if (!first || !last) throw new Error(`no ${start} or ${end} on ${location.pathname}`);
       const sidebar = document.querySelector(".app-sidebar");
       const left = sidebar ? Math.ceil(sidebar.getBoundingClientRect().right) : 0;
-      const top = Math.max(0, Math.floor(first.getBoundingClientRect().top) - 24);
-      const bottom = Math.ceil(last.getBoundingClientRect().bottom) + 24;
+      const top = Math.max(0, Math.floor(first.getBoundingClientRect().top) - margin);
+      const bottom = Math.ceil(last.getBoundingClientRect().bottom) + margin;
       return {
         x: left,
         y: top,
@@ -189,7 +193,7 @@ async function sectionShot(page, file, { from, to = from }) {
         height: bottom - top,
       };
     },
-    { start: from, end: to },
+    { start: from, end: to, margin },
   );
 
   await page.mouse.move(0, 0);
@@ -288,20 +292,16 @@ async function capture(lang, theme) {
   await pageShot(page, name("dashboard"));
   await windowShot(page, name("lookup-overview-and-dashboards"));
 
-  // The starter dashboard „Bestände“ beside the menu.
+  // The starter dashboard „Bestände“: the window beside the menu; then its
+  // contribution table (FR-41), once its asynchronous computation has
+  // landed; and the data notes on missing exchange rates.
   const holdings = await idOf(page, "/dashboards/", words.holdings);
   await visit(page, `/dashboards/${holdings}`);
-  await windowShot(page, name("starters"));
-
-  // Wealth -> Holdings: the window; then the contribution table under the
-  // performance chart (FR-41), once its asynchronous computation has
-  // landed; and the data-quality notes on missing exchange rates.
-  await visit(page, "/portfolio");
-  await page.waitForSelector("#contribution-table", { timeout: 30_000 });
+  await page.waitForSelector(`${widget("contribution")} table`, { timeout: 30_000 });
   await windowShot(page, name("lookup-wealth"));
-  await sectionShot(page, name("contribution"), { from: "#performance-contribution" });
-  await visit(page, "/portfolio");
-  await windowShotAt(page, name("lookup-exchange-rates"), "#portfolio-data-quality");
+  await sectionShot(page, name("contribution"), { from: widget("contribution"), margin: 0 });
+  await visit(page, `/dashboards/${holdings}`);
+  await windowShotAt(page, name("lookup-exchange-rates"), widget("data_notes"));
 
   // The starter dashboard „Cashflow“: its first section, a year open.
   const cashflow = await idOf(page, "/dashboards/", words.cashflow);
@@ -350,8 +350,9 @@ async function capture(lang, theme) {
   });
 
   // Classifications: the index; the Strategies tree with its target plan,
-  // and its categories; then its allocation on Wealth, as the positions
-  // worklist with each drift and its indicative correction (ADR-0023).
+  // and its categories; then its allocation on the starter dashboard
+  // „Allokation & Ziele“, as the positions worklist with each drift and its
+  // indicative correction (ADR-0023).
   await visit(page, "/classifications");
   await windowShot(page, name("lookup-classifications-and-targets"));
   const strategies = await idOf(page, "/classifications/", "Strategies");
@@ -361,10 +362,14 @@ async function capture(lang, theme) {
     from: "#assignment-nudge",
     to: "#unsorted",
   });
-  await visit(page, `/portfolio?tab=allocation&classification=${strategies}&alloc=positions`);
+  const allocation = await idOf(page, "/dashboards/", words.allocation);
+  await visit(page, `/dashboards/${allocation}`);
+  await page.locator('[data-role="allocation-mode-flat"]').click();
+  await page.waitForSelector('[data-role="flat-positions"]');
+  await settle(page);
   await windowShot(page, name("guide-targets-drift"));
 
-  // The Wealth area's other tabs, the news and the audit journal.
+  // The pages of the forms, the news and the audit journal.
   await visit(page, "/tax");
   await windowShot(page, name("lookup-tax"));
   await visit(page, "/risk");

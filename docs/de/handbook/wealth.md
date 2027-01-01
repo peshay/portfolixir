@@ -1,7 +1,7 @@
 ---
 layout: docs
-title: Vermögen
-description: "Nachschlage-Seite des Portfolixir-Handbuchs: Vermögen."
+title: Bestände, Performance & Cashflow
+description: "Nachschlage-Seite des Portfolixir-Handbuchs: Bestände, Performance und Cashflow."
 lang: de
 lang_en: /handbook/wealth.html
 lang_de: /de/handbook/wealth.html
@@ -11,28 +11,28 @@ order: 11
 
 ## Was du hier siehst
 
-„Vermögen“, im Menü unter „Entdecken“, ist die ganze Sicht auf das, was du
-besitzt. Seine Tabs heißen Bestände, Allokation & Ziele,
-Snapshots, Steuern, Risiko und Prognosen. „Bestände“ beginnt mit den
-Kennzahlen — dem Gesamtwert mit Cash, der zeitgewichteten Rendite (TTWROR)
-mit dem Ergebnis des Zeitraums und dem geldgewichteten IRR —, darunter
-folgen das Performance-Diagramm, die Tabelle „Beitrag je Position“, die
-Positionen und die Verrechnungskonten. Über dem Diagramm erscheint ein
-Hinweis zur Datenqualität, sobald etwas die Zahlen sonst verzerren würde,
-etwa eine Position ohne Kurs.
+Was du besitzt, was es gebracht hat und wie es verteilt ist, steht auf zwei
+Dashboards, im Menü unter „Dashboards“: „Bestände“ und „Allokation & Ziele“.
+„Bestände“ beginnt mit den Kennzahlen: dem Gesamtwert mit Cash über einem
+Balken seiner Teile, dem Ergebnis des Zeitraums, der zeitgewichteten Rendite
+(TTWROR) und dem geldgewichteten IRR. Darunter folgen Hinweise zu den Daten,
+wo etwas die Zahlen verzerren würde, etwa eine Position ohne Kurs, dann das
+Performance-Diagramm, der Beitrag je Position, die Positionen und die
+Verrechnungskonten.
 
-Jede Zahl folgt der Ansicht, die du oben in der Ansichtsauswahl wählst
-(von Haus aus „Alles“), und dem Zeitraum: YTD, 1J, 3J, 5J, Max oder ein
-Jahr oder eine Spanne unter „Benutzerdefinierter Zeitraum …“. „Allokation
-& Ziele“ stellt die tatsächlichen Gewichte deinem Soll-Plan gegenüber, als
-Sunburst und als Drift-Tabelle. Die Dividenden, die Zinsen und die
-abgeschlossenen Trades stehen auf dem Dashboard [Cashflow](#cashflow).
+Jede Zahl folgt der Ansicht und dem Zeitraum über dem Dashboard: **Alles ▾**
+und **Zeitraum ▾**. „Allokation & Ziele“ stellt die tatsächlichen Gewichte
+deinem Soll-Plan gegenüber, als Sunburst und als Drift-Tabelle. Die
+Dividenden, die Zinsen und die abgeschlossenen Trades stehen auf dem
+Dashboard [Cashflow](#cashflow).
 
-{% include screenshot.html name="lookup-wealth" alt="Der Tab „Bestände“ von Vermögen: die Kennzahlen über dem Performance-Diagramm, darüber die Ansichtsauswahl und die Zeitraumwahl" caption="Die drei großen Zahlen oben sind Gesamtwert, TTWROR und IRR für den gewählten Zeitraum." %}
+{% include screenshot.html name="lookup-wealth" alt="Das Dashboard „Bestände“ neben dem Menü: die Kennzahlen mit dem Balken, woraus das Vermögen besteht, und der Wertbrücke, darunter die Datenhinweise, darüber Ansicht und Zeitraum" caption="Gesamtwert, Ergebnis des Zeitraums, TTWROR und IRR stehen im ersten Abschnitt, über der Wertbrücke." %}
 
 ## Was du tun kannst
 
-- [Die Zahlen oben für einen Zeitraum ablesen: Gesamtwert, Rendite, IRR, Cashquote, eingesetztes Kapital und Vermögens-Multiplikator](#vermögens-seite)
+- [Die Zahlen oben für einen Zeitraum ablesen: Gesamtwert, Rendite, IRR,
+  Cashquote, eingesetztes Kapital und
+  Vermögens-Multiplikator](#bestände-und-allokation)
 - [Jede Zahl auf eine Ansicht eingrenzen](/de/guides/buckets-and-views.html)
 - [Die Wertentwicklung mit einer Benchmark vergleichen](#performance-ttwror)
 - [Sehen, welche Position wie viel zum Ergebnis beigetragen hat](#beitrag-je-position)
@@ -42,55 +42,65 @@ abgeschlossenen Trades stehen auf dem Dashboard [Cashflow](#cashflow).
 
 ## So wird gerechnet
 
-Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+Die vollständigen Regeln dieser Abschnitte, so wie dein Agent und ein Prüfer
+sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
 
-### Vermögens-Seite
+### Bestände und Allokation
 
-Der Eintrag **Vermögen** in der Navigation öffnet die Vermögensübersicht,
-organisiert in Tabs (ADR-0022): **Bestände** (Wert, Performance, Positionen,
-Datenqualität, Cash) und **Allokation & Ziele** (Sunburst und Drift-Tabelle);
-es folgen **Snapshots**,
-**Steuern**, **Risiko** und **Prognosen**, jeder in einem eigenen Abschnitt
-unten beschrieben. Der Bestände-Tab beginnt
-mit dem **Kennzahlen-Band in zwei Ebenen** (Issue #797): drei Leitkennzahlen
-in voller Größe — der Gesamtwert inklusive Cash mit seiner Zusammensetzung
-aus Wertpapieren und Cash, die TTWROR mit dem absoluten Ergebnis des
-Zeitraums und der geldgewichtete **IRR** mit seiner Basiszeile — über vier
-Nebenkennzahlen in halber Höhe: Wertpapierwert, Cashquote mit dem
-Cash-Betrag, Anfangswert mit den Nettoflüssen und Vermögens-Multiplikator.
-Die Währung steht als kleines Suffix hinter den Ziffern, sodass keine Zahl
-umbricht. Die Renditen gelten für einen wählbaren Zeitraum (laufendes Jahr,
-ein/drei/fünf Jahre oder seit der ersten Transaktion; ein Jahr ist die
-Voreinstellung) mit dem kumulativen Performance-Chart. Der Tab „Allokation &
-Ziele" wiederholt das Band nicht: er trägt eine Zeile — Gesamt, Cashquote,
-TTWROR — mit Link zurück zu Bestände. Unter den Nebenkennzahlen stehen das
-**eingesetzte Kapital** — immer zwei beschriftete Zahlen, der Wert zum Periodenbeginn und
-die externen Nettoflüsse (Einzahlungen minus Entnahmen, Einlieferungen zum
-Transaktionswert), nie eine zusammengelegte Zahl, und eine dritte, „ohne
-Wechselkurs“, wo Geld mit dem ersten Kurs einer Währung hinzukam — und der
-**Vermögens-Multiplikator**: Endwert ÷ eingesetztes Kapital, das ehrliche
-„was aus dem eingezahlten Geld geworden ist". Bei eingesetztem Kapital von
-null oder darunter zeigt der Multiplikator `n/a` — nie einen negativen
-Multiplikator. Für Zeiträume unter einem Jahr trägt die geldgewichtete
-Kennzahl das Label **MWR** und zeigt die Periodenzahl statt einer
-annualisierten, die ein kurzes Fenster aufblähen würde (ADR-0034). Hatte der
-Zeitraum Tage ohne Geld, zeigt sie `—` und sagt es; die Regel nennt die
-Auswertung unten.
+Das Dashboard **Bestände** zeichnet die Kennzahlen, die Datenhinweise, die
+Performance, den Beitrag je Position, die Positionen und die
+Verrechnungskonten, einen Abschnitt unter dem anderen; **Allokation &
+Ziele** zeichnet Sunburst und Drift-Tabelle. Jeder Abschnitt ist ein Widget,
+das jedes Dashboard aufnehmen kann; der
+[Widget-Katalog](/de/guides/widgets.html) zeigt sie.
+
+Bis Sprint 45 waren sie die Tabs einer eigenen Seite, „Vermögen“, und deren
+Adressen führen zu ihnen (Issue #1620): `/portfolio` öffnet „Bestände“ und
+`/portfolio?tab=allocation` „Allokation & Ziele“. Eine Ansicht, ein Zeitraum
+und die Benchmarks in der Adresse gehen mit, ein Jahr als Zeitraum dieses
+Jahres. Eine Spanne von Tagen und die Schalter eines Abschnitts gehen nicht
+mit, denn die Adresse eines Dashboards hat keinen Platz für sie: Eine Spanne
+ist jetzt ein eigener Zeitraum. Ist das Dashboard gelöscht, führt die
+Adresse zu der Seite, die seine Vorlage anbietet; sie speichert nichts, bis
+es angelegt wird.
+
+**Kennzahlen** ist der Gesamtwert inklusive Cash über einem Balken, [woraus
+er
+besteht](/de/handbook/overview-and-dashboards.html#woraus-das-vermögen-besteht),
+darunter die Wertpapiere, das Cash und die Cashquote. Daneben stehen das
+absolute Ergebnis des Zeitraums, die TTWROR und der geldgewichtete **IRR**,
+unter beidem die Wertbrücke: der Wert zum Periodenbeginn, die Nettoflüsse,
+das Ergebnis und der Wert heute, an ihrem Ende der Vermögens-Multiplikator.
+„Allokation & Ziele“ trägt davon eine Zeile, die **Kennzahlen-Zeile**:
+Gesamt, Cashquote und TTWROR, mit einem Link zu „Bestände“. Die ersten
+beiden Zahlen der Brücke sind das **eingesetzte Kapital**: immer zwei
+beschriftete Zahlen, der Wert zum Periodenbeginn und die externen
+Nettoflüsse (Einzahlungen minus Entnahmen, Einlieferungen zum
+Transaktionswert), nie eine zusammengelegte Zahl; wo Geld mit dem ersten
+Kurs einer Währung hinzukam, nennt das ⓘ des Abschnitts eine dritte, „Wert
+ohne Wechselkurs“. Der **Vermögens-Multiplikator** ist Endwert ÷
+eingesetztes Kapital, das ehrliche „was aus dem eingezahlten Geld geworden
+ist“. Bei eingesetztem Kapital von null oder darunter gibt es keinen
+Multiplikator, nie einen negativen. Für Zeiträume unter einem Jahr trägt die
+geldgewichtete Kennzahl das Label **MWR** und zeigt die Periodenzahl statt
+einer annualisierten, die ein kurzes Fenster aufblähen würde (ADR-0034).
+Hatte der Zeitraum Tage ohne Geld, zeigt sie `—` und sagt es; die Regel
+steht unter [Performance](#performance-ttwror).
 
 **Positionen** (Issue #814) listet die Bestandsprojektion, die diese Instanz
 über die API ausliefert — eine Zeile je Depot und Wertpapier, bewertet zum
 neueren aus zuletzt gespeichertem Kurs und letztem eigenen Buchungspreis, wie
-die Zeile unter der Überschrift sagt (Issue #1332; #1508) — mit
-einer **Spalten**-Auswahl über die Felder
+die Zeile unter der Überschrift sagt (Issue #1332; #1508) — mit einer
+**Spalten**-Auswahl in ihrem Kopf über die Felder
 genau dieser Projektion: neben den Vorgaben Depot, Wertpapier und Stückzahl
 ISIN, WKN, Währung, durchschnittlicher Einstand, letzter Preis, Marktwert und
-das unrealisierte Ergebnis in Geld und Prozent. Die Zeilen folgen dem
-Geltungsbereich der Seite, wie jede Zahl auf ihr (Issue #1124): unter
+das unrealisierte Ergebnis in Geld und Prozent. Die Zeilen folgen der
+Ansicht des Dashboards, wie jede Zahl dieser Abschnitte (Issue #1124): unter
 **Alles** sind es die Bestände aller Portfolios, unter einer Ansicht die
 Positionen, die diese Ansicht hält — eine Position, die die Summen und die
 Hinweise zählen, ist hier eine Zeile. Es sind dieselben Felder, die
 ein Agent über `fields=` der Bestands-API auswählt, aus derselben Projektion
-gelesen — mit den Trennzeichen Ihrer Sprache und mit der Währung der Zeile
+gelesen — mit den Trennzeichen deiner Sprache und mit der Währung der Zeile
 hinter jedem Geldbetrag, damit ein Marktwert seine Währung nennt, auch wenn
 die Spalte Währung abgeschaltet ist. Die Zahlen lesen sich wie im Rest der
 App (Issue #1125): Marktwert und G&V als Geldbetrag mit zwei Stellen
@@ -109,13 +119,13 @@ USD-Position zum zuletzt gespeicherten Kurs umgerechnet —, damit die Zeilen
 die Summe darüber ergeben; Preis, Ø Kosten und G&V bleiben in der Währung
 des Wertpapiers, jeweils mit ihrem Zusatz. Die Auswahl liegt im Browser und
 übersteht ein Neuladen; alle Haken zu entfernen fällt auf die Vorgaben
-zurück. Die Auswahl steht über der Tabelle und erscheint nur, wenn es eine
-Tabelle zu konfigurieren gibt. Auf dem Telefon (unter 560 px) stehen die
-Positionen statt der Tabelle als zweizeilige Einträge da: der Name des
-Wertpapiers über seinem Depot, rechts die Stückzahl („18 Stück“), sodass
-nichts seitlich gewischt werden muss; die Einträge zeigen die Vorgabefelder,
-und die **Spalten**-Auswahl ist dort ausgeblendet, weil sie nichts ändern
-würde. Tragen zwei verschiedene Wertpapiere denselben Namen — etwa ein
+zurück. Die Spalten werden einmal für alle Dashboards gewählt. Wo eine
+Kachel schmaler ist, als ihre Spalten brauchen, ist jede Position eine
+eigene Zeile statt einer Tabellenzeile: ihr Name und ihre führende Zahl auf
+einer Linie, jede weitere gewählte Spalte mit ihrem Namen auf den Linien
+darunter, sodass nichts seitlich gewischt werden muss. Das gilt unter 440 px
+bei bis zu drei Spalten, unter 856 px bei vier bis sechs und unter 1340 px
+bei mehr. Tragen zwei verschiedene Wertpapiere denselben Namen — etwa ein
 Duplikat, das auf eine Zusammenführung wartet —, zeigt jede Zeile hinter dem
 Namen in kleinerer, gedämpfter Schrift, was sie unterscheidet: die ISIN, wo
 beide eine haben und sie sich unterscheiden, sonst ebenso die WKN, sonst die
@@ -127,15 +137,10 @@ kennzeichnet einen Zwilling in der Transaktionshistorie (in der Tabelle und
 in ihren Zeilen auf dem Telefon, entschieden über die ganze Historie, sodass
 ein Filter keinen Zusatz hinzufügt oder entfernt), im Abschnitt
 Trades des Dashboards Cashflow, in den Positionszeilen der Allokation und in den
-flachen Positionen sowie in der Karte „Abgeschlossene Trades“ der Übersicht
-(#1155).
+flachen Positionen sowie im Widget **Verkaufsrückblick** (#1155).
 
-Neben den festen Buttons verkettet ein Jahres-Dropdown jedes einzelne
-Kalenderjahr mit Daten, und ein Von/Bis-Datumsbereich verkettet eine eigene
-Spanne — beides sind reine Neuverkettungen der bereits berechneten Reihe,
-ehrlich auf die vorhandene Historie begrenzt (ein rückwärts gerichteter Bereich
-wird mit kurzem Hinweis abgelehnt).
-Auf dem Tab **Allokation & Ziele** zeigt der **Allokations-Sunburst** die Klassifizierung als
+Auf dem Dashboard **Allokation & Ziele** zeigt der **Allokations-Sunburst**
+die Klassifizierung als
 konzentrische Ringe — der innere Ring sind die obersten Kategorien, jeder äußere
 Ring bricht eine Ebene weiter herunter mit in ihren Eltern verschachtelten
 Unterkategorie-Bögen, und der **äußerste Ring zeigt die einzelnen Positionen** als
@@ -156,7 +161,8 @@ Stichtag. Die Drift-Tabelle darunter sitzt hinter dem Aufklappen **Daten als
 Tabelle**, das jedes Chart trägt. Mit
 deaktiviertem JavaScript fallen die Segmente auf den nativen Browser-Tooltip
 zurück. Der Chart skaliert auf die verfügbare Breite. Wähle einen beliebigen
-Klassifizierungsbaum aus dem Selektor. Die Drift-Tabelle darunter listet jede
+Klassifizierungsbaum aus der Auswahl im Kopf des Abschnitts. Die
+Drift-Tabelle darunter listet jede
 Kategorie in Baumreihenfolge mit **eingerückten Unterkategorien** unter ihren
 Eltern und vergleicht das aufgerollte Ist-Gewicht mit dem gespeicherten Ziel,
 wobei die Drift in der Basiswährung neu ausgewiesen wird. Eine Kategorie ohne
@@ -172,26 +178,28 @@ faltet den ganzen Baum bis zur Einzelposition. Daneben stehen die
 verengt die Tabelle auf die Kategorien, die tatsächlich um mindestens so viel
 abweichen — in beide Richtungen —, ein erneuter Klick auf den aktiven Chip hebt
 die Auswahl wieder auf. Drei Dinge sind wissenswert. Die Stufe 5 pp ist
-dieselbe Schwelle, die die Aufmerksamkeitsliste des Dashboards verwendet;
-Warnungen und Tabelle sind sich also einig, was Aufmerksamkeit braucht. Eine
+dieselbe Schwelle, die das Widget **Abseits des Ziels** verwendet; beide
+sind sich also einig, was Aufmerksamkeit braucht. Eine
 gefilterte Tabelle ist **flach** — eine erhaltene Kategorie erscheint auch
 dann, wenn ihr Elternteil unter der Schwelle liegt und damit fehlt — und sie
 behält immer die Zeilen *Cash* und *Nicht zugeordnet*; die Zeile über der
 Tabelle sagt das zusammen mit „wie viele von wie vielen Kategorien" an.
-Schließlich steht die Schwelle in der URL (`?drift=5`), ein gemerkter oder
-geteilter Link öffnet also wieder dieselbe gefilterte Ansicht; es ist derselbe
-Filter, den API und MCP als `min_drift=` anbieten (dort ein Gewichtsanteil:
+Schließlich gehört die Schwelle diesem Abschnitt allein: Sie bleibt, solange
+das Dashboard offen ist, wird nie gespeichert und steht nicht in der
+Adresse. Es ist derselbe Filter, den API und MCP als `min_drift=` anbieten
+(dort ein Gewichtsanteil:
 5 pp sind `min_drift=0.05`).
 
 Worauf sich die Prozentpunkte beziehen, ist wichtig, wenn ein Plan bewusst
 nicht auf 100 % summiert: Die Chips nutzen **dieselbe Drift** wie die
-Drift-Spalte und die Aufmerksamkeitsliste des Dashboards — und die wird nach
+Drift-Spalte und das Widget **Abseits des Ziels** — und die wird nach
 ADR-0040 gegen den verteilten Anteil gemessen: Jedes Kategorie- und
 Positionsziel wird zuerst hochgerechnet, verglichen wird nicht mit der rohen
 Soll-Spalte. Bei einem Plan mit 83 % Summe und ohne Cash-Ziel ist eine
 Kategorie
 mit 21,2 % Ist gegen 55 % gespeichertes Soll also 45 pp entfernt, nicht 34 —
-und Chips, Drift-Spalte, Dashboard und `min_drift=` sind sich über diese Zahl
+und Chips, Drift-Spalte, **Abseits des Ziels** und `min_drift=` sind sich
+über diese Zahl
 einig. Trägt der Plan ein Cash-Ziel, füllen die Kategorien mit Ziel, was es
 übrig lässt: Ein Ziel wird als
 Ziel × (1 − Cash-Ziel) / (Summe − Cash-Ziel) verglichen, und die Cash-Zeile
@@ -232,8 +240,8 @@ seine Zeile driftet um ihr ganzes Gewicht. Ein Hinweis, der auf
 zwei Stellen gerundet null Stück ergibt, wird nicht gezeigt; die Drift
 bleibt. Der Hinweis modelliert
 keine Gebühren oder Steuern, und hinter ihm steht bewusst kein Order-Knopf —
-das Handeln bleibt vollständig manuell. Auf einem Dashboard öffnet das
-Widget **Allokation und Drift** [dieselben Kategorien an Ort und
+das Handeln bleibt vollständig manuell. Das Widget **Allokation und Drift**
+öffnet [dieselben Kategorien an Ort und
 Stelle](/de/handbook/overview-and-dashboards.html#eine-kategorie-an-ort-und-stelle-geöffnet)
 und nennt unter den Stücken jedes Wertpapiers den Kurs und sein Datum, auf
 denen sie beruhen.
@@ -267,8 +275,8 @@ Unterkategorien, auf jeder Ebene: Ihre Soll-Spalte zeigt diese Summe, die
 Zeile unter ihrem Namen lautet
 *Unterkategorien Σ 40% (kein eigenes Gewicht)*, und die Σ-Kopfzeile zählt
 sie mit, sodass kein Plan oben 0 % zeigt, während er darunter steuert. Der
-Cash-Abschnitt
-listet den Saldo jedes Kontos nur lesend und verlinkt auf **Konten & Depots**:
+Abschnitt **Verrechnungskonten** listet den Saldo jedes Kontos nur lesend
+und verlinkt auf **Konten & Depots**:
 dort zeigt jede Geldkonto-Zeile ihren Saldo mit dem Datum seiner letzten
 Buchung (*letzte Buchung 31.03.2026*: der Saldo ist der heutige, das Datum
 sagt, wann eine Buchung ihn zuletzt bewegt hat, #1085) und öffnet einen
@@ -276,15 +284,14 @@ kleinen Dialog **Saldo setzen**, in dem das Konto bereits gewählt ist — den
 Saldo eingeben, den die Bank zeigt, und der Snapshot wird ohne Buchung
 einzelner Transaktionen erfasst.
 
-**Die Seite ist auf eine Ansicht eingegrenzt (ADR-0024).** Die Kopf-Summen und
-der Cash-Abschnitt folgen der **aktiven Ansicht über alle Portfolios hinweg** —
-**Alles** (englisch *Everything*) ist die eingebaute Voreinstellung und zeigt
-jede Position, jedes Konto genau einmal gezählt. Wähle eine Ansicht im
-**Sicht-Umschalter** oben auf der Seite — sein Link **Ansichten** (Issue
-#720: umbenannt von „Verwalten…", die Auslassungspunkte entfallen, weil er
-navigiert statt einen Dialog zu öffnen) öffnet die
-Ansichten-Seite, auf der Ansichten und ihre Buckets bearbeitet werden. Diese
-Seite liest sich listenorientiert: jede Ansichten-Zeile sagt, was sie tut
+**Jede Zahl folgt einer Ansicht (ADR-0024).** Die Abschnitte folgen der
+**Ansicht über dem Dashboard, über alle Portfolios hinweg**: **Alles**
+(englisch *Everything*) ist die eingebaute Voreinstellung und zeigt jede
+Position, jedes Konto genau einmal gezählt. Eine andere wählst du unter
+**Alles ▾** über dem Dashboard ([der
+Geltungsbereich](/de/handbook/overview-and-dashboards.html)). Ansichten und
+ihre Buckets werden auf der Seite **Ansichten** bearbeitet, die sich
+listenorientiert liest: jede Ansichten-Zeile sagt, was sie tut
 (ihre Ein-/Ausschluss-Buckets als Chips) und was sie umfasst (Summe,
 Positionen und Konten im Geltungsbereich), die eingebaute Zeile **Alles**
 ist als Standard markiert; jede Bucket-Zeile trägt ihre Farbe und ihre
@@ -295,31 +302,28 @@ Erklärung ist das ⓘ an jeder Überschrift, und Standard-Buckets werden an der
 Kontozeile von Konten & Depots gesetzt, auf die die Basiszeile des
 Bucket-Abschnitts verlinkt.
 **Als Standard festlegen** im Zeilenmenü einer Ansicht merkt sich
-die Wahl serverseitig, sodass Vermögensseite und Übersicht mit dieser Ansicht
-öffnen, solange keine andere ausdrücklich gewählt ist (eine ausdrückliche
-Wahl — auch von „Alles" — gewinnt immer). Eine Ansicht, eine Benchmark oder
+die Wahl serverseitig, sodass jedes Dashboard mit dieser Ansicht öffnet,
+solange weder seine Adresse noch das Dashboard selbst eine andere nennt
+(eine ausdrückliche Wahl, auch von „Alles“, gewinnt immer). Eine Ansicht,
+eine Benchmark oder
 eine Sprache, die mit einem Link von einer anderen Website kommt, gilt für die
 Seite, die dieser Link öffnet, und wird nicht gemerkt (E25): Nur eine Wahl auf
 der Instanz selbst oder eine in die Adresszeile getippte ändert, was die
 nächste Seite zeigt. Über einfaches HTTP unter einem LAN-Namen oder einer
 LAN-Adresse, wo der Browser nicht sagt, woher eine Anfrage kommt, merkt sich
 die Instanz nur eine Wahl auf ihren eigenen Seiten, und eine getippte gilt für
-diese Seite (H41). Die eigenen Links dieser Seite (Sprachwechsel, Reiter)
-geben die fremde Ansicht nicht weiter, und eine Anmeldung dazwischen entfernt
+diese Seite (H41). Die eigenen Links dieser Seite (der Sprachwechsel) geben
+die fremde Ansicht nicht weiter, und eine Anmeldung dazwischen entfernt
 Ansicht, Benchmark und Sprache aus der Adresse, zu der sie zurückführt.
 **Eine anderswo gelöschte Ansicht** (seit Sprint 40, Issue #1530): Wird die
-aktive Ansicht gelöscht, während die Seite offen ist — in einem anderen Tab
-oder von deinem Agenten —, fällt beim nächsten Lesen der Zahlen (etwa beim
-Wechsel des Zeitraums) jede Zahl auf einmal auf Alles zurück: die Summe im
-Kopf, Wertpapiere und Cash, die Aufteilung, die Performance mit ihren
-Vergleichen, der Beitrag, das Wertdiagramm und die Positionen, auf beiden
-Reitern. Ein Hinweis sagt das: „Die gewählte Ansicht existiert nicht mehr —
-es wird Alles angezeigt.“ Ein Dashboard tut dasselbe, siehe
+Ansicht, die ein Dashboard liest, gelöscht, während es offen ist, in einem
+anderen Tab oder von deinem Agenten, liest jeder Abschnitt ab dem nächsten
+Lesen deine Standard-Ansicht, und die Leiste darüber sagt es, siehe
 [Übersicht und Dashboards](/de/handbook/overview-and-dashboards.html).
-Teilen sich die Buckets der aktiven
-Ansicht ein Konto, erinnert ein Badge neben der Summe — *Überlappende Buckets –
-Konten nur einmal gezählt* — daran, dass sich Werte je Bucket überschneiden und
-nicht summiert werden dürfen; die Summe selbst ist bereits dedupliziert.
+Teilen sich die Buckets der Ansicht ein Konto, erinnert eine Zeile unter der
+Summe der **Kennzahlen** — *Überlappende Buckets: Konten nur einmal gezählt*
+— daran, dass sich Werte je Bucket überschneiden und nicht summiert werden
+dürfen; die Summe selbst ist bereits dedupliziert.
 Ansicht-bezogene Performance-Reihen tragen das Label *Zusammensetzung per
 heute*: die aktuelle Bucket-Zuordnung der Ansicht gilt rückwirkend für die
 gesamte Historie, und Bucket-Änderungen stehen im Audit-Journal. Nach der
@@ -339,11 +343,13 @@ Strategie-Ansichten, PP-Migrationsgewohnheiten) stehen im Leitfaden
 **Die SOLL-Seite folgt der aktiven Sicht (ADR-0020).** Die Spalten Ziel, Drift
 und *Σ Soll oberste Ebene* der Drift-Tabelle spiegeln den **Plan der aktiven
 Sicht** für die gewählte Klassifizierung wider — IST und SOLL bewegen sich immer
-zusammen. Beim Wechsel des **Sicht-Umschalters** oben auf der Seite springen
-beide Seiten gleichzeitig auf den Plan dieser Sicht, sodass nie zwei Pläne zu
+zusammen. Beim Wechsel der Ansicht über dem Dashboard springen beide Seiten
+gleichzeitig auf den Plan dieser Sicht, sodass nie zwei Pläne zu
 einer Σ über 100 % oder einer Geisterzeile vermischt werden. Die eingebaute
-Ansicht **Alles** (früher *Total*) liest den portfolioweiten Plan ohne Ansicht. Ein dezenter Punkt auf einem
-Sicht-Chip markiert die Sichten, die bereits einen Plan für die aktuelle
+Ansicht **Alles** (früher *Total*) liest den portfolioweiten Plan ohne
+Ansicht. Auf der Seite einer Klassifizierung markiert ein dezenter Punkt auf
+einem Chip des Ansichten-Umschalters die Sichten, die bereits einen Plan für
+die aktuelle
 Klassifizierung oder ein Cash-Ziel tragen, sodass gesteuerte und reine
 IST-Sichten auf einen Blick unterscheidbar sind.
 
@@ -371,48 +377,26 @@ beides einen Strich, weil eine Zeile ohne Ziel keine Drift hat. Das Ziel der
 Cash-Zeile ist immer das Cash-Ziel der aktiven Ansicht, oder ein Strich,
 wenn keines gesetzt ist.
 
-Die Seite zeichnet sich sofort und berechnet ihre Zahlen **asynchron**; jeder
-Abschnitt füllt sich, sobald seine Daten bereit sind. Der teure tägliche
-Performance-Lauf läuft einmal und wird auf der Seite zwischengespeichert — ein
+Ein Dashboard zeichnet sich sofort und berechnet seine Zahlen **asynchron**;
+jeder Abschnitt füllt sich, sobald seine Daten bereit sind. Der teure
+tägliche Performance-Lauf läuft einmal und wird zwischengespeichert: Ein
 Zeitraumwechsel verkettet die zwischengespeicherte Reihe neu, sodass die
-Zeitraumauswahl sofort reagiert. Die Zeitraum-Tokens (YTD, 1J, 3J, 5J, Max)
-und der %/Wert-Umschalter sind segmentierte Controls; ein Von/Bis-Zeitraum
-(ISO-Daten, `YYYY-MM-DD`) und die durchlaufenen Kalenderjahre liegen hinter
-dem Bedienelement **Benutzerdefinierter Zeitraum …** daneben. Es öffnet ein
-kleines Popover am Bedienelement selbst (Issue #801): das Von/Bis-Paar in
-einer Zeile, je ein Chip pro Jahr mit Daten, **Abbrechen** und **Anwenden**
-— die Abschnittsüberschrift und der Chart bleiben, wo sie sind. Ein
-Jahres-Chip wendet beim Klick an; Esc oder Abbrechen schließt das Popover und
-gibt den Fokus an das Bedienelement zurück. Das Von/Bis-Paar ist beschriftet
-und validiert als Zeitraum (Issue #721): eine verdrehte oder unlesbare
-Eingabe wird mit der Meldung am korrigierbaren Feld abgelehnt, und das
-Popover bleibt offen, bis sie korrigiert ist; ein angewendeter Zeitraum oder
-ein Jahr schließt es und zeigt sich als aktiver Chip mit den aufgelösten
-Daten (oder dem Jahr) in der Zeitraumauswahl — das Bedienelement beantwortet
-immer „was sehe ich gerade". Der Custom-Zeitraum des Wertpapier-Detailcharts
-verhält sich genauso. Der gewählte Zeitraum steht in der Adresse der Seite
-(Issue #1432): `period=` für ein Token, `year=` für ein Kalenderjahr, `from=`
-und `to=` für einen eigenen Zeitraum. So behalten ihn der Datenschutz- und der
-Sprachschalter, ein Ansichts-Chip, die Reiter Bestände und Allokation & Ziele,
-die Links des gestapelten Charts und ein Neuladen, und ein weitergegebener
-Link öffnet ihn. Ein Zeitraum in der Adresse, der keiner ist oder außerhalb
-der durchlaufenen Historie liegt (ein Jahr ohne Daten, ein Zeitraum vor der
-ersten Buchung), öffnet bei 1J, und eine Zeile sagt das. Ihre letzte Wahl
-merkt sich außerdem dieser Browser, nie der Server, sodass die Rückkehr zum
-Vermögen über die Seitenleiste sie wieder öffnet; wo der Browser nichts
-aufbewahrt, öffnet das Vermögen bei 1J. Der Chart wird auf
+Zeitraumauswahl sofort reagiert. Der Zeitraum ist der über dem Dashboard,
+und eine Spanne nach Wahl ist ein **eigener Zeitraum** ([Ein Zeitraum über
+jedem Dashboard](/de/handbook/overview-and-dashboards.html)). Der Chart wird
+auf
 eine begrenzte Punktzahl
 heruntergerechnet, sodass ein Jahrzehnt täglicher Historie im Browser leicht
 bleibt. Die Aufklappung **Daten als Tabelle** unter dem Chart enthält
 zusammenfassende Zeilen — eine je Jahr, bei Zeiträumen bis zu einem Jahr je
 Monat — mit Start- und Endwert, der TTWROR des Abschnitts und seinen
 externen Nettoflüssen, statt eines täglichen Dumps. Jede Zeile beginnt beim
-Schlusswert des Tages vor ihr, die erste Zeile beginnt also beim Betrag der
-Karte *Anfangswert* (seit Sprint 35, Issue #1516): Eine Einzahlung am
+Schlusswert des Tages vor ihr, die erste Zeile beginnt also beim Betrag
+*Anfang* der Wertbrücke (seit Sprint 35, Issue #1516): Eine Einzahlung am
 ersten Tag des Zeitraums erscheint einmal, unter den Nettoflüssen der
 ersten Zeile, und nicht zusätzlich in ihrem Startwert. Ist eine Benchmark
-gewählt, hat die Tabelle eine Spalte je Benchmark, hier und im
-Performance-Abschnitt eines Dashboards (seit Sprint 40, Issue #1527): jede
+gewählt, hat die Tabelle eine Spalte je Benchmark (seit Sprint 40, Issue
+#1527): jede
 Zeile zeigt die Rendite der Benchmark über den Abschnitt dieser Zeile, einmal
 gekauft und nach derselben Regel verkettet wie die eigene TTWROR der Zeile,
 sodass beide Spalten denselben Monat oder dasselbe Jahr vergleichen. Eine
@@ -423,13 +407,14 @@ erreicht, ab ihrem ersten Kurs und nennt ihn unter der Zahl („ab
 folgen der gewählten Sprache (Deutsch `1.234.567,89`,
 Englisch `1,234,567.89`; Geld immer mit zwei Nachkommastellen).
 
-Ein **Datenqualitäts-Panel** erscheint über dem Chart, wenn etwas die Zahlen
-sonst still verzerren würde: Positionen, die mit ihrem letzten Handelspreis
+Der Abschnitt **Datenhinweise** steht unter den Kennzahlen, wenn etwas die
+Zahlen sonst still verzerren würde: Positionen, die mit ihrem letzten
+Handelspreis
 bewertet werden, weil noch kein Kurs existiert, Positionen ganz ohne Preis (aus
 den Summen ausgenommen, namentlich gelistet), Positionen mit bekanntem Preis,
 aber ohne Wechselkurs zur Basiswährung (aus den Summen ausgenommen; mit ihrem
-nativen Preis gelistet, damit sichtbar ist, was eine Kurssynchronisierung
-einbringen würde), Wertpapiere mit **negativer** abgeleiteter Bestandsmenge —
+nativen Preis gelistet, damit sichtbar ist, was ein Wechselkurs einbringen
+würde), Wertpapiere mit **negativer** abgeleiteter Bestandsmenge —
 für einen echten Bestand unmöglich, meist Import-Altlasten aus einer nicht
 modellierten Kapitalmaßnahme — je Depot gelistet mit der Gesamtmenge des
 Wertpapiers über alle Depots und verlinkt auf die Transaktionen des
@@ -453,11 +438,13 @@ den Wächter gekommen — ist mit *ohne Anlageklasse* markiert. Jeder Befund
 ist eine Notiz in seiner eigenen Stufe — Hinweis für den
 Handelspreis-Rückfall, Achtung für ausgenommene und veraltete Positionen,
 Problem für negative Bestände, für zwei Skalen und für Kurse, die nicht zu
-ihren Buchungen passen — und trägt sein Mittel in der Notiz: das Bedienelement
-**Wechselkurse synchronisieren** steht im Befund zum fehlenden Wechselkurs,
-und ein Verrechnungskonto, das mangels Kurs ausgenommen ist, wird mit seinem
+ihren Buchungen passen — und trägt sein Mittel in der Notiz: **Wechselkurse
+nachladen →** im Befund zum fehlenden Wechselkurs führt zum Abschnitt
+**Wechselkurse** von Konten & Depots, und ein Verrechnungskonto, das mangels
+Kurs ausgenommen ist, wird mit seinem
 Saldo in der eigenen Währung genannt — „USD Settlement (1.850,00 USD)“ — und
-ist auch in der Cash-Tabelle mit *kein Wechselkurs* markiert. Positionen mit
+ist auch im Abschnitt **Verrechnungskonten** mit *kein Wechselkurs*
+markiert. Positionen mit
 negativer Menge sind zusätzlich überall dort mit einem Chip „negative
 Menge" markiert, wo sie auftauchen: in der Allokationstabelle, im
 Klassifikationsbaum und im Bestände-Tab des Wertpapiers.
@@ -494,7 +481,7 @@ ausgeglichen wird, davon 5,00 Gebühr, trägt darum nichts zur Rendite bei. Sie
 geht mit dem nächsten Tag weiter, der nicht unter null beginnt.
 
 **Positionen ohne Kurshistorie** werden mit ihrem eigenen letzten Handelspreis
-bewertet (derselbe Rückfall, den die Datenqualitäts-Karte auflistet). Eine
+bewertet (derselbe Rückfall, den die Datenhinweise auflisten). Eine
 solche Position liegt zwischen zwei Trades flach, und an dem Tag, an dem ein
 neuer Trade einen anderen Preis setzt, würde die gesamte bereits gehaltene
 Stückzahl in einem Schritt neu bewertet. Dieser Schritt ist ein Wechsel der
@@ -524,8 +511,9 @@ Währung bewegt, geht zum gebuchten Betrag ab. Beides ist weder Gewinn noch
 Verlust. 1.000,00 USD, eingezahlt und für zehn Aktien ausgegeben, zeigen am Tag
 des ersten Dollarkurses neun Tage später eine TTWROR von 0 %, gleich, was die
 Aktien wert sind. Das Geldergebnis enthält, was hinzukam, denn die Summe ist um
-diesen Betrag gestiegen. Die Seite nennt ihn neben den Nettoflüssen, „ohne
-Wechselkurs“, und IRR, Vermögens-Multiplikator und Sparplan lesen ihn als
+diesen Betrag gestiegen. Das ⓘ der **Kennzahlen** nennt ihn, „Wert ohne
+Wechselkurs im Zeitraum“, und IRR, Vermögens-Multiplikator und Sparplan
+lesen ihn als
 eingezahltes Geld. Was die Aktien zwischen dem Kauf und dem ersten Kurs
 verdient haben, steht in keiner Rendite. Eine Lücke nach dem ersten Kurs ist
 etwas anderes: Über sie gilt der letzte Kurs weiter.
@@ -541,14 +529,14 @@ Zeitpunkten bewegt wurde. Der IRR zeigt `—`, wenn es keine Rate zu berechnen g
 
 Weil eine Max-Zeitraum-TTWROR in den Tausenden *kein* Vermögens-Multiplikator
 ist (sie sagt, was aus einer Einheit vom ersten Tag geworden wäre, nicht, was
-das tatsächliche Geld getan hat), trägt dieselbe Auswertung auch die
+das tatsächliche Geld getan hat), tragen die Kennzahlen auch die
 geldgewichteten Begleiter
 ([ADR-0034](/decisions/0034-money-weighted-metrics.html)): das **eingesetzte
 Kapital** (Wert zum Periodenbeginn plus externe Nettoflüsse, plus was ohne
 Wechselkurs hinzukam, abzüglich dessen, was so abging), den
-**Vermögens-Multiplikator** (Endwert ÷ eingesetztes Kapital; `n/a` bei
-eingesetztem Kapital von null oder darunter — nie ein negativer
-Multiplikator) und die **Perioden-MWR**, die nicht annualisierte Form des
+**Vermögens-Multiplikator** (Endwert ÷ eingesetztes Kapital; keiner bei
+eingesetztem Kapital von null oder darunter, nie ein negativer) und die
+**Perioden-MWR**, die nicht annualisierte Form des
 IRR, die kurze Fenster anzeigen. Auch ein Fenster von wenigen Tagen hat sie,
 wie groß die Rate eines ganzen Jahres auch wäre, solange Geld darin
 lag: ein Portfolio ohne Flüsse, das bis zum 2. Januar 2,5 % gewinnt, zeigt für
@@ -579,7 +567,7 @@ API-Antwort und beide Performance-MCP-Tools liefern `invested_capital`,
 `unrated_value`, `wealth_multiple` und `mwr` als Decimal-Strings neben
 `ttwror` und `irr`.
 
-Die Performance wird auf der Vermögensseite gezeigt und ist je Zeitraum
+Die Performance wird auf den Dashboards gezeigt und ist je Zeitraum
 verfügbar — laufendes Jahr, ein, drei oder fünf Jahre, seit der ersten
 Transaktion, ein einzelnes Kalenderjahr (`year=YYYY`) oder ein eigener
 `from`/`to`-Datumsbereich — über die API
@@ -592,14 +580,15 @@ täglichen Bewertungsreihe zum Charting. Die Methode und ihre Abwägungen sind i
 
 Die tägliche Performance-Kurve wird zwischen Seitenaufrufen gemerkt und bei
 Datenänderungen (Buchung, Kurs, Wechselkurs) neu berechnet. Während die
-Neuberechnung läuft, zeigt die Seite die **zuletzt berechnete Kurve** statt
+Neuberechnung läuft, zeigt der Abschnitt **Wertentwicklung** die **zuletzt
+berechnete Kurve** statt
 einer Ladeanzeige — immer beschriftet mit dem, was sie enthält: wie viele
 Buchungen, bis zu welchem Datum, wann berechnet, mit welchem Stand. Die
 Beschriftung ist der Vertrag: eine überholte Zahl erscheint nie ohne sie, der
 Wechsel zur frischen Kurve passiert in einem Schritt, und schlägt die
 Neuberechnung fehl, wird die Beschriftung zum Fehler statt die alte Zahl stehen
-zu lassen. Die Vermögens-Kachel der Übersicht zeigt ihre zuletzt bekannte
-Zahl „seit Jahresbeginn“ auf dieselbe Weise. (ADR-0032.)
+zu lassen. Das Widget **Gesamtwert** zeigt seine zuletzt bekannte Zahl auf
+dieselbe Weise. (ADR-0032.)
 
 **Benchmark-Vergleich**
 ([ADR-0046](/decisions/0046-benchmark-comparison.html), FR-9) — *war der
@@ -614,7 +603,8 @@ unter Benchmarks — oder ein fester Jahreszins als Prozentwert (die
 Tagesgeld-Alternative; in dieser Version auch die Ausdrucksform der
 Inflation). Ein Link darf jedes andere Wertpapier mit gespeichertem Kurs
 nennen, wie die API es annimmt; es steht dann angekreuzt unter
-**Weitere**. Die Wahl steht in der URL und wird wie die aktive View gemerkt;
+**Weitere**. Die Wahl steht in der Adresse des Dashboards und wird in diesem
+Browser gemerkt, sodass jedes Dashboard mit denselben Benchmarks vergleicht;
 ein Zins wird nur behalten, wenn der Vergleich ihn exakt verwenden kann
 (zwischen −99,9999 % und 1000 % p. a., als Bruch mit höchstens 15
 Nachkommastellen), und ein gemerkter Zins, der das nicht mehr erfüllt,
@@ -664,17 +654,17 @@ und die MCP-Tools `portfolixir.portfolios.benchmark` und
 
 #### Das Wertdiagramm nach Kategorien
 
-In der Ansicht **Wert** des Performance-Diagramms unter **Vermögen →
-Bestände** stapelt eine Leiste über dem Diagramm den Wert nach dem, woraus
+In der Reihe **Wert** des Abschnitts **Wertentwicklung** stapelt eine Leiste
+über dem Diagramm den Wert nach dem, woraus
 er besteht (I23, FR-53):
 
-- **Ebene**: *Gesamt* ist die eine Wertlinie, unverändert; *Kategorien*,
-  die Vorgabe (FR-56), stapelt ein Band je oberster Kategorie der
+- **Ebene**: *Gesamt* ist die eine Wertlinie, unverändert; *Kategorien*
+  stapelt ein Band je oberster Kategorie der
   Klassifizierung, dazu Cash und
   den nicht zugeordneten Rest als eigene Bänder; *Wertpapiere* ein Band je
   Wertpapier, dazu Cash.
 - **Klassifizierung**: der Baum, aus dem die Kategorien kommen. Vorgabe ist
-  der Baum Ihrer Sollgewichte, sonst Ihr erster eigener Baum, sonst die
+  der Baum deiner Sollgewichte, sonst dein erster eigener Baum, sonst die
   Anlageklassen.
 - **Sortieren**: *Größe* legt das am letzten Tag des Zeitraums größte Band
   nach unten; *Veränderung* das Band mit der größten Veränderung ohne Ein-
@@ -690,8 +680,8 @@ er besteht (I23, FR-53):
   Bands unter der Oberkante, denn die Summe sind die Bänder über 0 weniger
   das darunter. Die schattierte Fläche unter der Linie steht auf 0, nicht
   auf dem Fuß der Achse, und ist so nur dort unter 0 schattiert, wo die
-  Linie es ist. Die Wahl steht in der Adresse (`axis=zero`), die Links der
-  Leiste und der Zeitraum behalten sie; die Reihe % (TTWROR) und der
+  Linie es ist. Die Wahl bleibt, wenn der Zeitraum wechselt; die Reihe %
+  (TTWROR) und der
   Privatsphäre-Modus haben keinen solchen Schalter.
 
 Wo eine Achse in einem Betrag nicht bei 0 beginnt (die Wertlinie bei
@@ -713,7 +703,7 @@ Unterkategorien die Bänder, jede über ihren ganzen Teilbaum, dazu
 bei *Wertpapiere* die Wertpapiere ihres ganzen Teilbaums; bei *Gesamt* ihre
 eigene Linie. Cash und der nicht zugeordnete Rest verlassen das Diagramm,
 und die Bänder ergeben zusammen das Band der Kategorie eine Ebene höher.
-Auch „Nicht zugeordnet“ ist ein Filter, so sehen Sie, welchen Wertpapieren
+Auch „Nicht zugeordnet“ ist ein Filter, so siehst du, welchen Wertpapieren
 noch eine Kategorie fehlt; Cash und „Sonstige“ sind keiner. Der Pfad über
 dem Diagramm („Alle Kategorien › Aktien › Welt“) führt Stufe für Stufe
 zurück, und eine mit Filter gewählte Ebene behält ihn. Mehr
@@ -735,7 +725,10 @@ ein Schritt, an einem Wert abzulesen ist. Eine Zeile unter dem Diagramm
 sagt, was es zeigt, den Zeitraum und wann es berechnet wurde; ihr ⓘ sagt,
 wie es berechnet ist.
 
-Jede Wahl steht in der Adresse, der Filter eingeschlossen, ein Link öffnet also denselben Stapel. Die
+Mit der Reihe und der Ebene öffnet der Abschnitt, sobald du **Ansicht
+merken** drückst; Klassifizierung, Filter, Sortierung und Achse bleiben,
+solange das Dashboard offen ist, werden nie gespeichert und stehen nicht in
+seiner Adresse. Die
 Bänder ergeben an jedem Tag die Wertlinie, und ein Kauf erscheint als Stufe
 in seinem Band, denn die Bänder sind Marktwerte. Ein Wertpapier, das die
 Kategorie gewechselt hat, steht für den ganzen Zeitraum in seiner heutigen
@@ -748,15 +741,16 @@ Kauf, gebucht vor dem Geld, das ihn bezahlt), liest die Achse in Prozent des
 ersten Tages, an dem sie es ist, und das ⓘ nennt diesen Tag; ist sie an keinem
 Tag über null, trägt die Achse keine Beschriftung. Die Legende behält Anteil
 (den Nettoanteil der API) und Veränderung, aber keinen Wert, und kein Tooltip
-nennt einen Betrag. Ihr Agent liest dieselben Bänder über
+nennt einen Betrag. Dein Agent liest dieselben Bänder über
 `…/performance/bands` und die MCP-Tools `portfolixir.portfolios.bands` und
 `portfolixir.views.bands`
 ([API und MCP](/de/integration/api-and-mcp.html)).
 
-In der Ansicht **% (TTWROR)** steht dieselbe Leiste über dem Diagramm und
-behält Ebene, Filter, Klassifizierung und Sortierung, wenn Sie die Ansicht
-wechseln (FR-57). Bei *Gesamt* ohne Filter ist das Diagramm die bekannte
-TTWROR-Linie mit ihren Benchmarks; dort öffnet Vermögen. Auf jeder anderen
+In der Reihe **% (TTWROR)** steht dieselbe Leiste über dem Diagramm und
+behält Ebene, Filter, Klassifizierung und Sortierung, wenn du die Reihe
+wechselst (FR-57). Bei *Gesamt* ohne Filter ist das Diagramm die bekannte
+TTWROR-Linie mit ihren Benchmarks; dort öffnet der Abschnitt, bis eine
+Ansicht gemerkt ist. Auf jeder anderen
 Ebene ist jedes Band eine **Linie**, seine eigene zeitgewichtete Rendite über
 den Zeitraum, nicht gestapelt, weil sich Renditen nicht addieren: Seine Zu-
 und Abflüsse sind seine Käufe, Verkäufe, Ein- und Auslieferungen (ein Zufluss
@@ -781,17 +775,17 @@ stehen höchstens acht Linien da, die größten nach Wert am Ende des
 Zeitraums; Cash und der nicht zugeordnete Rest haben keine. Die Legende
 nennt die fette Linie zuerst, dann die TTWROR jeder Linie und keinen
 Betrag, der Privatsphäre-Modus lässt sie also, wie sie ist. Ein Klick auf
-eine Linie oder eine Legendenzeile filtert wie in der Ansicht Wert. Auch die
-Ansicht steht in der Adresse (`scale=ttwror`), und Ihr Agent liest dieselben
-Linien mit `scale=ttwror` über den Bänder-Abruf und die Tools.
+eine Linie oder eine Legendenzeile filtert wie in der Reihe Wert. Dein Agent
+liest dieselben Linien mit `scale=ttwror` über den Bänder-Abruf und die
+Tools.
 
 #### Beitrag je Position
 
-Direkt unter dem Performance-Diagramm unter **Vermögen → Bestände**
-beantwortet eine Tabelle, welche Position wie viel zum Ergebnis des Zeitraums
+Der Abschnitt **Beitrag je Position** beantwortet, welche Position wie viel
+zum Ergebnis des Zeitraums
 beigetragen hat ([ADR-0051](/decisions/0051-contribution-analysis.html),
-FR-41). Sie folgt der Zeitraum-Steuerung des Abschnitts und der Ansicht der
-Seite, wie das Abzeichen darüber. Je Position, in der Basiswährung und
+FR-41). Er folgt dem Zeitraum und der Ansicht des Dashboards, wie der
+Abschnitt **Wertentwicklung**. Je Position, in der Basiswährung und
 einschließlich der Währungsbewegung, gilt: Beitrag = Endwert − Anfangswert −
 Zu-/Abflüsse + Erträge − Kosten. Das ist der Wert am Ende des Zeitraums,
 abzüglich des Werts zum Schluss des Vortags, abzüglich der Käufe und zuzüglich
@@ -821,8 +815,9 @@ Kurs, steht es in einem vierten Posten, „Wert ohne Wechselkurs“: Keine Posit
 hat es verdient, und es steht in keiner Rendite. Jeder Posten wird aus seinen
 eigenen Buchungen summiert, und keiner ist ein Ausgleichsbetrag. Die Positionen
 und diese Posten ergeben zusammen genau das Geldergebnis des Zeitraums:
-die Summenzeile ist genau der Betrag im Abzeichen („+x EUR im Zeitraum“) neben
-der TTWROR. Einzahlungen und Entnahmen sind kein Ergebnis und stehen
+die Summenzeile ist genau der Betrag neben der TTWROR des Abschnitts
+**Wertentwicklung**. Einzahlungen und Entnahmen sind kein Ergebnis und
+stehen
 deshalb nirgends.
 
 Bei mehr als zehn Positionen zeigt die Tabelle die zehn mit dem größten Betrag
@@ -836,19 +831,17 @@ deren erster Kurs am ersten Tag des Zeitraums kam, beginnt bei
 null, und ihr ganzer Wert ist ihr Beitrag, also sagt ihre Zeile es. Eine
 Position, deren Währung noch keinen Wechselkurs hatte, beginnt mit dem ersten:
 Ihr Wert dieses Tages ist ein Fluss in sie hinein, und ihr Beitrag ist, was sie
-von da an verdient hat, abzüglich der Gebühren ihres Kaufs. Ein Zeitraum ohne
-Inhalt zeigt
-einen Satz statt einer Tabelle voller Nullen, und auf dem Telefon, oder wo das
-Fenster der Tabelle zu wenig Platz für ihre Spalten lässt, wird die Tabelle zu
-zweizeiligen Einträgen. Dort nennt ein Eintrag die Richtung seines
-Flusses — „Zufluss in die Position 2.000,00“, „Abfluss aus der Position
-1.420,00“ —, denn der Fluss gehört der Position: Geld, das ein Kauf in sie
-hineinträgt oder ein Verkauf aus ihr herausholt, nicht Geld, das das
-Portfolio verlässt. Der Eintrag nennt auch die Kosten der Position, wo sie
-nicht null sind, „Kosten 10,00“, die Zahl der Spalte Kosten am Desktop, damit
-ein Eintrag aufgeht wie die Tabelle (Issue #1123). Zwei verschiedene Wertpapiere mit demselben
-Namen zeigen hinter dem Namen, was sie unterscheidet, in der Tabelle wie in
-den Einträgen auf dem Telefon: die ISIN, wo beide eine haben und sie sich
+von da an verdient hat, abzüglich der Gebühren ihres Kaufs. Ein Zeitraum
+ohne Inhalt zeigt einen Satz statt einer Tabelle voller Nullen. Auf einer
+Kachel unter 856 px, die die Spalten brauchen, ist jede Position stattdessen
+eine eigene Zeile: ihr Name und ihr Beitrag mit dem Balken auf einer Linie,
+darunter Anfang, Flüsse, Erträge, Kosten und Ende mit ihren Namen, sodass
+eine Zeile aufgeht wie die Tabelle (Issue #1123). Ein Fluss gehört in beiden
+Formen der Position: Geld, das ein Kauf in sie hineinträgt oder ein Verkauf
+aus ihr herausholt, nicht Geld, das das Portfolio verlässt. Zwei
+verschiedene Wertpapiere mit demselben
+Namen zeigen hinter dem Namen, was sie unterscheidet: die ISIN, wo beide
+eine haben und sie sich
 unterscheiden, sonst ebenso die WKN, sonst die Nummer des Datensatzes
 („Nr. 42“), wie in der Positionstabelle. Die Tabelle hat
 eine Zeile je Wertpapier, gleich in welchem Depot es liegt, deshalb werden
@@ -878,7 +871,7 @@ konnten: bei einer Währung, die die EZB nicht veröffentlicht, bei Geld vor
 1999 oder auf einer Instanz, die sie noch nicht geholt hat (kein Netzwerk,
 Hintergrund-Downloads abgeschaltet).
 
-{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen mit ihren Balken, Alle 34 anzeigen, die drei Posten ohne Position, die Summenzeile und ein Hinweis auf die Positionen, die an einigen Tagen null zählten" width="1220" height="934" %}
+{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen mit ihren Balken, Alle 42 anzeigen, die vier Posten ohne Position, die Summenzeile und ein Hinweis auf die Positionen, die an einigen Tagen null zählten" width="1220" height="1117" %}
 
 *Beitrag je Position auf dem synthetischen Demo-Datensatz.*
 
@@ -946,8 +939,8 @@ Kosten hat keine Rendite** (Issue
 „+330,00 EUR“ auf nichts verdient, und ein Prozentsatz von nichts ist nicht
 0 %, sondern unbestimmt. Seine Prozentzahl ist der gedämpfte Strich mit dem
 Grund „Keine Rendite: keine Kostenbasis“ als Tooltip, und sein p.-a.-Strich
-nennt denselben Grund vor jedem anderen. Die Karte „Abgeschlossene Trades“
-der Übersicht und auf dem Telefon der Tab Trades eines Wertpapiers lesen
+nennt denselben Grund vor jedem anderen. Der „Verkaufsrückblick“
+und auf dem Telefon der Tab Trades eines Wertpapiers lesen
 „— keine Kostenbasis“, wo die Prozentzahl stand.
 
 Ohne abgeschlossenen Trade sagt der Abschnitt das und zeigt keine Zahl, statt
@@ -1139,7 +1132,8 @@ Handelspreis mit „Handelspreis · 14.03.2025“ darunter, und sein
 unrealisierter G/V und seine Beiträge werden gegen ihn gerechnet. Ein offener Lot oder ein
 abgeschlossener Trade ohne Kosten zeigt in seiner Spalte „%“ den Strich mit
 „Keine Rendite: keine Kostenbasis“, ebenso der Tab **Bestände** des
-Wertpapiers und die optionale Spalte **G&V %** im Vermögen für Stücke, die
+Wertpapiers und die optionale Spalte **G&V %** des Abschnitts **Positionen**
+für Stücke, die
 ohne Kosten eingeliefert wurden, etwa aus einem Spin-off (Issue #1142); ein
 Bestand ohne Kurs behält den einfachen Strich.
 Auf dem Telefon wird die Tabelle zu
@@ -1194,7 +1188,7 @@ nirgends in der App ein Vorzeichen oder eine Gewinn- oder Verlustfarbe:
 „0,00“, nie „-0,00“ (Issue #1149).
 
 Alle vier zählen eine Buchung ab ihrem Datum (Issue #1689), wie die Salden und
-der Gesamtwert auf der Vermögensseite: Eine Einzahlung, eine Zahlung oder eine
+der Gesamtwert der **Kennzahlen**: Eine Einzahlung, eine Zahlung oder eine
 Gebühr mit Datum nach heute steht hier bis zu ihrem Tag in keinem Jahr, keinem
 Monat, keiner Zeile und keiner Summe
 ([eine Buchung zählt ab ihrem Datum](/de/handbook/transactions.html)).
@@ -1265,7 +1259,7 @@ alle Portfolios `GET /api/v1/income`) und das MCP-Tool
 
 ### Snapshots (was wäre, wenn ich es behalten hätte?)
 
-Der Reiter **Snapshots** im Vermögensbereich friert „die Bestände, die ich
+Ein Snapshot friert „die Bestände, die ich
 gerade habe" als benannten Marker ein und beantwortet später: **wäre ich besser
 gefahren, wenn ich genau diese Bestände behalten hätte?** Lege einen Snapshot
 an, bevor eine Strategie umgebaut wird, handle weiter, und komm zum Vergleich
@@ -1279,10 +1273,11 @@ von den Daten abweichen, und ihn zu löschen berührt nie eine Transaktion.
 Namen sind je Geltungsbereich eindeutig; der Stichtag darf nicht in der
 Zukunft liegen.
 
-**Der Vergleich ist die Oberfläche.** Mit mindestens einem Snapshot öffnet
-die Seite auf dem Vergleich des neuesten; die Liste darunter wählt, welcher
-Snapshot verglichen wird (die verglichene Zeile ist markiert, die URL trägt
-`?snapshot=`). Der Vergleich zeigt das Kontrafaktual:
+**Der Vergleich ist die Oberfläche.** Mit mindestens einem Snapshot öffnen
+das Dashboard **Snapshots** und die Seite `/snapshots` auf dem Vergleich des
+neuesten; die Liste darunter wählt, welcher Snapshot verglichen wird (die
+verglichene Zeile ist markiert, die Adresse der Seite trägt `?snapshot=`).
+Der Vergleich zeigt das Kontrafaktual:
 
 - **Real (TTWROR seit Stichtag)** gegen **Eingefroren (Halten)** — die echte
   zeitgewichtete Performance seit dem Stichtag gegen die Kursrendite des
@@ -1357,7 +1352,6 @@ neuen Snapshots und ersetzt sie im Verlauf des Browsers, sodass „Zurück“
 zur Seite führt, von der der Link kam, nicht wieder zum leeren
 Formular. **Neuer Snapshot →** in den Widgets
 **Snapshot-Liste** und, solange es keinen Snapshot gibt, **Snapshots**
-führt dorthin. Die Tab-Leiste von Vermögen öffnet das Dashboard
-**Snapshots**, das den Vergleich und die Liste als Widgets hält; diese
-Seite bleibt, als Seite des Formulars (siehe
+führt dorthin. Das Dashboard **Snapshots** hält den Vergleich und die Liste
+als Widgets; diese Seite bleibt, als Seite des Formulars (siehe
 [Überblick und Dashboards](/de/handbook/overview-and-dashboards.html#die-dashboards-steuern-und-prognosen-und-ein-link-zu-einem-formular)).

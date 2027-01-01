@@ -38,7 +38,7 @@ lang_de: /de/index.html
     <div class="home-group-body">
       <h3>Wert und Rendite</h3>
       <p>Zeitgewichtete Rendite, interner Zinsfuß, Beitrag je Position und Cashflow, jede Zahl mit ihrer Rechengrundlage.</p>
-      <a href="{{ '/de/handbook/wealth.html' | relative_url }}">Zum Vermögen →</a>
+      <a href="{{ '/de/handbook/wealth.html' | relative_url }}">Zur Performance →</a>
     </div>
   </article>
   <article class="home-group">

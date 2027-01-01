@@ -439,7 +439,7 @@ Schritt 2 an still, bis Schritt 6 sie startet.
 1. Zwei Passwörter in die `.env` eintragen, jedes aus `openssl rand -hex 32`:
    `PORTFOLIXIR_OWNER_DB_PASSWORD` und `PORTFOLIXIR_APP_DB_PASSWORD`.
 2. Solange die Instanz noch läuft, die drei Zahlen notieren, die
-   „Wiederherstellung prüfen“ unten vergleicht: Die Vermögensseite und die API
+   „Wiederherstellung prüfen“ unten vergleicht: Die Dashboards und die API
    lesen sie nur aus einer laufenden Anwendung. Dann die Anwendung und den
    Begleiter anhalten, die Datenbank, die weiterläuft, sichern und ihre
    Trigger-Zahl notieren:
@@ -942,9 +942,10 @@ unten machen.
 ### Wiederherstellung prüfen
 
 Drei Zahlen vor der Sicherung und nach der Wiederherstellung vergleichen: den
-Gesamtwert, die Anzahl der Bestände und eine bekannte Position. Auf der
-Vermögensseite sind das die Summe oben, die Zeilen der Positionstabelle und eine
-beliebige Zeile daraus. Vergleiche auch die Zahl der Trigger der Datenbank,
+Gesamtwert, die Anzahl der Bestände und eine bekannte Position. Auf dem
+Dashboard Bestände sind das der Gesamtwert der Kennzahlen, die Zeilen der
+Positionen und eine beliebige Zeile daraus. Vergleiche auch die Zahl der
+Trigger der Datenbank,
 darunter die Append-only- und Audit-Journal-Wächter; eine Wiederherstellung,
 die keinen verloren hat, zeigt dieselbe Zahl:
 
@@ -1220,6 +1221,23 @@ merken“ drückst, und ein früheres „Crashes im Vergleich“ folgt jetzt der
 Ansicht des Dashboards, die es bisher überging. Ein Agent, der ein Layout mit
 `crashes` oder `rebounders` schreibt, wird abgelehnt, und die Meldung nennt
 `dips`. Zurück zum Release davor führt wie immer die Sicherung.
+
+**Die Seiten Vermögen und Cashflow gibt es nicht mehr** (#1620, ab dem
+Release mit Sprint 45). Dashboards zeigen alles, was dort stand, und ihre
+Adressen führen dorthin, ein Lesezeichen funktioniert also weiter:
+`/portfolio` öffnet Bestände, `/portfolio?tab=allocation` öffnet Allokation
+& Ziele, und `/cashflow`, jeder seiner Tabs und `/income` öffnen Cashflow
+oder dessen Abschnitt. Eine Ansicht, ein Zeitraum, ein Jahr und die
+Benchmarks in einem Link gehen mit. Eine Spanne von Tagen (`from=`, `to=`)
+und die Schalter eines Abschnitts (Reihe und Ebene des Diagramms, die
+Klassifizierung, Baum oder Positionen) gehen nicht mit. Eine Spanne behältst
+du als eigenen Zeitraum, die Schalter des Diagramms mit „Ansicht merken“;
+die Klassifizierung und die Positionen wählst du bei jedem Öffnen neu. Das
+Dashboard **Cashflow** kommt einmal ins Menü, beim ersten Start, nach den
+übrigen Start-Dashboards. Deine gespeicherten Dashboards bleiben, wie sie
+sind, und ein gelöschtes Start-Dashboard kommt nicht wieder: Seine Adresse
+öffnet dann die Seite, die die Vorlage anbietet. Sonst ändert sich nichts
+Gespeichertes, und die API liefert dieselben Zahlen.
 
 Beim Upgrade von 0.15.x oder älter erreichen vier Änderungen des
 Sicherheitsdurchgangs eine Instanz, die schon läuft. Prüfe sie vor dem `up`:

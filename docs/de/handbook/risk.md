@@ -11,9 +11,12 @@ order: 16
 
 ## Was du hier siehst
 
-Der Reiter **Risiko** unter Vermögen beantwortet eine Frage: Wie
-konzentriert ist das Portfolio, und wie stark schwankt es? Er misst die
-aktive Ansicht, die im Kopf steht, und berichtet, ohne zu empfehlen.
+Die Seite **Risiko** beantwortet eine Frage: Wie
+konzentriert ist das Portfolio, und wie stark schwankt es? Sie misst eine
+Ansicht, die im Kopf steht, und berichtet, ohne zu empfehlen. Gewählt wird
+die Ansicht auf dem Dashboard **Risiko**, über seinen Widgets, denn diese
+Seite hat kein Bedienelement dafür: **Regeln bearbeiten →** öffnet sie von
+dort in der Ansicht, die das Dashboard zeigt.
 
 Ganz oben steht **Eigene Regeln**: die Ober- und Untergrenzen und Bänder,
 die du selbst setzt, mit ihren Befunden, verletzte und nicht bestimmbare
@@ -46,7 +49,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 
 ### Risiko (Konzentration und Schwankung)
 
-Der Reiter **Risiko** im Bereich Vermögen zeigt zwei Dinge, die eine Frage
+Die Seite **Risiko** zeigt zwei Dinge, die eine Frage
 beantworten — wie konzentriert ist das Portfolio, und wie stark schwankt es —
 über der **steuerbaren Basis** der aktiven Ansicht (die Ansicht steht im Kopf).
 

@@ -11,7 +11,7 @@ order: 7
 
 ## What you see here
 
-Classifications sorts your securities into trees of categories: the built-in trees Asset class and Currency, which every security fills by itself, and any tree of your own, with names and colours you choose. The index has one row per tree with its categories and levels, how many securities are assigned and how many are not, and the target plan it carries; + creates a new tree. An open tree shows each category with its Positions, Value, Cost and Result, in euro, for the positions filed there today. The view switcher under the tree's name, Everything or one of your views, decides which positions every figure counts. Under a tree of your own, the Target plan section holds that view's target weight per category and its cash target. The drift against the plan is read on Wealth.
+Classifications sorts your securities into trees of categories: the built-in trees Asset class and Currency, which every security fills by itself, and any tree of your own, with names and colours you choose. The index has one row per tree with its categories and levels, how many securities are assigned and how many are not, and the target plan it carries; + creates a new tree. An open tree shows each category with its Positions, Value, Cost and Result, in euro, for the positions filed there today. The view switcher under the tree's name, Everything or one of your views, decides which positions every figure counts. Under a tree of your own, the Target plan section holds that view's target weight per category and its cash target. The drift against the plan is read on the dashboard Allocation & targets.
 
 {% include screenshot.html name="lookup-classifications-and-targets" alt="A classification tree with its categories and their figures, and the target plan below it." caption="Each category row shows Positions, Value, Cost and Result for what is filed in it today." %}
 
@@ -133,12 +133,13 @@ cost without the buys' fees and taxes, so the result is before them; a closed
 trade's cost on a security's Trades tab includes them (issue #1212). The
 basis line's ⓘ says so.
 
-A position is valued the way **Wealth** values it: at the newer of its
+A position is valued the way the dashboards value it: at the newer of its
 latest quote and its last own booked price (issue #1368; #1508). A security
 row valued at its trade price says "at trade price" beside its value, and the
 basis line ends on the rule ("prices: the newer of the latest quote and the
-last own booked price"), so a category's cost, value and result add up to what Wealth shows
-for the same positions. Only a position with neither a quote nor a trade of
+last own booked price"), so a category's cost, value and result add up to
+what the section **Positions** shows for the same positions. Only a position
+with neither a quote nor a trade of
 its own has no usable price. Such a position is left out of the category's
 **Value**, not counted as zero: the value is the sum of the priced positions,
 with how many it leaves out beneath ("without 1 position"), as the category
@@ -175,8 +176,8 @@ under and, when only its currency keeps it out, its cost in the currency it
 was paid in — the list this note shows.
 
 **The figures follow the view you pick** (#1091). Under the tree's name sits
-the view switcher Wealth has — **Everything**, one chip per view, and
-**Views** — and it is the screen's one scope. Pick a view and every figure of
+the view switcher — **Everything**, one chip per view, and **Views** — and
+it is the screen's one scope. Pick a view and every figure of
 a category row reads it: **Positions** and **Value** count only the positions
 the view holds, and **Cost** and **Result** are that view's result across
 every portfolio, in EUR, under the same rule — the read `GET
@@ -196,12 +197,13 @@ counts the others beside its name as **+N without holdings**; with the
 toggle off it lists every unsorted security. Its **Value** follows the
 categories' rule in every scope: the sum of the priced positions, with how
 many it leaves out beneath, and "—" only when none is priced. A view whose
-buckets match no account says so above the tree, in Wealth's words, instead of
-leaving every row at "—". A chip is a navigation, as on Wealth: the view you
-pick here is the active view on Wealth too, and the other way round. A dot on
+buckets match no account says so above the tree instead of
+leaving every row at "—". A chip is a navigation, and the view you pick here
+is remembered in this browser, for this page and Risk; a dashboard reads the
+view its own menu names. A dot on
 a chip marks a view that carries a plan for this tree — the plan the editor
-below shows, active or draft; a cash target alone is not a plan of this tree
-(Wealth's chips keep their own rule, below). If the view is deleted while the
+below shows, active or draft; a cash target alone is not a plan of this
+tree. If the view is deleted while the
 page is open (in another tab, or over the API), saving, creating or deleting
 a plan writes nothing: the page falls back to Everything and says so, and the
 answer at the top of the page names the view and says that nothing was saved
@@ -256,8 +258,8 @@ The states are:
   target stands below them as a row without a field ("changed above, counts
   here"). **Save plan** writes the category and position targets and never the
   cash target. A live **Σ** footer names both parts ("Σ Categories 95 % + cash
-  target 5 %") and shows the plan's sum, the one figure Wealth, the Overview
-  and the API read as well (see [What a plan sums to](#what-a-plan-sums-to)),
+  target 5 %") and shows the plan's sum, the one figure the dashboards and
+  the API read as well (see [What a plan sums to](#what-a-plan-sums-to)),
   updating on input: a ✓ at exactly 100%, a ✗
   with the yellow mismatch cue above 100%. A plan under 100% is a choice, not
   an error (ADR-0040): the Σ carries no mark, and a muted last row **Not
@@ -276,17 +278,18 @@ The states are:
   says which of the two happened ("Not deleted: “…” was activated in the
   meantime and steers this view. It is shown as it is now; delete it again if
   it should go."), and the editor shows the version as it is now. The
-  view's cash target stays and keeps steering: the Wealth page then shows the
+  view's cash target stays and keeps steering: the allocation then shows the
   cash row with its target and drift and no category targets, and the
   confirmation and the empty state say so ("The categories have no target.
-  Cash is measured against the view's cash target: 5 %."). The page falls
-  back to actual-only only when the view has no cash target either (no
+  Cash is measured against the view's cash target: 5 %."). The allocation
+  falls back to actual-only only when the view has no cash target either (no
   target, no drift).
 
 **A built-in tree has no plan editor.** Asset class and Currency can carry
 a plan all the same: it is written over the API or by the agent
 (`portfolixir.targets.set`), and the tree's page says so where the editor
-would stand. Wealth's no-plan hint says the same sentence instead of linking
+would stand. The allocation's no-plan hint says the same sentence instead of
+linking
 to a page without an editor. The row **Cash target of the view** stands only
 in the Target plan section, so on a built-in tree's page there is none; the
 view's cash target is set on the page of a tree of your own, or over the
@@ -313,7 +316,7 @@ positions only hides the rows; their values still save.
 #### What a plan sums to
 
 One rule says what a category's target is and what a plan sums to, and the
-plan editor, Wealth, the Overview, your own rules, the API and the MCP
+plan editor, the dashboards, your own rules, the API and the MCP
 tools all read that one answer (ADR-0040, amendment of 2026-12-05; before
 Sprint 37 the editor rolled a blank parent up from its children, and every
 other surface counted it as 0).
@@ -387,8 +390,8 @@ page's (ADR-0030, amendment of 2026-12-05):
   the save writes or clears one of its position targets, the category's own
   stored row follows their sum. When the save changes none of them, the row
   is left alone, also where it disagrees with the sum because another writer
-  (the API, the agent) stored it beside the positions. The Wealth page's
-  note "The position targets steer in …: their sum overrides the stored
+  (the API, the agent) stored it beside the positions. The allocation's note
+  "The position targets steer in …: their sum overrides the stored
   category weight." then stays until a save here changes one of that
   category's position targets, or the category's row is deleted, or set to
   the sum, over the API.
@@ -455,8 +458,9 @@ strategy is restructured without losing the old plan:
   **plan version picker** takes the plan's name's place in the editor's
   version row, beside **Duplicate plan**, once a scope has more than one
   version.
-- Editing and saving a **draft** never touches the active plan — the Wealth
-  page keeps following the active plan, and a hint in the editor says so. The
+- Editing and saving a **draft** never touches the active plan — the
+  allocation keeps following the active plan, and a hint in the editor says
+  so. The
   view's cash target is no part of a version: its row in the section's head
   stays open on a draft and on an archived version, and the draft's Σ counts
   the stored figure.
@@ -482,7 +486,7 @@ Every plan write is recorded in the audit journal.
 > **Migration note (ADR-0020).** The move to per-view plans is **loss-free**:
 > any pre-existing target weights and the former portfolio-wide cash target
 > become the **Gesamt** plan (`view = null`). Nothing changes in behaviour —
-> the existing setup simply appears under *Gesamt*, and the Wealth page reads
+> the existing setup simply appears under *Gesamt*, and the allocation reads
 > it under the **Total** view exactly as before. Named views start with **no
 > plan** until one is created or copied. *(Since #1091 every screen calls
 > this no-view scope **Everything**, German **Alles**.)*
@@ -509,7 +513,7 @@ not across every level.
 
 Targets stay **loose on purpose**: a weight can be set at the top level and at
 sub-levels without the app forcing them to add up. To keep that freedom while
-making divergence visible, the Wealth page shows two **advisory consistency
+making divergence visible, the allocation shows two **advisory consistency
 hints** — read-only, never blocking a save:
 
 - A subtle line under each parent that has child targets reads

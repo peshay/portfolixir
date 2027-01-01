@@ -169,5 +169,6 @@ Zuordnungsschritt](/de/handbook/imports.html#wertpapier-matching-und-der-zuordnu
   das Portfolio davon entfernt ist.
 - [Den Agenten verbinden](/de/guides/connect-agent.html), damit dein Agent
   die Daten liest, die du eben importiert hast.
-- Die Seite [Vermögen](/de/handbook/wealth.html) erklärt jede Zahl, die der
+- Die Seite [Bestände, Performance & Cashflow](/de/handbook/wealth.html)
+  erklärt jede Zahl, die der
   Import füllt.
