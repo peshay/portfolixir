@@ -35,9 +35,16 @@ defmodule Portfolixir.Crashes.Comparison do
 
   The closes, splits and rates of every security are read once for all windows
   (`Portfolixir.Portfolios.Performance.WindowSeries`), so the number of queries
-  follows neither the windows nor the securities.
+  does not follow the windows. The closes come a handful of securities at a
+  time, which bounds what the read holds in memory: a further query for each
+  further handful, and no other.
+
+  A row also names the day its security was first priced (`first_close_on`):
+  a fall that began earlier has no figure because there was no price yet, and
+  one that began later because its closes have a gap there.
   """
 
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.Crashes.PeakTrough
@@ -182,14 +189,14 @@ defmodule Portfolixir.Crashes.Comparison do
   defp compared(windows, securities, listing, request) do
     benchmark = listing.benchmark
     spans = Enum.map(windows, &spans(&1, request.today))
-    loaded = load(windows, List.wrap(benchmark) ++ securities, request.today)
-    reference = benchmark && cells(benchmark, loaded, spans)
+    {reference, measured} = measured(benchmark, securities, spans, request.today)
     held = MapSet.new(HeldSecurities.held_ids())
 
     rows =
-      if windows == [],
-        do: [],
-        else: Enum.map(securities, &row(&1, loaded, spans, reference, held))
+      Enum.map(measured, fn {security, cells} -> row(security, cells, spans, reference, held) end)
+
+    shown = rows |> ordered(request.order) |> cut(request.limit)
+    first = shown |> Enum.map(& &1.security.id) |> Quotes.first_dates()
 
     %{
       benchmark: Rankings.benchmark_read(benchmark),
@@ -199,7 +206,7 @@ defmodule Portfolixir.Crashes.Comparison do
       order: request.order,
       windows: Enum.map(spans, &window_read/1),
       reference: reference && %{security_id: benchmark.id, cells: reference},
-      rows: rows |> ordered(request.order) |> cut(request.limit) |> Enum.map(&row_read/1),
+      rows: Enum.map(shown, &row_read(&1, first)),
       securities: length(rows),
       basis: basis(benchmark, request)
     }
@@ -220,15 +227,29 @@ defmodule Portfolixir.Crashes.Comparison do
     }
   end
 
-  defp load([], _securities, _today), do: nil
+  # The benchmark's cells and each security with its own, over one walk of the
+  # stored closes; without a window there is no cell and no row.
+  defp measured(nil, _securities, [], _today), do: {nil, []}
+  defp measured(%Security{}, _securities, [], _today), do: {[], []}
 
-  defp load(windows, securities, today) do
-    oldest = windows |> Enum.map(& &1.start) |> Enum.min(Date)
-    WindowSeries.load(securities, Date.add(oldest, -WindowReturn.staleness_days()), today)
+  defp measured(benchmark, securities, spans, today) do
+    oldest = spans |> Enum.map(& &1.window.start) |> Enum.min(Date)
+    from = Date.add(oldest, -WindowReturn.staleness_days())
+
+    cells =
+      WindowSeries.map(List.wrap(benchmark) ++ securities, from, today, fn security, series ->
+        {security, Enum.map(spans, &cell(security, &1, series))}
+      end)
+
+    if benchmark do
+      [{_benchmark, reference} | measured] = cells
+      {reference, measured}
+    else
+      {nil, cells}
+    end
   end
 
-  defp row(%Security{} = security, loaded, spans, reference, held) do
-    cells = cells(security, loaded, spans)
+  defp row(%Security{} = security, cells, spans, reference, held) do
     pairs = if reference, do: Enum.zip([spans, cells, reference]), else: []
     counted = for {%{counted: true}, cell, market} <- pairs, do: {cell, market}
 
@@ -256,13 +277,6 @@ defmodule Portfolixir.Crashes.Comparison do
   defp back_first?(%{back_on: nil}, _market), do: false
   defp back_first?(_cell, %{back_on: nil}), do: true
   defp back_first?(cell, market), do: Date.compare(cell.back_on, market.back_on) == :lt
-
-  defp cells(_security, nil, _spans), do: []
-
-  defp cells(security, loaded, spans) do
-    series = WindowSeries.for_security(loaded, security)
-    Enum.map(spans, &cell(security, &1, series))
-  end
 
   defp cell(security, span, series) do
     %{key: span.key}
@@ -363,7 +377,11 @@ defmodule Portfolixir.Crashes.Comparison do
     })
   end
 
-  defp row_read(row), do: %{row | security: Rankings.security_read(row.security)}
+  defp row_read(row, first) do
+    row
+    |> Map.put(:first_close_on, Map.get(first, row.security.id))
+    |> Map.put(:security, Rankings.security_read(row.security))
+  end
 
   # -- the computation basis (AGENTS.md; ADR-0058 §6, J3 to J5) ----------------
 

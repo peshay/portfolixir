@@ -72,8 +72,9 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "include_manual, order (fell_less, back_first, name, or return, rise or days_back " <>
           "with a window's key, as return:<key>) and limit (8, at most 50). It answers the " <>
           "windows, newest first, the crash benchmark's own row as reference, and per " <>
-          "security a cell per window with the figures the rankings answer, plus fell_less " <>
-          "and back_first, each {count, n} over the finished detected windows",
+          "security the day of its first close, first_close_on, a cell per window with the " <>
+          "figures the rankings answer, plus fell_less and back_first, each {count, n} over " <>
+          "the finished detected windows",
         "GET /api/v1/widgets (portfolixir.dashboards.list): the kind crash_chart is titled " <>
           "Dips and crashes and its source names GET /api/v1/crashes?min_depth=dip; its " <>
           "key, its sizes and a stored layout with it are as they were. The kind dips, Dips " <>

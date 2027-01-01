@@ -1532,8 +1532,12 @@ gesendet:
   hat), `measured_to`, der Tag, bis zu dem die Anstiege daneben gemessen sind,
   `rise_provisional` (`true`, solange die Erholungsspanne nicht zu Ende ist
   oder das Fenster noch läuft) und `completes_on`;
-- `rows` — höchstens `limit`, je mit `security`, `held`, `cells` in der
-  Reihenfolge der Fenster und den beiden Zählungen;
+- `rows` — höchstens `limit`, je mit `security`, `held`, `first_close_on`,
+  `cells` in der Reihenfolge der Fenster und den beiden Zählungen.
+  `first_close_on` ist der Tag des ersten gespeicherten Schlusskurses über 0,
+  `null` ohne einen: Sagt eine Zelle `no_close_at_start`, heißt ein späterer
+  Tag, dass das Wertpapier noch keinen Kurs hatte, ein früherer, dass seine
+  Kurse dort eine Lücke haben;
 - eine Zelle — `key`, `return` (die Kursrendite in EUR von `start` bis
   `trough`) und `rise` mit `back_on`, `days_back` und `not_yet`: die Zahlen,
   die die Ranglisten dieses Fensters für das Wertpapier liefern, auf die

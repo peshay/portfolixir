@@ -68,11 +68,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
     do: signed_percent(rise) <> " " <> if(days, do: "#{days} T", else: "noch nicht")
 
   # A row's cells: only the running fall runs, another without a close at its
-  # end has no price.
-  defp figures(cells, windows, mode) do
+  # end has no price, nor has one that began when the security was priced.
+  defp figures(%{"cells" => cells} = row, windows, mode) do
     for {cell, window} <- Enum.zip(cells, windows) do
-      shown = figure(cell, mode)
-      if shown == "läuft" and not window["provisional"], do: "kein Kurs", else: shown
+      young = (row["first_close_on"] || "") > window["start"]
+
+      case figure(cell, mode) do
+        "läuft" -> if window["provisional"], do: "läuft", else: "kein Kurs"
+        "zu jung" -> if young, do: "zu jung", else: "kein Kurs"
+        shown -> shown
+      end
     end
   end
 
@@ -94,7 +99,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   # - At XL the six newest falls, at L the three newest, newest first; each
   #   cell is GET /api/v1/crashes/comparison's return („Gefallen“), or its rise
   #   over the days until back („Erholt“), „noch nicht“ for one not back yet
-  #   and „zu jung“ for one without a close at the start.
+  #   and „zu jung“ for one whose closes start after the high.
   # - The benchmark's row is first and says „(Vergleich)“, without a count.
   # - A row's count is the read's fell_less or back_first with its n, over the
   #   same six falls at both sizes, which its head says; „—“ where n is 0.
@@ -132,7 +137,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   # Acceptance criteria:
   # - A fall is named by its name over the month of its low, an unnamed one by
   #   the month it began in; the running one says „läuft“.
-  # - The head's tooltip names its days whole.
+  # - The head's tooltip names its days whole, and the name runs in its own
+  #   direction, so that one written from the right is cut at its end.
   # - In „Erholt“ a fall whose three months are not over says „bis heute“, and
   #   its tooltip when they are.
   test "a column names its fall and says when its figure can still move" do
@@ -140,6 +146,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
 
     heads = fn view ->
       drawn = "XL" |> read(view) |> draw("XL", view)
+
+      assert length(Floki.find(drawn, "th[data-key] bdi[data-name-slot]")) ==
+               length(Floki.find(drawn, "th[data-key]"))
 
       for head <- Floki.find(drawn, "th[data-key]") do
         {hd(Floki.attribute(head, "data-key")), text(head), attribute(head, "button", "title")}
@@ -173,10 +182,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
 
   # Acceptance criteria:
   # - A cell without a figure says why in a word, whole in its tooltip: „zu
-  #   jung“ without a close at the start, „kein Kurs“ without one at the low,
-  #   „kein EUR-Kurs“ without an exchange rate, „läuft“ where the fall runs.
-  #   A security priced at the high but on no day down to the low is not too
-  #   young: „Erholt“ says „kein Kurs“ beside the figure „Gefallen“ has.
+  #   jung“ where the closes start after the high, „kein Kurs“ without one at
+  #   the high or at the low, „kein EUR-Kurs“ without an exchange rate, „läuft“
+  #   where the fall runs. A security priced before the fall is not too young:
+  #   one whose closes stopped, and in „Erholt“ one without a close on any day
+  #   down to the low.
   # - A figure of 0 carries no shade; one above or below it a shade of its
   #   sign, in six steps that end at 30 %. Two figures that read the same have
   #   the same shade.
@@ -184,7 +194,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
     falls_world!()
     card = read("L", @fall)
 
-    with_cell = fn view, cell, window ->
+    with_cell = fn view, cell, window, since ->
       [first | falls] = card.windows
       [row | _] = card.rows
       [old | cells] = row.cells
@@ -194,7 +204,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
       changed = %{
         card
         | windows: [Map.merge(first, window) | falls],
-          rows: [%{row | cells: [cell | cells]}]
+          rows: [%{row | cells: [cell | cells], first_close_on: since}]
       }
 
       drawn = draw(changed, "L", view)
@@ -204,31 +214,43 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
 
     title = fn cell -> cell |> List.wrap() |> Floki.attribute("title") |> List.first() end
     finished = %{provisional: false}
+    [%{start: high} | _] = card.windows
+    later = Date.add(high, 1)
 
     for {view, field, reason, window, word, whole} <- [
-          {@fall, :return, "no_close_at_start", finished, "zu jung", "Hoch"},
+          {@fall, :return, "no_close_at_start", finished, "zu jung",
+           "beginnen erst nach dem Hoch"},
           {@fall, :return, "no_close_at_end", finished, "kein Kurs", "Tief"},
           {@fall, :return, "no_fx_rate", finished, "kein EUR-Kurs", "Wechselkurs"},
           {@recovery, :rise, "no_close_at_end", %{provisional: true}, "läuft", "läuft"},
           {@recovery, :rise, "no_close_at_end", finished, "kein Kurs", Format.date(day(0))},
-          {@recovery, :rise, "no_close_at_start", %{provisional: true}, "zu jung", "Hoch"}
+          {@recovery, :rise, "no_close_at_start", %{provisional: true}, "zu jung", "beginnen"}
         ] do
-      cell = with_cell.(view, %{field => nil, :"#{field}_reason" => reason}, window)
+      cell = with_cell.(view, %{field => nil, :"#{field}_reason" => reason}, window, later)
       assert {reason, text(cell)} == {reason, word}
       assert title.(cell) =~ whole
       assert Floki.attribute(cell, "data-step") == []
     end
 
-    priced = %{
-      return: Decimal.new("0"),
-      return_reason: nil,
-      rise: nil,
-      rise_reason: "no_close_at_start"
-    }
+    unpriced = %{return: nil, return_reason: "no_close_at_start", rise: nil}
+    stopped = Map.put(unpriced, :rise_reason, "no_close_at_start")
 
-    between = with_cell.(@recovery, priced, finished)
-    assert text(between) == "kein Kurs"
-    assert title.(between) == "Kein Schlusskurs zwischen dem Hoch und dem Tief"
+    for view <- [@fall, @recovery], since <- [high, Date.add(high, -900), nil] do
+      cell = with_cell.(view, stopped, finished, since)
+      assert {view, since, text(cell)} == {view, since, "kein Kurs"}
+
+      assert title.(cell) ==
+               "Kein Schlusskurs in den sieben Tagen bis zum Hoch am #{Format.date(high)}"
+    end
+
+    for fall <- [
+          %{return: Decimal.new("0"), return_reason: nil},
+          %{return_reason: "no_close_at_end"}
+        ] do
+      cell = with_cell.(@recovery, Map.merge(stopped, fall), finished, high)
+      assert text(cell) == "kein Kurs"
+      assert title.(cell) == "Kein Schlusskurs zwischen dem Hoch und dem Tief"
+    end
 
     for {figure, step} <- [
           {"0", nil},
@@ -245,7 +267,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
           {"0.07", "rise-2"},
           {"1.4", "rise-6"}
         ] do
-      cell = with_cell.(@fall, %{return: Decimal.new(figure), return_reason: nil}, %{})
+      cell = with_cell.(@fall, %{return: Decimal.new(figure), return_reason: nil}, %{}, high)
       assert {figure, List.first(Floki.attribute(cell, "data-step"))} == {figure, step}
       assert text(cell) == signed_percent(figure)
     end
@@ -404,7 +426,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
                for(
                  row <- read["rows"],
                  do:
-                   {row["security"]["name"], figures(row["cells"], read["windows"], view.mode),
+                   {row["security"]["name"], figures(row, read["windows"], view.mode),
                     counted(row[count])}
                )
 
@@ -443,8 +465,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   # Acceptance criteria:
   # - „Im Depot“ is the widget's view, else every depot; „Katalog“ the whole
   #   catalogue whatever the view. Anything else reads „Im Depot“.
-  # - An order by a fall the answer no longer shows falls back to the view's
-  #   own count, and the answer says which order it has.
+  # - An order by a fall the answer no longer shows, or that the tile does not
+  #   draw, falls back to the view's own count, and the answer says which order
+  #   it has.
   test "the read follows the view, the switch and the head, and never fails on a stale order" do
     %{keys: keys} = falls_world!()
     view = view!("Synthetic Empty View", [])
@@ -464,6 +487,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
     assert order.(@recovery, {keys.sixth, :days}) == "days_back:" <> keys.sixth
     assert order.(@fall, {keys.sixth, :days}) == "return:" <> keys.sixth
     assert order.(@fall, {keys.first, :figure}) == "fell_less"
+    assert order.(@fall, {keys.fourth, :figure}) == "fell_less"
+    assert read("XL", @fall, %{sort: {keys.fourth, :figure}}).order == "return:" <> keys.fourth
     assert order.(@recovery, {"d:0:2001-01-01", :figure}) == "back_first"
     assert order.(%{@fall | depth: "crash"}, {keys.last, :figure}) == "fell_less"
     assert order.(@recovery, :name) == "name"

@@ -202,6 +202,21 @@ defmodule Portfolixir.Catalog.Quotes do
   end
 
   @doc """
+  The day of each security's first positive close, whatever its age, in one
+  query: `%{security_id => date}`; a security without one is absent.
+  """
+  @spec first_dates([integer()]) :: %{integer() => Date.t()}
+  def first_dates(security_ids) when is_list(security_ids) do
+    SecurityQuote
+    |> where([q], q.security_id in ^security_ids)
+    |> positive_only(positive: true)
+    |> group_by([q], q.security_id)
+    |> select([q], {q.security_id, min(q.date)})
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  @doc """
   The security-level split events (ADR-0028), ascending by effective date:
   `[%{date: Date.t(), ratio: {p, q}}]`. The per-portfolio fan-out rows of one
   booking share `(security_id, date, normalized ratio)`, so they deduplicate

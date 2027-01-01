@@ -334,9 +334,9 @@ msgstr ""
 #: lib/portfolixir_web/components/app_shell.ex:287
 #: lib/portfolixir_web/components/app_shell.ex:649
 #: lib/portfolixir_web/live/dashboard/widgets/crash_windows.ex:101
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:194
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:200
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:249
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:223
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:229
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:278
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:479
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:1193
 #: lib/portfolixir_web/live/dashboard_live.ex:6359
@@ -6550,8 +6550,8 @@ msgid "Two steps: 1. Create buckets — tags on depots, cash accounts and positi
 msgstr ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:106
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:192
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:247
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:221
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:276
 #: lib/portfolixir_web/live/journal/row.ex:103
 #: lib/portfolixir_web/live/new_dashboard_live.ex:313
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:604
@@ -6678,9 +6678,10 @@ msgstr ""
 msgid "Reset"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:398
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:417
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:423
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:414
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:424
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:438
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:444
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:719
 #: lib/portfolixir_web/live/securities/bond_strip.ex:285
 #: lib/portfolixir_web/live/securities_live.ex:5437
@@ -17122,7 +17123,7 @@ msgstr ""
 msgid "no comparison: no crash benchmark chosen"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:366
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:373
 #: lib/portfolixir_web/live/risk/crash_section.ex:982
 #, elixir-autogen, elixir-format
 msgid "not yet"
@@ -17268,7 +17269,7 @@ msgctxt "crash list"
 msgid "Winners"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:334
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:363
 #: lib/portfolixir_web/live/risk/crash_section.ex:710
 #, elixir-autogen, elixir-format
 msgctxt "crash universe"
@@ -17436,7 +17437,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/portfolixir_web/components/cycle_chart.ex:867
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:361
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:368
 #, elixir-autogen, elixir-format
 msgid "%{days} d"
 msgstr ""
@@ -18718,7 +18719,7 @@ msgid "No classification to steer by yet."
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:257
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:402
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:431
 #, elixir-autogen, elixir-format
 msgid "No crash benchmark chosen: the windows are detected on its closes."
 msgstr ""
@@ -18817,7 +18818,7 @@ msgid_plural "latest of %{count}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:335
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:364
 #, elixir-autogen, elixir-format
 msgctxt "crash universe"
 msgid "Catalogue"
@@ -19275,7 +19276,7 @@ msgid "Categories ±%{pp} pp or more off their target weight, at every tree leve
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:547
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:242
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:271
 #, elixir-autogen, elixir-format
 msgid "About “%{widget}”"
 msgstr ""
@@ -19714,7 +19715,7 @@ msgstr ""
 msgid "Too few closes of the crash benchmark in this period to draw a line."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:308
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:314
 #, elixir-autogen, elixir-format
 msgid "measured to today, complete on %{date}"
 msgstr ""
@@ -21530,14 +21531,14 @@ msgstr ""
 msgid "last close %{distance} below the high"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:304
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:310
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:404
 #, elixir-autogen, elixir-format
 msgctxt "crash depth"
 msgid "Crash"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:303
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:309
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:403
 #: lib/portfolixir_web/live/risk/crash_section.ex:908
 #, elixir-autogen, elixir-format
@@ -21546,14 +21547,14 @@ msgid "Dip"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:326
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:329
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:358
 #, elixir-autogen, elixir-format
 msgctxt "crash depth"
 msgid "From 10%"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:325
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:328
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:357
 #, elixir-autogen, elixir-format
 msgctxt "crash depth"
 msgid "From 5%"
@@ -21565,95 +21566,95 @@ msgctxt "widget kind"
 msgid "Dips and crashes"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:417
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:446
 #, elixir-autogen, elixir-format
 msgid "%{count} more · at full size"
 msgid_plural "%{count} more · at full size"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:326
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:332
 #, elixir-autogen, elixir-format
 msgid "Back first"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:399
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:428
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the comparison."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:311
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:340
 #, elixir-autogen, elixir-format
 msgid "Each column is a fall of the crash benchmark, from its high to its low, the newest first. “Fell” is the price return in EUR between those two days, “Recovered” the rise from the security's own low to three months after the benchmark's, over the days until its old price was back. GET /api/v1/crashes/comparison."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:193
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:199
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:248
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:222
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:228
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:277
 #, elixir-autogen, elixir-format
 msgid "Falls"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:327
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:333
 #, elixir-autogen, elixir-format
 msgid "Fell less"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:338
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:344
 #, elixir-autogen, elixir-format
 msgid "In how many finished falls, of the newest %{count}, the security fell less than the benchmark. A running fall is not counted"
 msgid_plural "In how many finished falls, of the newest %{count}, the security fell less than the benchmark. A running fall is not counted"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:330
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:336
 #, elixir-autogen, elixir-format
 msgid "In how many finished falls, of the newest %{count}, the security was back at its old price before the benchmark. A running fall is not counted"
 msgid_plural "In how many finished falls, of the newest %{count}, the security was back at its old price before the benchmark. A running fall is not counted"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:404
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:425
 #, elixir-autogen, elixir-format
 msgid "No close in the seven days up to the high on %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:424
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:445
 #, elixir-autogen, elixir-format
 msgid "No close in the seven days up to the low on %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:408
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:429
 #, elixir-autogen, elixir-format
 msgid "No exchange rate to EUR is stored for these days"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:407
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:436
 #, elixir-autogen, elixir-format
 msgid "No fall from 10% in the closes of %{benchmark}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:410
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:439
 #, elixir-autogen, elixir-format
 msgid "No fall from 5% in the closes of %{benchmark}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:412
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:441
 #, elixir-autogen, elixir-format
 msgid "No other security in the catalogue."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:317
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:346
 #, elixir-autogen, elixir-format
 msgid "Only what is held or in the catalogue today is in the table: a security that failed and was removed is missing, so the rows read better than the past was. A count of past falls says nothing about the next one."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:423
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:452
 #, elixir-autogen, elixir-format
 msgid "Price return in EUR"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:420
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:449
 #, elixir-autogen, elixir-format
 msgid "Rise over 3 months"
 msgstr ""
@@ -21663,104 +21664,104 @@ msgstr ""
 msgid "Sort by name"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:322
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:328
 #, elixir-autogen, elixir-format
 msgid "Sort by the return, the highest first"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:321
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:327
 #, elixir-autogen, elixir-format
 msgid "Sort by the rise"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:247
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:253
 #, elixir-autogen, elixir-format
 msgid "Sorted by %{fall}, the fewest days until back first."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:241
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:247
 #, elixir-autogen, elixir-format
 msgid "Sorted by %{fall}, the highest return first."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:244
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:250
 #, elixir-autogen, elixir-format
 msgid "Sorted by %{fall}, the highest rise first."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:232
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:238
 #, elixir-autogen, elixir-format
 msgid "Sorted by name."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:319
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:325
 #, elixir-autogen, elixir-format
 msgid "Sorted by the days until back; press again for the rise"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:316
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:322
 #, elixir-autogen, elixir-format
 msgid "Sorted by the rise; press again for the days until back"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:238
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:244
 #, elixir-autogen, elixir-format
 msgid "Sorted by “Back first”, the most often first."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:235
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:241
 #, elixir-autogen, elixir-format
 msgid "Sorted by “Fell less”, the most often first."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:314
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:343
 #, elixir-autogen, elixir-format
 msgid "The count is over the finished falls in which both prices are known: a running fall can still go lower and is not counted. An equal figure is not better."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:404
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:433
 #, elixir-autogen, elixir-format
 msgid "This view no longer exists."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:361
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:368
 #, elixir-autogen, elixir-format
 msgid "back after %{count} day"
 msgid_plural "back after %{count} days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:420
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:449
 #, elixir-autogen, elixir-format
 msgid "days until back under it"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:254
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:260
 #, elixir-autogen, elixir-format
 msgid "from %{month}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:294
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:300
 #, elixir-autogen, elixir-format
 msgid "high %{high}, low %{low}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:287
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:293
 #, elixir-autogen, elixir-format
 msgid "high %{high}, low %{low}, back %{back}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:281
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:287
 #, elixir-autogen, elixir-format
 msgid "high %{high}, low so far %{low}, running"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:313
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:319
 #, elixir-autogen, elixir-format
 msgid "measured to %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:310
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:316
 #, elixir-autogen, elixir-format
 msgid "measured to today"
 msgstr ""
@@ -21772,32 +21773,32 @@ msgid_plural "newest %{count}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:408
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:429
 #, elixir-autogen, elixir-format
 msgid "no EUR price"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:423
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:452
 #, elixir-autogen, elixir-format
 msgid "no verdict"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:426
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:455
 #, elixir-autogen, elixir-format
 msgid "securities held today"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:259
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:265
 #, elixir-autogen, elixir-format
 msgid "to date"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:425
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:454
 #, elixir-autogen, elixir-format
 msgid "today's catalogue"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:403
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:418
 #, elixir-autogen, elixir-format
 msgid "too young"
 msgstr ""
@@ -21808,20 +21809,20 @@ msgctxt "dips"
 msgid "(benchmark)"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:324
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:353
 #, elixir-autogen, elixir-format
 msgctxt "dips"
 msgid "Fell"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:324
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:353
 #, elixir-autogen, elixir-format
 msgctxt "dips"
 msgid "Recovered"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:258
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:411
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:264
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:432
 #, elixir-autogen, elixir-format
 msgctxt "dips"
 msgid "running"
@@ -21833,22 +21834,22 @@ msgctxt "widget kind"
 msgid "Dips compared"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:417
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:438
 #, elixir-autogen, elixir-format
 msgid "No close in the seven days up to %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:412
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:433
 #, elixir-autogen, elixir-format
 msgid "The fall is running, and no close stands for its last day yet"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:349
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:355
 #, elixir-autogen, elixir-format
 msgid "%{met} of %{n}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:339
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:368
 #, elixir-autogen, elixir-format
 msgid "View kept: the widget opens with “%{mode}”, “%{depth}”."
 msgstr ""
@@ -21873,14 +21874,14 @@ msgstr ""
 msgid "Rule: high → low in the crash benchmark's close, a dip from 5 %, a crash from 10 % · crash benchmark"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:265
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:294
 #, elixir-autogen, elixir-format
 msgid "Show all %{count} securities"
 msgid_plural "Show all %{count} securities"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:264
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:293
 #, elixir-autogen, elixir-format
 msgid "Show fewer securities"
 msgstr ""
@@ -21898,12 +21899,17 @@ msgctxt "dashboard template"
 msgid "the falls and the recoveries compared, short tops and flops"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:398
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:414
 #, elixir-autogen, elixir-format
 msgid "No close between the high and the low"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:414
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:443
 #, elixir-autogen, elixir-format
 msgid "No other security is held today."
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:418
+#, elixir-autogen, elixir-format
+msgid "Its closes start after the high on %{date}"
 msgstr ""

@@ -11,6 +11,7 @@ defmodule Portfolixir.Crashes.ComparisonTest do
 
   import Portfolixir.CrashFixtures, only: [choose_crash_benchmark!: 1, manual_window!: 3]
   import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
+  import Portfolixir.StoredRows, only: [store_close!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -415,9 +416,11 @@ defmodule Portfolixir.Crashes.ComparisonTest do
   end
 
   # Acceptance criteria (the plan's D-1.4): the read asks the database as many
-  # times for four falls as for one, and for six securities as for two.
+  # times for four falls as for one, and for six securities as for two. The
+  # closes alone come twenty securities at a time, so that what the read holds
+  # does not grow with the depot: one query more for each further twenty.
   test "the number of queries follows neither the falls nor the securities" do
-    world!()
+    %{index: index} = world!()
 
     count = fn universe, opts ->
       {_comparison, queries} = capture_queries(fn -> compare!(universe, opts) end)
@@ -434,6 +437,45 @@ defmodule Portfolixir.Crashes.ComparisonTest do
     end
 
     assert count.("catalogue", min_depth: :dip, windows: 20) == one
+
+    for n <- 5..19 do
+      security = create_security!(name: "Synthetic More #{n}", ticker: "SM#{n}")
+      put_quotes!(security, [{~D[2025-03-03], "10"}, {~D[2025-04-07], "#{n}"}])
+    end
+
+    {comparison, queries} = capture_queries(fn -> compare!("catalogue", min_depth: :dip) end)
+    assert comparison.securities > 20
+    assert length(queries) == one + 1
+
+    for %{security: %{name: "Synthetic More " <> n}, cells: cells} <- comparison.rows do
+      fall = Enum.find(cells, &(&1.key == key(index, :running)))
+      risen = n |> Decimal.new() |> Decimal.div(10) |> Decimal.sub(1)
+      assert {n, Decimal.equal?(fall.return, risen)} == {n, true}
+    end
+
+    ids = for %{params: params} <- queries, list when is_list(list) <- params, do: length(list)
+    assert 20 in ids
+  end
+
+  # User story (Sprint 44, closing act, lens 2):
+  # As the operator with a security whose closes stopped, or come once a month,
+  # I want the row to say since when it is priced,
+  # so that a fall without a figure is not taken for one before its time.
+  #
+  # Acceptance criteria:
+  # - A row names the day of the security's first close above 0, whatever the
+  #   falls shown; nil for one that has none.
+  test "a row says since when its security is priced" do
+    %{steady: steady, young: young} = world!()
+    unpriced = create_security!(name: "Synthetic Unpriced", ticker: "SUP")
+    store_close!(unpriced, ~D[2024-01-02], "0")
+
+    comparison = compare!("catalogue", windows: 1)
+    first = fn security -> row(comparison, security).first_close_on end
+
+    assert first.(steady) == ~D[2023-01-10]
+    assert first.(young) == ~D[2024-12-02]
+    assert first.(unpriced) == nil
   end
 
   # Acceptance criteria (AGENTS.md, the computation basis; ADR-0058 §7, §8):
