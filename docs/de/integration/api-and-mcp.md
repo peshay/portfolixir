@@ -6734,9 +6734,9 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   `key` (der stabile String, den ein Layout nennt: `total_value`,
   `data_quality`, `due`, `off_target`, `performance`, `movers`, `snapshots`,
   `allocation_drift`, `bitcoin_cycle`, `sale_review`, seit Sprint 44
-  `dips`, seit Sprint 32 auch `distance_to_high`, `crash_chart` und die
-  Abschnitte der Start-Dashboards Allokation & Ziele, `summary_line` und
-  `allocation`, Snapshots, `snapshot_comparison` und `snapshot_list`,
+  `dips`, seit Sprint 32 auch `distance_to_high`, `crash_chart`, der
+  Abschnitt des Start-Dashboards Allokation & Ziele, `allocation`, die
+  Abschnitte von Snapshots, `snapshot_comparison` und `snapshot_list`,
   Risiko, `own_rules`, `key_figures`, `crash_section`, `top_holdings`,
   `concentration` und `asset_class_limits`, und Bestände,
   `performance` in `row`, `wealth_key_figures`, `data_notes`, `contribution`, `positions` und
@@ -6954,6 +6954,15 @@ Bildschirm speichert **Ansicht merken** neben den Schaltern beide durch
 dasselbe Ersetzen und entfernt beide, wo sie `ttwror` und `total` zeigen;
 ein Schalter allein speichert nichts.
 
+**In welcher Form die „Kennzahlen“ stehen** (Sprint 46; dritte Änderung von
+ADR-0062 vom 01.01.2027, Punkt 8; additiv). Ein Element der Art
+`wealth_key_figures` in der Größe `row` nimmt `settings.form`: `full`, als das
+ein Element ohne die Angabe gilt, oder `line`, eine Zeile mit dem Gesamtwert
+inkl. Cash, der Cashquote und der TTWROR des Zeitraums. In `S` und `M` und an
+einer anderen Art wird es als `unknown_setting` abgelehnt. Es ersetzt die Art
+`summary_line`, deren gespeicherte Elemente eine Migration an ihrem Platz
+verwandelt hat.
+
 **Womit „Dips im Vergleich“ öffnet** (Sprint 44; Änderung von ADR-0062 vom
 01.01.2027, Punkt 3; Eintrag 49 des Vertrags, additiv). Ein Element der Art
 `dips` nimmt in `L` und `XL` `mode`, die Tabelle, `fall` oder `recovery`, und
@@ -7029,18 +7038,20 @@ Element lehnt den Schreibzugriff ab: `422` `{"errors": {"layout":
 [<Meldung>], "layout_item": {"index", "field", "reason"}}}`, `index` die
 Stelle des Elements in der Liste (ab 0), `field` der Schlüssel (`kind`,
 `size`, `col`, `row`, `settings`, `settings.view_id`, `settings.period`,
-`settings.mode`, `settings.level`, `settings.depth`) und `reason` eines von `unknown_kind`,
-`replaced_kind` (`crashes` und `rebounders`, seit Sprint 44 `dips`, das
-zweite mit `settings.mode` `recovery`), `unsupported_size`, `off_grid`,
+`settings.mode`, `settings.level`, `settings.depth`, `settings.form`) und
+`reason` eines von `unknown_kind`, `replaced_kind` (`crashes` und `rebounders`,
+seit Sprint 44 `dips`, das zweite mit `settings.mode` `recovery`, und
+`summary_line`, seit Sprint 46 `wealth_key_figures` mit `settings.form`
+`line`), `unsupported_size`, `off_grid`,
 `overlap` (mit `other`, dem Index des früheren Elements, auf das es trifft),
 `unknown_view`, `no_view` (eine View an einer Art, die keine nimmt),
 `no_period` (ein angehefteter Zeitraum an einer Art ohne Zeitraum),
 `unsupported_period`, `unknown_period` (ein Pin `saved:<id>`, der keinen
 gespeicherten eigenen Zeitraum nennt), `unknown_key` (ein Schlüssel, den
 ein Element nicht nimmt: Ein Element nennt keine Route), `unknown_setting`
-(darunter `mode`, `level` und `depth` an einer Art oder Größe, die keines
-behält), `unsupported_value` (ein `mode`, ein `level` oder ein `depth`, das
-sein Schalter nicht anbietet), `missing`,
+(darunter `mode`, `level`, `depth` und `form` an einer Art oder Größe, die
+keines behält), `unsupported_value` (ein `mode`, ein `level`, ein `depth` oder
+ein `form`, das sein Schalter nicht anbietet), `missing`,
 `not_an_integer`, `not_an_object`, `too_many_items` (41 Elemente oder mehr,
 `index` 40) oder `not_a_list`. Nichts wird repariert oder verschoben. Ein
 Name über 60 Zeichen, mit einem Steuerzeichen oder leer liefert `422` und

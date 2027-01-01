@@ -284,6 +284,11 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
 
     due = item("due", "S", 1, 1)
 
+    replaced =
+      "was replaced by another widget kind: crashes is dips, rebounders is dips with " <>
+        "settings.mode recovery, and summary_line is wealth_key_figures at row with " <>
+        "settings.form line"
+
     for {layout, item, message} <- [
           {[due, item("due", "S", 11, 1)],
            %{"index" => 1, "field" => "col", "reason" => "off_grid"}, "is off the grid"},
@@ -291,9 +296,10 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
            "overlaps another widget"},
           # Sprint 44 W3: a layout kept since before the kind dips.
           {[due, item("rebounders", "L", 1, 3)],
-           %{"index" => 1, "field" => "kind", "reason" => "replaced_kind"},
-           "was replaced by the widget kind dips: crashes is dips, and rebounders is dips " <>
-             "with settings.mode recovery"},
+           %{"index" => 1, "field" => "kind", "reason" => "replaced_kind"}, replaced},
+          # Sprint 46 W2: one kept since before the line was a form.
+          {[due, item("summary_line", "row", 1, 3)],
+           %{"index" => 1, "field" => "kind", "reason" => "replaced_kind"}, replaced},
           {%{"0" => due}, %{"index" => nil, "field" => nil, "reason" => "not_a_list"},
            "must be a list of widgets"}
         ] do
@@ -335,14 +341,15 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   # User story (ADR-0062's amendments of 2026-12-31 and 2027-01-01, point 3 of
   # each):
   # As the agent the operator runs,
-  # I want to store the view the section „Performance“ and „Dips im Vergleich“
-  # open with, and to read it back,
+  # I want to store the view the section „Performance“, „Dips im Vergleich“ and
+  # „Kennzahlen“ open with, and to read it back,
   # so that I hand the operator a dashboard that opens on the view we chose.
   #
   # Acceptance criteria:
   # - `settings.mode` and `settings.level` on a `performance` item at `row`,
-  #   `settings.mode` and `settings.depth` on a `dips` item, are stored and
-  #   answered as sent; sent without them, the item's settings stay empty.
+  #   `settings.mode` and `settings.depth` on a `dips` item, `settings.form` on
+  #   a `wealth_key_figures` item at `row`, are stored and answered as sent;
+  #   sent without them, the item's settings stay empty.
   # - A value no switch offers, another kind and another size answer 422 with
   #   the item's index, the setting and the reason, and write nothing.
   # What each setting takes, on which kind, is layout_test.exs.
@@ -353,7 +360,8 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
 
     taken =
       "is not a value this setting takes: on performance mode is ttwror or value and level is " <>
-        "total, category or security; on dips mode is fall or recovery and depth is dip or crash"
+        "total, category or security; on dips mode is fall or recovery and depth is dip or " <>
+        "crash; on wealth_key_figures form is full or line"
 
     layout = fn kind, size, settings ->
       [item("performance", "row", 1, 1), item(kind, size, 1, 2, settings)]
@@ -367,6 +375,10 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
             {"contribution", "row", kept, "settings.level", "unknown_setting",
              "is not a setting a widget takes"},
             {"performance", "XL", kept, "settings.level", "unknown_setting",
+             "is not a setting a widget takes"},
+            {"wealth_key_figures", "row", %{"form" => "short"}, "settings.form",
+             "unsupported_value", taken},
+            {"wealth_key_figures", "M", %{"form" => "line"}, "settings.form", "unknown_setting",
              "is not a setting a widget takes"}
           ] do
         fields = %{"name" => "N", "layout" => layout.(kind, size, settings)}
@@ -377,18 +389,28 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
                }
       end
 
-    assert length(refused) == 4
+    assert length(refused) == 6
     assert Dashboards.list_dashboards() == []
 
     turned = item("dips", "L", 1, 3, %{"mode" => "recovery", "depth" => "crash"})
-    fields = %{"name" => "Verlauf", "layout" => layout.("performance", "row", kept) ++ [turned]}
+    line = item("wealth_key_figures", "row", 1, 7, %{"form" => "line"})
+
+    fields = %{
+      "name" => "Verlauf",
+      "layout" => layout.("performance", "row", kept) ++ [turned, line]
+    }
+
     %{"data" => created} = send_dashboard(conn, :post, "/api/v1/dashboards", fields, 201)
 
     %{"data" => read} =
       conn |> api_conn() |> get("/api/v1/dashboards/#{created["id"]}") |> json_response(200)
 
     for data <- [created, read],
-        do: assert(Enum.map(data["layout"], & &1["settings"]) == [%{}, kept, turned["settings"]])
+        do:
+          assert(
+            Enum.map(data["layout"], & &1["settings"]) ==
+              [%{}, kept, turned["settings"], line["settings"]]
+          )
   end
 
   # User story (ADR-0062 §2):

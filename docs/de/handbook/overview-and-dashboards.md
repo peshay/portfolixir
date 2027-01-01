@@ -372,11 +372,14 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   derselben Größe, das zweite öffnet mit „Erholt“. Die Listen eines einzelnen
   Rückgangs stehen wie zuvor auf der Seite Risiko.
 - **Die Abschnitte von „Allokation & Ziele“** (Sprint 32 W2), in der Größe
-  „Zeile“: **Kennzahlen-Zeile**
-  ist die Zeile, mit der das Dashboard beginnt — Gesamt inkl. Cash, die
-  Cashquote und die
+  „Zeile“: Mit den **Kennzahlen** in ihrer Form **Eine Zeile** beginnt das
+  Dashboard — Gesamtwert inkl. Cash, die Cashquote und die
   TTWROR des Zeitraums, mit dem Weg zu allen Kennzahlen unter Bestände; sie
-  folgt dem Zeitraum des Dashboards. **Allokation** zeigt Baum oder
+  folgen dem Zeitraum des Dashboards. Das Menü ⋯ des Widgets bietet beide
+  Formen an, **Ganz** und **Eine Zeile**, und **Ansicht merken** speichert
+  dort die gewählte. Bis Sprint 46 war die Zeile ein eigenes Widget, die
+  **Kennzahlen-Zeile**; das Update hat jede gespeicherte an ihrem Platz in
+  diese Form verwandelt. **Allokation** zeigt Baum oder
   Positionen, das Sunburst, die Drift-Tabelle mit ihren
   Hinweisen nur zur Anzeige („Verkauf ≈ 3,20 Stück“, Rechnung, nie ein
   Auftrag), die Drift-Chips und die Wahl des Baums. Seine Bedienelemente

@@ -92,7 +92,8 @@ describe("the dashboard and period tools", () => {
       { kind: "snapshots", size: "M", col: 1, row: 9 },
       { kind: "figures", size: "row", col: 1, row: 11 },
       { kind: "performance", size: "row", col: 1, row: 12, settings: { mode: "value", level: "category" } },
-      { kind: "dips", size: "L", col: 1, row: 13, settings: { mode: "recovery", depth: "crash" } }
+      { kind: "dips", size: "L", col: 1, row: 13, settings: { mode: "recovery", depth: "crash" } },
+      { kind: "wealth_key_figures", size: "row", col: 1, row: 17, settings: { form: "line" } }
     ];
     const source = { routes: ["GET /api/v1/movers?basis=short"], function: "M.read/3", note: null };
     const read = [
@@ -259,6 +260,7 @@ describe("the dashboard and period tools", () => {
       ["a figure no switch offers", PUT, item({ size: "row", settings: { mode: "irr" } }), /"mode"/],
       ["a level no switch offers", PUT, item({ size: "row", settings: { level: "group" } }), /"level"/],
       ["a depth no switch offers", PUT, item({ settings: { depth: "deep" } }), /"depth"/],
+      ["a form no switch offers", PUT, item({ size: "row", settings: { form: "short" } }), /"form"/],
       ["a layout of 41 items", PUT, { dashboard: { name: "N", layout: Array(41).fill(ITEM) } }, /"layout"/],
 
       ["another way to arrange", PUT, replace({ ...push, arrange: "always" }), /"arrange"/],
@@ -318,6 +320,7 @@ describe("the dashboard and period tools", () => {
         "where sizes and periods stand": /kinds and sizes: portfolixir\.dashboards\.list with include=widgets/,
         "which widget keeps a figure and a level": /mode and level belong to the performance row/,
         "which keeps its table and its falls": /mode and depth to dips/,
+        "which keeps its form": /form to the wealth_key_figures row/,
         "what a stale write answers": /An old lock_version: 409 with the stored dashboard/,
         "what a bad item answers": /A bad item: 422 with its index, field and reason/
       },

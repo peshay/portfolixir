@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.Dashboard.KeptView do
   A view is what the switches of a widget show, for the settings the registry
   names for its kind and size (`Portfolixir.Dashboards.Widgets.settings/2`):
   the figure and the level of „Performance“ at „Zeile“, the table and the
-  falls of „Dips im Vergleich“. A switch alone stores nothing: `DashboardLive`
+  falls of „Dips im Vergleich“, the form of „Kennzahlen“ at „Zeile“. A switch alone stores nothing: `DashboardLive`
   keeps what it shows per widget, and a look at the other view changes nothing
   the dashboard opens with. Where the two differ, the widget draws „Ansicht
   merken“, and a press stores the view in the item, all of its settings or,
@@ -21,10 +21,10 @@ defmodule PortfolixirWeb.Dashboard.KeptView do
   alias Portfolixir.Dashboards.Widgets
 
   # The settings a view is made of, by the name a layout stores them under.
-  @fields %{"mode" => :mode, "level" => :level, "depth" => :depth}
+  @fields %{"mode" => :mode, "level" => :level, "depth" => :depth, "form" => :form}
 
   @typedoc "What a widget's switches show, a value per setting its kind keeps."
-  @type t :: %{optional(:mode | :level | :depth) => String.t()}
+  @type t :: %{optional(:mode | :level | :depth | :form) => String.t()}
 
   @doc """
   The view an item of `kind` at `size` with `settings` opens with: each value

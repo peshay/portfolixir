@@ -2836,10 +2836,13 @@ function markUnseen(page, order) {
 // entry's `off` leaves its key's rule out while its victim is still
 // marked and named, so the attack test's assertions must fail for that
 // key (the meta case, Sprint 42 closing act, lens 3 F1).
+// The table that scrolls is as wide as its place, whatever it holds
+// (`contain`): around a grid track of its content's width the section grew
+// with it and scrolled nowhere.
 const SECTION_ATTACKS_393 = {
   column: "[data-walk-attack='column'] { display: none !important; }",
   row: "[data-walk-attack='row'] { display: none !important; }",
-  scroll: "[data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; }",
+  scroll: "[data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; contain: inline-size !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; }",
   control: "[data-walk-attack='control'] { display: none !important; }",
   inner: "[data-walk-attack='inner'] > * { display: none !important; }"
 };

@@ -20,8 +20,9 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     missing: "can't be blank",
     unknown_kind: "is not a registered widget kind",
     replaced_kind:
-      "was replaced by the widget kind dips: crashes is dips, and rebounders is dips with " <>
-        "settings.mode recovery",
+      "was replaced by another widget kind: crashes is dips, rebounders is dips with " <>
+        "settings.mode recovery, and summary_line is wealth_key_figures at row with " <>
+        "settings.form line",
     unsupported_size:
       "is not a size this widget kind takes: the sizes are the families S, M, L and XL, and row",
     not_an_integer: "must be a whole number",
@@ -34,7 +35,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     unsupported_period: "is not a period this widget kind takes",
     unsupported_value:
       "is not a value this setting takes: on performance mode is ttwror or value and level is " <>
-        "total, category or security; on dips mode is fall or recovery and depth is dip or crash",
+        "total, category or security; on dips mode is fall or recovery and depth is dip or " <>
+        "crash; on wealth_key_figures form is full or line",
     unknown_period: "names no own period"
   }
 
@@ -112,20 +114,24 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     ])
   end
 
-  # User story (ADR-0062's amendment of 2027-01-01, point 4):
+  # User story (ADR-0062's amendment of 2027-01-01, point 4, and its third of
+  # that day, point 8):
   # As the agent the operator runs, sending a layout I kept since before „Dips
   # im Vergleich“ took over „Crashes im Vergleich“ and „Erholer nach Crashes“,
+  # or „Kennzahlen“ the line of key figures,
   # I want it refused by a message that names the new kind,
   # so that I send the tile under its new name, and none goes missing.
   #
   # Acceptance criteria:
-  # - `crashes` and `rebounders` are refused with `replaced_kind`, on a create
-  #   and on a write over a dashboard, also one that still stores the kind: it
-  #   is not dropped like an item of a kind that is gone.
-  # - The message names `dips` and, for the recoveries, the setting.
-  test "a kind that dips took over is refused by the new one's name, never dropped" do
-    for kind <- ~w(crashes rebounders) do
-      sent = [item("due", "S", 1, 1), item(kind, "L", 1, 3)]
+  # - `crashes`, `rebounders` and `summary_line` are refused with
+  #   `replaced_kind`, on a create and on a write over a dashboard, also one
+  #   that still stores the kind: it is not dropped like an item of a kind that
+  #   is gone.
+  # - The message names `dips` and, for the recoveries, the setting, and
+  #   `wealth_key_figures` with the line's.
+  test "a kind another took over is refused by the new one's name, never dropped" do
+    for {kind, size} <- [{"crashes", "L"}, {"rebounders", "L"}, {"summary_line", "row"}] do
+      sent = [item("due", "S", 1, 1), item(kind, size, 1, 3)]
       refused = {1, "kind", :replaced_kind}
 
       assert {kind, answer(Layout.validate(sent))} == {kind, refused}
@@ -324,14 +330,15 @@ defmodule Portfolixir.Dashboards.LayoutTest do
   # User story (ADR-0062's amendments of 2026-12-31 and 2027-01-01, point 3 of
   # each):
   # As the operator, or the agent I run,
-  # I want the section „Wertentwicklung“ and „Dips im Vergleich“ to hold the
-  # view they open with,
+  # I want the section „Wertentwicklung“, „Dips im Vergleich“ and „Kennzahlen“
+  # to hold the view they open with,
   # so that each opens as it was kept, on every device.
   #
   # Acceptance criteria:
   # - `performance` at „Zeile“ takes `mode` and `level`, `dips` at L and XL
-  #   `mode` and `depth`, all or one, beside a view and a period, each a value
-  #   its own switch offers, stored as sent.
+  #   `mode` and `depth`, `wealth_key_figures` at „Zeile“ `form` (the third
+  #   amendment of 2027-01-01, point 8), all or one, beside a view and a
+  #   period, each a value its own switch offers, stored as sent.
   # - Any other value is refused, the other kind's `mode` too, and so is each
   #   setting at another size and on every other kind, with the item's index.
   # - The refusal of a value names every value the switches offer, by kind.
@@ -345,7 +352,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
         "level" => ~w(total category security)
       },
       {"dips", "L"} => dips,
-      {"dips", "XL"} => dips
+      {"dips", "XL"} => dips,
+      {"wealth_key_figures", "row"} => %{"form" => ~w(full line)}
     }
 
     one = fn {kind, size}, settings -> [item(kind, size, 1, 1, settings)] end
@@ -356,7 +364,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
           {row, shown},
           {row, Map.merge(shown, %{"view_id" => view.id, "period" => "max"})},
           {{"dips", "L"}, %{"mode" => "recovery", "depth" => "crash", "view_id" => view.id}},
-          {{"dips", "XL"}, %{"depth" => "crash"}}
+          {{"dips", "XL"}, %{"depth" => "crash"}},
+          {{"wealth_key_figures", "row"}, %{"form" => "line", "period" => "3m"}}
         ] do
       assert Layout.validate(one.(place, settings)) == {:ok, one.(place, settings)}
     end
@@ -376,7 +385,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     values = %{
       "mode" => ~w(ttwror value fall recovery),
       "level" => ~w(total category security),
-      "depth" => ~w(dip crash)
+      "depth" => ~w(dip crash),
+      "form" => ~w(full line)
     }
 
     never = ["irr", "Value", "value ", "group", "", nil, 1, true, ["value"], %{}]

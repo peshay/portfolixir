@@ -32,7 +32,6 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"crash_chart", ~w(L XL row), "risk", "Dips und Crashes"},
     {"dips", ~w(L XL), "risk", "Dips im Vergleich"},
     # The sections of the starters (I57): „Allokation & Ziele“,
-    {"summary_line", ~w(row), "allocation", "Kennzahlen-Zeile"},
     {"allocation", ~w(row), "allocation", "Allokation"},
     # „Snapshots“,
     {"snapshot_comparison", ~w(row), "performance", "Vergleich gegen einen Snapshot"},
@@ -358,14 +357,6 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     "sale_review" =>
       {:none, ["GET /api/v1/realized_gains"],
        {Portfolixir.Portfolios.RealizedGains, :newest_trades, 2}},
-    "summary_line" =>
-      {:view,
-       [
-         "GET /api/v1/valuation",
-         "GET /api/v1/views/:view_id/valuation",
-         "GET /api/v1/performance",
-         "GET /api/v1/views/:view_id/performance"
-       ], {Portfolixir.Portfolios.Valuation, :for_view, 2}},
     "allocation" =>
       {:view, ["GET /api/v1/portfolios/:portfolio_id/allocation"],
        {Portfolixir.Portfolios.Allocation, :for_portfolio, 3}},
@@ -558,19 +549,18 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert crash_chart.period.values == %{}
     assert crash_chart.period.translated == []
 
-    # Sprint 32 W2: „Kennzahlen-Zeile“ draws the performance read, by its rule;
-    # Sprint 32 W1: „Kennzahlen“ and „Beitrag je Position“ too, and since
-    # Sprint 45 „Handelsaktivität“.
+    # Sprint 32 W1: „Kennzahlen“ and „Beitrag je Position“ draw the performance
+    # read, by its rule, and since Sprint 45 „Handelsaktivität“.
     {:ok, performance} = Widgets.fetch("performance")
 
-    for key <- ~w(summary_line wealth_key_figures contribution trading_activity) do
+    for key <- ~w(wealth_key_figures contribution trading_activity) do
       {:ok, kind} = Widgets.fetch(key)
       assert kind.period == performance.period, key
     end
 
     for key <-
           Widgets.keys() --
-            ~w(movers performance total_value crash_chart summary_line wealth_key_figures
+            ~w(movers performance total_value crash_chart wealth_key_figures
                contribution trading_activity) do
       {:ok, kind} = Widgets.fetch(key)
       assert kind.period == :none, key

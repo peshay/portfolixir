@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneInFlightTest do
     only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, view_over!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, heard: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -92,7 +92,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneInFlightTest do
     valuation = api_data("/api/v1/valuation")
     assert valuation["total_with_cash"] == "120"
 
-    assert texts(landed, ~s([data-role="kf-total"] .widget-figure__value)) |> Enum.uniq() == [
+    assert heard(landed, ~s([data-role="kf-total"] .widget-figure__value)) |> Enum.uniq() == [
              Format.money(Decimal.new(valuation["total_with_cash"])) <> " EUR"
            ]
 

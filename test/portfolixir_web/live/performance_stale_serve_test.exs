@@ -109,10 +109,10 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
 
   # User story (ADR-0032 §6; #1366):
   # As the operator opening „Allokation & Ziele“ while the series is recomputed,
-  # I want the summary line, which has no room for a last known figure's name,
-  # to hold the return's place as busy,
+  # I want the key figures' one line, which has no room for a last known
+  # figure's name, to say that it computes,
   # so that I do not take the gap for a missing figure.
-  test "the summary line holds the return's place as busy until it is there", %{
+  test "the key figures in one line say that they compute until they are there", %{
     conn: conn,
     book: book
   } do
@@ -120,14 +120,14 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     supersede!(book, ~D[2024-04-02])
     {:ok, page, html} = live(conn, starter_path!("allocation_targets"))
 
-    summary = "[data-role='kpi-summary']"
-    waiting = ".value-slot-pending[aria-busy='true'][data-waits='performance']"
-    assert attribute(html, summary, "aria-busy") == "true"
-    assert [_slot] = texts(html, "#{summary} #{waiting}")
+    line = "#dashboard-wealth-key-figures"
+    waiting = "#{line} [data-role='key-figures-skeleton'][aria-busy='true']"
+    assert texts(html, waiting) == ["computing"]
+    assert texts(html, "#{line} [data-figure]") == []
 
     settle(page)
-    assert has_element?(page, "#{summary}:not([aria-busy]) strong", "%")
-    refute has_element?(page, "#{summary} .value-slot-pending")
+    assert has_element?(page, "#{line} [data-role='kf-ttwror']", "%")
+    refute has_element?(page, waiting)
   end
 
   # User story (ADR-0032 §6):

@@ -33,6 +33,7 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
     only: [
       attribute: 3,
       chart_payload: 2,
+      heard: 2,
       controls: 1,
       document: 1,
       node!: 2,
@@ -48,8 +49,8 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
   alias Portfolixir.Clock
   alias PortfolixirWeb.Format
 
-  # A section that reads, or the line whose figures do.
-  @waiting "[data-role$='-skeleton'][aria-busy='true'], [data-role='kpi-summary'][aria-busy='true']"
+  # A section that reads.
+  @waiting "[data-role$='-skeleton'][aria-busy='true']"
 
   # Those of each starter, in their order, each with the words of its wait.
   @holdings_wait [
@@ -59,7 +60,7 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
     {"positions-skeleton", []},
     {"cash-skeleton", []}
   ]
-  @allocation_waits [{"kpi-summary", ["computing"]}, {"allocation-skeleton", []}]
+  @allocation_waits [{"key-figures-skeleton", ["computing"]}, {"allocation-skeleton", []}]
 
   # 1,000 EUR paid in ten days ago, 800 of it in a fund that rose from 100 to
   # 110: securities 880, cash 200, together 1,080 and a return of 8 %. The
@@ -124,8 +125,9 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
     assert length(texts(page, "#dashboard-cash-accounts td.num")) == 4
 
     # 880 + 200 + 500 + 100 − 50; the quote stays 200 of 1,080.
-    assert text(page, "[data-role='kf-total']") =~ "1,630.00 EUR"
-    assert text(page, "[data-role='kf-cash']") == "Cash 750.00 · Cash quote 18.5%"
+    assert heard(page, "[data-role='kf-total']") == ["Total value 1,630.00 EUR"]
+    assert heard(page, "[data-part='cash'] td[data-lead]") == ["750.00"]
+    assert text(page, "[data-role='kf-cash-quote']") == "Cash quote 18.5%"
 
     # Without the frame's menu, every widget's: its size.
     section = page |> node!("#dashboard-cash-accounts") |> Floki.filter_out(".widget__menu")
@@ -164,8 +166,8 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
       page = open(conn, starter_path!("holdings"))
 
       assert text(page, "[data-role='kf-ttwror-value']") == rate
-      assert text(page, "[data-role='kf-result-value']") == result
-      assert text(page, "[data-role='bridge-flows']") == flows
+      assert heard(page, "[data-role='kf-result-value']") == [result]
+      assert heard(page, "[data-role='bridge-flows']") == [flows]
       assert text(page, "[data-role='bridge-multiple']") == multiple
       assert text(page, "#dashboard-wealth-key-figures [data-role='section-info']") =~ rule
     end
@@ -185,7 +187,7 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
 
     page = open(conn, starter_path!("holdings"))
     assert text(page, "[data-role='kf-irr-value']") == "—"
-    assert text(page, "[data-role='kf-total']") =~ "10,000,000.00 EUR"
+    assert heard(page, "[data-role='kf-total']") == ["Total value 10,000,000.00 EUR"]
     assert text(page, "[data-role='kf-ttwror-value']") == "+999,900.0%"
   end
 

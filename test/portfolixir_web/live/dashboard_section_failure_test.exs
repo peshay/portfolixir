@@ -36,8 +36,6 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
   @failures [
     {"wealth_key_figures", "row", "[data-role='key-figures-failed']", :line,
      "Couldn't load the key figures."},
-    {"summary_line", "row", "[data-role='summary-line-failed']", :line,
-     "Couldn't load the key figures."},
     {"contribution", "row", "[data-role='contribution-widget-failed']", :line,
      "Couldn't load the contributions."},
     {"positions", "row", "[data-role='positions-failed']", :line, "Couldn't load the positions."},

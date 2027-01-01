@@ -7,7 +7,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # row's link to its security, named by the security, is none.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, every_kind_stacked: 0]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, every_kind_stacked: 0, item: 5]
   import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
   import Portfolixir.TaxFixtures, only: [statement!: 4]
 
@@ -140,9 +140,9 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     {"external_flows", "Fetch exchange rates →"} => {@section, @rates},
     {"costs", "Fetch exchange rates →"} => {@section, @rates},
     {"realized_gains", "Fetch exchange rates →"} => {@section, @rates},
-    {"summary_line", "All key figures → Holdings"} =>
-      {"live/dashboard/widgets/summary_line.ex",
-       "open: Holdings' key figures, which the widget „Kennzahlen“ draws too. The line " <>
+    {"wealth_key_figures", "All key figures → Holdings"} =>
+      {"live/dashboard/widgets/key_figures.ex",
+       "open: Holdings' key figures, which the widget's full form draws too. Its one line " <>
          "stood with its link on a page before the rule; the link's place on a dashboard is " <>
          "the owner's to decide"}
   }
@@ -177,7 +177,8 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # links that stay lead to a form or a worklist, named for what is done there.
   #
   # Acceptance criteria:
-  # - Every kind in every size it takes is drawn, over one purchase and over a
+  # - Every kind in every size it takes, „Kennzahlen“ at „Zeile“ also in one
+  #   line, is drawn, over one purchase and over a
   #   world that gives each registered link its reason. A link in the foot, and
   #   any link of a tile whose words or label hold an arrow, is registered for
   #   its kind, whatever component draws it.
@@ -424,8 +425,11 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
 
   # Every kind in every size a layout takes (`full` is none), on as few
   # dashboards as its caps allow, each once its reads have landed.
+  # „Kennzahlen“ once more in its other form, one line with a link.
   defp pages(conn, name) do
-    for {layout, n} <- Enum.with_index(every_kind_stacked(), 1),
+    line = [item("wealth_key_figures", "row", 1, 1, %{"form" => "line"})]
+
+    for {layout, n} <- Enum.with_index(every_kind_stacked() ++ [line], 1),
         do: conn |> open("/dashboards/#{dashboard!("#{name} #{n}", layout).id}") |> document()
   end
 

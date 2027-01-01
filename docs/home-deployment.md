@@ -1155,6 +1155,17 @@ deleted does not come back: its address then opens the page that offers the
 template. Nothing else stored changes with it, and the API serves the same
 figures.
 
+**The key figures line becomes a form of the key figures** (ADR-0062, third
+amendment of 2027-01-01, from the release that carries Sprint 46 on). A
+migration turns every stored "Key figures line" into "Key figures" in the form
+"One line", at the same place, in the same size and with the same view and
+period. Each dashboard it changes gets one entry in the audit journal,
+`key_figures_replace_summary_line`. Your dashboard "Allocation & targets" looks
+as before; the widget's ⋯ menu now also offers the full form. An agent that
+writes a layout with `summary_line` is refused, and the message names
+`wealth_key_figures` with `settings.form` `line`. Going back to the release
+before restores the backup, as always.
+
 Upgrading from 0.15.x or earlier, four changes of the security pass reach an
 instance that already runs. Check them before the `up`:
 

@@ -102,6 +102,19 @@ defmodule PortfolixirWeb.PageHelpers do
   def exact(source, selector),
     do: [node!(source, selector)] |> Floki.filter_out(".whole-amount__brief") |> text()
 
+  @doc """
+  The text of every node of `source` that matches `selector`, as a screen
+  reader reads it: without what the markup hides from one. An overview's amount
+  (`PortfolixirWeb.Dashboard.Figures.whole_amount/1`) reads to the cent, once.
+  """
+  @spec heard(source(), String.t()) :: [String.t()]
+  def heard(source, selector) do
+    source
+    |> document()
+    |> Floki.find(selector)
+    |> Enum.map(&(&1 |> List.wrap() |> Floki.filter_out("[aria-hidden='true']") |> text()))
+  end
+
   @doc "`text` with every run of white space but a no-break space folded to one space."
   @spec squish(String.t()) :: String.t()
   def squish(text), do: text |> String.split() |> Enum.join(" ")

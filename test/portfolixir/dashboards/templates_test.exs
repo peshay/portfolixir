@@ -43,7 +43,7 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
      ]},
     {"allocation_targets", "starter", false, {"Allocation & targets", "Allokation & Ziele"},
      {"the actual weights beside the target plan", "die Ist-Gewichte neben dem Soll-Plan"},
-     [{"summary_line", "row", 1, 1}, {"allocation", "row", 1, 2}]},
+     [{"wealth_key_figures", "row", 1, 1, %{"form" => "line"}}, {"allocation", "row", 1, 2}]},
     {"snapshots", "starter", false, {"Snapshots", "Snapshots"},
      {"the comparison with a snapshot, every snapshot",
       "der Vergleich mit einem Snapshot, alle Snapshots"},

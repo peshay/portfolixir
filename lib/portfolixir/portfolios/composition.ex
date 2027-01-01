@@ -89,6 +89,16 @@ defmodule Portfolixir.Portfolios.Composition do
     end
   end
 
+  @doc """
+  The securities of a composition: its classes' values and their shares summed,
+  the share nil where no part has one.
+  """
+  @spec securities(t()) :: %{value: Decimal.t(), share: Decimal.t() | nil}
+  def securities(%{classes: classes, cash: cash}) do
+    nothing = %{value: @zero, share: cash.share && @zero}
+    %{value: sum([nothing | classes], :value), share: sum([nothing | classes], :share)}
+  end
+
   # A share is nil in every part or in none: it hangs on the total alone.
   defp sum([first | parts], key) do
     if first[key], do: Enum.reduce(parts, first[key], &Decimal.add(&2, &1[key]))

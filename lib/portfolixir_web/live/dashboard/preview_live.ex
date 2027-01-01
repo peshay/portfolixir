@@ -44,7 +44,7 @@ defmodule PortfolixirWeb.Dashboard.PreviewLive do
     set_allocation_mode select_classification toggle_category_positions
     toggle_all_categories select_segment clear_segment set_drift_threshold
     sort_flat_positions open_drift_category leave_drift_category select_snapshot
-    toggle_contribution_all tile_switch set_chart_mode performance_level stack_view
+    toggle_contribution_all tile_switch set_chart_mode performance_level stack_view widget_view
     tax_scope toggle_column_picker close_column_picker prediction_filter
     prediction_more years_toggle cashflow_all hindsight_choose)
 

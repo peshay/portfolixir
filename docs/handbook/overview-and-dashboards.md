@@ -331,10 +331,14 @@ loss, a warning as one line rather than a box, and a footer of one line.
   size since the upgrade, the second opening on "Recovered". The lists of one
   fall are on the Risk page, as before.
 - **The sections of "Allocation & targets"** (Sprint 32 W2), in the size
-  "Row": **Key figures line** is the line that heads the dashboard — the
+  "Row": **Key figures** in their form **One line** head the dashboard — the
   total incl. cash, the cash quote and the period's
-  TTWROR, with the way to all key figures on Holdings; it follows the
-  dashboard's period. **Allocation** is tree or positions, the sunburst, the
+  TTWROR, with the way to all key figures on Holdings; they follow the
+  dashboard's period. The widget's ⋯ menu offers both forms, **In full** and
+  **One line**, and **Keep view** there stores the one you chose. Until
+  Sprint 46 the line was a widget of its own, **Key figures line**; the
+  upgrade turned each stored one into this form, where it stood.
+  **Allocation** is tree or positions, the sunburst, the
   drift table with its display-only hints
   ("Sell ≈ 3.20 units", arithmetic, never an order), the drift chips and
   the choice of the tree. Its controls change only that widget while the

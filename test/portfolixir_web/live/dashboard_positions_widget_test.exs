@@ -28,7 +28,7 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [document: 1, open: 2, text: 2, texts: 2]
+    only: [document: 1, heard: 2, open: 2, text: 1, text: 2, texts: 2, texts: 3]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -296,7 +296,7 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
       assert {language, rows(view)} == {language, expected}
 
       # The securities' part of the total, then the cash.
-      assert [^total, _cash] = texts(view, ".key-figures__split b")
+      assert heard(view, "[data-role='kf-securities'] td[data-lead]") == [total]
 
       assert text(view, "[data-role='positions-basis']") =~ line
       assert text(view, "[data-role='positions-basis'] [role='tooltip']") == tip

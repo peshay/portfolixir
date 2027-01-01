@@ -10,10 +10,11 @@ defmodule Portfolixir.Dashboards.Layout do
   `period` (a pin, one of the dashboard periods the kind answers) and what
   the registry lets the kind keep at that size
   (`Portfolixir.Dashboards.Widgets.settings/2`): `mode` and `level`, the
-  view „Wertentwicklung“ opens with at „Zeile“, and `mode` and `depth`, the
-  one „Dips im Vergleich“ opens with (ADR-0062's amendments of 2026-12-31
-  and 2027-01-01, point 3 of each). At any other size and on any other kind
-  they are no setting.
+  view „Wertentwicklung“ opens with at „Zeile“, `mode` and `depth`, the one
+  „Dips im Vergleich“ opens with (ADR-0062's amendments of 2026-12-31 and
+  2027-01-01, point 3 of each), and `form`, whether „Kennzahlen“ at „Zeile“
+  stands in full or in one line (the third amendment of 2027-01-01, point 8).
+  At any other size and on any other kind they are no setting.
 
   `validate/2` refuses the **first** bad item, naming its index (0-based,
   the item's place in the list sent), the field and the reason; nothing is
@@ -37,9 +38,10 @@ defmodule Portfolixir.Dashboards.Layout do
   through instead of being refused for an item the operator cannot change.
   Any other unregistered kind is refused, and a create refuses every one.
   A kind another one took over (`crashes` and `rebounders`, in `dips`:
-  ADR-0062's amendment of 2027-01-01, point 4) is no such kind: a migration
-  turned what was stored, so it is refused (`:replaced_kind`) by the new
-  kind's name, and a layout an agent kept loses no tile in silence.
+  ADR-0062's amendment of 2027-01-01, point 4; `summary_line`, in
+  `wealth_key_figures`: the third of that day, point 8) is no such kind: a
+  migration turned what was stored, so it is refused (`:replaced_kind`) by the
+  new kind's name, and a layout an agent kept loses no tile in silence.
 
   **The third, a deleted own period** (Sprint 32 T5): a pin
   `saved:<id>` whose period was deleted is dropped from its item's
@@ -77,8 +79,8 @@ defmodule Portfolixir.Dashboards.Layout do
 
   @item_keys ~w(kind size col row settings)
   @setting_keys ~w(view_id period)
-  # Kinds `dips` took over.
-  @replaced ~w(crashes rebounders)
+  # The kinds another one took over, each named in the refusal's message.
+  @replaced ~w(crashes rebounders summary_line)
 
   @type item :: %{String.t() => term()}
 
@@ -254,7 +256,7 @@ defmodule Portfolixir.Dashboards.Layout do
     do:
       dgettext_noop(
         "errors",
-        "was replaced by the widget kind dips: crashes is dips, and rebounders is dips with settings.mode recovery"
+        "was replaced by another widget kind: crashes is dips, rebounders is dips with settings.mode recovery, and summary_line is wealth_key_figures at row with settings.form line"
       )
 
   def message(:unsupported_size),
@@ -279,7 +281,7 @@ defmodule Portfolixir.Dashboards.Layout do
     do:
       dgettext_noop(
         "errors",
-        "is not a value this setting takes: on performance mode is ttwror or value and level is total, category or security; on dips mode is fall or recovery and depth is dip or crash"
+        "is not a value this setting takes: on performance mode is ttwror or value and level is total, category or security; on dips mode is fall or recovery and depth is dip or crash; on wealth_key_figures form is full or line"
       )
 
   def message(:no_room),

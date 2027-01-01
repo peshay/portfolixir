@@ -430,7 +430,7 @@ async function starters(page) {
     marginLeft: "2px"
   });
   await resize(page, PHONE);
-  await oneLine(page, "a key figure", "#dashboard-wealth-key-figures .widget-figure__value");
+  await oneLine(page, "a key figure", "#dashboard-wealth-key-figures :is(.widget-figure__value, [data-figure])");
   await blocks(page, "the holdings");
   await fits(page, "the holdings");
 

@@ -61,15 +61,17 @@ address has no place for them: a range is an own period now. If you deleted
 the dashboard, the address leads to the page that offers its template, which
 stores nothing until you create it.
 
-**Key figures** is the total value including cash over a bar of [what it
-consists
-of](/handbook/overview-and-dashboards.html#what-the-wealth-consists-of),
-with the securities, the cash and the cash quote under it. Beside it stand
-the period's absolute result, the TTWROR and the money-weighted **IRR**, and
-under both the value bridge: the value at the period's start, the net flows,
-the result and the value today, with the wealth multiple at its end.
-Allocation & targets carries one line of them, **Key figures line**: the
-total, the cash quote and the TTWROR, with a link to Holdings. The bridge's
+**Key figures** is the total value including cash over the period's absolute
+result, the TTWROR and the money-weighted **IRR**, and under them the value
+bridge as a small waterfall: the value at the period's start, the net flows,
+the result and the value today, with the wealth multiple under it. Beside it,
+on a phone under it, stands [what the total consists
+of](/handbook/overview-and-dashboards.html#what-the-wealth-consists-of): a bar
+over a table of every asset class, the securities as their sum, the cash, and
+the cash quote. Amounts are drawn without cents, the exact one is the amount's
+tooltip. Allocation & targets carries **Key figures** in **One line**: the
+total, the cash quote and the TTWROR, with a link to Holdings. The widget's ⋯
+menu turns one form into the other. The bridge's
 first two figures are the **invested capital**: always two labeled numbers,
 the value at the period start and the net external flows (deposits minus
 withdrawals, deliveries at transaction value), never one merged figure, and

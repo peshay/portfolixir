@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
-  # „Kennzahlen-Zeile“ and „Allokation“ on a dashboard: each figure is its
+  # „Kennzahlen“ in one line and „Allokation“ on a dashboard: each figure is its
   # route's for the same scope and period; the controls act on the widget
   # alone and store nothing. The hint of a tree without a plan is
   # test/portfolixir_web/dashboard/widgets/allocation_test.exs; how the
@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.DashboardFixtures,
-    only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1, starter_path!: 1]
+    only: [dashboard!: 2, dashboard!: 3, item: 4, item: 5, stacked: 1, starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -23,6 +23,7 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
       category!: 2,
       create_security!: 1,
       day: 1,
+      delivery!: 6,
       deposit!: 3,
       put_quotes!: 2,
       put_targets!: 2,
@@ -35,14 +36,26 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, money: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
+    only: [
+      attribute: 3,
+      document: 1,
+      heard: 2,
+      money: 1,
+      open: 2,
+      settle: 1,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
   alias Portfolixir.Dashboards
+  alias Portfolixir.Repo
   alias PortfolixirWeb.Format
 
   @widget "#dashboard-allocation "
+  @figures "#dashboard-wealth-key-figures "
   @trees "#dashboard-allocation-allocation-classification-form"
 
   defp percent(value), do: Format.percentage(Decimal.new(value))
@@ -96,37 +109,114 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
     settle(view)
   end
 
-  # User story:
+  # User story (ADR-0062's third amendment of 2027-01-01, point 8; Sprint 46
+  # W2):
   # As the operator who keeps „Allokation & Ziele“ as a dashboard,
-  # I want its summary line as a widget,
-  # so that the total, the cash quote and the period's TTWROR head my
-  # allocation, each figure the API's.
+  # I want „Kennzahlen“ in one line over my allocation,
+  # so that the total, the cash quote and the period's TTWROR head it, each
+  # figure the API's, without the classes the allocation shows anyway.
   #
   # Acceptance criteria:
   # - The total incl. cash and the cash quote equal GET
   #   /api/v1/valuation's; the TTWROR equals GET
   #   /api/v1/performance?period=1y's, under the dashboard's 1J.
+  # - None of the full form's other figures, its bar or its table is there.
   # - The line links to all key figures on Holdings.
-  test "the summary line draws the total, the cash quote and the period's TTWROR", %{conn: conn} do
-    world!()
-    dashboard!("Allokation", stacked([{"summary_line", "row"}]))
+  # - A total that leaves out what nothing values says so, as in full.
+  test "the key figures in one line are the total, the cash quote and the TTWROR", %{conn: conn} do
+    world = world!()
+    dashboard!("Allokation", [item("wealth_key_figures", "row", 1, 1, %{"form" => "line"})])
     valuation = api_data("/api/v1/valuation")
     performance = api_data("/api/v1/performance?period=1y")
     view = open(conn, "/")
-    line = "#dashboard-summary-line "
-    figures = "[data-role='kpi-summary'] strong"
 
-    drawn = texts(view, line <> figures)
-
-    assert drawn == [
+    assert heard(view, @figures <> "[data-figure]") == [
              money(valuation["total_with_cash"]) <> " " <> valuation["base_currency"],
-             percent(valuation["cash_quote"]),
+             Format.percentage(Decimal.new(valuation["cash_quote"])),
              Format.signed_percentage(Decimal.new(performance["ttwror"]))
            ]
 
-    assert text(view, line <> "[data-role='kpi-summary']") =~ "TTWROR 1Y"
+    assert texts(view, @figures <> "dt") == ["Total value", "Cash quote", "TTWROR"]
+    assert text(view, @figures <> "[data-role='widget-period']") =~ "1Y"
+
+    for absent <- ~w([data-role='kf-irr'] [data-role='kf-part'] .waterfall .key-figures__bar),
+        do: refute(has_element?(view, @figures <> absent), absent)
+
     href = "/dashboards/new?template=holdings"
-    assert attribute(view, line <> "a.kpi-summary__link", "href") == href
+    assert attribute(view, @figures <> "a[data-role='key-figures-all']", "href") == href
+
+    refute has_element?(view, @figures <> "[data-role='kf-unvalued']")
+    unpriced = create_security!(name: "Unpriced Test Fund")
+    delivery!(world, "inbound_delivery", unpriced, "3", day(-5), [])
+    assert conn |> open("/") |> text(@figures <> "[data-role='kf-unvalued']") =~ "1 position"
+  end
+
+  # User story (ADR-0062's third amendment of 2027-01-01, point 8):
+  # As the operator whose „Kennzahlen“ stand at full width,
+  # I want to choose in the widget's menu whether they stand in full or in one
+  # line, and to keep it,
+  # so that the line is mine to have wherever I want it, and to undo.
+  #
+  # Acceptance criteria:
+  # - The ⋯ menu of „Zeile“ offers both forms, the drawn one pressed; an M
+  #   offers none.
+  # - A press draws the other form, puts the focus back on ⋯, stores nothing
+  #   and offers „Ansicht merken“ in the menu; that press stores the form
+  #   beside the item's other settings, says so, and a new page opens with it.
+  # - Back in full and kept, the item holds no form.
+  # - A value the widget does not offer changes nothing.
+  test "the menu turns „Kennzahlen“ into one line and keeps it", %{conn: conn} do
+    world!()
+    scope = view!("Alles drin", :all)
+
+    [row, medium] = stacked([{"wealth_key_figures", "row"}, {"wealth_key_figures", "M"}])
+    dashboard = dashboard!("Form", [Map.put(row, "settings", %{"view_id" => scope.id}), medium])
+    path = "/dashboards/#{dashboard.id}"
+    stored = fn -> Enum.map(Repo.reload!(dashboard).layout, & &1["settings"]) end
+    view = open(conn, path)
+
+    menu = @figures <> ".widget__menu "
+    form = &(menu <> "[data-role='key-figures-form'] [phx-value-to='#{&1}']")
+    keep = menu <> "[data-role='keep-view']"
+    bar = @figures <> ".key-figures__bar"
+
+    assert texts(view, menu <> "[data-role='key-figures-form'] button") == ["In full", "One line"]
+    assert attribute(view, form.("full"), "aria-pressed") == "true"
+    assert has_element?(view, bar)
+    refute has_element?(view, "#dashboard-wealth-key-figures-2 [data-role='key-figures-form']")
+    refute has_element?(view, keep)
+
+    view |> element(form.("line")) |> render_click()
+    assert_push_event(view, "dashboard-edit-focus", %{ids: ["widget-menu-wealth_key_figures"]})
+    assert attribute(view, form.("line"), "aria-pressed") == "true"
+    refute has_element?(view, bar)
+    assert stored.() == [%{"view_id" => scope.id}, %{}]
+
+    view |> element(keep, "Keep view") |> render_click()
+    assert stored.() == [%{"view_id" => scope.id, "form" => "line"}, %{}]
+    refute has_element?(view, keep)
+
+    assert text(view, @figures <> "[data-role='keep-view-status'][role='status']") ==
+             "View kept: the widget opens in the form “One line”."
+
+    fresh = open(conn, path)
+    refute has_element?(fresh, bar)
+    fresh |> element(form.("full")) |> render_click()
+    assert has_element?(fresh, bar)
+    fresh |> element(keep) |> render_click()
+    assert stored.() == [%{"view_id" => scope.id}, %{}]
+
+    for params <- [
+          %{"item" => "wealth_key_figures", "field" => "form", "to" => "short"},
+          %{"item" => "wealth_key_figures", "field" => "depth", "to" => "dip"},
+          %{"item" => "wealth_key_figures-2", "field" => "form", "to" => "line"},
+          %{"item" => "due", "field" => "form", "to" => "line"},
+          %{"item" => "wealth_key_figures", "field" => ["form"], "to" => %{}}
+        ] do
+      render_click(fresh, "widget_view", params)
+      assert has_element?(fresh, bar)
+      refute has_element?(fresh, keep)
+    end
   end
 
   # User story (Sprint 38 K3; board ux-design-2026-12-08-sprint38/02 ②):
@@ -393,12 +483,12 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
 
   # User story (Sprint 32 closing act, PR 2, coverage):
   # As the operator whose dashboard reads one view,
-  # I want the allocation's basis to name it and the summary line's way out
-  # to keep it,
+  # I want the allocation's basis to name it and the way out of the key
+  # figures' line to keep it,
   # so that „Bestände“ opens on the view and the period the widget showed.
   #
   # Acceptance criteria:
-  # - On a dashboard scoped to a view, the summary line's link opens the
+  # - On a dashboard scoped to a view, the line's link opens the
   #   dashboard stored from „Bestände“ with the view as its scope and the
   #   period; the allocation's basis line names the view. Over every account
   #   the link says so, else „Bestände“ would open on its own scope.
@@ -407,12 +497,13 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
     world!()
     scope = view!("Alles drin", :all)
 
-    layout = [item("summary_line", "row", 1, 1), item("allocation", "row", 1, 2)]
+    line = item("wealth_key_figures", "row", 1, 1, %{"form" => "line"})
+    layout = [line, item("allocation", "row", 1, 2)]
     dashboard!("Ansicht", layout, scope.id)
     unscoped = dashboard!("Alles", layout)
 
     holdings = starter_path!("holdings")
-    link = "#dashboard-summary-line a.kpi-summary__link"
+    link = @figures <> "a[data-role='key-figures-all']"
 
     for {asked, pairs} <- [
           {"/", "scope=#{scope.id}&period=1y"},

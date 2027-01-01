@@ -320,6 +320,13 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   }
 
   @geometry %{
+    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex",
+     "PortfolixirWeb.Dashboard.Widgets.KeyFigures.waterfall/1"} =>
+      "where each step of the value bridge starts and ends on its way, the bars' " <>
+        "ends; the step's figure is the bridge's own",
+    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex",
+     "PortfolixirWeb.Dashboard.Widgets.KeyFigures.bar_style/2"} =>
+      "a step's start and width in percent of the scale all steps share",
     {"lib/portfolixir_web/components/years_table.ex",
      "PortfolixirWeb.Components.YearsTable.drawn/3"} =>
       "a slot's amounts as floats for its bars' ends and the plot's axis; the " <>

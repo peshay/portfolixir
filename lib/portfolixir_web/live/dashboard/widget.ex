@@ -956,6 +956,33 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     """
   end
 
+  attr(:label, :string, required: true, doc: "what is chosen: „Form“")
+  attr(:options, :list, required: true, doc: "`{value, label}` each, in their order")
+  attr(:chosen, :string, required: true)
+  attr(:press, :any, required: true, doc: "a value to the attributes of its button, a map")
+  attr(:role, :string, required: true, doc: "the group's `data-role`")
+
+  @doc """
+  A switch as entries of the ⋯ menu, for the frame's slot `menu`: its name
+  over the values it offers, the chosen one pressed. For what a widget's head
+  does not show all the time (ADR-0062's third amendment of 2027-01-01,
+  point 2).
+  """
+  def menu_choice(assigns) do
+    ~H"""
+    <div class="widget__menu-group" role="group" aria-label={@label} data-role={@role}>
+      <p class="widget__menu-note" aria-hidden="true"><%= @label %></p>
+      <button
+        :for={{value, label} <- @options}
+        type="button"
+        class={["widget__menu-option", value == @chosen && "is-active"]}
+        aria-pressed={to_string(value == @chosen)}
+        {@press.(value)}
+      ><%= label %></button>
+    </div>
+    """
+  end
+
   attr(:href, :string, default: nil)
   attr(:role, :string, default: nil)
   attr(:title, :string, default: nil, doc: "the full name, the label's tooltip")

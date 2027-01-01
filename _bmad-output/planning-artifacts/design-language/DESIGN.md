@@ -12230,7 +12230,7 @@ The kinds drawn only at „Zeile“, each the section of its screen:
 
 | Kind (`key`) | Sizes |
 |---|---|
-| Kennzahlen-Zeile (`summary_line`) | Zeile |
+| Kennzahlen-Zeile (`summary_line`) *(since Sprint 46 a form of „Kennzahlen“)* | Zeile |
 | Allokation (`allocation`) | Zeile |
 | Vergleich gegen einen Snapshot (`snapshot_comparison`) | Zeile |
 | Snapshot-Liste (`snapshot_list`) | Zeile |
@@ -14407,3 +14407,22 @@ Each asks the width of its own place with a container query, never the window's.
   stand the years.
 - **The gate** is `test/browser/dashboard_cycle.js`: the sizes, and every name
   drawn, clear of everything else, at four windows in both fonts.
+### The wealth widgets *(Sprint 46 W; boards 01 ① to ⑧)*
+
+- **„Kennzahlen“ as „Zeile“** (①): the total, under it the result, the TTWROR
+  and the IRR as key figures, then **the waterfall** from the start to today: a
+  line per step of 14 px, its name, its bar of 12 px where the step stands on
+  the way, its figure at the right edge; start and end in the strong border's
+  colour, money paid in or out in the accent, the result as a gain or a loss,
+  all on one scale that holds zero. The multiple is a muted line under it. The
+  bar of the parts, 12 px, stands over its table, always a table, the securities
+  as a strong entry between the classes and the cash. From a place of 564 px the
+  two halves stand side by side. At S and M the legend's names have their
+  tooltips, M's three figures even columns. The period is the head's mark, not a
+  label's.
+- **„Eine Zeile“** is the same widget's second form, chosen in its ⋯ menu and
+  kept by „Ansicht merken“: three key figures, the total, the cash quote and the
+  TTWROR, and „Alle Kennzahlen → Bestände“ at their right end, from 564 px on
+  their line. It replaces the widget „Kennzahlen-Zeile“.
+- **A choice in the ⋯ menu** is a group of entries under its name, the chosen one
+  pressed (`Widget.menu_choice/1`): for what a head does not show all the time.
