@@ -14,13 +14,16 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
+      base_world: 1,
       book_cash!: 5,
       buy!: 3,
       cash!: 3,
       create_security!: 0,
+      create_security!: 1,
       deposit!: 4,
       policy_rule!: 3,
       put_quotes!: 2,
+      sell!: 3,
       unique: 1
     ]
 
@@ -104,6 +107,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     {"income", "Fetch exchange rates →"} => {@section, @rates},
     {"external_flows", "Fetch exchange rates →"} => {@section, @rates},
     {"costs", "Fetch exchange rates →"} => {@section, @rates},
+    {"realized_gains", "Fetch exchange rates →"} => {@section, @rates},
     {"summary_line", "All key figures → Holdings"} =>
       {"live/dashboard/widgets/summary_line.ex",
        "open: Holdings' key figures, which the widget „Kennzahlen“ draws too. The line is " <>
@@ -113,6 +117,8 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
 
   # The texts with an arrow in a widget's source that name no link.
   @no_link %{
+    {"live/dashboard/widgets/realized_gains.ex", "Bought → sold"} =>
+      "a column's heading: from the day of purchase to the day of the sale",
     {"live/dashboard/widgets/snapshot_comparison.ex",
      "Buy-and-hold of the holdings frozen on %{date}: %{then} → %{today} %{currency}"} =>
       "a value then and the value today",
@@ -355,6 +361,10 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     buy!(world, create_security!(), date: Date.add(today, -30))
     dollars = %{world | cash: cash!(world.portfolio, "Synthetic Dollars", "USD")}
     deposit!(dollars, "250", Date.add(today, -30), currency: "USD")
+    abroad = create_security!(currency: "USD")
+    depot = base_world(name: "Synthetic Abroad", cash_name: "Synthetic USD", cash_currency: "USD")
+    buy!(depot, abroad, date: Date.add(today, -30), currency: "USD")
+    sell!(depot, abroad, date: Date.add(today, -20), currency: "USD")
     book_cash!(dollars, "interest", "3", Date.add(today, -30), currency_code: "USD")
     book_cash!(dollars, "fee", "1", Date.add(today, -30), currency_code: "USD")
 

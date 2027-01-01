@@ -12212,6 +12212,8 @@ The kinds drawn only at „Zeile“, each the section of its screen:
 | Erträge (`income`) | Zeile |
 | Ein- & Auszahlungen (`external_flows`) | Zeile |
 | Kosten (`costs`) | Zeile |
+| Trades (`realized_gains`) | Zeile |
+| Nach dem Verkauf (`sale_hindsight`) | Zeile |
 
 *Added by the amendment of 2026-12-18: the last four rows, the sections of
 Wealth's tabs „Steuern“ and „Prognosen“ (Sprint 42), each drawn by its

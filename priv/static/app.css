@@ -13423,7 +13423,7 @@ dialog.merge-dialog {
 }
 .hs-th-sub {
   display: block;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -23505,8 +23505,9 @@ th .table-sort.dips-sort {
 }
 
 @container years (width >= 700px) {
+  /* Half each, and the table never less than its figures. */
   .years {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, 1fr);
     gap: var(--space-5);
     align-items: start;
   }
@@ -23532,6 +23533,10 @@ th .table-sort.dips-sort {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.years-plot__legend > li {
+  margin: 0;
 }
 
 .years-plot__swatch {
@@ -23564,27 +23569,72 @@ th .table-sort.dips-sort {
   }
 }
 
-.years-table thead th.num {
+/* The tables of the cash-flow sections, as the board draws them: a line under
+   each row, none between the columns, and a row's name on the row's own ground
+   in its ink. A name wraps, so a table takes its section's width and no more;
+   a figure stays whole. */
+.widget--cashflow .data-table-wrapper > table {
+  min-width: 0;
+}
+
+.widget--cashflow .data-table thead th {
+  border-right: 0;
+}
+
+.widget--cashflow .data-table thead th.num {
   text-align: right;
 }
 
-.years-table tbody th {
-  padding: var(--space-2);
+.widget--cashflow .data-table tbody tr > :is(th, td) {
+  border-right: 0;
   border-bottom: 1px solid var(--color-border);
+  background: none;
   font-weight: 400;
-  text-align: left;
+  vertical-align: baseline;
+}
+
+.widget--cashflow .data-table tbody th {
+  color: var(--color-text);
+}
+
+/* A matched sale and the buys under it are one row. */
+.widget--cashflow .hs-table tbody tr.hs-has-detail > td {
+  border-bottom: 0;
+}
+
+/* A year is a button, whose chevron has no baseline of a line of text. */
+.widget--cashflow .data-table.years-table tbody tr > :is(th, td) {
+  vertical-align: middle;
+}
+
+.widget--cashflow .data-table tbody tr:hover > * {
+  background: var(--color-hover);
+}
+
+.widget--cashflow .data-table tbody :is(td.num, .trade-list__days) {
   white-space: nowrap;
 }
 
-.years-table tbody tr[data-year] > .years-table__sum {
+/* The dash is a word in its cell: at the right of a column, and beside its
+   name where the table is rows. */
+.widget--cashflow .data-table .matrix-zero {
+  display: inline;
+}
+
+.widget--cashflow .data-table tbody .years-table__sum,
+.widget--cashflow .trade-list tbody td[data-lead] {
   font-weight: 600;
 }
 
-.years-table tbody tr.is-open > * {
+.widget--cashflow .data-table tbody tr[data-month] > .years-table__sum {
+  font-weight: 400;
+}
+
+.widget--cashflow .years-table tbody tr.is-open > * {
   background: var(--color-accent-soft);
 }
 
-.years-table__months th {
+.widget--cashflow .years-table tbody tr[data-month] > th {
   padding-left: var(--space-6);
   color: var(--color-text-muted);
 }
@@ -23592,7 +23642,7 @@ th .table-sort.dips-sort {
 /* The year is the button: its whole cell's width at the desk, a 44 px
    target where a row is a phone's. */
 .years-table__toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
   min-height: 0;
@@ -23631,27 +23681,29 @@ th .table-sort.dips-sort {
   }
 }
 
-/* „Erträge“: the securities that paid most beside the list per position
-   where the section has room for both, over it where it has not. The list's
-   six columns take 540 px, so the two stand side by side from 860 px. */
-.income-lists {
-  container: income-lists / inline-size;
+/* A section's lists under its years. „Erträge“ has two: the securities that
+   paid most beside the list per position where the section has room for both,
+   over it where it has not. The list's six columns take 540 px, so the two
+   stand side by side from 860 px. */
+.cashflow-lists {
+  container: cashflow-lists / inline-size;
   margin-top: var(--space-5);
 }
 
-.income-lists__parts {
+.cashflow-lists__parts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
 }
 
-@container income-lists (width >= 860px) {
-  .income-lists__parts {
+@container cashflow-lists (width >= 860px) {
+  .cashflow-lists__parts {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     align-items: start;
   }
 }
 
-.income-lists h3 {
+.cashflow-lists h3 {
   margin: 0 0 var(--space-2);
   font-size: var(--text-h3-size);
   font-weight: var(--text-h3-weight);
@@ -23659,6 +23711,8 @@ th .table-sort.dips-sort {
 
 .income-contributors > .contributor-row {
   flex-wrap: wrap;
+  row-gap: var(--space-1);
+  margin: 0;
 }
 
 .income-contributors .contributor-figures {
@@ -23679,14 +23733,117 @@ th .table-sort.dips-sort {
   border-radius: 3px;
 }
 
-.income-positions tbody th {
-  padding: var(--space-2);
-  border-bottom: 1px solid var(--color-border);
-  font-weight: 400;
-  text-align: left;
+/* What a name keeps beside six and seven columns of figures, which stay whole:
+   a name of one long word breaks, so it takes no column's place. */
+.widget--cashflow :is(.income-positions tbody th, .trade-list tbody th, td[data-role="hindsight-name"]) {
+  min-width: 7rem;
 }
 
-.income-positions thead th.num {
-  text-align: right;
+.widget--cashflow :is(.income-positions tbody th, .trade-list tbody th, td[data-role="hindsight-name"], .contributor-row) {
+  overflow-wrap: anywhere;
+}
+
+/* A security's name is a thumb's target, 44 px high in both narrow classes
+   (ADR-0062 §6); where the table is rows the row's own padding over it gives
+   way, so a row grows by no more than it must. A block and no flex box, whose
+   item would keep one long word whole past the section. */
+@container dashboard (width < 720px) {
+  .widget--cashflow :is(.trade-list tbody th, td[data-role="hindsight-name"]) > a {
+    display: block;
+    align-content: center;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 44px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table:is(.trade-list, .hs-table)[data-rows] > tbody > tr {
+    padding-top: var(--space-1);
+  }
+}
+
+/* What the foot names of its own stands across it, a list under its
+   sentence. */
+.widget--cashflow .widget__foot-line {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+/* „Trades“: the three figures over the years. */
+.widget--cashflow .cashflow-figures {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: var(--space-5);
+}
+
+.cashflow-figures > .stat {
+  min-height: 0;
+}
+
+/* On a phone a figure is a line: its name, then itself at the right. */
+@container dashboard (width < 442px) {
+  .widget--cashflow .cashflow-figures {
+    display: block;
+  }
+
+  .cashflow-figures > .stat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .widget--cashflow .cashflow-figures > .stat > strong {
+    font-size: var(--widget-figure-secondary);
+    text-align: right;
+  }
+}
+
+/* „Nach dem Verkauf“: the chooser over the table, and where the table is rows
+   a sale's own line, its start's, then the four spans each under its name, two
+   beside each other on a phone and four in a wider tile. */
+.widget--cashflow .hs-compare-bar {
+  margin-top: var(--space-2);
+}
+
+.widget--cashflow[aria-busy="true"] .hs-table tbody :is(td, a, .hs-lead) {
+  color: var(--color-text-muted);
+}
+
+@container dashboard (width < 822px) {
+  .dashboard-grid > .dashboard-widget.widget--row table.hs-table[data-rows] > tbody > tr > :is(.hs-sale, .hs-nobuys, [data-label]:not(.hs-span)) {
+    order: 3;
+    flex: 1 0 100%;
+    border: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.hs-table[data-rows] > tbody > tr > .hs-span {
+    flex: 1 0 max(20%, 8.5rem);
+    padding-top: var(--space-1);
+    border: 0;
+    white-space: normal;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.hs-table[data-rows] > tbody > tr > .hs-span::before {
+    display: block;
+    font-size: 12px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.hs-table[data-rows] :is(.hs-sale, [data-label]:not(.hs-span)) .stat__sub {
+    display: inline;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.hs-table[data-rows] > tbody > tr.hs-has-detail {
+    border-bottom: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.hs-table[data-rows] > tbody > tr.hs-detail {
+    padding-top: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.hs-table[data-rows] > tbody > tr.hs-detail > td:first-child {
+    color: var(--color-text-muted);
+    font-size: 15px;
+  }
 }
 /* --- S45 C end --- */

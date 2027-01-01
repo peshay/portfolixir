@@ -58,7 +58,9 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     # The sections of „Cashflow“.
     {"income", ~w(row), "cashflow", "Erträge"},
     {"external_flows", ~w(row), "cashflow", "Ein- & Auszahlungen"},
-    {"costs", ~w(row), "cashflow", "Kosten"}
+    {"costs", ~w(row), "cashflow", "Kosten"},
+    {"realized_gains", ~w(row), "cashflow", "Trades"},
+    {"sale_hindsight", ~w(row), "cashflow", "Nach dem Verkauf"}
   ]
 
   # User story:
@@ -330,7 +332,12 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     "income" => {:none, ["GET /api/v1/income"], {Portfolixir.Portfolios.Income, :report, 1}},
     "external_flows" =>
       {:none, ["GET /api/v1/external_flows"], {Portfolixir.Portfolios.ExternalFlows, :report, 1}},
-    "costs" => {:none, ["GET /api/v1/costs"], {Portfolixir.Portfolios.Costs, :report, 1}}
+    "costs" => {:none, ["GET /api/v1/costs"], {Portfolixir.Portfolios.Costs, :report, 1}},
+    "realized_gains" =>
+      {:none, ["GET /api/v1/realized_gains"], {Portfolixir.Portfolios.RealizedGains, :report, 1}},
+    "sale_hindsight" =>
+      {:none, ["GET /api/v1/sales/hindsight"],
+       {Portfolixir.Portfolios.Performance.SaleHindsight, :report, 1}}
   }
 
   # User story:

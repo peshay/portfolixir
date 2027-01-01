@@ -192,12 +192,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   attr(:scale, :any, required: true)
 
   defp cell(assigns) do
-    first = Date.new!(assigns.year, assigns.month, 1)
+    month = {assigns.year, assigns.month}
 
     assigns =
       assign(assigns,
-        state: state(assigns.figures, first, assigns.card, assigns.scale),
-        title: title(assigns.figures, first, assigns.card)
+        state: state(assigns.figures, month, assigns.card, assigns.scale),
+        title: title(assigns.figures, month, assigns.card)
       )
 
     ~H"""
@@ -217,15 +217,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
 
   # What a cell holds: a figure, `:outside` the days the table covers, `:gap`
   # where nothing was held, or `:no_return`.
-  defp state(figures, first, card, scale) do
+  defp state(figures, month, card, scale) do
     cond do
-      Date.after?(first, card.end_date) -> :outside
-      Date.before?(Date.end_of_month(first), card.start_date) -> :outside
+      month > month_of(card.end_date) or month < month_of(card.start_date) -> :outside
       is_nil(figures.result) -> :gap
       is_nil(scale) and is_nil(figures.return) -> :no_return
       true -> :known
     end
   end
+
+  defp month_of(date), do: {date.year, date.month}
 
   defp shown(:known, figures, scale), do: figure(figures, scale)
   defp shown(:outside, _figures, _scale), do: nil
@@ -241,7 +242,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   defp spoken(:known, _whole), do: nil
 
   # Both figures of the month, the money to the cent.
-  defp title(figures, first, card) do
+  defp title(figures, {year, month}, card) do
     parts =
       if figures.result,
         do: [
@@ -254,7 +255,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
         ],
         else: [nothing_held()]
 
-    Format.month(first) <> ": " <> (parts |> Enum.filter(& &1) |> Enum.join(", "))
+    Format.month(Date.new!(year, month, 1)) <>
+      ": " <> (parts |> Enum.filter(& &1) |> Enum.join(", "))
   end
 
   defp days(partial),
@@ -337,8 +339,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   # The halves of the year that hold a month of the table: where a year is two
   # rows, one that holds none is not drawn.
   defp halves(%{year: year}, card) do
-    if Date.before?(Date.new!(year, 6, 30), card.start_date),
-      do: "2",
-      else: if(Date.after?(Date.new!(year, 7, 1), card.end_date), do: "1")
+    cond do
+      {year, 6} < month_of(card.start_date) -> "2"
+      {year, 7} > month_of(card.end_date) -> "1"
+      true -> nil
+    end
   end
 end

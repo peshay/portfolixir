@@ -39,6 +39,8 @@ defmodule PortfolixirWeb.LiveParamSweepTest do
       "a whole number",
     {"live/dashboard/widgets/crash_chart.ex", :read, "Date.from_iso8601!"} =>
       "the ends of a period the app resolved",
+    {"live/dashboard/widgets/monthly_returns.ex", :title, "Date.new!"} =>
+      "a month of a year the calendar read answered",
     {"live/portfolio/stacked_chart.ex", :tick_label, "Decimal.new"} =>
       "a percent the chart rounded",
     {"live/risk/crash_section.ex", :bar_style, "Decimal.new"} =>

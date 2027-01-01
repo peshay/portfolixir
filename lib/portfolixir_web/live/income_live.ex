@@ -19,10 +19,10 @@ defmodule PortfolixirWeb.IncomeLive do
   alias Portfolixir.Portfolios.Costs
   alias Portfolixir.Portfolios.ExternalFlows
   alias Portfolixir.Portfolios.Income
-  alias Portfolixir.Portfolios.RealizedGains
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.CappedAsync
   alias PortfolixirWeb.Dashboard.Widgets.Income, as: IncomeWidget
+  alias PortfolixirWeb.Dashboard.Widgets.RealizedGains, as: RealizedGainsWidget
   alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
@@ -82,7 +82,7 @@ defmodule PortfolixirWeb.IncomeLive do
   # Each facet loads its own read once, on first visit (the income read stays
   # eager in mount — it is the default facet).
   defp load_facet(%{assigns: %{facet: "realized", portfolio: %{}}} = socket) do
-    assign_new(socket, :realized, &realized_report/0)
+    assign_new(socket, :realized, &RealizedGainsWidget.read/0)
   end
 
   defp load_facet(%{assigns: %{facet: "flows", portfolio: %{}}} = socket) do
@@ -216,22 +216,12 @@ defmodule PortfolixirWeb.IncomeLive do
     {:noreply, assign(socket, fx_backfilling: false, fx_backfill_result: :error)}
   end
 
-  # #1155 (board 08, N14 = A): a twin's identifier on each closed trade,
-  # decided over every trade of the report (the table and its phone rows).
-  defp realized_report do
-    Map.update!(
-      RealizedGains.report(),
-      :trades,
-      &SecurityNames.put_catalog_twin_ids(&1, fn trade -> trade.security_name end)
-    )
-  end
-
   # Re-reads whatever this session already loaded (the facets are lazy), so the
   # figures on screen reflect the rates that just landed.
   defp reload_facets(%{assigns: %{portfolio: %{id: portfolio_id}}} = socket) do
     socket
     |> assign(:income, Income.for_portfolio(portfolio_id))
-    |> reload_if_loaded(:realized, &realized_report/0)
+    |> reload_if_loaded(:realized, &RealizedGainsWidget.read/0)
     |> reload_if_loaded(:flows, &ExternalFlows.report/0)
     |> reload_if_loaded(:costs, &Costs.report/0)
   end
@@ -504,90 +494,21 @@ defmodule PortfolixirWeb.IncomeLive do
                  with each sell as security · date · quantity. No remedy
                  control: there is none (UX-DR25 clause 3); the basis line
                  under the list states the limit (UX-DR26). --%>
-            <%= if @realized.unmatched_sells.count > 0 do %>
-              <AppShell.data_note
-                severity={:attention}
-                id="realized-unmatched"
-                data-role="realized-unmatched"
-                clamp
-              >
-                <%!-- The unmatched quantity, not the sale: a sale larger
-                     than the shares bought keeps its matched part as a
-                     trade (closing act γ). --%>
-                <%= ngettext(
-                  "%{count} sale has no matched buy for all or part of its quantity (shares from an inbound delivery, for example): that quantity is not included in the three figures, the rows or the matrix.",
-                  "%{count} sales have no matched buy for all or part of their quantity (shares from inbound deliveries, for example): that quantity is not included in the three figures, the rows or the matrix.",
-                  @realized.unmatched_sells.count
-                ) %>
-                <:actions>
-                <details class="perf-table-disclosure" data-role="realized-unmatched-list">
-                  <summary class="disclosure-summary">
-                    <AppShell.icon name={:chevron_right} size={12} class="disclosure-chevron" />
-                    <%= ngettext("The sale", "The %{count} sales", @realized.unmatched_sells.count) %>
-                  </summary>
-                  <ul class="excluded-list">
-                    <li :for={sell <- @realized.unmatched_sells.sells}>
-                      <span><%= sell.security_name %></span>
-                      <span class="num"><%= Format.date(sell.date) %></span>
-                      <%!-- #1074: one unit is a unit, any other quantity —
-                           a fraction included — is units (U1's rule). --%>
-                      <span class="num"><%= PrivacyMode.html(units(sell.quantity)) %></span>
-                    </li>
-                  </ul>
-                </details>
-                </:actions>
-              </AppShell.data_note>
-            <% end %>
+            <RealizedGainsWidget.unmatched_note
+              :if={@realized.unmatched_sells.count > 0}
+              id="realized-unmatched"
+              unmatched={@realized.unmatched_sells}
+            />
 
             <%!-- Three lead figures in the built band (DESIGN.md → stat,
                  kpi-band__lead), not a new component. --%>
-            <div id="realized-figures" class="kpi-band__lead" data-role="realized-figures">
-              <%!-- Board 04, found while drawing 1: a signed value in a stat
-                   card takes its sign and its gain/loss colour, never the
-                   accent (issue 637's `.stat .is-positive / .is-negative /
-                   .is-flat`); a total that rounds to zero is directionless,
-                   in body ink. --%>
-              <article class="stat stat--lead">
-                <span><%= gettext("Realized total") %></span>
-                <strong
-                  data-role="realized-total"
-                  class={money_sign_class(@realized.summary.realized_total)}
-                >
-                  <%= Format.signed_decimal(@realized.summary.realized_total, 2) %> <small class="value-suffix"><%= @realized.base_currency %></small>
-                </strong>
-              </article>
-              <article class="stat stat--lead">
-                <span><%= gettext("Hit rate") %></span>
-                <strong data-role="realized-hit-rate">
-                  <%= if @realized.summary.hit_rate do %>
-                    <%= PortfolixirWeb.Format.percent(@realized.summary.hit_rate) %>%
-                  <% else %>
-                    —
-                  <% end %>
-                </strong>
-                <small :if={@realized.summary.trade_count > 0} class="stat__sub">
-                  <%= ngettext("over %{count} closed trade", "over %{count} closed trades",
-                    @realized.summary.trade_count,
-                    count: @realized.summary.trade_count
-                  ) %>
-                </small>
-              </article>
-              <article class="stat stat--lead">
-                <span><%= gettext("Average holding period") %></span>
-                <strong data-role="realized-holding-period">
-                  <%= if @realized.summary.average_holding_period_days do %>
-                    <%= ngettext(
-                      "%{count} day",
-                      "%{count} days",
-                      @realized.summary.average_holding_period_days,
-                      count: @realized.summary.average_holding_period_days
-                    ) %>
-                  <% else %>
-                    —
-                  <% end %>
-                </strong>
-              </article>
-            </div>
+            <RealizedGainsWidget.figures
+              id="realized-figures"
+              class="kpi-band__lead"
+              card_class="stat--lead"
+              summary={@realized.summary}
+              currency={@realized.base_currency}
+            />
 
             <%= if @realized.trades == [] do %>
               <p class="empty-state"><%= gettext("No closed sales booked yet.") %></p>
@@ -655,9 +576,9 @@ defmodule PortfolixirWeb.IncomeLive do
                       <td
                         :if={is_nil(trade.annualized_return)}
                         class="num trade-pa trade-pa--na"
-                        title={pa_absent_title(trade.annualized_return_reason)}
+                        title={RealizedGainsWidget.pa_absent_title(trade.annualized_return_reason)}
                       >
-                        <span aria-hidden="true">—</span><span class="visually-hidden"><%= pa_absent_sentence(
+                        <span aria-hidden="true">—</span><span class="visually-hidden"><%= RealizedGainsWidget.pa_absent_sentence(
                           trade.annualized_return_reason
                         ) %></span>
                       </td>
@@ -683,8 +604,8 @@ defmodule PortfolixirWeb.IncomeLive do
                         <span
                           :if={is_nil(trade.realized_pnl_pct)}
                           class="stat__sub trade-pa--na"
-                          title={no_return_title()}
-                        ><span aria-hidden="true">—</span><span class="visually-hidden"><%= no_return_sentence() %></span></span>
+                          title={RealizedGainsWidget.no_return_title()}
+                        ><span aria-hidden="true">—</span><span class="visually-hidden"><%= RealizedGainsWidget.no_return_sentence() %></span></span>
                       </td>
                     </tr>
                   </tbody>
@@ -746,8 +667,8 @@ defmodule PortfolixirWeb.IncomeLive do
                       class="visually-hidden"
                       data-role="pa-absent"
                     ><%= if trade.realized_pnl_pct,
-                      do: pa_absent_sentence(trade.annualized_return_reason),
-                      else: no_return_sentence() %></span>
+                      do: RealizedGainsWidget.pa_absent_sentence(trade.annualized_return_reason),
+                      else: RealizedGainsWidget.no_return_sentence() %></span>
                   </span>
                 </li>
               </ul>
@@ -1680,14 +1601,11 @@ defmodule PortfolixirWeb.IncomeLive do
   # is directionless — unsigned and `is-flat`, body ink in a table and in a
   # stat card, where it is never the accent `.stat strong` gives an unsigned
   # magnitude (board 04, found while drawing 1; issue 637).
-  defp money_sign_class(value), do: value |> Format.displayed_sign(2) |> sign_class()
+  defp money_sign_class(value),
+    do: value |> Format.displayed_sign(2) |> RealizedGainsWidget.sign_class()
 
-  defp percent_sign_class(value), do: value |> Format.displayed_percent_sign() |> sign_class()
-
-  defp sign_class(:positive), do: "is-positive"
-  defp sign_class(:negative), do: "is-negative"
-  defp sign_class(:zero), do: "is-flat"
-  defp sign_class(nil), do: nil
+  defp percent_sign_class(value),
+    do: value |> Format.displayed_percent_sign() |> RealizedGainsWidget.sign_class()
 
   # The phone row's percent colours (DESIGN.md → Two-line phone rows: the
   # second figure line is muted, its signed numbers carry their colour; a
@@ -1700,33 +1618,6 @@ defmodule PortfolixirWeb.IncomeLive do
       nil -> nil
     end
   end
-
-  # #984: why a trade's p. a. cell is a dash. Under 365 days of holding the
-  # figure is withheld by rule (ADR-0034 §2); any other reason means no rate
-  # solves the trade's flows — a total loss among them. A trade on no cost
-  # (#1142) names that first: there is nothing to annualize.
-  defp pa_absent_title(:no_cost_basis),
-    do: gettext("No annualized return: no cost basis")
-
-  defp pa_absent_title(:holding_period_under_365_days),
-    do: gettext("Not annualized under one year of holding")
-
-  defp pa_absent_title(_reason),
-    do: gettext("No annualized return: no rate solves this trade's flows")
-
-  defp pa_absent_sentence(:no_cost_basis),
-    do: gettext("no annualized return, no cost basis")
-
-  defp pa_absent_sentence(:holding_period_under_365_days),
-    do: gettext("not annualized, under one year of holding")
-
-  defp pa_absent_sentence(_reason),
-    do: gettext("no annualized return, no rate solves this trade's flows")
-
-  # #1142 (board 02): a trade whose basis is zero has no percentage return,
-  # and its dash says why, in #1089's anatomy.
-  defp no_return_title, do: gettext("No return: no cost basis")
-  defp no_return_sentence, do: gettext("no return, no cost basis")
 
   defp month_label(1), do: gettext("Jan")
   defp month_label(2), do: gettext("Feb")
@@ -1743,20 +1634,6 @@ defmodule PortfolixirWeb.IncomeLive do
 
   defp kind_label("dividend"), do: gettext("Dividend")
   defp kind_label("interest"), do: gettext("Interest")
-
-  # #1074: a quantity at the four places it is shown at, its plural decided
-  # on that displayed figure (U1's count rule, plural_count/1) — 0.99996
-  # reads "1.0000 unit", as the digits say, never "1.0000 units".
-  defp units(%Decimal{} = quantity) do
-    shown = Decimal.round(quantity, 4)
-
-    ngettext(
-      "%{quantity} unit",
-      "%{quantity} units",
-      Format.plural_count(shown),
-      quantity: Format.decimal(shown, 4)
-    )
-  end
 
   # #1082 (plan D-4, board ux-design-2026-10-04/04-trades, pick J4 A): the
   # top bar's title follows the facet while Trades is open, so the page

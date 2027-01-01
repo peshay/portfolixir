@@ -120,6 +120,8 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S42 P1 end ---
   alias PortfolixirWeb.Dashboard.Widgets.Positions, as: PositionsWidget
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens, as: RiskLensWidget
+  alias PortfolixirWeb.Dashboard.Widgets.RealizedGains, as: RealizedGainsWidget
+  alias PortfolixirWeb.Dashboard.Widgets.SaleHindsight, as: SaleHindsightWidget
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotComparison, as: SnapshotComparisonWidget
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotList, as: SnapshotListWidget
   alias PortfolixirWeb.Dashboard.Widgets.Snapshots, as: SnapshotsWidget
@@ -134,6 +136,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.LoadMore
   alias PortfolixirWeb.PrivacyMode
+  alias PortfolixirWeb.SaleHindsightSection
   alias PortfolixirWeb.SecurityEventLabel
   alias PortfolixirWeb.SecurityNames
   alias PortfolixirWeb.StoredText
@@ -1110,7 +1113,12 @@ defmodule PortfolixirWeb.DashboardLive do
         # show every row: the page's state, never stored.
         cashflow: %{},
         cashflow_open: %{},
-        cashflow_all: MapSet.new()
+        cashflow_all: MapSet.new(),
+        # „Nach dem Verkauf“: what each item compares with, by the item; the
+        # answers by that choice; and the choice each last drew one for.
+        hindsight: %{},
+        hindsight_cards: %{},
+        hindsight_shown: %{}
         # --- S45 C end ---
       )
 
@@ -1238,7 +1246,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # Sprint 45 C (ADR-0062's second amendment of 2027-01-01): the sections of
   # „Cashflow“. None takes a period or a view, so two widgets of a kind draw
   # one answer.
-  @cashflow_kinds ~w(income external_flows costs)
+  @cashflow_kinds ~w(income external_flows costs realized_gains)
 
   defp start_cashflow_sections(socket, items) do
     subjects =
@@ -1247,12 +1255,59 @@ defmodule PortfolixirWeb.DashboardLive do
           uniq: true,
           do: {{:cashflow, kind}, kind}
 
-    start_each(socket, subjects, :cashflow, &read_cashflow/1)
+    # Named by the item, so a burst of presses runs its first and last read.
+    hindsight =
+      for %{kind: "sale_hindsight"} = item <- items,
+          do: {{:sale_hindsight, Widget.full_key(item)}, hindsight_choice(socket.assigns, item)}
+
+    socket
+    |> start_each(subjects, :cashflow, &read_cashflow/1)
+    |> start_each(hindsight, :hindsight_cards, &SaleHindsightWidget.read/1)
+  end
+
+  # What a widget „Nach dem Verkauf“ compares with, as its read takes it.
+  defp hindsight_choice(assigns, item),
+    do:
+      (assigns[:hindsight] || %{})
+      |> Map.get(Widget.full_key(item), %{})
+      |> SaleHindsightSection.choice()
+
+  # Its answer, else, while that one is read, the one it drew before: the
+  # chooser and the button just pressed keep their place.
+  defp hindsight_card(assigns, item) do
+    case Map.fetch(assigns.hindsight_cards, hindsight_choice(assigns, item)) do
+      {:ok, card} ->
+        {card, false}
+
+      :error ->
+        shown = Map.get(assigns.hindsight_cards, assigns.hindsight_shown[Widget.full_key(item)])
+        {shown, is_map(shown)}
+    end
+  end
+
+  # After a press or a landed read, as `dips_settled/1` does it: every typed
+  # rate asks for an answer of its own, so one no widget draws is dropped.
+  defp hindsight_settled(socket) do
+    choices =
+      for %{kind: "sale_hindsight"} = item <- socket.assigns.items,
+          into: %{},
+          do: {Widget.full_key(item), hindsight_choice(socket.assigns, item)}
+
+    shown =
+      for {key, choice} <- choices,
+          is_map_key(socket.assigns.hindsight_cards, choice),
+          into: socket.assigns.hindsight_shown,
+          do: {key, choice}
+
+    socket
+    |> assign(:hindsight_shown, shown)
+    |> update(:hindsight_cards, &Map.take(&1, Map.values(choices) ++ Map.values(shown)))
   end
 
   defp read_cashflow("income"), do: IncomeWidget.read()
   defp read_cashflow("external_flows"), do: ExternalFlowsWidget.read()
   defp read_cashflow("costs"), do: CostsWidget.read()
+  defp read_cashflow("realized_gains"), do: RealizedGainsWidget.read()
 
   # The years a cash flow widget's table has: none while its answer is read.
   defp cashflow_years(assigns, item) do
@@ -1980,6 +2035,12 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S45 C begin ---
   defp land({:cashflow, _kind}, key, result, socket),
     do: update(socket, :cashflow, &Map.put(&1, key, section_answer(result)))
+
+  defp land({:sale_hindsight, _item}, choice, result, socket) do
+    socket
+    |> update(:hindsight_cards, &Map.put(&1, choice, section_answer(result)))
+    |> hindsight_settled()
+  end
 
   # --- S45 C end ---
 
@@ -2942,6 +3003,22 @@ defmodule PortfolixirWeb.DashboardLive do
        end)}
     else
       {:noreply, socket}
+    end
+  end
+
+  # The comparison of a widget „Nach dem Verkauf“, kept for the page's life and
+  # not in the address. What names no comparison changes nothing.
+  def handle_event("hindsight_choose", %{"item" => key} = change, socket) when is_binary(key) do
+    with %{kind: "sale_hindsight"} <- drawn_item(socket, key),
+         kept = Map.get(socket.assigns.hindsight, key, %{}),
+         {:ok, choice} <- SaleHindsightSection.choose(kept, change) do
+      {:noreply,
+       socket
+       |> update(:hindsight, &Map.put(&1, key, choice))
+       |> hindsight_settled()
+       |> start_widget_reads()}
+    else
+      _none -> {:noreply, socket}
     end
   end
 
@@ -4130,6 +4207,9 @@ defmodule PortfolixirWeb.DashboardLive do
       :cashflow,
       :cashflow_open,
       :cashflow_all,
+      :hindsight,
+      :hindsight_cards,
+      :hindsight_shown,
       :page_address
     ])
     |> Map.put(:editing, assigns.edit != nil)
@@ -4886,6 +4966,24 @@ defmodule PortfolixirWeb.DashboardLive do
     <IncomeWidget.widget :if={@item.kind == "income"} item={@item} card={@card} open={@open} all?={@all?} />
     <ExternalFlowsWidget.widget :if={@item.kind == "external_flows"} item={@item} card={@card} open={@open} />
     <CostsWidget.widget :if={@item.kind == "costs"} item={@item} card={@card} open={@open} />
+    <RealizedGainsWidget.widget :if={@item.kind == "realized_gains"} item={@item} card={@card} open={@open} all?={@all?} />
+    """
+  end
+
+  defp widget(%{item: %{kind: "sale_hindsight"} = item} = assigns) do
+    key = Widget.full_key(item)
+    {card, reading?} = hindsight_card(assigns, item)
+
+    assigns =
+      assign(assigns,
+        card: card,
+        reading: reading?,
+        mode: SaleHindsightSection.mode(Map.get(assigns.hindsight, key, %{})),
+        all?: MapSet.member?(assigns.cashflow_all, key)
+      )
+
+    ~H"""
+    <SaleHindsightWidget.widget item={@item} card={@card} mode={@mode} reading={@reading} all?={@all?} />
     """
   end
 

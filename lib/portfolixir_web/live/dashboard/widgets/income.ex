@@ -124,10 +124,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
         open={@open}
         currency={@card.base_currency}
       />
-      <div :if={@card.positions != []} class="income-lists">
-        <div class="income-lists__parts">
+      <div :if={@card.positions != []} class="cashflow-lists">
+        <div class="cashflow-lists__parts">
           <section aria-labelledby={CashflowSection.dom_id(@item) <> "-top"}>
-            <h3 id={CashflowSection.dom_id(@item) <> "-top"}><%= gettext("Top contributors") %></h3>
+            <h3 id={CashflowSection.dom_id(@item) <> "-top"}><%= gettext("Top contributors, gross") %></h3>
             <.contributor_list rows={@card.contributors} />
           </section>
           <section aria-labelledby={CashflowSection.dom_id(@item) <> "-positions"}>
@@ -159,7 +159,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
         <span class="contributor-name"><%= row.security_name || gettext("Interest") %></span>
         <span class="contributor-figures">
           <strong><%= Format.money(row.gross) %></strong>
-          <span class="muted"><%= PrivacyMode.html(gettext("net %{net}", net: Format.money(row.net))) %></span>
+          <span :if={Format.money(row.net) != Format.money(row.gross)} class="muted"><%= PrivacyMode.html(gettext("net %{net}", net: Format.money(row.net))) %></span>
         </span>
         <span class="income-share" aria-hidden="true"><span class="income-share__fill" style={"width: #{share(row.gross, @largest)}%"}></span></span>
       </li>

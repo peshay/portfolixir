@@ -2007,15 +2007,20 @@ function measureSections(page, { off = true, full = false } = {}) {
       const words = (e) => ((e instanceof HTMLElement ? e.innerText : e.textContent) || "").replace(/\s+/g, " ").trim();
       // A cell that says something: a dash alone („—“, a column with no
       // value for the row, as the remainder lines of „Beitrag je
-      // Position“) says nothing, at any width.
-      const said = (e) => shown(e) && lit.has(e) && words(e) !== "" && words(e) !== "—";
+      // Position“; „–“ where the cash-flow sections have nothing booked)
+      // says nothing, at any width, nor does one whose reason only a screen
+      // reader hears („p. a.“ of a trade under a year).
+      const unheard = (e) => [...e.querySelectorAll("*")].filter((c) => clipped(c) && !clipped(c.parentElement)).reduce((text, c) => text.replace(words(c), ""), words(e)).trim();
+      const said = (e) => shown(e) && lit.has(e) && !["", "—", "–"].includes(unheard(e));
       // A figure: a decimal number as the DE locale writes it (a comma and
       // its decimals), with its sign; a plot's gutter and axis are left
       // out, since how many of their ticks a plot draws follows its size.
       const FIGURE = /[−+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?:\s?%)?/g;
       // A date or a time is no figure (a whole number of it would be
-      // compared digit group by digit group).
-      const DATE = /\b\d{1,2}\.\d{1,2}\.(?:\d{2,4})?|\b\d{1,2}:\d{2}\b/g;
+      // compared digit group by digit group), nor is a span's name („12M“),
+      // which a column's head has as text and a row's pair as its
+      // generated label.
+      const DATE = /\b\d{1,2}\.\d{1,2}\.(?:\d{2,4})?|\b\d{1,2}:\d{2}\b|\b\d{1,2}[MJ]\b/g;
       const plotted = (el) => el.closest("svg, .chart-plot, .chart-frame, .chart-axis");
       const vw = window.innerWidth;
       const read = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter(

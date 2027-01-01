@@ -51,7 +51,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.ExternalFlows do
     >
       <:info>
         <%= gettext(
-          "The booked deposits and removals of every portfolio by booking date, as GET /api/v1/external_flows answers them. Dividends, interest, realized results and costs are not in it, nor are securities delivered in or out: the performance's invested capital counts those, so the two can differ. Each booking is converted via the EUR hub at the rate stored on its own day; one without that rate is in no figure and named here."
+          "The booked deposits and removals of every portfolio by booking date, as GET /api/v1/external_flows answers them. Dividends, interest, realized results and costs are not in it, nor are securities delivered in or out and the jump a set balance makes: the performance's invested capital counts those, so the two can differ. Each booking is converted via the EUR hub at the rate stored on its own day; one without that rate is in no figure and named here."
         ) %>
       </:info>
       <YearsTable.years
