@@ -1229,7 +1229,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
               >
                 <td class={is_nil(window.name) && "crash-unnamed"}><%= window.name || gettext("unnamed") %></td>
                 <td data-label={pgettext("crash", "High")}><%= Format.date(window.start) %></td>
-                <td data-label={pgettext("crash", "Low")}>
+                <td data-label={pgettext("crash", "Low")} class="crash-badged">
                   <%= Format.date(window.trough) %>
                   <span :if={Map.get(window, :provisional, false)} class="badge badge-warning"><%= pgettext("crash", "provisional") %></span>
                 </td>
@@ -1246,7 +1246,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
                   <td class="muted" data-none>—</td>
                   <td class="num muted" data-none>—</td>
                 <% end %>
-                <td data-label=""><.kind_badge kind={window.kind} /> <.dip_badge window={window} /></td>
+                <td data-label="" class="crash-badged"><.kind_badge kind={window.kind} /> <.dip_badge window={window} /></td>
                 <td :if={not @embedded} class="crash-actions">
                   <.window_actions window={window} myself={@myself} />
                 </td>

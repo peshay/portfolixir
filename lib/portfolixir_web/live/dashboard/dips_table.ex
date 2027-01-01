@@ -33,17 +33,11 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   # the last step 6.
   @bounds Enum.map(~w(0.05 0.1 0.15 0.2 0.3), &Decimal.new/1)
 
-  # What a tile under 440 px draws of the table: the newest falls and the
-  # first securities, the rest counted in its foot (board ①, „am Telefon“).
-  @narrow_falls 3
-  @narrow_rows 3
+  # The falls a phone sets on one line under a name (board ①, „am Telefon“).
+  @phone_line 3
 
   @typedoc "What a head sorts by: the name, the count, or a fall's figure or days."
   @type sort :: :name | :count | {String.t(), :figure | :days}
-
-  @doc "How many securities a tile under 440 px draws under the benchmark's."
-  @spec narrow_rows() :: pos_integer()
-  def narrow_rows, do: @narrow_rows
 
   @doc "The order of the comparison's read that `sort` names in the view `mode`."
   @spec order(sort(), String.t()) :: String.t()
@@ -101,6 +95,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     assigns =
       assign(assigns,
         windows: windows,
+        many: length(windows) > @phone_line,
         by_key: Map.new(windows, &{&1.key, &1}),
         sorted: sorted(assigns.read.order),
         reference: assigns.read.reference && drawn(assigns.read.reference.cells, keys),
@@ -108,19 +103,19 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
       )
 
     ~H"""
-    <table id={@id} class={["dips-table", "is-" <> @mode]} data-role="dips-table">
+    <table id={@id} class={["dips-table", "is-" <> @mode, @many && "is-many"]} data-role="dips-table">
       <thead>
         <tr>
           <.head by="name" sorted={@sorted} item={@item} target={@target} class="dips-table__name" title={gettext("Sort by name")}>
             <%= gettext("Security") %>
           </.head>
           <.head
-            :for={{window, index} <- Enum.with_index(@windows)}
+            :for={window <- @windows}
             by={window.key}
             sorted={@sorted}
             item={@item}
             target={@target}
-            class={["dips-table__fall", index >= narrow_falls() && "is-older"]}
+            class="dips-table__fall"
             title={fall_title(window, @mode, @sorted)}
             data-key={window.key}
           >
@@ -141,15 +136,10 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
               <small><%= pgettext("dips", "(benchmark)") %></small>
             </span>
           </th>
-          <.cell :for={{cell, index} <- @reference} cell={cell} index={index} mode={@mode} window={@by_key[cell.key]} />
+          <.cell :for={cell <- @reference} cell={cell} mode={@mode} window={@by_key[cell.key]} />
           <td class="dips-table__count" data-role="dips-count">—</td>
         </tr>
-        <tr
-          :for={{row, index} <- Enum.with_index(@rows)}
-          class={index >= narrow_rows() && "is-further"}
-          data-role="dips-row"
-          data-security-id={row.security.id}
-        >
+        <tr :for={row <- @rows} data-role="dips-row" data-security-id={row.security.id}>
           <th scope="row" class="dips-table__name">
             <bdi :if={is_nil(row.twin_id)} title={row.security.name} data-name-slot><%= row.security.name %></bdi>
             <span :if={row.twin_id} class="dips-table__tagged">
@@ -157,7 +147,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
               <small><SecurityNames.twin_id tag={row.twin_id} /></small>
             </span>
           </th>
-          <.cell :for={{cell, index} <- row.cells} cell={cell} index={index} mode={@mode} window={@by_key[cell.key]} />
+          <.cell :for={cell <- row.cells} cell={cell} mode={@mode} window={@by_key[cell.key]} />
           <td class="dips-table__count" data-role="dips-count"><%= count(row, @mode) %></td>
         </tr>
       </tbody>
@@ -165,11 +155,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     """
   end
 
-  defp narrow_falls, do: @narrow_falls
-
-  defp drawn(cells, keys) do
-    cells |> Enum.filter(&(&1.key in keys)) |> Enum.with_index()
-  end
+  defp drawn(cells, keys), do: Enum.filter(cells, &(&1.key in keys))
 
   # UAT-13's rule, as every table: two rows whose names read the same carry
   # what tells them apart.
@@ -365,13 +351,12 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   # -- a cell ------------------------------------------------------------------
 
   attr(:cell, :map, required: true)
-  attr(:index, :integer, required: true)
   attr(:mode, :string, required: true)
   attr(:window, :map, required: true)
 
   defp cell(%{mode: "recovery", cell: %{rise: %Decimal{}}} = assigns) do
     ~H"""
-    <td class={["dips-cell", older(@index)]} data-role="dips-cell" data-step={step(@cell.rise)}>
+    <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.rise)}>
       <span><%= percent(@cell.rise) %></span>
       <small :if={@cell.days_back}><span aria-hidden="true"><%= gettext("%{days} d", days: @cell.days_back) %></span><span class="visually-hidden"><%= ngettext(
         "back after %{count} day",
@@ -385,7 +370,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
 
   defp cell(%{mode: "fall", cell: %{return: %Decimal{}}} = assigns) do
     ~H"""
-    <td class={["dips-cell", older(@index)]} data-role="dips-cell" data-step={step(@cell.return)}><%= percent(@cell.return) %></td>
+    <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.return)}><%= percent(@cell.return) %></td>
     """
   end
 
@@ -399,11 +384,9 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     assigns = assign(assigns, word: word, whole: whole)
 
     ~H"""
-    <td class={["dips-cell is-missing", older(@index)]} data-role="dips-cell" title={@whole}><%= @word %></td>
+    <td class="dips-cell is-missing" data-role="dips-cell" title={@whole}><%= @word %></td>
     """
   end
-
-  defp older(index), do: index >= @narrow_falls && "is-older"
 
   # Why a cell has no figure: a word for it and the whole reason. A rise is
   # measured to the end of its three months, a return to the fall's low.
