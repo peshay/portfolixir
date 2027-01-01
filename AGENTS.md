@@ -132,9 +132,13 @@ verification, not code, is the bottleneck (ADR-0026).
 - Every metric in (a)–(c), and every analog band, must state its **computation basis** in its API and
   MCP payload: input series, window, reference series or benchmark where one
   exists, and the treatment of gaps. Review-blocking; a doc page does not
-  satisfy it. *Why:* a metric whose basis is unstated cannot be checked by
+  satisfy it. An MCP answer may carry the short basis: every fact of this
+  answer stays (window, series, reference, counts of gaps), the sentences
+  that are the same in every answer are named, and `basis: "full"` brings
+  them. *Why:* a metric whose basis is unstated cannot be checked by
   anyone, human or agent (brief addendum, "Every metric documents its
-  computation basis").
+  computation basis"); the sentences were 80 to 90 % of a performance answer
+  and were sent again with every call (ADR-0054, amendment of 2027-01-01).
 - **Advanced classifications stay out of scope** — stored partial-weight
   assignments of one security to several categories (`CONTRIBUTING.md`). Level
   (b) may *report* a factor, sector or region breakdown from data the catalog
@@ -274,18 +278,18 @@ contradicted an environment the owner runs (owner, 2026-11-07).
 
 ## How Work Is Done
 
-- **A sprint is two sessions: a planning PR and a sprint PR.** A planning
-  session writes the planning PR, and the owner's merge is the signature; a
-  fresh implementation session builds the whole sprint as one sprint PR, with
-  the lanes as commit groups and a one-page retrospective as its last
-  commits. A sprint has one theme and about 40 commits; a plan that expects
-  more cuts it into two sprints, and a stack of PRs is the exception the
-  plan argues. *Why:* two owner touchpoints per sprint instead of five, and
-  a fresh session tests whether the plan is complete (ADR-0026, amendment of
-  2026-10-08; [sprint workflow](docs/development/sprint-workflow.md)); the
-  size made the rework: Sprint 31's closing act took 58 commits against
-  about 35 planned (ADR-0026, amendment of 2026-11-30, which withdraws the
-  owner's word of 2026-11-12 against a lower cap).
+- **A sprint is a plan the owner signed and one sprint PR.** The signature
+  is the merge of a planning PR, or the owner's order in the session ("build
+  it"); on an order the plan and its ADRs are the sprint PR's first commits,
+  and no planning PR waits. Each story is built by an agent with a fresh
+  context; the lanes are commit groups, and a one-page retrospective is the
+  last commit. A sprint has about 80 commits at most; a plan that expects
+  more is cut in two. *Why:* two owner touchpoints per sprint instead of five
+  (ADR-0026, amendment of 2026-10-08; [sprint
+  workflow](docs/development/sprint-workflow.md)); GitHub refuses to
+  rebase-merge more than 100 commits, and the cap of 40 had spread one area
+  over four sprints (the owner, 2027-01-01; ADR-0026, amendment of that day,
+  which withdraws the cap of 2026-11-30).
 - **A correction goes on the fix lane, not into a sprint**: a defect or a
   surface that behaves wrongly, named to a free session, becomes one small
   PR with the failing test first, the checks below once before the push and
@@ -308,11 +312,13 @@ contradicted an environment the owner runs (owner, 2026-11-07).
   events as soon as it exists (never offer to and wait for a yes), drive CI to
   green, keep it current with `main`. Never weaken a quality gate (a time
   bound only after its cause is found, see the sprint workflow), never fix
-  outside the PR's scope, **never merge**. *Why:* an offer declined by silence
+  outside the PR's scope, and **merge only on the owner's word** for that PR
+  or sprint, with every check green. *Why:* an offer declined by silence
   leaves the PR unwatched, and a lapsed watch makes no noise (Sprint 10
   retrospective); the gates stand in for the human read (ADR-0026,
   "Compensating controls"; ADR-0036), and the merge is the owner's acceptance
-  (ADR-0026 step 4).
+  (ADR-0026 step 4), which the owner can also say in the session, as for
+  Sprints 42 to 44.
 - **On your own branch and its PR, rebase onto `main`
   and push with `git push --force-with-lease` without asking**, for the
   rebase and for the history cleanup before promotion; never on `main` or on

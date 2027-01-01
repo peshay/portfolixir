@@ -511,9 +511,7 @@ defmodule Portfolixir.WorkflowDocsTest do
     workflow = File.read!("docs/development/sprint-workflow.md")
 
     assert [_, implementation] =
-             String.split(workflow, "\n## 2. Implementation: one fresh session, one sprint PR\n",
-               parts: 2
-             )
+             String.split(workflow, "\n## 2. Implementation: one sprint PR\n", parts: 2)
 
     [implementation | _] = String.split(implementation, "\n## ", parts: 2)
     implementation = String.replace(implementation, ~r/\s+/, " ")

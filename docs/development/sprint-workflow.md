@@ -1,7 +1,7 @@
 ---
 layout: docs
 title: Sprint Workflow
-description: How a Portfolixir sprint runs — a planning PR, one sprint PR, the closing act and the close-out — with the reason for each rule.
+description: How a Portfolixir sprint runs — a signed plan, one sprint PR, the closing act and the close-out — with the reason for each rule.
 ---
 
 # Sprint Workflow
@@ -14,11 +14,11 @@ rule instead of following it blindly. Plans, retrospectives and the
 close-out log (`sprint-status.yaml`) are in the repository's
 `_bmad-output/implementation-artifacts/`.
 
-**The shape, in one line:** a planning session writes the planning PR, the
-owner merges it, a fresh implementation session builds the whole sprint as
-one sprint PR, and the owner merges that. *Why:* two owner touchpoints per
-sprint instead of five, and a fresh session tests whether the plan is
-complete ([ADR-0026, amendment of 2026-10-08](../decisions/0026-epic-batch-workflow.html)).
+**The shape, in one line:** a plan the owner signs, one sprint PR that builds
+it, and the owner's merge. The signature is the merge of a planning PR or the
+owner's order in the session. *Why:* two owner touchpoints per sprint instead
+of five ([ADR-0026, amendments of 2026-10-08 and
+2027-01-01](../decisions/0026-epic-batch-workflow.html)).
 
 **A sprint is for new work. A correction goes on [the fix lane](#the-fix-lane)**,
 which has no plan and no close-out.
@@ -49,6 +49,15 @@ which has no plan and no close-out.
   *Why:* a "draft, then edit the status, then merge" round trip was paperwork
   around a decision already made
   ([ADR-0026, amendment of 2026-09-07](../decisions/0026-epic-batch-workflow.html)).
+- **An order in the session signs as well.** When the owner orders the work
+  ("build it"), the plan and its ADRs are the first commits of the sprint PR,
+  written before the first line of code that depends on them, and no planning
+  PR is opened. A defect with a written answer needs no decision, so its lane
+  may start before the plan is done.
+  *Why:* Sprints 43 and 44 were ordered in one sentence, and their two
+  planning PRs then waited for nothing but CI; the decisions are read on the
+  sprint PR just as well
+  ([ADR-0026, amendment of 2027-01-01](../decisions/0026-epic-batch-workflow.html)).
 - **The plan opens with "What you need to do"**: the asks only the owner can
   answer, which may be nothing but the merge. Every other choice is made in
   the plan with its reason and flips by a comment.
@@ -56,20 +65,19 @@ which has no plan and no close-out.
   a question costs a read even when silence adopts it
   ([ADR-0038](../decisions/0038-continuous-feedback-and-design-authority.html);
   ADR-0026, amendment of 2026-10-08).
-- **A sprint has one theme and about 40 commits**, the closing act's fixes
-  counted in. The plan estimates the count; a plan that expects more cuts
-  the work into two sprints and says where. A stack of PRs (at most 90
-  commits in each, merged in order in one sitting, branches named
-  `<its branch>-<lane group>`; `AGENTS.md`, Branches) is the exception, for
-  a theme that cannot be cut, and the plan argues it.
-  *Why:* the size made the rework. Sprint 31's closing act took 58 commits
-  against about 35 planned, which pushed the sprint past 100, and Sprint
-  32's second PR took 27 fix commits for 15 build commits; each recorded
-  its own regressions by the dozen (their retrospectives, "The
-  regressions, counted apart"). GitHub's
-  limit of 100 commits for "Rebase and merge" still bounds a single PR
-  ([ADR-0026, amendment of 2026-11-30](../decisions/0026-epic-batch-workflow.html),
-  which withdraws the owner's word of 2026-11-12 against a lower cap).
+- **A sprint has about 80 commits at most**, the closing act's fixes counted
+  in. The plan estimates the count and says which lane goes first if it is
+  passed; a plan that expects more is two sprints. Lanes that share no file
+  may differ in theme. A stack of PRs (at most 90 commits in each, branches
+  named `<its branch>-<lane group>`; `AGENTS.md`, Branches) is the exception
+  the plan argues.
+  *Why:* GitHub refuses to rebase-merge more than 100 commits, and twenty are
+  kept for the closing act and CI. The cap of 40 (ADR-0026, amendment of
+  2026-11-30) answered Sprint 31, whose closing act took 58 commits because
+  every lens ran after every lane; the lenses run per lane since. What the cap
+  did from then on was to cut one area into sprints: „Cashflow“ and the pages
+  it replaces were moved by three plans in a row
+  ([ADR-0026, amendment of 2027-01-01](../decisions/0026-epic-batch-workflow.html)).
 - **The plan counts the closing act by its lenses**: one commit per
   expected finding, about five a lens, and it names the lenses in the
   order they run, a gate lens before the design critic and the UAT
@@ -84,10 +92,12 @@ which has no plan and no close-out.
   bookkeeping** (closures by hand, relabels, filings) **and ends.**
   *Why:* the implementation runs in a fresh session; see below.
 
-## 2. Implementation: one fresh session, one sprint PR
+## 2. Implementation: one sprint PR
 
-- **A fresh session executes the plan.** It reads the plan and the documents
-  the plan names, and nothing from the planning session.
+- **A fresh session executes the plan of a planning PR.** It reads the plan
+  and the documents the plan names, and nothing from the planning session. On
+  an order in the session the same session goes on, and the fresh eyes are the
+  agents': each story's brief is written from the plan alone.
   *Why:* "once the spec is complete, start a fresh session to execute it" —
   a filling context degrades the work, and a gap the planning session carries
   in memory only shows in a session that does not
@@ -274,9 +284,12 @@ which has no plan and no close-out.
   Sprint 30 and abandoned; an empty diff against the backup ref is the
   cheap proof that the rebuild changed nothing (ADR-0026, amendment of
   2026-11-30).
-- **The owner merges** — a sprint PR by rebase-merge, a small single-concern
-  PR by squash. **Agents never merge.**
-  *Why:* the merge is the owner's acceptance (ADR-0026 step 4); squashing a
+- **The owner merges, or says so** — a sprint PR by rebase-merge, a small
+  single-concern PR by squash. An agent merges only a PR or a sprint the owner
+  named for it in the session, with every check green on the head commit, and
+  the PR's "What you need to do" says that it will.
+  *Why:* the merge is the owner's acceptance (ADR-0026 step 4), and the word
+  can come before the work, as for Sprints 42 to 44; squashing a
   sprint would make `git bisect` land on "the sprint" and break risk-tier
   revertability (merge-method amendment).
 

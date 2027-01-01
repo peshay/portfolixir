@@ -1,13 +1,13 @@
 ---
 layout: docs
 title: "ADR-0026: Epic-batch workflow — humans review decisions and behavior, agents review code"
-description: A sprint is a planning PR and one sprint PR. The owner signs the decisions by merging the first and accepts the behavior by merging the second. Agents build, test and review the code. A correction is one small PR of its own.
+description: A sprint is a signed plan and one sprint PR. The owner signs the decisions, by merging a planning PR or by an order in the session, and accepts the behavior by merging the sprint PR. Agents build, test and review the code. A correction is one small PR of its own.
 ---
 
 # ADR-0026: Epic-batch workflow — humans review decisions and behavior, agents review code
 
 - **Status:** Accepted, amended on 2026-08-14, 2026-09-07, 2026-10-01,
-  2026-10-08, 2026-11-01, 2026-11-30 and 2026-12-05
+  2026-10-08, 2026-11-01, 2026-11-30, 2026-12-05 and 2027-01-01
 - **Date:** 2026-07-12
 - **Also amended by:** ADR-0036 (risk tier), ADR-0038 (feedback and design
   review) and ADR-0043 (the asks of a gate)
@@ -27,7 +27,7 @@ would have.
 ## Decision
 
 Feature work runs in sprints, which older records call epic batches. A sprint
-is a planning PR and one sprint PR, and it asks two things of the owner: sign
+is a signed plan and one sprint PR, and it asks two things of the owner: sign
 the decisions, and accept the result. The
 [sprint workflow](../development/sprint-workflow.html) holds the procedure for
 each of its five steps.
@@ -39,6 +39,9 @@ each of its five steps.
 - The planning PR carries the plan and its ADRs, written as adopted. It opens
   ready for review and has no closing act. Its merge is the signature, and a
   rejected decision is taken out before the merge.
+- When the owner orders the work in the session, that order is the signature.
+  The plan and its ADRs are then the first commits of the sprint PR. *Why:* a
+  second PR would ask for a yes that was just given.
 - The owner is asked only what only the owner knows: a fact about the owner's
   own instance, a change to how stored money data is booked or corrected, the
   scope, the non-goals, and the project's public announcement. The agent
@@ -48,15 +51,17 @@ each of its five steps.
 
 ### 2. The sprint PR
 
-- A fresh agent session builds the plan on one branch, test first, with one
-  commit or a small group of commits per issue. *Why:* a session that did not
-  write the plan finds its gaps.
+- A fresh agent session builds the plan of a planning PR on one branch, test
+  first, with one commit or a small group of commits per issue. *Why:* a
+  session that did not write the plan finds its gaps. On an order in the
+  session the agents of the stories are the fresh readers.
 - The session hands each story to an agent with a fresh context and reviews
   the result. It keeps its own state in the plan and the PR, because both
   outlast its memory.
-- A sprint has one theme and about 40 commits, the fixes from its review
-  included. A plan that expects more becomes two sprints. *Why:* a larger diff
-  introduces more defects.
+- A sprint has about 80 commits at most, the fixes from its review included.
+  A plan that expects more becomes two sprints. *Why:* GitHub refuses to
+  rebase-merge more than 100. A larger diff introduces more defects, so each
+  lane is reviewed when it is done and not all of them at the end.
 - All gates run once before each push, and in CI on every push. Between
   pushes, a commit runs the tests that its change touches, and a story runs
   the tests of the app-wide rules as well. *Why:* a full run is so long that
@@ -101,8 +106,8 @@ each of its five steps.
 ### 4. Acceptance
 
 - The owner reviews the behavior against the briefing, not the lines of code,
-  and feedback is fixed on the same branch. The merge is the acceptance, so
-  agents never merge.
+  and feedback is fixed on the same branch. The merge is the acceptance. An
+  agent merges only what the owner told it to merge, with every check green.
 - A sprint PR is merged by rebase, a small PR with one concern by squash.
   *Why:* `main` takes no merge commits, and in a squashed sprint no single
   issue can be read, found by `git bisect` or reverted.
@@ -202,3 +207,13 @@ Step 2 holds it. The plan settles beforehand what a slice could ask, and where
 the build departs from the board, the session decides. A question that only
 the owner can answer still holds the PR back, and the retrospective names it
 as one that the planning missed.
+
+## Amendment: an order signs, about 80 commits, a merge on the owner's word (2027-01-01, owner decision in the session that built Sprint 45)
+
+Steps 1, 2 and 4 hold it. It withdraws the limit of about 40 commits of
+2026-11-30. *Why:* that limit answered a sprint whose reviews all ran at the
+end, and it then cut one area into four sprints. The owner asked why the work
+could not be one sprint, and that a rule in an agent's way is named and
+changed. The two other points write down what Sprints 42 to 44 had done: the
+owner ordered them, and their merge, in one sentence, while the record still
+said that agents never merge.
