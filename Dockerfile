@@ -2,7 +2,7 @@
 # 2026-09-24 runtime hotfix), pinned by tag and digest (ADR-0045 §2). The
 # maintenance lane moves it with CI (Dependabot ignores it, see
 # .github/dependabot.yml), and toolchain_test pins the parity.
-FROM hexpm/elixir:1.19.7-erlang-27.3.4.21-debian-bookworm-20261123@sha256:38d4420b320e997317ee3857ce46ea445bf2160950983c175b9a34ced73b6e21
+FROM hexpm/elixir:1.19.7-erlang-27.3.4.21-debian-bookworm-20261218@sha256:4d0ef9b54c27e12b6831060126e07b692626de65d35cea988dd50f116b60b468
 
 ENV DEBIAN_FRONTEND=noninteractive \
     MIX_HOME=/opt/mix \
