@@ -14,7 +14,8 @@ defmodule PortfolixirWeb.DashboardPageTest do
   import Portfolixir.DashboardFixtures,
     only: [dashboard!: 2, dashboard!: 3, item: 4, item: 5, stacked: 1]
 
-  import Portfolixir.WorldFixtures, only: [holding_world!: 0, sell!: 3, view!: 2, view_over!: 2]
+  import Portfolixir.WorldFixtures,
+    only: [bucket!: 1, holding_world!: 0, sell!: 3, view!: 2, view_over!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
@@ -280,6 +281,44 @@ defmodule PortfolixirWeb.DashboardPageTest do
     assert text(view, @scope) =~ mine.name
     assert drawn_total(view) == total(mine.name, "/views/#{mine.id}")
     assert {Settings.default_view_id(), stored()} == {mine.id, before}
+  end
+
+  # User story (fix round, matches-nothing views; #1620):
+  # As a local portfolio maintainer whose view's only included bucket was
+  # deleted,
+  # I want the dashboard's bar to say that the view matches no account,
+  # so that a total of 0 reads as a definition to mend, not as missing data.
+  #
+  # Acceptance criteria:
+  # - It stands whoever names the view: the address, my default or the
+  #   dashboard itself; and leads to the page of the views.
+  # - A view that covers an account, and Everything, say nothing of it.
+  test "a dashboard on a view that matches no account says so", %{conn: conn} do
+    world = holding_world!()
+    covering = view_over!([world.depot], [])
+    bucket = bucket!("Orphan")
+    empty = view!("Empty", [bucket])
+    {:ok, _bucket} = Buckets.delete_bucket(Actor.owner_ui(), bucket)
+    dashboard!("Board", stacked([{"total_value", "S"}]))
+    own = dashboard!("Own", stacked([{"total_value", "S"}]), empty.id)
+    note = "[data-role='dashboard-scope-empty'][role='status']"
+
+    for path <- ["/?scope=#{empty.id}", "/dashboards/#{own.id}"] do
+      view = open(conn, path)
+
+      assert text(view, note) ==
+               "#{empty.name} matches no account: its buckets are empty or no longer assigned. " <>
+                 "Edit views",
+             path
+
+      assert attribute(view, note <> " a", "href") == "/buckets"
+    end
+
+    for path <- ["/?scope=#{covering.id}", "/?scope=total"],
+        do: refute(conn |> open(path) |> has_element?(note), path)
+
+    :ok = Settings.set_default_view(Actor.owner_ui(), empty.id)
+    assert conn |> open("/") |> has_element?(note)
   end
 
   # User story (#1358):

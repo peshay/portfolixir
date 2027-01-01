@@ -172,6 +172,7 @@ defmodule PortfolixirWeb.DashboardLive do
         scope_id: nil,
         own_view: :none,
         scope_gone: false,
+        scope_empty: false,
         load_key: nil,
         cards: %{},
         attention: %{},
@@ -690,15 +691,28 @@ defmodule PortfolixirWeb.DashboardLive do
   defp resolve_scope(socket, board, params) do
     views = Buckets.list_views()
     own_view = own_view(board)
+    scope_id = scope_id(own_view, params, views)
 
     socket =
       assign(socket,
         views: views,
         own_view: own_view,
-        scope_gone: address_scope_gone?(own_view, params, views)
+        scope_gone: address_scope_gone?(own_view, params, views),
+        scope_empty: matches_no_account?(scope_id)
       )
 
-    {socket, scope_id(own_view, params, views)}
+    {socket, scope_id}
+  end
+
+  # A view whose included buckets were deleted or sit on no account any more:
+  # every figure under it is 0, which the bar explains.
+  defp matches_no_account?(nil), do: false
+
+  defp matches_no_account?(view_id) do
+    case Buckets.load_global_scope(view_id) do
+      {:error, :view_not_found} -> false
+      scope -> not Buckets.scope_matches_any_account?(scope)
+    end
   end
 
   # S40 closing act (#1602): a view the page reads can be deleted while the
@@ -3544,6 +3558,7 @@ defmodule PortfolixirWeb.DashboardLive do
           scope_id={@scope_id}
           own_view={@own_view}
           scope_gone={@scope_gone}
+          scope_empty={@scope_empty}
           views={@views}
           customize_error={@customize_error}
           pin_error={@pin_error}
@@ -3607,6 +3622,7 @@ defmodule PortfolixirWeb.DashboardLive do
   attr(:scope_id, :any, required: true)
   attr(:own_view, :any, default: :none)
   attr(:scope_gone, :boolean, default: false)
+  attr(:scope_empty, :boolean, default: false)
   attr(:views, :list, required: true)
   attr(:customize_error, :string, default: nil)
   attr(:pin_error, :string, default: nil)
@@ -3696,6 +3712,20 @@ defmodule PortfolixirWeb.DashboardLive do
           role="status"
         >
           <%= gettext("The selected view no longer exists · reads %{scope}", scope: @scope_name) %>
+        </p>
+        <p
+          :if={@scope_empty}
+          class="hint dashboard-scope-dangling"
+          data-role="dashboard-scope-empty"
+          role="status"
+        >
+          <%= StoredText.isolate(
+            gettext("%{scope} matches no account: its buckets are empty or no longer assigned.",
+              scope: StoredText.slot(:scope)
+            ),
+            scope: @scope_name
+          ) %>
+          <.link navigate="/buckets"><%= gettext("Edit views") %></.link>
         </p>
         <%!-- Sprint 32 T4 (board 04 ①, ②): the quick choice as chips,
              one button with the active period that opens the menu, and

@@ -92,7 +92,9 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   die die Adresse nennt, inzwischen gelöscht (in einem anderen Tab, oder ehe
   ein Link auf sie geöffnet wurde), liest jedes Widget stattdessen Ihre
   Standard-Ansicht, und die Leiste sagt „Die gewählte Ansicht gibt es nicht
-  mehr · liest …“. Ein Widget eines
+  mehr · liest …“. Trifft die Ansicht kein Konto, weil ihre Buckets gelöscht
+  sind oder an keinem mehr hängen, steht überall 0, und die Leiste sagt
+  warum, mit einem Link zu den Ansichten. Ein Widget eines
   gespeicherten Dashboards kann eine eigene Ansicht lesen; ist sie
   inzwischen gelöscht, liest es den Umfang des Dashboards, und seine
   Fußzeile sagt „Seine Ansicht gibt es nicht mehr · liest …“.
@@ -413,7 +415,9 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   zeichnet, aus derselben Abfrage, in der Größe „Zeile“ (volle Breite, so
   hoch wie sein Inhalt). **Kennzahlen** zeigt den Gesamtwert über einem
   Balken dessen, woraus er besteht, ein Teil je Anlageklasse und das Cash,
-  darunter die Wertpapiere, das Cash und die Cashquote; daneben Ergebnis,
+  darunter die Wertpapiere, das Cash und die Cashquote; teilen sich die
+  Buckets der Ansicht ein Konto, sagt eine Zeile, dass jedes Konto nur
+  einmal zählt; daneben Ergebnis,
   TTWROR und IRR des Zeitraums; und die Wertbrücke Anfang + Nettoflüsse +
   Ergebnis = heute mit dem Multiplikator. Die Zahlen der Brücke sind die
   der Wertentwicklung selbst, und wo ihre gerundeten Cents nicht aufgehen,
