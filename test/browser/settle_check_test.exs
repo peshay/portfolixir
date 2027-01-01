@@ -119,6 +119,27 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
            "a page without the LiveView client was waited on: #{inspect(result["withoutClient"])}"
   end
 
+  # User story (Sprint 45, the line of a page without its connection):
+  # As the owner whose browser job failed for loads killed mid-query,
+  # I want a walk to take a page's connection away only through the shared
+  # wait,
+  # so that a walk of a lost connection, which stops the page's LiveView as
+  # leaving it does, kills no load either.
+  #
+  # Acceptance criteria:
+  # - The page's sockets are closed only once its load has landed, and no new
+  #   one is let through from then on.
+  # - The page is not taken for one being left: a way out past the helper
+  #   after the loss would still fail the walk.
+  test "a walk takes a page's connection only once its loads have landed", %{result: result} do
+    assert result["lost"] == %{
+             "landed" => true,
+             "shut" => true,
+             "kept" => 0,
+             "marked" => false
+           }
+  end
+
   # User story (Sprint 29 M2):
   # As the owner whose browser job failed for a page left mid-load,
   # I want a walk to fail when it leaves a live page past the shared wait,

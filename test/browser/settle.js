@@ -23,6 +23,8 @@
 //   or a tap on a link that loads another page.
 // - `leave(target)` waits for each page of a page, a context or the
 //   browser, then closes it: the end of a walk.
+// - `holdConnection(context)` puts the live connection of the context's pages
+//   into the walk's hand: refused, late, or taken away once the page settled.
 // - `watch(context)` notes every live page left by any other way, in every
 //   context `launchChromium` (launch.js) opens: a link or a button clicked
 //   outside `follow`, a script of the page's. `leave` fails the walk for it.
@@ -290,4 +292,39 @@ async function leave(target, waitOptions) {
   if (errors.length) throw new Error(errors.join("; "));
 }
 
-module.exports = { BUSY, settle, watch, visit, draw, follow, leave };
+// Holds the live connection of every page the context opens from now on, over
+// both of LiveView's transports. Of what it answers the walk sets
+// - `open`: whether a new connection reaches the server;
+// - `wait`: after how many milliseconds it does;
+// and reads `refused`, how many sockets were turned away: no LiveView stood
+// behind them, so there was nothing to wait for. `lose(page)` takes the
+// connection away: the server stops the page's LiveView as if the page had been
+// left, so it waits for the page's loads as every way out does. The page
+// stays, and asks for a new connection on its own.
+async function holdConnection(context) {
+  const line = { open: true, wait: 0, refused: 0, sockets: new Set() };
+  await context.routeWebSocket(/\/live\/websocket/, async (ws) => {
+    if (!line.open) {
+      line.refused += 1;
+      return ws.close({ code: 1013 });
+    }
+    const early = [];
+    let server = null;
+    ws.onMessage((message) => (server ? server.send(message) : early.push(message)));
+    if (line.wait) await new Promise((done) => setTimeout(done, line.wait));
+    server = ws.connectToServer();
+    early.splice(0).forEach((message) => server.send(message));
+    line.sockets.add(ws);
+  });
+  await context.route(/\/live\/longpoll/, (route) => (line.open ? route.continue() : route.abort()));
+  line.lose = async (page) => {
+    await beforeLeaving(page);
+    line.open = false;
+    for (const ws of line.sockets) await ws.close({ code: 1012 });
+    line.sockets.clear();
+    await page.evaluate(() => (window.__settleLeaving = false));
+  };
+  return line;
+}
+
+module.exports = { BUSY, settle, watch, visit, draw, follow, leave, holdConnection };
