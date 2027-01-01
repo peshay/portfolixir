@@ -42,7 +42,9 @@ accounts and depots, bookings (an import's included), classifications and SOLL
 plans, tax records, research notes and events, policy rules, merges, and
 buckets and views, and the default view the pages open on. A logo someone
 sets, removes or searches again names who did; only the background logo
-discovery is journaled as a system job.
+discovery is journaled as a system job. A logo an agent sets by its web address
+leaves an entry of its own, "Logo fetch", before the request goes out: it names
+the agent and the host, and it stays when no image comes back.
 
 **The Audit journal page** (`/journal`, the last entry of the menu's
 Maintenance group) shows the same journal on screen. It lists every

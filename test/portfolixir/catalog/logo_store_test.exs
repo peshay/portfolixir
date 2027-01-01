@@ -367,6 +367,67 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     assert stored(security).attributes == security.attributes
   end
 
+  # User story (#1501):
+  # As the operator whose agent can name the address an image comes from,
+  # I want the journal to say who sent the instance to which host before
+  # anything leaves for it,
+  # so that a request that brought no image can still be traced.
+  #
+  # Acceptance criteria:
+  # - When the request arrives its entry stands: the actor, the security and
+  #   the host, nothing else of the address, whose path or query may hold a
+  #   credential.
+  # - It stays whatever comes back, and where a name is looked up and then
+  #   refused.
+  # - An address refused before anything leaves writes none, and neither does
+  #   an image no address was given for.
+  test "an override's host is journaled under its actor before the request leaves",
+       %{dir: dir, security: %{id: id} = security} do
+    agent = Actor.api_token_rw("mcp")
+    test_pid = self()
+
+    override = fn url, answer ->
+      seen = fn conn ->
+        send(test_pid, {:at_the_request, fetches(security)})
+        answer.(conn)
+      end
+
+      opts = [req: recorded(seen), storage_dir: dir]
+      elem(LogoStore.store_manual_override(agent, security, url, opts), 0)
+    end
+
+    entry = &{:create, :api_token_rw, "mcp", %{"security_id" => id, "host" => &1}}
+    image = &send_as(&1, "image/png", png())
+    down = &Plug.Conn.send_resp(&1, 503, "")
+
+    assert override.("https://example.test/s3cret/logo.png?token=s3cret#s3cret", down) == :error
+    assert_received {:at_the_request, [at_the_request]}
+    assert at_the_request == entry.("example.test")
+
+    assert override.("https://other.test/logo.png", image) == :ok
+    assert override.("https://internal.test/logo.png", image) == :error
+
+    recorded = Enum.map(["internal.test", "other.test", "example.test"], entry)
+    assert fetches(security) == recorded
+
+    for url <- [
+          "http://example.test/logo.png",
+          "https://user:s3cret@example.test/logo.png",
+          "https://10.0.0.5/logo.png",
+          "https://example.test;token=s3cret/logo.png"
+        ] do
+      assert {url, override.(url, image)} == {url, :error}
+    end
+
+    {:ok, _} = upload(security, png(), "image/png", dir)
+    {:ok, _} = LogoStore.remove_logo(agent, security, storage_dir: dir)
+    other = create_security!(name: "Brindle AG")
+    {:ok, _} = LogoStore.download_and_store(other, @url, :wikipedia, opts(png(), dir))
+
+    assert fetches(security) == recorded
+    assert fetches(other) == []
+  end
+
   # User story (#762):
   # As the discovery job,
   # I want an image URL confined to its provider's own image host,
@@ -570,6 +631,12 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
 
   defp entries(security),
     do: Journal.list_entries(resource_type: "security", resource_id: to_string(security.id))
+
+  # The image requests journaled for the security, newest first.
+  defp fetches(security) do
+    for e <- Journal.list_entries(resource_type: "logo_fetch", resource_id: "#{security.id}"),
+        do: {e.operation, e.actor_type, e.actor_label, e.after}
+  end
 
   defp files(dir), do: Map.new(File.ls!(dir), &{&1, File.read!(Path.join(dir, &1))})
 end

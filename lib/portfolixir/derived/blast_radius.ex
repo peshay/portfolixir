@@ -36,6 +36,7 @@ defmodule Portfolixir.Derived.BlastRadius do
 
   import Ecto.Query
 
+  alias Portfolixir.Catalog.LogoFetch
   alias Portfolixir.Catalog.QuoteWrite
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Crashes.ManualWindow
@@ -157,6 +158,11 @@ defmodule Portfolixir.Derived.BlastRadius do
   # read but the boot's seed run reads it: `:none`.
   def for_write("dashboard_seed", %{__struct__: Seed}), do: :none
 
+  # A request for a logo (#1501) is what left the instance, not data: the
+  # image it may bring is journaled as the security's own update, so no
+  # derived value moves: `:none`, as a dashboard.
+  def for_write("logo_fetch", %{__struct__: LogoFetch}), do: :none
+
   # An authored write to a security's quotes (E25 S6, T-9) is journaled as
   # one aggregate of the security's rows: its radius is a quote write's, every
   # portfolio that ever transacted the security — resolved per struct.
@@ -196,7 +202,8 @@ defmodule Portfolixir.Derived.BlastRadius do
   # it and so widens.
   @feeds_no_security_data ~w(
     allowance_order bucket cash_account cash_account_bucket_assignment category
-    classification crash_manual_window crash_window_name dashboard depot_bucket_assignment merge_record news_item news_label period policy_rule
+    classification crash_manual_window crash_window_name dashboard depot_bucket_assignment
+    logo_fetch merge_record news_item news_label period policy_rule
     policy_rule_version portfolio position_bucket_override prediction retired_import_hash
     securities_account security_category_assignment security_event security_identifier_alias
     security_note setting snapshot target target_plan tax_parameters tax_profile

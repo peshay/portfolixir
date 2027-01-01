@@ -43,7 +43,10 @@ Klassifizierungen und SOLL-Pläne, Steuerdaten, Recherche-Notizen und Termine,
 eigene Regeln, Zusammenführungen, Buckets und Views sowie die
 Standard-Ansicht, mit der die Seiten öffnen. Ein Logo, das jemand setzt,
 entfernt oder erneut suchen lässt, nennt, wer es war; nur die Logo-Suche im
-Hintergrund wird als Systemjob journalisiert.
+Hintergrund wird als Systemjob journalisiert. Ein Logo, das ein Agent über seine
+Web-Adresse setzt, hinterlässt einen eigenen Eintrag, „Logo-Abruf“, bevor die
+Anfrage hinausgeht: Er nennt den Agenten und den Host und bleibt stehen, auch
+wenn kein Bild zurückkommt.
 
 **Die Seite Audit-Journal** (`/journal`, der letzte Eintrag der Gruppe
 Pflege im Menü) zeigt dasselbe Journal auf dem Bildschirm.

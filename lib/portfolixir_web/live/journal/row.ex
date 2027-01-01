@@ -21,7 +21,7 @@ defmodule PortfolixirWeb.Journal.Row do
 
   # Every `resource_type` code a journaled writer files under, in the order
   # the kind select offers them.
-  @kinds ~w(transaction security security_quotes security_event security_note prediction
+  @kinds ~w(transaction security security_quotes logo_fetch security_event security_note prediction
             security_identifier_alias security_category_assignment cash_account
             securities_account cash_account_bucket_assignment depot_bucket_assignment
             position_bucket_override portfolio bucket view classification category
@@ -30,6 +30,9 @@ defmodule PortfolixirWeb.Journal.Row do
             tax_statement_snapshot tax_profile tax_parameters allowance_order setting
             merge_record retired_import_hash)
 
+  # The kinds whose image names its security, and nothing else of its own.
+  @named_by_security ~w(security_note logo_fetch)
+
   @doc "The `resource_type` codes the kind select offers."
   @spec kinds() :: [String.t()]
   def kinds, do: @kinds
@@ -37,7 +40,7 @@ defmodule PortfolixirWeb.Journal.Row do
   @doc """
   The row the page renders for `entry`. `security_names` maps a security id
   to its name, for the kinds whose image names their security only by id (a
-  research note): the page reads them for all its entries at once
+  research note, a logo fetch): the page reads them for all its entries at once
   (`security_ids/1`), never one read per row.
   """
   @spec build(Entry.t(), %{optional(integer()) => String.t()}) :: map()
@@ -82,6 +85,7 @@ defmodule PortfolixirWeb.Journal.Row do
   def kind_label("transaction"), do: gettext("Transaction")
   def kind_label("security"), do: gettext("Security")
   def kind_label("security_quotes"), do: gettext("Quotes")
+  def kind_label("logo_fetch"), do: pgettext("journal kind", "Logo fetch")
   def kind_label("security_event"), do: pgettext("journal kind", "Security event")
   def kind_label("security_note"), do: pgettext("journal kind", "Research note")
   def kind_label("prediction"), do: pgettext("journal kind", "Prediction")
@@ -125,15 +129,18 @@ defmodule PortfolixirWeb.Journal.Row do
   def kind_label(code) when is_binary(code), do: code
 
   @doc """
-  The ids of the securities `entries` name only by id (a research note's
-  `security_id`), for `build/2`'s `security_names`.
+  The ids of the securities `entries` name only by id (the `security_id` of a
+  research note or a logo fetch), for `build/2`'s `security_names`.
   """
   @spec security_ids([Entry.t()]) :: [integer()]
   def security_ids(entries) do
     entries
     |> Enum.flat_map(fn
-      %Entry{resource_type: "security_note"} = entry -> [image(entry)["security_id"]]
-      _entry -> []
+      %Entry{resource_type: type} = entry when type in @named_by_security ->
+        [image(entry)["security_id"]]
+
+      _entry ->
+        []
     end)
     |> Enum.filter(&is_integer/1)
     |> Enum.uniq()
@@ -169,16 +176,18 @@ defmodule PortfolixirWeb.Journal.Row do
 
   # The kinds whose image holds no `name` (the stacked PR's closing act,
   # board 03): a recorded statement by its institution, a merge by what it
-  # merged, a research note by its security — its name where the page read
-  # it, else the security and its id (the entry links the security's page).
+  # merged, a research note and a logo fetch by their security — its name where
+  # the page read it, else the security and its id (the entry links the
+  # security's page).
   defp name("tax_statement_snapshot", %{"institution" => institution}, _security_names)
        when is_binary(institution) and institution != "",
        do: institution
 
   defp name("merge_record", %{"kind" => kind}, _security_names), do: merged(to_string(kind))
 
-  defp name("security_note", %{"security_id" => id}, security_names) when is_integer(id),
-    do: Map.get(security_names, id) || kind_label("security") <> " " <> Integer.to_string(id)
+  defp name(type, %{"security_id" => id}, security_names)
+       when type in @named_by_security and is_integer(id),
+       do: Map.get(security_names, id) || kind_label("security") <> " " <> Integer.to_string(id)
 
   defp name(_kind, %{"name" => name}, _security_names) when is_binary(name) and name != "",
     do: name
@@ -203,7 +212,7 @@ defmodule PortfolixirWeb.Journal.Row do
   defp page("security_quotes", id, _image), do: "/securities/#{id}"
 
   defp page(type, _id, %{"security_id" => security_id})
-       when type in ~w(security_event security_note security_identifier_alias
+       when type in ~w(logo_fetch security_event security_note security_identifier_alias
                        security_category_assignment) and is_integer(security_id),
        do: "/securities/#{security_id}"
 

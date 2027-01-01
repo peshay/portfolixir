@@ -2580,7 +2580,13 @@ discovery never overwrites the choice.
   the check returns `422` with `errors.logo`, a fixed message that names no
   address and no status. The journal entry names the token's principal, and
   its after-image carries `logo_source_host`, the host the URL named, and
-  `logo_sha256`, the SHA-256 of the stored file in lowercase hex.
+  `logo_sha256`, the SHA-256 of the stored file in lowercase hex. The request
+  itself is journaled first, before anything leaves for the host (issue #1501):
+  a `logo_fetch` entry under the token's principal, filed under the security's
+  id, whose after-image holds `security_id` and `host` and nothing else of the
+  URL. It stays when no image is stored. Only a URL refused without a lookup of
+  its host's name (not `https`, a user name in it, a private address written
+  out) leaves none.
 - `DELETE /api/v1/securities/:security_id/logo` removes the logo and records an
   explicit "no logo" decision (the row falls back to its initials/flag), also
   locking it against discovery. Journaled under the token's principal, like
@@ -6704,7 +6710,8 @@ journal fails instead of leaving a gap. The entries are filed under these
 `resource_type` codes:
 
 - securities and their ISIN aliases: `security`, `security_identifier_alias`;
-  the quotes someone writes: `security_quotes`;
+  the quotes someone writes: `security_quotes`; a request for a logo by its
+  URL: `logo_fetch`;
 - portfolios, cash accounts and depots: `portfolio`, `cash_account`,
   `securities_account`;
 - bookings, an applied import's included (actor `import_session`):

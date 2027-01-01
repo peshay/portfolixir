@@ -6,8 +6,12 @@ defmodule Portfolixir.Net.UrlPolicy do
   A URL is allowed only when all of these hold:
 
     * the scheme is `https`, and there is no userinfo;
-    * the host is present and, when an allow-list is given, on it — an exact
-      entry matches that host, a `.domain` entry matches its subdomains;
+    * the host is present and written as a name in ASCII or an address, in at
+      most 253 characters (#1501): whatever else stands before the path
+      (`example.com;token=…`) names no host, and a caller keeps the host where
+      the URL must not go. An international name is given in its `xn--` form;
+    * when an allow-list is given, the host is on it — an exact entry matches
+      that host, a `.domain` entry matches its subdomains;
     * the host, literal or resolved, maps only to public addresses, and one
       bad address among several refuses the host. Every block of the IANA
       special-purpose registries is refused in both families (loopback,
@@ -154,7 +158,10 @@ defmodule Portfolixir.Net.UrlPolicy do
   defp check_userinfo(%URI{userinfo: nil}), do: :ok
   defp check_userinfo(_uri), do: {:error, :userinfo}
 
-  defp check_host(%URI{host: host}) when is_binary(host) and host != "", do: {:ok, host}
+  defp check_host(%URI{host: host}) when is_binary(host) do
+    if host =~ ~r/\A[A-Za-z0-9._:-]{1,253}\z/, do: {:ok, host}, else: {:error, :host}
+  end
+
   defp check_host(_uri), do: {:error, :host}
 
   defp check_allowed(host, allowed) do

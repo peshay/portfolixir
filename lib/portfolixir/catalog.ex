@@ -10,6 +10,7 @@ defmodule Portfolixir.Catalog do
   alias Portfolixir.Catalog.IdentifierAlias
   alias Portfolixir.Catalog.IdentifierAliases
   alias Portfolixir.Catalog.LogoDiscovery
+  alias Portfolixir.Catalog.LogoFetch
   alias Portfolixir.Catalog.LogoLookup
   alias Portfolixir.Catalog.LogoStore
   alias Portfolixir.Catalog.QuoteEnrichment
@@ -561,6 +562,31 @@ defmodule Portfolixir.Catalog do
       {:error, _step, %Ecto.Changeset{} = changeset, _changes} -> {:error, changeset}
       # The row was deleted before the write took its lock (E25 S6, F49).
       {:error, {:journal_lock, _}, :not_found, _changes} -> {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Journals that `actor` sends the instance to `host` for a logo of `security`
+  (#1501), as a `"logo_fetch"` create filed under the security's id. Called
+  before anything leaves, outside any transaction, so the entry stands
+  whatever the host answers.
+  """
+  @spec record_logo_fetch(Actor.t(), Security.t(), String.t()) ::
+          :ok | {:error, Ecto.Changeset.t()}
+  def record_logo_fetch(%Actor{} = actor, %Security{id: id}, host) when is_binary(host) do
+    multi =
+      Multi.new()
+      |> Multi.put(:logo_fetch, %LogoFetch{security_id: id, host: host})
+      |> Journal.record(actor,
+        resource_type: "logo_fetch",
+        operation: :create,
+        source: :logo_fetch,
+        resource_id: id
+      )
+
+    case Repo.transaction(multi) do
+      {:ok, _changes} -> :ok
+      {:error, _step, %Ecto.Changeset{} = changeset, _changes} -> {:error, changeset}
     end
   end
 
