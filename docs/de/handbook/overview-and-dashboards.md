@@ -286,7 +286,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   einer Linie, jede andere Spalte als Paar mit dem Namen der Spalte auf
   den Linien darunter, der Tabellenkopf weggelassen, da jedes Paar seine
   Spalte selbst nennt; **Beitrag je Position**, dessen sechs Spalten mehr
-  Platz brauchen, wird unter 820 px zu Zeilen. Ein Strich, wo eine Zeile
+  Platz brauchen, wird unter 856 px zu Zeilen. Ein Strich, wo eine Zeile
   nichts hat, entfällt. **Wertentwicklung** setzt auf den Ebenen
   Kategorien und Wertpapiere ihre Tabelle in jeder Breite unter ihr
   Chart.

@@ -58,7 +58,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   The width class under which a dashboard section's table is rows, by the
   count of picked columns (the S41 closing act, gate lens, design case 6):
   `""` up to three, rows under 440 px; `"wide"` for four to six, rows
-  under 820 px; `"wider"` for seven to eleven, rows under 1340 px. The
+  under 856 px; `"wider"` for seven to eleven, rows under 1340 px. The
   widest k columns, measured in Inter and DejaVu Sans on the review seed
   at 700 and 1200 px, take with the tile's inset of 38 px up to 415 px
   for three, 769 px for six and 1245 px for eleven, so a table is drawn

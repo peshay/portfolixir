@@ -455,7 +455,7 @@ defmodule Portfolixir.DashboardsDocsTest do
        "`data-name`",
        "`data-none`",
        "440 px",
-       "820 px",
+       "856 px",
        "„Vergrößern“",
        "„Verkleinern“",
        "`:maximize`",

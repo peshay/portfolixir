@@ -13,11 +13,12 @@
 //   figure broken, the table in its scroller in Inter, also with a longer name
 //   and note, and the name column at its floor where the scroller is too narrow
 //   for the columns. On the same page „Beitrag je Position“: its table where the
-//   dashboard is 822 px wide, its rows below, whatever the window; and the
-//   table's bars, band, sum row, marks and names. And the line of
+//   dashboard is 858 px wide and holds its columns, its rows below, whatever the
+//   window; and the table's bars, band, sum row, marks and names. And the line of
 //   „Performance“ in each accent, the badge's money figure of zero muted, the
 //   distance between the notes of „Datenqualität“ and the line of its fold.
-// - `contribution_rows`: the rows of „Beitrag je Position“ on a phone.
+// - `contribution_rows`: the rows of „Beitrag je Position“ on a phone, the band
+//   of what no position owns and the sum among them.
 // - `allocation`: on a phone, a tapped sunburst slice leaves no floating
 //   tooltip, „Daten als Tabelle“ stays open when its categories unfold (#1339),
 //   and the switch „Baum | Positionen“ shows its focus whole (#875); in the
@@ -53,7 +54,7 @@ const POSITION_FIGURES = 4;
 const CONTRIBUTION_FIGURES = 6;
 
 // The width of the dashboard from which „Beitrag je Position“ draws its table.
-const CONTRIBUTION_TABLE_FROM = 822;
+const CONTRIBUTION_TABLE_FROM = 858;
 
 // The bar under a contribution, and the least size of a target on touch.
 const BAR = 110;
@@ -323,14 +324,23 @@ function measureContributionRows(page) {
     const seen = {
       rows: Array.from(list.querySelectorAll("tr:is([data-role='contribution-row'], [data-role='contribution-remainder'], [data-role='contribution-sum'])")).map((row) => {
         const [name, figure] = [row.cells[0], row.querySelector("[data-lead]")];
+        const { borderTopWidth, borderTopStyle, borderTopColor } = getComputedStyle(row);
         return {
           role: row.dataset.role,
+          ground: getComputedStyle(row).backgroundColor,
+          rule: [borderTopWidth, borderTopStyle, borderTopColor].join(" "),
+          bold: Array.from(row.cells, (cell) => getComputedStyle(cell).fontWeight).every((weight) => weight === "700"),
           name: line(name),
           figure: { ...line(figure), right: figure.getBoundingClientRect().right - parseFloat(getComputedStyle(figure).paddingRight) }
         };
       }),
       more: { height: more.getBoundingClientRect().height, ring: [ring.outlineWidth, ring.outlineStyle, ring.outlineColor, ring.outlineOffset].join(" ") },
       plain: plain.getBoundingClientRect().height,
+      head: getComputedStyle(list.querySelector("tr:has(> [data-role='contribution-rest-head'])")).backgroundColor,
+      caption: ["color", "fontSize"].map((name) => getComputedStyle(list.querySelector("[data-role='contribution-rest-head']"))[name]).join(" "),
+      quiet: computed("color", "var(--color-text-muted)") + " 12px",
+      band: computed("background-color", "var(--color-bg-muted)"),
+      strong: "2px solid " + computed("color", "var(--color-border-strong)"),
       ring: "2px solid " + computed("color", "var(--color-accent)") + " 2px"
     };
     plain.remove();
@@ -348,6 +358,11 @@ function contributionRowsErrors(m) {
     const off = [name.left - first.name.left, figure.right - first.figure.right];
     if (off.some((px) => Math.abs(px) > 0.5)) errors.push("„" + name.text + "“ stands " + off.join(" and ") + " px off the other rows' edges");
   }
+  for (const { role, name, ground } of [...m.rows, { role: "contribution-remainder", name: { text: "the head" }, ground: m.head }])
+    if ((ground === m.band) !== (role === "contribution-remainder")) errors.push("„" + name.text + "“ stands on " + ground + ", the remainder's band is " + m.band);
+  if (m.caption !== m.quiet) errors.push("the remainder's head is " + m.caption + ", not " + m.quiet);
+  if (!sum.bold) errors.push("the sum is not bold");
+  if (sum.rule !== m.strong) errors.push("the sum stands under a rule of " + sum.rule + ", not " + m.strong);
   if (m.more.height < TOUCH) errors.push("„Alle anzeigen“ is " + m.more.height + " px high on touch");
   if (m.more.ring !== m.ring) errors.push("„Alle anzeigen“ draws the focus ring " + m.more.ring + ", not " + m.ring);
   if (m.plain >= TOUCH) errors.push("every link button is " + m.plain + " px high on touch, not only „Alle anzeigen“");
@@ -519,6 +534,7 @@ async function holdings(browser) {
         console.error(label + width + " px " + JSON.stringify(seen));
         const at = label + "„Beitrag je Position“ on a dashboard of " + width + " px ";
         if (seen.drawn !== drawn) errors.push(at + "draws its " + seen.drawn + ", not its " + drawn);
+        if (font === FONTS[0] && seen.scroll > seen.client) errors.push(at + "needs " + seen.scroll + " px and has " + seen.client);
       }
     });
     if (locale === "de") {

@@ -87,7 +87,7 @@ Kachel dort länger:
   Tabelle zu Zeilen: der Name jeder Zeile und ihre führende Zahl (oder
   ihre Statusmarke) auf einer Linie, jede andere Spalte als Paar mit dem
   Namen der Spalte auf den Linien darunter, der Tabellenkopf weggelassen;
-  „Beitrag je Position“ wird unter 820 px zu Zeilen. Nichts in ihrer
+  „Beitrag je Position“ wird unter 856 px zu Zeilen. Nichts in ihrer
   Kachel scrollt seitwärts.
 
 Um ein Widget auf einem Telefon in der Größe zu ändern, öffnen Sie
@@ -1403,7 +1403,7 @@ Rechengrundlage. **Urheber** und **Modell** sind die eigenen Filter des
 Widgets, gültig, solange die Seite offen ist, und nie gespeichert. Eine
 Prognose gehört zu keiner Ansicht, und der Bericht liest keinen Zeitraum,
 wie der Fuß sagt. Ein Score sagt, wie Aussagen abgeschnitten haben, nicht,
-welcher zu folgen ist. Nur **Zeile**; unter 820 px Kachel ist die Tabelle
+welcher zu folgen ist. Nur **Zeile**; unter 856 px Kachel ist die Tabelle
 nach Urheber und Modell Zeilen. Das Bild zeigt Striche: der Review-Seed
 hält zwei offene Prognosen und keine aufgelöste.
 

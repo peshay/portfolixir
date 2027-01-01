@@ -79,8 +79,9 @@ defmodule PortfolixirWeb.Browser.SectionWidgetsTest do
   # so that „Beitrag“ is never scrolled out of view with no cue.
   #
   # Acceptance criteria:
-  # - From 822 px of the dashboard, 820 px of the tile, the section draws its
-  #   table, at 821 px its rows, in a window of 1200 px both times.
+  # - From 858 px of the dashboard, 856 px of the tile, the section draws its
+  #   table, at 857 px its rows, in a window of 1200 px both times; in Inter
+  #   neither scrolls sideways.
   #
   # And (FR-41, board fr41-2026-09-25/01 pick A; its repairs R2 and R4 on
   # board ux-review-2026-10-03/01; #1055), on the same table:
@@ -144,6 +145,8 @@ defmodule PortfolixirWeb.Browser.SectionWidgetsTest do
   # Inter and in DejaVu Sans):
   # - Each name stands on one left and each figure on one right edge, the
   #   remainder's and the sum's too.
+  # - The remainder's head, muted capitals of 12 px, and its rows stand on the
+  #   muted band, no other row does; the sum's row is bold under a strong 2 px rule, as in the table.
   # - „Alle … anzeigen“ is 44 px high, a link button elsewhere is not; on
   #   focus it draws the 2 px accent ring 2 px off.
   test "a phone's contribution rows keep their edges", %{base_url: base_url} do

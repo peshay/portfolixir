@@ -180,12 +180,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
       <p class="empty-state" data-role="prediction-list-none"><%= gettext("No prediction matches this filter.") %></p>
     <% else %>
       <div class="data-table-wrapper" id={@prefix <> "prediction-list-table-wrap"}>
-        <%!-- `data-rows="wide"`: in a dashboard section under 820 px each
+        <%!-- `data-rows="wide"`: in a dashboard section under 856 px each
              call is a row (ADR-0062's amendment of 2026-12-13, point 1;
              board 01 ① A of Sprint 42): the security (`data-name`) with
              its claim and the probability (`data-lead`) on the first
              line, the day made and the author, the status and the excess
-             as pairs, in the table's column order. Under 820 px, not
+             as pairs, in the table's column order. Under 856 px, not
              440: with its status pill whole the five columns need up to
              625 px (Inter, „offen · wartet auf den Schlusskurs“), more
              than a 700 px window's tile (the S42 closing act, lens 4
