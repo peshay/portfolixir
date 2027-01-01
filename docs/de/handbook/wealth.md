@@ -12,7 +12,7 @@ order: 11
 ## Was du hier siehst
 
 „Vermögen“, im Menü unter „Entdecken“, ist die ganze Sicht auf das, was du
-besitzt. Seine Tabs heißen Bestände, Allokation & Ziele, Cashflow,
+besitzt. Seine Tabs heißen Bestände, Allokation & Ziele,
 Snapshots, Steuern, Risiko und Prognosen. „Bestände“ beginnt mit den
 Kennzahlen — dem Gesamtwert mit Cash, der zeitgewichteten Rendite (TTWROR)
 mit dem Ergebnis des Zeitraums und dem geldgewichteten IRR —, darunter
@@ -25,8 +25,8 @@ Jede Zahl folgt der Ansicht, die du oben in der Ansichtsauswahl wählst
 (von Haus aus „Alles“), und dem Zeitraum: YTD, 1J, 3J, 5J, Max oder ein
 Jahr oder eine Spanne unter „Benutzerdefinierter Zeitraum …“. „Allokation
 & Ziele“ stellt die tatsächlichen Gewichte deinem Soll-Plan gegenüber, als
-Sunburst und als Drift-Tabelle; „Cashflow“ zeigt die Dividenden, die Zinsen
-und die abgeschlossenen Trades.
+Sunburst und als Drift-Tabelle. Die Dividenden, die Zinsen und die
+abgeschlossenen Trades stehen auf dem Dashboard [Cashflow](#cashflow).
 
 {% include screenshot.html name="lookup-wealth" alt="Der Tab „Bestände“ von Vermögen: die Kennzahlen über dem Performance-Diagramm, darüber die Ansichtsauswahl und die Zeitraumwahl" caption="Die drei großen Zahlen oben sind Gesamtwert, TTWROR und IRR für den gewählten Zeitraum." %}
 
@@ -48,8 +48,8 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 
 Der Eintrag **Vermögen** in der Navigation öffnet die Vermögensübersicht,
 organisiert in Tabs (ADR-0022): **Bestände** (Wert, Performance, Positionen,
-Datenqualität, Cash), **Allokation & Ziele** (Sunburst und Drift-Tabelle) und **Cashflow**
-(der Bericht über erhaltene Dividenden und Zinsen); es folgen **Snapshots**,
+Datenqualität, Cash) und **Allokation & Ziele** (Sunburst und Drift-Tabelle);
+es folgen **Snapshots**,
 **Steuern**, **Risiko** und **Prognosen**, jeder in einem eigenen Abschnitt
 unten beschrieben. Der Bestände-Tab beginnt
 mit dem **Kennzahlen-Band in zwei Ebenen** (Issue #797): drei Leitkennzahlen
@@ -125,8 +125,8 @@ Depot lässt sich abschalten. Ein Name, der nur einmal vorkommt, bleibt ohne
 Zusatz, ebenso ein Wertpapier, das in zwei Depots liegt. Dieselbe Regel
 kennzeichnet einen Zwilling in der Transaktionshistorie (in der Tabelle und
 in ihren Zeilen auf dem Telefon, entschieden über die ganze Historie, sodass
-ein Filter keinen Zusatz hinzufügt oder entfernt), unter Cashflow →
-abgeschlossene Trades, in den Positionszeilen der Allokation und in den
+ein Filter keinen Zusatz hinzufügt oder entfernt), im Abschnitt
+Trades des Dashboards Cashflow, in den Positionszeilen der Allokation und in den
 flachen Positionen sowie in der Karte „Abgeschlossene Trades“ der Übersicht
 (#1155).
 
@@ -893,8 +893,16 @@ vermeiden soll; darum sagt jeder hinter seinem ⓘ, was er zählt und was er
 auslässt. Jeder ist ein Widget, das jedes Dashboard aufnehmen kann; wie ein
 Abschnitt ein Jahr öffnet und was er ohne Wechselkurs tut, steht unter [Das
 Dashboard Cashflow](/de/handbook/overview-and-dashboards.html#das-dashboard-cashflow).
-Dieser Teil sagt, was ihre Zahlen zählen. (Bis Sprint 45 waren sie eine
-eigene Seite, ein Tab des Vermögens; Issue #1620.)
+Dieser Teil sagt, was ihre Zahlen zählen.
+
+Bis Sprint 45 waren die Abschnitte eine eigene Seite, ein Tab des Vermögens,
+und deren Adressen führen zu ihnen (Issue #1620): `/cashflow` öffnet das
+Dashboard, `/cashflow?tab=income` und `/income` seinen Abschnitt Erträge,
+`?tab=flows` Ein- & Auszahlungen, `?tab=costs` Kosten und `?tab=realized`
+Trades. Eine Sicht und ein Zeitraum in der Adresse gehen mit, ein Jahr als
+Zeitraum dieses Jahres. Ist das Dashboard gelöscht, führt die Adresse zu der
+Seite, die seine Vorlage anbietet; sie speichert nichts, bis es angelegt
+wird.
 
 {% include screenshot.html name="cash-flow" alt="Das Dashboard Cashflow mit dem Abschnitt Erträge: eine Zeile je Jahr mit Dividenden, Zinsen und Summe, 2026 offen mit seinen zwölf Monaten, das Diagramm seiner Monate daneben und darunter die Top-Beiträge und die Positionen" %}
 
@@ -938,7 +946,9 @@ Kosten hat keine Rendite** (Issue
 „+330,00 EUR“ auf nichts verdient, und ein Prozentsatz von nichts ist nicht
 0 %, sondern unbestimmt. Seine Prozentzahl ist der gedämpfte Strich mit dem
 Grund „Keine Rendite: keine Kostenbasis“ als Tooltip, und sein p.-a.-Strich
-nennt denselben Grund vor jedem anderen.
+nennt denselben Grund vor jedem anderen. Die Karte „Abgeschlossene Trades“
+der Übersicht und auf dem Telefon der Tab Trades eines Wertpapiers lesen
+„— keine Kostenbasis“, wo die Prozentzahl stand.
 
 Ohne abgeschlossenen Trade sagt der Abschnitt das und zeigt keine Zahl, statt
 einer Trefferquote von 0 % über 0 Tage. Alle drei Zahlen stammen aus

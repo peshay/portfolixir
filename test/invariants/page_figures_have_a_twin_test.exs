@@ -246,14 +246,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/dashboard_contribution_widget_test.exs",
          "the table is the contribution read, and its sum the badge's figure"}
     ],
-    {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.month_bars/2"} => [
-      twin:
-        "GET /api/v1/portfolios/:portfolio_id/income annual[].months[m] dividends + " <>
-          "interest; period the calendar months of the drilled year",
-      pin:
-        {"test/portfolixir_web/live/income_live_test.exs",
-         "a drilled month's bar total is the income read's dividends plus interest"}
-    ],
     {"lib/portfolixir_web/live/classifications_live.ex",
      "PortfolixirWeb.ClassificationsLive.visible_value/1"} => [
       twin:
@@ -306,12 +298,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         "a per-security sum over the rows of the list per position in the same section, " <>
           "each row the income read's positions[] (one per security and payment currency)"
     ],
-    {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.accumulated_months/2"} =>
-      [
-        no_twin:
-          "a running sum over the month totals the bar chart above it prints " <>
-            "(month_bars/2, its own row); the last point is the year's total"
-      ],
     {"lib/portfolixir_web/live/sale_hindsight_section.ex",
      "PortfolixirWeb.SaleHindsightSection.invested/1"} => [
       no_twin:
@@ -466,8 +452,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     {"lib/portfolixir_web/live/dashboard_live.ex",
      "PortfolixirWeb.DashboardLive.drift_bar_width/2"} =>
       "a drift bar's length against the worst alert's drift",
-    {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.bar_height/2"} =>
-      "a bar's height in percent of the tallest bar",
     {"lib/portfolixir_web/live/portfolio/contribution_table.ex",
      "PortfolixirWeb.Portfolio.ContributionTable.bar_width/2"} =>
       "a contribution bar's length against the largest contribution",

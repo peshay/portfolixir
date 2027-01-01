@@ -14,6 +14,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # browser's requests start. Synthetic data only, no external network.
   use ExUnit.Case, async: false
 
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4, starter_path!: 1]
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
   import Portfolixir.NewsFixtures, only: [page_world!: 1]
   import Portfolixir.PPExport, only: [csv: 1, old_reading: 1, parse!: 2]
@@ -114,9 +115,9 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - At 390 px every list a template draws for a phone is rows and the table
   #   beside it is gone; at 1200 px it is the other way round. A list no page
   #   of the walk shows is named.
-  # - The securities', the history's and the positions' chips and column
-  #   pickers, one left open included, go with their tables; the securities
-  #   change between 560 and 561 px.
+  # - The securities' and the history's chips and column pickers, one left
+  #   open included, go with their tables; the securities change between 560
+  #   and 561 px.
   # - An account's role is named once at every width: by the table's head or
   #   by the field's own label.
   test "each width shows one form of a list", %{found: found} do
@@ -129,8 +130,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # so that they do not drop under it and read as the next row's.
   #
   # Acceptance criteria:
-  # - A booking's row has three parts on one line, a position's and a
-  #   quote's two; the last ends at the row's edge.
+  # - A booking's row has three parts on one line, a quote's two; the last
+  #   ends at the row's edge.
   test "a phone row keeps its parts on one line", %{found: found} do
     assert_answers(found, "phone_rows")
   end
@@ -146,8 +147,9 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   the phone, the dialog that deletes it and an import's summary card.
   # - In the history's table a name wraps between its words, never inside
   #   one, at every width from 561 to 1200 px.
-  # - At 390 px a position's name takes at most half of the window, in the
-  #   allocation's tree and in its list.
+  # - In the allocation's tree and in its list a position's name takes at
+  #   most half of a window of 500 px, and at 390 px, where the row is lines,
+  #   it stays in its row.
   test "a long name wraps in its place", %{found: found} do
     assert_answers(found, "names")
   end
@@ -168,15 +170,15 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   end
 
   # User story (#790, #817, #857, #876, #1033; DESIGN.md → D6):
-  # As the operator reading Wealth or a security on a phone,
+  # As the operator reading the news or a security on a phone,
   # I want the row of tabs to say where more of them are,
   # so that I find the last one.
   #
-  # Acceptance criteria (both rows):
+  # Acceptance criteria (a security's row at 390 px, the news' at 320 px):
   # - Too narrow for its tabs, a row scrolls sideways alone, shows no
   #   scrollbar, cuts no tab and comes to rest on a tab's start, at its end
   #   as well. It fades to the right at its start, to the left at its end and
-  #   on both sides between.
+  #   on both sides between, where it has a tab there.
   # - Wide enough, it fades nowhere. The line under it is drawn inside it.
   test "a row of tabs fades where more tabs are", %{found: found} do
     assert_answers(found, "tabs")
@@ -221,8 +223,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # so that I keep my eyes where I was.
   #
   # Acceptance criteria:
-  # - The popover of a range of one's own opens under its trigger, at Wealth
-  #   and at a security's chart, and the page under it stays.
+  # - The popover of a range of one's own opens under its trigger, at a
+  #   security's chart, and the page under it stays.
   # - The import's button stands in the middle of its zone; a security's
   #   figures in three columns, in two on the phone; a category's parent
   #   takes 16 rem at most and never leaves its form.
@@ -237,8 +239,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #
   # Acceptance criteria:
   # - A language's link is 11 px at least, at both widths.
-  # - Wealth's key figures are 22 px, and 16 px on the phone; a risk card's
-  #   stay at 22 px there, where 16 px is the size of "not computable".
+  # - A risk card's figure stays at 22 px on the phone, where 16 px is the size
+  #   of "not computable".
   # - A twin's identifier is 12 px, muted, in the figures' font, 2 px from
   #   the name's space and unbroken; a twin account's portfolio is a word in
   #   the text's font.
@@ -267,8 +269,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #
   # Acceptance criteria:
   # - Every page of the router is opened, one that is not is a finding, a
-  #   security and the cash flow on each of their tabs, the dialogs of a rule
-  #   and of a booking to delete; no text, tooltip or spoken name there holds a
+  #   security on each of its tabs, the dialogs of a rule and of a booking to
+  #   delete; no text, tooltip or spoken name there holds a
   #   date as YYYY-MM-DD, drawn or in a part that is still closed. A field's
   #   value in the journal is shown as it is stored.
   test "a German page writes no date as ISO", %{found: found} do
@@ -287,7 +289,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - Each gain is green and each loss red, and so would any figure of a table
   #   be that turned into one.
   # - A table in its frame does not scroll by itself, so the column it is read
-  #   for sticks to the frame's right edge.
+  #   for sticks to the frame's right edge, where the table has columns.
   # - A summary is 12 px at 500, spaced 0.04 em and muted.
   test "a table and a summary look alike on every page", %{found: found} do
     assert_answers(found, "alike")
@@ -354,6 +356,14 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
       })
 
     {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+    {:ok, cashflow} = Dashboards.copy_template(Actor.owner_ui(), "cashflow", %{})
+
+    # Gains, losses, a column a table is read for and a summary on one page.
+    every_part =
+      dashboard!("Trades and targets", [
+        item("realized_gains", "row", 1, 1),
+        item("allocation", "row", 1, 2)
+      ])
 
     %{
       long_security: security.id,
@@ -361,6 +371,10 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
       tree: tree.id,
       category: category.id,
       dashboard: dashboard.id,
+      cashflow: cashflow.id,
+      every_part: every_part.id,
+      holdings: starter_path!("holdings"),
+      allocation: starter_path!("allocation_targets"),
       bond: bond.id,
       noted: held.("Apple").id,
       predicted: hd(Predictions.list_predictions()).security_id

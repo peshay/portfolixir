@@ -12,7 +12,7 @@ order: 11
 ## What you see here
 
 Wealth, under Discover in the menu, is the full view of what you own. Its
-tabs are Holdings, Allocation & targets, Cash flow, Snapshots, Tax, Risk
+tabs are Holdings, Allocation & targets, Snapshots, Tax, Risk
 and Predictions. Holdings opens with the key figures — the total value
 including cash, the time-weighted return (TTWROR) with the period's result,
 and the money-weighted IRR — over the performance chart, the table
@@ -23,8 +23,9 @@ skew the figures, such as a position with no price.
 Every figure follows the view in the view switcher at the top
 (Everything by default) and the period: YTD, 1Y, 3Y, 5Y, Max, or a year or
 a range under Custom range…. Allocation & targets compares the actual
-weights with your target plan in a sunburst and a drift table; Cash flow
-shows the dividends, interest and closed trades.
+weights with your target plan in a sunburst and a drift table. The
+dividends, the interest and the closed trades are on the dashboard
+[Cash flow](#cash-flow).
 
 {% include screenshot.html name="lookup-wealth" alt="The Holdings tab of Wealth: the key figures over the performance chart, with the view switcher and the period control above them" caption="The three large figures at the top are the total, the TTWROR and the IRR for the chosen period." %}
 
@@ -46,9 +47,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 
 The **Wealth** entry in the navigation opens the wealth overview, organised
 into tabs (ADR-0022): **Holdings** (value, performance, positions, data
-quality, cash),
-**Allocation & targets** (the sunburst and drift table), and **Cash flow**
-(the received dividends and interest report); **Snapshots**, **Tax**,
+quality, cash) and
+**Allocation & targets** (the sunburst and drift table); **Snapshots**, **Tax**,
 **Risk** and **Predictions** follow, each described in its own section
 below. The Holdings tab opens with
 the **key-figure band in two tiers** (issue #797): three lead figures at
@@ -120,8 +120,8 @@ in one depot or across two, because two depots' names can read alike and
 the Depot column can be switched off. A name that occurs only once stays
 bare, and so does one security held in two depots. The same rule tags a
 twin in the transaction history (the table and its phone rows, decided over
-the whole history, so a filter never adds or removes a tag), in Cash flow →
-closed trades, in the allocation's position rows and flat positions, and in
+the whole history, so a filter never adds or removes a tag), in the section
+Trades of the dashboard Cash flow, in the allocation's position rows and flat positions, and in
 the Overview's "Closed trades" card (#1155).
 
 Beside the fixed buttons, a year dropdown chains any single calendar year
@@ -808,8 +808,15 @@ what it counts and what it leaves out. Each is a widget any dashboard can
 hold; how a section opens a year, and what it does without an exchange rate,
 stands under [The dashboard Cash
 flow](/handbook/overview-and-dashboards.html#the-dashboard-cash-flow). This
-part says what their figures count. (Until Sprint 45 they were a page of
-their own, a tab of Wealth; issue #1620.)
+part says what their figures count.
+
+Until Sprint 45 the sections were a page of their own, a tab of Wealth, and
+its addresses lead to them (issue #1620): `/cashflow` opens the dashboard,
+`/cashflow?tab=income` and `/income` its section Income, `?tab=flows`
+Deposits & withdrawals, `?tab=costs` Costs and `?tab=realized` Trades. A view
+and a period in the address go along, a year as the period of that year. If
+you deleted the dashboard, the address leads to the page that offers its
+template, which stores nothing until you create it.
 
 {% include screenshot.html name="cash-flow" alt="The dashboard Cash flow with the section Income: a row per year with dividends, interest and total, 2026 open with its twelve months, the plot of its months beside it, and below them the top contributors and the positions" %}
 
@@ -851,7 +858,8 @@ no return** (issue #1142): bonus shares booked as a buy at 0 and sold later
 made "+330.00 EUR" on nothing, and a percentage of nothing is not 0 % but
 undefined. Its percent is the muted dash with the reason "No return: no cost
 basis" as its tooltip, and its p. a. dash names the same reason before any
-other.
+other. The Overview's "Closed trades" card, and a security's Trades tab on a
+phone, reads "— no cost basis" where the percent stood.
 
 With no closed trade the section says so and shows no figure, rather than a
 hit rate of 0 % over 0 days — the average of nothing is not zero.

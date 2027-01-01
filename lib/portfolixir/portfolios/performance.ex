@@ -3118,7 +3118,7 @@ defmodule Portfolixir.Portfolios.Performance do
   end
 
   # A dividend as credited: the booking's amount, net of the withholding
-  # recorded on it, at the booking day's rate (§1, the Income facet's "net").
+  # recorded on it, at the booking day's rate (§1, the income read's "net").
   defp keep_internal(kept, "dividend", tx, legs, context),
     do:
       add_to_position(kept, tx.security_id, :income, total_add_cash_base(legs.cash, tx, context))

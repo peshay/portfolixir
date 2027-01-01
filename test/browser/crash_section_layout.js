@@ -1,4 +1,4 @@
-// The Crashes section on Wealth › Risk at 1200 and 390 px (Sprint 29 C6;
+// The Crashes section on Risk at 1200 and 390 px (Sprint 29 C6;
 // board ux-design-2026-11-12-sprint29/01 ① and ⑨, plan D-5 P2 and P5),
 // driven in a real Chromium by test/browser/crash_section_layout_test.exs,
 // which boots the endpoint and passes the section's URL as one JSON

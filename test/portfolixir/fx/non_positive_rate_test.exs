@@ -59,7 +59,7 @@ defmodule Portfolixir.Fx.NonPositiveRateTest do
   # As the operator of an instance upgraded from a release before 2026.10.1,
   # I want a stored rate of zero to count as no rate wherever a rate is
   # looked up,
-  # so that one bad day never takes the valuation, the Cash-flow page or the
+  # so that one bad day never takes the valuation, the cash flow reads or the
   # performance family down.
   #
   # Acceptance criteria:
@@ -80,12 +80,12 @@ defmodule Portfolixir.Fx.NonPositiveRateTest do
     for path <- [
           portfolio <> "/valuation",
           "/api/v1/external_flows",
+          "/api/v1/costs",
+          "/api/v1/income",
           portfolio <> "/income",
           portfolio <> "/performance"
         ],
         do: api_data(path)
-
-    assert build_conn() |> get("/cashflow") |> html_response(200)
   end
 
   # User story (security review 2026-10-12, K06):

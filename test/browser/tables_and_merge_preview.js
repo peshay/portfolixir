@@ -63,12 +63,17 @@ async function figures(page, label, expected) {
 // of the plain table, and a form of figures.
 async function figuresOfPages(page) {
   const pages = [
-    ["Wealth", "/portfolio", ["perf-data-table", "contribution-table", "cash-table"]],
+    ["the holdings", ids.holdings, ["perf-data-table", "contribution-table", "cash-table"]],
     ["the snapshots", "/snapshots", ["drift-table"]],
     ["a classification", "/classifications/" + ids.classification, ["soll-table"]]
   ];
   for (const [label, path, tables] of pages) {
-    await step("figures", label, () => open(page, path));
+    await step("figures", label, async () => {
+      await open(page, path);
+      const closed = page.locator("main details:not([open]):has(table) > summary");
+      while (await closed.count()) await closed.first().click();
+      await settle(page);
+    });
     await figures(page, label, tables.flatMap((table) => [table + " th", table + " td"]));
   }
 

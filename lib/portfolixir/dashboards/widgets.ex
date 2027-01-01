@@ -917,8 +917,8 @@ defmodule Portfolixir.Dashboards.Widgets do
     # --- S42 P1 end ---
     # --- S45 C begin ---
     # Sprint 45 C (ADR-0062's second amendment of 2027-01-01, points 1 to 3;
-    # board ux-design-2027-01-01-sprint45/02; #1611): the facets of the page
-    # „Cashflow“ as sections, one read each. A section shows every year over
+    # board ux-design-2027-01-01-sprint45/02; #1611): what the page „Cashflow“
+    # showed, as sections, one read each. A section shows every year over
     # every portfolio, so none takes a period or a view.
     %{
       key: "income",

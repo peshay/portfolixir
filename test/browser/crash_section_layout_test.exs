@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.Browser.CrashSectionLayoutTest do
-  # The Crashes section on Wealth › Risk at 1200 and 390 px, in a real
+  # The Crashes section on Risk at 1200 and 390 px, in a real
   # browser (Sprint 29 C6; board ux-design-2026-11-12-sprint29/01 ① and ⑨,
   # plan D-5 P2 and P5). LiveViewTest lays nothing out, so this test boots
   # the endpoint on a free loopback port and measures the section in

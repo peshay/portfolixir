@@ -5,7 +5,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
   `GET /api/v1/merges`, the capability the agent has read since Sprint 16.
 
   A section at the end of the page, after the accounts table and before the
-  compatibility records: an h2 and Cash flow's `.section-disclosure`,
+  compatibility records: an h2 and a `.section-disclosure`,
   collapsed under "N entries · latest <date>". One `.data-table` for all
   three kinds, newest first as the API orders it; each row the date, the
   kind, "source → target" (the source muted, never struck: its name lives on

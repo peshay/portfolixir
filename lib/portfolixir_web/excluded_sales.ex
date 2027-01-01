@@ -1,22 +1,19 @@
 defmodule PortfolixirWeb.ExcludedSales do
   @moduledoc """
-  The counts that lead a clamped note naming sales left out of the totals
-  for more than one reason (#1351 closing act, pick Q1; DESIGN.md ③): the
-  realized facet's `realized-excluded` and the Overview card's
-  `trades-card-excluded` give each reason a sentence of its own, so with
-  two or more reasons the later counts fell below the clamp. Each reason's
-  count, in the notes' own order, goes first instead.
+  The sales left out of the totals, by reason, in words.
 
-  On the realized facet (board `ux-design-2026-11-03-sprint23-i1`, Income)
-  each reason then names its sales without a second count (`named/2`), what
-  each reason means sits in the facet's ⓘ (`definitions/0`), and the rate
-  backfill follows only a reason it can fix (`backfill_fixes?/1`). The
-  Overview card keeps its sentences.
+  „Verkaufsrückblick“ gives each reason a sentence of its own in a clamped
+  note (`trades-card-excluded`), so with two or more reasons the later counts
+  fell below the clamp: each reason's count, in the note's own order, goes
+  first instead (`counts/1`; #1351 closing act, pick Q1; DESIGN.md ③).
+
+  The section „Trades“ names each reason's sales behind its count in its foot
+  (`left_out/1`), what a reason means stands in its ⓘ (`definitions/0`; board
+  `ux-design-2026-11-03-sprint23-i1`, Income), and the link to the exchange
+  rates follows only a reason a rate can fix (`backfill_fixes?/1`).
   """
 
   use Gettext, backend: PortfolixirWeb.Gettext
-
-  alias PortfolixirWeb.StoredText
 
   @reasons [
     :no_rate,
@@ -83,7 +80,7 @@ defmodule PortfolixirWeb.ExcludedSales do
   Whether `by_reason` holds a reason the rate backfill can fix: a sale with
   no stored rate at its close date, or a buy with no figure in the sale's
   currency (board `ux-design-2026-11-03-sprint23-i1`, Income; #1359). The
-  backfill's sentence and its button follow only such a reason; Sprint 22
+  link to the exchange rates follows only such a reason; Sprint 22
   R5's three reasons alone offer no remedy (UX-DR25 clause 3).
   """
   @spec backfill_fixes?(map()) :: boolean()
@@ -94,34 +91,9 @@ defmodule PortfolixirWeb.ExcludedSales do
   end
 
   @doc """
-  A reason's sentence when two or more reasons share the note (board
-  `ux-design-2026-11-03-sprint23-i1`, Income ⑧): the reason's name and its
-  sales, „Dritte Währung: Saltmarsh Mining plc.“ The lead carries the
-  count, and the facet's ⓘ says what the reason means (`definitions/0`).
-  A last name that ends in a full stop ends the sentence
-  (`StoredText.ending_on/3`).
-  """
-  @spec named(atom(), [String.t()]) :: String.t()
-  def named(reason, securities) do
-    reason = name(reason)
-
-    StoredText.ending_on(
-      Enum.join(securities, ", "),
-      &gettext("%{reason}: %{securities}.", reason: reason, securities: &1),
-      &gettext("%{reason}: %{securities}", reason: reason, securities: &1)
-    )
-  end
-
-  defp name(:no_rate), do: gettext("No stored rate")
-  defp name(:missing_settlement_leg), do: gettext("Buy without a figure in the sale's currency")
-  defp name(:third_currency), do: gettext("Third currency")
-  defp name(:other_account_currency), do: gettext("Buy paid in another currency")
-  defp name(:zero_amount), do: gettext("Buy of amount zero")
-
-  @doc """
   What each reason other than a missing rate means, one line each in the
-  note's order, for the facet's ⓘ (board `ux-design-2026-11-03-sprint23-i1`,
-  Income ①). A missing rate is defined by the facet's own text (⑥).
+  note's order, for the section's ⓘ (board `ux-design-2026-11-03-sprint23-i1`,
+  Income ①). A missing rate is defined by the section's own text (⑥).
   """
   @spec definitions() :: [String.t()]
   def definitions, do: Enum.map(@reasons -- [:no_rate], &definition/1)

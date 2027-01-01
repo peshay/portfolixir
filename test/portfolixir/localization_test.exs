@@ -85,7 +85,7 @@ defmodule Portfolixir.LocalizationTest do
   # User story:
   # As a local portfolio maintainer running the German instance,
   # I want the words I meet on every screen -- the areas, the theme and
-  # accent pickers, the first steps, the allocation, the income page and the
+  # accent pickers, the first steps, the allocation, the section „Income“ and the
   # securities table's headers -- in the German agreed for them,
   # so that a reworded or lost entry is seen in review and not by me.
   test "the interface's core words read in German as agreed", %{german: german} do
@@ -118,10 +118,8 @@ defmodule Portfolixir.LocalizationTest do
           {"Σ target top level:", "Σ Soll oberste Ebene:"},
           {"subcategories:", "Unterkategorien:"},
           {"of", "von"},
-          # The income page
+          # The section „Income“
           {"Income", "Erträge"},
-          {"Received dividends and interest", "Erhaltene Dividenden und Zinsen"},
-          {"Annual overview", "Jahresübersicht"},
           {"No dividends or interest booked yet.", "Noch keine Dividenden oder Zinsen gebucht."},
           {"Net", "Netto"},
           {"Withheld tax", "Einbehaltene Steuer"},

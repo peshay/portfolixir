@@ -121,19 +121,19 @@ function flush(page, label, selector) {
 }
 
 async function cashflow(page) {
-  await open(page, "/cashflow?tab=realized");
-  await signs(page, "the realized trades", ["is-positive", "is-negative", "trade-pa--na"]);
-  await figures(page, "the realized trades");
-  await voices(page, "the realized trades");
-  await resize(page, PHONE);
-  await page.click("details:has(.col-subject) > .disclosure-summary");
-  await pinned(page, "a year's months", ".data-table:has(.col-subject):not(#realized-trades-table)");
-  await open(page, "/cashflow?tab=flows");
-  await voices(page, "the flows", { summaries: false });
+  await open(page, "/dashboards/" + ids.cashflow);
+  await signs(page, "the closed trades", ["is-positive", "is-negative"]);
+  await row(page, "cells", "a trade's missing return", () => {
+    const dashes = layout.all(".trade-list .matrix-zero");
+    if (dashes.length === 0) return ["every trade has one"];
+    return dashes.flatMap((dash) => layout.differs(dash, { color: "var(--color-text-muted)" }));
+  });
+  await figures(page, "the cash flow's sections");
+  await voices(page, "the cash flow's sections", { summaries: false });
 }
 
 async function allocation(page) {
-  await open(page, "/portfolio?tab=allocation");
+  await open(page, ids.allocation);
   await page.click("details:has(.drift-table) > summary");
   const closed = page.locator("[data-role='toggle-positions'][aria-expanded='false']");
   while (await closed.count()) {
@@ -149,8 +149,10 @@ async function allocation(page) {
     return cells.flatMap((cell) => layout.differs(cell, { color: "var(--color-danger)" }));
   });
   await flush(page, "the drift table", ".drift-table");
-  await resize(page, PHONE);
+  // Under 440 px its rows are lines; over it the table scrolls.
+  await resize(page, 500);
   await pinned(page, "the drift", ".drift-table", { follows: false });
+  await resize(page, PHONE);
   await page.click(".drift-table th .metric-tooltip summary");
   await row(page, "boxes", "the drift's tip", () => {
     const el = layout.one(".drift-table th .metric-tooltip p");

@@ -91,8 +91,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
         <.unmatched_list unmatched={@card.unmatched_sells} />
       </:foot>
       <.figures
-        class="kpi-band__support cashflow-figures"
-        card_class="stat--compact"
         summary={@card.summary}
         currency={@card.base_currency}
       />
@@ -121,21 +119,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
     """
   end
 
-  attr(:id, :string, default: nil)
-  attr(:class, :string, required: true, doc: "the band the three stand in")
-  attr(:card_class, :string, required: true)
   attr(:summary, :map, required: true)
   attr(:currency, :string, required: true)
 
-  @doc """
-  The three figures over the closed trades: the realized total, signed and in
-  its sign's colour; the hit rate with the number of trades it is over; the
-  average holding period. Without a trade the last two have a dash, not a zero.
-  """
-  def figures(assigns) do
+  # The three figures over the closed trades: the realized total, signed and in
+  # its sign's colour; the hit rate with the number of trades it is over; the
+  # average holding period. Without a trade the section has none of them.
+  defp figures(assigns) do
     ~H"""
-    <div id={@id} class={@class} data-role="realized-figures">
-      <article class={["stat", @card_class]}>
+    <div class="kpi-band__support cashflow-figures" data-role="realized-figures">
+      <article class="stat stat--compact">
         <span><%= gettext("Realized total") %></span>
         <strong
           data-role="realized-total"
@@ -144,55 +137,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
           <%= Format.signed_decimal(@summary.realized_total, 2) %> <small class="value-suffix"><%= @currency %></small>
         </strong>
       </article>
-      <article class={["stat", @card_class]}>
+      <article class="stat stat--compact">
         <span><%= gettext("Hit rate") %></span>
-        <strong data-role="realized-hit-rate">
-          <%= if @summary.hit_rate do %>
-            <%= Format.percent(@summary.hit_rate) %>%
-          <% else %>
-            —
-          <% end %>
-        </strong>
-        <small :if={@summary.trade_count > 0} class="stat__sub">
+        <strong data-role="realized-hit-rate"><%= Format.percent(@summary.hit_rate) %>%</strong>
+        <small class="stat__sub">
           <%= ngettext("over %{count} closed trade", "over %{count} closed trades",
             @summary.trade_count,
             count: @summary.trade_count
           ) %>
         </small>
       </article>
-      <article class={["stat", @card_class]}>
+      <article class="stat stat--compact">
         <span><%= gettext("Average holding period") %></span>
         <strong data-role="realized-holding-period">
-          <%= if @summary.average_holding_period_days do %>
-            <%= ngettext(
-              "%{days} day",
-              "%{days} days",
-              @summary.average_holding_period_days,
-              days: Format.count(@summary.average_holding_period_days)
-            ) %>
-          <% else %>
-            —
-          <% end %>
+          <%= ngettext(
+            "%{days} day",
+            "%{days} days",
+            @summary.average_holding_period_days,
+            days: Format.count(@summary.average_holding_period_days)
+          ) %>
         </strong>
       </article>
     </div>
-    """
-  end
-
-  attr(:id, :string, required: true)
-  attr(:unmatched, :map, required: true, doc: "the report's `unmatched_sells`")
-
-  @doc """
-  The page's note on the quantities sold without a matched buy (#984): no
-  trade, so in no figure. It offers no remedy, because there is none. The
-  widget says the same in its foot's warning line.
-  """
-  def unmatched_note(assigns) do
-    ~H"""
-    <AppShell.data_note severity={:attention} id={@id} data-role="realized-unmatched" clamp>
-      <%= unmatched_sentence(@unmatched) %>
-      <:actions><.unmatched_list unmatched={@unmatched} /></:actions>
-    </AppShell.data_note>
     """
   end
 
@@ -308,48 +274,37 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
     """
   end
 
-  @doc """
-  Why a trade's return a year is a dash (#984). Under 365 days of holding it is
-  withheld by rule (ADR-0034 §2); a trade on no cost (#1142) has nothing to
-  annualize; else no rate solves the trade's flows, a total loss among them.
-  """
-  @spec pa_absent_title(atom()) :: String.t()
-  def pa_absent_title(:no_cost_basis), do: gettext("No annualized return: no cost basis")
+  # Why a trade's return a year is a dash (#984). Under 365 days of holding it
+  # is withheld by rule (ADR-0034 §2); a trade on no cost (#1142) has nothing to
+  # annualize; else no rate solves the trade's flows, a total loss among them.
+  defp pa_absent_title(:no_cost_basis), do: gettext("No annualized return: no cost basis")
 
-  def pa_absent_title(:holding_period_under_365_days),
+  defp pa_absent_title(:holding_period_under_365_days),
     do: gettext("Not annualized under one year of holding")
 
-  def pa_absent_title(_reason),
+  defp pa_absent_title(_reason),
     do: gettext("No annualized return: no rate solves this trade's flows")
 
-  @doc "`pa_absent_title/1` as the clause a screen reader hears after the dash."
-  @spec pa_absent_sentence(atom()) :: String.t()
-  def pa_absent_sentence(:no_cost_basis), do: gettext("no annualized return, no cost basis")
+  # The same as the clause a screen reader hears after the dash.
+  defp pa_absent_sentence(:no_cost_basis), do: gettext("no annualized return, no cost basis")
 
-  def pa_absent_sentence(:holding_period_under_365_days),
+  defp pa_absent_sentence(:holding_period_under_365_days),
     do: gettext("not annualized, under one year of holding")
 
-  def pa_absent_sentence(_reason),
+  defp pa_absent_sentence(_reason),
     do: gettext("no annualized return, no rate solves this trade's flows")
 
-  @doc "Why a trade on no cost has no percentage return (#1142)."
-  @spec no_return_title() :: String.t()
-  def no_return_title, do: gettext("No return: no cost basis")
+  # Why a trade on no cost has no percentage return (#1142).
+  defp no_return_title, do: gettext("No return: no cost basis")
+  defp no_return_sentence, do: gettext("no return, no cost basis")
 
-  @doc "`no_return_title/0` as the clause a screen reader hears after the dash."
-  @spec no_return_sentence() :: String.t()
-  def no_return_sentence, do: gettext("no return, no cost basis")
-
-  @doc """
-  The colour of a realised figure, decided on the sign it is displayed with
-  (`Format.displayed_sign/2`, `Format.displayed_percent_sign/1`): one that
-  rounds to zero has no direction.
-  """
-  @spec sign_class(:positive | :negative | :zero | nil) :: String.t() | nil
-  def sign_class(:positive), do: "is-positive"
-  def sign_class(:negative), do: "is-negative"
-  def sign_class(:zero), do: "is-flat"
-  def sign_class(nil), do: nil
+  # The colour of a realised figure, decided on the sign it is displayed with
+  # (`Format.displayed_sign/2`, `Format.displayed_percent_sign/1`): one that
+  # rounds to zero has no direction.
+  defp sign_class(:positive), do: "is-positive"
+  defp sign_class(:negative), do: "is-negative"
+  defp sign_class(:zero), do: "is-flat"
+  defp sign_class(nil), do: nil
 
   defp reasons(%{excluded: %{by_reason: by_reason}}), do: by_reason
   defp reasons(_card), do: %{}

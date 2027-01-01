@@ -152,7 +152,7 @@ async function sectionHeading(browser) {
 }
 
 // PR 2's closing act (board ux-design-2026-11-12-sprint29/06 ⑬): a
-// section's ⓘ on its basis line (Wealth's positions at 390 px) opens under
+// section's ⓘ on its basis line (the positions' at 390 px) opens under
 // its line, so it never covers the sentence it explains; where the window
 // has no room under the line, it opens above, as every other ⓘ does.
 async function basisLine(browser) {
@@ -163,7 +163,7 @@ async function basisLine(browser) {
       return { top: r.top, bottom: r.bottom, docBottom: r.bottom + window.scrollY };
     }, tip);
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await ready(page, "/portfolio");
+  await ready(page, args.holdings);
   await page.waitForSelector(tip);
   // The page's figures land after it connects and move the line: placed
   // once they have.
@@ -174,9 +174,9 @@ async function basisLine(browser) {
   const line = await lineOf(page);
   check(
     open.place === "below" && open.panel.top >= line.bottom - 0.5,
-    "Wealth's positions ⓘ at 390: the panel does not open under its line " + JSON.stringify({ open, line })
+    "the positions' ⓘ at 390: the panel does not open under its line " + JSON.stringify({ open, line })
   );
-  assertInside("Wealth's positions ⓘ at 390", open);
+  assertInside("the positions' ⓘ at 390", open);
   await page.click(tip + " > summary");
 
   // No room under the line: from the page's top, a window whose content
@@ -191,29 +191,26 @@ async function basisLine(browser) {
   const lineNow = await lineOf(page);
   check(
     above.place !== "below" && above.panel.bottom <= lineNow.bottom + 0.5,
-    "Wealth's positions ⓘ without room below: the panel does not open above " + JSON.stringify({ above, lineNow })
+    "the positions' ⓘ without room below: the panel does not open above " + JSON.stringify({ above, lineNow })
   );
   await leave(page);
 }
 
-// Cash flow's ⓘ on a phone, on each of its facets: below the top bar, and at
-// least 1 rem off both edges of the screen (#1336).
-async function cashFlowFacets(browser) {
-  const tip = "details.metric-tooltip[data-role='facet-info']";
+// The ⓘ of each cash flow section on a phone: below the top bar, and at least
+// 1 rem off both edges of the screen (#1336).
+async function cashFlowSections(browser) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await ready(page, "/cashflow");
-  const facets = await page.$$eval("[data-role='cashflow-facets'] a", (els) => els.map((el) => el.getAttribute("href")));
-  check(facets.length === 4, "Cash flow has the facets " + JSON.stringify(facets));
-  for (const facet of facets) {
-    const link = "[data-role='cashflow-facets'] a[href='" + facet + "']";
-    await page.click(link);
-    await page.waitForSelector(link + "[aria-current='true']");
-    await settle(page);
+  await ready(page, "/dashboards/" + args.cashflow);
+  await settle(page);
+  const sections = await page.$$eval(".widget--cashflow", (els) => els.map((el) => el.id));
+  check(sections.length === 5, "Cash flow has the sections " + JSON.stringify(sections));
+  for (const section of sections) {
+    const tip = "#" + section + " details.metric-tooltip[data-role='section-info']";
     const open = await openAndMeasure(page, tip);
-    assertInside("the ⓘ of " + facet + " at 390", open);
+    assertInside("the ⓘ of " + section + " at 390", open);
     check(
       open.panel.left >= 15.5 && open.panel.right <= open.box.right - 15.5,
-      "the ⓘ of " + facet + " at 390 touches an edge " + JSON.stringify(open)
+      "the ⓘ of " + section + " at 390 touches an edge " + JSON.stringify(open)
     );
     await page.click(tip + " > summary");
   }
@@ -235,7 +232,7 @@ async function cashFlowFacets(browser) {
       ),
     () => sectionHeading(browser),
     () => basisLine(browser),
-    () => cashFlowFacets(browser)
+    () => cashFlowSections(browser)
   ];
   const errors = [];
   try {

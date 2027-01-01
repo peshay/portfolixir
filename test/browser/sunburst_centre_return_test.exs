@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Browser.SunburstCentreReturnTest do
   # The sunburst's centre comes back to its total, in a real browser (Sprint
   # 24 P1, #1366's first line, the owner's report of 2026-11-04). The
-  # LiveView test (PortfolixirWeb.WealthAllocationLiveTest) pins the events and
+  # LiveView test (PortfolixirWeb.DashboardAllocationStepsTest) pins the events and
   # the attributes; only a browser shows that a tap on the centre, whose
   # text lets the pointer through to the chart, and a tap outside the chart
   # reach them. This test boots the endpoint on a free loopback port and
@@ -18,6 +18,8 @@ defmodule PortfolixirWeb.Browser.SunburstCentreReturnTest do
   # browser's requests start read the world this test seeds. Synthetic data
   # only, no external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
+
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
@@ -100,7 +102,7 @@ defmodule PortfolixirWeb.Browser.SunburstCentreReturnTest do
     allocation_world()
 
     {output, status} =
-      System.cmd("node", [@script, base_url <> "/portfolio?tab=allocation"],
+      System.cmd("node", [@script, base_url <> starter_path!("allocation_targets")],
         stderr_to_stdout: true
       )
 

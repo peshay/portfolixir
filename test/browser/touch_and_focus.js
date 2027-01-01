@@ -125,10 +125,11 @@ const SMALL = [
   ".soll-positions-toggle",
   ".quick-assign-select",
   ".section-head-controls select",
-  ".control-bar__group > select",
+  ".control-bar__group > select:not(.dashboard-widget *)",
+  ".soll-copy > select",
+  ".widget-allocation-switch .segmented-control__option:not(.is-active)",
   ".current-only-label > input",
   ".category-form > button",
-  ".fx-sync button",
   ".crash-unanswered .link-button",
   ".data-note__more",
   ".data-note-group > summary"
@@ -346,9 +347,9 @@ async function thumb(browser) {
     await ring(page, "a widget's foot link", ".widget__foot a");
   });
 
-  await at(page, "/portfolio?tab=allocation", async () => {
+  await at(page, ids.allocation, async () => {
     await page.tap("details:has(.drift-table) > summary");
-    await target(page, "a tip in a table's head", ".drift-table th .metric-tooltip summary", { drawn: [28, 28] });
+    await target(page, "a tip in a table's head", ".drift-table th .metric-tooltip summary", { drawn: [44, 44] });
   });
 
   await at(page, "/securities", async () => {
@@ -469,28 +470,32 @@ async function thumb(browser) {
     await ring(page, "a deleting button", ".button-danger");
   });
 
-  // The page remembers a view, and later pages read it: it comes last.
-  await at(page, "/portfolio?level=category&view=" + ids.view, async () => {
-    await target(page, "the views' page", ".view-switcher__manage", { wide: false });
-    await target(page, "the default view", ".view-switcher .button-mini");
-    await target(page, "the views' tip", ".view-switcher__help summary", { drawn: [28, 28] });
-    await ring(page, "the views' page", ".view-switcher__manage");
-    await ring(page, "the default view", ".view-switcher .button-mini");
-    await ring(page, "the views' tip", ".view-switcher__help summary");
+  await at(page, ids.holdings, async () => {
     await ring(page, "a link in a note", ".data-note a");
-    await ring(page, "a link button", ".link-button");
+    await ring(page, "a link button", ".contribution-show-all");
     // Only a remedy inside a sentence grows for the thumb; a link button on
     // a line of its own keeps the line.
     await row("touch", "a link button outside a sentence", async (report) => {
       const m = await measure(shown(page, ".link-button:not(.data-note__body *)"));
       if (m.height > m.words) report("it is padded to " + m.height.toFixed(1) + " px");
     });
+  });
+
+  await at(page, ids.stack, async () => {
     await ring(page, "a band of the stack", ".stack-legend__drill");
     await page.keyboard.press("Enter");
-    await page.waitForSelector("#stack-crumbs-current");
+    await page.waitForSelector("#stack-crumbs-current-section");
     await settle(page);
-    await ring(page, "a step up the stack", ".stack-crumbs a");
-    await ring(page, "the stack's place", "#stack-crumbs-current");
+    await ring(page, "a step up the stack", ".stack-crumbs button");
+    await ring(page, "the stack's place", "#stack-crumbs-current-section");
+  });
+
+  // The page remembers a view, and later pages read it: it comes last.
+  await at(page, "/classifications/" + ids.tree + "?view=" + ids.view, async () => {
+    await target(page, "the views' page", ".view-switcher__manage", { wide: false });
+    await target(page, "the views' tip", ".view-switcher__help summary", { drawn: [28, 28] });
+    await ring(page, "the views' page", ".view-switcher__manage");
+    await ring(page, "the views' tip", ".view-switcher__help summary");
   });
 
   // A phone on its side and a tablet, wide enough for the tables and the

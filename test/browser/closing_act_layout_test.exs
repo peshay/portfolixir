@@ -221,7 +221,7 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   end
 
   # --- Sprint 28 S2 begin ---
-  # Polish: Wealth (#1366), the line of 2026-11-08; plan amendment D-A5,
+  # Polish: the stacked plot (#1366), the line of 2026-11-08; plan amendment D-A5,
   # board 07 ④; DESIGN.md "Labelled controls start on one edge".
   #
   # User story:

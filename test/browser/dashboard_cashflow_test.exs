@@ -67,6 +67,7 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
   # font, in German):
   # - With a security whose name is one word of 57 letters no word and no figure
   #   of a section ends right of the section's text: the word breaks.
+  # - Nor with a year of each section open.
   # - Nor with the amounts hidden, whose bars stand for figures of any length.
   test "a long name breaks and the figures stay in view", %{found: found} do
     assert found["figures"] == []
@@ -80,6 +81,7 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
   # Acceptance criteria:
   # - Two names under a plot stand 4 px apart at least, beside values of seven
   #   digits too.
+  # - Each stands under its year's bar, and under its month's in an open year.
   test "the years under a plot stand apart", %{found: found} do
     assert found["years"] == []
   end
@@ -95,8 +97,26 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
     assert found["more"] == []
   end
 
+  # User story (UX-DR27, #984, #1620):
+  # As the same operator reading my closed trades,
+  # I want each result beside the name of its trade, in its sign's colour,
+  # so that I read the results down one edge at every width.
+  #
+  # Acceptance criteria:
+  # - At 1200 px the trades are a table, narrower a row each; no figure breaks
+  #   over two lines, and the results end on one edge, each on the line its
+  #   name begins on and right of it, or under a name that needs the whole row.
+  # - A gain, a loss and the dash of a yearly return nobody can state have
+  #   their colours.
+  test "a closed trade's result stands beside its name in its colour", %{found: found} do
+    assert found["trades"] == []
+  end
+
   defp world! do
     world = base_world()
+    lost = create_security!(name: "Saltmarsh Logistics SE")
+    buy!(world, lost, quantity: "900", price: "100", date: ~D[2024-01-10])
+    sell!(world, lost, quantity: "900", price: "87.50", date: ~D[2026-06-20])
     named = create_security!(name: @long <> " SE")
     short = create_security!(name: "Kestrel NV")
     bench = create_security!(name: "Synthetic Index")

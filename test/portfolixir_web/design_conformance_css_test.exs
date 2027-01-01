@@ -52,7 +52,6 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
     ".control-bar__group > select" => "as high as the options of the segmented control beside it",
     ".widget-allocation-switch select" => "as high as the switch beside it",
     ".liquidity-role-field select" => "a small choice inside a line of the accounts table",
-    "button.income-bar-label" => "the year under its bar, clickable, without a box",
     ".new-dashboard__name input" => "alone on its line, at the head of its dialog",
     ".crash-benchmark-form select" => "alone on its line, its buttons under it",
     ~s(.recolor-label input[type="color"]) =>

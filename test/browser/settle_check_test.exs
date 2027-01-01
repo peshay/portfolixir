@@ -42,7 +42,7 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
   # Acceptance criteria:
   # - A page whose busy mark never goes is answered as connected and not
   #   settled, naming what it still waits for, once the wait's time is up.
-  # - A load that starts a moment after the first one landed (as Wealth's
+  # - A load that starts a moment after the first one landed (as a dashboard's
   #   remembered period asks for one once the page is connected) is waited
   #   for too: the wait returns only after it has landed.
   # - Neither the walk nor the page can see a load the server is still about to

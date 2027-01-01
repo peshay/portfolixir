@@ -402,8 +402,9 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Dashboards, sobald sie gespeichert sind, und zu ihren Seiten, solange
   keine Buchung erfasst ist (ein Dashboard zeigt dann nur die ersten
   Schritte, und die Seiten Steuern, Prognosen und Risiko zeigen schon
-  Abrechnungen, Prognosen und Regeln); Cashflow behält seine Seite,
-  die Seiten Steuern und Prognosen bleiben über ihre Adresse erreichbar,
+  Abrechnungen, Prognosen und Regeln); die Seite Cashflow gibt es
+  nicht mehr ([ihre Adressen](/de/handbook/wealth.html#cashflow) öffnen das
+  Dashboard), die Seiten Steuern und Prognosen bleiben über ihre Adresse erreichbar,
   und Vermögen bleibt unter „Entdecken“
   für das, was kein Widget zeichnet; seit Sprint 41 führt der Fuß keines
   Widgets dorthin, denn die ganze Ansicht eines Widgets ist seine eigene
@@ -893,7 +894,7 @@ volle Größe.
   bereit zum Ausfüllen ([unten](#die-dashboards-steuern-und-prognosen-und-ein-link-zu-einem-formular)).
   Der Name einer Zeile öffnet weiter sein Wertpapier,
   die Zeile von Bitcoin-Zyklus nennt ihr Wertpapier als Link zu seinem
-  Chart, und Vermögen, Risiko, Snapshots und Cashflow bleiben im Menü.
+  Chart, und Vermögen, Risiko und Snapshots bleiben im Menü.
 
 ### Das Dashboard Cashflow
 

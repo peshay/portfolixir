@@ -181,14 +181,6 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       target: "#policy-rules-title"
     },
     %{
-      name: "Im Depot ansehen →",
-      label: "View in holdings →",
-      starter: "risk",
-      kind: "crash_section",
-      # Holdings over the window's days, its first figure.
-      target: "#kpi-total"
-    },
-    %{
       name: "Wechselkurse nachladen →",
       label: "Fetch exchange rates →",
       starter: "cashflow",
@@ -223,7 +215,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       label: "All key figures → Holdings",
       starter: "allocation_targets",
       kind: "summary_line",
-      target: "#kpi-total"
+      # The dashboard „Bestände“, whose first widget holds every key figure.
+      target: "#dashboard-wealth-key-figures h2"
     },
     %{
       name: "Buchungen bearbeiten →",

@@ -124,7 +124,6 @@ defmodule PortfolixirWeb.MenuTest do
   # Acceptance criteria:
   # - Every address of the menu, of its areas' tabs and of the old menu
   #   opens a page that marks exactly one entry and exactly one tab.
-  # - The renamed /income redirects to /cashflow.
   test "every page opens and marks the entry and the tab it belongs to", %{conn: conn} do
     pages = [
       {"/", "nav-dashboard", "tab-dashboards"},
@@ -148,8 +147,6 @@ defmodule PortfolixirWeb.MenuTest do
       tabs = view |> document() |> ids("#app-tabbar .is-active")
       assert tabs == [tab], "#{path} marks the tabs #{inspect(tabs)}"
     end
-
-    assert conn |> get("/income") |> redirected_to() == "/cashflow"
   end
 
   # User story:

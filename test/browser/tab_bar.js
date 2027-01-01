@@ -154,7 +154,7 @@ function checkTabs(m, at) {
     check(sheet.bottom <= m.bar.top + 1, "393 px: the sheet covers the bar: " + sheet.bottom + " > " + m.bar.top);
     check(
       JSON.stringify(sheet.rows.map((r) => r.href)) ===
-        JSON.stringify(["/portfolio", "/widgets", "/transactions", "/portfolios", "/buckets", "/classifications", "/journal"]),
+        JSON.stringify(["/widgets", "/transactions", "/portfolios", "/buckets", "/classifications", "/journal"]),
       "393 px: „Mehr“ lists " + JSON.stringify(sheet.rows.map((r) => r.href))
     );
     check(sheet.rows.every((r) => r.height >= 44), "393 px: a row of „Mehr“ is under 44 px");

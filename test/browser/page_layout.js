@@ -15,6 +15,9 @@
 
 const { settle } = require("./settle");
 const { PHONE, DESKTOP, measuring } = require("./measure");
+// A window whose tiles still draw a table in columns; in a phone's a row is
+// lines.
+const NARROW = 500;
 
 const { ids, lists, routes, export: statement, open: arrive, resize: narrow, row, style, survey } = measuring([
   "gutters",
@@ -79,7 +82,8 @@ function alike(page, label, all = false) {
       "a loss": [every(".is-negative"), { color: "var(--color-danger)" }],
       "a figure as a loss": [every("td.num:not(.is-positive, .is-negative, .trade-pa--na, .hs-span--open, .contribution-table__none, .crash-pp)"), { color: "var(--color-danger)" }],
       "a table in its frame": [every(".data-table-wrapper > table"), { overflow: "visible" }],
-      "the column it is read for": [every(".col-subject"), { position: "sticky", right: "0px" }],
+      // In a tile as narrow as a phone a row is lines, and has no column.
+      "the column it is read for": [every(".col-subject").filter((el) => getComputedStyle(el).display === "table-cell"), { position: "sticky", right: "0px" }],
       "a summary": [every(".disclosure-summary:not(:hover)"), { color: "var(--color-text-muted)", fontSize: "12px", fontWeight: "500", letterSpacing: "0.48px" }]
     };
     const asked = kinds["a figure as a loss"][0];
@@ -96,25 +100,20 @@ function alike(page, label, all = false) {
 
 // What this walk reads for its dates alone: the pages it measures nothing
 // else of, a bond, a security with a forecast, each tab of a security with
-// notes and dates to come and of the cash flow, and a rule with its versions.
+// notes and dates to come, and a rule with its versions.
 async function read(page) {
   const own = ["/dashboards", "/dashboards/new", "/dashboards/" + ids.dashboard, "/widgets", "/buckets", "/classifications", "/classifications/new"];
   for (const path of [...own, "/securities/" + ids.bond, "/securities/" + ids.predicted + "?tab=predictions"]) await open(page, path);
-  const tabbed = [
-    ["/securities/" + ids.noted, ".detail-pane-tabs [role='tab']"],
-    ["/cashflow", "[data-role='cashflow-facets'] a"]
-  ];
-  for (const [path, tabs] of tabbed) {
-    await open(page, path);
-    const count = await page.locator(tabs).count();
-    await row(page, "dates", path + "'s tabs", (count) => (count > 1 ? [] : ["none is found to press"]), count);
-    for (let tab = 1; tab < count; tab += 1) {
-      await page.locator(tabs).nth(tab).click();
-      await page.waitForFunction(([tabs, tab]) => document.querySelectorAll(tabs)[tab].classList.contains("is-active"), [tabs, tab]);
-      await settle(page);
-      await dates(page, path + ", tab " + (tab + 1));
-      await alike(page, path + ", tab " + (tab + 1));
-    }
+  const [path, tabs] = ["/securities/" + ids.noted, ".detail-pane-tabs [role='tab']"];
+  await open(page, path);
+  const count = await page.locator(tabs).count();
+  await row(page, "dates", path + "'s tabs", (count) => (count > 1 ? [] : ["none is found to press"]), count);
+  for (let tab = 1; tab < count; tab += 1) {
+    await page.locator(tabs).nth(tab).click();
+    await page.waitForFunction(([tabs, tab]) => document.querySelectorAll(tabs)[tab].classList.contains("is-active"), [tabs, tab]);
+    await settle(page);
+    await dates(page, path + ", tab " + (tab + 1));
+    await alike(page, path + ", tab " + (tab + 1));
   }
   await open(page, "/risk");
   await page.locator("#policy-rules [phx-click='edit_rule']").first().click();
@@ -286,10 +285,10 @@ function blocks(page, label) {
 
 // A row of tabs: as much of it as fits, the rest behind a fade at each side
 // tabs lie beyond, coming to rest on a tab's start, with one line under it.
-async function tabRow(page, label, selector, overflows) {
+async function tabRow(page, label, selector, overflows, wide = PHONE) {
   // The row fits its end to the width it has when the window changes; coming
   // from 1200 px, that is before the menu beside it has gone.
-  if (overflows) for (const width of [PHONE + 1, PHONE]) await resize(page, width);
+  if (page.viewportSize().width < DESKTOP || overflows) for (const width of [wide + 1, wide]) await resize(page, width);
   await row(page, "tabs", label, async ({ selector, overflows }) => {
     const el = layout.one(selector);
     if (!el) return ["it is not shown"];
@@ -315,9 +314,11 @@ async function tabRow(page, label, selector, overflows) {
     if (!overflows) return fade() === "none" ? findings : [...findings, "it fades " + fade() + " and hides nothing"];
     await rest(0);
     if (fade() !== "right") findings.push("at its start it fades " + (fade() || "nowhere"));
-    await rest(tabs[1].offsetLeft - tabs[0].offsetLeft - 7);
+    const second = tabs[1].offsetLeft - tabs[0].offsetLeft;
+    await rest(second - 7);
     if (starts() > 1) findings.push("it comes to rest " + starts().toFixed(1) + " px from a tab's start");
-    if (fade() !== "left and right") findings.push("between its ends it fades " + (fade() || "nowhere"));
+    // The end of the news' row is its second tab: nothing lies between.
+    if (fade() !== (second < farthest - 2 ? "left and right" : "left")) findings.push("on its second tab it fades " + (fade() || "nowhere"));
     await rest(farthest);
     if (starts() > 1) findings.push("its end stands " + starts().toFixed(1) + " px from a tab's start");
     if (fade() !== "left") findings.push("at its end it fades " + (fade() || "nowhere"));
@@ -416,12 +417,10 @@ async function popover(page, label, details, below) {
   }, { details, below });
 }
 
-async function wealth(page) {
-  await open(page, "/portfolio");
-  await style(page, "small", "a key figure", "#portfolio-kpis .stat--compact strong", { fontSize: "22px" });
-  await forms(page, "Wealth");
-  await popover(page, "Wealth's own range", "#period-custom", "#performance-figure, .performance-chart, #performance-figure-stack");
-  await shows(page, "the positions", ["#holdings-positions-wrapper", "#holdings-column-toggle"], ["#holdings-phone-rows"]);
+// The starters whose widgets stand on no other page: the holdings, and the
+// allocation with its tree and its list.
+async function starters(page) {
+  await open(page, ids.holdings);
   await style(page, "small", "a twin's identifier", ".twin-id:not(.twin-id--portfolio)", {
     fontSize: "12px",
     fontWeight: "400",
@@ -430,21 +429,12 @@ async function wealth(page) {
     whiteSpace: "nowrap",
     marginLeft: "2px"
   });
-  await page.click("#holdings-column-toggle");
-  await page.waitForSelector("#holdings-column-picker");
   await resize(page, PHONE);
-  await shows(page, "the positions", ["#holdings-phone-rows"], ["#holdings-positions-wrapper", "#holdings-column-toggle", "#holdings-column-picker"]);
-  await forms(page, "Wealth");
-  await tracks(page, "a position's row", "#holdings-phone-rows .phone-row", 2);
-  await fits(page, "Wealth");
-  await blocks(page, "Wealth");
-  await style(page, "gutters", "a row of controls", ".workspace-section--controls", { paddingTop: "0px", paddingBottom: "0px" });
-  await style(page, "small", "a key figure", "#portfolio-kpis .stat--compact strong", { fontSize: "16px" });
-  await oneLine(page, "a key figure", "#portfolio-kpis .stat--compact strong");
-  await tabRow(page, "the areas", ".area-tabs", true);
+  await oneLine(page, "a key figure", "#dashboard-wealth-key-figures .widget-figure__value");
+  await blocks(page, "the holdings");
+  await fits(page, "the holdings");
 
-  await open(page, "/portfolio?tab=allocation");
-  await tabRow(page, "the areas", ".area-tabs", false);
+  await open(page, ids.allocation);
   await page.click("details:has(.drift-table) > summary");
   const closed = page.locator("[data-role='toggle-positions'][aria-expanded='false']");
   while (await closed.count()) {
@@ -453,8 +443,10 @@ async function wealth(page) {
   }
   await page.waitForSelector(".drift-table tr.is-position");
   await settle(page);
+  await resize(page, NARROW);
+  await wraps(page, "a position in the tree", ".drift-table tr.is-position td:first-child", { most: NARROW / 2, least: 1 });
   await resize(page, PHONE);
-  await wraps(page, "a position in the tree", ".drift-table tr.is-position td:first-child", { most: PHONE / 2, least: 1 });
+  await wraps(page, "a position in the tree", ".drift-table tr.is-position td:first-child", { holder: "tr", least: 1 });
   await resize(page, DESKTOP);
   await page.click("[data-role='allocation-mode-flat']");
   await page.waitForSelector("[data-role='flat-positions']");
@@ -467,9 +459,12 @@ async function wealth(page) {
       return layout.text(verb).right > layout.text(approx).left + 0.5 ? ["„" + verb.textContent.trim() + "“ runs into the ≈"] : [];
     });
   });
+  await resize(page, NARROW);
+  await wraps(page, "a position in the list", ".drift-table[data-role='flat-positions'] td:first-child", { most: NARROW / 2, least: 1 });
   await resize(page, PHONE);
-  await wraps(page, "a position in the list", ".drift-table[data-role='flat-positions'] td:first-child", { most: PHONE / 2, least: 1 });
+  await wraps(page, "a position in the list", ".drift-table[data-role='flat-positions'] td:first-child", { holder: "tr", least: 1 });
   await blocks(page, "the allocation");
+  await fits(page, "the allocation");
 }
 
 async function accounts(page) {
@@ -712,10 +707,13 @@ async function risk(page) {
 }
 
 // The pages of this walk that are measured for their lists and their edges
-// alone, the last two without a list.
+// alone, the cash flow and the last two without a list; before them the one
+// that has every part one rule draws for all.
 async function others(page) {
+  await open(page, "/dashboards/" + ids.every_part);
+  await alike(page, "a page that has them all", true);
   for (const [path, label, listed = true] of [
-    ["/cashflow?tab=realized", "the trades"],
+    ["/dashboards/" + ids.cashflow, "the cash flow", false],
     ["/news", "the news"],
     ["/news?tab=feeds", "the feeds"],
     ["/news?tab=sources", "the sources"],
@@ -725,12 +723,14 @@ async function others(page) {
     ["/", "the overview", false]
   ]) {
     await open(page, path);
-    if (label === "the trades") await alike(page, "a page that has them all", true);
     if (listed) await forms(page, label);
     await resize(page, PHONE);
     if (listed) await forms(page, label);
     await blocks(page, label);
     await fits(page, label);
+    if (label !== "the news") continue;
+    await tabRow(page, "the news' tabs", ".area-tabs", false);
+    await tabRow(page, "the news' tabs", ".area-tabs", true, 320);
   }
 }
 
@@ -782,4 +782,4 @@ async function language(page) {
   }
 }
 
-survey([read, others, securities, security, wealth, accounts, classification, risk, snapshots, imports], [language, bookings, everyList, everyPage]);
+survey([read, others, securities, security, starters, accounts, classification, risk, snapshots, imports], [language, bookings, everyList, everyPage]);

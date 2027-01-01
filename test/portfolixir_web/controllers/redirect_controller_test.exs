@@ -48,6 +48,38 @@ defmodule PortfolixirWeb.RedirectControllerTest do
     assert answer(conn, "/portfolio") == "/dashboards/#{second.id}"
   end
 
+  # User story (#1620):
+  # As the operator who kept a link to a tab of the cash flow page,
+  # I want the dashboard to open at the section that draws it now,
+  # so that the link still shows my costs and not the first thing on the page.
+  #
+  # Acceptance criteria:
+  # - /cashflow leads to the dashboard stored from „Cashflow“, and each of its
+  #   four tabs opens one section at its full size; any other tab opens the
+  #   dashboard.
+  # - /income, the page's first address, opens the section „Erträge“.
+  # - A view, a period and a year go along. What the page alone knew, the
+  #   comparison of „Nach dem Verkauf“, stays behind.
+  test "the cash flow page's addresses lead to its sections", %{conn: conn} do
+    cashflow = dashboard("cashflow")
+
+    for {asked, kept} <- [
+          {"/cashflow", ""},
+          {"/cashflow?tab=__nope__", ""},
+          {"/cashflow?tab[]=costs", ""},
+          {"/cashflow?tab=income", "?full=income"},
+          {"/cashflow?tab=flows", "?full=external_flows"},
+          {"/cashflow?tab=costs", "?full=costs"},
+          {"/cashflow?tab=realized", "?full=realized_gains"},
+          {"/cashflow?tab=realized&hindsight=rate&hindsight_rate=3", "?full=realized_gains"},
+          {"/cashflow?year=2025", "?period=year%3A2025"},
+          {"/cashflow?tab=costs&view=7&period=ytd", "?full=costs&scope=7&period=ytd"},
+          {"/income", "?full=income"},
+          {"/income?year=2025", "?full=income&period=year%3A2025"}
+        ],
+        do: assert(answer(conn, asked) == cashflow <> kept, asked)
+  end
+
   # Acceptance criteria:
   # - Without a copy the address leads to „Neues Dashboard“ with the template
   #   in front, and stores nothing: no dashboard and no journal entry.
@@ -59,7 +91,9 @@ defmodule PortfolixirWeb.RedirectControllerTest do
     for {path, template} <- [
           {"/portfolio", "holdings"},
           {"/portfolio?view=total&period=ytd", "holdings"},
-          {"/portfolio?tab=allocation", "allocation_targets"}
+          {"/portfolio?tab=allocation", "allocation_targets"},
+          {"/cashflow?tab=costs&view=total", "cashflow"},
+          {"/income", "cashflow"}
         ],
         do: assert(answer(conn, path) == "/dashboards/new?template=#{template}", path)
 

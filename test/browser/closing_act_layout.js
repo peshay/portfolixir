@@ -407,13 +407,12 @@ async function stackBarEdge(browser) {
 // Categories moved the level's control from the bar's right edge to its
 // left one. Measured at every width from the desktop to the phone, in both
 // languages: pressed from Total to Categories, the level's control in the
-// section's head stays where it was. The section keeps neither of the two, so
-// „Ansicht merken“, which stands after the control wherever the section shows
-// another view than the kept one, stands there at both. A breadcrumb only
-// exists where it has a step to show.
+// section's head stays where it was, and the title beside it keeps its lines
+// while „Ansicht merken“ comes and goes (Sprint 45, the operator's walk). A
+// breadcrumb only exists where it has a step to show.
 async function levelSwitch(browser) {
   const errors = [];
-  const widths = [1200, 1100, 1024, 900, 390];
+  const widths = [1200, 1100, 1024, 1000, 960, 900, 390];
   const host = new URL(base).hostname;
   for (const locale of ["en", "de"]) {
     const context = await browser.newContext({ viewport: { width: widths[0], height: 900 } });
@@ -435,6 +434,7 @@ async function levelSwitch(browser) {
             return {
               left: control.left - tile.left,
               top: control.top - tile.top,
+              title: document.querySelector("#dashboard-performance-section > .widget__head .section-title").getBoundingClientRect().height,
               crumbs: document.querySelectorAll("[data-role='stack-crumbs']").length
             };
           });
@@ -448,6 +448,7 @@ async function levelSwitch(browser) {
       for (const edge of ["left", "top"]) {
         if (Math.abs(total[edge] - category[edge]) > 1) errors.push(at + ": the level's control moves from " + total[edge] + " to " + category[edge] + " px from the section's " + edge);
       }
+      if (Math.abs(total.title - category.title) > 1) errors.push(at + ": the title is " + total.title + " px high at Total, " + category.title + " at Categories");
     }
     console.error(JSON.stringify(seen));
     await leave(context);

@@ -7279,100 +7279,6 @@ thead .col-subject {
   font-variant-numeric: tabular-nums;
 }
 
-/* Cash flow (issue 672): the year bars are STACKED -- dividends and interest
-   as two segments -- so the chart cannot disagree with the matrix below it
-   about what the number is. The two share the bar's hue and differ in
-   lightness, and each segment carries its own <title>, so the split survives
-   for a reader who cannot tell the two tints apart (UX-DR7). */
-.income-bar--interest {
-  opacity: 0.55;
-}
-@media (forced-colors: active) {
-  /* The tint difference is discarded here; the outline is what keeps two
-     segments readable as two. */
-  .income-bar--interest {
-    opacity: 1;
-    stroke: CanvasText;
-    stroke-width: 0.05;
-  }
-}
-/* The accumulated-per-month series: a line, because it answers "where did the
-   year stand" rather than "what came in this month" -- a different question
-   from the bars beside it, and a different mark for it. */
-.income-accumulated-line {
-  stroke: var(--color-accent);
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
-}
-.income-accumulated .income-bar-label {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Income overview: per-year bar chart + top-contributors list (issue 415).
-   No animation, so prefers-reduced-motion needs nothing extra (UX-DR5). */
-.income-chart {
-  margin-bottom: var(--space-4);
-  /* Own overflow-x scroller (UX-DR15): on a narrow viewport the chart
-     scrolls to the remaining bars instead of clipping them (issue 560).
-     The border + radius are the affordance clause: the scrolled block's
-     edge reads as an edge, not as a cut (mirrors .data-table-wrapper). */
-  overflow-x: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-2);
-}
-.income-chart-track {
-  /* Never compress below the labels' intrinsic width; defaults to the
-     container's full width when that is wider. The direct labels are
-     positioned against it (issue 794). */
-  position: relative;
-  min-width: max-content;
-}
-/* The stack's legend (UX-DR7, issue 794): the two tints named, as filled
-   swatches — the shared legend's swatch is a line, the bar is an area. */
-.income-legend {
-  margin-bottom: var(--space-2);
-}
-.income-legend .chart-legend__swatch {
-  height: 10px;
-  border: 0;
-  border-radius: 2px;
-}
-.income-legend__swatch--dividends {
-  background: var(--color-accent);
-}
-.income-legend__swatch--interest {
-  background: var(--color-accent);
-  opacity: 0.55;
-}
-/* Direct labels over the stretched SVG (issue 794): HTML, so the digits keep
-   their shape; the layer matches the plot's 140 px. */
-.income-bar-values {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 140px;
-  pointer-events: none;
-}
-.income-bar-value {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.income-bar-value--dividends {
-  color: var(--color-bg);
-}
-.income-bar-value--interest {
-  color: var(--color-text);
-}
-/* A year without bookings keeps its slot as a baseline tick (issue 794). */
-.income-bar--empty {
-  fill: var(--color-border);
-}
 /* Matrix zero (DESIGN.md → Matrix zero): an en dash, centred, quiet in
    text-muted, the lowest step content may take (the γ closing act, DB2). */
 .matrix-zero {
@@ -7380,45 +7286,7 @@ thead .col-subject {
   text-align: center;
   color: var(--color-text-muted);
 }
-.income-bars {
-  width: 100%;
-  height: 140px;
-  display: block;
-}
-.income-bar {
-  fill: var(--color-accent);
-}
-.income-bar-labels {
-  display: flex;
-  justify-content: space-around;
-  margin-top: var(--space-1);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.income-bar-label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-/* Year labels double as drill buttons (issue 415 follow-up): button reset +
-   pointer affordance, with the drilled year highlighted. */
-button.income-bar-label {
-  border: 0;
-  background: none;
-  cursor: pointer;
-  color: inherit;
-  font: inherit;
-  min-height: 0;
-  padding: var(--space-1);
-  border-radius: var(--radius-sm);
-}
-button.income-bar-label:hover {
-  background: var(--color-hover);
-}
-button.income-bar-label.is-active {
-  color: var(--color-accent);
-}
+/* The five that paid most (issue 415). */
 .contributor-list {
   list-style: none;
   margin: 0;
@@ -9995,14 +9863,7 @@ a.sidebar-version__text:focus-visible,
   color: var(--color-warning);
 }
 
-/* The backfill control inside the Cash-flow exclusion notes (issue 737). */
-.fx-backfill {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
+
 
 /* Error page (E25 S2, F68; board 11 part 4): the ErrorView's one status line,
    on the theme tokens body already sets (background, text, font) and the
@@ -10143,19 +10004,13 @@ a.sidebar-version__text:hover {
   }
 }
 
-/* ===== Wealth KPI band — two tiers (issue 797, review C1 variant A) ===== */
-/* Three lead figures at full size over four supporting figures at half
-   height; the currency is a small suffix so a value never wraps, and a
-   card's second figure is a sub-line (DESIGN.md → Amendment 2026-09-12 →
-   Value suffix; Components → KPI band). Under 720 px the lead cards stack
-   and the supporting cards pair up, as the 390 px mockup shows. */
+/* ===== KPI band (issue 797, review C1 variant A) ===== */
+/* Four figures at half height; the currency is a small suffix so a value
+   never wraps, and a card's second figure is a sub-line (DESIGN.md →
+   Amendment 2026-09-12 → Value suffix; Components → KPI band). Under 720 px
+   the cards pair up, as the 390 px mockup shows. The tier of full-size lead
+   cards above them went with the pages Wealth and Cash flow (issue 1620). */
 .kpi-band {
-  gap: var(--space-4);
-}
-
-.kpi-band__lead {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
@@ -10166,22 +10021,13 @@ a.sidebar-version__text:hover {
 }
 
 @media (max-width: 720px) {
-  .kpi-band__lead {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .kpi-band__support {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-/* The tiers reserve their footprint (UX-DR20): a lead card fits label,
-   value and sub-line while the value is still pending. */
-.stat--lead {
-  min-height: 132px;
-  align-content: start;
-}
-
+/* The card reserves its footprint (UX-DR20) while the value is still
+   pending. */
 .stat--compact {
   min-height: 96px;
   padding: 14px 16px;
@@ -10625,7 +10471,6 @@ dialog.filter-sheet::backdrop {
 
   #securities-table,
   #transaction-table-wrapper,
-  #realized-trades-table-wrapper,
   #detail-closed-trades-table-wrap,
   #quotes-table-wrapper,
   #crash-windows-table-wrapper {
@@ -12822,21 +12667,13 @@ dialog.merge-dialog {
   color: var(--color-text-muted);
 }
 
-/* Rule ②: the basis line under the trades list and on the Overview card,
-   in the basis voice. `.summary-basis` has no context-free rule, so the
-   rule is scoped to the two places this pick writes one. */
-#realized-trades > .summary-basis,
+/* Rule ②: the basis line on the Overview card, in the basis voice.
+   `.summary-basis` has no context-free rule, so the rule is scoped to the
+   place this pick writes one. */
 #dashboard-trades .summary-basis {
   margin: 0;
   font-size: 12px;
   color: var(--color-text-muted);
-}
-
-/* Rule ③ (UX-DR27): the trades phone row is the transactions shape — two
-   children, body and figures, no logo, no kebab. The 560 px block of the
-   phone lists hides the table's wrapper. */
-#realized-trades-phone-rows .phone-row {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 /* Rule ④: the Overview card. The figure slot of an .attention-item carries
@@ -12848,30 +12685,6 @@ dialog.merge-dialog {
 
 #dashboard-trades .section-head {
   margin-bottom: 0;
-}
-
-/* Rule ⑥, the sign colour inside the trades table, was retired by issue
-   1010 (Sprint 18 pick H4): the general `.data-table td.is-positive /
-   .is-negative` gives every data table the colour this table had alone.
-   Rule ① inside the table (closing act γ D4) went the same way with issue 1142:
-   the general `.data-table td.trade-pa--na` above mutes the dash here. */
-
-/* Rule ⑦ (closing act γ D9; the board left it to the story): a reading
-   table, not a matrix — it fits its wrapper, the name and the dates wrap,
-   the figures do not, so Result stays in view at 1280 px with the sidebar
-   open. UX-DR15's scroller stays the fallback, as for the merge records. */
-.data-table-wrapper > #realized-trades-table {
-  min-width: 0;
-}
-
-#realized-trades-table td.num,
-#realized-trades-table th.num {
-  white-space: nowrap;
-}
-
-#realized-trades-table td:first-child {
-  min-width: 12ch;
-  overflow-wrap: anywhere;
 }
 
 /* Rule ⑤ at phone width (the board drew the note at desktop width only):
@@ -12899,9 +12712,8 @@ dialog.merge-dialog {
    and the open lots above. */
 
 /* Rule ②: the unmatched-sells note leads the closed-trades section
-   (UX-DR25), the facet's anatomy. The security is the page's own, so its
-   list has two columns, date and quantity, at every width: the facet's
-   560 px rule gives the first child a line of its own, which here would be
+   (UX-DR25). The security is the page's own, so its list has two columns,
+   date and quantity, at every width: the 560 px rule of `.excluded-list` gives the first child a line of its own, which here would be
    the date. */
 #detail-closed-trades-note {
   margin: 0 0 var(--space-2);
@@ -12925,8 +12737,7 @@ dialog.merge-dialog {
 }
 
 /* Rule ④ (UX-DR27): under 560 px the closed trades give way to two-line
-   rows — the facet's trades row without the name, which the page already
-   says: two children, no logo, no kebab. The phone lists' 560 px block
+   rows without the name, which the page already says: two children, no logo, no kebab. The phone lists' 560 px block
    shows the rows and hides the table's wrapper. */
 #detail-closed-trades-phone-rows .phone-row {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -13235,8 +13046,8 @@ dialog.merge-dialog {
 
 /* ===== "After the sale" (Sprint 26 V3; I18 modes 1 and 2, FR-50; board
    ux-design-2026-11-06-sprint26-i18, pick C) ===== */
-/* What each sale missed, one row per sale booking, under the trades list
-   of Cash flow → Trades and on a security's Trades tab
+/* What each sale missed, one row per sale booking, as a dashboard's section
+   and on a security's Trades tab
    (`PortfolixirWeb.SaleHindsightSection`; DESIGN.md → Amendment
    2026-11-06). The comparison chooser: a bar of labelled controls
    (.control-bar, issue 1435, Sprint 29 L2), the segmented control and the
@@ -13256,13 +13067,6 @@ dialog.merge-dialog {
 }
 .hs-compare-bar__field select {
   max-width: 100%;
-}
-
-.hs-section > h2 {
-  margin-bottom: 4px;
-}
-.hs-basis {
-  margin: 0 0 12px;
 }
 
 /* The table fits its wrapper (issue 1322's anatomy): a stored name breaks
@@ -17915,7 +17719,8 @@ th .table-sort.dips-sort {
 }
 
 @container dashboard (720px <= width < 900px) {
-  .dashboard-widget[data-widget-kind="dips"].widget--xl:not(.is-full) .dips-switch > .widget__keep {
+  .dashboard-widget[data-widget-kind="dips"].widget--xl:not(.is-full) .dips-switch > .widget__keep,
+  .dashboard-widget[data-widget-kind="dips"].widget--xl:not(.is-full) .dips-switch:has(> .widget__keep)::after {
     display: none;
   }
 }
@@ -19545,6 +19350,24 @@ th .table-sort.dips-sort {
   }
 }
 
+/* On the grid's narrow widths it must not widen the switches' share of the
+   head either, which would break the title beside them: the empty line keeps
+   its place, and it stands there out of the line, at the switches' end. */
+@container dashboard (720px <= width < 900px) {
+  :is(.performance-switch, .dips-switch):has(> .widget__keep) {
+    position: relative;
+  }
+
+  :is(.performance-switch, .dips-switch):has(> .widget__keep)::after {
+    height: var(--widget-keep-height, 30px);
+  }
+
+  :is(.performance-switch, .dips-switch) > .widget__keep {
+    position: absolute;
+    inset: auto 0 0 auto;
+  }
+}
+
 .widget__keep {
   min-height: 30px;
   padding: 0 var(--space-2);
@@ -19577,6 +19400,10 @@ th .table-sort.dips-sort {
   .widget--row .widget__switch .segmented-control__option,
   .widget--row .widget__keep {
     min-height: 44px;
+  }
+
+  .widget--row .widget__switch {
+    --widget-keep-height: 44px;
   }
 }
 /* --- S43 V2 end --- */

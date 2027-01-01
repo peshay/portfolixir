@@ -33,8 +33,8 @@ defmodule PortfolixirWeb.ImportThenSellRoundTripTest do
   # - The import books the buy in EUR with its legs at the stored rate of its
   #   day: the euros and the amount in the share's currency.
   # - The trade reads in the share's currency, each fee at its booking's rate.
-  # - The realized gains, the Trades facet and the Overview's sale review read
-  #   the euros of the sale less the euros of the buy.
+  # - The realized gains and the sections „Trades“ and „Sale review“ of a
+  #   dashboard read the euros of the sale less the euros of the buy.
   for trip <- [
         %{
           rate: "stood still",
@@ -128,11 +128,10 @@ defmodule PortfolixirWeb.ImportThenSellRoundTripTest do
       assert [%{realized_base: realized}] = RealizedGains.report(base_currency: "EUR").trades
       assert Decimal.equal?(realized, Decimal.sub(sale.gross_amount, buy.gross_amount))
 
-      facet = open(conn, "/cashflow?tab=realized")
-      assert facet |> text("td[data-role='trade-result']") |> String.starts_with?(@trip.result)
-
-      dashboard!("Sales", stacked([{"sale_review", "L"}]))
-      assert conn |> open("/") |> text("[data-role='closed-trade'] .num") =~ @trip.result
+      dashboard!("Sales", stacked([{"sale_review", "L"}, {"realized_gains", "row"}]))
+      dashboard = open(conn, "/")
+      assert text(dashboard, "[data-role='realized-total']") == @trip.result
+      assert text(dashboard, "[data-role='closed-trade'] .num") =~ @trip.result
     end
   end
 end

@@ -169,7 +169,7 @@ async function restsAtEnd(page, row, act = null, current = null) {
 }
 
 const TABS = "#detail-pane-tabs";
-const AREAS = "#area-tabs";
+const AREAS = "#news-tabs";
 const SELECTED = "[aria-selected='true']";
 const CURRENT = "[aria-current='page']";
 
@@ -190,12 +190,14 @@ async function gone(page, label, row, kind) {
   });
 }
 
-// The rows of tabs on a phone that asked for no motion.
+// The rows of tabs on a phone that asked for no motion: a security's, and the
+// one over the news, which is wider than a window of 320 px.
 async function rows(page) {
-  for (const [label, path, row, current] of [
-    ["a security's row", "/securities/" + ids.security + "?tab=events", TABS, SELECTED],
-    ["Wealth's row", "/snapshots", AREAS, CURRENT]
+  for (const [label, path, row, current, width, others] of [
+    ["a security's row", "/securities/" + ids.security + "?tab=events", TABS, SELECTED, PHONE.width, [700, PHONE.width]],
+    ["the news' row", "/news?tab=sources", AREAS, CURRENT, 320, [321, 320]]
   ]) {
+    await page.setViewportSize({ ...PHONE, width });
     await open(page, path);
     await ask("tabs", label + " on arrival", () => rests(page, row, current));
     await ask("tabs", label + " on arrival, without motion", async () => {
@@ -217,12 +219,16 @@ async function rows(page) {
     }, row));
     // 700 px is still a width without the sidebar. Past it the sidebar takes
     // its room over 180 ms, after the row has measured itself: not asked here.
-    for (const width of [700, PHONE.width]) {
+    for (const width of others) {
       await resize(page, { ...PHONE, width });
       await ask("tabs", label + ", its window now " + width + " px wide", () => restsAtEnd(page, row));
     }
   }
-  await ask("tabs", "Wealth's current tab, bold", () => page.evaluate((current) => {
+  await ask("tabs", "the news' row, a tab chosen at its end", () => restsAtEnd(page, AREAS, async () => {
+    await page.click(AREAS + " a:nth-child(2)");
+    await page.waitForSelector(AREAS + " a:nth-child(2)" + CURRENT);
+  }));
+  await ask("tabs", "the news' current tab, bold", () => page.evaluate((current) => {
     const tab = document.querySelector(current);
     const label = tab.querySelector(".area-tab__label");
     const [bold, wide] = [getComputedStyle(label).fontWeight, look.box(tab).width];
@@ -232,14 +238,8 @@ async function rows(page) {
     if (bold === plain) return ["it is not bold, so nothing is measured"];
     return Math.abs(wide - narrow) > 0.5 ? ["being current makes it " + (wide - narrow).toFixed(1) + " px wider"] : [];
   }, AREAS + " " + CURRENT));
-  await gone(page, "Wealth's row", AREAS, "redirect");
-  await open(page, "/portfolio");
-  await ask("tabs", "Wealth's row after another period, which its links name", () => restsAtEnd(page, AREAS, async () => {
-    const link = AREAS + " a";
-    const before = await page.getAttribute(link, "href");
-    await page.evaluate(() => document.querySelector("[phx-click='select_period'][aria-pressed='false']").click());
-    await page.waitForFunction(({ link, before }) => document.querySelector(link).getAttribute("href") !== before, { link, before });
-  }));
+  await gone(page, "the news' row", AREAS, "redirect");
+  await page.setViewportSize(PHONE);
 
   // The bond's note links to the quotes, whose tab stands under the row's
   // right edge; the server selects it.
@@ -485,8 +485,8 @@ async function list(page) {
 }
 
 async function tabs(page) {
-  await open(page, "/snapshots");
-  await ask("tabs", "Wealth's row under a mouse", () => page.evaluate((row) => {
+  await open(page, "/news");
+  await ask("tabs", "the news' row under a mouse", () => page.evaluate((row) => {
     const el = document.querySelector(row);
     const low = Array.from(el.children, (tab) => look.box(tab).height).filter((height) => height < 34);
     const whole = el.scrollWidth <= el.clientWidth && ["data-scroll-start", "data-scroll-end"].every((mark) => el.hasAttribute(mark));

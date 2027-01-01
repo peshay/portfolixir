@@ -53,7 +53,7 @@ defmodule Portfolixir.Portfolios.Income do
   before its date — is **excluded** from every base-currency figure (the
   matrix, the year totals and the per-position rows) and **named** in
   `excluded` (count, and per currency its count and securities), as the
-  sibling Cash-flow facets do (security review 2026-10-12, K07): never
+  sibling cash flow reads do (security review 2026-10-12, K07): never
   counted at parity, which would add two currencies one to one. The
   per-transaction detail keeps it, flagged `converted: false`, with its
   native amounts and `nil` base-currency `gross`, `tax` and `net`;
@@ -172,7 +172,7 @@ defmodule Portfolixir.Portfolios.Income do
     end
   end
 
-  # K07: what no total could include, named as the costs facet names it —
+  # K07: what no total could include, named as the costs read names it —
   # by the currency it was read in — with the securities of each currency
   # (a coupon names its bond). An interest payment naming no security adds
   # no name; interest_count counts it, so an interest-only exclusion still

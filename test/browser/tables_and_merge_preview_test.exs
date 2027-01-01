@@ -13,6 +13,7 @@ defmodule PortfolixirWeb.Browser.TablesAndMergePreviewTest do
   # browser's requests start. Synthetic data only, no external network.
   use ExUnit.Case, async: false
 
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
@@ -158,6 +159,7 @@ defmodule PortfolixirWeb.Browser.TablesAndMergePreviewTest do
       right: right.id,
       security: security.id,
       isin: other.isin,
+      holdings: starter_path!("holdings"),
       classification: classification.id
     }
   end

@@ -81,7 +81,7 @@ defmodule Portfolixir.Invariants.WebTasksCappedTest do
            "Tasks started past PortfolixirWeb.CappedAsync, which caps their heap (#941):\n" <>
              Enum.map_join(offenders, "\n", & &1.text)
 
-    assert length(capped) >= 15,
+    assert length(capped) >= 14,
            "the scan saw #{length(capped)} capped starts; the pages have more"
 
     assert Enum.sort(Enum.uniq(Enum.map(registered, &key/1))) == Enum.sort(Map.keys(@no_process)),

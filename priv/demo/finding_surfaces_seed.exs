@@ -1247,7 +1247,7 @@ end
 
 # 15c. A sale no stored rate converts: a USD round-trip in a USD depot (the
 #      seed never stores a USD rate, step 4), left out of the trades and named
-#      on the card and in the facet.
+#      on the card and in the section Trades of Cash flow.
 if depot_named.("US Depot") == nil do
   {:ok, us_cash} =
     Portfolios.create_cash_account(owner, %{
@@ -1946,7 +1946,7 @@ IO.puts("Sprint 21 money surfaces: Anleihen, a bond with a coupon")
 #     Beside it, the board 09 shape (pick N8): "Arbolia Inc." (USD) bought
 #     by the same file with no USD rate stored, so no legs, and sold by hand
 #     in USD: its closed trade is not convertible, named on its Trades tab,
-#     on the Trades facet and on the Overview card. The file is imported
+#     in the section Trades of Cash flow and on the Overview card. The file is imported
 #     only into an empty portfolio and each sale booked only once, so a
 #     re-run adds nothing.
 round_trip_bought = Date.add(today, -200)
@@ -2090,8 +2090,8 @@ end
 IO.puts("Sprint 21 γ2: Tamarisk Systems Inc. (a booking a tenth of its quote)")
 
 # 21. Sprint 26 V3 (I18 modes 1 and 2, FR-50; board
-#     ux-design-2026-11-06-sprint26-i18): "After the sale" on Cash flow →
-#     Trades reads each sale against the closes around it, and the seed
+#     ux-design-2026-11-06-sprint26-i18): "After the sale" on Cash
+#     flow reads each sale against the closes around it, and the seed
 #     stored none, so every span read "no start close". Three sales of step
 #     15 (Wrenfield Gardens AG, Brightwater Utilities plc, Saltmarsh
 #     Logistics SE) and the flagged benchmark "Kestrel Industrial Group NV

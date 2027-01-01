@@ -285,7 +285,7 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
           {"/?locale=de&benchmark_rate=2&view[]=1", "/"},
           {"/securities?rail=collapsed&privacy=off&tab=quotes", "/securities?tab=quotes"},
           {"/risk?%76iew=7&crash=3", "/risk?crash=3"},
-          {"/cashflow?year=2025&views=1", "/cashflow?year=2025&views=1"},
+          {"/tax?year=2025&views=1", "/tax?year=2025&views=1"},
           {"/risk?%zz=1&view=7", "/risk?%zz=1"},
           {"//other.example/?view=1", "/"}
         ] do

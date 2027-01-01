@@ -25,8 +25,8 @@ defmodule PortfolixirWeb.CategoryExcludedNote do
   nothing to fix here (clause 3). A member is said to be in "Value" exactly
   when the valuation that column reads gives it a value, whatever its reason
   (UX-DR26): never of a member whose row prints "—". Past one member the
-  names sit in a disclosure as aligned lines, the trades facet's
-  unmatched-sells shape. The category names come from the tree on screen.
+  names sit in a disclosure as aligned lines, as the section
+  „Trades“ lists its unmatched sells. The category names come from the tree on screen.
   Nothing excluded, no note: UX-DR2 has no all-clear.
   """
   attr(:excluded, :list, required: true)

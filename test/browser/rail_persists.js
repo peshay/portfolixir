@@ -72,16 +72,16 @@ async function expectRail(page, collapsed, message, timeout = 5000) {
   }
 }
 
-// Waits until the page at `path` is connected and its sidebar marks
-// `section` (the link of the section it belongs to) as the current one.
-async function connected(page, path, section = path) {
+// Waits until the page at `path` is connected and its sidebar marks its link
+// as the current one.
+async function connected(page, path) {
   try {
     await page.waitForFunction(
-      ([p, s]) =>
+      (p) =>
         location.pathname === p &&
         document.querySelector("[data-phx-main].phx-connected") !== null &&
-        document.querySelector(".nav-link.is-active[href='" + s + "']") !== null,
-      [path, section],
+        document.querySelector(".nav-link.is-active[href='" + p + "']") !== null,
+      path,
       { timeout: 10000 }
     );
   } catch (_) {
@@ -201,10 +201,10 @@ async function rail(page) {
     await context.addInitScript(recorder);
     const page = await context.newPage();
 
-    // An empty instance: Cash flow's empty state links to Accounts & depots
-    // with a live redirect (data-phx-link="redirect").
-    await visit(page, base + "/cashflow");
-    await connected(page, "/cashflow", "/portfolio");
+    // An empty instance: the empty history links to Accounts & depots with a
+    // live redirect (data-phx-link="redirect").
+    await visit(page, base + "/transactions");
+    await connected(page, "/transactions");
     await expectRail(page, false, "a first visit did not open the sidebar expanded");
     await versionFoot(page);
 

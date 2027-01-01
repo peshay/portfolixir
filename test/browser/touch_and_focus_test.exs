@@ -15,7 +15,10 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   use ExUnit.Case, async: false
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+
+  import Portfolixir.DashboardFixtures,
+    only: [dashboard!: 2, item: 4, section_path!: 2, starter_path!: 1]
+
   import Portfolixir.NewsFixtures, only: [aggregator_item!: 1]
 
   import Portfolixir.WorldFixtures,
@@ -180,7 +183,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   end
 
   # What the seed does not hold: a dashboard with the largest drifts and the
-  # tax statements, a depot in five buckets, a split booked on a security with
+  # tax statements, two starters and the stacked chart, a depot in five buckets, a split booked on a security with
   # a chart, and a news item to file.
   defp world! do
     today = Date.utc_today()
@@ -203,6 +206,9 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
 
     %{
       board: board.id,
+      holdings: starter_path!("holdings"),
+      allocation: starter_path!("allocation_targets"),
+      stack: section_path!("performance", %{"mode" => "value", "level" => "category"}),
       view: Enum.find(Buckets.list_views(), &(&1.name == "Ohne Krypto")).id,
       bond: Enum.find(Catalog.list_securities(), &(&1.name =~ "Placeholder Anleihe")).id,
       tree: hd(Classifications.list_classifications()).id,
