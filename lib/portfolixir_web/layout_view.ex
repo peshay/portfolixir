@@ -1668,15 +1668,9 @@ defmodule PortfolixirWeb.LayoutView do
               updated: function () {
                 this.watch();
                 this.fit();
-                var step = this.el.dataset.step;
-                if (step === this.step) return;
-                this.step = step;
-                if (this.beside()) return;
-                // The control pressed is gone with its step.
-                var to = step === "look"
-                  ? this.el.querySelector("#widget-add-look-title")
-                  : this.row(this.el.dataset.kind);
-                if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: "nearest" }); }
+                var from = this.step;
+                this.step = this.el.dataset.step;
+                if (this.step !== from) this.follow(from);
               },
               destroyed: function () {
                 clearTimeout(this.pending);
@@ -1689,6 +1683,23 @@ defmodule PortfolixirWeb.LayoutView do
               },
               row: function (kind) {
                 return kind && document.getElementById("widget-add-kind-" + kind);
+              },
+              // The control pressed is gone with its step, so the focus goes on.
+              // Beside each other the choice and the look are one step; the
+              // question where the widget goes stands in the look's place.
+              follow: function (from) {
+                var to;
+                if (this.step === "where") {
+                  to = this.el.querySelector("#widget-add-look-title");
+                } else if (from === "where" && this.step === "look") {
+                  if (document.activeElement.closest(".widget-add__choice")) return;
+                  to = this.el.querySelector("[data-role='add-widget']");
+                } else if (!this.beside()) {
+                  to = this.step === "look"
+                    ? this.el.querySelector("#widget-add-look-title")
+                    : this.row(this.el.dataset.kind);
+                }
+                if (to) { to.focus({ preventScroll: true }); to.scrollIntoView({ block: "nearest" }); }
               },
               // A group of radio buttons: the arrow keys go to the next one and
               // look at it, where the look stands beside the list, once the key

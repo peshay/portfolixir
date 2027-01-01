@@ -139,7 +139,7 @@ const COLUMNS = 12;
 const SLACK = 1.5;
 // A target a thumb presses in the narrow classes: 44 px each way (ADR-0062
 // §6; DESIGN.md's compact floor; Sprint 31 closing act, Y5). The controls
-// the page draws on `/` and, on „Alle Widgets“, „hinzufügen ›“.
+// the page draws on `/` and, on „Alle Widgets“, each widget's card.
 const TAP = 44;
 const SWITCH_TARGET = ".dashboard-widget .widget__switch .segmented-control__option";
 // A sized tile's links in its body: a list's rows („Tops und Flops“,
@@ -167,7 +167,7 @@ const TAP_TARGETS = [
   SWITCH_TARGET,
   ROW_LINK
 ];
-const WIDGETS_TAP_TARGETS = ["[data-role='add-widget']"];
+const WIDGETS_TAP_TARGETS = ["[data-role='widget-card']"];
 // The phone's type of a list's or a table's body off the grid: a list
 // row's text, a table's body cells (the S39 closing act, the design
 // critic's finding 5: ADR-0062's amendment of 2026-12-10, point 6, and
@@ -1367,7 +1367,7 @@ async function walk(browser) {
 // and the 12-column grid.
 async function wideWalk(browser, errors, measured) {
   // The short-wide window (a phone turned sideways), and „Alle Widgets“,
-  // whose „hinzufügen ›“ is a target too (Y5).
+  // whose cards are targets too (Y5; Sprint 46 V6).
   const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
   const page = await phone.newPage();
   await open(page, "/");

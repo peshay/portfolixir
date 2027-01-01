@@ -108,26 +108,25 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   der beiden letzten führt).
 - **Alle Widgets** (`/widgets`, ADR-0062 §1) ist der Katalog als Seite:
   jedes Widget der App, nach Thema (Überblick, Performance, Allokation,
-  Risiko, Analysen, Steuern), jedes mit den Größen, die es annimmt, als Chips (S, M,
-  L, XL und **Voll**, die volle Größe des Widgets, die sich an Ort und
-  Stelle auf seinem Dashboard öffnet) und **hinzufügen ›**.
-  **Suchen …** behält die Widgets, deren Name den eingegebenen Text
-  enthält. **hinzufügen ›** fragt, auf welches Ihrer Dashboards: Das
-  Widget kommt dort in seiner kleinsten Größe an den ersten freien Platz
-  des Rasters (Zeile für Zeile, von links nach rechts), als ein
-  Schreibvorgang im Audit-Journal; die Seite sagt dann, wohin es kam, und
-  verlinkt das Dashboard. Wurde dieses Dashboard geändert, seit die Liste
-  gelesen wurde (ein anderer Tab, Ihr Agent), wird nichts hinzugefügt: Die
-  Liste zeigt die Dashboards, wie sie jetzt sind, und Sie wählen erneut.
+  Risiko, Analysen, Cashflow, Steuern), jedes mit einem Zeichen seiner Form,
+  einem Satz, der sagt, was es zeigt, und den Größen, die es annimmt, als
+  Chips (S, M, L, XL, Zeile und **Voll**, die volle Größe des Widgets, die
+  sich an Ort und Stelle auf seinem Dashboard öffnet). **Suchen …** behält
+  die Widgets, deren Name oder Satz den eingegebenen Text enthält. Ein Widget
+  zu wählen öffnet denselben Dialog wie **Widget hinzufügen** im
+  Bearbeitungsmodus (Sprint 46): darin das Widget mit Ihren eigenen Zahlen,
+  in jeder seiner Größen, gelesen in Ihrer Standardansicht über ein Jahr.
+  **Hinzufügen** fragt dort, auf welches Ihrer Dashboards: Das Widget kommt
+  in der Größe, die Sie ansahen, an den ersten freien Platz des Rasters
+  (Zeile für Zeile, von links nach rechts), als ein Schreibvorgang im
+  Audit-Journal; der Dialog sagt dann, wohin es kam, verlinkt das Dashboard
+  und bleibt für das nächste offen. Wurde dieses Dashboard geändert, seit die
+  Liste gelesen wurde (ein anderer Tab, Ihr Agent), wird nichts hinzugefügt:
+  Die Liste zeigt die Dashboards, wie sie jetzt sind, und Sie wählen erneut.
   Ein Dashboard mit 40 Widgets, mehr nimmt es nicht, wird abgelehnt. Ist
   noch kein Dashboard gespeichert, bietet die Wahl an, die Vorlage
   **Überblick** mit dem Widget zu kopieren oder ein **Neues Dashboard**
-  anzulegen. Die Widgets, die der Umbau der weiteren Screens bringt, stehen
-  **gestrichelt** da, mit „kommt mit dem Umbau seines Screens“ (seit Sprint
-  45 Prognosen als Kachel und, unter **Einkommen und Steuer**, Freibetrag):
-  Sie stehen dort, damit man weiß, dass sie kommen, und lassen sich noch
-  nicht hinzufügen; auch die API lehnt sie in einem Layout als unbekannte
-  Art ab.
+  anzulegen.
 - **Neues Dashboard** (`/dashboards/new`, Sprint 32) öffnet eine Galerie:
   **Leer beginnen**, dann **Wie die bisherigen Seiten · die
   Start-Dashboards** (alle: Überblick, Bestände, Allokation & Ziele,
@@ -172,7 +171,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 
 {% include screenshot.html name="dashboard" alt="Das Menü auf einem breiten Fenster: Dashboards mit den acht, mit denen eine Instanz beginnt, Entdecken mit Wertpapiere, Nachrichten und Alle Widgets, Pflege am Fuß, neben dem Dashboard Überblick" width="1440" height="2160" %}
 
-{% include screenshot.html name="widgets" alt="Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips und hinzufügen, die späteren gestrichelt" width="1440" height="2371" %}
+{% include screenshot.html name="widgets" alt="Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips" width="1440" height="2371" %}
 
 {% include screenshot.html name="new-dashboard" alt="Neues Dashboard: Leer beginnen neben den Vorlagen, wie die heutigen Seiten und nach Themen, darüber der Dialog Leeres Dashboard mit dem Namen und Anlegen" %}
 

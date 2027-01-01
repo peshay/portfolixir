@@ -17,7 +17,8 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
 
   This module holds what is chosen and draws it. What „Hinzufügen“ does is the
   page's (`add_widget`): the edit mode places the widget in the open edit,
-  „Alle Widgets“ asks for a dashboard. The page answers with `say/3`.
+  „Alle Widgets“ first asks for the dashboard in the look's place (`ask/1`, the
+  slot `where`). The page answers with `say/3`.
 
   The client half is the `WidgetAdd` hook (`PortfolixirWeb.LayoutView`): it
   gives the preview the width of the dashboard under it, walks the list by the
@@ -34,17 +35,21 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
   alias PortfolixirWeb.Dashboard.WidgetSign
 
   # `kind` and `size` are the widget looked at, `group` the chip pressed (nil:
-  # all), `step` which of the two a narrow window shows, `said` what the page
-  # answered to the last press: its words and whether it can be undone.
+  # all), `step` which of the two a narrow window shows, or that the page asks
+  # where the widget goes, `said` what the page answered to the last press: its
+  # words, whether it can be undone, and the page it can be opened on.
   defstruct kind: nil, size: nil, group: nil, step: :choose, said: nil
 
   @type t :: %__MODULE__{
           kind: String.t() | nil,
           size: String.t() | nil,
           group: String.t() | nil,
-          step: :choose | :look,
-          said: %{say: String.t(), undo: boolean()} | nil
+          step: :choose | :look | :where,
+          said: %{say: words(), undo: boolean(), open: String.t() | nil} | nil
         }
+
+  @typedoc "A sentence: a string, or its parts where a stored name is isolated in it."
+  @type words :: String.t() | [String.t() | Phoenix.HTML.safe()]
 
   @doc "The dialog opened: at the whole choice, or looking at the kind `key`."
   @spec open(term()) :: t()
@@ -53,7 +58,7 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
   @doc """
   One of the dialog's own presses: `add_look` chooses a kind, in the size it
   opens in; `add_size` another of its sizes; `add_group` narrows the choice;
-  `add_back` leads back to it. A key that names nothing changes nothing.
+  `add_back` leads back one step. A key that names nothing changes nothing.
   """
   @spec press(t(), String.t(), map()) :: t()
   def press(%__MODULE__{} = dialog, "add_look", %{"kind" => key}), do: look(dialog, key)
@@ -64,6 +69,9 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
 
   def press(%__MODULE__{} = dialog, "add_group", %{"group" => group}),
     do: %{dialog | group: if(group in Widgets.groups(), do: group)}
+
+  def press(%__MODULE__{step: :where} = dialog, "add_back", _params),
+    do: %{dialog | step: :look}
 
   def press(%__MODULE__{} = dialog, "add_back", _params), do: %{dialog | step: :choose}
   def press(%__MODULE__{} = dialog, _event, _params), do: dialog
@@ -78,16 +86,28 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
     end
   end
 
-  @doc """
-  What the page did, said in the dialog: `say`, and „Rückgängig“ beside it
-  where `undo`. The same words said again carry a no-break space more or less,
-  so a screen reader announces them again.
-  """
-  @spec say(t(), String.t(), boolean()) :: t()
-  def say(%__MODULE__{said: %{say: say}} = dialog, say, undo),
-    do: %{dialog | said: %{say: Edit.append_say(say, "\u00A0"), undo: undo}}
+  @doc "The dialog at the question where the widget goes, the slot `where`."
+  @spec ask(t()) :: t()
+  def ask(%__MODULE__{} = dialog), do: %{dialog | step: :where, said: nil}
 
-  def say(%__MODULE__{} = dialog, say, undo), do: %{dialog | said: %{say: say, undo: undo}}
+  @doc """
+  What the page did, said in the dialog beside the widget: `say`, with
+  „Rückgängig“ after it where `undo:` is true and a link to the page `open:`
+  names. The same words said again carry a no-break space more or less, so a
+  screen reader announces them again.
+  """
+  @spec say(t(), words(), undo: boolean(), open: String.t()) :: t()
+  def say(dialog, say, opts \\ [])
+
+  def say(%__MODULE__{said: %{say: say}} = dialog, say, opts),
+    do: said(dialog, if(is_binary(say), do: say <> "\u00A0", else: say ++ ["\u00A0"]), opts)
+
+  def say(%__MODULE__{} = dialog, say, opts), do: said(dialog, say, opts)
+
+  defp said(dialog, say, opts) do
+    said = %{say: say, undo: Keyword.get(opts, :undo, false), open: opts[:open]}
+    %{dialog | step: :look, said: said}
+  end
 
   @doc """
   The options `live_render/3` draws the look with: the kind in its size, read
@@ -117,6 +137,7 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
   )
 
   slot(:inner_block, required: true, doc: "the look, `preview/4`'s")
+  slot(:where, doc: "where the widget goes, for a page that has to ask (`ask/1`)")
 
   @doc "The dialog, a native one on the `ModalDialog` hook."
   def dialog(assigns) do
@@ -184,7 +205,7 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
             />
           </div>
         </section>
-        <.look dialog={@dialog}><%= render_slot(@inner_block) %></.look>
+        <.look dialog={@dialog} where={@where}><%= render_slot(@inner_block) %></.look>
       </div>
       <button
         type="button"
@@ -238,6 +259,7 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
   end
 
   attr(:dialog, __MODULE__, required: true)
+  attr(:where, :list, default: [])
   slot(:inner_block, required: true)
 
   # Nothing chosen yet: a wide window chooses the list's first kind itself (the
@@ -261,17 +283,22 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
             type="button"
             class="icon-button widget-add__back"
             phx-click="add_back"
-            aria-label={gettext("Back to the choice")}
+            aria-label={back_label(@dialog.step)}
             data-role="add-back"
           >
             <span aria-hidden="true">‹</span>
           </button>
-          <h3 id="widget-add-look-title" tabindex="-1"><%= Widgets.title(@dialog.kind) %></h3>
+          <h3 id="widget-add-look-title" tabindex="-1"><%= look_title(@dialog) %></h3>
         </div>
-        <p class="widget-add__sentence"><%= Widgets.description(@dialog.kind) %></p>
-        <.size kind={@dialog.kind} size={@dialog.size} />
+        <%= if @dialog.step != :where do %>
+          <p class="widget-add__sentence"><%= Widgets.description(@dialog.kind) %></p>
+          <.size kind={@dialog.kind} size={@dialog.size} />
+        <% end %>
       </div>
-      <div class="widget-add__scroll">
+      <div :if={@dialog.step == :where} class="widget-add__scroll" data-role="add-where">
+        <%= render_slot(@where) %>
+      </div>
+      <div :if={@dialog.step != :where} class="widget-add__scroll">
         <p id="widget-add-links" class="visually-hidden">
           <%= gettext("Links in the preview open in a new tab.") %>
         </p>
@@ -289,7 +316,13 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
         </div>
       </div>
       <div class="widget-add__foot">
-        <button type="button" class="button-primary" phx-click="add_widget" data-role="add-widget">
+        <button
+          :if={@dialog.step != :where}
+          type="button"
+          class="button-primary"
+          phx-click="add_widget"
+          data-role="add-widget"
+        >
           <%= gettext("Add") %>
         </button>
         <p class="widget-add__said">
@@ -302,12 +335,21 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
             phx-click="edit_undo"
             data-role="add-undo"
           ><%= gettext("Undo") %></button>
-          <span class="widget-add__place"><%= gettext("It goes to the first free place.") %></span>
+          <.link :if={@dialog.said && @dialog.said.open} navigate={@dialog.said.open}><%= gettext("Open it") %></.link>
+          <span :if={@dialog.step != :where} class="widget-add__place"><%= gettext("It goes to the first free place.") %></span>
         </p>
       </div>
     </section>
     """
   end
+
+  defp look_title(%{step: :where, kind: kind}),
+    do: gettext("Add %{widget}", widget: Widgets.title(kind))
+
+  defp look_title(%{kind: kind}), do: Widgets.title(kind)
+
+  defp back_label(:where), do: gettext("Back to the widget")
+  defp back_label(_step), do: gettext("Back to the choice")
 
   attr(:kind, :string, required: true)
   attr(:size, :string, required: true)
