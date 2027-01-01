@@ -124,7 +124,7 @@ describe("the news layer's writes", () => {
         "the news fields read back",
         "portfolixir.securities.list",
         { fields: ["news_identity", "news_watch"] },
-        "GET /api/v1/securities?fields=news_identity%2Cnews_watch"
+        "GET /api/v1/securities?fields=news_identity%2Cnews_watch&limit=200"
       ],
       ["a story kept", APPEND, append(kept), "POST /api/v1/securities/7/notes", { note: kept }],
       [

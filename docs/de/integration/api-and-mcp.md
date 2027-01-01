@@ -225,6 +225,15 @@ ganze gehalten wird. Beide stehen neben `data`, wenn `data` die Liste ist, in
 Reads erhöht oder die Filter enger fasst; nur die Delta-Reads blättern mit
 einem Cursor.
 
+Drei Reads liefern Kennzahlen neben den Zeilen, aus denen sie entstehen, und
+jede Zeile, solange niemand weniger verlangt: Die Trades eines Wertpapiers und
+die Erträge eines Portfolios nehmen `limit`, die realisierten Gewinne
+`trades_limit` (ihr `limit` zählt Jahre), jeweils höchstens `10000`. Es behält
+die neuesten Zeilen und ändert keine Kennzahl. Die Antwort nennt das Limit,
+`null`, wenn keines gesendet wurde, ob es Zeilen abgeschnitten hat
+(`truncated`, `trades_truncated`) und wie viele es gibt (`totals` je Bein,
+`transactions_total`, `trades_total`).
+
 **Datumsangaben.** Jedes Datum, das ein Schreibzugriff speichert — das
 `date` einer Buchung, `valid_from` einer Regelversion und `valid_until` einer
 Stilllegung, `as_of` eines Snapshots, die Daten eines Research-Log-Eintrags,
@@ -3963,7 +3972,10 @@ Beispiel-Payloads für Konten:
   nicht als Treffer) und `average_holding_period_days`. Die drei Zahlen
   stammen aus **derselben** konvertierten Menge wie die Matrix; ohne
   abgeschlossene Trades sind `hit_rate` und `average_holding_period_days`
-  `null` statt `0`. `limit` schneidet nur die Jahre der Matrix.
+  `null` statt `0`. `limit` schneidet nur die Jahre der Matrix, und
+  `trades_limit` nur die Liste, auf ihre neuesten Trades (gespiegelt mit
+  `trades_truncated` und `trades_total`): Die Zahlen lesen immer die ganze
+  Historie.
 
   Seit Issue #984 trägt jeder Trade zusätzlich **`annualized_return`**: die
   geldgewichtete Rendite des Rundlaufs pro Jahr, als Bruch (`"0.304701"` sind
@@ -5019,7 +5031,9 @@ Beispiel-Payloads für Konten:
   `securities` und `interest_count`, ihre Zahlungen ohne Wertpapier), wie bei den anderen Cashflow-Lesungen; `transactions` behält
   sie mit `converted: false`, ihren nativen Beträgen und `null` für `gross`,
   `tax` und `net` in Basiswährung — nie ihr nativer Betrag zur Parität
-  (Sicherheitsprüfung 2026-10-12, K07). `unconverted_count` zählt sie, `conversion_note` nennt die
+  (Sicherheitsprüfung 2026-10-12, K07). `limit` (höchstens `10000`) behält die
+  neuesten Zahlungen, beantwortet mit `truncated` und `transactions_total`; die
+  Jahre und Positionen zählen sie alle. `unconverted_count` zählt sie, `conversion_note` nennt die
   Basis und `computation_basis` (`series`, `currency`, `window`, `reference`,
   `gaps`, `positions`) die Regel. Bargeld und einbehaltene Steuer einer
   Buchung werden in der Währung ihres Verrechnungskontos gelesen, der
@@ -5664,9 +5678,10 @@ Beispiel-Payloads für Konten:
   (ISO-Daten) filtert jedes Bein nach seinem eigenen Datum: offene Lots nach
   Eröffnungsdatum, geschlossene Round-Trips nach Schlussdatum, verwaiste Verkäufe
   nach Verkaufsdatum.
-  Es gibt kein `limit`: `from`/`to` sind die Grenze (der FIFO-Matcher braucht
-  die ganze Historie, und jedes Bein wird danach nach seinem eigenen Datum
-  gefiltert), genannt im `basis` der Antwort.
+  Optionales `limit` (höchstens `10000`) behält danach die neuesten Zeilen
+  jedes Beins, beantwortet mit `truncated` und, je Bein, `totals`; ohne es
+  kommt jede Zeile. Der FIFO-Matcher liest in beiden Fällen die ganze Historie,
+  und das `basis` der Antwort nennt es.
   Seit Issue #984 trägt jeder geschlossene Round-Trip `annualized_return` und
   `annualized_return_reason`, dieselbe Zahl nach derselben Regel wie das
   Realisiert-Rollup oben, und die Antwort trägt
@@ -7327,6 +7342,20 @@ gegen dieselben Felder, bevor er die API aufruft: Ein abgelehntes Argument
 ergibt einen Tool-Fehler, der Tool und Feld nennt, und es geht keine Anfrage
 hinaus. Ein Aufruf, den die API ohne Body beantwortet, das `204` eines
 Löschens, ist ein Ergebnis ohne strukturierten Inhalt.
+
+**Der Begleitdienst verlangt von sich aus weniger; die API antwortet wie
+bisher** ([ADR-0054](../../decisions/0054-the-agents-surface-one-authority-named-principals-escaped-text.html),
+Ergänzung vom 01.01.2027). Ein Agent bezahlt jedes Zeichen einer Antwort, also
+sendet der Begleitdienst die kleinere Anfrage, und jedes Tool sagt, wie es mehr
+gibt:
+
+- **Eine Liste wird nach 200 Zeilen gefragt**, solange `limit` nichts anderes
+  sagt und der Standard der API höher liegt: die Wertpapiere, die Buchungen,
+  die Kurse, die Wechselkurse, die Trades eines Wertpapiers, die Erträge eines
+  Portfolios, die Trades der realisierten Gewinne (`trades_limit`), das
+  Research-Log, die Ereignisse und ihre Warteschlangen, die Regeln und die
+  Snapshots. `truncated` (`has_more` in einem Delta-Read) sagt, wenn Zeilen
+  fehlen.
 
 **Ein Argument, das ein Tool nicht nimmt, wird abgelehnt, nie verworfen.**
 Jedes Objekt der Eingabe eines Tools ist geschlossen: die Eingabe selbst und

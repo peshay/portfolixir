@@ -6,11 +6,16 @@ defmodule PortfolixirWeb.Api.V1.TradeController do
   alias PortfolixirWeb.Api.V1.DateParam
   alias PortfolixirWeb.Api.V1.IdParam
   alias PortfolixirWeb.Api.V1.JSON
+  alias PortfolixirWeb.Api.V1.ListLimit
   alias PortfolixirWeb.Api.V1.MergedAway
+
+  @max_limit 10_000
+  @legs [:open_lots, :closed_trades, :orphan_sells]
 
   def index(conn, %{"security_id" => security_id} = params) do
     with {:ok, from} <- date_param(params, "from", :from),
          {:ok, to} <- date_param(params, "to", :to),
+         {:ok, limit} <- ListLimit.optional(params, :limit, @max_limit),
          {:ok, id} <- IdParam.parse(security_id),
          security when not is_nil(security) <- Catalog.get_security(id) do
       trades =
@@ -18,7 +23,7 @@ defmodule PortfolixirWeb.Api.V1.TradeController do
         |> Ledger.list_trades_for_security()
         |> filter_trades(from, to)
 
-      json(conn, %{data: JSON.trades(trades)})
+      json(conn, %{data: trades |> newest(limit) |> JSON.trades()})
     else
       {:error, field} -> unprocessable(conn, field)
       :error -> not_found(conn)
@@ -37,6 +42,20 @@ defmodule PortfolixirWeb.Api.V1.TradeController do
         closed_trades: Enum.filter(trades.closed_trades, &in_range?(&1.close_date, from, to)),
         orphan_sells: Enum.filter(trades.orphan_sells, &in_range?(&1.date, from, to))
     }
+  end
+
+  # The newest rows of each leg, which the matcher answers oldest first, and
+  # how many each leg holds.
+  defp newest(trades, limit) do
+    pages = Map.new(@legs, &{&1, ListLimit.page_newest(Map.fetch!(trades, &1), limit)})
+
+    trades
+    |> Map.merge(Map.new(pages, fn {leg, {rows, _cut}} -> {leg, rows} end))
+    |> Map.merge(%{
+      limit: limit,
+      truncated: Enum.any?(pages, fn {_leg, {_rows, cut}} -> cut end),
+      totals: Map.new(@legs, &{&1, length(Map.fetch!(trades, &1))})
+    })
   end
 
   defp in_range?(%Date{} = date, from, to) do

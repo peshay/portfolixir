@@ -82,7 +82,7 @@ describe("the chain, halving and cycle tools", () => {
         "which coins are bound",
         SECURITIES,
         { fields: ["id", "halving_chain"] },
-        "GET /api/v1/securities?fields=id%2Chalving_chain"
+        "GET /api/v1/securities?fields=id%2Chalving_chain&limit=200"
       ],
 
       ["the chains", CHAINS, {}, "GET /api/v1/chains"],
@@ -110,15 +110,15 @@ describe("the chain, halving and cycle tools", () => {
         "the halvings due",
         "portfolixir.events.upcoming",
         { kind: "halving" },
-        "GET /api/v1/events/upcoming?kind=halving"
+        "GET /api/v1/events/upcoming?kind=halving&limit=200"
       ],
       [
         "the halvings nobody confirmed",
         "portfolixir.events.unconfirmed",
         { kind: "halving" },
-        "GET /api/v1/events/unconfirmed?kind=halving"
+        "GET /api/v1/events/unconfirmed?kind=halving&limit=200"
       ],
-      ["the halvings unread", "portfolixir.events.stale", { kind: "halving" }, "GET /api/v1/events/stale?kind=halving"]
+      ["the halvings unread", "portfolixir.events.stale", { kind: "halving" }, "GET /api/v1/events/stale?kind=halving&limit=200"]
     ];
 
     await assertSent(rows);

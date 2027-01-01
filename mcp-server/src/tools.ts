@@ -106,6 +106,18 @@ const emptyObjectSchema = {
 
 const emptyObjectZ = z.object({});
 
+// ADR-0054, amendment of 2027-01-01, point 3: a list that grows with the
+// ledger is asked for this many rows unless the agent says how many; the
+// API's own default, sized above any real ledger, stays as it is.
+const LIST_ROWS = 200;
+const listLimit = (description?: string) => ({
+  type: "integer",
+  minimum: 1,
+  default: LIST_ROWS,
+  ...(description === undefined ? {} : { description })
+});
+const listLimitZ = () => z.number().int().min(1).default(LIST_ROWS);
+
 // #776: the three cash-flow roll-ups bound their answer by years of the annual
 // matrix, newest first (default 100, at most 1000).
 const yearsLimitSchema = {
@@ -121,6 +133,15 @@ const yearsLimitSchema = {
 };
 
 const yearsLimitZ = z.object({ limit: z.number().int().min(1).optional() });
+
+// The realized gains answer the closed trades beside their matrix, a list with
+// a limit of its own.
+const realizedGainsSchema = {
+  ...yearsLimitSchema,
+  properties: { ...yearsLimitSchema.properties, trades_limit: listLimit("newest trades") }
+};
+
+const realizedGainsZ = yearsLimitZ.extend({ trades_limit: listLimitZ() });
 const idZ = z.object({ id: z.number().int().positive() });
 // A factory (not a shared instance): reusing one Zod instance across fields
 // makes the generated JSON schema dedupe the repeats into a `$ref`, which some
@@ -1467,7 +1488,7 @@ const policyRulesListSchema = {
     as_of: { type: "string", description: boundedDate("The date the status is read on (default today).") },
     include_retired: { type: "boolean", description: "also list rules retired by as_of" },
     since: { type: "string", description: "ISO8601 UTC, a date or an as_of cursor" },
-    limit: { type: "integer", minimum: 1 }
+    limit: listLimit()
   }
 } as const;
 
@@ -1477,7 +1498,7 @@ const policyRulesListZ = z.object({
   as_of: optionalString(),
   include_retired: z.boolean().optional(),
   since: optionalString(),
-  limit: z.number().int().min(1).optional()
+  limit: listLimitZ()
 });
 
 const policyRuleCreateSchema = {
@@ -1707,12 +1728,14 @@ const incomeSchema = {
   additionalProperties: false,
   required: ["portfolio_id"],
   properties: {
-    portfolio_id: { type: "integer", minimum: 1 }
+    portfolio_id: { type: "integer", minimum: 1 },
+    limit: listLimit("newest payments")
   }
 };
 
 const incomeZ = z.object({
-  portfolio_id: z.number().int().positive()
+  portfolio_id: z.number().int().positive(),
+  limit: listLimitZ()
 });
 
 // Period selection (#563): besides the fixed period strings, a single
@@ -2215,11 +2238,11 @@ const snapshotsListSchema = {
   type: "object",
   additionalProperties: false,
   properties: {
-    limit: { type: "integer", minimum: 1, description: "newest snapshots to keep (default 1000, at most 10000)" }
+    limit: listLimit()
   }
 };
 
-const snapshotsListZ = z.object({ limit: z.number().int().min(1).optional() });
+const snapshotsListZ = z.object({ limit: listLimitZ() });
 
 // -- tax (ADR-0031) ---------------------------------------------------------
 // The pots are RECORDED, never derived. Not for want of FIFO - the ledger has
@@ -2706,14 +2729,14 @@ const eventsListSchema = {
   required: ["security_id"],
   properties: {
     security_id: { type: "integer", minimum: 1 },
-    limit: { type: "integer", minimum: 1 },
+    limit: listLimit(),
     since: { type: "string", description: "ISO8601 instant (UTC) or date; delta read, see the tool description" }
   }
 } as const;
 
 const eventsListZ = z.object({
   security_id: z.number().int().positive(),
-  limit: z.number().int().min(1).optional(),
+  limit: listLimitZ(),
   since: optionalString()
 });
 
@@ -2790,7 +2813,7 @@ const eventsUpcomingSchema = {
     days: { type: "integer", minimum: 0, description: "horizon in days (default 30)" },
     kind: { type: "string", enum: [...EVENT_KINDS] },
     held_only: { type: "boolean", description: "narrow to securities you hold; NOT the default" },
-    limit: { type: "integer", minimum: 1 }
+    limit: listLimit()
   }
 } as const;
 
@@ -2798,7 +2821,7 @@ const eventsUpcomingZ = z.object({
   days: z.number().int().min(0).optional(),
   kind: z.enum(EVENT_KINDS).optional(),
   held_only: z.boolean().optional(),
-  limit: z.number().int().min(1).optional()
+  limit: listLimitZ()
 });
 
 // The did-it-actually-happen queue has no horizon: it is every unconfirmed
@@ -2813,7 +2836,7 @@ const eventsUnconfirmedSchema = {
     security_id: { type: "integer", minimum: 1 },
     kind: { type: "string", enum: [...EVENT_KINDS] },
     held_only: { type: "boolean" },
-    limit: { type: "integer", minimum: 1 }
+    limit: listLimit()
   }
 } as const;
 
@@ -2821,7 +2844,7 @@ const eventsUnconfirmedZ = z.object({
   security_id: z.number().int().positive().optional(),
   kind: z.enum(EVENT_KINDS).optional(),
   held_only: z.boolean().optional(),
-  limit: z.number().int().min(1).optional()
+  limit: listLimitZ()
 });
 
 const eventsStaleSchema = {
@@ -2832,7 +2855,7 @@ const eventsStaleSchema = {
     security_id: { type: "integer", minimum: 1 },
     kind: { type: "string", enum: [...EVENT_KINDS] },
     held_only: { type: "boolean" },
-    limit: { type: "integer", minimum: 1 }
+    limit: listLimit()
   }
 } as const;
 
@@ -2841,7 +2864,7 @@ const eventsStaleZ = z.object({
   security_id: z.number().int().positive().optional(),
   kind: z.enum(EVENT_KINDS).optional(),
   held_only: z.boolean().optional(),
-  limit: z.number().int().min(1).optional()
+  limit: listLimitZ()
 });
 
 const securityMetricsSchema = {
@@ -3080,14 +3103,14 @@ const notesListSchema = {
   required: ["security_id"],
   properties: {
     security_id: { type: "integer", minimum: 1 },
-    limit: { type: "integer", minimum: 1, description: "newest entries to keep; in a delta read, the oldest after since" },
+    limit: listLimit("newest entries to keep; in a delta read, the oldest after since"),
     since: { type: "string", description: "ISO8601 UTC, a date or this read's as_of cursor" }
   }
 };
 
 const notesListZ = z.object({
   security_id: z.number().int().positive(),
-  limit: z.number().int().min(1).optional(),
+  limit: listLimitZ(),
   since: optionalString()
 });
 
@@ -3185,13 +3208,13 @@ const notesUnreviewedSchema = {
   additionalProperties: false,
   properties: {
     days: { type: "integer", minimum: 0, description: "review window in days (default 90)" },
-    limit: { type: "integer", minimum: 1, description: "most overdue positions to keep (default 1000, at most 10000)" }
+    limit: listLimit("most overdue first")
   }
 };
 
 const notesUnreviewedZ = z.object({
   days: z.number().int().nonnegative().optional(),
-  limit: z.number().int().min(1).optional()
+  limit: listLimitZ()
 });
 
 const notesUncorroboratedSchema = {
@@ -3200,14 +3223,14 @@ const notesUncorroboratedSchema = {
   properties: {
     security_id: { type: "integer", minimum: 1 },
     include_superseded: { type: "boolean" },
-    limit: { type: "integer", minimum: 1, description: "newest entries to keep (default 1000, at most 10000)" }
+    limit: listLimit("newest first")
   }
 };
 
 const notesUncorroboratedZ = z.object({
   security_id: z.number().int().positive().optional(),
   include_superseded: z.boolean().optional(),
-  limit: z.number().int().min(1).optional()
+  limit: listLimitZ()
 });
 
 const notesExpiringSchema = {
@@ -3216,14 +3239,14 @@ const notesExpiringSchema = {
   properties: {
     days: { type: "integer", minimum: 0, description: "horizon in days (default 30)" },
     security_id: { type: "integer", minimum: 1 },
-    limit: { type: "integer", minimum: 1, description: "soonest-expiring entries to keep (default 1000, at most 10000)" }
+    limit: listLimit("soonest first")
   }
 };
 
 const notesExpiringZ = z.object({
   days: z.number().int().nonnegative().optional(),
   security_id: z.number().int().positive().optional(),
-  limit: z.number().int().min(1).optional()
+  limit: listLimitZ()
 });
 
 // Sprint 25, F4 (ADR-0055 §§1, 5): a prediction's write and its reads. The
@@ -4132,7 +4155,7 @@ const declaredTools: DeclaredTool[] = [
       data_quality: { type: "string", enum: ["stale_quote", "missing_quote", "missing_logo", "missing_fx", "two_scales", "implausible_quote", "currency_mismatch", "asset_class_outside_set"] },
       projection: { type: "string", enum: ["slim", "full"] },
       fields: { type: "array", items: { type: "string", enum: [...securityFieldNames] } },
-      limit: { type: "integer", minimum: 1 },
+      limit: listLimit(),
       offset: { type: "integer", minimum: 0 },
       since: { type: "string" }
     }
@@ -4146,7 +4169,7 @@ const declaredTools: DeclaredTool[] = [
     data_quality: z.enum(["stale_quote", "missing_quote", "missing_logo", "missing_fx", "two_scales", "implausible_quote", "currency_mismatch", "asset_class_outside_set"]).optional(),
     projection: z.enum(["slim", "full"]).optional(),
     fields: z.array(z.enum(securityFieldNames)).optional(),
-    limit: z.number().int().min(1).optional(),
+    limit: listLimitZ(),
     offset: z.number().int().min(0).optional(),
     since: optionalString()
   })),
@@ -4266,7 +4289,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.events.list",
     "Calendar of one security",
-    "One security's events (ADR-0048), soonest first. An event is a dated calendar FACT that books nothing — a split changes a position and is a ledger event, an earnings date changes nothing until a price moves. When the dividend is paid, book it through the ledger and mark the event confirmed with portfolixir.events.update; the event is never converted into a transaction. Each row: kind, date, date_end (timing=window only), timing (exact | estimated | window | month: how well the date is KNOWN), confirmed, source_url, source_quality (the research log's scale), chain_height (a halving's block), checked_at (the day last re-read against its source) and note. limit and truncated are echoed. Optional since (ISO8601 UTC) is a delta read: events changed strictly after it, oldest change first (a rescheduled date returns as its changed row), with as_of (this read's next since; on has_more=true a cursor at the page's last row, or, with no ~id, poll later: a write is in flight) and a delta_note; with since, page by as_of, never offset. A later read may re-deliver a row, never skip one. Deletions are NOT represented; a full read shows them. The due, stale and unconfirmed queues take no since: time, not a row, changes them." + REIMPORT_GUARANTEE,
+    "One security's events, soonest first. An event is a dated calendar FACT that books nothing — a split changes a position and is a ledger event, an earnings date changes nothing until a price moves. When the dividend is paid, book it through the ledger and mark the event confirmed with portfolixir.events.update; the event is never converted into a transaction. Each row: kind, date, date_end (timing=window only), timing (exact | estimated | window | month: how well the date is KNOWN), confirmed, source_url, source_quality (the research log's scale), chain_height (a halving's block), checked_at (the day last re-read against its source) and note. limit and truncated are echoed. Optional since (ISO8601 UTC) is a delta read: events changed strictly after it, oldest change first (a rescheduled date returns as its changed row), with as_of (this read's next since; on has_more=true a cursor at the page's last row, or, with no ~id, poll later: a write is in flight) and a delta_note; with since, page by as_of, never offset. A later read may re-deliver a row, never skip one. Deletions are NOT represented; a full read shows them. The due, stale and unconfirmed queues take no since: time, not a row, changes them." + REIMPORT_GUARANTEE,
     eventsListSchema,
     eventsListZ
   ),
@@ -4315,7 +4338,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.notes.list",
     "Research log of a security",
-    "The security's research log (ADR-0044), newest first: dated, typed entries (thesis, evidence, invalidation_check, event_result, risk, retraction, decision) with author, source_url, source_quality (primary | secondary_multi | awareness | unverified), as_of (the statement's cut-off date, distinct from inserted_at), valid_until for dated blocks and the thesis fields (conviction, invalidation_condition, time_stop). Entries NEVER vanish: nothing updates or deletes one; a refuted finding is withdrawn by appending a retraction that supersedes it, and the superseded entry stays in the list with superseded_by_ids naming what superseded it — read the retraction first, then the finding, and do not re-investigate a premise a retraction already settled. It also carries thesis_state, the current thesis derived from these entries (status none | intact | retracted, naming derived_from_entry_id and retracted_by_entry_id). Start a research run here: one call, not a re-read of old conversations. Optional limit keeps the newest entries (in a delta read, the oldest after since; default 1000, at most 10000), echoed with truncated; thesis_state always derives from the whole log. Optional since (ISO8601 UTC) is a delta read: entries appended strictly after it (by inserted_at; the log is append-only), oldest first, with as_of (this read's next since; on has_more=true a cursor at the page's last entry, or, with no ~id, poll later: a write is in flight); page by as_of. A later read may re-deliver an entry, never skip one. superseded_by_ids on an older entry is complete only on a full read. The unreviewed, expiring and uncorroborated queues take no since: time, not a row, changes them." + REIMPORT_GUARANTEE,
+    "The security's research log, newest first: dated, typed entries (thesis, evidence, invalidation_check, event_result, risk, retraction, decision) with author, source_url, source_quality (primary | secondary_multi | awareness | unverified), as_of (the statement's cut-off date, distinct from inserted_at), valid_until for dated blocks and the thesis fields (conviction, invalidation_condition, time_stop). Entries NEVER vanish: nothing updates or deletes one; a refuted finding is withdrawn by appending a retraction that supersedes it, and the superseded entry stays in the list with superseded_by_ids naming what superseded it — read the retraction first, then the finding, and do not re-investigate a premise a retraction already settled. It also carries thesis_state, the current thesis derived from these entries (status none | intact | retracted, naming derived_from_entry_id and retracted_by_entry_id). Start a research run here: one call, not a re-read of old conversations. limit keeps the newest entries (in a delta read, the oldest after since), echoed with truncated; thesis_state always derives from the whole log. Optional since (ISO8601 UTC) is a delta read: entries appended strictly after it (by inserted_at; the log is append-only), oldest first, with as_of (this read's next since; on has_more=true a cursor at the page's last entry, or, with no ~id, poll later: a write is in flight); page by as_of. A later read may re-deliver an entry, never skip one. superseded_by_ids on an older entry is complete only on a full read. The unreviewed, expiring and uncorroborated queues take no since: time, not a row, changes them." + REIMPORT_GUARANTEE,
     notesListSchema,
     notesListZ
   ),
@@ -4329,21 +4352,21 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.notes.unreviewed",
     "Held positions with no research-log entry for N days",
-    "Review hygiene (ADR-0044 §7): every HELD security (net quantity <> 0 across all depots) whose newest research-log entry (by as_of) is older than days (default 90) — or that has no entry at all (last_entry_as_of null, days_since_last_entry null). Rows carry security_id, security_name, isin, ticker_symbol; it echoes days, as_of and its basis. Unheld securities are not listed, however stale their log. Optional limit keeps the most overdue (default 1000, max 10000), echoed with truncated." + REIMPORT_GUARANTEE,
+    "Review hygiene: every HELD security (net quantity <> 0 across all depots) whose newest research-log entry (by as_of) is older than days (default 90) — or that has no entry at all (last_entry_as_of null, days_since_last_entry null). Rows carry security_id, security_name, isin, ticker_symbol; it echoes days, as_of and its basis. Unheld securities are not listed, however stale their log. limit and truncated are echoed." + REIMPORT_GUARANTEE,
     notesUnreviewedSchema,
     notesUnreviewedZ
   ),
   tool(
     "portfolixir.notes.uncorroborated",
     "Research-log entries that still need corroboration",
-    "Entries whose source_quality is not primary (secondary_multi, awareness, unverified), newest first, across all securities or one security_id — what a run should try to confirm against a primary source. Superseded entries (a rumour a later entry confirmed or retracted) are skipped unless include_superseded=true. Confirm one by appending a primary entry with supersedes_id on it, never an edit. Optional limit keeps the newest (default 1000, max 10000), echoed with truncated." + REIMPORT_GUARANTEE,
+    "Entries whose source_quality is not primary (secondary_multi, awareness, unverified), newest first, across all securities or one security_id — what a run should try to confirm against a primary source. Superseded entries (a rumour a later entry confirmed or retracted) are skipped unless include_superseded=true. Confirm one by appending a primary entry with supersedes_id on it, never an edit. limit and truncated are echoed." + REIMPORT_GUARANTEE,
     notesUncorroboratedSchema,
     notesUncorroboratedZ
   ),
   tool(
     "portfolixir.notes.expiring",
     "Dated blocks expiring within N days",
-    "Research-log entries whose valid_until falls between today and today + days (default 30), soonest first, across all securities or one security_id — lockups and self-imposed buying blocks about to lapse. Each row carries days_until_expiry; it echoes days and as_of. A block lifted by a later entry (supersedes_id on it) is skipped; a block already past is not listed. Optional limit keeps the soonest (default 1000, max 10000), echoed with truncated." + REIMPORT_GUARANTEE,
+    "Research-log entries whose valid_until falls between today and today + days (default 30), soonest first, across all securities or one security_id — lockups and self-imposed buying blocks about to lapse. Each row carries days_until_expiry; it echoes days and as_of. A block lifted by a later entry (supersedes_id on it) is skipped; a block already past is not listed. limit and truncated are echoed." + REIMPORT_GUARANTEE,
     notesExpiringSchema,
     notesExpiringZ
   ),
@@ -4383,7 +4406,7 @@ const declaredTools: DeclaredTool[] = [
     required: ["security_id"],
     properties: { security_id: { type: "integer", minimum: 1 } }
   }, z.object({ security_id: z.number().int().positive() })),
-  tool("portfolixir.quotes.list", "List quotes", "One security's quote history. Rows state splits (ADR-0028): close is the STORED value, adjusted_close is the split-adjusted display value, basis states the row's storage basis (raw = as-traded manual rows, provider_mirror = back-adjusted sync rows) and adjusted whether a split factor applied. Chart or value with adjusted_close; audit with close. limit keeps the newest rows, echoed with truncated.", {
+  tool("portfolixir.quotes.list", "List quotes", "One security's quote history. Rows state splits: close is the STORED value, adjusted_close is the split-adjusted display value, basis states the row's storage basis (raw = as-traded manual rows, provider_mirror = back-adjusted sync rows) and adjusted whether a split factor applied. Chart or value with adjusted_close; audit with close. limit keeps the newest rows, echoed with truncated.", {
     type: "object",
     additionalProperties: false,
     required: ["security_id"],
@@ -4391,9 +4414,9 @@ const declaredTools: DeclaredTool[] = [
       security_id: { type: "integer", minimum: 1 },
       from: { type: "string", format: "date", description: boundedDate() },
       to: { type: "string", format: "date", description: boundedDate() },
-      limit: { type: "integer", minimum: 1 }
+      limit: listLimit()
     }
-  }, z.object({ security_id: z.number().int().positive(), from: optionalString(), to: optionalString(), limit: z.number().int().min(1).optional() })),
+  }, z.object({ security_id: z.number().int().positive(), from: optionalString(), to: optionalString(), limit: listLimitZ() })),
   tool("portfolixir.quotes.upsert", "Upsert quotes", "Upsert manual quote history. Every row is stored as manual whatever source it names: a manual close wins over provider data, so the quote sync leaves it alone until it is released (portfolixir.quotes.release). The write replaces any stored row of its dates, provider rows included, journaled under your token with the replaced rows' closes and sources as before-image; the answer carries upserted (rows now stored as given) and replaced (dates whose stored row changed; a new date is not listed). A call that changes nothing journals nothing. Every close must be positive once rounded half up to the 6 decimal places a close is stored with (a finer close is stored rounded), have at most 14 digits before the decimal point, and every date must be no later than tomorrow (the instance's calendar day plus one day of zone slack); a row outside that bound answers 422 naming the field, and nothing is written. Name each date once per call: a repeated date answers 422 on date naming it, and nothing is written.", quoteUpsertSchema, quoteUpsertZ),
   tool("portfolixir.quotes.release", "Release manual quotes", "Release one security's MANUAL quotes dated from through to (both required, inclusive) back to provider data: the manual rows in the range are removed, journaled under your token with their closes as the before-image, and the answer lists the released dates. Provider rows in the range stay, and a range without manual rows changes nothing. Read portfolixir.quotes.manual first: it says which dates are manual, in which stretches, how many a range holds, and whether the sync can refill them. The next quote sync (portfolixir.quotes.sync) stores the provider's close for a released date where sync_adapter is true; else it stays without one. A missing, malformed or out-of-range date, or to before from, answers 422 naming the field. The operator releases on the security's Quotes tab (Release…), the same write.", quoteReleaseSchema, quoteReleaseZ),
   tool(
@@ -4600,7 +4623,7 @@ const declaredTools: DeclaredTool[] = [
     depotMergeSchema,
     depotMergeZ
   ),
-  tool("portfolixir.transactions.list", "List transactions", "List transactions. Filters: from/to (ISO dates), portfolio_id, security_id, securities_account_id. Optional fields: a sparse fieldset, prefer a small one. Every read echoes limit (default 10000, at most 50000) and truncated. Optional since (FR-38, ISO8601 UTC) is a delta read: rows created or updated strictly after it, oldest change first, with as_of (this read's next since; on has_more=true a cursor at the page's last row, or, with no ~id, poll later: a write is in flight) and a delta_note; with since, page by as_of, never offset. A later read may re-deliver a row, never skip one; deletions are not shown. Optional running_balance_for (a cash account id) adds each row's running_balance, that account's balance after it in its currency, folded over its whole history (true on a narrowed read; null on a row not moving it), and a running_balance_basis.", {
+  tool("portfolixir.transactions.list", "List transactions", "List transactions. Filters: from/to (ISO dates), portfolio_id, security_id, securities_account_id. Optional fields: a sparse fieldset, prefer a small one. limit keeps the newest rows (at most 50000); echoed with truncated. Optional since (ISO8601 UTC) is a delta read: rows created or updated strictly after it, oldest change first, with as_of (this read's next since; on has_more=true a cursor at the page's last row, or, with no ~id, poll later: a write is in flight) and a delta_note; with since, page by as_of, never offset. A later read may re-deliver a row, never skip one; deletions are not shown. Optional running_balance_for (a cash account id) adds each row's running_balance, that account's balance after it in its currency, folded over its whole history (true on a narrowed read; null on a row not moving it), and a running_balance_basis.", {
     type: "object",
     additionalProperties: false,
     properties: {
@@ -4612,7 +4635,7 @@ const declaredTools: DeclaredTool[] = [
       fields: { type: "array", items: { type: "string", enum: [...transactionFieldNames] } },
       since: { type: "string" },
       running_balance_for: { type: "integer", minimum: 1 },
-      limit: { type: "integer", minimum: 1 }
+      limit: listLimit()
     }
   }, z.object({
     from: optionalString(),
@@ -4623,7 +4646,7 @@ const declaredTools: DeclaredTool[] = [
     fields: z.array(z.enum(transactionFieldNames)).optional(),
     since: optionalString(),
     running_balance_for: z.number().int().positive().optional(),
-    limit: z.number().int().min(1).optional()
+    limit: listLimitZ()
   })),
   tool("portfolixir.transactions.create", "Create transaction", "Create a transaction of any bookable kind: buy, sell, dividend, interest, deposit, removal, fee, tax, tax_refund, cash_transfer, inbound_delivery, outbound_delivery, security_transfer (balance anchors: set_balance). Required fields by kind: buy/sell need securities_account_id, security_id, quantity and price; dividend needs security_id, cash_account_id and gross_amount; interest/deposit/removal/fee/tax/tax_refund need cash_account_id and gross_amount; cash_transfer needs cash_account_id, counter_cash_account_id and gross_amount; deliveries need securities_account_id, security_id and quantity — inbound_delivery additionally REQUIRES price (an unpriced inbound delivery enters the cost basis at zero), while outbound_delivery removes cost at the running average, price informational; security_transfer needs securities_account_id, counter_securities_account_id, security_id and quantity. An interest booking may name the security whose coupon it is. For buy/sell, omit cash_account_id (the depot's linked account). Amounts are positive magnitudes; the kind implies direction (removal/fee/tax debit, deposit/dividend/interest/tax_refund credit) — never send negative values: a refunded tax is its own tax_refund, not negative taxes (only set_balance takes one). For dividend/interest/tax_refund, gross_amount is the NET cash credited; withheld taxes go in taxes; the income report adds them back. A security settled through a cash account in another currency is booked in the security currency with security_amount (quantity × price), settlement_amount (the same in the account currency, before fees and taxes) and settlement_fx_rate (account units per security unit; derived from the two amounts when omitted, 422 where they contradict it), Decimal strings. currency_code: the security's or the account's, else 422. A cross-currency buy's gross_amount (cash paid, costs included) must equal settlement_amount + fees + taxes, a sell's settlement_amount - fees - taxes, within 0.01, else 422 on gross_amount names it. Always send gross_amount on such a trade: without it the ledger books quantity × price plus fees and taxes (less on a sell) as the account's cash, checked alike; a rate with neither gross_amount nor settlement_amount: 422 on gross_amount." + LEDGER_AMOUNTS, transactionSchema, transactionZ),
   tool("portfolixir.transactions.update", "Update transaction", "As on create, a dividend's gross_amount is the NET cash credited, an unpriced inbound delivery enters the cost basis at zero. Changing gross_amount, settlement_amount, fees, taxes, type, currency_code, security_id, cash_account_id or securities_account_id (or, without gross_amount, quantity or price) re-checks the settlement and the trade's currency; notes or date don't. A patch onto an account or a security in another currency restates the amounts in it (else 422). A split row changes only its notes; fix: portfolixir.splits.delete, rebook. The amounts a row stores are restated with its figures, else 422: a trade's gross_amount with quantity, price, fees, taxes or buy/sell, equal to quantity × price ± fees/taxes (at settlement_fx_rate without both amounts) within rounding (a new price has none); settlement_amount and security_amount with these or gross_amount. A delivery's: with quantity, price or currency_code. Priced in the security's currency: all three with quantity, price, currency_code or security_amount, gross_amount alone with fees, taxes or buy/sell. A settlement_fx_rate that contradicts both amounts: 422. A lost race: 409, errors.detail alone, nothing saved; re-read, retry." + LEDGER_AMOUNTS, transactionUpdateSchema, transactionUpdateZ),
@@ -4674,7 +4697,7 @@ const declaredTools: DeclaredTool[] = [
     securities_account_id: z.number().int().positive().optional(),
     fields: z.array(z.enum(holdingFieldNames)).optional()
   })),
-  tool("portfolixir.cashflow.realized_gains", "Realized gains roll-up", "FIFO realized P&L across ALL securities and portfolios (the Trades facet), by close date into a year -> month matrix. FX: a sale converts at the EUR hub rate of ITS OWN close date, or, closing a lot booked in another currency, reads the base cash its bookings moved (realized_base_source); one with no rate that day or an unavailable_reason is in no total, named in excluded (by_reason: no_rate, missing_settlement_leg, third_currency, other_account_currency, zero_amount). Decimal strings; computation_basis states every rule. Optional limit keeps the newest matrix years, echoed with truncated. `trades`: round-trips, newest close first: security, open/close dates, holding_period_days, quantity, basis, proceeds, realized_pnl_abs/_pct in the trade currency, realized_base in the base, and annualized_return (XIRR p.a., trade currency), null with annualized_return_reason on a zero basis (realized_pnl_pct null too), under 365 days held or with no rate up to 1000. `summary`: realized_total, hit_rate (results > 0) and average_holding_period_days over the matrix's trades; null, not 0, with none. `unmatched_sells`: count and each sell's security, date and quantity no buy was matched to (an inbound delivery opens no lot); in no figure.", yearsLimitSchema, yearsLimitZ),
+  tool("portfolixir.cashflow.realized_gains", "Realized gains roll-up", "FIFO realized P&L across ALL securities and portfolios (the Trades facet), by close date into a year -> month matrix. FX: a sale converts at the EUR hub rate of ITS OWN close date, or, closing a lot booked in another currency, reads the base cash its bookings moved (realized_base_source); one with no rate that day or an unavailable_reason is in no total, named in excluded (by_reason: no_rate, missing_settlement_leg, third_currency, other_account_currency, zero_amount). Decimal strings; computation_basis states every rule. Optional limit keeps the newest matrix years, echoed with truncated. `trades`: round-trips, newest close first (trades_limit, echoed with trades_truncated and trades_total; the figures count them all): security, open/close dates, holding_period_days, quantity, basis, proceeds, realized_pnl_abs/_pct in the trade currency, realized_base in the base, and annualized_return (XIRR p.a., trade currency), null with annualized_return_reason on a zero basis (realized_pnl_pct null too), under 365 days held or with no rate up to 1000. `summary`: realized_total, hit_rate (results > 0) and average_holding_period_days over the matrix's trades; null, not 0, with none. `unmatched_sells`: count and each sell's security, date and quantity no buy was matched to (an inbound delivery opens no lot); in no figure.", realizedGainsSchema, realizedGainsZ),
   tool("portfolixir.cashflow.external_flows", "Deposits & withdrawals roll-up", "The Cash-flow Deposits-&-withdrawals facet's roll-up (issue #725): the booked external CASH flows — deposit and removal transactions — across all portfolios, by booking date up to today in a year -> month matrix with deposits, withdrawals and a net per year. Deliberately narrower than the performance walk's invested_capital, which additionally counts securities delivered in/out at market value and balance-snapshot residuals; that difference is stated in computation_basis.excludes so the two figures can differ without either lying. FX basis: each flow converts via the EUR hub at the rate stored on ITS OWN booking date; a flow with no stored rate for that day is excluded from every total and named by its cash account in `excluded`. Financial values are Decimal strings. Optional limit keeps the newest years of the matrix, echoed with truncated; computation_basis.window names the cut.", yearsLimitSchema, yearsLimitZ),
   tool("portfolixir.cashflow.costs", "Fees & taxes roll-up", "The Cash-flow Costs facet's roll-up: what the portfolio cost to run, at OVERVIEW level only — fees and taxes across all portfolios, by booking date up to today in a year/month matrix of fees, taxes and a total per month and per year (computation_basis.totals). The series sums the fee and tax LEGS riding any transaction plus the standalone fee/tax bookings, with tax_refund netted against taxes; gross amounts are never summed (a buy's gross includes its legs while a sell's is net of them — summing gross would describe something else). FX basis: each cost converts via the EUR hub at the rate stored on ITS OWN booking date; a cost with no stored rate for that day is excluded from every total and named by its currency in `excluded`. Decimal strings. Optional limit keeps the newest years of the matrix, echoed with truncated; computation_basis.window names the cut.", yearsLimitSchema, yearsLimitZ),
   tool("portfolixir.holdings.by_security", "Holdings by security (global EUR)", "Global per-security valuation across ALL portfolios: each held security's total quantity and current market value converted to the EUR hub, with a valued flag (false when a quote, trade price or EUR rate path is missing) and an unvalued_reason (no_price: nothing resolves at all; missing_fx: latest_price/price_currency are known but no stored rate path reaches EUR; null when valued). Each row also carries latest_price, price_currency, price_source and price_date (when that price is from). Self-describing: currency EUR, an as_of read date and a note; financial values are Decimal strings. Differs from portfolixir.holdings.list (per-portfolio holdings in the security's own currency, no FX) and from portfolixir.portfolios.valuation (one portfolio's totals/weights in its base currency).", emptyObjectSchema, emptyObjectZ),
@@ -4694,11 +4717,11 @@ const declaredTools: DeclaredTool[] = [
     view: z.number().int().positive().optional(),
     include_positions: z.boolean().optional()
   })),
-  tool("portfolixir.exchange_rates.list", "List exchange rates", "List stored EUR-hub exchange rates, most recent first. limit (default 50000, max 200000) is echoed with truncated.", {
+  tool("portfolixir.exchange_rates.list", "List exchange rates", "List stored EUR-hub exchange rates, most recent first. limit (at most 200000) is echoed with truncated.", {
     type: "object",
     additionalProperties: false,
-    properties: { limit: { type: "integer", minimum: 1 } }
-  }, z.object({ limit: z.number().int().min(1).optional() })),
+    properties: { limit: listLimit() }
+  }, z.object({ limit: listLimitZ() })),
   tool("portfolixir.exchange_rates.sync", "Sync exchange rates", "Fetch and store exchange rates from the configured provider (ECB, EUR hub). scope=latest (default): today's rates only. scope=history: the one-shot BACKFILL of the whole historical series, so a dated conversion (a realized gain, a cost, an excluded flow) finds a rate; run it when a cashflow facet reports excluded rows. A day the ECB did not publish stays excluded and named. Having stored rates, it derives the missing settlement legs of imported cross-currency trades, journaled. Returns {provider, status, upserted, scope, settlement_legs: {status completed|not_run|stopped, derived, skipped_no_rate, skipped_changed, skipped_zero_amount, stopped_at_transaction_id}}; a stop keeps the rates (re-run); latest derives none (null). No history: 422; provider or store failure: 502, nothing stored; a second backfill while one runs: 409.", exchangeRateSyncSchema, exchangeRateSyncZ),
   tool("portfolixir.classifications.list", "List classifications", "List classification trees with categories and assignments.", emptyObjectSchema, emptyObjectZ),
   tool("portfolixir.classifications.create", "Create classification", "Create a custom classification tree.", classificationSchema, classificationZ),
@@ -4713,7 +4736,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.trades.list",
     "List trades",
-    "FIFO-matched trades: open lots, closed round-trips, orphan sells. A round-trip is in its sell's currency_code, each lot entering through its own settlement legs; if a lot has no leg in it, unavailable_reason is missing_settlement_leg, third_currency (a sell's proceeds null too), other_account_currency or zero_amount; lots_missing_leg names each lot with its reason; cost and result null. A trade's basis includes the buys' fees and taxes, proceeds are net of the sell's; an open lot's prices, base_cost and P&L leave them out; its buy_fees/buy_taxes are the whole buy's, for original_quantity, the share already sold being in the closed trade's. Each: realized P&L, annualized_return (XIRR p.a., trade currency), null with annualized_return_reason (zero basis, under 365 days held, no rate up to 1000); computation_basis states the rules. An open lot: buy_price as booked, buy_price_native (its P&L's basis, null without it) and, as holdings.list, latest_price (price on today, ADR-0010), price_source, price_date and decomposition fields. from/to filter each leg by its date; no limit.",
+    "FIFO-matched trades: open lots, closed round-trips, orphan sells. A round-trip is in its sell's currency_code, each lot entering through its own settlement legs; if a lot has no leg in it, unavailable_reason is missing_settlement_leg, third_currency (a sell's proceeds null too), other_account_currency or zero_amount; lots_missing_leg names each lot with its reason; cost and result null. A trade's basis includes the buys' fees and taxes, proceeds are net of the sell's; an open lot's prices, base_cost and P&L leave them out; its buy_fees/buy_taxes are the whole buy's, for original_quantity, the share already sold being in the closed trade's. Each: realized P&L, annualized_return (XIRR p.a., trade currency), null with annualized_return_reason (zero basis, under 365 days held, no rate up to 1000); computation_basis states the rules. An open lot: buy_price as booked, buy_price_native (its P&L's basis, null without it) and, as holdings.list, latest_price (price on today, ADR-0010), price_source, price_date and decomposition fields. from/to filter each leg by its date; limit keeps the newest rows of each, echoed with truncated and totals.",
     {
       type: "object",
       additionalProperties: false,
@@ -4721,13 +4744,15 @@ const declaredTools: DeclaredTool[] = [
       properties: {
         security_id: { type: "integer", minimum: 1 },
         from: { type: "string", format: "date", description: boundedDate() },
-        to: { type: "string", format: "date", description: boundedDate() }
+        to: { type: "string", format: "date", description: boundedDate() },
+        limit: listLimit()
       }
     },
     z.object({
       security_id: z.number().int().positive(),
       from: optionalString(),
-      to: optionalString()
+      to: optionalString(),
+      limit: listLimitZ()
     })
   ),
   // Sprint 25, S2 (FR-50; I18 modes 1 and 2, plan D-3): what each sale
@@ -4907,7 +4932,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.portfolios.income",
     "Portfolio income (dividends + interest)",
-    "A portfolio's dividends and interest booked up to today (no forecast): a year x month matrix, yearly totals, a row per security and payment currency (native_gross/tax/net in it, gross/tax/net in base) and per-payment detail. Gross is net plus withheld tax. Decimal strings, via the EUR hub at the latest stored rate on or before each booking date; a payment without one is excluded from every total and named in excluded (count, currencies; per year excluded_count), kept in transactions (converted false, base null). computation_basis states the rule.",
+    "A portfolio's dividends and interest booked up to today (no forecast): a year x month matrix, yearly totals, a row per security and payment currency (native_gross/tax/net in it, gross/tax/net in base) and the newest payments (limit, truncated, transactions_total). Gross is net plus withheld tax. Decimal strings, via the EUR hub at the latest stored rate on or before each booking date; a payment without one is excluded from every total and named in excluded (count, currencies; per year excluded_count), kept in transactions (converted false, base null). computation_basis states the rule.",
     incomeSchema,
     incomeZ
   ),
@@ -5182,7 +5207,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.snapshots.list",
     "List depot snapshots",
-    "List depot snapshot markers (ADR-0027): each is a name, a view scope (view_id null = everything) and an as-of date. A snapshot copies no data: its holdings derive from the ledger on demand. Optional limit keeps the newest (default 1000, max 10000), echoed with truncated.",
+    "List depot snapshot markers: each is a name, a view scope (view_id null = everything) and an as-of date. A snapshot copies no data: its holdings derive from the ledger on demand. limit and truncated are echoed.",
     snapshotsListSchema,
     snapshotsListZ
   ),
@@ -6029,7 +6054,7 @@ async function apiCall(client: ApiClient, name: string, args: Record<string, any
         ])
       );
     case "portfolixir.cashflow.realized_gains":
-      return client.request("GET", withQuery("/api/v1/realized_gains", args, ["limit"]));
+      return client.request("GET", withQuery("/api/v1/realized_gains", args, ["limit", "trades_limit"]));
     case "portfolixir.cashflow.external_flows":
       return client.request("GET", withQuery("/api/v1/external_flows", args, ["limit"]));
     case "portfolixir.cashflow.costs":
@@ -6119,7 +6144,7 @@ async function apiCall(client: ApiClient, name: string, args: Record<string, any
     case "portfolixir.trades.list":
       return client.request(
         "GET",
-        withQuery(`/api/v1/securities/${args.security_id}/trades`, args, ["from", "to"])
+        withQuery(`/api/v1/securities/${args.security_id}/trades`, args, ["from", "to", "limit"])
       );
     case "portfolixir.sales.hindsight":
       return client.request(
@@ -6268,7 +6293,7 @@ async function apiCall(client: ApiClient, name: string, args: Record<string, any
         notes: args.notes
       });
     case "portfolixir.portfolios.income":
-      return client.request("GET", `/api/v1/portfolios/${args.portfolio_id}/income`);
+      return client.request("GET", withQuery(`/api/v1/portfolios/${args.portfolio_id}/income`, args, ["limit"]));
     case "portfolixir.portfolios.performance":
       return client.request(
         "GET",
