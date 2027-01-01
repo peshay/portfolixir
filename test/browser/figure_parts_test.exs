@@ -90,7 +90,6 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
           entry_id={& &1.id}
           name={& &1.name}
           href={&"#security-#{&1.id}"}
-          open_label="Wertpapier öffnen"
           sum={%{id: "sum", name: "Summe", units: "—", value: sum(@entries), result: nil, share: nil, target: nil}}
         >
           <:column :let={entry} label="Stück"><%= entry.units %></:column>

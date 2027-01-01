@@ -317,8 +317,8 @@ async function attacks(page) {
     found.rows.opens += 1;
     if (low.length > 0) found.opens.push("under a finger an entry is " + low.join(", ") + " px high");
     await openAll(page, true);
-    const links = await page.locator("#list-312 .entries__link a").evaluateAll((all) => all.map((a) => a.getBoundingClientRect().height).filter((height) => height < 44));
-    if (links.length > 0) found.opens.push("under a finger an entry's link is " + links.join(", ") + " px high");
+    const links = await page.locator("#list-312 .entries__link a").evaluateAll((all) => all.map((a) => a.getBoundingClientRect()).filter((box) => box.height < 44 || box.width < 44).map((box) => box.width + " x " + box.height));
+    if (links.length > 0) found.opens.push("under a finger an entry's link is " + links.join(", ") + " px");
   } finally {
     await leave(browser);
   }
