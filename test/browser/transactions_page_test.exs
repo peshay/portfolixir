@@ -69,6 +69,9 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
   # - typing: at 1200 and at 390 px a quantity typed key by key into the
   #   drawer arrives whole; the focus stays in the field and the field where
   #   it stands.
+  # - filters: at 1200 and at 390 px a word typed into the search of „Weitere
+  #   Filter“ narrows the history letter by letter; the fold stays open and
+  #   the search keeps the focus.
   test "the history, the booking drawer and the focus after a dialog hold in a browser" do
     world = base_world(cash_name: "Verrechnungskonto Nord", depot_name: "Depot Langfristig")
     savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2").cash
@@ -104,7 +107,8 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
              "lots" => [],
              "focus" => [],
              "next" => [],
-             "typing" => []
+             "typing" => [],
+             "filters" => []
            }
   end
 end

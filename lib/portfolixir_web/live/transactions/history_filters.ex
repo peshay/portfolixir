@@ -204,7 +204,9 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
 
   def more_filters(assigns) do
     ~H"""
-    <details id={@id} class="more-filters">
+    <%!-- Each answer patches the page, and a patch removes `open`: the
+         shell's hook keeps the fold, and with it the focus in its field. --%>
+    <details id={@id} class="more-filters" phx-hook="DisclosureState">
       <summary>
         <AppShell.icon name={:filter} />
         <%= gettext("More filters") %>
