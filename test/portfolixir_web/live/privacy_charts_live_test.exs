@@ -166,7 +166,8 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     assert html =~ "deposits and withdrawals included"
 
     value = chart_payload(html)
-    assert Enum.all?(value["points"], fn [_, display | _] -> display =~ ~r/% · Value [+-]?\d/ end)
+
+    assert Enum.all?(value["points"], fn [_, display | _] -> display =~ ~r/% · Value [+−]?\d/u end)
   end
 
   # User story (S6 lens, closing act of Sprint 28):
@@ -188,7 +189,7 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     table = [
       {"opens at zero", [{start, "100"}, {Date.add(start, 30), "110"}], "0", "5000",
        "shows the value in percent of the value on #{Format.date(paid)}, the first day it is above zero",
-       ["-105.5%", "-75.3%", "-45.0%", "-14.8%", "+15.5%"], ~w(5,000 5000 5,500 5500)},
+       ["−105.5%", "−75.3%", "−45.0%", "−14.8%", "+15.5%"], ~w(5,000 5000 5,500 5500)},
       {"above zero on no day", [{start, "100"}], "200", nil,
        "has no labels: the value is above zero on no day of the window", [], ~w(200.00 5200)}
     ]

@@ -149,11 +149,11 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
 
     assert closed(view) == [
              ["2023-06-01", "2025-05-31", "10.0000", "100.00", "64.00", "730"] ++
-               ["-20.0%", "-360.00 EUR", "-36.0%"],
+               ["−20.0%", "−360.00 EUR", "−36.0%"],
              ["2024-01-02", "2026-01-01", "10.0000", "100.00", "144.00", "730"] ++
                ["+20.0%", "+440.00 EUR", "+44.0%"],
              ["2026-02-01", "2026-03-03", "4.0000", "50.00", "45.00", "30"] ++
-               ["—" <> under_a_year, "-20.00 EUR", "-10.0%"]
+               ["—" <> under_a_year, "−20.00 EUR", "−10.0%"]
            ]
 
     assert view |> document() |> Floki.find(@closed <> " tbody tr") |> Enum.map(&signs/1) == [
@@ -170,11 +170,11 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
     assert attribute(view, "ul#detail-closed-trades-phone-rows", "aria-label") == "Closed trades"
 
     assert phone(view) == [
-             ["2023-06-01 → 2025-05-31", "10.0000 units · 730 days", "-360.00 EUR"] ++
-               ["-36.0% · -20.0% p.\u00A0a."],
+             ["2023-06-01 → 2025-05-31", "10.0000 units · 730 days", "−360.00 EUR"] ++
+               ["−36.0% · −20.0% p.\u00A0a."],
              ["2024-01-02 → 2026-01-01", "10.0000 units · 730 days", "+440.00 EUR"] ++
                ["+44.0% · +20.0% p.\u00A0a."],
-             ["2026-02-01 → 2026-03-03", "4.0000 units · 30 days", "-20.00 EUR", "-10.0%"] ++
+             ["2026-02-01 → 2026-03-03", "4.0000 units · 30 days", "−20.00 EUR", "−10.0%"] ++
                [under_a_year]
            ]
 
@@ -228,11 +228,11 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
 
     assert closed(view) == [
              ["01.06.2023", "31.05.2025", "10,0000", "100,00", "64,00", "730"] ++
-               ["-20,0%", "-360,00 EUR", "-36,0%"],
+               ["−20,0\u00A0%", "−360,00 EUR", "−36,0\u00A0%"],
              ["02.01.2024", "01.01.2026", "10,0000", "100,00", "144,00", "730"] ++
-               ["+20,0%", "+440,00 EUR", "+44,0%"],
+               ["+20,0\u00A0%", "+440,00 EUR", "+44,0\u00A0%"],
              ["01.02.2026", "03.03.2026", "4,0000", "50,00", "45,00", "30"] ++
-               ["—" <> under_a_year, "-20,00 EUR", "-10,0%"]
+               ["—" <> under_a_year, "−20,00 EUR", "−10,0\u00A0%"]
            ]
 
     assert attribute(view, @closed <> " td.trade-pa--na", "title") ==
@@ -240,7 +240,7 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
 
     assert view |> phone() |> Enum.at(1) ==
              ["02.01.2024 → 01.01.2026", "10,0000 Stück · 730 Tage", "+440,00 EUR"] ++
-               ["+44,0% · +20,0% p.\u00A0a."]
+               ["+44,0\u00A0% · +20,0\u00A0% p.\u00A0a."]
 
     assert unmatched(view) == {
              "2 Verkäufe haben für ihre ganze Stückzahl oder einen Teil davon keinen " <>
@@ -281,7 +281,7 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
 
     for {locale, conn, title, sentence, loss, heading, about, rules} <- [
           {"en", conn, "No annualized return: no rate solves this trade's flows",
-           "no annualized return, no rate solves this trade's flows", "-100.0%",
+           "no annualized return, no rate solves this trade's flows", "−100.0%",
            "Closed trades (FIFO)", "About this section",
            [
              "Deliveries open no lot",
@@ -290,7 +290,7 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
           {"de", german(conn),
            "Keine annualisierte Rendite: kein Zinssatz löst die Zahlungen dieses Trades",
            "keine annualisierte Rendite, kein Zinssatz löst die Zahlungen dieses Trades",
-           "-100,0%", "Abgeschlossene Trades (FIFO)", "Zu diesem Abschnitt",
+           "−100,0\u00A0%", "Abgeschlossene Trades (FIFO)", "Zu diesem Abschnitt",
            [
              "Einlieferungen eröffnen keinen Lot",
              "p. a. erst ab 365 Tagen Haltedauer und nur, wo ein Zinssatz die Zahlungen löst"
@@ -433,7 +433,7 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
            ["2026-01-15", "10.0000", "100.00", "110.00", "+100.00", "+10.0%"] ++
              ["+100.00", "+200.00", "+300.00 EUR"]},
           {german(conn), "Offene Positionen (FIFO)", "Kurs- & Währungsbeitrag",
-           ["15.01.2026", "10,0000", "100,00", "110,00", "+100,00", "+10,0%"] ++
+           ["15.01.2026", "10,0000", "100,00", "110,00", "+100,00", "+10,0\u00A0%"] ++
              ["+100,00", "+200,00", "+300,00 EUR"]}
         ] do
       view = trades(conn, security)
@@ -461,9 +461,9 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
 
     assert conn |> german() |> trades(helios) |> lots() == [
              ["12.02.2025", "15,0000", "18,00", "19,20 Handelspreis · 14.03.2025", "+18,00"] ++
-               ["+6,7%", "+18,00", "0,00", "+18,00 EUR"],
+               ["+6,7\u00A0%", "+18,00", "0,00", "+18,00 EUR"],
              ["14.03.2025", "5,0000", "19,20", "19,20 Handelspreis · 14.03.2025", "0,00"] ++
-               ["0,0%", "0,00", "0,00", "0,00 EUR"]
+               ["0,0\u00A0%", "0,00", "0,00", "0,00 EUR"]
            ]
   end
 

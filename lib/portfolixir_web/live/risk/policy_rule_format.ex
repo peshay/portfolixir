@@ -6,16 +6,15 @@ defmodule PortfolixirWeb.Risk.PolicyRuleFormat do
 
   | Measure | Value | Distance |
   |---|---|---|
-  | weight, volatility | `12.4 %` | `+2.4 pp` |
-  | max_drawdown | `−12.0 %` | `+3.0 pp` |
+  | weight, volatility | `12.4%` | `+2.4 pp` |
+  | max_drawdown | `−12.0%` | `+3.0 pp` |
   | drift | `−1.2 pp` | `+0.5 pp` |
   | hhi | `6,800` | `+300` |
 
   The distance is the finding's own arithmetic (value − the nearest line) —
-  never a recommendation. A value and its unit are joined by a non-breaking
-  space, so a narrow cell breaks a band only at "…", never between a figure
-  and its unit (board 07 F29). Negative figures carry the app's hyphen-minus,
-  as every other figure in the app does.
+  never a recommendation. The unit is the one every page writes
+  (`Format.in_percent/2`, `Format.in_points/2`), so a narrow cell breaks a band
+  only at "…", never between a figure and its unit (board 07 F29).
   """
   use Gettext, backend: PortfolixirWeb.Gettext
 
@@ -35,12 +34,12 @@ defmodule PortfolixirWeb.Risk.PolicyRuleFormat do
   @spec value(String.t() | atom(), Decimal.t() | nil) :: String.t()
   def value(_measure, nil), do: "—"
   def value(measure, value) when is_atom(measure), do: value(Atom.to_string(measure), value)
-  def value("max_drawdown", value), do: "#{Format.plain_signed_decimal(value, 1)}\u00A0%"
+  def value("max_drawdown", value), do: Format.in_percent(Format.plain_signed_decimal(value, 1))
 
   def value(measure, value) when measure in @percent,
-    do: "#{Format.plain_decimal(value, 1)}\u00A0%"
+    do: Format.in_percent(Format.plain_decimal(value, 1))
 
-  def value("drift", value), do: "#{Format.plain_signed_decimal(value, 1)}\u00A0#{gettext("pp")}"
+  def value("drift", value), do: Format.in_points(Format.plain_signed_decimal(value, 1))
   def value(_hhi, value), do: Format.plain_decimal(value, 0)
 
   @doc "The signed distance to the nearest line."
@@ -50,7 +49,7 @@ defmodule PortfolixirWeb.Risk.PolicyRuleFormat do
   def distance("hhi", value), do: Format.plain_signed_decimal(value, 0)
 
   def distance(_measure, value),
-    do: "#{Format.plain_signed_decimal(value, 1)}\u00A0#{gettext("pp")}"
+    do: Format.in_points(Format.plain_signed_decimal(value, 1))
 
   @doc "A version's line: its threshold, or its band `lower … upper`."
   @spec line(map()) :: String.t()

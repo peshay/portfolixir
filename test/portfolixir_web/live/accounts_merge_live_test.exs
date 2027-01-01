@@ -433,21 +433,21 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
                  "removed",
                  "Deposit Savings (old)",
                  "—",
-                 "-100.00 EUR at the booked value"
+                 "−100.00 EUR at the booked value"
                ],
                [
                  "2025-07-01",
                  "removed at the view boundary",
                  "Buy · Synthetic View ETF View “#{core_view.name}”",
                  "—",
-                 "-440.00 EUR at the booked value"
+                 "−440.00 EUR at the booked value"
                ]
              ]
 
       german = german_dialog_text(ctx, source, target)
       assert german =~ "entfällt an der Ansichtsgrenze"
       assert german =~ "Ansicht „#{core_view.name}“"
-      assert german =~ "-440,00 EUR zum gebuchten Wert"
+      assert german =~ "−440,00 EUR zum gebuchten Wert"
     end
   end
 
@@ -601,7 +601,7 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       view = open(ctx.conn, "/portfolios")
       to_preview(view, source, target)
       extra = text(view, "#{@dialog} [data-role='collapse-true'] .merge-option__extra")
-      [_all, change] = Regex.run(~r/Heron Solar AG in Depot 3 ([+-][\d.,]+) shares/, extra)
+      [_all, change] = Regex.run(~r/Heron Solar AG in Depot 3 ([+−][\d.,]+) shares/u, extra)
 
       outcomes = api_data(api_path(source, target))["outcome_by_collapse_key_equal"]
       assert outcomes["false"]["other_depots"] == []
@@ -714,15 +714,15 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
                  "2025-03-03",
                  "removed",
                  "Inbound delivery · Meridian Global Equity ETF Depot 2",
-                 "-10",
-                 "-800.00 EUR at the booked price"
+                 "−10",
+                 "−800.00 EUR at the booked price"
                ],
                [
                  "2025-07-01",
                  "removed at the view boundary",
                  "Buy · Meridian Global Equity ETF View “#{core_view.name}”",
                  "—",
-                 "-440.00 EUR at the booked value"
+                 "−440.00 EUR at the booked value"
                ]
              ]
 
@@ -732,8 +732,8 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       for part <- [
             "Externe Zu- und Abflüsse bei „als Duplikate entfernen“",
             "entfällt an der Ansichtsgrenze",
-            "-800,00 EUR zum gebuchten Preis",
-            "-440,00 EUR zum gebuchten Wert",
+            "−800,00 EUR zum gebuchten Preis",
+            "−440,00 EUR zum gebuchten Wert",
             "Ansicht „#{core_view.name}“",
             "Je Eintrag ein Fluss der zeitgewichteten Rendite, der beim Entfernen der Duplikate entfällt oder wandert · Beträge in der Währung des Kontos"
           ],
@@ -784,9 +784,14 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
 
   # -- helpers ----------------------------------------------------------------
 
-  # "1,702.50" or "-7.50" or "+4.25", the English house format, as a Decimal.
+  # "1,702.50" or "−7.50" or "+4.25", the English house format, as a Decimal.
   defp money(text),
-    do: text |> String.replace([",", "+"], "") |> Decimal.new() |> Decimal.normalize()
+    do:
+      text
+      |> String.replace([",", "+"], "")
+      |> String.replace("−", "-")
+      |> Decimal.new()
+      |> Decimal.normalize()
 
   # What stands in the dialog's one part of `role`.
   defp said(view, role), do: text(view, "#{@dialog} [data-role='#{role}']")

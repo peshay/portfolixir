@@ -51,7 +51,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   **The privacy mode** (I22; #1433, plan amendment D-A2, board 06): the
   stack keeps its shape, the same picture as without the mode, and only
   its labels change: each axis tick reads in percent of the bands' total
-  on the window's first day (100 %), the filtered stack's total under a
+  on the window's first day (100%), the filtered stack's total under a
   filter, as Sprint 26's rule reads every axis in a currency. Where that
   total is not above zero (a buy booked before its money), the axis indexes
   to the first day it is, and says so behind the ⓘ; where no day is, the
@@ -689,7 +689,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
         "Dividends and interest are no flow and in no line: they go to the cash, so a line is the return of the band's market value."
       ),
       gettext(
-        "A band that gains its first value inside the window starts at 0 % on that day, at a dot."
+        "A band that gains its first value inside the window starts at 0% on that day, at a dot."
       ),
       gettext(
         "A day on which a band opens at or below zero, a short, adds no return: its line waits until the band is above zero again."
@@ -744,7 +744,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   # A tick in percent: the sign, the step's places and „%“.
   defp percent_tick(value, places),
-    do: Format.plain_signed_decimal(Decimal.from_float(value * 1.0), places) <> "%"
+    do: Format.in_percent(Format.plain_signed_decimal(Decimal.from_float(value * 1.0), places))
 
   # The lines' geometry: a percent axis with round steps that holds every
   # point and 0 %; per line its path, broken where it has no point (before
@@ -919,10 +919,10 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   defp band_title(band, false),
     do: "#{band_name(band)} · #{Format.money(band.end_value)} · #{share(band.share)}"
 
-  defp share(%Decimal{} = share), do: Format.percent(share) <> "%"
+  defp share(%Decimal{} = share), do: Format.percentage(share)
   defp share(_none), do: "—"
 
-  defp change(%Decimal{} = change), do: Format.signed_percent(change) <> "%"
+  defp change(%Decimal{} = change), do: Format.signed_percentage(change)
   defp change(_none), do: "—"
 
   defp sign_class(value) do
@@ -998,13 +998,13 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   defp privacy_axis({_date, _total, true}),
     do:
       gettext(
-        "In the privacy mode the axis reads in percent of the bands’ total on the window’s first day (100 %); the picture is the same."
+        "In the privacy mode the axis reads in percent of the bands’ total on the window’s first day (100%); the picture is the same."
       )
 
   defp privacy_axis({date, _total, false}),
     do:
       gettext(
-        "In the privacy mode the axis reads in percent of the bands’ total on %{date}, the first day it is above zero (100 %); the picture is the same.",
+        "In the privacy mode the axis reads in percent of the bands’ total on %{date}, the first day it is above zero (100%); the picture is the same.",
         date: Format.date(date)
       )
 
@@ -1064,7 +1064,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   # chart's axis prints it.
   defp tick_label(value, {_date, total, _first?}, _places) do
     percent = round(value / Decimal.to_float(total) * 100)
-    Format.plain_decimal(Decimal.new(percent), 0) <> "%"
+    Format.in_percent(Format.plain_decimal(Decimal.new(percent), 0))
   end
 
   defp tick_label(value, nil, _places) when value == 0, do: Format.decimal(Decimal.new(0), 0)

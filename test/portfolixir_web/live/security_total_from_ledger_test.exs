@@ -120,9 +120,9 @@ defmodule PortfolixirWeb.SecurityTotalFromLedgerTest do
             tiles: [
               "20,0000 Stück 2 Depots",
               "2.200,00 USD",
-              "+100,00 +10,0% · 1 von 2 Depots, ohne Depot Süd"
+              "+100,00 +10,0\u00A0% · 1 von 2 Depots, ohne Depot Süd"
             ],
-            tab: ["2.200,00 USD", "+100,00", "+10,0%"],
+            tab: ["2.200,00 USD", "+100,00", "+10,0\u00A0%"],
             depots: [{"Depot Nord", "+100,00"}, {"Depot Süd", "—"}],
             note:
               "1 Position fehlt im unrealisierten Ergebnis — für sie ist kein Einstand in USD herleitbar: Depot Süd."

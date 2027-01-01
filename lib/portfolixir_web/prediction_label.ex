@@ -148,15 +148,15 @@ defmodule PortfolixirWeb.PredictionLabel do
     StoredText.isolate(text, [])
   end
 
-  defp rate_text(rate), do: Format.percent(rate) <> " %"
+  defp rate_text(rate), do: Format.percentage(rate)
 
   @doc """
-  The stated probability as a whole percent: `65 %`. A percentage, so it
+  The stated probability as a whole percent: `65%`. A percentage, so it
   stays in the privacy mode (P1).
   """
   @spec probability(Prediction.t()) :: String.t()
   def probability(%Prediction{probability: probability}),
-    do: Format.plain_decimal(Decimal.mult(probability, 100), 0) <> " %"
+    do: Format.in_percent(Format.plain_decimal(Decimal.mult(probability, 100), 0))
 
   @doc "The author, with the model an agent named isolated: `Agent · model-x`, `Operator`."
   @spec author(Prediction.t()) :: HTML.safe()
@@ -172,15 +172,15 @@ defmodule PortfolixirWeb.PredictionLabel do
   # a wrong sum at one decimal). A percentage: it stays in the privacy mode.
   @places 2
 
-  @doc "A signed return as a two-decimal percent: `+10.00 %`."
+  @doc "A signed return as a two-decimal percent: `+10.00%`."
   @spec return(Decimal.t()) :: String.t()
-  def return(%Decimal{} = value), do: points(value) <> " %"
+  def return(%Decimal{} = value), do: value |> two_places() |> Format.in_percent()
 
   @doc "The excess in percentage points, two decimals: `+7.00 pp`."
   @spec excess(Decimal.t()) :: String.t()
-  def excess(%Decimal{} = value), do: gettext("%{value} pp", value: points(value))
+  def excess(%Decimal{} = value), do: value |> two_places() |> Format.in_points()
 
-  defp points(fraction),
+  defp two_places(fraction),
     do: fraction |> Decimal.mult(100) |> Format.plain_signed_decimal(@places)
 
   @doc "The sign colour of a return as displayed, or nil for one that reads zero."

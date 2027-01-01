@@ -124,9 +124,9 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     for {line, segments, cones, outlines} <- [
           {"top_low",
            [
-             "457 d · -87.5 %",
-             "184 d · -85.0 %",
-             "273 d · -80.0 %",
+             "457 d · −87.5%",
+             "184 d · −85.0%",
+             "273 d · −80.0%",
              "547 d · ×20",
              "334 d · ×17",
              "518 d · ×15"
@@ -251,7 +251,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
                "High so far, day #{days}"
     end
 
-    assert ["High so far", "day 723 · becomes the top after a fall of 20 %, the window's deepest"] ++
+    assert ["High so far", "day 723 · becomes the top after a fall of 20%, the window's deepest"] ++
              ["2021-01-02", "1,600.00 USD", "", ""] ==
              (&CycleChart.bands/1)
              |> render_component(payload: risen)
@@ -269,7 +269,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     lowest = &(payload |> chart(["top_low"], &1) |> texts("text.chart-axis-y") |> hd())
 
     assert lowest.(price_axis?: true) == "0.0000"
-    assert lowest.(price_axis?: false) =~ "-"
+    assert lowest.(price_axis?: false) =~ "−"
   end
 
   # User story (board ux-design-2026-11-12-sprint29/07 ⑨ item 3):
@@ -476,7 +476,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     assert table_rows(html) == [
              ["Halving → top", "—", "416 d", "203 d", "264 d provisional", "n = 3"] ++
                ["1 provisional"],
-             ["Top → low", "—", "184 d · -85.0 %", "273 d · -80.0 %", "—", "n = 2", ""],
+             ["Top → low", "—", "184 d · −85.0%", "273 d · −80.0%", "—", "n = 2", ""],
              ["Low → top", "547 d · ×20 Part", "334 d · ×17", "518 d · ×15 provisional", "—"] ++
                ["n = 3", "1 provisional · 1 from the partial cycle"],
              ["Top → top", "—", "518 d · ×2.5", "791 d · ×3.0 provisional", "—", "n = 2"] ++
@@ -526,7 +526,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
                ["2020-04-02 – 2020-12-31", "300.00 – 382.93 USD", "", "running"],
              ["Low → low", "from the low of 2018-05 · time n = 2, price n = 2"] ++
                ["2019-12-29 – 2020-05-01", "333.33 – 374.13 USD", "", "missed · window over"],
-             ["Low so far", "-33.3% from the top · 213 days after the top provisional"] ++
+             ["Low so far", "−33.3% from the top · 213 days after the top provisional"] ++
                ["2020-05-01", "1,000.00 USD", "", ""],
              ["Next top", "hull of the parts", "2021-03-02 – 2022-07-01", top_price] ++
                ["one price way, no „both ways“ one_price_relation", "open"],
@@ -550,7 +550,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     past = rows.(name: "Fallen Coin", closes_after: @fallen)
 
     assert Enum.filter(past, &(hd(&1) in ["Low so far", "Next top", "Low → top"])) == [
-             ["Low so far", "-83.3% from the top · 319 days after the top provisional"] ++
+             ["Low so far", "−83.3% from the top · 319 days after the top provisional"] ++
                ["2020-08-15", "250.00 USD", "", ""],
              ["Next top", "hull of the parts provisional", "2021-03-02 – 2022-07-01"] ++
                ["3,388.34 – 5,599.50 USD"] ++
@@ -562,7 +562,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     later = rows.(name: "Later Coin", closes_after: [{~D[2021-01-15], "250"}])
 
     assert Enum.find(later, &(hd(&1) == "Low so far")) |> Enum.at(1) ==
-             "-83.3% from the top · 472 days after the top · 15 days after the band's end " <>
+             "−83.3% from the top · 472 days after the top · 15 days after the band's end " <>
                "provisional"
 
     # Two past windows: too few low → low factors, and top → low has one.
@@ -596,7 +596,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
       "Gaps in the closes are skipped, never filled; the close on a halving day belongs to " <>
         "the new window.",
       "Top and low: the peak and the trough of the largest decline in the window; an open " <>
-        "top is an anchor from 20 % below it. A low is one once the window closes; the low " <>
+        "top is an anchor from 20% below it. A low is one once the window closes; the low " <>
         "so far is a provisional one for the next top once the next low's band is past.",
       "Band: time from the minimum to the maximum, price from the last factor to one log " <>
         "step further; the hull of the parts, no average."
@@ -760,7 +760,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
              "Synthetic Cycle Coin cycle Open in chart → " <>
                "Next low 2019-12-29 – 2020-12-31 300.00 – 382.93 USD running " <>
                "Top → low n = 3 · Low → low n = 2 " <>
-               "Low so far 1,000.00 USD on 2020-05-01 · -33.3% from the top · " <>
+               "Low so far 1,000.00 USD on 2020-05-01 · −33.3% from the top · " <>
                "213 days after the top " <>
                "Next top 2021-03-02 – 2022-07-01 4,500.00 – 5,599.50 USD open " <>
                "Halving → top n = 4 · Top → top n = 3 " <>
@@ -776,7 +776,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
              "Synthetic Cycle Coin-Zyklus Im Chart öffnen → " <>
                "Nächstes Tief 29.12.2019 – 31.12.2020 läuft " <>
                "Top → Tief n = 3 · Tief → Tief n = 2 " <>
-               "Tief bisher USD am 01.05.2020 · -33,3% vom Top · 213 Tage nach dem Top " <>
+               "Tief bisher USD am 01.05.2020 · −33,3\u00A0% vom Top · 213 Tage nach dem Top " <>
                "Nächstes Top 02.03.2021 – 01.07.2022 offen " <>
                "Halving → Top n = 4 · Top → Top n = 3 " <>
                "Der Bereich, den die gespeicherten Zyklen von den heutigen Ankern aus " <>

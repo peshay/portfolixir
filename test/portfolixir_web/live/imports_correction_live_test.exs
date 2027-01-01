@@ -117,16 +117,16 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
          [
            {"#import-correction-table thead", "Row Date Booking Booked Corrected Difference"},
            {"#{@lines}:nth-child(1)",
-            "3 2024-01-15 Buy · Nordwind Industrie AG · Girokonto -1,500.00 -1,502.50 -2.50"},
+            "3 2024-01-15 Buy · Nordwind Industrie AG · Girokonto −1,500.00 −1,502.50 −2.50"},
            {"#{@lines}:nth-child(2)",
-            "4 2024-03-16 Dividend · Nordwind Industrie AG · Girokonto +11.54 +9.13 -2.41"},
+            "4 2024-03-16 Dividend · Nordwind Industrie AG · Girokonto +11.54 +9.13 −2.41"},
            {"#{@lines}:nth-child(3)",
-            "5 2024-04-28 Sell · Nordwind Industrie AG · Girokonto +1,814.50 +1,800.00 -14.50"},
-           {"#{@lines}:nth-child(4)", "6 2024-06-30 Interest · Tagesgeld +5.75 +4.55 -1.20"},
+            "5 2024-04-28 Sell · Nordwind Industrie AG · Girokonto +1,814.50 +1,800.00 −14.50"},
+           {"#{@lines}:nth-child(4)", "6 2024-06-30 Interest · Tagesgeld +5.75 +4.55 −1.20"},
            {"#{@phone_rows}:nth-child(1)",
-            "Nordwind Industrie AG Row 3 · 2024-01-15 · Buy · Girokonto -2.50 -1,500.00 → -1,502.50"},
+            "Nordwind Industrie AG Row 3 · 2024-01-15 · Buy · Girokonto −2.50 −1,500.00 → −1,502.50"},
            {"#{@phone_rows}:nth-child(4)",
-            "Tagesgeld Row 6 · 2024-06-30 · Interest -1.20 +5.75 → +4.55"}
+            "Tagesgeld Row 6 · 2024-06-30 · Interest −1.20 +5.75 → +4.55"}
          ],
          [
            {"#import-correction-head", "Already imported, with a different amount"},
@@ -136,7 +136,7 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
               "amount that also held the tax refund booked beside it. The Portfolio " <>
               "Performance file states what the account moved; the difference is the row's " <>
               "fees and taxes, or that refund."},
-           {@total, "Together -20.61 EUR: Girokonto -19.41 EUR, Tagesgeld -1.20 EUR."},
+           {@total, "Together −20.61 EUR: Girokonto −19.41 EUR, Tagesgeld −1.20 EUR."},
            {@open, "Correct 4 bookings…"},
            {"#{@section} .summary-basis", "a step of its own, apart from “Confirm import”"}
          ]},
@@ -144,9 +144,9 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
          [
            {"#import-correction-table thead", "Zeile Datum Buchung Gebucht Korrigiert Differenz"},
            {"#{@lines}:nth-child(1)",
-            "3 15.01.2024 Kauf · Nordwind Industrie AG · Girokonto -1.500,00 -1.502,50 -2,50"},
+            "3 15.01.2024 Kauf · Nordwind Industrie AG · Girokonto −1.500,00 −1.502,50 −2,50"},
            {"#{@phone_rows}:nth-child(4)",
-            "Tagesgeld Zeile 6 · 30.06.2024 · Zinsen -1,20 +5,75 → +4,55"}
+            "Tagesgeld Zeile 6 · 30.06.2024 · Zinsen −1,20 +5,75 → +4,55"}
          ],
          [
            {"#import-correction-head", "Bereits importiert, mit anderem Betrag"},
@@ -156,7 +156,7 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
               "CSV-Zeile oder ein Geldbetrag, der auch die daneben gebuchte Steuererstattung " <>
               "enthielt. Was das Konto bewegt, nennt die Portfolio-Performance-Datei; die " <>
               "Differenz sind die Gebühren und Steuern der Zeile oder diese Erstattung."},
-           {@total, "Zusammen -20,61 EUR: Girokonto -19,41 EUR, Tagesgeld -1,20 EUR."},
+           {@total, "Zusammen −20,61 EUR: Girokonto −19,41 EUR, Tagesgeld −1,20 EUR."},
            {@open, "4 Buchungen korrigieren…"},
            {"#{@section} .summary-basis",
             "ein eigener Schritt, unabhängig von „Import bestätigen“"}
@@ -197,7 +197,7 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
 
       assert said(view, @open) == "Eine Buchung korrigieren…"
       open_dialog(view)
-      assert subject(view) == "1 Buchung Zeile 4 · Test-Cash -25,00 EUR Differenz"
+      assert subject(view) == "1 Buchung Zeile 4 · Test-Cash −25,00 EUR Differenz"
       assert said(view, "#import-correction-confirm") == "Eine Buchung korrigieren"
     end
 
@@ -239,13 +239,13 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
              "2 2026-01-15 Buy · Harborline Freight Inc · FX-Cash " <>
                "Settlement booked: 100.00 EUR = 125.00 USD " <>
                "Settlement per the file: 105.00 EUR = 131.25 USD " <>
-               "Price booked: 10.00 EUR Price per the file: 10.50 EUR -100.00 -105.00 -5.00",
+               "Price booked: 10.00 EUR Price per the file: 10.50 EUR −100.00 −105.00 −5.00",
              "3 2026-03-16 Sell · Harborline Freight Inc · FX-Cash " <>
                "Settlement booked: 125.00 EUR = 156.25 USD " <>
                "Settlement per the file: 100.00 EUR = 125.00 USD " <>
-               "Price booked: 12.50 EUR Price per the file: 10.00 EUR +120.00 +95.00 -25.00",
+               "Price booked: 12.50 EUR Price per the file: 10.00 EUR +120.00 +95.00 −25.00",
              "Entry 3 · 2026-03-16 · Sell · FX-Cash",
-             "2 bookings Entries 2, 3 · FX-Cash -30.00 EUR Difference",
+             "2 bookings Entries 2, 3 · FX-Cash −30.00 EUR Difference",
              "Afterwards FX-Cash has 30.00 EUR less. " <>
                "On the purchase of Harborline Freight Inc on 2026-01-15, the settlement " <>
                "changes with it: 105.00 EUR = 131.25 USD. " <>
@@ -261,13 +261,13 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
              "2 15.01.2026 Kauf · Harborline Freight Inc · FX-Cash " <>
                "Abrechnung gebucht: 100,00 EUR = 125,00 USD " <>
                "Abrechnung laut Datei: 105,00 EUR = 131,25 USD " <>
-               "Kurs gebucht: 10,00 EUR Kurs laut Datei: 10,50 EUR -100,00 -105,00 -5,00",
+               "Kurs gebucht: 10,00 EUR Kurs laut Datei: 10,50 EUR −100,00 −105,00 −5,00",
              "3 16.03.2026 Verkauf · Harborline Freight Inc · FX-Cash " <>
                "Abrechnung gebucht: 125,00 EUR = 156,25 USD " <>
                "Abrechnung laut Datei: 100,00 EUR = 125,00 USD " <>
-               "Kurs gebucht: 12,50 EUR Kurs laut Datei: 10,00 EUR +120,00 +95,00 -25,00",
+               "Kurs gebucht: 12,50 EUR Kurs laut Datei: 10,00 EUR +120,00 +95,00 −25,00",
              "Eintrag 3 · 16.03.2026 · Verkauf · FX-Cash",
-             "2 Buchungen Einträge 2, 3 · FX-Cash -30,00 EUR Differenz",
+             "2 Buchungen Einträge 2, 3 · FX-Cash −30,00 EUR Differenz",
              "Danach hat FX-Cash 30,00 EUR weniger. " <>
                "Beim Kauf von Harborline Freight Inc am 15.01.2026 ändert sich die " <>
                "Abrechnung mit: 105,00 EUR = 131,25 USD. " <>
@@ -312,7 +312,7 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
       [refund] = booked(portfolio, "tax_refund")
 
       for {stored, figures, colours, consequence} <- [
-            {"26.00", "+26.00 +25.00 -1.00", ["negative"], "1.00 EUR less"},
+            {"26.00", "+26.00 +25.00 −1.00", ["negative"], "1.00 EUR less"},
             {"24.00", "+24.00 +25.00 +1.00", ["positive"], "1.00 EUR more"},
             {"25.004", "+25.00 +25.00 0.00", [], "0.00 EUR less"}
           ] do
@@ -365,7 +365,7 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
 
       import_earlier!(file, portfolio)
       view = drop!(conn, "two.json", file)
-      assert said(view, @total) == "Per account: EUR-Cash -5.00 EUR, USD-Cash -4.00 USD."
+      assert said(view, @total) == "Per account: EUR-Cash −5.00 EUR, USD-Cash −4.00 USD."
 
       open_dialog(view)
       assert subject(view) == "2 bookings Entries 1, 2 · EUR-Cash, USD-Cash"
@@ -467,16 +467,16 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
                  "each line says why."
 
       for {line, figures, state} <- [
-            {1, ["3", "+45.10", "kept", "-25.00"],
+            {1, ["3", "+45.10", "kept", "−25.00"],
              "Not corrected automatically — stays as it is: once the tax refund of 25.00 is " <>
-               "split off, -4.90 would remain for the sale per the file, and a sale books more " <>
+               "split off, −4.90 would remain for the sale per the file, and a sale books more " <>
                "than zero. Put it right by hand in the history: change the sale to 0.10 without " <>
                "fees, enter the fees of 5.00 as a booking of their own; the tax refund is " <>
                "already booked."},
-            {2, ["4", "+9.20", "kept", "-0.07"],
+            {2, ["4", "+9.20", "kept", "−0.07"],
              "Changed by hand since its import (#{Format.date(Clock.today())}) — stays as it " <>
                "is. Per the file: +9.13."},
-            {3, ["5", "+120.00", "+95.00", "-25.00"],
+            {3, ["5", "+120.00", "+95.00", "−25.00"],
              "Found by its date and figures: Portfolio Performance has written this entry " <>
                "differently since the import."}
           ] do
@@ -490,11 +490,11 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
       assert has_element?(view, "#{@lines} .import-correction__state a[href='/transactions']")
 
       assert said(view, @total) ==
-               "The one booking the step corrects, together -25.00 EUR: Test-Cash -25.00 EUR."
+               "The one booking the step corrects, together −25.00 EUR: Test-Cash −25.00 EUR."
 
       assert text(view, @open) == "Correct one booking…"
       open_dialog(view)
-      assert subject(view) == "1 booking Entry 5 · Test-Cash -25.00 EUR Difference"
+      assert subject(view) == "1 booking Entry 5 · Test-Cash −25.00 EUR Difference"
 
       assert text(view, "[data-role='import-correction-kept']") ==
                "The other 2 lines of the list stay as they are."
@@ -531,12 +531,12 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
 
       for {rule, preview, body, lines, remedy} <- [
             {"A9", refunded_fee |> preview!() |> with_refused() |> old_reading(), refunded_fee,
-             [["3", "+145.00", "kept", "-25.00"]],
+             [["3", "+145.00", "kept", "−25.00"]],
              "the import does not book a fee refund yet, so the sale's fees stay as stored, " <>
                "7.00. Put it right by hand in the history: change the sale to 95.00; the tax " <>
                "refund is already booked."},
             {"A8", transfer |> preview!() |> with_refused(), transfer,
-             [["2", "-100.00", "kept", "0.00"], ["", "+105.00", "kept", "-5.00"]],
+             [["2", "−100.00", "kept", "0.00"], ["", "+105.00", "kept", "−5.00"]],
              "a tax refund of 5.00 beside a transfer books on one of its accounts only. Put it " <>
                "right by hand in the history: set the transfer to 100.00, and delete the tax " <>
                "refund beside it unless money moved."}
@@ -556,10 +556,10 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
       end
 
       view = drop!(conn, "history.json", transfer)
-      assert text(view, "#{@lines}:nth-child(2)") == "Test-Savings +105.00 kept -5.00"
+      assert text(view, "#{@lines}:nth-child(2)") == "Test-Savings +105.00 kept −5.00"
 
       assert text(view, "#{@phone_rows}:nth-child(2)") ==
-               "Test-Savings Entry 2 · 2026-02-10 · Cash transfer -5.00 +105.00 → kept"
+               "Test-Savings Entry 2 · 2026-02-10 · Cash transfer −5.00 +105.00 → kept"
     end
 
     # User story (#1118, #1193):

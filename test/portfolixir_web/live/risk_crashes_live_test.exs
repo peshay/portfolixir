@@ -85,7 +85,7 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
       assert rank == entry["rank"]
       assert id == entry["security"]["id"]
       assert Decimal.equal?(return, Decimal.new(entry["return"]))
-      assert figure == Format.signed_percent(Decimal.new(entry["return"])) <> " %"
+      assert figure == Format.signed_percentage(Decimal.new(entry["return"]))
     end
 
     data
@@ -135,7 +135,9 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
     assert has_element?(
              view,
              "tr[data-security-id='#{world.faller.id}'] .crash-pp",
-             Format.plain_signed_decimal(Decimal.new(faller["vs_benchmark_pp"]), 1) <> " pp"
+             Format.in_points(
+               Format.plain_signed_decimal(Decimal.new(faller["vs_benchmark_pp"]), 1)
+             )
            )
   end
 

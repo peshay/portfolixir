@@ -69,7 +69,7 @@ defmodule PortfolixirWeb.ValuationNotesTest do
   #   retired security are named like any other.
   test "each group names what is left out, in both languages" do
     settlement = account("USD Settlement", "1850")
-    bond = position(1, "Placeholder Anleihe 2031 3,25%")
+    bond = position(1, "Placeholder Anleihe 2031 3,25\u00A0%")
     harbor = position(2, "Harborline Freight", priced("12.40"))
 
     valued = [
@@ -86,14 +86,14 @@ defmodule PortfolixirWeb.ValuationNotesTest do
            {["1 Verrechnungskonto", "1 Position ohne Preis", "1 Position ohne Wechselkurs"],
             [
               "1 Verrechnungskonto ohne Wechselkurs zu EUR — USD Settlement (1.850,00 USD)",
-              "1 gehaltene Position ohne Preis — Placeholder Anleihe 2031 3,25%",
+              "1 gehaltene Position ohne Preis — Placeholder Anleihe 2031 3,25\u00A0%",
               "1 gehaltene Position ohne Wechselkurs zu EUR — Harborline Freight (Kurs 12,40 USD)"
             ]},
          en:
            {["1 cash account", "1 position with no price", "1 position with no exchange rate"],
             [
               "1 cash account with no exchange rate to EUR — USD Settlement (1,850.00 USD)",
-              "1 held position with no price — Placeholder Anleihe 2031 3,25%",
+              "1 held position with no price — Placeholder Anleihe 2031 3,25\u00A0%",
               "1 held position with no exchange rate to EUR — Harborline Freight (price 12.40 USD)"
             ]}
        ]},
@@ -107,13 +107,13 @@ defmodule PortfolixirWeb.ValuationNotesTest do
            {["2 Verrechnungskonten"],
             [
               "2 Verrechnungskonten ohne Wechselkurs zu EUR — " <>
-                "USD Reserve (500,00 USD), USD Kreditlinie (-250,00 USD)"
+                "USD Reserve (500,00 USD), USD Kreditlinie (−250,00 USD)"
             ]},
          en:
            {["2 cash accounts"],
             [
               "2 cash accounts with no exchange rate to EUR — " <>
-                "USD Reserve (500.00 USD), USD Kreditlinie (-250.00 USD)"
+                "USD Reserve (500.00 USD), USD Kreditlinie (−250.00 USD)"
             ]}
        ]},
       {"a retired security beside a held one",
@@ -121,10 +121,12 @@ defmodule PortfolixirWeb.ValuationNotesTest do
        [
          de:
            {["2 Positionen ohne Preis"],
-            ["2 gehaltene Positionen ohne Preis — Placeholder Anleihe 2031 3,25%, Closed Two"]},
+            [
+              "2 gehaltene Positionen ohne Preis — Placeholder Anleihe 2031 3,25\u00A0%, Closed Two"
+            ]},
          en:
            {["2 positions with no price"],
-            ["2 held positions with no price — Placeholder Anleihe 2031 3,25%, Closed Two"]}
+            ["2 held positions with no price — Placeholder Anleihe 2031 3,25\u00A0%, Closed Two"]}
        ]},
       {"two with a price and no rate",
        valuation([], [harbor, position(4, "Larkspur Rail", priced("7"))]),
@@ -174,12 +176,12 @@ defmodule PortfolixirWeb.ValuationNotesTest do
   # and two securities that share a name counted as two and told apart,
   # so that the count is the number of securities missing.
   test "a group counts securities, not depots and not names" do
-    bond = position(1, "Placeholder Anleihe 2031 3,25%")
-    twin = position(2, "Placeholder Anleihe 2031 3,25%")
+    bond = position(1, "Placeholder Anleihe 2031 3,25\u00A0%")
+    twin = position(2, "Placeholder Anleihe 2031 3,25\u00A0%")
 
     assert note(valuation([], [bond, bond]), "de") ==
              {["1 Position ohne Preis"],
-              ["1 gehaltene Position ohne Preis — Placeholder Anleihe 2031 3,25%"]}
+              ["1 gehaltene Position ohne Preis — Placeholder Anleihe 2031 3,25\u00A0%"]}
 
     assert note(valuation([], [bond, twin, bond]), "de", %{
              1 => {:number, 1},
@@ -188,8 +190,8 @@ defmodule PortfolixirWeb.ValuationNotesTest do
              {["2 Positionen ohne Preis"],
               [
                 "2 gehaltene Positionen ohne Preis — " <>
-                  "Placeholder Anleihe 2031 3,25% · Nr. 1, " <>
-                  "Placeholder Anleihe 2031 3,25% · ISIN DE0000000202"
+                  "Placeholder Anleihe 2031 3,25\u00A0% · Nr. 1, " <>
+                  "Placeholder Anleihe 2031 3,25\u00A0% · ISIN DE0000000202"
               ]}
   end
 

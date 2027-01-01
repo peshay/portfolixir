@@ -376,12 +376,13 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
     |> Enum.map(&String.trim(LazyHTML.text(&1)))
   end
 
-  # A German tick as a number: "20.500", "-1.025,00", "+26,0%".
+  # A German tick as a number: "20.500", "−1.025,00", "+26,0 %".
   defp tick_number(tick) do
     {number, _rest} =
       tick
       |> String.replace(~r/[.%+]/, "")
       |> String.replace(",", ".")
+      |> String.replace("−", "-")
       |> Float.parse()
 
     number

@@ -225,7 +225,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
       refute text(row, role("figure")) =~ ~r/\d/
     end
 
-    assert texts(page, "#{role("return")} #{role("figure")}") == ["+12.5%", "-3.1%"]
+    assert texts(page, "#{role("return")} #{role("figure")}") == ["+12.5%", "−3.1%"]
 
     assert texts(page, role("contribution-count")) == [
              "1 position not valued on any day of the period"
@@ -438,7 +438,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
        {"+200.00", "is-positive", ["width: 4.7%"], ["sold"], ["1 day at zero"]}},
       {contribution(3, "Synthetic Still Fund", "0.004"), {"0.00", "", [], [], []}},
       {contribution(4, "Synthetic Share", "-1916.5"),
-       {"-1,916.50", "is-negative", ["width: 45.0%"], [], []}}
+       {"−1,916.50", "is-negative", ["width: 45.0%"], [], []}}
     ]
 
     {highest, lowest} = rows |> Enum.map(&elem(&1, 0)) |> Enum.split(3)

@@ -192,14 +192,14 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
   # - The save after it is a plain one again: no note, nothing to save.
   # - All of it in German on a German page.
   test "a copy over a plan replaces it and says how many rows go", %{conn: conn} = world do
-    for {locale, conn, two, one, saved, unchanged} <- [
+    for {locale, conn, two, one, saved, unchanged, percent} <- [
           {"en", conn, "Saving replaces this plan with the copy: 2 stored rows are removed.",
            "Saving replaces this plan with the copy: 1 stored row is removed.", "Plan saved",
-           "No changes to save."},
+           "No changes to save.", "%"},
           {"de", german(conn),
            "Speichern ersetzt diesen Plan durch die Kopie: 2 gespeicherte Zeilen werden entfernt.",
            "Speichern ersetzt diesen Plan durch die Kopie: 1 gespeicherte Zeile wird entfernt.",
-           "Plan gespeichert", "Keine Änderungen zu speichern."}
+           "Plan gespeichert", "Keine Änderungen zu speichern.", "\u00A0%"}
         ] do
       tree = tree!("Strategy")
       equity = category!(tree, "Equity")
@@ -216,21 +216,24 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
       assert map_size(before) == 3
 
       page = open_tree(conn, tree, "?view=#{view.id}")
-      assert {locale, plan_sum(page), copy_note(page)} == {locale, "50%", []}
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "50" <> percent, []}
 
       copy_from(page, "total")
       assert attribute(page, "#soll-weight-#{equity.id}", "value") == "70"
-      assert {locale, plan_sum(page), copy_note(page)} == {locale, "70%", [two]}
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "70" <> percent, [two]}
 
       type_plan(page, [{bonds, "30"}])
-      assert {locale, plan_sum(page), copy_note(page)} == {locale, "100% ✓", [one]}
+
+      assert {locale, plan_sum(page), copy_note(page)} ==
+               {locale, "100" <> percent <> " ✓", [one]}
+
       assert stored_plan(world, tree, view: view.id) == before
 
       save_plan(page, [{bonds, "30"}])
       assert {locale, answer(page, "status")} == {locale, saved}
 
       assert stored_plan(world, tree, view: view.id) == %{"Equity" => "0.7", "Bonds" => "0.3"}
-      assert {locale, plan_sum(page), copy_note(page)} == {locale, "100% ✓", []}
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "100" <> percent <> " ✓", []}
 
       save_plan(page)
       assert {locale, answer(page, "status")} == {locale, unchanged}
@@ -349,21 +352,21 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
           {"a weight of five decimal places", page, weight, "12.34567", bonds_field,
            "Target of “Bonds”: at most four decimal places in percent", ["Bonds"]},
           {"a weight above 100", page, weight, "150", bonds_field,
-           "Target of “Bonds”: must lie between 0 and 100 %", ["Bonds"]},
+           "Target of “Bonds”: must lie between 0 and 100%", ["Bonds"]},
           {"a weight below 0", page, weight, "-5", bonds_field,
-           "Target of “Bonds”: must lie between 0 and 100 %", ["Bonds"]},
+           "Target of “Bonds”: must lie between 0 and 100%", ["Bonds"]},
           {"a position of five decimal places", page, position, "12.33333", solar_field,
            "Position target of “Helios Solar Test SE” under “Equity”: " <>
              "at most four decimal places in percent", ["Helios Solar Test SE", "Equity"]},
           {"a position above 100", page, position, "150", solar_field,
            "Position target of “Helios Solar Test SE” under “Equity”: " <>
-             "must lie between 0 and 100 %", ["Helios Solar Test SE", "Equity"]},
+             "must lie between 0 and 100%", ["Helios Solar Test SE", "Equity"]},
           {"a cash target of five decimal places", page, &save_cash/2, "10.00001",
            "soll-cash-target", "Cash target: at most four decimal places in percent", []},
           {"a cash target above 100", page, &save_cash/2, "150", "soll-cash-target",
-           "Cash target: must lie between 0 and 100 %", []},
+           "Cash target: must lie between 0 and 100%", []},
           {"a cash target that is no number", page, &save_cash/2, "Infinity", "soll-cash-target",
-           "Cash target: must lie between 0 and 100 %", []},
+           "Cash target: must lie between 0 and 100%", []},
           {"a position, in German", german, position, "12.33333", solar_field,
            "Positionsziel von „Helios Solar Test SE“ unter „Equity“: " <>
              "höchstens vier Nachkommastellen in Prozent", ["Helios Solar Test SE", "Equity"]}
@@ -425,7 +428,7 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
           {"another view's plan", &copy_from(&1, view.id), "30", []},
           {"a passing save", &save_plan(&1, [{bonds, "35"}]), "35", ["Plan saved"]},
           {"a passing cash save", &save_cash(&1, "5"), "35",
-           ["Cash target of the view saved: 5 %."]}
+           ["Cash target of the view saved: 5%."]}
         ] do
       page = open_tree(conn, tree)
       save_plan(page, [{bonds, "150"}])

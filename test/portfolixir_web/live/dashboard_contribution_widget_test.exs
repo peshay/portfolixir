@@ -277,7 +277,7 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
     for shown <- [ten, all, ten] do
       assert names(view) == Enum.map(shown, &(&1 <> " not held at the start"))
 
-      assert sum_and_badge(view) == {"-35.00 EUR", "-35.00 EUR"}
+      assert sum_and_badge(view) == {"−35.00 EUR", "−35.00 EUR"}
       view |> element("#{@table} button[data-role='contribution-show-all']") |> render_click()
     end
   end
@@ -334,8 +334,8 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
       {"", "View Everything",
        [
          ["Inside Holdings AG not held at the start", "0.00", "+500.00", "0.00", "+20.00"],
-         ["Outside Holdings AG not held at the start", "0.00", "+500.00", "+6.00", "-44.00"]
-       ], "-24.00 EUR"},
+         ["Outside Holdings AG not held at the start", "0.00", "+500.00", "+6.00", "−44.00"]
+       ], "−24.00 EUR"},
       {"?scope=#{scoped.id}", "View #{scoped.name}",
        [
          ["Inside Holdings AG not held at the start", "0.00", "+500.00", "0.00", "+20.00"],

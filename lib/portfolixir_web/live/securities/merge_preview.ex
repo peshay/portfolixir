@@ -850,8 +850,8 @@ defmodule PortfolixirWeb.Securities.MergePreview do
             gettext("“%{name}”", name: row.plan_name) <> ", " <> plan_status(row.plan_status),
           value:
             {:text,
-             gettext("%{weight} % in “%{category}”",
-               weight: Format.percent(row.target_weight),
+             gettext("%{weight} in “%{category}”",
+               weight: Format.percentage(row.target_weight),
                category: row.category_name
              )},
           outcome: if(row.action == :move, do: :moves, else: :dropped),

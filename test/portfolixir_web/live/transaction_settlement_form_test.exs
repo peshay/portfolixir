@@ -147,7 +147,7 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
     assert_decimal(buy.gross_amount, "1823.08")
 
     amount = text(view, "#transaction-list tr:has(#tx-kebab-#{buy.id}) [data-role=amount]")
-    assert amount == "-1,823.08 EUR"
+    assert amount == "−1,823.08 EUR"
     assert text(view, ".summary-type[data-type=buy]") =~ "3,823.08 EUR"
 
     view |> record() |> fill(world, usd, type: "sell", quantity: "4", price: "210")

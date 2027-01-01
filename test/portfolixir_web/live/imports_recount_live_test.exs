@@ -109,7 +109,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
     assert books(view) == [
              "Interest 3 +3.95 EUR +1.40 EUR",
-             "Cash transfer 1 -500.00 EUR -500.00 EUR"
+             "Cash transfer 1 −500.00 EUR −500.00 EUR"
            ]
 
     hold_refine!()

@@ -44,24 +44,24 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   # are, the lead's name and how it reads, and the names of a row's pairs.
   # `""` is a pair without a name (a depot, a view, a class); a lead that
   # says what it is (a date, a balance) has no name.
-  @percent ~r/^[+-]?[\d.,]+ ?%$/
-  @money ~r/^-?[\d.,]+( [A-Z]{3})?$/
+  @percent ~r/^[+−]?[\d.,]+ ?%$/u
+  @money ~r/^−?[\d.,]+( [A-Z]{3})?$/u
   @sections [
     {"holdings", "performance-section", "table[data-role='perf-summary-table'][data-rows]",
      {"TTWROR", @percent}, ["Start (EUR)", "End (EUR)", "Flows (EUR)", :benchmark]},
     {"holdings", "positions", "table.holdings-positions-table[data-rows='']", {nil, @money},
      [""]},
-    {"holdings", "cash-accounts", "table.cash-table[data-rows]", {nil, ~r/^-?[\d.,]+ [A-Z]{3}/},
+    {"holdings", "cash-accounts", "table.cash-table[data-rows]", {nil, ~r/^−?[\d.,]+ [A-Z]{3}/u},
      []},
     {"allocation_targets", "allocation", "table.drift-table[data-rows]",
-     {nil, ~r/^-?[\d.,]+ EUR$|^—$/}, ["Value", "Actual", "Target"]},
+     {nil, ~r/^−?[\d.,]+ EUR$|^—$/u}, ["Value", "Actual", "Target"]},
     {"snapshots", "snapshot-comparison", "table[data-role='comparison-table'][data-rows]",
      {"Frozen value", @money}, ["Frozen return", "Real return"]},
     {"snapshots", "snapshot-list", "table[data-role='snapshot-list'][data-rows]",
      {nil, ~r/^\d{4}-\d\d-\d\d$/}, [""]},
-    {"risk", "crash-section", "table.crash-windows-table[data-rows]", {nil, ~r/ %$|^—$/},
+    {"risk", "crash-section", "table.crash-windows-table[data-rows]", {nil, ~r/\d%$|^—$/},
      ["High", "Low"]},
-    {"risk", "asset-class-limits", "table[data-rows]", {nil, ~r/^-?\d|^not computable$/},
+    {"risk", "asset-class-limits", "table[data-rows]", {nil, ~r/^−?\d|^not computable$/u},
      ["Observations"]}
   ]
 

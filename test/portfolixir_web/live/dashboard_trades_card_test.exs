@@ -83,15 +83,15 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
 
     rows = [
       {"is-flat", "Flatline Co sold 2026-05-01 · 30 days 0.00 EUR 0.0% total",
-       "Flatline Co verkauft 01.05.2026 · 30 Tage 0,00 EUR 0,0% gesamt"},
+       "Flatline Co verkauft 01.05.2026 · 30 Tage 0,00 EUR 0,0\u00A0% gesamt"},
       {"is-positive", "Second Short Co sold 2026-04-01 · 31 days +20.00 EUR +20.0% total",
-       "Second Short Co verkauft 01.04.2026 · 31 Tage +20,00 EUR +20,0% gesamt"},
-      {"is-negative", "Quickturn Retail sold 2026-03-03 · 30 days -50.00 EUR -10.0% total",
-       "Quickturn Retail verkauft 03.03.2026 · 30 Tage -50,00 EUR -10,0% gesamt"},
+       "Second Short Co verkauft 01.04.2026 · 31 Tage +20,00 EUR +20,0\u00A0% gesamt"},
+      {"is-negative", "Quickturn Retail sold 2026-03-03 · 30 days −50.00 EUR −10.0% total",
+       "Quickturn Retail verkauft 03.03.2026 · 30 Tage −50,00 EUR −10,0\u00A0% gesamt"},
       {"is-positive", "Longhold Industries sold 2026-01-01 · 730 days +440.00 EUR +20.0% p. a.",
-       "Longhold Industries verkauft 01.01.2026 · 730 Tage +440,00 EUR +20,0% p. a."},
-      {"is-negative", "Slowfade Materials sold 2025-05-31 · 730 days -360.00 EUR -20.0% p. a.",
-       "Slowfade Materials verkauft 31.05.2025 · 730 Tage -360,00 EUR -20,0% p. a."}
+       "Longhold Industries verkauft 01.01.2026 · 730 Tage +440,00 EUR +20,0\u00A0% p. a."},
+      {"is-negative", "Slowfade Materials sold 2025-05-31 · 730 days −360.00 EUR −20.0% p. a.",
+       "Slowfade Materials verkauft 31.05.2025 · 730 Tage −360,00 EUR −20,0\u00A0% p. a."}
     ]
 
     english = open(conn, "/")
@@ -113,7 +113,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
                do:
                  {"/securities/#{trade["security_id"]}?tab=trades",
                   Format.signed_decimal(Decimal.new(trade["realized_base"]), 2),
-                  report["base_currency"], Format.signed_percent(Decimal.new(return)) <> "%"}
+                  report["base_currency"], Format.signed_percentage(Decimal.new(return))}
              )
 
     tip = @card <> " .widget__head [data-role='section-info'] p[role='tooltip']"

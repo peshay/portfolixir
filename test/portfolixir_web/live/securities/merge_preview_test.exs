@@ -515,17 +515,17 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
              ["Category tree “Sector”", "Tech", "moves The target has none in this tree."],
              [
                "Position target “Plan”, active",
-               "20.0 % in “Europe”",
+               "20.0% in “Europe”",
                "is dropped The target already has a position target in this plan."
              ],
              [
                "Position target “Plan”, active",
-               "10.0 % in “Growth”",
+               "10.0% in “Growth”",
                "is dropped The target does not stand in “Growth”; the target would be stale."
              ],
              [
                "Position target “Plan”, active",
-               "15.0 % in “Tech”",
+               "15.0% in “Tech”",
                "moves The target takes it over in its category."
              ],
              [
@@ -554,17 +554,17 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
              # stored, a text and no atom.
              [
                "Positionsziel „Plan“, active",
-               "20,0 % in „Europe“",
+               "20,0\u00A0% in „Europe“",
                "entfällt Das Ziel hat in diesem Plan schon ein Positionsziel."
              ],
              [
                "Positionsziel „Plan“, active",
-               "10,0 % in „Growth“",
+               "10,0\u00A0% in „Growth“",
                "entfällt Das Ziel steht nicht in „Growth“; das Positionsziel wäre veraltet."
              ],
              [
                "Positionsziel „Plan“, active",
-               "15,0 % in „Tech“",
+               "15,0\u00A0% in „Tech“",
                "wechselt Das Ziel übernimmt es in seiner Kategorie."
              ],
              [
@@ -710,18 +710,18 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
        [
          "Realized gains (FIFO)",
          "Close year Source · Target → afterwards Change",
-         "2025 — · -500.00 → 500.00 +1,000.00",
+         "2025 — · −500.00 → 500.00 +1,000.00",
          "Open positions (cost) 1,000.00 + 0.00 → 2,000.00 +1,000.00",
-         "Realized 2025 — · -500.00 → 500.00 Change +1,000.00",
+         "Realized 2025 — · −500.00 → 500.00 Change +1,000.00",
          "Open positions (cost) 1,000.00 + 0.00 → 2,000.00 Change +1,000.00",
          "In EUR, the security's currency. Before, each security over its own FIFO queue; afterwards over the merged one, so a sale closes the oldest lots of both. Realized and open cost change by the same amount, unless a sale no lot covered before is covered afterwards; the proceeds stay."
        ],
        [
          "Realisierte Gewinne (FIFO)",
          "Abschlussjahr Quelle · Ziel → danach Änderung",
-         "2025 — · -500,00 → 500,00 +1.000,00",
+         "2025 — · −500,00 → 500,00 +1.000,00",
          "Offene Positionen (Einstand) 1.000,00 + 0,00 → 2.000,00 +1.000,00",
-         "Realisiert 2025 — · -500,00 → 500,00 Änderung +1.000,00",
+         "Realisiert 2025 — · −500,00 → 500,00 Änderung +1.000,00",
          "Offene Positionen (Einstand) 1.000,00 + 0,00 → 2.000,00 Änderung +1.000,00",
          "In EUR, der Währung des Wertpapiers. Vorher je Wertpapier über seine eigene FIFO-Reihe, danach über die zusammengeführte: Ein Verkauf schließt dann die ältesten Posten beider. Realisiert und offener Einstand ändern sich um denselben Betrag, außer ein Verkauf, den vorher kein Posten deckte, wird danach gedeckt; die Erlöse bleiben."
        ]},
@@ -736,16 +736,16 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
        [
          "Realized gains (FIFO)",
          "Close year Source · Target → afterwards Change",
-         "Open positions (cost) · EUR 800.00 + 0.00 → 0.00 -800.00",
-         "Open positions (cost) · EUR 800.00 + 0.00 → 0.00 Change -800.00",
+         "Open positions (cost) · EUR 800.00 + 0.00 → 0.00 −800.00",
+         "Open positions (cost) · EUR 800.00 + 0.00 → 0.00 Change −800.00",
          "In USD, the security's currency. Before, each security over its own FIFO queue; afterwards over the merged one, so a sale closes the oldest lots of both. Realized and open cost change by the same amount, unless a sale no lot covered before is covered afterwards; the proceeds stay.",
          "Afterwards 1 sale is not convertible — a buy it closes has no figure in the sale's currency — and is in no sum above; before, source 0 · target 0."
        ],
        [
          "Realisierte Gewinne (FIFO)",
          "Abschlussjahr Quelle · Ziel → danach Änderung",
-         "Offene Positionen (Einstand) · EUR 800,00 + 0,00 → 0,00 -800,00",
-         "Offene Positionen (Einstand) · EUR 800,00 + 0,00 → 0,00 Änderung -800,00",
+         "Offene Positionen (Einstand) · EUR 800,00 + 0,00 → 0,00 −800,00",
+         "Offene Positionen (Einstand) · EUR 800,00 + 0,00 → 0,00 Änderung −800,00",
          "In USD, der Währung des Wertpapiers. Vorher je Wertpapier über seine eigene FIFO-Reihe, danach über die zusammengeführte: Ein Verkauf schließt dann die ältesten Posten beider. Realisiert und offener Einstand ändern sich um denselben Betrag, außer ein Verkauf, den vorher kein Posten deckte, wird danach gedeckt; die Erlöse bleiben.",
          "Danach ist 1 Verkauf ohne Umrechnung — ein Kauf, den er schließt, hat keinen Gegenwert in der Währung des Verkaufs — und in keiner Summe oben; vorher Quelle 0 · Ziel 0."
        ]}

@@ -11,6 +11,14 @@ defmodule PortfolixirWeb.Format do
   Formatting is a display concern — values stay full-precision `Decimal`
   everywhere else (ADR-0003); rounding happens only here.
 
+  **One spelling** (ADR-0062's third amendment of 2027-01-01, point 2): the sign
+  of a loss is the true minus (U+2212), as wide as the plus, and a percentage and
+  points carry their unit from here (`percentage/2`, `points/2`, `in_percent/2`),
+  never from a template. What code reads back takes no figure from this module:
+  an input's value comes from `PortfolixirWeb.DecimalInput.value/2`, an
+  attribute's from `amount_attribute/1`, and a coordinate, an export and an API
+  or MCP payload write the plain decimal, all with the hyphen.
+
   **The privacy mode** (Sprint 26 P1, I22; `PortfolixirWeb.PrivacyMode`):
   while it is on for the rendering process, `money/2`, `whole_money/2`,
   `native_amount/2`, `exact/2`, `decimal/3` and `signed_decimal/3` return the one constant
@@ -26,12 +34,15 @@ defmodule PortfolixirWeb.Format do
 
   alias PortfolixirWeb.PrivacyMode
 
+  # The true minus (U+2212), as wide as the plus.
+  @minus "\u2212"
+
   @doc """
   Formats a Decimal as a money amount with two decimals, e.g. `1.234,50` (de)
   or `1,234.50` (en). Non-numbers render as an em dash.
 
   A value that rounds to zero reads without a sign from either side: `-0.004`
-  reads `0,00`, never `-0,00` (#1149; the signed forms' rule, `signed_text/2`).
+  reads `0,00`, never `−0,00` (#1149; the signed forms' rule, `signed_text/2`).
   """
   def money(value, locale \\ nil)
 
@@ -129,10 +140,11 @@ defmodule PortfolixirWeb.Format do
 
   @doc """
   Formats a Decimal fraction as a percentage with one decimal, e.g. `0.185`
-  → `18,5` (de) / `18.5` (en). The percent sign is left to the caller.
+  → `18,5` (de) / `18.5` (en), for a column whose head carries the unit;
+  `percentage/2` sets it.
 
   A fraction that rounds to `0,0` reads without a sign from either side,
-  never `-0,0` (#1149), as `money/2`.
+  never `−0,0` (#1149), as `money/2`.
   """
   def percent(value, locale \\ nil)
 
@@ -200,6 +212,7 @@ defmodule PortfolixirWeb.Format do
   def plain_decimal(%Decimal{} = value, places, locale) do
     value
     |> Decimal.round(places)
+    |> unsigned_zero()
     |> Decimal.to_string(:normal)
     |> localize(locale || current_locale())
   end
@@ -298,7 +311,7 @@ defmodule PortfolixirWeb.Format do
 
   The sign is the one the displayed figure has (`displayed_sign/2`): a value
   that rounds to zero reads without a sign from either side, `-0.004` at two
-  places as `0,00`, never `-0,00`.
+  places as `0,00`, never `−0,00`.
   """
   def signed_decimal(value, places, locale \\ nil)
 
@@ -327,13 +340,13 @@ defmodule PortfolixirWeb.Format do
 
   @doc """
   Formats a Decimal fraction as a signed percentage with one decimal, e.g.
-  `0.2707` → `+27,1` (de) / `+27.1` (en), `-0.051` → `-5,1`. The percent sign
-  is left to the caller, as with `percent/2`.
+  `0.2707` → `+27,1` (de) / `+27.1` (en), `-0.051` → `−5,1`, without its
+  unit, as `percent/2`.
 
   The sign is the one the displayed figure has (`displayed_percent_sign/1`),
   as its gain/loss colour is: a positive value carries an explicit `+`, a
-  negative one its `-`, and a value that rounds to `0,0` from either side
-  none — never `+0,0` or `-0,0` (the trades surfaces' form, issues 1089 and
+  negative one its `−`, and a value that rounds to `0,0` from either side
+  none — never `+0,0` or `−0,0` (the trades surfaces' form, issues 1089 and
   1060). Non-numbers render as an em dash.
   """
   def signed_percent(value, locale \\ nil)
@@ -495,7 +508,7 @@ defmodule PortfolixirWeb.Format do
     end
   end
 
-  # An already rounded figure with the sign it shows: "+" for a gain, "-" for
+  # An already rounded figure with the sign it shows: "+" for a gain, "−" for
   # a loss, none for a zero — including the negative zero a small loss rounds
   # to, which `Decimal.to_string/2` would print as "-0.00".
   defp signed_text(rounded, locale) do
@@ -503,7 +516,7 @@ defmodule PortfolixirWeb.Format do
 
     case sign(rounded) do
       :positive -> "+" <> digits
-      :negative -> "-" <> digits
+      :negative -> @minus <> digits
       :zero -> digits
     end
   end
@@ -529,7 +542,7 @@ defmodule PortfolixirWeb.Format do
   defp separators("de"), do: {".", ","}
   defp separators(_locale), do: {",", "."}
 
-  defp split_sign("-" <> rest), do: {"-", rest}
+  defp split_sign("-" <> rest), do: {@minus, rest}
   defp split_sign(digits), do: {"", digits}
 
   defp group_thousands(int_part, separator) do

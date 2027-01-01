@@ -537,7 +537,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "a fraction PlanSum.compute/4 answers (the plan's sum, a parent's sum, the " <>
         "remainder) as the percent the editor prints",
     {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex",
-     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.threshold_pp/0"} =>
+     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.threshold/0"} =>
       "Allocation.off_target_threshold/0 (a fraction) as the percentage points " <>
         "the screens name",
     {"lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex",
@@ -569,9 +569,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
      "PortfolixirWeb.Dashboard.Widgets.RiskLens.negative?/1"} =>
       "a fraction as a percent, to decide the sign the house format prints",
-    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
-     "PortfolixirWeb.Dashboard.Widgets.RiskLens.signed_percent/1"} =>
-      "a fraction of the risk read as the signed percent it prints",
     {"lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex",
      "PortfolixirWeb.Dashboard.Widgets.SnapshotComparison.percent_change/1"} =>
       "the snapshot comparison read's index (base 1) as the change in percent, " <>
@@ -591,12 +588,12 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "a figure that arrives as a Decimal, an integer, a float or a string " <>
         "as the Decimal the page prints, the same figure in another type; the " <>
         "reads it prints are typed Decimal",
-    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.points/1"} =>
-      "a prediction's fraction as the signed percentage points it prints",
     {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.probability/1"} =>
       "a prediction's stored probability (a fraction) as whole percent",
     {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.sign_class/1"} =>
-      "a fraction as a percent, to decide the sign the house format prints"
+      "a fraction as a percent, to decide the sign the house format prints",
+    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.two_places/1"} =>
+      "a prediction's fraction as the signed percent or percentage points it prints"
   }
 
   @input %{

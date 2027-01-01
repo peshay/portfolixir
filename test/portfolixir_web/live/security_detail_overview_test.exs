@@ -274,11 +274,11 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
 
     assert figures == [
              {"Letzter Kurs", "1.000,04 EUR (#{Calendar.strftime(day(0), "%d.%m.%Y")})"},
-             {"Tagesänderung", "0,0%"},
-             {"1J", "+25,0% nur Kurs"},
+             {"Tagesänderung", "0,0\u00A0%"},
+             {"1J", "+25,0\u00A0% nur Kurs"},
              {"Bestand", "10,0000 Stück Main Depot"},
              {"Wert", "10.000,40 EUR"},
-             {"Unrealisiert", "+2.000,40 +25,0% · gegen den Durchschnittseinstand"}
+             {"Unrealisiert", "+2.000,40 +25,0\u00A0% · gegen den Durchschnittseinstand"}
            ]
 
     assert classes(view, "[data-role='overview-day-change'] dd") == ["is-flat"]
@@ -286,7 +286,9 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
     assert classes(view, "[data-role='overview-unrealised'] dd") == ["is-positive"]
 
     percent = node!(view, "[data-role='overview-unrealised'] .overview-metric__sub span")
-    assert {text(percent), Floki.attribute(percent, "class")} == {"+25,0%", ["decimal-positive"]}
+
+    assert {text(percent), Floki.attribute(percent, "class")} ==
+             {"+25,0\u00A0%", ["decimal-positive"]}
   end
 
   # User story (#1149, Sprint 21 γ4; board 04 ③): As the operator reading a

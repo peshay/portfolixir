@@ -104,7 +104,7 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   test "„Tops und Flops“ draws the API's rows and one line for the rest", %{conn: conn} do
     seed!(20)
     path = lists!()
-    percent = &(Format.signed_percent(Decimal.new(&1["return"])) <> "%")
+    percent = &Format.signed_percentage(Decimal.new(&1["return"]))
     amount = &Format.signed_decimal(Decimal.new(&1["contribution"]), 2)
 
     for {query, window, returns, no_close, without} <- [

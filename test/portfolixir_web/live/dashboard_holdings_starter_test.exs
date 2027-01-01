@@ -113,7 +113,7 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
              ["Business reserve", "500.00 EUR"],
              ["Giro", "200.00 EUR"],
              ["Lombard credit line", "100.00 EUR"],
-             ["Overdrawn not in cash quote", "-50.00 EUR"]
+             ["Overdrawn not in cash quote", "−50.00 EUR"]
            ]
 
     assert texts(page, "#dashboard-cash-accounts th.num") == ["Balance"]
@@ -153,7 +153,8 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
     for {conn, rate, result, flows, multiple, rule} <- [
           {conn, "0.0%", "+2,500.00", "Net flows +1,000.00", "Multiple ×1.00",
            "Value without an exchange rate came into the total with its currency's first rate"},
-          {german(conn), "0,0%", "+2.500,00", "Nettoflüsse +1.000,00", "Multiplikator ×1,00",
+          {german(conn), "0,0\u00A0%", "+2.500,00", "Nettoflüsse +1.000,00",
+           "Multiplikator ×1,00",
            "Wert ohne Wechselkurs kam mit dem ersten Wechselkurs seiner Währung in die Summe"}
         ] do
       page = open(conn, starter_path!("holdings"))
@@ -213,7 +214,7 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
     axis = "#dashboard-performance-figure .chart-plot"
     values = texts(page, axis <> "__y [data-role='plot-value']")
     assert length(values) == 5
-    for value <- values, do: assert(value =~ ~r/^[+-]\d+\.\d%$/)
+    for value <- values, do: assert(value =~ ~r/^[+−]\d+\.\d%$/u)
     assert texts(page, axis <> "__x [data-role='plot-date']") == [from, to]
 
     assert has_element?(page, "#dashboard-performance-figure [phx-hook='ChartCrosshair']")

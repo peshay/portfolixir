@@ -117,7 +117,7 @@ defmodule PortfolixirWeb.DashboardDataNotesWidgetTest do
     actions = &element(page, "#{@notes} [data-role='#{&1}'] .data-note__actions")
 
     assert text(actions.("dq-negative-holdings")) ==
-             "Doomed Co. (Main Depot: -400.00 · total across depots -300.00)"
+             "Doomed Co. (Main Depot: −400.00 · total across depots −300.00)"
 
     assert controls(actions.("dq-negative-holdings")) ==
              [{"a", ["/securities/#{doomed.id}?tab=transactions"]}]

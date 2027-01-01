@@ -55,8 +55,8 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   # The API's block of the follow-on purchase of one sale (ADR-0057).
   defp api_block(sale), do: api_row(%{"include" => "reinvestment"}, sale)["reinvestment"]
 
-  defp percent(string), do: string |> Decimal.new() |> Format.signed_percent() |> Kernel.<>("%")
-  defp points(string), do: string |> Decimal.new() |> Format.signed_percent() |> Kernel.<>(" pp")
+  defp percent(string), do: string |> Decimal.new() |> Format.signed_percentage()
+  defp points(string), do: string |> Decimal.new() |> Format.signed_points()
   defp money(string), do: string |> Decimal.new() |> Format.decimal(2)
   defp signed_money(string), do: string |> Decimal.new() |> Format.signed_decimal(2)
 
@@ -231,7 +231,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
 
     api = api_span("security:#{bench.id}", sale, "1m")
     assert text(section, span(sale, "1m") <> " .hs-lead") == points(api["difference"])
-    assert text(section, span(sale, "1m") <> " .hs-lead") == "+8.0 pp"
+    assert text(section, span(sale, "1m") <> " .hs-lead") == "+8.0\u00A0pp"
 
     assert text(section, span(sale, "1m") <> " .stat__sub") ==
              "#{percent(api["security"]["return"])} vs. #{percent(api["benchmark"]["return"])}"
@@ -324,7 +324,8 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   #
   # Acceptance criteria:
   # - A rate reads with either separator, and with one trailing percent
-  #   sign, with or without spaces around it, as the number before it.
+  #   sign, with or without spaces around it, the page's no-break space among them,
+  #   as the number before it.
   # - Anything else is refused: a sign alone, text after the sign, a rate
   #   beyond the engine's bound, an exponent, a word.
   test "a fixed rate is read with or without its percent sign" do
@@ -332,9 +333,11 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
           {"3", "0.03"},
           {"3,5", "0.035"},
           {"2,5 %", "0.025"},
+          {"2,5\u00A0%", "0.025"},
           {"2.5%", "0.025"},
           {" 2.5 % ", "0.025"},
           {"3 %", "0.03"},
+          {"−2,5\u00A0%", "-0.025"},
           {"%", :error},
           {"2,5x", :error},
           {"2,5 %x", :error},
@@ -653,7 +656,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
 
     render_patch(view, "#{here}&hindsight=rate&hindsight_rate=3")
     section = assert_masked(view)
-    assert text(section, ".hs-group") =~ "Difference to 3.00 % p.a."
+    assert text(section, ".hs-group") =~ "Difference to 3.00% p.a."
     assert text(section, span(sale, "3m") <> " .hs-lead") =~ "pp"
 
     {:ok, view, _html} = live(conn, "#{tab(switch.sold)}&hindsight=reinvestment")

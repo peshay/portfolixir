@@ -541,7 +541,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       data-role="period-badge"
     >
       <span :if={@of} class="perf-badge-of"><%= of_view(@of) %>:</span>
-      <strong><%= signed_percent(@performance.ttwror) %>%</strong>
+      <strong><%= Format.signed_percentage(@performance.ttwror) %></strong>
       <span class="perf-badge-sep">·</span>
       <%!-- The money figure's sign is its own: a deposit before a
            fall gives a positive TTWROR and a money loss, and the
@@ -677,7 +677,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     )
   end
 
-  defp percent_or_dash(%Decimal{} = value), do: signed_percent(value) <> "%"
+  defp percent_or_dash(%Decimal{} = value), do: Format.signed_percentage(value)
   defp percent_or_dash(_nil), do: "—"
 
   # The costs line (ADR-0046, amended 2026-11-04; board 02, A): the payload's
@@ -966,7 +966,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
                      does not draw, as the drift table marks its own (the
                      S41 closing act). --%>
                 <td class="num" data-lead data-lead-label={gettext("TTWROR")} data-none={is_nil(row.ttwror)}>
-                  <%= if row.ttwror, do: "#{signed_percent(row.ttwror)}%", else: "—" %>
+                  <%= if row.ttwror, do: Format.signed_percentage(row.ttwror), else: "—" %>
                 </td>
                 <td class="num" data-label={pgettext("row pair", "Flows (%{currency})", currency: @currency)}><%= Format.money(row.net_flows) %></td>
                 <td :for={{cell, label} <- Enum.zip(cells, @overlay_labels)} class="num" data-label={label} data-none={not overlay_return?(cell)}><.overlay_cell cell={cell} /></td>
@@ -1006,7 +1006,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         date: point.date,
         close: close,
         label:
-          "#{signed_percent(point.cumulative_ttwror)}% · #{value_label(mode, point.value, base, currency)}" <>
+          "#{Format.signed_percentage(point.cumulative_ttwror)} · #{value_label(mode, point.value, base, currency)}" <>
             overlay_labels(lookups, point.date)
       }
     end)
@@ -1020,7 +1020,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp value_label(:value, value, %Decimal{} = base, currency) do
     if PrivacyMode.on?() do
       change = value |> Decimal.sub(base) |> Decimal.div(base)
-      gettext("Value %{percent}", percent: "#{signed_percent(change)}%")
+      gettext("Value %{percent}", percent: Format.signed_percentage(change))
     else
       "#{Format.money(value)} #{currency}"
     end
@@ -1036,8 +1036,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp overlay_labels(lookups, date) do
     Enum.map_join(lookups, "", fn {name, by_date, since} ->
       case Map.get(by_date, date) do
-        %Decimal{} = value -> " · #{name} #{signed_percent(value)}%" <> since_label(since)
-        nil -> ""
+        %Decimal{} = value ->
+          " · #{name} #{Format.signed_percentage(value)}" <> since_label(since)
+
+        nil ->
+          ""
       end
     end)
   end
@@ -1134,7 +1137,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   def benchmark_name({:security, security}), do: security.name
 
   def benchmark_name({:rate, rate}),
-    do: gettext("%{rate} % p.a.", rate: Format.plain_decimal(Decimal.mult(rate, 100), 2))
+    do:
+      gettext("%{rate} p.a.",
+        rate: Format.in_percent(Format.plain_decimal(Decimal.mult(rate, 100), 2))
+      )
 
   defp comparison_name(%{kind: :security, name: name}), do: name
   defp comparison_name(%{kind: :rate, annual_rate: rate}), do: benchmark_name({:rate, rate})
@@ -1183,7 +1189,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     assigns = assign(assigns, value: value, since: since)
 
     ~H"""
-    <span data-role="bench-return"><%= signed_percent(@value) %>%</span><span
+    <span data-role="bench-return"><%= Format.signed_percentage(@value) %></span><span
       :if={@since}
       class="perf-cell-since"
       data-role="bench-since"
@@ -1678,7 +1684,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   defp band_color(_band, _allocation, _ranks), do: nil
 
-  defp signed_percent(value), do: Format.signed_percent(value)
   defp signed_money(value), do: Format.signed_decimal(value, 2)
 
   defp perf_sign_class(value), do: value |> Format.displayed_percent_sign() |> flat_sign_class()

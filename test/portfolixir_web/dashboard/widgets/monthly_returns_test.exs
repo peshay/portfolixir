@@ -88,7 +88,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
 
   defp expected(calendar, unit) do
     [from, to] = for key <- ~w(start_date end_date), do: Date.from_iso8601!(calendar[key])
-    sign = %{"percent" => "%", "money" => " €"}[unit]
+    sign = %{"percent" => "\u00A0%", "money" => " €"}[unit]
 
     for %{"year" => year, "months" => months} = whole <- calendar["years"] do
       cells =
@@ -114,7 +114,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
   # Acceptance criteria:
   # - Each cell is the month's return or result of GET /api/v1/performance with
   #   calendar=true, and the year's figure the year's; the newest year first.
-  # - The per cent sign stands at its figure, as everywhere („+5,6%“).
+  # - The per cent sign stands at its figure, as everywhere („+5,6 %“).
   # - „Zeile“ draws every year, an L the newest four, and its foot counts the
   #   others.
   # - A month in which nothing was held reads „–“; one before the first booking
@@ -232,10 +232,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
 
     # Its name and its figure each carry the mark, of which a form draws one.
     assert text(march) == "Mär * +2,1 * angebrochener Monat, 17 von 31 Tagen"
-    assert text(april) == "Apr -0,4"
+    assert text(april) == "Apr −0,4"
 
-    assert attribute(march, "td", "title") == "03.2025: +2,1%, +204,50 EUR, 17 von 31 Tagen"
-    assert attribute(april, "td", "title") == "04.2025: -0,4%, -41,26 EUR"
+    assert attribute(march, "td", "title") == "03.2025: +2,1\u00A0%, +204,50 EUR, 17 von 31 Tagen"
+    assert attribute(april, "td", "title") == "04.2025: −0,4\u00A0%, −41,26 EUR"
 
     assert text(drawn, "[data-role='months-foot']") == "ganze Jahre * angebrochener Monat"
 
@@ -251,11 +251,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
     # The largest month, a small one beside it, the year's sum of 10; what each
     # reads, and what the switch offers.
     table = [
-      {"-9999.4", ["-9.999", "+205", "+10 €"], "in €"},
-      {"-9999.5", ["-10,0", "+0,2", "0,0"], "in Tsd. €"},
-      {"-999949", ["-999,9", "+0,2", "0,0"], "in Tsd. €"},
-      {"-999950", ["-1.000", "0", "0"], "in Tsd. €"},
-      {"-9999500", ["-10,0", "0,0", "0,0"], "in Mio. €"}
+      {"-9999.4", ["−9.999", "+205", "+10 €"], "in €"},
+      {"-9999.5", ["−10,0", "+0,2", "0,0"], "in Tsd. €"},
+      {"-999949", ["−999,9", "+0,2", "0,0"], "in Tsd. €"},
+      {"-999950", ["−1.000", "0", "0"], "in Tsd. €"},
+      {"-9999500", ["−10,0", "0,0", "0,0"], "in Mio. €"}
     ]
 
     drawn =
@@ -374,7 +374,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
       refute Floki.raw_html(drawn) =~ "204"
 
       assert attribute(hd(Floki.find(drawn, "td[title]")), "td", "title") ==
-               "01.2025: +2,1%, •••• EUR"
+               "01.2025: +2,1\u00A0%, •••• EUR"
     end
   end
 end

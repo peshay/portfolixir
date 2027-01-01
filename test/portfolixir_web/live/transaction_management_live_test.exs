@@ -347,10 +347,10 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
     {:ok, view, _html} = live(german(conn), "/transactions")
 
     for {in_view, chip, figure, balance} <- [
-          {"every account", nil, "-200,00 EUR", []},
+          {"every account", nil, "−200,00 EUR", []},
           {"the receiver", savings, "+200,00 EUR", ["200,00"]},
-          {"both", world.cash, "-200,00 EUR", []},
-          {"the sender", savings, "-200,00 EUR", ["800,00"]}
+          {"both", world.cash, "−200,00 EUR", []},
+          {"the sender", savings, "−200,00 EUR", ["800,00"]}
         ] do
       if chip, do: toggle(view, "account", chip.id)
       assert text(view, amount) == figure, in_view

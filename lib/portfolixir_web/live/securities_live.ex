@@ -2979,7 +2979,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # glued on — the Overview card's form of the same figure (DESIGN.md →
   # Amendment 2026-10-01 — Trades). Since #1060 both "%" columns of the tab
   # use it too.
-  defp signed_pa(%Decimal{} = fraction), do: Format.signed_percent(fraction) <> "%"
+  defp signed_pa(%Decimal{} = fraction), do: Format.signed_percentage(fraction)
 
   defp signed_pa(_none), do: "—"
 
@@ -4599,13 +4599,13 @@ defmodule PortfolixirWeb.SecuritiesLive do
   defp metric_value(value, :ratio), do: signed_ratio(value)
   # Volatility is a magnitude, not a direction: a leading "+" reads it as a
   # gain. The signed rendering is for the returns beside it.
-  defp metric_value(value, :magnitude), do: "#{Format.percent(value)}%"
+  defp metric_value(value, :magnitude), do: Format.percentage(value)
 
   defp signed_ratio(nil), do: "—"
 
   # The sign is the one the one-decimal percent shows (#1149): "0,0%", never
   # "+0,0%".
-  defp signed_ratio(%Decimal{} = value), do: "#{Format.signed_percent(value)}%"
+  defp signed_ratio(%Decimal{} = value), do: Format.signed_percentage(value)
 
   # The date a calendar fact could fall on, said the way it is known: a single
   # day, a range, or a month — each in the page's language (Sprint 19 U3).

@@ -296,28 +296,28 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
     assert elsewhere.("en") == %{
              "third accounts and a position" => [
                "Also changes: Side account 100.00 → 100.00 · Fund cash 60.00 → 30.00 · " <>
-                 "Heron in Depot 1 -5 shares · a set balance of Side account on 2025-04-01 absorbs 50.00"
+                 "Heron in Depot 1 −5 shares · a set balance of Side account on 2025-04-01 absorbs 50.00"
              ],
              "the source's own set balance" => [
                "Also changes: a set balance of First on 2025-04-30 absorbs 12.40"
              ],
              "two depots on one cash account" => [
                "Also changes: Broker cash 100.00 → 50.00 · Settled cash 1,000.00 → 1,000.00 · " <>
-                 "a set balance of Settled cash on 2025-08-01 absorbs -440.00"
+                 "a set balance of Settled cash on 2025-08-01 absorbs −440.00"
              ]
            }
 
     assert elsewhere.("de") == %{
              "third accounts and a position" => [
                "Ändert auch: Side account 100,00 → 100,00 · Fund cash 60,00 → 30,00 · " <>
-                 "Heron in Depot 1 -5 Stück · ein gesetzter Saldo von Side account am 01.04.2025 nimmt 50,00 auf"
+                 "Heron in Depot 1 −5 Stück · ein gesetzter Saldo von Side account am 01.04.2025 nimmt 50,00 auf"
              ],
              "the source's own set balance" => [
                "Ändert auch: ein gesetzter Saldo von First am 30.04.2025 nimmt 12,40 auf"
              ],
              "two depots on one cash account" => [
                "Ändert auch: Broker cash 100,00 → 50,00 · Settled cash 1.000,00 → 1.000,00 · " <>
-                 "ein gesetzter Saldo von Settled cash am 01.08.2025 nimmt -440,00 auf"
+                 "ein gesetzter Saldo von Settled cash am 01.08.2025 nimmt −440,00 auf"
              ]
            }
   end
@@ -370,14 +370,14 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
                "30.00 · 30.00 → 30.00",
                "0.00 · 0.00 → 0.00"
              ],
-             ["Kestrel", "-10 + 10 → 0", "0.00 · 60.00 → 0.00", "— · 0.00 → 100.00"],
+             ["Kestrel", "−10 + 10 → 0", "0.00 · 60.00 → 0.00", "— · 0.00 → 100.00"],
              ["Meridian", "1 + 7 → 8", "130.00 · 110.00 → 116.00", "0.00 · 0.00 → 0.00"],
              ["Meridian in Depot 5", "12 → 12", "105.00 → 102.67", "0.00 → 0.00"]
            ]
 
     assert narrow(english) == [
              "Heron 0.333333 + 0.333333 → 0.666667 Avg. cost: 30.00 · 30.00 → 30.00 Realized (moving avg.): 0.00 · 0.00 → 0.00",
-             "Kestrel -10 + 10 → 0 Avg. cost: 0.00 · 60.00 → 0.00 Realized (moving avg.): — · 0.00 → 100.00",
+             "Kestrel −10 + 10 → 0 Avg. cost: 0.00 · 60.00 → 0.00 Realized (moving avg.): — · 0.00 → 100.00",
              "Meridian 1 + 7 → 8 Avg. cost: 130.00 · 110.00 → 116.00 Realized (moving avg.): 0.00 · 0.00 → 0.00",
              "Meridian in Depot 5 12 → 12 Avg. cost: 105.00 → 102.67 Realized (moving avg.): 0.00 → 0.00"
            ]
@@ -440,14 +440,14 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
     assert flows.("en") == [
              ["2025-04-30", "absorbed by the set balance", "Interest First", "—"] ++
                ["12.40 EUR at the booked value"],
-             ["2025-03-03", "removed", "Inbound delivery · Heron Depot 2", "-10"] ++
+             ["2025-03-03", "removed", "Inbound delivery · Heron Depot 2", "−10"] ++
                ["— at the day's price"]
            ]
 
     assert flows.("de") == [
              ["30.04.2025", "vom gesetzten Saldo aufgenommen", "Zinsen First", "—"] ++
                ["12,40 EUR zum gebuchten Wert"],
-             ["03.03.2025", "entfällt", "Einlieferung · Heron Depot 2", "-10"] ++
+             ["03.03.2025", "entfällt", "Einlieferung · Heron Depot 2", "−10"] ++
                ["— zum Tageskurs"]
            ]
   end

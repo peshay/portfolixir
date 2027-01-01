@@ -109,7 +109,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
       </span>
       <span class="kpi-summary__item">
         <%= gettext("Cash quote") %>
-        <strong :if={@valuation}><%= Format.percent(@valuation.cash_quote) %>%</strong>
+        <strong :if={@valuation}><%= Format.percentage(@valuation.cash_quote) %></strong>
         <span :if={is_nil(@valuation)} class="value-skeleton" aria-hidden="true"></span>
       </span>
       <span class="kpi-summary__item">
@@ -119,7 +119,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
              placeholder, as on Holdings' card, never the old figure
              unmarked (Holdings labels it with its stale banner). --%>
         <strong :if={@performance} class={sign_class(@performance.ttwror)}>
-          <%= Format.signed_percent(@performance.ttwror) %>%
+          <%= Format.signed_percentage(@performance.ttwror) %>
         </strong>
         <strong
           :if={is_nil(@performance) and not @failed}

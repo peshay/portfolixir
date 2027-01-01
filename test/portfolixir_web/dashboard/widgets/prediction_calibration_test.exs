@@ -92,9 +92,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibrationTest do
     assert Floki.find(from, ".prediction-bands__why, .prediction-bands__counts") == []
 
     assert texts(from, "[data-role='prediction-bands'] tbody tr") == [
-             "0.50–0.59 1 55.0 % too few · 1 of 20",
+             "0.50–0.59 1 55.0% too few · 1 of 20",
              "0.60–0.69 0 — too few · 0 of 20",
-             "0.70–0.79 20 70.0 % 75.0 %",
+             "0.70–0.79 20 70.0% 75.0%",
              "0.80–0.89 0 — too few · 0 of 20",
              "0.90–0.99 0 — too few · 0 of 20"
            ]
@@ -118,19 +118,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibrationTest do
       )
 
     assert text(drawn, "[data-role='prediction-hit-rate'] .stat__sub") ==
-             "± 25,0 Pp Standardfehler · Ø angegeben 67,5 %"
+             "± 25,0\u00A0Pp Standardfehler · Ø angegeben 67,5\u00A0%"
 
     rows = [
-      {"Operator —", "100,0 % ± —"},
-      {"Agent alle Modelle", "66,7 % ± 33,3 Pp"},
-      {"Agent model-alpha-2", "100,0 % ± —"},
-      {"Agent model-alpha-3", "50,0 % ± 50,0 Pp"}
+      {"Operator —", "100,0\u00A0% ± —"},
+      {"Agent alle Modelle", "66,7\u00A0% ± 33,3\u00A0Pp"},
+      {"Agent model-alpha-2", "100,0\u00A0% ± —"},
+      {"Agent model-alpha-3", "50,0\u00A0% ± 50,0\u00A0Pp"}
     ]
 
     table =
       for row <- Floki.find(drawn, "#prediction-groups-table tbody tr") do
         [author, model, _resolved, _brier, _sharpness, hit_rate, _mean] = texts(row, "td")
-        {"#{author} #{model}", String.replace(hit_rate, "\u00A0", "")}
+        {"#{author} #{model}", String.replace(hit_rate, "±\u00A0", "±")}
       end
 
     assert table == rows

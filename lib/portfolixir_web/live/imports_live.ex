@@ -247,7 +247,7 @@ defmodule PortfolixirWeb.ImportsLive do
 
         <%= for entry <- @uploads.pp_file.entries do %>
           <p class="muted upload-progress">
-            <%= entry.client_name %> · <%= entry.progress %>%
+            <%= entry.client_name %> · <%= Format.in_percent(to_string(entry.progress)) %>
           </p>
           <%= for err <- upload_errors(@uploads.pp_file, entry) do %>
             <p class="alert-error"><%= error_to_string(err) %></p>

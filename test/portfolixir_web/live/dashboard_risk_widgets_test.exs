@@ -185,15 +185,17 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
         end
 
       assert Enum.map(drawn, &{elem(&1, 0), elem(&1, 2), elem(&1, 4)}) == [
-               {"Nordic Grid AB", "Equity", "above 10 %"},
-               {"Welt Index ETF", "ETF", "above 25 %"},
-               {"Helios Solar SE", "Equity", "above 10 %"},
-               {"Fjord Freight ASA", "Equity", "below 7 %"}
+               {"Nordic Grid AB", "Equity", "above 10%"},
+               {"Welt Index ETF", "ETF", "above 25%"},
+               {"Helios Solar SE", "Equity", "above 10%"},
+               {"Fjord Freight ASA", "Equity", "below 7%"}
              ]
 
       for {{name, weight, _class, value, _mark}, holding} <- Enum.zip(drawn, risk["top_holdings"]) do
         assert name == holding["security_name"]
-        assert weight == Format.plain_decimal(Decimal.new(holding["weight"]), 1) <> " %"
+
+        assert weight ==
+                 Format.in_percent(Format.plain_decimal(Decimal.new(holding["weight"]), 1))
 
         assert value ==
                  Format.money(Decimal.new(holding["market_value"])) <>
@@ -230,10 +232,12 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       m = Floki.find(page, "#dashboard-key-figures-2")
       figure = &Decimal.new(risk["metrics"][&1]["365d"]["value"])
 
-      assert text(m, "[data-slot='figure']") == Format.percent(figure.("volatility")) <> " %"
+      assert text(m, "[data-slot='figure']") == Format.percentage(figure.("volatility"))
 
       assert text(m, "[data-role='risk-m-max-drawdown'] dd") ==
-               Format.plain_signed_decimal(Decimal.mult(figure.("max_drawdown"), 100), 1) <> " %"
+               Format.in_percent(
+                 Format.plain_signed_decimal(Decimal.mult(figure.("max_drawdown"), 100), 1)
+               )
 
       assert text(m, "[data-role='risk-m-risk-adjusted-return'] dd") ==
                Format.plain_decimal(figure.("risk_adjusted_return"), 2)
@@ -369,7 +373,8 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       tab = conn |> open("/risk") |> document()
 
       assert text(tab, "#policy-findings tbody tr .policy-rule__line-sub") ==
-               "Line " <> Format.plain_decimal(Decimal.new(finding["threshold"]), 1) <> "\u00A0%"
+               "Line " <>
+                 Format.in_percent(Format.plain_decimal(Decimal.new(finding["threshold"]), 1))
 
       assert Enum.map(
                Floki.find(tab, "#policy-findings tbody tr"),

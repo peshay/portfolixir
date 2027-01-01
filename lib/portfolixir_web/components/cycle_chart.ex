@@ -408,7 +408,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
           "Gaps in the closes are skipped, never filled; the close on a halving day belongs to the new window."
         ),
         gettext(
-          "Top and low: the peak and the trough of the largest decline in the window; an open top is an anchor from 20 % below it. A low is one once the window closes; the low so far is a provisional one for the next top once the next low's band is past."
+          "Top and low: the peak and the trough of the largest decline in the window; an open top is an anchor from 20% below it. A low is one once the window closes; the low so far is a provisional one for the next top once the next low's band is past."
         ),
         gettext(
           "Band: time from the minimum to the maximum, price from the last factor to one log step further; the hull of the parts, no average."
@@ -867,7 +867,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
     days = gettext("%{days} d", days: obs.days)
 
     cond do
-      Map.get(obs, :change) -> days <> " · " <> Format.signed_percent(obs.change) <> " %"
+      Map.get(obs, :change) -> days <> " · " <> Format.signed_percentage(obs.change)
       Map.get(obs, :factor) -> days <> " · " <> factor_text(obs.factor)
       true -> days
     end
@@ -1243,7 +1243,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
     top_parts =
       case open do
         %{top: %{anchor: true} = top, max_drawdown: %Decimal{} = fall} ->
-          [gettext("%{change} from the top", change: Format.signed_percent(fall) <> "%")] ++
+          [gettext("%{change} from the top", change: Format.signed_percentage(fall))] ++
             if(days?, do: [after_top(Date.diff(low.date, top.date))], else: [])
 
         _no_anchor ->
@@ -1990,7 +1990,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
           name: gettext("High so far"),
           origin:
             gettext(
-              "day %{days} · becomes the top after a fall of 20 %, the window's deepest",
+              "day %{days} · becomes the top after a fall of 20%, the window's deepest",
               days: high.days
             ),
           provisional?: false,
@@ -2143,7 +2143,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
       )
 
   defp absent_text(:no_top_yet, _item),
-    do: gettext("waits until the open window's top anchors (a fall of 20 %)")
+    do: gettext("waits until the open window's top anchors (a fall of 20%)")
 
   defp absent_text(:low_not_final, _item),
     do: gettext("waits until the running cycle's low is final (at the next halving)")

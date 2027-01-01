@@ -35,6 +35,7 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
+  alias PortfolixirWeb.Format
 
   @income "#dashboard-income"
   @flows "#dashboard-external-flows"
@@ -148,7 +149,7 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
                do: [
                  row["security_name"] || "Interest",
                  Integer.to_string(row["payment_count"]),
-                 PortfolixirWeb.Format.date(Date.from_iso8601!(row["last_payment"])),
+                 Format.date(Date.from_iso8601!(row["last_payment"])),
                  money(row["gross"]),
                  part(row["tax"]),
                  money(row["net"])
@@ -404,10 +405,10 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
                ]
              )
 
-    assert hd(rows(page, @flows)) == ["#{last}", "1,700.00", "2,600.00", "-900.00"]
+    assert hd(rows(page, @flows)) == ["#{last}", "1,700.00", "2,600.00", "−900.00"]
     months = rows(press_year(view, @flows, last), @flows, "tr[data-month]")
     assert Enum.at(months, 0) == ["Jan", "1,200.00", "–", "1,200.00"]
-    assert Enum.at(months, 3) == ["Apr", "500.00", "2,600.00", "-2,100.00"]
+    assert Enum.at(months, 3) == ["Apr", "500.00", "2,600.00", "−2,100.00"]
     assert Enum.at(months, 1) == ["Feb", "–", "–", "–"]
 
     assert text(page, @flows <> " [data-role='external-flows-excluded'] .widget-warning__text") ==
@@ -459,10 +460,10 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
                ]
              )
 
-    assert hd(rows(page, @costs)) == ["#{last}", "9.90", "-15.00", "-5.10"]
+    assert hd(rows(page, @costs)) == ["#{last}", "9.90", "−15.00", "−5.10"]
     months = rows(press_year(view, @costs, last), @costs, "tr[data-month]")
     assert Enum.at(months, 1) == ["Feb", "9.90", "40.00", "49.90"]
-    assert Enum.at(months, 8) == ["Sep", "–", "-55.00", "-55.00"]
+    assert Enum.at(months, 8) == ["Sep", "–", "−55.00", "−55.00"]
 
     assert text(page, @costs <> " [data-role='costs-excluded'] .widget-warning__text") ==
              "2 costs without the rate of their day, in no figure: CHF"
@@ -504,7 +505,7 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
 
     assert rows(page, @trades) == [["#{last}", "+390.10"]]
     months = rows(press_year(view, @trades, last), @trades, "tr[data-month]")
-    assert Enum.slice(months, 1..3) == [["Feb", "–"], ["Mar", "+490.10"], ["Apr", "-100.00"]]
+    assert Enum.slice(months, 1..3) == [["Feb", "–"], ["Mar", "+490.10"], ["Apr", "−100.00"]]
 
     [short, long] = route["trades"]
 
@@ -517,7 +518,7 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
                "600.00",
                "500.00",
                "– not annualized, under one year of holding",
-               "-100.00 -16.7%"
+               "−100.00 −16.7%"
              ],
              [
                "Norrland Grid AB",
@@ -526,7 +527,7 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
                "10",
                "1,000.00",
                "1,490.10",
-               "#{signed_percent(long["annualized_return"])}%",
+               signed_percent(long["annualized_return"]),
                "+490.10 +49.0%"
              ]
            ]
@@ -579,7 +580,7 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   end
 
   defp signed_percent(fraction),
-    do: fraction |> Decimal.new() |> PortfolixirWeb.Format.signed_percent()
+    do: fraction |> Decimal.new() |> Format.signed_percentage()
 
   # Acceptance criteria:
   # - A sale that no rate converts, or that no rate can convert, is in no
@@ -841,8 +842,8 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
       |> Enum.find(&(&1["span"] == "3m"))
 
     if span["difference"],
-      do: signed_percent(span["difference"]) <> " pp",
-      else: signed_percent(span["security"]["return"]) <> "%"
+      do: Format.signed_points(Decimal.new(span["difference"])),
+      else: signed_percent(span["security"]["return"])
   end
 
   # Acceptance criteria:

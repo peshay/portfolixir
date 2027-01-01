@@ -173,7 +173,7 @@ defmodule PortfolixirWeb.SecuritiesHoldingsTabTest do
     view = holdings(conn, doomed)
 
     assert text(view, @table <> " > tbody [data-role='negative-holding']") == "negative quantity"
-    assert [["Main Depot negative quantity", "-500.0000" | _figures]] = rows(view)
+    assert [["Main Depot negative quantity", "−500.0000" | _figures]] = rows(view)
   end
 
   # User story (Sprint 20 β B3, board ux-design-2026-10-07/02-money-findings,
@@ -192,8 +192,8 @@ defmodule PortfolixirWeb.SecuritiesHoldingsTabTest do
     world = base_world(name: "Percent Books")
 
     for {conn, name, {quantity, price}, close, shown, colour} <- [
-          {german(conn), "Kestrel Robotik SE", {"40", "52.10"}, "61.85", ["+390,00", "+18,7%"],
-           "is-positive"},
+          {german(conn), "Kestrel Robotik SE", {"40", "52.10"}, "61.85",
+           ["+390,00", "+18,7\u00A0%"], "is-positive"},
           {conn, "Hairline Gain plc", {"1000", "100"}, "100.004", ["+4.00", "0.0%"], "is-flat"}
         ] do
       security = create_security!(name: name, ticker: nil)

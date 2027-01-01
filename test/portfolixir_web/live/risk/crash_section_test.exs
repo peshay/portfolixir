@@ -57,21 +57,31 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
     finished = section(world.view.id, world.bear, "rebounders")
 
     assert list_rows(finished) == [
-             ["Synthetic Faller in depot", "+50.0 %", "+38.9 pp", "Days to pre-crash close: 140"],
-             ["Synthetic Riser in depot", "+25.0 %", "+13.9 pp", "Days to pre-crash close: 0"],
-             ["Synthetic Outsider", "+12.5 %", "+1.4 pp", "Days to pre-crash close: not yet"]
+             [
+               "Synthetic Faller in depot",
+               "+50.0%",
+               "+38.9\u00A0pp",
+               "Days to pre-crash close: 140"
+             ],
+             [
+               "Synthetic Riser in depot",
+               "+25.0%",
+               "+13.9\u00A0pp",
+               "Days to pre-crash close: 0"
+             ],
+             ["Synthetic Outsider", "+12.5%", "+1.4\u00A0pp", "Days to pre-crash close: not yet"]
            ]
 
     assert text(finished, "[data-role=crash-window]") ==
              "Unnamed detected High 2022-01-03 → low 2022-10-12 " <>
-               "Synthetic Crash Index -25.0 % in EUR recovered on 2023-06-01 " <>
+               "Synthetic Crash Index −25.0% in EUR recovered on 2023-06-01 " <>
                "Recovery measured to 2023-01-12 (low + 3 months)"
 
     open = section(world.view.id, world.recent, "rebounders", "depot")
 
     assert list_rows(open) == [
-             ["Synthetic Riser", "+12.0 %", "+4.7 pp", "Days to pre-crash close: 0"],
-             ["Synthetic Faller", "+8.3 %", "+1.1 pp", "Days to pre-crash close: not yet"]
+             ["Synthetic Riser", "+12.0%", "+4.7\u00A0pp", "Days to pre-crash close: 0"],
+             ["Synthetic Faller", "+8.3%", "+1.1\u00A0pp", "Days to pre-crash close: not yet"]
            ]
 
     assert text(open, "[data-role=crash-window]") =~
@@ -102,20 +112,20 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
     for {name, view_id, window, list, universe, english, german} <- [
           {"a fall over the catalogue", world.view.id, world.bear, "losers", "catalogue",
            "Basis: EUR price return from the window's high to its low · dashed: crash " <>
-             "benchmark, same days (-25.0 %) · only securities in the catalogue.",
+             "benchmark, same days (−25.0%) · only securities in the catalogue.",
            "Grundlage: Kursrendite in EUR, Hoch bis Tief des Fensters · gestrichelt: " <>
-             "Crash-Benchmark, dieselben Tage (-25,0 %) · nur Wertpapiere im Katalog."},
+             "Crash-Benchmark, dieselben Tage (−25,0\u00A0%) · nur Wertpapiere im Katalog."},
           {"a finished recovery over what is held today", nil, world.bear, "rebounders", "depot",
            "Basis: EUR rise from own low to the recovery span's end · dashed: crash " <>
-             "benchmark (+11.1 %) · only securities held today.",
+             "benchmark (+11.1%) · only securities held today.",
            "Grundlage: Anstieg in EUR vom eigenen Tief bis zum Ende der Erholungsspanne · " <>
-             "gestrichelt: Crash-Benchmark (+11,1 %) · nur heute gehaltene Wertpapiere."},
+             "gestrichelt: Crash-Benchmark (+11,1\u00A0%) · nur heute gehaltene Wertpapiere."},
           {"an open recovery over what the view holds", world.view.id, world.recent, "rebounders",
            "depot",
            "Basis: EUR rise from own low to the last close (#{day(0)}), span open · dashed: " <>
-             "crash benchmark (+7.3 %) · only securities the view holds today.",
+             "crash benchmark (+7.3%) · only securities the view holds today.",
            "Grundlage: Anstieg in EUR vom eigenen Tief bis zum letzten Schluss (#{today_de}), " <>
-             "Spanne offen · gestrichelt: Crash-Benchmark (+7,3 %) · nur heute gehaltene " <>
+             "Spanne offen · gestrichelt: Crash-Benchmark (+7,3\u00A0%) · nur heute gehaltene " <>
              "Wertpapiere der Ansicht."},
           {"a fall before the crash benchmark's first close", nil, unpriced, "losers",
            "catalogue",
@@ -211,26 +221,26 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
                "unnamed",
                "High #{day(-20)} → low #{day(-5)} provisional",
                "detected Gap, days: 15 Name",
-               "-12.2 % ongoing"
+               "−12.2% ongoing"
              ],
              [
                "unnamed",
                "High #{day(-60)} → low #{day(-40)}",
                "detected Gap, days: 20 Name",
-               "-15.4 % recovered on #{day(-20)}"
+               "−15.4% recovered on #{day(-20)}"
              ],
              ["Synthetic War", "High 2022-02-24 → low 2022-03-09", "manual Edit Delete", "—"],
              [
                "Synthetic Bear",
                "High 2022-01-03 → low 2022-10-12",
                "detected Gap, days: 282 Rename Delete name",
-               "-25.0 % recovered on 2023-06-01"
+               "−25.0% recovered on 2023-06-01"
              ],
              [
                "unnamed",
                "High 2020-02-19 → low 2020-03-23",
                "detected Gap, days: 148 Name",
-               "-30.0 % recovered on 2020-08-18"
+               "−30.0% recovered on 2020-08-18"
              ]
            ]
 

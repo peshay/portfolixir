@@ -62,9 +62,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
 
     for {size, cells, heads} <- [
           {"L",
-           ["Synthetic Fund", "Abstand -25,0%", "", "52W-Hoch 120,00", "max. Rückgang -40,0%"],
+           [
+             "Synthetic Fund",
+             "Abstand −25,0\u00A0%",
+             "",
+             "52W-Hoch 120,00",
+             "max. Rückgang −40,0\u00A0%"
+           ],
            [{"Wertpapier", nil}, {"Abstand", "2"}, {"52W-Hoch", nil}, {"Größter Rückgang", nil}]},
-          {"XL", ["Synthetic Fund", "Abstand -25,0%", "52W-Hoch 120,00", "max. Rückgang -40,0%"],
+          {"XL",
+           [
+             "Synthetic Fund",
+             "Abstand −25,0\u00A0%",
+             "52W-Hoch 120,00",
+             "max. Rückgang −40,0\u00A0%"
+           ],
            [{"Wertpapier", nil}, {"Abstand", nil}, {"52W-Hoch", nil}, {"Größter Rückgang", nil}]}
         ] do
       page = draw(size, rows)
@@ -163,7 +175,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
       assert Enum.map(highs, &text/1) == currencies
       assert Enum.map(highs, &length(Floki.find(&1, ".pf-mask"))) == Enum.map(rows, fn _ -> 1 end)
       refute Floki.raw_html(page) =~ ~r/120,00|60,00/
-      assert "-25,0%" in texts(page, "[data-role='distance-value']")
+      assert "−25,0\u00A0%" in texts(page, "[data-role='distance-value']")
     end
   end
 end

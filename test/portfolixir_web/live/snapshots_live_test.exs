@@ -100,13 +100,13 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
        "Alles · #{damals}"},
       {@comparison <> "[data-role='kpi-real']",
        "Real (TTWROR since the as-of date) +2.6% net, all costs included",
-       "Real (TTWROR seit Stichtag) +2,6% netto, alle Kosten enthalten"},
+       "Real (TTWROR seit Stichtag) +2,6\u00A0% netto, alle Kosten enthalten"},
       {@comparison <> "[data-role='kpi-frozen']",
        "Frozen (hold) +9.1% Buy-and-hold of the holdings frozen on #{then}: 550.00 → 600.00 EUR",
-       "Eingefroren (Halten) +9,1% Buy-and-hold der am #{damals} eingefrorenen Bestände: 550,00 → 600,00 EUR"},
+       "Eingefroren (Halten) +9,1\u00A0% Buy-and-hold der am #{damals} eingefrorenen Bestände: 550,00 → 600,00 EUR"},
       {@comparison <> "#comparison-costs > .stat:first-child",
        "Real before transaction costs +8.3% fees and taxes on trades excluded",
-       "Real vor Transaktionskosten +8,3% Gebühren und Steuern auf Handelsgeschäfte ausgenommen"},
+       "Real vor Transaktionskosten +8,3\u00A0% Gebühren und Steuern auf Handelsgeschäfte ausgenommen"},
       {@comparison <> "#comparison-costs > .stat:last-child",
        "Transaction costs 40.00 EUR Earned back? Behind even before costs",
        "Transaktionskosten 40,00 EUR Wieder eingespielt? Auch vor Kosten zurück"},
@@ -154,7 +154,7 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
     # Every seventh day from the snapshot's on, and today.
     assert texts(view, @comparison <> "[data-role='comparison-table'] tbody tr") == [
              "#{then} 550.00 0.0% 0.0%",
-             "#{iso.(day(-13))} 550.00 0.0% -5.3%",
+             "#{iso.(day(-13))} 550.00 0.0% −5.3%",
              "#{iso.(day(-6))} 600.00 +9.1% +2.6%",
              "#{iso.(day(0))} 600.00 +9.1% +2.6%"
            ]

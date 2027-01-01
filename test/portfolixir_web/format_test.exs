@@ -13,11 +13,15 @@ defmodule PortfolixirWeb.FormatTest do
   #
   # Acceptance criteria:
   # - German groups thousands with "." and writes a decimal comma, English the
-  #   reverse; a negative sign stands before the grouped digits.
+  #   reverse; the sign of a loss stands before the grouped digits and is the
+  #   true minus (U+2212), as wide as the plus (Sprint 46 F2; ADR-0062's third
+  #   amendment of 2027-01-01, point 2). What code reads back never comes from
+  #   here: an input's value is `DecimalInput.value/2`'s, with the hyphen, an
+  #   attribute's `amount_attribute/1`'s.
   # - Money shows two decimals, a percent one; a decimal and a signed decimal
   #   the asked number of places; a native amount at least two places and every
   #   further digit it carries, so a fraction of a cent never reads as zero.
-  # - A percent takes a fraction; the percent sign is left to the caller.
+  # - A percent takes a fraction; `percentage/2` and its kin set its unit.
   # - The signed forms carry an explicit "+" for a gain.
   # - The sign is decided on the figure as displayed: one that rounds to zero
   #   reads without a sign from either side, Decimal's negative zero included.
@@ -26,14 +30,14 @@ defmodule PortfolixirWeb.FormatTest do
       # {figure, German, English}
       {"1234567.891", "1.234.567,89", "1,234,567.89"},
       {"4250", "4.250,00", "4,250.00"},
-      {"-98765.4", "-98.765,40", "-98,765.40"},
-      {"-1234.5", "-1.234,50", "-1,234.50"},
+      {"-98765.4", "−98.765,40", "−98,765.40"},
+      {"-1234.5", "−1.234,50", "−1,234.50"},
       {"0.5", "0,50", "0.50"},
       {"12", "12,00", "12.00"},
       {"0", "0,00", "0.00"},
       {"0.004", "0,00", "0.00"},
       {"0.005", "0,01", "0.01"},
-      {"-0.005", "-0,01", "-0.01"},
+      {"-0.005", "−0,01", "−0.01"},
       {"-0.0049", "0,00", "0.00"},
       {"-0", "0,00", "0.00"}
     ])
@@ -58,7 +62,7 @@ defmodule PortfolixirWeb.FormatTest do
           {"999999.4", "999.999", "999,999"},
           {"1000000", "1,00 Mio.", "1.00m"},
           {"1749900.55", "1,75 Mio.", "1.75m"},
-          {"-9337080", "-9,34 Mio.", "-9.34m"},
+          {"-9337080", "−9,34 Mio.", "−9.34m"},
           {"18000000", "18,0 Mio.", "18.0m"},
           {"123456789", "123 Mio.", "123m"},
           {"1234567890", "1.235 Mio.", "1,235m"}
@@ -96,8 +100,8 @@ defmodule PortfolixirWeb.FormatTest do
       {"0.49", "0", "0", "0", :zero},
       {"0", "0", "0", "0", :zero},
       {"-0.49", "0", "0", "0", :zero},
-      {"-0.5", "-1", "-1", "-1", :negative},
-      {"-21930.4", "-21.930", "-21,930", "-21.930", :negative}
+      {"-0.5", "−1", "−1", "−1", :negative},
+      {"-21930.4", "−21.930", "−21,930", "−21.930", :negative}
     ]
 
     assert_figures(
@@ -115,13 +119,13 @@ defmodule PortfolixirWeb.FormatTest do
     assert_figures(&Format.percent/2, [
       {"0.185", "18,5", "18.5"},
       {"3", "300,0", "300.0"},
-      {"-1.5", "-150,0", "-150.0"},
+      {"-1.5", "−150,0", "−150.0"},
       {"12.3456", "1.234,6", "1,234.6"},
-      {"-0.051", "-5,1", "-5.1"},
+      {"-0.051", "−5,1", "−5.1"},
       {"0", "0,0", "0.0"},
       {"0.00004", "0,0", "0.0"},
       {"0.0005", "0,1", "0.1"},
-      {"-0.0005", "-0,1", "-0.1"},
+      {"-0.0005", "−0,1", "−0.1"},
       {"-0.00049", "0,0", "0.0"},
       {"-0", "0,0", "0.0"}
     ])
@@ -131,12 +135,12 @@ defmodule PortfolixirWeb.FormatTest do
     assert_figures(&Format.signed_percent/2, [
       {"0.2707", "+27,1", "+27.1"},
       {"12.345", "+1.234,5", "+1,234.5"},
-      {"-0.051", "-5,1", "-5.1"},
+      {"-0.051", "−5,1", "−5.1"},
       {"0", "0,0", "0.0"},
       {"0.0004", "0,0", "0.0"},
       {"-0.0004", "0,0", "0.0"},
       {"0.0005", "+0,1", "+0.1"},
-      {"-0.0005", "-0,1", "-0.1"}
+      {"-0.0005", "−0,1", "−0.1"}
     ])
   end
 
@@ -203,17 +207,30 @@ defmodule PortfolixirWeb.FormatTest do
     assert_figures(&Format.decimal(&1, 4, &2), [{"1234.5678", "1.234,5678", "1,234.5678"}])
   end
 
+  test "a figure that rounds to zero has no sign, whichever function prints it" do
+    for form <- [
+          &Format.decimal(&1, 2, &2),
+          &Format.plain_decimal(&1, 2, &2),
+          &Format.plain_signed_decimal(&1, 2, &2)
+        ],
+        do: assert_figures(form, [{"-0.004", "0,00", "0.00"}, {"-0.005", "−0,01", "−0.01"}])
+  end
+
+  test "an attribute code reads keeps the hyphen" do
+    assert Format.amount_attribute(Decimal.new("-1234.50")) == "-1234.50"
+  end
+
   test "signed decimal: a plus on a gain, no sign on a zero" do
     assert_figures(&Format.signed_decimal(&1, 2, &2), [
       {"500", "+500,00", "+500.00"},
       {"1234.5", "+1.234,50", "+1,234.50"},
-      {"-500", "-500,00", "-500.00"},
-      {"-1234.5", "-1.234,50", "-1,234.50"},
+      {"-500", "−500,00", "−500.00"},
+      {"-1234.5", "−1.234,50", "−1,234.50"},
       {"0", "0,00", "0.00"},
       {"0.004", "0,00", "0.00"},
       {"-0.004", "0,00", "0.00"},
       {"0.005", "+0,01", "+0.01"},
-      {"-0.005", "-0,01", "-0.01"}
+      {"-0.005", "−0,01", "−0.01"}
     ])
   end
 
@@ -223,7 +240,7 @@ defmodule PortfolixirWeb.FormatTest do
       {"2000.000000", "2.000,00", "2,000.00"},
       {"1850.5", "1.850,50", "1,850.50"},
       {"0.004", "0,004", "0.004"},
-      {"-0.0015", "-0,0015", "-0.0015"}
+      {"-0.0015", "−0,0015", "−0.0015"}
     ])
   end
 
@@ -454,7 +471,7 @@ defmodule PortfolixirWeb.FormatTest do
 
     PrivacyMode.put(false)
     assert Format.money(big, "de") == "88.307,02"
-    assert Format.signed_decimal(small, 2, "en") == "-19.50"
+    assert Format.signed_decimal(small, 2, "en") == "−19.50"
     assert Format.exact(Decimal.new("30"), "en") == "30"
   end
 
@@ -479,7 +496,7 @@ defmodule PortfolixirWeb.FormatTest do
           {"0.12345", "0,1235", "0.1235"},
           {"0.001234", "0,00123", "0.00123"},
           {"0.000045", "0,000045", "0.000045"},
-          {"-0.000045", "-0,000045", "-0.000045"},
+          {"-0.000045", "−0,000045", "−0.000045"},
           {"0", "0,00", "0.00"}
         ] do
       figure = Decimal.new(stored)

@@ -154,7 +154,7 @@ defmodule PortfolixirWeb.DashboardAxisStartLiveTest do
   end
 
   defp attribute_of(node, name), do: node |> Floki.attribute(name) |> hd()
-  defp number(text), do: text |> Float.parse() |> elem(0)
+  defp number(text), do: text |> String.replace("−", "-") |> Float.parse() |> elem(0)
 
   # The line's y per drawn day, from the chart's own payload: `[iso date,
   # display, x, y, date]` per point.
@@ -241,7 +241,7 @@ defmodule PortfolixirWeb.DashboardAxisStartLiveTest do
 
     assert [_ | _] = labels = texts(private, @figure <> " [data-role='plot-value']")
     assert Enum.reject(labels, &String.ends_with?(&1, "%")) == []
-    assert name(private) =~ ~r/^Value over time · axis from -?[\d.]+%, not from 0$/
+    assert name(private) =~ ~r/^Value over time · axis from −?[\d.]+%, not from 0$/u
   end
 
   # User story (I43; board 01 ④, „ab 0“; ADR-0062's amendment of 2027-01-01,
@@ -297,7 +297,7 @@ defmodule PortfolixirWeb.DashboardAxisStartLiveTest do
 
     table = [
       {"plain", fn -> :ok end, 0, "0"},
-      {"overdrawn on two days", fn -> overdraw!(world) end, 2, "-2,500"}
+      {"overdrawn on two days", fn -> overdraw!(world) end, 2, "−2,500"}
     ]
 
     for {row, book, below, lowest} <- table do

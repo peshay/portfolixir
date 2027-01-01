@@ -116,8 +116,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PositionsTest do
                {"Falling Test Works", "cell-name"},
                {"FTW001", nil},
                {"USD", nil},
-               {"-200.00 USD", "num is-negative"},
-               {"-20.0%", "num is-negative"}
+               {"−200.00 USD", "num is-negative"},
+               {"−20.0%", "num is-negative"}
              ],
              [
                {"Level Test Works", "cell-name"},

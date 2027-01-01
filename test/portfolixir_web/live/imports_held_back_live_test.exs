@@ -106,7 +106,7 @@ defmodule PortfolixirWeb.ImportsHeldBackLiveTest do
                "2026-03-13",
                "Buy",
                "Coupon-Cash · Larkspur Rail AG 4,00 % Anleihe 2031",
-               "-9,950.00 EUR"
+               "−9,950.00 EUR"
              ],
              [
                "2026-06-30",
@@ -250,7 +250,7 @@ defmodule PortfolixirWeb.ImportsHeldBackLiveTest do
                "2026-04-14",
                "Buy",
                "Refund-Cash · Larkspur Rail AG 4,00 % Anleihe 2031",
-               "-1,000.00 EUR"
+               "−1,000.00 EUR"
              ]
            ]
 

@@ -61,6 +61,7 @@ defmodule PortfolixirWeb.RiskLiveTest do
     metric = &text(view, "#risk-metrics [data-role='risk-metric-#{&1}'] strong")
     year = &risk.metrics[&1]["365d"].value
 
+    # The unit is a part of its own beside the large figure.
     assert metric.("volatility") == Format.percent(year.(:volatility)) <> " %"
 
     assert metric.("max-drawdown") ==
@@ -74,8 +75,8 @@ defmodule PortfolixirWeb.RiskLiveTest do
 
     # 20 × ~100 of ~10000: above 10 % → the stock's hard threshold, in words.
     row = &"#risk-top-holdings tr[data-security-id='#{&1.id}']"
-    assert text(view, row.(world.big) <> " [data-severity='hard']") == "above 10 %"
-    assert text(view, row.(world.etf) <> " [data-severity='warn']") == "above 25 %"
+    assert text(view, row.(world.big) <> " [data-severity='hard']") == "above 10%"
+    assert text(view, row.(world.etf) <> " [data-severity='warn']") == "above 25%"
     assert has_element?(view, row.(world.etf) <> " td", "ETF")
     refute has_element?(view, "#risk-top-holdings td", "equity")
 

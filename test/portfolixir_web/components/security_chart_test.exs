@@ -325,13 +325,13 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
             {"a price in German", "de", series(["1041.4"]), [], ["1.041,40 EUR"], "02.03.2026"},
             {"no currency", "en", series(["7"]), [currency_code: ""], ["7.00"], "2026-03-02"},
             {"the percent view", "de", series(["100", "110", "95"]), [percent_mode?: true],
-             ["0,0%", "+10,0%", "-5,0%"], "02.03.2026"},
+             ["0,0\u00A0%", "+10,0\u00A0%", "−5,0\u00A0%"], "02.03.2026"},
             {"a series in percent", "en", series(["8"]), [value_mode: :percent_values], ["+8.0%"],
              "2026-03-02"},
             {"a label on amounts", "en", labelled.("+8.0% · 83,281.47 EUR"), [],
              ["+8.0% · 83,281.47 EUR"], "2026-05-15"},
-            {"a label on percents", "de", labelled.("+8,0% · 1.080,00 EUR"),
-             [value_mode: :percent_values], ["+8,0% · 1.080,00 EUR"], "15.05.2026"}
+            {"a label on percents", "de", labelled.("+8,0\u00A0% · 1.080,00 EUR"),
+             [value_mode: :percent_values], ["+8,0\u00A0% · 1.080,00 EUR"], "15.05.2026"}
           ] do
         html = in_locale(locale, fn -> chart([], [quotes: quotes] ++ opts) end)
 
@@ -364,13 +364,15 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
       for {locale, closes, opts, values} <- [
             {"de", ["10000", "20000"], [], ~w(9.500 12.250 15.000 17.750 20.500)},
             {"en", ["10000", "20000"], [], ~w(9,500 12,250 15,000 17,750 20,500)},
-            {"de", ["-20000", "-10000"], [], ~w(-20.500 -17.750 -15.000 -12.250 -9.500)},
+            {"de", ["-20000", "-10000"], [], ~w(−20.500 −17.750 −15.000 −12.250 −9.500)},
             {"de", ["100", "120"], [], ~w(99,00 104,50 110,00 115,50 121,00)},
             {"de", ["0.4", "0.6"], [], ~w(0,3900 0,4450 0,5000 0,5550 0,6100)},
             {"en", ["0", "10"], [price_axis?: true], ~w(0.0000 2.63 5.25 7.88 10.50)},
-            {"de", ["0", "8"], percent, ~w(-0,4% +1,8% +4,0% +6,2% +8,4%)},
-            {"en", ["0", "8"], percent, ~w(-0.4% +1.8% +4.0% +6.2% +8.4%)},
-            {"de", ["-1", "1"], percent, ~w(-1,1% -0,6% 0,0% +0,6% +1,1%)}
+            {"de", ["0", "8"], percent,
+             ~w(−0,4\u00A0% +1,8\u00A0% +4,0\u00A0% +6,2\u00A0% +8,4\u00A0%)},
+            {"en", ["0", "8"], percent, ~w(−0.4% +1.8% +4.0% +6.2% +8.4%)},
+            {"de", ["-1", "1"], percent,
+             ~w(−1,1\u00A0% −0,6\u00A0% 0,0\u00A0% +0,6\u00A0% +1,1\u00A0%)}
           ] do
         html = in_locale(locale, fn -> chart(closes, opts) end)
         row = "#{locale} #{inspect(closes)}"
@@ -424,12 +426,12 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
       PrivacyMode.put(true)
 
       for {closes, opts, values, shown} <- [
-            {["0", "5000", "5500", "6000"], [], ~w(-106.0% -73.0% -40.0% -7.0% +26.0%),
-             ~w(-100.0% 0.0% +10.0% +20.0%)},
+            {["0", "5000", "5500", "6000"], [], ~w(−106.0% −73.0% −40.0% −7.0% +26.0%),
+             ~w(−100.0% 0.0% +10.0% +20.0%)},
             {["0", "5000", "5500", "6000"], [price_axis?: true],
-             ~w(-100.0% -68.5% -37.0% -5.5% +26.0%), ~w(-100.0% 0.0% +10.0% +20.0%)},
-            {["-200", "5000", "6000"], [], ~w(-110.2% -76.1% -42.0% -7.9% +26.2%),
-             ~w(-104.0% 0.0% +20.0%)},
+             ~w(−100.0% −68.5% −37.0% −5.5% +26.0%), ~w(−100.0% 0.0% +10.0% +20.0%)},
+            {["-200", "5000", "6000"], [], ~w(−110.2% −76.1% −42.0% −7.9% +26.2%),
+             ~w(−104.0% 0.0% +20.0%)},
             {["0", "-25", "-10"], [], [], ~w(— — —)}
           ] do
         html = chart(closes, opts)
@@ -481,9 +483,9 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
             {"a series in percent", false, ["5", "8", "10"],
              [value_mode: :percent_values, zero_line?: true], {0, "Price chart"}},
             {"the percent view", false, ["100", "110", "120"], [percent_mode?: true],
-             {1, "Price chart · axis from -1.0%, not from 0"}},
+             {1, "Price chart · axis from −1.0%, not from 0"}},
             {"the privacy mode", true, ["100", "110", "120"], [],
-             {1, "Price chart · axis from -1.0%, not from 0"}},
+             {1, "Price chart · axis from −1.0%, not from 0"}},
             {"the privacy mode from a price of 0", true, ["0", "5000", "6000"], price,
              {0, "Price chart"}}
           ] do

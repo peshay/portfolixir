@@ -196,7 +196,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       expected = [
         {"Result · " <> label, signed(read["result"])},
         {money_weighted, signed_percent(read[key])},
-        {"Cash quote", Format.percent(Decimal.new(valuation["cash_quote"])) <> " %"}
+        {"Cash quote", Format.percentage(Decimal.new(valuation["cash_quote"]))}
       ]
 
       assert {label, companions(view, medium)} == {label, expected}
@@ -256,8 +256,8 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
 
     assert Decimal.equal?(last_point(view, large), Decimal.new(read["ttwror"]))
     ticks = texts(view, large <> " [data-slot='body'] [data-role='plot-value']")
-    assert Enum.all?(ticks, &String.ends_with?(&1, " %"))
-    assert Enum.any?(ticks, &(&1 =~ ~r/^0(\.0+)? %$/))
+    assert Enum.all?(ticks, &String.ends_with?(&1, "%"))
+    assert Enum.any?(ticks, &(&1 =~ ~r/^0(\.0+)?%$/))
   end
 
   # User story (#1670, ADR-0034, amendment of 2026-12-24):
@@ -411,7 +411,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     year = Clock.today().year - 4
 
     for {period, body, change, sign, line} <- [
-          {"1d", @one_day, "-10.0% TTWROR · 1D", "is-negative", "TTWROR · #{today} – #{today}"},
+          {"1d", @one_day, "−10.0% TTWROR · 1D", "is-negative", "TTWROR · #{today} – #{today}"},
           {"year:#{year}", "No day in this period: no line", "0.0% TTWROR · #{year}", "is-flat",
            "TTWROR · #{year}"}
         ] do
@@ -514,6 +514,6 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
 
     assert slot(view, return, "figure") == signed_percent(read["ttwror"])
     ticks = texts(view, return <> " [data-role='plot-value']")
-    assert ticks != [] and Enum.all?(ticks, &(&1 =~ ~r/\d %$/))
+    assert ticks != [] and Enum.all?(ticks, &(&1 =~ ~r/\d%$/))
   end
 end

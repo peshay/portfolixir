@@ -243,7 +243,7 @@ defmodule PortfolixirWeb.ImportsFileErrorsTest do
     end
 
     booked =
-      "Kauf vom 03.03.2026, Arbolia Inc., 10 Stück, -1.003,00 EUR auf Test-Cash, von Hand erfasst"
+      "Kauf vom 03.03.2026, Arbolia Inc., 10 Stück, −1.003,00 EUR auf Test-Cash, von Hand erfasst"
 
     refused =
       "Eintrag 2: Buchung mit einer negativen Gebühr (-2,00): Eine Gebührenerstattung bucht " <>
@@ -263,7 +263,7 @@ defmodule PortfolixirWeb.ImportsFileErrorsTest do
     assert warnings.(conn) =~
              "Entry 2: booking with a negative fee (-2.00): the import does not book a fee " <>
                "refund yet — already booked: Buy of 2026-03-03, Arbolia Inc., 10 shares, " <>
-               "-1,003.00 EUR on Test-Cash, entered by hand. Do not enter the booking again. " <>
+               "−1,003.00 EUR on Test-Cash, entered by hand. Do not enter the booking again. " <>
                "Entry 3:"
 
     by_hand!.()

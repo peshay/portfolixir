@@ -101,7 +101,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     for {ttwror, result, badge, return, money, amount} <- [
           {"0.000004", "0.004", "is-flat", "0.0%", "is-flat", "0.00 EUR"},
           {"-0.000004", "-0.004", "is-flat", "0.0%", "is-flat", "0.00 EUR"},
-          {"0.05", "-12.5", "is-positive", "+5.0%", "is-negative", "-12.50 EUR"}
+          {"0.05", "-12.5", "is-positive", "+5.0%", "is-negative", "−12.50 EUR"}
         ] do
       html =
         render_component(&PerformanceSection.badge/1,
@@ -146,9 +146,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     for {selectors, benchmarks} <- [
           {[quoted], ["Quoted Fund"]},
           {[unquoted, second], ["Second Fund"]},
-          {["security:9223372036854775807", "security:x", "bogus", "rate:0.02"], ["2.00 % p.a."]},
+          {["security:9223372036854775807", "security:x", "bogus", "rate:0.02"], ["2.00% p.a."]},
           {["rate:10.000001", "rate:x"], []},
-          {["rate:-0.025", quoted, second], ["-2.50 % p.a.", "Quoted Fund"]},
+          {["rate:-0.025", quoted, second], ["−2.50% p.a.", "Quoted Fund"]},
           {[third, unquoted, second, quoted], ["Third Fund", "Second Fund"]},
           {nil, []}
         ] do
@@ -222,7 +222,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     for {name, delta, window, tone, difference, rates} <- [
           {"ahead over a year", "50", @year, ["is-positive"], "+50.00 EUR",
            "IRR: +21.0% vs +11.0%"},
-          {"behind, a day under a year", "-12.5", months, ["is-negative"], "-12.50 EUR",
+          {"behind, a day under a year", "-12.5", months, ["is-negative"], "−12.50 EUR",
            "MWR: +4.0% vs +3.0%"},
           {"level", "0.004", @year, ["is-flat"], "0.00 EUR", "IRR: +21.0% vs +11.0%"}
         ] do

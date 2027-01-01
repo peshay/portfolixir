@@ -414,7 +414,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   def info_lines do
     [
       gettext(
-        "A window opens once the crash benchmark closes 5 % or more below its high: a dip, and from 10 % a crash. It starts on the last day at the high and ends on the lowest close before the recovery, the earliest of equal lows."
+        "A window opens once the crash benchmark closes 5% or more below its high: a dip, and from 10% a crash. It starts on the last day at the high and ends on the lowest close before the recovery, the earliest of equal lows."
       ),
       gettext(
         "Detected in the benchmark's currency, listed in EUR at each close's exchange rate; splits adjusted."
@@ -791,7 +791,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       </span>
       <span :if={@window.kind == "detected" and @benchmark}>
         <%= @benchmark.name %>
-        <b class={sign_class(@window.decline)}><%= Format.signed_percent(@window.decline) %> %</b>
+        <b class={sign_class(@window.decline)}><%= Format.signed_percentage(@window.decline) %></b>
         <%= gettext("in %{currency}", currency: @benchmark.currency_code) %>
       </span>
       <span :if={@window.kind == "detected"}>
@@ -898,10 +898,10 @@ defmodule PortfolixirWeb.Risk.CrashSection do
                 </div>
               </td>
               <td class={["num crash-fig", sign_class(entry.return)]} data-role="crash-figure">
-                <%= Format.signed_percent(entry.return) %> %
+                <%= Format.signed_percentage(entry.return) %>
               </td>
               <td :if={@reference} class="num crash-pp">
-                <%= gettext("%{value} pp", value: Format.plain_signed_decimal(entry.vs_benchmark_pp, 1)) %>
+                <%= Format.in_points(Format.plain_signed_decimal(entry.vs_benchmark_pp, 1)) %>
               </td>
               <td :if={@rebound?} class={["num crash-days", entry.not_yet && "crash-notyet"]} data-role="crash-days">
                 <span class="crash-days__label"><%= gettext("Days to pre-crash close") %>:</span>
@@ -916,7 +916,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
               <td class="crash-plot">
                 <div class="crash-axis">
                   <span :for={tick <- ticks(@scale)} style={"left:#{position(@scale, tick)}%"}>
-                    <%= tick_label(tick) %> %
+                    <%= tick_label(tick) %>
                   </span>
                 </div>
               </td>
@@ -958,11 +958,11 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     reference =
       case {ranking.reference, ranking.benchmark} do
         {%{return: return}, %{}} when list == "rebounders" ->
-          gettext("dashed: crash benchmark (%{return} %)", return: Format.signed_percent(return))
+          gettext("dashed: crash benchmark (%{return})", return: Format.signed_percentage(return))
 
         {%{return: return}, %{}} ->
-          gettext("dashed: crash benchmark, same days (%{return} %)",
-            return: Format.signed_percent(return)
+          gettext("dashed: crash benchmark, same days (%{return})",
+            return: Format.signed_percentage(return)
           )
 
         {nil, %{}} ->
@@ -1078,7 +1078,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
         <p class="crash-rule" data-role="crash-rule">
           <%= if @benchmark do %>
             <span>
-              <%= gettext("Rule: high → low in the crash benchmark's close, a dip from 5 %, a crash from 10 % · crash benchmark") %>
+              <%= gettext("Rule: high → low in the crash benchmark's close, a dip from 5%, a crash from 10% · crash benchmark") %>
               <b><%= @benchmark.name %></b> (<%= @benchmark.currency_code %>)
             </span>
             <button
@@ -1160,7 +1160,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
                   <span :if={Map.get(window, :provisional, false)} class="badge badge-warning"><%= pgettext("crash", "provisional") %></span>
                 </td>
                 <%= if window.kind == "detected" do %>
-                  <td class={["num", sign_class(window.decline)]} data-lead><%= Format.signed_percent(window.decline) %> %</td>
+                  <td class={["num", sign_class(window.decline)]} data-lead><%= Format.signed_percentage(window.decline) %></td>
                   <td data-label={gettext("Recovered")}>
                     <%= if window.provisional,
                       do: pgettext("crash", "ongoing"),
@@ -1218,7 +1218,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
             <span class="phone-row__figures">
               <%= if window.kind == "detected" do %>
                 <span class={["phone-row__figure", sign_class(window.decline)]}>
-                  <%= Format.signed_percent(window.decline) %> %
+                  <%= Format.signed_percentage(window.decline) %>
                 </span>
                 <span class="phone-row__figure2">
                   <%= if window.provisional,
@@ -1662,7 +1662,8 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     end
   end
 
-  defp tick_label(tick), do: Format.plain_signed_decimal(Decimal.mult(tick, @hundred), 0)
+  defp tick_label(tick),
+    do: Format.in_percent(Format.plain_signed_decimal(Decimal.mult(tick, @hundred), 0))
 
   defp sign_class(value) do
     case Format.displayed_percent_sign(value) do

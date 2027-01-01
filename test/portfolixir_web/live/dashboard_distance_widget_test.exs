@@ -204,10 +204,10 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
           do: {text(row, "th"), text(row, "[data-role='distance-value']")}
 
     assert drawn == [
-             {"Steep Fall", "-70,0%"},
-             {"Bravo Tie", "-20,0%"},
-             {"Uniform Tie", "-20,0%"},
-             {"Near High", "-1,8%"},
+             {"Steep Fall", "−70,0\u00A0%"},
+             {"Bravo Tie", "−20,0\u00A0%"},
+             {"Uniform Tie", "−20,0\u00A0%"},
+             {"Near High", "−1,8\u00A0%"},
              {"Kilo Kurz", "—"},
              {"Zulu Kurz", "—"}
            ]

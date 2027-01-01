@@ -167,7 +167,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
             </Widget.figure>
           </:figure>
           <:line>
-            <%= ngettext("%{count} account", "%{count} accounts", summed_count(@valuation.cash_balances)) %><span :if={@valuation.cash_quote}> · <%= gettext("Cash quote") %> <%= Format.percent(@valuation.cash_quote) %> %</span>
+            <%= ngettext("%{count} account", "%{count} accounts", summed_count(@valuation.cash_balances)) %><span :if={@valuation.cash_quote}> · <%= gettext("Cash quote") %> <%= Format.percentage(@valuation.cash_quote) %></span>
           </:line>
         </Widget.short>
       </:shared>

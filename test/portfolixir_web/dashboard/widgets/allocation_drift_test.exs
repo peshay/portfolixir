@@ -293,28 +293,30 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
 
     for {what, position, drawn} <- [
           {"its own target", own("Alpha"),
-           {"15.0%", "-5.0 pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-30"}},
+           {"15.0%", "−5.0\u00A0pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-30"}},
           {"a share of the category's drift", share("Alpha"),
-           {"— No target", "— No drift: the plan sets no target", "-1.5 units",
-            "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
+           {"— No target", "— No drift: the plan sets no target", "−1.5 units",
+            "pro rata · ≈ −60.00 EUR · price 40.00 EUR of 2026-12-29"}},
           {"on its target",
            own("Alpha", drift_weight: "0", drift_value: "0", rebalance_quantity: "0"),
-           {"15.0%", "0.0 pp", "0 units", "≈ 0.00 EUR · price 100.00 EUR of 2026-12-30"}},
+           {"15.0%", "0.0\u00A0pp", "0 units", "≈ 0.00 EUR · price 100.00 EUR of 2026-12-30"}},
           {"not held yet", own("Alpha", held: false, price_date: nil, quote_date: ~D[2026-12-28]),
-           {"15.0%", "-5.0 pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-28"}},
+           {"15.0%", "−5.0\u00A0pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-28"}},
           {"a long fraction", share("Alpha", rebalance_quantity: "-0.33333350000"),
            {"— No target", "— No drift: the plan sets no target", "+0.333334 units",
-            "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
+            "pro rata · ≈ −60.00 EUR · price 40.00 EUR of 2026-12-29"}},
           {"next to nothing", share("Alpha", rebalance_quantity: "0.0000004"),
            {"— No target", "— No drift: the plan sets no target", "0 units",
-            "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
+            "pro rata · ≈ −60.00 EUR · price 40.00 EUR of 2026-12-29"}},
           {"a price under a cent", own("Alpha", unit_price: "0.00042"),
-           {"15.0%", "-5.0 pp", "+5 units", "≈ +500.00 EUR · price 0.00042 EUR of 2026-12-30"}},
+           {"15.0%", "−5.0\u00A0pp", "+5 units",
+            "≈ +500.00 EUR · price 0.00042 EUR of 2026-12-30"}},
           {"a price between two cents", own("Alpha", unit_price: "0.0037312345"),
-           {"15.0%", "-5.0 pp", "+5 units", "≈ +500.00 EUR · price 0.00373 EUR of 2026-12-30"}},
-          {"no price", unpriced, {"15.0%", "-5.0 pp", "", "≈ +500.00 EUR · no price"}},
+           {"15.0%", "−5.0\u00A0pp", "+5 units",
+            "≈ +500.00 EUR · price 0.00373 EUR of 2026-12-30"}},
+          {"no price", unpriced, {"15.0%", "−5.0\u00A0pp", "", "≈ +500.00 EUR · no price"}},
           {"a quote, and no rate for its currency", %{unpriced | quote_date: ~D[2026-12-30]},
-           {"15.0%", "-5.0 pp", "", "≈ +500.00 EUR · no exchange rate"}},
+           {"15.0%", "−5.0\u00A0pp", "", "≈ +500.00 EUR · no exchange rate"}},
           {"no hint", position("Alpha"),
            {"— No target", "— No drift: the plan sets no target", "", nil}}
         ] do
@@ -454,13 +456,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     card = card([core, global, regional, deep, category(5, "Edge", {"9", "14"})], {"50", "46"})
 
     page = render(card)
-    assert line.(page) == ["Not listed here, at ±5 pp or more: Deep +11.0 pp · 2 more"]
+    assert line.(page) == ["Not listed here, at ±5\u00A0pp or more: Deep +11.0\u00A0pp · 2 more"]
 
     assert page
            |> Floki.find("[data-role='allocation-drift-unlisted']")
-           |> Floki.attribute("title") == ["Deep +11.0 pp, Global +7.0 pp, Regional -6.0 pp"]
+           |> Floki.attribute("title") == [
+             "Deep +11.0\u00A0pp, Global +7.0\u00A0pp, Regional −6.0\u00A0pp"
+           ]
 
-    assert line.(render(card, [1])) == ["Not listed here, at ±5 pp or more: Deep +11.0 pp"]
+    assert line.(render(card, [1])) == [
+             "Not listed here, at ±5\u00A0pp or more: Deep +11.0\u00A0pp"
+           ]
+
     assert line.(render(card, [1, 2])) == []
 
     assert line.(render(card([core, category(2, "Near", {"31", "27"}, under: 1)], {"50", "60"}))) ==
@@ -470,7 +477,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     top = for n <- 11..17, do: category(n, "Category #{n}", {"5", "5"})
     full = card(top ++ [category(18, "Hidden", {"9", "2"}, under: 11)], {"65", "65"})
     page = render(full)
-    assert line.(page) == ["Not listed here, at ±5 pp or more: Hidden +7.0 pp"]
+    assert line.(page) == ["Not listed here, at ±5\u00A0pp or more: Hidden +7.0\u00A0pp"]
     assert List.last(names(page, "row")) == "Cash"
     assert text(page, "[data-role='allocation-drift-rest']") =~ "6 of 8 rows"
     assert length(names(render(card(top, {"65", "65"})), "row")) == 8
@@ -593,7 +600,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     refute Floki.raw_html(page) =~ ~r/567|4[.,]32|131/
 
     assert text(page, "[data-role='allocation-drift-row'] [data-role='drift-points']") ==
-             "-5.0 pp"
+             "−5.0\u00A0pp"
 
     assert text(page, "[data-role='allocation-drift-hint']") =~ "of 2026-12-30"
   end

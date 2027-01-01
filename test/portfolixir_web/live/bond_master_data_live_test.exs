@@ -90,13 +90,13 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
     # Sprint 19 U3 (board 05, found while drawing 3): the strip's dates read
     # the page's language; their <time datetime> keeps ISO.
     assert strip =~ "Fälligkeit 15.06.2031 Emission 15.06.2021"
-    assert strip =~ "Kupon 4,125 % p. a. jährlich"
+    assert strip =~ "Kupon 4,125\u00A0% p. a. jährlich"
     assert strip =~ "Nominal im Bestand 10.000,00 EUR 100 Stück × 100 EUR · Stückelung 1.000 EUR"
 
     term = BondMetrics.remaining_term(@maturity, Clock.today())
     assert strip =~ "Restlaufzeit #{term.whole_years} J. #{term.whole_months} M."
     assert strip =~ "Jahre ab #{PortfolixirWeb.Format.date(Clock.today(), "de")}"
-    assert strip =~ "Laufende Rendite 4,25 % 4,125 ÷ 97,125 (30.09.2026)"
+    assert strip =~ "Laufende Rendite 4,25\u00A0% 4,125 ÷ 97,125 (30.09.2026)"
     refute strip =~ ~r/\d{4}-\d{2}-\d{2}/
 
     assert view |> element(~s([data-role="bond-maturity"])) |> render() =~
@@ -149,7 +149,7 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
                 "Hundertstel des Nominals)."}
            ]},
           {"no quote", %{}, {"100", "98.50"},
-           [{"bond-current-yield", "2,54 % 2,5 ÷ 98,5, letzter eigener Handelspreis"}]},
+           [{"bond-current-yield", "2,54\u00A0% 2,5 ÷ 98,5, letzter eigener Handelspreis"}]},
           {"matured", past, {"10", "99"},
            [
              {"bond-remaining-term", "fällig seit 15.06.2025"},
@@ -390,13 +390,13 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
     # share this test keeps out of the two-scales notes.
     quoted_on = Clock.today()
 
-    forward = bond!(%{name: "Kestrel Anleihe 2030 2,75%", isin: "XSLIVEBD0301"})
+    forward = bond!(%{name: "Kestrel Anleihe 2030 2,75\u00A0%", isin: "XSLIVEBD0301"})
     buy!(world, forward, quantity: "10000", price: "0.985", date: ~D[2026-03-12])
     put_quote!(forward, quoted_on, "97.25")
 
     {:ok, unclassed} =
       Catalog.create_security(Actor.owner_ui(), %{
-        name: "Ostsee Logistik 4,10% 2028/2033",
+        name: "Ostsee Logistik 4,10\u00A0% 2028/2033",
         currency_code: "EUR",
         maturity_date: ~D[2033-06-30]
       })
@@ -405,7 +405,7 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
     buy!(world, unclassed, quantity: "10000", price: "0.991", date: ~D[2026-03-12])
     put_quote!(unclassed, quoted_on, "99.10")
 
-    reverse = bond!(%{name: "Birkenhain Wasser Anleihe 2029 1,50%", isin: "XSLIVEBD0293"})
+    reverse = bond!(%{name: "Birkenhain Wasser Anleihe 2029 1,50\u00A0%", isin: "XSLIVEBD0293"})
     buy!(world, reverse, quantity: "100", price: "98.40", date: ~D[2026-03-12])
     put_quote!(reverse, quoted_on, "0.981")
 
@@ -425,7 +425,7 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
                "ein Kurs um 1 ist kein Prozent vom Nennwert:"
 
     assert reverse_note =~
-             "Birkenhain Wasser Anleihe 2029 1,50% (Kurs 0,981 · Preis je Stück 98,4)"
+             "Birkenhain Wasser Anleihe 2029 1,50\u00A0% (Kurs 0,981 · Preis je Stück 98,4)"
 
     assert reverse_note =~ "Problem"
     refute reverse_note =~ "Kestrel"
@@ -444,10 +444,10 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
                "und zählen hundertfach zu hoch in den Summen; die Rendite zeigt es nicht. " <>
                "Stückzahl ihrer Buchungen gegen das Nominal der Abrechnung prüfen:"
 
-    assert forward_note =~ "Kestrel Anleihe 2030 2,75% (Kurs 97,25 · Preis je Stück 0,985)"
+    assert forward_note =~ "Kestrel Anleihe 2030 2,75\u00A0% (Kurs 97,25 · Preis je Stück 0,985)"
 
     assert forward_note =~
-             "Ostsee Logistik 4,10% 2028/2033 ohne Anlageklasse (Kurs 99,1 · Preis je Stück 0,991)"
+             "Ostsee Logistik 4,10\u00A0% 2028/2033 ohne Anlageklasse (Kurs 99,1 · Preis je Stück 0,991)"
 
     refute forward_note =~ "Birkenhain"
 
@@ -455,8 +455,8 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
     # underline ends at the name (the space between entries, which this
     # page's DOM does not keep, is data_notes_test.exs).
     assert texts(board, ~s([data-role="dq-two-scales"] a)) == [
-             "Kestrel Anleihe 2030 2,75%",
-             "Ostsee Logistik 4,10% 2028/2033"
+             "Kestrel Anleihe 2030 2,75\u00A0%",
+             "Ostsee Logistik 4,10\u00A0% 2028/2033"
            ]
 
     assert has_element?(

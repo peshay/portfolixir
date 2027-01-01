@@ -141,8 +141,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     fn y -> v1 + (y - y1) * (v2 - v1) / (y2 - y1) end
   end
 
-  # "10,000", "-2.5" and "25%" as a number.
-  defp number(text), do: text |> String.replace(",", "") |> Float.parse() |> elem(0)
+  # "10,000", "−2.5" and "25%" as a number.
+  defp number(text),
+    do: text |> String.replace(",", "") |> String.replace("−", "-") |> Float.parse() |> elem(0)
 
   # What the stack draws, in the order it draws it: `{band, part, days}`,
   # each day the amounts its area reaches from and to, read off the axis and
@@ -295,12 +296,12 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
            ["0", "2,500", "5,000", "7,500", "10,000"], ["0%", "25%", "50%", "75%", "100%"]},
           {"below one unit", ["0.8", "0.8", "0.8", "0.8", "0.8"], ["0.2", "0", "0", "0.2", "0"],
            ["0", "0.25", "0.50", "0.75", "1.00"], ["0%", "25%", "50%", "75%", "100%"]},
-          {"two days of -300 under 1,860", [1_000, 1_800, 1_820, 1_840, 1_860],
-           [500, -300, -300, 0, 0], ["-500", "0", "500", "1,000", "1,500"],
-           ["-50%", "0%", "50%", "100%"]},
+          {"two days of −300 under 1,860", [1_000, 1_800, 1_820, 1_840, 1_860],
+           [500, -300, -300, 0, 0], ["−500", "0", "500", "1,000", "1,500"],
+           ["−50%", "0%", "50%", "100%"]},
           {"a dip shallower than one step", [30_000, 31_000, 45_000, 47_000, 47_500],
-           [2_000, -500, 0, 0, 0], ["-20,000", "0", "20,000", "40,000"],
-           ["-50%", "0%", "50%", "100%", "150%"]}
+           [2_000, -500, 0, 0, 0], ["−20,000", "0", "20,000", "40,000"],
+           ["−50%", "0%", "50%", "100%", "150%"]}
         ] do
       answer = answer([band("category:1", "Growth", closes), band("cash", nil, cash)])
       plain = stack(answer)
@@ -386,7 +387,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
            answer([
              band("security:1", "Alpha Synthetic AG", [100, 300, 300, 300, 300], "3"),
              band("cash", nil, [0, -200, -200, -200, -200], "-2")
-           ]), %{"security:1" => "300.0%", "cash" => "-200.0%"}},
+           ]), %{"security:1" => "300.0%", "cash" => "−200.0%"}},
           {"a category's sub-categories", 2_000,
            in_income([
              band("category:3", "Dividends", [1_000, 1_000, 1_020, 1_040, 1_050], "0.54"),
@@ -403,7 +404,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
 
       for tick <- Floki.find(masked, "[data-role='plot-value']") do
         [y] = Floki.attribute(tick, "data-y")
-        assert text(tick) =~ ~r/^-?\d+%$/, name
+        assert text(tick) =~ ~r/^−?\d+%$/u, name
 
         assert_in_delta number(text(tick)),
                         amount.(String.to_float(y)) / first_day * 100,
@@ -412,7 +413,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
       end
 
       assert method(masked) =~
-               "In the privacy mode the axis reads in percent of the bands’ total on the window’s first day (100 %)"
+               "In the privacy mode the axis reads in percent of the bands’ total on the window’s first day (100%)"
 
       for {key, share} <- shares, doc <- [plain, masked] do
         assert text(doc, "tr[data-band='#{key}'] [data-role='stack-share']") == share, name
@@ -454,8 +455,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   test "in the privacy mode 100 % is the first day whose total is above zero" do
     for {name, security, cash, labels, note} <- [
           {"the third day", [300, 300, 300, 300, 300], [-300, -300, 200, 200, 200],
-           ["-100%", "-50%", "0%", "50%", "100%"],
-           "the bands’ total on 2026-06-03, the first day it is above zero (100 %)"},
+           ["−100%", "−50%", "0%", "50%", "100%"],
+           "the bands’ total on 2026-06-03, the first day it is above zero (100%)"},
           {"no day", [300, 300, 290, 280, 270], [-300, -300, -300, -300, -300], [],
            "the axis has no labels: the bands’ total is above zero on no day of the window"}
         ] do
@@ -506,7 +507,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     assert for(row <- Floki.find(doc, "#lines-legend tbody tr"), do: text(row)) == [
              "Income (bold) +2.0%",
              "Dividends (from 2026-06-03) +5.0%",
-             "Income (direct) -10.0%"
+             "Income (direct) −10.0%"
            ]
 
     assert attributes(doc, "g.stack-line", "data-band") == [
@@ -549,7 +550,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     assert Floki.attribute(plot, "aria-label") == ["TTWROR per category over time"]
     assert Floki.find(doc, "svg text") == []
 
-    assert ticks(doc) == ["-10%", "-5%", "0%", "+5%"]
+    assert ticks(doc) == ["−10%", "−5%", "0%", "+5%"]
     assert texts(doc, ".chart-plot__x [data-role='plot-date']") != []
 
     [zero] = attributes(doc, "line.chart-plot__rule.is-zero", "y1")
@@ -706,7 +707,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
              "Each band's own time-weighted return over the window (TTWROR), not stacked",
              "A band's flows are its buys, sells and deliveries: an inflow at the day's start, an outflow at its end.",
              "Dividends and interest are no flow",
-             "starts at 0 % on that day, at a dot",
+             "starts at 0% on that day, at a dot",
              "A day on which a band opens at or below zero, a short, adds no return",
              "At most eight lines, the largest by value at the window's end; none for the cash or the unassigned rest.",
              "then the lines by value at the window's end",

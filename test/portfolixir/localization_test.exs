@@ -22,6 +22,7 @@ defmodule Portfolixir.LocalizationTest do
   # A value before a plural noun, outside `ngettext/3`, by the words of the
   # message around it: why it is never one, or what a one reads as.
   @fixed "a limit or a span the code fixes, never one"
+  @with_its_unit "a percentage with its sign, which no plural follows"
   @past_the_limit "said only past the import's limit"
   @past_the_first_step "said only past the first hundred"
   @reads_badly_at_one "a real count or quantity: at one the English reads wrong (its German has " <>
@@ -50,6 +51,8 @@ defmodule Portfolixir.LocalizationTest do
     "while %{benchmark} closes lower" => "a verb, of the benchmark",
     "%{gap} percentage points to go" => "a figure with two decimals",
     "%{years} years from" => "a figure with two decimals",
+    "%{pct} of holdings aren't assigned" => @with_its_unit,
+    "%{target} counts as %{scaled}" => @with_its_unit,
     "%{quantity} shares" => @reads_badly_at_one,
     "%{change} shares" => @reads_badly_at_one,
     "%{quantity} units × 100 %{currency}" => @reads_badly_at_one,

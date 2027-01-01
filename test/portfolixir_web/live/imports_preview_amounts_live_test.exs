@@ -82,9 +82,9 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
     assert texts(view, "#{@books} thead th") == ["Art", "Anzahl", "Summe", "Größter Betrag"]
 
     assert rows(view) == [
-             "Kauf 2 -2.305,00 EUR -1.502,50 EUR",
+             "Kauf 2 −2.305,00 EUR −1.502,50 EUR",
              "Einlage 2 +1.502.000,00 EUR +1.500.000,00 EUR",
-             "Entnahme 1 -500,00 EUR -500,00 EUR"
+             "Entnahme 1 −500,00 EUR −500,00 EUR"
            ]
 
     assert text(view, "[data-role='import-books-basis']") ==

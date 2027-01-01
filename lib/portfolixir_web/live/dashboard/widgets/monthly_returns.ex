@@ -177,7 +177,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
         <tr :for={year <- @years} role="row" data-halves={halves(year, @card)}>
           <th scope="row" role="rowheader" class="months-table__year" data-role="months-year"><%= year.year %></th>
           <.cell :for={month <- 1..12} year={year.year} month={month} figures={year.months[month]} card={@card} scale={@scale} />
-          <td role="cell" class={["months-table__total", sign_class(year, @scale)]} data-role="months-total"><%= figure(year, @scale) %><%= if known?(year, @scale), do: unit_sign(@scale, @card) %></td>
+          <td role="cell" class={["months-table__total", sign_class(year, @scale)]} data-role="months-total"><%= total(year, @scale) %><%= if known?(year, @scale), do: currency(@scale, @card) %></td>
         </tr>
       </tbody>
     </table>
@@ -246,7 +246,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
       if figures.result,
         do: [
           if(figures.return,
-            do: Format.signed_percent(figures.return) <> "%",
+            do: Format.signed_percentage(figures.return),
             else: no_return()
           ),
           "#{Format.signed_decimal(figures.result, 2)} #{card.base_currency}",
@@ -301,10 +301,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
 
   defp figure(_none, _scale), do: "–"
 
-  # An amount in thousands carries no currency of its own; the switch names both.
-  defp unit_sign(nil, _card), do: "%"
-  defp unit_sign({1, _places}, card), do: " " <> sign(card.base_currency)
-  defp unit_sign(_scaled, _card), do: nil
+  # A year's figure is the table's only one with its unit. An amount in thousands
+  # carries no currency of its own; the switch names both.
+  defp total(%{return: %Decimal{} = return}, nil), do: Format.signed_percentage(return)
+  defp total(year, scale), do: figure(year, scale)
+
+  defp currency({1, _places}, card), do: " " <> sign(card.base_currency)
+  defp currency(_percent_or_thousands, _card), do: nil
 
   defp displayed_sign(figures, nil), do: Format.displayed_percent_sign(figures.return)
 

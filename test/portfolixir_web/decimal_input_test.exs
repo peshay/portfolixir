@@ -28,6 +28,8 @@ defmodule PortfolixirWeb.DecimalInputTest do
   #   same "enter it without a thousands separator" reason, not the generic
   #   "is invalid" that names no fix (review round DC-C5).
   # - Every rendered value parses back to the same Decimal in its own locale.
+  # - A field's value keeps the hyphen, and a figure copied from a page, which
+  #   writes the true minus, reads as typed with one (Sprint 46 F2).
   test "a value is shown with the page's decimal separator, its digits unchanged" do
     assert_rows(
       [
@@ -69,6 +71,8 @@ defmodule PortfolixirWeb.DecimalInputTest do
         {"0,913459", "de", "0.913459"},
         {"1,664", "de", "1.664"},
         {"-2,5", "de", "-2.5"},
+        {"\u22122,5", "de", "-2.5"},
+        {"\u2212.5", "en", "-0.5"},
         {",5", "de", "0.5"},
         {"-,5", "de", "-0.5"},
         {"  12,50 ", "de", "12.50"},

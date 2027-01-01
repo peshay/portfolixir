@@ -151,7 +151,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
       {"total_value", "Gesamtwert", ~r/\A[\d.]+,\d\d EUR\z/, ~r/TTWROR/, "svg"},
       {"data_quality", "Datenqualität", ~r/\A\d+ offene Punkte\z/, ~r/./, nil},
       {"due", "Fällig", ~r/\A\d\d\.\d\d\.\d{4}\z/, ~r/./, nil},
-      {"off_target", "Abseits des Ziels", ~r/\A\d+ Kategorien\z/, ~r/außerhalb ±5 pp/, nil},
+      {"off_target", "Abseits des Ziels", ~r/\A\d+ Kategorien\z/, ~r/außerhalb ±5\x{A0}Pp/u, nil},
       {"performance", "Rendite", ~r/%\z/, ~r/TTWROR/, "svg"},
       {"movers", "Tops und Flops", ~r/%\z/, ~r/./, "[data-role='movers-row']"},
       {"snapshots", "Snapshots", ~r/%\z/, ~r/\d\d\.\d\d\.\d{4}/, "svg"},
@@ -180,7 +180,9 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
            "a kind on the S board without a row"
 
     parts = texts(tile(s, "wealth_key_figures", "S"), "[data-slot='parts'] [data-role='kf-part']")
-    assert length(parts) == 5 and List.last(parts) =~ ~r/\ACash -?[\d.]+,\d%\z/, inspect(parts)
+
+    assert length(parts) == 5 and List.last(parts) =~ ~r/\ACash −?[\d.]+,\d\x{A0}%\z/u,
+           inspect(parts)
 
     # „Datenqualität“'s line opens its most severe finding's list; „Tops und
     # Flops“ names the highest on its line and the lowest beside its return.
@@ -250,7 +252,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
           "total-result" => {"Ergebnis · 1J", result(total)},
           "total-irr" => {"IRR · 1J", signed_percent(total["irr"])},
           "total-cash-quote" =>
-            {"Cashquote", Format.percent(Decimal.new(valuation["cash_quote"])) <> " %"}
+            {"Cashquote", Format.percentage(Decimal.new(valuation["cash_quote"]))}
         }
       },
       "snapshots" => %{
@@ -274,11 +276,12 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
         }
       },
       "key_figures" => %{
-        figure: Format.percent(volatility) <> " %",
+        figure: Format.percentage(volatility),
         line: "Volatilität p. a. · tägliche Renditen · 1J",
         companions: %{
           "risk-m-max-drawdown" =>
-            {"Max. Rückgang", Format.plain_signed_decimal(Decimal.mult(drawdown, 100), 1) <> " %"},
+            {"Max. Rückgang",
+             Format.in_percent(Format.plain_signed_decimal(Decimal.mult(drawdown, 100), 1))},
           "risk-m-risk-adjusted-return" =>
             {"Risikoadjustierte Rendite", Format.plain_decimal(risk_adjusted, 2)}
         }
@@ -301,7 +304,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     # rate brought into the result or its want took out of it is no return
     # (#1690): 5,504.89 EUR of the 6,072.55 were earned.
     assert drawn["total_value"].companions["total-result"] == {"Ergebnis · 1J", "+6.072,55 EUR"}
-    assert drawn["total_value"].companions["total-irr"] == {"IRR · 1J", "+8,0%"}
+    assert drawn["total_value"].companions["total-irr"] == {"IRR · 1J", "+8,0\u00A0%"}
 
     assert shown(tile(m, "snapshots", "M"), "[data-slot='line'] [data-name-slot]") ==
              latest["name"]
@@ -369,12 +372,16 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     drifts = tile(m, "off_target", "M")
     assert shown(drifts, ".widget__head h2") == "Abseits des Ziels"
     assert slot(drifts, "figure") == "5 Kategorien"
-    assert slot(drifts, "line") == "außerhalb ±5 pp · Plan „Plan“"
+    assert slot(drifts, "line") == "außerhalb ±5\u00A0Pp · Plan „Plan“"
 
     assert for(
              row <- Floki.find(drifts, "[data-slot='body'] [data-role='drift-alert']"),
              do: {shown(row, "[data-name-slot]"), shown(row, ".num")}
-           ) == [{"Growth", "-29,9 pp"}, {"Global Core", "-18,8 pp"}, {"Platforms", "-11,1 pp"}]
+           ) == [
+             {"Growth", "−29,9\u00A0Pp"},
+             {"Global Core", "−18,8\u00A0Pp"},
+             {"Platforms", "−11,1\u00A0Pp"}
+           ]
 
     movers = tile(m, "movers", "M")
     assert shown(movers, ".widget__head h2") == "Tops und Flops"
@@ -386,15 +393,15 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     for {half, rows} <- [
           {"highest",
            [
-             {"Allianz SE vinkulierte Namens-Aktien o.N.", "+31,4%"},
-             {"Apple Inc. Registered Shares o.N.", "+25,3%"},
-             {"NVIDIA Corporation Registered Shares DL-,001", "+19,9%"}
+             {"Allianz SE vinkulierte Namens-Aktien o.N.", "+31,4\u00A0%"},
+             {"Apple Inc. Registered Shares o.N.", "+25,3\u00A0%"},
+             {"NVIDIA Corporation Registered Shares DL-,001", "+19,9\u00A0%"}
            ]},
           {"lowest",
            [
-             {"iShares Core MSCI World UCITS ETF USD (Acc)", "-0,6%"},
-             {"Vanguard FTSE All-World UCITS ETF USD Acc", "+0,3%"},
-             {"Bitcoin", "+12,3%"}
+             {"iShares Core MSCI World UCITS ETF USD (Acc)", "−0,6\u00A0%"},
+             {"Vanguard FTSE All-World UCITS ETF USD Acc", "+0,3\u00A0%"},
+             {"Bitcoin", "+12,3\u00A0%"}
            ]}
         ] do
       drawn =

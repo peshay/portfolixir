@@ -15,6 +15,9 @@ defmodule PortfolixirWeb.DecimalInput do
       stored). No thousands separator is ever rendered into a field, because
       the field's value is read back — a grouped `1.664` would return as
       1.664. Text the operator typed renders back exactly as typed.
+    * **With a hyphen for a minus**, which a browser and a paste into another
+      program read. A page writes the true minus (`PortfolixirWeb.Format`), so
+      a figure copied from one is read with either.
     * **Read strictly, never guessed.** The page's own separator is always
       the decimal separator. The other language's separator is read as one
       too — a German page accepts a typed `45.60`, an English page a pasted
@@ -94,7 +97,7 @@ defmodule PortfolixirWeb.DecimalInput do
   def parse(nil, _locale), do: :blank
 
   def parse(text, locale) when is_binary(text) do
-    trimmed = String.trim(text)
+    trimmed = text |> String.trim() |> String.replace_prefix("\u2212", "-")
 
     cond do
       trimmed == "" -> :blank

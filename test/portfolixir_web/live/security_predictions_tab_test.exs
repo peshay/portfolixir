@@ -207,13 +207,13 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
              "##{w.open.id} · #{Format.date(day(-2))} · Agent · model-alpha-3"
 
     assert text(open) =~
-             "Outperforms Synthetic Industrial Index by #{Format.date(day(145))} Probability 65 %"
+             "Outperforms Synthetic Industrial Index by #{Format.date(day(145))} Probability 65%"
 
     refute open =~ "prediction-entry__facts"
 
     waiting = entry(view, w.waiting)
     assert text(waiting) =~ "open · waiting for the close"
-    assert text(waiting) =~ "Outperforms 2.0 % a year by #{Format.date(day(-2))}"
+    assert text(waiting) =~ "Outperforms 2.0% a year by #{Format.date(day(-2))}"
 
     assert text(waiting) =~
              "The resolution day has passed; it is scored once a close from #{Format.date(day(-2))} on is in, at the latest on #{Format.date(day(5))}."
@@ -222,9 +222,9 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
     assert hit =~ "prediction-entry--hit"
     assert hit =~ ~s(class="badge badge--thesis-intact")
     assert text(hit) =~ "hit"
-    assert text(hit) =~ "Return +10.00 %"
-    assert text(hit) =~ "Benchmark return +3.00 %"
-    assert text(hit) =~ "Excess +7.00 pp"
+    assert text(hit) =~ "Return +10.00%"
+    assert text(hit) =~ "Benchmark return +3.00%"
+    assert text(hit) =~ "Excess +7.00\u00A0pp"
     assert hit =~ ~s(class="is-positive")
     assert text(hit) =~ "Closes #{Format.date(day(-100))} → #{Format.date(day(-10))}"
     assert text(hit) =~ "Synthetic rationale: the ramp-up is not in the index."
@@ -246,7 +246,7 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
     refute miss =~ "badge--danger"
     assert text(miss) =~ "missed"
     assert text(miss) =~ "Falls by #{Format.date(day(-10))}"
-    assert text(miss) =~ "Excess +10.00 pp"
+    assert text(miss) =~ "Excess +10.00\u00A0pp"
 
     unresolved = entry(view, w.unresolved)
     assert unresolved =~ "prediction-entry--unresolved"
@@ -293,7 +293,7 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
              "It is scored at read from stored closes, both sides in EUR at the stored exchange rate of their day; no result is ever stored.",
              "Start: the last close on or before the day it was made. End: the last on or before the resolution day. It is scored once a close from the resolution day on is in, at the latest 7 days after it.",
              "A close more than 7 days before its date does not count; the prediction then stays unresolved, with its reason, and is never estimated.",
-             "Excess = return − the benchmark's return. “Outperforms” hits above 0, “underperforms” below 0; exactly 0 misses both. A fixed rate compounds daily; 0 % is the absolute call (rises, falls).",
+             "Excess = return − the benchmark's return. “Outperforms” hits above 0, “underperforms” below 0; exactly 0 misses both. A fixed rate compounds daily; 0% is the absolute call (rises, falls).",
              "Price return only: distributions count on neither side.",
              "Predictions are recorded over the API or MCP."
            ]
@@ -321,10 +321,10 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
       |> put_preference_cookie("portfolixir_privacy", "on")
       |> live("/securities/#{security.id}?tab=predictions")
 
-    assert text(entry(view, hit)) =~ "70 %"
-    assert text(entry(view, hit)) =~ "+10.00 %"
+    assert text(entry(view, hit)) =~ "70%"
+    assert text(entry(view, hit)) =~ "+10.00%"
     assert text(entry(view, hit)) =~ "pp"
-    assert text(entry(view, miss)) =~ "55 %"
+    assert text(entry(view, miss)) =~ "55%"
     refute view |> element("#detail-tab-panel-predictions") |> render() =~ "pf-mask"
   end
 

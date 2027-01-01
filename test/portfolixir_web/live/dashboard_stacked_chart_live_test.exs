@@ -188,7 +188,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
       assert {band["key"], text(cells, "[data-role='stack-value']"),
               text(cells, "[data-role='stack-share']"), text(cells, "[data-role='stack-change']")} ==
                {band["key"], money(band["end_value"]),
-                Format.percent(Decimal.new(band["share"])) <> "%", change(band["change"])}
+                Format.percentage(Decimal.new(band["share"])), change(band["change"])}
     end
   end
 
@@ -557,7 +557,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     compared = &text(&1, "#kpi-benchmark > span")
     badge = &(&1 |> text("[data-role='period-badge']") |> String.replace(" : ", ": "))
     whole = badge.(view)
-    assert whole =~ ~r/^[+-][\d.]+% · [+-][\d,.]+ EUR \(1Y\)$/
+    assert whole =~ ~r/^[+−][\d.]+% · [+−][\d,.]+ EUR \(1Y\)$/u
     assert compared.(view) == "Benchmark comparison (1Y)"
 
     click(view, area(w.income))

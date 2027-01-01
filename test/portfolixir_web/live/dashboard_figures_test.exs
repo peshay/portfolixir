@@ -63,7 +63,7 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
     test "a signed amount takes the colour of the sign it is drawn with" do
       for {value, seen, read, tone} <- [
             {"142977.46", "+142.977", "+142.977,46", ["is-positive"]},
-            {"-21930.4", "-21.930", "-21.930,40", ["is-negative"]},
+            {"-21930.4", "−21.930", "−21.930,40", ["is-negative"]},
             {"0.42", "0", "+0,42", []}
           ] do
         figure = parts(whole(value: Decimal.new(value), signed: true, tone: true))
@@ -100,13 +100,13 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
         drawn(~H"""
         <Figures.key_figures label="Kennzahlen">
           <:figure label="Ergebnis" line="seit 02.01.2026" tone={:positive}>+142.977</:figure>
-          <:figure label="Cashquote">19,2 %</:figure>
+          <:figure label="Cashquote">{"19,2\u00A0%"}</:figure>
         </Figures.key_figures>
         """)
 
       assert attribute(doc, "dl", "aria-label") == ["Kennzahlen"]
       assert texts(doc, "dt") == ["Ergebnis", "Cashquote"]
-      assert texts(doc, "dd[data-figure]") == ["+142.977", "19,2 %"]
+      assert texts(doc, "dd[data-figure]") == ["+142.977", "19,2\u00A0%"]
       assert texts(doc, "dd:not([data-figure])") == ["seit 02.01.2026"]
       assert texts(doc, "dd.is-positive") == ["+142.977"]
     end
@@ -165,7 +165,7 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
         value: "318.204",
         result: "+61.877"
       },
-      %{id: 9, name: "Bitcoin", units: "2,15", value: "137.465", result: "-21.930"}
+      %{id: 9, name: "Bitcoin", units: "2,15", value: "137.465", result: "−21.930"}
     ]
 
     defp entries(attrs \\ %{}) do
@@ -207,7 +207,7 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
              ]
 
       assert texts(doc, "tbody td[data-lead]") == ["318.204", "137.465"]
-      assert texts(doc, "tbody td.is-negative") == ["-21.930"]
+      assert texts(doc, "tbody td.is-negative") == ["−21.930"]
       assert attribute(doc, "tbody th", "title") == Enum.map(@entries, & &1.name)
       assert attribute(doc, "tbody tr", "id") == ["positions-list-7", "positions-list-9"]
 

@@ -54,12 +54,12 @@ defmodule PortfolixirWeb.TransactionHistorySignPriceTest do
     rows = [
       {"a deposit", deposit!(world, "1500", ~D[2026-10-01]), "+1.500,00 EUR"},
       {"a transfer", cash_transfer!(world, world.cash, savings, "200", ~D[2026-10-01]),
-       "-200,00 EUR"},
-      {"a buy with its fee", buy.("20", "48.20", "0.90", ~D[2026-10-02]), "-964,90 EUR"},
+       "−200,00 EUR"},
+      {"a buy with its fee", buy.("20", "48.20", "0.90", ~D[2026-10-02]), "−964,90 EUR"},
       {"a sale net of its fee",
        sell!(world, rail, quantity: "10", price: "41.25", fees: "9.90", date: ~D[2026-10-03]),
        "+402,60 EUR"},
-      {"a fee", book_cash!(world, "fee", "4.90", ~D[2026-10-05]), "-4,90 EUR"},
+      {"a fee", book_cash!(world, "fee", "4.90", ~D[2026-10-05]), "−4,90 EUR"},
       {"a dividend", book_cash!(world, "dividend", "12.50", ~D[2026-10-06], security_id: rail.id),
        "+12,50 EUR"},
       {"a tax refund", book_cash!(world, "tax_refund", "12.40", ~D[2026-10-08]), "+12,40 EUR"},
@@ -139,7 +139,7 @@ defmodule PortfolixirWeb.TransactionHistorySignPriceTest do
       assert texts(page, phone(booking, "phone-size")) == size, row
     end
 
-    assert text(page, cell(across, "amount")) == "-806,00 EUR"
+    assert text(page, cell(across, "amount")) == "−806,00 EUR"
   end
 
   # User story (#786, #1147):
@@ -164,14 +164,14 @@ defmodule PortfolixirWeb.TransactionHistorySignPriceTest do
     for {locale, conn, heads, rows} <- [
           {"de", german(conn), ["Stückzahl", "Preis", "Betrag"],
            [
-             {bought, ["30", "42,10 EUR", "-1.263,00 EUR"]},
-             {small, ["0,05", "60.000,00 EUR", "-3.000,00 EUR"]},
+             {bought, ["30", "42,10 EUR", "−1.263,00 EUR"]},
+             {small, ["0,05", "60.000,00 EUR", "−3.000,00 EUR"]},
              {paid, ["", "—", "+1.050,00 EUR"]}
            ]},
           {"en", conn, ["Quantity", "Price", "Amount"],
            [
-             {bought, ["30", "42.10 EUR", "-1,263.00 EUR"]},
-             {small, ["0.05", "60,000.00 EUR", "-3,000.00 EUR"]},
+             {bought, ["30", "42.10 EUR", "−1,263.00 EUR"]},
+             {small, ["0.05", "60,000.00 EUR", "−3,000.00 EUR"]},
              {paid, ["", "—", "+1,050.00 EUR"]}
            ]}
         ] do

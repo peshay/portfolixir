@@ -516,7 +516,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
       role="alert"
       data-role="hindsight-rate-error"
     >
-      <%= gettext("Not a rate to compare with: enter a percentage from -99.9999 to 1000, such as 2.5.") %>
+      <%= gettext("Not a rate to compare with: enter a percentage from −99.9999 to 1000, such as 2.5.") %>
     </p>
     """
   end
@@ -971,7 +971,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp share_text(block),
     do:
       gettext("%{share} of the proceeds",
-        share: Format.percent(block.share_of_proceeds_matched) <> "%"
+        share: Format.percentage(block.share_of_proceeds_matched)
       )
 
   defp invested_line(%{status: :matched} = block) do
@@ -1076,12 +1076,11 @@ defmodule PortfolixirWeb.SaleHindsightSection do
     |> Enum.find_value(label, fn {key, {head, _sub}} -> if key == label, do: head end)
   end
 
-  defp percent(%Decimal{} = fraction), do: Format.signed_percent(fraction) <> "%"
+  defp percent(%Decimal{} = fraction), do: Format.signed_percentage(fraction)
 
   # The difference of two returns is in percentage points: „−125,4 %“ read as
   # a loss of more than everything.
-  defp points(%Decimal{} = fraction),
-    do: gettext("%{value} pp", value: Format.signed_percent(fraction))
+  defp points(%Decimal{} = fraction), do: Format.signed_points(fraction)
 
   defp sign_class(fraction) do
     case Format.displayed_percent_sign(fraction) do
@@ -1128,7 +1127,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp group_head(%{mode: :reinvestment}), do: gettext("Difference switched − kept, in EUR")
 
   defp group_head(%{benchmark: {:rate, rate}}),
-    do: gettext("Difference to %{rate} % p.a.", rate: rate_text(rate))
+    do: gettext("Difference to %{rate} p.a.", rate: rate_text(rate))
 
   # The chooser names the security, so neither the head nor the legend does.
   defp group_head(%{benchmark: {:security, _security}}),
@@ -1148,5 +1147,6 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp legend_text(_none), do: gettext("Per span the sold security's price return")
 
   # A rate is a percentage and stays in the privacy mode (P1).
-  defp rate_text(rate), do: Format.plain_decimal(Decimal.mult(rate, 100), 2)
+  defp rate_text(rate),
+    do: Format.in_percent(Format.plain_decimal(Decimal.mult(rate, 100), 2))
 end

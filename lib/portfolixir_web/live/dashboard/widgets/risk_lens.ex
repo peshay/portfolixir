@@ -142,7 +142,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
         metric={@risk.metrics.max_drawdown[@window]}
       >
         <:value :let={m}>
-          <span class={drawdown_class(m.value)}><%= signed_percent(m.value) %></span><small class="value-suffix">%</small>
+          <span class={drawdown_class(m.value)}><%= Format.signed_percent(m.value) %></span><small class="value-suffix">%</small>
         </:value>
         <:sub :let={m}>
           <%!-- #1343 (board 02 ④): a drawdown of exactly 0 is no
@@ -166,8 +166,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
       >
         <:value :let={m}><%= Format.plain_decimal(m.value, 2) %></:value>
         <:sub :let={m}>
-          <%= gettext("risk-free rate %{rate} % · return per unit of risk",
-            rate: Format.plain_decimal(Decimal.mult(m.risk_free_rate, 100), 2)
+          <%= gettext("risk-free rate %{rate} · return per unit of risk",
+            rate: Format.in_percent(Format.plain_decimal(Decimal.mult(m.risk_free_rate, 100), 2))
           ) %>
         </:sub>
       </.metric_card>
@@ -216,7 +216,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
               <td><%= holding.security_name %></td>
               <td class="muted risk-col-optional" data-label=""><%= asset_class_label(holding.asset_class) %></td>
               <td class="num risk-col-optional" data-label=""><%= Format.money(holding.market_value) %> <%= @risk.base_currency %></td>
-              <td class="num" data-lead><%= Format.plain_decimal(holding.weight, 1) %> %</td>
+              <td class="num" data-lead><%= Format.in_percent(Format.plain_decimal(holding.weight, 1)) %></td>
               <td data-label="">
                 <span class={["badge", severity_class(holding.severity)]} data-severity={holding.severity}>
                   <%= threshold_label(holding, @defaults) %>
@@ -372,7 +372,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
         <Widget.short :if={@item.size == "M"} role="risk-m-volatility">
           <:figure>
             <Widget.figure size={:m}>
-              <.m_value metric={risk.metrics.volatility[@window]} value={&Format.percent(&1.value)} unit="%" />
+              <.m_value metric={risk.metrics.volatility[@window]} value={&Format.percentage(&1.value)} />
             </Widget.figure>
           </:figure>
           <:line>
@@ -383,8 +383,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
               <:cell label={gettext("Max. drawdown")} role="risk-m-max-drawdown">
                 <span class={drawdown_sign_class(risk.metrics.max_drawdown[@window])}><.m_value
                     metric={risk.metrics.max_drawdown[@window]}
-                    value={&signed_percent(&1.value)}
-                    unit="%"
+                    value={&Format.signed_percentage(&1.value)}
                   /></span>
               </:cell>
               <:cell label={gettext("Risk-adjusted return")} role="risk-m-risk-adjusted-return">
@@ -535,7 +534,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
 
   attr(:metric, :map, required: true)
   attr(:value, :any, required: true, doc: "the metric to its figure's text")
-  attr(:unit, :string, default: nil, doc: "the figure's unit, set off after it")
   attr(:undefined, :string, default: nil)
 
   # One figure of M: the metric's value, or below its minimum „nicht
@@ -546,7 +544,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
     <%= cond do %>
       <% @metric.insufficient_data -> %><span class="stat-empty"><%= gettext("not computable") %></span>
       <% is_nil(@metric.value) -> %><span class="stat-empty"><%= @undefined %></span>
-      <% true -> %><%= @value.(@metric) %><%= if @unit, do: " " <> @unit %>
+      <% true -> %><%= @value.(@metric) %>
     <% end %>
     """
   end
@@ -662,7 +660,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   defp asset_class_label(code), do: AssetClasses.label(code)
 
   # Decided on the drawdown as displayed, percentage points with one decimal
-  # (`signed_percent/1`; #1149): a drawdown that reads "0,0" is not a loss.
+  # (`Format.signed_percentage/1`; #1149): a drawdown that reads "0,0" is not a loss.
   defp negative?(%Decimal{} = value),
     do: value |> Decimal.mult(100) |> Format.displayed_sign(1) == :negative
 
@@ -673,9 +671,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   # DB1).
   defp drawdown_class(value), do: if(negative?(value), do: "is-negative", else: "is-flat")
 
-  defp signed_percent(%Decimal{} = value),
-    do: Format.plain_signed_decimal(Decimal.mult(value, 100), 1)
-
   defp severity_class("hard"), do: "badge--danger"
   defp severity_class("warn"), do: "badge-warning"
   defp severity_class(_ok), do: "badge--neutral"
@@ -683,19 +678,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   # The lens's own vocabulary, not a verdict: the threshold a weight is above,
   # or the one it is still below.
   defp threshold_label(%{asset_class: @etf, severity: "warn"}, d),
-    do: gettext("above %{pct} %", pct: Format.plain_decimal(d.etf.warn, 0))
+    do: gettext("above %{pct}", pct: whole_percent(d.etf.warn))
 
   defp threshold_label(%{asset_class: @etf}, d),
-    do: gettext("below %{pct} %", pct: Format.plain_decimal(d.etf.warn, 0))
+    do: gettext("below %{pct}", pct: whole_percent(d.etf.warn))
 
   defp threshold_label(%{severity: "hard"}, d),
-    do: gettext("above %{pct} %", pct: Format.plain_decimal(d.stock.hard, 0))
+    do: gettext("above %{pct}", pct: whole_percent(d.stock.hard))
 
   defp threshold_label(%{severity: "warn"}, d),
-    do: gettext("above %{pct} %", pct: Format.plain_decimal(d.stock.warn, 0))
+    do: gettext("above %{pct}", pct: whole_percent(d.stock.warn))
 
   defp threshold_label(_ok, d),
-    do: gettext("below %{pct} %", pct: Format.plain_decimal(d.stock.warn, 0))
+    do: gettext("below %{pct}", pct: whole_percent(d.stock.warn))
+
+  defp whole_percent(number), do: Format.in_percent(Format.plain_decimal(number, 0))
 
   defp band_label("low"), do: gettext("low")
   defp band_label("moderate"), do: gettext("moderate")

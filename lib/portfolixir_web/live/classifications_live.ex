@@ -1271,7 +1271,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
                         ]}
                         data-role="soll-child-hint"
                       >
-                        <%= gettext("children Σ") %> <%= child_hint(@soll, category.id) %>%
+                        <%= gettext("children Σ") %> <%= child_hint(@soll, category.id) %>
                       </span>
                       <span
                         :if={empty_target?(@soll, @assigned, category.id)}
@@ -1375,7 +1375,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
                     <%= gettext("Cash target of the view") %>
                     <small><%= gettext("changed above, counts here") %></small>
                   </th>
-                  <td class="num"><%= format_sum(to_decimal(@soll.cash_target)) %>%</td>
+                  <td class="num"><%= percent_text(@soll.cash_target) %></td>
                 </tr>
               </tbody>
               <%!-- #969, pick H8.4 = A (board 08-dialogs-copy; ADR-0040 §3,
@@ -1386,14 +1386,14 @@ defmodule PortfolixirWeb.ClassificationsLive do
                 <tr class={["soll-row", "soll-row--sum", @soll.mismatch? && "is-target-mismatch"]}>
                   <th scope="row" data-role="soll-sum-parts"><%= sum_parts(@soll) %></th>
                   <td class="num" data-role="soll-sum">
-                    <%= @soll.sum %>%
+                    <%= Format.in_percent(@soll.sum) %>
                     <span :if={@soll.complete?} class="soll-ok" aria-hidden="true">✓</span>
                     <span :if={@soll.mismatch?} class="soll-bad" aria-hidden="true">✗</span>
                   </td>
                 </tr>
                 <tr :if={@soll.remainder} class="soll-row soll-row--remainder">
                   <th scope="row"><%= gettext("Not allocated") %></th>
-                  <td class="num" data-role="soll-remainder"><%= @soll.remainder %>%</td>
+                  <td class="num" data-role="soll-remainder"><%= Format.in_percent(@soll.remainder) %></td>
                 </tr>
               </tfoot>
             </table>
@@ -2794,7 +2794,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # The result's percent in the house form, the sign and "%" glued on
   # ("+13,7%"), as U2 and U3 made it on the Trades surfaces (the closing act
   # of PR γ; DESIGN.md's γ n12).
-  defp result_percent(pct), do: Format.signed_percent(pct) <> "%"
+  defp result_percent(pct), do: Format.signed_percentage(pct)
 
   # The "Value" of a category's row and of Unsorted's, one rule for both: the
   # sum of the priced positions with how many it leaves out beneath, or the
@@ -3111,7 +3111,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   defp child_hint(soll, parent_id) do
     case Map.get(soll.child_sums, parent_id) do
       nil -> nil
-      sum -> format_sum(sum)
+      sum -> percent_text(sum)
     end
   end
 
@@ -3567,7 +3567,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
         gettext("A target carries at most four decimal places in percent")
 
       true ->
-        gettext("A target must lie between 0 and 100 %")
+        gettext("A target must lie between 0 and 100%")
     end
   end
 
@@ -3606,7 +3606,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   defp cash_target_error(:scale),
     do: gettext("Cash target: at most four decimal places in percent")
 
-  defp cash_target_error(:range), do: gettext("Cash target: must lie between 0 and 100 %")
+  defp cash_target_error(:range), do: gettext("Cash target: must lie between 0 and 100%")
 
   defp position_target_error(:scale) do
     gettext(
@@ -3617,7 +3617,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   end
 
   defp position_target_error(:range) do
-    gettext("Position target of “%{security}” under “%{category}”: must lie between 0 and 100 %",
+    gettext("Position target of “%{security}” under “%{category}”: must lie between 0 and 100%",
       security: StoredText.slot(:security),
       category: StoredText.slot(:category)
     )
@@ -3630,7 +3630,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   end
 
   defp category_target_error(:range) do
-    gettext("Target of “%{category}”: must lie between 0 and 100 %",
+    gettext("Target of “%{category}”: must lie between 0 and 100%",
       category: StoredText.slot(:category)
     )
   end
@@ -3689,9 +3689,9 @@ defmodule PortfolixirWeb.ClassificationsLive do
   defp cash_describedby(_refused), do: "soll-view-cash-note"
 
   # A percentage the editor holds (a plain string or a Decimal), as the page
-  # prints one beside its sign: "5 %", on a German page "2,5 %".
+  # prints one beside its sign: "5%", on a German page "2,5 %".
   defp percent_text(percent),
-    do: gettext("%{number} %", number: format_sum(to_decimal(percent)))
+    do: Format.in_percent(format_sum(to_decimal(percent)))
 
   # The Σ row names its parts (S37 L1, board 01 A): the categories' sum and,
   # where the view stores one, its cash target. Both are read off

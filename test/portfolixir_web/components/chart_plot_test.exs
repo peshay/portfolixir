@@ -82,7 +82,7 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     refute Floki.raw_html(money) =~ "88307"
 
     percent = render_course(%{points: points(~w(0 0.03 0.08)), unit: :percent, from_zero: true})
-    assert "+2,0 %" in texts(percent, ".chart-plot__value")
+    assert "+2,0\u00A0%" in texts(percent, ".chart-plot__value")
   end
 
   # Acceptance criteria (the return's course, K2):
@@ -93,9 +93,9 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
       render_course(%{points: points(~w(0 0.01 -0.032 0.004)), unit: :percent, from_zero: true})
 
     values = texts(doc, ".chart-plot__value")
-    assert "0,0 %" in values
-    assert "−2,0 %" in values
-    assert "+2,0 %" in values
+    assert "0,0\u00A0%" in values
+    assert "−2,0\u00A0%" in values
+    assert "+2,0\u00A0%" in values
   end
 
   # Acceptance criteria (the empty state):
@@ -173,7 +173,13 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
       %{from: ~D[2026-01-11], to: ~D[2026-03-01], key: "a", label: "Erster Fall"},
       %{from: ~D[2026-02-10], to: ~D[2026-02-20], key: "b", label: "Zweiter Fall"},
       %{from: ~D[2026-03-02], to: ~D[2026-03-12], key: "c"},
-      %{from: ~D[2026-03-22], to: ~D[2026-04-11], key: "d", label: "läuft −11,5%", running: true}
+      %{
+        from: ~D[2026-03-22],
+        to: ~D[2026-04-11],
+        key: "d",
+        label: "läuft −11,5\u00A0%",
+        running: true
+      }
     ]
 
     doc =
@@ -185,7 +191,12 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
 
     labels = Floki.find(row, "[data-role='plot-span-label']")
     assert Enum.map(labels, &hd(Floki.attribute(&1, "data-key"))) == ~w(a b d)
-    assert Enum.map(labels, &Floki.text/1) == ["Erster Fall", "Zweiter Fall", "läuft −11,5%"]
+
+    assert Enum.map(labels, &Floki.text/1) == [
+             "Erster Fall",
+             "Zweiter Fall",
+             "läuft −11,5\u00A0%"
+           ]
 
     # 150 days: „a“ from day 10 to „b“'s start on day 40, „b“ its own ten
     # days, „d“ its own twenty from day 80.
@@ -243,7 +254,7 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
       texts = doc |> Floki.find(".chart-plot__value") |> Enum.map(&Floki.text/1)
       assert texts != []
       assert texts == Enum.uniq(texts), inspect(texts)
-      refute Enum.any?(texts, &(&1 =~ "100,0 %")), inspect(texts)
+      refute Enum.any?(texts, &(&1 =~ "100,0\u00A0%")), inspect(texts)
     end
   end
 

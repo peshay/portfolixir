@@ -380,7 +380,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
             data-role="target-sum-top-level"
           >
             <%= gettext("Σ target top level:") %>
-            <%= Format.percent(@allocation.top_level_target_sum) %>%
+            <%= Format.percentage(@allocation.top_level_target_sum) %>
             <span
               :if={Map.get(@allocation, :drift_basis) == "allocated_portion"}
               data-role="drift-basis"
@@ -449,7 +449,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
               </span>
               <span class="legend-name"><%= segment.name %></span>
               <span class="legend-value">
-                <%= segment.percent %>%<%= if segment[:value], do: PrivacyMode.html(" · #{segment.value}") %>
+                <%= segment.percent %><%= if segment[:value], do: PrivacyMode.html(" · #{segment.value}") %>
               </span>
             </li>
           <% end %>
@@ -500,8 +500,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           clamp
         >
           <%= gettext(
-            "The plan's top-level targets sum to %{sum} % — more than 100 %. Drift keeps steering against the stored weights.",
-            sum: Format.percent(plan_overshoot(@allocation))
+            "The plan's top-level targets sum to %{sum} — more than 100%. Drift keeps steering against the stored weights.",
+            sum: Format.percentage(plan_overshoot(@allocation))
           ) %>
           <:actions>
             <a href="/classifications"><%= gettext("Trim the plan on the Classifications page") %></a>
@@ -590,7 +590,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                 class={["filter-chip", @min_drift_pp == pp && "is-active"]}
                 aria-pressed={to_string(@min_drift_pp == pp)}
               >
-                <%= gettext("≥ %{pp} pp", pp: pp) %>
+                <%= "≥ " <> Format.in_points(pp) %>
               </button>
             </span>
           </:group>
@@ -601,10 +601,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       <p class="drift-filter-summary" data-role="drift-filter-summary">
         <%= if @min_drift_pp do %>
           <%= gettext(
-            "Showing %{shown} of %{total} categories, those deviating by at least %{pp} pp. Cash and unassigned always show.",
+            "Showing %{shown} of %{total} categories, those deviating by at least %{pp}. Cash and unassigned always show.",
             shown: length(threshold_rows(@allocation.categories, @min_drift_pp)),
             total: length(@allocation.categories),
-            pp: @min_drift_pp
+            pp: Format.in_points(@min_drift_pp)
           ) %>
         <% else %>
           <%= gettext("Showing all %{total} categories.",
@@ -704,12 +704,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   >
                     <%= if no_own_weight?(row) do %>
                       <%= gettext("subcategories Σ") %>
-                      <%= Format.percent(row.child_target_sum) %>%
+                      <%= Format.percentage(row.child_target_sum) %>
                       <%= gettext("(no own weight)") %>
                     <% else %>
                       <%= gettext("subcategories:") %>
-                      <%= Format.percent(row.child_target_sum) %>% <%= gettext("of") %>
-                      <%= Format.percent(row.target_weight) %>%
+                      <%= Format.percentage(row.child_target_sum) %> <%= gettext("of") %>
+                      <%= Format.percentage(row.target_weight) %>
                     <% end %>
                   </span>
                   <%!-- #719 (D3): the category-cell pill is retired —
@@ -717,7 +717,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                        above the table (UX-DR17). --%>
                 </td>
                 <td class="num" data-label={gettext("Value")}><%= Format.money(row.market_value) %></td>
-                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(row.actual_weight) %>%</.actual_cell>
+                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percentage(row.actual_weight) %></.actual_cell>
                 <%= if @allocation.has_plan do %>
                   <%!-- The row says whether it has a target and a
                        drift (ADR-0023, amendment of 2026-12-05): a
@@ -725,7 +725,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                        row the plan does not name a dash for each. --%>
                   <td class="num" data-label={gettext("Target")}>
                     <%= if row.has_target do %>
-                      <%= Format.percent(row.target_weight) %>%
+                      <%= Format.percentage(row.target_weight) %>
                     <% else %>
                       <.no_target />
                     <% end %>
@@ -765,7 +765,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                       <.position_soll_chips position={position} />
                     </td>
                     <td class="num" data-label={gettext("Value")}><%= Format.money(position.market_value) %></td>
-                    <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(position.weight) %>%</.actual_cell>
+                    <.actual_cell has_plan={@allocation.has_plan}><%= Format.percentage(position.weight) %></.actual_cell>
                     <%= if @allocation.has_plan do %>
                       <%!-- `data-none`: a pair that says nothing, an
                            empty target or a lone dash, is not drawn in
@@ -775,7 +775,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                         <%!-- The position's own SOLL (ADR-0030 slice 2a);
                              blank without one, as before. --%>
                         <%= if position.target_weight do %>
-                          <%= Format.percent(position.target_weight) %>%
+                          <%= Format.percentage(position.target_weight) %>
                         <% end %>
                       </td>
                       <td
@@ -818,11 +818,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   <%= gettext("Cash") %>
                 </td>
                 <td class="num" data-label={gettext("Value")}><%= Format.money(@allocation.cash.market_value) %></td>
-                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(@allocation.cash.actual_weight) %>%</.actual_cell>
+                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percentage(@allocation.cash.actual_weight) %></.actual_cell>
                 <%= if @allocation.has_plan do %>
                   <td class="num" data-label={gettext("Target")}>
                     <%= if @allocation.cash.has_target do %>
-                      <%= Format.percent(@allocation.cash.target_weight) %>%
+                      <%= Format.percentage(@allocation.cash.target_weight) %>
                     <% else %>
                       <.no_target />
                     <% end %>
@@ -874,7 +874,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                 </td>
                 <td class="num" data-label={gettext("Value")}><%= Format.money(@allocation.unassigned.market_value) %></td>
                 <.actual_cell has_plan={@allocation.has_plan}>
-                  <%= Format.percent(@allocation.unassigned.actual_weight) %>%
+                  <%= Format.percentage(@allocation.unassigned.actual_weight) %>
                 </.actual_cell>
                 <%= if @allocation.has_plan do %>
                   <td class="num" data-label={gettext("Target")} data-none>—</td>
@@ -889,11 +889,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                       <.position_soll_chips position={position} />
                     </td>
                     <td class="num" data-label={gettext("Value")}><%= Format.money(position.market_value) %></td>
-                    <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(position.weight) %>%</.actual_cell>
+                    <.actual_cell has_plan={@allocation.has_plan}><%= Format.percentage(position.weight) %></.actual_cell>
                     <%= if @allocation.has_plan do %>
                       <td class="num" data-label={gettext("Target")} data-none={is_nil(position.target_weight)}>
                         <%= if position.target_weight do %>
-                          <%= Format.percent(position.target_weight) %>%
+                          <%= Format.percentage(position.target_weight) %>
                         <% else %>
                           —
                         <% end %>
@@ -929,8 +929,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
       <%= if @allocation.unassigned && Decimal.compare(@allocation.unassigned.actual_weight, 0) == :gt do %>
         <p class="hint" data-role="unassigned-hint">
-          <%= gettext("%{pct}% of holdings aren't assigned to a category.",
-            pct: Format.percent(@allocation.unassigned.actual_weight)
+          <%= gettext("%{pct} of holdings aren't assigned to a category.",
+            pct: Format.percentage(@allocation.unassigned.actual_weight)
           ) %>
           <.link navigate={"/classifications/#{@classification_id}"}>
             <%= gettext("Assign them on the Classifications page") %>
@@ -1037,7 +1037,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   <%= Format.money(entry.market_value) %>
                   <AppShell.quote_stale :if={stale_flat_entry?(entry)} date={entry.price_date} />
                 </td>
-                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(entry.weight) %>%</.actual_cell>
+                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percentage(entry.weight) %></.actual_cell>
                 <%= if @allocation.has_plan do %>
                   <td
                     class={[
@@ -1111,7 +1111,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     >
       <:info>
         <%= gettext(
-          "The allocation read of the first portfolio in the tree picked, GET /api/v1/portfolios/:id/allocation with classification_id and view: each category's value and actual weight, its target and the drift against it (actual − target; for a plan below 100 % the category targets fill what the cash target leaves, and drift_target_weight names the target compared). The hints beside a drift are arithmetic at the valuation's price, never an order."
+          "The allocation read of the first portfolio in the tree picked, GET /api/v1/portfolios/:id/allocation with classification_id and view: each category's value and actual weight, its target and the drift against it (actual − target; for a plan below 100% the category targets fill what the cash target leaves, and drift_target_weight names the target compared). The hints beside a drift are arithmetic at the valuation's price, never an order."
         ) %>
       </:info>
       <:switch :if={match?(%{state: :ok, classification_id: id} when not is_nil(id), @card)}>
@@ -1290,7 +1290,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           phx-value-target={segment.target}
           phx-value-color={segment.color}
         >
-          <title><%= segment.name %> · <%= segment.percent %>%</title>
+          <title><%= segment.name %> · <%= segment.percent %></title>
         </path>
       <% end %>
       <%!-- Sprint 38 K3 (board 02 ②, „Der Ring · 45 % mit Kante“; the
@@ -1345,7 +1345,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     %{
       label: gettext("Allocated"),
       value: "#{Format.short_money(allocation.total_value)} #{allocation.base_currency}",
-      sub: "#{Format.percent(Decimal.new(1))} %",
+      sub: Format.percentage(Decimal.new(1)),
       currency: allocation.base_currency
     }
   end
@@ -1354,13 +1354,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     target =
       case segment.target do
         "" -> ""
-        target -> " · #{gettext("target")} #{target} %"
+        target -> " · #{gettext("target")} #{target}"
       end
 
     %{
       label: segment.name,
       value: "#{segment.value} #{allocation.base_currency}",
-      sub: "#{segment.percent} %#{target}",
+      sub: "#{segment.percent}#{target}",
       currency: allocation.base_currency
     }
   end
@@ -1512,25 +1512,25 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     case {example, scaled_beside_cash(allocation)} do
       {%{} = example, %Decimal{} = cash} ->
         gettext(
-          "The plan allocates %{sum}%, %{cash}% of it as the cash target: each category and position target is scaled up to fill what the cash target leaves before the comparison, so %{target}% counts as %{scaled}%. The cash target is compared as entered. The unallocated rest does not show as drift.",
-          sum: Format.percent(sum),
-          cash: Format.percent(cash),
-          target: Format.percent(example.target_weight),
-          scaled: Format.percent(example.drift_target_weight)
+          "The plan allocates %{sum}, %{cash} of it as the cash target: each category and position target is scaled up to fill what the cash target leaves before the comparison, so %{target} counts as %{scaled}. The cash target is compared as entered. The unallocated rest does not show as drift.",
+          sum: Format.percentage(sum),
+          cash: Format.percentage(cash),
+          target: Format.percentage(example.target_weight),
+          scaled: Format.percentage(example.drift_target_weight)
         )
 
       {%{} = example, nil} ->
         gettext(
-          "The plan allocates %{sum}%: each target is scaled up to that portion before the comparison, so %{target}% counts as %{scaled}%. The unallocated rest does not show as drift.",
-          sum: Format.percent(sum),
-          target: Format.percent(example.target_weight),
-          scaled: Format.percent(example.drift_target_weight)
+          "The plan allocates %{sum}: each target is scaled up to that portion before the comparison, so %{target} counts as %{scaled}. The unallocated rest does not show as drift.",
+          sum: Format.percentage(sum),
+          target: Format.percentage(example.target_weight),
+          scaled: Format.percentage(example.drift_target_weight)
         )
 
       {nil, _cash} ->
         gettext(
-          "The plan allocates %{sum}%: each target is scaled up to that portion before the comparison. The unallocated rest does not show as drift.",
-          sum: Format.percent(sum)
+          "The plan allocates %{sum}: each target is scaled up to that portion before the comparison. The unallocated rest does not show as drift.",
+          sum: Format.percentage(sum)
         )
     end
   end
@@ -1773,7 +1773,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         %{
           name: gettext("Cash"),
           color: @cash_color,
-          percent: Format.percent(weight),
+          percent: Format.percentage(weight),
           value: Format.money(value),
           short: Format.short_money(value),
           depth: 0,
@@ -1818,7 +1818,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       %{
         name: gettext("Unassigned"),
         color: @unassigned_color,
-        percent: Format.percent(weight),
+        percent: Format.percentage(weight),
         value: Format.money(value),
         short: Format.short_money(value),
         depth: 0,
@@ -1842,13 +1842,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         node = %{
           name: row.name,
           color: row.color || @fallback_color,
-          percent: Format.percent(row.actual_weight),
+          percent: Format.percentage(row.actual_weight),
           value: Format.money(row.market_value),
           short: Format.short_money(row.market_value),
           # No target, no figure: a row's target weight is 0 and never
           # nil without one, so the row's own answer decides (ADR-0023,
           # amendment of 2026-12-05, point 4). A nil renders no attribute.
-          target: if(row.has_target, do: Format.percent(row.target_weight)),
+          target: if(row.has_target, do: Format.percentage(row.target_weight)),
           depth: depth,
           category_id: row.category_id,
           positions: if(drawn?, do: row.positions, else: []),
@@ -1909,7 +1909,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         node = %{
           name: position.security_name || "?",
           color: color,
-          percent: Format.percent(position.weight),
+          percent: Format.percentage(position.weight),
           value: Format.money(position.market_value),
           short: Format.short_money(position.market_value),
           depth: depth,
@@ -1996,7 +1996,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         %{
           name: row.name,
           color: row.color || @fallback_color,
-          percent: Format.percent(row.actual_weight),
+          percent: Format.percentage(row.actual_weight),
           value: Format.money(row.market_value)
         }
       end)
@@ -2012,7 +2012,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                 %{
                   name: gettext("Unassigned"),
                   color: @unassigned_color,
-                  percent: Format.percent(weight),
+                  percent: Format.percentage(weight),
                   value: Format.money(value)
                 }
               ]
@@ -2034,7 +2034,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
               %{
                 name: gettext("Cash"),
                 color: @cash_color,
-                percent: Format.percent(weight),
+                percent: Format.percentage(weight),
                 value: Format.money(value)
               }
             ]
