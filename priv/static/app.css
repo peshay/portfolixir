@@ -2370,12 +2370,11 @@ a.button-secondary {
    DESIGN.md → Colors, "Focus indicator"). The ring sits outside the fill, so
    the primary's accent fill and the ring never merge; hover stays the fill
    change, so hover and focus stay apart. The view switcher's quiet controls
-   draw it too (issue 1164; the closing act of Sprint 19 PR γ): "Ansichten",
-   the active view's ⓘ and Wealth's "Als Standard festlegen" drew the
-   browser's `auto 1px` ring beside the chips' accent one. */
+   draw it too (issue 1164; the closing act of Sprint 19 PR γ): "Ansichten"
+   and the active view's ⓘ drew the browser's `auto 1px` ring beside the
+   chips' accent one. */
 .view-switcher__manage:focus-visible,
 .view-switcher__help summary:focus-visible,
-.view-switcher .button-mini:focus-visible,
 :is(.button, .button-primary, .button-ghost, .button-danger, .button-secondary):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
@@ -9249,10 +9248,9 @@ thead .col-subject {
 
 /* The switcher's quiet controls take the floor (issue 1164; the closing act
    of Sprint 19 PR γ, under the rules of board ux-design-2026-10-04/07-floor):
-   under a coarse pointer "Ansichten" was 85 × 19 px, the active view's ⓘ
-   14 × 20 and Wealth's "Als Standard festlegen" the base button's 34 px. The
-   link and the button are real 44 px boxes in a row the chips already make
-   44 px tall; the link's icon and word keep their 4 px. The ⓘ keeps its glyph
+   under a coarse pointer "Ansichten" was 85 × 19 px and the active view's ⓘ
+   14 × 20. The link is a real 44 px box in a row the chips already make
+   44 px tall; its icon and word keep their 4 px. The ⓘ keeps its glyph
    in the 26 px box the coarse ⓘ ring is placed from, so the ring makes it
    44 × 44, and 12 px between the switcher's items keep that ring off the
    link (at 8 px it reached 1 px into it). */
@@ -9265,10 +9263,6 @@ thead .col-subject {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 44px;
-  }
-
-  .view-switcher .button-mini {
     min-height: 44px;
   }
 
@@ -22449,8 +22443,10 @@ th .table-sort.dips-sort {
   }
 
   /* A legend's 44 px link takes the row's padding, so the row is no taller
-     than one without. */
+     than one without; the figures of the next line stand under its foot and
+     leave it the tap. */
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr .stack-legend__drill {
+    position: relative;
     margin-block: calc(-1 * var(--space-2));
   }
 
