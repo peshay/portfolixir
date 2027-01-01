@@ -184,6 +184,25 @@ defmodule Portfolixir.Dashboards.Templates do
 
   # --- S42 P2 end ---
 
+  # „Cashflow“ (#1611; ADR-0062's second amendment of 2027-01-01, point 1;
+  # board ux-design-2027-01-01-sprint45/02): the last of Wealth's tabs as a
+  # starter, after the others, so an instance that holds them gets it behind
+  # them. What came in, what was paid in and out, what it cost, then the
+  # closed trades and what followed a sale, each in the size „Zeile“.
+  @cashflow %{
+    key: "cashflow",
+    title: "Cash flow",
+    starter: true,
+    asks_scope: false,
+    layout: [
+      %{"kind" => "income", "size" => "row", "col" => 1, "row" => 1, "settings" => %{}},
+      %{"kind" => "external_flows", "size" => "row", "col" => 1, "row" => 2, "settings" => %{}},
+      %{"kind" => "costs", "size" => "row", "col" => 1, "row" => 3, "settings" => %{}},
+      %{"kind" => "realized_gains", "size" => "row", "col" => 1, "row" => 4, "settings" => %{}},
+      %{"kind" => "sale_hindsight", "size" => "row", "col" => 1, "row" => 5, "settings" => %{}}
+    ]
+  }
+
   # --- S32 S5 begin ---
   # The themes (I61; board 03 ①; Sprint 32 S5), offered in the gallery
   # beside the starters, never stored by the boot.
@@ -272,6 +291,7 @@ defmodule Portfolixir.Dashboards.Templates do
     # --- S42 P2 begin ---
     @predictions,
     # --- S42 P2 end ---
+    @cashflow,
     @krypto_lover,
     @pullbacks
   ]
@@ -347,6 +367,7 @@ defmodule Portfolixir.Dashboards.Templates do
   # --- S42 P2 begin ---
   def title("predictions"), do: pgettext("dashboard template", "Predictions")
   # --- S42 P2 end ---
+  def title("cashflow"), do: pgettext("dashboard template", "Cash flow")
   def title(_key), do: nil
 
   @doc """
@@ -394,6 +415,9 @@ defmodule Portfolixir.Dashboards.Templates do
   def subtitle("predictions"), do: pgettext("dashboard template", "as Wealth's tab today")
 
   # --- S42 P2 end ---
+
+  def subtitle("cashflow"),
+    do: pgettext("dashboard template", "income, deposits & withdrawals, costs, trades")
 
   def subtitle(_key), do: nil
 

@@ -1,7 +1,7 @@
 defmodule Portfolixir.Dashboards.TemplatesTest do
   # `Dashboards.Templates`: the layouts shipped in code (ADR-0062 §3 and its
-  # amendments of 2026-11-25, point 5, 2026-12-03, point 4, and 2026-12-13,
-  # point 2). The starters are today's screens, the themes are boards 03, 09
+  # amendments of 2026-11-25, point 5, 2026-12-03, point 4, 2026-12-13,
+  # point 2, and the second of 2027-01-01, point 1). The starters are today's screens, the themes are boards 03, 09
   # and 11 of ux-design-2026-11-25-sprint32. Storing a starter at boot is
   # starters_test.exs; copying one is writes_test.exs.
   use ExUnit.Case, async: true
@@ -58,6 +58,18 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
      [{"tax_budget", "row", 1, 1}, {"tax_statements", "row", 1, 2}]},
     {"predictions", "starter", false, {"Predictions", "Prognosen"}, @as_the_tab,
      [{"prediction_calibration", "row", 1, 1}, {"prediction_list", "row", 1, 2}]},
+    # Board 02 of ux-design-2027-01-01-sprint45: what came in, what was paid
+    # in and out, what it cost, then the trades and what followed a sale.
+    {"cashflow", "starter", false, {"Cash flow", "Cashflow"},
+     {"income, deposits & withdrawals, costs, trades",
+      "Erträge, Ein- & Auszahlungen, Kosten, Trades"},
+     [
+       {"income", "row", 1, 1},
+       {"external_flows", "row", 1, 2},
+       {"costs", "row", 1, 3},
+       {"realized_gains", "row", 1, 4},
+       {"sale_hindsight", "row", 1, 5}
+     ]},
     {"krypto_lover", "theme", true, {"Crypto Lover", "Krypto Lover"},
      {"cycle, halving, a crypto view", "Zyklus, Halving, Krypto-Ansicht"},
      [
@@ -127,7 +139,7 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
   test "each template holds its widgets, its group and its words" do
     templates = Templates.templates()
     assert Enum.map(templates, &row/1) == @templates
-    assert Templates.starters() == Enum.take(templates, 7)
+    assert Templates.starters() == Enum.take(templates, 8)
 
     for {template, {key, group, _scope, {title, _german}, _subtitle, _places}} <-
           Enum.zip(templates, @templates) do
