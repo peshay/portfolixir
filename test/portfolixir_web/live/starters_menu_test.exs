@@ -230,5 +230,35 @@ defmodule PortfolixirWeb.StartersMenuTest do
     assert links.() == []
   end
 
+  # User story (#337, #1620):
+  # As a new operator, whose instance stored the starter dashboards when it
+  # started,
+  # I want each of them to say what to create first,
+  # so that I am not met by four zeros now that „Vermögen“, which said so, is
+  # gone.
+  #
+  # Acceptance criteria:
+  # - Without a depot the first steps stand on „/“ and on every starter, the
+  #   first one leading to the accounts.
+  # - Once a depot and its cash account exist, they are gone, before anything
+  #   is booked.
+  test "without a depot every starter says what to create first", %{conn: conn} do
+    {:ok, _report} = Starters.seed()
+    pages = ["/" | Enum.map(Dashboards.list_dashboards(), &"/dashboards/#{&1.id}")]
+
+    first_step = fn path ->
+      conn
+      |> page(path)
+      |> Floki.parse_document!()
+      |> Floki.find("#workflow-path li:first-child a")
+      |> Enum.map(&href/1)
+    end
+
+    assert Enum.map(pages, first_step) == Enum.map(pages, fn _path -> ["/portfolios"] end)
+
+    base_world(name: "Opened")
+    assert Enum.flat_map(pages, first_step) == []
+  end
+
   defp href(link), do: link |> Floki.attribute("href") |> hd()
 end
