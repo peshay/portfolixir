@@ -182,7 +182,7 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
     "/securities/search" => "query=arbolia",
     "/securities_accounts/:id/merge_preview" => "target_id=:other_securities_account_id",
     "/tax/profiles" => "holder=Synthetic Reader",
-    "/tax/trim_budget" => "holder=Synthetic Reader&tax_year=2026",
+    "/tax/trim_budget" => "holder=Synthetic Reader&tax_year=:tax_year",
     "/views/:view_id/category-results" => "classification_id=:classification_id",
     "/views/:view_id/performance/benchmark" => "benchmark=rate:0.02"
   }
@@ -358,10 +358,11 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
     {:ok, _profile} =
       Tax.create_profile(owner, %{holder: "Synthetic Reader", valid_from: ~D[2025-01-01]})
 
-    allowance_order!("Synthetic Reader", "Example Bank", 2026, "500.00")
+    # Of this year, whose statement the allocation reads.
+    allowance_order!("Synthetic Reader", "Example Bank", today.year, "500.00")
 
     statement =
-      statement!("Synthetic Reader", "Example Bank", ~D[2026-01-31], %{
+      statement!("Synthetic Reader", "Example Bank", today, %{
         allowance_granted: "500.00",
         allowance_used: "100.00"
       })
@@ -425,6 +426,7 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
       "policy_rules" => rule.id,
       "snapshots" => snapshot.id,
       "statement_snapshots" => statement.id,
+      ":tax_year" => statement.tax_year,
       "predictions" => prediction.id,
       "stories" => story.id,
       "items" => Repo.get_by!(Item, cluster_id: story.id).id

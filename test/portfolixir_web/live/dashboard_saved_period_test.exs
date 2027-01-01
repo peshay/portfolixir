@@ -41,12 +41,13 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
 
   @kinds ~w(total_value performance movers)
 
-  # A deposit of 1000 spent on 10 January of last year on ten shares at 100,
-  # their price up by 1 a week since: every period has a return, and two
-  # that start in different weeks have two.
+  # A deposit of 1000 spent on 10 January of the year before last on ten
+  # shares at 100, their price up by 1 a week since: every period has a
+  # return, 1J on each day of a year too, and two that start in different
+  # weeks have two.
   setup do
     world = base_world()
-    first = last_year(1, 10)
+    first = Date.new!(Clock.today().year - 2, 1, 10)
     deposit!(world, "1000", first)
     security = create_security!(name: "ACME")
     buy!(world, security, quantity: "10", price: "100", date: first)

@@ -347,7 +347,9 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     dollars = %{world | cash: cash!(world.portfolio, "Synthetic Dollars", "USD")}
     deposit!(dollars, "250", Date.add(today, -30), currency: "USD")
 
-    statement!("Synthetic Holder", "Example Bank", Date.add(today, -370), %{
+    # Of last year, the year the tax widgets open on, and stale on each of its
+    # days: 370 days before the first days of a year lay in the year before it.
+    statement!("Synthetic Holder", "Example Bank", Date.new!(today.year - 1, 1, 15), %{
       allowance_granted: "1000.00",
       allowance_used: "400.00"
     })
