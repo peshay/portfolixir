@@ -610,7 +610,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
   # - The summary's text, the orders and the mark included, is one element beside
   #   the chevron, so that the flex summary lays it out as one item.
   # How the mark in the order list lies and what colour it has is measured in
-  # test/browser/cashflow_tax_layout_test.exs.
+  # test/browser/tax_layout_test.exs.
   test "what the agent recorded, corrected or ordered carries its mark", %{conn: conn} do
     agent = Actor.api_token_rw("mcp")
     scope = %{holder: "Owner", institution: "Harbour Savings", tax_year: 2025}

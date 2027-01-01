@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
   # A closed trade without a result, because the sale or a buy it closes has no
   # figure in the sale's currency (ADR-0015, the amendment of 2026-10-09, point
   # 3), as the three places that show closed trades say it: the security's
-  # Trades tab, the Trades facet of Cash flow and the Overview's sale review.
+  # Trades tab, the sections „Trades“ and „Sale review“ of a dashboard.
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
@@ -20,7 +20,9 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
       sell!: 3
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, texts: 2, texts: 3]
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, open: 2, text: 1, text: 2, texts: 2, texts: 3]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   setup do
@@ -310,9 +312,9 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
   #   the result and "%" are a dash with the reason in its tooltip and in words
   #   for a screen reader; the phone row says "not convertible".
   # - The note has one sentence a trade, however many buys it closes: the
-  #   booking by its date, a day named once, and the remedy. The rate backfill,
-  #   named as the Cash flow page labels it, is the remedy only of a buy that
-  #   lacks its leg; any other booking is to be corrected.
+  #   booking by its date, a day named once, and the remedy. The section
+  #   „Wechselkurse“ on Accounts & depots, which fetches the rates, is the
+  #   remedy only of a buy that lacks its leg; any other booking is to be corrected.
   # - A trade whose buys lack a figure for two causes names both.
   test "the Trades tab keeps the trade as a row and names the booking and its remedy",
        %{conn: conn, world: world} do
@@ -357,26 +359,33 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
 
   describe "the totals" do
     setup do
-      dashboard!("Sales", stacked([{"sale_review", "L"}]))
+      dashboard!("Sales", stacked([{"sale_review", "L"}, {"realized_gains", "row"}]))
       :ok
     end
 
-    defp facet(conn), do: open(conn, "/cashflow?tab=realized")
-    defp review(conn), do: open(conn, "/")
+    @trades_section "#dashboard-realized-gains"
+    @excluded @trades_section <> " [data-role='realized-gains-excluded']"
 
-    # The sentences of a note, in its order.
-    defp left_out(view, note), do: texts(view, "#{note} .data-note__text > [data-role]", sep: "")
+    # The sentence of the section „Trades“ and where it leads.
+    defp trades_note(view) do
+      {text(view, @excluded <> " .widget-warning__text"),
+       view |> document() |> Floki.attribute(@excluded <> " a", "href")}
+    end
+
+    # The sentences of the sale review's note, in its order.
+    defp review_note(view),
+      do: texts(view, "#trades-card-excluded .data-note__text > [data-role]", sep: "")
 
     # User story (#1198, N8 A, the aggregates; board 09's strings; #1196):
-    # As the operator reading the Trades facet and the Overview's sale review,
+    # As the operator reading the sections „Trades“ and „Sale review“,
     # I want the trade out of every row and total and named with its reason,
     # so that the totals are right and I know it is a missing figure, not a
     # missing rate.
     #
     # Acceptance criteria:
-    # - The facet lists the other trade alone. Its note is the one reason's
-    #   sentence, without a line of counts, then what the backfill does: it also
-    #   derives the figures imported bookings lack.
+    # - „Trades“ lists the other trade alone. Its note counts the reason and
+    #   leads to the exchange rates: fetching them also derives the figures
+    #   imported bookings lack.
     # - The sale review lists the other trade alone; its sentence ends on where
     #   the backfill is.
     # - A name that ends in a full stop ends its sentence once.
@@ -390,33 +399,21 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
       buys = [bought_in_euros: ~D[2025-02-12]]
       trade!(world, dollar_share!("Arbolia Inc."), buys, {:sold_in_dollars, ~D[2026-08-13]})
 
-      english = facet(conn)
+      english = open(conn, "/")
+      german = conn |> german() |> open("/")
 
-      assert left_out(english, "#realized-excluded") == [
-               "1 sale is not convertible — a buy it closes has no figure in the sale's " <>
-                 "currency — and is excluded from every total: Arbolia Inc.",
-               "The daily rate sync cannot fill a past date. The backfill fetches the " <>
-                 "historical ECB series once, stores every published day and derives from it " <>
-                 "the settlement legs imported buys and sells lack; a day the ECB did not " <>
-                 "publish stays excluded."
-             ]
+      assert trades_note(english) ==
+               {"In no figure: 1 sale whose buy has no figure in its currency (Arbolia Inc.)",
+                ["/portfolios#exchange-rates"]}
 
       assert ["Wrenfield Gardens AG " <> _figures] =
-               texts(english, "#realized-trades-table tr[data-role='realized-trade']")
+               texts(english, @trades_section <> " [data-role='realized-trade']")
 
-      assert conn |> german() |> facet() |> left_out("#realized-excluded") == [
-               "1 Verkauf ist ohne Umrechnung — ein Kauf, den er schließt, hat keinen Gegenwert " <>
-                 "in der Währung des Verkaufs — und aus jeder Summe ausgeschlossen: Arbolia Inc.",
-               "Die tägliche Synchronisation der Wechselkurse kann einen vergangenen Tag nicht " <>
-                 "nachtragen. Das Nachladen holt die historische EZB-Reihe einmalig, speichert " <>
-                 "jeden veröffentlichten Tag und leitet daraus die Gegenwerte ab, die " <>
-                 "importierten Käufen und Verkäufen fehlen; ein Tag, den die EZB nicht " <>
-                 "veröffentlicht hat, bleibt ausgeschlossen."
-             ]
+      assert trades_note(german) ==
+               {"In keiner Zahl: 1 Verkauf, dessen Kauf keinen Gegenwert in seiner Währung " <>
+                  "hat (Arbolia Inc.)", ["/portfolios#exchange-rates"]}
 
-      english = review(conn)
-
-      assert left_out(english, "#trades-card-excluded") == [
+      assert review_note(english) == [
                "1 sale not convertible — a buy it closes has no figure in the sale's currency — " <>
                  "is left out of the trades: Arbolia Inc. Historical rates are fetched under " <>
                  "Accounts & depots → “Exchange rates”."
@@ -425,7 +422,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
       assert ["Wrenfield Gardens AG " <> _figures] =
                texts(english, "#dashboard-trades [data-role='closed-trade']")
 
-      assert conn |> german() |> review() |> left_out("#trades-card-excluded") == [
+      assert review_note(german) == [
                "1 Verkauf ohne Umrechnung — ein Kauf, den er schließt, hat keinen Gegenwert in " <>
                  "der Währung des Verkaufs — fehlt bei den Trades: Arbolia Inc. Historische " <>
                  "Wechselkurse werden unter Konten & Depots → „Wechselkurse“ nachgeladen."
@@ -439,8 +436,8 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
     # so that no excluded sale hides behind "more".
     #
     # Acceptance criteria:
-    # - The first line counts each reason; the facet then names each reason's
-    #   sales without a second count, the sale review in a sentence of its own.
+    # - The first line counts each reason; „Trades“ names each reason's sales
+    #   beside its count, the sale review in a sentence of its own.
     # - The pointer to the backfill stands once, on the missing rate.
     test "lead with every reason's count when a rate is missing too",
          %{conn: conn, world: world} do
@@ -451,21 +448,14 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
       buys = [bought_with_its_leg: ~D[2026-01-05]]
       trade!(world, dollar_share!("Kestrel Inc."), buys, {:sold_in_dollars, ~D[2026-03-02]})
 
-      assert conn |> facet() |> left_out("#realized-excluded") |> Enum.take(3) == [
-               "Excluded from every total: 1 sale with no stored rate; 1 sale whose buy has no " <>
-                 "figure in its currency.",
-               "No stored rate: Kestrel Inc.",
-               "Buy without a figure in the sale's currency: Arbolia Inc."
-             ]
+      english = open(conn, "/")
+      german = conn |> german() |> open("/")
 
-      assert conn |> german() |> facet() |> left_out("#realized-excluded") |> Enum.take(3) == [
-               "Aus jeder Summe ausgeschlossen: 1 Verkauf ohne gespeicherten Wechselkurs; " <>
-                 "1 Verkauf, dessen Kauf keinen Gegenwert in seiner Währung hat.",
-               "Ohne gespeicherten Wechselkurs: Kestrel Inc.",
-               "Kauf ohne Gegenwert in der Währung des Verkaufs: Arbolia Inc."
-             ]
+      assert trades_note(english) ==
+               {"In no figure: 1 sale with no stored rate (Kestrel Inc.); 1 sale whose buy has " <>
+                  "no figure in its currency (Arbolia Inc.)", ["/portfolios#exchange-rates"]}
 
-      assert conn |> review() |> left_out("#trades-card-excluded") == [
+      assert review_note(english) == [
                "Left out of the trades: 1 sale with no stored rate; 1 sale whose buy has no " <>
                  "figure in its currency.",
                "1 sale with no stored rate on its close date is left out of the trades: " <>
@@ -475,7 +465,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
                  "is left out of the trades: Arbolia Inc."
              ]
 
-      assert conn |> german() |> review() |> left_out("#trades-card-excluded") == [
+      assert review_note(german) == [
                "Fehlt bei den Trades: 1 Verkauf ohne gespeicherten Wechselkurs; 1 Verkauf, " <>
                  "dessen Kauf keinen Gegenwert in seiner Währung hat.",
                "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den " <>
@@ -489,27 +479,21 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
     # User story (#1310; #1359):
     # As the operator whose sale is left out because it is priced in a third
     # currency,
-    # I want that said in a sentence of its own,
+    # I want that said as a reason of its own,
     # so that I am not told a buy lacks a figure a rate would give it.
     #
     # Acceptance criteria:
-    # - The facet's note is that sentence alone: no backfill is offered.
+    # - „Trades“ counts that reason alone and leads nowhere.
     test "say of a sale priced in a third currency that no rate fixes it",
          %{conn: conn, world: world} do
       buys = [bought_from_francs: ~D[2025-04-01]]
       trade!(world, dollar_share!("Franc Fund"), buys, {:sold_priced_in_francs, ~D[2025-05-02]})
 
-      assert conn |> facet() |> left_out("#realized-excluded") == [
-               "1 sale is not convertible — it or a buy it closes is priced in a currency that " <>
-                 "is neither the security's nor its account's — and is excluded from every " <>
-                 "total: Franc Fund."
-             ]
+      assert conn |> open("/") |> trades_note() ==
+               {"In no figure: 1 sale priced in a third currency (Franc Fund)", []}
 
-      assert conn |> german() |> facet() |> left_out("#realized-excluded") == [
-               "1 Verkauf ist ohne Umrechnung — er oder ein Kauf, den er schließt, ist weder in " <>
-                 "der Währung des Wertpapiers noch in der seines Kontos bepreist — und aus jeder " <>
-                 "Summe ausgeschlossen: Franc Fund."
-             ]
+      assert conn |> german() |> open("/") |> trades_note() ==
+               {"In keiner Zahl: 1 Verkauf in einer dritten Währung (Franc Fund)", []}
     end
 
     # User story (#1310, #1311; the Overview's polish list #1358, Sprint 31 D3):
@@ -529,7 +513,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
         trade!(world, dollar_share!(name), [{buy, ~D[2025-04-01]}], {sale, ~D[2025-05-02]})
       end
 
-      assert conn |> review() |> left_out("#trades-card-excluded") == [
+      assert conn |> open("/") |> review_note() == [
                "Left out of the trades: 1 sale whose buy has no figure in its currency; 1 sale " <>
                  "priced in a third currency; 1 sale whose buy was paid in another currency; " <>
                  "1 sale whose buy has an amount of zero.",

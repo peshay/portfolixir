@@ -51,7 +51,7 @@ defmodule Portfolixir.Portfolios.RealizedGains do
   ## The trades, and the three figures over them (#807)
 
   Since Sprint 13 the report also carries the closed round-trips themselves —
-  the list the facet's name promises — and three figures derived from exactly
+  the list the report's name promises — and three figures derived from exactly
   the same converted set: the **realised total**, the **hit rate** (the share
   of closed trades that realised a gain) and the **average holding period**.
 
@@ -401,7 +401,7 @@ defmodule Portfolixir.Portfolios.RealizedGains do
     end)
   end
 
-  # #807: the row the facet lists, beside the figure the matrix sums.
+  # #807: the row the section „Trades“ lists, beside the figure the matrix sums.
   # `security_id` rides along so each row can link to that security's
   # Trades tab, where the same round-trip is a row of its closed trades.
   # The annualized return is merged by the caller: `report/1` takes the one

@@ -25,8 +25,8 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
   currency through the **EUR hub** at the
   rate stored on its own booking date; a flow with no
   stored rate at that date is **excluded from the totals and named** by its
-  cash account — the same excluded-and-named rule as the Realized-gains
-  facet (D-1's shape, applied uniformly across the Cash-flow facets).
+  cash account — the same excluded-and-named rule as the realized
+  gains (D-1's shape, applied uniformly across the cash flow reads).
 
   ## Bookings dated ahead
 

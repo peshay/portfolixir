@@ -2758,7 +2758,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
 
         <%!-- #1029 (board H1 pin 3; UX-DR25): the sells the matcher could
              not pair with a buy lead the section where their quantity is
-             missing — the facet's note, in the tab. The security is the
+             missing. The security is the
              page's own, so each sell is date · unmatched quantity, newest
              first. No remedy control (UX-DR25 clause 3): nothing on the
              page can supply the missing buy; the basis line states the
@@ -2890,11 +2890,10 @@ defmodule PortfolixirWeb.SecuritiesLive do
         </div>
 
         <%!-- UX-DR27 (board H1 rule ④): under 560 px the closed trades give
-             way to two-line rows — the facet's trades row without the name,
-             which the page already says. Opened → closed over quantity ·
+             way to two-line rows without the name, which the page already
+             says. Opened → closed over quantity ·
              days; the result over the period return and, from 365 days, the
-             p. a. figure. Avg buy and avg sell stay on the table, as cost
-             and proceeds do on the facet; a shorter trade shows no dash, the
+             p. a. figure. Avg buy and avg sell stay on the table; a shorter trade shows no dash, the
              basis line says why. --%>
         <ul
           :if={@trades.closed_trades != []}
@@ -2960,7 +2959,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
         <%!-- #1029 (board H1 pin 4; UX-DR26): the list's basis in the
              pane's own basis voice — whenever the table or the note
              renders, because it is the limit the note points to. It names
-             both limits of p. a., as the facet's line does (#1089, the
+             both limits of p. a. (#1089, the
              Sprint 19 U2 review): the phone row of a long trade with no
              rate shows its period return alone, and this line says why. I1
              (board ux-design-2026-11-03-sprint23-i1 ②): the line keeps its
@@ -2988,7 +2987,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # The Trades tab's sign colours, decided on the figure as displayed, as its
   # sign is (Format.displayed_sign/2; the Sprint 19 U2 review): a figure that
   # rounds to 0.00, or a percent that rounds to 0.0, is directionless —
-  # unsigned and `is-flat`, as on the Trades facet — never "0.00" in the gain
+  # unsigned and `is-flat`, as in the section „Trades“ — never "0.00" in the gain
   # colour. A missing figure (the dash) takes none.
   defp shown_class(value, places),
     do: value |> decimal_for_display() |> Format.displayed_sign(places) |> shown_sign_class()
@@ -3027,8 +3026,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
     )
   end
 
-  # #1029: why a trade's p. a. cell is a dash — the facet's two reasons and
-  # their words. Under 365 days of holding the figure is withheld by rule
+  # #1029: why a trade's p. a. cell is a dash, in the words of the section
+  # „Trades“. Under 365 days of holding the figure is withheld by rule
   # (ADR-0034 §2); any other reason means no rate solves the trade's flows,
   # a total loss among them.
   # A trade on no cost (#1142) names that first: there is nothing to

@@ -209,28 +209,4 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
       assert {row, leaked(figure, amounts)} == {row, []}
     end
   end
-
-  # User story (P2):
-  # As the operator reading Cash flow's income bars in the privacy mode,
-  # I want the bars to keep their heights and lose their amounts,
-  # so that the years still compare while no amount is shown.
-  #
-  # Acceptance criteria:
-  # - A bar's native tooltip keeps its year and its series and names no
-  #   amount; the amount under a bar is the placeholder.
-  test "Cash flow's bars keep their heights and name no amount", %{paid: paid} do
-    {:ok, view, _html} = masked_conn() |> live("/cashflow")
-    html = render_async(view)
-
-    titles =
-      html
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query("svg title")
-      |> Enum.map(&String.trim(LazyHTML.text(&1)))
-
-    assert "#{paid.year} · Dividends" in titles, inspect(titles)
-    refute Enum.any?(titles, &String.ends_with?(&1, ":")), inspect(titles)
-    refute Enum.any?(titles, &(&1 =~ ~r/\d+\.\d{2}/)), inspect(titles)
-    refute html =~ "123.45"
-  end
 end

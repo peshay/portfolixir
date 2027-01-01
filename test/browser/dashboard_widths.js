@@ -1930,7 +1930,7 @@ const SECTION_GRID = { width: 834, height: 1112 };
 // A phone 3 px narrower than the widths' own, for the agent's mark alone.
 const SMALL_PHONE = { width: 390, height: 844 };
 // A wide desk, where a stacked plot's figure is wider than 900 px and
-// Wealth's figure sets its table beside its plot (Sprint 41 F3): read on
+// the section's figure sets its table beside its plot (Sprint 41 F3): read on
 // the grid's rules and for the plot and its table.
 const SECTION_DESK = { width: 1440, height: 900 };
 // Every control a thumb presses inside a section's tile.

@@ -99,11 +99,14 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   keinen Menüeintrag (ADR-0024): Sie werden als Chips auf den Zeilen von
   Konten & Depots und auf der Ansichten-Seite verwaltet, die der Link
   **Ansichten** des Sicht-Umschalters öffnet. **Jede Adresse des früheren
-  Menüs antwortet weiter** (`/portfolio`, `/cashflow`, `/snapshots`, `/tax`,
-  `/risk`, `/predictions`, `/securities`, `/news`, `/transactions`,
-  `/imports`, `/portfolios`, `/buckets`, `/classifications`, `/journal`;
-  `/income` führt weiter zu `/cashflow`), damit ein Lesezeichen oder ein
-  Link in diesem Handbuch funktioniert.
+  Menüs antwortet weiter** (`/snapshots`, `/tax`, `/risk`, `/predictions`,
+  `/securities`, `/news`, `/transactions`, `/imports`, `/portfolios`,
+  `/buckets`, `/classifications`, `/journal`), damit ein Lesezeichen oder ein
+  Link in diesem Handbuch funktioniert; `/portfolio`, `/cashflow` und
+  `/income`, deren Seiten es nicht mehr gibt, führen zu dem Dashboard, das
+  zeichnet, was die Seite gezeichnet hat
+  ([Cashflow](/de/handbook/wealth.html#cashflow) nennt, wohin jede Adresse
+  der beiden letzten führt).
 - **Alle Widgets** (`/widgets`, ADR-0062 §1) ist der Katalog als Seite:
   jedes Widget der App, nach Thema (Überblick, Performance, Allokation,
   Risiko, Analysen, Steuern), jedes mit den Größen, die es annimmt, als Chips (S, M,

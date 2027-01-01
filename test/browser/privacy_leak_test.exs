@@ -37,12 +37,14 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
 
   import Ecto.Query
   import ExUnit.CaptureIO
+  import Portfolixir.DashboardFixtures, only: [section_path!: 2]
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Classifications.Classification
+  alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.Bonds
   alias Portfolixir.Portfolios.CashAccount
@@ -72,8 +74,12 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
     # bounds (0,50-0,59) are ratios of probabilities; the rest is percent
     # and counts (fix round of the closing act, P-fix 2).
     "#prediction-calibration",
+    "#dashboard-prediction-calibration",
     "[data-role='prediction-bands']",
     "[data-role='prediction-groups']",
+    # „Performance“'s course is the cumulative TTWROR; the course of an amount
+    # leaves its last point's value out of the page.
+    "[data-role='performance-course-plot']",
     # The journal's stored ratios (a probability, a weight, an exchange
     # rate, a tax rate) read as stored, a raw decimal in a table cell; its
     # amounts, prices and quantities are bars (closing act, finding S2).
@@ -83,13 +89,29 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
   # Data attributes whose value is an amount when it is a number; a chart's
   # coordinates and heights are ratios and stay (board 02).
   # The stacked chart's legend rows carry `data-end-value` (I23).
-  @amount_data "^(data|phx-value)-(count-to|total|amount|value|end-value|price|quantity|close|balance|sum|cost|net|gain|income|cash)$"
+  @amount_data "^(data|phx-value)-(total|amount|value|end-value|price|quantity|close|balance|sum|cost|net|gain|income|cash)$"
 
   # An input whose name or id says it holds an amount or a quantity.
   @amount_name "amount|price|quantity|balance|cost|fees|taxes|allowance|nominal|close|gross"
 
-  # Views a page offers inside a tab that the mode changes (P2).
-  @extra_clicks ["#portfolio-performance button[phx-value-mode='value']"]
+  # Views a page offers by a button that the mode changes (P2): in the section
+  # „Performance“ one category drilled into, its securities, and the unit
+  # „Value“ (I23, FR-57); the allocation's tree unfolded and its flat list; a
+  # drifting category opened; a year's months in the sections of „Cash
+  # flow“; and what „After the sale“ compares with (#1620).
+  @extra_clicks [
+    "#dashboard-performance-section .stack-legend__drill",
+    "#dashboard-performance-section button[phx-value-level='security'][aria-pressed='false']",
+    "#dashboard-performance-section button[phx-value-mode='value'][aria-pressed='false']",
+    "#dashboard-allocation-allocation-disclosure:not([open]) > summary",
+    "#dashboard-allocation button[phx-click='toggle_all_categories']",
+    "#dashboard-allocation button[phx-click='set_allocation_mode'][aria-pressed='false']",
+    "#dashboard-allocation-drift button[phx-click='open_drift_category']",
+    "[data-widget-kind='income'] .years-table__toggle",
+    "[data-widget-kind='realized_gains'] .years-table__toggle",
+    "[data-widget-kind='sale_hindsight'] button[phx-value-mode='reinvestment'][aria-pressed='false']",
+    "[data-widget-kind='sale_hindsight'] button[phx-value-mode='rate'][aria-pressed='false']"
+  ]
 
   # The file the import preview's open state drops: its row 5 carries a
   # Gesamtpreis that contradicts its Betrag, so the preview shows a warning
@@ -146,12 +168,13 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
   # - The walk turns the mode on through the switch in the top bar, and the
   #   address keeps no choice.
   # - Every live route of the router is walked, each area tab a page links,
-  #   each detail tab it offers and each view it links in place (Wealth's
-  #   stacked chart's levels and a filtered category too, with a band that
-  #   changes sign, #1433, and the TTWROR series' lines at a level and
-  #   under a filter, FR-57), in the
-  #   light and the dark theme, at 1200 and 390 px, on the review seed and
-  #   three synthetic predictions.
+  #   each detail tab it offers and each view it links in place, and every
+  #   dashboard of the starters, in the light and the dark theme, at 1200 and
+  #   390 px, on the review seed and three synthetic predictions.
+  # - So is the section „Performance“ in each of its states: the value at each
+  #   level and under a filter, with a band that changes sign (#1433), the
+  #   TTWROR series' lines at a level and under a filter (FR-57), a value line
+  #   that starts at zero, and the stack of each view.
   # - Any step that answers an error status, crashes its LiveView, does not
   #   arrive where it was sent or whose loads have not landed after 45 s
   #   fails the test; every step is read once its loads have landed.
@@ -361,7 +384,7 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
       |> Enum.map(& &1.path)
       |> Enum.uniq()
 
-    assert "/" in routes and "/portfolio" in routes
+    assert "/" in routes and "/journal" in routes
 
     Enum.flat_map(routes, &addresses/1)
   end
@@ -387,29 +410,6 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
   # bookings, with their prices, quantities and fees, are walked by kind
   # (closing act of Sprint 26: the journal leaked them unseen).
   defp extra_addresses("/journal"), do: ["/journal?resource_type=transaction"]
-
-  # Wealth's stacked chart (I23; Sprint 27 plan D-8, carry-forward 2): the
-  # value series' category stack, from which the walker follows the bar's
-  # levels, the breadcrumb and one category drilled into (`inPageLinks` in
-  # privacy_leak.js).
-  # The value series opens at „Kategorien“ (FR-56), so the single value
-  # line, „Gesamt“, is an address of its own. The TTWROR series keeps the
-  # bar since FR-57 (Sprint 28 S4): its lines at „Kategorien“, from which
-  # the walker follows its levels and one filter too.
-  # The Max window's value line opens at zero (`zero_start!/0`, the S6 lens
-  # of the Sprint 28 closing act). The chart of a chosen view keeps the view in
-  # the addresses it links.
-  defp extra_addresses("/portfolio") do
-    [
-      "/portfolio?level=category",
-      "/portfolio?level=total",
-      "/portfolio?level=category&scale=ttwror",
-      # --- Sprint 28 S6 lens begin ---
-      "/portfolio?level=total&period=max"
-      # --- Sprint 28 S6 lens end ---
-      | for(view <- Buckets.list_views(), do: "/portfolio?level=category&view=#{view.id}")
-    ]
-  end
 
   defp extra_addresses(_path), do: []
 
@@ -454,11 +454,34 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
     |> Enum.map(&"/classifications/#{&1}")
   end
 
-  # Sprint 31 D3: the review seed stores no dashboard; the template's
-  # copy gives `/dashboards/:id` one.
+  # Sprint 31 D3: the review seed stores no dashboard; a copy of each template
+  # gives `/dashboards/:id` its addresses. Beside them the section
+  # „Performance“ in the states it keeps, one dashboard each, in which the walk
+  # presses one drilled category (`@extra_clicks`): the value at „Kategorien“ is
+  # a stack (I23; Sprint 27 plan D-8, carry-forward 2), at „Gesamt“ one line,
+  # the TTWROR series has its lines and their legend (FR-57, Sprint 28 S4). The
+  # value line over „Max“ starts at zero (`zero_start!/0`, the S6 lens of the
+  # Sprint 28 closing act), and the stack is read for each view.
   defp address("/dashboards/:id") do
-    {:ok, board} = Portfolixir.Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
-    ["/dashboards/#{board.id}"]
+    copies =
+      for template <- Templates.offered(Templates.templates()),
+          {:ok, board} =
+            Portfolixir.Dashboards.copy_template(Actor.owner_ui(), template.key, %{}),
+          do: "/dashboards/#{board.id}"
+
+    [stack, total | _lines] =
+      kept =
+      for {mode, level} <- [
+            {"value", "category"},
+            {"value", "total"},
+            {"ttwror", "category"}
+          ],
+          do: section_path!("performance", %{"mode" => mode, "level" => level})
+
+    copies ++
+      kept ++
+      [total <> "?period=max"] ++
+      for(view <- Buckets.list_views(), do: "#{stack}?scope=#{view.id}")
   end
 
   defp address(_path), do: []

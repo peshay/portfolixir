@@ -98,11 +98,13 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   Buckets have no menu entry (ADR-0024): they are managed as chips on the
   Accounts & depots rows and on the Views page, which the view switcher's
   **Views** link opens. **Every address of the earlier menu still answers**
-  (`/portfolio`, `/cashflow`, `/snapshots`, `/tax`, `/risk`,
-  `/predictions`, `/securities`, `/news`, `/transactions`, `/imports`,
-  `/portfolios`, `/buckets`, `/classifications`, `/journal`; `/income`
-  still leads to `/cashflow`), so a bookmark or a link in these pages
-  keeps working.
+  (`/snapshots`, `/tax`, `/risk`, `/predictions`, `/securities`, `/news`,
+  `/transactions`, `/imports`, `/portfolios`, `/buckets`,
+  `/classifications`, `/journal`), so a bookmark or a link in these pages
+  keeps working; `/portfolio`, `/cashflow` and `/income`, whose pages are
+  gone, lead to the dashboard that draws what the page drew
+  ([Cash flow](/handbook/wealth.html#cash-flow) names where each address of
+  the latter two lands).
 - **All widgets** (`/widgets`, ADR-0062 §1) is the catalogue as a page:
   every widget the app has, by topic (Overview, Performance, Allocation,
   Risk, Analyses, Taxes), each with the sizes it takes as chips (S, M, L, XL,

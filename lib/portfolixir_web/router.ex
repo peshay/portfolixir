@@ -113,7 +113,6 @@ defmodule PortfolixirWeb.Router do
       # --- S28 N7 end ---
       live("/portfolios", PortfolioAccountsLive)
       live("/transactions", TransactionManagementLive)
-      live("/cashflow", IncomeLive)
       live("/snapshots", SnapshotsLive)
       live("/tax", TaxLive)
       live("/risk", RiskLive)
@@ -135,7 +134,8 @@ defmodule PortfolixirWeb.Router do
     # The address of a page a dashboard took the place of leads on (ADR-0062's
     # second amendment of 2027-01-01, point 5).
     get("/portfolio", RedirectController, :wealth)
-    get("/income", RedirectController, :cashflow)
+    get("/cashflow", RedirectController, :cashflow)
+    get("/income", RedirectController, :income)
 
     # Stored logos, behind the UI login like the pages that show them (#764).
     get("/security_logos/:file", LogoFileController, :show)

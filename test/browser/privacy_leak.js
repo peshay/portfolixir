@@ -293,11 +293,9 @@ function address(href, current) {
   return url.pathname + url.search;
 }
 
-// The in-page links a page offers to another view of itself: Cash flow's
-// facets, "After the sale"'s comparison modes, Wealth's stacked chart (its
-// levels and one drilled category, I23), and any link to the same path that
-// names a tab. Each is followed by a click (a patch) and later opened as an
-// address of its own.
+// The in-page links a page offers to another view of itself: any link to the
+// same path that names a tab. Each is followed by a click (a patch) and later
+// opened as an address of its own.
 async function inPageLinks(page) {
   return page.$$eval(
     "main a[href]",
@@ -306,15 +304,7 @@ async function inPageLinks(page) {
         .filter((a) => {
           const url = new URL(a.getAttribute("href"), location.href);
           if (url.origin !== location.origin || url.pathname !== location.pathname) return false;
-          if (a.closest("[data-role='cashflow-facets'], [data-role='hindsight-compare']")) return true;
-          // Wealth's stack (I23): its levels, the breadcrumb and one drilled
-          // category, each state once; every band and sort is the same
-          // markup, and each click runs a walk of its own.
-          if (/(^|[?&])level=/.test(url.search.slice(1))) {
-            // The TTWROR lines' legend (FR-57, Sprint 28 S4) as the stack's.
-            return !!a.closest("[data-role='stack-level'], [data-role='stack-crumbs']") || a === document.querySelector("#stack-legend a") || a === document.querySelector("#lines-legend a");
-          }
-          return /(^|[?&])(tab|hindsight)=/.test(url.search.slice(1));
+          return /(^|[?&])tab=/.test(url.search.slice(1));
         })
         .map((a) => a.getAttribute("href"))
   );
@@ -358,9 +348,8 @@ async function main() {
   // The in-page views clicked so far. Each is clicked once, from the first
   // page that links it: the address carries the whole view, so a later page's
   // link to it opens the same view, which is read again as an address of its
-  // own. Wealth's allocation views were clicked from each of its 22 chart
-  // states per theme and width, two thirds of its reads (the Sprint 28 closing
-  // act, browser job).
+  // own. Clicked from every page that links them, the views of one page were
+  // two thirds of the walk's reads (the Sprint 28 closing act, browser job).
   const clicked = new Set();
 
   // One window of the walk, `own` wide; `each` hands it the addresses.
@@ -442,15 +431,13 @@ async function main() {
           if (!fresh(href)) continue;
           enqueue(target);
           // A link an earlier click took off the page, or one no width
-          // shows, is clicked from the next page that shows it (Wealth's
-          // chart levels, gone once a click had opened the allocation tab,
-          // were never clicked).
+          // shows, is clicked from the next page that shows it.
           const link = await page.$(`main a[href="${href.replace(/"/g, '\\"')}"]`);
           if (!link) continue;
           for (const viewport of WIDTHS) if (!(await link.isVisible())) await resize(viewport);
           if (!(await link.isVisible())) continue;
           clicked.add(target);
-          // A patch leaves no page; another view of Wealth is another document.
+          // A patch leaves no page; any other link opens another document.
           const patch = (await link.getAttribute("data-phx-link")) === "patch";
           await (patch ? link.click() : follow(page, () => link.click()));
           await page.waitForURL((u) => u.pathname + u.search === target, { timeout: 5000 }).catch(() => {});
@@ -517,7 +504,7 @@ async function main() {
       }
 
       // The page's own extra views the mode changes (P2): each pressed
-      // and read, e.g. Wealth's "Value" series.
+      // and read, e.g. the "Value" series of „Performance“.
       for (const sel of pages.extraClicks) {
         const handle = await page.$(sel);
         if (!handle) continue;

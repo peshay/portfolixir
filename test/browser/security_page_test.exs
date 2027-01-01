@@ -52,23 +52,23 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   # D6):
   # As the operator arriving on a tab from a link, a reload or a shared
   # address on a phone,
-  # I want the tab I am on whole and in view, in Wealth's row and in a
-  # security's,
+  # I want the tab I am on whole and in view, in the row over the news and in
+  # a security's,
   # so that the row says where I am instead of showing its first tabs.
   #
-  # Acceptance criteria (390 px, both rows):
+  # Acceptance criteria (a security's row at 390 px, the news' at 320 px, where
+  # it is wider than its window):
   # - On arrival and after the page selected another tab, the current one is
   #   whole, a tab starts at the row's left edge and the row marks the ends
   #   it stands at; the page itself is not scrolled.
   # - Under prefers-reduced-motion the row gets there in one step.
   # - The row's end is a tab's start as well, also after the window became
-  #   wider or narrower; a tab or a period chosen there leaves the row where
-  #   it is.
+  #   wider or narrower; a tab chosen there leaves the row where it is.
   # - A row let go between two tabs comes to rest on one.
   # - A row that goes with its page no longer listens to the window's size.
-  # - Every tab is 44 px high under a thumb, Wealth's 34 px under a mouse,
+  # - Every tab is 44 px high under a thumb, the news' 34 px under a mouse,
   #   where its row is whole and marks no end as open.
-  #   Being the current one makes Wealth's tab bold and no wider.
+  #   Being the current one makes its tab bold and no wider.
   test "the current tab is in view, and a row of tabs rests on a tab", %{found: found} do
     assert found["tabs"] == %{"rows" => 21, "wrong" => []}
   end

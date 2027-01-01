@@ -329,9 +329,18 @@ async function keeps(page, at, width) {
       const findings = [];
       if ((await offered(page, tile)) !== "nowhere") findings.push("„Ansicht merken“ stands on the view it opens with");
       const switches = () => page.evaluate((selector) => [...document.querySelectorAll(selector + " .dips-switch > .segmented-control")].map((el) => Math.round(el.getBoundingClientRect().left)), tile);
+      // The title's height, and the head's where the button is in the menu.
+      const head = () =>
+        page.evaluate(
+          ({ selector, menu }) => [" .section-title", ...(menu ? [" > .widget__head"] : [])].map((part) => Math.round(document.querySelector(selector + part).getBoundingClientRect().height)).join(" and "),
+          { selector: tile, menu: place === "menu" }
+        );
       const stood = await switches();
+      const high = await head();
       await press(page, option(tile, "mode", mode));
       const moved = await switches();
+      const grown = await head();
+      if (grown !== high) findings.push("the title (and the head) stand " + grown + " px high beside „Ansicht merken“, " + high + " without it");
       if (JSON.stringify(moved) !== JSON.stringify(stood)) findings.push("the switches stand at " + moved + " px beside „Ansicht merken“, at " + stood + " without it");
       const stands = await offered(page, tile);
       if (stands !== place) findings.push("„Ansicht merken“ stands in the " + stands + ", not the " + place);

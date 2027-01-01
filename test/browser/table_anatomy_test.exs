@@ -15,7 +15,9 @@ defmodule PortfolixirWeb.Browser.TableAnatomyTest do
   # browser's requests start. Synthetic data only, no external network.
   use ExUnit.Case, async: false
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.DashboardFixtures,
+    only: [dashboard!: 2, item: 4, starter_path!: 1, template_copy!: 1]
+
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
   import Portfolixir.WorldFixtures,
@@ -58,8 +60,8 @@ defmodule PortfolixirWeb.Browser.TableAnatomyTest do
   # others pass under it,
   # so that the figure the page is about is on screen at every width.
   #
-  # Acceptance criteria (a year's months and the drift at 390 px, one
-  # account's balance at 700 px):
+  # Acceptance criteria (the drift at 500 px, one account's balance at
+  # 700 px):
   # - It stands at the edge whether the table is scrolled or not, over the
   #   other cells, its seam with it.
   # - Head and cells are opaque and stand on their row's own ground, striped
@@ -164,7 +166,9 @@ defmodule PortfolixirWeb.Browser.TableAnatomyTest do
       security: security.id,
       cash: world.cash.id,
       other: other.id,
-      board: dashboard!("Cash", [item("cash_accounts", "row", 1, 1)]).id
+      cashflow: template_copy!("cashflow").id,
+      board: dashboard!("Cash", [item("cash_accounts", "row", 1, 1)]).id,
+      allocation: starter_path!("allocation_targets")
     }
   end
 end

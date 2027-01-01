@@ -1,8 +1,8 @@
 defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   # The privacy mode's backstop beside the browser walk (fix round of the
   # Sprint 26 closing act, P3): every live route of the router, and every
-  # view a page links in place (Cash flow's facets, "After the sale"'s
-  # comparison modes, a security's detail tabs), renders with the mode on,
+  # view a page links in place ("After the sale"'s comparison modes, a
+  # security's detail tabs), renders with the mode on,
   # on its first (HTTP) render and its connected one, and its text names no
   # amount or quantity. Two pages crashed in the mode unseen, because the
   # walk read the re-joined page: this test runs in the test job, needs no
@@ -106,7 +106,7 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
 
     buy!(world, next, quantity: "8", price: "100", fees: "2.00", date: ~D[2025-01-20])
 
-    # A sale of delivered shares, with no matched buy: Cash flow → Trades
+    # A sale of delivered shares, with no matched buy: the section „Trades“
     # lists it apart, with its quantity.
     gift = create_security!(name: "Synthetic Delivered Fund", ticker: "SDF")
     put_quotes!(gift, [{~D[2025-03-03], "50"}])
@@ -257,9 +257,9 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   # Acceptance criteria:
   # - Every live route of the router is opened with the mode on: its HTTP
   #   render answers below 400 and its connected render does not crash.
-  # - From each page, its in-place views are opened the same way: Cash
-  #   flow's facets, "After the sale"'s four comparison modes, a security's
-  #   detail tabs and any link to the same path that names a tab.
+  # - From each page, its in-place views are opened the same way:
+  #   "After the sale"'s four comparison modes, a security's detail tabs and
+  #   any link to the same path that names a tab.
   # - The stored dashboards among them are a copy of every template, and the section
   #   „Performance“ in both series at each level; on it a category and the
   #   unassigned rest drilled into and the order by change, which are presses
@@ -281,9 +281,8 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
 
     # Each kind of view was reached, so the walk did not pass by reading less.
     for expected <- [
-          "/cashflow?tab=realized",
-          "/cashflow?tab=realized&hindsight=reinvestment",
           "/securities/#{ctx.sold.id}?tab=trades&hindsight=rate",
+          "/securities/#{ctx.sold.id}?tab=trades&hindsight=reinvestment",
           "/securities/#{ctx.sold.id}?tab=predictions",
           "/predictions",
           "/journal",

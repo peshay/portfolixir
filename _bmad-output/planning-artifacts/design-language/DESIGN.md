@@ -1870,6 +1870,11 @@ variants in `../ux-review-2026-09-12.md`. Appearance decided here:
 
 ### KPI band — two tiers *(C1-A, issue 797)*
 
+**Amended 2027-01-01 (issue 1620; ADR-0062's second amendment):** the lead
+tier went with the pages Wealth and Cash flow, its last two uses, and
+`.stat--lead` and `.kpi-band__lead` with it. The compact card and the value
+suffix stay, on the dashboards' sections, on Risk and on Predictions.
+
 `{components.stat-card}` in two variants on the Wealth Holdings tab; one
 band per area, so the Allocation & targets tab carries the summary line
 below instead of the band (EXPERIENCE.md → Amendment 2026-09-12 → Stat card,

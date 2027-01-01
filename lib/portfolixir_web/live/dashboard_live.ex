@@ -5619,10 +5619,10 @@ defmodule PortfolixirWeb.DashboardLive do
   #
   # States: pending — the block skeleton (UX-DR20), no cue, the list is a
   # sub-second read; populated; a sale the rates cannot convert named in an
-  # attention note (UX-DR25), pointing to the backfill on the facet; absent
+  # attention note (UX-DR25), pointing to where the rates are fetched; absent
   # with no closed trade and no exclusion, like "Due" without a date. A sell
   # with no matched buy is no trade, so it is not missing from the five; the
-  # facet names it where the totals are read.
+  # section „Trades“ names it where the totals are read.
   defp closed_trades_card(%{card: %{trades: [], excluded: %{count: 0}}} = assigns),
     do: closed_trades_card(%{assigns | card: :none})
 
@@ -5645,8 +5645,8 @@ defmodule PortfolixirWeb.DashboardLive do
            behind ⓘ, the list where the widget starts. --%>
       <:info :if={@ready && @card.trades != []}>
         <%!-- Counts what the card shows: five at most (closing act γ n3).
-             #1171 (board 01 ⑤): both limits of p. a., the facet's clause
-             word for word (DESIGN.md → The list's basis line). --%>
+             #1171 (board 01 ⑤): both limits of p. a. (DESIGN.md → The
+             list's basis line). --%>
         <span data-role="trades-card-basis"><%= ngettext(
           "The most recently closed · result in %{currency} · FIFO across every depot, whatever the view",
           "The %{count} most recently closed · result in %{currency} · FIFO across every depot, whatever the view",
@@ -5721,8 +5721,8 @@ defmodule PortfolixirWeb.DashboardLive do
                   <% else %>
                     <%!-- #1142 (board 02, found while drawing 9): a
                          trade on no cost has no return; the card says
-                         so in words, as the facet's phone row does,
-                         where "0.0% total" read as a flat trade. --%>
+                         so in words, where "0.0% total" read as a flat
+                         trade. --%>
                     <span data-role="return-absent"><span aria-hidden="true">—</span> <%= gettext(
                         "no cost basis"
                       ) %></span>

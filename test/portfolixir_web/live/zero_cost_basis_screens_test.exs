@@ -15,7 +15,7 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
-  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1, starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -80,44 +80,35 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
     refute "trade-pa--na" in classes(source, selector), selector
   end
 
-  # User story (#1142, the Trades facet; board 02 "Nachher"):
-  # As a local portfolio maintainer reading the Trades facet,
+  # User story (#1142, the section „Trades“; board 02 "Nachher"):
+  # As a local portfolio maintainer reading the closed trades on a dashboard,
   # I want a trade on no cost to show the dash with its reason where "0.0%"
   # stood, and its p. a. dash to name that reason first,
   # so that +330.00 EUR on free shares is not read as a flat trade.
   #
   # Acceptance criteria:
-  # - The Result cell keeps "+330.00 EUR"; its sub-line is the muted dash,
-  #   title "No return: no cost basis", hidden "no return, no cost basis".
+  # - The result keeps "+330.00"; under it stands the muted dash, title "No
+  #   return: no cost basis", hidden "no return, no cost basis".
   # - The p. a. cell's dash takes "No annualized return: no cost basis".
-  # - The phone row reads "— no cost basis" where "0.0% total" stood (the
-  #   dash aria-hidden, no "total"); its hidden sentence names the reason.
   # - German: "Keine Rendite: keine Kostenbasis", "Keine annualisierte
-  #   Rendite: keine Kostenbasis", "— keine Kostenbasis".
-  test "the Trades facet shows the reason dash for a trade on no cost", %{conn: conn} do
-    view = open(conn, "/cashflow?tab=realized")
-    row = node!(view, "#realized-trades-table tr[data-role='realized-trade']")
-    result = "td[data-role='trade-result']"
+  #   Rendite: keine Kostenbasis".
+  test "the section „Trades“ shows the reason dash for a trade on no cost", %{conn: conn} do
+    dashboard = dashboard!("Trades", stacked([{"realized_gains", "row"}]))
+    row = "#dashboard-realized-gains [data-role='realized-trade']"
+    pa = row <> " [data-label='p. a.'] .matrix-zero"
 
-    assert text(row, result) =~ ~r/^\+330\.00 EUR/
-    refute text(row, result) =~ "%"
-    assert_reason_dash(row, result <> " span.stat__sub", @no_return)
-    assert_reason_dash(row, "td.trade-pa", @no_pa)
+    view = open(conn, "/dashboards/#{dashboard.id}")
+    assert text(view, row <> " [data-lead]") == "+330.00 – no return, no cost basis"
+    assert attribute(view, row <> " [data-lead] .matrix-zero", "title") == elem(@no_return, 0)
+    assert text(view, pa) == "– no annualized return, no cost basis"
+    assert attribute(view, pa, "title") == elem(@no_pa, 0)
 
-    phone = node!(view, "#realized-trades-phone-rows li.phone-row")
-    assert_words(phone, ".phone-row__figure2")
-    assert text(phone, "[data-role='pa-absent']") == "no return, no cost basis"
+    view = open(german(conn), "/dashboards/#{dashboard.id}")
 
-    view = open(german(conn), "/cashflow?tab=realized")
-
-    assert attribute(view, "#realized-trades-table #{result} .stat__sub", "title") ==
+    assert attribute(view, row <> " [data-lead] .matrix-zero", "title") ==
              "Keine Rendite: keine Kostenbasis"
 
-    assert attribute(view, "#realized-trades-table td.trade-pa", "title") ==
-             "Keine annualisierte Rendite: keine Kostenbasis"
-
-    assert text(view, "#realized-trades-phone-rows .phone-row__figure2") ==
-             "— keine Kostenbasis"
+    assert attribute(view, pa, "title") == "Keine annualisierte Rendite: keine Kostenbasis"
   end
 
   # Where a row has no cell for the reason, it says it in words.

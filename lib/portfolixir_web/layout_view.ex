@@ -1654,8 +1654,8 @@ defmodule PortfolixirWeb.LayoutView do
             // default) unless its top would be above its box (below), then
             // below (`data-place="below"`); a section's ⓘ on its basis line
             // the other way round (below, then upward); `--tip-shift` moves it so both
-            // edges stay 1 rem inside the box's width — Cash flow's
-            // facet panels started above the page top and ran to x = 586 on
+            // edges stay 1 rem inside the box's width: the panels of the
+            // cash flow started above the page top and ran to x = 586 on
             // a 390 px phone. `toggle` does not bubble, so the listener
             // captures it. A LiveView patch removes every attribute the
             // server did not render, so a page that patches while a panel

@@ -9,15 +9,12 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1, starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
 
-  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
-
-  import PortfolixirWeb.PageHelpers,
-    only: [document: 1, open: 2, text: 1, text: 2, texts: 2]
-
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
@@ -274,7 +271,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     # caught where it shows.
     #
     # Acceptance criteria:
-    # - The dashboards „Bestände“ and „Allokation & Ziele“, Cash flow,
+    # - The dashboards „Bestände“, „Allokation & Ziele“ and „Cashflow“,
     #   Transactions with the "7 Tage" chip, Securities with a since day,
     #   Accounts & depots, Tax, Risk and every detail tab of a held security
     #   with quotes, a booking, a research entry and a calendar fact print no
@@ -313,7 +310,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
         [
           starter_path!("holdings"),
           starter_path!("allocation_targets"),
-          "/cashflow",
+          starter_path!("cashflow"),
           "/securities?since=#{Date.to_iso8601(day(-3))}"
         ] ++
           ["/portfolios", "/tax", "/risk"] ++
@@ -335,15 +332,13 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
 
   describe "the other surfaces the sweep reached" do
     # User story (Sprint 19 U3, the sweep):
-    # As a German-speaking operator drilling into a year of income,
-    # I want each payment's date in the year's table, and each position's
-    # last payment, as DD.MM.YYYY,
-    # so that the tables read their dates like the chart's own labels.
+    # As a German-speaking operator reading the income of my positions,
+    # I want each position's last payment as DD.MM.YYYY,
+    # so that the section reads its dates as the rest of the page does.
     #
     # Acceptance criteria:
-    # - The drilled year's payments table reads "15.03.2025", not ISO.
-    # - The positions table's last payment reads "15.03.2025", not ISO.
-    test "the income year's payments and the last payment read German dates", %{conn: conn} do
+    # - The section's last payment reads "15.03.2025", and no date in it is ISO.
+    test "the income section's last payment reads a German date", %{conn: conn} do
       world = base_world(name: "Ertrag Depot", cash_name: "Girokonto", depot_name: "Depot 1")
       payer = create_security!(name: "Kestrel Versorger AG", ticker: "KVA")
 
@@ -358,17 +353,13 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
           currency_code: "EUR"
         })
 
-      {:ok, view, _html} = live(german(conn), "/cashflow")
+      dashboard = dashboard!("Ertrag", stacked([{"income", "row"}]))
 
-      positions = text(view, "#income-positions")
-      assert positions =~ "15.03.2025"
-      refute positions =~ @iso
+      section =
+        conn |> german() |> open("/dashboards/#{dashboard.id}") |> text("#dashboard-income")
 
-      view |> element(".link-button[phx-value-year='2025']") |> render_click()
-
-      table = text(view, ~s([data-role="income-payments-disclosure"]))
-      assert table =~ "15.03.2025"
-      refute table =~ @iso
+      assert section =~ "Kestrel Versorger AG 1 15.03.2025"
+      refute section =~ @iso
     end
 
     # User story (Sprint 19 U3, the sweep):

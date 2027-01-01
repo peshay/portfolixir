@@ -1,7 +1,7 @@
 // The sunburst's centre comes back to its total (Sprint 24 P1, #1366's
 // first line), driven in a real Chromium on a phone viewport by
 // test/browser/sunburst_centre_return_test.exs, which boots the endpoint
-// and passes the Allocation tab's URL as the only argument. LiveViewTest
+// and passes the URL of a dashboard with the allocation as the only argument. LiveViewTest
 // runs no client script and does no hit testing, so this is where a tap on
 // the centre (whose text lets the pointer through to the chart) and a tap
 // outside the chart are checked.
@@ -104,7 +104,7 @@ async function run() {
     // A tap outside the chart: on the section's heading.
     await tapSlice(page, "Core");
     await expectCentre(page, "Core", "a tap on Core did not select it again");
-    const [hx, hy] = await middle(page, "#portfolio-allocation h2");
+    const [hx, hy] = await middle(page, "#dashboard-allocation h2");
     await page.touchscreen.tap(hx, hy);
     await expectCentre(page, total, "a tap outside the chart left the slice");
 

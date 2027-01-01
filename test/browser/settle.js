@@ -77,7 +77,7 @@ async function settle(page, { connectMs = 15000, settleMs = 45000 } = {}) {
 // whether it did. No element is busy, and none becomes so while the server is
 // asked twice in a row whether it has handled all the page sent it: a load may
 // be asked for once the page is connected, or once another landed, such as
-// Wealth's remembered period, and no element is busy until the server's
+// a dashboard's remembered period, and no element is busy until the server's
 // answer to that is drawn. The question is LiveView's own message for
 // components that went, with none named: the server answers it in turn and
 // changes nothing. Every change to the page asks again. A slide or a fade the

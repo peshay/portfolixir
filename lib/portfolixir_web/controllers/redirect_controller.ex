@@ -6,7 +6,8 @@ defmodule PortfolixirWeb.RedirectController do
 
   Each answers with the address of the starter that draws what the page drew
   (`PortfolixirWeb.LiveMenu.starter_path/2`): the stored one, or the page that
-  offers its template. A view, a period and the benchmarks go along. A range
+  offers its template. A tab of the cash flow page opens its section at its
+  full size (`?full=`). A view, a period and the benchmarks go along. A range
   of days and a widget's own switches do not, because a dashboard's address
   has no place for them.
 
@@ -28,14 +29,33 @@ defmodule PortfolixirWeb.RedirectController do
   def wealth(conn, %{"tab" => "allocation"}), do: lead_on(conn, "allocation_targets")
   def wealth(conn, _params), do: lead_on(conn, "holdings")
 
-  @doc "`/income`, the cash flow page's first address (#672)."
-  def cashflow(conn, _params), do: redirect(conn, to: "/cashflow")
+  # The cash flow page's tabs, each with the widget kind of its section.
+  @cashflow_sections %{
+    "income" => "income",
+    "realized" => "realized_gains",
+    "flows" => "external_flows",
+    "costs" => "costs"
+  }
 
-  defp lead_on(conn, key) do
+  @doc "`/cashflow`, each of its tabs to the section that draws it."
+  def cashflow(conn, params), do: lead_on(conn, "cashflow", section(params["tab"]))
+
+  @doc "`/income`, the cash flow page's first address (#672), when it was the income alone."
+  def income(conn, _params), do: lead_on(conn, "cashflow", section("income"))
+
+  defp section(tab) do
+    case @cashflow_sections do
+      %{^tab => kind} -> [{"full", kind}]
+      _no_tab -> []
+    end
+  end
+
+  defp lead_on(conn, key, section \\ []) do
     params = conn.query_params
 
     pairs =
-      scope(params) ++ period(params) ++ LiveParam.carried(Map.take(params, @benchmarks))
+      section ++
+        scope(params) ++ period(params) ++ LiveParam.carried(Map.take(params, @benchmarks))
 
     redirect(conn, to: LiveMenu.starter_path(key, pairs, Dashboards.entries()))
   end

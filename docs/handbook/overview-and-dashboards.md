@@ -361,8 +361,10 @@ loss, a warning as one line rather than a box, and a footer of one line.
   Predictions to their dashboards once they are stored, and to their
   pages while no booking is recorded (a dashboard then shows only the
   first steps, and the pages of Tax, Predictions and Risk already show
-  statements, predictions and rules); Cash flow keeps
-  its page, the pages of Tax and Predictions stay reachable by their
+  statements, predictions and rules); the
+  page of Cash flow is gone
+  ([its addresses](/handbook/wealth.html#cash-flow) open the dashboard),
+  the pages of Tax and Predictions stay reachable by their
   address, and Wealth stays under
   Discover for what no widget draws; since Sprint 41 no widget's footer
   leads there, since a widget's full view is its own [full
@@ -798,7 +800,7 @@ full size already.
   page, ready to fill in ([below](#the-dashboards-taxes-and-predictions-and-a-link-to-a-form)).
   A row's name still opens its
   security, Bitcoin cycle's line names its security as a link to its
-  chart, and Wealth, Risk, Snapshots and Cash flow stay in the menu.
+  chart, and Wealth, Risk and Snapshots stay in the menu.
 
 ### The dashboard Cash flow
 

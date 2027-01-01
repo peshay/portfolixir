@@ -2,18 +2,17 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   @moduledoc """
   "After the sale" (Sprint 26 V3; I18 modes 1 and 2, FR-50; board
   `ux-design-2026-11-06-sprint26-i18`, pick C): what each sale missed, one
-  row per sale booking, under the trades list of Cash flow → Trades and on a
-  security's Trades tab, filtered to it.
+  row per sale booking: on a security's Trades tab, its own sales, and as the
+  dashboard's section „Nach dem Verkauf“, every sale.
 
   The figures are `Portfolixir.Portfolios.Performance.SaleHindsight.report/1`'s,
   the function `GET /api/v1/sales/hindsight` answers with, so both users read
-  one figure. The page holds no figure of its own: it formats the read.
+  one figure. This module holds no figure of its own: it formats the read.
 
   The anatomy (DESIGN.md → Amendment 2026-11-06 → "After the sale"):
 
-    * a head — on Cash flow an `h2` over the basis line and the section's
-      ⓘ (the computation basis, six clauses); on the security page an `h3`
-      with the ⓘ beside it;
+    * a head: an `h3` with the ⓘ beside it (the computation basis, six
+      clauses);
     * the chooser „Vergleich“ — the shipped segmented control, as query
       state (`hindsight`, `hindsight_rate`, `hindsight_benchmark`), and the
       one field the chosen kind needs: the rate and „Anwenden“, or the
@@ -50,8 +49,8 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   **The section widget „Nach dem Verkauf“** draws the same read
   (`PortfolixirWeb.Dashboard.Widgets.SaleHindsight`; #1611): `read/2` for a
   choice, `compare_bar/1`, `table/1`, `legend/1` and `info_lines/1` are its
-  parts. On a page the choice is the address; on a dashboard it is the
-  widget's own, a map of the same parameters that `choose/2` changes, because
+  parts. On the security's page the choice is the address; on a dashboard it is
+  the widget's own, a map of the same parameters that `choose/2` changes, because
   two widgets of the kind can compare with different things.
   """
   use Phoenix.LiveComponent
@@ -92,7 +91,6 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   @impl true
   def update(assigns, socket) do
     socket = assign(socket, assigns)
-    socket = assign_new(socket, :security_id, fn -> nil end)
     key = {socket.assigns.uri, socket.assigns.security_id}
 
     if socket.assigns.key == key do
@@ -360,7 +358,6 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   def render(assigns) do
     assigns =
       assign(assigns,
-        show_name?: is_nil(assigns.security_id),
         switch?: assigns.comparison.mode == :reinvestment,
         spans: span_heads()
       )
@@ -368,26 +365,13 @@ defmodule PortfolixirWeb.SaleHindsightSection do
     ~H"""
     <section
       id={@id}
-      class={[
-        "hs-section",
-        if(@show_name?, do: "workspace-section", else: "hs-detail-section")
-      ]}
+      class="hs-section hs-detail-section"
       data-role="sale-hindsight"
     >
-      <%= if @show_name? do %>
-        <h2><%= gettext("After the sale") %></h2>
-        <div class="summary-basis hs-basis">
-          <%= gettext(
-            "Price move per sale in EUR · from the sale day · one row per sale booking"
-          ) %>
-          <.info switch={@switch?} />
-        </div>
-      <% else %>
-        <div class="section-title">
-          <h3 class="detail-section-title"><%= gettext("After the sale") %></h3>
-          <.info section switch={@switch?} />
-        </div>
-      <% end %>
+      <div class="section-title">
+        <h3 class="detail-section-title"><%= gettext("After the sale") %></h3>
+        <.info switch={@switch?} />
+      </div>
 
       <.compare_bar
         id={@id}
@@ -396,7 +380,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
         groups={@groups}
         choose={{:address, @uri, @myself}}
       />
-      <.table rows={@rows} comparison={@comparison} show_name?={@show_name?} phone_rows />
+      <.table rows={@rows} comparison={@comparison} one_security />
 
       <ul class="phone-rows hs-phone-rows" aria-label={gettext("After the sale")}>
         <li
@@ -406,9 +390,6 @@ defmodule PortfolixirWeb.SaleHindsightSection do
           data-sale={entry.row.sale_id}
         >
           <span class="phone-row__body">
-            <span :if={@show_name?} class="phone-row__name">
-              <%= entry.row.security.name %><SecurityNames.twin_id tag={entry.twin_id} />
-            </span>
             <span class="phone-row__ids">
               <%= gettext("Sale") %> <%= Format.date(entry.row.date) %> · <%= PrivacyMode.html(sale_line(entry.row)) %>
             </span>
@@ -601,13 +582,13 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   attr(:rows, :list, required: true)
   attr(:comparison, :map, required: true)
-  attr(:show_name?, :boolean, default: true)
 
-  attr(:phone_rows, :boolean,
+  attr(:one_security, :boolean,
     default: false,
     doc:
-      "the page's two-line rows stand under it and it hides under 560 px; without them it is " <>
-        "a section's, whose table is rows on a phone (`data-rows`)"
+      "the security page's table: no column for the name, and it hides under 560 px, where the " <>
+        "two-line rows under it stand; else the dashboard's, whose table is rows on a phone " <>
+        "(`data-rows`)"
   )
 
   @doc "The table: a row per sale, its four spans, and under a switched one the buys."
@@ -620,17 +601,17 @@ defmodule PortfolixirWeb.SaleHindsightSection do
       )
 
     ~H"""
-    <div class={["data-table-wrapper", @phone_rows && "hs-table-wrapper"]}>
-      <table class="data-table hs-table" data-rows={if not @phone_rows, do: "wide"}>
+    <div class={["data-table-wrapper", @one_security && "hs-table-wrapper"]}>
+      <table class="data-table hs-table" data-rows={if not @one_security, do: "wide"}>
         <thead>
           <tr class="hs-grouprow">
-            <th colspan={if @show_name?, do: 3, else: 2}></th>
+            <th colspan={if @one_security, do: 2, else: 3}></th>
             <th colspan="4" class="hs-group">
               <span class="hs-group__sub"><%= @group_head %></span>
             </th>
           </tr>
           <tr>
-            <th :if={@show_name?}><%= gettext("Security") %></th>
+            <th :if={not @one_security}><%= gettext("Security") %></th>
             <th><%= gettext("Sale") %></th>
             <th class="num">
               <%= if @switch?, do: gettext("Invested"), else: gettext("Start close") %>
@@ -647,7 +628,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
               data-sale={entry.row.sale_id}
               class={matched?(entry.row, @switch?) && "hs-has-detail"}
             >
-              <td :if={@show_name?} data-role="hindsight-name">
+              <td :if={not @one_security} data-role="hindsight-name">
                 <.link navigate={"/securities/#{entry.security_id}?tab=trades"}>
                   <%= entry.row.security.name %><SecurityNames.twin_id tag={entry.twin_id} />
                 </.link>
@@ -676,7 +657,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
               data-role="hindsight-detail"
               data-sale={entry.row.sale_id}
             >
-              <td colspan={if @show_name?, do: 7, else: 6}>
+              <td colspan={if @one_security, do: 6, else: 7}>
                 <.switch_detail row={entry.row} />
               </td>
             </tr>
@@ -708,16 +689,12 @@ defmodule PortfolixirWeb.SaleHindsightSection do
     """
   end
 
-  attr(:section, :boolean, default: false)
   attr(:switch, :boolean, default: false)
 
   defp info(assigns) do
     ~H"""
     <details
-      class={[
-        "metric-tooltip metric-tooltip--inline",
-        @section && "metric-tooltip--section"
-      ]}
+      class="metric-tooltip metric-tooltip--inline metric-tooltip--section"
       data-role="hindsight-info"
     >
       <summary aria-label={gettext("About this section")}>ⓘ</summary>

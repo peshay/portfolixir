@@ -17,6 +17,8 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
   # only, no external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1, template_copy!: 1]
+
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
@@ -51,17 +53,24 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
   # - The two ⓘ in the accounts table's head are drawn at 1280 px and out of
   #   the tab order at 390 px, where the rows carry their own.
   # - PR 2's closing act (board 06 ⑬): a section's ⓘ on its basis line
-  #   (Wealth's positions at 390 px) opens under its line; with no room
+  #   (the positions' at 390 px) opens under its line; with no room
   #   under the line it opens above.
   # - Escape in the merge preview's ⓘ closes that ⓘ, and the dialog stays
   #   open (#1342).
-  # - On a phone the ⓘ of every Cash flow facet opens below the top bar and
-  #   at least 1 rem off both edges of the screen (#1336).
+  # - On a phone the ⓘ of every section of the dashboard „Cash flow“ opens
+  #   below the top bar and at least 1 rem off both edges of the screen (#1336).
   test "an ⓘ panel opens inside the box that clips it and below the top bar" do
     world = risk_world!()
     {source, target} = merge_pair!(world)
 
-    args = %{base_url: BrowserWalk.serve!(), source_id: source.id, target_id: target.id}
+    args = %{
+      base_url: BrowserWalk.serve!(),
+      source_id: source.id,
+      target_id: target.id,
+      cashflow: template_copy!("cashflow").id,
+      holdings: starter_path!("holdings")
+    }
+
     assert BrowserWalk.run!(@script, args) == %{"ok" => true}
   end
 

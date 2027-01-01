@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SaleHindsight do
   dashboard for the page's life**, by the item, never stored and not in the
   address: two widgets of the kind can stand beside each other with two
   comparisons. Without a choice the read takes the first flagged benchmark, as
-  the page does.
+  the tab does.
 
   No verdict, no ranking and no sum of what the sales missed.
   """

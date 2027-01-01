@@ -144,14 +144,15 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
   # Acceptance criteria:
   # - Every msgid whose first word ends in "-ing" and that ends in "…" has a
   #   German msgstr with "wird" or "werden" ("Wird importiert…").
-  # - Five labels read as the board gives them: "Wird gesucht…", "Logo wird
-  #   gesucht…", "Wird geladen…", "Wird gespeichert…", "Wird nachgeladen…".
+  # - Four labels read as the board gives them: "Wird gesucht…", "Logo wird
+  #   gesucht…", "Wird geladen…", "Wird gespeichert…". The fifth went with the
+  #   page „Cashflow“ (#1620): its button stands under „Exchange rates“ and
+  #   reads "Wird geladen…".
   @progress_labels %{
     "Searching…" => "Wird gesucht…",
     "Looking up logo…" => "Logo wird gesucht…",
     "Fetching…" => "Wird geladen…",
-    "Saving…" => "Wird gespeichert…",
-    "Backfilling…" => "Wird nachgeladen…"
+    "Saving…" => "Wird gespeichert…"
   }
 
   test "a running action's German label is the impersonal passive", %{messages: messages} do

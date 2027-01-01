@@ -9,7 +9,7 @@
 //
 // Pages drawn in the browser itself, no server: one that never settles,
 // one whose second load starts a moment after the first has landed (as
-// Wealth's remembered period asks for one once the page is connected), and
+// a dashboard's remembered period asks for one once the page is connected), and
 // one that never connects; then the way out of a page (Sprint 29 M2): a
 // live page (one with the LiveView client) is left only once its load has
 // landed, one whose load never lands fails the walk that leaves it, and a

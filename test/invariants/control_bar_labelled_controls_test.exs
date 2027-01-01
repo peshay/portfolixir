@@ -83,12 +83,6 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     # The bars the inventory found without a visible label (§1, "Named in
     # the issue, but not labelled bars"): each must stay without one.
     %{
-      file: "live/income_live.ex",
-      match: ~s(data-role="cashflow-facets"),
-      labelled: false,
-      reason: @no_visible_label
-    },
-    %{
       file: "live/dashboard/widgets/performance_section.ex",
       match: ~s(data-role="chart-series"),
       labelled: false,
@@ -255,8 +249,8 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   # - No select, segmented control or chip family with a visible label
   #   stands outside `ControlBar.bar` in lib/portfolixir_web/, unless an
   #   exception names it with its reason.
-  # - The bars the inventory found without a visible label (`income_live.ex`,
-  #   the series toggle of `dashboard/widgets/performance_section.ex`, the
+  # - The bars the inventory found without a visible label (the
+  #   series toggle of `dashboard/widgets/performance_section.ex`, the
   #   allocation bar of `dashboard/widgets/allocation.ex`, the Tax
   #   page's scope from `dashboard/widgets/tax_scope.ex` (Sprint 42 T1),
   #   Prognosen' status) are registered with that reason, and each still has

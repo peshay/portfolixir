@@ -56,13 +56,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
     }
   end
 
-  @doc """
-  The securities that paid most, by gross. They rank securities, not position
-  rows: one paid in two currencies has a row per currency and is summed in
-  the base currency here (#1274).
-  """
-  @spec contributors([map()]) :: [map()]
-  def contributors(positions) do
+  # The securities that paid most, by gross. They rank securities, not position
+  # rows: one paid in two currencies has a row per currency and is summed in
+  # the base currency here (#1274).
+  defp contributors(positions) do
     positions
     |> Enum.group_by(& &1.security_id)
     |> Enum.map(fn {_security_id, [first | _] = rows} ->
@@ -77,13 +74,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
     |> Enum.take(@contributors)
   end
 
-  @doc """
-  Each currency no rate converts, with the securities it was paid for: „CHF
-  (Velden Water AG)“. Interest that names no security is named „Zinsen“
-  (#1293), so an exclusion of interest alone still says what it is.
-  """
-  @spec excluded_currencies([map()]) :: String.t()
-  def excluded_currencies(currencies) do
+  # Each currency no rate converts, with the securities it was paid for: „CHF
+  # (Velden Water AG)“. Interest that names no security is named „Zinsen“
+  # (#1293), so an exclusion of interest alone still says what it is.
+  defp excluded_currencies(currencies) do
     Enum.map_join(currencies, ", ", fn %{currency_code: code} = entry ->
       case excluded_names(entry) do
         [] -> code
