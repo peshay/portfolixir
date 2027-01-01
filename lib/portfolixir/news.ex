@@ -718,14 +718,6 @@ defmodule Portfolixir.News do
 
       feed ->
         Multi.new()
-        |> Multi.run(:detached, fn repo, _changes ->
-          {detached, _} =
-            repo.update_all(from(i in Item, where: i.feed_id == ^feed.id),
-              set: [feed_id: nil, updated_at: now()]
-            )
-
-          {:ok, detached}
-        end)
         |> Multi.delete_all(:days, from(d in FeedDay, where: d.feed_id == ^feed.id))
         |> Multi.delete_all(
           :tombstones,
@@ -739,15 +731,33 @@ defmodule Portfolixir.News do
           source: :feed,
           before: feed
         )
+        |> Multi.prepend(detach_items(feed))
         |> Repo.transaction()
         |> case do
-          {:ok, %{feed: deleted, detached: detached}} ->
+          {:ok, %{feed: deleted, detached: {detached, _}}} ->
             {:ok, %{feed: deleted, items_detached: detached}}
 
           {:error, {:journal_lock, _}, :not_found, _changes} ->
             {:error, :not_found}
         end
     end
+  end
+
+  # Before the journal's lock on the feed, which is the delete's own (#1499;
+  # `Portfolixir.LockTable`, row 35). A merge, an assignment, a rating
+  # and a security's delete can write an item twice in one transaction, and
+  # the second write has the database check the item's feed again, `FOR KEY
+  # SHARE`. A delete that held the feed `FOR UPDATE` and waited for that item
+  # closed a cycle with them.
+  # `FOR NO KEY UPDATE` lets the check pass and keeps out a fetch and every
+  # other write of the feed; once the items have let go of the feed, no writer
+  # of an item asks for it.
+  defp detach_items(%Feed{id: id}) do
+    Multi.new()
+    |> Multi.one(:held, from(f in Feed, where: f.id == ^id, lock: "FOR NO KEY UPDATE"))
+    |> Multi.update_all(:detached, from(i in Item, where: i.feed_id == ^id),
+      set: [feed_id: nil, updated_at: now()]
+    )
   end
 
   # --- end N8 -----------------------------------------------------------------

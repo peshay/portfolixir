@@ -409,7 +409,7 @@ defmodule Portfolixir.News.Labels do
       ])
 
       # The suggested security `FOR KEY SHARE` before the story
-      # (`Portfolixir.LockTable`, row 13 against a label write): a security
+      # (`Portfolixir.LockTable`, row 13 against row 34): a security
       # merge holds both securities `FOR UPDATE` and then UPDATEs the
       # source's stories, whose `security_id` is in a unique index, so it
       # asks each story `FOR UPDATE`. A write that held the story and then

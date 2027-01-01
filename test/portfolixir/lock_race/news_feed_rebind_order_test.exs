@@ -16,13 +16,14 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
   use ExUnit.Case, async: false
 
   import Portfolixir.MergeWorlds, only: [merge_securities: 2]
-  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 1]
+  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 1, stored_item!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
   alias Portfolixir.LockRace
   alias Portfolixir.News
   alias Portfolixir.News.Feed
+  alias Portfolixir.News.Item
   alias Portfolixir.Repo
 
   @moduletag :lock_race
@@ -91,6 +92,99 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
     assert target_id == target.id
     assert {:ok, _record, :applied} = merged
     assert Repo.get!(Feed, feed.id).security_id == target.id
+  end
+
+  # User story (#1499; ADR-0056 §12; ADR-0050 §9):
+  # As the operator removing a feed while a merge of a security it brought
+  # news of runs,
+  # I want the two to take turns,
+  # so that neither is aborted by a deadlock and the news the feed brought
+  # ends on the surviving security.
+  #
+  # Acceptance criteria, for the source's issuer feed, which the merge moves,
+  # and for an aggregator's feed, whose items alone it moves:
+  # - A delete first: the merge of the issuer feed's security waits at the
+  #   feed and, finding it gone, moves nothing and asks for a fresh preview;
+  #   the merge of the aggregator's item waits at the item and applies.
+  # - A merge first: the delete waits at the feed, or at the item, and then
+  #   removes the feed.
+  # - Either way the feed is gone, and its item, detached, is on the security
+  #   that stays.
+  # - An assignment by hand first, which writes the item twice as the merge
+  #   does, the item and then its story: the delete waits at the item.
+  describe "a feed's delete and a write of its item" do
+    test "a delete first, then a merge", %{db: db} do
+      holds_feed? = LockRace.locks?("news_feeds", "FOR NO KEY UPDATE")
+
+      for {kind, pause_after?, merged} <- [
+            {:issuer, holds_feed?, :plan_changed},
+            {:aggregator, LockRace.updates?("news_items"), :applied}
+          ] do
+        w = fed_world(kind, "Removed First")
+        delete = {fn -> News.delete_feed(agent(), w.feed.id) end, pause_after?}
+        merge = fn -> merge_securities(w.source, w.target) end
+        {deleted, answer} = LockRace.race!(db, delete, merge, row: "#{kind}")
+
+        assert {^kind, {:ok, %{items_detached: 1}}} = {kind, deleted}
+        assert {kind, outcome(answer)} == {kind, merged}
+        stays = if merged == :applied, do: w.target.id, else: w.source.id
+        assert {kind, left(w)} == {kind, {nil, {nil, stays}}}
+      end
+    end
+
+    test "a merge first, then a delete", %{db: db} do
+      for {kind, pause_after?} <- [
+            issuer: LockRace.locks?("news_feeds", "FOR NO KEY UPDATE"),
+            aggregator: LockRace.updates?("news_items")
+          ] do
+        w = fed_world(kind, "Removed Last")
+        merge = {fn -> merge_securities(w.source, w.target) end, pause_after?}
+        delete = fn -> News.delete_feed(agent(), w.feed.id) end
+        {answer, deleted} = LockRace.race!(db, merge, delete, row: "#{kind}")
+
+        assert {kind, outcome(answer)} == {kind, :applied}
+        assert {^kind, {:ok, %{items_detached: 1}}} = {kind, deleted}
+        assert {kind, left(w)} == {kind, {nil, {nil, w.target.id}}}
+      end
+    end
+
+    test "an assignment first, then a delete", %{db: db} do
+      w = fed_world(:aggregator, "Removed While Assigned")
+      assign = fn -> News.assign_item(agent(), w.item.id, w.target.id) end
+      delete = fn -> News.delete_feed(agent(), w.feed.id) end
+
+      {assigned, deleted} =
+        LockRace.race!(db, {assign, LockRace.updates?("news_items")}, delete)
+
+      assert {:ok, %Item{}} = assigned
+      assert {:ok, %{items_detached: 1}} = deleted
+      assert left(w) == {nil, {nil, w.target.id}}
+    end
+  end
+
+  # Two securities of one name, and a feed that has brought one item of the
+  # source: the source's own feed, or an aggregator's with the item matched.
+  defp fed_world(kind, name) do
+    [source, target] = for _ <- 1..2, do: security!("#{name} #{kind} AG")
+    item = %{title: "Synthetic quarter", domain: "wire.example.com"}
+
+    {bound, matched} =
+      if kind == :issuer,
+        do: {%{security_id: source.id}, %{}},
+        else: {%{}, %{security_id: source.id, assignment: :assigned}}
+
+    feed = feed!(Map.put(bound, :class, kind))
+    item = stored_item!(feed, Map.merge(item, matched))
+    %{source: source, target: target, feed: feed, item: item}
+  end
+
+  defp outcome({:ok, _record, applied}), do: applied
+  defp outcome({:error, {reason, _preview}}), do: reason
+
+  # The feed, and the item's feed and security, as they are stored now.
+  defp left(w) do
+    item = Repo.get!(Item, w.item.id)
+    {Repo.get(Feed, w.feed.id), {item.feed_id, item.security_id}}
   end
 
   # User story (Sprint 30 closing act, the order lens, finding 1; #1457):
