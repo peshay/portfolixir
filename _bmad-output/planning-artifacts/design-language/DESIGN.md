@@ -13938,6 +13938,10 @@ not marked so: the low so far does not move it.
   switches at their left in a dashboard under 720 px, at their right end
   on the grid, where the title keeps its longest word and the switches
   give way (`.section-title`, `min-width: min-content`).
+- *Since 2027-01-01 (Sprint 45):* it stands before the switches in a
+  dashboard from 900 px on, and under 900 px on a line of its own under
+  them, so the switches keep their place when it comes and goes; the same
+  in „Dips im Vergleich“. The order a keyboard walks is as above.
 - **The gate**: `test/browser/dashboard_period.js` presses it with the
   pointer and the keyboard and measures it at 393, 600, 834, 1000, 1024
   and 1200 px.

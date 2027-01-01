@@ -328,7 +328,11 @@ async function keeps(page, at, width) {
       const place = size === "L" || (width > 720 && width < 1200) ? "menu" : "head";
       const findings = [];
       if ((await offered(page, tile)) !== "nowhere") findings.push("„Ansicht merken“ stands on the view it opens with");
+      const switches = () => page.evaluate((selector) => [...document.querySelectorAll(selector + " .dips-switch > .segmented-control")].map((el) => Math.round(el.getBoundingClientRect().left)), tile);
+      const stood = await switches();
       await press(page, option(tile, "mode", mode));
+      const moved = await switches();
+      if (JSON.stringify(moved) !== JSON.stringify(stood)) findings.push("the switches stand at " + moved + " px beside „Ansicht merken“, at " + stood + " without it");
       const stands = await offered(page, tile);
       if (stands !== place) findings.push("„Ansicht merken“ stands in the " + stands + ", not the " + place);
       if (place === "menu") await page.locator(tile + " [data-role='widget-menu'] > summary").click();
