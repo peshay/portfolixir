@@ -1541,11 +1541,16 @@ defmodule PortfolixirWeb.LayoutView do
                 var result = shown && document.querySelector(shown);
                 if (result) result.scrollIntoView({ block: "nearest" });
                 target.focus({ preventScroll: true });
-                // In view means below the sticky top bar, which the
-                // target's scroll-margin-top states.
+                this.bringIntoView(target);
+              },
+              // In view means below the sticky top bar and above the compact
+              // window's tab bar, which the target's scroll margins state.
+              bringIntoView: function (target) {
                 var box = target.getBoundingClientRect();
-                var top = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-                if (box.top < top || box.bottom > window.innerHeight) {
+                var style = getComputedStyle(target);
+                var top = parseFloat(style.scrollMarginTop) || 0;
+                var bottom = parseFloat(style.scrollMarginBottom) || 0;
+                if (box.top < top || box.bottom > window.innerHeight - bottom) {
                   target.scrollIntoView({ block: "nearest" });
                 }
               },
@@ -1581,6 +1586,39 @@ defmodule PortfolixirWeb.LayoutView do
                 if (event) {
                   this.pushEventTo(this.el, event, {});
                 }
+              }
+            };
+
+            // A form that opens in the page, away from the button that opened
+            // it (#1729, the crash windows' forms): it takes the focus into
+            // its first field and comes into view, and gives the focus back
+            // as a dialog does once the server has removed it. A row's
+            // button is named (`data-focus-return`), not remembered: the
+            // rows are patched meanwhile, and the same button stands in the
+            // table and in the phone row.
+            Hooks.InlineForm = {
+              returnFocus: Hooks.ModalDialog.returnFocus,
+              returnTarget: Hooks.ModalDialog.returnTarget,
+              bringIntoView: Hooks.ModalDialog.bringIntoView,
+              mounted: function () {
+                this.focusFallback = this.el.getAttribute("data-focus-fallback");
+                this.takeFocus();
+              },
+              // Another row's button pressed while the form stands: the same
+              // element, for another record.
+              updated: function () {
+                if (this.el.getAttribute("data-focus-return") !== this.openedBy) this.takeFocus();
+              },
+              destroyed: function () {
+                this.returnFocus();
+              },
+              takeFocus: function () {
+                var active = document.activeElement;
+                this.openedBy = this.el.getAttribute("data-focus-return");
+                this.opener = this.openedBy || active === document.body ? null : active;
+                var field = this.el.querySelector("input:not([type='hidden']), select, textarea");
+                if (field) field.focus({ preventScroll: true });
+                this.bringIntoView(this.el);
               }
             };
 

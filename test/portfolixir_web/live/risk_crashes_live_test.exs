@@ -37,6 +37,8 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
       texts: 2
     ]
 
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Crashes
@@ -619,6 +621,51 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
     assert Crashes.list_windows().unmatched_names == []
     refute has_element?(view, "#crash-unmatched")
   end
+
+  # User story (#1729):
+  # As the operator with several crash windows, in the language I read,
+  # I want the form that „Benennen“ or „Bearbeiten“ opens to say which window
+  # it is for,
+  # so that I do not name the wrong one.
+  #
+  # Acceptance criteria:
+  # - Naming, the field asks for the name of the decline from its high's day;
+  #   editing, a line over the fields names the window by both its days.
+  # - A new window has no days yet, so the form names none.
+  # - Each form names the button that opened it, which gets the focus back:
+  #   in the table and in the phone row.
+  test "a window's form says which window it is for", %{conn: conn} do
+    world = bear_market_world!()
+    hand = manual_window!("Synthetic War", ~D[2022-02-24], ~D[2022-03-09])
+
+    for {conn, naming, editing} <- [
+          {conn, "Name for the decline from 2022-01-03", "Window from 2022-02-24 to 2022-03-09"},
+          {german(conn), "Name für den Rückgang ab 03.01.2022",
+           "Fenster vom 24.02.2022 bis 09.03.2022"}
+        ] do
+      page = open(conn, risk_path(world))
+
+      for {open, label, title, buttons} <- [
+            {"[data-role=crash-name-open][phx-value-key='#{world.bear}']", naming, [], 2},
+            {"[data-role=crash-manual-edit][phx-value-key='#{hand}']", "Name", [editing], 2},
+            {"[data-role=crash-add-window]", "Name", [], 1}
+          ] do
+        page |> element("#crash-windows " <> scoped(open)) |> render_click()
+        drawn = document(page)
+
+        assert {open, drawn |> texts("#crash-window-edit-form label") |> hd()} == {open, label}
+        assert {open, texts(drawn, "#crash-window-edit-title")} == {open, title}
+
+        back = attribute(drawn, "#crash-window-edit-form", "data-focus-return")
+        assert {open, drawn |> Floki.find(back) |> length()} == {open, buttons}
+        assert Floki.find(drawn, back) == Floki.find(drawn, open)
+      end
+    end
+  end
+
+  # A row's button as the table shows it; a button of no row as it is.
+  defp scoped("[data-role=crash-add-window]" = button), do: button
+  defp scoped(button), do: "table " <> button
 
   # User story (ADR-0058 §3):
   # As the operator with a name whose window is gone,

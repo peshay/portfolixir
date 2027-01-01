@@ -252,7 +252,10 @@ Fenster ändert:
   Lücke zwischen zwei Kursen in Tagen und seiner Art. Ein erkanntes Fenster
   wird mit **Benennen** benannt, mit **Umbenennen** umbenannt, und sein Name
   mit **Name löschen** entfernt; ein Name verschiebt nie seine Daten, die
-  bleiben die der Regel.
+  bleiben die der Regel. Das Formular öffnet sich über der Liste, mit dem
+  Cursor im Feld, und sagt, für welches Fenster es ist, etwa „Name für den
+  Rückgang ab 07.03.2026“; nach **Speichern** oder **Abbrechen** geht es am
+  Knopf des Fensters weiter.
 - **Fenster anlegen** zieht ein **manuelles** Fenster: ein Name (höchstens
   80 Zeichen), ein Hoch und ein Tief, das Tief nach dem Hoch, keines in der
   Zukunft. Es darf ein erkanntes oder ein anderes manuelles Fenster

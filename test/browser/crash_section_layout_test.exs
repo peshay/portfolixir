@@ -13,6 +13,8 @@ defmodule PortfolixirWeb.Browser.CrashSectionLayoutTest do
   # browser's requests start. Synthetic data only, no external network.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.CrashFixtures, only: [bear_market_world!: 0, manual_window!: 3]
+
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
@@ -20,6 +22,7 @@ defmodule PortfolixirWeb.Browser.CrashSectionLayoutTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Crashes
   alias Portfolixir.Settings
+  alias PortfolixirWeb.BrowserWalk
 
   @moduletag :browser
   @moduletag timeout: 120_000
@@ -204,5 +207,44 @@ defmodule PortfolixirWeb.Browser.CrashSectionLayoutTest do
       |> Jason.decode!()
 
     assert result["ok"] == true, inspect(result)
+  end
+
+  # User story (#1729):
+  # As the operator with nine crash windows,
+  # I want „Benennen“ and „Bearbeiten“ to take me to the form they open, and
+  # back to their button when I am done,
+  # so that I see which window I name and go on where I was.
+  #
+  # Acceptance criteria, at 1200 x 852 and 393 x 852, the button's row under
+  # the top bar when it is pressed:
+  # - The form lies under the top bar and over the tab bar, the focus in its
+  #   field, and it names its window by its dates.
+  # - „Abbrechen“ and saving give the focus back to the button, in sight.
+  # - Another window's button pressed meanwhile opens that window's form.
+  test "a window's form takes the focus into sight and gives it back", %{base_url: base_url} do
+    world = bear_market_world!()
+
+    keys =
+      for n <- 1..5,
+          do: manual_window!("Synthetic Leg #{n}", Date.new!(2021, n, 4), Date.new!(2021, n, 20))
+
+    walked =
+      BrowserWalk.run!(Path.expand("crash_window_form.js", __DIR__), %{
+        url: base_url <> "/risk",
+        windows: [
+          %{
+            key: world.spring,
+            role: "crash-name-open",
+            title: "Name für den Rückgang ab 19.02.2020"
+          },
+          %{
+            key: hd(keys),
+            role: "crash-manual-edit",
+            title: "Fenster vom 04.01.2021 bis 20.01.2021"
+          }
+        ]
+      })
+
+    assert walked == %{"errors" => [], "opened" => 6}
   end
 end

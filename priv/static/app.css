@@ -13864,6 +13864,27 @@ dialog.merge-dialog {
   border-radius: var(--radius-md);
   background: var(--color-bg-elevated);
 }
+/* A form opens away from its button and gives the focus back to it (#1729):
+   each comes into view below the sticky top bar, and above the compact
+   window's menu bar at the foot. */
+.crash-edit-form,
+.crash-benchmark-form,
+.crash-windows button {
+  scroll-margin-block: calc(var(--topbar-height) + var(--space-3)) var(--space-3);
+}
+@media (width < 600px) {
+  .crash-edit-form,
+  .crash-benchmark-form,
+  .crash-windows button {
+    scroll-margin-block-end: calc(56px + env(safe-area-inset-bottom) + var(--space-3));
+  }
+}
+.crash-edit-form__title {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
 .crash-edit-form label {
   display: grid;
   gap: var(--space-1);

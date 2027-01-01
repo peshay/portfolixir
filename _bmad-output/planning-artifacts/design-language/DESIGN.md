@@ -10768,7 +10768,11 @@ screen and the API answer alike for the same window, list and universe.
    Löschen for a manual one; the ongoing row on the warning tint; the table
    fits the section and a long name wraps, so the actions stay in it); the
    **name / manual form** (`form.crash-edit-form`: Name, and Hoch and Tief
-   as ISO text inputs for a manual window); **„Namen ohne Fenster (n)“**,
+   as ISO text inputs for a manual window; since 2027-01-01, #1729, it names
+   its window by its dates, „Name für den Rückgang ab 07.03.2026“ and
+   „Fenster vom … bis …“, comes into view with the focus in its field and
+   gives the focus back to the button that opened it, as a dialog does, the
+   layout's `InlineForm`; so do the section's other forms); **„Namen ohne Fenster (n)“**,
    one table per reason under its own sentence (Sprint 30 W2, board
    `ux-design-2026-11-15-sprint30/02` ⑦): the closes changed, with the hint
    that a name is never re-attached by a guess, or hidden because another
