@@ -283,8 +283,16 @@ defmodule PortfolixirWeb.Components.ChartPlot do
         "units, with `zero: true` for the zero line"
   )
 
-  attr(:from, Date, required: true, doc: "the first day the time axis spans")
-  attr(:to, Date, required: true, doc: "the last day the time axis spans")
+  attr(:from, Date, default: nil, doc: "the first day the time axis spans")
+  attr(:to, Date, default: nil, doc: "the last day the time axis spans")
+
+  attr(:names, :list,
+    default: nil,
+    doc:
+      "the slots' names under a plot of bars, in place of a time axis: `%{at: float, text: " <>
+        "String.t(), rest: String.t()}`, `at` in per cent of the width, `rest` the part of " <>
+        "the name a narrow plot leaves out"
+  )
 
   attr(:box, :any,
     default: {0, 0, @box, @box},
@@ -307,8 +315,6 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   """
   def frame(assigns) do
     {bx, by, bw, bh} = assigns.box
-    first = assigns.from
-    days = max(Date.diff(assigns.to, first), 1)
 
     # A hairline without a value (an amount in the privacy mode, where no
     # index reads it) draws no text beside it.
@@ -328,7 +334,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
         x0: bx,
         x1: bx + bw,
         ticks: ticks,
-        x_ticks: x_ticks(first, assigns.to, &(Date.diff(&1, first) / days * @box))
+        x_ticks: if(assigns.names, do: [], else: frame_dates(assigns.from, assigns.to))
       )
 
     ~H"""
@@ -387,9 +393,19 @@ defmodule PortfolixirWeb.Components.ChartPlot do
           style={"left: #{tick.at}%"}
           data-role="plot-date"
         ><%= tick.text %></span>
+        <span
+          :for={name <- @names || []}
+          class="chart-plot__date chart-plot__slot"
+          style={"left: #{coord_2(name.at)}%"}
+        ><%= name.text %><span :if={name.rest != ""} class="chart-plot__slot-rest"><%= name.rest %></span></span>
       </div>
     </figure>
     """
+  end
+
+  defp frame_dates(first, last) do
+    days = max(Date.diff(last, first), 1)
+    x_ticks(first, last, &(Date.diff(&1, first) / days * @box))
   end
 
   defp coord_2(value), do: :erlang.float_to_binary(value * 1.0, decimals: 2)
@@ -682,18 +698,20 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     end
   end
 
-  defp month_label(1), do: gettext("Jan")
-  defp month_label(2), do: gettext("Feb")
-  defp month_label(3), do: gettext("Mar")
-  defp month_label(4), do: gettext("Apr")
-  defp month_label(5), do: gettext("May")
-  defp month_label(6), do: gettext("Jun")
-  defp month_label(7), do: gettext("Jul")
-  defp month_label(8), do: gettext("Aug")
-  defp month_label(9), do: gettext("Sep")
-  defp month_label(10), do: gettext("Oct")
-  defp month_label(11), do: gettext("Nov")
-  defp month_label(12), do: gettext("Dec")
+  @doc "A month's short name, 1 to 12."
+  @spec month_label(1..12) :: String.t()
+  def month_label(1), do: gettext("Jan")
+  def month_label(2), do: gettext("Feb")
+  def month_label(3), do: gettext("Mar")
+  def month_label(4), do: gettext("Apr")
+  def month_label(5), do: gettext("May")
+  def month_label(6), do: gettext("Jun")
+  def month_label(7), do: gettext("Jul")
+  def month_label(8), do: gettext("Aug")
+  def month_label(9), do: gettext("Sep")
+  def month_label(10), do: gettext("Oct")
+  def month_label(11), do: gettext("Nov")
+  def month_label(12), do: gettext("Dec")
 
   # The spans clipped to the plot's period; one wholly outside it is left
   # out.

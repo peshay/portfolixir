@@ -20446,6 +20446,8 @@ th .table-sort.dips-sort {
   --chart-part-hover: 0.62;
   --chart-part-other: var(--color-chart-other);
   --chart-zero: var(--color-border-strong);
+  /* The net of two series drawn against each other, over their bars. */
+  --chart-net: var(--color-text);
 }
 
 .chart-plot__rule.is-zero {
@@ -20654,7 +20656,8 @@ th .table-sort.dips-sort {
   .drift-share,
   .drift-share__part,
   .widget-bar,
-  .widget-bar__fill {
+  .widget-bar__fill,
+  .years-plot__swatch {
     forced-color-adjust: none;
   }
 }
@@ -20734,6 +20737,86 @@ th .table-sort.dips-sort {
   }
 }
 /* --- S39 A1 end --- */
+
+/* --- S45 C begin --- */
+/* „Jahre, aufklappbar“ (`PortfolixirWeb.Components.YearsTable`, board
+   ux-design-2027-01-01-sprint45/02): bars in slots. The first series is
+   the language's series colour, the second its quiet one, the net of the
+   two a stroke in the ink; a realized result is a gain or a loss. A year's
+   bar is a large area, so it is drawn as the language draws a part (rule
+   2): a wash, with an edge in the full colour at its free end. */
+.years-plot__bar {
+  fill-opacity: var(--chart-part-wash);
+}
+
+.years-plot__edge {
+  stroke-width: var(--chart-part-edge);
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.years-plot__edge.is-one {
+  stroke: var(--chart-series);
+}
+
+.years-plot__edge.is-two {
+  stroke: var(--chart-part-other);
+}
+
+.years-plot__edge.is-gain {
+  stroke: var(--chart-gain);
+}
+
+.years-plot__edge.is-loss {
+  stroke: var(--chart-loss);
+}
+
+.years-plot__bar.is-one {
+  fill: var(--chart-series);
+}
+
+.years-plot__bar.is-two {
+  fill: var(--chart-part-other);
+}
+
+.years-plot__bar.is-gain {
+  fill: var(--chart-gain);
+}
+
+.years-plot__bar.is-loss {
+  fill: var(--chart-loss);
+}
+
+.years-plot__legend {
+  color: var(--chart-text);
+}
+
+.years-plot__mark {
+  stroke: var(--chart-net);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+
+.years-plot__swatch.is-one {
+  background: var(--chart-series);
+}
+
+.years-plot__swatch.is-two {
+  background: var(--chart-part-other);
+}
+
+.years-plot__swatch.is-gain {
+  background: var(--chart-gain);
+}
+
+.years-plot__swatch.is-loss {
+  background: var(--chart-loss);
+}
+
+.years-plot__swatch.is-mark {
+  background: var(--chart-net);
+}
+/* --- S45 C end --- */
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */
@@ -23157,3 +23240,156 @@ th .table-sort.dips-sort {
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
+
+/* --- S45 C begin --- */
+/* „Jahre, aufklappbar“ (ADR-0062's second amendment of 2027-01-01, point
+   2; board ux-design-2027-01-01-sprint45/02): a table of years, a year
+   opening its months, and the plot of the same rows beside it where its
+   own room is 700 px, above it where it is less. The plot is a container
+   of its own, because its width is the table's room halved on a desk and
+   the whole tile on a phone. */
+.years-block {
+  container: years / inline-size;
+}
+
+.years {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.years-plot {
+  container: years-plot / inline-size;
+  min-width: 0;
+}
+
+.years__table {
+  min-width: 0;
+}
+
+@container years (width >= 700px) {
+  .years {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  .years__table {
+    grid-row: 1;
+    grid-column: 1;
+  }
+}
+
+.years-plot__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-2);
+  font-size: 12px;
+}
+
+.years-plot__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.years-plot__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.years-plot__swatch.is-mark {
+  height: 3px;
+  vertical-align: 3px;
+}
+
+.years-plot__slot {
+  height: 210px;
+}
+
+@container years-plot (width < 400px) {
+  .years-plot__slot {
+    height: 160px;
+  }
+
+  /* Twelve names do not fit side by side: the first letter stands for
+     its month, and the table under the plot has the names. */
+  .chart-plot__slot-rest {
+    display: none;
+  }
+}
+
+.years-table thead th.num {
+  text-align: right;
+}
+
+.years-table tbody th {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.years-table tbody tr[data-year] > .years-table__sum {
+  font-weight: 600;
+}
+
+.years-table tbody tr.is-open > * {
+  background: var(--color-accent-soft);
+}
+
+.years-table__months th {
+  padding-left: var(--space-6);
+  color: var(--color-text-muted);
+}
+
+/* The year is the button: its whole cell's width at the desk, a 44 px
+   target where a row is a phone's. */
+.years-table__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  box-shadow: none;
+  color: var(--color-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.years-table__toggle[aria-expanded="true"] .disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget .years-table__toggle {
+    min-width: 88px;
+    min-height: 44px;
+  }
+}
+
+@container dashboard (width < 442px) {
+  .dashboard-grid > .dashboard-widget.widget--row table.years-table[data-rows] > tbody > tr[data-month] {
+    min-height: 0;
+    padding-left: var(--space-5);
+  }
+
+  /* The 44 px of the button are the row's: no padding beside them. */
+  .dashboard-grid > .dashboard-widget.widget--row table.years-table[data-rows] > tbody > tr[data-year] {
+    row-gap: 0;
+    padding-top: 0;
+  }
+}
+/* --- S45 C end --- */
