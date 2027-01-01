@@ -14386,8 +14386,9 @@ dialog.merge-dialog {
    order, every widget the full width; from 600 px a grid of two units, in
    reading order (each tile its one form since Sprint 39 W1, a section's
    since Sprint 41 N5); once the dashboard
-   itself is 720 px wide, the 12-column grid, each widget at its col and
-   row with its size's span. The grid follows the dashboard's own width,
+   itself is 660 px wide (720 until ADR-0062's third amendment of
+   2027-01-01), the 12-column grid, each widget at its col and row with its
+   size's span. The grid follows the dashboard's own width,
    not the window's (the owner's word of 2026-12-02): an unfolded phone
    with the burger gives the dashboard 781 px, more than a 1000 px window
    beside the sidebar (732 px), and drew two columns that ignored every
@@ -14504,7 +14505,7 @@ dialog.merge-dialog {
    and a title longer than its line wraps between its words: never cut
    („Abseits des Zi…“) and never inside a word („Gesamt|wert“; the owner's
    report of 2026-12-02). */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-widget > .widget__head {
     flex-wrap: nowrap;
     column-gap: var(--space-1);
@@ -14589,7 +14590,7 @@ dialog.merge-dialog {
 
 /* In the wide grid the link stays whole on the footer's line; half a
    phone's width may wrap it. */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .widget__foot > a {
     flex: none;
     white-space: nowrap;
@@ -14866,7 +14867,7 @@ a.widget-row:hover .widget-row__label {
 
 /* The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3,
    and of 2026-12-10, points 5 to 7; board ux-design-2026-12-10-sprint39/02;
-   Sprint 39 W1). Under a 720 px dashboard a sized tile (S, M, L, XL) draws
+   Sprint 39 W1). Under a 660 px dashboard a sized tile (S, M, L, XL) draws
    its one form, the grid's (`.widget__wide`): its kind hands the frame no
    compact form (`Widget.frame/1`; Sprint 39 W6). A section („Zeile“,
    „Ganz“) draws its one form too since Sprint 41 (the amendment of
@@ -14874,19 +14875,19 @@ a.widget-row:hover .widget-row__label {
 
    Under a 600 px window: one column, each tile the full width and as high
    as its content, in the reading order (the grid above, `display: grid`,
-   one track). From a 600 px window to a 720 px dashboard: a grid of two
+   one track). From a 600 px window to a 660 px dashboard: a grid of two
    units, each tile as high as its content, in the reading order. An M, an
    L, an XL and a section take both units; two S that follow one another in
    the reading order share a row, and an S with no S beside it takes both
    (point 5). The pairing is the layout's (`Widget.units/1`, written on the
    tile as `data-units`), never the device's. The 12-column grid from a
-   720 px dashboard is untouched: every rule here is under 720 px.
+   660 px dashboard is untouched: every rule here is under 660 px.
 
    Both narrow classes carry the phone's step of the type tokens (§6; the
    amendment of 2026-12-10, point 6): text 15 to 17 px, figures 22 to
    30 px, nothing under 12 px, targets of 44 px. The compact forms had it
    until Sprint 39 W6; the one form takes it here. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget:not(.widget--row, .widget--full) > .widget__wide {
     display: grid;
     font-size: 16px;
@@ -14916,7 +14917,7 @@ a.widget-row:hover .widget-row__label {
 }
 
 @media (width >= 600px) {
-  @container dashboard (width < 720px) {
+  @container dashboard (width < 660px) {
     .dashboard-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -14931,7 +14932,7 @@ a.widget-row:hover .widget-row__label {
   }
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   /* Every row is a fixed 7rem: no row grows with its content, so a size
      is one height wherever it stands; the widget shows what fits its tile
      and its body gives way, cut at the tile's edge (Sprint 32 E4). */
@@ -15049,7 +15050,7 @@ a.widget-row:hover .widget-row__label {
    one `auto` track, as tall as its content; nor is an item at its full
    size (`.is-full`, Sprint 41 F3, the block „S41 F3“). A part without a slot is the
    body; a kind that draws a part of its own beside its wide form names
-   the slot the wide form fills (`wide_slot`). Under 720 px there is no
+   the slot the wide form fills (`wide_slot`). Under 660 px there is no
    grid: the parts stand one under the other in the order of the slots. */
 .dashboard-grid {
   --grid-unit: [unit] minmax(min-content, 0px) minmax(min-content, 0px) minmax(min-content, 0px)
@@ -15058,7 +15059,7 @@ a.widget-row:hover .widget-row__label {
   --grid-empty: [unit] 0px 0px 0px 0px 7rem 0px;
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   /* The hairlines are the tiles' shadows: no row gap, so the subgrids'
      tracks are the grid's own. */
   .dashboard-grid {
@@ -15456,7 +15457,7 @@ a.widget-row:hover .widget-row__label {
   grid-column: 1 / -1;
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   /* A wide form with nothing in it (an S's or an M's, whose parts stand
      in `:shared`) is not drawn: on the grid it spanned the tile's body
      over those parts and took their clicks (the links of an M's list, the
@@ -15550,7 +15551,7 @@ a.widget-row:hover .widget-row__label {
    wrap-and-clip). The footer is a track the row's tiles share: on two
    lines it raised „Überblick“'s first row, the M beside two S, past its
    two units (234 px). */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-grid > .dashboard-widget[data-widget-kind="total_value"].widget--m > .widget__foot > .widget__foot-line {
     flex: 0 1 auto;
   }
@@ -15563,7 +15564,7 @@ a.widget-row:hover .widget-row__label {
    between them whole or, first, left out. The footer is a track the row's
    tiles share; the whole note's eight lines raised every tile that ends on
    its row. */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-grid > .dashboard-widget[data-widget-kind="sale_review"].widget--l > .widget__foot > .widget__foot-line {
     flex: 0 1 auto;
   }
@@ -15578,7 +15579,7 @@ a.widget-row:hover .widget-row__label {
   display: none;
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-grid > .dashboard-widget[data-widget-kind="contribution"] > .widget__foot > .widget__foot-line:has(> .contribution-widget-more) {
     display: block;
     flex: 0 1 auto;
@@ -15946,7 +15947,7 @@ a.widget-row:hover .widget-row__label {
 /* The wide form's head (Sprint 31 closing act, DS3): the title at 15 px.
    Since Sprint 32 L1 (board ux-design-2026-11-25-sprint32/07 ②, 1) the
    period mark stands on the title's line, not under it. */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-widget > .widget__head h2 {
     font-size: 15px;
   }
@@ -16081,7 +16082,7 @@ a.widget-row:hover .widget-row__label {
   order: 1;
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-widget > .widget__head > .widget__full {
     order: 0;
     width: 24px;
@@ -16103,7 +16104,7 @@ a.widget-row:hover .widget-row__label {
    icon yields to ⋯'s first entry there too. The full size has the room, and
    no entry that leads back: „Verkleinern“ stands (Sprint 44 W2). */
 @media (pointer: coarse) {
-  @container dashboard (width >= 720px) {
+  @container dashboard (width >= 660px) {
     .dashboard-widget:not(.is-full) > .widget__head:has(> .widget__switch) > .widget__full {
       display: none;
     }
@@ -16124,7 +16125,7 @@ a.widget__menu-option {
   }
 }
 
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-widget > .widget__head > .widget__full {
     width: 44px;
     height: 44px;
@@ -16142,7 +16143,7 @@ a.widget__menu-option {
    rules leave out `.is-full` as they leave out a „Zeile“), its parts one
    under the other in the order of their slots, the tile as high as its
    content on its one `auto` row (`Widget.grid_rows/1`), nothing cut. */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-grid > .dashboard-widget.is-full,
   .dashboard-grid > .dashboard-widget.is-full > .widget__wide {
     overflow: visible;
@@ -16264,7 +16265,7 @@ a.widget__menu-option {
   text-underline-offset: 2px;
 }
 
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-widget a[data-role="cycle-security"] {
     display: inline-flex;
     align-items: center;
@@ -16520,7 +16521,7 @@ a.widget__menu-option {
    over the next tile. Where the dashboard draws no grid (the compact and
    medium classes), they stay in the flow, where its ↑ and ↓ stand and no
    tile has a fixed height. */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-widget.is-editing > .widget__edit {
     position: absolute;
     inset: 0 0 auto;
@@ -16598,7 +16599,7 @@ a.widget__menu-option {
 /* In the wide grid × takes ⋯'s place at ⋯'s size (Sprint 32 L1: 24 px,
    in the head's corner), so the head keeps the title's room as it is out
    of the edit mode. */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   @media (pointer: fine) {
     .dashboard-widget.is-editing .widget__remove {
       right: calc(var(--widget-pad-x) - 3px);
@@ -16850,13 +16851,13 @@ a.widget__menu-option {
   }
 }
 
-/* A tile's own targets in both narrow classes, under a 720 px dashboard
+/* A tile's own targets in both narrow classes, under a 660 px dashboard
    (a window under 600 px has one too): the ⓘ, the ⋯ and the footer's
    links, 44 px each way whatever the pointer. ADR-0062's amendment of
    2026-12-10, point 6, keeps the phone's targets of 44 px in the two
    units too; at 640 to 960 px they were 20 to 30 px (the S39 closing act,
    the A11y lens's finding 2). The 12-column grid keeps its own. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-widget .metric-tooltip--section > summary,
   .widget__menu > summary {
     width: 44px;
@@ -16893,7 +16894,7 @@ a.widget__menu-option {
    class (W1), a size changes the tile in place here too. It stands in
    the tile's flow under its footer, at its right end, where no tile has
    a fixed height; each size a target of 44 px each way (§6). */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .widget__handle {
     display: none;
   }
@@ -17027,7 +17028,7 @@ a.widget__menu-option {
   }
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-grid[data-editing="true"] {
     background-image: linear-gradient(
       to right,
@@ -17205,7 +17206,7 @@ a.widget__menu-option {
    34 px as the hero of M and up, 24 px secondary, a short muted line
    under it; colour only for a plus or a minus (`.is-positive`,
    `.is-negative`). One line, never cut: the figure keeps its width and the
-   tile shows less. Under a 720 px dashboard the tokens below take the
+   tile shows less. Under a 660 px dashboard the tokens below take the
    phone's step (§6: figures 22 to 30 px; Sprint 39 W1), in a sized tile's
    one form. The kinds still on the form above take a size here as they
    move onto the component (L2). */
@@ -17401,7 +17402,7 @@ a.widget__menu-option {
 
 /* The narrow classes' type step (ADR-0062 §6; the amendment of
    2026-12-10, point 6): the table at 15 px, its head at 12 px. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-widget .widget-distance-table {
     font-size: 15px;
   }
@@ -17413,13 +17414,13 @@ a.widget__menu-option {
    across the row, and the 52-week high and the largest drawdown on the
    second line, each with its label, the drawdown at the right. Nothing is
    dropped; a part that does not fit beside the other wraps whole onto a
-   line of its own. Under a 720 px dashboard only, as every rule of board
-   02 (the block „S39 W4“): on the 12-column grid an L is 359 to 440 px
+   line of its own. Under a 660 px dashboard only, as every rule of board
+   02 (the block „S39 W4“): on the 12-column grid an L is 329 to 440 px
    wide on a dashboard of 721 to about 880 px, and there its tile's height
    is fixed, so the table keeps its head and its columns (the closing act
    of Sprint 39 saw the rows take two lines there and the tile grow to
    773 px, its row partner with it). */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   @container tile (width < 404px) {
     .dashboard-widget .widget-distance-table,
     .dashboard-widget .widget-distance-table > tbody {
@@ -17523,14 +17524,14 @@ a.widget__menu-option {
     }
   }
 }
-/* On the 12-column grid an L is 359 to 440 px wide on a dashboard of 721
-   to about 880 px (a body of 323 to 404 px), and its height is fixed:
+/* On the 12-column grid an L is 329 to 440 px wide on a dashboard of 660
+   to about 880 px (a body of 293 to 404 px), and its height is fixed:
    there the table keeps its head and its columns (the closing act of
    Sprint 39), set closer, so it stands inside the body in both fonts: the
    cells 3 px a side, the bar 32 px, and the name's head cut as the names
    are (its slot asks its column for no width of its own; whole from a
    column of 86 px, as at 1200 px). */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   @container tile (width < 404px) {
     .dashboard-widget .widget-distance-table :is(thead th, tbody th, tbody td) {
       padding-inline: 3px;
@@ -17754,13 +17755,13 @@ th .table-sort.dips-sort {
   display: none;
 }
 
-@container dashboard (width < 720px) or (width >= 900px) {
+@container dashboard (width < 660px) or (width >= 900px) {
   .dashboard-widget[data-widget-kind="dips"].widget--xl .widget__menu-keep {
     display: none;
   }
 }
 
-@container dashboard (720px <= width < 900px) {
+@container dashboard (660px <= width < 900px) {
   .dashboard-widget[data-widget-kind="dips"].widget--xl:not(.is-full) .dips-switch > .widget__keep,
   .dashboard-widget[data-widget-kind="dips"].widget--xl:not(.is-full) .dips-switch:has(> .widget__keep)::after {
     display: none;
@@ -17786,7 +17787,7 @@ th .table-sort.dips-sort {
   content: "\00a0· ";
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   /* A table has no figure of its own to share the row's line with: it
      starts under the title, as „Tops und Flops“ does, so its rows stand
      whole beside a tile that draws one. */
@@ -17881,7 +17882,9 @@ th .table-sort.dips-sort {
   }
 }
 
-/* Off the grid nothing bounds the rows' height: the type of the phone. */
+/* Off the grid nothing bounds the rows' height: the type of the phone. So on
+   the narrowest grids, under 720 px, whose rows grow: an L there is 329 to
+   360 px wide and its columns cut a recovery's days and percentages. */
 @container dashboard (width < 720px) {
   .dips-table {
     font-size: 15px;
@@ -17901,7 +17904,7 @@ th .table-sort.dips-sort {
      is left out): the falls' names, then per security its name and its count
      on one line and its falls under them, an XL's six on two lines or, where
      there is room, on one. */
-  @container dips (width < 640px) {
+  @container dips (width < 690px) {
     .dips-table,
     .dips-table :is(thead, tbody) {
       display: block;
@@ -17946,7 +17949,7 @@ th .table-sort.dips-sort {
     }
   }
 
-  @container dips (404px <= width < 640px) {
+  @container dips (404px <= width < 690px) {
     .dips-table.is-many {
       --dips-line: 6;
     }
@@ -18024,7 +18027,7 @@ th .table-sort.dips-sort {
 /* Off the grid a year and its figure head their months in the phone's type,
    and „in €“ is as wide as a thumb's target (ADR-0062's amendment of
    2026-12-10, point 6). */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .months-table :is(.months-table__year, .months-table__total) {
     font-size: 15px;
   }
@@ -18155,7 +18158,7 @@ th .table-sort.dips-sort {
 /* --- S45 H5 begin --- */
 /* „Handelsaktivität“ (board ux-design-2027-01-01-sprint45/01 ②): the sums in
    words over the plot, which takes what its tile leaves it; under a dashboard
-   of 720 px, and in „Zeile“, it has a height of its own. */
+   of 660 px, and in „Zeile“, it has a height of its own. */
 .trading {
   display: flex;
   flex-direction: column;
@@ -18199,13 +18202,13 @@ th .table-sort.dips-sort {
   height: 240px;
 }
 
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .trading > .trading__plot {
     height: 160px;
   }
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-widget[data-widget-kind="trading_activity"] > .widget__wide {
     display: flex;
     flex-direction: column;
@@ -19339,10 +19342,10 @@ th .table-sort.dips-sort {
    target: 44 px high in the phone's type, whatever the pointer, since the
    small switch above outranks the coarse-pointer floor (ADR-0062's
    amendment of 2026-12-10, point 6; the S39 closing act, finding 2 of
-   Lane W). A window under 600 px has a dashboard under 720 px, so this
+   Lane W). A window under 600 px has a dashboard under 660 px, so this
    holds the one column too. „Tops und Flops“' switch has its own rule
    (block „S39 W3“). */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .widget__switch .segmented-control__option {
     min-height: 44px;
     font-size: 15px;
@@ -19364,7 +19367,7 @@ th .table-sort.dips-sort {
   min-width: 0;
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .widget__switch:has(> .performance-switch) {
     flex: 0 1 auto;
   }
@@ -19401,7 +19404,7 @@ th .table-sort.dips-sort {
 /* On the grid's narrow widths it must not widen the switches' share of the
    head either, which would break the title beside them: the empty line keeps
    its place, and it stands there out of the line, at the switches' end. */
-@container dashboard (720px <= width < 900px) {
+@container dashboard (660px <= width < 900px) {
   :is(.performance-switch, .dips-switch):has(> .widget__keep) {
     position: relative;
   }
@@ -19433,7 +19436,7 @@ th .table-sort.dips-sort {
   background: var(--color-accent-soft);
 }
 
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .widget__keep {
     min-height: 44px;
     font-size: 15px;
@@ -19466,7 +19469,7 @@ th .table-sort.dips-sort {
   font-size: 11px;
 }
 
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .widget__period-via {
     position: absolute;
     width: 1px;
@@ -19515,11 +19518,11 @@ th .table-sort.dips-sort {
   font-size: 13px;
 }
 
-/* Under a 720 px dashboard the switch takes the line under the title, and
+/* Under a 660 px dashboard the switch takes the line under the title, and
    starts under it, as „Wertentwicklung“'s does (board
    ux-design-2026-12-13-sprint41/02, rule 4; the S41 closing act, design
    critic): at the right it stood apart from the title it belongs to. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .widget-allocation-switch {
     justify-content: flex-start;
   }
@@ -19614,7 +19617,7 @@ th .table-sort.dips-sort {
    beside it, each column after a hairline; the value bridge under them
    on a muted band. The figures are the anatomy's (`Widget.figure/1`);
    the bar draws the parts' shares, decorative, the legend carries them
-   (ADR-0062's amendment of 2026-12-31, points 1 and 2). Under 720 px the
+   (ADR-0062's amendment of 2026-12-31, points 1 and 2). Under 660 px the
    returns go under the total. */
 .key-figures {
   display: grid;
@@ -19773,7 +19776,7 @@ th .table-sort.dips-sort {
 
 /* An M's warning shares the footer's line with the view, as „Gesamtwert“
    M's does. */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-grid > .dashboard-widget[data-widget-kind="wealth_key_figures"].widget--m > .widget__foot > .widget-warning {
     flex: 0 1 auto;
   }
@@ -19984,7 +19987,7 @@ th .table-sort.dips-sort {
    body (a one-track grid), and a trade it has no room for wraps into a
    second column past the tile's edge, gone whole; „Alle Trades“ lists
    them all (Sprint 34 G2). */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-grid > .dashboard-widget[data-widget-kind="sale_review"] > .widget__wide {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
@@ -20005,7 +20008,7 @@ th .table-sort.dips-sort {
 /* The footer whole or wrapped in the compact forms, never cut (the
    critic's „Ans…“ and „Nicht i…“ at 393 px): the scope and a warning
    line wrap where the tile is narrow; the wide grid keeps its one line. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .widget__foot > span {
     flex: 1 1 auto;
     overflow: visible;
@@ -20067,7 +20070,7 @@ th .table-sort.dips-sort {
 
 /* The S32 closing act's UAT persona (findings 3, 6, 11), in the compact
    and medium classes. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   /* A warning line's sentence takes the line's whole width beside its
      glyph and wraps between its words; its link goes under it
      (finding 3: „Verrech|nungsko|nten“ in a 100 px column). */
@@ -20109,7 +20112,7 @@ th .table-sort.dips-sort {
    sections' table heads, badges, toggles and axes, which the tabs set at
    11 and 9 px, read at 12 here; a chart's text through --chart-upx, the
    CSS pixels its hook measures. The tabs keep their own type. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-widget table thead th,
   .dashboard-widget table th,
   .dashboard-widget .badge,
@@ -20153,7 +20156,7 @@ th .table-sort.dips-sort {
 /* --- S32 closing act, PR 2 (the design critic) end --- */
 
 /* The narrower grid (the owner's word of 2026-12-02; ADR-0062's amendment
-   of that day): a dashboard 720 to 900 px wide — an unfolded phone, an
+   of that day): a dashboard 660 to 900 px wide — an unfolded phone, an
    upright tablet, a window up to about 1150 px beside the sidebar — draws
    the grid at the places, widths and order the layout gives, but a tile
    there is up to a fifth narrower than at the desk, its names wrap, and a
@@ -20161,7 +20164,7 @@ th .table-sort.dips-sort {
    Its rows grow with their content from 7rem: since Sprint 34 G1 the
    rows are the units of the shared lines (`--grid-unit`), and here a
    body, uncontained, grows its units' rest tracks, never a line's. */
-@container dashboard (720px <= width < 900px) {
+@container dashboard (660px <= width < 900px) {
   .dashboard-grid {
     --grid-body-contain: none;
   }
@@ -20831,7 +20834,7 @@ th .table-sort.dips-sort {
   transform: translateY(-50%);
 }
 
-/* Off the grid (a dashboard under 720 px) a „Zeile“ item is as high as
+/* Off the grid (a dashboard under 660 px) a „Zeile“ item is as high as
    its content, and the frame's 3:1 left the plot 60 px high on a 360 px
    phone, its five values over each other (the Sprint 39 closing act's
    design critic). There the frame is as high as the widgets' plots off
@@ -20840,7 +20843,7 @@ th .table-sort.dips-sort {
    XL, so two neighbouring values keep half a line between them. On the
    grid the frame keeps its 3:1, and a chart with its axis in the SVG is
    untouched. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget.widget--row {
     --plot-off-grid: clamp(160px, calc(0.56 * (100cqi - 2 * var(--surface-hairline))), 280px);
   }
@@ -21009,7 +21012,7 @@ th .table-sort.dips-sort {
    under the other, and side by side where the tile is wide enough
    (`@container tile`, the body's own width). */
 /* Where the wide form is drawn at all (a phone draws the compact one). */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-widget[data-widget-kind="crash_chart"] > .widget__wide {
     display: flex;
     flex-direction: column;
@@ -21201,7 +21204,7 @@ th .table-sort.dips-sort {
    form, as wide as a phone, the line keeps the security and the halving
    whole, and the last close stands on the plot as its dot (the line sets
    its parts whole, so a third part would leave the tile). */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .widget-short__line > [data-role="cycle-last-close"] {
     display: none;
   }
@@ -21281,7 +21284,7 @@ th .table-sort.dips-sort {
 /* A plot off the grid (ADR-0062's amendment of 2026-12-10, point 2;
    board 02 of ux-design-2026-12-10-sprint39, rule 2; Sprint 39 W2). On
    the 12-column grid a plot fills its tile's fixed height (rule 8), and
-   nothing here touches it. Under a 720 px dashboard a tile is as high as
+   nothing here touches it. Under a 660 px dashboard a tile is as high as
    its content, so „fills its slot“ has no height to fill: the plot of an
    L or an XL is 56 % of its tile's width high, at least 160 px and at
    most 280 px. An S's and an M's miniature keep their height.
@@ -21301,7 +21304,7 @@ th .table-sort.dips-sort {
   initial-value: 0px;
 }
 
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget:is([data-size="L"], [data-size="XL"]) {
     --plot-off-grid: clamp(160px, calc(0.56 * (100cqi - 2 * var(--surface-hairline))), 280px);
   }
@@ -21373,7 +21376,7 @@ th .table-sort.dips-sort {
 /* The wide form is a column: the bars, the table and the note keep their
    height. A level draws the rows that stand whole in the grid's fixed
    tile and counts the rest (`AllocationDrift.drawn/2`). */
-@container dashboard (width >= 720px) {
+@container dashboard (width >= 660px) {
   .dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide {
     display: flex;
     flex-direction: column;
@@ -21725,7 +21728,7 @@ th .table-sort.dips-sort {
 }
 
 /* Off the grid: 44 px a target, the type of a phone's row. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-widget .widget-drift-open,
   .dashboard-widget .widget-drift-level__back,
   .dashboard-widget .widget-drift-rest > a {
@@ -21890,12 +21893,12 @@ th .table-sort.dips-sort {
    and 4; Sprint 39 W3). A list shows its size's count in every class;
    what stands side by side stands one under the other under a tile width
    of 440 px. The 12-column grid is untouched: every rule here is under a
-   720 px dashboard, and asks the tile's own width there.
+   660 px dashboard, and asks the tile's own width there.
 
    A tile 440 px wide has a body 404 px wide (the tile's padding,
    `--widget-pad-x`, 18 px a side), so `tile (width < 404px)` is a tile
    under 440 px. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   /* „Tops und Flops“: the switch „Kursrendite · Beitrag“ on the line
      under the title (the head's rule off the grid), each option a 44 px
      target (§6; point 6). It is the head's small pill at the left, each
@@ -22060,7 +22063,7 @@ th .table-sort.dips-sort {
    a table is rows, and no column a size shows on the grid is left out.
    Each table's own block says how („Abstand zum Hoch“, „Dips im
    Vergleich“); the 12-column grid is untouched, every such rule stands
-   under a 720 px dashboard. */
+   under a 660 px dashboard. */
 
 /* „Abseits des Ziels“ L on the grid: the category keeps its room before
    the decorative drift bar, which takes what is left, 24 px at least; a
@@ -22089,7 +22092,7 @@ th .table-sort.dips-sort {
    „Abseits des Ziels“, „Verkaufsrückblick“, „Datenqualität“) and
    „Gesamtwert“'s total 24 px. Each link is 44 px tall at least, its
    content in its middle; on the 12-column grid nothing changes. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   /* „Tops und Flops“ L's signed rows: the line and its bar band. */
   .dashboard-widget a.widget-row.widget-row--signed {
     min-height: 44px;
@@ -22175,7 +22178,7 @@ th .table-sort.dips-sort {
    second line 13 to 15 px; a tile off the grid is as high as its
    content, so a row grows with its type. The 12-column grid keeps its
    own. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   /* „Tops und Flops“ L, „Beitrag je Position“ L: the name and the figure;
      the marks under them at 13 px. */
   .dashboard-widget .widget-row.widget-row--signed,
@@ -22250,12 +22253,12 @@ th .table-sort.dips-sort {
 /* --- S41 N begin --- */
 /* A section is one content in every width class (ADR-0062's amendment
    of 2026-12-13, point 1; board ux-design-2026-12-13-sprint41/02 A;
-   Sprint 41 Lane N). Under a 720 px dashboard a section („Zeile“) draws
+   Sprint 41 Lane N). Under a 660 px dashboard a section („Zeile“) draws
    the form it draws on the grid, as a sized tile does: no column, row or
    figure is left out, and nothing in its tile scrolls sideways.
    test/browser/dashboard_widths.js holds every section of the five
    starters at 393, 700 and 1200 px. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget.widget--row > .widget__wide {
     display: grid;
   }
@@ -22295,10 +22298,10 @@ th .table-sort.dips-sort {
 }
 
 /* „Größte Einzelpositionen“ and „Eigene Regeln“ show every column in
-   both narrow classes (Sprint 41 N2): the Risk tab's 720 px rules, which
+   both narrow classes (Sprint 41 N2): the Risk tab's 660 px rules, which
    set the asset class and the value aside and fold the line under the
    measured figure, are the tab's, not a section's. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget.widget--row .risk-top-table .risk-col-optional,
   .dashboard-grid > .dashboard-widget.widget--row .policy-findings-table .policy-col-line {
     display: table-cell;
@@ -22335,7 +22338,7 @@ th .table-sort.dips-sort {
    a tile's (ADR-0062 §6; the amendment of 2026-12-10, point 6): a
    select, a small button, a column's ⓘ, a data note's action and a row's
    name that picks it. Only the targets grow. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget.widget--row select,
   .dashboard-grid > .dashboard-widget.widget--row .button-mini {
     min-height: 44px;
@@ -22631,9 +22634,10 @@ th .table-sort.dips-sort {
    13 px in DejaVu Sans), so the Wertpapier column gives way first
    (834 px: „Global / Core“, „Nicht / zugeordnet“ in 111 px; the S41
    closing act, design critic, finding 4). A longer name wraps between
-   its words. In the two units the table has no room for it (at 700 px
-   its columns' words already take the tile's 628 px): the name wraps
-   there, beside its swatch (`.cat-label`). */
+   its words. Under a dashboard of 720 px, the narrowest grids and the two
+   units, the table has no room for it (at 700 px its columns' words
+   already take the tile's 628 px): the name wraps there, beside its swatch
+   (`.cat-label`). */
 @container dashboard (width >= 720px) {
   .dashboard-grid > .dashboard-widget.widget--row .drift-table td.flat-category {
     min-width: 10em;
@@ -22677,7 +22681,7 @@ th .table-sort.dips-sort {
   height: max(clamp(160px, 56cqi, 280px), min(35cqi, 480px));
 }
 
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget.widget--row .stack-figure__chart.stack-parts .chart-frame.is-gutter {
     height: 100%;
   }
@@ -23253,10 +23257,10 @@ th .table-sort.dips-sort {
   white-space: nowrap;
 }
 
-/* Under 720 px two cards abreast, under 440 px one under another (board
+/* Under 660 px two cards abreast, under 440 px one under another (board
    03 of 2026-12-13 at 393 px); a chip is a thumb's target, 44 px high in
    both narrow classes (ADR-0062 §6). */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget.widget--row .prediction-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -23299,7 +23303,7 @@ th .table-sort.dips-sort {
 /* The tax widgets' own switches (Sprint 42 T1; ADR-0062's amendment of
    2026-12-13, point 2, A; board ux-design-2026-12-13-sprint41/03): the
    taxpayer and the tax year, two segmented controls side by side in the
-   head on the wide grid; under a 720 px dashboard they wrap under the
+   head on the wide grid; under a 660 px dashboard they wrap under the
    title, as every head's switch does, each option a 44 px target, and
    the year's control follows the taxpayer's onto the next line where the
    tile cannot hold both. The page's head draws the same pair in its
@@ -23396,9 +23400,9 @@ th .table-sort.dips-sort {
   border-top: 1px solid var(--color-border);
 }
 
-/* Under a 720 px dashboard each is a 44 px target, as a section's own
+/* Under a 660 px dashboard each is a 44 px target, as a section's own
    controls are (ADR-0062 §6; block „S41 N“). */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget.widget--row .tax-statements__forms > a {
     display: inline-flex;
     align-items: center;
@@ -23631,7 +23635,7 @@ th .table-sort.dips-sort {
   transform: rotate(90deg);
 }
 
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .dashboard-grid > .dashboard-widget .years-table__toggle {
     min-width: 88px;
     min-height: 44px;
@@ -23721,7 +23725,7 @@ th .table-sort.dips-sort {
    (ADR-0062 §6); where the table is rows the row's own padding over it gives
    way, so a row grows by no more than it must. A block and no flex box, whose
    item would keep one long word whole past the section. */
-@container dashboard (width < 720px) {
+@container dashboard (width < 660px) {
   .widget--cashflow :is(.trade-list tbody th, td[data-role="hindsight-name"]) > a {
     display: block;
     align-content: center;
@@ -23821,3 +23825,54 @@ th .table-sort.dips-sort {
   }
 }
 /* --- S45 C end --- */
+
+/* Sprint 46, lane F: the grid from 660 px, the figures every widget shares
+   (ADR-0062's third amendment of 2027-01-01; DESIGN.md, "Figures: one set
+   of rules"). */
+
+/* An S is 165 to 171 px wide where the grid begins, its content 129 to
+   135 px: its link takes a second line there, never the next tile's room
+   („Wertpapiere prüfen →“ in DejaVu Sans), and its row grows, as every row
+   of the narrower grid does; ⋯ stands with its dots on the content's edge,
+   so a title of one long word keeps it whole („Datenqualität“, 110 px). */
+@container dashboard (660px <= width < 900px) {
+  .dashboard-grid > .dashboard-widget.widget--s > .widget__head {
+    column-gap: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--s > .widget__head > .widget__menu {
+    margin-right: calc(-1 * var(--space-2));
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--s > .widget__foot > a {
+    flex: 0 1 auto;
+    text-align: end;
+    text-wrap: balance;
+    white-space: normal;
+  }
+}
+
+/* An M and an L are 329 to 360 px wide there, and a title of one long word
+   („Handelsaktivität“) has no room beside its switch: the switch takes the
+   line under the title, as in the two units. */
+@container dashboard (660px <= width < 720px) {
+  .dashboard-grid > .dashboard-widget:is(.widget--m, .widget--l):not(.is-full) > .widget__head {
+    flex-wrap: wrap;
+  }
+
+  .dashboard-grid > .dashboard-widget:is(.widget--m, .widget--l):not(.is-full) > .widget__head > .widget__switch {
+    order: 2;
+    flex: 1 0 100%;
+  }
+}
+
+/* Until the grid began at 660 px a dashboard of this width drew the phone's
+   layout with the phone's type, and a phone turned sideways still stands
+   there (844 x 390: 706 px): the 12 px floor (ADR-0062 §6) holds for it. */
+@container dashboard (660px <= width < 720px) {
+  .dashboard-grid > .dashboard-widget :is(.data-table, .stack-legend) thead th,
+  .dashboard-grid > .dashboard-widget .movers-l__head,
+  .dashboard-grid > .dashboard-widget .widget-drift-table__to-target small {
+    font-size: 12px;
+  }
+}

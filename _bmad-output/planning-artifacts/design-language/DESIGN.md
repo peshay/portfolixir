@@ -12981,6 +12981,9 @@ slot are gone (Sprint 41 N2 to N5).*
 
 ### The three width classes, as built *(ADR-0062 §6; the amendment of 2026-12-08, point 3)*
 
+*Replaced by the amendment of 2027-01-01 („The grid begins at 660 px“) where it says
+720 px: the 12-column grid begins at a 660 px dashboard.*
+
 | Class | Where | The tiles |
 |---|---|---|
 | **one column** | under a 600 px window (`@container dashboard (width < 720px)`, no `@media (width >= 600px)`) | each tile the full width and as high as its content, one under the other in the stored reading order |
@@ -14172,3 +14175,30 @@ The sections above keep their dates and their words. Read them so:
   remembers, since no page remembers one for the dashboards.
 - **The pages „Snapshots“, „Risiko“, „Steuern“ and „Prognosen“** lead back to
   the dashboard of their name in their first line, where the tab bar stood.
+
+## Amendment 2027-01-01 — The grid begins at 660 px *(Sprint 46 F1, FR-60; ADR-0062's third amendment of 2027-01-01, point 1)*
+
+- **The 12-column grid begins at a dashboard 660 px wide**, until now 720. Every
+  „720 px dashboard“ in the sections above, from „The three width classes“ on,
+  reads 660, and „a dashboard 720 to 900 px wide“ reads 660 to 900; a window of
+  720 px is another thing and stays. A folding phone opened, 951 px beside the
+  unfolded menu, has a dashboard of 683 px and draws the grid.
+- **The narrowest tiles**: an S is 165 to 171 px wide there, an M and an L 329 to
+  342 px. In an S the footer's link takes a second line where one does not hold
+  it, and ⋯ stands with its dots on the content's edge, so a title of one long
+  word stays whole.
+- **Under a 720 px dashboard an M's and an L's switch takes the line under the
+  title**, as in the two units: „Handelsaktivität“ has no room beside its switch
+  in 341 px, and „Tops und Flops“ took three lines.
+- **The phone's floor goes along.** A phone turned sideways (844 x 390) has a
+  dashboard of 706 px, so a grid under 720 px draws no text under 12 px: a
+  table's head, a ranking's head and a unit behind an amount, 10.5 and 11 px at
+  the desk.
+- **What keeps 720**, because its content needs the room: the comparison of the
+  dips draws the phone's form under a 720 px dashboard (its L would give a fall
+  54 px, and „+122,4 %“ needs more), and the flat worklist's „Kategorie“ is 10 em
+  wide only from there.
+- **The gate**: `test/browser/dashboard_widths.js` reads the grid at 951 x 537
+  beside the menu and at 694 x 900, where it begins, in both fonts;
+  `dashboard_lines.js`, `dashboard_lists.js`, `dashboard_dips.js`,
+  `dashboard_drift.js`, `dashboard_months.js` and `chart_language.js` at 951.

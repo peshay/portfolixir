@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.DashboardNarrowUnitsTest do
   # The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3,
   # and of 2026-12-10, points 5 and 7; board
   # ux-design-2026-12-10-sprint39/02, rule 5; Sprint 39 W1): under a
-  # 720 px dashboard a sized tile draws its one form, and on the grid of
+  # 660 px dashboard a sized tile draws its one form, and on the grid of
   # two units an S takes one unit only beside another S. The pairing is a
   # pure function of the layout's reading order (`Widget.units/1`), which
   # `Widget.items/3` writes on each item and the frame on its tile

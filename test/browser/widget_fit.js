@@ -10,12 +10,13 @@
 //   ring, the total and each root category's, which a tap brings there; at
 //   375 and 382 px (one column), 951 px beside the sidebar and 1200 px.
 // - `bars`: every drift bar of „Allokation und Drift“ starts at one place
-//   and is as long as the others, so their fills compare; at 951 px beside
-//   the sidebar, where the tile is as wide as the dashboard (683 px).
+//   and is as long as the others, so their fills compare; at 910 px beside
+//   the sidebar, where the tile is as wide as the dashboard (642 px).
 // - `dates`: no two dates under „Bitcoin-Zyklus“'s picture stand over each
 //   other; at every window of the walk.
 // - `feet`: the words of a small tile's footer stand whole inside the tile;
-//   on the 12-column grid at 834, 951 (the menu folded) and 1200 px.
+//   on the 12-column grid at 834, 951 (the menu unfolded and folded) and
+//   1200 px.
 // - `chips`: the add panel's sizes stand inside the panel; at 1440 px.
 //
 // The walk is its own check (`attack`): each rule is broken on the page and
@@ -154,14 +155,15 @@ async function attack(page, label, questions) {
   }
 }
 
-// The windows: the first two phones in one column; the unfolded phone with
-// the menu beside the dashboard (two units) and with the menu folded (the
-// 12-column grid); an upright tablet; the desk.
+// The windows: the first two phones in one column; a narrow window beside the
+// menu (two units); the unfolded phone with the menu beside the dashboard and
+// with the menu folded (the 12-column grid); an upright tablet; the desk.
 const WINDOWS = [
   { label: "375", width: 375, asks: ["ring", "dates"] },
   { label: "382", width: 382, asks: ["ring", "dates"], breaks: ["ring", "dates"] },
   { label: "640", width: 640, asks: ["ring", "dates"] },
-  { label: "951", width: 951, asks: ["ring", "bars", "dates"], breaks: ["bars"] },
+  { label: "910", width: 910, asks: ["ring", "bars", "dates"], breaks: ["bars"] },
+  { label: "951", width: 951, asks: ["ring", "dates", "feet"] },
   { label: "951, the menu folded", width: 951, folded: true, asks: ["ring", "dates", "feet"], breaks: ["feet"] },
   { label: "834", width: 834, asks: ["dates", "feet"] },
   { label: "1200", width: 1200, asks: ["ring", "bars", "dates", "feet"] }

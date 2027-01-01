@@ -40,7 +40,7 @@ const PHONE = { width: 393, height: 852 };
 // window, so it draws the grid and its edit mode places and sizes (the
 // owner's word of 2026-12-02).
 const UNFOLDED = { width: 820, height: 1000 };
-// A window whose dashboard is under 720 px: two columns, no grid.
+// A window whose dashboard is under 660 px: two columns, no grid.
 const NARROW = { width: 640, height: 900 };
 
 function check(condition, message) {
@@ -571,7 +571,7 @@ async function barWalk(browser, at) {
 
 // Sprint 39 W5 (ADR-0062 §7 as amended on 2026-12-08, point 3; plan D-1,
 // exit criterion 6): the edit mode in the two narrow classes, by touch,
-// at 700 px (the grid of two units) and at 393 px (one column). Every
+// at 690 px (the grid of two units) and at 393 px (one column). Every
 // sized tile (S, M, L, XL) whose kind takes more than one size shows its
 // size switch, inside its tile and the window, each size a target of
 // 44 px each way; the grid's handle is not shown, since it drags on the
@@ -581,7 +581,7 @@ async function barWalk(browser, at) {
 // reload; its note says so with „Undo“, inside the window, which takes
 // the step back; a size focused and pressed with Enter sets it by the
 // keyboard, the focus then on the new size. ↑ and ↓ move a tile by one
-// in the reading order, said with its position. At 700 px the edit is
+// in the reading order, said with its position. At 690 px the edit is
 // reset; at 393 px „Done“ stores it, and at 1200 px the grid draws the
 // tiles in the order the phone left them, „Total value“ at L. Answers
 // {broken, measured, order}: each check names how many it measured.
@@ -595,18 +595,18 @@ async function barWalk(browser, at) {
 // grid left holes there); the Elixir test asserts the count.
 //
 // The attack restores the rule of 2026-12-02, which hid the switch under
-// a 720 px dashboard, on every tile but „Data quality“, and holds that
+// a 660 px dashboard, on every tile but „Data quality“, and holds that
 // one's sizes at 30 px: the walk must name each tile without a switch, the
 // target under 44 px, and „Total value“ with no size L to press. Before
 // that it strips the size's `order` at the click, as the page sent it
 // before the closing act: the walk must name the size M that reordered the
 // tiles; the same size pressed without the attack then keeps them.
 const CLASSES = [
-  { width: 700, height: 900 },
+  { width: 690, height: 900 },
   { width: 393, height: 852 }
 ];
 const CLASSES_ATTACK = `
-  @container dashboard (width < 720px) {
+  @container dashboard (width < 660px) {
     .dashboard-widget:not([data-widget-kind='data_quality']) > .widget__sizes { display: none !important; }
     [data-widget-kind='data_quality'] .widget__size { min-width: 30px !important; min-height: 30px !important; width: 30px !important; height: 30px !important; }
   }
@@ -1026,7 +1026,7 @@ async function editWalk(browser, at) {
   await page.click("[data-role='edit-reset']");
   await said(page, "Unsaved changes discarded.", "bar");
 
-  // Under 720 px of dashboard (two units, no 12-column grid): reorder,
+  // Under 660 px of dashboard (two units, no 12-column grid): reorder,
   // size and remove, no handle that drags nothing (the owner's report of
   // 2026-12-02 on the unfolded phone; the size since Sprint 39 W5).
   await resize(page, NARROW);

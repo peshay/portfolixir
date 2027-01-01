@@ -129,7 +129,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
         walk: %{dashboards: dashboards, states: ["/dashboards/#{states.id}?period=1d"]},
         sections: %{sections: walked, row_victims: row_victims},
         full: %{sections: full_starters, row_victims: row_victims},
-        sections_attack: %{sections: attacked, section_widths: [393, 700, 1200]},
+        sections_attack: %{sections: attacked, section_widths: [393, 690, 1200]},
         sections_left_out: %{
           mode: "sections_attack",
           sections: left_out,
@@ -205,8 +205,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   findings, „Gesamtwert“'s total; the S39 closing act, the A11y
   #   lens's finding 1), and „hinzufügen ›“ on „Alle Widgets“ — at least
   #   44 px each way.
-  # - At 640 and 700 px, at 600 × 390 with the rail (the S39 closing act,
-  #   finding 4 of Lane W), and at 960 px beside the sidebar: the grid of two
+  # - At 640 and 690 px, at 600 × 390 with the rail (the S39 closing act,
+  #   finding 4 of Lane W), and at 910 px beside the sidebar: the grid of two
   #   units; an M, an L and an XL both units wide; two S that follow one
   #   another in the reading order share a row, one unit each; an S with no
   #   S beside it both units wide (`data-units`, the pairing of the stored
@@ -227,7 +227,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   tiles; the other four hold sections) and on four size dashboards
   #   holding every registered kind in every grid size it takes, every
   #   sized tile shows the same slots, the same figure's text and the same
-  #   count of rows at 393, 700 and 1200 px, in each font; the walk
+  #   count of rows at 393, 690 and 1200 px, in each font; the walk
   #   compares every one of them. Since Sprint 39 W4 (ADR-0062's
   #   amendment of 2026-12-10, point 3: no column a size shows on the
   #   grid is left out in another class) also the same cells per table
@@ -235,7 +235,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # - No row's text spills out of its box or its row, off the grid and at
   #   1200 px (Sprint 39 W4), and on the narrowest grids, 834 × 1112 and
   #   1024 × 768 beside the sidebar (the S39 closing act, finding 6 of Lane
-  #   W: „Abseits des Ziels“ L cut its amounts there); at 1200 px
+  #   W: „Abseits des Ziels“ L cut its amounts there), 951 × 537 and 694 × 900; at 1200 px
   #   „Allokation und Drift“ holds an amount of seven digits in either font
   #   (the polish list's line on it).
   # - On the grid no two parts of a sized tile are drawn over each other,
@@ -247,14 +247,15 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   story (Sprint 39 W6 removed the walk's `PENDING`, the list of tiles
   #   the sprint's stories made stand whole).
   # - Unchanged since Sprint 31 to 34: at 1200 px, and on the unfolded
-  #   phone at 760 × 580 and 834 × 1112 (a dashboard 720 px wide or more),
+  #   phone at 760 × 580, 834 × 1112, 951 × 537 beside the unfolded menu (a
+  #   dashboard of 683 px) and 694 × 900 (a dashboard 660 px wide or more),
   #   the 12-column grid, each widget at its col and row with its size's
   #   span, no two overlapping, no blank band between the bar and the grid,
   #   each title whole with its ⓘ and period mark on its line, each footer
   #   at its frame's foot, each widget its tile's height; the edit mode at
   #   1200 and 1440 px; at 844 × 390 the rail at the side; on „Alle
   #   Widgets“ the search field 12 px or more under the top bar.
-  # - Under forced colours (a contrast theme), at 393, 700 and 1200 px,
+  # - Under forced colours (a contrast theme), at 393, 690 and 1200 px,
   #   each drift bar's fill („Abseits des Ziels“ L) stands out from its
   #   track and its tile, and the edit mode's size switch shows its
   #   chosen size by a border or a background the others do not have (the
@@ -294,12 +295,12 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     end
 
     assert length(measured["wide_items"]) == 11
-    assert measured["spill_tiles"] == 6 * sized
+    assert measured["spill_tiles"] == 10 * sized
     assert measured["probed"] != [], inspect(measured["probed"])
     assert measured["overlap_tiles"] == 2 * sized
 
     # Under forced colours, the drift bars of every dashboard and the size
-    # switches of the edit mode at 393, 700 and 1200 px (the S39 closing
+    # switches of the edit mode at 393, 690 and 1200 px (the S39 closing
     # act, the A11y lens's findings 4 and 3).
     assert measured["forced"]["fills"] > 0
     assert measured["forced"]["sizes"] > 0
@@ -324,7 +325,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # - One label in the grid and one tab's label at 11 px: the floor names
   #   each.
   # - A footer link drawn 30 px tall: the tap rule names it, at 393 px
-  #   and at 700 px (the S39 closing act).
+  #   and at 690 px (the S39 closing act).
   # - „Kursrendite · Beitrag“ drawn across its tile: its option named
   #   wider than its words (the S39 closing act).
   # - A line wider than the window inside a sized tile: named outside its
@@ -334,9 +335,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   hidden: each named.
   # - An S drawn at half the width at 393 px, and a tile moved before the
   #   one ahead of it: each named.
-  # - The grid of two units drawn as one column at 700 px: the paired S
+  # - The grid of two units drawn as one column at 690 px: the paired S
   #   named; a paired S said whole (`data-units`): named.
-  # - One content: a row dropped at 393 px and a slot hidden at 700 px,
+  # - One content: a row dropped at 393 px and a slot hidden at 690 px,
   #   each named against 1200 px, in both fonts; at 393 px a table's
   #   second column and a list row's figure hidden, each named (Sprint 39
   #   W4).
@@ -435,7 +436,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
 
       assert Enum.any?(
                content["errors"],
-               &(&1 =~ "700 px (#{font}): ##{content["slots"]} " and &1 =~ "shows the slots")
+               &(&1 =~ "690 px (#{font}): ##{content["slots"]} " and &1 =~ "shows the slots")
              ),
              inspect(content)
 
@@ -488,19 +489,20 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # Acceptance criteria:
   # - On the five starters, every section („Zeile“) shows the same slots,
   #   the same figures (each decimal figure of its text outside a plot),
-  #   the same rows and the same cells per table column at 393, 700 and
+  #   the same rows and the same cells per table column at 393, 690 and
   #   1200 px, in the page's Inter and in DejaVu Sans; a disclosure in its
   #   body („Daten als Tabelle“) is opened before each read.
-  # - At 393 and 700 px nothing in a section's tile scrolls sideways and
+  # - At 393 and 690 px nothing in a section's tile scrolls sideways and
   #   nothing leaves it, every text is 12 px or more and every target a
   #   thumb presses is 44 px each way (the tile's own in the two units);
-  #   at 834 px on the grid nothing in a tile scrolls sideways.
+  #   on the grid, at 834 px and at 694 px, where it begins, nothing in a
+  #   tile scrolls sideways.
   # - The walk says how many sections and cells it compared: every
   #   section of the five starters, none excused.
   # - Sprint 41 F3 (the addition of 2026-12-15, point 6; board 04 A):
   #   „Bestände“ with „Wertentwicklung“ at „Kategorien“ and at
   #   „Wertpapiere“ in the value series, read the same way, and at 393,
-  #   700, 834, 1200 and 1440 px its table under its stacked plot, both
+  #   690, 834, 1200 and 1440 px its table under its stacked plot, both
   #   across the figure's width, the plot 35 % of its width high, at least
   #   the narrow rule's height (56 %, 160 to 280 px) and at most 480 px.
   # - The S41 closing act, group N, finding 3: at 393 px a name longer
@@ -512,7 +514,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   each with its notes, the levels with the defaults.
   # - The S41 closing act, group N, finding 1: every control of a
   #   section's body shown at 1200 px (a sort control, a column's ⓘ, a
-  #   link, a disclosure) is shown and visible at 393 and 700 px, in both
+  #   link, a disclosure) is shown and visible at 393 and 690 px, in both
   #   fonts; „Allokation & Ziele“ is read again with its flat worklist,
   #   whose head holds the sort controls.
   test "a section is one content in the one column, the two units and the grid", %{
@@ -531,14 +533,14 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["long_names"] > 0
     # The texts it saw drawn (the S41 closing act, gate lens, finding 3).
     assert measured["seen"] > 0
-    assert measured["grid_reads"] == 2 * (section_count + holdings + levels * holdings + flat)
+    assert measured["grid_reads"] == 2 * 2 * (section_count + holdings + levels * holdings + flat)
     # The plot of the stack and of the lines, at both levels of both series,
     # at the five widths in both fonts.
-    assert measured["stacks"] == levels * 5 * 2
+    assert measured["stacks"] == levels * 6 * 2
     # „Wertentwicklung“'s arrangement (the S41 closing act, gate lens,
     # finding 2): on every read of „Bestände“, at the four widths of the
     # walk and, at a level, at 1440 px too, in both fonts.
-    assert measured["arranged"] == (2 * 4 + levels * 5) * 2
+    assert measured["arranged"] == (2 * 5 + levels * 6) * 2
   end
 
   # User story (the walk's own check for the sections, Sprint 41 N1):
@@ -662,17 +664,17 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       # Sprint 41 F3 and the S41 closing act, gate lens, finding 2: the
       # stacked plot's table set beside it.
       {"beside", "1200 x 900", "sets its table beside its plot"},
-      # The S41 closing act, gate lens, finding 3: at 700 px text no reader
+      # The S41 closing act, gate lens, finding 3: at 690 px text no reader
       # sees, each kind in a section of its own; the smaller finding: a
       # figure without decimals hidden.
-      {"transparent", "700 px", "shows the cells per column"},
-      {"clip", "700 px", "shows the cells per column"},
-      {"fontzero", "700 px", "shows the cells per column"},
-      {"skipped", "700 px", "shows the cells per column"},
-      {"faint", "700 px", "rows, at 1200 px"},
-      {"stacked", "700 px", "rows, at 1200 px"},
-      {"veil", "700 px", "figures, at 1200 px"},
-      {"whole", "700 px", "figures, at 1200 px"},
+      {"transparent", "690 px", "shows the cells per column"},
+      {"clip", "690 px", "shows the cells per column"},
+      {"fontzero", "690 px", "shows the cells per column"},
+      {"skipped", "690 px", "shows the cells per column"},
+      {"faint", "690 px", "rows, at 1200 px"},
+      {"stacked", "690 px", "rows, at 1200 px"},
+      {"veil", "690 px", "figures, at 1200 px"},
+      {"whole", "690 px", "figures, at 1200 px"},
       # The S41 closing act, gate lens, finding 4: drawn at 60 % by
       # `transform` and by `zoom`, an `::after` of 7 px: under the floor.
       {"scaled", "393 x 852", "holds a text under 12 px"},
@@ -711,7 +713,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # - Every item on the five starters that offers „Vergrößern“ is opened
   #   at its full size, from the address its „Vergrößern“ links to.
   # - Each whose full form is a size (L, XL, M) shows at 1200 px, and on
-  #   the narrowest grid at 834 px, the same slots, figures, rows and
+  #   the narrower grids at 834 and 694 px, the same slots, figures, rows and
   #   cells per table column as at 393 px, in the page's Inter and in
   #   DejaVu Sans.
   # - At the three widths nothing of it is cut: no part's box leaves a box that
@@ -731,7 +733,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # Acceptance criteria:
   # - Every full size the five starters offer, a section's too
   #   („Wertentwicklung“ at „Kategorien“, „Verkaufsrückblick“), is read
-  #   at 393, 700, 834 and 1200 px in both fonts, every disclosure of its
+  #   at 393, 690, 694, 834 and 1200 px in both fonts, every disclosure of its
   #   body opened: the same slots, figures, rows and cells per table column
   #   at every width as at 393 px.
   # - Nothing leaves its tile, is cut or scrolls sideways inside it, no
@@ -740,9 +742,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   W2), in a named region the keyboard reaches, and are read scrolled to.
   # - A stacked plot's table stands under it, both across its figure.
   # - In the narrow classes every text is 12 px or more; at 393 px every
-  #   target a thumb presses is 44 px each way, at 700 px the tile's own
+  #   target a thumb presses is 44 px each way, at 690 px the tile's own
   #   (its head with „Verkleinern“, its foot); „Vergrößern“ on the
-  #   starters is 44 px each way at 393 and 700 px. No head's word breaks.
+  #   starters is 44 px each way at 393 and 690 px. No head's word breaks.
   # - The walk says how many full sizes it opened: every one offered.
   test "every full size holds, and a sized one is arranged as its size is in the one column", %{
     full: result,
@@ -756,20 +758,20 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["cells"] > 0
     sized = Enum.count(full, &(Widgets.family(&1) != nil))
     assert measured["sized"] == sized
-    # „Gesamtwert“ L's and „Bitcoin-Zyklus“ XL's plots, at the four widths
+    # „Gesamtwert“ L's and „Bitcoin-Zyklus“ XL's plots, at the five widths
     # in both fonts.
-    assert measured["plots"] == 2 * 4 * 2
+    assert measured["plots"] == 2 * 5 * 2
     # „Wertentwicklung nach Kategorien“'s stacked plot and its table.
-    assert measured["stacks"] == 4 * 2
-    # „Verkleinern“ in every full size at 393 and 700 px in both fonts;
+    assert measured["stacks"] == 5 * 2
+    # „Verkleinern“ in every full size at 393 and 690 px in both fonts;
     # „Vergrößern“ of every item that offers one, at both.
     assert measured["closes"] == length(full) * 2 * 2
     assert measured["opens"] == length(full) * 2
     assert measured["taps"] > measured["closes"]
     assert measured["seen"] > 0
     # Every full size's arrangement (the S41 closing act, gate lens,
-    # finding 2), at the four widths in both fonts.
-    assert measured["arranged"] == length(full) * 4 * 2
+    # finding 2), at the five widths in both fonts.
+    assert measured["arranged"] == length(full) * 5 * 2
   end
 
   # User story (the walk's own check for the full size, Sprint 41 F3):
@@ -786,7 +788,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   full size's rule, in both fonts.
   # - Sprint 41 F5: at 1200 px the stacked plot's table set beside it in
   #   the full size of „Wertentwicklung nach Kategorien“: named, in both
-  #   fonts; at 700 px a figure dropped from the first full size that
+  #   fonts; at 690 px a figure dropped from the first full size that
   #   prints one: named against 393 px, in both fonts.
   # - Sprint 44 W2: the region the falls scroll in, out of the keyboard's
   #   reach: named as any other that scrolls; not to be scrolled, sideways or
@@ -802,16 +804,16 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"blank", "1200 x 900", "px higher than its content"},
           {"plot", "1200 x 900", "draws its plot "},
           {"beside", "1200 x 900", "sets its table beside its plot"},
-          {"figure", "700 px", "shows the figures"},
+          {"figure", "690 px", "shows the figures"},
           # The S41 closing act, gate lens, finding 3: text no reader sees.
-          {"transparent", "700 px", "shows the figures"},
+          {"transparent", "690 px", "shows the figures"},
           {"faint", "834 px", " rows, at 393 px"},
           {"stacked", "1200 px", " rows, at 393 px"},
           # Sprint 44 W2: the falls' region without its focus, and locked, in
           # its width and in its height.
           {"unreached", "393 x 852", "scrolls sideways inside its tile"},
           {"locked", "1200 x 900", "cuts "},
-          {"sealed", "700 x 900", "cuts "},
+          {"sealed", "690 x 900", "cuts "},
           # Finding 4: a part drawn at 60 % by `transform` at 393 px.
           {"scaled", "393 x 852", "holds a text under 12 px"},
           # Finding 1: a tile clipped by `clip-path`, a list by `contain`.
@@ -923,7 +925,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # a dot above a word or two lines in a 93 px column.
   #
   # Acceptance criteria:
-  # - At 700 and 834 px, in Inter and in DejaVu Sans, where the flat
+  # - At 690 and 834 px, in Inter and in DejaVu Sans, where the flat
   #   worklist is a table: every category's swatch stands on its name's
   #   first line, before it; on the grid (834 px) a name of one or two
   #   words up to 16 characters lies on one line.

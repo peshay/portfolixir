@@ -43,7 +43,7 @@ die in einer Reihe enden, ihren Fuß auf eine Linie.
   wie er ist.
 
 Außerhalb des Rasters, auf einem Telefon oder wo das Dashboard schmaler
-als 720 px ist, zeigt eine Größe dasselbe wie im Raster; wie sie sich dort
+als 660 px ist, zeigt eine Größe dasselbe wie im Raster; wie sie sich dort
 anordnet, steht unter [Auf einem Telefon](#auf-einem-telefon).
 
 Ein Widget schneidet keinen Text ab. Was nicht in seine Kachel passt, fällt
@@ -62,14 +62,14 @@ auch „Abstand zum Hoch“ L und „Kennzahlen des Portfolios“ M.
 
 Eine Größe ist in jeder Breite ein Inhalt (Sprint 39; Ergänzungen von
 ADR-0062 vom 08.12.2026 und vom 10.12.2026). Auf einem Telefon, oder
-überall, wo das Dashboard schmaler als 720 px ist, zeichnet jedes Widget,
+überall, wo das Dashboard schmaler als 660 px ist, zeichnet jedes Widget,
 was seine Größe im Raster zeichnet – dieselben Zahlen, dieselben Zeilen,
 jede Spalte –, und nur die Anordnung folgt der Breite; darum ist seine
 Kachel dort länger:
 
 - Unter einem 600 px breiten Fenster stehen die Widgets in einer Spalte,
   in der Reihenfolge des Dashboards, jedes so hoch wie sein Inhalt.
-- Ab einem 600 px breiten Fenster, bis das Dashboard 720 px breit ist,
+- Ab einem 600 px breiten Fenster, bis das Dashboard 660 px breit ist,
   stehen sie in einem Raster aus zwei Einheiten, in derselben
   Reihenfolge: Zwei S, die aufeinander folgen, teilen sich eine Reihe;
   ein einzelnes S und jedes M, L und XL nehmen die ganze Breite.
@@ -96,7 +96,7 @@ seinen Größenschalter unter seinem Fuß. Tippen Sie eine Größe an, und das
 Widget ändert sich an Ort und Stelle; **Rückgängig** nimmt es zurück.
 **↑** und **↓** verschieben ein Widget um einen Platz in der
 Reihenfolge; der Griff, der ein Widget zieht, steht nur im breiten
-Raster, ab einem 720 px breiten Dashboard. **Fertig** speichert die
+Raster, ab einem 660 px breiten Dashboard. **Fertig** speichert die
 Reihenfolge und die Größen, und das breite Raster zeichnet sie.
 
 ## Die volle Größe

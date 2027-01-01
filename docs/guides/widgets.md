@@ -39,7 +39,7 @@ widgets that end on one row set their footers on one line.
   the full width.
 - **Row** draws the section as its screen draws it, as tall as it is.
 
-Off the grid, on a phone or where the dashboard is under 720 px wide, a
+Off the grid, on a phone or where the dashboard is under 660 px wide, a
 size shows the same as on the grid; how it arranges itself there is
 under [On a phone](#on-a-phone).
 
@@ -58,13 +58,13 @@ course, the table or the list, which fills the tile; since Sprint 39
 
 A size is one content at every width (Sprint 39; ADR-0062's amendments
 of 2026-12-08 and 2026-12-10). On a phone, or wherever the dashboard is
-under 720 px wide, each widget draws what its size draws on the grid —
+under 660 px wide, each widget draws what its size draws on the grid —
 the same figures, the same rows, every column — and only the arrangement
 follows the width, so its tile is longer there:
 
 - Under a 600 px window the widgets stand in one column, in the
   dashboard's order, each as high as its content.
-- From a 600 px window until the dashboard is 720 px wide they stand on a
+- From a 600 px window until the dashboard is 660 px wide they stand on a
   grid of two units, in the same order: two S that follow one another
   share a row; an S alone and every M, L and XL take the full width.
 - A list shows its size's rows. A chart is a little over half as high as
@@ -86,7 +86,7 @@ To resize a widget on a phone, open **Edit**: every widget whose kind
 takes more than one size shows its size switch under its footer. Tap a
 size and the widget changes in place; **Undo** takes it back. **↑** and
 **↓** move a widget by one place in the order; the handle that drags a
-widget stands on the wide grid only, from a 720 px dashboard. **Done**
+widget stands on the wide grid only, from a 660 px dashboard. **Done**
 stores the order and the sizes, and the wide grid draws them.
 
 ## The full size

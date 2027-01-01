@@ -21,28 +21,28 @@
 //   in the grid, the dashboard's bar and the tab bar at 12 px or more (an
 //   SVG text at the size it is drawn); every target a thumb presses at
 //   44 px each way.
-// - two units (640 and 700 px, an unfolded phone held upright, 600 x 390
-//   with the rail, and 960 px
+// - two units (640 and 690 px, an unfolded phone held upright, 600 x 390
+//   with the rail, and 910 px
 //   beside the sidebar: a window from 600 px with a dashboard under
-//   720 px): an M, an L, an XL and a section both units wide; two S that
+//   660 px): an M, an L, an XL and a section both units wide; two S that
 //   follow one another in the reading order share a row, one unit each,
 //   and an S with no S beside it takes both (`data-units`, which the walk
 //   checks against the pairing of the stored sizes); the reading order; the
 //   grid's form on every sized tile and nothing outside it; the text floor.
 // - one content: every sized tile shows the same slots (`data-slot`), the
-//   same figure's text and the same count of rows at 393, 700 and 1200 px,
+//   same figure's text and the same count of rows at 393, 690 and 1200 px,
 //   in each font, and (Sprint 39 W4) the same cells per table column and
 //   the same count of figures in its list rows: no column a size shows on
 //   the grid is left out in another class; the walk says how many tiles it
 //   compared and fails on none.
 // - no row's text spills out of its box, its row or the tile's inside
 //   (Sprint 39 W4; the S39 closing act), in the narrow classes, at
-//   1200 px and on the narrowest grids (834 x 1112, 1024 x 768 beside the
-//   sidebar); at 1200 px a row of „Allokation und Drift“ holds an amount of
+//   1200 px and on the narrower grids (834 x 1112, 1024 x 768 and
+//   951 x 537 beside the sidebar, 694 x 900); at 1200 px a row of „Allokation und Drift“ holds an amount of
 //   seven digits (the polish list's line on it), on each dashboard that
 //   draws the widget. The levels it opens: dashboard_drift.js.
-// - the 12-column grid (1200 px, and the unfolded phone at 760 x 580 and
-//   834 x 1112: a dashboard 720 px wide or more), on `/`: as Sprint 31 to 34
+// - the 12-column grid (1200 px, and narrower at 760 x 580, 834 x 1112,
+//   951 x 537 and 694 x 900: a dashboard 660 px wide or more), on `/`: as Sprint 31 to 34
 //   left it, untouched by W1 — every widget at its col and row with its
 //   size's span, one row's widgets share a top, no two overlap, each title
 //   whole, each tile its rows' height; the edit mode at 1200 and 1440 px;
@@ -51,10 +51,10 @@
 // - the sections (Sprint 41 N1; ADR-0062's amendment of 2026-12-13, point
 //   1; board ux-design-2026-12-13-sprint41/02 A), mode "sections": on the
 //   five starters every section („Zeile“) shows the same slots, figures,
-//   rows and cells per table column at 393, 700 and 1200 px; off the grid
+//   rows and cells per table column at 393, 690 and 1200 px; off the grid
 //   nothing in its tile scrolls sideways or leaves it, the text floor and
 //   the 44 px targets hold, and no head's word breaks; on the grid at
-//   834 px nothing scrolls sideways. Mode "sections_attack" is its own
+//   834 and 694 px nothing scrolls sideways. Mode "sections_attack" is its own
 //   check. The walk says how many sections and cells it compared.
 //
 // Every class in the page's own Inter and in DejaVu Sans (fonts.js): the
@@ -100,34 +100,34 @@ const NARROW = [
   { width: 393, height: 852 },
   { width: 440, height: 956 }
 ];
-// Two units: a window from 600 px and a dashboard under 720 px. 640 and
-// 700 px have no sidebar; 960 px has it, so its dashboard is under 720 px
+// Two units: a window from 600 px and a dashboard under 660 px. 640 and
+// 690 px have no sidebar; 910 px has it, so its dashboard is under 660 px
 // although the window is wider than the unfolded phone's.
 const UNITS = [
   { width: 640, height: 900 },
-  { width: 700, height: 900 }
+  { width: 690, height: 900 }
 ];
-const BESIDE = { width: 960, height: 900 };
+const BESIDE = { width: 910, height: 900 };
 // A short wide window of two units, its rail shown: the tile is about
 // 480 px, its body over 404 px, so a row keeps its one line there (the
 // S39 closing act, finding 4 of Lane W).
 const SHORT_UNITS = { width: 600, height: 390 };
 // The unfolded phone (board 06's 760 x 580) and an upright tablet: the
-// dashboard is wider there than at a 1000 px window beside the sidebar.
-const UNFOLDED = [
-  { width: 760, height: 580 },
-  { width: 834, height: 1112 }
-];
+// dashboard is wider there than at a 1000 px window beside the sidebar. An
+// unfolded phone held sideways beside the unfolded menu leaves the dashboard
+// 683 px, and a window of 694 px the 660 px the grid begins at (ADR-0062's
+// third amendment of 2027-01-01, point 1).
+const FOLDING = { width: 951, height: 537 };
+const EDGE = { width: 694, height: 900 };
+const UNFOLDED = [{ width: 760, height: 580 }, { width: 834, height: 1112 }, FOLDING, EDGE];
 const WIDE = { width: 1200, height: 900 };
-// The narrowest 12-column grids, where a row's text is checked for a spill
-// too: the upright tablet (no sidebar) and a laptop beside the sidebar.
-const GRID_SPILL = [
-  { width: 834, height: 1112 },
-  { width: 1024, height: 768 }
-];
+// The narrower 12-column grids, where a row's text is checked for a spill
+// too: the upright tablet (no sidebar), a laptop beside the sidebar, and the
+// two narrowest.
+const GRID_SPILL = [{ width: 834, height: 1112 }, { width: 1024, height: 768 }, FOLDING, EDGE];
 const SHORT_WIDE = { width: 844, height: 390 };
 // One content: the widths each sized tile is compared at.
-const COMPARED = [393, 700, 1200];
+const COMPARED = [393, 690, 1200];
 // The sizes that decide a tile's content; a section („Zeile“, „Ganz“) is
 // held by the sections' walk below (Sprint 41 N1).
 const SIZED = ["S", "M", "L", "XL"];
@@ -563,7 +563,7 @@ function headRules(m, at) {
   return errors;
 }
 
-// `grows`: the narrower grid (a dashboard 720 to 900 px wide, 2026-12-02),
+// `grows`: the narrower grid (a dashboard 660 to 900 px wide, 2026-12-02),
 // whose rows grow with their content from 7rem, so a tile is its rows'
 // height at least, never cut; at the desk's width every row is fixed.
 function wideRules(m, at, grows = false) {
@@ -1426,7 +1426,7 @@ async function wideWalk(browser, errors, measured) {
 }
 
 // Under forced colours (`forcedColors: 'active'`, a contrast theme), at
-// 393, 700 and 1200 px: on every dashboard each drift bar's fill differs
+// 393, 690 and 1200 px: on every dashboard each drift bar's fill differs
 // from its track and from the tile behind it (the S39 closing act, the
 // A11y lens's finding 4: \`.drift-bar\` and its fill took the canvas's
 // colour, so „Abseits des Ziels“ L's bars vanished); in the edit mode on
@@ -1698,7 +1698,7 @@ async function attack(browser) {
   caught.wide_switch = { errors: (await rulesNow(page, at, "one column")).filter((e) => e.includes("a head switch's option")) };
   await unattack(page);
 
-  // The same in the two units, at 700 px (the S39 closing act, the A11y
+  // The same in the two units, at 690 px (the S39 closing act, the A11y
   // lens's finding 2).
   await resize(page, UNITS[1]);
   const unitsTarget = await attackStyle(
@@ -1789,7 +1789,7 @@ async function attack(browser) {
   caught.units = { tile: said, errors: (await rulesNow(page, two, "two units")).filter((e) => e.includes("data-units")) };
   await page.evaluate((id) => (document.getElementById(id).dataset.units = "1"), said);
 
-  // One content: a row dropped at 393 px, a slot hidden at 700 px, then
+  // One content: a row dropped at 393 px, a slot hidden at 690 px, then
   // the same tiles read at 1200 px; each named, in both fonts.
   const sigs = {};
   const victims = await page.evaluate(() => {
@@ -1828,7 +1828,7 @@ async function attack(browser) {
     ([id, slot]) => document.querySelectorAll("#" + id + " [data-slot='" + slot + "']").forEach((e) => e.setAttribute("data-walk-attack", "")),
     [victims.slots, victims.slot]
   );
-  await eachFont(page, async (font) => file(sigs, "/", font.name, 700, await measureNarrow(page, { light: true })));
+  await eachFont(page, async (font) => file(sigs, "/", font.name, 690, await measureNarrow(page, { light: true })));
   await unattack(page);
   await leave(phone);
 
@@ -1904,29 +1904,29 @@ async function attack(browser) {
 // The sections (ADR-0062's amendment of 2026-12-13, point 1; board
 // ux-design-2026-12-13-sprint41/02 A; Sprint 41 N1): a section („Zeile“)
 // is one content in every width class, as a size is. On the five starters
-// the walk reads every section tile at 393, 700 and 1200 px, in both
+// the walk reads every section tile at 393, 690 and 1200 px, in both
 // fonts, and holds that each shows the same slots, the same figures (every
 // decimal figure of its text outside a plot), the same rows and the same
 // cells per table column at the three widths. Off the grid nothing in a
 // section's tile scrolls sideways and nothing leaves it, every text is at
 // the floor and every target a thumb presses is 44 px each way (in the
 // one column every target in the tile, in the two units the tile's own);
-// on the grid at 834 px (its narrowest without the sidebar) nothing in a
-// tile scrolls sideways either. A disclosure in a section's body („Daten
+// on the grid at 834 px and at 694 px, where it begins, nothing in a tile
+// scrolls sideways either. A disclosure in a section's body („Daten
 // als Tabelle“, the retired rules) is opened before each read, so what it
 // holds is held too. Every control of a section's body the desk shows (a
 // sort control, a column's ⓘ, a link, a disclosure) is shown and visible
-// at 393 and 700 px too, not dropped with a table's head nor hidden from
+// at 393 and 690 px too, not dropped with a table's head nor hidden from
 // sight only (the S41 closing act, group N, finding 1). At 393 px a long
 // name in a section's pairs stays in its tile (finding 3, `longNames`). Every section on the five starters is compared: none
 // is excused, and the walk says how many sections and cells it compared.
 const SECTION_SIZES = ["row", "full"];
 const SECTION_WIDTHS = [
   { width: 393, height: 852 },
-  { width: 700, height: 900 },
+  { width: 690, height: 900 },
   { width: 1200, height: 900 }
 ];
-const SECTION_GRID = { width: 834, height: 1112 };
+const SECTION_GRIDS = [{ width: 834, height: 1112 }, EDGE];
 // A phone 3 px narrower than the widths' own, for the agent's mark alone.
 const SMALL_PHONE = { width: 390, height: 844 };
 // A wide desk, where a stacked plot's figure is wider than 900 px and
@@ -2653,11 +2653,11 @@ function longOverflow(page, at) {
   }, at);
 }
 
-// Every starter at the three widths and on the grid at 834 px, in both
+// Every starter at the three widths and on the grid at 834 and 694 px, in both
 // fonts. Answers {errors, measured}.
 // `widths` (the sections attack's meta case, Sprint 42 closing act, lens 3
 // F1): the widths of SECTION_WIDTHS read instead of all of them and the
-// grid's and the desk's, the widest the reference.
+// grids' and the desk's, the widest the reference.
 async function sectionWalk(browser, starters, { hook = null, widths = null } = {}) {
   const errors = [];
   const sigs = {};
@@ -2696,13 +2696,13 @@ async function sectionWalk(browser, starters, { hook = null, widths = null } = {
     }
     // The wide desk for a level of „Wertentwicklung“ only: no other
     // section changes its arrangement past 1200 px.
-    const sizes = widths || [...SECTION_WIDTHS, SECTION_GRID, ...(clicks.length > 0 ? [SECTION_DESK] : [])];
+    const sizes = widths || [...SECTION_WIDTHS, ...SECTION_GRIDS, ...(clicks.length > 0 ? [SECTION_DESK] : [])];
     for (const size of sizes) {
       await resize(page, size);
       await openSectionDetails(page);
       if (hook) await hook(page, size.width, label, off);
       if (form) await form.read(page, label, size, unasked);
-      const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
+      const cls = size.width < 600 ? "one column" : size.width < EDGE.width ? "two units" : "grid";
       await eachFont(page, async (font) => {
         if (form) await form.inFont(page, label, size, font, unasked);
         const m = await measureSections(page, { off: cls !== "grid" });
@@ -2714,7 +2714,7 @@ async function sectionWalk(browser, starters, { hook = null, widths = null } = {
         const arranged = await arrangeRules(page, at);
         errors.push(...arranged.errors);
         measured.arranged = (measured.arranged || 0) + arranged.measured;
-        if (size === SECTION_GRID) measured.grid_reads += m.tiles.length;
+        if (SECTION_GRIDS.includes(size)) measured.grid_reads += m.tiles.length;
         else if (size === SECTION_DESK) measured.desk_reads = (measured.desk_reads || 0) + m.tiles.length;
         else {
           fileSections(sigs, where, font.name, size.width, m);
@@ -2757,7 +2757,7 @@ async function sectionWalk(browser, starters, { hook = null, widths = null } = {
 // closing act, group N, finding 1), each in a section of its own; each
 // must be named.
 // The S41 closing act, gate lens, finding 3: text drawn so no reader
-// sees it, each in a section of its own at 700 px — a table's first
+// sees it, each in a section of its own at 690 px — a table's first
 // column transparent, clipped to nothing (`clip-path`), at 0 px or its
 // content skipped (`content-visibility`); a list's rows after the first
 // at 1 % opacity or stacked on one place; a section's figures transparent
@@ -2859,9 +2859,9 @@ async function sectionAttack(browser, starters, widths = null) {
   // The labels read, in order.
   const reads = [];
   const hook = async (page, width, label, off) => {
-    // The S41 closing act, gate lens, finding 3: at 700 px text no reader
+    // The S41 closing act, gate lens, finding 3: at 690 px text no reader
     // sees, each kind first where it has fewest victims yet.
-    if (width === 700) {
+    if (width === 690) {
       await attackStyle(page, Object.values(UNSEEN).join("\n"));
       const order = Object.keys(UNSEEN).sort((a, b) => (victims[a] || []).length - (victims[b] || []).length);
       for (const [k, id] of Object.entries(await markUnseen(page, order))) (victims[k] = victims[k] || []).push(label + " #" + id);
@@ -3040,7 +3040,7 @@ async function sectionAttack(browser, starters, widths = null) {
 // (`?full=<key>`, the addresses its „Vergrößern“ links to). A full form
 // that is a size's content (an L, an XL, an M: a kind with no section) is
 // arranged as that size is in the one-column class: at 1200 px, and on
-// the narrowest grid at 834 px, it shows the same slots, figures and rows
+// the narrower grids at 834 and 694 px, it shows the same slots, figures and rows
 // as at 393 px, nothing of it is cut (no
 // part's box leaves a box that clips it, the tile included, and the tile
 // holds no more than its height) and a plot is drawn at the full size's
@@ -3048,19 +3048,20 @@ async function sectionAttack(browser, starters, widths = null) {
 // to 280 px, at most 480 px). In the page's Inter and in DejaVu Sans.
 //
 // The gate holds every full size (Sprint 41 F5; plan Lane F; board 04 A):
-// each one, a section's too, at 393, 700, 834 and 1200 px, with every
+// each one, a section's too, at 393, 690, 694, 834 and 1200 px, with every
 // disclosure of its body opened: the same slots, figures, rows and cells
 // per table column as at 393 px; nothing leaves its tile, is cut or
 // scrolls sideways, and the page does not; a stacked plot's table under
 // it, both across its figure (the section's rule, `stackRules`); in the
 // narrow classes every text 12 px or more; every target a thumb presses
 // 44 px each way at 393 px, and the tile's own (its head, „Verkleinern“ included, and its
-// foot) at 700 px; „Vergrößern“ on the starters 44 px each way at 393 and
-// 700 px; no head's word broken. The walk says how many full sizes it
+// foot) at 690 px; „Vergrößern“ on the starters 44 px each way at 393 and
+// 690 px; no head's word broken. The walk says how many full sizes it
 // opened. Mode "full_attack" is its own check.
 const FULL_WIDTHS = [
   { width: 393, height: 852 },
-  { width: 700, height: 900 },
+  { width: 690, height: 900 },
+  EDGE,
   { width: 834, height: 1112 },
   { width: 1200, height: 900 }
 ];
@@ -3179,7 +3180,7 @@ async function fullWalk(browser, starters, { hook = null, only = null } = {}) {
         await openSectionDetails(page, { full: true });
         if (hook) await hook(page, size.width, where);
         if (form) await form.read(page, where, size);
-        const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
+        const cls = size.width < 600 ? "one column" : size.width < EDGE.width ? "two units" : "grid";
         await eachFont(page, async (font) => {
           const m = await measureSections(page, { off: true, full: true });
           const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
@@ -3236,13 +3237,13 @@ async function fullWalk(browser, starters, { hook = null, only = null } = {}) {
 // The walk's own check for the full size: at 1200 px one sized full form
 // drawn no higher than 200 px, its overflow hidden, „Gesamtwert“'s plot
 // drawn 100 px high, and „Tops und Flops“ on a row 60rem high; (Sprint 41
-// F5) at 1200 px a stacked plot's table set beside it, and at 700 px a
+// F5) at 1200 px a stacked plot's table set beside it, and at 690 px a
 // figure dropped from the first full size that prints one; each must be
 // named.
 const FULL_VICTIMS = {
-  total_value: [393, 700, 834, 1200],
-  snapshots: [393, 700],
-  dips: [393, 700, 834, 1200],
+  total_value: [393, 690, 834, 1200],
+  snapshots: [393, 690],
+  dips: [393, 690, 834, 1200],
   bitcoin_cycle: [393, 834],
   movers: [393, 834, 1200],
   allocation_drift: [393, 834, 1200],
@@ -3256,10 +3257,10 @@ async function fullAttack(browser, starters) {
   const hook = async (page, width, where) => {
     // Sprint 44 W2: the one scroller a full size may hold, at 393 px out of
     // the keyboard's reach, at 1200 px wider than its region and not to be
-    // scrolled, and at 700 px higher than it and not to be scrolled down.
+    // scrolled, and at 690 px higher than it and not to be scrolled down.
     const scroller = {
       393: ["unreached", "[data-walk-attack='unreached'] > table { min-width: 900px !important; }"],
-      700: ["sealed", "[data-walk-attack='sealed'] { max-height: 200px !important; overflow-y: hidden !important; }"],
+      690: ["sealed", "[data-walk-attack='sealed'] { max-height: 200px !important; overflow-y: hidden !important; }"],
       1200: ["locked", "[data-walk-attack='locked'] { overflow-x: hidden !important; } [data-walk-attack='locked'] > table { min-width: 1800px !important; }"]
     }[width];
     if (scroller) {
@@ -3279,7 +3280,7 @@ async function fullAttack(browser, starters) {
       if (id) (victims[key] = victims[key] || []).push(where + " #" + id);
     }
     // The S41 closing act, gate lens, finding 3: text no reader sees —
-    // at 700 px „Snapshots“' companions transparent, at 834 px the
+    // at 690 px „Snapshots“' companions transparent, at 834 px the
     // comparison's rows after the first at 2 % opacity, at 1200 px
     // „Datenqualität“'s findings after the second stacked on one place.
     // The S41 closing act, gate lens, finding 4: at 393 px „Gesamtwert“'s
@@ -3357,7 +3358,7 @@ async function fullAttack(browser, starters) {
       );
       for (const [k, id] of Object.entries(cut)) (victims[k] = victims[k] || []).push(where + " #" + id);
     }
-    const unseen = { 700: ["snapshots", "transparent"], 834: ["dips", "faint"], 1200: ["data_quality", "stacked"] }[width];
+    const unseen = { 690: ["snapshots", "transparent"], 834: ["dips", "faint"], 1200: ["data_quality", "stacked"] }[width];
     if (unseen) {
       const [kind, key] = unseen;
       await attackStyle(page, UNSEEN[key]);
@@ -3380,7 +3381,7 @@ async function fullAttack(browser, starters) {
       );
       if (id) (victims[key] = victims[key] || []).push(where + " #" + id);
     }
-    if (width === 700 && !victims.figure) {
+    if (width === 690 && !victims.figure) {
       const dropped = await attackStyle(page, "[data-walk-attack='figure'] { display: none !important; }", () => {
         const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']");
         if (!tile) return null;

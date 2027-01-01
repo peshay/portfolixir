@@ -158,12 +158,12 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # - At 834 x 1112, 760 x 580 and in a body 288 px wide the same rows
   #   stand whole.
   # - „Abstand zum Hoch“ L (Sprint 39 R1) draws nine rows at each of
-  #   those, at 393 and at 700 px, each whole, each name on one line, the
+  #   those, at 393 and at 690 px, each whole, each name on one line, the
   #   footer's line whole; under a 440 px tile off the grid each row has
   #   its second line, on the 12-column grid the table its four columns
   #   and the tile needing no more than the grid's L, also where an L is
   #   under 440 px
-  #   (834, 760 and 1024 px beside the sidebar; the closing act of Sprint
+  #   (834, 760 and 951 px beside the sidebar; the closing act of Sprint
   #   39). At L and XL, where a row is two lines, its cells are read in
   #   the order they are drawn; where the head is drawn, each cell stands
   #   under its own column's head (the closing act's accessibility pass).
@@ -177,7 +177,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # so that a folding phone changes the arrangement and never the content.
   #
   # Acceptance criteria:
-  # - At 393 x 852 and 700 x 900 the switch „Kursrendite · Beitrag“ is
+  # - At 393 x 852 and 690 x 900 the switch „Kursrendite · Beitrag“ is
   #   drawn, its options 44 px high with their text in their middle
   #   (± 2 px; the S39 closing act), the chosen one filled with the accent
   #   (the polish list's line on this switch), and each position draws one

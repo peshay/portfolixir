@@ -6,7 +6,7 @@
 // grid size it takes, and passes its base URL and the dashboards' ids.
 //
 // At 1200 px (the wide grid), 834 px (an upright tablet or an unfolded
-// phone: the grid too since 2026-12-02, its dashboard wider than 720 px)
+// phone: the grid too since 2026-12-02, its dashboard wider than 660 px)
 // and 393 px (a phone held upright, the compact forms), in the page's own
 // Inter and in DejaVu Sans (fonts.js), every widget is measured for the
 // anatomy's three rules (board 07 ②, 1, 2 and 6). Each dashboard is opened
@@ -527,7 +527,7 @@ const inside = (part, f) =>
   part.left >= f.left - 0.5 && part.right <= f.right + 0.5 && part.top >= f.top - 0.5 && part.bottom <= f.bottom + 0.5;
 
 // A headline figure's size in each class of width: the wide grid, the grid
-// between 720 and 900 px, where an S takes the secondary size, and the
+// between 660 and 900 px, where an S takes the secondary size, and the
 // narrow form, whose „Zeile“ keeps the wide one's.
 function figureSize(size, w) {
   const wide = { s: 28, m: 34, secondary: 24 };

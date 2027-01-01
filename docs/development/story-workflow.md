@@ -189,11 +189,12 @@ Sprint 40 (Sprint 41 plan D-8) and the thirteenth after Sprint 41
   the fix came two commits later (Sprint 39 retrospective, process
   finding 1).
 - **A rule keyed on a tile's own width is measured on the grid at its
-  narrowest** (a window of 834 px, and of 1024 px beside the sidebar)
+  narrowest** (a window of 694 px, where it begins, and of 951 x 537
+  beside the sidebar)
   **as well as off the grid**, and a rule a decision states for both
   narrow classes is checked in both. *Why:* five of Sprint 39's seventeen
-  regressions lived where such a rule met the 12-column grid's narrowest
-  dashboards (721 to 880 px), in the two-unit class where the walks
+  regressions lived where such a rule met the 12-column grid's then
+  narrowest dashboards (721 to 880 px), in the two-unit class where the walks
   checked no target, or in a short wide window; the lenses found them,
   the gates did not (Sprint 39 retrospective, process finding 2).
 - **A change to the review seed (`priv/demo/finding_surfaces_seed.exs`)

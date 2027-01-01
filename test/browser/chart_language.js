@@ -19,8 +19,8 @@
 // rules: their type is the language's, their values beside the plot. A row
 // item's layout and its line weights are the page sections' own. On
 // each dashboard, light and dark, at windows of
-// 1200 x 900, 834 x 1112 and 760 x 580 (the 12-column grid) and of
-// 700 x 900, 360 x 800 and 393 x 852 (the two narrow classes, Sprint 39
+// 1200 x 900, 834 x 1112 and 951 x 537 beside the sidebar (the 12-column grid) and of
+// 690 x 900, 360 x 800 and 393 x 852 (the two narrow classes, Sprint 39
 // W2; 360 px, the narrowest phone, since the closing act: the section's
 // values touched there and nothing measured it), in the page's own Inter
 // and in DejaVu Sans (fonts.js), every plot:
@@ -45,7 +45,7 @@
 //   has such a slot of its own, the slot and its legend beside it stand
 //   whole inside the body;
 // - off the grid, where its tile has no fixed height (a dashboard under
-//   720 px), the plot of an L or an XL is 56 % of its tile's width high,
+//   660 px), the plot of an L or an XL is 56 % of its tile's width high,
 //   at least 160 px and at most 280 px (rule 8 as ADR-0062's amendment of
 //   2026-12-10, point 2, makes it precise: „fills its slot“ has no
 //   meaning where the slot has no height; Sprint 39 W2). Its slot rule
@@ -100,10 +100,10 @@ const pending = new Set(args.pending || []);
 const SIZES = [
   { width: 1200, height: 900 },
   { width: 834, height: 1112 },
-  { width: 760, height: 580 },
+  { width: 951, height: 537 },
   // The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3):
   // a grid of two units, and one column.
-  { width: 700, height: 900 },
+  { width: 690, height: 900 },
   // The narrowest phone (the closing act).
   { width: 360, height: 800 },
   { width: 393, height: 852 }
@@ -113,7 +113,7 @@ const SIZES = [
 const OFF_GRID = { share: 0.56, min: 160, max: 280 };
 // The dashboard's width from which the 12-column grid gives a tile its
 // height (ADR-0062 §6).
-const GRID = 720;
+const GRID = 660;
 // Under this tile width what stands side by side stands one under the
 // other (the amendment of 2026-12-10, point 4).
 const NARROW_TILE = 440;

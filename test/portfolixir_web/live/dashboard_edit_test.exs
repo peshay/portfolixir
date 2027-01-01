@@ -473,7 +473,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
   # User story:
   # As the operator sizing a widget where the dashboard draws no 12-column
-  # grid (a phone, a dashboard under 720 px),
+  # grid (a phone, a dashboard under 660 px),
   # I want the size to change that widget in place and leave every other
   # in the order I see,
   # so that a size never reorders the tiles I can only see as a column.

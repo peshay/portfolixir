@@ -2285,7 +2285,7 @@ defmodule PortfolixirWeb.LayoutView do
             // edit mode in the browser. The layout being edited lives in the
             // LiveView, which validates every step; this hook only turns a
             // pointer's drag of a widget's handle on the wide grid (once the
-            // dashboard is 720 px wide) into the grid cell under the widget's top-left corner
+            // dashboard is 660 px wide) into the grid cell under the widget's top-left corner
             // (`edit_place`), keeps the arrow keys and Delete on a handle from
             // scrolling or navigating (the handle's own `phx-keydown` sends
             // them), and puts the focus where the page says after a step
