@@ -13,7 +13,10 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
       (account units per one security unit) derive each other as either is
       typed; a changed quantity or price re-derives the amount from the rate;
     * both are prefilled from the stored exchange rates on or before the
-      booking date and say so — a suggestion, the broker statement wins;
+      booking date and say so — a suggestion, the broker statement wins. The
+      amount is worked out at the unrounded rate and rounded once, so it is
+      the stored rate's own conversion, which the six places the rate field
+      shows miss by a cent on a large trade (#1608);
     * on save the booking carries `security_amount = quantity × price`, the
       settlement amount, and a cash amount computed by the settlement guard's
       own arithmetic (`Ledger.SettlementGuard.expected_cash/4`: plus fees and
@@ -81,13 +84,13 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
     "settlement_mode",
     "settlement_currency"
   ]
-  @reprefill_targets ["security_id", "securities_account_id", "date", "type"]
   @trade_fields ["quantity", "price"]
+  # What a suggestion is worked out from: its pair, its day and the trade.
+  @suggestion_targets ["security_id", "securities_account_id", "date", "type" | @trade_fields]
   # What moves the security amount of a stored trade: its figures, and the
   # currency they are in.
   @traded_targets ["security_id" | @trade_fields]
   @typed_sources ["amount", "rate"]
-  @rate_sources ["rate", "stored"]
   @amount_fields ["settlement_amount", "security_amount"]
 
   @typedoc """
@@ -160,7 +163,9 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   # rate, moving the broker's figure by a cent). A typed amount survives a
   # changed quantity or price — the rate follows it; a typed rate makes the
   # amount follow it; nothing else re-derives a typed figure. Only a
-  # suggestion (the stored rate) is refreshed when the pair or date changes.
+  # suggestion (the stored rate) is refreshed when the pair, the date or the
+  # trade changes, from the stored rate each time, never from the rounded one
+  # the form shows (#1608).
   #
   # A typed security amount is quantity × price in the statement's rounding, so
   # it types no settlement: the next quantity or price works both out anew.
@@ -178,7 +183,7 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
         |> put_rate(ratio(amount, security_amount))
 
       target == "security_amount" ->
-        follow_security_amount(params, security_amount, amount, rate, opened)
+        follow_security_amount(params, pair, opened)
 
       target == "settlement_fx_rate" ->
         follow_rate(params, rate, security_amount, pair, opened)
@@ -192,11 +197,8 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
       own_pair?(pair, opened) ->
         follow_own(params, target, opened)
 
-      is_nil(rate) or target in @reprefill_targets ->
+      is_nil(rate) or target in @suggestion_targets ->
         prefill(params, pair, security_amount)
-
-      target in @trade_fields ->
-        put_amount(params, product(security_amount, rate))
 
       true ->
         params
@@ -244,12 +246,20 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   # the booking's own where the stored dollars are not its quantity × price, so
   # its euros are other figures' too; otherwise the rate follows the two. What
   # was typed before it stays what it was.
-  defp follow_security_amount(params, security_amount, amount, rate, opened) do
+  defp follow_security_amount(params, pair, opened) do
     source = params["settlement_source"]
+    security_amount = security_amount(params)
 
-    if source in @rate_sources or (source == "own" and contradicts?(opened)),
-      do: put_amount(params, product(security_amount, rate)),
-      else: put_rate(params, ratio(amount, security_amount))
+    cond do
+      source == "stored" ->
+        prefill(params, pair, security_amount)
+
+      source == "rate" or (source == "own" and contradicts?(opened)) ->
+        put_amount(params, product(security_amount, decimal(params["settlement_fx_rate"])))
+
+      true ->
+        put_rate(params, ratio(decimal(params["settlement_amount"]), security_amount))
+    end
   end
 
   defp contradicts?(%{security_amount: amount, quantity: quantity, price: price, pair: pair}),
@@ -274,6 +284,12 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   end
 
   defp own_pair?(pair, opened), do: opened != nil and opened.pair == pair
+
+  # Whether the ledger reads the saved rate off the two amounts. A stored trade
+  # saved with its amounts keeps its rate or sends one put right, and a trade
+  # worth nothing sends the form's.
+  defp rate_derived?(form, pair, opened),
+    do: not own_pair?(pair, opened) and not same?(security_amount(form) || 1, 0)
 
   defp same_figures?(params, opened, fields),
     do: Enum.all?(fields, &same?(decimal(params[to_string(&1)]), Map.fetch!(opened, &1)))
@@ -315,12 +331,10 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   defp prefill(params, pair, security_amount) do
     case stored_rate(pair, params["date"]) do
       {:ok, rate} ->
-        rate = Decimal.round(rate, 6)
-
         params
         |> Map.put("settlement_source", "stored")
         |> put_rate(rate)
-        |> put_amount(security_amount && Decimal.mult(security_amount, rate))
+        |> put_amount(product(security_amount, rate))
 
       :error ->
         params
@@ -853,6 +867,12 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
             <%= own_rate_note(StatedCash.own_rate(@opened.at), @pair) %>
           <% _entered -> %>
         <% end %>
+        <%= if rate_derived?(@form, @pair, @opened),
+          do:
+            gettext("The saved rate follows from the amounts in %{security} and %{account}.",
+              security: @pair.security,
+              account: @pair.account
+            ) %>
         <%= gettext(
           "The cash amount is the settlement amount plus fees and taxes on a buy, less them on a sale; fees and taxes are in %{account}.",
           account: @pair.account

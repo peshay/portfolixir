@@ -122,23 +122,14 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # it has none.
   @figures %{
     {"lib/portfolixir_web/live/transactions/settlement_form.ex",
-     "PortfolixirWeb.Transactions.SettlementForm.prefill/3"} => [
-      twin:
-        "the settlement form's prefilled rate and amount: 1 / the stored rate on or " <>
-          "before the booking day (GET /api/v1/exchange_rates) at six places, × the " <>
-          "security amount at the cent. Findings (P3): S2, the amount multiplies the " <>
-          "rate already rounded, so 100,000 USD prefills 90,909.10 EUR where the stored " <>
-          "rate converts to 90,909.09 (#1608); S3, saved as prefilled the booking keeps the rate " <>
-          "its amounts imply (0.909090, the field showed 0.909091). The pin states both",
-      pin:
-        {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
-         "the prefilled rate and amount are the stored exchange rate's"}
-    ],
-    {"lib/portfolixir_web/live/transactions/settlement_form.ex",
      "PortfolixirWeb.Transactions.SettlementForm.product/2"} => [
       twin:
         "the settlement form's amount from a typed rate: the saved booking's " <>
-          "settlement_amount (GET /api/v1/transactions/:id); the booking as saved",
+          "settlement_amount (GET /api/v1/transactions/:id); the booking as saved. " <>
+          "The suggested amount is the same product at 1 / the stored rate on or " <>
+          "before the booking day (GET /api/v1/exchange_rates), unrounded (#1608), " <>
+          "pinned beside it: the prefilled rate and amount are the stored exchange " <>
+          "rate's",
       pin:
         {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
          "the typed amount's rate and the typed rate's amount are the saved booking's"}
