@@ -9,6 +9,7 @@ defmodule PortfolixirWeb.ApiV1QuotesTest do
 
   import ExUnit.CaptureLog, only: [with_log: 1]
   import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, deposit!: 4, put_rate!: 3]
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_request: 2, api_request: 3]
 
   alias Portfolixir.Actor
@@ -120,6 +121,10 @@ defmodule PortfolixirWeb.ApiV1QuotesTest do
   # Acceptance criteria:
   # - `POST /api/v1/exchange_rates/sync` returns the provider sync result.
   # - `GET /api/v1/exchange_rates` lists the stored rates as decimal strings.
+  # - Beside them, whatever the limit, `coverage` says per currency the
+  #   instance uses from which day to which day rates are stored, the newest
+  #   rate as a decimal string, the earliest booking in it, and whether that
+  #   booking is older than the first stored day (#1620).
   test "syncs and lists exchange rates" do
     RateSource.put_response(
       {:ok,
@@ -145,5 +150,23 @@ defmodule PortfolixirWeb.ApiV1QuotesTest do
                "source" => "ecb"
              }
            ] = api_data("/api/v1/exchange_rates")
+
+    dollars = base_world(cash_currency: "USD")
+    deposit!(dollars, "100", ~D[2025-02-03], currency: "USD")
+    put_rate!("USD", ~D[2026-06-03], "1.20")
+
+    assert %{"data" => [_newest], "truncated" => true, "coverage" => coverage} =
+             api_conn() |> get("/api/v1/exchange_rates?limit=1") |> json_response(200)
+
+    assert coverage == [
+             %{
+               "currency" => "USD",
+               "first_date" => "2026-06-03",
+               "newest_date" => "2026-06-04",
+               "newest_rate" => "1.25",
+               "first_booking_date" => "2025-02-03",
+               "gap" => true
+             }
+           ]
   end
 end

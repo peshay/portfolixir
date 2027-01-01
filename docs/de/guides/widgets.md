@@ -1173,8 +1173,9 @@ Die Datenhinweise von Vermögen: warum eine Summe von dem abweichen kann,
 was erwartet wird — Positionen ohne Kurs oder Wechselkurs, zum
 Handelspreis oder zu einem alten Kurs, Cash ohne Kurs, negative Bestände,
 Anleihen auf zwei Skalen, Kurse, die ihren Buchungen widersprechen,
-Buchungen vor 1970. Steht nur, solange ein Hinweis besteht; Wechselkurse
-abrufen bleibt auf Vermögen, verlinkt. Nur **Zeile**.
+Buchungen vor 1970. Steht nur, solange ein Hinweis besteht; ein fehlender
+Wechselkurs führt zu **Wechselkurse** unter Konten & Depots, wo er geholt
+wird. Nur **Zeile**.
 
 **Quelle:**
 

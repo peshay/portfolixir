@@ -21,7 +21,8 @@ chips: the tags a view picks to narrow every figure to its accounts.
 
 Add depot & account creates a depot and its cash account in one go, and
 each row's ⋮ menu offers Rename, Merge into… and Delete. After the table,
-Merges lists every merge made so far. On a narrow screen each depot and its
+Exchange rates says what is stored of each currency you use and fetches more,
+and Merges lists every merge made so far. On a narrow screen each depot and its
 cash account stack into a card.
 
 {% include screenshot.html name="lookup-accounts-and-depots" alt="The Accounts & depots table: depots with their cash accounts indented beneath them, each with its currency, balance, liquidity role and bucket chips" caption="A cash account sits indented under the depot it is linked to." %}
@@ -33,6 +34,7 @@ cash account stack into a card.
 - [Set a cash account's balance to what the bank shows](/handbook/wealth.html#wealth-page)
 - [Rename an account and keep its former name](#rename-merge-and-delete-adr-0050-4-7-8-10)
 - [Merge two accounts that are really one, or delete an unused one](#rename-merge-and-delete-adr-0050-4-7-8-10)
+- [Fetch today's exchange rates, or the historical ones](#exchange-rates-1620)
 
 ## How it is calculated
 
@@ -271,9 +273,39 @@ has and offers **Merge into…** instead, which is how an account with history
 goes away. A delete that meets a change made at the same moment deletes
 nothing and says so; try again.
 
+#### Exchange rates (#1620)
+
+**Exchange rates** has one row for each currency of an account, a booking or a
+booked security; the euro has none, since every rate is stored against it, and
+prices in pence read the pound's. A row names the **newest day** a rate is
+stored for, that rate, and the day the stored rates **begin**. Where a booking
+is older than that day, the row also names the **first booking**: figures that
+convert at a booking's own day leave it out until the historical rates are
+there. A currency nothing is stored for reads *no rate stored*.
+
+Two buttons fetch more; each says while it runs, and then how many rates came
+and when, or that the provider did not answer, in which case nothing is stored:
+
+- **Fetch today's rates** asks for the newest day. They also arrive twice a day
+  by themselves, unless background fetches are off.
+- **Fetch historical rates** asks once for every day the ECB has published
+  since 1999. An imported buy or sell that lacks its settlement gets it from
+  them. After an import that needs them the instance fetches them by itself;
+  while it does, the button says so instead of asking a second time. A day or a
+  currency the ECB did not publish stays without a rate.
+
+A widget that leaves something out for want of a rate names what it leaves out
+and leads here (*Fetch exchange rates →*, `/portfolios#exchange-rates`).
+
+Your agent reads the same rows as `coverage` of `GET /api/v1/exchange_rates`
+(MCP `portfolixir.exchange_rates.list`) and fetches with
+`POST /api/v1/exchange_rates/sync`, `scope=latest` or `scope=history`. How a
+rate is used is described under
+[Exchange rates and valuation](/handbook/exchange-rates.html).
+
 #### Merges (ADR-0050 §12)
 
-After the table of depots and cash accounts, **Merges** lists every merge
+After the exchange rates, **Merges** lists every merge
 this instance recorded — of cash accounts, of depots and of securities —
 newest first. The list starts collapsed under a line that counts it
 (*5 entries · latest 2026-09-30*); with more than a hundred merges it says

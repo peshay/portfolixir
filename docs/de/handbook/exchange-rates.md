@@ -11,14 +11,14 @@ order: 8
 
 ## Was du hier siehst
 
-Wechselkurse und Bewertung hat keine eigene Seite in der App: Hier steht, wie die Werte auf Vermögen, Wertpapiere und Konten & Depots zustande kommen. Jede Position wird zu ihrem neuesten Preis bewertet, einem gespeicherten Schlusskurs oder deinem letzten eigenen Kauf oder Verkauf, und zu Kursen, die gegen den Euro gespeichert sind, in die Basiswährung des Portfolios umgerechnet; die Kurse für eine importierte Historie kommen von selbst im Hintergrund. Ein Kurs, der älter ist als die Datenqualitäts-Schwelle, steht als „veraltet“ mit seinem Datum da. Eine Position ohne Preis oder ohne Wechselkurs wird als nicht bewertet genannt, statt als null zu zählen. Cash gehört zum Portfolio: das gesamte Cash, der Gesamtwert inklusive Cash und die Cash-Quote, Cash als Anteil am Ganzen. Den Saldo eines externen Kontos setzt du direkt mit „Saldo setzen“, und seine Liquiditätsrolle entscheidet, ob es als verfügbares Cash zählt.
+Hier steht, wie die Werte auf den Dashboards, unter Wertpapiere und Konten & Depots zustande kommen; was von jeder Währung gespeichert ist und die Schaltflächen, die mehr holen, stehen unter Konten & Depots, Abschnitt Wechselkurse. Jede Position wird zu ihrem neuesten Preis bewertet, einem gespeicherten Schlusskurs oder deinem letzten eigenen Kauf oder Verkauf, und zu Kursen, die gegen den Euro gespeichert sind, in die Basiswährung des Portfolios umgerechnet; die Kurse für eine importierte Historie kommen von selbst im Hintergrund. Ein Kurs, der älter ist als die Datenqualitäts-Schwelle, steht als „veraltet“ mit seinem Datum da. Eine Position ohne Preis oder ohne Wechselkurs wird als nicht bewertet genannt, statt als null zu zählen. Cash gehört zum Portfolio: das gesamte Cash, der Gesamtwert inklusive Cash und die Cash-Quote, Cash als Anteil am Ganzen. Den Saldo eines externen Kontos setzt du direkt mit „Saldo setzen“, und seine Liquiditätsrolle entscheidet, ob es als verfügbares Cash zählt.
 
 {% include screenshot.html name="lookup-exchange-rates" alt="Die Vermögensseite mit ihrem Gesamtwert, ihrem Cash und den Positionen, bewertet in der Basiswährung." caption="Jeder Wert hier steht in der Basiswährung, umgerechnet zu einem gespeicherten Wechselkurs." %}
 
 ## Was du tun kannst
 
-- [Eine Position ohne Wechselkurs in die Summen holen](#wechselkurse-und-bewertung)
-- [Die historischen Kurse für eine importierte Historie nachladen](#wechselkurse-und-bewertung)
+- [Eine Position ohne Wechselkurs in die Summen holen](/de/handbook/accounts-and-depots.html#wechselkurse-1620)
+- [Die historischen Kurse für eine importierte Historie nachladen](/de/handbook/accounts-and-depots.html#wechselkurse-1620)
 - [Die Positionen finden, deren Kurs veraltet ist](#wechselkurse-und-bewertung)
 - [Den Saldo eines externen Kontos aus der Banking-App übernehmen](#cash-und-cash-quote)
 - [Festlegen, ob ein Konto als freies Cash, Kreditlinie oder Reserve zählt](#cash-und-cash-quote)
@@ -55,8 +55,10 @@ ersten Kurs seiner Währung null und wird unter der Beitragstabelle genannt
 veröffentlicht, und eine Buchung vor 1999 wird einmal geholt; die Instanz
 versucht es nicht bei jedem Start erneut. Ohne Netzwerk versucht sie es beim
 nächsten Start oder Import wieder. Von Hand holt **Historische Wechselkurse
-nachladen** in den Ausschluss-Hinweisen unter Cashflow oder `scope=history`
-am Wechselkurs-Sync-Endpunkt und MCP-Tool dieselbe Reihe.
+nachladen** im Abschnitt
+[Wechselkurse](/de/handbook/accounts-and-depots.html#wechselkurse-1620) von
+Konten & Depots oder `scope=history` am Wechselkurs-Sync-Endpunkt und MCP-Tool
+dieselbe Reihe.
 
 **Die Trades eines ersten Imports bekommen ihre Abrechnungsbeine aus
 demselben Lauf** (Issue #1196, ADR-0015). Ein Import speichert die beiden

@@ -219,6 +219,8 @@ defmodule PortfolixirWeb.Browser.CrashSectionLayoutTest do
   # the top bar when it is pressed:
   # - The form lies under the top bar and over the tab bar, the focus in its
   #   field, and it names its window by its dates.
+  # - „Speichern“ and „Abbrechen“ stand on one line, on a phone under the
+  #   fields.
   # - „Abbrechen“ and saving give the focus back to the button, in sight.
   # - Another window's button pressed meanwhile opens that window's form.
   test "a window's form takes the focus into sight and gives it back", %{base_url: base_url} do

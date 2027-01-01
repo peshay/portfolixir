@@ -4921,8 +4921,8 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.exchange_rates.list",
     "List exchange rates",
-    "What are the stored exchange rates against EUR? Every currency's, newest day first; it " +
-      "takes no day, so raise limit for an older one.",
+    "What are the stored rates against EUR, newest day first (raise limit for an older one)? " +
+      "coverage says from which day on each has one.",
     {
     type: "object",
     additionalProperties: false,

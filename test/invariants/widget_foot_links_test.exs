@@ -37,10 +37,10 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   alias Portfolixir.SourceAliases
   alias PortfolixirWeb.TemplateTree
 
-  # What the sections of „Cashflow“ leave out for want of a rate.
+  # What the data notes and the sections of „Cashflow“ leave out for want of a rate.
   @section "live/dashboard/widgets/cashflow_section.ex"
   @rates "the section „Exchange rates“ of „Accounts & depots“ (/portfolios#exchange-rates), whose " <>
-           "form fetches the historical series: the write that brings the named bookings into " <>
+           "buttons fetch today's rates and the historical ones: the write that brings what is named into " <>
            "the figures"
 
   # {the widget's kind, the link's words} => {the file that draws it, why the
@@ -79,10 +79,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     {"data_quality", "Check securities →"} =>
       {"live/dashboard_live.ex",
        "the securities list filtered to the held ones: a worklist where each finding is fixed"},
-    {"data_notes", "Sync exchange rates on Wealth →"} =>
-      {"live/dashboard/widgets/data_notes.ex",
-       "Wealth's remedy „Wechselkurse synchronisieren“, a write that fetches and stores " <>
-         "exchange rates"},
+    {"data_notes", "Fetch exchange rates →"} => {"live/dashboard/widgets/data_notes.ex", @rates},
     {"tax_budget", "Record a new statement →"} =>
       {"live/dashboard/widgets/tax_budget.ex",
        "the Tax page with its statement form open for the widget's taxpayer and year " <>

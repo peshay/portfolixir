@@ -2,6 +2,7 @@ defmodule PortfolixirWeb.Api.V1.ExchangeRateController do
   use PortfolixirWeb, :controller
 
   alias Portfolixir.Fx
+  alias Portfolixir.Fx.Coverage
   alias Portfolixir.Fx.RateSync
   alias PortfolixirWeb.Api.V1.JSON
   alias PortfolixirWeb.Api.V1.ListLimit
@@ -22,7 +23,8 @@ defmodule PortfolixirWeb.Api.V1.ExchangeRateController do
         json(conn, %{
           data: Enum.map(rates, &JSON.exchange_rate/1),
           limit: limit,
-          truncated: truncated
+          truncated: truncated,
+          coverage: Enum.map(Coverage.list(), &JSON.rate_coverage/1)
         })
 
       {:error, :limit} ->

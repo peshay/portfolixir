@@ -23,8 +23,9 @@ eingrenzt.
 
 „Depot & Konto anlegen“ legt ein Depot und sein Verrechnungskonto in einem
 Schritt an, und das Menü ⋮ jeder Zeile bietet „Umbenennen“,
-„Zusammenführen in…“ und „Löschen“. Unter der Tabelle listet
-„Zusammenführungen“ jede bisherige Zusammenführung. Auf schmalem
+„Zusammenführen in…“ und „Löschen“. Unter der Tabelle sagt „Wechselkurse“,
+was von jeder genutzten Währung gespeichert ist, und holt mehr;
+„Zusammenführungen“ listet jede bisherige Zusammenführung. Auf schmalem
 Bildschirm stapeln sich Depot und Verrechnungskonto zu einer Karte.
 
 {% include screenshot.html name="lookup-accounts-and-depots" alt="Die Tabelle „Konten & Depots“: Depots mit ihren Verrechnungskonten eingerückt darunter, jedes mit Währung, Saldo, Liquiditätsrolle und Bucket-Chips" caption="Ein Verrechnungskonto steht eingerückt unter dem Depot, mit dem es verknüpft ist." %}
@@ -36,6 +37,7 @@ Bildschirm stapeln sich Depot und Verrechnungskonto zu einer Karte.
 - [Den Saldo eines Verrechnungskontos auf den Stand der Bank setzen](/de/handbook/wealth.html#vermögens-seite)
 - [Ein Konto umbenennen und seinen früheren Namen behalten](#umbenennen-zusammenführen-und-löschen-adr-0050-4-7-8-10)
 - [Zwei Konten zusammenführen, die eigentlich eines sind, oder ein ungenutztes löschen](#umbenennen-zusammenführen-und-löschen-adr-0050-4-7-8-10)
+- [Die heutigen oder die historischen Wechselkurse holen](#wechselkurse-1620)
 
 ## So wird gerechnet
 
@@ -305,9 +307,43 @@ nach, mit dem Namen des Kontos. Ein Konto mit Buchungen wird nicht gelöscht:
 Löschen, das auf eine gleichzeitige Änderung trifft, löscht nichts und sagt
 es; dann erneut versuchen.
 
+#### Wechselkurse (#1620)
+
+**Wechselkurse** hat eine Zeile für jede Währung eines Kontos, einer Buchung
+oder eines gebuchten Wertpapiers; der Euro hat keine, weil jeder Wechselkurs
+gegen ihn gespeichert ist, und Preise in Pence lesen den des Pfunds. Eine Zeile
+nennt den **neuesten Tag**, für den ein Wechselkurs gespeichert ist, diesen
+Wechselkurs und den Tag, **ab** dem gespeichert ist. Ist eine Buchung älter als
+dieser Tag, nennt die Zeile auch die **erste Buchung**: Zahlen, die zum Tag der
+Buchung umrechnen, lassen sie aus, bis die historischen Wechselkurse da sind.
+Eine Währung, für die nichts gespeichert ist, liest *kein Wechselkurs
+gespeichert*.
+
+Zwei Schaltflächen holen mehr; jede sagt, solange sie läuft, und danach, wie
+viele Wechselkurse wann gekommen sind oder dass der Anbieter nicht geantwortet
+hat, dann ist nichts gespeichert:
+
+- **Heutige Wechselkurse nachladen** fragt nach dem neuesten Tag. Sie kommen auch
+  zweimal am Tag von selbst, außer bei abgeschalteten Hintergrund-Downloads.
+- **Historische Wechselkurse nachladen** fragt einmal nach jedem Tag, den die EZB
+  seit 1999 veröffentlicht hat. Ein importierter Kauf oder Verkauf ohne seinen
+  Gegenwert bekommt ihn daraus. Nach einem Import, der sie braucht, holt die
+  Instanz sie von selbst; solange sie das tut, sagt die Schaltfläche das, statt
+  ein zweites Mal zu fragen. Ein Tag oder eine Währung, die die EZB nicht
+  veröffentlicht hat, bleibt ohne Wechselkurs.
+
+Ein Widget, das mangels Wechselkurs etwas auslässt, nennt es und führt hierher
+(*Wechselkurse nachladen →*, `/portfolios#exchange-rates`).
+
+Ihr Agent liest dieselben Zeilen als `coverage` von `GET
+/api/v1/exchange_rates` (MCP `portfolixir.exchange_rates.list`) und holt mit
+`POST /api/v1/exchange_rates/sync`, `scope=latest` oder `scope=history`. Wie ein
+Wechselkurs gebraucht wird, steht unter
+[Wechselkurse und Bewertung](/de/handbook/exchange-rates.html).
+
 #### Zusammenführungen (ADR-0050 §12)
 
-Nach der Tabelle der Depots und Verrechnungskonten listet
+Nach den Wechselkursen listet
 **Zusammenführungen** jede Zusammenführung, die diese Instanz festgehalten
 hat — von Verrechnungskonten, von Depots und von Wertpapieren —, die neueste
 zuerst. Die Liste ist zunächst zugeklappt unter einer Zeile, die sie zählt

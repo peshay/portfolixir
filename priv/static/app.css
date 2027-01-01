@@ -8954,6 +8954,27 @@ button.income-bar-label.is-active {
   overflow: visible;
 }
 
+/* The exchange rates fit a phone (S45 closing act): the heads and a
+   currency's first booking wrap, a figure and a day stay whole. */
+/* Out of the grid while it says nothing, yet there for a screen reader, which
+   hears a status line only where it stood before. */
+#exchange-rates [data-role="rates-status"]:empty {
+  position: absolute;
+}
+
+.data-table-wrapper > .rates-table {
+  min-width: 0;
+}
+
+.rates-table :is(thead th:not(.num), [data-role="rates-gap"]) {
+  white-space: normal;
+}
+
+.rates-table [data-role="rates-gap"] {
+  display: block;
+  font-size: inherit;
+}
+
 /* The card follows the table's own width, not the viewport's (issue 1145,
    pick N15 = A of board ux-design-2026-10-09/05-accounts): the wrapper is
    the query container, and `@container accounts (width < 840px)` below
@@ -9705,6 +9726,7 @@ select:disabled {
   .button-danger,
   .button-primary,
   .button-ghost,
+  .button-secondary,
   .login-form input,
   .workspace-section > details > summary,
   .soll-plan-versions select,
@@ -13921,6 +13943,15 @@ dialog.merge-dialog {
   .crash-benchmark-form,
   .crash-windows button {
     scroll-margin-block-end: calc(56px + env(safe-area-inset-bottom) + var(--space-3));
+  }
+}
+.crash-edit-form__actions {
+  display: flex;
+  gap: var(--space-3);
+}
+@media (width < 600px) {
+  .crash-edit-form__actions {
+    flex-basis: 100%;
   }
 }
 .crash-edit-form__title {

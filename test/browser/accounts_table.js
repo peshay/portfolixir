@@ -18,7 +18,7 @@ const { eachFont } = require("./fonts");
 const { walk, token } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
-const found = { layout: [], picker: [], chips: [] };
+const found = { layout: [], picker: [], chips: [], rates: [] };
 const { context, open, step } = walk(args, found);
 
 // The last account's bucket cell: nothing of the table stands under its picker.
@@ -74,6 +74,24 @@ async function inEachFont(page, report, label, read, asked = {}) {
     const findings = await page.evaluate(read, { ...asked, own: font.stack === null });
     for (const finding of findings) report(label + " in " + font.name + ", " + finding);
   });
+}
+
+// --- The exchange rates -----------------------------------------------------
+
+// Every cell of the rates' table stands in its frame, no word past its cell.
+function readRates() {
+  const { box, all, text, shown, words } = window.read;
+  const table = document.querySelector("#exchange-rates table");
+  const frame = box(table.parentElement);
+  const findings = all("[data-role='rates-gap']", table).some(shown) ? [] : ["no currency has a booking before its rates"];
+  const under = frame.top - box(document.querySelector("#exchange-rates .section-head")).bottom;
+  if (under > 28.5) findings.push("the table stands " + under.toFixed(0) + " px under the heading");
+  for (const cell of all("th, td", table)) {
+    const right = Math.max(...words(cell).map((r) => r.right));
+    const past = right - Math.min(box(cell).right, frame.right);
+    if (past > 0.5) findings.push("„" + text(cell) + "“ is cut by " + past.toFixed(1) + " px");
+  }
+  return findings;
 }
 
 // --- A table or cards ------------------------------------------------------
@@ -366,6 +384,7 @@ async function kinds(page, report) {
         await step("chips", "mouse", (report) => inEachFont(page, report, "the ×", readCrosses, { size: 22 }));
       } else {
         const muted = await token(page, "--color-text-muted");
+        await step("rates", "phone", (report) => inEachFont(page, report, "390 px", readRates));
         await step("layout", "phone", (report) => inEachFont(page, report, "390 px", readCards, { muted }));
         await step("chips", "finger", (report) => inEachFont(page, report, "the ×", readCrosses, { size: 44 }));
       }
