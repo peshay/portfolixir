@@ -93,8 +93,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
     **Audit journal**.
 
   The entry of the page you are on is marked, as before. The menu lists
-  only what exists — no disabled roadmap placeholders. Cash flow is a tab of
-  Wealth and Import a tab of Transactions, not menu entries of their own.
+  only what exists — no disabled roadmap placeholders. Import is a tab
+  of Transactions, not a menu entry of its own.
   Buckets have no menu entry (ADR-0024): they are managed as chips on the
   Accounts & depots rows and on the Views page, which the view switcher's
   **Views** link opens. **Every address of the earlier menu still answers**
@@ -235,8 +235,7 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   the Overview and Cash flow, the other pages follow). Under a figure the
   page keeps its **basis**: the view, the period, the currency, the as-of
   date, gross or net, the set of rows and a threshold. How a figure is
-  computed sits behind the **ⓘ beside the section's heading** (on Cash
-  flow, the facet's ⓘ): the contribution's formula, the p. a. rule of the
+  computed sits behind the **ⓘ beside the section's heading**: the contribution's formula, the p. a. rule of the
   closed trades, the rule that makes a dated range due. Every ⓘ opens where
   it can be read — below its mark when there is no room above, and never
   past the screen's edge, also on a phone — and **Escape** closes it and

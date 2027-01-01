@@ -91,8 +91,8 @@ const HEIGHT = 900;
 // choice: `PortfolixirWeb.Locale` reads Accept-Language), and the words a
 // step looks for on the page.
 const LANGUAGES = {
-  de: { locale: "de-DE", holdings: "Bestände", securityMerge: "Wertpapier" },
-  en: { locale: "en-US", holdings: "Holdings", securityMerge: "Security" },
+  de: { locale: "de-DE", holdings: "Bestände", cashflow: "Cashflow", securityMerge: "Wertpapier" },
+  en: { locale: "en-US", holdings: "Holdings", cashflow: "Cash flow", securityMerge: "Security" },
 };
 const THEMES = ["light", "dark"];
 
@@ -303,9 +303,12 @@ async function capture(lang, theme) {
   await visit(page, "/portfolio");
   await windowShotAt(page, name("lookup-exchange-rates"), "#portfolio-data-quality");
 
-  // Cash flow -> Trades.
-  await visit(page, "/cashflow?tab=realized");
-  await pageShot(page, name("income"));
+  // The starter dashboard „Cashflow“: its first section, a year open.
+  const cashflow = await idOf(page, "/dashboards/", words.cashflow);
+  await visit(page, `/dashboards/${cashflow}`);
+  await page.locator('[data-widget-kind="income"] .years-table__toggle').first().click();
+  await settle(page);
+  await windowShot(page, name("cash-flow"));
 
   await visit(page, "/securities");
   await windowShot(page, name("lookup-securities"));

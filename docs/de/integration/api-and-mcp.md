@@ -3989,7 +3989,8 @@ Beispiel-Payloads für Konten:
   ausgeschlossen und benannt** (`excluded`: `count` + `securities`) — nie zum
   Kurs eines Nachbardatums konvertiert, nie still verworfen. Die Payload
   trägt `computation_basis` (Serie, Fenster, Referenz, Lücken) und eine
-  `conversion_note`; die menschliche Sicht ist `/cashflow?tab=realized`.
+  `conversion_note`; die menschliche Sicht ist der Abschnitt **Trades**
+  (`realized_gains`) des Dashboards Cashflow.
   `limit` begrenzt die Jahresmatrix auf ihre neuesten Jahre (Standard 100,
   max. 1000); `computation_basis.window` nennt den Schnitt, wenn Jahre
   wegfielen, und die Antwort nennt das angewandte `limit`.
@@ -4176,7 +4177,7 @@ Beispiel-Payloads für Konten:
   Auszahlungen und Netto. Bewusst enger als das `invested_capital` des
   Performance-Laufs, das zusätzlich ein-/ausgelieferte Wertpapiere zum
   Marktwert und Saldo-Snapshot-Residuen zählt — der Unterschied steht in
-  `computation_basis.excludes`. FX-Basis wie in der Schwester-Facette:
+  `computation_basis.excludes`. FX-Basis wie in der Schwester-Lesung:
   EUR-Hub zum Kurs des eigenen Buchungstags, unkonvertierbare Flüsse
   ausgeschlossen und nach Verrechnungskonto benannt. Jeder Fluss wird in der
   Währung seines Verrechnungskontos gelesen, nie in der der Buchung: eine in
@@ -4188,7 +4189,8 @@ Beispiel-Payloads für Konten:
   eigenes `net` als Decimal-String
   (`{"deposits": "500", "withdrawals": "2600", "net": "-2100"}`), und
   `computation_basis.totals` nennt, wie das Netto eines Monats und eines
-  Jahres gebildet wird. Die menschliche Sicht ist `/cashflow?tab=flows`.
+  Jahres gebildet wird. Die menschliche Sicht ist der
+  Abschnitt **Ein- & Auszahlungen** (`external_flows`).
   `limit` begrenzt die Jahresmatrix auf ihre neuesten Jahre (Standard 100,
   max. 1000); `computation_basis.window` nennt den Schnitt, wenn Jahre
   wegfielen, und die Antwort nennt das angewandte `limit`.
@@ -4206,7 +4208,7 @@ Beispiel-Payloads für Konten:
   eines Kaufs **enthält** seine Nebenbeträge, das eines Verkaufs ist um sie
   **gemindert**, eine Bruttosumme beschriebe also etwas anderes. Diese Regel
   steht in `computation_basis.series`. FX-Basis wie in den
-  Schwester-Facetten: EUR-Hub zum Kurs des eigenen Buchungstags,
+  Schwester-Lesungen: EUR-Hub zum Kurs des eigenen Buchungstags,
   unkonvertierbare Kosten ausgeschlossen und nach **Währung** benannt. Seit
   Issue #1107 wird jeder Kostenbetrag in der Währung seines
   Verrechnungskontos gelesen, der Währung des Geldbeins, zu dem er gehört,
@@ -4217,7 +4219,7 @@ Beispiel-Payloads für Konten:
   ohne Verrechnungskonto wird in ihrer eigenen gelesen.
   `computation_basis.currency` nennt die Regel. Ein Kostenbetrag mit Datum
   nach heute steht bis zu seinem Tag in keiner Zahl (Issue #1689). Die
-  menschliche Sicht ist `/cashflow?tab=costs`.
+  menschliche Sicht ist der Abschnitt **Kosten** (`costs`).
   `limit` begrenzt die Jahresmatrix auf ihre neuesten Jahre (Standard 100,
   max. 1000); `computation_basis.window` nennt den Schnitt, wenn Jahre
   wegfielen, und die Antwort nennt das angewandte `limit`.
@@ -4270,8 +4272,8 @@ Beispiel-Payloads für Konten:
   `booked_price`) sagt das. Kein Feld fällt ein Urteil. Eine ungültige ID,
   ein ungültiges Datum, `limit` oder `benchmark` ergibt `422` mit ihrem
   Namen, `to` vor `from` `422` auf `to`; eine unbekannte ID ergibt keine
-  Zeilen. Die Ansicht für den Menschen ist **Nach dem Verkauf** unter der
-  Trade-Liste von `/cashflow?tab=realized` und im Trades-Tab eines
+  Zeilen. Die Ansicht für den Menschen ist der Abschnitt **Nach dem
+  Verkauf** (`sale_hindsight`) und dieselbe Tabelle im Trades-Tab eines
   Wertpapiers (Sprint 26), berechnet von derselben Funktion.
 
   **Was ein Umschichten kostete** (`include=reinvestment`; I18 Modus 3,
@@ -6271,7 +6273,7 @@ Scope-Leiter).
   (`eurofxref-hist.xml`) über denselben Upsert-Pfad aus: jeden
   veröffentlichten Tag auf einmal, sodass eine datierte Umrechnung (ein
   realisierter Gewinn, eine Kosten- oder Flussbuchung, die die
-  Cashflow-Facetten wegen eines fehlenden Buchungstagskurses ausgeschlossen
+  Cashflow-Lesungen wegen eines fehlenden Buchungstagskurses ausgeschlossen
   und benannt haben) ihren Kurs findet. Die Regel zur Kursverfügbarkeit
   bleibt unverändert — ein Tag, den die EZB nicht veröffentlicht hat (ein
   Wochenende, eine nicht gelistete Währung), bleibt ausgeschlossen und

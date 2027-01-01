@@ -3634,7 +3634,8 @@ Example account payloads:
   `excluded` (`count` + `securities`) — never converted at a neighbouring
   date's rate, never silently dropped. The payload carries
   `computation_basis` (series, window, reference, gaps) and a
-  `conversion_note`; the human view is `/cashflow?tab=realized`.
+  `conversion_note`; the human view is the section **Trades**
+  (`realized_gains`) of the dashboard Cash flow.
   `limit` bounds the annual matrix to its newest years (default 100, max
   1000); `computation_basis.window` names the cut when years were dropped, and
   the answer echoes the applied `limit`.
@@ -3808,7 +3809,7 @@ Example account payloads:
   withdrawals and a net. Deliberately narrower than the performance walk's
   `invested_capital`, which additionally counts securities delivered in/out
   at market value and balance-snapshot residuals — the difference is stated
-  in `computation_basis.excludes`. FX basis as in the sibling facet: EUR hub
+  in `computation_basis.excludes`. FX basis as in the sibling read: EUR hub
   at the rate stored on each flow's own booking date, unconvertible flows
   excluded and named by their cash account. Each flow is read in its cash
   account's currency, never the booking's: a deposit booked in another
@@ -3819,7 +3820,7 @@ Example account payloads:
   `deposits` and `withdrawals`, a Decimal string
   (`{"deposits": "500", "withdrawals": "2600", "net": "-2100"}`), and
   `computation_basis.totals` states how a month's and a year's are formed.
-  The human view is `/cashflow?tab=flows`.
+  The human view is the section **Deposits & withdrawals** (`external_flows`).
   `limit` bounds the annual matrix to its newest years (default 100, max
   1000); `computation_basis.window` names the cut when years were dropped, and
   the answer echoes the applied `limit`.
@@ -3834,7 +3835,7 @@ Example account payloads:
   with `tax_refund` netted against taxes; gross amounts are never summed —
   a buy's gross **includes** its legs while a sell's is **net** of them, so
   a gross sum would describe something else. The legs-not-gross rule is
-  stated in `computation_basis.series`. FX basis as in the sibling facets:
+  stated in `computation_basis.series`. FX basis as in the sibling reads:
   EUR hub at the rate stored on each booking's own date, unconvertible costs
   excluded and named by their **currency**. Since issue #1107 each cost is
   read in its cash account's currency, the currency of the cash leg it is
@@ -3843,7 +3844,8 @@ Example account payloads:
   from the security's, and an unconvertible one is named by the cash
   account's currency; a booking without a cash account is read in its own.
   `computation_basis.currency` states the rule. A cost dated after today is
-  in no figure until its day (issue #1689). The human view is `/cashflow?tab=costs`.
+  in no figure until its day (issue #1689). The human view is
+  the section **Costs** (`costs`).
   `limit` bounds the annual matrix to its newest years (default 100, max
   1000); `computation_basis.window` names the cut when years were dropped, and
   the answer echoes the applied `limit`.
@@ -3889,8 +3891,8 @@ Example account payloads:
   `computation_basis` (input series, window, reference, gaps, `price_only`,
   `sales`, `booked_price`) says so. No field gives a verdict. A malformed id,
   date, `limit` or `benchmark` answers `422` naming it, `to` before `from`
-  `422` on `to`; an unknown id answers no rows. The human view is **After
-  the sale** under the trades list of `/cashflow?tab=realized` and on a
+  `422` on `to`; an unknown id answers no rows. The human view is the
+  section **After the sale** (`sale_hindsight`) and the same table on a
   security's Trades tab (Sprint 26), computed by the same function.
 
   **What a switch cost** (`include=reinvestment`; I18 mode 3, ADR-0057):
@@ -4434,7 +4436,7 @@ Example account payloads:
   2026-11-04) reports what the frictionless benchmark never pays: the
   `fees` and the `taxes` the real portfolio booked in the
   `requested_window`, both days included, as Decimal strings in the base
-  currency, by the cost facet's rule (`GET /api/v1/costs`: the fee and tax
+  currency, by the cost read's rule (`GET /api/v1/costs`: the fee and tax
   legs of any booking plus the standalone `fee` and `tax` bookings,
   `tax_refund` netted against the taxes, each converted at the EUR-hub rate
   stored on its own booking date). A cost counts where the cash account
@@ -5701,7 +5703,7 @@ level (d)).
   nothing in the past. `scope=history` (issue #737, Sprint 9 D-1) runs the
   **one-shot backfill** of the historical ECB series (`eurofxref-hist.xml`)
   through the same upsert path: every published day at once, so a dated
-  conversion (a realized gain, a cost or a flow the Cash-flow facets excluded
+  conversion (a realized gain, a cost or a flow the cash-flow reads excluded
   and named for a missing booking-date rate) can find its rate. The
   rate-availability rule is unchanged — a day the ECB did not publish (a
   weekend, a currency it does not list) stays excluded and named; the
