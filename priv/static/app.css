@@ -16365,12 +16365,6 @@ a.widget__menu-option {
     flex: none;
   }
 
-  /* A body that asked its tile's height of a row („Crashes im
-     Vergleich“'s rows by `crash-rows`) is as high as its content. */
-  .dashboard-grid > .dashboard-widget.is-full[data-widget-kind="crashes"] > [data-slot="body"] {
-    container: tile / inline-size;
-  }
-
   /* Its plot at the full size's height (as the section's stacked plot,
      the block „S41 N“): 35 % of the tile's width, at least the narrow
      rule's of 2026-12-10 (56 %, 160 to 280 px, the S39 W2 block) and at
@@ -16460,16 +16454,11 @@ a.widget__menu-option {
    F-4): a name the tile shortens to „…“ for want of room stands whole
    at the full size, wrapping between its words; a figure keeps its one
    line. */
-.dashboard-grid > .dashboard-widget.is-full :is(.widget-row__label.is-one-line, .widget-due__name, .widget-short__name, .widget-short__line > span, .widget-crash-table__name, table > tbody :is(th, td):not(.num)) {
+.dashboard-grid > .dashboard-widget.is-full :is(.widget-row__label.is-one-line, .widget-due__name, .widget-short__name, .widget-short__line > span, table > tbody :is(th, td):not(.num)) {
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
   overflow-wrap: break-word;
-}
-
-.dashboard-grid > .dashboard-widget.is-full .widget-crash-table__name {
-  width: auto;
-  min-width: 0;
 }
 
 /* --- S41 F3 end --- */
@@ -17482,8 +17471,7 @@ a.widget__menu-option {
   height: 32px;
 }
 
-.widget-drift-table,
-.widget-crash-table {
+.widget-drift-table {
   width: 100%;
   font-size: 13px;
 }
@@ -17768,189 +17756,6 @@ a.widget__menu-option {
   }
 }
 /* --- S39 R1 end --- */
-
-/* --- S39 R2 begin --- */
-/* „Erholer nach Crashes“ L and XL (board 11 ⑤; Sprint 39 R2: ADR-0062's
-   amendment of 2026-12-08, point 2, and of 2026-12-10, point 4; board 03
-   of ux-design-2026-12-08-sprint38/ and board 02, rule 4, of
-   ux-design-2026-12-10-sprint39/). A column per window that has an
-   answer, the columns sharing the body's full width whatever their count
-   (one takes it all, where a fixed three left one in a third); each
-   column's heading, its span line and its rows on the same lines as its
-   neighbours' (a subgrid of three rows). A name in more than one column
-   marked quietly. */
-.widget-rebounders {
-  display: grid;
-  grid-template-rows: auto auto auto;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 0 var(--space-4);
-  align-content: start;
-  min-width: 0;
-}
-
-.widget-rebounders__list {
-  display: grid;
-  grid-row: span 3;
-  grid-template-rows: subgrid;
-  min-width: 0;
-}
-
-/* The window's name on one line, cut with an ellipsis and whole in its
-   tooltip, so a long name moves no column's rows down. */
-.widget-rebounders__window {
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 16px;
-  letter-spacing: 0.04em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.widget-rebounders__span {
-  margin: 0 0 var(--space-2);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-/* The rows are the container their column's width is asked of (a
-   column of an L holding three windows is 97 px at a 757 px window). */
-.widget-rebounders__rows {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  align-content: start;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-  line-height: 18px;
-  container: rebounders-column / inline-size;
-}
-
-/* A row: the name and its figure on one line, the bar under them across
-   the column (board 03), „mehrfach“ between the name and the figure. A
-   grid of its own, so the figure never leaves the name's line: the name
-   takes what the figure and the mark leave it (the closing act of Sprint
-   39 saw the flex row of before keep one letter of a marked name in a
-   column of 131 px, and the figure drop to the line under it). */
-.widget-rebounders__rows > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: baseline;
-  row-gap: 3px;
-  min-width: 0;
-  margin: 0;
-}
-
-.widget-rebounders__rows > li > .widget-rebounders__name {
-  grid-area: 1 / 1;
-}
-
-.widget-rebounders__rows > li > .widget-rebounders__repeated {
-  grid-area: 1 / 2;
-  margin-inline-start: var(--space-2);
-}
-
-.widget-rebounders__rows > li > .num {
-  grid-area: 1 / 3;
-  margin-inline-start: var(--space-2);
-  white-space: nowrap;
-}
-
-.widget-rebounders__rows > li > .widget-rebounders__bar {
-  grid-area: 2 / 1 / 3 / -1;
-}
-
-.widget-rebounders__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.widget-rebounders__repeated {
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-md);
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* In a column under 240 px the word „mehrfach“ would leave a name its
-   first letter: there the mark is a dot of the accent at the start of the
-   bar's line, its word kept for a screen reader and as its tooltip, and
-   every bar of a column that has a mark starts after it, so its bars stay
-   of one length and comparable. The row keeps its height. */
-@container rebounders-column (width < 240px) {
-  .widget-rebounders__rows > li > .widget-rebounders__repeated {
-    grid-area: 2 / 1;
-    align-self: center;
-    justify-self: start;
-    width: 6px;
-    height: 6px;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    border-radius: 50%;
-    background: var(--color-accent);
-    color: transparent;
-    text-indent: 100%;
-  }
-
-  .widget-rebounders__rows:has(.widget-rebounders__repeated) > li > .widget-rebounders__bar {
-    width: auto;
-    margin-inline-start: 12px;
-  }
-}
-
-/* The narrow classes' type step (ADR-0062 §6; the amendment of
-   2026-12-10, point 6). */
-@container dashboard (width < 720px) {
-  .widget-rebounders__rows {
-    gap: 8px;
-    font-size: 15px;
-    line-height: 22px;
-  }
-}
-
-/* Under a tile 440 px wide (the body's own width, `@container tile`: the
-   tile less its 18 px a side) the windows stand one under the other, in
-   their order, each with all its rows (point 4; board 02, rule 4), where
-   the tile grows with its rows: in the two narrow classes. */
-@container tile (width < 404px) {
-  .widget-rebounders {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
-  .widget-rebounders__list {
-    display: block;
-  }
-}
-
-/* On the 12-column grid the tile's height is fixed, and an L of 395 px
-   (an 834 px window) could not hold two windows of seven one under the
-   other, so there the columns stay side by side at every width (the
-   Sprint 39 plan, D-4: where a tile changes its arrangement may move per
-   kind). */
-@container dashboard (width >= 720px) {
-  .widget-rebounders {
-    display: grid;
-  }
-
-  .widget-rebounders__list {
-    display: grid;
-  }
-}
-/* --- S39 R2 end --- */
 
 /* --- S44 W1 begin --- */
 /* „Dips im Vergleich“ L and XL (board ux-design-2027-01-01-sprint44/01 ①;
@@ -18518,14 +18323,11 @@ th .table-sort.dips-sort {
 /* --- S44 W2 end --- */
 
 .widget-drift-table th,
-.widget-drift-table td,
-.widget-crash-table th,
-.widget-crash-table td {
+.widget-drift-table td {
   padding: var(--space-1) var(--space-2);
 }
 
-.widget-drift-table tbody th,
-.widget-crash-table tbody th {
+.widget-drift-table tbody th {
   font-weight: 500;
   text-align: start;
 }
@@ -18582,23 +18384,6 @@ th .table-sort.dips-sort {
   color: var(--color-accent);
   font-weight: 600;
   text-decoration: none;
-}
-
-.widget-crash-table__dates {
-  display: block;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-/* A crash figure never breaks across lines (Sprint 31 closing act, DS5:
-   „−3,1“ stood over „%“ in a narrow cell). */
-.widget-crash-table .num {
-  white-space: nowrap;
-}
-
-.widget-crash-table td[data-role="crash-lowest"] .num {
-  margin-left: var(--space-1);
 }
 
 .widget-drift-hint {
@@ -19521,21 +19306,6 @@ th .table-sort.dips-sort {
 .widget-drift-table__to-target small {
   color: var(--color-text-muted);
   font-size: 11px;
-}
-
-
-.widget-crash-table th,
-.widget-crash-table td {
-  vertical-align: top;
-}
-
-/* The cells pad 6 px a side, as „Größte Einzelpositionen“ pads its cells
-   (2026-12-02); Sprint 38 C2 lays the columns out by the body's width (its
-   block at the end of this file). */
-.dashboard-widget .widget-crash-table th,
-.dashboard-widget .widget-crash-table td {
-  padding-right: 6px;
-  padding-left: 6px;
 }
 
 @container dashboard (width >= 720px) {
@@ -21247,130 +21017,6 @@ th .table-sort.dips-sort {
 }
 /* --- S39 W2 end --- */
 
-
-/* --- S38 C2 begin --- */
-/* „Crashes im Vergleich“ L (Sprint 38 C2; board 03 of
-   ux-design-2026-12-08-sprint38/; board 01, finding 7: names broken into
-   three and four lines): a row is two lines. The window's name and the
-   lowest security's name stand on one line each, a name slot that asks
-   its column for no width of its own, fills the one it gets and gives way
-   with an ellipsis (whole in its tooltip); the dates and the lowest's
-   figure stand whole on the second line and never break, so a column is
-   never narrower than they are. The columns take their shares where that
-   content leaves room (the table lays itself out), and on the grid a
-   narrow body (`@container tile`, the body's own width) leaves „Erholt“
-   out whole, then the lowest, which the companions name for the newest
-   window; off the grid it keeps every column (Sprint 39 W4). */
-.dashboard-widget .widget-crash-table {
-  table-layout: auto;
-}
-
-/* Two lines a row at the table's own line height and 4 px above and
-   under, so four rows and the head stand whole under the figure, its line
-   and its companions: a row is 41.5 px, the head up to three lines 52 px. */
-.dashboard-widget .widget-crash-table :is(thead th, tbody th, tbody td) {
-  padding-top: var(--space-1);
-  padding-bottom: var(--space-1);
-  line-height: 1.3;
-}
-
-/* Where the grid gives the body its height (a dashboard 900 px wide or
-   more: the body sizes no track), a row the body has no room for is left
-   out whole, never cut at its edge: a neighbour's taller companions take
-   the body's room. Under 900 px the body grows with its rows. */
-@container dashboard (width >= 900px) {
-  .dashboard-grid > .dashboard-widget[data-widget-kind="crashes"] > [data-slot="body"] {
-    container: tile crash-rows / size;
-  }
-}
-
-@container crash-rows (height < 220px) {
-  .widget-crash-table tbody > tr:nth-child(n + 4) {
-    display: none;
-  }
-}
-
-@container crash-rows (height < 178px) {
-  .widget-crash-table tbody > tr:nth-child(n + 3) {
-    display: none;
-  }
-}
-
-/* The newest window's name on the figure's line stands whole up to half
-   the line, the benchmark's giving way first: the window names what the
-   figure is, and the footer names the benchmark. */
-.widget-short__line > [data-role="crashes-newest-window"] {
-  flex-shrink: 0;
-  max-width: 50%;
-}
-
-.dashboard-widget .widget-crash-table thead th {
-  white-space: normal;
-  overflow-wrap: normal;
-  hyphens: manual;
-}
-
-.dashboard-widget .widget-crash-table thead th:nth-child(1) {
-  width: 36%;
-}
-
-.dashboard-widget .widget-crash-table thead th:nth-child(2) {
-  width: 18%;
-}
-
-.dashboard-widget .widget-crash-table thead th:nth-child(3) {
-  width: 32%;
-}
-
-.dashboard-widget .widget-crash-table thead th:nth-child(4) {
-  width: 14%;
-}
-
-.widget-crash-table__name {
-  display: block;
-  width: 0;
-  min-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.widget-crash-table__dates,
-.widget-crash-table td[data-role="crash-lowest"] .num {
-  display: block;
-  margin-left: 0;
-  white-space: nowrap;
-}
-
-.widget-crash-table td[data-role="crash-recovered"] {
-  white-space: nowrap;
-}
-
-/* On the grid only (Sprint 39 W4): off the grid no column is left out,
-   and the table is rows (the block „S39 W4“). */
-@container dashboard (width >= 720px) {
-  @container tile (width < 400px) {
-    .widget-crash-table :is(th, td):nth-child(4) {
-      display: none;
-    }
-  }
-
-  @container tile (width < 300px) {
-    .widget-crash-table :is(th, td):nth-child(3) {
-      display: none;
-    }
-  }
-}
-
-@container tile (width < 400px) {
-  .dashboard-widget .widget-crash-table th,
-  .dashboard-widget .widget-crash-table td {
-    padding-right: 4px;
-    padding-left: 4px;
-  }
-}
-/* --- S38 C2 end --- */
-
 /* --- S38 C1 begin --- */
 /* „Allokation und Drift“ L (Sprint 38 C1; board 03 of
    ux-design-2026-12-08-sprint38/; ADR-0062's amendment of 2026-12-08,
@@ -22104,56 +21750,9 @@ th .table-sort.dips-sort {
    3; board ux-design-2026-12-10-sprint39/02, rule 3; Sprint 39 W4): under
    a tile width of 440 px (a body under 404 px, as in the block „S39 W3“)
    a table is rows, and no column a size shows on the grid is left out.
-   Each table is one grid and each of its rows a subgrid of it, so the
-   columns stand under each other; a row's line is drawn under the row,
-   not under each of its cells. The 12-column grid is untouched: every
-   rule here is under a 720 px dashboard. */
-@container dashboard (width < 720px) {
-  @container tile (width < 404px) {
-    .dashboard-widget .widget-crash-table {
-      display: grid;
-    }
-
-    .dashboard-widget .widget-crash-table > :is(thead, tbody) {
-      display: contents;
-    }
-
-    .dashboard-widget .widget-crash-table tr {
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
-      align-items: baseline;
-      border-bottom: 1px solid var(--color-border);
-    }
-
-    .dashboard-widget .widget-crash-table :is(th, td) {
-      display: block;
-      width: auto;
-      border-bottom: 0;
-    }
-
-    /* „Crashes im Vergleich“ L: the window's name and dates with the
-       benchmark's fall beside them, the lowest security with its fall and
-       „Erholt“ on the row's second line; the head the same way. */
-    .dashboard-widget .widget-crash-table {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .dashboard-widget .widget-crash-table thead th:nth-child(n) {
-      width: auto;
-    }
-
-    .dashboard-widget .widget-crash-table :is(th, td):nth-child(3) {
-      grid-row: 2;
-      grid-column: 1;
-    }
-
-    .dashboard-widget .widget-crash-table :is(th, td):nth-child(4) {
-      grid-row: 2;
-      grid-column: 2;
-    }
-  }
-}
+   Each table's own block says how („Abstand zum Hoch“, „Dips im
+   Vergleich“); the 12-column grid is untouched, every such rule stands
+   under a 720 px dashboard. */
 
 /* „Abseits des Ziels“ L on the grid: the category keeps its room before
    the decorative drift bar, which takes what is left, 24 px at least; a
@@ -22315,16 +21914,6 @@ th .table-sort.dips-sort {
       padding-right: 4px;
       padding-left: 4px;
     }
-  }
-
-  /* „Crashes im Vergleich“ L: the windows and their figures; the dates
-     under a window at 13 px. */
-  .dashboard-widget .widget-crash-table tbody :is(th, td) {
-    font-size: 16px;
-  }
-
-  .dashboard-widget .widget-crash-table__dates {
-    font-size: 13px;
   }
 
   /* „Wertentwicklung nach Kategorien“ XL: its legend's rows, the name

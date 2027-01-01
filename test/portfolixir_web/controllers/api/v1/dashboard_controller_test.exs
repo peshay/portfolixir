@@ -286,6 +286,11 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
            %{"index" => 1, "field" => "col", "reason" => "off_grid"}, "is off the grid"},
           {[due, due], %{"index" => 1, "field" => "col", "reason" => "overlap", "other" => 0},
            "overlaps another widget"},
+          # Sprint 44 W3: a layout kept since before the kind dips.
+          {[due, item("rebounders", "L", 1, 3)],
+           %{"index" => 1, "field" => "kind", "reason" => "replaced_kind"},
+           "was replaced by the widget kind dips: crashes is dips, and rebounders is dips " <>
+             "with settings.mode recovery"},
           {%{"0" => due}, %{"index" => nil, "field" => nil, "reason" => "not_a_list"},
            "must be a list of widgets"}
         ] do
@@ -476,11 +481,11 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   # - Asked for wrongly, it answers 422 naming the field, and nothing is
   #   written.
   test "arrange: push makes room for the changed item", %{conn: conn} do
-    [snapshots, movers, crashes] =
+    [snapshots, movers, dips] =
       before = [
         item("snapshots", "S", 1, 1),
         item("movers", "L", 1, 3),
-        item("crashes", "L", 7, 3)
+        item("dips", "L", 7, 3)
       ]
 
     stored = dashboard!("Arranged", before)
@@ -494,7 +499,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
         "/api/v1/dashboards/#{stored.id}",
         %{
           "name" => stored.name,
-          "layout" => [widened, movers, crashes],
+          "layout" => [widened, movers, dips],
           "lock_version" => 1,
           "arrange" => "push",
           "arranged_index" => index
@@ -506,9 +511,9 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     assert %{"errors" => %{"arranged_index" => [_]}} = arrange.(3, 422)
     assert Dashboards.get_dashboard(stored.id) == stored
 
-    # Tops und Flops moves on to column 7 of row 3, and Crashes, whose place
+    # Tops und Flops moves on to column 7 of row 3, and the dips, whose place
     # that is, under Snapshots; then Tops und Flops floats to row 1.
-    arranged = [widened, item("movers", "L", 7, 1), item("crashes", "L", 1, 5)]
+    arranged = [widened, item("movers", "L", 7, 1), item("dips", "L", 1, 5)]
 
     assert %{"data" => %{"layout" => answered, "lock_version" => 2}} = arrange.(0, 200)
     assert Enum.map(answered, &Map.drop(&1, ~w(title source))) == arranged

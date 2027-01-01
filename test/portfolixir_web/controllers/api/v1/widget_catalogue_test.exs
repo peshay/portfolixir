@@ -105,9 +105,9 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
     assert sizes["off_target"] == ["S", "M", "L"]
     assert sizes["movers"] == ["S", "M", "L"]
 
-    crashes = Enum.find(data["widgets"], &(&1["key"] == "crashes"))
-    assert crashes["period"] == "none"
-    assert crashes["scope"] == "none"
+    due = Enum.find(data["widgets"], &(&1["key"] == "due"))
+    assert due["period"] == "none"
+    assert due["scope"] == "none"
 
     for kind <- data["widgets"] do
       {:ok, registered} = Widgets.fetch(kind["key"])

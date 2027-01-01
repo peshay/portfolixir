@@ -21,8 +21,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashWindows do
   (`dom_id/1`) and hands it to the section as `choice`; the window's
   select stays in the body, the section's own.
 
-  „Crashes im Vergleich“ (`crashes`, L) stays its compact relative: the
-  windows side by side, one figure each.
+  „Dips im Vergleich“ (`dips`) is its compact relative: the falls side by
+  side, a figure per security.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext

@@ -30,10 +30,10 @@ defmodule PortfolixirWeb.DashboardEditTest do
     :ok
   end
 
-  # „Wertentwicklung“ and „Tops und Flops“ beside each other, „Crashes im
+  # „Wertentwicklung“ and „Tops und Flops“ beside each other, „Dips im
   # Vergleich“ under the first.
   defp three,
-    do: [item("performance", "L", 1, 1), item("movers", "L", 7, 1), item("crashes", "L", 1, 5)]
+    do: [item("performance", "L", 1, 1), item("movers", "L", 7, 1), item("dips", "L", 1, 5)]
 
   defp press(view, kind, role), do: view |> element(at(kind, role)) |> render_click()
 
@@ -124,11 +124,11 @@ defmodule PortfolixirWeb.DashboardEditTest do
     refute has_element?(view, "[data-role='edit-handle']")
     assert has_element?(view, "#dashboard-edit-status[role='status'][aria-live='polite']")
 
-    assert attribute(view, at("crashes", "section-info") <> " > summary", "aria-label") ==
-             "Zu „Crashes im Vergleich“"
+    assert attribute(view, at("dips", "section-info") <> " > summary", "aria-label") ==
+             "Zu „Dips im Vergleich“"
 
-    assert attribute(view, at("crashes", "widget-menu") <> " > summary", "aria-label") ==
-             "Menü für „Crashes im Vergleich“"
+    assert attribute(view, at("dips", "widget-menu") <> " > summary", "aria-label") ==
+             "Menü für „Dips im Vergleich“"
 
     press(view, "edit-start")
     page = document(view)
@@ -140,7 +140,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     assert attribute(page, "[data-role='dashboard-grid']", "data-editing") == "true"
     assert bar(page) =~ "Bearbeiten"
 
-    for kind <- ~w(performance movers crashes sale_review),
+    for kind <- ~w(performance movers dips sale_review),
         role <- ~w(edit-handle edit-remove),
         do: assert([_one] = Floki.find(page, at(kind, role)), "#{kind} #{role}")
 
@@ -152,16 +152,16 @@ defmodule PortfolixirWeb.DashboardEditTest do
     assert sizes.("performance") == [{"S", false}, {"L", true}, {"XL", false}, {"Zeile", false}]
     assert sizes.("movers") == [{"S", false}, {"M", false}, {"L", true}]
     assert sizes.("sale_review") == [{"L", false}, {"Zeile", true}]
-    assert sizes.("crashes") == []
+    assert sizes.("dips") == [{"L", true}, {"XL", false}]
 
-    assert attribute(page, at("crashes", "edit-up"), "aria-label") ==
-             "Crashes im Vergleich nach oben verschieben"
+    assert attribute(page, at("dips", "edit-up"), "aria-label") ==
+             "Dips im Vergleich nach oben verschieben"
 
-    assert attribute(page, at("crashes", "edit-down"), "aria-label") ==
-             "Crashes im Vergleich nach unten verschieben"
+    assert attribute(page, at("dips", "edit-down"), "aria-label") ==
+             "Dips im Vergleich nach unten verschieben"
 
     assert [_mark] = Floki.find(page, at("performance", "widget-period"))
-    assert Floki.find(page, at("crashes", "widget-period")) == []
+    assert Floki.find(page, at("dips", "widget-period")) == []
 
     assert text(page, "[data-role='edit-catalogue'] h2") == "Widget hinzufügen"
 
@@ -211,25 +211,25 @@ defmodule PortfolixirWeb.DashboardEditTest do
   test "keys, a drop and the buttons take a step, said at its widget", %{conn: conn} do
     dashboard = dashboard!("Alpha", three())
     view = open_editing(conn, dashboard)
-    [performance, movers, crashes] = Enum.map(~w(performance movers crashes), &item_key(view, &1))
-    kinds = ~w(performance movers crashes)
+    [performance, movers, dips] = Enum.map(~w(performance movers dips), &item_key(view, &1))
+    kinds = ~w(performance movers dips)
 
-    key(view, "crashes", "ArrowRight")
+    key(view, "dips", "ArrowRight")
     assert places(view, kinds) == [{1, 1, "L"}, {7, 1, "L"}, {2, 5, "L"}]
 
     assert notes(view) ==
-             [{"crashes", "Crashes im Vergleich nach rechts verschoben, Spalte 2, Zeile 5", true}]
+             [{"dips", "Dips im Vergleich nach rechts verschoben, Spalte 2, Zeile 5", true}]
 
     assert_push_event(view, "dashboard-edit-focus", %{
-      ids: ["dashboard-edit-handle-" <> ^crashes | _]
+      ids: ["dashboard-edit-handle-" <> ^dips | _]
     })
 
-    key(view, "crashes", "ArrowLeft")
-    assert place(view, "crashes") == {1, 5, "L"}
+    key(view, "dips", "ArrowLeft")
+    assert place(view, "dips") == {1, 5, "L"}
 
     key(view, "performance", "ArrowDown")
     assert places(view, kinds) == [{1, 2, "L"}, {7, 1, "L"}, {7, 5, "L"}]
-    assert moved(view) == ["crashes"]
+    assert moved(view) == ["dips"]
     assert [{"performance", "Wertentwicklung nach unten verschoben" <> _, true}] = notes(view)
 
     key(view, "performance", "ArrowUp")
@@ -259,29 +259,29 @@ defmodule PortfolixirWeb.DashboardEditTest do
                 "Tops und Flops an Spalte 7, Zeile 5 gesetzt · 1 Widget ist nachgerückt", true}
              ]
 
-    press(view, "crashes", "edit-up")
+    press(view, "dips", "edit-up")
     assert places(view, kinds) == [{1, 5, "L"}, {7, 5, "L"}, {1, 1, "L"}]
 
     assert notes(view) ==
-             [{"crashes", "Crashes im Vergleich nach oben verschoben, Position 1 von 3", true}]
+             [{"dips", "Dips im Vergleich nach oben verschoben, Position 1 von 3", true}]
 
     assert_push_event(view, "dashboard-edit-focus", %{
-      ids: ["dashboard-edit-up-" <> ^crashes, "dashboard-edit-handle-" <> ^crashes | _]
+      ids: ["dashboard-edit-up-" <> ^dips, "dashboard-edit-handle-" <> ^dips | _]
     })
 
-    press(view, "crashes", "edit-down")
+    press(view, "dips", "edit-down")
     assert places(view, kinds) == [{1, 1, "L"}, {7, 5, "L"}, {1, 5, "L"}]
 
     assert_push_event(view, "dashboard-edit-focus", %{
-      ids: ["dashboard-edit-down-" <> ^crashes | _]
+      ids: ["dashboard-edit-down-" <> ^dips | _]
     })
 
-    key(view, "crashes", "Delete")
+    key(view, "dips", "Delete")
     refute has_element?(view, "[data-widget-kind='crashes']")
     assert place(view, "movers") == {7, 1, "L"}
 
     assert notes(view) ==
-             [{"movers", "Crashes im Vergleich entfernt · 1 Widget ist nachgerückt", true}]
+             [{"movers", "Dips im Vergleich entfernt · 1 Widget ist nachgerückt", true}]
 
     assert_push_event(view, "dashboard-edit-focus", %{
       ids: ["dashboard-edit-handle-" <> ^movers | _]
@@ -416,11 +416,11 @@ defmodule PortfolixirWeb.DashboardEditTest do
   test "a size is said at the widget, and „Rückgängig“ takes it back", %{conn: conn} do
     dashboard = dashboard!("Alpha", three())
     view = open_editing(conn, dashboard)
-    kinds = ~w(performance movers crashes)
+    kinds = ~w(performance movers dips)
 
     size(view, "performance", "XL")
     assert places(view, kinds) == [{1, 1, "XL"}, {1, 5, "L"}, {7, 5, "L"}]
-    assert moved(view) == ["crashes", "movers"]
+    assert moved(view) == ["dips", "movers"]
 
     assert has_element?(
              view,
@@ -453,16 +453,16 @@ defmodule PortfolixirWeb.DashboardEditTest do
     press(view, "performance", "edit-undo")
     assert places(view, kinds) == [{1, 1, "L"}, {7, 1, "L"}, {1, 5, "L"}]
     assert notes(view) == [{"performance", "Letzter Schritt rückgängig gemacht", false}]
-    assert moved(view) == ["crashes", "movers"]
+    assert moved(view) == ["dips", "movers"]
 
-    key(view, "crashes", "ArrowRight")
-    assert place(view, "crashes") == {2, 5, "L"}
+    key(view, "dips", "ArrowRight")
+    assert place(view, "dips") == {2, 5, "L"}
     assert moved(view) == []
 
     for _once_and_again <- 1..2 do
       render_hook(view, "edit_undo", %{})
-      assert place(view, "crashes") == {1, 5, "L"}
-      assert notes(view) == [{"crashes", "Letzter Schritt rückgängig gemacht", false}]
+      assert place(view, "dips") == {1, 5, "L"}
+      assert notes(view) == [{"dips", "Letzter Schritt rückgängig gemacht", false}]
     end
 
     assert bar(view) == ""
@@ -546,14 +546,14 @@ defmodule PortfolixirWeb.DashboardEditTest do
     assert [%{operation: :create}, %{operation: :update, actor_type: :owner_ui}] = entries
     assert stored(dashboard).lock_version == dashboard.lock_version + 1
 
-    # Removing Wertentwicklung closed its gap: Crashes im Vergleich and Tops
+    # Removing Wertentwicklung closed its gap: Dips im Vergleich and Tops
     # und Flops floated up; Snapshots took the first free place.
     assert stored(dashboard).layout ==
-             [item("movers", "S", 1, 1), item("crashes", "L", 7, 1), item("snapshots", "S", 4, 1)]
+             [item("movers", "S", 1, 1), item("dips", "L", 7, 1), item("snapshots", "S", 4, 1)]
 
     refute has_element?(view, "[data-role='edit-handle']")
     assert has_element?(view, "[data-role='edit-start']")
-    assert has_element?(view, at("crashes", "widget-menu"))
+    assert has_element?(view, at("dips", "widget-menu"))
     assert bar(view) == "Dashboard gespeichert."
 
     press(view, "edit-start")
@@ -670,7 +670,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
     assert texts(view, "[data-role='edit-stale'] [data-role='stored-item']") == [
              "Wertentwicklung L · Spalte 1, Zeile 1",
-             "Crashes im Vergleich L · Spalte 1, Zeile 5",
+             "Dips im Vergleich L · Spalte 1, Zeile 5",
              "Tops und Flops L · Spalte 7, Zeile 7"
            ]
 
@@ -695,7 +695,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
     # The edit's own layout: the step closed the agent's gap above row 7, and
     # the agent's later row 8 was not taken over.
-    assert %{name: "Agent's", lock_version: version, layout: [performance, movers, _crashes]} =
+    assert %{name: "Agent's", lock_version: version, layout: [performance, movers, _dips]} =
              stored(dashboard)
 
     assert version == agents.lock_version + 1

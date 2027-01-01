@@ -103,7 +103,6 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
 
   # The texts with an arrow in a widget's source that name no link.
   @no_link %{
-    {"live/dashboard/widgets/crashes.ex", "%{start} → %{low}"} => "a window's high and its low",
     {"live/dashboard/widgets/snapshot_comparison.ex",
      "Buy-and-hold of the holdings frozen on %{date}: %{then} → %{today} %{currency}"} =>
       "a value then and the value today",

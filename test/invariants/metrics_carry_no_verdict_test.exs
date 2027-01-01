@@ -111,7 +111,7 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
     {"the widget catalogue and the starters", ["/widgets", "/dashboards/:id"], :widgets,
      ~w(widgets title_key sizes source routes function period periods param values ranges
         translated scope compact full_form groups grid max_items layout settings name subtitle),
-     ["note: The three newest windows of GET /api/v1/"]}
+     []}
   ]
 
   # What reads of one resource say alike in their own prose: a holding, an

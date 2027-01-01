@@ -52,8 +52,7 @@ Only a name (a security's, a category's, a crash window's) may end in
 Since Sprint 38 the large widgets with a chart, and those of the template
 "Overview", draw their whole size: a figure and its companions above the
 course, the table or the list, which fills the tile; since Sprint 39
-"Distance to high" L, "Rebounders after crashes" L and XL and "Portfolio
-metrics" M do too.
+"Distance to high" L and "Portfolio metrics" M do too.
 
 ## On a phone
 
@@ -504,34 +503,6 @@ the top.
 <figcaption>L</figcaption>
 </figure>
 
-## Crashes compared
-
-`crashes` · sizes L
-
-The crash benchmark's windows, newest first: each window's fall and the
-lowest return over it among the securities held today or in the whole
-catalogue (the switch in the head), and when it recovered. **L** the
-benchmark's fall in the newest window as the figure, the benchmark and
-that window on its line, the number of windows, the newest window's
-lowest and how many of the detected windows recovered (a manual window
-carries no recovery) beside each other, and a table of the four
-newest windows, two lines a row: the window's name and the lowest
-security's name on one line each, the dates and the lowest's figure
-under them.
-
-**Source:**
-
-- `GET /api/v1/crashes`
-- `GET /api/v1/crashes/:key/rankings`
-
-<figure class="widget-gallery">
-<picture>
-<source srcset="/assets/widgets/crashes-l-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/crashes-l-light.png 2x" src="/assets/widgets/crashes-l-light.png" alt="Crashes compared at L" loading="lazy">
-</picture>
-<figcaption>L</figcaption>
-</figure>
-
 ## Bitcoin cycle
 
 `bitcoin_cycle` · sizes L, XL
@@ -696,9 +667,9 @@ of 5". A cell's shade follows its figure. A column's head sorts. **XL**
 draws the six newest falls, **L** the three newest; both count over the
 same six. The switches: fell or recovered, falls from 5 % or from 10 %, held
 today or the whole catalogue; an L keeps the last two in its ⋯ menu. On a
-phone three securities, each its name and count over its three newest falls.
-A count of past falls says nothing about the next one; survivorship is
-named behind ⓘ.
+phone the same rows and the same falls: a security's name and count on one
+line, its falls under them. A count of past falls says nothing about the
+next one; survivorship is named behind ⓘ.
 
 **Source:**
 
@@ -720,44 +691,6 @@ named behind ⓘ.
 </picture>
 <figcaption>XL</figcaption>
 </figure>
-
-## Rebounders after crashes
-
-`rebounders` · sizes L, XL
-
-After each of the last three crash windows whose fall has ended, the
-securities that rose most from their own low within three months, each
-with its bar; held today or the whole catalogue (the switch in the head).
-**L** and **XL** a column per window that has an answer, the columns
-sharing the tile's width: up to seven rows a column, three where an L
-holds three windows; "several" marks a name in more than one column. A
-window no security answered draws no column. On a narrow tile the columns
-stand one under the other. Not a forecast; survivorship is named behind
-ⓘ.
-
-**Source:**
-
-- `GET /api/v1/crashes`
-- `GET /api/v1/crashes/:key/rankings`
-- `GET /api/v1/views/:view_id/valuation`
-
-<figure class="widget-gallery">
-<picture>
-<source srcset="/assets/widgets/rebounders-l-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/rebounders-l-light.png 2x" src="/assets/widgets/rebounders-l-light.png" alt="Rebounders after crashes at L" loading="lazy">
-</picture>
-<figcaption>L</figcaption>
-</figure>
-
-<figure class="widget-gallery">
-<picture>
-<source srcset="/assets/widgets/rebounders-xl-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/rebounders-xl-light.png 2x" src="/assets/widgets/rebounders-xl-light.png" alt="Rebounders after crashes at XL" loading="lazy">
-</picture>
-<figcaption>XL</figcaption>
-</figure>
-
-<!-- S32 W2 begin -->
 
 ## Key figures line
 
@@ -932,7 +865,7 @@ securities, in the depot or the whole catalogue, the window line and the
 ranked list, each as the rankings read answers it. The list and the
 securities are the switches in the widget's head, the window's choice is
 in its body. Your choice stays in the widget while the page is open. The crash benchmark and the windows
-are set on the Risk tab, linked. "Crashes compared" (`crashes`) stays its
+are set on the Risk tab, linked. "Dips compared" (`dips`) is its
 compact relative.
 
 **Source:**

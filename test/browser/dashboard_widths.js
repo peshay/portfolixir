@@ -421,9 +421,13 @@ function measure(page, roots, targets = TAP_TARGETS) {
         }
       }
       // A figure drawn on more than one line (DS5: a crash percentage broke
-      // as „−3,1“ over „%“): the distinct line tops of its text.
-      const broken = [...document.querySelectorAll(".widget-crash-table .num")]
-        .filter((el) => el.getClientRects().length > 0)
+      // as „−3,1“ over „%“): the distinct line tops of its text. In „Dips
+      // im Vergleich“ a fall's return is its cell's own text, a rise the
+      // span above its days.
+      const figures = [
+        ...document.querySelectorAll(".dips-cell[data-step]:not(:has(> span)), .dips-cell[data-step] > span")
+      ].filter((el) => el.getClientRects().length > 0);
+      const broken = figures
         .map((el) => {
           const range = document.createRange();
           range.selectNodeContents(el);
@@ -450,6 +454,7 @@ function measure(page, roots, targets = TAP_TARGETS) {
       return {
         tabLabels,
         broken,
+        unmeasured: document.querySelector("[data-widget-kind='dips']") !== null && figures.length === 0,
         // The space between the dashboard's bar and its grid: from the
         // bar's last drawn part to the grid's top.
         band: dashBar && grid && lastInBar ? Math.round(grid.getBoundingClientRect().top - lastInBar.getBoundingClientRect().bottom) : null,
@@ -565,6 +570,7 @@ function wideRules(m, at, grows = false) {
   const errors = pageRules(m, at).concat(headRules(m, at));
   if (m.band !== null && m.band > BAND) errors.push(at + ": " + m.band + " px between the bar and the grid, more than " + BAND);
   for (const f of m.broken) errors.push(at + ": the figure " + JSON.stringify(f.text) + " breaks over " + f.lines + " lines");
+  if (m.unmeasured) errors.push(at + ": no figure of „Dips im Vergleich“ was measured");
   if (!m.grid || m.grid.display !== "grid") return errors.concat([at + ": the dashboard is no grid"]);
   // Sprint 34 G1 (ADR-0062's amendment of 2026-12-03, point 2): the rows
   // are 7rem units of named tracks the tiles share (`[unit]` lines), no

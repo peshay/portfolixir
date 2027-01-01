@@ -56,8 +56,7 @@ sein Link hält ihn ganz.
 Seit Sprint 38 zeichnen die großen Widgets mit einem Chart und die der
 Vorlage „Überblick“ ihre ganze Größe: eine Zahl und ihre Begleiter über dem
 Verlauf, der Tabelle oder der Liste, die die Kachel füllt; seit Sprint 39
-auch „Abstand zum Hoch“ L, „Erholer nach Crashes“ L und XL und
-„Kennzahlen des Portfolios“ M.
+auch „Abstand zum Hoch“ L und „Kennzahlen des Portfolios“ M.
 
 ## Auf einem Telefon
 
@@ -529,34 +528,6 @@ beginnt auf der obersten Ebene.
 <figcaption>L</figcaption>
 </figure>
 
-## Crashes im Vergleich
-
-`crashes` · Größen L
-
-Die Fenster des Crash-Benchmarks, das neueste zuerst: der Fall jedes
-Fensters und die niedrigste Rendite darin unter den heute gehaltenen
-Wertpapieren oder im ganzen Katalog (der Schalter im Kopf), und wann es sich
-erholt hat. **L** der Fall des Benchmarks im neuesten Fenster als Zahl,
-der Benchmark und dieses Fenster in ihrer Zeile, nebeneinander die Zahl
-der Fenster, das Tiefste des neuesten Fensters und wie viele der
-erkannten Fenster sich erholt haben (ein manuelles Fenster trägt keine
-Erholung), und eine Tabelle der vier neuesten Fenster, zwei Zeilen je Fenster:
-der Name des Fensters und der des tiefsten Wertpapiers auf je einer Zeile,
-darunter die Daten und die Zahl des tiefsten.
-
-**Quelle:**
-
-- `GET /api/v1/crashes`
-- `GET /api/v1/crashes/:key/rankings`
-
-<figure class="widget-gallery">
-<picture>
-<source srcset="/assets/widgets/crashes-l-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/crashes-l-light.png 2x" src="/assets/widgets/crashes-l-light.png" alt="Crashes im Vergleich in L" loading="lazy">
-</picture>
-<figcaption>L</figcaption>
-</figure>
-
 ## Bitcoin-Zyklus
 
 `bitcoin_cycle` · Größen L, XL
@@ -726,10 +697,10 @@ Wertpapier weniger fiel als die Benchmark oder vor ihr zurück war: „4 von
 **XL** zeigt die sechs neuesten Rückgänge, **L** die drei neuesten; beide
 zählen über dieselben sechs. Die Schalter: gefallen oder erholt, Rückgänge
 ab 5 % oder ab 10 %, heute gehalten oder der ganze Katalog; ein L hat die
-letzten beiden im ⋯-Menü. Auf dem Telefon drei Wertpapiere, jedes mit Name
-und Zählung über seinen drei neuesten Rückgängen. Wie oft etwas in
-vergangenen Rückgängen zutraf, sagt nichts über den nächsten; die
-Überlebensverzerrung steht hinter ⓘ.
+letzten beiden im ⋯-Menü. Auf dem Telefon dieselben Zeilen und dieselben
+Rückgänge: Name und Zählung eines Wertpapiers auf einer Zeile, seine
+Rückgänge darunter. Wie oft etwas in vergangenen Rückgängen zutraf, sagt
+nichts über den nächsten; die Überlebensverzerrung steht hinter ⓘ.
 
 **Quelle:**
 
@@ -751,45 +722,6 @@ vergangenen Rückgängen zutraf, sagt nichts über den nächsten; die
 </picture>
 <figcaption>XL</figcaption>
 </figure>
-
-## Erholer nach Crashes
-
-`rebounders` · Größen L, XL
-
-Nach jedem der letzten drei Crash-Fenster, deren Fall vorbei ist, die
-Wertpapiere, die binnen drei Monaten am stärksten von ihrem eigenen Tief
-gestiegen sind, jedes mit seinem Balken; heute gehalten oder der ganze
-Katalog (der Schalter im Kopf). **L** und **XL** eine Spalte je Fenster,
-das eine Antwort hat, die Spalten teilen sich die Breite der Kachel: bis
-zu sieben Zeilen je Spalte, drei, wo ein L drei Fenster hält; „mehrfach“
-markiert einen Namen in mehr als einer Spalte. Ein Fenster, auf das kein
-Wertpapier antwortete, zeichnet keine Spalte. Auf einer schmalen Kachel
-stehen die Spalten untereinander. Keine Prognose; das Überlebensbias steht
-hinter ⓘ.
-
-**Quelle:**
-
-- `GET /api/v1/crashes`
-- `GET /api/v1/crashes/:key/rankings`
-- `GET /api/v1/views/:view_id/valuation`
-
-<figure class="widget-gallery">
-<picture>
-<source srcset="/assets/widgets/rebounders-l-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/rebounders-l-light.png 2x" src="/assets/widgets/rebounders-l-light.png" alt="Erholer nach Crashes in L" loading="lazy">
-</picture>
-<figcaption>L</figcaption>
-</figure>
-
-<figure class="widget-gallery">
-<picture>
-<source srcset="/assets/widgets/rebounders-xl-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/rebounders-xl-light.png 2x" src="/assets/widgets/rebounders-xl-light.png" alt="Erholer nach Crashes in XL" loading="lazy">
-</picture>
-<figcaption>XL</figcaption>
-</figure>
-
-<!-- S32 W2 begin -->
 
 ## Kennzahlen-Zeile
 
@@ -970,7 +902,7 @@ Erholer — und die Wertpapiere, im Depot oder der ganze Katalog, die
 Fenster-Zeile und die Rangliste, jede wie die Ranglisten-Lesung sie
 liefert. Ihre Wahl bleibt im Widget, solange die Seite offen ist. Der
 Crash-Benchmark und die Fenster werden im Tab Risiko gesetzt, verlinkt.
-„Crashes im Vergleich“ (`crashes`) bleibt sein kompakter Verwandter.
+„Dips im Vergleich“ (`dips`) ist sein kompakter Verwandter.
 
 **Quelle:**
 

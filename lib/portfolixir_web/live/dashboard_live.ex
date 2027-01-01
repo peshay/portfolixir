@@ -32,7 +32,7 @@ defmodule PortfolixirWeb.DashboardLive do
     `off_target`, `movers`, `bitcoin_cycle` and `sale_review`, each drawing
     exactly the read the card drew (§12). Sprint 31 D4 adds the four from
     Wealth's sections — `performance`, `allocation_drift`, `snapshots` and
-    `crashes`, each drawn by its module under
+    the crashes (`dips` since Sprint 44), each drawn by its module under
     `PortfolixirWeb.Dashboard.Widgets` from its source's read for the
     widget's scope and its period (below) — gives „Gesamtwert“ and
     „Datenqualität“ their M size, and draws every widget, one with nothing
@@ -98,7 +98,6 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.CashAccounts, as: CashAccountsWidget
   alias PortfolixirWeb.Dashboard.Widgets.Contribution, as: ContributionWidget
   alias PortfolixirWeb.Dashboard.Widgets.CrashChart, as: CrashChartWidget
-  alias PortfolixirWeb.Dashboard.Widgets.Crashes, as: CrashesWidget
   alias PortfolixirWeb.Dashboard.Widgets.CrashWindows, as: CrashWindowsWidget
   alias PortfolixirWeb.Dashboard.Widgets.Cycle, as: CycleWidget
   alias PortfolixirWeb.Dashboard.Widgets.DataNotes, as: DataNotesWidget
@@ -114,7 +113,6 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.PredictionList, as: PredictionListWidget
   # --- S42 P1 end ---
   alias PortfolixirWeb.Dashboard.Widgets.Positions, as: PositionsWidget
-  alias PortfolixirWeb.Dashboard.Widgets.Rebounders, as: ReboundersWidget
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens, as: RiskLensWidget
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotComparison, as: SnapshotComparisonWidget
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotList, as: SnapshotListWidget
@@ -994,10 +992,9 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S31 D4 begin ---
   # Sprint 31 D4 (ADR-0062 §12): the reads of „Wertentwicklung“,
-  # „Allokation und Drift“, „Snapshots“ and „Crashes im Vergleich“, each
-  # its source's, in the background, one per scope and period (a
-  # performance read), per scope (the allocation), per universe (the
-  # crashes) or once (the snapshots). Each lands in its own map, so a
+  # „Allokation und Drift“ and „Snapshots“, each its source's, in the
+  # background, one per scope and period (a performance read), per scope
+  # (the allocation) or once (the snapshots). Each lands in its own map, so a
   # second widget of a kind on the same scope draws the same answer.
   # `start_widget_reads/1` starts only what is neither loaded nor running,
   # so a later period (D5's selector) asks it again and reads the new
@@ -1013,13 +1010,10 @@ defmodule PortfolixirWeb.DashboardLive do
         # path by its id suffix, for the page's life, never stored.
         allocation_drift_open: %{},
         snapshots: nil,
-        crashes: %{},
-        crash_universe: Map.get(socket.assigns, :crash_universe, "held"),
         crash_depth: Map.get(socket.assigns, :crash_depth, "dip"),
         # --- S32 S5 begin ---
         distance_to_high: %{},
         crash_chart: %{},
-        rebounders: %{},
         # --- S32 S5 end ---
         # --- S44 W1 begin ---
         # „Dips im Vergleich“: the answers by what was asked (`Dips.ask/3`),
@@ -1173,14 +1167,6 @@ defmodule PortfolixirWeb.DashboardLive do
       :allocation_drift,
       &AllocationDriftWidget.read/1
     )
-    |> start_each(
-      once.(
-        :crashes,
-        if(Map.has_key?(kinds, "crashes"), do: [socket.assigns.crash_universe], else: [])
-      ),
-      :crashes,
-      &CrashesWidget.read/1
-    )
     |> start_snapshots(Map.has_key?(kinds, "snapshots"))
     # --- S32 S5 begin ---
     |> start_each(
@@ -1192,17 +1178,6 @@ defmodule PortfolixirWeb.DashboardLive do
       once.(:crash_chart, item_periods(items, "crash_chart", period)),
       :crash_chart,
       &CrashChartWidget.read/1
-    )
-    |> start_each(
-      once.(
-        :rebounders,
-        Enum.map(
-          scopes.("rebounders"),
-          &ReboundersWidget.universe(socket.assigns.crash_universe, &1)
-        )
-      ),
-      :rebounders,
-      &ReboundersWidget.read/1
     )
     # --- S32 S5 end ---
     |> start_each(
@@ -1858,10 +1833,8 @@ defmodule PortfolixirWeb.DashboardLive do
               :performance,
               :performance_bands,
               :allocation_drift,
-              :crashes,
               :distance_to_high,
-              :crash_chart,
-              :rebounders
+              :crash_chart
             ] do
     answer =
       case result do
@@ -2206,13 +2179,6 @@ defmodule PortfolixirWeb.DashboardLive do
 
   def handle_event("unpin_period", %{"index" => index}, socket) do
     {:noreply, pin(socket, index, &Map.delete(&1, "period"))}
-  end
-
-  # Sprint 31 D4: „Im Depot · Katalog“ on „Crashes im Vergleich“ (as on
-  # Risk › Crashes); a universe the widget does not know reads „Im Depot“.
-  def handle_event("crash_universe", %{"universe" => universe}, socket) do
-    socket = assign(socket, :crash_universe, CrashesWidget.universe(universe))
-    {:noreply, start_widget_reads(socket)}
   end
 
   # Sprint 44 C1: „Ab 5 % · Ab 10 %“ on „Dips und Crashes“ draws fewer of
@@ -3981,12 +3947,9 @@ defmodule PortfolixirWeb.DashboardLive do
       :allocation_drift,
       :allocation_drift_open,
       :snapshots,
-      :crashes,
-      :crash_universe,
       :crash_depth,
       :distance_to_high,
       :crash_chart,
-      :rebounders,
       # Sprint 44 W1.
       :dips,
       :dips_picks,
@@ -4584,14 +4547,6 @@ defmodule PortfolixirWeb.DashboardLive do
     """
   end
 
-  defp widget(%{item: %{kind: "crashes"}} = assigns) do
-    assigns = assign(assigns, :card, Map.get(assigns.crashes, assigns.crash_universe))
-
-    ~H"""
-    <CrashesWidget.widget item={@item} universe={@crash_universe} card={@card} />
-    """
-  end
-
   # --- S31 D4 end ---
 
   # --- S32 S5 begin ---
@@ -4608,15 +4563,6 @@ defmodule PortfolixirWeb.DashboardLive do
 
     ~H"""
     <CrashChartWidget.widget item={@item} card={@card} depth={@crash_depth} />
-    """
-  end
-
-  defp widget(%{item: %{kind: "rebounders"} = item} = assigns) do
-    universe = ReboundersWidget.universe(assigns.crash_universe, item.scope)
-    assigns = assign(assigns, :card, Map.get(assigns.rebounders, universe))
-
-    ~H"""
-    <ReboundersWidget.widget item={@item} universe={@crash_universe} card={@card} />
     """
   end
 

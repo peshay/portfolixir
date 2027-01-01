@@ -741,15 +741,14 @@ defmodule Portfolixir.DashboardsDocsTest do
          "The **values** stand beside the chart",
          "A **signed bar**",
          "In the **privacy mode** an axis of amounts keeps its lines and shows no value.",
-         "since Sprint 39 \"Distance to high\" L, \"Rebounders after crashes\" L and XL and \"Portfolio metrics\" M do too",
+         "since Sprint 39 \"Distance to high\" L and \"Portfolio metrics\" M do too",
          "the period's last close as the figure",
          "the lines under the chart name the newest four",
          "One more line counts the older ones",
          # Dips beside crashes (Sprint 44 C1).
          "a crash from 10 % below the last high, a dip from 5 %",
          "\"From 5% · From 10%\" leaves the dips out",
-         "stacked chart by category at the tile's full height beside its legend table",
-         "a table of the four newest windows, two lines a row"
+         "stacked chart by category at the tile's full height beside its legend table"
        ],
        gone: ["do not draw everything their size is planned to show yet"]},
       {@guide_de,
@@ -761,14 +760,13 @@ defmodule Portfolixir.DashboardsDocsTest do
          "Die **Werte** stehen neben dem Chart",
          "Ein **Balken mit Vorzeichen**",
          "Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und zeigt keinen Wert.",
-         "seit Sprint 39 auch „Abstand zum Hoch“ L, „Erholer nach Crashes“ L und XL und „Kennzahlen des Portfolios“ M",
+         "seit Sprint 39 auch „Abstand zum Hoch“ L und „Kennzahlen des Portfolios“ M",
          "der letzte Schlusskurs des Zeitraums als Zahl",
          "die Zeilen unter dem Chart nennen die neuesten vier",
          "Eine Zeile mehr zählt die älteren",
          "ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip",
          "Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg",
-         "gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der Kachel neben seiner Legendentabelle",
-         "eine Tabelle der vier neuesten Fenster, zwei Zeilen je Fenster"
+         "gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der Kachel neben seiner Legendentabelle"
        ],
        gone: ["zeichnen noch nicht alles, was ihre Größe zeigen soll"]},
       # On a phone, and the last three large tiles (Sprint 39).
@@ -787,9 +785,8 @@ defmodule Portfolixir.DashboardsDocsTest do
          "**L** nine rows: each name on one line",
          "the distance with a bar drawn from zero",
          "\"26 more in the list · prices in EUR\"",
-         "**L** and **XL** a column per window that has an answer",
-         "up to seven rows a column, three where an L holds three windows",
-         "On a narrow tile the columns stand one under the other.",
+         # „Dips im Vergleich“ (Sprint 44 W3).
+         "On a phone the same rows and the same falls",
          "**M** the volatility as its figure",
          "\"Volatility p. a. · daily returns · 1Y\""
        ],
@@ -816,9 +813,8 @@ defmodule Portfolixir.DashboardsDocsTest do
          "**L** neun Zeilen: jeder Name auf einer Zeile",
          "der Abstand mit einem Balken ab null",
          "„26 weitere in der Liste · Kurse in EUR“",
-         "**L** und **XL** eine Spalte je Fenster, das eine Antwort hat",
-         "bis zu sieben Zeilen je Spalte, drei, wo ein L drei Fenster hält",
-         "Auf einer schmalen Kachel stehen die Spalten untereinander.",
+         # „Dips im Vergleich“ (Sprint 44 W3).
+         "Auf dem Telefon dieselben Zeilen und dieselben Rückgänge",
          "**M** die Volatilität als Zahl",
          "„Volatilität p. a. · tägliche Renditen · 1J“"
        ],

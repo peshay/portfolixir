@@ -353,24 +353,6 @@ defmodule Portfolixir.Dashboards.Widgets do
       compact: true
     },
     %{
-      key: "crashes",
-      title: "Crashes compared",
-      group: "risk",
-      # Sprint 31's L (read as XL) showed what its M did, with space (board
-      # 07 ①, finding 6): not offered.
-      sizes: ~w(L),
-      source: %{
-        routes: ["GET /api/v1/crashes", "GET /api/v1/crashes/:key/rankings"],
-        function: {Portfolixir.Crashes, :list_windows, 0},
-        note:
-          "The windows newest first, each with the losers' list over universe=held or " <>
-            "universe=catalogue: its reference.return and its first entry."
-      },
-      period: :none,
-      scope: :none,
-      compact: true
-    },
-    %{
       key: "bitcoin_cycle",
       title: "Bitcoin cycle",
       group: "analyses",
@@ -468,30 +450,6 @@ defmodule Portfolixir.Dashboards.Widgets do
             "(the widget's view; held without one) or universe=catalogue; order is the " <>
             "column's: fell_less, back_first, name, or return, rise or days_back with a " <>
             "window's key. An L draws the three newest windows, its counts run over the six."
-      },
-      period: :none,
-      scope: :view,
-      compact: true
-    },
-    %{
-      key: "rebounders",
-      title: "Rebounders after crashes",
-      group: "risk",
-      # Sprint 32 S5 (I61; board 11 ⑤; D-15) and Sprint 39 R2: a column per
-      # answered window of the last three; seven rows (an L of three: three).
-      sizes: ~w(L XL),
-      source: %{
-        routes: [
-          "GET /api/v1/crashes",
-          "GET /api/v1/crashes/:key/rankings",
-          "GET /api/v1/views/:view_id/valuation"
-        ],
-        function: {Portfolixir.Crashes, :rankings, 3},
-        note:
-          "The three newest windows of GET /api/v1/crashes whose fall has ended, each its " <>
-            "list=rebounders over universe=view:<id> (the widget's view; held without one) " <>
-            "or universe=catalogue, limit=7; a name in more than one list is marked by name " <>
-            "only, nothing scored across the windows."
       },
       period: :none,
       scope: :view,
@@ -634,7 +592,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       title: "Crashes",
       group: "risk",
       # Sprint 32 W4: the Risk tab's whole section „Crashes“ (ADR-0058 §9);
-      # „Crashes im Vergleich“ (`crashes`) stays its compact relative.
+      # „Dips im Vergleich“ (`dips`) is its compact relative.
       sizes: ~w(row),
       source: %{
         routes: [
@@ -1178,13 +1136,11 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("movers"), do: pgettext("widget kind", "Tops and flops")
   def title("snapshots"), do: pgettext("widget kind", "Snapshots")
   def title("allocation_drift"), do: pgettext("widget kind", "Allocation and drift")
-  def title("crashes"), do: pgettext("widget kind", "Crashes compared")
   def title("bitcoin_cycle"), do: pgettext("widget kind", "Bitcoin cycle")
   def title("sale_review"), do: pgettext("widget kind", "Sale review")
   def title("distance_to_high"), do: pgettext("widget kind", "Distance to high")
   def title("crash_chart"), do: pgettext("widget kind", "Dips and crashes")
   def title("dips"), do: pgettext("widget kind", "Dips compared")
-  def title("rebounders"), do: pgettext("widget kind", "Rebounders after crashes")
   # --- S32 W2 begin ---
   def title("summary_line"), do: pgettext("widget kind", "Key figures line")
   def title("allocation"), do: pgettext("widget kind", "Allocation")

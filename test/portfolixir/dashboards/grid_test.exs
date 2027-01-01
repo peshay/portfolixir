@@ -26,7 +26,7 @@ defmodule Portfolixir.Dashboards.GridTest do
     {"performance", {"L", 1, 2}, {"XL", 1, 3}},
     {"allocation_drift", {"T", 9, 2}, {"L", 1, 7}},
     {"movers", {"M", 1, 5}, {"L", 7, 7}},
-    {"crashes", {"M", 7, 5}, {"L", 1, 11}},
+    {"dips", {"M", 7, 5}, {"L", 1, 11}},
     {"bitcoin_cycle", {"M", 1, 7}, {"L", 7, 11}},
     {"sale_review", {"M", 7, 7}, {"L", 1, 15}},
     {"snapshots", {"S", 1, 9}, {"S", 7, 15}}
@@ -59,7 +59,7 @@ defmodule Portfolixir.Dashboards.GridTest do
     rows = [
       {"a W as M", "due", "W", "M"},
       {"an M as L, too large for the kind", "due", "M", "M"},
-      {"an L as XL, too wide for the kind", "crashes", "L", "L"},
+      {"an L as XL, too wide for the kind", "allocation_drift", "L", "L"},
       {"an S, too small for the kind", "contribution", "S", "L"},
       {"a T of a kind registered no more", "gone_kind", "T", "L"}
     ]

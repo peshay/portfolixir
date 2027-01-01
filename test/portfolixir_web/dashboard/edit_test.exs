@@ -76,9 +76,9 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
         do: {name, actual}
   end
 
-  # „Wertentwicklung“ and „Tops und Flops“ beside each other, „Crashes im
+  # „Wertentwicklung“ and „Tops und Flops“ beside each other, „Dips im
   # Vergleich“ under the first.
-  @three [{"performance", "L", 1, 1}, {"movers", "L", 7, 1}, {"crashes", "L", 1, 5}]
+  @three [{"performance", "L", 1, 1}, {"movers", "L", 7, 1}, {"dips", "L", 1, 5}]
 
   # User story:
   # As the operator arranging a dashboard by keyboard, pointer or size
@@ -99,48 +99,48 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
   #   where none is left.
   test "a step's layout, the widgets that made room and its sentence" do
     rows = [
-      {"right", @three, {:move, "crashes", :right},
-       {[{"performance", "L", 1, 1}, {"movers", "L", 7, 1}, {"crashes", "L", 2, 5}], [],
-        "Crashes im Vergleich nach rechts verschoben, Spalte 2, Zeile 5", "crashes"}},
-      {"left", [{"performance", "L", 1, 1}, {"crashes", "L", 2, 5}], {:move, "crashes", :left},
-       {[{"performance", "L", 1, 1}, {"crashes", "L", 1, 5}], [],
-        "Crashes im Vergleich nach links verschoben, Spalte 1, Zeile 5", "crashes"}},
+      {"right", @three, {:move, "dips", :right},
+       {[{"performance", "L", 1, 1}, {"movers", "L", 7, 1}, {"dips", "L", 2, 5}], [],
+        "Dips im Vergleich nach rechts verschoben, Spalte 2, Zeile 5", "dips"}},
+      {"left", [{"performance", "L", 1, 1}, {"dips", "L", 2, 5}], {:move, "dips", :left},
+       {[{"performance", "L", 1, 1}, {"dips", "L", 1, 5}], [],
+        "Dips im Vergleich nach links verschoben, Spalte 1, Zeile 5", "dips"}},
       {"down, onto another", @three, {:move, "performance", :down},
-       {[{"performance", "L", 1, 2}, {"movers", "L", 7, 1}, {"crashes", "L", 7, 5}], ["crashes"],
+       {[{"performance", "L", 1, 2}, {"movers", "L", 7, 1}, {"dips", "L", 7, 5}], ["dips"],
         "Wertentwicklung nach unten verschoben, Spalte 1, Zeile 2 · 1 Widget ist nachgerückt",
         "performance"}},
-      {"up", [{"performance", "L", 1, 2}, {"movers", "L", 7, 1}, {"crashes", "L", 7, 5}],
+      {"up", [{"performance", "L", 1, 2}, {"movers", "L", 7, 1}, {"dips", "L", 7, 5}],
        {:move, "performance", :up},
-       {[{"performance", "L", 1, 1}, {"movers", "L", 7, 1}, {"crashes", "L", 7, 5}], [],
+       {[{"performance", "L", 1, 1}, {"movers", "L", 7, 1}, {"dips", "L", 7, 5}], [],
         "Wertentwicklung nach oben verschoben, Spalte 1, Zeile 1", "performance"}},
       {"a drop on a free place", @three, {:place, "movers", 7, 9},
-       {[{"performance", "L", 1, 1}, {"movers", "L", 7, 9}, {"crashes", "L", 1, 5}], [],
+       {[{"performance", "L", 1, 1}, {"movers", "L", 7, 9}, {"dips", "L", 1, 5}], [],
         "Tops und Flops an Spalte 7, Zeile 9 gesetzt", "movers"}},
       {"a drop onto another", @three, {:place, "movers", 1, 5},
-       {[{"performance", "L", 1, 1}, {"movers", "L", 1, 5}, {"crashes", "L", 7, 1}], ["crashes"],
+       {[{"performance", "L", 1, 1}, {"movers", "L", 1, 5}, {"dips", "L", 7, 1}], ["dips"],
         "Tops und Flops an Spalte 1, Zeile 5 gesetzt · 1 Widget ist nachgerückt", "movers"}},
       {"a smaller size, another floats up",
-       [{"performance", "L", 1, 1}, {"movers", "L", 7, 1}, {"crashes", "L", 7, 5}],
+       [{"performance", "L", 1, 1}, {"movers", "L", 7, 1}, {"dips", "L", 7, 5}],
        {:resize, "movers", "S"},
-       {[{"performance", "L", 1, 1}, {"movers", "S", 7, 1}, {"crashes", "L", 7, 3}], ["crashes"],
+       {[{"performance", "L", 1, 1}, {"movers", "S", 7, 1}, {"dips", "L", 7, 3}], ["dips"],
         [
           "Tops und Flops ist jetzt S",
           {:hidden, " · Spalte 7, Zeile 1"},
           " · 1 Widget ist nachgerückt"
         ], "movers"}},
       {"a larger size over two others", @three, {:resize, "performance", "XL"},
-       {[{"performance", "XL", 1, 1}, {"movers", "L", 1, 5}, {"crashes", "L", 7, 5}],
-        ["crashes", "movers"],
+       {[{"performance", "XL", 1, 1}, {"movers", "L", 1, 5}, {"dips", "L", 7, 5}],
+        ["dips", "movers"],
         [
           "Wertentwicklung ist jetzt XL",
           {:hidden, " · Spalte 1, Zeile 1"},
           " · 2 Widgets sind nachgerückt"
         ], "performance"}},
       {"a removal, the gap closes", @three, {:remove, "performance"},
-       {[{"movers", "L", 7, 1}, {"crashes", "L", 1, 1}], ["crashes"],
+       {[{"movers", "L", 7, 1}, {"dips", "L", 1, 1}], ["dips"],
         "Wertentwicklung entfernt · 1 Widget ist nachgerückt", "movers"}},
-      {"the last in reading order removed", @three, {:remove, "crashes"},
-       {[{"performance", "L", 1, 1}, {"movers", "L", 7, 1}], [], "Crashes im Vergleich entfernt",
+      {"the last in reading order removed", @three, {:remove, "dips"},
+       {[{"performance", "L", 1, 1}, {"movers", "L", 7, 1}], [], "Dips im Vergleich entfernt",
         "movers"}},
       {"the only one removed", [{"performance", "L", 1, 1}], {:remove, "performance"},
        {[], [], "Wertentwicklung entfernt", nil}}
@@ -253,7 +253,7 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
       {"due", "S", 7, 1},
       {"movers", "M", 7, 3},
       {"snapshots", "S", 1, 5},
-      {"crashes", "L", 4, 5},
+      {"dips", "L", 4, 5},
       {"data_quality", "S", 10, 5}
     ]
 
@@ -266,11 +266,11 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
     end
 
     rows = [
-      {"up", @three, {:reorder, "crashes", :up},
-       {[{"performance", "L", 1, 1}, {"movers", "L", 1, 5}, {"crashes", "L", 7, 1}], ["movers"],
-        "Crashes im Vergleich nach oben verschoben, Position 2 von 3", "crashes"}},
+      {"up", @three, {:reorder, "dips", :up},
+       {[{"performance", "L", 1, 1}, {"movers", "L", 1, 5}, {"dips", "L", 7, 1}], ["movers"],
+        "Dips im Vergleich nach oben verschoben, Position 2 von 3", "dips"}},
       {"down", @three, {:reorder, "performance", :down},
-       {[{"performance", "L", 7, 1}, {"movers", "L", 1, 1}, {"crashes", "L", 1, 5}], ["movers"],
+       {[{"performance", "L", 7, 1}, {"movers", "L", 1, 1}, {"dips", "L", 1, 5}], ["movers"],
         "Wertentwicklung nach unten verschoben, Position 2 von 3", "performance"}},
       {"a size off the grid, the last would float past others", small,
        {:resize, "total_value", "M", :reading},
@@ -313,7 +313,7 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
           {"due", "S", 4, 1},
           {"movers", "M", 1, 3},
           {"snapshots", "S", 1, 5},
-          {"crashes", "L", 4, 5},
+          {"dips", "L", 4, 5},
           {"data_quality", "S", 10, 5}
         ], ~w(due movers), "Gesamtwert nach unten verschoben, Position 2 von 6", "total_value"}}
     ]
@@ -340,8 +340,8 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
     end
 
     rows = [
-      {"left off the grid", @three, {:move, "crashes", :left},
-       {"Crashes im Vergleich kann nicht nach links: Es verließe das Raster.", "crashes"}},
+      {"left off the grid", @three, {:move, "dips", :left},
+       {"Dips im Vergleich kann nicht nach links: Es verließe das Raster.", "dips"}},
       {"up off the grid", @three, {:move, "performance", :up},
        {"Wertentwicklung kann nicht nach oben: Es verließe das Raster.", "performance"}},
       {"a drop off the grid", @three, {:place, "movers", 8, 9},
@@ -351,10 +351,10 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
         "performance"}},
       {"the first up", @three, {:reorder, "performance", :up},
        {"Wertentwicklung steht schon an erster Stelle.", "performance"}},
-      {"the last down", @three, {:reorder, "crashes", :down},
-       {"Crashes im Vergleich steht schon an letzter Stelle.", "crashes"}},
+      {"the last down", @three, {:reorder, "dips", :down},
+       {"Dips im Vergleich steht schon an letzter Stelle.", "dips"}},
       {"a place that is no number", @three, {:place, "movers", nil, 1}, :error},
-      {"a size its kind does not take", @three, {:resize, "crashes", "S"}, :error}
+      {"a size its kind does not take", @three, {:resize, "dips", "M"}, :error}
     ]
 
     assert wrong(rows, refused) == []
@@ -385,7 +385,7 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
     stored = dashboard(theirs, name: "Agent's", lock_version: 2)
 
     started = Edit.start(mine, @menu)
-    {:ok, moved, _say, _at} = step(started, {:move, "crashes", :right})
+    {:ok, moved, _say, _at} = step(started, {:move, "dips", :right})
     typed = Edit.rename(started, "Beta")
     placed = Edit.put_place(started, 3)
 
@@ -418,7 +418,7 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
 
     # Stepped back to the layout read before the stale save: still not the
     # one stored now.
-    {:ok, back, _say, _at} = step(continued, {:move, "crashes", :left})
+    {:ok, back, _say, _at} = step(continued, {:move, "dips", :left})
     assert places(back) == @three
     assert Edit.changed?(back)
 
@@ -446,8 +446,8 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
   test "the last step is taken back once" do
     rows = [
       {"a size", @three, {:resize, "performance", "XL"},
-       {@three, ["crashes", "movers"], "performance"}},
-      {"a removal", @three, {:remove, "performance"}, {@three, ["crashes"], "performance"}},
+       {@three, ["dips", "movers"], "performance"}},
+      {"a removal", @three, {:remove, "performance"}, {@three, ["dips"], "performance"}},
       {"an addition", @three, {:add, "snapshots"}, {@three, [], nil}}
     ]
 

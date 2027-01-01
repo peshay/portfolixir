@@ -614,9 +614,9 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
 
   # A row's dates at L (Sprint 38 C3), on the one line under its name: on
   # „Day“ its two closes, the first without its year where both are in
-  # one year and the locale writes the day first („04.12. → 05.12.2026“,
-  # as „Crashes im Vergleich“ writes a window's dates); elsewhere its last
-  # close, where that is before the window's end (ADR-0061 §3, §4).
+  # one year and the locale writes the day first („04.12. → 05.12.2026“);
+  # elsewhere its last close, where that is before the window's end
+  # (ADR-0061 §3, §4).
   defp l_dates(entry, %{window: "day"}),
     do: "#{short_date(entry.start.date, entry.end.date)} → #{Format.date(entry.end.date)}"
 

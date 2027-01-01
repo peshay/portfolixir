@@ -437,8 +437,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     for {kind, switch} <- [
           {"movers", "movers-switch"},
-          {"crashes", "crashes-universe"},
-          {"rebounders", "rebounders-universe"}
+          {"dips", "dips-mode"}
         ] do
       tile = tile(l, kind, "L")
       assert Floki.find(tile, "[data-role='#{switch}']") |> length() == 1, kind

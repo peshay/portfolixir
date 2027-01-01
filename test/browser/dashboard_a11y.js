@@ -61,15 +61,15 @@ async function compactEdit(browser) {
   await open(page, board);
   await page.click("[data-role='edit-start']");
   await answered(page);
-  await page.focus("[data-widget-kind='crashes'] [data-role='edit-up']");
+  await page.focus("[data-widget-kind='dips'] [data-role='edit-up']");
   await page.keyboard.press("Enter");
   await answered(page);
   let f = await focused(page);
-  check("Y1 ↑", f.role === "edit-up" && f.widget === "crashes" && f.shown, "after ↑ on „Crashes“ the focus is on its ↑: " + JSON.stringify(f));
+  check("Y1 ↑", f.role === "edit-up" && f.widget === "dips" && f.shown, "after ↑ on „Dips im Vergleich“ the focus is on its ↑: " + JSON.stringify(f));
   await page.keyboard.press("Enter");
   await answered(page);
   f = await focused(page);
-  check("Y1 ↑ again", f.role === "edit-up" && f.widget === "crashes" && f.shown, "a second ↑ needs no new aim: " + JSON.stringify(f));
+  check("Y1 ↑ again", f.role === "edit-up" && f.widget === "dips" && f.shown, "a second ↑ needs no new aim: " + JSON.stringify(f));
   await page.focus("[data-widget-kind='performance'] [data-role='edit-down']");
   await page.keyboard.press("Enter");
   await answered(page);
