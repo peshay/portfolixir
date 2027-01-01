@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.ApiV1IncomeTest do
 
   # The twelve months of a year row, `paid` over months without a payment.
   defp months(paid) do
-    nothing = %{"dividends" => "0", "interest" => "0"}
+    nothing = %{"dividends" => "0", "interest" => "0", "total" => "0"}
     Map.merge(Map.new(1..12, &{"#{&1}", nothing}), paid)
   end
 
@@ -119,8 +119,8 @@ defmodule PortfolixirWeb.ApiV1IncomeTest do
                "excluded_count" => 0,
                "months" =>
                  months(%{
-                   "5" => %{"dividends" => "100", "interest" => "0"},
-                   "6" => %{"dividends" => "0", "interest" => "100"}
+                   "5" => %{"dividends" => "100", "interest" => "0", "total" => "100"},
+                   "6" => %{"dividends" => "0", "interest" => "100", "total" => "100"}
                  })
              },
              %{

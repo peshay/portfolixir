@@ -4141,6 +4141,9 @@ Beispiel-Payloads für Konten:
   behält davon die neuesten Zahlungen (ohne ihn alle, höchstens 10000) und
   ändert keine Zahl; die Antwort nennt ihn mit `transactions_truncated` und
   `transactions_total`.
+  Jeder Monat trägt neben `dividends` und `interest` seine eigene Summe `total`, und
+  `computation_basis.totals` nennt, wie die eines Monats und eines Jahres
+  gebildet wird.
 - `GET /api/v1/external_flows` (Issue #725) liefert das
   Ein-/Auszahlungs-Rollup: die gebuchten externen **Cash**-Flüsse (`deposit`
   und `removal`) über alle Portfolios, je Jahr und Monat mit Einzahlungen,
@@ -4154,8 +4157,12 @@ Beispiel-Payloads für Konten:
   einer anderen Währung mit gespeichertem Abrechnungskurs (ADR-0015) erfasste
   Einzahlung ist das Geld, das dem Konto gutgeschrieben wurde, und
   `computation_basis.currency` nennt die Regel (Issue #1107). Ein Fluss mit
-  Datum nach heute steht bis zu seinem Tag in keiner Zahl (Issue #1689). Die
-  menschliche Sicht ist `/cashflow?tab=flows`.
+  Datum nach heute steht bis zu seinem Tag in keiner Zahl (Issue #1689). Seit
+  Issue #1611 trägt jeder Monat neben `deposits` und `withdrawals` sein
+  eigenes `net` als Decimal-String
+  (`{"deposits": "500", "withdrawals": "2600", "net": "-2100"}`), und
+  `computation_basis.totals` nennt, wie das Netto eines Monats und eines
+  Jahres gebildet wird. Die menschliche Sicht ist `/cashflow?tab=flows`.
   `limit` begrenzt die Jahresmatrix auf ihre neuesten Jahre (Standard 100,
   max. 1000); `computation_basis.window` nennt den Schnitt, wenn Jahre
   wegfielen, und die Antwort nennt das angewandte `limit`.
@@ -5066,7 +5073,7 @@ Beispiel-Payloads für Konten:
   keiner Zahl und nicht in `transactions` (Issue #1689);
   `computation_basis.window` nennt es. `annual` ist eine Liste von Jahren (neueste zuerst), jedes mit
   `months` (eine Map mit Monatszahl-Schlüsseln `"1"`–`"12"`, jeweils mit
-  `dividends` und `interest`) und je Jahr `dividends_total`, `interest_total`,
+  `dividends`, `interest` und ihrer Summe `total`) und je Jahr `dividends_total`, `interest_total`,
   `total` und `excluded_count`, die Zahlungen des Jahres, die mangels
   Wechselkurs in keiner Summe stehen (unten); ein Jahr, dessen Zahlungen alle
   ausgeschlossen sind, behält seine Zeile mit `"0"` als Summen (#1293).

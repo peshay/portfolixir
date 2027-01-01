@@ -90,6 +90,10 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
             "credited or debited in, and converted from it: a flow booked in another " <>
             "currency with a stored settlement rate (ADR-0015) is never read in the " <>
             "booking's; a flow without a cash account is read in its own currency",
+        totals:
+          "each month's net is its deposits less its withdrawals, both after the " <>
+            "conversion above; a year's deposits_total, withdrawals_total and net_total " <>
+            "sum its twelve months; an excluded flow is in no total",
         window:
           window(
             full,
@@ -159,8 +163,15 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
         Map.new(@months, fn month ->
           in_month = Enum.filter(year_flows, &(&1.date.month == month))
 
+          deposits = sum_kind(in_month, "deposit")
+          withdrawals = sum_kind(in_month, "removal")
+
           {month,
-           %{deposits: sum_kind(in_month, "deposit"), withdrawals: sum_kind(in_month, "removal")}}
+           %{
+             deposits: deposits,
+             withdrawals: withdrawals,
+             net: Decimal.sub(deposits, withdrawals)
+           }}
         end)
 
       deposits_total = months |> Map.values() |> Enum.reduce(@zero, &Decimal.add(&2, &1.deposits))

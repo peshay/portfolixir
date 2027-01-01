@@ -3774,6 +3774,8 @@ Example account payloads:
   `transactions_limit` keeps the newest payments of them (all without it, at
   most 10000) and changes no figure; the answer echoes it with
   `transactions_truncated` and `transactions_total`.
+  Each month carries its own `total` beside `dividends` and `interest`, and
+  `computation_basis.totals` states how a month's and a year's are formed.
 - `GET /api/v1/external_flows` (issue #725) returns the Deposits &
   withdrawals roll-up: the booked external **cash** flows (`deposit` and
   `removal`) across all portfolios, per year and month with deposits,
@@ -3787,7 +3789,11 @@ Example account payloads:
   currency with a stored settlement rate (ADR-0015) is the cash the account
   was credited, and `computation_basis.currency` states the rule (issue
   #1107). A flow dated after today is in no figure until its day (issue
-  #1689). The human view is `/cashflow?tab=flows`.
+  #1689). Since issue #1611 each month carries its own `net` beside
+  `deposits` and `withdrawals`, a Decimal string
+  (`{"deposits": "500", "withdrawals": "2600", "net": "-2100"}`), and
+  `computation_basis.totals` states how a month's and a year's are formed.
+  The human view is `/cashflow?tab=flows`.
   `limit` bounds the annual matrix to its newest years (default 100, max
   1000); `computation_basis.window` names the cut when years were dropped, and
   the answer echoes the applied `limit`.
@@ -4610,8 +4616,8 @@ Example account payloads:
   feature). A payment dated after today is in no figure and not in
   `transactions` until its day (issue #1689); `computation_basis.window`
   states it. `annual` is a list of years (newest first), each with `months` (a
-  map keyed by month number `"1"`–`"12"`, each carrying `dividends` and
-  `interest`), and per-year `dividends_total`, `interest_total`, `total` and
+  map keyed by month number `"1"`–`"12"`, each carrying `dividends`,
+  `interest` and their `total`), and per-year `dividends_total`, `interest_total`, `total` and
   `excluded_count`, the year's payments left out of every total for want of
   a rate (below); a year whose payments are all left out keeps its row, with
   `"0"` totals (#1293).

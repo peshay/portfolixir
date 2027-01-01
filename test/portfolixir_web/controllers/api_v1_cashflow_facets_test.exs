@@ -143,8 +143,8 @@ defmodule PortfolixirWeb.ApiV1CashflowFacetsTest do
     assert Map.keys(data) -- Map.keys(own) == ["transactions_limit", "transactions_truncated"]
 
     assert [%{"year" => 2026, "total" => "108", "excluded_count" => 1} = year] = data["annual"]
-    assert year["months"]["1"] == %{"dividends" => "100", "interest" => "0"}
-    assert year["months"]["2"] == %{"dividends" => "0", "interest" => "8"}
+    assert year["months"]["1"] == %{"dividends" => "100", "interest" => "0", "total" => "100"}
+    assert year["months"]["2"] == %{"dividends" => "0", "interest" => "8", "total" => "8"}
 
     assert for(p <- data["positions"], do: {p["security_name"], p["gross"], p["tax"], p["net"]}) ==
              [{"Payer Inc", "100", "26.38", "73.62"}, {nil, "8", "0", "8"}]
@@ -194,8 +194,8 @@ defmodule PortfolixirWeb.ApiV1CashflowFacetsTest do
     assert {year["deposits_total"], year["withdrawals_total"], year["net_total"]} ==
              {"1000", "250", "750"}
 
-    assert year["months"]["1"] == %{"deposits" => "1000", "withdrawals" => "0"}
-    assert year["months"]["2"] == %{"deposits" => "0", "withdrawals" => "250"}
+    assert year["months"]["1"] == %{"deposits" => "1000", "withdrawals" => "0", "net" => "1000"}
+    assert year["months"]["2"] == %{"deposits" => "0", "withdrawals" => "250", "net" => "-250"}
 
     for {key, said} <- [
           {"series", "deposit and removal"},

@@ -200,6 +200,10 @@ defmodule Portfolixir.Portfolios.Income do
       currency:
         "each booking is read in its cash account's currency, the currency it was " <>
           "credited in, and converted from it",
+      totals:
+        "each month's total is its dividends plus its interest, gross; a year's " <>
+          "dividends_total, interest_total and total sum its twelve months; an excluded " <>
+          "payment is in no total",
       window:
         "full ledger history of the portfolio, grouped by booking date; a booking " <>
           "dated after today counts from its day",
@@ -294,11 +298,11 @@ defmodule Portfolixir.Portfolios.Income do
       Map.new(@months, fn month ->
         month_entries = Enum.filter(year_entries, &(&1.month == month))
 
+        dividends = sum_gross(month_entries, "dividend")
+        interest = sum_gross(month_entries, "interest")
+
         {month,
-         %{
-           dividends: sum_gross(month_entries, "dividend"),
-           interest: sum_gross(month_entries, "interest")
-         }}
+         %{dividends: dividends, interest: interest, total: Decimal.add(dividends, interest)}}
       end)
 
     dividends_total = sum_gross(year_entries, "dividend")
