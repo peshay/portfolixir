@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="light" data-accent="violet">
+<head><meta charset="utf-8"><title>Sprint 46, Board 03: eine Liste, zwei Formen</title>
+<link rel="stylesheet" href="../../../../../priv/static/app.css"><link rel="stylesheet" href="board.css"></head>
+<body>
+<h1>Board 03: Eine Liste, zwei Formen <span class="synth">SYNTHETISCH</span></h1>
+<p class="note">Fünf Abschnitte schreiben heute mehrere Werte je Eintrag als Fließtext. Sie bekommen <b>einen</b> Baustein: Ab 600 px eine Tabelle, darunter je Eintrag Name und <b>eine</b> Zahl, der Rest öffnet sich an Ort und Stelle. Nichts fällt weg, und jede Einzelheit hat ihren Namen in derselben Zeile.</p>
+<div id="all"></div>
+<h2>⑥ Ein Wert gegen eine Grenze</h2>
+<p class="note">„Eigene Regeln“, „Größte Einzelpositionen“ und „Abseits des Ziels“ zeichnen denselben Balken wie „Allokation und Drift“: Balken gemessen, Strich Grenze.</p>
+<div class="cols" id="grenze"></div>
+<script src="data.js"></script><script src="01-widgets.js"></script>
+<script>
+// [title, head of the table, rows, index of the phone's figure, index of its second line]
+const T=[
+['① Positionen','Positionen','Depot Nord',['Position','Stück','Wert EUR','Anteil %','Ergebnis EUR','Ergebnis %'],[['Weltaktien Breit UCITS ETF','2.410','318.204','18,1','+61.877','+24,1'],['Kestrel Semiconductor Inc.','812','143.906','8,2','+58.410','+68,3'],['Bitcoin','2,15','137.465','7,8','−21.930','−13,8'],['Ostsee Logistik SE','1.960','31.184','1,8','−4.102','−11,6']],2,3,'%'],
+['② Beitrag je Position','Beitrag je Position','1 Jahr',['Position','Beitrag Pp','Ergebnis EUR','davon Kurs','davon Ertrag','Kosten'],[['Kestrel Semiconductor Inc.','+2,4','+37.120','+36.480','+702','−62'],['Weltaktien Breit UCITS ETF','+1,9','+29.344','+25.910','+3.516','−82'],['Bitcoin','−1,7','−26.805','−26.805','0','0']],1,2,'EUR'],
+['③ Trades','Trades','1 Jahr',['Position','Verkauft am','Erlös EUR','Gewinn EUR','Gewinn %','Haltedauer'],[['Quillmere Optics AG','12.11.2026','4.446','+812','+22,4','14 Monate'],['Helvion Platforms Inc.','09.03.2026','7.310','+1.934','+36,0','26 Monate'],['Ostsee Logistik SE','09.03.2026','3.595','−288','−7,4','9 Monate']],3,4,'%'],
+['④ Nach dem Verkauf','Nach dem Verkauf','gegen Weltindex',['Position','1 Monat Pp','3 Monate Pp','6 Monate Pp','1 Jahr Pp','Verkauft am'],[['Quillmere Optics AG','−2,1','+4,8','—','—','12.11.2026'],['Helvion Platforms Inc.','+1,3','−3,6','−9,2','—','09.03.2026'],['Falkenried Versicherung AG','−0,4','+2,2','+5,1','+7,9','18.09.2025']],2,0,''],
+['⑤ Erfasste Abrechnungen','Erfasste Abrechnungen','2026, EUR',['Bank','Verluste Aktien','Verluste sonst','Quellensteuer','Freibetrag genutzt','Stand'],[['Musterbank','−2.500','−300','0','801','31.12.2026'],['Beispielbroker','0','−145','38','199','30.11.2026']],1,2,'EUR']];
+const plain=new Set(['Erfasste Abrechnungen']);let quiet=false;
+const cls=v=>quiet?'':/^\+/.test(v)?'up':/^−/.test(v)?'dn':'';
+const wide=t=>head(t[1],t[2])+`<table><thead><tr>${t[3].map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${t[4].map(r=>`<tr>${r.map((c,i)=>`<td class="${i?cls(c):''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const phone=t=>head(t[1],t[2])+`<div class="row" style="border:0;padding:0 0 4px"><small>${t[3][0]}</small><small>${t[3][t[5]]}</small></div>`+t[4].map((r,n)=>`<div class="row"><b>${r[0]} <span style="color:var(--ac)">${n?'▸':'▾'}</span></b><em class="${cls(r[t[5]])}">${r[t[5]]}</em>${n?'':`<div class="more">${t[3].map((h,i)=>i&&i!==t[5]?`<span>${h}</span><i class="${cls(r[i])}">${r[i]}</i>`:'').join('')}</div>`}</div>`).join('');
+document.getElementById('all').innerHTML=T.map(t=>(quiet=plain.has(t[1]),`<h2>${t[0]}</h2><div class="cols"><div class="col"><span class="tag">348 px, erster Eintrag offen</span><div class="w" style="--cw:348px">${phone(t)}</div></div><div class="col"><span class="tag">683 px</span><div class="w" style="--cw:683px">${wide(t)}</div></div></div>`)).join('');quiet=false;
+const lim=(t,h,rows,max)=>`<div class="w" style="--cw:348px">${head(t,'')}<div class="row" style="border:0;padding:0 0 4px"><small>${h[0]}</small><small>${h[1]}</small></div>${rows.map(r=>`<div class="row"><b>${r[0]}</b><em>${F(r[1],1)}<span style="color:var(--ink2);font-weight:400"> / ${F(r[2],1)}</span></em><div class="track"><i style="width:${r[1]/max*100}%"></i><u style="left:${r[2]/max*100}%"></u></div></div>`).join('')}</div>`;
+document.getElementById('grenze').innerHTML=lim('Eigene Regeln',['Regel','Gemessen / Grenze, %'],[['Größte Position',18.1,20],['Krypto zusammen',14.9,10],['Cash mindestens',18.9,5]],25)+lim('Größte Einzelpositionen',['Position','Anteil / Schwelle, %'],[['Weltaktien Breit UCITS ETF',18.1,10],['Kestrel Semiconductor Inc.',8.2,10],['Bitcoin',7.8,10]],25);
+</script>
+</body></html>

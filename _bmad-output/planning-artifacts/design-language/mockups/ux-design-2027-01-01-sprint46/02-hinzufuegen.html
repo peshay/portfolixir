@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="light" data-accent="violet">
+<head><meta charset="utf-8"><title>Sprint 46, Board 02: Hinzufügen mit Vorschau</title>
+<link rel="stylesheet" href="../../../../../priv/static/app.css"><link rel="stylesheet" href="board.css"></head>
+<body>
+<h1>Board 02: Ein Widget hinzufügen, mit Vorschau <span class="synth">SYNTHETISCH</span></h1>
+<p class="note">Zu jedem Widget ein <b>Zeichen seiner Form</b> und <b>ein Satz</b>. Die Vorschau zeichnet das echte Widget mit den Daten der Instanz, in jeder Größe, bevor etwas auf dem Dashboard steht. Sie speichert nichts.</p>
+<h2>① Telefon und zugeklapptes Duo: bearbeiten, wählen, ansehen</h2>
+<p class="note">Beim Bearbeiten steht „Widget hinzufügen“ in <b>jeder</b> Breite fest am unteren Rand. Heute fehlt der Weg unter 600 px ganz, auf 951 px liegt die Liste unter dem letzten Widget.</p>
+<div class="cols" id="phones"></div>
+<h2>② Ab 900 px: Liste und Vorschau nebeneinander</h2>
+<p class="note">Derselbe Dialog im Bearbeiten und auf „Alle Widgets“; dort fragt „Hinzufügen“ nach dem Dashboard. Vorgewählt ist die <b>empfohlene Größe</b> der Art: beim Bitcoin-Zyklus die „Zeile“.</p>
+<div id="desk"></div>
+<h2>③ Ohne Daten</h2>
+<p class="note">Die Vorschau sagt, was fehlt und wo es eingetragen wird. Hinzufügen geht trotzdem.</p>
+<div class="cols" id="leer"></div>
+<script src="data.js"></script><script src="01-widgets.js"></script>
+<script>
+const g={
+ line:'<path d="M6 29 15 21l8 5 9-12 8 6 10-11" fill="none" stroke="var(--ac)" stroke-width="2.5"/>',
+ table:'<path d="M8 12h22M8 20h18M8 28h24" stroke="var(--ink2)" stroke-width="3"/><path d="M40 12h8M42 20h6M39 28h9" stroke="var(--ac)" stroke-width="3"/>',
+ ring:'<circle cx="28" cy="20" r="11" fill="none" stroke="var(--line2)" stroke-width="6"/><path d="M28 9a11 11 0 0 1 9.500 16.500" fill="none" stroke="var(--ac)" stroke-width="6"/>',
+ bars:'<path d="M10 20v-9M19 20v-5M28 20v-9M37 20v-5M46 20v-9" stroke="var(--ac)" stroke-width="5"/><path d="M19 21v11M46 21v5" stroke="var(--ink2)" stroke-width="5"/>',
+ target:'<path d="M8 13h22M8 27h34" stroke="var(--ac)" stroke-width="6"/><path d="M38 7v12M30 21v12" stroke="var(--ink)" stroke-width="2.5"/>',
+ falls:'<path d="M12 6h8v28h-8zM32 6h5v28h-5z" fill="var(--dn)" fill-opacity=".25"/><path d="M6 14l7-3 6 14 6-10 8-4 4 10 5-9 8-4" fill="none" stroke="var(--ac)" stroke-width="2.5"/>',
+ heat:[0,1,2,3,4,5,6,7,8,9,10,11].map(i=>`<rect x="${8+(i%4)*10.500}" y="${7+Math.floor(i/4)*9}" width="9" height="7.500" rx="1.500" fill="var(--${i%5===2?'dn':'up'})" fill-opacity="${.2+(i*7%5)/7}"/>`).join(''),
+ number:'<path d="M9 14h24" stroke="var(--ink)" stroke-width="7"/><path d="M9 27h34" stroke="var(--line2)" stroke-width="3.500"/>'};
+const K=[['Dips und Crashes','falls','Rückgänge am Weltmarkt: Name, Dauer, Tiefe, Erholung.'],['Dips im Vergleich','heat','Wie deine Positionen in jedem einzelnen Rückgang liefen.'],['Eigene Regeln','target','Deine eigenen Grenzen und ob sie eingehalten sind.'],['Risiko-Kennzahlen','number','Schwankung, größter Rückgang und Korrelation.'],['Bitcoin-Zyklus','line','Wo Bitcoin im Vergleich zu früheren Halving-Zyklen steht.'],['Verkaufsrückblick','table','Deine letzten Verkäufe mit Ergebnis und Rendite pro Jahr.'],['Abstand zum Hoch','bars','Wie weit jede Position unter ihrem 52-Wochen-Hoch steht.']];
+const kind=(k,on)=>`<div class="kind ${on?'on':''}"><svg viewBox="0 0 56 40" aria-hidden="true">${g[k[1]]}</svg><div><b>${k[0]}</b><small>${k[2]}</small></div></div>`;
+const chips=(...c)=>`<div class="chips">${c.map((x,i)=>`<span class="${i===c.on?'on':''}">${x}</span>`).join('')}</div>`;
+const ch=(on,...c)=>`<div class="chips">${c.map(x=>`<span class="${x===on?'on':''}">${x}</span>`).join('')}</div>`;
+const ctl=(on,sizes,n,t)=>`<div class="ctl"><span class="ms">${sizes.map(s=>`<span class="${s===on?'on':''}">${s}</span>`).join('')}</span><span class="grid12">${[...Array(12)].map((_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span><span>${t}</span></div>`;
+const wid=(k,cw)=>`<div class="w" style="--cw:${cw}px" data-k="${k}">${W[k](cw)}</div>`;
+document.getElementById('phones').innerHTML=
+`<div class="col"><span class="tag">1. Bearbeiten</span><div class="phone"><div class="scroll" style="display:grid;gap:14px;align-content:start">${wid('drift',348)}${wid('m1',348)}</div><div class="footbar"><span class="btn pri">＋ Widget hinzufügen</span><span class="btn">Fertig</span></div></div></div>
+<div class="col"><span class="tag">2. Wählen</span><div class="phone" style="background:var(--el)"><div class="scroll"><div class="sheet-h"><span>Widget hinzufügen</span><i>✕</i></div>${ch('Risiko','Alle','Überblick','Performance','Allokation','Risiko','Analysen')}${K.slice(0,7).map(k=>kind(k)).join('')}</div></div></div>
+<div class="col"><span class="tag">3. Ansehen</span><div class="phone"><div class="scroll pv"><div class="sheet-h"><span>‹ Dips und Crashes</span><i>✕</i></div><p>${K[0][2]}</p>${ctl('L',['L','XL','Zeile'],6,'offen halb')}${wid('crash',348)}</div><div class="footbar"><span class="btn pri">Hinzufügen</span></div></div></div>`;
+document.getElementById('desk').innerHTML=`<div class="dlg"><div><div class="sheet-h"><span>Widget hinzufügen</span></div>${ch('Alle','Alle','Überblick','Performance','Risiko','Analysen')}${K.map((k,i)=>kind(k,i===4)).join('')}</div><div class="pv"><div class="sheet-h" style="margin:0"><h3>Bitcoin-Zyklus</h3><i>✕</i></div><p>${K[4][2]}</p>${ctl('Zeile',['L','XL','Zeile'],12,'ganze Breite, so hoch wie nötig')}${wid('cycle',743)}<div style="display:flex;gap:12px;align-items:center;margin-top:16px"><span class="btn pri" style="flex:none">Hinzufügen</span><span style="color:var(--ink2)">Kommt an den ersten freien Platz.</span></div></div></div>`;
+document.getElementById('leer').innerHTML=`<div class="w pv" style="--cw:420px"><h3>Anlageklassen-Obergrenzen</h3><p>Ob eine Anlageklasse über deiner Obergrenze liegt.</p><div style="padding:22px 16px;border:1px dashed var(--line2);border-radius:10px">Noch keine Obergrenze gesetzt.<br><span style="color:var(--ac);font-weight:650">Obergrenze eintragen ›</span></div></div><div class="w pv" style="--cw:420px"><h3>Datenhinweise</h3><p>Warum die Summe anders sein kann als erwartet.</p><div style="padding:22px 16px;border:1px dashed var(--line2);border-radius:10px">Gerade gibt es keinen Hinweis. Das Widget erscheint auf dem Dashboard erst, wenn es einen gibt.</div></div>`;
+$$('.w[data-k="crash"]').forEach(e=>mark1(e,1));
+</script>
+</body></html>
