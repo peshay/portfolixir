@@ -11,13 +11,26 @@ defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
   use PortfolixirWeb.ConnCase, async: true, group: :digest_consumers
 
   import Portfolixir.NewsFixtures,
-    only: [aggregator_item!: 2, hours_ago: 2, label!: 2, story!: 2, watched!: 2]
+    only: [
+      aggregator_item!: 2,
+      feed!: 1,
+      hours_ago: 2,
+      label!: 2,
+      story!: 2,
+      story_of!: 1,
+      watched!: 2
+    ]
 
   import Portfolixir.StoredRows, only: [overwrite!: 2]
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 2, api_errors: 2]
 
+  alias Portfolixir.Actor
   alias Portfolixir.News
+  alias Portfolixir.News.Cluster
   alias Portfolixir.News.DigestConsumer
+  alias Portfolixir.News.Ingest
+  alias Portfolixir.News.Parser.Item, as: Parsed
+  alias Portfolixir.News.Sources
   alias Portfolixir.Repo
   alias PortfolixirWeb.Api.V1.DigestCursorKey
 
@@ -41,10 +54,14 @@ defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
   defp released!(prefix, count, at) do
     for n <- 1..count do
       security = watched!("#{prefix} #{n} AG", "#{prefix}#{n}")
-      story!(security, title: "#{prefix} #{n} release", at: at)
+      written!(story!(security, title: "#{prefix} #{n} release", at: at), at)
       security.id
     end
   end
+
+  # The story as the tick of `at` wrote it: a continued page answers again
+  # what was written since the first, and a test stores its whole day at once.
+  defp written!(story, at), do: overwrite!(story, updated_at: at)
 
   # Every page of one read, from its first call to the one that carries the
   # cursor.
@@ -178,6 +195,98 @@ defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
     assert Enum.map(after_ack, &length(&1["rows"])) == [2, 1]
     assert after_ack |> Enum.flat_map(&row_ids/1) |> Enum.sort() == Enum.sort(late)
     assert %{"cursor" => _} = List.last(after_ack)
+  end
+
+  # User story (ADR-0056 §9 "at least once"; #1496):
+  # As the operator whose agent pages the digest while feeds are fetched and
+  # sources are rated,
+  # I want the last pages to answer again every row such a write touched,
+  # so that a security that climbs past the page my agent holds still tells
+  # its story before the cursor confirms it.
+  #
+  # Acceptance criteria:
+  # - Six securities, max_rows 2. After the first page the fourth and the
+  #   fifth get a newer release and the sixth's source is rated above the others', so
+  #   all three now stand before the rows already answered: the pages after
+  #   it still answer them, the earlier release counted beside the newer one,
+  #   none of the two rows answered and untouched, and only then the cursor.
+  # - Another release of a row already answered again keeps the paging from
+  #   nothing: it ends, and the next read, from the confirmed cursor, has the
+  #   newer releases alone.
+  test "a row that climbs between two pages is answered before the cursor", %{now: now} do
+    press = "climbing-press.example.org"
+    feed = feed!(%{class: "aggregator"})
+
+    [first, second, third, fourth, fifth, sixth] =
+      for n <- 1..6 do
+        at = hours_ago(now, 2 + n)
+        security = watched!("Climbing #{n} AG", "Climbing#{n}")
+        link = "https://#{press}/#{n}"
+        host = if n == 6, do: press, else: "wire.example.com"
+        item = %Parsed{title: "Climbing#{n} release", link: link, source_domain: host}
+        {:ok, %{stored: 1}} = Ingest.ingest(feed, [item], at)
+        written!(Repo.get!(Cluster, story_of!(link)), at)
+        security
+      end
+
+    read = [consumer: "climb-run", max_rows: 2, include_unlabeled: true]
+    page = digest(read)
+    assert {row_ids(page), page["more"]} == {[first.id, second.id], 4}
+
+    for security <- [fourth, fifth],
+        do: story!(security, title: "#{security.name} again", at: DateTime.utc_now())
+
+    {:ok, _source} = Sources.put_source(Actor.owner_ui(), press, "secondary")
+
+    page = digest(read ++ [page: page["next_page"]])
+    assert {row_ids(page), page["more"]} == {[third.id, fourth.id], 2}
+
+    story!(fourth, title: "Climbing 4 once more", at: DateTime.utc_now())
+    last = digest(read ++ [page: page["next_page"]])
+    assert Enum.map(last["rows"], &{&1["id"], &1["count"]}) == [{fifth.id, 2}, {sixth.id, 1}]
+    assert %{"truncated" => false, "cursor" => cursor} = last
+
+    next = pages(read ++ [ack_cursor: cursor])
+
+    assert next |> Enum.flat_map(& &1["rows"]) |> Enum.map(&{&1["id"], &1["count"]}) ==
+             [{fourth.id, 2}, {fifth.id, 1}]
+  end
+
+  # User story (ADR-0056 §7, §9; #1496):
+  # As the operator who runs two labellers, each with its own prompt,
+  # I want the pages of one read to keep the labels its first page read,
+  # so that the other labeller's write between two pages cannot put a
+  # security before the rows my agent has already passed.
+  #
+  # Acceptance criteria:
+  # - The first page names no prompt_version and reads the newest, v1. A v2
+  #   label is then written: the second page still reads v1 and holds the row
+  #   that v2 rates highest; a read from the start takes v2.
+  # - A prompt_version named with the page is the one it reads.
+  test "the pages of one read keep its first page's prompt version", %{now: now} do
+    early = hours_ago(now, 3)
+
+    [rated, _other] =
+      for {name, hours} <- [{"Rated", 3}, {"Other", 2}] do
+        at = hours_ago(now, hours)
+        security = watched!("#{name} Prompt AG", "#{name}Prompt")
+        {security.id, written!(story!(security, title: "#{name} release", at: at), at)}
+      end
+
+    {rated_id, story} = rated
+    old = label!(story.id, prompt_version: "v2", materiality: 3)
+    overwrite!(old, created_at: early, updated_at: early)
+    marker = story!(watched!("Marker Prompt AG", "MarkerPrompt"), title: "Marker", at: early)
+    label!(marker.id, prompt_version: "v1", materiality: 3)
+
+    read = [consumer: "prompt-run", max_rows: 2]
+    assert %{"prompt_version" => "v1", "next_page" => token} = digest(read)
+    label!(marker.id, prompt_version: "v2", materiality: 1)
+
+    page = digest(read ++ [page: token])
+    assert {page["prompt_version"], rated_id in row_ids(page)} == {"v1", true}
+    assert digest(read)["prompt_version"] == "v2"
+    assert digest(read ++ [page: token, prompt_version: "v2"])["prompt_version"] == "v2"
   end
 
   # User story (ADR-0056 §9; the security lens):

@@ -2703,11 +2703,20 @@ wie zuvor, und nur `unlabeled` des Digests wächst.
   Seiten lesen nach den bereits beantworteten Zeilen weiter, nach ihrem
   Platz in der Reihenfolge, und der Cursor der letzten Seite ist der
   Zeitpunkt der ersten, sodass, was während des Blätterns eintraf, nach der
-  Bestätigung gelesen wird. Blättern verschiebt keine Position. Ein
-  Seiten-Token ist für diesen Verbraucher und seine Position mit einem
-  eigenen Schlüssel signiert: ein verändertes, das eines anderen
-  Verbrauchers oder eines als `ack_cursor` gesendet (und ein Cursor als
-  `page`) ergibt `422`. Ein Seiten-Token einer Position, über die der
+  Bestätigung gelesen wird. Ein Schreibvorgang zwischen zwei Seiten kann
+  eine Zeile vor den Platz heben, den der Verbraucher schon erreicht hat:
+  eine neuere Story, ein Label, die Bewertung einer Quelle, eine
+  Zusammenführung. Darum beantworten die letzten Seiten nach den noch
+  ausstehenden Zeilen jede frühere Zeile erneut, die seit der ersten Seite
+  geändert wurde, in der Reihenfolge ihrer IDs: keine geht verloren, und
+  eine Zeile kann mehrmals kommen, auf zwei Seiten oder auf einer Seite und
+  im nächsten Lesen. Jede Seite liest die Labels der Prompt-Version der
+  ersten Seite, außer der Aufruf nennt `prompt_version`; die übrigen
+  Parameter des ersten Aufrufs gehören zu jeder Seite. Blättern verschiebt
+  keine Position. Ein Seiten-Token ist für diesen Verbraucher und seine
+  Position mit einem eigenen Schlüssel signiert: ein verändertes, das eines
+  anderen Verbrauchers oder eines als `ack_cursor` gesendet (und ein Cursor
+  als `page`) ergibt `422`. Ein Seiten-Token einer Position, über die der
   Verbraucher seither hinaus bestätigt hat, ergibt die erste Seite ab der
   neuen Position mit `restarted: true`. Bei gleicher Materialität und
   gleichem Rang und gleicher Veröffentlichung ihrer Top-Story entscheidet

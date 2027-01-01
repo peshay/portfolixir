@@ -219,11 +219,11 @@ describe("the news read tools", () => {
         "what a view leaves out": /a view omits categories and unassigned/,
         "whose labels it reads": /prompt_version's, default newest/,
         "how many rows it takes": /max_rows 10 \(max 40\)/,
-        "who a consumer is": /consumer: one stable identifier per reader \(32 readers max\)/,
+        "who a consumer is": /consumer: one stable identifier per reader \(max 32\)/,
         "how a consumer pages and confirms":
-          /next_page as page; once handled, the last page's cursor as ack_cursor on your next call/,
-        "what an unconfirmed cursor does": /without it you read again/,
-        "what restarted means": /restarted: true: start over/
+          /next_page as page \(rows may repeat\); once handled, the last page's cursor as ack_cursor on your next call/,
+        "what an unconfirmed cursor does": /else you read again/,
+        "what restarted means": /restarted: start over/
       },
       [REGISTRY]: {
         "where a link is cut": /url cut at 300/,

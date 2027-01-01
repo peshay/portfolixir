@@ -2464,16 +2464,23 @@ only the digest's `unlabeled` grows.
   each page within the digest's budget, until the last page, which carries
   the `cursor` to confirm. So a confirmation never passes a row an answer
   left out. The pages read on after the rows already answered, by their
-  place in the order, and the last page's cursor is the first page's
-  moment, so what arrived while the consumer paged reads after the
-  confirmation. Paging moves no position. A page token is signed for that
-  consumer and its position with a key of its own: one edited, another
-  consumer's, or sent as `ack_cursor` (and a cursor sent as `page`)
-  answers `422`. A page token of a position the consumer has confirmed
-  past since answers the first page from the new position with
-  `restarted: true`. Rows tie, after their materiality and their top
-  story's tier and publication, by security id. With `since` a truncated
-  answer keeps `truncated` and `more` as before.
+  place in the order, and the last page's cursor is the first page's moment,
+  so what arrived while the consumer paged reads after the confirmation. A
+  write between two pages can lift a row past the place the consumer has
+  reached: a newer story, a label, a source's rating, a merge. So after the
+  rows still to come, the last pages answer again every earlier row a write
+  has touched since the first page, in the order of their ids: none is lost,
+  and a row may come more than once, on two pages or on a page and in the
+  next read. Every page reads the labels of the first page's prompt version
+  unless the call names `prompt_version`; send the first call's other
+  parameters with each page. Paging moves no position. A page token is
+  signed for that consumer and its position with a key of its own: one
+  edited, another consumer's, or sent as `ack_cursor` (and a cursor sent as
+  `page`) answers `422`. A page token of a position the consumer has
+  confirmed past since answers the first page from the new position with
+  `restarted: true`. Rows tie, after their materiality and their top story's
+  tier and publication, by security id. With `since` a truncated answer
+  keeps `truncated` and `more` as before.
 - `GET /api/v1/news/registry` (`news.registry`) lists what
   the news page's Feeds and Quellen tabs show, read through the same
   function: every registered feed by id (`id`, `url` cut at 300 characters

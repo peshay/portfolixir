@@ -178,16 +178,17 @@ defmodule PortfolixirWeb.Api.V1.NewsReadController do
          as_of = Reads.as_of(),
          {:ok, security_ids} <- Reads.digest_securities(view_id),
          {:ok, consumer} <- consumer(consumer_name, params["ack_cursor"]),
-         {:ok, paging} <- paging(consumer, params["page"], as_of) do
+         {:ok, paging} <- paging(consumer, params, as_of, version) do
       since = if consumer, do: consumer.position, else: since
 
       digest =
         Reads.digest(security_ids, since, include_unlabeled, max_rows,
           view: not is_nil(view_id),
           min_materiality: min,
-          prompt_version: version,
+          prompt_version: paging.prompt_version,
           labelled_since: consumer && consumer.position,
-          after: paging.after
+          after: paging.after,
+          until: paging.until
         )
 
       data =
@@ -203,7 +204,7 @@ defmodule PortfolixirWeb.Api.V1.NewsReadController do
           quiet: digest.quiet,
           hidden: digest.hidden,
           unlabeled: digest.unlabeled,
-          prompt_version: version,
+          prompt_version: paging.prompt_version,
           unassigned: digest.unassigned,
           ambiguous: digest.ambiguous,
           truncated: digest.truncated,
@@ -498,31 +499,42 @@ defmodule PortfolixirWeb.Api.V1.NewsReadController do
 
   # --- closing act, AT5 begin ---
   # §9, at least once: a consumer's truncated answer is paged. Its pages
-  # read until the first page's as_of, after the rows already answered;
-  # only the last carries the cursor, so a confirmation never passes a row
-  # an answer left out. A page of a position the consumer has moved past
-  # since (another run confirmed) starts again from the position, flagged.
-  defp paging(nil, _page, as_of), do: {:ok, %{until: as_of, after: {nil, nil}, restarted: false}}
-
-  defp paging(consumer, page, as_of) do
-    if present?(page),
-      do: continue_page(consumer, page, as_of),
-      else: {:ok, %{until: as_of, after: {nil, nil}, restarted: false}}
-  end
-
-  defp continue_page(consumer, page, as_of) do
-    with {:ok, %{position: position, until: until, keys: [rows, categories]}} <-
+  # read until the first page's as_of, after the rows already answered and
+  # by the labels of its prompt version unless the call names one, and
+  # answer again what was written since (#1496, `Reads.digest/5`); only the
+  # last carries the cursor, so a confirmation never passes a row an answer
+  # left out. A page of a position the consumer has moved past since (another
+  # run confirmed) starts again from the position, flagged.
+  defp paging(consumer, %{"page" => page} = params, as_of, version)
+       when not is_nil(consumer) and page not in [nil, ""] do
+    with {:ok, %{position: position, until: until, keys: [rows, categories, mark]}} <-
            News.verify_digest_page(consumer, page, DigestCursorKey.page_key()),
          {:ok, rows} <- Reads.decode_page_key(rows),
          {:ok, categories} <- Reads.decode_page_key(categories) do
-      if DateTime.compare(position, consumer.position) == :eq,
-        do: {:ok, %{until: until, after: {rows, categories}, restarted: false}},
-        else: {:ok, %{until: as_of, after: {nil, nil}, restarted: true}}
+      if DateTime.compare(position, consumer.position) == :eq do
+        named? = present?(params["prompt_version"])
+        version = if named?, do: version, else: News.marked_prompt_version(mark)
+
+        {:ok,
+         %{
+           until: until,
+           after: {rows, categories},
+           prompt_version: version,
+           restarted: false
+         }}
+      else
+        {:ok, %{first_page(as_of, version) | restarted: true}}
+      end
     else
       _not_issued ->
         {:error, %{"page" => ["is not a page this server issued to consumer #{consumer.name}"]}}
     end
   end
+
+  defp paging(_consumer, _params, as_of, version), do: {:ok, first_page(as_of, version)}
+
+  defp first_page(as_of, version),
+    do: %{until: as_of, after: {nil, nil}, prompt_version: version, restarted: false}
 
   defp digest_cursor(consumer, paging),
     do: News.issue_digest_cursor(consumer, paging.until, DigestCursorKey.key())
@@ -533,7 +545,11 @@ defmodule PortfolixirWeb.Api.V1.NewsReadController do
     News.issue_digest_page(
       consumer,
       paging.until,
-      [Reads.encode_page_key(rows), Reads.encode_page_key(categories)],
+      [
+        Reads.encode_page_key(rows),
+        Reads.encode_page_key(categories),
+        News.prompt_version_mark(paging.prompt_version)
+      ],
       DigestCursorKey.page_key()
     )
   end
