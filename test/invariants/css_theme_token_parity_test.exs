@@ -236,7 +236,7 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
   end
 
   # User story (board 04-number-colours of ux-design-2026-11-02-sprint23):
-  # As the operator reading Wealth's cards under any accent,
+  # As the operator reading a dashboard's cards under any accent,
   # I want an unsigned figure in the text colour, a gain and a loss in their
   # own, and the accent kept for controls,
   # so that a total never reads as a gain or a loss, or as a link.
@@ -271,9 +271,9 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
     assert signed == [], "signed figures in a colour of their own: #{inspect(signed)}"
   end
 
-  # Spacings written in px off the 4 px scale, as counted on 2026-12-25. Only
+  # Spacings written in px off the 4 px scale, as counted on 2027-01-01. Only
   # ever lowered: DESIGN.md → Layout & Spacing calls them drift.
-  @off_scale 344
+  @off_scale 343
 
   # User story (issue 450, UX-DR14):
   # As a maintainer keeping spacing on one 4 px scale,

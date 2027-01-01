@@ -1,26 +1,30 @@
-defmodule PortfolixirWeb.WealthPositionsLiveTest do
-  # Wealth's section „Positions“ (/portfolio): the table in the columns the
-  # operator picked and the rows a phone shows instead. Which columns the
-  # picker offers, and how it opens and closes, is
-  # components/column_picker_test.exs; where the boxes land is
-  # test/browser/wealth_test.exs; the rule for two securities of one name is
+defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
+  # „Positionen“ on the starter „Bestände“: the table in the columns the
+  # operator picked. Which columns the picker offers, and how it opens and
+  # closes, is components/column_picker_test.exs; under which width the table
+  # is rows is test/portfolixir_web/dashboard/widgets/positions_test.exs; the
+  # rule for two securities of one name is
   # test/portfolixir_web/security_names_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
       base_world: 0,
       base_world: 1,
+      bucket!: 1,
       buy!: 3,
       create_security!: 1,
+      day: 1,
       deliver_untraded!: 3,
       deposit!: 3,
       put_quote!: 3,
       put_rate!: 3,
-      rate_day: 0
+      rate_day: 0,
+      view!: 2
     ]
 
   import PortfolixirWeb.PageHelpers,
@@ -28,7 +32,10 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  @table "#holdings-positions-table"
+  alias Portfolixir.Actor
+  alias Portfolixir.Buckets
+
+  @table "#dashboard-positions-positions-table"
 
   defp heads(view), do: texts(view, @table <> " thead th")
 
@@ -38,9 +45,9 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
         do: row |> Floki.find("td") |> Enum.map(&text/1)
   end
 
-  # Wealth in English or German, showing `columns`.
-  defp wealth(conn, language, columns) do
-    view = conn |> in_language(language) |> open("/portfolio")
+  # The starter in English or German, its positions in `columns`.
+  defp holdings(conn, language, columns) do
+    view = conn |> in_language(language) |> open(starter_path!("holdings"))
     render_change(view, "set_holdings_columns", %{"columns" => columns})
     view
   end
@@ -50,7 +57,7 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
 
   # User story (#814; AGENTS.md → "API And MCP Coverage"):
   # As a local portfolio maintainer,
-  # I want the holdings projection's fields on Wealth's positions table,
+  # I want the holdings projection's fields on the positions table,
   # behind a column picker that remembers my choice,
   # so that the fields an agent reads over `fields=` are readable by me too.
   #
@@ -68,14 +75,14 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
     buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-05])
     put_quote!(security, ~D[2026-01-06], "120")
 
-    view = open(conn, "/portfolio")
+    view = open(conn, starter_path!("holdings"))
     assert heads(view) == ["Depot", "Security", "Quantity"]
     assert rows(view) == [["Demo Depot", "Column Co", "10"]]
     assert texts(view, @table <> " .cell-name") == ["Security", "Column Co"]
 
-    view |> element("#holdings-column-toggle") |> render_click()
+    view |> element("#dashboard-positions-column-toggle") |> render_click()
     picked = ["security", "isin", "latest_price", "market_value"]
-    view |> form("#holdings-column-form", %{"columns" => picked}) |> render_change()
+    view |> form("#dashboard-positions-column-form", %{"columns" => picked}) |> render_change()
 
     assert_push_event(view, "column-prefs-changed", %{
       key: "wealth.holdings.columns",
@@ -88,19 +95,19 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
 
     view
     |> element(
-      "#holdings-positions-wrapper[phx-hook='ColumnPrefs']" <>
+      "#dashboard-positions-positions-wrapper[phx-hook='ColumnPrefs']" <>
         "[data-storage-key='wealth.holdings.columns'][data-restore-event='set_holdings_columns']"
     )
     |> render_hook("set_holdings_columns", %{"columns" => ["security", "currency"]})
 
     assert rows(view) == [["Column Co", "EUR"]]
 
-    view |> form("#holdings-column-form", %{"columns" => [""]}) |> render_change()
+    view |> form("#dashboard-positions-column-form", %{"columns" => [""]}) |> render_change()
     assert heads(view) == ["Depot", "Security", "Quantity"]
   end
 
   # User story (#1125, board 04 of 2026-10-09, pick N5 A; Sprint 20 β B3):
-  # As the operator who switched on Wealth's value columns,
+  # As the operator who switched on the value columns,
   # I want money to read as money, a price as the history prints a stored
   # price, and a return as a percentage,
   # so that a market value reads "2.569,68 EUR", not "2.569,676EUR", an
@@ -196,7 +203,7 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
     ]
 
     for {language, [loss | gains] = expected} <- table do
-      view = wealth(conn, language, columns)
+      view = holdings(conn, language, columns)
       assert {language, rows(view)} == {language, expected}
 
       # The currency is the figure's quiet suffix; the signed columns, the
@@ -295,34 +302,73 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
     ]
 
     for {language, expected, total, {line, tip}} <- table do
-      view = wealth(conn, language, ~w(security latest_price market_value unrealized_pnl_abs))
+      view = holdings(conn, language, ~w(security latest_price market_value unrealized_pnl_abs))
       assert {language, rows(view)} == {language, expected}
 
       # The securities' part of the total, then the cash.
-      assert [^total, _cash] = texts(view, "[data-role='total-composition'] b")
+      assert [^total, _cash] = texts(view, ".key-figures__split b")
 
       assert text(view, "[data-role='positions-basis']") =~ line
       assert text(view, "[data-role='positions-basis'] [role='tooltip']") == tip
     end
   end
 
+  # User story (#1124, Sprint 20 plan D-8; ADR-0024):
+  # As a local portfolio maintainer with a second portfolio,
+  # I want the table to read the dashboard's view, over every portfolio,
+  # so that a holding the totals count is a row I can find.
+  #
+  # Acceptance criteria:
+  # - Under Everything the table lists every portfolio's holdings, one whose
+  #   base currency is the dollar among them; under a view the positions it
+  #   holds, and no others.
+  test "the rows are the view's, over every portfolio", %{conn: conn} do
+    home = base_world(name: "Home", cash_name: "Home Cash", depot_name: "Home Depot")
+
+    overseas =
+      base_world(name: "Overseas", currency: "USD", cash_name: "Away", depot_name: "Away Depot")
+
+    for {world, name, currency} <- [
+          {home, "Alpha Works", "EUR"},
+          {overseas, "Bravo Freight", "USD"}
+        ] do
+      security = create_security!(name: name, currency: currency)
+      buy!(world, security, quantity: "4", price: "50", date: day(-30), currency: currency)
+    end
+
+    bucket = bucket!("Overseas")
+
+    :ok =
+      Buckets.set_depot_default_buckets(Actor.owner_ui(), overseas.depot, [bucket.id])
+
+    scoped = view!("Overseas view", [bucket])
+    path = starter_path!("holdings")
+
+    for {scope, names} <- [
+          {"total", ["Bravo Freight", "Alpha Works"]},
+          {scoped.id, ["Bravo Freight"]}
+        ] do
+      page = open(conn, path <> "?scope=#{scope}")
+      assert {scope, texts(page, @table <> " tbody td.cell-name")} == {scope, names}
+    end
+  end
+
   # User story (#1065 and #1057; board 06, picks J6 A and J6.2 A;
   # EXPERIENCE.md → UX-DR27):
   # As the operator reading my positions on a phone,
-  # I want each position as a two-line row, its name over its depot and the
-  # quantity on the right, and two securities of one name told apart,
+  # I want each position led by its quantity under its name, and two
+  # securities of one name told apart,
   # so that the quantity is on the screen without a sideways swipe and no row
   # reads as another one printed twice.
   #
   # Acceptance criteria:
-  # - Beside the table stands one phone row per position, in the table's
-  #   order (depot, then name), with the quantity in the table's digits, all
-  #   that are stored, and its unit word: one unit is a unit, "1 Stück".
+  # - The one table lists a position per row by depot, then name; where a
+  #   narrow tile draws it as rows, the security names a row, the quantity
+  #   leads it with all its stored digits, and the depot stands under both.
   # - Two securities of one name carry their ISIN, else their WKN, else their
-  #   number ("no. 42", "Nr. 42") in the table and in the phone row, in one
-  #   depot or in two; where one has only an ISIN and the other only a WKN,
+  #   number ("no. 42", "Nr. 42"), in one depot or in two; where one has only an ISIN and the other only a WKN,
   #   both carry their number. One security in two depots carries none.
-  test "a phone shows each position as a row, two of one name told apart", %{conn: conn} do
+  test "a position is led by its quantity, two of one name told apart", %{conn: conn} do
     first = base_world(depot_name: "Demo Depot")
 
     second =
@@ -366,78 +412,39 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
     end
 
     table = [
-      {"en", "Positions", names.("no."),
-       [
-         "2 units",
-         "4 units",
-         "18 units",
-         "9 units",
-         "25 units",
-         "1 unit",
-         "0.333333333333 units",
-         "8 units",
-         "3 units",
-         "2.5 units",
-         "10 units",
-         "4 units"
-       ]},
-      {"de", "Positionen", names.("Nr."),
-       [
-         "2 Stück",
-         "4 Stück",
-         "18 Stück",
-         "9 Stück",
-         "25 Stück",
-         "1 Stück",
-         "0,333333333333 Stück",
-         "8 Stück",
-         "3 Stück",
-         "2,5 Stück",
-         "10 Stück",
-         "4 Stück"
-       ]}
+      {"en", names.("no."), ~w(2 4 18 9 25 1 0.333333333333 8 3 2.5 10 4)},
+      {"de", names.("Nr."), ~w(2 4 18 9 25 1 0,333333333333 8 3 2,5 10 4)}
     ]
 
-    for {language, label, names, quantities} <- table do
-      view = conn |> in_language(language) |> open("/portfolio")
-      row = "ul#holdings-phone-rows.phone-rows[aria-label='#{label}'] li.phone-row "
+    for {language, names, quantities} <- table do
+      view = conn |> in_language(language) |> open(starter_path!("holdings"))
 
       # Inline text, as a browser joins it: a name and its identifier stand
       # apart by the space the page has between them.
-      phone =
-        Enum.zip([
-          texts(view, row <> ".phone-row__body .phone-row__ids"),
-          texts(view, row <> ".phone-row__body .phone-row__name", sep: ""),
-          texts(view, row <> ".phone-row__figures .phone-row__figure")
-        ])
+      cells = &texts(view, "#{@table}[data-rows] #{&1}", sep: "")
 
-      assert {language, phone} ==
-               {language, Enum.zip_with(names, quantities, fn {d, n}, q -> {d, n, q} end)}
+      assert {language, Enum.zip(cells.("td[data-column='depot']"), cells.("td[data-name]"))} ==
+               {language, names}
 
-      cells = fn column ->
-        texts(view, "#holdings-positions-wrapper #{@table} td[data-column='#{column}']", sep: "")
-      end
-
-      assert {language, Enum.zip(cells.("depot"), cells.("security"))} == {language, names}
-      assert cells.("quantity") == Enum.map(quantities, &hd(String.split(&1)))
+      assert cells.("td[data-lead][data-column='quantity']") == quantities
     end
   end
 
   # User story (#1065; the review of PR γ U4):
   # As the operator of a portfolio with no holdings yet,
   # I want the section to keep its one sentence,
-  # so that no empty list and no column control with nothing behind it show.
+  # so that no empty table and no column control with nothing behind it show.
   #
   # Acceptance criteria:
-  # - The section says "No holdings yet"; it draws no table, no phone rows
-  #   and no "Columns" toggle.
+  # - The section says "No holdings yet"; it draws no table and no "Columns"
+  #   toggle.
   test "without a position the section says so and offers no columns", %{conn: conn} do
     deposit!(base_world(), "1000", ~D[2026-01-05])
-    view = open(conn, "/portfolio")
+    view = open(conn, starter_path!("holdings"))
 
-    assert has_element?(view, "#portfolio-positions #no-positions", "No holdings yet")
+    assert has_element?(view, "#dashboard-positions", "No holdings yet")
 
-    for gone <- [@table, "#holdings-phone-rows", "#holdings-column-toggle"],
+    for gone <- [@table, "#dashboard-positions-column-toggle"],
         do: refute(has_element?(view, gone), gone)
   end
 end

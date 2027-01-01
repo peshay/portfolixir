@@ -289,7 +289,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         <%= gettext("This view's buckets share accounts. Each account is counted once, so per-bucket figures may overlap and must not be summed.") %>
       </:info>
       <:info :if={@item.size != "S"}>
-        <%= gettext("Result, TTWROR and IRR: the performance read over the widget's period, GET /api/v1/performance with the period's parameters. Result: end value − start value − net external flows. TTWROR time-weighted, not annualized; IRR money-weighted and annualized, under a year the period MWR, not annualized.") %>
+        <%= gettext("Result, TTWROR and IRR: the performance read over the widget's period, GET /api/v1/performance with the period's parameters. Result: end value − start value − net external flows. TTWROR time-weighted, not annualized; IRR money-weighted and annualized, under a year the period MWR, not annualized.") %> <%= gettext("Both returns are in the base currency, exchange-rate changes included.") %>
       </:info>
       <:info :if={@item.size != "S" && days_without_money?(@performance)}><%= days_without_money_rule() %></:info>
       <:info :if={@item.size == "row"}>
@@ -326,7 +326,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         <span class="key-figures__scope"><span :if={@scope_label} data-name-slot><%= @scope_label %></span><span><%= gettext("share of the total value") %></span></span>
       </:scope>
       <:shared>
-        <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="key-figures-skeleton"></p>
+        <%!-- UX-DR20: a figure from the performance walk takes seconds, so
+             its place says "computing"; an S reads the valuation alone. --%>
+        <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="key-figures-skeleton">
+          <span :if={@item.size != "S"} class="recomputing-cue"><span class="spinner"></span> <%= gettext("computing") %></span>
+        </p>
         <p :if={@card == :error} class="hint" data-role="key-figures-failed">
           <%= gettext("Couldn't load the key figures.") %>
         </p>

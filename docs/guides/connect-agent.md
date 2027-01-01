@@ -114,7 +114,7 @@ recorded.
    (`portfolixir.portfolios.allocation`): per category the actual weight,
    the target, the drift and the indicative quantity per position, together
    with the basis they are computed on. These are the figures of the
-   allocation on Wealth. Like there, the quantities are arithmetic, never
+   dashboard "Allocation & targets". Like there, the quantities are arithmetic, never
    an order: the agent prepares, you decide.
 7. **See what the agent changed.** With `book` or `full`, every write the
    agent makes lands in the "Audit journal", which you open in the sidebar

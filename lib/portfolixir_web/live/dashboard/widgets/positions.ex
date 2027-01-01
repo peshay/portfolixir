@@ -2,10 +2,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   @moduledoc """
   The section widget „Positionen“ `positions` (I57; Sprint 32 W1;
   ADR-0062's amendment of 2026-11-25, point 3; planning board
-  `ux-design-2026-11-25-sprint32/02` ①): Wealth's section „Positions“ of
-  the tab „Bestände“ (#814), moved here so that one code path draws it on
-  Wealth (`picker/1` and `table/1`, which `PortfolixirWeb.PortfolioLive`
-  renders) and on a dashboard (`widget/1`).
+  `ux-design-2026-11-25-sprint32/02` ①): the positions held, with a
+  choice of columns (#814).
 
   The rows are the holdings projection the API answers per portfolio
   (`Portfolixir.Ledger.holdings_for_portfolio/1`, `GET
@@ -13,16 +11,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   view valuation narrows its positions (`rows/1`), the market value the
   view valuation's own for the same depot and security (`put_base_values/3`,
   `GET /api/v1/valuation`). The column picker is the human half of the
-  API's `fields=`; the choice is the browser's, under Wealth's key
-  (`storage_key/0`), so Wealth and every dashboard show the columns picked
-  once.
+  API's `fields=`; the choice is the browser's, under one key
+  (`storage_key/0`), so every dashboard shows the columns picked once.
 
-    * **Zeile** — the section as Wealth draws it, its picker in the head,
+    * **Zeile** — the table, its picker in the head,
       one form in every width class (ADR-0062's amendment of 2026-12-13,
       point 1; Sprint 41 N4): under a tile of 440 px each position is a
       row, the security and its market value (else its quantity) on one
       line, the depot and every other picked column as pairs under it.
-      Wealth keeps its own phone rows under 560 px.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -35,7 +31,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   alias PortfolixirWeb.ColumnPicker
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
-  alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityNames
 
   # #814: the columns are the API's own (`Ledger.holdings_for_portfolio/1`
@@ -55,7 +50,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   @spec default_columns() :: [String.t()]
   def default_columns, do: @defaults
 
-  @doc "The browser key the picked columns are kept under, Wealth's."
+  @doc "The browser key the picked columns are kept under."
   @spec storage_key() :: String.t()
   def storage_key, do: @storage_key
 
@@ -90,7 +85,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   @doc """
   The widget's read for the scope `view_id` (`nil`: Everything), in the
   page's background task: the rows with their market value in the first
-  portfolio's base currency, as Wealth reads them, and that currency. A
+  portfolio's base currency, and that currency. A
   view that vanished meanwhile reads Everything.
   """
   @spec read(integer() | nil) :: %{rows: [map()], base_currency: String.t()}
@@ -175,8 +170,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   # currency reads its own value (the same price, no conversion); any other
   # waits for the valuation and reads "—", never a figure in another
   # currency under a total it does not add to.
-  @spec put_base_values([map()], map() | nil, String.t()) :: [map()]
-  def put_base_values(rows, valuation, base_currency) do
+  defp put_base_values(rows, valuation, base_currency) do
     {positions, base} = valuation_positions(valuation, base_currency)
 
     Enum.map(rows, fn row ->
@@ -291,7 +285,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   defp holdings_cell(row, "currency"), do: row.currency_code
   # #1125 (board 04, pick N5 A; ADR-0016 §4): money at the human boundary
   # is two places, a price per unit the history's stored figure (R10c) — so
-  # Wealth, the Kurse tab and the history print one stored quote alike — and
+  # the table, the Kurse tab and the history print one stored quote alike — and
   # a signed P&L carries its "+". The API and MCP serve every digit.
   defp holdings_cell(row, "avg_cost"), do: holdings_price(row.avg_cost)
   defp holdings_cell(row, "latest_price"), do: holdings_price(row.latest_price)
@@ -339,19 +333,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   defp holdings_return_absent?(row),
     do: not is_nil(row.unrealized_pnl_abs) and is_nil(row.unrealized_pnl_pct)
 
-  # The phone row's quantity (#1065): the table's own digits, with the
-  # history's unit words — one unit is a unit, any other quantity units.
-  defp holdings_units(%Decimal{} = quantity) do
-    ngettext(
-      "%{quantity} unit",
-      "%{quantity} units",
-      Format.plural_count(quantity),
-      quantity: holdings_decimal(quantity)
-    )
-  end
-
-  defp holdings_units(quantity), do: holdings_decimal(quantity)
-
   # The money columns carry the row's own currency, because `currency` is an
   # opt-in column and a bare market value with no currency states less than
   # the payload it mirrors (EXPERIENCE.md → Voice and Tone: numbers state
@@ -395,14 +376,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
     end
   end
 
-  # -- Wealth's section, moved ---------------------------------------------------
+  # -- the table ----------------------------------------------------------------
 
-  attr(:prefix, :string, default: "holdings", doc: "the ids' prefix: Wealth's, or a widget's")
+  attr(:prefix, :string, default: "holdings", doc: "the prefix of the section's ids")
   attr(:rows, :list, required: true)
   attr(:columns, :list, required: true)
   attr(:picker_open?, :boolean, required: true)
 
-  @doc "The column picker of Wealth's section „Positions“, in the section's head."
+  @doc "The column picker, in the section's head."
   def picker(assigns) do
     ~H"""
     <%!-- #850: the shared grouped popover (DESIGN.md → Overlays, pick
@@ -431,19 +412,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
     """
   end
 
-  attr(:prefix, :string, default: "holdings", doc: "the ids' prefix: Wealth's, or a widget's")
+  attr(:prefix, :string, default: "holdings", doc: "the prefix of the section's ids")
   attr(:rows, :list, required: true)
   attr(:columns, :list, required: true)
   attr(:base_currency, :string, required: true)
   attr(:storage_key, :string, default: @storage_key)
 
-  attr(:phone_rows, :boolean,
-    default: true,
-    doc: "false in a dashboard section, whose table is rows itself under 440 px (Sprint 41 N4)"
-  )
-
   @doc """
-  The body of Wealth's section „Positions“: the basis line, the table in
+  The section's body: the basis line, the table in
   the picked columns and the phone rows under 560 px (#1065).
   """
   def table(assigns) do
@@ -470,7 +446,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
       </AppShell.section_info>
     </div>
     <%= if @rows == [] do %>
-      <div id={if @prefix == "holdings", do: "no-positions", else: @prefix <> "-none"} class="empty-state" role="status">
+      <div id={@prefix <> "-none"} class="empty-state" role="status">
         <%= gettext("No holdings yet") %>
       </div>
     <% else %>
@@ -538,27 +514,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
           </tbody>
         </table>
       </div>
-      <%!-- #1065 (board 06, pick J6 A; UX-DR27): under 560 px the
-           table gives way to two-line rows, shown by the phone lists'
-           block: the name over the depot, the quantity on the right —
-           the projection's default columns, a fixed composition the
-           picker does not touch. --%>
-      <ul :if={@phone_rows} id={@prefix <> "-phone-rows"} class="phone-rows" aria-label={gettext("Positions")}>
-        <li
-          :for={row <- @rows}
-          class="phone-row"
-          data-role="holdings-position"
-          data-security-id={row.security_id}
-        >
-          <span class="phone-row__body">
-            <span class="phone-row__name"><%= row.security_name %><SecurityNames.twin_id tag={row.twin_id} /></span>
-            <span class="phone-row__ids"><%= row.securities_account_name %></span>
-          </span>
-          <span class="phone-row__figures">
-            <span class="phone-row__figure"><%= PrivacyMode.html(holdings_units(row.quantity)) %></span>
-          </span>
-        </li>
-      </ul>
     <% end %>
     """
   end
@@ -604,7 +559,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
         rows={@rows}
         columns={@columns}
         base_currency={@card.base_currency}
-        phone_rows={false}
       />
     </Widget.frame>
     """

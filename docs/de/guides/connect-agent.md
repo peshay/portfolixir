@@ -122,7 +122,7 @@ Portfolixir selbst, und du weißt, wo seine Änderungen festgehalten werden.
    liest die Allokation (`portfolixir.portfolios.allocation`): je Kategorie
    das Ist-Gewicht, das Ziel, die Drift und je Position die Richtgröße in
    Stück, zusammen mit der Grundlage, auf der sie gerechnet sind. Es sind
-   die Zahlen der Allokation auf der Vermögensseite. Wie dort sind die
+   die Zahlen des Dashboards „Allokation & Ziele“. Wie dort sind die
    Stückzahlen Rechnung, nie eine Order: Der Agent bereitet vor, du
    entscheidest.
 7. **Sieh nach, was der Agent geändert hat.** Mit `book` oder `full` landet

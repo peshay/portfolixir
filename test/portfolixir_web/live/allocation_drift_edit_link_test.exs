@@ -81,8 +81,7 @@ defmodule PortfolixirWeb.AllocationDriftEditLinkTest do
   # Acceptance criteria:
   # - The link's address is the classification's page for the widget's
   #   tree, in the widget's view (`?view=<id>`, `total` for Everything),
-  #   naming the editor (`form=plan`), where until Sprint 42 it was
-  #   `/portfolio?tab=allocation`.
+  #   naming the editor (`form=plan`).
   # - That page at that address holds the editor „Soll-Plan“
   #   (`#soll-editor`) for that view, asks the browser to bring its heading
   #   into the window and focus it (the layout's `phx:focus-into-view`),

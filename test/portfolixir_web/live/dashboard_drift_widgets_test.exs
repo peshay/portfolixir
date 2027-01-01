@@ -5,12 +5,12 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # same portfolio, tree and view, and both count the same rows as off
   # target. What the first draws of a read alone is
   # test/portfolixir_web/dashboard/widgets/allocation_drift_test.exs, how
-  # Wealth shows a stored target of 0 % wealth_allocation_plan_test.exs, the M
+  # „Allokation“ shows a stored target of 0 % dashboard_allocation_plan_test.exs, the M
   # of the second dashboard_anatomy_kinds_test.exs. Synthetic data only.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [assert_push_event: 3, render_click: 3]
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1, starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -786,6 +786,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
     world |> cash_target!("0.6") |> name_plan!("Plan One")
     dashboard!("Drift", stacked([{"off_target", "S"}, {"off_target", "L"}]))
+    targets = starter_path!("allocation_targets") <> "?scope=total"
     page = conn |> open("/") |> document()
     list = "#{@off_target}-2"
 
@@ -810,7 +811,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
       side = if under?, do: "is-under", else: "is-over"
       assert "drift-bar__fill" in classes(row, ".drift-bar[aria-hidden='true'] .#{side}")
-      assert Floki.attribute(row, "href") == ["/portfolio?tab=allocation"]
+      assert Floki.attribute(row, "href") == [targets]
     end
 
     assert text(page, "#{list} h2") == "Off target"

@@ -184,12 +184,7 @@ list.
 **The window line** names the window (or "Unnamed"), whether it is
 **detected** or **manual**, and a **Dip** where it is one, its high and its
 low, the crash benchmark's fall
-in its own currency and the day it recovered. **View in holdings** opens
-Wealth's Holdings with the window as a custom range, from the high to the
-low (to today while it is ongoing), on the view the page's address names. A window that ends before the first
-booking of this view shows no link and one line instead, "The view begins on
-…: there was no depot in this window", because Holdings would open a
-different period than the link names; a view without any booking says so.
+in its own currency and the day it recovered.
 
 **The list** shows eight securities, each as a bar of its figure in EUR
 against a dashed line, the crash benchmark measured the same way, with the
@@ -263,7 +258,7 @@ and the actions under them, the decline and the recovery on the right.
 **Without a portfolio** the Risk page has no holdings to measure, but the
 Crashes section is still there under its empty line, over the whole
 catalogue: the windows, their lists and the crash benchmark's choice, with
-no "Securities" choice and no "View in holdings".
+no "Securities" choice.
 
 **Privacy mode** changes nothing in this section: it holds percentages, dates
 and day counts only.

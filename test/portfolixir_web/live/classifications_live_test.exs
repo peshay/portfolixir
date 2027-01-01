@@ -24,6 +24,8 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
 
   import PortfolixirWeb.ClassificationPage, only: [answer: 2, open_tree: 2, show_all: 1]
 
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
+
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, document: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
 
@@ -98,8 +100,8 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     page = conn |> german() |> open_tree(asset)
     assert text(page, "#classification-heading") == "Anlageklasse Vordefiniert"
 
-    wealth = conn |> german() |> open("/portfolio?tab=allocation")
-    for name <- names, do: assert(render(wealth) =~ name)
+    board = conn |> german() |> open(starter_path!("allocation_targets"))
+    for name <- names, do: assert(render(board) =~ name)
   end
 
   # User story (E25 S4, F17; #353):

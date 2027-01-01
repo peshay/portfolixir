@@ -65,7 +65,7 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
     assert text(finished, "[data-role=crash-window]") ==
              "Unnamed detected High 2022-01-03 → low 2022-10-12 " <>
                "Synthetic Crash Index -25.0 % in EUR recovered on 2023-06-01 " <>
-               "Recovery measured to 2023-01-12 (low + 3 months) View in holdings →"
+               "Recovery measured to 2023-01-12 (low + 3 months)"
 
     open = section(world.view.id, world.recent, "rebounders", "depot")
 
@@ -162,8 +162,8 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
   # so that it reads as the rest of the page.
   #
   # Acceptance criteria:
-  # - The heading, the bar's labels and choices, the window's kind and its
-  #   link, the list's head and the windows' disclosure read in German.
+  # - The heading, the bar's labels and choices, the window's kind, the
+  #   list's head and the windows' disclosure read in German.
   test "reads in German" do
     world = bear_market_world!()
     html = in_german(fn -> section(world.view.id, world.bear) end)
@@ -176,7 +176,6 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
           {"#crash-universe-label", ["Wertpapiere"]},
           {"[data-role=crash-universe] a", ["Im Depot", "Ganzer Katalog"]},
           {"[data-role=crash-window] .badge", ["erkannt"]},
-          {"[data-role=crash-holdings-link]", ["Im Depot ansehen →"]},
           {"table.crash-table thead .crash-plot", ["Kursrendite Hoch → Tief, EUR"]},
           {"#crash-windows summary", ["Crash-Fenster · 4 erkannt"]}
         ],

@@ -10,7 +10,7 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.WorldFixtures, only: [base_world: 0, view!: 2]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, tree!: 1, view!: 2]
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers,
@@ -92,7 +92,7 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
   end
 
   # User story (E25 S7 review round, S7E-2 and S7E-4):
-  # As an operator who opened a Wealth page from another site's link,
+  # As an operator who opened a page from another site's link,
   # I want its view and language to stay on that page, and the page's own links
   # not to carry them along,
   # so that my next click shows what I chose myself, and does not make the
@@ -100,33 +100,33 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
   #
   # Acceptance criteria:
   # - The page shows the carried view and language also once its socket is
-  #   connected; the language's link and the privacy switch's name no view, on
-  #   both tabs.
+  #   connected; the language's link and the privacy switch's name no view, with
+  #   and without another parameter beside it.
   # - A live navigation from it shows the remembered view and language.
-  # - On a page whose view is the remembered one the links still carry it
-  #   (ADR-0024).
+  # - On a page whose view is the remembered one, switching the language keeps
+  #   it (ADR-0024).
   test "a foreign view and language end with their page", %{conn: conn} do
-    base_world()
+    targets = targets!()
     view = view!("Retirement", [])
     foreign = conn |> own_choices() |> from("cross-site")
 
-    for tab <- ["", "tab=allocation&"] do
-      page = open(foreign, "/portfolio?#{tab}view=#{view.id}&locale=de")
+    for other <- ["", "edit=targets&"] do
+      page = open(foreign, "#{targets}?#{other}view=#{view.id}&locale=de")
       assert text(page, "[data-role='active-view']") =~ view.name
       assert attribute(page, "nav.locale-switcher", "aria-label") == "Sprache"
 
       for link <- ["#locale-en", "#privacy-mode"],
-          do: refute(attribute(page, link, "href") =~ "view=", "#{link} on #{tab}")
+          do: refute(attribute(page, link, "href") =~ "view=", "#{link} beside #{other}")
 
-      {:ok, next, _html} = live_redirect(page, to: "/portfolio")
+      {:ok, next, _html} = live_redirect(page, to: targets)
       assert has_element?(next, "#view-switch-total.is-active")
       assert attribute(next, "nav.locale-switcher", "aria-label") == "Language"
     end
 
-    own = conn |> from("same-origin") |> open("/portfolio?view=#{view.id}")
-
-    for link <- ["#locale-de", "#privacy-mode"],
-        do: assert(attribute(own, link, "href") =~ "view=#{view.id}", link)
+    own = conn |> from("same-origin") |> get("#{targets}?view=#{view.id}")
+    german = own |> html_response(200) |> attribute("#locale-de", "href")
+    switched = own |> recycle() |> from("same-origin") |> open(german)
+    assert text(switched, "[data-role='active-view']") =~ view.name
   end
 
   # User story (security review 2026-10-12, H41):
@@ -140,7 +140,7 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
     hosts = Application.get_env(:portfolixir, HostGuard)[:hosts] || []
     Application.put_env(:portfolixir, HostGuard, hosts: [lan | hosts])
 
-    base_world()
+    targets = targets!()
     view = view!("Retirement", [])
 
     attacked =
@@ -153,9 +153,9 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
     assert written(attacked) == [nil, nil, nil]
     assert session(attacked) == ["total", ["rate:0.02"], "en"]
 
-    wealth = attacked |> recycle() |> open("/portfolio")
-    assert has_element?(wealth, "#view-switch-total.is-active")
-    assert attribute(wealth, "nav.locale-switcher", "aria-label") == "Language"
+    next = attacked |> recycle() |> open(targets)
+    assert has_element?(next, "#view-switch-total.is-active")
+    assert attribute(next, "nav.locale-switcher", "aria-label") == "Language"
   end
 
   # The three hooks read a choice the page's own address carries first, in the
@@ -219,8 +219,8 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
           {@password, true, "same-origin", "/", 200, true},
           {@password, false, "same-origin", "/", "/login?to=%2F", false},
           {@password, false, "none", "/", "/login?to=%2F", false},
-          {@password, false, "same-origin", "/portfolio", "/login?to=%2Fportfolio", false},
-          {@password, false, "cross-site", "/portfolio", "/login?to=%2Fportfolio", false}
+          {@password, false, "same-origin", "/risk", "/login?to=%2Frisk", false},
+          {@password, false, "cross-site", "/risk", "/login?to=%2Frisk", false}
         ],
         {query, choices} <- [
           {@choice, ["7", "security:9", "de"]},
@@ -235,6 +235,12 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
       row = {password, logged_in?, site, path, query}
       assert {row, answered, written(response)} == {row, answer, cookies}
     end
+  end
+
+  # The address of a page that shows the view it reads: a target plan's.
+  defp targets! do
+    base_world()
+    "/classifications/#{tree!("Strategy").id}"
   end
 
   defp logged_in do
@@ -254,33 +260,33 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
   #   parameter is kept.
   test "a choice does not ride through the login", %{conn: conn} do
     set_password(@password)
-    kept = "/login?to=%2Fportfolio%3Ftab%3Dallocation"
+    kept = "/login?to=%2Fsecurities%3Ftab%3Dquotes"
 
     redirected =
-      conn |> from("cross-site") |> get("/portfolio?tab=allocation&benchmark_rate=2&" <> @choice)
+      conn |> from("cross-site") |> get("/securities?tab=quotes&benchmark_rate=2&" <> @choice)
 
     assert redirected_to(redirected) == kept
 
-    planted = "/login?to=" <> URI.encode_www_form("/portfolio?tab=allocation&" <> @choice)
+    planted = "/login?to=" <> URI.encode_www_form("/securities?tab=quotes&" <> @choice)
     form = conn |> get(planted) |> html_response(200)
     assert attribute(form, "form", "action") == kept
 
     answer = post(conn, planted, %{"session" => %{"password" => @password}})
-    assert redirected_to(answer) == "/portfolio?tab=allocation"
+    assert redirected_to(answer) == "/securities?tab=quotes"
   end
 
   # The rule behind it, one row per parameter; that the path stays on this
   # instance is ui_auth_test.exs.
   test "the path back after the login names no preference" do
     for {path, back} <- [
-          {"/portfolio?view=7", "/portfolio"},
+          {"/risk?view=7", "/risk"},
           {"/risk?view=total&x=1", "/risk?x=1"},
-          {"/portfolio?benchmark%5B%5D=security%3A9&tab=allocation", "/portfolio?tab=allocation"},
+          {"/risk?benchmark%5B%5D=security%3A9&crash=3", "/risk?crash=3"},
           {"/?locale=de&benchmark_rate=2&view[]=1", "/"},
           {"/securities?rail=collapsed&privacy=off&tab=quotes", "/securities?tab=quotes"},
-          {"/portfolio?%76iew=7&tab=allocation", "/portfolio?tab=allocation"},
+          {"/risk?%76iew=7&crash=3", "/risk?crash=3"},
           {"/cashflow?year=2025&views=1", "/cashflow?year=2025&views=1"},
-          {"/portfolio?%zz=1&view=7", "/portfolio?%zz=1"},
+          {"/risk?%zz=1&view=7", "/risk?%zz=1"},
           {"//other.example/?view=1", "/"}
         ] do
       assert {path, UiAuth.safe_return_path(path)} == {path, back}
@@ -314,8 +320,8 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
     assert session(next.(planted)) == [nil, [], "en"]
   end
 
-  test "Wealth opens on the default view, not on a planted one" do
-    base_world()
+  test "a page opens on the default view, not on a planted one" do
+    targets = targets!()
     [own, planted] = for name <- ["Own", "Planted"], do: view!(name, [])
     :ok = Settings.set_default_view(Actor.owner_ui(), own.id)
 
@@ -326,7 +332,7 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
         logged_in()
         |> put_req_header("cookie", "portfolixir_view=#{planted.id}")
         |> from("none")
-        |> open("/portfolio")
+        |> open(targets)
 
       assert text(page, "[data-role='active-view']") =~ own.name, inspect(password)
     end

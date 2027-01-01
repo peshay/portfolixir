@@ -6,7 +6,10 @@ defmodule PortfolixirWeb.QuoteFreshnessLiveTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, put_quotes!: 2]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, text: 1, text: 2, texts: 2]
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, node!: 2, open: 2, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -16,7 +19,7 @@ defmodule PortfolixirWeb.QuoteFreshnessLiveTest do
   # User story (#789):
   # As a local portfolio maintainer reading a price,
   # I want a quote older than the data-quality threshold to be marked where
-  # the price is read — the list row, the detail header and the Wealth
+  # the price is read — the list row, the detail header and a dashboard's
   # positions — so that a five-week-old close never reads like today's.
   #
   # Acceptance criteria:
@@ -26,12 +29,12 @@ defmodule PortfolixirWeb.QuoteFreshnessLiveTest do
   #   components/app_shell_test.exs.
   # - The detail header carries the same marker on the latest price (the date
   #   is not doubled) and "—" for the day change.
-  # - The Wealth flat positions row carries the marker beside the value.
+  # - The allocation's list of positions carries the marker beside the value.
   # - A fresh quote carries no marker; a retired security's stopped feed is
   #   expected and carries none, but its old close is still no basis for a
   #   day change.
   # - The threshold is `DataQuality.stale_days/0`, the one the filter chip
-  #   and the Wealth finding use.
+  #   and the finding of „Datenhinweise“ use.
 
   # Three held securities with two closes each, so a day change would compute
   # (+2.03 %, +1.0 %, +4.0 %) wherever the page did not blank it.
@@ -94,9 +97,8 @@ defmodule PortfolixirWeb.QuoteFreshnessLiveTest do
     end
   end
 
-  test "the Wealth positions row marks a stale valuation beside its value", ctx do
-    {:ok, view, _html} = live(ctx.conn, "/portfolio?tab=allocation")
-    render_async(view)
+  test "the allocation's list of positions marks a stale valuation beside its value", ctx do
+    view = open(ctx.conn, starter_path!("allocation_targets"))
     view |> element("[data-role='allocation-mode-flat']") |> render_click()
 
     markers =

@@ -11,7 +11,7 @@ kind: guide
 This guide is for you if you have a mix in mind, say a third in a global
 core, some in single stocks and a cash reserve, and want to see how far
 your holdings are from it. You build a tree of categories, give each a
-target weight, and read the drift on Wealth. At the end you also know what
+target weight, and read the drift on a dashboard. At the end you also know what
 the small figures under each drift mean: arithmetic, not a recommendation.
 
 ## What you need
@@ -73,10 +73,8 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    single securities, a category with securities lets you open its
    positions and give each its own target; the category then follows their
    sum.
-6. **Open the allocation on Wealth.** In the sidebar, under "Discover",
-   choose "Wealth", then the tab "Allocation & targets": it opens the
-   dashboard of that name, which "Dashboards" in the sidebar lists too.
-   Pick your tree in
+6. **Open the allocation.** In the sidebar, under "Dashboards", choose
+   "Allocation & targets". Pick your tree in
    the selector at the right of "Allocation". The sunburst shows your
    categories as rings, the positions outermost, and the line under the
    heading names the plan, the sum of its top-level targets, the view and
@@ -106,14 +104,14 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    position's share of its category's gap. It is an indicative figure, not
    an order and not advice.
 
-   {% include screenshot.html name="guide-targets-drift" alt="Wealth, Allocation and targets, as a list of positions: each row with its category, value, actual weight and drift, and an indicative quantity under the drift." caption="The positions list: each drift with the indicative quantity that would close it at today's valuation." %}
+   {% include screenshot.html name="guide-targets-drift" alt="The dashboard Allocation and targets, as a list of positions: each row with its category, value, actual weight and drift, and an indicative quantity under the drift." caption="The positions list: each drift with the indicative quantity that would close it at today's valuation." %}
 {: .doc-steps}
 
 {% include callout.html text="The quantities under the drift are arithmetic. They model no fees and no taxes, a figure that rounds to zero units is left out, and there is no order button behind them. Whether and how you act on a drift is your decision, outside Portfolixir." %}
 
 ## If something does not fit
 
-- **Wealth shows no Target and no Drift columns**, with the note *No target
+- **The dashboard shows no Target and no Drift columns**, with the note *No target
   plan for this view — showing actual allocation only.* The view you have
   picked carries no plan for this tree. Its link opens the plan editor with
   the view and the tree already chosen; create the plan there, or pick the

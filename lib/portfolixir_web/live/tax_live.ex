@@ -474,7 +474,7 @@ defmodule PortfolixirWeb.TaxLive do
       page_subtitle={gettext("Recorded broker tax statements")}
     >
       <div class="workspace-page">
-        <AppShell.area_tabs tabs={AppShell.wealth_tabs(:tax)} />
+        <AppShell.dashboard_back page="/tax" />
 
         <section class="workspace-section" id="tax-budget">
           <header class="section-head">

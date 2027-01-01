@@ -31,7 +31,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"distance_to_high", ~w(L XL), "analyses", "Abstand zum Hoch"},
     {"crash_chart", ~w(L XL), "risk", "Dips und Crashes"},
     {"dips", ~w(L XL), "risk", "Dips im Vergleich"},
-    # The sections of Wealth's tabs (I57): „Allokation & Ziele“,
+    # The sections of the starters (I57): „Allokation & Ziele“,
     {"summary_line", ~w(row), "allocation", "Kennzahlen-Zeile"},
     {"allocation", ~w(row), "allocation", "Allokation"},
     # „Snapshots“,
@@ -345,12 +345,11 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   }
 
   # User story:
-  # As the operator who reads a section or a card of Wealth's as a widget,
+  # As the operator who reads a section as a widget,
   # and the agent who reads the same figures,
   # I want the kind to name the very read the screen draws, and whether a
   # view narrows it,
-  # so that the widget is today's section in a frame (ADR-0062 §12) and the
-  # agent's figures are the ones on the dashboard.
+  # so that the agent's figures are the ones on the dashboard.
   test "a section's kind names the read its screen draws, and whether it takes a view" do
     for {key, read} <- @reads do
       {:ok, kind} = Widgets.fetch(key)

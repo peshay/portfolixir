@@ -134,6 +134,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.DeletePreviewDialog
   alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.LiveMenu
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.LoadMore
   alias PortfolixirWeb.PrivacyMode
@@ -4181,6 +4182,16 @@ defmodule PortfolixirWeb.DashboardLive do
 
     <.count_cards {assigns} />
 
+    <%!-- A dashboard shows the first steps alone until the ledger holds a
+         booking, and what follows needs none: without these links a statement,
+         a prediction or a rule recorded before it is out of reach (#1620). --%>
+    <p class="hint" data-role="without-bookings">
+      <%= gettext("No booking needed:") %>
+      <a href="/tax"><%= gettext("Tax statements") %></a> ·
+      <a href="/predictions"><%= gettext("Predictions") %></a> ·
+      <a href="/risk"><%= gettext("Own rules") %></a>
+    </p>
+
     <.cycle_cards views={@cycle_views} />
     """
   end
@@ -4189,10 +4200,9 @@ defmodule PortfolixirWeb.DashboardLive do
     ~H"""
     <section id="workflow-path" class="workspace-section">
       <h2><%= gettext("Workflow path") %></h2>
-      <%!-- The depot + cash account pair is the prerequisite the Wealth and
-            Income screens demand first (ADR-0024: no portfolio decision
-            anywhere); the path starts there so the dashboard does not
-            contradict them. --%>
+      <%!-- Every booking asks for the depot and its cash account first
+            (ADR-0024: no portfolio decision anywhere), so the path starts
+            there. --%>
       <ol>
         <li><a href="/portfolios"><%= gettext("Create one cash account") %></a></li>
         <li><a href="/portfolios"><%= gettext("Link one depot to one cash account") %></a></li>
@@ -4218,6 +4228,15 @@ defmodule PortfolixirWeb.DashboardLive do
     <CycleChart.card :for={payload <- @views} payload={payload} href={cycle_href(payload)} />
     """
   end
+
+  # „Bestände“ with the widget's view and period, „Allokation & Ziele“ with
+  # its view.
+  defp holdings_href(item),
+    do:
+      LiveMenu.starter_path("holdings", [LiveMenu.scope_pair(item.scope), {"period", item.period}])
+
+  defp allocation_href(item),
+    do: LiveMenu.starter_path("allocation_targets", [LiveMenu.scope_pair(item.scope)])
 
   defp cycle_href(nil), do: nil
   defp cycle_href(payload), do: "/securities/#{payload.security_id}?tab=chart&cycles=1"
@@ -4297,7 +4316,6 @@ defmodule PortfolixirWeb.DashboardLive do
       :scope_id,
       :error,
       :views,
-      :active_view,
       :privacy_mode,
       :closed_trades,
       :has_sells,
@@ -4409,9 +4427,9 @@ defmodule PortfolixirWeb.DashboardLive do
         :change,
         Map.get(assigns.performance, {assigns.item.scope, assigns.item.period})
       )
-      # Wealth on the item's period, as „Wertentwicklung“'s link opens it
-      # (Sprint 31 closing act, C2/MO1): the card's figures are its.
-      |> assign(:wealth_href, PerformanceWidget.wealth_href(assigns.item.period, "S"))
+      # „Bestände“ with the tile's view and period, so its figures are the
+      # tile's (Sprint 31 closing act, C2/MO1).
+      |> assign(:holdings_href, holdings_href(assigns.item))
 
     ~H"""
     <Widget.frame
@@ -4443,15 +4461,13 @@ defmodule PortfolixirWeb.DashboardLive do
         <%!-- Sprint 38 K2 (ADR-0062's amendment of 2026-12-08, point 2):
              L says its note in brief too, as S and M do; the whole note,
              every name, is the line's tooltip and its text for a screen
-             reader; the total's link opens Wealth (the foot's „In
-             Vermögen →“ went with Sprint 41 F4). --%>
+             reader. --%>
         <div id={"dashboard-wealth-card-status" <> @uid} role="status" class="wealth-card-status"><.wealth_card_excluded_short
             :if={@card}
             valuation={@card.valuation}
             brief={true}
             whole={@item.size == "L"}
             card={@card}
-            active_view={@active_view}
           /></div>
       </:foot>
       <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1): at S,
@@ -4463,7 +4479,7 @@ defmodule PortfolixirWeb.DashboardLive do
             <%!-- At the secondary size, as „Kennzahlen“' S: the total and
                  its currency stay one line in the 3-column tile in every
                  font (the lines walk, DejaVu Sans). --%>
-            <.total_figure card={@card} uid={@uid} wealth_href={@wealth_href} size={:secondary} />
+            <.total_figure card={@card} uid={@uid} href={@holdings_href} size={:secondary} />
           </:figure>
           <:line><.period_change change={{@change, @item.period}} /></:line>
           <:companion :if={@item.size == "S" && is_map(@change)}>
@@ -4485,7 +4501,7 @@ defmodule PortfolixirWeb.DashboardLive do
            body the value's course with its axis, filling it. --%>
       <Widget.short :if={@item.size == "L" && @card} role="total-short">
         <:figure>
-          <.total_figure card={@card} uid={@uid} wealth_href={@wealth_href} size={:m} />
+          <.total_figure card={@card} uid={@uid} href={@holdings_href} size={:m} />
         </:figure>
         <:line><.period_change change={{@change, @item.period}} /></:line>
         <:companion>
@@ -4748,7 +4764,7 @@ defmodule PortfolixirWeb.DashboardLive do
           data-role="off-target-top"
         >
           <li :for={alert <- Enum.take(@report.alerts, 3)}>
-            <a href="/portfolio?tab=allocation" data-role="drift-alert" class="widget-mlist__row">
+            <a href={allocation_href(@item)} data-role="drift-alert" class="widget-mlist__row">
               <span class="widget-mlist__name" data-name-slot><%= alert.name %></span>
               <span class={["num", drift_sign_class(alert.drift_weight)]}><%= AllocationDriftWidget.points(alert.drift_weight) %></span>
             </a>
@@ -4777,7 +4793,7 @@ defmodule PortfolixirWeb.DashboardLive do
       </:shared>
       <ul :if={@item.size == "L" && @report && @report.alerts != []} class="attention-list">
         <li :for={alert <- @report.alerts}>
-          <a href="/portfolio?tab=allocation" data-role="drift-alert" class="attention-item">
+          <a href={allocation_href(@item)} data-role="drift-alert" class="attention-item">
             <span class="attention-name" title={alert.name} data-name-slot>
               <%= alert.name %>
             </span>
@@ -4822,7 +4838,6 @@ defmodule PortfolixirWeb.DashboardLive do
       window={@window}
       card={@card}
       privacy_mode={@privacy_mode}
-      active_view={@active_view}
       scope_label={scope_label(@item, @views)}
     />
     """
@@ -5397,17 +5412,17 @@ defmodule PortfolixirWeb.DashboardLive do
 
   attr(:card, :map, required: true)
   attr(:uid, :string, required: true)
-  attr(:wealth_href, :string, required: true)
+  attr(:href, :string, required: true)
   attr(:size, :atom, required: true, doc: "`:secondary` at S and M, `:m` at L")
 
   # The total as the figure (Sprint 31 closing act, DS2; board 02 ①): the
   # widget draws it itself, no card in the card — the total with its
-  # currency, a link to Wealth named with the card's scope. At S and M the
+  # currency, a link to „Bestände“ named with the card's scope. At S and M the
   # secondary 24 px (Sprint 34 C2), at L the 34 px hero (Sprint 32 L2,
   # board 07 ① 4, 5), each in the figure's slot since Sprint 38 K2.
   defp total_figure(assigns) do
     ~H"""
-    <a id={"dashboard-wealth-card" <> @uid} href={@wealth_href} class="widget-total">
+    <a id={"dashboard-wealth-card" <> @uid} href={@href} class="widget-total">
       <span class="visually-hidden"><%= @card.name || gettext("Everything") %></span>
       <Widget.figure size={@size} value_class="widget-total__figure">
         <span
@@ -5914,51 +5929,29 @@ defmodule PortfolixirWeb.DashboardLive do
   )
 
   attr(:card, :map, default: nil, doc: "with `whole`: the card whose total the note is about")
-  attr(:active_view, :any, default: nil, doc: "with `whole`: the session's view")
 
   # Sprint 31 D4 (the orchestrator's follow-up 1; board ①): at S what the
-  # total leaves out in one line, each group's count; the names stay on
-  # Wealth. Its link „Details →“ was drawn only without `brief`, which no
-  # caller passes since Sprint 38 K2: Sprint 42 L3's walk found it on no
-  # dashboard, and it went with its register entry (the total's figure
-  # opens Wealth).
+  # total leaves out in one line, each group's count; the names stand in
+  # „Kennzahlen“ on „Bestände“, which the total's figure opens.
   #
   # Since Sprint 38 K2 (ADR-0062's amendment of 2026-12-08, point 2) L
   # says its note in brief too, as S and M do: the note took a third of
   # the tile and pressed the course into a strip. Its whole note (#1081,
   # D-3, board 01 pick J1 A; UX-DR25 clauses 1–3) is then the line's
   # tooltip and its text for a screen reader (`whole`): every group's
-  # count, the groups with their names (each shortened by Wealth's rule,
-  # six names, then "+N"; the accounts with their native balances, the
-  # positions with their native price), and where the session's view is
-  # not the card's, the sentence that names both (#1122), so the reader
-  # knows the total's link opens another scope. Where the total leaves
-  # nothing out and the views differ, that sentence stands alone as a
-  # quiet line (#1222).
+  # count, the groups with their names (six names, then "+N"; the accounts
+  # with their native balances, the positions with their native price).
   defp wealth_card_excluded_short(assigns) do
     counts = ValuationNotes.excluded_counts(assigns.valuation)
     sentence = gettext("Not in the total: %{counts}.", counts: Enum.join(counts, ", "))
     whole = assigns.whole && whole_note(assigns.valuation, assigns.card, counts)
-    other_view? = assigns.whole && view_differs?(assigns.active_view, assigns.card)
 
     assigns =
       assign(assigns,
         counts: counts,
         sentence: sentence,
         groups: whole && whole.groups,
-        other_view?: other_view?,
-        title:
-          if(whole,
-            do:
-              Enum.join(
-                [
-                  whole.text
-                  | if(other_view?, do: [view_text(assigns.active_view, assigns.card)], else: [])
-                ],
-                " "
-              ),
-            else: sentence
-          )
+        title: if(whole, do: whole.text, else: sentence)
       )
 
     ~H"""
@@ -5976,22 +5969,17 @@ defmodule PortfolixirWeb.DashboardLive do
       <%!-- At L the whole note for a screen reader, the groups' counts
            first where there are two or more (#1351 closing act, pick Q1),
            then the groups with their names. --%>
-      <span :if={@whole} class="visually-hidden" data-role="wealth-card-excluded"><%= if length(@groups) > 1 do %><span data-role="wealth-card-excluded-counts"><%= @sentence %> </span><%= PrivacyMode.html(excluded_groups_sentence(Enum.join(@groups, " · "))) %><% else %><%= PrivacyMode.html(excluded_sentence(Enum.join(@groups, " · "))) %><% end %><span :if={@other_view?} data-role="wealth-card-view"> <%= view_sentence(@active_view, @card) %></span></span>
+      <span :if={@whole} class="visually-hidden" data-role="wealth-card-excluded"><%= if length(@groups) > 1 do %><span data-role="wealth-card-excluded-counts"><%= @sentence %> </span><%= PrivacyMode.html(excluded_groups_sentence(Enum.join(@groups, " · "))) %><% else %><%= PrivacyMode.html(excluded_sentence(Enum.join(@groups, " · "))) %><% end %></span>
       <%!-- An S says less, not the sentence cut (ADR-0062, amendment of
            2026-12-02, point 5, at every width since the amendment of
            2026-12-03, point 1): these words in its place, the sentence kept
            for a screen reader and the tooltip, and no link of its own: the
-           total's figure opens Wealth, and the foot leads to no other
+           total's figure opens „Bestände“, and the foot leads to no other
            screen (Sprint 41 F4). An M's footer is the S's (the content
            table: S, and its companions; Sprint 34 G2), and since Sprint 38
            K2 an L's. --%>
       <span :if={@brief} aria-hidden="true" data-role="wealth-card-excluded-brief"><%= gettext("Not all in the total") %></span>
     </p>
-    <p
-      :if={@counts == [] and @other_view?}
-      class="hint"
-      data-role="wealth-card-view"
-    ><%= view_sentence(@active_view, @card) %></p>
     """
   end
 
@@ -6010,28 +5998,6 @@ defmodule PortfolixirWeb.DashboardLive do
         else: excluded_sentence(joined)
 
     %{groups: groups, text: text}
-  end
-
-  defp view_differs?(active_view, card), do: (active_view && active_view.id) != card.view_id
-
-  # `view_sentence/2` as plain text, for a tooltip.
-  defp view_text(active_view, card) do
-    gettext("Wealth is currently scoped to the view “%{active}”; this total counts “%{card}”.",
-      active: (active_view && active_view.name) || gettext("Everything"),
-      card: card.name || gettext("Everything")
-    )
-  end
-
-  # Both names are stored text, each in its own `<bdi>` (H8.8).
-  defp view_sentence(active_view, card) do
-    StoredText.isolate(
-      gettext("Wealth is currently scoped to the view “%{active}”; this total counts “%{card}”.",
-        active: StoredText.slot(:active),
-        card: StoredText.slot(:card)
-      ),
-      active: (active_view && active_view.name) || gettext("Everything"),
-      card: card.name || gettext("Everything")
-    )
   end
 
   # A last name that ends in a full stop ("Harborline Freight Inc.") closes

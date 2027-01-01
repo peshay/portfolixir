@@ -1,26 +1,20 @@
 defmodule PortfolixirWeb.Portfolio.StackedChart do
   @moduledoc """
-  The stacked value chart on Wealth → Holdings → Performance (I23, FR-53;
+  The stacked value chart of the section „Performance“ (I23, FR-53;
   idea board `ux-design-2026-11-06-ideas-i23-i24/01-stacked-chart`, variant
   A; Sprint 27 plan D-4, D-5), with the filter of FR-56 (Sprint 28 S2,
   board `ux-design-2026-11-08-sprint28/02-stack-filter`).
 
   The anatomy (DESIGN.md → Amendment 2026-11-07 → the stacked chart):
 
-    * **the bar** (`bar/1`) above the chart, in both series (FR-57): the
-      breadcrumb on a line of its own, the filter's path through its tree,
-      then the controls from the bar's left edge: the level (Total ·
-      Categories · Securities), the classification and the sort (Size ·
-      Change). At Total, where there is no path, there is no breadcrumb, and
-      a switch of the level leaves its control where it was (the owner's
-      report of 2026-11-11). Every choice is a link that patches the address,
-      so a link handed over reopens the same stack; a level keeps the
-      filter. At the level Total without a filter the bar holds the level
-      alone, and in the value series the axis (I43, Sprint 30 W1: „Achse:
-      Ausschnitt · ab 0“, `axis=zero` on the address), and the chart under
-      it is today's value chart, with the axis-break mark at „Ausschnitt“,
-      or drawn from 0 on this stack's axis at „ab 0“. The
-      bar is the first user of "labelled controls start on one edge"
+    * **the bar** (`controls/1`) above the chart, in both series (FR-57):
+      the breadcrumb on a line of its own, the filter's path through its
+      tree, then the controls from the bar's left edge: the classification
+      and the sort (Size · Change), in the value series at the level Total
+      the axis (I43, Sprint 30 W1: „Achse: Ausschnitt · ab 0“), each only
+      where it applies. The level is the widget's own switch, in its frame;
+      every choice is this page's alone, never stored and never on the
+      address (ADR-0062, point 6). The bar is the first user of "labelled controls start on one edge"
       (DESIGN.md, amendment of 2026-11-08), built as the shared
       `PortfolixirWeb.ControlBar.bar/1` (issue 1435): a container query
       turns it into a label column at 780 px of its width, or labels above
@@ -97,113 +91,6 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   # hundredth.
   @padding_left 88
   @max_points 400
-
-  # -- the bar ---------------------------------------------------------------------
-
-  attr(:stack, :map, required: true)
-  attr(:paths, :map, required: true)
-  attr(:crumbs, :list, required: true)
-  attr(:classifications, :list, required: true)
-  attr(:classification_id, :any, default: nil)
-  # I43 (Sprint 30 W1, board 01, answer C): the Total line's axis switch,
-  # `:window` or `:zero` chosen, or nil where the bar carries none.
-  attr(:axis, :atom, default: nil, values: [nil, :window, :zero])
-
-  @doc """
-  The bar above the value chart. `paths` holds the address of every choice:
-  `:total`, `:category`, `:security`, `:size` and `:change`, and with an
-  `axis` `:window` and `:zero`; `crumbs` is the breadcrumb as
-  `{label, path | nil}`, each step up the filter's tree a link, the last
-  one the place shown.
-  """
-  def bar(assigns) do
-    ~H"""
-    <ControlBar.bar fold={780} floor={380} data-role="stack-bar">
-      <:head :if={@crumbs != []}>
-        <nav class="stack-crumbs" data-role="stack-crumbs" aria-label={gettext("Stack")}>
-          <%= for {{label, path}, index} <- Enum.with_index(@crumbs) do %>
-            <span :if={index > 0} class="stack-crumbs__sep" aria-hidden="true">›</span>
-            <%= if path do %>
-              <.link patch={path}><%= label %></.link>
-            <% else %>
-              <span id="stack-crumbs-current" aria-current="location" tabindex="-1"><%= label %></span>
-            <% end %>
-          <% end %>
-        </nav>
-      </:head>
-      <:group label={gettext("Level")} label_id="stack-level-label">
-        <div
-          class="segmented-control"
-          data-role="stack-level"
-          role="group"
-          aria-labelledby="stack-level-label"
-        >
-          <.link
-            :for={{level, label} <- level_options()}
-            patch={Map.fetch!(@paths, level)}
-            class={["segmented-control__option", @stack.level == level && "is-active"]}
-            data-level={level}
-            aria-current={if @stack.level == level, do: "true"}
-          >
-            <%= label %>
-          </.link>
-        </div>
-      </:group>
-      <:group :if={@axis} label={gettext("Axis")} label_id="stack-axis-label">
-        <div
-          class="segmented-control"
-          data-role="stack-axis"
-          role="group"
-          aria-labelledby="stack-axis-label"
-        >
-          <.link
-            :for={{axis, label} <- axis_options()}
-            patch={Map.fetch!(@paths, axis)}
-            class={["segmented-control__option", @axis == axis && "is-active"]}
-            data-axis={axis}
-            aria-current={if @axis == axis, do: "true"}
-          >
-            <%= label %>
-          </.link>
-        </div>
-      </:group>
-      <:group
-        :if={@stack.level == :category or (@stack.level == :security and not is_nil(@stack.category))}
-        label={gettext("Classification")}
-        for="stack-classification"
-        form={[id: "stack-classification-form", "phx-change": "select_stack_classification"]}
-      >
-        <select id="stack-classification" name="tree">
-          <option
-            :for={classification <- @classifications}
-            value={classification.id}
-            selected={classification.id == @classification_id}
-          >
-            <%= ClassificationName.display(classification) %>
-          </option>
-        </select>
-      </:group>
-      <:group :if={@stack.level != :total} label={gettext("Sort")} label_id="stack-sort-label">
-        <div
-          class="segmented-control"
-          data-role="stack-sort"
-          role="group"
-          aria-labelledby="stack-sort-label"
-        >
-          <.link
-            :for={{sort, label} <- sort_options()}
-            patch={Map.fetch!(@paths, sort)}
-            class={["segmented-control__option", @stack.sort == sort && "is-active"]}
-            data-sort={sort}
-            aria-current={if @stack.sort == sort, do: "true"}
-          >
-            <%= label %>
-          </.link>
-        </div>
-      </:group>
-    </ControlBar.bar>
-    """
-  end
 
   # -- the controls of a dashboard's section ----------------------------------------
 
@@ -323,7 +210,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   defp filter_of(_band, _shown), do: nil
 
   # What a press on a band, a line or a legend row's name sends; nothing for
-  # one that is no filter. A band without an `item` is Wealth's.
+  # one that is no filter, nor in a tile, which gives no `item`.
   defp drill(%{item: item, filters: filters}, key) when is_binary(item) do
     case filters do
       %{^key => filter} ->
@@ -338,39 +225,21 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     end
   end
 
-  defp drill(%{drill_paths: paths, result: result}, key) do
-    if Map.has_key?(paths, key) do
-      band = Enum.find(result.bands, &(&1.key == key))
-      %{"phx-click" => "drill_stack", "phx-value-category" => filter_value(band)}
-    else
-      %{}
-    end
-  end
+  defp drill(_assigns, _key), do: %{}
 
   attr(:name, :string, required: true)
-  attr(:path, :string, default: nil)
   attr(:press, :map, required: true)
 
   # A legend row's name, which sets the filter its band is.
   defp drill_name(assigns) do
     ~H"""
-    <%= cond do %>
-      <% @path -> %>
-        <.link patch={@path} class="stack-legend__drill"><%= @name %></.link>
-      <% @press != %{} -> %>
-        <button type="button" class="link-button stack-legend__drill" {@press}><%= @name %></button>
-      <% true -> %>
-        <%= @name %>
+    <%= if @press == %{} do %>
+      <%= @name %>
+    <% else %>
+      <button type="button" class="link-button stack-legend__drill" {@press}><%= @name %></button>
     <% end %>
     """
   end
-
-  defp level_options,
-    do: [
-      total: gettext("Total"),
-      category: gettext("Categories"),
-      security: gettext("Securities")
-    ]
 
   # „Ausschnitt · ab 0“ (I43, board 01): the window's own span, or from 0.
   defp axis_options,
@@ -385,8 +254,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   attr(:result, :map, required: true)
   attr(:colors, :map, required: true)
-  attr(:drill_paths, :map, default: %{})
-  attr(:item, :string, default: nil, doc: "the dashboard item a press names; nil on Wealth")
+  attr(:item, :string, default: nil, doc: "the dashboard item a press names; nil in a tile")
   attr(:filters, :map, default: %{}, doc: "`filters/1`, where a press filters the section")
   attr(:benchmark_note, :string, default: nil)
 
@@ -398,8 +266,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   @doc """
   The stacked bands and their legend. `result` is a `Bands` answer,
   `colors` each band's colour by key (`:other` for the neutral token),
-  `drill_paths` the address a band's filter opens, by key (FR-56: a
-  category, or the unassigned rest), and `benchmark_note` the sentence
+  `filters` the filter a press on a band sets, by key (FR-56: a category,
+  or the unassigned rest), and `benchmark_note` the sentence
   that the benchmarks are drawn in the TTWROR series only, when any is
   chosen; it joins the method behind the basis line's ⓘ.
   """
@@ -518,7 +386,6 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                     </span>
                     <.drill_name
                       name={band_name(band)}
-                      path={Map.get(@drill_paths, band.key)}
                       press={drill(assigns, band.key)}
                     />
                     <span :if={drill(assigns, band.key) != %{}} class="stack-legend__chevron" aria-hidden="true">›</span>
@@ -558,7 +425,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
      @height - @padding_top - @padding_bottom}
   end
 
-  defp filters?(assigns), do: assigns.drill_paths != %{} or assigns.filters != %{}
+  defp filters?(assigns), do: assigns.filters != %{}
 
   # Fewer than two days draw no plot (DESIGN.md, the chart language): its
   # axes would stand around nothing. The legend keeps the day's figures.
@@ -569,8 +436,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   attr(:result, :map, required: true)
   attr(:colors, :map, required: true)
-  attr(:drill_paths, :map, default: %{})
-  attr(:item, :string, default: nil, doc: "the dashboard item a press names; nil on Wealth")
+  attr(:item, :string, default: nil, doc: "the dashboard item a press names; nil in a tile")
   attr(:filters, :map, default: %{}, doc: "`filters/1`, where a press filters the section")
   attr(:benchmark_note, :string, default: nil)
 
@@ -717,7 +583,6 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                   <% else %>
                     <.drill_name
                       name={line_name(line)}
-                      path={Map.get(@drill_paths, line.key)}
                       press={drill(assigns, line.key)}
                     />
                   <% end %>
@@ -1180,11 +1045,6 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   defp negative?(result),
     do: Enum.any?(result.bands, fn band -> Enum.any?(band.values, &Decimal.negative?/1) end)
-
-  # The value a band's click sends: a category's id, or the unassigned
-  # rest.
-  defp filter_value(%{kind: :unclassified}), do: "unclassified"
-  defp filter_value(%{id: id}), do: id
 
   defp tree_name(%{name: name}), do: name
   defp tree_name(_none), do: gettext("none")

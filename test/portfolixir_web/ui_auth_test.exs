@@ -54,10 +54,10 @@ defmodule PortfolixirWeb.UiAuthTest do
     for {what, unset} <- [{"no password", nil}, {"an empty password", ""}] do
       Application.put_env(:portfolixir, :ui_password, unset)
 
-      for path <- ["/", "/portfolio", logo, "/login"],
+      for path <- ["/", "/transactions", logo, "/login"],
           do: assert({what, path, get(conn, path).status} == {what, path, 200})
 
-      assert match?({:ok, _view, _html}, live(conn, "/portfolio")), what
+      assert match?({:ok, _view, _html}, live(conn, "/transactions")), what
 
       html = conn |> get("/login") |> html_response(200)
       refute html =~ ~s(name="session[password]"), what
@@ -79,7 +79,7 @@ defmodule PortfolixirWeb.UiAuthTest do
     env = %{"PORTFOLIXIR_UI_PASSWORD" => @password, "PORTFOLIXIR_SESSION_DAYS" => "7"}
 
     BootConfig.with_env(env, fn ->
-      assert redirected_to(get(conn, "/portfolio")) == "/login?to=%2Fportfolio"
+      assert redirected_to(get(conn, "/transactions")) == "/login?to=%2Ftransactions"
       assert log_in(conn).resp_cookies["_portfolixir_key"][:max_age] == 7 * @day
     end)
   end
@@ -127,7 +127,7 @@ defmodule PortfolixirWeb.UiAuthTest do
   # parameters the path keeps is preference_persistence_test.exs's subject, as
   # is that the login returns to it.
   test "the path to return to is one on this instance, anything else the home page" do
-    for own <- ["/", "/tax", "/portfolio?tab=allocation"] do
+    for own <- ["/", "/tax", "/securities?tab=quotes"] do
       assert UiAuth.safe_return_path(own) == own
     end
 
@@ -197,9 +197,10 @@ defmodule PortfolixirWeb.UiAuthTest do
   # - Logout clears the session.
   describe "with a password configured" do
     test "a visitor is sent to the login, with the path to return to", %{conn: conn} do
-      assert redirected_to(get(conn, "/portfolio")) == "/login?to=%2Fportfolio"
+      assert redirected_to(get(conn, "/transactions")) == "/login?to=%2Ftransactions"
 
-      assert {:error, {:redirect, %{to: "/login?to=%2Fportfolio"}}} = live(conn, "/portfolio")
+      assert {:error, {:redirect, %{to: "/login?to=%2Ftransactions"}}} =
+               live(conn, "/transactions")
     end
 
     test "the wrong password is refused and throttled", %{conn: conn} do
@@ -241,8 +242,8 @@ defmodule PortfolixirWeb.UiAuthTest do
 
       assert log_in(%{build_conn() | remote_ip: {10, 77, 0, 1}}).status == 429
 
-      assert session |> get("/portfolio") |> html_response(200)
-      assert {:ok, _view, _html} = live(session, "/portfolio")
+      assert session |> get("/transactions") |> html_response(200)
+      assert {:ok, _view, _html} = live(session, "/transactions")
     end
 
     test "the session pages carry the locale switcher", %{conn: conn} do
@@ -402,7 +403,7 @@ defmodule PortfolixirWeb.UiAuthTest do
       session = logged_in(conn)
       # A tab rendered before the change, whose socket connects after it:
       # the HTTP plug has already answered, so only the mount can refuse.
-      rendered = get(session, "/portfolio")
+      rendered = get(session, "/transactions")
       assert html_response(rendered, 200)
 
       # The binding is a keyed fingerprint, never the password itself.
@@ -412,11 +413,11 @@ defmodule PortfolixirWeb.UiAuthTest do
 
       Application.put_env(:portfolixir, :ui_password, @other_password)
 
-      assert redirected_to(get(session, "/portfolio")) == "/login?to=%2Fportfolio"
+      assert redirected_to(get(session, "/transactions")) == "/login?to=%2Ftransactions"
       assert {:error, {:redirect, %{to: "/login"}}} = live(rendered)
 
       again = conn |> log_in(@other_password) |> next_request()
-      assert again |> get("/portfolio") |> html_response(200)
+      assert again |> get("/transactions") |> html_response(200)
     end
 
     # User story (#777):

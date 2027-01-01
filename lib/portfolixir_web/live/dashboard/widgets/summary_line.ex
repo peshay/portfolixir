@@ -3,18 +3,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
   The section widget „Kennzahlen-Zeile“ `summary_line` (I57; Sprint 32 W2;
   ADR-0062's amendment of 2026-11-25, point 3; planning board
   `ux-design-2026-11-25-sprint32/02` ②): the summary line that heads
-  Wealth's tab „Allokation & Ziele“ (#797), moved here so that one code
-  path draws it on Wealth (`line/1`, which `PortfolixirWeb.PortfolioLive`
-  renders) and on a dashboard (`widget/1`). It is not „Kennzahlen“
-  (`wealth_key_figures`, the tab „Bestände“'s band) nor „Kennzahlen des
-  Portfolios“ (the tab „Risiko“'s).
+  the template „Allokation & Ziele“ (#797). It is not „Kennzahlen“
+  (`wealth_key_figures`) nor „Kennzahlen des Portfolios“ (Risk's).
 
   Its figures: the total incl. cash and the cash quote of the view
   valuation (`Portfolixir.Portfolios.Valuation.for_view/2`, `GET
   /api/v1/valuation`), and the period's TTWROR of the performance read
   (`Portfolixir.Portfolios.Performance.for_view/2`, `GET
   /api/v1/performance` with the period's parameters), both in the first
-  portfolio's base currency, as Wealth reads them. While a figure is
+  portfolio's base currency. While a figure is
   read the line is busy; a failed performance read shows „—“. The line
   links to all key figures on Holdings.
 
@@ -31,6 +28,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Performance, as: PerformanceWidget
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.LiveMenu
 
   # -- the read -------------------------------------------------------------------
 
@@ -93,12 +91,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
   """
   def line(assigns) do
     ~H"""
-    <%!-- The Allocation tab begins with the allocation; what it needs from
-         the band is the reference value and the cash quote — one line,
-         with a link back to Holdings that keeps the picked view (#797). --%>
+    <%!-- „Allokation & Ziele“ begins with the allocation; what it needs from
+         the key figures is the reference value and the cash quote — one line,
+         with a link to „Bestände“ that keeps the view (#797). --%>
     <section
       class={@class}
-      aria-label={gettext("Wealth key figures")}
+      aria-label={pgettext("widget kind", "Key figures")}
       aria-busy={busy(@valuation, @performance, @failed)}
       data-role="kpi-summary"
     >
@@ -159,7 +157,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Kennzahlen-Zeile“: Wealth's summary line in its frame."
+  @doc "The widget „Kennzahlen-Zeile“: the summary line in its frame."
   def widget(assigns) do
     assigns =
       assign(assigns,
@@ -195,7 +193,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
           performance={@performance}
           failed={@failed}
           period_label={Widget.period_label(@period)}
-          holdings_href={holdings_href(@item.scope)}
+          holdings_href={LiveMenu.starter_path("holdings", [LiveMenu.scope_pair(@item.scope), {"period", @period}])}
         />
       </:shared>
     </Widget.frame>
@@ -210,8 +208,4 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
   end
 
   defp figure(_card, _key), do: nil
-
-  # Holdings' key figures on the widget's scope.
-  defp holdings_href(nil), do: "/portfolio"
-  defp holdings_href(view_id), do: "/portfolio?" <> URI.encode_query([{"view", view_id}])
 end

@@ -14,6 +14,7 @@ defmodule PortfolixirWeb.PrivacyModeTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3]
 
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, settle: 1]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3, remembered: 2]
 
@@ -40,7 +41,7 @@ defmodule PortfolixirWeb.PrivacyModeTest do
     world
   end
 
-  # The figures the world puts on Wealth, in every form a page or one of
+  # The figures the world puts on „Bestände“, in every form a page or one of
   # its attributes could carry them (English separators, raw decimals).
   @figures ~w(5,000.00 5000 1,263.00 1263 1,336.50 1336.5 3,737.00 3737 42.10 44.55 5,073.50 5073.5)
 
@@ -87,8 +88,8 @@ defmodule PortfolixirWeb.PrivacyModeTest do
   test "the switch is remembered per browser and the page renders masked before and after it connects" do
     world!()
 
-    on = build_conn() |> from("same-origin") |> get("/portfolio?tab=allocation&privacy=on")
-    assert redirected_to(on, 302) == "/portfolio?tab=allocation"
+    on = build_conn() |> from("same-origin") |> get("/securities?tab=quotes&privacy=on")
+    assert redirected_to(on, 302) == "/securities?tab=quotes"
     cookie = Map.fetch!(on.resp_cookies, @cookie)
     assert cookie.same_site == "Lax"
     assert cookie.path == "/"
@@ -103,20 +104,21 @@ defmodule PortfolixirWeb.PrivacyModeTest do
     assert switch_tag(first) =~ ~s(aria-pressed="true")
     assert switch_tag(first) =~ "privacy=off"
 
-    {:ok, view, connected} = masked.() |> live("/portfolio")
+    board = starter_path!("holdings")
+    {:ok, view, connected} = masked.() |> live(board)
     assert leaked(connected) == []
     settled = view |> settle() |> render()
     assert leaked(settled) == []
     assert settled =~ ~r/class="?pf-mask/
 
-    {:ok, view, plain} = build_conn() |> live("/portfolio")
+    {:ok, view, plain} = build_conn() |> live(board)
     assert leaked(view |> settle() |> render()) != []
     refute plain =~ ~r/class="?pf-mask/
     assert switch_tag(plain) =~ ~s(aria-pressed="false")
     assert switch_tag(plain) =~ "privacy=on"
 
-    off = masked.() |> from("same-origin") |> get("/portfolio?privacy=off")
-    assert redirected_to(off, 302) == "/portfolio"
+    off = masked.() |> from("same-origin") |> get("/transactions?privacy=off")
+    assert redirected_to(off, 302) == "/transactions"
     assert remembered(off, @cookie) == :deleted
   end
 
@@ -171,7 +173,7 @@ defmodule PortfolixirWeb.PrivacyModeTest do
           {"/securities?cur[]=EUR&cur[]=USD&privacy=on&q=x",
            "/securities?cur[]=EUR&cur[]=USD&q=x"},
           {"/securities?privacy=off&q=a%26b&privacy=on", "/securities?q=a%26b"},
-          {"/portfolio?privacy=on", "/portfolio"},
+          {"/transactions?privacy=on", "/transactions"},
           {"http://www.example.com//securities/5?privacy=on&q=x", "/?q=x"},
           {"/securities/5\\6?privacy=on&q=x", "/?q=x"}
         ] do
@@ -218,7 +220,7 @@ defmodule PortfolixirWeb.PrivacyModeTest do
           "/securities?cur[]=EUR&cur[]=USD&q=x",
           "/cashflow?tab=realized&hindsight=rate&hindsight_rate=3",
           "/predictions?author=agent",
-          "/portfolio?tab=allocation",
+          starter_path!("holdings") <> "?period=ytd",
           "/transactions?keep=1",
           "/journal?keep=1",
           "/?keep=1"

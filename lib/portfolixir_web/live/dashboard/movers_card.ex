@@ -23,11 +23,6 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       board 05 A supersedes the window chips boards 01 and 03 drew inside
       the widget; Sprint 31 D5);
     * one basis line: the view, the window and its dates, the currency;
-      where the view Wealth remembers is not the card's, one sentence under
-      it names both, so a reader who opens Wealth from the menu knows its
-      contributions are another scope's (as the wealth card's note does;
-      Sprint 30 closing act, correctness lens, finding 2; kept on purpose
-      by Sprint 41 F4);
     * two columns, „Price return“ first and „Contribution“ beside it, each
       with „Highest“ over „Lowest“ as `.attention-item` rows (name left,
       figure right) and the count of what has no answer under them, on the
@@ -67,7 +62,6 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
-  alias PortfolixirWeb.StoredText
 
   # The rows a half draws at L where no row carries a second line (Sprint
   # 38 C3; board 03: seven in Inter on a 462 × 448 tile; the walk
@@ -90,11 +84,6 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or the loaded card")
   attr(:privacy_mode, :boolean, default: false)
 
-  attr(:active_view, :any,
-    default: nil,
-    doc: "the view Wealth remembers (`LiveViewScope`), nil for Everything"
-  )
-
   attr(:scope_label, :string, default: nil, doc: "the footer's scope")
 
   @doc """
@@ -105,7 +94,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   def card(assigns) do
     assigns =
       assigns
-      |> assign(:f, figures(assigns.card, assigns.active_view))
+      |> assign(:f, figures(assigns.card))
       |> assign(:uid, assigns.item.uid)
 
     ~H"""
@@ -120,14 +109,9 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     >
       <%!-- Sprint 32 L2 (board ux-design-2026-11-25-sprint32/07 ① 2; I1's
            rule): the basis line — the view, the window and its dates, the
-           currency — and, where Wealth remembers another view, the
-           sentence naming both stand behind ⓘ; the body holds the
-           rankings. --%>
+           currency — stands behind ⓘ; the body holds the rankings. --%>
       <:info :if={@f && not @f.empty?}>
         <span data-role="movers-basis"><%= @f.basis %></span>
-      </:info>
-      <:info :if={@f && @f.wealth_view}>
-        <span data-role="movers-wealth-view"><%= @f.wealth_view %></span>
       </:info>
       <:info>
         <%= gettext(
@@ -136,7 +120,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       </:info>
       <:info>
         <%= gettext(
-          "Contribution: end value − start value − flows + income − costs per position, as “Contribution by position” in Wealth; a position sold in the period counts."
+          "Contribution: end value − start value − flows + income − costs per position, as “Contribution by position”; a position sold in the period counts."
         ) %>
       </:info>
       <:info>
@@ -146,7 +130,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       </:info>
       <:info>
         <%= gettext(
-          "No close before the period, none in it, or no exchange rate: no price return. A day without a price counts zero in the contribution, as in Wealth; a position valued on no day, or whose contribution is exactly zero, is counted, not ranked."
+          "No close before the period, none in it, or no exchange rate: no price return. A day without a price counts zero in the contribution; a position valued on no day, or whose contribution is exactly zero, is counted, not ranked."
         ) %>
       </:info>
       <:info>
@@ -477,22 +461,16 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
 
   # -- figures ----------------------------------------------------------------------
 
-  defp figures(nil, _active_view), do: nil
-  defp figures(:error, _active_view), do: nil
+  defp figures(nil), do: nil
+  defp figures(:error), do: nil
 
-  defp figures(%{result: result, view_name: view_name}, active_view) do
+  defp figures(%{result: result, view_name: view_name}) do
     price = result.price_return
     contribution = result.contribution
     listed = contribution.highest ++ contribution.lowest
-    empty? = empty?(price) and empty?(contribution)
-    # The sentence on Wealth's view is said for a card with a window that
-    # has days; an empty card, or a window with no day, says nothing of
-    # Wealth, whose table would show nothing either.
-    dated? =
-      not empty? and match?(%Date{}, contribution.from) and match?(%Date{}, contribution.to)
 
     %{
-      empty?: empty?,
+      empty?: empty?(price) and empty?(contribution),
       window: result.window,
       end_on: result.end_on,
       basis: basis(result, view_name),
@@ -504,8 +482,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       contribution_counts: contribution_counts(contribution.unanswered, result.window),
       largest: listed |> Enum.map(&Decimal.abs(&1.contribution)) |> max_decimal(),
       price_largest:
-        (price.highest ++ price.lowest) |> Enum.map(&Decimal.abs(&1.return)) |> max_decimal(),
-      wealth_view: if(dated?, do: wealth_view(active_view, result.view_id, view_name))
+        (price.highest ++ price.lowest) |> Enum.map(&Decimal.abs(&1.return)) |> max_decimal()
     }
   end
 
@@ -520,28 +497,6 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   end
 
   defp max_decimal(decimals), do: Enum.max(decimals, Decimal, fn -> Decimal.new(0) end)
-
-  # Where the view Wealth remembers is not the card's, one sentence names
-  # both, as the wealth card's note does (Sprint 30 closing act, correctness
-  # lens, finding 2): Wealth, reached by the menu, opens on that view, so
-  # its table shows that scope's contributions, not the card's.
-  defp wealth_view(active_view, view_id, view_name) do
-    if (active_view && active_view.id) == view_id,
-      do: nil,
-      else: wealth_view_sentence(active_view, view_name)
-  end
-
-  # Both names are stored text, each in its own `<bdi>` (H8.8).
-  defp wealth_view_sentence(active_view, view_name) do
-    StoredText.isolate(
-      gettext("Wealth is currently scoped to the view “%{active}”; this card shows “%{card}”.",
-        active: StoredText.slot(:active),
-        card: StoredText.slot(:card)
-      ),
-      active: (active_view && active_view.name) || gettext("Everything"),
-      card: view_label(view_name)
-    )
-  end
 
   # -- words ------------------------------------------------------------------------
 

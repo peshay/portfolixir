@@ -28,23 +28,17 @@ defmodule PortfolixirWeb.AppShellTest do
   #   icons, which a second-level row does not have.
   # - The row carries the hook that brings the current tab into view.
   test "every area tab carries an icon and a label, in a first-level row" do
-    for {area, tabs, labels} <- [
-          {"Wealth", AppShell.wealth_tabs(:risk),
-           ["Holdings", "Allocation & targets", "Cash flow", "Snapshots", "Tax", "Risk"] ++
-             ["Predictions"]},
-          {"Transactions", AppShell.transactions_tabs(:history), ["History", "Import"]}
-        ] do
-      assigns = %{tabs: tabs}
-      html = rendered_to_string(~H"<AppShell.area_tabs tabs={@tabs} />")
+    assigns = %{tabs: AppShell.transactions_tabs(:history)}
+    labels = ["History", "Import"]
+    html = rendered_to_string(~H"<AppShell.area_tabs tabs={@tabs} />")
 
-      assert attribute(html, "nav[data-role='area-tabs']", "data-tab-level") == "1", area
-      assert attribute(html, "nav[data-role='area-tabs']", "phx-hook") == "AreaTabs", area
-      assert texts(html, "a.area-tab > .area-tab__label") == labels, area
+    assert attribute(html, "nav[data-role='area-tabs']", "data-tab-level") == "1"
+    assert attribute(html, "nav[data-role='area-tabs']", "phx-hook") == "AreaTabs"
+    assert texts(html, "a.area-tab > .area-tab__label") == labels
 
-      for {tab, label} <- html |> document() |> Floki.find("a.area-tab") |> Enum.zip(labels) do
-        assert length(Floki.find(tab, ".area-tab__icon[aria-hidden='true'] > svg")) == 1,
-               "#{area}: „#{label}“ has no icon"
-      end
+    for {tab, label} <- html |> document() |> Floki.find("a.area-tab") |> Enum.zip(labels) do
+      assert length(Floki.find(tab, ".area-tab__icon[aria-hidden='true'] > svg")) == 1,
+             "„#{label}“ has no icon"
     end
   end
 

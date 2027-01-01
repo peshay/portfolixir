@@ -1,12 +1,12 @@
 defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # What „Beitrag je Position“ draws from an answer of
-  # `Portfolixir.Portfolios.Performance.Contribution`: its table, the rows a
-  # phone shows instead, the note under them and what stands there while no
-  # answer does (FR-41, ADR-0051 §10 and §12; #1055, #1057, #1123, #1149).
-  # That Wealth hands over the answer of its period and its view is
-  # test/portfolixir_web/live/performance_contribution_live_test.exs; what the
+  # `Portfolixir.Portfolios.Performance.Contribution`: its table, the note
+  # under it and what stands there while no answer does (FR-41, ADR-0051 §10
+  # and §12; #1055, #1057, #1149).
+  # That a dashboard hands over the answer of its period and its view is
+  # test/portfolixir_web/live/dashboard_contribution_widget_test.exs; what the
   # stylesheet makes of the markup is measured by
-  # test/browser/wealth_test.exs. Every name and figure is synthetic.
+  # test/browser/wealth_starters_test.exs. Every name and figure is synthetic.
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
@@ -15,7 +15,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     only: [
       attribute: 3,
       classes: 2,
-      lines: 2,
       node!: 2,
       text: 1,
       text: 2,
@@ -108,7 +107,14 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   defp draw(answer, assigns \\ []) do
     assigns =
       Map.merge(
-        %{contribution: answer, period_label: "YTD", view_name: "Everything"},
+        %{
+          contribution: answer,
+          period_label: "YTD",
+          view_name: "Everything",
+          id: "contribution",
+          toggle_value: "-2",
+          labelled_by: "contribution-title"
+        },
         Map.new(assigns)
       )
 
@@ -119,7 +125,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     do: Gettext.with_locale(PortfolixirWeb.Gettext, language, fn -> draw(answer) end)
 
   @row "#contribution-table tr[data-role='contribution-row']"
-  @phone_row "#contribution-phone-rows li[data-role='contribution-row']"
   @unrated_row "#contribution-table tr[data-line='unrated_value']"
 
   defp ids(html, rows), do: html |> Floki.find(rows) |> Floki.attribute("data-security-id")
@@ -166,7 +171,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     assert text(html, "[data-role='contribution-failed']") =~
              "Computation failed. Reload retries."
 
-    assert Floki.find(html, "#contribution-table, #contribution-phone-rows") == []
+    assert Floki.find(html, "#contribution-table") == []
   end
 
   # User story (FR-41, ADR-0051 §4; design critic R7a, board
@@ -197,8 +202,8 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       assert {row, length(sentences)} == {row, if(empty?, do: 1, else: 0)}
       for sentence <- sentences, do: assert(sentence =~ "Nothing to break down in this period")
 
-      parts = "#contribution-table, #contribution-phone-rows, [data-role='contribution-basis']"
-      assert {row, length(Floki.find(html, parts))} == {row, if(empty?, do: 0, else: 3)}
+      parts = "#contribution-table, [data-role='contribution-basis']"
+      assert {row, length(Floki.find(html, parts))} == {row, if(empty?, do: 0, else: 2)}
 
       order = if empty?, do: "", else: " · sorted by contribution"
 
@@ -212,7 +217,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # User story (FR-41, ADR-0051 §1–§3, board pick A; UX-DR27; #928, ADR-0051's
   # amendment of 2026-10-09, point 5):
   # As a local portfolio maintainer reading the contribution in English or in
-  # German, on a wide window or on a phone,
+  # German,
   # I want each position's terms, then what no position owns under its own
   # head, then the sum, in my language's words and figures,
   # so that I can check every figure and know where a coupon stands.
@@ -225,8 +230,8 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   #   interest that names no security, and coupons stored without their bond.
   # - The sum row adds up each column over the positions and the contribution
   #   over the positions and the lines, with the currency.
-  # - The phone's rows carry the same positions, the remainder and the sum.
-  test "the table and the phone's rows read in the reader's language" do
+  # - The table is named by the widget's head.
+  test "the table reads in the reader's language" do
     answer =
       answer(
         [
@@ -259,7 +264,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
     table = %{
       "en" => %{
-        title: "Contribution by position",
         heads: [
           "Security",
           "Start value",
@@ -308,17 +312,9 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
           "2,100.00",
           "+225.50 EUR"
         ],
-        phone: [
-          "Alpha Industrial AG not held at the start · inflow into the position 1,000.00 · costs 5.00 +195.00",
-          "Gamma Robotics NV held at neither end · outflow from the position 100.00 · costs 5.00 +95.00",
-          "Beta Utilities SE 2,000.00 → 900.00 · income 30.00 -1,070.00",
-          "Not attributed to a position Interest +1,012.50 · Fees/taxes -7.00 · Currency 0.00 +1,005.50",
-          "Sum = result in the period positions and remainder lines +225.50 EUR"
-        ],
         basis: "per position in EUR, currency move included"
       },
       "de" => %{
-        title: "Beitrag je Position",
         heads: [
           "Wertpapier",
           "Anfangswert",
@@ -366,13 +362,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
           "2.100,00",
           "+225,50 EUR"
         ],
-        phone: [
-          "Alpha Industrial AG zu Beginn nicht im Bestand · Zufluss in die Position 1.000,00 · Kosten 5,00 +195,00",
-          "Gamma Robotics NV weder zu Beginn noch am Ende im Bestand · Abfluss aus der Position 100,00 · Kosten 5,00 +95,00",
-          "Beta Utilities SE 2.000,00 → 900,00 · Erträge 30,00 -1.070,00",
-          "Keiner Position zugeordnet Zinsen +1.012,50 · Gebühren/Steuern -7,00 · Währung 0,00 +1.005,50",
-          "Summe = Ergebnis im Zeitraum Positionen und Restposten +225,50 EUR"
-        ],
         basis: "je Position in EUR, einschließlich der Währungsbewegung"
       }
     }
@@ -380,7 +369,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     for {language, reads} <- table do
       html = draw_in(language, answer)
 
-      assert text(html, "h3#contribution-title") == reads.title
+      assert attribute(html, "#contribution-table", "aria-labelledby") == "contribution-title"
       assert texts(html, "#contribution-table thead th") == reads.heads
       assert Enum.map(1..3, &cells(html, "#{@row}[data-security-id='#{&1}']")) == reads.rows
       assert text(html, "#contribution-table [data-role='contribution-rest-head']") == reads.rest
@@ -395,7 +384,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
       assert lines == reads.lines
       assert cells(html, "#contribution-table tr[data-role='contribution-sum']") == reads.sum
-      assert texts(html, "#contribution-phone-rows > li") == reads.phone
       assert text(html, "[data-role='contribution-basis']") == reads.basis
     end
   end
@@ -410,8 +398,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   #
   # Acceptance criteria:
   # - The line is the last of the remainder: its name, its note and its
-  #   figure, in the page's language; the phone's row names it after the
-  #   three.
+  #   figure, in the page's language.
   # - It is drawn where value came in or went out, also in a window that held
   #   no position, and where an account that counted zero is named; beside the
   #   three lines alone it is not.
@@ -430,24 +417,18 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
         "Währung ohne Kurs; in keiner Rendite"
 
     table = [
-      {"none", "en", {held, "0", []}, three, [],
-       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00"},
+      {"none", "en", {held, "0", []}, three, []},
       {"some came in", "en", {held, "480", []}, four,
-       ["Value without an exchange rate" <> note, "+480.00"],
-       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00 · Without a rate +480.00"},
+       ["Value without an exchange rate" <> note, "+480.00"]},
       {"some came in", "de", {held, "480", []}, four,
-       ["Wert ohne Wechselkurs" <> german, "+480,00"],
-       "Zinsen 0,00 · Gebühren/Steuern 0,00 · Währung 0,00 · Ohne Kurs +480,00"},
+       ["Wert ohne Wechselkurs" <> german, "+480,00"]},
       {"some left, nothing held", "en", {[], "-400", []}, four,
-       ["Value without an exchange rate" <> note, "-400.00"],
-       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00 · Without a rate -400.00"},
+       ["Value without an exchange rate" <> note, "-400.00"]},
       {"an account counted zero", "en", {held, "0", francs}, four,
-       ["Value without an exchange rate Tagesgeld CHF: 18 days at zero" <> note, "0.00"],
-       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00 · Without a rate 0.00 · " <>
-         "Tagesgeld CHF: 18 days at zero"}
+       ["Value without an exchange rate Tagesgeld CHF: 18 days at zero" <> note, "0.00"]}
     ]
 
-    for {row, language, {positions, unrated, accounts}, lines, line, phone} <- table do
+    for {row, language, {positions, unrated, accounts}, lines, line} <- table do
       remainder = [unrated_value: d(unrated)]
       html = draw_in(language, answer(positions, remainder: remainder, accounts: accounts))
       drawn = Floki.find(html, "#contribution-table tr[data-role='contribution-remainder']")
@@ -456,9 +437,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
       assert {row, language, texts(html, "#{@unrated_row} td") -- List.duplicate("—", 5)} ==
                {row, language, line}
-
-      assert {row, language, text(html, "[data-role='contribution-phone-rest'] .phone-row__ids")} ==
-               {row, language, phone}
     end
   end
 
@@ -519,8 +497,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   #   fills 45 % of its track, on its sign's side.
   # - A figure that reads zero, from above or from below, has no sign, no
   #   colour and no bar.
-  # - The sum carries the colour of the figure it prints, in the table and in
-  #   the phone's rows.
+  # - The sum carries the colour of the figure it prints.
   test "a contribution carries its sign's colour and a bar scaled to the largest" do
     html =
       draw(
@@ -549,11 +526,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
       assert {id, Floki.attribute(fill, "class"), Floki.attribute(fill, "style")} ==
                {id, side, width}
-
-      phone = "#{@phone_row}[data-security-id='#{id}'] .phone-row__figure"
-
-      assert {id, text(html, phone), classes(html, phone) -- ["phone-row__figure"]} ==
-               {id, figure, colour}
     end
 
     sums = [
@@ -567,47 +539,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       positions = for {amount, id} <- Enum.with_index(contributions, 1), do: position(id, amount)
       html = draw(answer(positions))
       cell = "#contribution-table [data-role='contribution-sum-figure'] > span"
-      phone = "[data-role='contribution-phone-sum'] .phone-row__figure"
-
       assert {text(html, cell), classes(html, cell)} == {figure, colour}
-
-      assert {text(html, phone), classes(html, phone) -- ["phone-row__figure"]} ==
-               {figure <> " EUR", colour}
-    end
-  end
-
-  # User story (#1123, board ux-design-2026-10-09/04-wealth-income ②; #1149,
-  # the γ closing act, G4):
-  # As the operator reading the contribution table on a phone,
-  # I want a position's row to name its flow, its income and its costs where
-  # they read not zero,
-  # so that the row reconciles at 390 px as the table's columns do and never
-  # says "costs 0.00".
-  #
-  # Acceptance criteria:
-  # - The line gives the two ends, or where the position was held, then the
-  #   flow and its side, the income, the costs, unsigned, and the days at zero.
-  # - An amount that rounds to 0.00 names no clause; 0.005 reads 0.01.
-  test "a phone's row names the terms that read not zero" do
-    table = [
-      {"no term", %{}, "100.00 → 105.00"},
-      {"a bought position", %{held_at_start: false, net_flows: d("920"), costs: d("10")},
-       "not held at the start · inflow into the position 920.00 · costs 10.00"},
-      {"a partial sale", %{net_flows: d("-1420")},
-       "100.00 → 105.00 · outflow from the position 1,420.00"},
-      {"income and costs", %{income: d("96"), costs: d("14.4")},
-       "100.00 → 105.00 · income 96.00 · costs 14.40"},
-      {"days at zero", %{unvalued_days: 12, unvalued_reason: :no_price},
-       "100.00 → 105.00 · 12 days at zero"},
-      {"terms below a cent", %{net_flows: d("0.004"), income: d("0.003"), costs: d("0.004")},
-       "100.00 → 105.00"},
-      {"an outflow below a cent", %{net_flows: d("-0.004")}, "100.00 → 105.00"},
-      {"half a cent", %{net_flows: d("0.005")}, "100.00 → 105.00 · inflow into the position 0.01"}
-    ]
-
-    for {row, fields, line} <- table do
-      html = draw(answer([position(1, "5", fields)]))
-      assert {row, text(html, "#{@phone_row} .phone-row__ids")} == {row, line}
     end
   end
 
@@ -621,9 +553,9 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # Acceptance criteria:
   # - Of two equal amounts at the tenth place the one earlier in the table's
   #   order is shown.
-  # - The table and the phone's rows show the same positions, say how many
-  #   smaller ones are hidden, and offer "Show all N"; opened, every position
-  #   and "Show the ten largest". Up to ten positions there is no control.
+  # - The table says how many smaller ones are hidden and offers "Show all N",
+  #   which names its widget; opened, every position and "Show the ten
+  #   largest". Up to ten positions there is no control.
   # - Each column of the sum row covers every position, shown or not.
   test "more than ten positions show the ten largest and a control for the rest" do
     # Nine clear leaders, a tie of +5 and -5, and a smaller one between them.
@@ -658,19 +590,17 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
     for {row, positions, open?, shown, control, sentence, sum} <- table do
       html = draw(answer(positions), show_all?: open?)
-      assert {row, ids(html, @row), ids(html, @phone_row)} == {row, shown, shown}
+      assert {row, ids(html, @row)} == {row, shown}
 
-      for {surface, hidden} <- [
-            {"#contribution-table", "[data-role='contribution-more'] > span"},
-            {"#contribution-phone-rows", ".contribution-phone-rows__more .phone-row__ids"}
-          ] do
-        buttons =
-          for button <- Floki.find(html, "#{surface} button[data-role='contribution-show-all']"),
-              do: {text(button), button |> Floki.attribute("aria-expanded") |> hd()}
+      buttons =
+        for button <- Floki.find(html, "button[data-role='contribution-show-all']") do
+          assert attribute(button, "button", "phx-value-item") == "-2"
+          {text(button), attribute(button, "button", "aria-expanded")}
+        end
 
-        assert {row, surface, buttons} == {row, surface, List.wrap(control)}
-        assert {row, surface, texts(html, "#{surface} #{hidden}")} == {row, surface, sentence}
-      end
+      assert {row, buttons} == {row, List.wrap(control)}
+
+      assert {row, texts(html, "[data-role='contribution-more'] > span")} == {row, sentence}
 
       assert ["Sum = result in the period" | columns] =
                cells(html, "#contribution-table tr[data-role='contribution-sum']")
@@ -682,7 +612,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # User story (#1057, board 06 pick J6.2 A; #1154; design Part 6: "checked
   # over the whole payload"):
   # As the operator reading which position made my period's result,
-  # I want two positions of one name told apart, at both widths,
+  # I want two positions of one name told apart,
   # so that two identical rows never hide which security earned what.
   #
   # Acceptance criteria:
@@ -690,7 +620,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   #   own is bare.
   # - The collision is decided over every position: a shown twin keeps its
   #   identifier when its sibling is among the hidden rows.
-  test "two positions of one name carry their identifier at both widths" do
+  test "two positions of one name carry their identifier" do
     positions =
       [
         position(1, "90", %{name: "Juniper Rail AG", isin: "XSCONTRB0011"}),
@@ -718,7 +648,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     ]
 
     assert texts(html, "#{@row} .contribution-table__name", sep: "") == names
-    assert texts(html, "#{@phone_row} .phone-row__name", sep: "") == names
   end
 
   # -- the note and the marks --------------------------------------------------------
@@ -851,19 +780,16 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # Acceptance criteria:
   # - That line carries a mark per account, "Tagesgeld CHF: 18 days at zero",
   #   "… 18 Tage mit 0 bewertet"; the other three carry none.
-  # - The phone's remainder names the same accounts after its four lines.
   test "the line of value without a rate marks each account that counted zero" do
     accounts = [account(7, "Tagesgeld CHF"), account(8, "USD Settlement", unvalued_days: 1)]
     answer = answer([position(1, "5")], accounts: accounts)
 
     table = [
-      {"en", ["Tagesgeld CHF: 18 days at zero", "USD Settlement: 1 day at zero"],
-       "Interest 0.00 · Fees/taxes 0.00 · Currency 0.00 · Without a rate 0.00"},
-      {"de", ["Tagesgeld CHF: 18 Tage mit 0 bewertet", "USD Settlement: 1 Tag mit 0 bewertet"],
-       "Zinsen 0,00 · Gebühren/Steuern 0,00 · Währung 0,00 · Ohne Kurs 0,00"}
+      {"en", ["Tagesgeld CHF: 18 days at zero", "USD Settlement: 1 day at zero"]},
+      {"de", ["Tagesgeld CHF: 18 Tage mit 0 bewertet", "USD Settlement: 1 Tag mit 0 bewertet"]}
     ]
 
-    for {language, marks, lines} <- table do
+    for {language, marks} <- table do
       html = draw_in(language, answer)
       mark = ".contribution-unvalued-mark"
       line = @unrated_row <> " "
@@ -875,41 +801,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
                "7",
                "8"
              ]
-
-      assert text(html, "[data-role='contribution-phone-rest'] .phone-row__ids") ==
-               Enum.join([lines | marks], " · ")
     end
-  end
-
-  # User story (#1351, board ux-design-2026-11-01-sprint22/01-i1 ① ② ③ on
-  # Wealth; idea I1, variant R):
-  # As the operator reading "Contribution by position",
-  # I want the formula and the method behind one ⓘ at the heading and only
-  # the basis under the table,
-  # so that the table is followed by what it is computed in, and the
-  # formula is one tap away.
-  #
-  # Acceptance criteria:
-  # - The heading sits in `.section-title` with the section's ⓘ ("About
-  #   this section") beside it; its panel holds the formula, the start
-  #   value's day and what adds up to the result, one per line.
-  # - The unvalued note names rows the sum counted at zero: it clamps, and
-  #   nothing folds it.
-  test "the method sits in the heading's ⓘ" do
-    html = draw(answer([position(4, "-15", unvalued_days: 12, unvalued_reason: :no_rate)]))
-
-    title = "#performance-contribution .contribution__head > .section-title"
-    assert text(html, title <> " > h3#contribution-title") == "Contribution by position"
-
-    tip = title <> " > details.metric-tooltip--section"
-    assert attribute(html, tip <> " > summary", "aria-label") == "About this section"
-
-    assert lines(html, tip <> " p[role='tooltip']") == [
-             "Contribution = end value − start value − flows + income − costs",
-             "start value: the close of the day before the period",
-             "positions and remainder lines add up to exactly the result in the period; deposits and removals are no result"
-           ]
-
-    assert "data-note--clamped" in classes(html, "#contribution-unvalued-note")
   end
 end

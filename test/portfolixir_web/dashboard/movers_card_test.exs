@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
   import Portfolixir.DashboardFixtures, only: [item: 4]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, node!: 2, text: 1, text: 2, text: 3, texts: 2]
+    only: [attribute: 3, document: 1, node!: 2, text: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Dashboard.Widget
@@ -53,7 +53,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
 
   # A read of the month over Everything with one row a half, each part
   # replaced by `parts`.
-  defp read(parts \\ []) do
+  defp read(parts) do
     %{
       window: "month",
       start_on: @start_on,
@@ -292,6 +292,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
   #   are German.
   # - The switch holds „Kursrendite“, checked, and „Beitrag“, two radio
   #   buttons under one name of this widget's.
+  # - No link leaves the card but its rows' links to their securities.
   # - On „Tag“ the first close leaves out its year where both closes are of
   #   one year, and keeps it across a turn of the year.
   test "the card reads in German, its rankings behind the head's switch" do
@@ -344,55 +345,11 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
                {hd(Floki.attribute(input, "name")), hd(Floki.attribute(input, "value")),
                 Floki.attribute(input, "checked") != []}
            ) == [{"movers-side", "return", true}, {"movers-side", "contribution", false}]
-  end
 
-  # User story:
-  # As the operator who opens Wealth after reading the card,
-  # I want the card to say when Wealth is on another view than the one it
-  # ranks,
-  # so that I do not compare two views' contributions and wonder why they
-  # differ.
-  #
-  # Acceptance criteria:
-  # - Where the view Wealth remembers is not the card's, one sentence behind
-  #   ⓘ names both, each name set apart from the sentence (`<bdi>`); where
-  #   it is the card's, or the window has no day of contributions, there is
-  #   none.
-  # - No link leaves the card but its rows' links to their securities.
-  test "the card names Wealth's view where it is another" do
-    chosen = %{id: 7, name: "Synthetic Chosen View"}
-    default = %{id: 8, name: "Synthetic Default View"}
-    undated = Map.merge(read().contribution, %{from: nil, to: nil})
-
-    for {remembered, view, parts, names} <- [
-          {chosen, nil, [], ["Synthetic Chosen View", "Everything"]},
-          {nil, default, [], ["Everything", "Synthetic Default View"]},
-          {default, default, [], nil},
-          {nil, nil, [], nil},
-          {chosen, nil, [contribution: undated], nil}
-        ] do
-      page =
-        card(read([view_id: view && view.id] ++ parts),
-          active_view: remembered,
-          view_name: view && view.name
-        )
-
-      case names do
-        nil ->
-          assert Floki.find(page, role("wealth-view")) == []
-
-        [wealth, card] ->
-          assert text(page, role("wealth-view"), sep: "") ==
-                   "Wealth is currently scoped to the view “#{wealth}”; this card shows “#{card}”."
-
-          assert texts(page, "#{role("wealth-view")} bdi") == names
-      end
-
-      assert page |> Floki.attribute("a", "href") |> Enum.uniq() == [
-               "/securities/1",
-               "/securities/2"
-             ]
-    end
+    assert page |> Floki.attribute("a", "href") |> Enum.uniq() == [
+             "/securities/1",
+             "/securities/2"
+           ]
   end
 
   # User story:

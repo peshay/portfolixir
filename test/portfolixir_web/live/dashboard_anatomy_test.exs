@@ -67,14 +67,14 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
       item={@item}
       title="Tops und Flops"
       scope_label="View Everything"
-      action_href="/portfolio?tab=allocation"
+      action_href="/classifications/3?form=plan"
       action_label="Edit targets →"
     >
       <:info>Basis</:info>
       <:switch>
         <span class="segmented-control">Price return · Contribution</span>
       </:switch>
-      <:warning :if={@warning} href="/portfolio" link="Details →">3 not in the total</:warning>
+      <:warning :if={@warning} href="/transactions" link="Details →">3 not in the total</:warning>
       <p>Body</p>
     </Widget.frame>
     """)
@@ -160,7 +160,7 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
     assert elem(warning, 0) == "p"
     assert Floki.attribute(warning, ".widget-warning__glyph", "aria-hidden") == ["true"]
     assert visible(warning) == "⚠ 3 not in the total Details →"
-    assert Floki.attribute(warning, "a", "href") == ["/portfolio"]
+    assert Floki.attribute(warning, "a", "href") == ["/transactions"]
 
     assert Floki.find(foot, ".data-note") == []
     assert Floki.text(Floki.find(foot, "[data-role='widget-scope']")) == "View Everything"

@@ -32,6 +32,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
   @spec read() :: map()
   def read do
     report = Income.report()
+    positions = SecurityNames.put_catalog_twin_ids(report.positions, & &1.security_name)
 
     rows =
       for year <- report.annual do
@@ -50,8 +51,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
       base_currency: report.base_currency,
       excluded: report.excluded,
       rows: rows,
-      contributors: contributors(report.positions),
-      positions: SecurityNames.put_catalog_twin_ids(report.positions, & &1.security_name)
+      contributors: contributors(positions),
+      positions: positions
     }
   end
 
@@ -67,6 +68,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
     |> Enum.map(fn {_security_id, [first | _] = rows} ->
       %{
         security_name: first.security_name,
+        twin_id: first.twin_id,
         gross: Enum.reduce(rows, Decimal.new(0), &Decimal.add(&2, &1.gross)),
         net: Enum.reduce(rows, Decimal.new(0), &Decimal.add(&2, &1.net))
       }
@@ -156,7 +158,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
     ~H"""
     <ol class="contributor-list income-contributors">
       <li :for={row <- @rows} class="contributor-row" data-role="income-contributor">
-        <span class="contributor-name"><%= row.security_name || gettext("Interest") %></span>
+        <span class="contributor-name"><%= row.security_name || gettext("Interest") %><SecurityNames.twin_id tag={row.twin_id} /></span>
         <span class="contributor-figures">
           <strong><%= Format.money(row.gross) %></strong>
           <span :if={Format.money(row.net) != Format.money(row.gross)} class="muted"><%= PrivacyMode.html(gettext("net %{net}", net: Format.money(row.net))) %></span>

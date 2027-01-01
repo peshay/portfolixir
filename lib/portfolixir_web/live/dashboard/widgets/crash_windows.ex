@@ -120,7 +120,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashWindows do
           id={@id <> "-section"}
           params={if @item.scope, do: %{"view" => Integer.to_string(@item.scope)}, else: %{}}
           view_id={@item.scope}
-          base_currency={@portfolio && @portfolio.base_currency_code}
           catalogue_only={@catalogue_only}
           embedded={true}
           choice={@choice}

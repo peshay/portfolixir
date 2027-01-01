@@ -9,7 +9,11 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures
-  import PortfolixirWeb.PageHelpers, only: [chart_payload: 1, open: 2, text: 2, texts: 2]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 3, item: 5]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [chart_payload: 1, open: 2, settle: 1, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers
 
   alias Portfolixir.Actor
@@ -51,6 +55,15 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
       Portfolixir.Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
 
     %{security: security, paid: paid}
+  end
+
+  @section "#dashboard-performance-section"
+
+  # The address of a dashboard of the section „Performance“ alone, opening as
+  # `settings` keep it, over the view given.
+  defp section!(settings, view_id \\ nil) do
+    layout = [item("performance", "row", 1, 1, settings)]
+    "/dashboards/#{dashboard!("Performance", layout, view_id).id}"
   end
 
   defp masked_conn, do: build_conn() |> put_preference_cookie("portfolixir_privacy", "on")
@@ -119,7 +132,7 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
   end
 
   # User story (P2):
-  # As the operator reading Wealth's performance in the privacy mode,
+  # As the operator reading „Performance“ in the privacy mode,
   # I want the value series in percent of the window's start, said to
   # include deposits,
   # so that I see its shape without its amount and do not take it for a
@@ -132,12 +145,11 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
   #   "TTWROR · Value +x%".
   # - The TTWROR series keeps its percent axis, and its tooltip's amount is
   #   the placeholder text.
-  test "Wealth's value series is drawn in percent of the window's start" do
-    {:ok, view, _html} = masked_conn() |> live("/portfolio")
-    render_async(view)
+  test "the value series is drawn in percent of the window's start" do
+    view = open(masked_conn(), section!(%{"level" => "total"}))
+    value = @section <> " button[phx-value-mode='value']"
 
-    assert view |> element("#portfolio-performance button[phx-value-mode='value']") |> render() =~
-             "Value (%)"
+    assert view |> element(value) |> render() =~ "Value (%)"
 
     ttwror = chart_payload(view)
 
@@ -145,23 +157,20 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
              display =~ "· ••••" and not (display =~ ~r/\d{1,3}(,\d{3})*\.\d{2} EUR/)
            end)
 
-    view |> element("#portfolio-performance button[phx-value-mode='value']") |> render_click()
+    view |> element(value) |> render_click()
+    settle(view)
+    html = render(view)
 
-    # The single line is the level „Gesamt“; „Kategorien“ is the default
-    # (FR-56).
-    html = view |> element("[data-role='stack-level'] a[data-level='total']") |> render_click()
-
-    labels = axis_labels(html)
+    labels = texts(view, @section <> " [data-role='plot-value']")
     assert labels != [] and Enum.all?(labels, &String.ends_with?(&1, "%")), inspect(labels)
     assert html =~ "deposits and withdrawals included"
 
     value = chart_payload(html)
     assert Enum.all?(value["points"], fn [_, display | _] -> display =~ ~r/% · Value [+-]?\d/ end)
-    refute html =~ "EUR</text>"
   end
 
   # User story (S6 lens, closing act of Sprint 28):
-  # As the operator showing Wealth's value line in the privacy mode,
+  # As the operator showing the value line in the privacy mode,
   # I want the line under it to say which day its percent axis starts from,
   # also where the value opens at zero or never leaves it,
   # so that no amount stands there as a percentage and I know what 100 % is.
@@ -191,18 +200,12 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
       buy!(world, security, quantity: "50", price: "100", fees: fees, date: start)
       if paid_in, do: deposit!(world, paid_in, paid)
 
-      view =
-        open(
-          masked_conn(),
-          "/portfolio?level=total&view=#{view_over!([world.depot], [world.cash]).id}"
-        )
+      scope = view_over!([world.depot], [world.cash])
+      view = open(masked_conn(), section!(%{"level" => "total", "mode" => "value"}, scope.id))
+      figure = view |> element(@section) |> render()
 
-      figure = view |> element("#portfolio-performance") |> render()
-
-      assert {row, text(view, "#portfolio-performance") =~ "In privacy mode the axis " <> basis} ==
-               {row, true}
-
-      assert {row, texts(view, "#performance-figure .chart-axis-y")} == {row, ticks}
+      assert {row, text(view, @section) =~ "In privacy mode the axis " <> basis} == {row, true}
+      assert {row, texts(view, @section <> " [data-role='plot-value']")} == {row, ticks}
       assert {row, leaked(figure, amounts)} == {row, []}
     end
   end

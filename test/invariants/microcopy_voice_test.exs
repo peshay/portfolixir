@@ -144,13 +144,12 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
   # Acceptance criteria:
   # - Every msgid whose first word ends in "-ing" and that ends in "…" has a
   #   German msgstr with "wird" or "werden" ("Wird importiert…").
-  # - The board's five labels read as it gives them: "Wird gesucht…",
-  #   "Logo wird gesucht…", "Wird synchronisiert…", "Wird gespeichert…",
-  #   "Wird nachgeladen…".
+  # - Five labels read as the board gives them: "Wird gesucht…", "Logo wird
+  #   gesucht…", "Wird geladen…", "Wird gespeichert…", "Wird nachgeladen…".
   @progress_labels %{
     "Searching…" => "Wird gesucht…",
     "Looking up logo…" => "Logo wird gesucht…",
-    "Syncing…" => "Wird synchronisiert…",
+    "Fetching…" => "Wird geladen…",
     "Saving…" => "Wird gespeichert…",
     "Backfilling…" => "Wird nachgeladen…"
   }

@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   # The module of the section „Kennzahlen“, drawn without a page from a
   # valuation and a performance as the reads give them. Its figures against
-  # the API's and Wealth's are
+  # the API's are
   # test/portfolixir_web/live/dashboard_holdings_widgets_test.exs.
   use ExUnit.Case, async: true
 
@@ -309,6 +309,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   #   round, 1.01 + 0.00 + 1.01 = 2.01, and the bridge says the gap −0.01;
   #   nothing is adjusted.
   # - Figures that add up say no gap.
+  # - The bridge ends with the wealth multiple; where nothing is invested there
+  #   is none, and it names none (ADR-0034 §3).
   test "a bridge whose rounded figures do not add up shows the gap, never a fudged figure" do
     bridge = "[data-role='key-figures-bridge']"
 
@@ -327,6 +329,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
       assert texts(page, bridge <> " b.num") == figures
       assert texts(page, bridge <> " [data-role='bridge-gap']") == gap
     end
+
+    multiple = fn value ->
+      texts(draw("row", %{wealth_multiple: value}), bridge <> " [data-role='bridge-multiple']")
+    end
+
+    assert {multiple.(Decimal.new("1.08")), multiple.(nil)} == {["Multiple ×1.08"], []}
   end
 
   # User story (ADR-0034 section 2):
@@ -395,6 +403,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
           refute text(other, short) == words, name
           refute text(other, "[data-role='section-info']") =~ rule, name
         end
+
+        assert text(draw("row", Map.put(none, :irr, nil)), "[data-role='kf-irr-value']") == "—"
       end)
     end
   end
@@ -510,7 +520,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   # Acceptance criteria:
   # - 0.004 („+0.4%“) is a gain, −0.003 („−0.3%“) a loss; 0.0004 and −0.0004,
   #   displayed as zero, stay uncoloured, in both returns and at both sizes.
-  test "TTWROR and IRR are coloured by the percent as displayed" do
+  # - The result beside them wears its own sign's colour; the total, which is
+  #   merely large, none (UX-DR7, issue 637).
+  # - The ⓘ says whose return the two are: the base currency's, exchange rates
+  #   included (ADR-0034).
+  test "the returns and the result are coloured by what is displayed, in the base currency" do
     colours = fn page, role ->
       page
       |> Floki.find("[data-role='#{role}'] dd span, [data-role='#{role}'] .widget-figure__value")
@@ -533,5 +547,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
       end
 
     assert for({{_, _, _, colour} = row, drawn} <- rows, drawn != colour, do: {row, drawn}) == []
+
+    for {result, colour} <- [{"12.34", ["is-positive"]}, {"-12.34", ["is-negative"]}, {"0", []}],
+        size <- ~w(M row) do
+      page = draw(size, %{result: Decimal.new(result)})
+      assert {size, result, colours.(page, "kf-result")} == {size, result, colour}
+    end
+
+    assert colours.(draw("row", %{}), "kf-total") == []
+
+    for size <- ~w(M row) do
+      assert text(draw(size, %{}), "[data-role='section-info']") =~
+               "Both returns are in the base currency, exchange-rate changes included."
+    end
   end
 end

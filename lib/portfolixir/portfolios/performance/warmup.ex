@@ -84,8 +84,8 @@ defmodule Portfolixir.Portfolios.Performance.Warmup do
   # anything about clock precision at the boundary.
   @rollover_slack_ms 60_000
 
-  # The period every screen opens with (`PortfolixirWeb.PortfolioLive`'s
-  # default, the dashboard's), and the event each of its warms ends with.
+  # The period every screen opens with (a dashboard's
+  # default), and the event each of its warms ends with.
   @default_period "1y"
   @default_period_event [:portfolixir, :performance, :warmup, :default_period]
   # Under the 5 s a supervisor gives a worker to shut down.
@@ -326,8 +326,8 @@ defmodule Portfolixir.Portfolios.Performance.Warmup do
   end
 
   # What a screen opens with, read as it reads it: the stack at „Kategorien
-  # €“ (`PortfolixirWeb.PortfolioLive`'s `start_bands/1` and
-  # `start_stack_axis/1` send no sort, scale, filter or tree by default) and
+  # €“ (a dashboard's „Performance“ sends no sort, scale, filter or
+  # tree until one is picked) and
   # the table.
   defp default_period_reads(view_id, base_currency) do
     {:ok, _table} =

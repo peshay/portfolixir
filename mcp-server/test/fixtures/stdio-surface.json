@@ -6328,7 +6328,7 @@
             {
               "name": "portfolixir.settings.get_default_view",
               "title": "Get default view",
-              "description": "Which view do the Wealth page and the dashboard open on? view_id null is Everything.",
+              "description": "Which view do the dashboards, Risk and the plans open on? view_id null is Everything.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -6344,7 +6344,7 @@
             {
               "name": "portfolixir.settings.set_default_view",
               "title": "Set default view",
-              "description": "Choose the view the Wealth page and the dashboard open on; null, or no view_id, is Everything.",
+              "description": "Choose the view the dashboards, Risk and the plans open on; null, or no view_id, is Everything.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,

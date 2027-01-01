@@ -1,5 +1,5 @@
 defmodule Portfolixir.Invariants.InlineResultDismissTest do
-  # Wealth's polish list #1366, line R-157 (Sprint 32 W5): the × on a
+  # Polish list #1366, line R-157 (Sprint 32 W5): the × on a
   # result note sends its dismiss event to the page that draws it
   # (`AppShell.inline_result/1`, `dismiss_event`, „dismiss_result“ by
   # default). A page without a clause for it lets the event fall to its

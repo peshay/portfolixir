@@ -150,7 +150,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
             %{has_plan: true, cash: {true, "0.05", "0.03"}, target_sum: "0.05"}
           },
           {"without one", nil,
-           "Delete this view's plan? The Wealth page falls back to actual-only for it.", "", [],
+           "Delete this view's plan? The allocation then shows the actual weights only.", "", [],
            %{has_plan: false, cash: {false, "0", nil}, target_sum: "0"}}
         ] do
       plan!(world)

@@ -3,6 +3,7 @@ defmodule PortfolixirWeb.AppShell do
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Input.Text
   alias PortfolixirWeb.LiveMenu
@@ -28,7 +29,11 @@ defmodule PortfolixirWeb.AppShell do
   slot(:inner_block, required: true)
 
   def shell(assigns) do
-    assigns = assign(assigns, :groups, nav_groups(LiveMenu.entries()))
+    assigns =
+      assign(assigns,
+        groups: nav_groups(LiveMenu.entries()),
+        at: menu_address(assigns.current_path)
+      )
 
     ~H"""
     <div id="app-shell" class="app-shell">
@@ -64,9 +69,9 @@ defmodule PortfolixirWeb.AppShell do
               <%= for item <- group.items do %>
                 <a
                   id={item.id}
-                  class={["nav-link", nav_current?(@current_path, item) && "is-active"]}
+                  class={["nav-link", nav_current?(@at, item) && "is-active"]}
                   href={item.href}
-                  aria-current={if nav_current?(@current_path, item), do: "page", else: nil}
+                  aria-current={if nav_current?(@at, item), do: "page", else: nil}
                 >
                   <span class="nav-marker" aria-hidden="true"></span>
                   <span class="nav-ico" aria-hidden="true"><%= nav_icon(item[:icon]) %></span>
@@ -253,7 +258,7 @@ defmodule PortfolixirWeb.AppShell do
         </main>
       </div>
 
-      <.tab_bar current_path={@current_path} groups={@groups} />
+      <.tab_bar current_path={@at} groups={@groups} />
       <.dashboard_switcher :if={@switcher} current_path={@current_path} groups={@groups} />
     </div>
     """
@@ -461,9 +466,9 @@ defmodule PortfolixirWeb.AppShell do
   # --- Sprint 28 V2 end ---
 
   @doc """
-  The area tab bar (ADR-0022): sub-navigation inside a task area, e.g. the
-  Wealth tabs (Holdings · Allocation & targets · Income) or the Transactions
-  tabs (History · Import). Plain links so switching works without JS.
+  The area tab bar (ADR-0022): sub-navigation inside a task area, the
+  Transactions tabs (History · Import) and the news page's. Plain links so
+  switching works without JS.
 
   Design language (issue 668, DESIGN.md → Components → Tabs): first-level
   tabs carry an aria-hidden icon plus a real-text label; the icon vocabulary
@@ -507,106 +512,43 @@ defmodule PortfolixirWeb.AppShell do
     """
   end
 
-  # Tab icons (issue 668): shared vocabulary with the navigation. Holdings
-  # reuses the sidebar Wealth glyph (same destination /portfolio), History the
-  # sidebar Transactions glyph (same destination /transactions); the rest are
-  # otherwise-unused glyphs so no glyph carries a second meaning (UX-DR16).
-  @doc """
-  The Wealth area's tabs (ADR-0022); `current` marks the active one. A tab
-  that became a starter dashboard (Sprint 32 W5; ADR-0062's amendment of
-  2026-11-25, point 7) leads to that dashboard where one is stored — the
-  first in the menu's order that the boot copied from its template — and
-  to its page otherwise; the tabs not yet passed lead to their pages.
-  While the ledger holds no booking every tab leads to its page: a
-  dashboard then draws only the first-run wizard, and the pages of
-  „Steuern“, „Prognosen“ and „Risiko“ show statements, predictions and
-  rules that need no booking (Sprint 42 closing act, lens 2 F2).
-  """
-  def wealth_tabs(current) do
-    current
-    |> page_tabs()
-    |> Enum.map(&starter_tab(&1, starter_dashboards()))
-  end
-
-  # The tabs that became starters, by their page, and their template.
-  @starter_tabs %{
-    "/portfolio" => "holdings",
-    "/portfolio?tab=allocation" => "allocation_targets",
+  # The pages of forms (ADR-0062's amendment of 2026-12-17, points 1 and 3),
+  # each with the template of the dashboard whose widgets lead to it.
+  @form_pages %{
     "/snapshots" => "snapshots",
     "/risk" => "risk",
-    # Sprint 42 T3 and P2 (ADR-0062's amendment of 2026-12-13, point 2).
     "/tax" => "taxes",
     "/predictions" => "predictions"
   }
 
-  defp starter_tab(%{href: href} = tab, dashboards) do
-    with {:ok, key} <- Map.fetch(@starter_tabs, href),
-         {:ok, id} <- Map.fetch(dashboards, key) do
-      %{tab | href: "/dashboards/#{id}"}
-    else
-      :error -> tab
+  attr(:page, :string, required: true, values: Map.keys(@form_pages))
+
+  @doc """
+  The way from a page of forms back to the dashboard whose widgets lead there
+  (ADR-0062's second amendment of 2027-01-01, point 7), absent while the
+  operator has none that came from its template.
+  """
+  def dashboard_back(assigns) do
+    assigns = assign(assigns, :dashboard, LiveMenu.starter(Map.fetch!(@form_pages, assigns.page)))
+
+    ~H"""
+    <a :if={@dashboard} class="page-back" data-role="dashboard-back" href={"/dashboards/#{@dashboard.id}"}>
+      <span aria-hidden="true">←</span>
+      <span><%= gettext("Dashboard %{name}", name: StoredText.slot(:name))
+        |> StoredText.isolate(name: Dashboards.display_name(@dashboard)) %></span>
+    </a>
+    """
+  end
+
+  # The address whose entry the menu marks: a page of forms belongs to the
+  # dashboard its way back names, and without one to „Alle Widgets“, which
+  # holds the widgets that lead to it, so no page stands without an entry
+  # (issue 639).
+  defp menu_address(path) do
+    case @form_pages[path] do
+      nil -> path
+      key -> if starter = LiveMenu.starter(key), do: "/dashboards/#{starter.id}", else: "/widgets"
     end
-  end
-
-  # The stored dashboards copied from a starter, the first of each in the
-  # menu's order, from the entries this process read once
-  # (`PortfolixirWeb.LiveMenu`), so a render reads nothing; none while
-  # the ledger holds no booking, which the process reads once, and only
-  # where a starter is stored.
-  defp starter_dashboards do
-    stored =
-      for %{type: :dashboard, dashboard: %{template_key: key, id: id}} <-
-            Enum.reverse(LiveMenu.entries()),
-          is_binary(key),
-          into: %{},
-          do: {key, id}
-
-    if stored != %{} and LiveMenu.ledger_booked?(), do: stored, else: %{}
-  end
-
-  defp page_tabs(current) do
-    [
-      %{
-        label: gettext("Holdings"),
-        href: "/portfolio",
-        current: current == :holdings,
-        icon: :chart_line
-      },
-      %{
-        label: gettext("Allocation & targets"),
-        href: "/portfolio?tab=allocation",
-        current: current == :allocation,
-        icon: :pie
-      },
-      %{
-        label: gettext("Cash flow"),
-        href: "/cashflow",
-        current: current == :income,
-        icon: :chart_bar
-      },
-      %{
-        label: gettext("Snapshots"),
-        href: "/snapshots",
-        current: current == :snapshots,
-        icon: :camera
-      },
-      %{label: gettext("Tax"), href: "/tax", current: current == :tax, icon: :calc},
-      # Sprint 14 D-2 / E1-A: the concentration lens and the portfolio metrics
-      # (ADR-0047 §9). The row was built to overflow since #790, so a sixth
-      # tab is a list entry, not a layout change.
-      %{label: gettext("Risk"), href: "/risk", current: current == :risk, icon: :shield},
-      # --- Sprint 26 V2 begin ---
-      # Board ux-design-2026-11-06-sprint26-f1, pick A: the calibration
-      # report as the seventh tab. It does not depend on the view, which its
-      # subtitle says (ADR-0055 §4).
-      %{
-        label: gettext("Predictions"),
-        href: "/predictions",
-        current: current == :predictions,
-        icon: :target
-      }
-      # --- Sprint 26 V2 end ---
-    ]
   end
 
   @doc "The Transactions area's tabs (ADR-0022); `current` marks the active one."
@@ -629,14 +571,13 @@ defmodule PortfolixirWeb.AppShell do
   # - **Dashboards**: the stored dashboards in their order, or, with none
   #   stored, the template „Überblick“ marked „Vorlage“ (it opens `/`);
   #   then „Neues Dashboard“.
-  # - **Entdecken**: Wealth (until its pass turns its tabs into widgets,
-  #   point 1), Securities, News and „Alle Widgets“.
+  # - **Entdecken**: Securities, News and „Alle Widgets“.
   # - **Pflege**, quiet at the foot: Transactions (with its Import tab),
   #   Accounts & depots, Views, Classifications and the Audit journal.
   #
-  # Income is a Wealth tab and Import a Transactions tab, so neither is a
-  # menu entry; the menu promises only what exists. Every old route still
-  # answers (menu_test.exs).
+  # Import is a Transactions tab and a page of forms belongs to a dashboard
+  # (`menu_address/1`), so none is a menu entry; the menu promises only what
+  # exists.
   defp nav_groups(entries) do
     [
       %{
@@ -648,13 +589,6 @@ defmodule PortfolixirWeb.AppShell do
         key: "discover",
         title: gettext("Discover"),
         items: [
-          %{
-            id: "nav-portfolio",
-            href: "/portfolio",
-            label: gettext("Wealth"),
-            section: :portfolio,
-            icon: :chart_line
-          },
           %{
             id: "nav-securities",
             href: "/securities",
@@ -749,7 +683,7 @@ defmodule PortfolixirWeb.AppShell do
       id: "nav-dashboard-#{dashboard.id}",
       href: "/dashboards/#{dashboard.id}",
       # An unrenamed starter in the page's language (the S32 closing act).
-      label: Portfolixir.Dashboards.display_name(dashboard),
+      label: Dashboards.display_name(dashboard),
       stored: true,
       section: :dashboard,
       icon: :dashboard
@@ -769,18 +703,6 @@ defmodule PortfolixirWeb.AppShell do
   # stored dashboards marks the first.
   defp nav_current?(path, %{section: :dashboard, href: href}), do: path == href
 
-  # Wealth covers its Cash-flow, Snapshots and Tax tabs; Transactions covers
-  # its Import tab (ADR-0022). Issue 639: /snapshots was missing, so that
-  # surface rendered no current sidebar entry at all. #672 added /cashflow;
-  # /income stays claimed because it is a live route that redirects, and a
-  # surface must never render without a current sidebar entry.
-  defp nav_current?(path, %{section: :portfolio}),
-    do:
-      path == "/portfolio" or String.starts_with?(path, "/portfolio?") or
-        String.starts_with?(path, "/cashflow") or String.starts_with?(path, "/income") or
-        String.starts_with?(path, "/tax") or String.starts_with?(path, "/snapshots") or
-        String.starts_with?(path, "/risk") or String.starts_with?(path, "/predictions")
-
   defp nav_current?(path, %{section: :securities}), do: String.starts_with?(path, "/securities")
 
   defp nav_current?(path, %{section: :news}),
@@ -790,6 +712,7 @@ defmodule PortfolixirWeb.AppShell do
 
   defp nav_current?(path, %{section: :portfolios}), do: String.starts_with?(path, "/portfolios")
 
+  # Transactions covers its Import tab (ADR-0022).
   defp nav_current?(path, %{section: :transactions}),
     do: String.starts_with?(path, "/transactions") or String.starts_with?(path, "/imports")
 
@@ -1364,26 +1287,8 @@ defmodule PortfolixirWeb.AppShell do
   defp icon_paths(:folder),
     do: ~s(<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>)
 
-  defp icon_paths(:calc),
-    do:
-      ~s(<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6"/><circle cx="9" cy="11" r=".6"/><circle cx="12" cy="11" r=".6"/><circle cx="15" cy="11" r=".6"/><circle cx="9" cy="14" r=".6"/><circle cx="12" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/><path d="M9 17h6"/>)
-
   defp icon_paths(:bars), do: ~s(<path d="M4 4h16M4 12h16M4 20h16"/>)
 
-  defp icon_paths(:pie),
-    do: ~s(<path d="M21 12A9 9 0 1 1 12 3v9Z"/><path d="M21 12a9 9 0 0 0-9-9v9h9Z"/>)
-
-  defp icon_paths(:shield),
-    do: ~s(<path d="M12 21s7-3.5 7-9V5.5L12 3 5 5.5V12c0 5.5 7 9 7 9Z"/>)
-
-  # Sprint 26 V2 (board 02, pick A): the Predictions tab's target, a glyph
-  # no other destination carries.
-  defp icon_paths(:target),
-    do:
-      ~s(<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".6"/>)
-
-  defp icon_paths(:chart_line), do: ~s(<path d="M3 17 9 11l4 4 8-8"/>)
-  defp icon_paths(:chart_bar), do: ~s(<path d="M3 20V8M9 20V4M15 20v-8M21 20v-5"/>)
   defp icon_paths(:coins), do: ~s(<circle cx="9" cy="9" r="6"/><circle cx="16" cy="16" r="6"/>)
 
   defp icon_paths(:tag),
@@ -1483,13 +1388,6 @@ defmodule PortfolixirWeb.AppShell do
   defp icon_paths(:image),
     do:
       ~s(<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>)
-
-  # Snapshots tab (issue 668): a snapshot is a frozen picture of a depot, so
-  # the glyph is a camera — an addition, because no existing glyph carries
-  # that meaning and reusing one would create a second meaning (UX-DR16).
-  defp icon_paths(:camera),
-    do:
-      ~s(<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z"/><circle cx="12" cy="13" r="4"/>)
 
   # The three severity glyphs (UX-DR17, decided 2026-08-05): additions to the
   # set — no existing glyph carries a severity reading, and a second meaning

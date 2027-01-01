@@ -1,21 +1,22 @@
-defmodule PortfolixirWeb.WealthAllocationLiveTest do
-  # Wealth's tab „Allocation & targets“ (/portfolio?tab=allocation, ADR-0022):
-  # what the page owns, which is the tree, the mode, the threshold and the view
-  # on its address, the clicks on the section and the answers that land late.
-  # What the section draws for an allocation is
-  # test/portfolixir_web/dashboard/widgets/allocation_test.exs, a plan's
-  # findings are wealth_allocation_plan_test.exs, the figures
+defmodule PortfolixirWeb.DashboardAllocationStepsTest do
+  # „Allokation“ on the starter „Allokation & Ziele“ (ADR-0022), step by step:
+  # a category opened, the threshold, a slice tapped, the plan of the view, and
+  # that no control acts on a hint. Each figure against its route, the switch
+  # to „Positionen“, the sort and a tree deleted elsewhere are
+  # dashboard_allocation_widgets_test.exs; what the section draws for an
+  # allocation is test/portfolixir_web/dashboard/widgets/allocation_test.exs, a
+  # plan's findings are dashboard_allocation_plan_test.exs, the figures
   # test/portfolixir/portfolios/allocation_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
       assign!: 2,
       base_world: 1,
       buy!: 3,
-      category!: 2,
       category!: 3,
       create_security!: 1,
       day: 1,
@@ -34,22 +35,14 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
       document: 1,
       node!: 2,
       open: 2,
-      settle: 1,
       text: 1,
       text: 2,
       texts: 2
     ]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Portfolios.Targets
-  alias PortfolixirWeb.PortfolioLive
-
-  # The instance on loopback, where the browser labels every request it
-  # sends, so a view picked by an address is remembered and the page's links
-  # carry it (H41).
-  setup %{conn: conn}, do: %{conn: %{conn | host: "localhost"}}
 
   # 1,000 EUR, a plan of 100 % on the tree the page opens on:
   #
@@ -83,11 +76,8 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
 
   # -- reading and using the page ---------------------------------------------------
 
-  @page "/portfolio?tab=allocation"
-
-  # The page's address with `tree` and `mode`.
-  defp address(tree, mode, view \\ nil),
-    do: "#{@page}#{view && "&view=#{view.id}"}&classification=#{tree.id}&alloc=#{mode}"
+  defp starter(conn, query \\ ""),
+    do: open(conn, starter_path!("allocation_targets") <> query)
 
   # The drift table's rows, each cell as it reads.
   defp rows(page) do
@@ -103,15 +93,9 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
 
   defp click(page, selector), do: page |> element(selector) |> render_click()
 
-  defp pick_tree(page, id) do
-    page
-    |> element("form[phx-change='select_classification']")
-    |> render_change(%{"classification_id" => id})
-  end
-
   # The tree the selector shows, and the mode pressed.
   defp selected(page) do
-    {text(page, "#allocation-classification option[selected]"),
+    {text(page, "#dashboard-allocation-allocation-classification option[selected]"),
      text(page, "[data-role^='allocation-mode-'][aria-pressed='true']")}
   end
 
@@ -123,13 +107,15 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
   # without leaving the page.
   #
   # Acceptance criteria:
-  # - The tab opens on my own tree: value, actual weight, target and drift of
+  # - The section opens on my own tree: value, actual weight, target and drift of
   #   every category and of the cash, the categories in their own colours.
   # - A category opens onto its securities, each with its share of the drift
   #   and an indicative trade, and closes again.
-  test "the tab shows the plan's rows, and a category opens onto its securities", %{conn: conn} do
+  test "the section shows the plan's rows, and a category opens onto its securities", %{
+    conn: conn
+  } do
     world = strategy_world()
-    page = open(conn, @page)
+    page = starter(conn)
 
     core = ["Core", "500.00", "50.0%", "49.0%", "10.00 EUR"]
     satellite = ["Satellite", "400.00", "40.0%", "30.0%", "100.00 EUR"]
@@ -177,7 +163,7 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
     tech = category!(world.tree, "Core Tech", parent_id: world.core.id, color: "#10b981")
     hold!(world, tech, "Tech ETF", "1")
 
-    page = open(conn, @page)
+    page = starter(conn)
     all = "[data-role='toggle-all-categories']"
 
     # A parent's row carries its hint beside its name; the name is enough here.
@@ -225,11 +211,9 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
   #   aria-pressed, and the table says how many of how many categories it is
   #   showing (UX-DR21), so a filtered read is never mistaken for the whole
   #   tree.
-  # - The threshold rides the address, so a reconnect or a shared link opens
-  #   the filtered table.
-  test "a drift threshold filters the table and rides the address", %{conn: conn} do
-    world = strategy_world()
-    page = open(conn, @page)
+  test "a drift threshold filters the table and says so", %{conn: conn} do
+    strategy_world()
+    page = starter(conn)
     click(page, "[data-role='toggle-all-categories']")
 
     everything = ["▾ Core", "Core ETF", "▾ Satellite", "Satellite ETF", "Cash"]
@@ -237,13 +221,9 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
     assert text(page, "[data-role='drift-filter-summary']") == "Showing all 2 categories."
 
     click(page, chip("1"))
-    assert assert_patch(page) == address(world.tree, "tree") <> "&drift=1"
     assert names(page) == everything
 
     click(page, chip("5"))
-    filtered = address(world.tree, "tree") <> "&drift=5"
-    assert assert_patch(page) == filtered
-
     assert names(page) == ["▾ Satellite", "Satellite ETF", "Cash"]
 
     summary =
@@ -252,22 +232,13 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
 
     assert text(page, "[data-role='drift-filter-summary']") == summary
 
-    pressed = fn page ->
-      texts(page, "[data-role='drift-chip'].is-active[aria-pressed='true']")
-    end
-
-    assert pressed.(page) == ["≥ 5 pp"]
+    pressed = fn -> texts(page, "[data-role='drift-chip'].is-active[aria-pressed='true']") end
+    assert pressed.() == ["≥ 5 pp"]
     assert length(texts(page, "[data-role='drift-chip'][aria-pressed='false']")) == 2
 
-    reopened = open(conn, filtered)
-    assert names(reopened) == ["▸ Satellite", "Cash"]
-    assert text(reopened, "[data-role='drift-filter-summary']") == summary
-    assert pressed.(reopened) == ["≥ 5 pp"]
-
     click(page, chip("5"))
-    assert assert_patch(page) == address(world.tree, "tree")
     assert names(page) == everything
-    assert pressed.(page) == []
+    assert pressed.() == []
   end
 
   # User story (#1366, line 1; the owner's report of 2026-11-04; issue 793):
@@ -288,7 +259,7 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
   # The client's half is test/browser/sunburst_centre_return_test.exs.
   test "a tapped slice stands in the centre until it is let go", %{conn: conn} do
     strategy_world()
-    page = open(conn, @page)
+    page = starter(conn)
 
     slice = fn name -> element(page, "path.sunburst-seg[data-label='#{name}']") end
     figure = "[data-role='sunburst-figure']"
@@ -306,7 +277,7 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
           fn -> render_click(slice.("Core")) end,
           fn -> page |> element(figure) |> render_click() end,
           # Outside the chart: the figure's click-away.
-          fn -> render_click(page, "clear_segment", %{}) end,
+          fn -> render_click(page, "clear_segment", %{"item" => ""}) end,
           fn -> page |> element(figure) |> render_keydown(%{"key" => "Escape"}) end
         ] do
       render_click(slice.("Satellite"))
@@ -344,13 +315,16 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
     loose = create_security!(name: "Loose ETF", ticker: "LOOSE")
     buy!(world, loose, quantity: "1", price: "50", date: Clock.today())
 
-    tree = open(conn, @page)
+    tree = starter(conn)
     click(tree, "[data-role='toggle-all-categories']")
-    flat = open(conn, @page <> "&alloc=positions")
+    flat = starter(conn)
+    click(flat, "[data-role='allocation-mode-flat']")
 
     shown = [
       {"button", ["click:set_allocation_mode", "button"]},
       {"form", ["change:select_classification"]},
+      # The widget the form's event names.
+      {"input", ["hidden"]},
       {"select", []},
       {"option", []},
       {"a", ["/classifications"]},
@@ -373,7 +347,8 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
     order = [{"button", ["click:sort_flat_positions", "button"]}]
 
     for {page, allowed} <- [{tree, shown ++ rows}, {flat, shown ++ order}] do
-      section = node!(page, "#portfolio-allocation")
+      # Without the frame's menu, every widget's: its period and its size.
+      section = page |> node!("#dashboard-allocation") |> Floki.filter_out(".widget__menu")
       assert text(section) =~ "Loose ETF"
 
       hinted = Floki.find(section, "tr:has([data-role='rebalance-hint'])")
@@ -397,8 +372,6 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
   #   cash row's too, and Everything's its own.
   # - A view without a plan shows the actual weights alone, no target, no sum
   #   of targets, and links into the tree's page on that view.
-  # - The row of views marks the views that have a plan for this tree, on
-  #   every tab of the page.
   test "targets and drifts are the plan of the view, or none", %{conn: conn} do
     world = strategy_world()
     [planned, unplanned] = [view!("Planned", :all), view!("Unplanned", :all)]
@@ -413,8 +386,7 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
            ["-100.00 EUR", "200.00 EUR", "-100.00 EUR"], []},
           {unplanned.id, [], [], [], ["/classifications/#{world.tree.id}?view=#{unplanned.id}"]}
         ] do
-      path = "#{@page}&view=#{view}"
-      page = conn |> get(path) |> open(path)
+      page = starter(conn, "?scope=#{view}")
 
       assert Enum.map(rows(page), &Enum.at(&1, 2)) == ["50.0%", "40.0%", "10.0%"]
       assert texts(page, "[data-role='target-sum-top-level']") == sum
@@ -423,197 +395,6 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
 
       hint = page |> document() |> Floki.find("[data-role='no-plan-hint'] a")
       assert Floki.attribute(hint, "href") == way_to_a_plan
-
-      assert marked_views(page) == ["view-switch-total", "view-switch-#{planned.id}"]
-    end
-
-    assert conn |> open("/portfolio") |> marked_views() ==
-             ["view-switch-total", "view-switch-#{planned.id}"]
-  end
-
-  # The views the row of views marks as having a plan.
-  defp marked_views(page) do
-    page
-    |> document()
-    |> Floki.find(".view-switcher__options a[data-has-plan]")
-    |> Floki.attribute("id")
-  end
-
-  # User story (mobile-reconnect fix; ADR-0024):
-  # As a local portfolio maintainer checking my allocation on mobile Safari,
-  # I want the tree and the mode I picked to ride in the address beside the
-  # tab and the view,
-  # so that when Safari backgrounds the tab and the page reconnects at its
-  # address, it comes back exactly as I left it, and a link to another view
-  # keeps the rest.
-  #
-  # Acceptance criteria:
-  # - Picking a tree, then "Positions", patches the address with each.
-  # - A fresh mount at that address opens on that tree, its data loaded, in
-  #   that mode, under that view.
-  # - A view's link carries the tab, the tree and the mode.
-  test "tree, mode and view come back from the address", %{conn: conn} do
-    world = strategy_world()
-    view = view!("Scoped", :all)
-    other = tree!("Alternative")
-    hold!(world, category!(other, "Alt Satellites"), "Alt ETF", "1")
-
-    path = "#{@page}&view=#{view.id}"
-    page = conn |> get(path) |> open(path)
-    assert selected(page) == {"Strategy", "Tree"}
-
-    pick_tree(page, other.id)
-    assert assert_patch(page) == address(other, "tree", view)
-
-    click(page, "[data-role='allocation-mode-flat']")
-    assert assert_patch(page) == address(other, "positions", view)
-    settle(page)
-
-    for page <- [page, open(conn, address(other, "positions", view))] do
-      assert selected(page) == {"Alternative", "Positions"}
-      assert text(page, "[data-role='flat-positions']") =~ "Alt Satellites"
-      refute has_element?(page, "#allocation-sunburst")
-      assert text(page, "[data-role='active-view']") =~ view.name
-
-      assert page |> attribute("#view-switch-total", "href") |> URI.parse() |> query() == %{
-               "tab" => "allocation",
-               "classification" => "#{other.id}",
-               "alloc" => "positions",
-               "view" => "total"
-             }
-    end
-  end
-
-  defp query(uri), do: URI.decode_query(uri.query)
-
-  # User story (async-hardening round):
-  # As a maintainer whose address names a tree since deleted, or was garbled
-  # on its way,
-  # I want the tab to open on what it shows without it, and the address
-  # rewritten to that,
-  # so that a stale link degrades gracefully and the address bar and the page
-  # never disagree.
-  #
-  # Acceptance criteria:
-  # - An unknown tree opens the default one, an unknown mode the tree, an
-  #   unknown threshold every category.
-  # - The address is replaced once by the page's own.
-  test "an address that names nothing shows the default and is rewritten once", %{conn: conn} do
-    world = strategy_world()
-    other = tree!("Alternative")
-    hold!(world, category!(other, "Alt Satellites"), "Alt ETF", "1")
-
-    default = address(world.tree, "tree")
-    shown = {{"Strategy", "Tree"}, ["▸ Core", "▸ Satellite", "Cash", "▸ Unassigned"]}
-    missing = "&classification=#{other.id + 99_999}"
-
-    page = open(conn, @page <> missing <> "&alloc=bogus&drift=lots")
-    assert {selected(page), names(page)} == shown
-
-    for garbled <- [missing, "&classification=x", "&alloc=bogus", "&drift=lots"] do
-      # The browser's way back to such an address from another tree's list.
-      page = open(conn, address(other, "positions") <> "&drift=5")
-      render_patch(page, @page <> garbled)
-      settle(page)
-      assert {garbled, {selected(page), names(page)}} == {garbled, shown}
-
-      # That address, the page's own in its place, and then the next pick's.
-      click(page, "[data-role='allocation-mode-flat']")
-
-      assert {garbled, for(_ <- 1..3, do: assert_patch(page))} ==
-               {garbled, [@page <> garbled, default, address(world.tree, "positions")]}
-    end
-  end
-
-  # User story (async-hardening round):
-  # As a maintainer clicking the tree or the mode the page already shows, or
-  # whose selector sends an id that is no loaded tree,
-  # I want nothing to happen,
-  # so that no duplicate entries pile up in the history, and the address never
-  # names a tree the page does not show.
-  #
-  # Acceptance criteria:
-  # - None of them patches the address; the next real pick is the first patch.
-  test "picking what is shown, or nothing, leaves the address alone", %{conn: conn} do
-    world = strategy_world()
-    page = open(conn, @page)
-
-    pick_tree(page, 999_999)
-    pick_tree(page, world.tree.id)
-    click(page, "[data-role='allocation-mode-tree']")
-    click(page, "[data-role='allocation-mode-flat']")
-
-    assert assert_patch(page) == address(world.tree, "positions")
-  end
-
-  # User story (async-hardening round):
-  # As a maintainer who deleted a classification tree in another tab,
-  # I want selecting that tree here to degrade to the default tree with a
-  # small notice,
-  # so that a cross-tab deletion never crashes the read or ends on the generic
-  # error.
-  #
-  # Acceptance criteria:
-  # - The default tree is selected and loaded, the deleted one no longer
-  #   offered, and a notice says why; no "Couldn't load" shows.
-  test "picking a tree deleted elsewhere opens the default one with a notice", %{conn: conn} do
-    strategy_world()
-    doomed = tree!("Doomed")
-    page = open(conn, @page)
-    {:ok, _tree} = Classifications.delete_classification(Actor.owner_ui(), doomed)
-
-    pick_tree(page, doomed.id)
-    settle(page)
-
-    assert has_element?(page, "[data-role='classification-gone-notice']")
-    assert texts(page, "#allocation-classification option") == ["Strategy"]
-    assert selected(page) == {"Strategy", "Tree"}
-    assert names(page) == ["▸ Core", "▸ Satellite", "Cash"]
-    refute render(page) =~ "load the wealth figures"
-  end
-
-  # User story (async-hardening round; S40 closing act, G1's surface, #1530,
-  # R-026):
-  # As a maintainer who picks another tree, or loses the view to a second
-  # session, while the page is still reading,
-  # I want an answer that comes too late to leave the allocation alone,
-  # so that the page never shows one tree's or one view's allocation while its
-  # address and its selector name another.
-  #
-  # Acceptance criteria:
-  # - The overview's allocation lands only for the tree the page shows; its
-  #   valuation, which no tree changes, always does.
-  # - An allocation read lands only for the view the page shows, Everything
-  #   among them.
-  test "an answer for another tree or view does not land" do
-    valuation = %{total_with_cash: Decimal.new(1)}
-    tags = %{cash: %{}, depot: %{}}
-    late = %{categories: []}
-
-    overview = fn tree -> {:overview, {valuation, tree, late, nil, [], [], tags}} end
-
-    for {case, view, {read, answer}, valued, allocation} <- [
-          {"the overview of the tree shown", 3, overview.(1), valuation, late},
-          {"the overview of another tree", 3, overview.(2), valuation, :shown},
-          {"the view shown", 3, {:allocation, {3, late}}, nil, late},
-          {"a view left for another", 3, {:allocation, {4, late}}, nil, :shown},
-          {"a view deleted, on Everything", nil, {:allocation, {3, late}}, nil, :shown},
-          {"Everything, left for a view", 3, {:allocation, {nil, late}}, nil, :shown}
-        ] do
-      socket = %Phoenix.LiveView.Socket{
-        assigns: %{
-          __changed__: %{},
-          classification_id: 1,
-          active_view_id: view,
-          allocation: :shown,
-          valuation: nil
-        }
-      }
-
-      {:noreply, socket} = PortfolioLive.handle_async(read, {:ok, answer}, socket)
-
-      assert {case, socket.assigns.valuation, socket.assigns.allocation} ==
-               {case, valued, allocation}
     end
   end
 end

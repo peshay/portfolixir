@@ -2,14 +2,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
   @moduledoc """
   The section widget „Datenhinweise“ `data_notes` (I57; Sprint 32 W1;
   ADR-0062's amendment of 2026-11-25, point 3; planning board
-  `ux-design-2026-11-25-sprint32/02` ①): Wealth's section „Data quality“
-  of the tab „Bestände“ — why the totals can deviate from what the
-  operator expects — moved here so that one code path draws its notes on
-  Wealth (`notes/1`, inside Wealth's section) and on a dashboard
-  (`widget/1`). Drawn only when a note exists, as on Wealth; in the edit
-  mode a quiet line keeps it visible to move or remove.
+  `ux-design-2026-11-25-sprint32/02` ①): why the totals can deviate
+  from what the operator expects. Drawn only when a note exists; in the
+  edit mode a quiet line keeps it visible to move or remove.
 
-  Its findings are Wealth's, from the same reads (`read/1`): the view
+  Its findings are `read/1`'s: the view
   valuation's positions and cash (`GET /api/v1/valuation`: unvalued_count,
   unvalued_cash_count, trade_priced_count, stale_priced_count and the
   positions' unvalued_reason, price_source and price_date), the view walk's
@@ -47,7 +44,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
 
   @doc """
   The widget's read for the scope `view_id` (`nil`: Everything), in the
-  page's background task, as Wealth reads its section: the view valuation
+  page's background task: the view valuation
   and the view walk in the first portfolio's base currency, the
   negative-holdings report, and the bonds on two scales and the
   implausible quotes among the valued positions. A view that vanished
@@ -100,8 +97,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
   def with_twin_ids(valuation), do: valuation
 
   @doc """
-  The notes' findings from the section's inputs (Wealth's assigns or
-  `read/1`'s answer): each note's entries, counted before a list is
+  The notes' findings from `read/1`'s answer: each note's entries, counted before a list is
   shortened.
   """
   @spec findings(map()) :: map()
@@ -134,11 +130,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
       f.negative_entries != [] or f.two_scales != [] or f.implausible_quotes != []
   end
 
-  # -- Wealth's notes, moved ------------------------------------------------------
+  # -- the notes -----------------------------------------------------------------
 
   attr(:f, :map, required: true, doc: "`findings/1`")
-  attr(:prefix, :string, default: "dq", doc: "the notes' ids: Wealth's, or a widget form's")
-  slot(:fx_sync, doc: "the exchange-rate remedy: Wealth's control, or a link to it")
+  attr(:prefix, :string, default: "dq", doc: "the prefix of the notes' ids")
+  slot(:fx_sync, doc: "the exchange-rate remedy")
 
   @doc """
   The notes of Wealth's section „Data quality“ (UX-DR17, issue 792): one
@@ -485,20 +481,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
 
   defp reject_retired(positions, _reason), do: positions
 
-  @doc false
   # #1101 (D-7): the valued positions whose stored quotes contradict their
   # own bookings, a security two_scales_in/1 names left out by the rule.
-  def implausible_quotes_in(%{positions: positions}) do
+  defp implausible_quotes_in(%{positions: positions}) do
     positions
     |> Enum.map(& &1.security_id)
     |> Enum.reject(&is_nil/1)
     |> QuotePlausibility.findings()
   end
 
-  @doc false
   # #330 (ADR-0052 §4): the bonds among the valued positions whose quotes and
   # booked unit prices sit on two scales.
-  def two_scales_in(%{positions: positions}) do
+  defp two_scales_in(%{positions: positions}) do
     positions
     |> Enum.map(& &1.security_id)
     |> Enum.reject(&is_nil/1)
@@ -594,7 +588,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
       scope_label={@scope_label}
     >
       <:info>
-        <%= gettext("Why the totals can differ from what is expected, as Wealth names it: positions without a price or an exchange rate, valued at a trade price or an old quote, cash without a rate, negative holdings, bonds on two scales, quotes that contradict their bookings, bookings dated before 1970. From the view valuation (GET /api/v1/valuation), the view's performance walk and the data-quality reads.") %>
+        <%= gettext("Why the totals can differ from what is expected: positions without a price or an exchange rate, valued at a trade price or an old quote, cash without a rate, negative holdings, bonds on two scales, quotes that contradict their bookings, bookings dated before 1970. From the view valuation (GET /api/v1/valuation), the view's performance walk and the data-quality reads.") %>
       </:info>
       <.notes :if={@shown} f={@f} prefix={"dashboard-data-notes" <> @item.uid}>
         <:fx_sync>

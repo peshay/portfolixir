@@ -110,8 +110,7 @@ siehst, stammt aus einer leeren Instanz.
    - „Dashboards“: der „Überblick“ und die anderen vorbereiteten
      Dashboards, etwa „Bestände“ und „Allokation & Ziele“, und
      „Neues Dashboard“ für ein eigenes.
-   - „Entdecken“: „Vermögen“ mit Wert, Performance und Allokation,
-     „Wertpapiere“, „Nachrichten“ und „Alle Widgets“.
+   - „Entdecken“: „Wertpapiere“, „Nachrichten“ und „Alle Widgets“.
    - „Pflege“: „Transaktionen“, wo der Import wohnt, „Konten & Depots“,
      „Ansichten“, „Klassifizierungen“ und das „Audit-Journal“, das jede
      Änderung festhält.

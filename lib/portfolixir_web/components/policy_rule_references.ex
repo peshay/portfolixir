@@ -78,7 +78,7 @@ defmodule PortfolixirWeb.PolicyRuleReferences do
         :segments,
         segments(
           gettext(
-            "Read by policy rules: %{names}. A rule that has been in force keeps its subject as part of its history; retiring it on Wealth → Risk stops its evaluation.",
+            "Read by policy rules: %{names}. A rule that has been in force keeps its subject as part of its history; retiring it on the Risk page stops its evaluation.",
             names: marker(:names)
           )
         )

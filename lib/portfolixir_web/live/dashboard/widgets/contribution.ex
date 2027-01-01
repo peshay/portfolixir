@@ -117,7 +117,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       <:info><%= gettext("Contribution = end value − start value − flows + income − costs") %></:info>
       <:info><%= gettext("start value: the close of the day before the period") %></:info>
       <:info>
-        <%= gettext("The contribution read over the widget's period, GET /api/v1/performance/contribution with the period's parameters, in the base currency; Wealth's table. Positions and the remainder lines add up to the period's result.") %>
+        <%= gettext("The contribution read over the widget's period, GET /api/v1/performance/contribution with the period's parameters, in the base currency.") %>
+      </:info>
+      <:info>
+        <%= gettext(
+          "positions and remainder lines add up to exactly the result in the period; deposits and removals are no result"
+        ) %>
       </:info>
       <:shared>
         <%!-- Sprint 38 C3 (board 03 „Beitrag je Position“ L; board 01,
@@ -138,16 +143,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
         </p>
       </:shared>
       <%!-- The S32 closing act's coverage pass: a failed read is said
-           once, in the widget's line above; Wealth's table, which says its
-           own failure on the tab, is not drawn under it. --%>
+           once, in the widget's line above; the table, which says its own
+           failure, is not drawn under it. --%>
       <%= cond do %>
         <% @card == :error -> %>
         <% @item.size == "row" -> %>
         <ContributionTable.table
           id={@id <> "-block"}
           toggle_value={@item.uid}
-          titled={false}
-          phone_rows={false}
           labelled_by={@id <> "-title"}
           contribution={@contribution}
           failed?={false}

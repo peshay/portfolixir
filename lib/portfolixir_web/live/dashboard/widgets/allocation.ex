@@ -2,18 +2,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   @moduledoc """
   The section widget „Allokation“ `allocation` (I57; Sprint 32 W2;
   ADR-0062's amendment of 2026-11-25, points 3 and 7; planning board
-  `ux-design-2026-11-25-sprint32/02` ②): Wealth's section „Allocation“ of
-  the tab „Allokation & Ziele“, moved here so that one code path draws it
-  on Wealth (`controls/1` in the section's head and `body/1` under it,
-  which `PortfolixirWeb.PortfolioLive` renders) and on a dashboard
-  (`widget/1`).
+  `ux-design-2026-11-25-sprint32/02` ②): the allocation against the
+  plan.
 
   Every figure is `Portfolixir.Portfolios.Allocation.for_portfolio/3` for
   the first portfolio, the tree picked (the default steering tree,
   `Portfolixir.Classifications.default_classification/1`, until one is
   picked) and the scope, the read `GET
   /api/v1/portfolios/:portfolio_id/allocation?classification_id=&view=`
-  answers (`allocation_for/3`, which Wealth's read calls too):
+  answers (`allocation_for/3`):
 
     * **tree or positions** — the tree's sunburst with its legend and the
       drift table (the sunburst as rows: value, actual, target, drift, a
@@ -24,11 +21,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     * the **drift chips**, the human half of the API's `min_drift=`, and
       the **classification choice**.
 
-  The section's controls keep their state where the page keeps it: Wealth
-  on its address, as before; a dashboard per widget, for the page's life
+  The section's controls keep their state per widget, for the page's life
   (`PortfolixirWeb.DashboardLive`), nothing stored. The state's changes
   are this module's (`toggle_category/2`, `toggle_all/2`,
-  `select_segment/2`, `sort/2`), so both pages change it alike. The
+  `select_segment/2`, `sort/2`). The
   targets are edited on the Classifications page, linked from the plan
   line and the notes (ADR-0022's amendment of 2026-11-21, point 3).
 
@@ -252,14 +248,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
   def sort(_current, _key), do: :error
 
-  @doc "The flat worklist's first sort: the signed drift, overweight first."
-  @spec default_sort() :: {:drift, :desc}
-  def default_sort, do: {:drift, :desc}
-
   @doc """
   The section's state on a dashboard, per widget, before any click: the
   tree, the default tree, no category open, no slice picked, no drift
-  chip, the drift sort.
+  chip, the flat worklist by the signed drift, overweight first.
   """
   @spec initial_state() :: map()
   def initial_state,
@@ -269,14 +261,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       expanded: MapSet.new(),
       selected_segment: nil,
       min_drift_pp: nil,
-      flat_sort: default_sort()
+      flat_sort: {:drift, :desc}
     }
 
   # -- the section ------------------------------------------------------------------
 
   attr(:prefix, :string,
     default: "",
-    doc: "the ids' prefix: empty on Wealth, the widget's on a dashboard"
+    doc: "the prefix of the section's ids"
   )
 
   attr(:item, :string, default: nil, doc: "on a dashboard, the widget each event names")
@@ -335,7 +327,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
   attr(:prefix, :string,
     default: "",
-    doc: "the ids' prefix: empty on Wealth, the widget's on a dashboard"
+    doc: "the prefix of the section's ids"
   )
 
   attr(:item, :string, default: nil, doc: "on a dashboard, the widget each event names")

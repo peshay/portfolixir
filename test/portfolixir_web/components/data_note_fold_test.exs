@@ -3,9 +3,9 @@ defmodule PortfolixirWeb.Components.DataNoteFoldTest do
   # #1351): two or more attention or note items in one block fold into one
   # line with their counts, at the highest folded severity. Problems and
   # notes that name rows left out of a total are never passed to it (Q1,
-  # correction 1); its one caller, the data notes of Wealth and of a
-  # dashboard, decides which notes fold. Here is the markup; what the open
-  # line reads is measured in `test/browser/wealth_test.exs`.
+  # correction 1); its one caller, the data notes of a dashboard,
+  # decides which notes fold. Here is the markup; what the open
+  # line reads is measured in `test/browser/wealth_starters_test.exs`.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
@@ -95,7 +95,7 @@ defmodule PortfolixirWeb.Components.DataNoteFoldTest do
   end
 
   # User story (#1351, board 01 ④; pick Q1, correction 1; UX-DR25):
-  # As the operator reading the data notes of Wealth or of a dashboard,
+  # As the operator reading the data notes of a dashboard,
   # I want only the notes that qualify a figure to fold, and their line to
   # count what stands under it,
   # so that I never take two findings for one, and what a total leaves out

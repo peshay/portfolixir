@@ -1230,7 +1230,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
         <div :if={@soll.archived?} role="status">
           <AppShell.data_note severity={:note} data-role="soll-archived-note">
             <%= gettext(
-              "Archived — this version steers nothing and is read-only; the Wealth page follows the active plan. To change it, activate it or duplicate it as a draft."
+              "Archived: this version steers nothing and is read-only; the allocation follows the active plan. To change it, activate it or duplicate it as a draft."
             ) %>
             <button type="button" class="link-button" phx-click="activate_soll_plan">
               <%= gettext("Activate") %>
@@ -3192,7 +3192,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   defp draft_hint,
     do:
       gettext(
-        "Draft — the Wealth page keeps following the active plan until this one is activated."
+        "Draft: the allocation keeps following the active plan until this one is activated."
       )
 
   defp plan_status_label("active"), do: gettext("active")
@@ -3726,7 +3726,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   end
 
   defp delete_plan_confirm(%{cash_target: nil}),
-    do: gettext("Delete this view's plan? The Wealth page falls back to actual-only for it.")
+    do: gettext("Delete this view's plan? The allocation then shows the actual weights only.")
 
   defp delete_plan_confirm(%{cash_target: cash_target}) do
     gettext(

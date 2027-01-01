@@ -6,6 +6,7 @@ defmodule PortfolixirWeb.ImplausibleQuoteLiveTest do
   # page, securities_dq_notes_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, texts: 2]
 
   import Portfolixir.WorldFixtures,
@@ -23,7 +24,7 @@ defmodule PortfolixirWeb.ImplausibleQuoteLiveTest do
   @note "[data-role='dq-implausible-quote']"
 
   # User story (#1101; board 02, L2 A; #1351, board 01 ⑤; pick Q1):
-  # As the operator reading the totals on Wealth,
+  # As the operator reading the totals of my dashboards,
   # I want a problem note naming each held position valued at quotes that
   # contradict its own bookings, with the booking and the quote of its day,
   # so that I know the total is wrong, why, and what to check first.
@@ -34,7 +35,7 @@ defmodule PortfolixirWeb.ImplausibleQuoteLiveTest do
   #   the problem notes.
   # - Its sentence opens the held securities of the set; each name opens the
   #   security's quotes, from the note's actions, where no clamp cuts it.
-  test "Wealth names each position whose quotes contradict its bookings", %{conn: conn} do
+  test "„Datenhinweise“ names each position whose quotes contradict its bookings", %{conn: conn} do
     # Sold at 61.40 with no quote that day, 618.90 the day before.
     usd = base_world(name: "USD Depot", currency: "USD")
     arbolia = create_security!(name: "Arbolia Inc.", ticker: "ARBL", currency: "USD")
@@ -54,7 +55,7 @@ defmodule PortfolixirWeb.ImplausibleQuoteLiveTest do
     buy!(world, bond, quantity: "10000", price: "0.985", date: ~D[2026-03-12])
     put_quote!(bond, ~D[2026-03-12], "97.25")
 
-    page = open(conn, "/portfolio")
+    page = open(conn, starter_path!("holdings"))
 
     assert texts(page, @note <> " .data-note__actions .dq-negative-entry") == [
              "Arbolia Inc. (sell 2026-04-03 at 61.4 USD · quote 2026-04-02: 618.9 USD, " <>

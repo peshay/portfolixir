@@ -252,7 +252,12 @@ defmodule PortfolixirWeb.IncomeLive do
       assigns
       |> assign(:months, @months)
       |> assign(:income_bars, income_bars(assigns.income.annual))
-      |> assign(:top_contributors, IncomeWidget.contributors(assigns.income.positions))
+      |> assign(
+        :top_contributors,
+        assigns.income.positions
+        |> SecurityNames.put_catalog_twin_ids(& &1.security_name)
+        |> IncomeWidget.contributors()
+      )
 
     ~H"""
     <AppShell.shell page_address={@page_address}
@@ -261,7 +266,6 @@ defmodule PortfolixirWeb.IncomeLive do
       page_subtitle={facet_subtitle(@facet)}
     >
       <div class="workspace-page">
-        <AppShell.area_tabs tabs={AppShell.wealth_tabs(:income)} />
 
         <%!-- #724: with a second facet read the second-level tab row appears
              (the #672 rule: never an empty shell, never a row of one). The

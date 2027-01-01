@@ -29,7 +29,7 @@ defmodule PortfolixirWeb.DashboardTest do
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [node!: 2, open: 2, text: 2, text: 3, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [node!: 2, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
@@ -110,15 +110,14 @@ defmodule PortfolixirWeb.DashboardTest do
 
   # User story (ADR-0024):
   # As the operator with a default view,
-  # I want the Overview's widgets on that view, and told where Wealth is not,
+  # I want the Overview's widgets on that view,
   # so that the morning's glance is at the slice of wealth I steer.
   #
   # Acceptance criteria:
   # - The total is the view's, named with it, and says nothing of a dollar
   #   account outside the view, which it never held.
-  # - „Tops und Flops“ ranks the view and names it. With nothing remembered
-  #   it says nothing of Wealth, which opens on the same view; where Wealth
-  #   remembers Everything the card stays on the view and names both.
+  # - „Tops und Flops“ ranks the view and names it, whatever view another
+  #   page remembers.
   test "the total and the movers read the default view", %{conn: conn} do
     world = holding_world!()
 
@@ -149,16 +148,11 @@ defmodule PortfolixirWeb.DashboardTest do
 
     refute has_element?(view, "#dashboard-wealth [data-role='wealth-card-excluded-short']")
     basis = "#dashboard-movers [data-role='movers-basis']"
-    wealth = "#dashboard-movers [data-role='movers-wealth-view']"
     assert String.starts_with?(text(view, basis), "View #{mine.name} · ")
-    refute has_element?(view, wealth)
 
+    # A view remembered for another page changes nothing here.
     view = conn |> put_preference_cookie("portfolixir_view", "total") |> open("/")
     assert String.starts_with?(text(view, basis), "View #{mine.name} · ")
-
-    assert text(view, wealth, sep: "") ==
-             "Wealth is currently scoped to the view “Everything”; this card shows " <>
-               "“#{mine.name}”."
   end
 
   # User story (Sprint 31 D4):

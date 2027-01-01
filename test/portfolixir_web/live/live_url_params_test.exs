@@ -29,11 +29,6 @@ defmodule PortfolixirWeb.LiveUrlParamsTest do
                   benchmark benchmark_order benchmark_rate holder year
                   crash crash_list crash_universe)
 
-  # A key a page does not look at while another stands beside it, so it is
-  # opened alone too: a range names the period before a year does, and a year
-  # before a token does.
-  @hidden_keys %{"/portfolio" => ~w(year period)}
-
   # Every page of the live session, from the router, so a page added later is
   # swept without anyone remembering to.
   @live_pages PortfolixirWeb.Router
@@ -85,11 +80,10 @@ defmodule PortfolixirWeb.LiveUrlParamsTest do
 
       crashes =
         for malformed <- @malformed,
-            together <- [keys | Enum.map(Map.get(@hidden_keys, path, []), &[&1])],
-            url = url(base, together, malformed),
+            url = url(base, keys, malformed),
             reason = visit(conn, url),
             reason != :ok,
-            crash <- keys_that_crash(conn, base, together, malformed) || [{url, reason}],
+            crash <- keys_that_crash(conn, base, keys, malformed) || [{url, reason}],
             do: crash
 
       assert crashes == [],

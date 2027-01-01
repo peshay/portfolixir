@@ -13,6 +13,7 @@ defmodule PortfolixirWeb.AccountPortfolioTwinsTest do
 
   import Phoenix.LiveViewTest
 
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
   import Portfolixir.WorldFixtures, only: [add_depot: 2, base_world: 1, deposit!: 3]
   import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2, texts: 2]
 
@@ -113,21 +114,21 @@ defmodule PortfolixirWeb.AccountPortfolioTwinsTest do
   defp select(field), do: "#transaction-form select[name='transaction[#{field}]']"
 
   # User story (#1333, D-9's finding for U2):
-  # As the operator reading Wealth's cash accounts,
+  # As the operator reading the section „Verrechnungskonten“,
   # I want the two "Coupon-Cash" rows to name their portfolios,
   # so that the two 450,00 EUR balances are not one account printed twice.
   #
   # Acceptance criteria:
   # - The twin rows carry "Portfolio Anleihen" and "Portfolio
   #   Hauptportfolio"; "Demo Cash" carries none.
-  test "Wealth's cash table names the portfolio of each twin", %{conn: conn} do
-    page = open(conn, "/portfolio")
+  test "the table of cash accounts names the portfolio of each twin", %{conn: conn} do
+    page = open(conn, starter_path!("holdings"))
 
-    assert page |> texts("#portfolio-cash .twin-id--portfolio") |> Enum.sort() ==
+    assert page |> texts("#dashboard-cash-accounts .twin-id--portfolio") |> Enum.sort() ==
              ["Portfolio Anleihen", "Portfolio Hauptportfolio"]
 
     assert Enum.any?(
-             texts(page, "#portfolio-cash tbody tr"),
+             texts(page, "#dashboard-cash-accounts tbody tr"),
              &String.starts_with?(&1, "Demo Cash 2,899.90 EUR")
            )
   end

@@ -144,7 +144,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <%= gettext("TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts.") %>
       </:info>
       <:info :if={@result && @item.size == "L"}>
-        <%= gettext("The course is the cumulative TTWROR from %{from} to %{to}, day by day from zero, as Wealth's chart reads it in %; the end value and the net inflows in %{currency}.",
+        <%= gettext("The course is the cumulative TTWROR from %{from} to %{to}, day by day from zero, in %; the end value and the net inflows in %{currency}.",
           from: Format.date(@result.start_date),
           to: Format.date(@result.end_date),
           currency: @result.base_currency
@@ -154,7 +154,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <%= KeyFiguresWidget.days_without_money_rule() %>
       </:info>
       <:info :if={@result && @item.size != "L"}>
-        <%= gettext("The daily value of the scope's accounts from %{from} to %{to}, in %{currency}, as Wealth's chart reads it.",
+        <%= gettext("The daily value of the scope's accounts from %{from} to %{to}, in %{currency}.",
           from: Format.date(@result.start_date),
           to: Format.date(@result.end_date),
           currency: @result.base_currency
@@ -331,7 +331,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
     assigns = assign(assigns, :colors, band_colors(assigns.bands))
 
     ~H"""
-    <StackedChart.figure result={@bands} colors={@colors} drill_paths={%{}} id_suffix={"-widget" <> @uid} />
+    <StackedChart.figure result={@bands} colors={@colors} id_suffix={"-widget" <> @uid} />
     """
   end
 
@@ -350,29 +350,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
     do: Map.get(band, :color) || CategoryColors.at(Map.get(band, :tree_index) || 0)
 
   defp band_color(_band), do: nil
-
-  @doc """
-  Wealth's chart on the dashboard's period, its address as Wealth writes
-  it: the level first, then the period's pairs, one year (Wealth's
-  default) naming none.
-  """
-  @spec wealth_href(String.t(), String.t()) :: String.t()
-  def wealth_href(period, size) do
-    level = if size == "XL", do: [{"level", "category"}], else: []
-
-    period_pairs =
-      case Widgets.source_params("performance", period, Clock.today()) do
-        {:ok, %{"period" => "1y"}} -> []
-        {:ok, %{"period" => token}} -> [{"period", token}]
-        {:ok, %{"from" => from, "to" => to}} -> [{"from", from}, {"to", to}]
-        _none -> []
-      end
-
-    case level ++ period_pairs do
-      [] -> "/portfolio"
-      pairs -> "/portfolio?" <> URI.encode_query(pairs)
-    end
-  end
 
   defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
   defp percent(_none), do: "—"

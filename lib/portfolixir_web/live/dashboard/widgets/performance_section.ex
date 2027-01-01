@@ -2,18 +2,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   @moduledoc """
   The section widget „Performance“: the kind `performance` at the size
   „Zeile“ (I57; Sprint 32 W1; ADR-0062's amendment of 2026-11-25, point 3;
-  planning board `ux-design-2026-11-25-sprint32/02` ①). Wealth's section
-  „Performance“ of the tab „Bestände“ — the % or value series, the level,
-  the benchmark picker, the period's badge, the chart and „Daten als
-  Tabelle“ — drawn by the code Wealth draws it with: `series_toggle/1`,
-  `benchmark_picker/1`, `badge/1` and `chart/1` moved here from
-  `PortfolixirWeb.PortfolioLive`, which renders them, as it does
-  `benchmark_card/1`, the comparison beside its key figures. The contribution
-  table under Wealth's chart is its own widget, „Beitrag je Position“.
+  planning board `ux-design-2026-11-25-sprint32/02` ①): the % or value
+  series, the level, the benchmark picker, the period's badge, the chart,
+  „Daten als Tabelle“ and the comparison with the benchmarks. The
+  contribution by position is its own widget, „Beitrag je Position“.
 
-  **Its state.** On Wealth the series, the level and the filter ride the
-  address, as before. On a dashboard the section opens with the series and
-  the level its item keeps (`PortfolixirWeb.Dashboard.KeptView`; ADR-0062's
+  **Its state.** The section opens with the series and the level its item
+  keeps (`PortfolixirWeb.Dashboard.KeptView`; ADR-0062's
   amendment of 2026-12-31, point 3). What its switches then show is the page's state for
   each widget (`DashboardLive`'s assigns, by the item's id suffix), and a
   switch alone stores nothing: a look at the return for a moment does not
@@ -21,10 +16,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   merken“ beside the switches stores both. The benchmark
   selection is the operator's one selection, remembered by
   `PortfolixirWeb.BenchmarkScope` in the session and a cookie: the picker
-  is the same GET form, sent to the dashboard's own address, so Wealth and
-  every dashboard compare against the same benchmarks. Its period is the
-  top bar's (or the widget's pin), Wealth's custom range an own period
-  (`saved:<id>`).
+  is a GET form, sent to the dashboard's own address, so every dashboard
+  compares against the same benchmarks. Its period is the top bar's (or the
+  widget's pin), a range of days an own period (`saved:<id>`).
 
   **One form in every width class** (ADR-0062's amendment of 2026-12-13,
   point 1; Sprint 41 N3): on a phone the section draws what it draws at
@@ -38,7 +32,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   (`Portfolixir.Portfolios.Performance.Benchmark.compare/3`), and at a
   level the bands `GET /api/v1/performance/bands` answers
   (`Portfolixir.Portfolios.Performance.Bands.for_view/2`), in the first
-  portfolio's base currency, as Wealth reads them.
+  portfolio's base currency.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -367,18 +361,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       {gettext("All categories"), ""} | Enum.map(trail, fn {filter, name} -> {name, filter} end)
     ]
 
-  # -- Wealth's section, moved ---------------------------------------------------
+  # -- the section's parts ------------------------------------------------------
 
   attr(:mode, :string, required: true)
   attr(:value_label, :string, required: true)
-  attr(:item, :string, default: nil, doc: "a dashboard widget's id suffix; nil on Wealth")
+  attr(:item, :string, required: true, doc: "the widget's id suffix")
 
-  @doc """
-  The series toggle (issue 669; the app's one segmented control): % (TTWROR)
-  or the value. Wealth answers `set_chart_mode` by its address, a
-  dashboard by the widget named in `phx-value-item`.
-  """
-  def series_toggle(assigns) do
+  # The series toggle (issue 669; the app's one segmented control): % (TTWROR)
+  # or the value, of the widget named in `phx-value-item`.
+  defp series_toggle(assigns) do
     ~H"""
     <div
       class="segmented-control"
@@ -413,27 +404,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:benchmarks, :list, required: true)
   attr(:groups, :list, required: true)
   attr(:action, :string, required: true, doc: "the page the GET form is sent to")
-  attr(:id, :string, default: "benchmark-picker")
+  attr(:id, :string, required: true)
 
   attr(:kept, :list,
     default: [],
     doc: "the page address's other pairs, `{name, value}`, sent again as hidden inputs"
   )
 
-  @doc """
-  The benchmark picker (ADR-0046 §4): a plain GET form the BenchmarkScope
-  plug remembers in the session and a cookie, sent to the page it stands
-  on.
-  """
-  def benchmark_picker(assigns) do
-    # Wealth's ids as before; a dashboard picker's under its own id.
-    wealth? = assigns.id == "benchmark-picker"
-
+  # The benchmark picker (ADR-0046 §4): a plain GET form the BenchmarkScope
+  # plug remembers in the session and a cookie, sent to the page it stands on.
+  defp benchmark_picker(assigns) do
     assigns =
-      assign(assigns,
-        group_id: if(wealth?, do: "benchmark-group-", else: assigns.id <> "-group-"),
-        rate_id: if(wealth?, do: "benchmark-rate", else: assigns.id <> "-rate")
-      )
+      assign(assigns, group_id: assigns.id <> "-group-", rate_id: assigns.id <> "-rate")
 
     ~H"""
     <details
@@ -576,13 +558,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   attr(:comparisons, :list, required: true, doc: "`Benchmark.compare/3`'s, one per benchmark")
 
-  attr(:computing, :boolean,
-    required: true,
-    doc: "whether the walk they are read from still runs"
-  )
-
   attr(:period_label, :string, required: true)
-  attr(:view_id, :integer, default: nil, doc: "the page's view; nil: across all portfolios")
+  attr(:view_id, :integer, default: nil, doc: "the widget's view; nil: across all portfolios")
 
   attr(:unrated, :boolean,
     default: false,
@@ -597,8 +574,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   )
 
   @doc """
-  The benchmark card under a dashboard's chart and beside Wealth's key
-  figures (ADR-0046 §4): one row for
+  The benchmark card under the chart (ADR-0046 §4): one row for
   each comparison, the savings plan's delta as the figure with the
   bought-once and the money-weighted pair beside it, and the costs line
   under them. The definition lives in the ⓘ (UX-DR11); the covered window is
@@ -667,16 +643,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
           hd(@comparisons).costs_paid.excluded
         ) %>
       </p>
-      <strong
-        :if={@comparisons == [] and @computing}
-        class="value-slot-pending"
-        aria-busy="true"
-        data-waits="performance"
-      >
-        <span class="value-skeleton" aria-hidden="true"></span>
-        <span class="recomputing-cue"><span class="spinner"></span> <%= gettext("computing") %></span>
-      </strong>
-      <strong :if={@comparisons == [] and not @computing}>—</strong>
+      <strong :if={@comparisons == []}>—</strong>
       <details class="metric-tooltip">
         <summary aria-label={gettext("Benchmark comparison info")}>ⓘ</summary>
         <p id={"tip-benchmark" <> @id_suffix} role="tooltip">
@@ -866,9 +833,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   # Board 02 (Sprint 26 P2): in the privacy mode the value series is drawn
   # in percent of the window's first value, and its name says so.
-  @doc "The value series' name: its currency, or percent in the privacy mode."
-  @spec value_series_label(String.t()) :: String.t()
-  def value_series_label(currency) do
+  defp value_series_label(currency) do
     if PrivacyMode.on?(),
       do: gettext("Value (%)"),
       else: gettext("Value (%{currency})", currency: currency)
@@ -882,19 +847,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   # `label`, so the shared crosshair tooltip shows both series (date · % · €)
   # regardless of the displayed line (Steve UAT #336/#411); the data table
   # below stays the accessible fallback (UX-DR10).
-  @doc "Wealth's performance chart and its „Daten als Tabelle“."
-  def chart(assigns) do
-    assigns =
-      assigns
-      |> assign_new(:id, fn -> "performance-figure" end)
-      |> assign_new(:mode, fn -> "ttwror" end)
-      |> assign_new(:overlays, fn -> [] end)
-      |> assign_new(:axis_start, fn -> :window end)
-      |> assign_new(:zero_axis, fn -> nil end)
-      # Sprint 39 A1: the dashboard's section sets its axis in the gutter,
-      # the chart language's type; Wealth's page keeps J5 A's.
-      |> assign_new(:axis, fn -> :svg end)
-
+  defp chart(assigns) do
     {quotes, value_mode, zero_line?, aria_label, currency_code} =
       case assigns.mode do
         "value" ->
@@ -936,7 +889,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         overlays_extend_range?={true}
         axis_start={if @mode == "value", do: @axis_start, else: :window}
         zero_axis={@zero_axis}
-        axis={@axis}
+        axis={:gutter}
       />
       <%!-- Board 02 (Sprint 26 P2): the value in percent is no return,
            since a deposit raises it; the line says so. --%>
@@ -1165,8 +1118,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     end
   end
 
-  @doc false
-  def benchmark_groups(benchmarks),
+  defp benchmark_groups(benchmarks),
     do: BenchmarkChoices.groups(for {:security, security} <- benchmarks, do: security)
 
   # The plug's one bound (E25 S4, F06), so the page resolves exactly the
@@ -1317,8 +1269,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   # F2, #1516, R-010): the first slice opens at the period's `start_value`,
   # the "Opening value" card's figure, every later one at the previous
   # slice's last close. The page adds the slice's label only.
-  @doc false
-  def table_summary(series, start_value) do
+  defp table_summary(series, start_value) do
     %{unit: unit, slices: slices} = Performance.table_slices(series, start_value)
     %{unit: unit, rows: Enum.map(slices, &Map.put(&1, :label, slice_label(&1.first_date, unit)))}
   end
@@ -1327,10 +1278,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   defp slice_label(date, :month), do: Format.month(date)
 
-  @doc false
-  def downsample(series) when length(series) <= @chart_max_points, do: series
+  defp downsample(series) when length(series) <= @chart_max_points, do: series
 
-  def downsample(series) do
+  defp downsample(series) do
     step = series |> length() |> Kernel./(@chart_max_points) |> Float.ceil() |> trunc()
     sampled = Enum.take_every(series, step)
     last = List.last(series)
@@ -1389,7 +1339,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         <%= gettext("TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts.") %>
       </:info>
       <:info>
-        <%= gettext("The view's daily walk over the widget's period, as Wealth's chart reads it: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start or from its first close where that is later).") %>
+        <%= gettext("The view's daily walk over the widget's period: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start or from its first close where that is later).") %>
       </:info>
       <:switch>
         <.view_switch
@@ -1452,7 +1402,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       <.benchmark_card
         :if={@benchmarks != []}
         comparisons={@comparisons}
-        computing={false}
         period_label={Widget.period_label(@period)}
         view_id={@item.scope}
         unrated={KeyFigures.unrated_value?(@performance)}
@@ -1590,7 +1539,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       overlays={benchmark_overlays(@mode, @comparisons, @performance.series)}
       axis_start={if @choice.axis == "zero", do: :zero, else: :window}
       zero_axis={@zero_axis}
-      axis={:gutter}
     />
     <%!-- UX-DR26: the limit is stated where the line is missing; a
          rebased return has no value axis. --%>

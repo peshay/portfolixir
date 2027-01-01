@@ -13,7 +13,7 @@ soll — „kein einzelnes Wertpapier über 10 %“, „Cash nie unter 5 %“, �
 innerhalb von 3 Prozentpunkten ihres Ziels“ —, damit sie bei jedem Lesen der
 Risiko-Seite geprüft wird, statt im Kopf oder im Prompt eines Agenten zu
 stehen, wo Grenzen verrutschen. Der Abschnitt **Eigene Regeln** oben auf
-**Vermögen → Risiko** listet die Regeln der aktiven Ansicht mit dem, was jede
+der Risiko-Seite listet die Regeln der aktiven Ansicht mit dem, was jede
 feststellt. Dieser Leitfaden geht durch, wie man eine Regel anlegt, ihren
 Befund liest, sie ändert und beendet, mit den Bezeichnungen des Bildschirms.
 Die Entscheidung hinter dem Modell steht in
@@ -78,11 +78,11 @@ anderer Stelle liefert, gelesen in der Ansicht der Regel.
 
 ## Eine Regel anlegen
 
-1. Öffne **Vermögen → Risiko**. Der Seitenkopf nennt die aktive Ansicht
-   („Konzentration und Schwankung · Ansicht: Alles“). Die neue Regel gehört zu
-   dieser Ansicht. Für eine Regel in einer anderen Ansicht wähle diese zuerst
-   im Sicht-Umschalter auf **Vermögen → Bestände**; die Wahl gilt auf jedem
-   Vermögens-Reiter.
+1. Öffne in der Seitenleiste das Dashboard **Risiko**, wähle oben die Ansicht,
+   für die die Regel gelten soll, und klicke unter **Eigene Regeln** auf
+   **Regeln bearbeiten →**. Die Risiko-Seite öffnet sich in dieser Ansicht und
+   nennt sie im Kopf („Konzentration und Schwankung · Ansicht: Alles“). Die
+   neue Regel gehört zu dieser Ansicht.
 2. Klicke **Regel anlegen**. Die erste Zeile des Dialogs nennt die Ansicht
    noch einmal: *Ausgewertet in der Ansicht „Alles“, auf ihrer steuerbaren
    Basis.*
@@ -220,8 +220,8 @@ Ansichten und Klassifizierungen anstelle des Lösch-Dialogs öffnet, bevor etwas
 gelöscht ist, und auf der Wertpapierseite nach Löschen — nennt jede
 Regel mit Stand und Ansicht, etwa „Einzeltitel höchstens 10 %“ (gilt,
 Ansicht „Alles“), und jeder Name führt auf „Risiko“ in der Ansicht, in der die
-Regel gilt. Der Link macht diese Ansicht auf jedem Vermögens-Reiter zur
-aktiven, so wie die Wahl im Sicht-Umschalter.
+Regel gilt. Der Link macht diese Ansicht zur aktiven, auf der Risiko-Seite
+und in den Soll-Plänen der Klassifizierungen.
 
 Eine Regel zu beenden stoppt ihre Auswertung, gibt das Objekt aber nicht frei:
 Eine Version, die gegolten hat, behält ihren Bezug als Beleg dafür, was der

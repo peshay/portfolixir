@@ -1,10 +1,7 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
-  # The section „Performance“, drawn without a page, as Wealth and a dashboard
-  # draw it, and the benchmark card beside Wealth's key figures. That Wealth
-  # hands the card its period, its view and the comparisons the API answers is
-  # test/portfolixir_web/live/portfolio_benchmark_live_test.exs; that a
-  # dashboard takes its benchmarks from the address,
-  # test/portfolixir_web/live/dashboard_holdings_widgets_test.exs.
+  # The section „Performance“ and the benchmark card in it, drawn without a
+  # page. That a dashboard hands them its period, its view and the benchmarks
+  # of its address is test/portfolixir_web/live/dashboard_benchmark_live_test.exs.
   use Portfolixir.DataCase, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
@@ -87,7 +84,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   defp card(comparisons, assigns \\ []) do
     render_component(
       &PerformanceSection.benchmark_card/1,
-      Keyword.merge([comparisons: comparisons, computing: false, period_label: "1Y"], assigns)
+      Keyword.merge([comparisons: comparisons, period_label: "1Y"], assigns)
     )
   end
 

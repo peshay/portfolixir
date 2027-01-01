@@ -30,8 +30,8 @@ defmodule PortfolixirWeb.FetchSiteTest do
           {@lan, " Same-Origin ", nil, true},
           {@lan, "same-site", nil, false},
           {@lan, "cross-site", nil, false},
-          {@lan, "cross-site", @lan <> "/portfolio", false},
-          {@lan, "", @lan <> "/portfolio", false},
+          {@lan, "cross-site", @lan <> "/transactions", false},
+          {@lan, "", @lan <> "/transactions", false},
           {"http://localhost:4000", "cross-site", nil, false},
           {"https://wealth.example", "cross-site", nil, false}
         ] do
@@ -55,18 +55,18 @@ defmodule PortfolixirWeb.FetchSiteTest do
           {"a name that begins like the address", "http://127.0.0.1.example:4000", nil, false},
           {"another IPv6 address", "http://[2001:db8::1]:4000", nil, false},
           {"the LAN without a Referer", @lan, nil, false},
-          {"the LAN from its own page", @lan, @lan <> "/portfolio?tab=allocation", true},
+          {"the LAN from its own page", @lan, @lan <> "/securities?tab=quotes", true},
           {"a name in other letters", "http://wealth.lan:4000", "http://Wealth.LAN:4000/", true},
           {"an IPv6 address from its own page", "http://[2001:db8::1]:4000",
            "http://[2001:db8::1]:4000/", true},
           {"the LAN from another site", @lan, "http://other.example/", false},
           {"a host that begins like the LAN's", @lan, "http://192.0.2.10.other.example:4000/",
            false},
-          {"another port of the LAN's host", @lan, "http://192.0.2.10:4001/portfolio", false},
+          {"another port of the LAN's host", @lan, "http://192.0.2.10:4001/transactions", false},
           {"another scheme of the LAN's host", @lan, "https://192.0.2.10:4000/", false},
           {"the LAN's address in another site's path", @lan,
            "http://other.example/http://192.0.2.10:4000/", false},
-          {"a Referer without a host", @lan, "/portfolio", false},
+          {"a Referer without a host", @lan, "/transactions", false},
           {"a Referer that is no address", @lan, "not a url", false}
         ] do
       assert {name, remember?(origin, nil, referer)} == {name, remembered}

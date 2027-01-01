@@ -13,10 +13,11 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4, item: 5]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, dashboard!: 3, item: 4, item: 5]
 
   import Portfolixir.WorldFixtures,
     only: [
+      add_depot: 2,
       assign!: 2,
       base_world: 1,
       buy!: 3,
@@ -29,7 +30,8 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
       put_rate!: 3,
       rate_day: 0,
       tree!: 1,
-      view!: 2
+      view!: 2,
+      view_over!: 2
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
@@ -687,7 +689,78 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     assert conn |> open(values()) |> keys() == ["unclassified", "cash"]
   end
 
+  # User story (#1620):
+  # As the operator with a view over a depot nothing is booked in yet,
+  # I want „Performance“ in per cent to stand at every level,
+  # so that an empty view reads as empty, not as a page that is gone.
+  #
+  # Acceptance criteria:
+  # - At Gesamt, Kategorien and Wertpapiere the section draws, without a line
+  #   and without a legend.
+  # - At the two levels of lines it says "No values in this period.".
+  test "the section stands at every level where nothing is booked", %{conn: conn} do
+    world = base_world(name: "Booked World", cash_name: "Giro", depot_name: "Depot")
+    deposit!(world, "1000", day(-30))
+    empty = add_depot(world.portfolio, cash_name: "Giro B", depot_name: "Depot B")
+    view = view_over!([empty.depot], [empty.cash])
+
+    for {level, sentence} <- [
+          {"total", nil},
+          {"category", "No values in this period."},
+          {"security", "No values in this period."}
+        ] do
+      section = item("performance", "row", 1, 1, %{"mode" => "ttwror", "level" => level})
+      page = open(conn, address(dashboard!("Empty #{level}", [section], view.id)))
+
+      assert has_element?(page, "#dashboard-performance-section"), level
+      refute has_element?(page, "#dashboard-performance-section path.chart-line"), level
+      refute has_element?(page, "[data-role='lines-legend']"), level
+
+      if sentence, do: assert(text(page, "[data-role='stack-empty']") == sentence)
+    end
+  end
+
   # -- the TTWROR lines ----------------------------------------------------------------
+
+  # User story (I34 step 2, Sprint 31 P2; M6's finding that every warm switch
+  # rendered the skeleton first and the chart second):
+  # As the operator switching the stacked chart between periods,
+  # I want a period whose chart I have seen drawn at once,
+  # so that the chart does not flash "computing" for a figure already known.
+  #
+  # Acceptance criteria:
+  # - A switch to a period not yet read holds the chart's place until its walk
+  #   lands.
+  # - A switch back draws the chart in the render the click answers.
+  test "a switch back to a period draws its chart without the placeholder", %{conn: conn} do
+    stack_world(gamma_since: day(-380))
+    view = open(conn, values())
+
+    switch = &render_hook(view, "set_period", %{"period" => &1})
+
+    waits? = fn html ->
+      html |> document() |> Floki.find("#dashboard-performance-section [aria-busy='true']") != []
+    end
+
+    legend =
+      &(&1
+        |> document()
+        |> Floki.find("tr[data-band]")
+        |> Enum.map(fn row -> text(row, "tr") end))
+
+    one_year = legend.(render(view))
+    assert one_year != []
+
+    assert waits?.(switch.("3y"))
+    settle(view)
+    three_years = legend.(render(view))
+    assert three_years != one_year
+
+    for {period, drawn} <- [{"1y", one_year}, {"3y", three_years}] do
+      html = switch.(period)
+      assert {period, waits?.(html), legend.(html)} == {period, false, drawn}
+    end
+  end
 
   # User story (FR-57, I28; board 03 ① and ②):
   # As the operator comparing the parts of my wealth by their return,

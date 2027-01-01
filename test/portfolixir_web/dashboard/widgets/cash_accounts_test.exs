@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.CashAccountsTest do
   # The module of the section „Verrechnungskonten“, drawn without a page from
-  # a valuation as the read gives it. Its rows and its total against Wealth's
-  # and the API's are test/portfolixir_web/live/dashboard_holdings_widgets_test.exs.
+  # a valuation as the read gives it. Its rows and its total against the
+  # API's are test/portfolixir_web/live/dashboard_holdings_widgets_test.exs.
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]

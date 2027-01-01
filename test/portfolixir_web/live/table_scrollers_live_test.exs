@@ -15,6 +15,7 @@ defmodule PortfolixirWeb.TableScrollersLiveTest do
       tree!: 1
     ]
 
+  import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
   import PortfolixirWeb.PageHelpers, only: [open: 2]
 
   alias Portfolixir.Clock
@@ -26,8 +27,8 @@ defmodule PortfolixirWeb.TableScrollersLiveTest do
   # so that the next wide column never clips a value again.
   #
   # Acceptance criteria:
-  # - The history, Wealth's cash accounts, its chart as a table and its drift
-  #   table each sit in the shared `.data-table-wrapper`.
+  # - The history, and on a dashboard the cash accounts, the chart as a table
+  #   and the drift table, each sit in the shared `.data-table-wrapper`.
   test "each of these tables sits in the shared wrapper", %{conn: conn} do
     world = base_world()
     share = create_security!()
@@ -39,8 +40,8 @@ defmodule PortfolixirWeb.TableScrollersLiveTest do
 
     for {path, tables} <- [
           {"/transactions", ["#transaction-list"]},
-          {"/portfolio", ["table.cash-table", "table.perf-data-table"]},
-          {"/portfolio?tab=allocation", ["table.drift-table"]}
+          {starter_path!("holdings"), ["table.cash-table", "table.perf-data-table"]},
+          {starter_path!("allocation_targets"), ["table.drift-table"]}
         ],
         page = open(conn, path),
         table <- tables do
