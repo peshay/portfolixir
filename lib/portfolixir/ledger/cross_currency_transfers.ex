@@ -49,12 +49,7 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransfers do
         }
   def report do
     rows =
-      from(t in Transaction,
-        join: c in CashAccount,
-        on: c.id == t.cash_account_id,
-        join: cc in CashAccount,
-        on: cc.id == t.counter_cash_account_id,
-        where: t.type == "cash_transfer" and c.currency_code != cc.currency_code,
+      from([t, c, cc] in stored(),
         order_by: [t.date, t.id],
         select: %{
           id: t.id,
@@ -89,5 +84,19 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransfers do
           "automatically.",
       rows: rows
     }
+  end
+
+  @doc "The ids of the transfers `report/0` lists, as a query for another read to join."
+  @spec ids() :: Ecto.Query.t()
+  def ids, do: from(t in stored(), select: %{id: t.id})
+
+  defp stored do
+    from(t in Transaction,
+      join: c in CashAccount,
+      on: c.id == t.cash_account_id,
+      join: cc in CashAccount,
+      on: cc.id == t.counter_cash_account_id,
+      where: t.type == "cash_transfer" and c.currency_code != cc.currency_code
+    )
   end
 end
