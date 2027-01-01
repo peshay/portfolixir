@@ -15768,6 +15768,13 @@ a.widget-row:hover .widget-row__label {
   white-space: nowrap;
 }
 
+/* Why the figure is a dash, beside it. */
+.widget-companions__why {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .widget-companions__cell .value-suffix {
   color: var(--color-text-muted);
   font-size: 12px;

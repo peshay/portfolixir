@@ -508,6 +508,9 @@ rate over the whole window, so the rate of the days with money would be
 stretched over the days without. A view whose 1,000.00 came in on
 19 December and stand at 1,010.00 on the 22nd reads a result of 10.00 and a
 TTWROR of 1 % for the year to date, and no MWR: it would read +224.6 %.
+A single day, such as the year to date on 1 January, has no yearly rate: the
+MWR shows `—` with "no figure, one day only". Every dashboard tile that shows
+the MWR says the same words beside its dash.
 A period that opens below zero, with an overdraft, counts that debt as money
 received on its first day (issue #1710). It has neither IRR nor MWR where more
 than one in twenty of those days ended without money, however long it is, because

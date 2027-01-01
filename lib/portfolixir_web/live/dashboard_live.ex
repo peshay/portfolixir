@@ -5048,6 +5048,7 @@ defmodule PortfolixirWeb.DashboardLive do
       <:cell
         label={money_weighted_label(@read) <> " · " <> @label}
         role="total-irr"
+        why={is_map(@read) && KeyFiguresWidget.no_rate(@read.result)}
       >
         <%= if is_map(@read) do %>
           <span class={sign_class(KeyFiguresWidget.money_weighted_value(@read.result))}><%= percent_or_dash(KeyFiguresWidget.money_weighted_value(@read.result)) %></span>
