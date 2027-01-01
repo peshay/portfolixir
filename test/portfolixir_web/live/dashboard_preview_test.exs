@@ -49,36 +49,45 @@ defmodule PortfolixirWeb.DashboardPreviewTest do
   # - No id of the preview is one of the page's under it, and none stands
   #   twice: a label, a heading or a script finds the one it means.
   # - Nothing is stored and nothing journaled, whatever is looked at.
-  test "every kind in every size reads as it does on a dashboard, and nothing is written", %{
-    conn: conn
-  } do
-    ReviewSeedBoard.load_seed!()
+  #
+  # In two halves: each look computes its figures anew, and all of them in one
+  # test take most of the minute a test has.
+  for half <- [0, 1] do
+    test "every kind in every size reads as on a dashboard, and nothing is written (#{half + 1}/2)",
+         %{conn: conn} do
+      looks =
+        for {kind, n} <- Enum.with_index(Widgets.kinds()),
+            rem(n, 2) == unquote(half),
+            size <- kind.sizes -- ["full"],
+            do: {kind.key, size}
 
-    pages =
-      for {layout, n} <- Enum.with_index(every_kind_stacked(), 1) do
-        {:ok, view, _html} = live(conn, "/dashboards/#{dashboard!("Kinds #{n}", layout).id}")
-        view |> settle() |> document()
-      end
+      assert length(looks) > 25
+      ReviewSeedBoard.load_seed!()
 
-    page_ids = MapSet.new(pages, &ids/1) |> Enum.concat() |> MapSet.new()
-    before = {DatabaseProbe.journal_mark(), DatabaseProbe.fingerprint()}
+      pages =
+        for {layout, n} <- Enum.with_index(every_kind_stacked(), 1),
+            layout = Enum.filter(layout, &({&1["kind"], &1["size"]} in looks)) do
+          {:ok, view, _html} = live(conn, "/dashboards/#{dashboard!("Kinds #{n}", layout).id}")
+          view |> settle() |> document()
+        end
 
-    looked_at =
-      for kind <- Widgets.kinds(), size <- kind.sizes, size != "full" do
-        shown = conn |> preview(kind.key, size) |> settle() |> document()
-        at = "section[data-widget-kind='#{kind.key}'][data-size='#{size}']"
+      page_ids = MapSet.new(pages, &ids/1) |> Enum.concat() |> MapSet.new()
+      before = {DatabaseProbe.journal_mark(), DatabaseProbe.fingerprint()}
+
+      for {kind, size} <- looks do
+        shown = conn |> preview(kind, size) |> settle() |> document()
+        at = "section[data-widget-kind='#{kind}'][data-size='#{size}']"
         [stored] = Enum.flat_map(pages, &Floki.find(&1, at))
 
-        assert {kind.key, size, words(Floki.find(shown, at))} == {kind.key, size, words(stored)}
+        assert {kind, size, words(Floki.find(shown, at))} == {kind, size, words(stored)}
 
         ids = ids(shown)
-        assert ids -- Enum.uniq(ids) == [], "#{kind.key} #{size}"
-        assert Enum.filter(ids, &(&1 in page_ids)) == [], "#{kind.key} #{size}"
-        {kind.key, size}
+        assert ids -- Enum.uniq(ids) == [], "#{kind} #{size}"
+        assert Enum.filter(ids, &(&1 in page_ids)) == [], "#{kind} #{size}"
       end
 
-    assert length(looked_at) > 50
-    assert {DatabaseProbe.journal_mark(), DatabaseProbe.fingerprint()} == before
+      assert {DatabaseProbe.journal_mark(), DatabaseProbe.fingerprint()} == before
+    end
   end
 
   # Acceptance criteria:
