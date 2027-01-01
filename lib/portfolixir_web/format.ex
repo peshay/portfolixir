@@ -176,6 +176,63 @@ defmodule PortfolixirWeb.Format do
   def native_amount(_value, _locale), do: "—"
 
   @doc """
+  A stored figure with the digits it was stored with, up to four decimal
+  places — trailing zeros trimmed, at least two places — never rounded to
+  two (the closing act, R10c): a price of 41.1234 reads 41.1234, an amount
+  of 1500 1,500.00. *Amended 2026-10-07 (the γ closing act, edge-case
+  hunter #2):* at most four places, so a price the PP JSON importer derived
+  as amount ÷ shares at the column's scale 6 reads 72.6212, not 72.621176.
+
+  *Amended again 2026-10-07 (the closing act's cascade, layer 2):* a figure
+  under 1 keeps at least three significant digits — its stored digits up to
+  two places past its first non-zero one, never fewer than four — so a
+  stored 0.000045 reads 0.000045, not "0.0000", and 0.001234 reads
+  0.00123. No non-zero figure prints as zero.
+
+  The notes drawer's facts, the history's Price column, the phone row's size
+  and the security's Transaktionen tab read it (#1073). Decimal throughout:
+  the scale comes from the normalized value, and only a place past the
+  cap is rounded.
+  """
+  def stored_figure(%Decimal{} = value) do
+    %Decimal{coef: coef, exp: exp} = Decimal.normalize(value)
+    stored = max(-exp, 0)
+
+    # The first non-zero decimal place of a figure under 1 (5 for 0.000045),
+    # else 0: the cap reaches two places past it.
+    first =
+      if coef != 0 and Decimal.lt?(Decimal.abs(value), 1),
+        do: -(exp + length(Integer.digits(coef))) + 1,
+        else: 0
+
+    decimal(value, max(2, min(stored, max(4, first + 2))))
+  end
+
+  def stored_figure(value), do: decimal(value, 2)
+
+  @doc """
+  A quantity in its own scale under the locale's separators (#786): "0,05",
+  "30", "1.000", never the stored twelve-place scale. None reads empty.
+  """
+  def quantity(nil), do: ""
+
+  def quantity(%Decimal{} = quantity) do
+    normalized = Decimal.normalize(quantity)
+    places = normalized.exp |> Kernel.-() |> max(0) |> min(8)
+    decimal(normalized, places)
+  end
+
+  @doc """
+  The count a quantity's plural follows: one unit is a unit, any other
+  quantity — a fraction included — is units (U1 closing act, R10b). In the
+  privacy mode the quantity is hidden, and so is whether it is one: every
+  quantity is units (the privacy lens of the Sprint 26 closing act).
+  """
+  def plural_count(%Decimal{} = quantity) do
+    if Decimal.equal?(quantity, 1) and not PrivacyMode.on?(), do: 1, else: 2
+  end
+
+  @doc """
   Formats a Decimal with the given number of decimal places, prepending a `+`
   sign for positive values. Applies locale separators. Non-numbers render as
   an em dash.

@@ -28,7 +28,6 @@ defmodule PortfolixirWeb.IncomeLive do
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityNames
   alias PortfolixirWeb.StoredText
-  alias PortfolixirWeb.TransactionManagementLive
 
   require CappedAsync
 
@@ -1788,7 +1787,7 @@ defmodule PortfolixirWeb.IncomeLive do
     ngettext(
       "%{quantity} unit",
       "%{quantity} units",
-      TransactionManagementLive.plural_count(shown),
+      Format.plural_count(shown),
       quantity: Format.decimal(shown, 4)
     )
   end

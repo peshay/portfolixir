@@ -303,6 +303,38 @@ defmodule PortfolixirWeb.FormatTest do
     assert Format.exact(Decimal.new("30"), "en") == "30"
   end
 
+  # User story (#1073):
+  # As the operator who books fine prices, a penny stock or a token priced
+  # in fractions of a cent,
+  # I want a price with the digits it was stored with, but not the residue
+  # of a division,
+  # so that 41,1234 does not read 41,12, and 0,000045 never reads zero.
+  #
+  # Acceptance criteria:
+  # - A figure keeps two to four decimal places, trailing zeros trimmed.
+  # - Under 1 it keeps three significant digits, however small.
+  test "stored_figure/1 keeps the stored digits up to four places" do
+    for {stored, german, english} <- [
+          {"41.1234", "41,1234", "41.1234"},
+          {"24", "24,00", "24.00"},
+          {"24.500000", "24,50", "24.50"},
+          {"1500", "1.500,00", "1,500.00"},
+          {"72.621176", "72,6212", "72.6212"},
+          {"1.000045", "1,0000", "1.0000"},
+          {"0.12345", "0,1235", "0.1235"},
+          {"0.001234", "0,00123", "0.00123"},
+          {"0.000045", "0,000045", "0.000045"},
+          {"-0.000045", "-0,000045", "-0.000045"},
+          {"0", "0,00", "0.00"}
+        ] do
+      figure = Decimal.new(stored)
+      assert in_locale("de", fn -> Format.stored_figure(figure) end) == german
+      assert in_locale("en", fn -> Format.stored_figure(figure) end) == english
+    end
+
+    assert Format.stored_figure(nil) == "—"
+  end
+
   # Each row {figure, German, English} in both languages; a failure lists the
   # wrong ones with what each gave.
   defp assert_figures(format, rows) do
@@ -314,4 +346,6 @@ defmodule PortfolixirWeb.FormatTest do
 
     assert wrong == []
   end
+
+  defp in_locale(locale, fun), do: Gettext.with_locale(PortfolixirWeb.Gettext, locale, fun)
 end

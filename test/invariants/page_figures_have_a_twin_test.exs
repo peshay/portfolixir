@@ -187,8 +187,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
          "an equal booking's amount is the stored booking's"}
     ],
-    {"lib/portfolixir_web/live/transaction_management_live.ex",
-     "PortfolixirWeb.TransactionManagementLive.stored_value/1"} => [
+    {"lib/portfolixir_web/live/transactions/figures.ex",
+     "PortfolixirWeb.Transactions.Figures.stored_value/1"} => [
       twin:
         "a booking's gross where it moves no cash: GET /api/v1/transactions/:id " <>
           "gross_amount, else quantity × price; one booking's own fields, no period",

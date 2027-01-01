@@ -89,7 +89,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.Portfolio.CategoryColors
   alias PortfolixirWeb.SecurityNames
-  alias PortfolixirWeb.TransactionManagementLive
 
   # What a category's row takes off a row of the read.
   @row_figures [
@@ -716,7 +715,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # The line under a security's row: what its quantity was computed with.
   defp hint_line(assigns) do
     ~H"""
-    <span data-role="allocation-drift-hint" data-name={@row.name}><span class="visually-hidden"><%= @row.name %> </span><span :if={@row.share?} data-role="drift-share-mark"><%= gettext("pro rata") %> · </span><span>≈ <span class="num"><%= corrective(@row) %></span> <%= @currency %></span> <%= if @row.quantity do %><span>· <%= gettext("price") %> <span class="num"><%= TransactionManagementLive.stored_figure(@row.unit_price) %></span> <%= @currency %></span> <span><%= gettext("of %{date}", date: Format.date(@row.price_date)) %></span><% else %><span>· <%= if @row.price_date, do: gettext("no exchange rate"), else: gettext("no price") %></span><% end %></span>
+    <span data-role="allocation-drift-hint" data-name={@row.name}><span class="visually-hidden"><%= @row.name %> </span><span :if={@row.share?} data-role="drift-share-mark"><%= gettext("pro rata") %> · </span><span>≈ <span class="num"><%= corrective(@row) %></span> <%= @currency %></span> <%= if @row.quantity do %><span>· <%= gettext("price") %> <span class="num"><%= Format.stored_figure(@row.unit_price) %></span> <%= @currency %></span> <span><%= gettext("of %{date}", date: Format.date(@row.price_date)) %></span><% else %><span>· <%= if @row.price_date, do: gettext("no exchange rate"), else: gettext("no price") %></span><% end %></span>
     """
   end
 
