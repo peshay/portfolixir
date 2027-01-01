@@ -958,6 +958,14 @@ defmodule Portfolixir.News do
   @spec newest_prompt_version() :: String.t() | nil
   def newest_prompt_version, do: Labels.newest_prompt_version()
 
+  @doc "See `Portfolixir.News.Labels.prompt_version_mark/1`."
+  @spec prompt_version_mark(String.t() | nil) :: String.t()
+  def prompt_version_mark(prompt_version), do: Labels.prompt_version_mark(prompt_version)
+
+  @doc "See `Portfolixir.News.Labels.marked_prompt_version/1`."
+  @spec marked_prompt_version(String.t()) :: String.t() | nil
+  def marked_prompt_version(mark), do: Labels.marked_prompt_version(mark)
+
   # --- S28 N2 end ---
 
   # --- S28 N3 begin ---
@@ -986,7 +994,7 @@ defmodule Portfolixir.News do
 
   @doc """
   The page token of `consumer`'s truncated digest, read until `until`, after
-  the rows of the page keys `keys`, signed with `key`. See
+  the rows of the page keys among `keys`, signed with `key`. See
   `Portfolixir.News.DigestCursor.issue_page/4`.
   """
   @spec issue_digest_page(DigestConsumer.t(), DateTime.t(), [String.t()], binary()) ::

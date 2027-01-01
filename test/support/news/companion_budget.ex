@@ -26,15 +26,15 @@ defmodule PortfolixirWeb.CompanionBudget do
 
   # What is replaced keeps the JSON's shape, and the width of what is signed: a
   # digest's cursor (position and tag) and its page token (two positions, a
-  # row's place and tag).
+  # row's place, the prompt version's mark and tag).
   @widest [
     {~r/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/, @time},
     {~r/"(count|quiet|hidden|unlabeled|unassigned|ambiguous|more)":\d+/, ~s("\\1":#{@count})},
     {~r/"tier":"\w+"/, ~s("tier":"#{@tier}")},
     {~r/~\d+"/, ~s(~#{@id}")},
     {~r/"cursor":"\d{10}~[A-Za-z0-9_-]{22}"/, ~s("cursor":"1762592400~#{@tag}")},
-    {~r/"next_page":"\d{10}~\d{10}~\d\.\d\.\d{16}\.\d+~(-|[0-9.]+)~[A-Za-z0-9_-]{22}"/,
-     ~s("next_page":"1762592400~1762592400~3.3.1762592400000000.#{@id}~-~#{@tag}")}
+    {~r/"next_page":"\d{10}~\d{10}~\d\.\d\.\d{16}\.\d+~(-|[0-9.]+)~[\w-]{4}~[\w-]{22}"/,
+     ~s("next_page":"1762592400~1762592400~3.3.1762592400000000.#{@id}~-~AAAA~#{@tag}")}
   ]
 
   @doc """

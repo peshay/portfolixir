@@ -799,10 +799,16 @@ defmodule Portfolixir.News.Reads do
       `nil` for none) reads on after the rows a page already answered, by
       their place in the order (closing act, AT5), and `page_keys` is the
       place of the last row of each this answer holds, for the next page
-      (`encode_page_key/1`). A row whose place moved before a key between
-      two pages is one a write after the first page changed — a newer
-      member or label — so it reads again after the consumer's
-      confirmation (AT6).
+      (`encode_page_key/1`).
+    * **A continued page reads the rows a write has moved, too** (#1496).
+      The pages read live rows, so one that a newer story, a label, a
+      rating or a merge lifts before a page's key is behind it, answered or
+      not. With `:until` (the first page's `as_of/0`) the rows after the key
+      are followed by every row with a story written since that page, in the
+      order of their ids, which no write changes: nothing is lost, and a
+      row may come more than once. A row whose stories all entered their scope after
+      `:until` is not among them: the next read, from that position, holds
+      it whole.
   """
   @spec digest([pos_integer()], DateTime.t(), boolean(), pos_integer(), keyword()) :: map()
   def digest(security_ids, %DateTime{} = since, include_unlabeled, max_rows, opts \\ [])
@@ -823,8 +829,6 @@ defmodule Portfolixir.News.Reads do
 
     {by_security, by_category} = Enum.split_with(stories, &(not is_nil(&1.security_id)))
 
-    rows = digest_rows(by_security, :security_id, Security)
-
     # C5: a security with only hidden stories has news; it is not quiet.
     with_news =
       (by_security ++ hidden)
@@ -832,24 +836,25 @@ defmodule Portfolixir.News.Reads do
       |> Enum.reject(&is_nil/1)
       |> Enum.uniq()
 
-    categories = digest_rows(by_category, :category_id, Category)
-
+    until = Keyword.get(opts, :until)
     {rows_after, categories_after} = Keyword.get(opts, :after, {nil, nil})
-    {shown_rows, left_rows} = rows |> after_key(rows_after) |> Enum.split(max_rows)
 
-    {shown_categories, left_categories} =
-      categories |> after_key(categories_after) |> Enum.split(max_rows)
+    rows =
+      by_security |> digest_rows(:security_id, Security, until) |> page_of(rows_after, max_rows)
 
-    more = length(left_rows) + length(left_categories)
+    categories =
+      by_category
+      |> digest_rows(:category_id, Category, until)
+      |> page_of(categories_after, max_rows)
+
+    more = rows.left + categories.left
     open = open_counts(since, if(view?, do: security_ids))
 
     %{
-      rows: Enum.map(shown_rows, &Map.delete(&1, :key)),
+      rows: rows.shown,
       categories:
-        if(not view? and (include_unlabeled or shown_categories != []),
-          do: Enum.map(shown_categories, &Map.delete(&1, :key))
-        ),
-      page_keys: {last_key(shown_rows, rows_after), last_key(shown_categories, categories_after)},
+        if(not view? and (include_unlabeled or categories.shown != []), do: categories.shown),
+      page_keys: {rows.key, categories.key},
       quiet: length(security_ids) - length(with_news),
       hidden: length(hidden),
       unlabeled: Enum.count(new, &is_nil(&1.materiality)),
@@ -909,6 +914,7 @@ defmodule Portfolixir.News.Reads do
         having: ^new_since(since, prompt_version, labelled_since),
         select: %{
           cluster_id: i.cluster_id,
+          scope_at: max(i.scope_at),
           certain:
             fragment("bool_or(? = ANY(?))", i.class, type(^@certain_classes, {:array, :string}))
         }
@@ -931,7 +937,11 @@ defmodule Portfolixir.News.Reads do
         title: r.title,
         tier: c.best_tier,
         at: r.published_at,
-        url: r.canonical_url
+        url: r.canonical_url,
+        scope_at: n.scope_at,
+        # A story without a label has no label's time; GREATEST skips a NULL.
+        written_at:
+          type(fragment("GREATEST(?, ?)", c.updated_at, l.updated_at), :utc_datetime_usec)
       }
     )
     |> Repo.all()
@@ -960,9 +970,9 @@ defmodule Portfolixir.News.Reads do
     )
   end
 
-  defp digest_rows([], _key, _schema), do: []
+  defp digest_rows([], _key, _schema, _until), do: []
 
-  defp digest_rows(stories, key, schema) do
+  defp digest_rows(stories, key, schema, until) do
     grouped = Enum.group_by(stories, &Map.fetch!(&1, key))
     names = row_names(schema, Map.keys(grouped))
 
@@ -983,7 +993,8 @@ defmodule Portfolixir.News.Reads do
           tier: top.tier,
           at: top.at
         },
-        key: row_key(materiality, top, id)
+        key: row_key(materiality, top, id),
+        changed: changed?(group, until)
       }
     end)
     |> Enum.sort_by(& &1.key)
@@ -1014,18 +1025,59 @@ defmodule Portfolixir.News.Reads do
     {materiality_rank(materiality), tier, published, id}
   end
 
-  defp after_key(rows, nil), do: rows
-  defp after_key(rows, key), do: Enum.filter(rows, &(&1.key > key))
+  # A page of `rows`, its key, and how many it leaves (#1496): the rows
+  # after `key` in their order, then the changed ones at or before it by id.
+  # A page that reached those reads on from the last one's id alone
+  # (`{:changed, id}`): every row no write had touched by then has kept its
+  # place, so an earlier page answered it.
+  defp page_of(rows, key, max_rows) do
+    {ahead, changed} = ahead(rows, key)
+    {shown, left} = Enum.split(ahead ++ changed, max_rows)
 
-  defp last_key([], previous), do: previous
-  defp last_key(shown, _previous), do: List.last(shown).key
+    %{
+      shown: Enum.map(shown, &Map.drop(&1, [:key, :changed])),
+      left: length(left),
+      key: last_key(List.last(shown), length(shown) > length(ahead), key)
+    }
+  end
+
+  defp ahead(rows, nil), do: {rows, []}
+
+  defp ahead(rows, {:changed, id}),
+    do: {[], rows |> changed() |> Enum.filter(&(&1.id > id))}
+
+  defp ahead(rows, key) do
+    {ahead, passed} = Enum.split_with(rows, &(&1.key > key))
+    {ahead, changed(passed)}
+  end
+
+  defp changed(rows), do: rows |> Enum.filter(& &1.changed) |> Enum.sort_by(& &1.id)
+
+  defp last_key(nil, _changed?, previous), do: previous
+  defp last_key(row, true, _previous), do: {:changed, row.id}
+  defp last_key(row, false, _previous), do: row.key
+
+  # Whether a write since the read's first page touched a row that page
+  # already read. `until` lies `@fetch_lag_seconds` before the instant that
+  # bounds the writes in flight then (`as_of/0`); a story and a label are
+  # stamped inside their own transaction, so that instant is their bound.
+  defp changed?(_group, nil), do: false
+
+  defp changed?(group, until) do
+    first_page = DateTime.add(until, @fetch_lag_seconds, :second)
+
+    Enum.any?(group, &DateTime.after?(&1.written_at, first_page)) and
+      Enum.any?(group, &(not DateTime.after?(&1.scope_at, until)))
+  end
 
   @doc """
-  A row's page key as text (`nil` as `-`): `<materiality 0..3>.<tier
-  1..3>.<publication µs>.<id>`, the parts `digest/5`'s `:after` compares.
+  A page key as text (`nil` as `-`): `<materiality 0..3>.<tier
+  1..3>.<publication µs>.<id>`, the parts `digest/5`'s `:after` compares, or
+  `c.<id>` among the changed rows.
   """
   @spec encode_page_key(tuple() | nil) :: String.t()
   def encode_page_key(nil), do: "-"
+  def encode_page_key({:changed, id}), do: "c.#{id}"
 
   def encode_page_key({rank, tier, published, id}),
     do: Enum.join([-rank, -tier, -published, id], ".")
@@ -1035,7 +1087,12 @@ defmodule Portfolixir.News.Reads do
   def decode_page_key("-"), do: {:ok, nil}
 
   def decode_page_key(text) when is_binary(text) do
-    case Regex.run(~r/\A([0-3])\.([1-3])\.(-?[0-9]{1,19})\.([1-9][0-9]{0,18})\z/, text) do
+    place = ~r/\A(?:c|([0-3])\.([1-3])\.(-?[0-9]{1,19}))\.([1-9][0-9]{0,18})\z/
+
+    case Regex.run(place, text) do
+      [_, "", "", "", id] ->
+        {:ok, {:changed, String.to_integer(id)}}
+
       [_, rank, tier, published, id] ->
         {:ok,
          {-String.to_integer(rank), -String.to_integer(tier), -String.to_integer(published),

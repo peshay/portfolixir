@@ -312,6 +312,32 @@ defmodule Portfolixir.News.Labels do
     |> Repo.one()
   end
 
+  # Enough of a hash to tell a handful of versions apart: a version itself is
+  # up to 64 characters, which a digest page's budget has no room for.
+  @mark_chars 4
+
+  @doc "A short mark of `prompt_version`, `-` for none; `marked_prompt_version/1` reads it."
+  @spec prompt_version_mark(String.t() | nil) :: String.t()
+  def prompt_version_mark(nil), do: "-"
+
+  def prompt_version_mark(prompt_version) when is_binary(prompt_version) do
+    :sha256
+    |> :crypto.hash(prompt_version)
+    |> Base.url_encode64(padding: false)
+    |> binary_part(0, @mark_chars)
+  end
+
+  @doc """
+  The prompt version whose mark is `mark`; `nil` when no label of it is
+  stored any more, which reads as no label does.
+  """
+  @spec marked_prompt_version(String.t()) :: String.t() | nil
+  def marked_prompt_version(mark) when is_binary(mark) do
+    from(l in Label, distinct: true, order_by: l.prompt_version, select: l.prompt_version)
+    |> Repo.all()
+    |> Enum.find(&(prompt_version_mark(&1) == mark))
+  end
+
   @doc """
   The active labels of `prompt_version`, one per story, as a query: of a
   story's labels of that version (one per model), the one written last,

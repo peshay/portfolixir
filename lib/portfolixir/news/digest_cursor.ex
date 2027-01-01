@@ -37,9 +37,14 @@ defmodule Portfolixir.News.DigestCursor do
     * **a truncated answer is paged** (closing act, AT5): it carries a
       page token (`issue_page/4`) in place of the cursor, and only its last
       page carries the cursor, the first page's moment, so a confirmation
-      never passes a row an answer left out. A page token names the
-      consumer's position, that moment and the place of the last row
-      answered, signed like a cursor but under a key of its own purpose
+      never passes a row an answer left out, nor one a write moved past a
+      page's place meanwhile: the last pages answer again the rows written
+      since the first (#1496, `Portfolixir.News.Reads.digest/5`). A page
+      token names the consumer's position, that moment, the place of the
+      last row answered and a mark of the prompt version the first page read
+      (a label of another version written meanwhile would reorder the rows
+      without touching them), signed like a cursor but under a key of its
+      own purpose
       (`PortfolixirWeb.Api.V1.DigestCursorKey.page_key/0`) and with more
       parts, so neither passes for the other. Paging moves nothing; a page
       of a position the consumer has confirmed past is the caller's to
@@ -123,8 +128,9 @@ defmodule Portfolixir.News.DigestCursor do
   The page token of `consumer`'s truncated answer (closing act, AT5): the
   consumer's confirmed position, `until` (the first page's `as_of`, the
   cursor its last page carries), and `keys` (the page keys of the rows
-  already answered, `Portfolixir.News.Reads.encode_page_key/1`), signed
-  with `key`: `<position>~<until>~<key>…~<tag>`. Never a cursor: it has
+  already answered, `Portfolixir.News.Reads.encode_page_key/1`, and the
+  prompt version's mark, `Portfolixir.News.Labels.prompt_version_mark/1`),
+  signed with `key`: `<position>~<until>~<key>…~<tag>`. Never a cursor: it has
   more parts, and its tag is an HMAC under another purpose, so neither
   verifies as the other.
   """

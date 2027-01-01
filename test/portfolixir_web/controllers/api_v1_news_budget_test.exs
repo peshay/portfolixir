@@ -9,6 +9,7 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
   import Ecto.Query, only: [from: 2]
   import Portfolixir.NewsFixtures, only: [hours_ago: 2, label!: 2, story!: 2, thesis!: 2]
   import Portfolixir.PPExport, only: [isin: 2]
+  import Portfolixir.StoredRows, only: [under_actor!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, view_over!: 2]
@@ -18,8 +19,10 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
 
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1]
 
+  alias Portfolixir.News.Cluster
   alias Portfolixir.News.DigestConsumer
   alias Portfolixir.News.Item
+  alias Portfolixir.News.Label
   alias Portfolixir.Repo
 
   setup do
@@ -353,7 +356,15 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
 
     # The digest with a consumer (S28 N3) also shows the older stories
     # labelled since: 37 securities. It is paged (closing act, AT5), the last
-    # page alone with the cursor.
+    # page alone with the cursor. The world was written an hour before: a later
+    # page answers again what was written since the first (#1496).
+    written = hours_ago(now, 1)
+
+    under_actor!(fn ->
+      Repo.update_all(Cluster, set: [updated_at: written])
+      Repo.update_all(Label, set: [created_at: written, updated_at: written])
+    end)
+
     consumer = consumer!("budget-run-with-a-long-name-0001", now)
     first = within!(digest(consumer: consumer), 800, "digest-cursor-soft-hyphens")
 
