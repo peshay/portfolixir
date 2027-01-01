@@ -444,6 +444,33 @@ wo die API ein ungültiges `since` mit `422` ablehnt, degradieren die Seiten
 zur ungefilterten Liste — ein veraltetes Lesezeichen darf nie stillschweigend
 verengen, was der Betreiber sieht.
 
+**`basis=short` lässt die Sätze weg, die in jeder Antwort gleich sind**
+([ADR-0054](../../decisions/0054-the-agents-surface-one-authority-named-principals-escaped-text.html),
+Ergänzung vom 01.01.2027). Jeder Read, der sagt, wie seine Zahlen berechnet
+sind (`computation_basis`, `basis` und die Hinweise daneben: `basis_note`,
+`conversion_note`, `valuation_note`), nimmt `basis=short|full`; der Standard
+ist `full`, alles andere ergibt `422` mit dem Feld `basis`. Eine kurze Antwort
+behält jede Zahl und alles, was ihre Basis über genau diese Antwort sagt: das
+Fenster, die Vergleichsreihe, die Tage ohne Geld und eine Regel, die von der
+Anfrage abhängt. Was sie weglässt, nennt sie mit seinem Pfad in `omitted` auf
+oberster Ebene:
+
+```json
+{
+  "data": {
+    "ttwror": "0.084",
+    "computation_basis": { "window": { "start_date": "2026-01-01" } }
+  },
+  "omitted": ["data.computation_basis.assumptions", "data.computation_basis.gaps"]
+}
+```
+
+Einmal mit `basis=full` gefragt, sind sie gelesen; sie ändern sich nur mit
+einem Release. Ein Satz fehlt nur, wenn er Zeichen für Zeichen der ist, den
+die Instanz für diesen Read als feststehend führt; eine Basis, die etwas Neues
+sagt, kommt also immer ganz. Die Rendite einer Sicht hat in der langen Form
+rund 5.600 Zeichen, in der kurzen rund 700.
+
 ## Wertpapiere
 
 - `GET /api/v1/securities` listet Wertpapiere. Zeilen kommen standardmäßig als
@@ -7446,6 +7473,9 @@ gibt:
   Wertpapier.
 - **Der Widget-Katalog** kommt mit `portfolixir.dashboards.list` nur, wenn
   `include: "widgets"` nach ihm fragt.
+- **Die Basis einer Zahl kommt kurz** (`basis=short`, siehe
+  [Datenregeln](#datenregeln)); `basis: "full"` liefert die Sätze, die
+  `omitted` nennt.
 
 **Ein Argument, das ein Tool nicht nimmt, wird abgelehnt, nie verworfen.**
 Jedes Objekt der Eingabe eines Tools ist geschlossen: die Eingabe selbst und
@@ -7599,9 +7629,9 @@ ein Agent, der die API mit dem Token erreicht, kann weiterhin jede Route
 aufrufen.
 
 **Bereichs-Zwillinge.** Bewertung, Performance, Benchmark-Vergleich,
-Beitragsanalyse und Wertbänder gibt es in zwei Bereichen, und jedes Tool eines
-Paares nennt das andere in seiner
-Beschreibung mit dem Unterschied (Sprint 17, D-6): `portfolixir.portfolios.*`
+Beitragsanalyse und Wertbänder gibt es in zwei Bereichen. Jedes Tool eines
+Paares nennt das andere in seiner Beschreibung, und die Serveranweisungen sagen
+den Unterschied einmal (Sprint 17, D-6): `portfolixir.portfolios.*`
 gilt für einen Portfolio-Datensatz in seiner Basiswährung, sein `view` grenzt
 innerhalb dieses Portfolios ein; `portfolixir.views.*` gilt für eine View über
 jedes Portfolio, jedes Konto einmal gezählt, in EUR. Die Summe über jedes

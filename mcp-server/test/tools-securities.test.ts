@@ -138,7 +138,7 @@ describe("the security tools", () => {
     ];
 
     const rows: SentRow[] = [
-      ["a security", GET, { id: 7 }, "GET /api/v1/securities/7"],
+      ["a security", GET, { id: 7 }, "GET /api/v1/securities/7?basis=short"],
       ["a new bond", CREATE, { security }, "POST /api/v1/securities", { security }],
       ["a new benchmark", CREATE, { security: benchmark }, "POST /api/v1/securities", { security: benchmark }],
       ...updates.map(
@@ -186,14 +186,14 @@ describe("the security tools", () => {
         { query: "synthetic coin", type: "crypto" },
         "GET /api/v1/securities/search?query=synthetic+coin&type=crypto"
       ],
-      ["the metrics today", METRICS, { security_id: 7 }, "GET /api/v1/securities/7/metrics"],
+      ["the metrics today", METRICS, { security_id: 7 }, "GET /api/v1/securities/7/metrics?basis=short"],
       [
         "the metrics on a day",
         METRICS,
         { security_id: 7, as_of: "2026-09-19" },
-        "GET /api/v1/securities/7/metrics?as_of=2026-09-19"
+        "GET /api/v1/securities/7/metrics?as_of=2026-09-19&basis=short"
       ],
-      ["the dossier", DOSSIER, { id: 7 }, "GET /api/v1/securities/7/dossier"]
+      ["the dossier", DOSSIER, { id: 7 }, "GET /api/v1/securities/7/dossier?basis=short"]
     ];
 
     await assertSent(rows);

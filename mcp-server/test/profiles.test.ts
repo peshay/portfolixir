@@ -263,7 +263,7 @@ describe("the companion's tool profiles", () => {
 
     await assertSent(
       [
-        ["a read", "portfolixir.securities.get", { id: 7 }, "GET /api/v1/securities/7"],
+        ["a read", "portfolixir.securities.get", { id: 7 }, "GET /api/v1/securities/7?basis=short"],
         ["a read routed through POST", "portfolixir.splits.preview", split, "POST /api/v1/splits/preview", split]
       ],
       { profile: "read" }

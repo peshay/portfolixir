@@ -263,18 +263,18 @@ describe("the classification, target and plan tools", () => {
         { cash_target_weight: null }
       ],
 
-      ["a tree's drift", ALLOCATION, TREE, "GET /api/v1/portfolios/3/allocation?classification_id=5"],
+      ["a tree's drift", ALLOCATION, TREE, "GET /api/v1/portfolios/3/allocation?classification_id=5&basis=short"],
       [
         "a view's drift with the year's tax budgets",
         ALLOCATION,
         { ...TREE, view: 7, tax_context: true },
-        "GET /api/v1/portfolios/3/allocation?classification_id=5&view=7&tax_context=true"
+        "GET /api/v1/portfolios/3/allocation?classification_id=5&view=7&tax_context=true&basis=short"
       ],
       [
         "the drifting categories alone",
         ALLOCATION,
         { ...TREE, include_positions: false, min_drift: "0.05" },
-        "GET /api/v1/portfolios/3/allocation?classification_id=5&include_positions=false&min_drift=0.05"
+        "GET /api/v1/portfolios/3/allocation?classification_id=5&include_positions=false&min_drift=0.05&basis=short"
       ],
 
       ["a portfolio's plans", PLANS, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/plans"],

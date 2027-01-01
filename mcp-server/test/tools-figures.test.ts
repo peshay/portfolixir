@@ -27,8 +27,6 @@ const CATEGORY_RESULTS = "portfolixir.portfolios.category_results";
 // What several of these descriptions say in the same words. A portfolio's
 // valuation and a view's bands leave the form of their figures to the twin
 // that states it.
-const DECIMALS = { "how its figures are written": /Decimal strings?/ };
-const BASIS = { "where its basis is": /computation_basis/ };
 const FRESHNESS = { "how fresh it is": [/\bas_of\b/, /\bstale\b/] };
 const COMPARISONS = {
   "its two comparisons": [/bought_once/, /savings_plan/, /end_value_delta/, /benchmark_mwr/],
@@ -52,208 +50,208 @@ describe("the tools of a portfolio's and a view's figures", () => {
   // - Every choice reaches the API as it was given, false too.
   it("send each figure's read to its scope's route", async () => {
     const rows: SentRow[] = [
-      ["a portfolio's performance", PERFORMANCE, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/performance"],
+      ["a portfolio's performance", PERFORMANCE, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/performance?basis=short"],
       [
         "a view's part of a portfolio's daily returns, this year",
         PERFORMANCE,
         { portfolio_id: 3, period: "ytd", series: true, view: 5 },
-        "GET /api/v1/portfolios/3/performance?period=ytd&series=true&view=5"
+        "GET /api/v1/portfolios/3/performance?period=ytd&series=true&view=5&basis=short"
       ],
       [
         "a portfolio's performance of a year",
         PERFORMANCE,
         { portfolio_id: 3, year: 2025 },
-        "GET /api/v1/portfolios/3/performance?year=2025"
+        "GET /api/v1/portfolios/3/performance?year=2025&basis=short"
       ],
       [
         "a portfolio's performance between two days",
         PERFORMANCE,
         { portfolio_id: 3, from: "2025-01-01", to: "2025-06-30" },
-        "GET /api/v1/portfolios/3/performance?from=2025-01-01&to=2025-06-30"
+        "GET /api/v1/portfolios/3/performance?from=2025-01-01&to=2025-06-30&basis=short"
       ],
 
-      ["a view's performance", VIEW_PERFORMANCE, { id: 2 }, "GET /api/v1/views/2/performance"],
+      ["a view's performance", VIEW_PERFORMANCE, { id: 2 }, "GET /api/v1/views/2/performance?basis=short"],
       [
         "a view's daily returns",
         VIEW_PERFORMANCE,
         { id: 2, series: true },
-        "GET /api/v1/views/2/performance?series=true"
+        "GET /api/v1/views/2/performance?series=true&basis=short"
       ],
       [
         "a view's performance of a period the operator saved",
         VIEW_PERFORMANCE,
         { id: 2, period: "saved:7" },
-        "GET /api/v1/views/2/performance?period=saved%3A7"
+        "GET /api/v1/views/2/performance?period=saved%3A7&basis=short"
       ],
-      ["every account's performance", VIEW_PERFORMANCE, {}, "GET /api/v1/performance"],
-      ["every account's performance of a year", VIEW_PERFORMANCE, { year: 2025 }, "GET /api/v1/performance?year=2025"],
+      ["every account's performance", VIEW_PERFORMANCE, {}, "GET /api/v1/performance?basis=short"],
+      ["every account's performance of a year", VIEW_PERFORMANCE, { year: 2025 }, "GET /api/v1/performance?year=2025&basis=short"],
       [
         "every account's performance between two days",
         VIEW_PERFORMANCE,
         { from: "2025-01-01", to: "2025-06-30" },
-        "GET /api/v1/performance?from=2025-01-01&to=2025-06-30"
+        "GET /api/v1/performance?from=2025-01-01&to=2025-06-30&basis=short"
       ],
 
       [
         "a portfolio beside a security",
         BENCHMARK,
         { portfolio_id: 3, benchmark: "security:7" },
-        "GET /api/v1/portfolios/3/performance/benchmark?benchmark=security%3A7"
+        "GET /api/v1/portfolios/3/performance/benchmark?benchmark=security%3A7&basis=short"
       ],
       [
         "a view's part of a portfolio beside a fixed rate, daily, this year",
         BENCHMARK,
         { portfolio_id: 3, benchmark: "rate:0.02", period: "ytd", series: true, view: 5 },
-        "GET /api/v1/portfolios/3/performance/benchmark?benchmark=rate%3A0.02&period=ytd&series=true&view=5"
+        "GET /api/v1/portfolios/3/performance/benchmark?benchmark=rate%3A0.02&period=ytd&series=true&view=5&basis=short"
       ],
       [
         "a portfolio beside a security over a year",
         BENCHMARK,
         { portfolio_id: 3, benchmark: "security:7", year: 2025 },
-        "GET /api/v1/portfolios/3/performance/benchmark?benchmark=security%3A7&year=2025"
+        "GET /api/v1/portfolios/3/performance/benchmark?benchmark=security%3A7&year=2025&basis=short"
       ],
       [
         "a portfolio beside a security between two days",
         BENCHMARK,
         { portfolio_id: 3, benchmark: "security:7", from: "2025-01-01", to: "2025-06-30" },
-        "GET /api/v1/portfolios/3/performance/benchmark?benchmark=security%3A7&from=2025-01-01&to=2025-06-30"
+        "GET /api/v1/portfolios/3/performance/benchmark?benchmark=security%3A7&from=2025-01-01&to=2025-06-30&basis=short"
       ],
 
       [
         "a view beside a security",
         VIEW_BENCHMARK,
         { id: 2, benchmark: "security:7" },
-        "GET /api/v1/views/2/performance/benchmark?benchmark=security%3A7"
+        "GET /api/v1/views/2/performance/benchmark?benchmark=security%3A7&basis=short"
       ],
       [
         "a view beside a rate of nothing, daily, this year",
         VIEW_BENCHMARK,
         { id: 2, benchmark: "rate:0", period: "ytd", series: true },
-        "GET /api/v1/views/2/performance/benchmark?benchmark=rate%3A0&period=ytd&series=true"
+        "GET /api/v1/views/2/performance/benchmark?benchmark=rate%3A0&period=ytd&series=true&basis=short"
       ],
       [
         "every account beside a security",
         VIEW_BENCHMARK,
         { benchmark: "security:7" },
-        "GET /api/v1/performance/benchmark?benchmark=security%3A7"
+        "GET /api/v1/performance/benchmark?benchmark=security%3A7&basis=short"
       ],
       [
         "every account beside a security over a year",
         VIEW_BENCHMARK,
         { benchmark: "security:7", year: 2025 },
-        "GET /api/v1/performance/benchmark?benchmark=security%3A7&year=2025"
+        "GET /api/v1/performance/benchmark?benchmark=security%3A7&year=2025&basis=short"
       ],
       [
         "every account beside a security between two days",
         VIEW_BENCHMARK,
         { benchmark: "security:7", from: "2025-01-01", to: "2025-06-30" },
-        "GET /api/v1/performance/benchmark?benchmark=security%3A7&from=2025-01-01&to=2025-06-30"
+        "GET /api/v1/performance/benchmark?benchmark=security%3A7&from=2025-01-01&to=2025-06-30&basis=short"
       ],
 
       [
         "a portfolio's contribution",
         CONTRIBUTION,
         { portfolio_id: 3 },
-        "GET /api/v1/portfolios/3/performance/contribution"
+        "GET /api/v1/portfolios/3/performance/contribution?basis=short"
       ],
       [
         "a view's part of a portfolio's contribution, this year",
         CONTRIBUTION,
         { portfolio_id: 3, period: "ytd", view: 5 },
-        "GET /api/v1/portfolios/3/performance/contribution?period=ytd&view=5"
+        "GET /api/v1/portfolios/3/performance/contribution?period=ytd&view=5&basis=short"
       ],
       [
         "a portfolio's contribution over a year",
         CONTRIBUTION,
         { portfolio_id: 3, year: 2025 },
-        "GET /api/v1/portfolios/3/performance/contribution?year=2025"
+        "GET /api/v1/portfolios/3/performance/contribution?year=2025&basis=short"
       ],
       [
         "a portfolio's contribution between two days",
         CONTRIBUTION,
         { portfolio_id: 3, from: "2025-01-01", to: "2025-06-30" },
-        "GET /api/v1/portfolios/3/performance/contribution?from=2025-01-01&to=2025-06-30"
+        "GET /api/v1/portfolios/3/performance/contribution?from=2025-01-01&to=2025-06-30&basis=short"
       ],
 
-      ["a view's contribution", VIEW_CONTRIBUTION, { id: 2 }, "GET /api/v1/views/2/performance/contribution"],
+      ["a view's contribution", VIEW_CONTRIBUTION, { id: 2 }, "GET /api/v1/views/2/performance/contribution?basis=short"],
       [
         "a view's contribution, this year",
         VIEW_CONTRIBUTION,
         { id: 2, period: "ytd" },
-        "GET /api/v1/views/2/performance/contribution?period=ytd"
+        "GET /api/v1/views/2/performance/contribution?period=ytd&basis=short"
       ],
-      ["every account's contribution", VIEW_CONTRIBUTION, {}, "GET /api/v1/performance/contribution"],
+      ["every account's contribution", VIEW_CONTRIBUTION, {}, "GET /api/v1/performance/contribution?basis=short"],
       [
         "every account's contribution over a year",
         VIEW_CONTRIBUTION,
         { year: 2025 },
-        "GET /api/v1/performance/contribution?year=2025"
+        "GET /api/v1/performance/contribution?year=2025&basis=short"
       ],
       [
         "every account's contribution between two days",
         VIEW_CONTRIBUTION,
         { from: "2025-01-01", to: "2025-06-30" },
-        "GET /api/v1/performance/contribution?from=2025-01-01&to=2025-06-30"
+        "GET /api/v1/performance/contribution?from=2025-01-01&to=2025-06-30&basis=short"
       ],
 
-      ["a portfolio's bands", BANDS, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/performance/bands"],
+      ["a portfolio's bands", BANDS, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/performance/bands?basis=short"],
       [
         "a portfolio's bands, this year",
         BANDS,
         { portfolio_id: 3, period: "ytd" },
-        "GET /api/v1/portfolios/3/performance/bands?period=ytd"
+        "GET /api/v1/portfolios/3/performance/bands?period=ytd&basis=short"
       ],
       [
         "a portfolio's bands over a year",
         BANDS,
         { portfolio_id: 3, year: 2025 },
-        "GET /api/v1/portfolios/3/performance/bands?year=2025"
+        "GET /api/v1/portfolios/3/performance/bands?year=2025&basis=short"
       ],
       [
         "a portfolio's bands between two days",
         BANDS,
         { portfolio_id: 3, from: "2025-01-01", to: "2025-06-30" },
-        "GET /api/v1/portfolios/3/performance/bands?from=2025-01-01&to=2025-06-30"
+        "GET /api/v1/portfolios/3/performance/bands?from=2025-01-01&to=2025-06-30&basis=short"
       ],
       [
         "a category's securities in a view, by their change",
         BANDS,
         { portfolio_id: 3, view: 5, level: "security", classification_id: 4, category_id: 7, sort: "change" },
-        "GET /api/v1/portfolios/3/performance/bands?view=5&level=security&classification_id=4&category_id=7&sort=change"
+        "GET /api/v1/portfolios/3/performance/bands?view=5&level=security&classification_id=4&category_id=7&sort=change&basis=short"
       ],
       [
         "a portfolio's securities filed nowhere, each its own return",
         BANDS,
         { portfolio_id: 3, level: "category", category_id: "unclassified", scale: "ttwror" },
-        "GET /api/v1/portfolios/3/performance/bands?level=category&category_id=unclassified&scale=ttwror"
+        "GET /api/v1/portfolios/3/performance/bands?level=category&category_id=unclassified&scale=ttwror&basis=short"
       ],
 
-      ["a view's bands", VIEW_BANDS, { id: 2 }, "GET /api/v1/views/2/performance/bands"],
+      ["a view's bands", VIEW_BANDS, { id: 2 }, "GET /api/v1/views/2/performance/bands?basis=short"],
       [
         "a view's bands, this year",
         VIEW_BANDS,
         { id: 2, period: "ytd" },
-        "GET /api/v1/views/2/performance/bands?period=ytd"
+        "GET /api/v1/views/2/performance/bands?period=ytd&basis=short"
       ],
-      ["every account's bands", VIEW_BANDS, {}, "GET /api/v1/performance/bands"],
-      ["every account's bands over a year", VIEW_BANDS, { year: 2025 }, "GET /api/v1/performance/bands?year=2025"],
+      ["every account's bands", VIEW_BANDS, {}, "GET /api/v1/performance/bands?basis=short"],
+      ["every account's bands over a year", VIEW_BANDS, { year: 2025 }, "GET /api/v1/performance/bands?year=2025&basis=short"],
       [
         "every account's bands between two days",
         VIEW_BANDS,
         { from: "2025-01-01", to: "2025-06-30" },
-        "GET /api/v1/performance/bands?from=2025-01-01&to=2025-06-30"
+        "GET /api/v1/performance/bands?from=2025-01-01&to=2025-06-30&basis=short"
       ],
       [
         "a view's category by its size and value",
         VIEW_BANDS,
         { id: 2, level: "category", classification_id: 4, category_id: 7, sort: "size", scale: "value" },
-        "GET /api/v1/views/2/performance/bands?level=category&classification_id=4&category_id=7&sort=size&scale=value"
+        "GET /api/v1/views/2/performance/bands?level=category&classification_id=4&category_id=7&sort=size&scale=value&basis=short"
       ],
       [
         "the total filed nowhere, in another currency",
         VIEW_BANDS,
         { level: "total", category_id: "unclassified", base_currency: "USD" },
-        "GET /api/v1/performance/bands?level=total&category_id=unclassified&base_currency=USD"
+        "GET /api/v1/performance/bands?level=total&category_id=unclassified&base_currency=USD&basis=short"
       ],
 
       ["a portfolio's value", VALUATION, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/valuation"],
@@ -263,27 +261,27 @@ describe("the tools of a portfolio's and a view's figures", () => {
         { portfolio_id: 3, view: 5, include_positions: false },
         "GET /api/v1/portfolios/3/valuation?view=5&include_positions=false"
       ],
-      ["a view's value", VIEW_VALUATION, { id: 2 }, "GET /api/v1/views/2/valuation"],
+      ["a view's value", VIEW_VALUATION, { id: 2 }, "GET /api/v1/views/2/valuation?basis=short"],
       [
         "a view's value without the positions",
         VIEW_VALUATION,
         { id: 2, include_positions: false },
-        "GET /api/v1/views/2/valuation?include_positions=false"
+        "GET /api/v1/views/2/valuation?include_positions=false&basis=short"
       ],
-      ["every account's value", VIEW_VALUATION, {}, "GET /api/v1/valuation"],
+      ["every account's value", VIEW_VALUATION, {}, "GET /api/v1/valuation?basis=short"],
       [
         "every account's value without the positions",
         VIEW_VALUATION,
         { include_positions: false },
-        "GET /api/v1/valuation?include_positions=false"
+        "GET /api/v1/valuation?include_positions=false&basis=short"
       ],
 
-      ["a portfolio's risk", RISK, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/risk"],
+      ["a portfolio's risk", RISK, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/risk?basis=short"],
       [
         "a view's risk over a rate of its own",
         RISK,
         { portfolio_id: 3, view: 5, top_n: 1000, risk_free_rate: "0.02" },
-        "GET /api/v1/portfolios/3/risk?view=5&top_n=1000&risk_free_rate=0.02"
+        "GET /api/v1/portfolios/3/risk?view=5&top_n=1000&risk_free_rate=0.02&basis=short"
       ],
       [
         "a portfolio's risk against caps and bands of its own",
@@ -297,33 +295,33 @@ describe("the tools of a portfolio's and a view's figures", () => {
         },
         "GET /api/v1/portfolios/3/risk?asset_class_caps%5Bequity%5D=50&asset_class_caps%5Betf%5D=30" +
           "&hhi_bands%5Blow%5D=1500&hhi_bands%5Bhigh%5D=5000" +
-          "&stock_thresholds%5Bwarn%5D=5&stock_thresholds%5Bhard%5D=8&etf_thresholds%5Bwarn%5D=25"
+          "&stock_thresholds%5Bwarn%5D=5&stock_thresholds%5Bhard%5D=8&etf_thresholds%5Bwarn%5D=25&basis=short"
       ],
-      ["a portfolio's income", INCOME, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/income?limit=200"],
+      ["a portfolio's income", INCOME, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/income?limit=200&basis=short"],
 
       [
         "a tree's result in a portfolio",
         CATEGORY_RESULTS,
         { portfolio_id: 3, classification_id: 5 },
-        "GET /api/v1/portfolios/3/category-results?classification_id=5"
+        "GET /api/v1/portfolios/3/category-results?classification_id=5&basis=short"
       ],
       [
         "a tree's result in a view's part of a portfolio",
         CATEGORY_RESULTS,
         { portfolio_id: 3, classification_id: 5, view: 7 },
-        "GET /api/v1/portfolios/3/category-results?classification_id=5&view=7"
+        "GET /api/v1/portfolios/3/category-results?classification_id=5&view=7&basis=short"
       ],
       [
         "a tree's result in a view of every portfolio",
         CATEGORY_RESULTS,
         { classification_id: 5, view: 7 },
-        "GET /api/v1/views/7/category-results?classification_id=5"
+        "GET /api/v1/views/7/category-results?classification_id=5&basis=short"
       ],
       [
         "a tree's result in every portfolio",
         CATEGORY_RESULTS,
         { classification_id: 5 },
-        "GET /api/v1/category-results?classification_id=5"
+        "GET /api/v1/category-results?classification_id=5&basis=short"
       ]
     ];
 
@@ -414,9 +412,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
       "what no id reads": /Omit id for the total of every account/,
       "when that is the dashboard's total":
         /the dashboard's total if the first portfolio is in EUR and no default view is set/,
-      "what the total consists of": /by_asset_class: value and share of total_with_cash per asset class/,
-      ...BASIS,
-      ...DECIMALS
+      "what the total consists of": /by_asset_class: value and share of total_with_cash per asset class/
     },
     [PERFORMANCE]: {
       "its two rates": /Time-weighted \(ttwror\) and money-weighted \(irr\) rate of return/,
@@ -429,18 +425,14 @@ describe("the tools of a portfolio's and a view's figures", () => {
         /unrated_value \(its part that entered or left for want of an exchange rate, in no return\)/,
       "what went in": /invested_capital \(start_value \+ net_external_flows \+ unrated_value\)/,
       "when the multiple is null": /wealth_multiple \(end_value \/ invested_capital; null unless that is positive\)/,
-      ...FRESHNESS,
-      ...BASIS,
-      ...DECIMALS
+      ...FRESHNESS
     },
     [VIEW_PERFORMANCE]: {
       "that it reads as the portfolio's": [
         /result, unrated_value, invested_capital, wealth_multiple, mwr \(read it under a year\), mwr_reason,/,
         /read as in portfolixir\.portfolios\.performance/
       ],
-      ...FRESHNESS,
-      ...BASIS,
-      ...DECIMALS
+      ...FRESHNESS
     },
     [BENCHMARK]: {
       "that the benchmark is required": /benchmark is required/,
@@ -452,9 +444,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
       "that the costs stand beside the gap":
         /costs_paid: the fees and taxes this scope booked .*never subtracted from the gap/,
       ...COMPARISONS,
-      ...FRESHNESS,
-      ...BASIS,
-      ...DECIMALS
+      ...FRESHNESS
     },
     [VIEW_BENCHMARK]: {
       "that the benchmark is required": /benchmark is required/,
@@ -463,9 +453,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
       "which flows it left out": /excluded_flows/,
       "whose costs it names": /costs_paid \(the costs of the view's cash accounts\)/,
       ...COMPARISONS,
-      ...FRESHNESS,
-      ...BASIS,
-      ...DECIMALS
+      ...FRESHNESS
     },
     [CONTRIBUTION]: {
       "its definition": /contribution = end_value - start_value - net_flows \+ income - costs/,
@@ -477,13 +465,10 @@ describe("the tools of a portfolio's and a view's figures", () => {
         /interest, standalone_fees_and_taxes, cash_currency_effect and unrated_value \(the performance read's\)/,
       "that its totals add up": /totals\.positions \+ totals\.remainder = totals\.result/,
       "what an empty window answers": /start_date null/,
-      ...FRESHNESS,
-      ...BASIS,
-      ...DECIMALS
+      ...FRESHNESS
     },
     [VIEW_CONTRIBUTION]: {
-      "that it reads as the portfolio's": /portfolixir\.portfolios\.contribution shape with portfolio_id null/,
-      ...DECIMALS
+      "that it reads as the portfolio's": /portfolixir\.portfolios\.contribution shape with portfolio_id null/
     },
     [BANDS]: {
       "that the bands are the series": /sum to it exactly on every date/,
@@ -497,15 +482,13 @@ describe("the tools of a portfolio's and a view's figures", () => {
       "which category a security is in": /in its category of today/,
       "each band's own return":
         /scale=ttwror: per band its own TTWROR line \(returns; buys, sells, deliveries as flows; 0 %/,
-      "the line above it": /parent: the line above/,
-      ...BASIS,
-      ...DECIMALS
+      "the line above it": /parent: the line above/
     },
     [VIEW_BANDS]: {
       "that it reads as the portfolio's": /portfolixir\.portfolios\.bands shape, portfolio_id null/
     },
     [RISK]: {
-      "its scales": /Weights and caps are 0-100 percentages, the HHI 0-10000, all Decimal strings\./,
+      "its scales": /Weights and caps are 0-100 percentages, the HHI 0-10000\./,
       "how many names it ranks": /top_n, default 10, capped at 1000/,
       "that a deposit is no return": /flow-adjusted daily return factors/,
       "how a volatility is annualized": /annualized by the square root of 365/,
@@ -513,9 +496,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
       "how far the matrix reaches": [/at most the 20 leading names/, /correlations\.leading_names states how many/],
       "in which currency it compares": /converted to the base currency/,
       "what a metric needs": /required — the minimum it needs/,
-      "that it is no verdict": /no signal, recommendation, rating, score or action/,
-      ...BASIS,
-      ...DECIMALS
+      "that it is no verdict": /no signal, recommendation, rating, score or action/
     },
     [INCOME]: {
       "from when a payment counts": /booked up to today/,
@@ -524,9 +505,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
         /excluded from every total/,
         /named in excluded \(count, currencies; per year excluded_count\)/
       ],
-      "whose row a payment is in": /a row per security and payment currency/,
-      ...BASIS,
-      ...DECIMALS
+      "whose row a payment is in": /a row per security and payment currency/
     },
     [CATEGORY_RESULTS]: {
       "its three scopes": [
@@ -540,8 +519,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
         /newer of latest quote and last own booked price/,
         /price_source \(quote \| trade\) per position/
       ],
-      "which member it leaves out": /neither quote nor trade price/,
-      ...DECIMALS
+      "which member it leaves out": /neither quote nor trade price/
     }
   };
 
