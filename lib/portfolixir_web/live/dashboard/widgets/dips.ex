@@ -411,8 +411,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
 
   defp empty(_no_row, _depth, "catalogue"), do: gettext("No other security in the catalogue.")
 
-  defp empty(_no_row, _depth, _held),
-    do: gettext("No security is held today.")
+  defp empty(_no_row, _depth, _held), do: gettext("No other security is held today.")
 
   defp left_out(count),
     do: ngettext("%{count} more · at full size", "%{count} more · at full size", count)
