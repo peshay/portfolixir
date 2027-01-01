@@ -7172,7 +7172,8 @@ API may have committed it, and its answer cannot be read.
   `dry_run: true` answers what would go, as on the classification delete.
 - `portfolixir.views.set_buckets`
 - `portfolixir.views.valuation` — scope twin of `portfolixir.portfolios.valuation`;
-  without an `id`, the total of every account (#1007).
+  without an `id`, the total of every account (#1007). It alone of the two
+  answers `by_asset_class`, what the total consists of.
 - `portfolixir.views.performance` — scope twin of `portfolixir.portfolios.performance`.
 - `portfolixir.views.benchmark` — scope twin of `portfolixir.portfolios.benchmark`.
 - `portfolixir.views.contribution` — scope twin of `portfolixir.portfolios.contribution`.

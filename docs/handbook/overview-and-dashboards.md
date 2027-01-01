@@ -35,7 +35,7 @@ widget with nothing to report keeps its place with one quiet line.
 - [Choose the view and the period a dashboard reads](#overview-page)
 - [Copy the shipped template into a dashboard of your own, rename, reorder or delete one](#overview-page)
 - [Add, move, resize and remove widgets](/guides/widgets.html)
-- [Pin a period on a single widget, or create an own period](#overview-page)
+- [Pin a period on a single widget, keep a performance section's view, or create an own period](#overview-page)
 - [Show a widget at its full size, or open the form it links to, and back](#the-full-size)
 - [Follow a data-quality count to the securities or bookings it names](#overview-page)
 - [Ask your agent for the same figures](/guides/connect-agent.html)
@@ -153,6 +153,23 @@ loss, a warning as one line rather than a box, and a footer of one line.
   read-only: its menu offers **Customize** instead. Where the dashboard was
   changed elsewhere since the page read it (another tab, your agent), the
   pin is not written: the page shows the dashboard as stored and says so.
+- **A performance section keeps its view** (Sprint 43; ADR-0062's amendment
+  of 2026-12-31, point 3). The switches of **Performance** as a "Row", % or
+  value and the level, change this page only: a look at the value stores
+  nothing. While they differ from what the section opens with, **Keep
+  view** stands beside them. Press it, and the section opens that way from
+  now on, on every device; the button goes, since there is nothing left to
+  keep. Two sections on one dashboard keep a view each, so one can open on
+  the return and the other on the value by category. To let a kept view go,
+  choose **% (TTWROR)** and **Total** and press **Keep view** again. It is
+  one write and one journal entry, in the widget's item of the layout
+  (`settings.mode` and `settings.level`), which your agent can set too. A
+  template offers no **Keep view**, nor does the edit mode or a tile's full
+  size, which has no view to keep. A new size in the edit mode drops the
+  kept view, since only a "Row" has one, and **Undo** brings it back. Where
+  the dashboard was changed elsewhere since the page read it, nothing is
+  written: the page shows the dashboard as stored and says that the view
+  was not kept.
 - **Edit** (ADR-0062 §7) on a dashboard of your own switches it into the
   edit mode; the template has none (**Customize** copies it first). Each
   widget gets a handle, a size switch with the sizes its kind takes and
@@ -340,14 +357,18 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **The sections of Wealth's tab Holdings as widgets** (Sprint 32 W1):
   each draws its section with the code Wealth draws it with, from the same
   read, in the size "Row" (the full width, as tall as its content).
-  **Key figures** is the total with its split into securities and cash,
-  the period's result, TTWROR and IRR on one line, and the value bridge
-  start + net flows + result = today with the multiple; the bridge's
-  figures are the performance read's own, and where their rounded cents do
-  not add up the gap is shown, never moved into a figure (also S and M).
+  **Key figures** is the total over a bar of what it consists of, a part
+  per asset class and the cash, with the securities, the cash and the cash
+  quote under it; the period's result, TTWROR and IRR beside it; and the
+  value bridge start + net flows + result = today with the multiple. The
+  bridge's figures are the performance read's own, and where their rounded
+  cents do not add up the gap is shown, never moved into a figure. At S and
+  M it is the bar and its shares without the total
+  ([below](#what-the-wealth-consists-of)).
   **Performance** as a Row is Wealth's section: the % or value series and
-  the level switch on the widget, for this page only; the benchmark picker
-  sets the same benchmarks Wealth uses. **Data notes** stands only while a
+  the level switch on the widget, for this page only until you press **Keep
+  view**; the benchmark picker sets the same benchmarks Wealth uses. **Data
+  notes** stands only while a
   note exists; syncing exchange rates
   stays on Wealth, linked. **Contribution by position** is Wealth's table
   (also L and XL, the largest contributions with their bar). **Positions**
@@ -391,26 +412,28 @@ loss, a warning as one line rather than a box, and a footer of one line.
   with an M since Sprint 34, the three most severe findings, the next
   three dates, the three largest drifts, and the three highest and three
   lowest price returns; **Snapshots** the frozen holdings' return, the
-  trading costs since and what it left out; **Key figures** the period's
-  result, TTWROR and IRR. **L** and **XL** draw the course, the table or
+  trading costs since and what it left out; **Key figures**, whose S is a
+  bar and a legend in place of a figure, the period's result, TTWROR and
+  IRR. **L** and **XL** draw the course, the table or
   the longer list. What does not fit a tile is left out whole — the
   footer's scope first, then a companion, a list's last rows, a table's
   last column —, a note wraps between its words, and only a name may end
   in "…". What each widget shows at each size, with its pictures, is in
   the [Widget Catalogue](/guides/widgets.html).
 - **The four widgets from Wealth's sections.** **Performance** at S shows
-  the period's TTWROR and a line of the period's daily value, at L the
-  value line with its lowest and highest value and its dates, at XL (the
-  template's) Wealth's stacked chart by category, whose full size opens
-  the section at the level Categories in value. **Allocation and drift** shows
-  actual and target as two share bars, each part in its category's
-  colour, and under them each top-level category of the steering tree
-  and cash with its actual and target weight, its drift with a bar, and,
-  in the column "≈ to target", the amount that would close the gap, muted
-  for a drift under ±5 pp; under the table the largest drifts one
-  level down, at most three, each with its drift and its amount ("display
-  only, no order"): the drift in money with its sign turned (ADR-0023),
-  never an order; the plan it measures against is the footer's line;
+  the period's TTWROR and the return's course in miniature, at L the TTWROR
+  with the IRR, the net inflows and the end value beside it and the
+  return's course in percent under them, at XL (the template's) Wealth's
+  stacked chart by category, whose full size opens the section at the level
+  Categories in value. **Allocation and drift** shows actual and target as
+  two share bars, each part in its category's colour, and under them each
+  top-level category of the steering tree and cash with its actual and
+  target weight, its drift, with a bar where the widget is wide enough,
+  and, in the column "≈ to target", the amount that would close the gap,
+  muted for a drift under ±5 pp ("display only, no order"): the drift in money with its sign turned (ADR-0023), never an
+  order; a category opens in place, down to its securities
+  ([below](#a-category-opened-in-place)); the plan it measures against is
+  the footer's line;
   "Edit targets →" opens the plan editor on the classification's page,
   for the tree and the view the widget measures, where the first plan is
   made too. **Snapshots** shows the latest snapshot's date, how many there are
@@ -632,6 +655,71 @@ window. A ranking orders figures; it does not say what to buy or sell.
 screenshot in this handbook comes from that dataset (`priv/demo`), never from
 a real instance.*
 
+### What the wealth consists of
+
+**Key figures** (Sprint 43; ADR-0062's amendment of 2026-12-31) says what
+your wealth is made of: one bar, a part per asset class and one for all
+cash, and under it a legend with each part's share. The classes come largest
+first, the cash last, each in the colour it has in **Allocation**.
+
+- **S** names four classes, or the three largest and one line for the
+  others together. **M** names seven, or the six largest and one line for
+  the others, and under them the period's result, TTWROR and IRR. Neither
+  repeats the total, which **Total value** shows. The "Row" names every
+  class and has the total over the bar, since its value bridge adds up to
+  it.
+- **A share** is the part's value ÷ the total including cash, at today's
+  valuation, so the shares add up to 100 %, but for the last rounded digit.
+  A security's class is the one it has in the tree **Asset class**; the
+  securities without one are the part **Unclassified**. A house, or anything
+  else that is neither a security nor a cash account here, is no part.
+- **A position without a value** is in no share. The footer counts them in
+  its warning, "4 positions without a value", so a bar that leaves something
+  out says so.
+- **A part below zero**, an overdrawn cash account for example, has its line
+  with its sign and no piece of the bar. Where the total itself is not
+  above zero, the widget says "No shares: the total is not above zero."
+- **Privacy mode** leaves the shares, which are no amounts.
+
+Your agent reads the same parts as `by_asset_class` on
+`GET /api/v1/valuation` and `GET /api/v1/views/:view_id/valuation`.
+
+### A category opened in place
+
+**Allocation and drift** answers what a drift is made of without leaving
+the dashboard (Sprint 43; ADR-0062's amendment of 2026-12-31, point 4).
+
+- **Open.** A category's name with "›" has something below it. Press it, and
+  the table shows its subcategories, then the securities filed right in it;
+  a subcategory opens the same way. The line over the table names the open
+  category with its actual and target weight.
+- **Back.** "‹ All", or "‹" with the category above, leads up one level. The
+  page stands where it stood, with the focus on the category you left.
+- **A security's row** gives in "≈ to target" the units that would close the
+  gap, and under it what they rest on: the amount, the price of one unit in
+  the base currency and the date of that price. A plus is under the target,
+  a minus over it. Units × price is the amount, but for rounding. With
+  **pro rata** in front, the security has no target of its own, and the
+  amount is its share, by value, of the category's drift. Without a price
+  the line says "no price" and no units are named; a row the plan gives no
+  drift names neither.
+- **It stays a display** (ADR-0023). Every level with a drift says "display
+  only, no order". Nothing on it creates, stores or sends one, and no fees or taxes
+  are in it.
+- **What a tile has no room for is counted.** A tile draws whole rows only,
+  up to eight categories or four securities with their line: "4 of 12 rows",
+  and **Show all rows** opens the [full size](#the-full-size) with every
+  row. The footer counts the rows at ±5 pp or more on every level of the
+  tree, whichever level is open.
+- **Nothing is remembered.** Which level is open is never stored: a page
+  opened anew starts at the top, and two of the widget on one dashboard open
+  each for itself.
+- **Privacy mode** hides units, amounts and prices; weights and drift stay.
+
+Your agent reads each position's `rebalance_quantity`, `unit_price`,
+`price_date` and `hint_basis` on
+`GET /api/v1/portfolios/:portfolio_id/allocation`.
+
 ### The full size
 
 **Enlarge**, the button of four corners in a widget's head just before
@@ -654,7 +742,9 @@ full size already.
   crashes** their XL; **Due** and **Snapshots** their M. The template's
   **Performance by category** (Performance at XL) opens its section at
   the level Categories in value, as its tile draws it; a level or a series
-  you pick there is kept while it is open, never stored.
+  you pick there is kept while it is open, never stored. A category you
+  opened in **Allocation and drift** stays open there and when you come
+  back, and every one of its rows is drawn.
 - **A chart runs across the width with its table under it.**
   **Performance** at the levels Categories and Securities, at its full
   size and as a "Row" on any dashboard, draws its chart across the width —
@@ -737,7 +827,8 @@ booking and no read changes with them.
   opens the page as it is.
 - **Back.** The browser's back returns to the dashboard, which reads
   again, so what you just saved shows; a widget's own switch or filter
-  starts again where it starts. After a save the page stays where the
+  starts again where it starts, a performance section with the view you
+  kept. After a save the page stays where the
   form is, as before: a statement saved shows its list (the first back
   then reopens the empty form, the next returns to the dashboard), and a
   snapshot made opens its comparison. The menu and the tab bar lead back

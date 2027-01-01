@@ -853,6 +853,47 @@ defmodule Portfolixir.DashboardsDocsTest do
          "gehören der Seite und werden nie gespeichert",
          "**S** zeichnet den Gesamtwert und seine Aufteilung"
        ]},
+      {"docs/handbook/overview-and-dashboards.md",
+       says: [
+         "**A performance section keeps its view** (Sprint 43;",
+         "choose **% (TTWROR)** and **Total** and press **Keep view** again",
+         "### What the wealth consists of",
+         "### A category opened in place",
+         "Which level is open is never stored"
+       ],
+       gone: ["largest drifts one level down", "for this page only; the benchmark picker"]},
+      {"docs/de/handbook/overview-and-dashboards.md",
+       says: [
+         "**Ein Abschnitt Wertentwicklung merkt sich seine Ansicht** (Sprint 43;",
+         "wähle **% (TTWROR)** und **Gesamt** und drücke **Ansicht merken** noch einmal",
+         "### Woraus das Vermögen besteht",
+         "### Eine Kategorie an Ort und Stelle geöffnet",
+         "Welche Ebene offen ist, wird nie gespeichert"
+       ],
+       gone: [
+         "größten Abweichungen eine Ebene tiefer",
+         "nur für diese Seite; die Benchmark-Auswahl"
+       ]},
+      {"docs/handbook/securities.md",
+       says: [
+         "##### The next top's band can still move",
+         "the **high so far**",
+         "**On a dashboard.** The widget **Bitcoin cycle** draws the first security"
+       ],
+       gone: [
+         "once the running cycle's low is final",
+         "Every security with the view gets a card"
+       ]},
+      {"docs/de/handbook/securities.md",
+       says: [
+         "##### Das Band des nächsten Tops kann sich noch bewegen",
+         "das **Hoch bisher**",
+         "**Auf einem Dashboard.** Das Widget **Bitcoin-Zyklus** zeichnet das erste Wertpapier"
+       ],
+       gone: [
+         "sobald das Tief des laufenden Zyklus endgültig ist",
+         "Jedes Wertpapier mit der Ansicht bekommt in der Übersicht eine Karte"
+       ]},
       # The full size, and what a foot still links (Sprint 41).
       {"docs/handbook/overview-and-dashboards.md",
        says: [

@@ -7883,7 +7883,8 @@ lässt sich nicht lesen.
   der Klassifizierung.
 - `portfolixir.views.set_buckets`
 - `portfolixir.views.valuation` — Bereichs-Zwilling von `portfolixir.portfolios.valuation`;
-  ohne `id` die Summe aller Konten (#1007).
+  ohne `id` die Summe aller Konten (#1007). Nur dieses der beiden antwortet
+  `by_asset_class`, woraus die Summe besteht.
 - `portfolixir.views.performance` — Bereichs-Zwilling von `portfolixir.portfolios.performance`.
 - `portfolixir.views.benchmark` — Bereichs-Zwilling von `portfolixir.portfolios.benchmark`.
 - `portfolixir.views.contribution` — Bereichs-Zwilling von `portfolixir.portfolios.contribution`.

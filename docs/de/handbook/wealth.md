@@ -232,7 +232,11 @@ seine Zeile driftet um ihr ganzes Gewicht. Ein Hinweis, der auf
 zwei Stellen gerundet null Stück ergibt, wird nicht gezeigt; die Drift
 bleibt. Der Hinweis modelliert
 keine Gebühren oder Steuern, und hinter ihm steht bewusst kein Order-Knopf —
-das Handeln bleibt vollständig manuell.
+das Handeln bleibt vollständig manuell. Auf einem Dashboard öffnet das
+Widget **Allokation und Drift** [dieselben Kategorien an Ort und
+Stelle](/de/handbook/overview-and-dashboards.html#eine-kategorie-an-ort-und-stelle-geöffnet)
+und nennt unter den Stücken jedes Wertpapiers den Kurs und sein Datum, auf
+denen sie beruhen.
 
 **Positions-Ziele erscheinen im Plan (ADR-0030 Schritt 2a).** Trägt der aktive
 Plan Soll-Gewichte je Position, zeigt jede solche Positions-Zeile ihr eigenes

@@ -581,14 +581,19 @@ Pressed, it shows the cycle bar under the toolbar, with two modes:
 - **Timeline** draws the cycles on the price chart: each halving as a
   vertical line, the next one as a dashed window ("Halving ≈ ‹from› –
   ‹to› (estimate)", one date when both ends fall on one day; its label
-  stands where it covers no other, inside the plot), each cycle's top ▲ and low ▼ with its date and
-  close, and the two bands. **Segments** switches the lines between them:
+  stands where it covers no other, inside the plot), each cycle's top and
+  low with its month and close under a small triangle that points at it, and
+  the two bands. The running cycle's low so far has a hollow triangle and
+  the word "provisional". A new high above its top has a hollow triangle
+  too, "High so far, day 723"; it is no top yet. **Segments** switches the
+  lines between them:
   **Top ↔ low** is on, **Top – top** and **Low – low** can be added. Each
   segment carries its days and its change; a line never runs past the last
   top or low, it continues from there as a cone into its part of the band.
 - **Aligned** lays the cycles over each other from their halving, each
   indexed to its halving day's close on a log scale, the running cycle
-  drawn strong, with the next low's band in cycle days.
+  drawn strong, with the next low's band in cycle days and the running
+  cycle's low so far and high so far by their day.
 
 While cycles are on, a range **Cycle** joins **1M** to **Max**. It runs from
 three months before the last confirmed halving to four months after the
@@ -610,7 +615,11 @@ close: in 2020–2024 a rally in March 2024 closed above the November 2021
 top, after the cycle's low, and the highest close would have picked it. The
 running cycle's top is **provisional** and counts as an anchor once a close
 after it has been 20 % below it; a higher top that falls further replaces
-it. Its low is only "so far" until the cycle closes at the next halving.
+it. Until then a close above the top is named for what it is, the **high so
+far**, with its day in the cycle: it becomes the top once a fall of 20 %
+follows it and that fall is the cycle's deepest. It moves no band. The
+running cycle's low is only "so far" until the cycle closes at the next
+halving.
 Under the chart a line counts the cycles ("Cycles: 2 complete, 1 partial,
 1 open · closes from 09/2014"): stored Bitcoin closes from the usual quote
 provider begin in September 2014, so the 2012 cycle is partial, with its
@@ -622,8 +631,9 @@ marks (provisional, from the partial cycle).
 **Reading the band.** Each coming event, the **Next low** and the **Next
 top**, has one band. It is put together from parts, one per relation that
 aims at the event (the next low from the top before it and from the last
-low; the next top from the next halving, from the last top and, once the
-running cycle's low is final, from that low). A part's time runs from its
+low; the next top from the next halving, from the last top and from the
+running cycle's low, [provisionally at
+first](#the-next-tops-band-can-still-move)). A part's time runs from its
 starting point plus the shortest to plus the longest such interval in the
 stored cycles. Its price runs from the last cycle's factor ("the shrinking
 stops") to that factor shrunk once more at the same rate ("it goes on as
@@ -633,10 +643,35 @@ two past observations; with only one, a band would be a point. The
 disclosure **Bands and their parts** lists each band and each part with
 where it is read from, its n, its window, its price range, **Where the ways
 agree** and its state, or why a part is missing ("waits until the open
-window's top anchors (a fall of 20 %)"). A state is read from the stored
-closes: **open** before the window starts, **running** while it has started
+window's top anchors (a fall of 20 %)"). Two rows at its end name the
+running cycle's **Low so far**, with its fall from the top and its days
+after it, and, where there is one, its **High so far**. A state is read
+from the stored closes: **open** before the window starts, **running** while
+it has started
 and no close has entered the band, **reached** once one has, **missed** when
-the window ended without one.
+the window ended without one. "no state: an input lies after its window"
+stands where a close the band is built from is not older than its window:
+such a band cannot be read against those closes.
+
+##### The next top's band can still move
+
+The next low has a band with an end. As long as stored closes reach no
+further than that end, the running cycle's low may still be coming, and the
+part **Low → top** "waits for the end of the next low's band, then starts
+from the low so far". From the first stored close after it, the part starts
+from the low so far, and everything that rests on it says **provisional**:
+the next top's state ("open · provisional"), its band's label on the chart,
+the low itself and the part, "from the low so far of 2026-08". On the
+timeline the cone of **Top ↔ low** goes on from that low into the part.
+
+- **What can change.** A lower close becomes the low so far and moves the
+  part, and with it the next top's band, where the ways agree and its
+  state. The state is missing once the new low is not older than the band's
+  window. At the next halving the low is final and the mark goes.
+- **What does not.** The part is one more way to the same event, so it can
+  only widen the next top's band, never narrow it. The next low's band does
+  not move for a lower low, and the interval table takes none of it: a low
+  that is not final is no observation.
 
 The band is **not a forecast**. It is arithmetic on two or three stored
 cycles, applied to today's starting points, with its n and both ends shown:
@@ -650,17 +685,21 @@ app never computes what a band would have said in an earlier cycle: that
 would replay the rule on a history it was not there for (level (d) of the
 scope ladder).
 
-**The cycle card on the Overview.** Every security with the view gets a
-card "‹Name› cycle" (for example **Bitcoin cycle**) on the Overview, ordered
-by name: the **Next low** and the **Next top** with their windows, price
-ranges, states and their parts' n, under the sentence that the range is
-not a forecast. **Open in chart** opens the security's chart with cycles on
-and the range **Cycle** in one click.
+**On a dashboard.** The widget **Bitcoin cycle** draws the first security
+with the view, by name: the day in the cycle, the **Next low** and the
+**Next top** with their windows, price ranges, states and their parts' n,
+the low so far, and the closes since the last halving under both bands. Its
+"provisional" is the chart's ([the widget
+guide](/guides/widgets.html#bitcoin-cycle)). Before your first booking,
+while the Overview still shows the first steps, every security with the view
+has a card "‹Name› cycle" there instead, ordered by name, with the same two
+bands; **Open in chart** opens the security's chart with cycles on and the
+range **Cycle** in one click.
 
 **Privacy mode** hides the prices, because a price is an amount: the chart stays in its percent view
 as every security chart does, a top's or a low's label names its month and
 no close, a band's label its kind, dates, agreement and state, and the price
-ranges in the disclosure and on the Overview card are bars. Days, changes,
+ranges in the disclosure, on the widget and on the card are bars. Days, changes,
 factors, n and states stay, and **Aligned** keeps its index axis.
 
 The same cycles reach an agent over the API and MCP
