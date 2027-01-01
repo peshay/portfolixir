@@ -21597,11 +21597,6 @@ msgstr "Früher zurück"
 msgid "Couldn't load the comparison."
 msgstr "Der Vergleich konnte nicht geladen werden."
 
-#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:346
-#, elixir-autogen, elixir-format
-msgid "Each column is a fall of the crash benchmark, from its high to its low, the newest first. “Fell” is the price return in EUR between those two days, “Recovered” the rise from the security's own low to three months after the benchmark's, over the days until its old price was back. GET /api/v1/crashes/comparison."
-msgstr "Jede Spalte ist ein Rückgang der Crash-Benchmark, vom Hoch bis zum Tief, der neueste zuerst. „Gefallen“ ist die Kursrendite in EUR zwischen diesen beiden Tagen, „Erholt“ der Anstieg vom eigenen Tief des Wertpapiers bis drei Monate nach dem der Benchmark, darunter die Tage, bis sein alter Kurs zurück war. GET /api/v1/crashes/comparison."
-
 #: lib/portfolixir_web/live/dashboard/widgets/dips.ex:229
 #: lib/portfolixir_web/live/dashboard/widgets/dips.ex:235
 #: lib/portfolixir_web/live/dashboard/widgets/dips.ex:283
@@ -21927,3 +21922,8 @@ msgstr "Die Kurse beginnen erst nach dem Hoch am %{date}"
 #, elixir-autogen, elixir-format
 msgid "Comparison of the falls, scrollable"
 msgstr "Vergleich der Rückgänge, scrollbar"
+
+#: lib/portfolixir_web/live/dashboard/widgets/dips.ex:346
+#, elixir-autogen, elixir-format
+msgid "Each column is a fall of the crash benchmark, from its high to its low, the newest first. “Fell” is the price return in EUR between those two days, “Recovered” the rise from the security's own low to three months after the benchmark's, over the days from that low until its old price was back. A minus there says that it ends below that low, also where the old price was back in between. GET /api/v1/crashes/comparison."
+msgstr "Jede Spalte ist ein Rückgang der Crash-Benchmark, vom Hoch bis zum Tief, der neueste zuerst. „Gefallen“ ist die Kursrendite in EUR zwischen diesen beiden Tagen, „Erholt“ der Anstieg vom eigenen Tief des Wertpapiers bis drei Monate nach dem der Benchmark, darunter die Tage von seinem Tief, bis sein alter Kurs zurück war. Ein Minus heißt: Am Ende steht es unter diesem Tief, auch wenn der alte Kurs zwischendurch zurück war. GET /api/v1/crashes/comparison."

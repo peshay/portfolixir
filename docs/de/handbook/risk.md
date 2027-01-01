@@ -144,8 +144,11 @@ voller Größe.
 
 - **Gefallen** zeigt die Kursrendite jedes Wertpapiers in EUR vom Hoch des
   Rückgangs bis zu dessen Tief. **Erholt** zeigt den Anstieg vom eigenen Tief
-  über drei Monate und darunter die Tage, bis der alte Kurs wieder erreicht
-  war, oder **noch nicht**.
+  über drei Monate und darunter die Tage von diesem Tief, bis der alte Kurs
+  wieder erreicht war, oder **noch nicht**. Ein Minus dort ist kein Fehler: Am
+  Ende der drei Monate, oder heute, steht das Wertpapier unter diesem Tief,
+  auch wenn sein alter Kurs zwischendurch zurück war. **0 Tage** hat eines,
+  das nie unter seinen alten Kurs fiel.
 - **Ab 5 %** nimmt Dips und Crashes, **Ab 10 %** nur Crashes; **Im Depot**
   und **Katalog** wählen die Wertpapiere.
 - **Die letzte Spalte zählt.** „Weniger gefallen“ sagt, in wie vielen
