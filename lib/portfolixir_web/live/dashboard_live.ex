@@ -46,9 +46,9 @@ defmodule PortfolixirWeb.DashboardLive do
     dashboard on its period; a value that is no period, or one not yet
     begun, opens 1J. A pick is
     remembered per browser (the `PeriodMemory` hook under the key
-    `dashboard.period`, as Wealth keeps its own), so a dashboard opened
-    without one in its address reopens it; a switch to another dashboard
-    on the same page keeps it and writes it into the new address. Each
+    `dashboard.period`), so a dashboard opened without one in its address
+    reopens it; a switch to another dashboard on the same page keeps it
+    and writes it into the new address. Each
     widget follows it, or the period its ⋯ menu pinned (`settings.period`,
     stored through the journaled replace with the lock_version read; a
     stale one shows the stored dashboard), and its frame says which
@@ -5425,13 +5425,7 @@ defmodule PortfolixirWeb.DashboardLive do
     <a id={"dashboard-wealth-card" <> @uid} href={@href} class="widget-total">
       <span class="visually-hidden"><%= @card.name || gettext("Everything") %></span>
       <Widget.figure size={@size} value_class="widget-total__figure">
-        <span
-          id={"count-wealth-card" <> @uid}
-          class="count-up"
-          phx-hook="CountUp"
-          data-count-to={Format.amount_attribute(@card.valuation.total_with_cash)}
-          data-decimals="2"
-        ><span data-count-digits><%= Format.money(@card.valuation.total_with_cash) %></span></span>
+        <span data-role="total-digits"><%= Format.money(@card.valuation.total_with_cash) %></span>
         <:unit><span class="value-suffix"><%= @card.valuation.base_currency %></span></:unit>
       </Widget.figure>
     </a>

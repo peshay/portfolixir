@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # That a dashboard hands over the answer of its period and its view is
   # test/portfolixir_web/live/dashboard_contribution_widget_test.exs; what the
   # stylesheet makes of the markup is measured by
-  # test/browser/wealth_starters_test.exs. Every name and figure is synthetic.
+  # test/browser/section_widgets_test.exs. Every name and figure is synthetic.
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]

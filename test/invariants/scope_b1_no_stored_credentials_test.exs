@@ -78,7 +78,7 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
     {"lib/portfolixir_web/layout_view.ex", "setItem(key"} =>
       {[
          ~s(var key = this.el.dataset.storageKey || "securities.columns";),
-         ~s(var key = this.el.dataset.storageKey || "wealth.period";),
+         "var key = this.el.dataset.storageKey;",
          "function store(key, value) {"
        ],
        "a table's columns, a page's period, the theme and its accent: the name is the " <>
@@ -138,7 +138,7 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
     test "every name lib/ keeps a value under is read, and none names a credential",
          %{keys: keys, unread: unread} do
       for key <- ~w(default_view_id live_socket_id portfolixir_locale portfolixir-theme
-                    wealth.period wealth.holdings.columns) do
+                    dashboard.period wealth.holdings.columns) do
         assert key in keys, "the scan did not see #{key}; the extraction is broken"
       end
 

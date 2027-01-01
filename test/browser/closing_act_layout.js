@@ -271,20 +271,27 @@ async function topbarTitles(browser) {
   check(errors.length === 0, "at 390 px: " + errors.join("; "));
 }
 
+// Presses a level of the section „Performance“ and waits for its legend, or at
+// „total“ for its line.
+async function pressLevel(page, level) {
+  await page.click("[data-role='performance-level'] button[phx-value-level='" + level + "']");
+  await page.waitForSelector("[data-role='performance-level'] button[phx-value-level='" + level + "'][aria-pressed='true']");
+  await page.waitForSelector(level === "total" ? "#dashboard-performance-figure" : "#stack-legend-section tbody tr");
+  await settle(page);
+}
+
 // Sprint 27's closing act on the stacked chart (I23), the design critic's
 // D1, D2 and D5: at 390 px, the category stack and a drilled category keep
 // every legend figure inside the legend's box and the page, the axis
-// labels are 9 CSS px, and a drill leaves the focus on the breadcrumb.
+// labels are 12 CSS px, and a drill leaves the focus on the breadcrumb.
 async function stackPhone(browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   const errors = [];
-  for (const path of args.paths) {
-    await ready(page, path);
-    await page.waitForSelector("#stack-legend tbody tr");
+  const legend = async (at) => {
     await nextFrame(page);
     const m = await page.evaluate(() => {
-      const legend = document.querySelector("#stack-legend");
+      const legend = document.querySelector("#stack-legend-section");
       const box = legend.getBoundingClientRect();
       const width = document.documentElement.clientWidth;
       const cells = Array.from(legend.querySelectorAll("td.num")).map((cell) => {
@@ -293,36 +300,42 @@ async function stackPhone(browser) {
       });
       // The axis's values stand in the plot's gutter as HTML in the
       // interface's type (the chart language, rule 5; Sprint 38 K3).
-      const label = document.querySelector("#performance-figure-stack .chart-plot__value");
+      const label = document.querySelector("#performance-figure-stack-section .chart-plot__value");
       return {
+        rows: legend.querySelectorAll("tbody tr").length,
         scroll: legend.scrollWidth - legend.clientWidth,
         page: document.documentElement.scrollWidth - width,
         outside: cells.filter((c) => c.right > Math.min(box.right, width) + 0.5 || c.left < box.left - 0.5),
         axis: label ? parseFloat(window.getComputedStyle(label).fontSize) : null
       };
     });
-    if (m.scroll > 0) errors.push(path + ": the legend scrolls " + JSON.stringify(m.scroll));
-    if (m.page > 0) errors.push(path + ": the page scrolls sideways by " + m.page);
-    if (m.outside.length > 0) {
-      errors.push(path + ": figures outside the legend " + JSON.stringify(m.outside));
-    }
-    if (m.axis === null || Math.abs(m.axis - 12) > 0.25) errors.push(path + ": the axis label is " + m.axis + " px");
-  }
+    console.error(at + " " + JSON.stringify(m));
+    if (m.scroll > 0) errors.push(at + ": the legend scrolls " + JSON.stringify(m.scroll));
+    if (m.page > 0) errors.push(at + ": the page scrolls sideways by " + m.page);
+    if (m.outside.length > 0) errors.push(at + ": figures outside the legend " + JSON.stringify(m.outside));
+    if (m.axis === null || Math.abs(m.axis - 12) > 0.25) errors.push(at + ": the axis label is " + m.axis + " px");
+    return m.rows;
+  };
+  await ready(page, args.path);
+  await page.waitForSelector("#stack-legend-section tbody tr");
+  await settle(page);
+  await legend("the categories");
   // D5: a drill by keyboard leaves the focus on the breadcrumb's current
   // item, not on <body>.
-  await ready(page, args.paths[0]);
-  await page.waitForSelector(".stack-legend__drill");
-  await page.focus(".stack-legend__drill");
+  await page.locator("#stack-legend-section .stack-legend__drill", { hasText: args.category }).focus();
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    () => document.activeElement && document.activeElement.id === "stack-crumbs-current",
+    () => document.activeElement && document.activeElement.id === "stack-crumbs-current-section",
     null,
     { timeout: 5000 }
   ).catch(() => {});
   const focused = await page.evaluate(() => document.activeElement && document.activeElement.id);
-  if (focused !== "stack-crumbs-current") {
+  if (focused !== "stack-crumbs-current-section") {
     errors.push("after a drill the focus is on " + JSON.stringify(focused));
   }
+  await pressLevel(page, "security");
+  const listed = await legend("the drilled category's securities");
+  if (listed !== args.securities) errors.push("the drilled category lists " + listed + " securities, not its " + args.securities);
   await leave(context);
   check(errors.length === 0, "at 390 px: " + errors.join("; "));
 }
@@ -343,7 +356,7 @@ async function stackBarEdge(browser) {
     ]);
     const page = await context.newPage();
     await ready(page, args.path);
-    await page.waitForSelector("#stack-legend tbody tr");
+    await page.waitForSelector("#stack-legend-section tbody tr");
     await nextFrame(page);
     // In Inter and in the fallback font (fonts.js).
     await eachFont(page, async (font) => {
@@ -353,8 +366,8 @@ async function stackBarEdge(browser) {
           return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, mid: (r.top + r.bottom) / 2 };
         };
         return {
-          labels: ["#stack-level-label", "label[for='stack-classification']", "#stack-sort-label"].map(box),
-          controls: ["[data-role='stack-level']", "#stack-classification", "[data-role='stack-sort']"].map(box),
+          labels: ["label[for='stack-classification-section']", "#stack-sort-label-section"].map(box),
+          controls: ["#stack-classification-section", "[data-role='stack-sort']"].map(box),
           bar: box("[data-role='stack-bar']"),
           page: document.documentElement.scrollWidth - document.documentElement.clientWidth
         };
@@ -393,14 +406,12 @@ async function stackBarEdge(browser) {
 // The owner's report of 2026-11-11: switching the level from Total to
 // Categories moved the level's control from the bar's right edge to its
 // left one. Measured at every width from the desktop to the phone, in both
-// languages: at Total and at Categories the level's label starts at the
-// bar's left edge, and while the bar is no label column (A) the level's
-// control starts at the same place at both levels, so a switch leaves it
-// where it was. In the label column the control follows the column's
-// width, the longest label's (DESIGN.md, "Labelled controls start on one
-// edge"), so there it is not compared. A breadcrumb only exists where it
-// has a step to show.
-async function stackBarSwitch(browser) {
+// languages: pressed from Total to Categories, the level's control in the
+// section's head stays where it was. The section keeps neither of the two, so
+// „Ansicht merken“, which stands after the control wherever the section shows
+// another view than the kept one, stands there at both. A breadcrumb only
+// exists where it has a step to show.
+async function levelSwitch(browser) {
   const errors = [];
   const widths = [1200, 1100, 1024, 900, 390];
   const host = new URL(base).hostname;
@@ -410,38 +421,32 @@ async function stackBarSwitch(browser) {
       { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
     ]);
     const page = await context.newPage();
+    await ready(page, args.path);
     // Per width and font (fonts.js), each level's measure.
     const seen = {};
-    for (const [level, path] of Object.entries(args.paths)) {
-      await ready(page, path);
-      await page.waitForSelector("[data-role='stack-level']");
-      if (level !== "total") await page.waitForSelector("#stack-legend tbody tr");
-      await settle(page);
+    for (const level of ["total", "category"]) {
+      await pressLevel(page, level);
       for (const width of widths) {
         await resize(page, width);
         await eachFont(page, async (font) => {
           const m = await page.evaluate(() => {
-            const left = (selector) => document.querySelector(selector).getBoundingClientRect().left;
-            const bar = left("[data-role='stack-bar']");
+            const tile = document.querySelector("#dashboard-performance-section").getBoundingClientRect();
+            const control = document.querySelector("[data-role='performance-level']").getBoundingClientRect();
             return {
-              label: left("#stack-level-label") - bar,
-              control: left("[data-role='stack-level']") - bar,
-              column: getComputedStyle(document.querySelector("[data-role='stack-bar'] .control-bar__controls")).display === "grid",
+              left: control.left - tile.left,
+              top: control.top - tile.top,
               crumbs: document.querySelectorAll("[data-role='stack-crumbs']").length
             };
           });
           const at = locale + " at " + width + " px in " + font.name;
           (seen[at] ||= {})[level] = m;
-          if (Math.abs(m.label) > 1) {
-            errors.push(at + ", " + level + ": the level's label starts " + m.label + " px from the bar's left edge");
-          }
-          if (level === "total" && m.crumbs !== 0) errors.push(at + ", " + level + ": an empty breadcrumb is rendered");
+          if ((m.crumbs === 0) !== (level === "total")) errors.push(at + ", " + level + ": " + m.crumbs + " breadcrumbs are rendered");
         });
       }
     }
     for (const [at, { total, category }] of Object.entries(seen)) {
-      if (!total.column && !category.column && Math.abs(total.control - category.control) > 1) {
-        errors.push(at + ": the level's control moves from " + total.control + " to " + category.control + " px");
+      for (const edge of ["left", "top"]) {
+        if (Math.abs(total[edge] - category[edge]) > 1) errors.push(at + ": the level's control moves from " + total[edge] + " to " + category[edge] + " px from the section's " + edge);
       }
     }
     console.error(JSON.stringify(seen));
@@ -456,7 +461,7 @@ const CASES = {
   topbar_titles: topbarTitles,
   stack_phone: stackPhone,
   stack_bar_edge: stackBarEdge,
-  stack_bar_switch: stackBarSwitch
+  level_switch: levelSwitch
 };
 
 (async () => {

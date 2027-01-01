@@ -17,6 +17,8 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   # only, no external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.DashboardFixtures, only: [section_path!: 2, starter_path!: 1]
+
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
@@ -26,6 +28,7 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Classifications
   alias Portfolixir.Classifications.Classification
@@ -73,7 +76,7 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   # `ux-design-2026-11-12-sprint29/06-control-bar`, inventory §1 row 1).
   #
   # User story:
-  # As the operator choosing the stack's level, classification and sort,
+  # As the operator choosing the stack's classification and sort,
   # I want the stacked chart's bar to look exactly as it did once it is
   # built from the shared bar of labelled controls,
   # so that the component every other bar moves to is the one I already
@@ -98,10 +101,10 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   # As the operator choosing an option by keyboard or by finger,
   # I want the one I am on and the one that holds to be seen, and none to
   # move or to be missed,
-  # so that I pick a period without aiming twice.
+  # so that I pick a level without aiming twice.
   #
   # Acceptance criteria:
-  # - A focused option of the period draws the 2 px accent ring 2 px off; the
+  # - A focused option of the level draws the 2 px accent ring 2 px off; the
   #   chosen one, and only it, is filled in the accent colour; no choice
   #   changes the width of an option.
   # - Under a finger, on a phone (390 px) and on a tablet (1024 px), every
@@ -123,7 +126,7 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
 
     {result, output} =
       run!("stack_bar_layout", base_url, %{
-        path: "/portfolio?level=category&tree=#{tree.id}",
+        path: section_path!("performance", %{"mode" => "value", "level" => "category"}),
         locales: locales()
       })
 
@@ -135,23 +138,22 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   # ④ and ⑤, answer C; plan D-6).
   #
   # User story:
-  # As the operator reading Wealth's Total in „Wert“ on a wide window and
-  # on a phone,
-  # I want the axis switch to join the bar on the bar's own edge, and the
+  # As the operator reading the section „Performance“ at „Gesamt“ in „Wert“ on
+  # a wide window and on a phone,
+  # I want the axis switch to stand on the bar's own edge, and the
   # axis-break mark at the chart's foot at every width,
   # so that the new control moves nothing else and the mark is never cut
   # off or hidden under a value.
   #
   # Acceptance criteria:
-  # - At „Gesamt“ in „Wert“ the bar holds „Level“ and „Axis“; in English
-  #   and in German, in Inter and in DejaVu Sans, it is one line at 1200 and
-  #   900 px, the label column at 1024 px and labels above at 390 and
-  #   320 px (the stack's fold 780 and floor 380 hold); no control leaves
-  #   the bar, and the page never scrolls sideways.
+  # - At „Gesamt“ in „Wert“ the bar holds „Axis“; in English and in German,
+  #   in Inter and in DejaVu Sans, it is one line at 1200 and 900 px, the
+  #   label column at 1024 px and the label above at 390 and 320 px (the
+  #   stack's fold 780 and floor 380 hold); the control does not leave the bar,
+  #   and the page never scrolls sideways.
   # - The mark is 15 × 13 CSS px at every width, centred on the bottom grid
-  #   line: from the plot's left edge while the values stand in the gutter
-  #   (1200 px), in the gutter with its right edge on the plot's while they
-  #   stand inside the plot (390 px, ⑤).
+  #   line, from the plot's left edge: the values stand in the gutter at every
+  #   width (Sprint 39 A1).
   test "the axis switch keeps the bar's fold and floor; the mark sits at the plot's foot",
        %{base_url: base_url} do
     world = base_world(name: "Bar Axis", cash_name: "Giro", depot_name: "Depot")
@@ -168,7 +170,10 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
     ])
 
     {result, output} =
-      run!("stack_axis_layout", base_url, %{path: "/portfolio?level=total", locales: locales()})
+      run!("stack_axis_layout", base_url, %{
+        path: section_path!("performance", %{"mode" => "value", "level" => "total"}),
+        locales: locales()
+      })
 
     assert result == %{"ok" => true}, output
   end
@@ -487,7 +492,7 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
     Enum.flat_map(routes, fn path ->
       cond do
         not String.contains?(path, ":") ->
-          [path | extra_addresses(path)]
+          [path]
 
         (list = address(path)) != [] ->
           list
@@ -500,11 +505,6 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
       end
     end)
   end
-
-  # Wealth's stacked chart, whose bar shows once the value series stands
-  # at a stacked level.
-  defp extra_addresses("/portfolio"), do: ["/portfolio?level=category"]
-  defp extra_addresses(_path), do: []
 
   # The seed's most sold security (its Trades tab holds the sale's
   # comparison) and its first classification.
@@ -527,12 +527,20 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   end
 
   # Sprint 31 D3: the seed stores no dashboard; the template's copy gives
-  # `/dashboards/:id` one.
+  # `/dashboards/:id` one. Beside it the starters whose widgets have a bar, and
+  # the stacked chart's, which shows once the value series stands at a stacked
+  # level; and the allocation of a view without a plan, which says so.
   defp address("/dashboards/:id") do
     {:ok, board} =
       Portfolixir.Dashboards.copy_template(Portfolixir.Actor.owner_ui(), "overview", %{})
 
-    ["/dashboards/#{board.id}"]
+    [
+      "/dashboards/#{board.id}",
+      starter_path!("holdings"),
+      starter_path!("allocation_targets"),
+      starter_path!("allocation_targets") <> "?scope=#{hd(Buckets.list_views()).id}",
+      section_path!("performance", %{"mode" => "value", "level" => "category"})
+    ]
   end
 
   defp address(_path), do: []

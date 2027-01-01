@@ -306,16 +306,17 @@ defmodule PortfolixirWeb.LayoutView do
               }
             };
 
-            // Wealth's period, remembered per browser (#1432, plan
-            // amendment D-A1), with ColumnPrefs' storage rules: every read
-            // and write in try/catch, so blocked or absent storage leaves
-            // the page at 1 year and breaks nothing. On an address that
-            // names no period the kept one is asked for (the server
-            // validates it as any arrival); each pick is kept as its
-            // address pairs. Nothing of it is stored on the server.
+            // A page's period, remembered per browser under the key its
+            // element names (#1432, plan amendment D-A1), with ColumnPrefs'
+            // storage rules: every read and write in try/catch, so blocked
+            // or absent storage leaves the page at its own period and breaks
+            // nothing. On an address that names no period the kept one is
+            // asked for (the server validates it as any arrival); each pick
+            // is kept as its address pairs. Nothing of it is stored on the
+            // server.
             Hooks.PeriodMemory = {
               mounted: function () {
-                var key = this.el.dataset.storageKey || "wealth.period";
+                var key = this.el.dataset.storageKey;
 
                 if (this.el.dataset.addressed !== "true") {
                   var raw = null;
@@ -2215,129 +2216,6 @@ defmodule PortfolixirWeb.LayoutView do
                 }
                 var fallback = this.el.getAttribute("data-focus-fallback");
                 return fallback ? document.querySelector(fallback) : null;
-              }
-            };
-
-            // The count-up hook (owner decision 2026-08-05, DESIGN.md →
-            // Motion): a cosmetic count-up to an already-known final value.
-            // requestAnimationFrame drives the count, Intl.NumberFormat
-            // formats each frame, and the accent bar beneath reports the
-            // count's real progress. The hook reads prefers-reduced-motion
-            // before the first frame: under `reduce` the settling state does
-            // not occur — the final value renders immediately.
-            Hooks.CountUp = {
-              mounted: function () {
-                this.lastValue = null;
-                this.frame = null;
-                // A preference flip mid-count cancels the animation and snaps
-                // to the final value (the settling state must not occur under
-                // reduce).
-                this.mq = window.matchMedia
-                  ? window.matchMedia("(prefers-reduced-motion: reduce)")
-                  : null;
-                var self = this;
-                this.onMqChange = function (e) {
-                  if (e.matches) self.finish();
-                };
-                if (this.mq && this.mq.addEventListener) {
-                  this.mq.addEventListener("change", this.onMqChange);
-                }
-                this.animate();
-              },
-              updated: function () { this.animate(); },
-              destroyed: function () {
-                if (this.frame) cancelAnimationFrame(this.frame);
-                if (this.mq && this.mq.removeEventListener) {
-                  this.mq.removeEventListener("change", this.onMqChange);
-                }
-              },
-              reduceMotion: function () {
-                return this.mq ? this.mq.matches : false;
-              },
-              finish: function () {
-                if (this.frame) cancelAnimationFrame(this.frame);
-                this.frame = null;
-                if (this.settle) this.settle();
-              },
-              animate: function () {
-                var el = this.el;
-                var digits = el.querySelector("[data-count-digits]");
-                if (!digits) return;
-
-                var target = parseFloat(el.getAttribute("data-count-to"));
-                if (isNaN(target)) return;
-
-                // #1169 (pick N1 B, the owner's pick of 2026-10-09): a first
-                // value is painted as it is; a count runs only from one
-                // received figure to the next (Wealth's re-value in place),
-                // so no frame shows a figure the ledger never produced.
-                var from = this.lastValue === null ? target : this.lastValue;
-                this.lastValue = target;
-                if (from === target || this.reduceMotion()) return;
-
-                // The server-rendered text is the value of record; frames
-                // approximate it and the last frame restores it exactly. The
-                // slot's final footprint is pinned before the first frame so
-                // a growing digit count cannot reflow the neighbours
-                // (UX-DR20 reserved footprint).
-                var finalText = digits.textContent;
-                digits.style.display = "inline-block";
-                digits.style.minWidth = digits.offsetWidth + "px";
-                var decimals = parseInt(el.getAttribute("data-decimals") || "2", 10);
-                var lang = document.documentElement.lang || "en";
-                var fmt = null;
-                try {
-                  fmt = new Intl.NumberFormat(lang, {
-                    minimumFractionDigits: decimals,
-                    maximumFractionDigits: decimals
-                  });
-                } catch (e) { fmt = null; }
-
-                if (this.frame) cancelAnimationFrame(this.frame);
-
-                var bar = el.querySelector(".count-up__bar");
-                if (!bar) {
-                  bar = document.createElement("span");
-                  bar.className = "count-up__bar";
-                  bar.setAttribute("aria-hidden", "true");
-                  el.appendChild(bar);
-                }
-
-                el.classList.add("is-settling");
-                el.setAttribute("aria-busy", "true");
-
-                var duration = 600;
-                var start = null;
-                var self = this;
-
-                this.settle = function () {
-                  self.settle = null;
-                  digits.textContent = finalText;
-                  digits.style.minWidth = "";
-                  el.classList.remove("is-settling");
-                  el.setAttribute("aria-busy", "false");
-                  bar.classList.add("is-done");
-                  setTimeout(function () {
-                    if (bar.parentNode) bar.parentNode.removeChild(bar);
-                  }, 300);
-                };
-
-                function step(ts) {
-                  if (start === null) start = ts;
-                  var t = Math.min((ts - start) / duration, 1);
-                  var eased = 1 - Math.pow(1 - t, 3);
-                  var current = from + (target - from) * eased;
-                  digits.textContent = fmt ? fmt.format(current) : current.toFixed(decimals);
-                  bar.style.width = (t * 100).toFixed(1) + "%";
-                  if (t < 1) {
-                    self.frame = requestAnimationFrame(step);
-                  } else {
-                    self.frame = null;
-                    if (self.settle) self.settle();
-                  }
-                }
-
-                this.frame = requestAnimationFrame(step);
               }
             };
 

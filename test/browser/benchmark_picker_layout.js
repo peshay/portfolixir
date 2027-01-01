@@ -1,4 +1,4 @@
-// Holdings' benchmark picker at 1200 and 390 px (Sprint 29, the closing act
+// The benchmark picker of „Performance“ at 1200 and 390 px (Sprint 29, the closing act
 // of #1416; board ux-design-2026-11-12-sprint29/02 ① and ⑥), driven in a
 // real Chromium by test/browser/benchmark_picker_layout_test.exs, which
 // boots the endpoint and passes the page's URL as one JSON argument. It
@@ -21,9 +21,7 @@
 // learnt the open state only from the `toggle` event (dispatched later, in
 // a task of its own) folded shut when a load landed between the click and
 // that event. Holding the loads and placing the click makes the case
-// happen on every run instead of on a slow one. The custom range's popover
-// beside the picker ("Custom range…", the PopoverDisclosure hook) is
-// opened under the same race once, at 1200 px.
+// happen on every run instead of on a slow one.
 //
 // Prints one JSON object on stdout: {"ok": true} or {"ok": false, "error":
 // "...", "seen": {...}}; the exit status is 0 either way unless the browser
@@ -127,30 +125,30 @@ async function holdLoads(page) {
 }
 
 // Runs in the page: the next LiveView message that carries a load (a
-// `diff`) first clicks the summary of the disclosure `selector` names,
-// then reaches LiveView, so the disclosure opens and the load's patch
-// lands in one task, before the click's `toggle` event. Phoenix's
-// transport hands each message to `socket.onConnMessage`, looked up at
-// each call.
-function clickBeforeNextLoad(selector) {
+// `diff`) first clicks the picker's summary, then reaches LiveView, so the
+// picker opens and the load's patch lands in one task, before the click's
+// `toggle` event. Phoenix's transport hands each message to
+// `socket.onConnMessage`, looked up at each call.
+function clickBeforeNextLoad(picker) {
   const socket = window.liveSocket.socket;
   const receive = socket.onConnMessage;
   socket.onConnMessage = function (event) {
     const [, , topic, kind] = typeof event.data === "string" ? JSON.parse(event.data) : [];
     if (typeof topic === "string" && topic.startsWith("lv:") && kind === "diff") {
       socket.onConnMessage = receive;
-      document.querySelector(selector + " > summary").click();
-      window.__disclosureClicked = true;
+      document.querySelector(picker + " > summary").click();
+      window.__pickerClicked = true;
     }
     return receive.call(this, event);
   };
 }
 
-// Opens Holdings at `width` with the disclosure `selector` names clicked
-// as the first load lands, waits until the page settles, and answers the
-// page, its context and the errors so far; `open` says whether the
-// disclosure is still open.
-async function openWhileLoading(browser, width, selector, name) {
+const PICKER = "[data-role=benchmark-picker]";
+
+// Opens the page at `width` with the picker clicked as the first load lands,
+// waits until the page settles, and answers the page, its context and the
+// errors so far; `open` says whether the picker is still open.
+async function openWhileLoading(browser, width) {
   const phone = width < 600;
   const context = await browser.newContext({
     viewport: { width, height: phone ? 844 : 900 },
@@ -162,17 +160,17 @@ async function openWhileLoading(browser, width, selector, name) {
   const loads = await holdLoads(page);
   await visit(page, args.url);
   await page.waitForSelector("[data-phx-main].phx-connected");
-  await page.evaluate(clickBeforeNextLoad, selector);
+  await page.evaluate(clickBeforeNextLoad, PICKER);
   loads.release();
   const settled = await settle(page);
-  const { open, clicked } = await page.$eval(selector, (disclosure) => ({
-    open: disclosure.open,
-    clicked: window.__disclosureClicked === true
+  const { open, clicked } = await page.$eval(PICKER, (picker) => ({
+    open: picker.open,
+    clicked: window.__pickerClicked === true
   }));
   const errors = [];
-  if (!clicked) errors.push(width + " px: no load landed as " + name + " opened, so the case is not measured");
+  if (!clicked) errors.push(width + " px: no load landed as the picker opened, so the case is not measured");
   if (!settled.settled) errors.push(width + " px: the page did not settle (" + settled.pending.join(", ") + ")");
-  if (!open) errors.push(width + " px: " + name + " closed when the page's loads landed");
+  if (!open) errors.push(width + " px: the picker closed when the page's loads landed");
   return { context, page, open, errors };
 }
 
@@ -180,7 +178,7 @@ async function run(browser) {
   const errors = [];
   const seenAll = {};
   for (const width of [1200, 390]) {
-    const opened = await openWhileLoading(browser, width, "[data-role=benchmark-picker]", "the picker");
+    const opened = await openWhileLoading(browser, width);
     errors.push(...opened.errors);
     if (opened.open) {
       const seen = await measure(opened.page);
@@ -189,11 +187,6 @@ async function run(browser) {
     }
     await leave(opened.context);
   }
-  // The custom range's popover beside it (PopoverDisclosure) under the
-  // same race; one width, since only the hook is checked.
-  const range = await openWhileLoading(browser, 1200, "#period-custom", "the custom range's popover");
-  errors.push(...range.errors);
-  await leave(range.context);
   return { errors, seen: seenAll };
 }
 

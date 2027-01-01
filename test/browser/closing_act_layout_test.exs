@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   # only, no external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.DashboardFixtures, only: [section_path!: 2]
   import Portfolixir.StoredRows, only: [store_past_changeset!: 1]
 
   import Portfolixir.WorldFixtures,
@@ -181,11 +182,10 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   # so that the value, share and change do not scroll out of the legend.
   #
   # Acceptance criteria:
-  # - At 390 px, on /portfolio?level=category and on a drilled category
-  #   (/portfolio?level=security&category=…) whose securities carry long
-  #   names, the legend does not scroll on its own, every figure cell lies
-  #   inside the legend's box and the viewport, and the page does not scroll
-  #   sideways.
+  # - At 390 px, in the section „Performance“ at „Kategorien“ and in a drilled
+  #   category whose securities carry long names, the legend does not scroll
+  #   on its own, every figure cell lies inside the legend's box and the
+  #   viewport, and the page does not scroll sideways.
   # - The stack's axis labels are 12 CSS px, the chart language's type
   #   (ADR-0062's amendment of 2026-12-08, rule 5; Sprint 38 K3 replaced
   #   the 9 px labels drawn in the plot's view box).
@@ -212,10 +212,9 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
 
     result =
       run!("stack_phone", base_url, %{
-        paths: [
-          "/portfolio?level=category&tree=#{tree.id}",
-          "/portfolio?level=security&tree=#{tree.id}&category=#{category.id}"
-        ]
+        path: stack_path!(),
+        category: "Growth",
+        securities: 2
       })
 
     assert result == %{"ok" => true}
@@ -226,18 +225,17 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   # board 07 ④; DESIGN.md "Labelled controls start on one edge".
   #
   # User story:
-  # As the operator choosing the stack's level, classification and sort on
-  # a phone,
-  # I want the three controls to start on one edge when the bar wraps,
+  # As the operator choosing the stack's classification and sort on a phone,
+  # I want the two controls to start on one edge when the bar wraps,
   # so that they read as one column, not offset by their labels' widths.
   #
   # Acceptance criteria:
   # - At 1200 px, in English and in German, the bar's labels and controls
   #   stand on one line.
-  # - At 390 px, in both languages, the level's segmented control, the
-  #   classification's select and the sort's segmented control share one
-  #   left edge (±1 px), each label beside its control in a column or above
-  #   it; no control leaves the bar and the page does not scroll sideways.
+  # - At 390 px, in both languages, the classification's select and the sort's
+  #   segmented control share one left edge (±1 px), each label beside its
+  #   control in a column or above it; no control leaves the bar and the page
+  #   does not scroll sideways.
   # - Each of the above in Inter and in DejaVu Sans, the fallback a device
   #   without Inter draws in (PR 2's closing act; test/browser/fonts.js).
   test "the stacked chart's bar is one line at 1200 px and its controls share one edge at 390 px",
@@ -266,7 +264,7 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
 
     result =
       run!("stack_bar_edge", base_url, %{
-        path: "/portfolio?level=category&tree=#{tree.id}",
+        path: stack_path!(),
         locales: locales
       })
 
@@ -275,8 +273,8 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
 
   # --- Sprint 28 S2 end ---
 
-  # The owner's report of 2026-11-11 (Wealth → Holdings → Performance, on a
-  # tablet): switching the level from Total to Categories moved the bar's
+  # The owner's report of 2026-11-11 (the performance chart on a tablet):
+  # switching the level from Total to Categories moved the bar's
   # controls from the right edge to the left one.
   #
   # User story:
@@ -286,13 +284,14 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   #
   # Acceptance criteria:
   # - At 1200, 1100, 1024, 900 and 390 px, in English and in German, the
-  #   level's segmented control starts at the bar's left edge (±1 px) at
-  #   the level Total and at the level Categories.
+  #   level's segmented control in the section's head stands at the same place
+  #   (±1 px) at the level Total and, pressed, at the level Categories, the
+  #   section keeping neither of them.
   # - At the level Total, which has no filter path, no breadcrumb is
   #   rendered.
   # - Each of the above in Inter and in DejaVu Sans (PR 2's closing act;
   #   test/browser/fonts.js).
-  test "the level's control starts at the bar's left edge at Total and at Categories",
+  test "the level's control stays where it is from Total to Categories",
        %{base_url: base_url} do
     world = base_world(name: "Switch Stack", cash_name: "Giro", depot_name: "Depot")
     deposit!(world, "10000", ~D[2025-01-02])
@@ -317,14 +316,15 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
       end)
 
     result =
-      run!("stack_bar_switch", base_url, %{
-        paths: %{
-          total: "/portfolio?level=total",
-          category: "/portfolio?level=category&tree=#{tree.id}"
-        },
+      run!("level_switch", base_url, %{
+        path: section_path!("performance", %{"mode" => "value", "level" => "security"}),
         locales: locales
       })
 
     assert result == %{"ok" => true}
   end
+
+  # The section „Performance“ kept at „Wert“ and „Kategorien“, those of the one
+  # classification the case stores.
+  defp stack_path!, do: section_path!("performance", %{"mode" => "value", "level" => "category"})
 end

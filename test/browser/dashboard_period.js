@@ -28,8 +28,7 @@ function check(condition, message) {
 }
 
 // Every read and write of the period's key throws, as in a browser whose
-// site data is blocked; only that key, as period_memory.js does, so the
-// LiveView client still connects.
+// site data is blocked; only that key, so the LiveView client still connects.
 function blockStorage() {
   const getItem = Storage.prototype.getItem;
   const setItem = Storage.prototype.setItem;
