@@ -113,7 +113,7 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
     refute has_element?(view, "[data-group='overview']")
 
     # No title holds it; „Total value“ says it.
-    search.("your wealth in one")
+    search.("whole wealth in one")
     assert listed(view) == ["total_value"]
 
     search.("no such widget")

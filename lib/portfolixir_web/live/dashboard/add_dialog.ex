@@ -268,7 +268,7 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
     ~H"""
     <section class="widget-add__look">
       <p class="hint" data-role="add-nothing">
-        <%= gettext("Choose a widget to see it here with your own figures.") %>
+        <%= gettext("The chosen widget is shown here with the instance's own figures.") %>
       </p>
     </section>
     """

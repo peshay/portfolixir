@@ -202,7 +202,8 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "total_value",
       title: "Total value",
-      description: gettext_noop("Your wealth in one figure, with its return over the period."),
+      description:
+        gettext_noop("The whole wealth in one figure, with its return over the period."),
       group: "overview",
       # Board 01 ④: S the figure and its change, M the figure with two
       # companions, L the figure with its course (Sprint 32 E4).
@@ -234,7 +235,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "data_quality",
       title: "Data quality",
       description:
-        gettext_noop("What is missing or out of date in your data, with a link to put it right."),
+        gettext_noop("What is missing or out of date in the data, with a link to put it right."),
       group: "overview",
       # S the count, L the list (Sprint 31's M, read as L); M, since the
       # amendment of 2026-12-03 (Sprint 34 C1), the list today's desk S drew.
@@ -269,7 +270,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "due",
       title: "Due",
       description:
-        gettext_noop("The next date of your securities, a company's results for example."),
+        gettext_noop("The next date of the securities, a company's results for example."),
       group: "overview",
       # M since the amendment of 2026-12-03 (Sprint 34 C1): the next dates.
       sizes: ~w(S M),
@@ -289,7 +290,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "off_target",
       title: "Off target",
       description:
-        gettext_noop("Categories that are further from their target than your threshold."),
+        gettext_noop("Categories that are further from their target than the threshold."),
       group: "overview",
       # S the count, L the list (Sprint 31 closing act, DS1; its M read as
       # L); M, since the amendment of 2026-12-03 (Sprint 34 C1), the largest
@@ -313,7 +314,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "performance",
       title: "Performance",
       description:
-        gettext_noop("The curve of your return or of your value, by category if you like."),
+        gettext_noop("The curve of the return or of the value, by category on request."),
       group: "performance",
       # S the return and its spark, L the return and its course, XL the
       # course by category (Sprint 31's S, M and L); „Zeile“ the
@@ -383,7 +384,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "trading_activity",
       title: "Trading activity",
-      description: gettext_noop("What you bought and sold each month, with what it cost."),
+      description: gettext_noop("What was bought and sold each month, with what it cost."),
       group: "performance",
       # ADR-0063 §2 (board ux-design-2027-01-01-sprint45/01 ②): M the sums and
       # the bars, L the costs and the deliveries with them, „Zeile“ a table too.
@@ -408,7 +409,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "snapshots",
       title: "Snapshots",
-      description: gettext_noop("What has happened since your last snapshot."),
+      description: gettext_noop("What has happened since the last snapshot."),
       group: "performance",
       sizes: ~w(S M),
       # Opens at M: the frozen holdings beside the real return, which the S leaves out.
@@ -469,7 +470,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "sale_review",
       title: "Sale review",
-      description: gettext_noop("Your latest sales with their result and their return per year."),
+      description: gettext_noop("The latest sales with their result and their return per year."),
       group: "analyses",
       # „Zeile“ (Sprint 32 S2): the Overview's card „Closed trades“ is a
       # section of today's screens, its list of five one band across the
@@ -549,7 +550,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "dips",
       title: "Dips compared",
-      description: gettext_noop("How your positions did in every single fall."),
+      description: gettext_noop("How the positions did in every single fall."),
       group: "risk",
       # Sprint 44 W1 (ADR-0062's amendment of 2027-01-01; board
       # ux-design-2027-01-01-sprint44/01 ①): six falls at XL, three at L.
@@ -604,7 +605,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "allocation",
       title: "Allocation",
-      description: gettext_noop("Your wealth as a ring, from the category down to the position."),
+      description: gettext_noop("The wealth as a ring, from the category down to the position."),
       group: "allocation",
       # Sprint 32 W2 (I57; board 02 ②): the section „Allokation“ —
       # tree or positions, the sunburst, the drift table with the
@@ -631,7 +632,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "snapshot_comparison",
       title: "Comparison against a snapshot",
       description:
-        gettext_noop("Your portfolio against what it was, frozen on the day of a snapshot."),
+        gettext_noop("The portfolio against what it was, frozen on the day of a snapshot."),
       group: "performance",
       # Sprint 32 W3 (I57; board 02 ②): the comparison that heads the
       # page „Snapshots“ (ADR-0027), a section widget in the size „Zeile“;
@@ -678,7 +679,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "own_rules",
       title: "Own rules",
-      description: gettext_noop("Your own limits, and whether they are kept."),
+      description: gettext_noop("The operator's own limits, and whether they are kept."),
       group: "risk",
       # Sprint 32 W4 (I57; board 02 ②): the operator's own rules and their
       # findings (ADR-0049 §9); the rule dialog stays on the Risk tab.
@@ -752,7 +753,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "top_holdings",
       title: "Largest single names",
-      description: gettext_noop("Your largest positions with their weight and the threshold."),
+      description: gettext_noop("The largest positions with their weight and the threshold."),
       group: "risk",
       # Sprint 32 W4: the lens's Top-N single names, generic thresholds.
       sizes: ~w(row),
@@ -770,7 +771,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "concentration",
       title: "Concentration risk",
-      description: gettext_noop("Whether your portfolio hangs on a few positions."),
+      description: gettext_noop("Whether the portfolio hangs on a few positions."),
       group: "risk",
       # Sprint 32 W4: the HHI with its band; S the figure alone.
       sizes: ~w(S row),
@@ -789,7 +790,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "asset_class_limits",
       title: "Asset-class caps",
-      description: gettext_noop("Whether an asset class is above your cap."),
+      description: gettext_noop("Whether an asset class is above its cap."),
       group: "risk",
       # Sprint 32 W4: the asset-class caps and the correlations' table.
       sizes: ~w(row),
@@ -846,7 +847,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "data_notes",
       title: "Data notes",
-      description: gettext_noop("Why the total may differ from what you expect."),
+      description: gettext_noop("Why the total may differ from what is expected."),
       group: "overview",
       # „Zeile“ only, drawn only while a note exists (plan W1).
       sizes: ~w(row),
@@ -902,7 +903,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "positions",
       title: "Positions",
-      description: gettext_noop("Every position by depot, with the columns you choose."),
+      description: gettext_noop("Every position by depot, with a choice of columns."),
       group: "overview",
       # „Zeile“ only: the section is its table and its column picker (plan
       # W1); a fixed tile would show neither.
@@ -959,7 +960,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "tax_budget",
       title: "Tax-free trim budget",
-      description: gettext_noop("How much gain you can still take tax-free this year."),
+      description: gettext_noop("How much gain can still be taken tax-free this year."),
       group: "tax",
       sizes: ~w(row),
       default_size: "row",
@@ -987,7 +988,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "tax_statements",
       title: "Recorded statements",
-      description: gettext_noop("The tax statements you have recorded, by bank."),
+      description: gettext_noop("The recorded tax statements, by bank."),
       group: "tax",
       sizes: ~w(row),
       default_size: "row",
@@ -1015,7 +1016,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "prediction_calibration",
       title: "Calibration",
-      description: gettext_noop("How well your predictions came true."),
+      description: gettext_noop("How well the recorded predictions came true."),
       group: "analyses",
       sizes: ~w(row),
       default_size: "row",
@@ -1081,7 +1082,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "external_flows",
       title: "Deposits & withdrawals",
-      description: gettext_noop("What you have paid in and taken out."),
+      description: gettext_noop("What was paid in and taken out."),
       group: "cashflow",
       sizes: ~w(row),
       default_size: "row",
@@ -1134,7 +1135,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "sale_hindsight",
       title: "After the sale",
-      description: gettext_noop("How it went on after your sale, set against a comparison."),
+      description: gettext_noop("How it went on after a sale, set against a comparison."),
       group: "cashflow",
       sizes: ~w(row),
       default_size: "row",
