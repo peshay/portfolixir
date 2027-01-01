@@ -127,6 +127,8 @@ defmodule Portfolixir.CrashDocsTest do
   #   recovered, how far a rebound is measured, when „View in holdings“ is
   #   missing, that privacy mode hides nothing here and that it is no advice,
   #   and links the API's section.
+  # - It describes the comparison of the falls: its switches, what a cell
+  #   without a figure says, what its count leaves out and does not say.
   # - The privacy mode's own section names the Crashes section.
   test "the handbook describes the Crashes section with the screen's labels, EN and DE" do
     labels = [
@@ -150,6 +152,15 @@ defmodule Portfolixir.CrashDocsTest do
       {"crash", "Change"},
       "Choose crash benchmark",
       "Add window",
+      # The comparison of the falls (Sprint 44 D1).
+      {"widget kind", "Dips compared"},
+      {"dips", "Fell"},
+      {"dips", "Recovered"},
+      {"crash depth", "From 5%"},
+      {"crash depth", "From 10%"},
+      {"crash depth", "Dip"},
+      "too young",
+      "no EUR price",
       "Rename",
       "Delete name",
       "Make a manual window …"
@@ -162,6 +173,10 @@ defmodule Portfolixir.CrashDocsTest do
          Enum.map(labels, &label("en", &1)) ++
            [
              "10 % or more",
+             "5 % or more",
+             "A running fall is not counted",
+             "says nothing about the next one",
+             "`GET /api/v1/crashes/comparison`",
              "the last day at the high",
              "recovered",
              "three calendar months",
@@ -176,6 +191,10 @@ defmodule Portfolixir.CrashDocsTest do
          Enum.map(labels, &label("de", &1)) ++
            [
              "10 % oder mehr",
+             "5 % oder mehr",
+             "Ein laufender Rückgang zählt nicht mit",
+             "sagt nichts über den nächsten",
+             "`GET /api/v1/crashes/comparison`",
              "letzten Tag am Hoch",
              "erholt",
              "drei Kalendermonate",

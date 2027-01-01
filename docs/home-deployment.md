@@ -1127,6 +1127,17 @@ close moves them again. It is marked as provisional on every screen and in
 (`projection.next_top.provisional_anchor`) until the next confirmed halving.
 Nothing stored changes.
 
+**Two dashboard widgets become one** (ADR-0062, amendment of 2027-01-01). A
+migration turns every stored "Crashes compared" and "Rebounders after
+crashes" into "Dips compared", at the same place, in the same size and with
+the same view, the second opening on "Recovered". Each dashboard it changes
+gets one entry in the audit journal, `dips_replace_crashes`. Two things read
+differently afterwards: the widget also counts the falls from 5 %, until you
+press "From 10%" and "Keep view", and a former "Crashes compared" now follows
+the dashboard's view, which it used to ignore. An agent that writes a layout
+with `crashes` or `rebounders` is refused, and the message names `dips`. Going
+back to the release before restores the backup, as always.
+
 Upgrading from 0.15.x or earlier, four changes of the security pass reach an
 instance that already runs. Check them before the `up`:
 

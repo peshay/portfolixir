@@ -18,12 +18,13 @@ the header names, and it reports without recommending.
 At the top are your **Own rules** — the caps, floors and bands you set —
 with what they find, breached and undetermined ones first. Below come the
 **Portfolio metrics** over one year (volatility, maximum drawdown,
-risk-adjusted return, the highest correlation), then **Crashes**: for one
-market crash, the securities that fell furthest, rose or recovered best,
-beside a crash benchmark of your choice. Then follow the **Largest single
-names** with their thresholds, the **Concentration (HHI)** with its band,
-any **Asset-class caps**, and, behind a disclosure, the **Correlations** of
-the largest positions.
+risk-adjusted return, the highest correlation), then **Crashes**: the
+market's falls side by side with your securities in them, and for one fall
+the securities that fell furthest, rose or recovered best, beside a crash
+benchmark of your choice. Then follow the **Largest single names** with
+their thresholds, the **Concentration (HHI)** with its band, any
+**Asset-class caps**, and, behind a disclosure, the **Correlations** of the
+largest positions.
 
 {% include screenshot.html name="lookup-risk" alt="The Risk tab with the own rules and their findings above the portfolio metrics and the Crashes section." caption="Breached and undetermined rules come first; a rule's name opens its dialog." %}
 
@@ -33,7 +34,8 @@ the largest positions.
 - [See which rules are breached or undetermined](/guides/own-rules.html#reading-the-findings)
 - [Change, rename or retire a rule](/guides/own-rules.html#changing-a-rule-a-new-version-from-a-date)
 - [Read how much the portfolio moves and how concentrated it is](#risk-concentration-and-movement)
-- [Pick a market crash and see which securities fell, rose or recovered best](#crashes)
+- [Compare the market's falls: which securities fell less, and which were back first](#crashes)
+- [Pick a market crash or a dip and see which securities fell, rose or recovered best](#crashes)
 - [Choose the crash benchmark, name a window or draw one by hand](#crashes)
 - [Open a crash window in Holdings](#crashes)
 
@@ -80,10 +82,10 @@ The **Risk** tab of the Wealth area shows two things that answer one question
   and a holder on the same prices read the same risk. A figure without enough
   history says **"not computable"** with how many observations it had and how
   many it needs, instead of showing a number it cannot stand behind.
-- **Crashes**, after the portfolio metrics: the market crashes a benchmark
-  of your choice went through, and for each the securities that fell
-  furthest, rose and recovered best; described under [Crashes](#crashes)
-  below.
+- **Crashes**, after the portfolio metrics: the dips and crashes a benchmark
+  of your choice went through, compared in one table, and for each the
+  securities that fell furthest, rose and recovered best; described under
+  [Crashes](#crashes) below.
 - **Largest single names**, with each weight and the threshold it is above or
   below — above 10 % for a single stock (7 % is the first line), above 25 %
   for an ETF. The threshold is named, not judged.
@@ -102,21 +104,25 @@ The page reports; it does not recommend. The same figures are on
 
 #### Crashes
 
-The **Crashes** section answers, for one market crash, which securities fell
-furthest, which rose, and which recovered best afterwards, each beside the
-market's own line (FR-54,
+The **Crashes** section answers how your securities went through the market's
+falls: first over all of them at once, then, for one of them, which
+securities fell furthest, which rose, and which recovered best afterwards,
+each beside the market's own line (FR-54,
 [ADR-0058](/decisions/0058-crash-windows-detected-by-rule-ranked-by-price.html)).
-It compares prices and gives no advice: no list says what to buy in the next
-crash.
+It compares prices and gives no advice: no list and no count says what to
+buy in the next fall.
 
-**How a window is found.** A crash window is read from the closes of one
-security you choose, the **crash benchmark** (an index ETF, say). A window
-opens once the crash benchmark closes 10 % or more below its high so far; it
-starts on the last day at the high and its low is the lowest close before
-the benchmark is back at that high, the earliest of equal lows. It has
-recovered on the first close at or above the high, and the next window can
-only start after that, so a fall in several legs without a recovery in
-between is one window. The rule reads the benchmark in its own currency with
+**How a window is found.** A window is read from the closes of one
+security you choose, the **crash benchmark** (an index ETF, say). It opens
+once the crash benchmark closes 5 % or more below its high so far: a
+**dip**, and at 10 % or more a **crash** (Sprint 44; before, only crashes
+were shown). A dip that falls on becomes a crash and stays the same window, with
+the name you gave it. A window starts on the last day at the high and its
+low is the lowest close before the benchmark is back at that high, the
+earliest of equal lows. It has recovered on the first close at or above the
+high, and the next window can only start after that, so a fall in several
+legs without a recovery in between is one window, and a dip inside a crash
+that has not recovered is no window of its own. The rule reads the benchmark in its own currency with
 splits adjusted, so a split is not a fall, and it skips a day without a
 close. Nothing about the window is stored: it is found again whenever the
 page or an agent reads it, so both always see the same windows, and a
@@ -124,10 +130,44 @@ corrected quote can move a window or make it disappear. A window that has
 not recovered yet is **provisional**: its low is the lowest close so far and
 moves, with every list, while the benchmark falls further.
 
-**Choosing what to see.** One bar of controls leads the section:
+**Dips compared** (Sprint 44) leads the section: a column per fall of the
+crash benchmark, the newest first, up to twenty, and a row per security, the
+benchmark's own row on top. It is the table of the
+[widget](/guides/widgets.html#dips-compared) of the same name, at its full
+size.
 
-- **Window**, every window newest first, each with its name, its dates (or
-  "ongoing") and "manual" where a person drew it;
+- **Fell** shows each security's price return in EUR from the fall's high to
+  its low. **Recovered** shows its rise from its own low over three months
+  and under it the days until it closed at its old price again, or **not
+  yet**.
+- **From 5%** takes dips and crashes, **From 10%** crashes only; **In depot**
+  and **Catalogue** choose the securities.
+- **The last column counts.** "Fell less" says in how many falls the security
+  fell less than the benchmark, "Back first" in how many it was back at its
+  old price before the benchmark, each with the number of falls counted: "4
+  of 5". A running fall is not counted, because it can still go deeper; a
+  fall in which one of the two has no price is in neither number; an equal
+  figure is not better.
+- **A cell without a figure says why**: **too young** where the security had
+  no close yet when the fall began, **running** where the fall's last day has
+  no close yet, **no price** or **no EUR price**. A cell's shade follows its
+  figure, which always stands in it.
+- **A column's head sorts**: a fall by its return, the highest first, in
+  "Recovered" by the rise and, pressed again, by the days until back; the
+  last column by its count, the first by name. The benchmark stays on top.
+
+The table shows ten securities; **Show all … securities** opens the rest.
+Where it is wider than the page it scrolls sideways under the names. Its
+choices are the page's and start anew when you load it. A count of past
+falls says nothing about the next one, and it reads better than the past
+was: a security that failed and was removed is in no row.
+
+**Choosing one fall.** Under the table one bar of controls chooses what the
+rest of the section shows:
+
+- **Window**, every crash and every manual window newest first, each with its
+  name, its dates (or "ongoing") and "manual" where a person drew it, and
+  under them the dips in a group of their own;
 - **List**: **Losers**, **Winners** or **Rebounders**;
 - **Securities**: **In depot**, the securities the active view holds today
   (with no view chosen, Everything: the securities held today in any
@@ -135,11 +175,13 @@ moves, with every list, while the benchmark falls further.
   Securities marked as a benchmark are in no list, and neither is the crash
   benchmark itself.
 
-The section opens on the newest window, the losers and **In depot**. The
-choice is kept in the address, so a link reopens the same list.
+These lists open on the newest window that is no dip, the losers and **In
+depot**. This choice is kept in the address, so a link reopens the same
+list.
 
 **The window line** names the window (or "Unnamed"), whether it is
-**detected** or **manual**, its high and its low, the crash benchmark's fall
+**detected** or **manual**, and a **Dip** where it is one, its high and its
+low, the crash benchmark's fall
 in its own currency and the day it recovered. **View in holdings** opens
 Wealth's Holdings with the window as a custom range, from the high to the
 low (to today while it is ongoing), on the view the page's address names. A window that ends before the first
@@ -221,9 +263,11 @@ no "Securities" choice and no "View in holdings".
 **Privacy mode** changes nothing in this section: it holds percentages, dates
 and day counts only.
 
-The same windows and lists are `GET /api/v1/crashes` and
+The same windows, table and lists are `GET /api/v1/crashes` (with
+`min_depth=dip` for the dips), `GET /api/v1/crashes/comparison` and
 `GET /api/v1/crashes/:key/rankings`, and the MCP tools
-`portfolixir.crashes.list` and `portfolixir.crashes.rankings`; names, manual
-windows and the crash benchmark are written through the API and the
-companion as well, under the token's name, as described in
+`portfolixir.crashes.list`, `portfolixir.crashes.comparison` and
+`portfolixir.crashes.rankings`; names, manual windows and the crash benchmark
+are written through the API and the companion as well, under the token's
+name, as described in
 [API and MCP](/integration/api-and-mcp.html#crash-windows-adr-0058).

@@ -124,11 +124,11 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   **Leer beginnen**, dann **Wie die bisherigen Seiten · die
   Start-Dashboards** (Überblick, und jede Seite von Vermögen, sobald ihr
   Durchgang kommt), dann **Themen**: **Krypto Lover** (Bitcoin-Zyklus,
-  Wertentwicklung, Tops und Flops, Abstand zum Hoch und Crashes im
+  Wertentwicklung, Tops und Flops, Abstand zum Hoch und Dips im
   Vergleich; es fragt nach Ihrer Krypto-Ansicht) und **Rücksetzer** (Dips
-  und Crashes über das Jahr und auf 1M festgepinnt, Crashes im Vergleich,
-  Tops und Flops auf 1W und auf 1M festgepinnt und die Erholer nach den
-  letzten Crashes). Jede Karte zeigt ihr Raster im
+  und Crashes über das Jahr und auf 1M festgepinnt, Dips im Vergleich,
+  Tops und Flops auf 1W und auf 1M festgepinnt und noch einmal Dips im
+  Vergleich, nach den Erholungen). Jede Karte zeigt ihr Raster im
   Kleinen, wie viele Widgets sie hält und welche; eine Vorlage, deren
   Widgets nicht alle gebaut sind, erscheint nicht. Ein Klick öffnet einen
   Dialog mit dem Namen, vorgeschlagen aus dem Titel der Vorlage und, wo

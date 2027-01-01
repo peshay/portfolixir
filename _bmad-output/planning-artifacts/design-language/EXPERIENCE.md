@@ -1641,3 +1641,43 @@ behaves.
   eine Eingabe liegt nach dem Fenster“ in the state's place, before the mark.
 - **Nothing asks the reader to act on it**, and the line under the chart still
   says that it is no forecast.
+
+## Amendment 2027-01-01 — The falls side by side *(Sprint 44 W1 to W3, FR-54, FR-60; ADR-0058's and ADR-0062's amendments of 2027-01-01; board 01 ① of `mockups/ux-design-2027-01-01-sprint44/`, as adopted)*
+
+### One question at a time
+
+- **„Gefallen · Erholt“ is the question**: which securities fell less, or which
+  were back first. It stands in the head at every size, and turning it keeps
+  the fall the rows are sorted by.
+- **„Ab 5 % · Ab 10 %“ and „Im Depot · Katalog“** narrow the answer. At L they
+  stand in the ⋯ menu, which closes on a press and takes the focus back.
+- **Each tile has its own switches.** Two of the kind on one dashboard answer two
+  questions side by side.
+- **„Ansicht merken“** keeps the question and the depth, as it keeps a
+  performance section's view; the securities and the order belong to the page.
+
+### Sorting by a fall
+
+- **A press on a head sorts the rows by it**, the best first: the highest return,
+  in „Erholt“ the highest rise, and on a second press the fewest days until
+  back. A status line only a screen reader hears says the order.
+- **The benchmark never moves.** It is the line to read against, not a competitor.
+- **The order is the read's**, by the exact figure, so two cells that show the
+  same percentage may still be in an order; equal ones go by name.
+- **While the next answer is read** the last one stays, dimmed, and the focus with
+  it.
+
+### From the tile to the whole
+
+- **„Vergrößern“ goes on in the tile's view and order**, over every security and
+  up to twenty falls. The count then runs over those, and its head says so.
+- **The Risk tab shows the same table** above the lists of one fall, ten
+  securities until „Alle ‹n› Wertpapiere zeigen“ is pressed. It loads after the
+  page, and its choice is the page's alone, while the chosen fall stays in the
+  address.
+
+### What the count does not say
+
+- It looks back. A running fall is not counted, an equal figure is not better, and
+  a security that was removed is in no row. The ⓘ says all three, and no word
+  of the widget grades a security or advises one.

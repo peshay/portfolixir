@@ -1209,6 +1209,18 @@ ist es auf jeder Seite und in `GET /api/v1/securities/:security_id/cycles`
 (`projection.next_top.provisional_anchor`) als vorläufig markiert.
 Gespeichertes ändert sich nicht.
 
+**Aus zwei Dashboard-Widgets wird eines** (ADR-0062, Ergänzung vom
+2027-01-01). Eine Migration macht aus jedem gespeicherten „Crashes im
+Vergleich“ und „Erholer nach Crashes“ ein „Dips im Vergleich“, am selben
+Platz, in derselben Größe und mit derselben Ansicht; das zweite öffnet mit
+„Erholt“. Jedes Dashboard, das sie ändert, bekommt einen Eintrag im
+Audit-Journal, `dips_replace_crashes`. Zwei Dinge lesen sich danach anders:
+Das Widget zählt auch die Rückgänge ab 5 %, bis du „Ab 10 %“ und „Ansicht
+merken“ drückst, und ein früheres „Crashes im Vergleich“ folgt jetzt der
+Ansicht des Dashboards, die es bisher überging. Ein Agent, der ein Layout mit
+`crashes` oder `rebounders` schreibt, wird abgelehnt, und die Meldung nennt
+`dips`. Zurück zum Release davor führt wie immer die Sicherung.
+
 Beim Upgrade von 0.15.x oder älter erreichen vier Änderungen des
 Sicherheitsdurchgangs eine Instanz, die schon läuft. Prüfe sie vor dem `up`:
 

@@ -18,7 +18,7 @@ that names the view it reads. The enlarge button in its head shows a
 widget alone at its full size, and the button in its place leads back.
 The shipped
 template Overview holds Total value, Data quality, Off target, Performance,
-Allocation and drift, Tops and flops, Crashes compared, Bitcoin cycle, Sale
+Allocation and drift, Tops and flops, Dips compared, Bitcoin cycle, Sale
 review, Due and Snapshots. Above the widgets, the scope menu (Everything ▾)
 names the view the dashboard reads, and the period bar, your quick choice
 beside Period ▾, sets the period every widget follows.
@@ -131,7 +131,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **Each widget says which period it shows**, as a small mark on its
   title's line: **3M** while it follows the bar (a screen reader and the
   mark's tooltip say **follows · 3M**); no mark for a widget whose read has
-  none (Data quality, Due, Off target, Crashes compared, Bitcoin cycle,
+  none (Data quality, Due, Off target, Dips compared, Bitcoin cycle,
   Sale review, Snapshots), whose ⋯ menu says so; **Total value** follows it too,
   its small size's change line being the period's; and where the widget
   reads its nearest own window instead, both: **Tops and flops** reads
@@ -154,7 +154,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   changed elsewhere since the page read it (another tab, your agent), the
   pin is not written: the page shows the dashboard as stored and says so.
 - **A performance section keeps its view** (Sprint 43; ADR-0062's amendment
-  of 2026-12-31, point 3). The switches of **Performance** as a "Row", % or
+  of 2026-12-31, point 3), and since Sprint 44 **Dips compared** its table and
+  its depth, in the same way. The switches of **Performance** as a "Row", % or
   value and the level, change this page only: a look at the value stores
   nothing. While they differ from what the section opens with, **Keep
   view** stands beside them. Press it, and the section opens that way from
@@ -260,7 +261,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   width.
 - **The template's widgets**, in its reading order: **Total value**,
   **Data quality**, **Off target**, **Performance**, **Allocation and
-  drift**, **Tops and flops**, **Crashes compared**, **Bitcoin cycle**,
+  drift**, **Tops and flops**, **Dips compared**, **Bitcoin cycle**,
   **Sale review**, **Due** and **Snapshots**. The first row is **Total
   value** at M beside **Data quality** and **Off target** at S; **Due**
   and **Snapshots** stand at M, one over the other, beside **Sale
@@ -291,20 +292,25 @@ loss, a warning as one line rather than a box, and a footer of one line.
   dashboard's period, so a copy pinned to 1M is the zoom. Its windows are
   `GET /api/v1/crashes?min_depth=dip`'s, its line the quotes route's
   adjusted closes.
-- **Rebounders after crashes** (Sprint 32, L and XL; for the theme
-  Pullbacks) shows the rebounders' lists of the last three crash windows
-  whose fall has ended side by side, over the dashboard's holdings
-  ("In depot", its view's) or the whole catalogue: each security's rise
-  from its own low in the window to three months after the window's low,
-  highest first, as `GET /api/v1/crashes/<key>/rankings?list=rebounders`
-  answers it. Since Sprint 39 each window that has an answer takes a
-  column, the columns sharing the tile's width, with up to seven rows
-  each (three where an L holds three windows); a window no security
-  answered gets no column, and on a tile narrower than 440 px off the
-  12-column grid the windows stand one under the other. A name in more
-  than one column is marked "several" by its name only: nothing is added
-  up or ranked across the crashes. Its ⓘ names survivorship: what failed
-  and was removed is in no list.
+- **Dips compared** (Sprint 44, L and XL) puts the crash benchmark's falls
+  side by side, a column each, the newest first, and a row per security, the
+  benchmark's own row on top. "Fell" draws the price return in EUR from a
+  fall's high to its low, "Recovered" the rise from the security's own low
+  over three months and the days until its old price was back. The last
+  column counts in how many finished falls the security fell less than the
+  benchmark, or was back before it: "4 of 5". **XL** draws the six newest
+  falls, **L** the three newest, and both count over the same six; the full
+  size draws every security and up to twenty falls and counts over those. Its
+  switches choose the table, the falls from 5 % or from 10 % and the
+  securities, held today (the dashboard's view) or the whole catalogue; at L
+  the last two stand in the ⋯ menu. **Keep view** stores the table and the
+  depth. A column's head sorts. The same table stands on the
+  [Risk tab](/handbook/risk.html#crashes), which says what each cell and the
+  count mean; an agent reads it as `GET /api/v1/crashes/comparison`.
+  It took the place of **Crashes compared** and **Rebounders after crashes**:
+  a dashboard that held one of them holds this widget in the same place and
+  size since the upgrade, the second opening on "Recovered". The lists of one
+  fall are on the Risk tab, as before.
 - **The sections of Wealth's tab Allocation & targets as widgets**
   (Sprint 32 W2), each drawn with the code Wealth draws it with, from the
   same read, in the size "Row": **Key figures line** is the line that
@@ -382,10 +388,6 @@ loss, a warning as one line rather than a box, and a footer of one line.
   dashboard. **Cash accounts** lists each balance (also S, the cash). Each
   follows the dashboard's period where it has one; an own period stands
   where Wealth offered its custom range.
-- **Crashes compared** lists the running fall first, then the others
-  newest first, and since Sprint 32 says for each recovered window after
-  how many days from its low the benchmark was back at its high
-  ("Recovered: 94 days"); a running or manual window reads "—".
 - **The sizes are Apple's widget families** (Sprint 32; ADR-0062's
   amendment of 2026-11-25, point 3): **S** (3 columns by 2 rows), **M**
   (6 × 2), **L** (6 × 4) and **XL** (12 × 4, the full width), each a
@@ -444,17 +446,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   for the tree and the view the widget measures, where the first plan is
   made too. **Snapshots** shows the latest snapshot's date, how many there are
   and the real TTWROR since that date, with its daily line; "Compare →"
-  opens its comparison. **Crashes compared** (L, its one size) shows
-  the crash benchmark's return in the newest window as its figure, the
-  benchmark and that window on its line, and beside it the number of
-  windows, the newest window's lowest return and how many windows
-  recovered ("3 of 5"); under them the four newest windows, each with the
-  crash benchmark's return over it and the lowest return among the
-  securities held today ("In depot") or in the whole catalogue
-  ("Catalogue"), a window's and a security's name on one line each with
-  the dates and the figure under them; the figures the windows' rankings
-  answer (`GET /api/v1/crashes/:key/rankings`); the windows themselves are
-  set on the Risk tab, reached through the menu.
+  opens its comparison.
 
 Each widget draws exactly the figures its read answers, which your agent
 reads over the API for the same scope and period. The widgets of today's
@@ -762,10 +754,9 @@ full size already.
   it has one, else its largest size. **Performance**, **Sale review**,
   **Contribution by position**, **Portfolio metrics**, **Concentration
   risk**, **Key figures** and **Cash accounts** open their section;
-  **Total value**, **Data quality**, **Off target**, **Tops and flops**,
-  **Allocation and drift** and **Crashes compared** their L; **Bitcoin
-  cycle**, **Distance to high**, **Dips and crashes** and **Rebounders after
-  crashes** their XL; **Due** and **Snapshots** their M. The template's
+  **Total value**, **Data quality**, **Off target**, **Tops and flops** and
+  **Allocation and drift** their L; **Bitcoin cycle**, **Distance to high**,
+  **Dips and crashes** and **Dips compared** their XL; **Due** and **Snapshots** their M. The template's
   **Performance by category** (Performance at XL) opens its section at
   the level Categories in value, as its tile draws it; a level or a series
   you pick there is kept while it is open, never stored. A category you
