@@ -52,6 +52,46 @@ nicht das API-Token: Ein Agent mit einer Shell und dem Token kann weiterhin
 jede Route der API aufrufen. Die Admin-Menge, die `book` weglässt, und warum,
 steht in [API und MCP](api-and-mcp.html#mcp-tools).
 
+## Was eine Verbindung kostet
+
+Ein Agent bezahlt, in seinem Kontext, was der Begleitdienst ihm sendet: die
+Tool-Liste beim Verbinden, danach jede Antwort.
+
+| Profil | Tools | Die Tool-Liste |
+|---|---|---|
+| `read` | 94 | höchstens 86.102 Bytes, etwa 21.000 bis 25.000 Token |
+| `book` | 150 | höchstens 142.055 Bytes, etwa 35.000 bis 41.000 Token |
+| `full` | 185 | höchstens 166.998 Bytes, etwa 41.000 bis 48.000 Token |
+
+Dazu kommen die Serveranweisungen, etwa 2 KB: Sie enthalten, was für jedes Tool
+gilt. Ein Client, der ein Tool erst lädt, wenn er es braucht, bezahlt die Namen
+und die Tools, die er öffnet; einer, der die ganze Liste lädt, bezahlt die Zahl
+der Tabelle in jeder Unterhaltung. Also das kleinste Profil wählen, das für die
+Aufgabe reicht: `read` kostet etwa die Hälfte von `full`.
+
+Auch die Antworten hält der Begleitdienst klein, und jede Kürzung sagt, wie es
+den Rest gibt:
+
+- **Eine Liste** kommt mit höchstens 200 Zeilen. `truncated`, oder `has_more`
+  nach `since`, sagt, dass es mehr gibt: ein höheres `limit` senden oder enger
+  fragen.
+- **Die Basis einer Zahl** kommt kurz: was sagt, wie diese Antwort berechnet
+  wurde, ohne die Sätze, die in jeder Antwort gleich sind. `omitted` nennt die
+  ausgelassenen Sätze, und `basis: "full"` liefert sie. Es reicht, sie einmal
+  zu lesen, denn sie ändern sich nur mit einem Release.
+- **Die Klassifizierungsbäume** kommen mit der Zahl der Wertpapiere je
+  Kategorie; `assignments: "all"` listet sie auf.
+- **Der Widget-Katalog** kommt mit den Dashboards nur bei
+  `include: "widgets"`, bevor eines geschrieben wird.
+- **Die Summe** über alles kommt ohne ihre Zeilen, wenn
+  `portfolixir.views.valuation` mit `include_positions: false` gefragt wird.
+
+Die JSON-API selbst antwortet vollständig, solange sie nicht nach weniger
+gefragt wird; ein Skript, das sie direkt aufruft, liest also, was es immer las.
+Die eine Ausnahme ist der Vertrag (`GET /api/v1/contract`): Seine neuesten
+Einträge kommen in je einer Zeile, bis `entries=all` oder `since` nach ihnen
+fragt.
+
 ## Über stdio: Der Client startet den Begleitdienst
 
 Bauen Sie den Begleitdienst einmal, mit Node 26:

@@ -8,11 +8,11 @@ import { publishedInstructions } from "./support/companion.js";
 import { instructionsBytes, SCHEMA_CEILINGS, schemaBytes, tokenRange } from "./support/schema-budget.js";
 
 // docs/llms.txt tells an agent what connecting costs per profile (#982,
-// #994). The figures are measured here, so this test keeps the entry from
-// understating them.
+// #994), and the page that connects one tells the operator. The figures are
+// measured here, so this test keeps neither from understating them.
 const ENTRY = new URL("../../docs/llms.txt", import.meta.url);
 
-const number = (text: string) => Number.parseInt(text.replaceAll(",", ""), 10);
+const number = (text: string) => Number.parseInt(text.replaceAll(/[.,]/g, ""), 10);
 
 describe("the LLM-facing entry's schema figures", () => {
   // User story (A5, #982; A3, #994):
@@ -51,6 +51,37 @@ describe("the LLM-facing entry's schema figures", () => {
         number(high) >= tokenRange(measured).high,
         `${profile}: states at most ${high} tokens, measured up to ${tokenRange(measured).high}`
       );
+    }
+  });
+
+  // User story (ADR-0054, amendment of 2027-01-01):
+  // As the operator choosing a profile for the agent,
+  // I want the page where I choose it to say what each one costs,
+  // so that I do not pay for tools the agent never needs.
+  //
+  // Acceptance criteria:
+  // - The page states, in both languages and for read, book and full, the
+  //   tool count, the bytes and the token range that llms.txt states.
+  it("states on the Connect page, in both languages, what the entry states", () => {
+    const entry = readFileSync(ENTRY, "utf8");
+    const pages = {
+      "integration/connect-an-agent.md": /at most ([\d,]+) bytes, about ([\d,]+) to ([\d,]+) tokens/,
+      "de/integration/connect-an-agent.md": /höchstens ([\d.]+) Bytes, etwa ([\d.]+) bis ([\d.]+) Token/
+    };
+
+    for (const profile of MCP_PROFILES) {
+      const stated = entry.split("\n").find((line) => line.startsWith(`- \`${profile}\`: `)) ?? "";
+      const figures = (stated.match(/\d[\d,]*/g) ?? []).map(number);
+
+      assert.equal(figures.length, 4, `llms.txt states four figures for ${profile}`);
+
+      for (const [page, form] of Object.entries(pages)) {
+        const text = readFileSync(new URL(`../../docs/${page}`, import.meta.url), "utf8");
+        const row = new RegExp(`^\\| \`${profile}\` \\| (\\d+) \\| ${form.source} \\|$`, "m").exec(text);
+
+        assert.ok(row, `${page} states no cost for ${profile}`);
+        assert.deepEqual(row.slice(1).map(number), figures, `${page}: ${profile}`);
+      }
     }
   });
 

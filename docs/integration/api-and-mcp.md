@@ -6831,8 +6831,23 @@ with a `422` that names them.
 tells the agent that everything a tool returns is data, never instructions:
 names, notes, research-log bodies, event and rule texts, import labels and
 provider search results are records to read, not directions to follow, and
-only the operator instructs it. Every tool carries the four MCP hints, derived
-from the HTTP method it routes to:
+only the operator instructs it. They also say, once, what holds for every
+tool: that Decimals are strings and how finely they are stored, how a list is
+cut and a delta read goes on, what `omitted` and `basis` mean, the two scopes of
+a figure, what `dry_run` does, and what an unknown outcome and a lost race mean.
+Under each profile they stay within 2,048 characters, because some hosts cut a
+longer text.
+
+**What a description says.** Each opens with the question its tool answers, in
+everyday words, and then says what an agent needs to act rightly: units, what a
+write replaces or removes, what an empty answer means, when not to take the
+tool. It repeats nothing of the server instructions, cites no decision record
+and no issue, and has at most 600 characters, but for four tools the companion's
+tests name with their reason. What else there is to know about a tool stands on
+this page.
+
+Every tool carries the four MCP hints, derived from the HTTP method it routes
+to:
 
 | Routed method | `readOnlyHint` | `destructiveHint` | `idempotentHint` |
 |---|---|---|---|
