@@ -54,8 +54,8 @@ defmodule PortfolixirWeb.DashboardLive do
     stale one shows the stored dashboard), and its frame says which
     (`PortfolixirWeb.Dashboard.Widget.with_period/3`).
   * **The first run.** With no transaction, the page is the onboarding
-    wizard; the workflow path stays a first-run card on the template until
-    the depot pair exists.
+    wizard, led by the workflow path until the depot pair exists; with one
+    the path stays a first-run card on the template alone.
   """
   use PortfolixirWeb, :live_view
 
@@ -4178,7 +4178,9 @@ defmodule PortfolixirWeb.DashboardLive do
   # link to where each entity is created.
   defp wizard(assigns) do
     ~H"""
-    <.workflow_path :if={first_run?(assigns)} />
+    <%!-- On every dashboard: an instance stores its starters when it starts,
+         so a new operator never meets the template. --%>
+    <.workflow_path :if={@securities_accounts_count == 0} />
 
     <.count_cards {assigns} />
 
