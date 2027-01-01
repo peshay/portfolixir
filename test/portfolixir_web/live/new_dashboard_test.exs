@@ -357,4 +357,33 @@ defmodule PortfolixirWeb.NewDashboardTest do
 
     assert Templates.suggested_scope("pullbacks") == nil
   end
+
+  # User story (ADR-0062's second amendment of 2027-01-01, point 5; #1620):
+  # As the operator who deleted a starter and follows an old link to the page
+  # it replaced,
+  # I want its template offered,
+  # so that one press brings the screen back.
+  #
+  # Acceptance criteria:
+  # - /dashboards/new?template=risk opens the template's dialog with its name
+  #   suggested and stores nothing by itself; „Anlegen“ stores it.
+  # - „Abbrechen“ shows the gallery at its own address.
+  # - A template that does not exist shows the gallery.
+  test "an address names the template its dialog offers", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/dashboards/new?template=risk&locale=de")
+    assert has_element?(view, "#new-dashboard-form input[name='dashboard[name]'][value='Risiko']")
+    assert Dashboards.list_dashboards() == []
+
+    view |> element("[data-role='new-dashboard-cancel']") |> render_click()
+    assert_patch(view, "/dashboards/new")
+    refute has_element?(view, "#new-dashboard-dialog")
+
+    {:ok, view, _html} = live(conn, "/dashboards/new?template=risk")
+    view |> form("#new-dashboard-form") |> render_submit()
+    assert [%{template_key: "risk"}] = Dashboards.list_dashboards()
+
+    {:ok, view, _html} = live(conn, "/dashboards/new?template=nothing")
+    assert has_element?(view, "[data-role='gallery-empty']")
+    refute has_element?(view, "#new-dashboard-dialog")
+  end
 end

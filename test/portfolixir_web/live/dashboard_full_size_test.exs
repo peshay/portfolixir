@@ -409,4 +409,40 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     assert attribute(view, "#locale-de", "href") ==
              "/dashboards/#{dashboard.id}?period=3m&locale=de"
   end
+
+  # User story (ADR-0062's second amendment of 2027-01-01, point 5; #1620):
+  # As the operator whose old link names one section of a page that became a
+  # dashboard,
+  # I want the dashboard to open at that section,
+  # so that I do not search it under four others.
+  #
+  # Acceptance criteria:
+  # - `?full=` naming a „Zeile“, which is its full size already, draws the
+  #   whole dashboard and, once its reads have landed, asks the browser once
+  #   to bring that section into the window.
+  # - The dashboard's first widget, a widget drawn alone, an address without
+  #   `full` and one that names no widget of it ask for nothing.
+  test "an address that names a „Zeile“ opens the dashboard at it", %{conn: conn} do
+    seed()
+
+    %{id: id} =
+      dashboard!("Zeilen", [
+        item("external_flows", "row", 1, 1),
+        item("costs", "row", 1, 2),
+        item("total_value", "S", 1, 3)
+      ])
+
+    view = open(conn, "/dashboards/#{id}?full=costs")
+    assert length(tiles(view)) == 3
+    assert full(view) == nil
+
+    target = "#dashboard-grid > [data-widget-kind='costs'][data-row='2']"
+    assert_push_event(view, "focus-into-view", %{first: ^target, arrival: true})
+    refute_push_event(view, "focus-into-view", %{arrival: true}, 0)
+
+    for query <- ["?full=external_flows", "?full=total_value", "", "?full=income"] do
+      other = open(conn, "/dashboards/#{id}" <> query)
+      refute_push_event(other, "focus-into-view", %{arrival: true}, 0)
+    end
+  end
 end

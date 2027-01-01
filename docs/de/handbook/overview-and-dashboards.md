@@ -866,8 +866,10 @@ volle Größe.
   Zurück des Browsers führen zum Dashboard zurück, und der Fokus geht
   zurück auf **Vergrößern** des Widgets. Die Adresse trägt die volle
   Größe (`?full=performance`, `?full=performance-2` für ein zweites), so
-  öffnet ein Link oder ein Lesezeichen sie; eine Adresse, die ein Widget
-  nennt, das das Dashboard nicht hält, öffnet das Dashboard, wie es ist.
+  öffnet ein Link oder ein Lesezeichen sie. Nennt sie eine **Zeile**, die
+  schon ihre volle Größe ist, öffnet sie das Dashboard an diesem Abschnitt
+  (#1620); nennt sie ein Widget, das das Dashboard nicht hält, öffnet sie das
+  Dashboard, wie es ist.
 - **Nichts wird gespeichert.** Öffnen und Verlassen der vollen Größe
   schreiben nichts und fügen dem Audit-Journal keinen Eintrag hinzu. Im
   Bearbeitungsmodus wird sie nicht angeboten, und **Bearbeiten** in der

@@ -145,7 +145,9 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   Bearbeitungsmodus mit offenem Katalog); es steht am Ende des Menüs. Ein Name, der
   leer ist, länger als 60 Zeichen oder ein Steuerzeichen trägt, wird am
   Feld abgelehnt; mit 50 gespeicherten Dashboards, mehr hält eine Instanz
-  nicht, wird ein neues mit diesem Grund abgelehnt.
+  nicht, wird ein neues mit diesem Grund abgelehnt. Eine Adresse kann eine
+  Vorlage nennen (`/dashboards/new?template=risk`) und öffnet deren Dialog,
+  ohne etwas zu speichern.
 - **Auf einem schmalen Fenster** (unter 600 px, ein Telefon hochkant) ist
   das Menü eine **Tab-Leiste am Fuß**: **Dashboards**, **Wertpapiere**,
   **Nachrichten** und **Mehr**. **Mehr** öffnet ein Blatt mit dem Rest von

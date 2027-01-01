@@ -14782,6 +14782,8 @@ dialog.merge-dialog {
   background: none;
   box-shadow: 0 0 0 var(--surface-hairline) var(--color-border);
   break-inside: avoid;
+  /* A page that opens at a section stops it below the sticky top bar (#1620). */
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
 }
 
 .dashboard-widget > * {
