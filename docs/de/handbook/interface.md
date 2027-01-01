@@ -44,6 +44,12 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   Fehlschlag als Problem-Hinweis mit Begründung. Ein Ergebnis bleibt sichtbar
   bis zur nächsten Aktion, einer Navigation oder dem expliziten
   Schließen-Knopf; nichts verschwindet über einen Timer.
+- Eine Seite lädt ihre Zahlen über eine laufende Verbindung zum Server. Steht
+  sie nach etwa fünf Sekunden noch nicht, oder ging sie verloren und kam nicht
+  wieder, sagt das eine Zeile unter der oberen Leiste: „Keine Verbindung zum
+  Server. Die Zahlen laden, sobald sie wieder steht.“ Sie bleibt beim Scrollen
+  im Blick und verschwindet von selbst, sobald die Seite wieder verbunden ist;
+  bis dahin bewirken die Bedienelemente der Seite nichts.
 - In einem Klassifizierungsbaum sind Kategorien standardmäßig eingeklappt (klicke
   eine Kategorie, um sie aufzuklappen); die Suche klappt die passenden Kategorien
   auf. Lange Wertpapiernamen werden auf eine Zeile gekürzt, mit dem vollen Namen

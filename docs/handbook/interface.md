@@ -43,6 +43,12 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   as a note, a failure as a problem note with the reason. A result stays
   visible until the next action, a navigation, or its explicit dismiss
   control; nothing disappears on a timer.
+- A page loads its figures over a live connection to the server. Where that
+  connection has not come up after about five seconds, or was lost and has not
+  come back, one line under the top bar says so: "No connection to the server.
+  The figures load once it is back." It stays in sight while you scroll and goes
+  by itself once the page is connected again; until then the page's controls do
+  nothing.
 - In a classification tree, categories are collapsed by default (click a
   category to expand it); searching expands the matching categories. Long
   security names are truncated to one line with the full name on hover, and the

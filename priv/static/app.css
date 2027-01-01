@@ -916,6 +916,30 @@ textarea {
   background: var(--color-accent);
 }
 
+/* The line of a page without its live connection (the shell's
+   `#connection-line`). It stays under the top bar when the page is scrolled:
+   every control of the page is dead meanwhile. Quiet, without a severity's
+   colour: nothing on the page is wrong. */
+.connection-line {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 19;
+  margin: 0;
+  padding: var(--space-2) clamp(12px, 2.4vw, 24px);
+  background: var(--color-bg-elevated);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Out of the flow while it has nothing to say, and still a status region. */
+.connection-line:empty {
+  position: absolute;
+  padding: 0;
+  border: 0;
+}
+
 .app-main {
   width: 100%;
   margin: 0;

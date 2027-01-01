@@ -63,6 +63,30 @@ defmodule PortfolixirWeb.LayoutView do
       </head>
       <body>
         <%= @inner_content %>
+        <script id="connection-line-script" nonce={@csp_nonce}>
+          // The shell's line for a page without its live connection. A page
+          // that waits for it is grey where its figures will stand, and says
+          // nothing else. On its own and ahead of the client's files, so it
+          // speaks when those do not arrive either.
+          //
+          // It counts the seconds it was awake, not the clock: a laptop that
+          // wakes gets its five seconds to connect again. LiveView marks the
+          // page as connected and takes the mark off when the connection
+          // goes; leaving for another page keeps it, so a slow page is no
+          // lost connection.
+          (function () {
+            var PATIENCE = 5;
+            var without = 0;
+            window.setInterval(function () {
+              var line = document.getElementById("connection-line");
+              if (!line) return;
+              without = document.querySelector("[data-phx-main].phx-connected") ? 0 : without + 1;
+              var words = without >= PATIENCE ? line.getAttribute("data-words") : "";
+              // Written once, so a screen reader says it once.
+              if (line.textContent !== words) line.textContent = words;
+            }, 1000);
+          })();
+        </script>
         <script src="/vendor/phoenix.min.js">
         </script>
         <script src="/vendor/phoenix_live_view.min.js">

@@ -3,6 +3,7 @@ defmodule PortfolixirWeb.NavigationTest do
   # and the setup guide of an empty instance. Which entry a page marks, and
   # the phone's tab bar, are menu_test.exs; the collapsed rail, the theme and
   # the accent at work test/browser/rail_persists.js and storage_blocked.js;
+  # when the line for a page without its connection is shown connection_line.js;
   # which language a request is answered in plugs/locale_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
@@ -49,6 +50,38 @@ defmodule PortfolixirWeb.NavigationTest do
              {"Depots 0", "/portfolios"},
              {"Transactions 0", "/transactions"}
            ]
+  end
+
+  # User story (the owner's report of 2027-01-01):
+  # As the operator whose page never gets its live connection,
+  # I want the first HTML to hold all it takes to say so,
+  # so that a page with grey places is not wordless, whatever came after it.
+  #
+  # Acceptance criteria:
+  # - The page as the server first sends it has the empty status region over
+  #   its content, outside any part a widget draws, with the words in the
+  #   page's language.
+  # - The script that fills it stands before the two it must not depend on.
+  test "the first HTML can say that the page has no connection", %{conn: conn} do
+    for {reader, words} <- [
+          {conn, "No connection to the server. The figures load once it is back."},
+          {german(conn),
+           "Keine Verbindung zum Server. Die Zahlen laden, sobald sie wieder steht."}
+        ],
+        path <- ["/", "/portfolio", "/securities"] do
+      html = reader |> get(path) |> html_response(200)
+      line = ".app-frame > .topbar + #connection-line[role='status']"
+
+      assert {path, attribute(html, line, "data-words")} == {path, words}
+      assert text(html, line) == ""
+      assert [_main] = html |> document() |> Floki.find("#connection-line + main")
+
+      scripts =
+        for script <- html |> document() |> Floki.find("body > script"),
+            do: attribute(script, "script", "id") || attribute(script, "script", "src")
+
+      assert ["connection-line-script", "/vendor/phoenix.min.js" | _rest] = scripts
+    end
   end
 
   # User story (ADR-0022 and its amendment of 2026-11-21):

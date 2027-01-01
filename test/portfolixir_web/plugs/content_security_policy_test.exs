@@ -44,7 +44,8 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
     inline = inline_scripts(response)
     assert Enum.reject(inline, fn {_id, own} -> own == nonce end) == []
 
-    for id <- ~w(theme-boot live-view-client-script theme-control-script),
+    for id <-
+          ~w(theme-boot connection-line-script live-view-client-script theme-control-script),
         do: assert(List.keymember?(inline, id, 0), "#{id} is no inline script of the page")
 
     [other] = conn |> get("/") |> get_resp_header("content-security-policy")
