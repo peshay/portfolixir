@@ -47,6 +47,110 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 50,
+      # Short answers, months and trades, cash flow as a dashboard (Sprint 45).
+      date: ~D[2027-01-03],
+      summary:
+        "Sprint 45. Short answers (ADR-0054, amendment of 2027-01-01): the contract's first " <>
+          "read is a summary, a figure's computation basis comes short on request, and long " <>
+          "lists take a limit. Two views in time (ADR-0063): the return and the result of " <>
+          "every calendar month and year, and what was bought and sold in each month. The " <>
+          "income over every portfolio, and the sections of the cash flow as widget kinds " <>
+          "(ADR-0062, amendment of 2027-01-01). Every tool's description says anew which " <>
+          "question it answers. Changed for a caller that asks as before: the contract read " <>
+          "without since, a digest's page tokens and the bounds named below.",
+      endpoints: [
+        "GET /api/v1/income",
+        "GET /api/v1/trading_activity",
+        "GET /api/v1/portfolios/:portfolio_id/trading_activity",
+        "GET /api/v1/views/:view_id/trading_activity"
+      ],
+      tools: ["portfolixir.cashflow.trading_activity"],
+      parameters: [
+        "GET /api/v1/contract (portfolixir.contract.get) without since answers a summary: the " <>
+          "newest ten entries as version, date and one line, beside the new entries_total. " <>
+          "entries=all answers every entry in full, entries=summary the lines also with " <>
+          "since; any other value is a 422",
+        "Every read that states a computation basis takes basis: full, the default, answers it " <>
+          "whole as before, short leaves out the sentences that are the same in every answer " <>
+          "and names them in the new top-level omitted; any other value is a 422. A " <>
+          "portfolio's valuation and the category results of a portfolio or a view have no " <>
+          "such sentence and take no notice of it. The companion's tools ask for short and " <>
+          "take basis too",
+        "GET /api/v1/performance, GET /api/v1/views/:view_id/performance " <>
+          "(portfolixir.views.performance) and GET /api/v1/portfolios/:portfolio_id/performance " <>
+          "(portfolixir.portfolios.performance) take calendar=true, which adds calendar: the " <>
+          "return and the result of every calendar month and year of the whole history, " <>
+          "whatever period is asked, null for a month without a holding, partial for one the " <>
+          "walk covers in part. Any other value than true or false is a 422",
+        "GET /api/v1/income (portfolixir.portfolios.income without portfolio_id) answers the " <>
+          "income report over every portfolio in the fields of one portfolio's. limit keeps " <>
+          "the newest years (100, at most 1000), transactions_limit the newest payments of " <>
+          "them; neither changes a figure",
+        "GET /api/v1/portfolios/:portfolio_id/income (portfolixir.portfolios.income) takes limit " <>
+          "for its payments and answers limit, truncated and transactions_total; " <>
+          "GET /api/v1/securities/:security_id/trades (portfolixir.trades.list) takes limit and " <>
+          "answers limit, truncated and totals, how many rows each of open_lots, " <>
+          "closed_trades and orphan_sells holds before the cut; " <>
+          "GET /api/v1/realized_gains (portfolixir.cashflow.realized_gains) takes trades_limit " <>
+          "and answers trades_limit, trades_truncated and trades_total. Without them every " <>
+          "row comes as before; the companion's tools ask for 200",
+        "A month in annual of GET /api/v1/external_flows (portfolixir.cashflow.external_flows) " <>
+          "carries net, one of GET /api/v1/income and of a portfolio's income carries total, " <>
+          "Decimal strings; computation_basis.totals says how a month's and a year's sum " <>
+          "are formed",
+        "GET /api/v1/classifications (portfolixir.classifications.list) takes assignments: all, " <>
+          "the default, answers them as before, count answers assignment_count in their place, " <>
+          "which the tool asks for unless told otherwise; any other value is a 422",
+        "GET /api/v1/exchange_rates (portfolixir.exchange_rates.list) answers coverage beside " <>
+          "its rates: per currency the instance uses, the hub left out, first_date and " <>
+          "newest_date of its stored rates, newest_rate, first_booking_date, and gap, true " <>
+          "where a booking is older than its first rate or there is none",
+        "portfolixir.dashboards.list answers the dashboards alone; include with widgets adds the " <>
+          "catalogue of GET /api/v1/widgets",
+        "GET /api/v1/widgets (portfolixir.dashboards.list): the kinds monthly_returns (L, row), " <>
+          "trading_activity (M, L, row), income, external_flows, costs, realized_gains and " <>
+          "sale_hindsight (row) are added, the last five in the new group cashflow. A layout " <>
+          "of PUT and POST /api/v1/dashboards (portfolixir.dashboards.put) may hold them. " <>
+          "GET /api/v1/dashboards holds a dashboard of those five once more, the starter " <>
+          "Cash flow, which an instance with starters gets once; its templates list the themes " <>
+          "performance and income_tax, which POST /api/v1/dashboards copies",
+        "GET /api/v1/news/digest (portfolixir.news.digest): a consumer's later pages also answer " <>
+          "the rows a write has touched since the first page, so a row may come twice and none " <>
+          "is lost; every page reads the first page's prompt_version unless the call names " <>
+          "one. A page token issued before this version is a 422: read again without page",
+        "PUT /api/v1/news/feeds (portfolixir.news.feeds_put): another url takes the old one's " <>
+          "last_error, failures and retry_at away, so the new address does not wait out a " <>
+          "backoff, and an answer of the old address that comes in later is not recorded",
+        "GET /api/v1/journal (portfolixir.journal.list): a page carries at most 4 MiB of before " <>
+          "and after together. An entry left out, the largest first, keeps its place with both " <>
+          "null, and the new omitted, null on every other entry, holds before_bytes, " <>
+          "after_bytes and since, the cursor that with limit=1 answers it whole; since is null " <>
+          "where the entry alone is larger than a page",
+        "PUT /api/v1/tax/parameters (portfolixir.tax_parameters.upsert): church_tax_rates holds " <>
+          "at most 16 rates, a longer list is a 422 on church_tax_rates, and each rate is " <>
+          "rounded half up to 4 decimal places before it is checked",
+        "GET /api/v1/cash_accounts/:id/merge_preview and " <>
+          "GET /api/v1/securities_accounts/:id/merge_preview " <>
+          "(portfolixir.cash_accounts.merge_preview, portfolixir.securities_accounts.merge_preview): " <>
+          "each row of internal_transfers carries currency_code, fees and taxes, beside the " <>
+          "new internal_transfer_costs, their sum per currency, and transfer_costs_basis. " <>
+          "GET /api/v1/merges (portfolixir.merges.list): manifest_summary.transactions carries " <>
+          "internal_transfer_costs where a transfer was dropped, null where an older merge " <>
+          "did not record it",
+        "GET /api/v1/securities/:id (portfolixir.securities.get): attributes carry logo_sha256, " <>
+          "the SHA-256 of the stored logo, from its next store on, and an image of other bytes " <>
+          "is a journal entry of its own. PUT /api/v1/securities/:security_id/logo " <>
+          "(portfolixir.securities.logo_put) with an address is journaled before the request " <>
+          "leaves, as resource_type logo_fetch with the security_id and the host, and the " <>
+          "entry stays where no image is stored"
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 49,
       # Dips, and several falls side by side (ADR-0058, amendment of 2027-01-01).
       date: ~D[2027-01-02],
