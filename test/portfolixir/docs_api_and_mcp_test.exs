@@ -352,6 +352,39 @@ defmodule Portfolixir.DocsApiAndMcpTest do
            "unter der die API ohne Weiterleitung antwortet"
          ]
        }},
+      {"what an agent pays for, and how it asks for more (ADR-0054, 2027-01-01)",
+       %{
+         @api => [
+           "They also say, once, what holds for every tool",
+           "**What a description says.** Each opens with the question its tool answers",
+           "cites no decision record and no issue"
+         ],
+         @api_de => [
+           "Sie sagen auch, einmal, was für jedes Tool gilt",
+           "**Was eine Beschreibung sagt.** Jede beginnt mit der Frage, die ihr Tool beantwortet",
+           "nennt keine Entscheidung und kein Issue"
+         ],
+         @agent => [
+           "## What a connection costs",
+           "**A list** comes with at most 200 rows. `truncated`, or `has_more` after `since`, says that there are more",
+           "**The basis of a figure** comes short",
+           "`omitted` names the sentences left out, and `basis: \"full\"` sends them",
+           "`assignments: \"all\"`",
+           "`include: \"widgets\"`",
+           "`include_positions: false`",
+           "The JSON API itself answers in full unless it is asked for less"
+         ],
+         @agent_de => [
+           "## Was eine Verbindung kostet",
+           "**Eine Liste** kommt mit höchstens 200 Zeilen. `truncated`, oder `has_more` nach `since`, sagt, dass es mehr gibt",
+           "**Die Basis einer Zahl** kommt kurz",
+           "`omitted` nennt die ausgelassenen Sätze, und `basis: \"full\"` liefert sie",
+           "`assignments: \"all\"`",
+           "`include: \"widgets\"`",
+           "`include_positions: false`",
+           "Die JSON-API selbst antwortet vollständig, solange sie nicht nach weniger gefragt wird"
+         ]
+       }},
       {"the server instructions, the hints and the auto-approvable reads (E25 S7, F24, G25)",
        %{
          @api => [

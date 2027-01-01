@@ -46,6 +46,45 @@ narrows the companion, not the API token: an agent
 with a shell and the token can still call every route of the API. The admin
 set `book` leaves out, and why, is in [API and MCP](api-and-mcp.html#mcp-tools).
 
+## What a connection costs
+
+An agent pays, in context, for what the companion sends it: the tool list when
+it connects, then every answer.
+
+| Profile | Tools | The tool list |
+|---|---|---|
+| `read` | 94 | at most 86,102 bytes, about 21,000 to 25,000 tokens |
+| `book` | 150 | at most 142,055 bytes, about 35,000 to 41,000 tokens |
+| `full` | 185 | at most 166,998 bytes, about 41,000 to 48,000 tokens |
+
+The server instructions come on top, about 2 KB: they hold what is true for
+every tool. A client that loads a tool only when it needs one pays for the
+names and for the tools it opens; one that loads the whole list pays the table's
+figure in every conversation. So take the smallest profile that does the job:
+`read` costs about half of `full`.
+
+The companion keeps the answers small too, and each cut says how to get the
+rest:
+
+- **A list** comes with at most 200 rows. `truncated`, or `has_more` after
+  `since`, says that there are more: send a higher `limit`, or ask a narrower
+  question.
+- **The basis of a figure** comes short: what says how this answer was
+  computed, without the sentences that are the same in every answer. `omitted`
+  names the sentences left out, and `basis: "full"` sends them. Reading them
+  once is enough, for they change only with a release.
+- **The classification trees** come with a number of securities per category;
+  `assignments: "all"` lists them.
+- **The widget catalogue** comes with the dashboards only for
+  `include: "widgets"`, before one is written.
+- **The total** of everything comes without its rows when
+  `portfolixir.views.valuation` is asked with `include_positions: false`.
+
+The JSON API itself answers in full unless it is asked for less, so a script
+that calls it directly reads what it always read. The one exception is the
+contract (`GET /api/v1/contract`), whose newest entries come in one line each
+until `entries=all` or `since` asks for them.
+
 ## Over stdio: the client starts the companion
 
 Build the companion once, with Node 26:
