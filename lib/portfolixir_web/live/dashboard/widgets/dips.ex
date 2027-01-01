@@ -11,7 +11,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   **Its sizes.** XL draws the six newest falls, L the three newest. Both count
   over the same six, so a security has one „4 von 5“ at either size, and the
   count's head says over how many falls it runs. Under a tile of 440 px the
-  rows are two lines: the name and the count over the three newest falls.
+  rows are two lines: the name and the count over the three newest falls. The
+  full size draws every security and up to twenty falls and counts over those;
+  the falls scroll sideways under the names.
 
   **Its switches.** „Gefallen · Erholt“ stands in the head at every size. At
   XL „Ab 5 % · Ab 10 %“ and „Im Depot · Katalog“ stand beside it; an L's head
@@ -37,8 +39,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Widget
 
-  # The falls read, which the count runs over, and those an L draws.
+  # The falls a tile reads, which its count runs over, those the full size
+  # reads, the most one answer holds, and those an L draws.
   @windows 6
+  @windows_full 20
   @falls_l 3
   # The securities a tile's height holds under the benchmark's row, by the
   # view, in both fonts and beside a neighbour whose footer has two lines
@@ -83,12 +87,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   @doc "The read `item` draws in `view` with what its controls hold."
   @spec ask(map(), map(), pick()) :: ask()
   def ask(item, view, pick) do
+    {windows, limit} =
+      if item[:full], do: {@windows_full, :all}, else: {@windows, Map.fetch!(@rows, view.mode)}
+
     %{
       universe: universe(pick.universe, item.scope),
       depth: view.depth,
       order: DipsTable.order(pick.sort, view.mode),
-      windows: @windows,
-      limit: Map.fetch!(@rows, view.mode)
+      windows: windows,
+      limit: limit
     }
   end
 
@@ -133,6 +140,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   def widget(assigns) do
     ready = match?(%{state: :ok, rows: [_ | _]}, assigns.card)
     shown = if ready, do: length(assigns.card.rows), else: 0
+    full = Map.get(assigns.item, :full, false)
+
+    falls =
+      cond do
+        full -> :all
+        assigns.item.size == "L" -> @falls_l
+        true -> @windows
+      end
 
     assigns =
       assign(assigns,
@@ -141,10 +156,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
         universe: assigns.pick.universe,
         ready: ready,
         head: assigns.item.size != "L",
-        falls: if(assigns.item.size == "L", do: @falls_l, else: @windows),
+        falls: falls,
         hidden: if(ready, do: assigns.card.securities - shown, else: 0),
         hidden_narrow:
-          if(ready, do: assigns.card.securities - min(shown, DipsTable.narrow_rows()), else: 0)
+          if(ready and not full,
+            do: assigns.card.securities - min(shown, DipsTable.narrow_rows()),
+            else: 0
+          )
       )
 
     ~H"""

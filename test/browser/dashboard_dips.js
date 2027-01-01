@@ -26,6 +26,11 @@
 // - `keep`: „Ansicht merken“ stands beside an XL's switches and, where their
 //   line has no room for it, in the ⋯ menu, as at L; a press says what was
 //   kept, leaves the focus beside it, and the page opens with that view.
+// - `full`: „Vergrößern“ of the L draws every fall and every security; the
+//   page does not scroll, the falls do, by the arrow keys too, under the names,
+//   which stay and are whole, as the count does where there is room; a head
+//   that takes the focus is not hidden under what stays; the last fall sorts; and
+//   „Verkleinern“ leads back.
 // - `keyboard`: Tab reaches the heads in the order they are read, Enter sorts,
 //   the focus stays on the head pressed with its ring; an entry of the ⋯ menu
 //   sends it back to ⋯.
@@ -51,7 +56,7 @@ const { walk, undone, drawn } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const shots = process.env.DASHBOARD_DIPS_SHOTS;
-const CASES = ["whole", "form", "press", "keep", "keyboard", "shade"];
+const CASES = ["whole", "form", "press", "keep", "full", "keyboard", "shade"];
 const found = { rows: {}, attack: {} };
 for (const name of CASES) {
   found[name] = [];
@@ -222,6 +227,7 @@ function focused(page) {
     return {
       clipped: Boolean(clip) && (r.left - reach < clip.left - 0.5 || r.right + reach > clip.right + 0.5 || r.top - reach < clip.top - 0.5),
       id: el.id,
+      role: el.getAttribute("role"),
       by: el.getAttribute("phx-value-by"),
       item: el.getAttribute("phx-value-item"),
       ring: (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2) || s.boxShadow !== "none"
@@ -336,6 +342,94 @@ async function keeps(page, at, width) {
   }
 }
 
+// The whole table in its region: where its names and its count stand, and
+// whether a shade shows through them.
+function region(page) {
+  return page.evaluate((selector) => {
+    const scroll = document.querySelector(selector + " [data-role='dips-scroll']");
+    const box = scroll.getBoundingClientRect();
+    const findings = [];
+    const sits = (el) => Math.round(el.getBoundingClientRect().left - box.left);
+    const names = [...scroll.querySelectorAll("th.dips-table__name")];
+    for (const name of names) {
+      const r = name.getBoundingClientRect();
+      const slot = name.querySelector("[data-name-slot]");
+      if (slot && (slot.scrollWidth > slot.clientWidth + 1 || slot.getBoundingClientRect().bottom > r.bottom + 1)) findings.push("a name is cut: " + slot.textContent);
+      const ground = getComputedStyle(name).backgroundColor;
+      if (/^rgba\(.*, 0(\.\d+)?\)$|^transparent$/.test(ground)) findings.push("a name stands on no ground of its own");
+    }
+    const counts = [...scroll.querySelectorAll(".dips-table__count")];
+    return {
+      findings,
+      falls: scroll.querySelectorAll("thead [data-key]").length,
+      rows: names.length - 2,
+      stands: names.map(sits),
+      counts: counts.map(sits),
+      width: box.width,
+      more: scroll.scrollWidth - scroll.clientWidth,
+      at: Math.round(scroll.scrollLeft),
+      page: document.documentElement.scrollWidth - innerWidth
+    };
+  }, LARGE);
+}
+
+async function full(page, at, width) {
+  const step = async (what, wrong) => file("full", at + ", " + what, wrong);
+  // Under a finger on the grid the icon yields to the ⋯ menu's entry.
+  const icon = await page.locator("#widget-full-open-dips").isVisible();
+  if (!icon) await page.locator(LARGE + " [data-role='widget-menu'] > summary").click();
+  await press(page, icon ? "#widget-full-open-dips" : "#widget-full-menu-dips");
+  await page.waitForSelector(LARGE + " [data-role='dips-scroll']");
+  const before = await region(page);
+  await step("opened", [
+    ...before.findings,
+    ...(before.falls === 7 ? [] : ["draws " + before.falls + " falls"]),
+    ...(before.rows === args.securities ? [] : ["draws " + before.rows + " securities of " + args.securities]),
+    ...(before.page > 0 ? ["the page scrolls sideways by " + before.page + " px"] : []),
+    ...(width < 1000 && before.more <= 0 ? ["the falls do not scroll"] : [])
+  ]);
+
+  await page.locator(head(LARGE, 1)).focus();
+  await page.keyboard.press("Shift+Tab");
+  const ring = await focused(page);
+  for (let n = 0; n < 30; n += 1) await page.keyboard.press("ArrowRight");
+  await page.waitForFunction((selector) => {
+    const el = document.querySelector(selector + " [data-role='dips-scroll']");
+    return el.scrollLeft >= el.scrollWidth - el.clientWidth - 1;
+  }, LARGE);
+  const after = await region(page);
+  await step("scrolled by the arrow keys", [
+    ...(ring.role === "region" && ring.ring ? [] : ["Shift+Tab from the first head shows no ring around the region"]),
+    ...(JSON.stringify(after.stands.map((x) => Math.abs(x - before.stands[0]) <= 1)).includes("false") ? ["the names moved"] : []),
+    ...(before.width >= 640 && Math.abs(after.counts[1] - before.counts[1]) > 1 ? ["the count moved"] : []),
+    ...(before.more > 0 && after.at === 0 ? ["nothing scrolled"] : [])
+  ]);
+
+  const last = LARGE + " thead [data-key]:nth-last-child(2) button";
+  const first = LARGE + " thead [data-key]:nth-child(2) button";
+  for (const target of [first, last]) {
+    // The page's own bars out of the way: what hides a head here is its table's.
+    await page.evaluate((selector) => document.querySelector(selector + " thead").scrollIntoView({ block: "center" }), LARGE);
+    await page.locator(target).focus();
+    await drawn(page);
+    const hidden = await page.evaluate(([selector, head]) => {
+      const el = document.querySelector(head);
+      const r = el.getBoundingClientRect();
+      const over = [r.left + 2, r.left + r.width / 2, r.right - 2].map((x) => document.elementFromPoint(x, r.top + r.height / 2));
+      return over.some((hit) => el.contains(hit)) ? null : el.textContent.replace(/\s+/g, " ").trim();
+    }, [LARGE, target]);
+    await step("a head focused", hidden ? ["„" + hidden + "“ stands under what stays"] : []);
+  }
+  await press(page, last);
+  const sorted = await form(page, LARGE);
+  await step("the last fall pressed", /^descending d:/.test(sorted.sorted.join()) && sorted.names.length === args.securities ? [] : ["sorted " + sorted.sorted.join()]);
+  if (shots) await page.locator(LARGE).screenshot({ path: path.join(shots, "dips-" + width + "-full.png") });
+
+  await press(page, "#widget-full-close-dips");
+  const back = await form(page, LARGE);
+  await step("„Verkleinern“", back.falls === 3 && back.sorted.join() === "descending count" ? [] : ["draws " + back.falls + " falls, sorted " + back.sorted.join()]);
+}
+
 async function keyboard(page, at) {
   const key = "dips-2";
   await page.locator(EXTRA + " [data-role='widget-menu'] > summary").focus();
@@ -411,6 +505,7 @@ async function attack(page) {
         await eachFont(page, (font) => measure(page, at + " in " + font.name, font.name, size.width));
         if (size.width === 1200 || size.width === 393) await presses(page, at);
         if (size.width === 1200 || size.width === 1024 || size.width === 393) await keeps(page, at, size.width);
+        if (size.width === 1200 || size.width === 834 || size.width === 393) await full(page, at, size.width);
         if (size.width === 1200) {
           await keyboard(page, at);
           await shade(page, at);

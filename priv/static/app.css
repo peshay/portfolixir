@@ -16308,10 +16308,11 @@ a.widget-row:hover .widget-row__label {
 /* A head with a switch (the window of „Tops und Flops“, the universe of
    „Crashes“) holds it beside the title on the grid; by touch there is no
    room beside it for two 44 px targets (the edit walk at 820 px), so the
-   icon yields to ⋯'s first entry there too. */
+   icon yields to ⋯'s first entry there too. The full size has the room, and
+   no entry that leads back: „Verkleinern“ stands (Sprint 44 W2). */
 @media (pointer: coarse) {
   @container dashboard (width >= 720px) {
-    .dashboard-widget > .widget__head:has(> .widget__switch) > .widget__full {
+    .dashboard-widget:not(.is-full) > .widget__head:has(> .widget__switch) > .widget__full {
       display: none;
     }
   }
@@ -18012,19 +18013,20 @@ a.widget__menu-option {
   text-overflow: ellipsis;
 }
 
-/* The benchmark's name and what it is, which gives way to no long name. */
-.dips-table__benchmark {
+/* A name and what is said of it, which gives way to no long name: that it is
+   the benchmark, or what tells it from another of the same name. */
+.dips-table__tagged {
   display: flex;
   align-items: baseline;
   gap: var(--space-1);
 }
 
-.dips-table__benchmark > [data-name-slot] {
+.dips-table__tagged > [data-name-slot] {
   flex: 0 1 auto;
   min-width: 0;
 }
 
-.dips-table__benchmark > small {
+.dips-table__tagged > small {
   flex: none;
   color: var(--color-text-muted);
   font-size: 11px;
@@ -18053,6 +18055,12 @@ th .table-sort.dips-sort {
   th .table-sort.dips-sort {
     min-height: 44px;
   }
+}
+
+/* A tile's table takes its form from the tile's width; the whole table, in
+   its region, has one form and stands in no `dips` container. */
+.dashboard-widget[data-widget-kind="dips"]:not(.is-full) > [data-slot="body"] {
+  container-name: tile dips;
 }
 
 /* The body clips what it has no height for; the room beside the table is a
@@ -18218,7 +18226,7 @@ th .table-sort.dips-sort {
 }
 
 /* A tablet's XL keeps its six falls, the count's head on two lines. */
-@container tile (width < 800px) {
+@container dips (width < 800px) {
   .dips-table .dips-table__name {
     width: 160px;
   }
@@ -18233,7 +18241,7 @@ th .table-sort.dips-sort {
 }
 
 /* A body too narrow for six falls draws the three newest, as an L. */
-@container tile (width < 640px) {
+@container dips (width < 640px) {
   .dips-table .is-older {
     display: none;
   }
@@ -18242,8 +18250,8 @@ th .table-sort.dips-sort {
     width: 28%;
   }
 
-  .dips-table__benchmark,
-  .dips-table__benchmark > small {
+  .dips-table__tagged,
+  .dips-table__tagged > small {
     display: block;
   }
 }
@@ -18252,7 +18260,7 @@ th .table-sort.dips-sort {
    names over three columns, then per security its name and its count on one
    line and the three cells under them. Three securities; the foot counts the
    rest. */
-@container tile (width < 404px) {
+@container dips (width < 404px) {
   .dips-table,
   .dips-table :is(thead, tbody) {
     display: block;
@@ -18296,7 +18304,7 @@ th .table-sort.dips-sort {
     grid-column: 3;
   }
 
-  .dips-table__benchmark {
+  .dips-table__tagged {
     display: flex;
   }
 }
@@ -18340,17 +18348,114 @@ th .table-sort.dips-sort {
 
   .dips-sort small,
   .dips-cell small,
-  .dips-table__benchmark > small {
+  .dips-table__tagged > small {
     font-size: 12px;
   }
 
-  @container tile (width < 404px) {
+  @container dips (width < 404px) {
     .dips-table tr {
       padding-block: var(--space-2);
     }
   }
 }
 /* --- S44 W1 end --- */
+
+/* --- S44 W2 begin --- */
+/* The whole table (`DipsTable`, `falls: :all`): each fall as wide as its
+   figures ask, in a region that scrolls sideways. The names stay at its left
+   edge, whole over as many lines as they need, and where it is wide enough the
+   count stays at its right edge: the order the rows have is in sight wherever
+   the falls stand. Both have the ground of their place, so no shade shows
+   through. The bar is drawn for good where the browser allows it, and the last
+   column is cut at the edge, so more falls are seen to follow. */
+.dips-scroll {
+  --dips-ground: var(--color-bg-elevated);
+  --dips-name: clamp(116px, 24cqi, 240px);
+  container: dips-scroll / inline-size;
+  margin-inline: calc(-1 * var(--space-1));
+  overflow-x: auto;
+  /* A head that takes the focus is never hidden under the columns that
+     stay. */
+  scroll-padding-inline: calc(var(--dips-name) + var(--space-3)) var(--space-3);
+}
+
+.dips-scroll:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.dips-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+
+.dips-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--color-border-strong);
+}
+
+.dips-scroll .dips-table {
+  width: max-content;
+  min-width: 100%;
+  margin-inline: 0;
+  table-layout: auto;
+}
+
+.dips-scroll .dips-table :is(th, td) {
+  min-width: 76px;
+  white-space: nowrap;
+}
+
+.dips-scroll .dips-table .dips-table__name {
+  position: sticky;
+  left: var(--space-1);
+  z-index: 1;
+  width: var(--dips-name);
+  min-width: var(--dips-name);
+  background: var(--dips-ground);
+  box-shadow: calc(-1 * var(--space-1)) 0 0 var(--dips-ground);
+}
+
+.dips-scroll .dips-table__name [data-name-slot] {
+  width: var(--dips-name);
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.dips-scroll .dips-table__tagged {
+  display: block;
+}
+
+/* A fall's name, up to two words of it on a line. */
+.dips-scroll .dips-table__fall [data-name-slot] {
+  max-width: 128px;
+  margin-left: auto;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.dips-scroll .dips-table__fall {
+  vertical-align: bottom;
+}
+
+@container dips-scroll (width >= 640px) {
+  .dips-scroll .dips-table .dips-table__count {
+    position: sticky;
+    right: var(--space-1);
+    z-index: 1;
+    background: var(--dips-ground);
+    box-shadow: var(--space-1) 0 0 var(--dips-ground);
+  }
+}
+
+@container (width >= 640px) {
+  .dips-scroll {
+    scroll-padding-inline-end: 150px;
+  }
+}
+/* --- S44 W2 end --- */
 
 .widget-drift-table th,
 .widget-drift-table td,
