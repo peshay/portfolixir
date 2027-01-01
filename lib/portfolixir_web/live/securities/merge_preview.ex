@@ -36,6 +36,7 @@ defmodule PortfolixirWeb.Securities.MergePreview do
   alias PortfolixirWeb.PolicyRuleReferences
   alias PortfolixirWeb.PortfolioAccounts.MergePreview, as: AccountMergePreview
   alias PortfolixirWeb.PrivacyMode
+  alias PortfolixirWeb.Securities.BookingGross
   alias PortfolixirWeb.SecuritiesLive
   alias PortfolixirWeb.SecurityEventLabel
   alias PortfolixirWeb.StoredText
@@ -279,7 +280,6 @@ defmodule PortfolixirWeb.Securities.MergePreview do
         collapsed={@collapsed}
         holdings={@holdings}
         names={@names}
-        currency={@preview.target.currency_code}
       />
     </form>
     <AccountMergePreview.flow_changes
@@ -622,7 +622,6 @@ defmodule PortfolixirWeb.Securities.MergePreview do
   attr(:collapsed, :map, required: true)
   attr(:holdings, :map, required: true)
   attr(:names, :map, required: true)
-  attr(:currency, :string, required: true)
 
   defp pair_choice(assigns) do
     {visible, rest} = Enum.split(assigns.pairs, @visible_pairs)
@@ -637,13 +636,13 @@ defmodule PortfolixirWeb.Securities.MergePreview do
           length(@pairs)
         ) %>
       </legend>
-      <.pair_table pairs={@visible} names={@names} currency={@currency} />
+      <.pair_table pairs={@visible} names={@names} />
       <details :if={@rest != []} class="merge-more">
         <summary class="disclosure-summary">
           <AppShell.icon name={:chevron_right} size={14} class="disclosure-chevron" />
           <%= ngettext("Show the other pair", "Show the other %{count} pairs", length(@rest)) %>
         </summary>
-        <.pair_table pairs={@rest} names={@names} currency={@currency} />
+        <.pair_table pairs={@rest} names={@names} />
       </details>
       <label class={["merge-option", @choices.collapse == true && "is-on"]} data-role="collapse-true">
         <input type="radio" name="merge[collapse]" value="true" checked={@choices.collapse == true} />
@@ -685,7 +684,6 @@ defmodule PortfolixirWeb.Securities.MergePreview do
 
   attr(:pairs, :list, required: true)
   attr(:names, :map, required: true)
-  attr(:currency, :string, required: true)
 
   # What removing the duplicates changes outside the pair (§16 invariant 9,
   # board 13): each cash account's balance, and a flow a later set balance
@@ -711,7 +709,7 @@ defmodule PortfolixirWeb.Securities.MergePreview do
             <th><%= gettext("Date") %></th>
             <th><%= gettext("Kind") %></th>
             <th class="num"><%= gettext("Quantity") %></th>
-            <th class="num"><%= gettext("Amount") %></th>
+            <th class="num"><%= gettext("Gross") %></th>
             <th><%= gettext("Depot / account") %></th>
           </tr>
         </thead>
@@ -720,7 +718,7 @@ defmodule PortfolixirWeb.Securities.MergePreview do
             <td><%= Format.date(pair.date) %></td>
             <td><%= TransactionKindLabel.label(pair.type) %></td>
             <td class="num"><%= if pair.quantity, do: Format.exact(pair.quantity), else: "—" %></td>
-            <td class="num"><%= PrivacyMode.html(pair_amount(pair, @currency)) %></td>
+            <td class="num"><%= PrivacyMode.html(pair_gross(pair, @names)) %></td>
             <td><%= pair_place(pair, @names) %></td>
           </tr>
         </tbody>
@@ -735,7 +733,7 @@ defmodule PortfolixirWeb.Securities.MergePreview do
           <%= Format.date(pair.date) %> · <%= TransactionKindLabel.label(pair.type) %>
         </span>
         <span class="merge-lines__figure num">
-          <%= if pair.quantity, do: PrivacyMode.html(gettext("%{quantity} shares", quantity: Format.exact(pair.quantity)) <> " · ") %><%= PrivacyMode.html(pair_amount(pair, @currency)) %>
+          <%= if pair.quantity, do: PrivacyMode.html(gettext("%{quantity} shares", quantity: Format.exact(pair.quantity)) <> " · ") %><%= PrivacyMode.html(pair_gross(pair, @names)) %>
           <small><%= pair_place(pair, @names) %></small>
         </span>
       </li>
@@ -743,13 +741,16 @@ defmodule PortfolixirWeb.Securities.MergePreview do
     """
   end
 
-  defp pair_amount(%{gross_amount: %Decimal{} = amount}, currency),
-    do: "#{Format.money(amount)} #{currency}"
+  defp pair_gross(pair, names) do
+    case BookingGross.amount(pair) do
+      nil ->
+        "—"
 
-  defp pair_amount(%{quantity: %Decimal{} = quantity, price: %Decimal{} = price}, currency),
-    do: "#{Format.money(Decimal.mult(quantity, price))} #{currency}"
-
-  defp pair_amount(_pair, _currency), do: "—"
+      gross ->
+        currency = BookingGross.currency(pair, names.cash_currencies[pair.cash_account_id])
+        "#{Format.money(gross)} #{currency}"
+    end
+  end
 
   defp pair_place(pair, names) do
     [
@@ -762,11 +763,14 @@ defmodule PortfolixirWeb.Securities.MergePreview do
 
   defp account_names(preview) do
     if preview.key_equal_pairs == [] do
-      %{depots: %{}, cash: %{}}
+      %{depots: %{}, cash: %{}, cash_currencies: %{}}
     else
+      cash_accounts = Portfolios.list_cash_accounts()
+
       %{
         depots: Map.new(Portfolios.list_securities_accounts(), &{&1.id, &1.name}),
-        cash: Map.new(Portfolios.list_cash_accounts(), &{&1.id, &1.name})
+        cash: Map.new(cash_accounts, &{&1.id, &1.name}),
+        cash_currencies: Map.new(cash_accounts, &{&1.id, &1.currency_code})
       }
     end
   end

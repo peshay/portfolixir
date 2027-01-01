@@ -40,7 +40,6 @@ defmodule PortfolixirWeb.SecuritiesLive do
   alias Portfolixir.News.Reads
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Bonds
-  alias Portfolixir.Portfolios.Income
   alias Portfolixir.Portfolios.Valuation
   alias Portfolixir.Predictions
   alias PortfolixirWeb.AppShell
@@ -59,6 +58,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
   alias PortfolixirWeb.PolicyRuleReferences
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.Securities.BondStrip
+  alias PortfolixirWeb.Securities.BookingGross
   alias PortfolixirWeb.Securities.FilterPopover
   alias PortfolixirWeb.Securities.LogoOverrideDialog
   alias PortfolixirWeb.Securities.ManualQuotes
@@ -2479,7 +2479,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
                       <%= Format.decimal(tx.taxes, 2) %><small :if={cross_currency_figure?(tx, tx.taxes)}><%= tx.cash_account.currency_code %></small>
                     </td>
                     <td class="num" data-role="gross">
-                      <%= Format.decimal(tx_gross(tx), 2) %><small :if={cross_currency_figure?(tx, tx_gross(tx))}><%= tx_gross_currency(tx) %></small>
+                      <%= Format.decimal(BookingGross.amount(tx), 2) %><small :if={cross_currency_figure?(tx, BookingGross.amount(tx))}><%= BookingGross.currency(tx, tx.cash_account.currency_code) %></small>
                     </td>
                   <% end %>
                   <td><%= depot_name(tx) %></td>
@@ -4222,25 +4222,6 @@ defmodule PortfolixirWeb.SecuritiesLive do
 
   defp split_ratio_label(_tx), do: "—"
 
-  # #1331 (board 02 ②; plan D-6): a dividend's or an interest booking's
-  # Brutto is Income's gross — the cash credited plus the tax withheld —
-  # never the cash alone, so one booking has one gross on every screen.
-  defp tx_gross(%{type: type} = tx) when type in ~w(dividend interest),
-    do: Income.gross_of(tx)
-
-  defp tx_gross(%{quantity: q, price: p} = tx) do
-    with %Decimal{} = quantity <- decimal_for_display(q),
-         %Decimal{} = price <- decimal_for_display(p) do
-      Decimal.mult(quantity, price)
-    else
-      _ -> Map.get(tx, :gross_amount)
-    end
-  end
-
-  defp tx_gross(%{gross_amount: gross}) when not is_nil(gross), do: gross
-
-  defp tx_gross(_), do: nil
-
   # A figure of a row booked in another currency than its cash account's
   # (ADR-0015, the drawer's settlement case) names its currency: the fees and
   # taxes are in the account's, the price and gross in the booking's
@@ -4253,15 +4234,6 @@ defmodule PortfolixirWeb.SecuritiesLive do
        do: account != booking
 
   defp cross_currency_row?(_tx), do: false
-
-  # The currency of `tx_gross/1`'s figure: quantity × price is in the
-  # booking's currency, a stored gross amount is cash, in the account's.
-  defp tx_gross_currency(%{type: type, cash_account: %{currency_code: code}})
-       when type in ~w(dividend interest),
-       do: code
-
-  defp tx_gross_currency(%{quantity: %Decimal{}, price: %Decimal{}} = tx), do: tx.currency_code
-  defp tx_gross_currency(%{cash_account: %{currency_code: code}}), do: code
 
   defp depot_name(%{securities_account: %{name: name}}), do: name
   # Rows without a depot (e.g. splits) render an em dash like the money

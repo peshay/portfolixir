@@ -174,19 +174,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/classifications_position_targets_test.exs",
          "the category's position sum is the position targets read, summed"}
     ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex",
-     "PortfolixirWeb.Securities.MergePreview.pair_amount/2"} => [
-      twin:
-        "a booking's stored amount: GET /api/v1/transactions/:id gross_amount, else " <>
-          "quantity × price (an equal booking pair of the security merge preview); one " <>
-          "booking's own fields, no period. Finding (S2, P3): the column is the cash " <>
-          "moved for an imported buy and quantity × price for an API buy, so it " <>
-          "contradicts the Transaktionen tab's Brutto for the one and the history's " <>
-          "Betrag for the other (#1607); the pin states the difference as it stands",
-      pin:
-        {"test/portfolixir_web/live/securities_merge_live_test.exs",
-         "an equal booking's amount is the stored booking's"}
-    ],
     {"lib/portfolixir_web/live/transactions/figures.ex",
      "PortfolixirWeb.Transactions.Figures.stored_value/1"} => [
       twin:
@@ -196,15 +183,17 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/transaction_history_cash_moved_test.exs",
          "a booking that moves no cash reads the booking's quantity × price"}
     ],
-    {"lib/portfolixir_web/live/securities_live.ex", "PortfolixirWeb.SecuritiesLive.tx_gross/1"} =>
-      [
-        twin:
-          "a booking's gross: GET /api/v1/transactions/:id quantity × price, or its " <>
-            "gross_amount where no price is stored; one booking's own fields, no period",
-        pin:
-          {"test/portfolixir_web/live/securities_transactions_tab_test.exs",
-           "a booking's gross is Income's, or the API's quantity × price"}
-      ],
+    {"lib/portfolixir_web/live/securities/booking_gross.ex",
+     "PortfolixirWeb.Securities.BookingGross.amount/1"} => [
+      twin:
+        "a booking's gross: GET /api/v1/transactions/:id quantity × price, or its " <>
+          "gross_amount where no price is stored; one booking's own fields, no " <>
+          "period. The security merge preview's equal bookings print the tab's " <>
+          "figure (#1607), held against it in securities_merge_live_test.exs",
+      pin:
+        {"test/portfolixir_web/live/securities_transactions_tab_test.exs",
+         "a booking's gross is Income's, or the API's quantity × price"}
+    ],
     {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex",
      "PortfolixirWeb.PortfolioAccounts.MergePreview.cash_preview/1"} => [
       twin:

@@ -18,9 +18,11 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 1,
+      book_cash!: 5,
       bucket!: 1,
       buy!: 3,
       create_security!: 1,
+      delivery!: 5,
       delivery!: 6,
       depot!: 3,
       policy_rule!: 3,
@@ -318,95 +320,93 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert has_element?(view, @confirm, "Merge into #{@fund}")
   end
 
-  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
-  # As the owner who does not read code,
-  # I want the amount the security merge preview prints for an equal booking
-  # held against the booking the agent reads,
-  # so that the figure the dialog computes and the stored booking cannot
-  # drift apart unnoticed.
+  # User story (#1607; Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the operator choosing whether two securities' equal bookings are
+  # duplicates,
+  # I want each of them to read the gross its security's Transactions tab
+  # prints,
+  # so that I recognise the booking and one column says one thing.
   #
-  # Acceptance criteria (the registry row
-  # `securities/merge_preview.ex pair_amount/2` in
-  # page_figures_have_a_twin_test.exs):
+  # Acceptance criteria:
   # - Period: none; one booking's own fields.
-  # - Two equal pairs: a buy written as the importer writes it (gross_amount
-  #   1,506.20, the cash moved with its 2.50 fees) and one written as the
-  #   API writes it (no gross_amount, 1.00 fees).
-  # - Each pair's Amount equals the source booking's GET
-  #   /api/v1/transactions/:id gross_amount, else quantity × price, to the
-  #   printed cent.
-  #
-  # Finding (S2, recorded with P3's report; the row says so): the column
-  # states no single figure. For the imported buy it prints the cash moved,
-  # fees in (1,506.20), where the security's Transaktionen tab prints Brutto
-  # 1,503.70 for the same booking; for the API buy it prints quantity ×
-  # price, fees out (349.97), where the history's Betrag of the same booking
-  # is the cash moved, 350.97. The assertions below state the difference as
-  # it stands.
-  test "an equal booking's amount is the stored booking's", ctx do
+  # - Each pair's Gross is the source booking's on that tab, currency
+  #   included: quantity × price for a buy an import wrote (its stored
+  #   gross_amount is the cash moved, fees in) and for one entered by hand,
+  #   the cash credited plus the tax withheld for a dividend, a dash where
+  #   the booking names no amount.
+  # - A buy booked in another currency than its account's reads the
+  #   booking's currency.
+  # - The narrow lines carry the same figures.
+  test "an equal booking's gross is the one the security's Transactions tab prints", ctx do
     %{source: source, target: target} = ctx
 
-    [_target, {source_imported, source_api_buy}] =
+    imported = fn security, currency, date ->
+      import_row!(%{
+        portfolio_id: ctx.portfolio.id,
+        securities_account_id: ctx.depot.id,
+        cash_account_id: ctx.cash.id,
+        security_id: security.id,
+        type: "buy",
+        date: date,
+        quantity: "10",
+        price: "150.37",
+        fees: "2.50",
+        gross_amount: "1506.20",
+        currency_code: currency
+      })
+    end
+
+    [_target, booked] =
       for security <- [target, source] do
-        imported =
-          import_row!(%{
-            portfolio_id: ctx.portfolio.id,
-            securities_account_id: ctx.depot.id,
-            cash_account_id: ctx.cash.id,
+        [
+          imported.(security, "EUR", ~D[2025-03-03]),
+          imported.(security, "USD", ~D[2025-03-04]),
+          buy!(ctx, security,
+            quantity: "3.5",
+            price: "99.99",
+            fees: "1.00",
+            date: ~D[2025-06-02]
+          ),
+          book_cash!(ctx, "dividend", "7.50", ~D[2025-07-02],
             security_id: security.id,
-            type: "buy",
-            date: ~D[2025-03-03],
-            quantity: "10",
-            price: "150.37",
-            fees: "2.50",
-            gross_amount: "1506.20",
-            currency_code: "EUR"
-          })
-
-        by_api =
-          buy!(ctx, security, quantity: "3.5", price: "99.99", fees: "1.00", date: ~D[2025-06-02])
-
-        {imported, by_api}
+            taxes: "1.98"
+          ),
+          delivery!(ctx, "inbound_delivery", security, "2", ~D[2025-08-04])
+        ]
       end
 
     view = open(ctx.conn, "/securities")
     to_preview(view, source, target)
+    pairs = Floki.find(document(view), "[data-role='merge-pairs']")
 
-    amounts =
-      for row <-
-            view
-            |> document()
-            |> Floki.find("[data-role='merge-pairs'] .merge-wide table.merge-table tbody tr"),
+    shown =
+      for row <- Floki.find(pairs, ".merge-wide table.merge-table tbody tr"),
           into: %{} do
-        [date, _kind, _quantity, amount, _place] = texts(row, "td")
-        {date, amount}
+        [date, _kind, _quantity, gross, _place] = texts(row, "td")
+        {date, gross}
       end
 
-    pairs = api_data(api_path(source, target))["key_equal_pairs"]
+    assert shown == %{
+             "2025-03-03" => "1,503.70 EUR",
+             "2025-03-04" => "1,503.70 USD",
+             "2025-06-02" => "349.97 EUR",
+             "2025-07-02" => "9.48 EUR",
+             "2025-08-04" => "—"
+           }
 
-    twins =
-      for pair <- pairs, into: %{} do
-        booking = api_data("/api/v1/transactions/#{pair["source_transaction_id"]}")
+    [head | _more] = Floki.find(pairs, ".merge-wide thead tr")
+    assert texts(head, "th") == ["Date", "Kind", "Quantity", "Gross", "Depot / account"]
 
-        amount =
-          booking["gross_amount"] ||
-            Decimal.mult(Decimal.new(booking["quantity"]), Decimal.new(booking["price"]))
+    lines = pairs |> texts(".merge-lines li") |> Enum.join("\n")
+    for {_date, gross} <- shown, do: assert(lines =~ gross)
 
-        {booking["date"], "#{Format.money(Decimal.new(amount), "en")} EUR"}
-      end
+    tab = open(ctx.conn, "/securities/#{source.id}?tab=transactions")
 
-    assert amounts == twins
-    assert amounts == %{"2025-03-03" => "1,506.20 EUR", "2025-06-02" => "349.97 EUR"}
-
-    # The finding, as it stands: the same two source bookings on the
-    # security's Transaktionen tab (Brutto) and in the history (Betrag).
-    detail = open(ctx.conn, "/securities/#{source.id}?tab=transactions")
-    gross = ~s(tr[data-tx-id="#{source_imported.id}"] td[data-role="gross"])
-    assert text(detail, gross) == "1,503.70"
-
-    history = open(ctx.conn, "/transactions")
-    row = ~s(#transaction-list tr[data-transaction="#{source_api_buy.id}"])
-    assert text(history, ~s(#{row} td[data-role="amount"])) == "-350.97 EUR"
+    for booking <- booked do
+      printed = text(tab, ~s(tr[data-tx-id="#{booking.id}"] td[data-role="gross"]))
+      figure = shown |> Map.fetch!("#{booking.date}") |> String.split(" ") |> hd()
+      assert String.starts_with?(printed, figure), "#{booking.date}: the tab prints #{printed}"
+    end
   end
 
   # User story (Sprint 23 V2, #957; board ux-design-2026-11-02-sprint23/01
