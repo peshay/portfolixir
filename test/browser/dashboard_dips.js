@@ -348,7 +348,7 @@ async function keeps(page, at, width) {
       if (place === "menu") await page.locator(tile + " [data-role='widget-menu'] > summary").click();
       await press(page, tile + (place === "menu" ? " .widget__menu" : " .widget__switch") + " [data-role='keep-view']");
       const said = await page.locator(tile + " [data-role='keep-view-status']").textContent();
-      if (said.trim() !== "Ansicht gemerkt: Das Widget öffnet mit „" + words + "“, „Ab 5 %“.") findings.push("says „" + said.trim() + "“");
+      if (said.trim() !== "Ansicht gemerkt: Das Widget öffnet mit „" + words + "“, „Ab 5\u00a0%“.") findings.push("says „" + said.trim() + "“");
       const uid = tile === LARGE ? "" : "-2";
       const back = await focused(page);
       if (back.id !== (place === "menu" ? "widget-menu-dips" : "dashboard-dips-mode-" + mode) + uid) findings.push("the focus stands on „" + back.id + "“");

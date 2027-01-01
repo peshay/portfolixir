@@ -141,10 +141,10 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
           {
             "beside a cash target",
             "0.05",
-            "Delete this view's plan? The view's cash target (5 %) stays and keeps steering.",
+            "Delete this view's plan? The view's cash target (5%) stays and keeps steering.",
             "5",
             [
-              "The categories have no target. Cash is measured against the view's cash target: 5 %."
+              "The categories have no target. Cash is measured against the view's cash target: 5%."
             ],
             # 8 % held against the 5 % the row shows: 3 points over.
             %{has_plan: true, cash: {true, "0.05", "0.03"}, target_sum: "0.05"}
@@ -213,10 +213,10 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
     # Without a plan: the row saves, and creates none.
     save_cash(page, "5")
-    assert answer(page, "status") == "Cash target of the view saved: 5 %."
+    assert answer(page, "status") == "Cash target of the view saved: 5%."
     assert_decimal(stored_cash(world), "0.05")
     refute planned?(world)
-    assert text(page, "[data-role='soll-empty-steers']") =~ "cash target: 5 %."
+    assert text(page, "[data-role='soll-empty-steers']") =~ "cash target: 5%."
 
     # The same figure again writes nothing.
     journal = journal_count()
@@ -238,7 +238,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
     # Out of range: refused, the row named, the field marked.
     save_cash(page, "150")
-    assert answer(page, "alert") =~ "Cash target: must lie between 0 and 100 %"
+    assert answer(page, "alert") =~ "Cash target: must lie between 0 and 100%"
     assert_decimal(stored_cash(world), "0.05")
     assert attribute(page, "#soll-cash-target", "aria-invalid") == "true"
 
@@ -281,7 +281,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     refute has_element?(page, "[data-role='soll-cash-read'] input")
 
     assert {cash_cell(page), sum_parts(page), plan_sum(page)} ==
-             {"5%", "Σ Categories 95 % + cash target 5 %", "100% ✓"}
+             {"5%", "Σ Categories 95% + cash target 5%", "100% ✓"}
 
     read = allocation(world)
     assert_decimal(read.deep_target_sum, "0.95")
@@ -292,7 +292,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     save_cash(page, "2.5")
 
     assert {cash_cell(page), sum_parts(page), plan_sum(page)} ==
-             {"2.5%", "Σ Categories 95 % + cash target 2.5 %", "97.5%"}
+             {"2.5%", "Σ Categories 95% + cash target 2.5%", "97.5%"}
 
     read = allocation(world)
     assert_decimal(read.top_level_target_sum, "0.975")
@@ -300,7 +300,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
     # Without a cash target the Σ names the categories alone.
     save_cash(page, "")
-    assert {sum_parts(page), plan_sum(page)} == {"Σ Categories 95 %", "95%"}
+    assert {sum_parts(page), plan_sum(page)} == {"Σ Categories 95%", "95%"}
     assert_decimal(allocation(world).top_level_target_sum, "0.95")
   end
 
@@ -335,12 +335,12 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     weights = [{core, "50"}, {world.satellite, ""}, {world.one, "20"}, {world.two, "15"}]
     type_plan(page, weights)
 
-    assert {sum_parts(page), plan_sum(page)} == {"Σ Categories 85 % + cash target 5 %", "90%"}
+    assert {sum_parts(page), plan_sum(page)} == {"Σ Categories 85% + cash target 5%", "90%"}
 
     page |> element("#soll-view-cash-form") |> render_change(%{"cash_target" => "7"})
     type_plan(page, [{core, "51"}])
     assert has_element?(page, "#soll-cash-target[value='7']")
-    assert sum_parts(page) =~ "+ cash target 5 %"
+    assert sum_parts(page) =~ "+ cash target 5%"
 
     # The original is archived once the draft is activated.
     {:ok, _} = Targets.activate_plan(@owner, draft.id)
@@ -355,7 +355,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     assert cash_cell(page) == "5%"
 
     save_cash(page, "10")
-    assert answer(page, "status") == "Cash target of the view saved: 10 %."
+    assert answer(page, "status") == "Cash target of the view saved: 10%."
     assert_decimal(stored_cash(world), "0.1")
     assert has_element?(page, "[data-role='soll-archived-note']")
     assert cash_cell(page) == "10%"

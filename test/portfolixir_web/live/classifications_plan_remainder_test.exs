@@ -86,8 +86,8 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
     type_plan(view, [{ctx.equity, "55.5"}, {large, "31.5"}, {ctx.bonds, "40"}])
 
     assert text(view, "[data-role='soll-editor-scope']") == "für Ansicht Alles"
-    assert plan_sum(view) == "95,5%"
-    assert text(view, "[data-role='soll-child-hint']", sep: "") == "Kinder Σ 31,5%"
-    assert text(view, "tr.soll-row--remainder") == "Nicht verteilt 4,5%"
+    assert plan_sum(view) == "95,5\u00A0%"
+    assert text(view, "[data-role='soll-child-hint']", sep: "") == "Kinder Σ 31,5\u00A0%"
+    assert text(view, "tr.soll-row--remainder") == "Nicht verteilt 4,5\u00A0%"
   end
 end

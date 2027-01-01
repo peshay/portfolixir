@@ -77,7 +77,7 @@ defmodule PortfolixirWeb.TransactionDeleteLiveTest do
     assert text(dialog, "#booking-delete-dialog-title") == "Delete transaction"
 
     assert text(dialog, @subject) ==
-             "2026-09-22 · Buy Global Aktien ETF · Depot 1 -2,504.90 EUR 40 × 62.50 EUR"
+             "2026-09-22 · Buy Global Aktien ETF · Depot 1 −2,504.90 EUR 40 × 62.50 EUR"
 
     assert text(dialog, @consequence, sep: "") ==
              "Afterwards Depot 1 holds 40 fewer units of Global Aktien ETF, and Girokonto has " <>
@@ -138,7 +138,7 @@ defmodule PortfolixirWeb.TransactionDeleteLiveTest do
 
     rows = [
       {cash_transfer!(world, world.cash, savings.cash, "200", ~D[2026-09-10]),
-       "2026-09-10 · Cash transfer Girokonto → Tagesgeld -200.00 EUR",
+       "2026-09-10 · Cash transfer Girokonto → Tagesgeld −200.00 EUR",
        "Afterwards Girokonto has 200.00 EUR more until 2026-09-30, and Tagesgeld has 200.00 " <>
          "EUR less. From the balance set on 2026-10-01 on, the balance of Girokonto stays " <>
          "unchanged."},
@@ -146,7 +146,7 @@ defmodule PortfolixirWeb.TransactionDeleteLiveTest do
        "2026-09-25 · Security transfer Global Aktien ETF · Depot 1 → Depot 2 — 3 units",
        "Afterwards Depot 1 holds 3 more units of Global Aktien ETF, and Depot 2 holds 3 fewer " <>
          "units of Global Aktien ETF."},
-      {in_dollars, "2026-10-08 · Buy Kestrel Robotics Inc. · Depot 1 -806.00 EUR 8 × 100.00 USD",
+      {in_dollars, "2026-10-08 · Buy Kestrel Robotics Inc. · Depot 1 −806.00 EUR 8 × 100.00 USD",
        "Afterwards Depot 1 holds 8 fewer units of Kestrel Robotics Inc., and Girokonto has " <>
          "806.00 EUR more."}
     ]

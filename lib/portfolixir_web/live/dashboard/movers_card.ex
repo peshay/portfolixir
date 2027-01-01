@@ -439,7 +439,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     <span
       class={["num", percent_sign_class(@entry.return)]}
       data-role="movers-figure"
-    ><%= Format.signed_percent(@entry.return) %>%</span>
+    ><%= Format.signed_percentage(@entry.return) %></span>
     """
   end
 

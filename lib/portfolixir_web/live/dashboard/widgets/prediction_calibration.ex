@@ -92,14 +92,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   def info(report) do
     [
       gettext(
-        "Brier score: the mean of (p − o)² over the resolved predictions, p the stated probability, o 1 for a hit and 0 otherwise. The reference %{reference} is the score of “always 50 %”.",
+        "Brier score: the mean of (p − o)² over the resolved predictions, p the stated probability, o 1 for a hit and 0 otherwise. The reference %{reference} is the score of “always 50%”.",
         reference: Format.plain_decimal(report.brier.reference, 2)
       ),
       gettext(
         "Standard error: the sample standard deviation of the squared errors, divided by √n; for the hit rate, that of the hits."
       ),
       gettext(
-        "Sharpness: the mean of p − 0.50. Whoever always says 50 % is perfectly calibrated and says nothing."
+        "Sharpness: the mean of p − 0.50. Whoever always says 50% is perfectly calibrated and says nothing."
       ),
       gettext(
         "Hit rate: hits divided by n, beside the mean stated probability, which a calibrated hit rate matches."
@@ -256,7 +256,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
           <%= Format.plain_decimal(@report.brier.score, 3) %><small class="value-suffix"> ± <%= Format.plain_decimal(@report.brier.standard_error, 3) %></small>
         </strong>
         <small class="stat__sub">
-          <%= gettext("± standard error · reference %{reference} = always 50 % · lower is better",
+          <%= gettext("± standard error · reference %{reference} = always 50% · lower is better",
             reference: Format.plain_decimal(@report.brier.reference, 2)
           ) %>
         </small>
@@ -265,7 +265,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
         <span><%= gettext("Sharpness") %></span>
         <strong><%= Format.plain_decimal(@report.sharpness, 2) %></strong>
         <small class="stat__sub">
-          <%= gettext("mean distance of the probability from 0.50 · 0 = always 50 %") %>
+          <%= gettext("mean distance of the probability from 0.50 · 0 = always 50%") %>
         </small>
       </article>
       <article class="stat stat--compact" data-role="prediction-hit-rate">
@@ -274,8 +274,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
           <%= Format.percent(@report.hit_rate.rate) %><small :if={@report.hit_rate.rate} class="value-suffix">%</small>
         </strong>
         <small class="stat__sub">
-          <%= gettext("± %{se} pp standard error · mean stated %{mean}",
-            se: Format.percent(@report.hit_rate.standard_error),
+          <%= gettext("± %{se} standard error · mean stated %{mean}",
+            se: Format.points(@report.hit_rate.standard_error),
             mean: percent(@report.hit_rate.mean_probability)
           ) %>
         </small>
@@ -408,7 +408,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
               <td class="num" data-label={pgettext("prediction status", "Resolved")}><%= row.block.counts.resolved %></td>
               <td class="num" data-lead data-lead-label={gettext("Brier score")}><.with_error figure={Format.plain_decimal(row.block.brier.score, 3)} error={Format.plain_decimal(row.block.brier.standard_error, 3)} /></td>
               <td class="num" data-label={gettext("Sharpness")}><%= Format.plain_decimal(row.block.sharpness, 2) %></td>
-              <td class="num" data-label={gettext("Hit rate")}><.with_error figure={percent(row.block.hit_rate.rate)} error={points(row.block.hit_rate.standard_error)} /></td>
+              <td class="num" data-label={gettext("Hit rate")}><.with_error figure={percent(row.block.hit_rate.rate)} error={Format.points(row.block.hit_rate.standard_error)} /></td>
               <td class="num" data-label={gettext("Mean stated")}><%= percent(row.block.hit_rate.mean_probability) %></td>
             </tr>
           </tbody>
@@ -586,13 +586,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   # The standard error in percentage points, as the card's sub-line says it
   # (Sprint 26 closing act, the UAT persona: „50,0 % ± 50,0“ had no unit).
   defp hit_rate(block),
-    do: "#{percent(block.hit_rate.rate)} ± #{points(block.hit_rate.standard_error)}"
-
-  defp points(nil), do: "—"
-  defp points(%Decimal{} = value), do: gettext("%{value} pp", value: Format.percent(value))
+    do: "#{percent(block.hit_rate.rate)} ± #{Format.points(block.hit_rate.standard_error)}"
 
   @doc "A share as a percentage with its sign, „—“ for none."
   @spec percent(Decimal.t() | nil) :: String.t()
   def percent(nil), do: "—"
-  def percent(%Decimal{} = value), do: Format.percent(value) <> " %"
+  def percent(%Decimal{} = value), do: Format.percentage(value)
 end

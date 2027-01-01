@@ -196,11 +196,11 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
 
     assert Enum.map(rows, &texts(&1, "th, td")) == [
              ["Quickturn Retail", "2026-02-01 → 2026-03-03", "30", "4", "200.00", "180.00"] ++
-               ["– not annualized, under one year of holding", "-20.00 -10.0%"],
+               ["– not annualized, under one year of holding", "−20.00 −10.0%"],
              ["Longhold Industries", "2024-01-02 → 2026-01-01", "730", "10"] ++
                ["1,000.00", "1,440.00", "+20.0%", "+440.00 +44.0%"],
              ["Slowfade Materials", "2023-06-01 → 2025-05-31", "730", "10"] ++
-               ["1,000.00", "640.00", "-20.0%", "-360.00 -36.0%"]
+               ["1,000.00", "640.00", "−20.0%", "−360.00 −36.0%"]
            ]
 
     assert Enum.map(rows, &tones/1) == [
@@ -249,7 +249,7 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
     section = section(german(conn), trades)
 
     assert text(section, "h2") == "Trades"
-    assert text(section, "[data-role='realized-total']") == "-340,00 EUR"
+    assert text(section, "[data-role='realized-total']") == "−340,00 EUR"
     assert tone(section, "[data-role='realized-total']") == "is-negative"
 
     no_rate = "keine annualisierte Rendite, kein Zinssatz löst die Zahlungen dieses Trades"
@@ -257,10 +257,10 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
     rows = rows(section)
 
     assert Enum.map(rows, &(&1 |> texts("th, td") |> Enum.take(-2))) == [
-             ["– " <> no_rate, "-400,00 -100,0%"],
-             ["– " <> too_short, "-20,00 -10,0%"],
-             ["+20,0%", "+440,00 +44,0%"],
-             ["-20,0%", "-360,00 -36,0%"]
+             ["– " <> no_rate, "−400,00 −100,0\u00A0%"],
+             ["– " <> too_short, "−20,00 −10,0\u00A0%"],
+             ["+20,0\u00A0%", "+440,00 +44,0\u00A0%"],
+             ["−20,0\u00A0%", "−360,00 −36,0\u00A0%"]
            ]
 
     assert rows |> hd() |> texts("td") |> hd() == "02.11.2024 → 25.06.2026"

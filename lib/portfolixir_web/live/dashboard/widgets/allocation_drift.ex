@@ -442,14 +442,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp under?(%{category_id: id} = category, %{category_id: open}, categories),
     do: id != open and open in up(category, categories)
 
-  @doc "The threshold in percentage points, as the screens say it: `\"5\"`."
-  @spec threshold_pp() :: String.t()
-  def threshold_pp,
+  @doc "The threshold in percentage points, as the screens say it: `5 pp`."
+  @spec threshold() :: String.t()
+  def threshold,
     do:
       Allocation.off_target_threshold()
       |> Decimal.mult(100)
-      |> Decimal.normalize()
-      |> Decimal.to_string(:normal)
+      |> Format.plain_exact()
+      |> Format.in_points()
 
   # -- the widget ---------------------------------------------------------------
 
@@ -541,7 +541,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <%= gettext("Actual: the category's value ÷ the value of the portfolio's holdings and cash in the view, each priced by its latest quote, as the widget “Allocation” reads it.") %>
       </:info>
       <:info>
-        <%= gettext("“Arithmetically to target” is the drift in money with its sign turned: the amount that would close the gap at today's values, muted for a drift under ±%{pp} pp. Display only: no order, no fees or taxes.", pp: threshold_pp()) %>
+        <%= gettext("“Arithmetically to target” is the drift in money with its sign turned: the amount that would close the gap at today's values, muted for a drift under ±%{pp}. Display only: no order, no fees or taxes.", pp: threshold()) %>
       </:info>
       <:info>
         <%= gettext("The two bars: each row's actual weight and the target its drift is measured against, in the row's colour and as wide as its weight; the table names every part, at the full size where the tile has no room for all rows.") %>
@@ -667,10 +667,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <span><%= ngettext("%{shown} of %{count} row", "%{shown} of %{count} rows", @count, shown: @count - @hidden) %></span>
         <.link :if={Map.get(@item, :full_href)} patch={@item.full_href}><%= gettext("Show all rows") %></.link>
       </p>
-      <p :if={@unlisted != []} class="hint widget-drift-hint widget-drift-unlisted" data-role="allocation-drift-unlisted" title={Enum.map_join(@unlisted, ", ", &(&1.name <> " " <> points(&1.drift_weight)))}><span><%= gettext("Not listed here, at ±%{pp} pp or more:", pp: threshold_pp()) %></span> <span data-name-slot><%= hd(@unlisted).name %></span> <span class={["num", sign_class(hd(@unlisted).drift_weight)]}><%= points(hd(@unlisted).drift_weight) %></span><span :if={length(@unlisted) > 1}> · <%= ngettext("%{count} more", "%{count} more", length(@unlisted) - 1) %></span></p>
+      <p :if={@unlisted != []} class="hint widget-drift-hint widget-drift-unlisted" data-role="allocation-drift-unlisted" title={Enum.map_join(@unlisted, ", ", &(&1.name <> " " <> points(&1.drift_weight)))}><span><%= gettext("Not listed here, at ±%{pp} or more:", pp: threshold()) %></span> <span data-name-slot><%= hd(@unlisted).name %></span> <span class={["num", sign_class(hd(@unlisted).drift_weight)]}><%= points(hd(@unlisted).drift_weight) %></span><span :if={length(@unlisted) > 1}> · <%= ngettext("%{count} more", "%{count} more", length(@unlisted) - 1) %></span></p>
       <%!-- Why the amounts below a category can point the other way than its
            own: the plan's targets do not add up (the editor says so too). --%>
-      <p :if={@split} class="hint widget-drift-hint" data-role="allocation-drift-split"><%= gettext("In the plan the subcategories' targets add up to %{sum}%, not to %{target}%.", @split) %></p>
+      <p :if={@split} class="hint widget-drift-hint" data-role="allocation-drift-split"><%= gettext("In the plan the subcategories' targets add up to %{sum}, not to %{target}.", @split) %></p>
       <%!-- A level the plan does not reach: why its columns hold dashes. --%>
       <p :if={@untargeted} class="hint widget-drift-hint" data-role="allocation-drift-untargeted"><%= gettext("The plan sets no target on this level, so there is no drift here.") %></p>
       <%!-- ADR-0023: arithmetic, display only, said once, on every level. --%>
@@ -762,10 +762,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp count_line(beyond),
     do:
       ngettext(
-        "%{count} at ±%{pp} pp or more",
-        "%{count} at ±%{pp} pp or more",
+        "%{count} at ±%{pp} or more",
+        "%{count} at ±%{pp} or more",
         length(beyond),
-        pp: threshold_pp()
+        pp: threshold()
       )
 
   # The rows of the level that are drawn, how many are not, and the
@@ -786,7 +786,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # (the read's `child_target_sum`) and its own, where the two differ as the
   # table prints them; else nil.
   defp split(%{has_target: true, child_target_sum: %Decimal{} = sum} = level) do
-    [sum, target] = Enum.map([sum, level.target_weight], &Format.percent/1)
+    [sum, target] = Enum.map([sum, level.target_weight], &Format.percentage/1)
     if sum != target, do: %{sum: sum, target: target}
   end
 
@@ -844,21 +844,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp row_name(%{name: :cash}), do: gettext("Cash")
   defp row_name(%{name: name}), do: name
 
-  defp weight(%Decimal{} = value), do: Format.percent(value) <> "%"
+  defp weight(%Decimal{} = value), do: Format.percentage(value)
   defp weight(_none), do: "—"
 
   @doc "A drift in signed percentage points, in the sign every figure has (`Format`)."
   @spec points(Decimal.t()) :: String.t()
-  def points(drift_weight) do
-    sign =
-      case Format.displayed_percent_sign(drift_weight) do
-        :negative -> "-"
-        :positive -> "+"
-        _zero -> ""
-      end
-
-    gettext("%{pp} pp", pp: sign <> Format.percent(Decimal.abs(drift_weight)))
-  end
+  def points(drift_weight), do: Format.signed_points(drift_weight)
 
   @doc """
   The amount that would close a row's gap (ADR-0023's arithmetic): its

@@ -15,12 +15,12 @@ defmodule PortfolixirWeb.PredictionLabelTest do
   # - A figure that rounds to zero has no sign.
   test "a call's return and excess are signed and show two decimals" do
     for {label, fraction, words} <- [
-          {:return, "0.02448", "+2.45 %"},
-          {:return, "0.00183", "+0.18 %"},
-          {:excess, "0.02265", "+2.27 pp"},
-          {:return, "-0.05", "-5.00 %"},
-          {:excess, "-0.10", "-10.00 pp"},
-          {:return, "0.00001", "0.00 %"}
+          {:return, "0.02448", "+2.45%"},
+          {:return, "0.00183", "+0.18%"},
+          {:excess, "0.02265", "+2.27\u00A0pp"},
+          {:return, "-0.05", "−5.00%"},
+          {:excess, "-0.10", "−10.00\u00A0pp"},
+          {:return, "0.00001", "0.00%"}
         ] do
       read = apply(PredictionLabel, label, [Decimal.new(fraction)])
       assert read == words, "#{label} of #{fraction} reads #{read}"

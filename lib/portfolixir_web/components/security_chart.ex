@@ -626,14 +626,14 @@ defmodule PortfolixirWeb.Components.SecurityChart do
     close = chart_decimal(q.close)
 
     if base && close do
-      Format.signed_percent(Decimal.div(Decimal.sub(close, base), base)) <> "%"
+      Format.signed_percentage(Decimal.div(Decimal.sub(close, base), base))
     else
       "—"
     end
   end
 
   defp point_display(q, _geometry, %{value_mode: :percent_values}),
-    do: Format.plain_signed_decimal(chart_decimal(q.close), 1) <> "%"
+    do: Format.in_percent(Format.plain_signed_decimal(chart_decimal(q.close), 1))
 
   defp point_display(q, _geometry, assigns) do
     case assigns.currency_code do
@@ -1260,11 +1260,10 @@ defmodule PortfolixirWeb.Components.SecurityChart do
 
   defp format_axis_value(value), do: to_string(value)
 
-  # The house's signed percent, as the KPI band prints it: one decimal, the
-  # sign glued on, no space before "%" ("+10,4%"); a tick that reads zero
-  # carries no sign.
+  # The house's signed percent, as the KPI band prints it, with one decimal; a
+  # tick that reads zero carries no sign.
   defp format_percent(value) when is_float(value),
-    do: Format.plain_signed_decimal(Decimal.from_float(value), 1) <> "%"
+    do: Format.in_percent(Format.plain_signed_decimal(Decimal.from_float(value), 1))
 
   defp format_percent(_), do: "—"
 end

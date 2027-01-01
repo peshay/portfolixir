@@ -53,10 +53,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionListTest do
 
     # locale, call, the table's badge and excess, the phone row's figure and state
     rows = [
-      {"en", call(1, -10, hit), {"hit", "+10.00 pp"}, {"+10.00 pp", "hit"}},
-      {"de", call(1, -10, hit), {"getroffen", "+10,00 Pp"}, {"+10,00 Pp", "getroffen"}},
-      {"en", call(2, -10, miss), {"missed", "-5.00 pp"}, {"-5.00 pp", "missed"}},
-      {"de", call(2, -10, miss), {"verfehlt", "-5,00 Pp"}, {"-5,00 Pp", "verfehlt"}},
+      {"en", call(1, -10, hit), {"hit", "+10.00\u00A0pp"}, {"+10.00\u00A0pp", "hit"}},
+      {"de", call(1, -10, hit), {"getroffen", "+10,00\u00A0Pp"}, {"+10,00\u00A0Pp", "getroffen"}},
+      {"en", call(2, -10, miss), {"missed", "−5.00\u00A0pp"}, {"−5.00\u00A0pp", "missed"}},
+      {"de", call(2, -10, miss), {"verfehlt", "−5,00\u00A0Pp"}, {"−5,00\u00A0Pp", "verfehlt"}},
       {"en", call(3, -10, unresolved), {"not resolved", "—"}, {"—", "no start close"}},
       {"de", call(3, -10, unresolved), {"nicht aufgelöst", "—"}, {"—", "kein Startkurs"}},
       {"en", call(4, -2, status: :open), {"open · waiting for the close", "—"},

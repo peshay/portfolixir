@@ -113,7 +113,7 @@ defmodule PortfolixirWeb.DashboardAllocationPlanTest do
     assert texts(view, "#{@legacy} td") ==
              ["▸ Legacy", "80.00", "8.0%", "0.0%", money(legacy["drift_value"]) <> " EUR"]
 
-    assert segment(view, "Legacy") == {["0.0", "0.0"], "8.0 % · target 0.0 %"}
+    assert segment(view, "Legacy") == {["0.0%", "0.0%"], "8.0% · target 0.0%"}
 
     from_five_points(view)
     assert text(view, "[data-role='drift-filter-summary']") =~ "Showing 1 of 3 categories"
@@ -143,8 +143,8 @@ defmodule PortfolixirWeb.DashboardAllocationPlanTest do
 
     assert texts(view, "#{@legacy} td.num [aria-hidden='true']") == ["—", "—"]
 
-    assert segment(view, "Legacy") == {[nil, nil], "8.0 %"}
-    assert segment(view, "Core") == {["50.0", "50.0"], "46.0 % · target 50.0 %"}
+    assert segment(view, "Legacy") == {[nil, nil], "8.0%"}
+    assert segment(view, "Core") == {["50.0%", "50.0%"], "46.0% · target 50.0%"}
 
     click(view, "toggle-all-categories")
     assert List.last(cells(view, "allocation-position", "Legacy Test Fund")) == "—"
@@ -243,7 +243,7 @@ defmodule PortfolixirWeb.DashboardAllocationPlanTest do
     assert [_name, "Growth", _value, _weight, kestrel] =
              cells(view, "flat-position", "Kestrel Industrial Test NV")
 
-    assert kestrel =~ ~r/^-[\d,.]+ EUR Buy ≈ [\d.]+ units$/
+    assert kestrel =~ ~r/^−[\d,.]+ EUR Buy ≈ [\d.]+ units$/u
     assert has_element?(view, list <> "td.col-subject [data-role='rebalance-hint']")
 
     assert [_name, "Unassigned", _value, _weight, "—"] =
@@ -309,7 +309,7 @@ defmodule PortfolixirWeb.DashboardAllocationPlanTest do
               "The position targets steer in Core: their sum overrides the stored category weight.",
               ["Align the position targets and the category weight on the Classifications page"]},
              {"plan-overshoot-note", "attention",
-              "The plan's top-level targets sum to 110.0 % — more than 100 %. Drift keeps " <>
+              "The plan's top-level targets sum to 110.0% — more than 100%. Drift keeps " <>
                 "steering against the stored weights.",
               ["Trim the plan on the Classifications page"]},
              {"stale-target-note", "attention",
@@ -328,7 +328,7 @@ defmodule PortfolixirWeb.DashboardAllocationPlanTest do
                 "Kategoriegewicht.",
               ["Positionsziele und Kategoriegewicht auf der Klassifizierungsseite angleichen"]},
              {"plan-overshoot-note", "attention",
-              "Die Top-Level-Ziele des Plans summieren sich auf 110,0 % — mehr als 100 %. Die " <>
+              "Die Top-Level-Ziele des Plans summieren sich auf 110,0\u00A0% — mehr als 100\u00A0%. Die " <>
                 "Drift steuert weiter gegen die gespeicherten Gewichte.",
               ["Plan auf der Klassifizierungsseite kürzen"]},
              {"stale-target-note", "attention",

@@ -170,7 +170,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
   defp compare_href(%{id: id}), do: "/snapshots?snapshot=#{id}"
   defp compare_href(_none), do: "/snapshots?form=new"
 
-  defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
+  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
   defp percent(_none), do: "—"
 
   defp sign_class(value) do

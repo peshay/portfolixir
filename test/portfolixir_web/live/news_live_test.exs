@@ -389,7 +389,7 @@ defmodule PortfolixirWeb.NewsLiveTest do
   defp binding_name(_aggregator), do: "Universe"
 
   defp percent(nil), do: "—"
-  defp percent(value), do: Format.percent(Decimal.new(value)) <> " %"
+  defp percent(value), do: Format.percentage(Decimal.new(value))
 
   defp set_by("hand"), do: "by hand"
   defp set_by("seed"), do: "default"

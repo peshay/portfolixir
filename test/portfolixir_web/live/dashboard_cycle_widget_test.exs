@@ -373,7 +373,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       assert Floki.find(tile, "[data-role='cycle-band-price'] .pf-mask") != []
       low = Floki.find(tile, "[data-role='cycle-low-so-far']")
       assert Floki.find(low, ".pf-mask") != []
-      assert text(low) =~ "-33,3% vom Top"
+      assert text(low) =~ "−33,3\u00A0% vom Top"
       assert Enum.all?(Floki.find(tile, ".chart-plot__value"), &(text(&1) == ""))
       assert text(Floki.find(tile, "[data-role='cycle-band-parts']")) =~ "n\u00A0=\u00A0"
     end
@@ -511,15 +511,15 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
        "erreicht · Fenster vorbei",
        %{
          price: "250,00 USD",
-         l: " · -83,3% vom Top",
-         xl: " · -83,3% vom Top · 472 Tage nach dem Top · 15 Tage nach dem Bandende"
+         l: " · −83,3\u00A0% vom Top",
+         xl: " · −83,3\u00A0% vom Top · 472 Tage nach dem Top · 15 Tage nach dem Bandende"
        }},
       {"a low inside the band, its window over",
        [{~D[2020-10-01], "350"}, {~D[2021-01-25], "400"}], "erreicht · Fenster vorbei",
        %{
          price: "350,00 USD",
-         l: " · -76,7% vom Top",
-         xl: " · -76,7% vom Top · 366 Tage nach dem Top"
+         l: " · −76,7\u00A0% vom Top",
+         xl: " · −76,7\u00A0% vom Top · 366 Tage nach dem Top"
        }},
       {"no anchored top yet, the band's window over",
        [{~D[2020-05-01], "1300"}, {~D[2020-06-01], "1250"}], "verfehlt · Fenster vorbei",
@@ -566,7 +566,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
     low = api_data("/api/v1/securities/#{coin.id}/cycles")["projection"]["next_low"]["low_so_far"]
 
     assert texts(draw("XL", SecurityCycles.views(), "en"), "[data-role='cycle-low-so-far']") == [
-             "Low so far 250.00 USD on #{low["date"]} · -83.3% from the top · " <>
+             "Low so far 250.00 USD on #{low["date"]} · −83.3% from the top · " <>
                "458 days after the top · 1 day after the band's end"
            ]
   end

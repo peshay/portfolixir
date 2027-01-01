@@ -249,7 +249,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     assigns = assign(assigns, bar: bar, off: off, stroke: stroke)
 
     ~H"""
-    <span class="target-bar" aria-hidden="true" data-role="target-bar" {@rest}><i :if={@bar} class="target-bar__value" style={"width: #{percent(@bar)}"}></i><i :if={@off} class="target-bar__difference" style={"left: #{percent(@bar)}; width: #{percent(@off)}"}></i><i :if={@stroke} class="target-bar__target" style={"left: #{percent(@stroke)}"}></i></span>
+    <span class="target-bar" aria-hidden="true" data-role="target-bar" {@rest}><i :if={@bar} class="target-bar__value" style={"width: #{number(@bar)}%"}></i><i :if={@off} class="target-bar__difference" style={"left: #{number(@bar)}%; width: #{number(@off)}%"}></i><i :if={@stroke} class="target-bar__target" style={"left: #{number(@stroke)}%"}></i></span>
     """
   end
 
@@ -294,7 +294,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
 
   defp share(_missing, _scale), do: nil
 
-  defp percent(share), do: Decimal.to_string(Decimal.normalize(share), :normal) <> "%"
+  defp number(share), do: Decimal.to_string(Decimal.normalize(share), :normal)
 
   defp tone_class(:positive), do: "is-positive"
   defp tone_class(:negative), do: "is-negative"

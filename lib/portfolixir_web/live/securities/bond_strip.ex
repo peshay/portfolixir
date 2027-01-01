@@ -128,7 +128,7 @@ defmodule PortfolixirWeb.Securities.BondStrip do
       <dt><%= gettext("Coupon") %></dt>
       <dd>
         <%= if @security.coupon_rate do %>
-          <%= Format.plain_exact(@security.coupon_rate) %> %
+          <%= Format.in_percent(Format.plain_exact(@security.coupon_rate)) %>
           <small class="overview-metric__unit"><%= gettext("p. a.") %></small>
           <small :if={payment(@security)} class="overview-metric__sub">
             <%= payment(@security) %>
@@ -224,7 +224,7 @@ defmodule PortfolixirWeb.Securities.BondStrip do
       <dt><%= gettext("Current yield") %></dt>
       <dd>
         <%= if @yield.value do %>
-          <%= percent(@yield.value) %> %
+          <%= Format.in_percent(percent(@yield.value)) %>
           <small class="overview-metric__sub">
             <span class="nowrap"><.ratio coupon_rate={@security.coupon_rate} price={@yield.price.value} /></span><.price_source price={@yield.price} />
           </small>
@@ -246,7 +246,7 @@ defmodule PortfolixirWeb.Securities.BondStrip do
       <dt><%= gettext("Yield to maturity") %></dt>
       <dd>
         <%= if @yield.value do %>
-          ≈ <%= percent(@yield.value) %> %
+          ≈ <%= Format.in_percent(percent(@yield.value)) %>
           <small class="overview-metric__sub"><%= gettext("linear approximation") %></small>
         <% else %>
           <.unavailable metric={@yield} />

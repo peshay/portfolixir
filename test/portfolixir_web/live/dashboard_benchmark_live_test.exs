@@ -152,7 +152,7 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
   # - The next visit has the choice still.
   test "two benchmarks are drawn on the chart and compared on the card", %{conn: conn} = world do
     put_quotes!(world.held, [{day(-9), "90"}])
-    names = ["Bench ETF", "2.00 % p.a."]
+    names = ["Bench ETF", "2.00% p.a."]
     section = section!()
     refute conn |> open(section) |> has_element?(@card)
 
@@ -177,7 +177,7 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
     assert Enum.take(texts(page, "[data-role='perf-summary-table'] th"), -2) == names
 
     assert attribute(page, "#{@figure} svg[role='img']", "aria-label") ==
-             "Cumulative TTWROR over time · benchmarks: Bench ETF, 2.00 % p.a."
+             "Cumulative TTWROR over time · benchmarks: Bench ETF, 2.00% p.a."
 
     for n <- 1..2 do
       assert has_element?(page, "#{@figure} svg .chart-benchmark-#{n}")
@@ -352,9 +352,9 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
     assert List.last(rows(page, "[data-role='benchmark-delta']")) == "Sparplan: —"
 
     assert hd(rows(page, "[data-role='benchmark-bought-once']")) =~
-             ~r/^Einmalanlage: \S+ vs\. \+10,0%$/
+             ~r/^Einmalanlage: [^ ]+ vs\. \+10,0\x{A0}%$/u
 
-    assert last_day(page) =~ "Late Bench +10,0% seit #{german_day(15)}"
+    assert last_day(page) =~ "Late Bench +10,0\u00A0% seit #{german_day(15)}"
 
     assert text(page, "#tip-benchmark") =~
              "Late Bench wird einmal zu seinem ersten Kurs am #{german_day(15)} gekauft"

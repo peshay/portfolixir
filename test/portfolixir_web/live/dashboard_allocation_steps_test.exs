@@ -119,7 +119,7 @@ defmodule PortfolixirWeb.DashboardAllocationStepsTest do
 
     core = ["Core", "500.00", "50.0%", "49.0%", "10.00 EUR"]
     satellite = ["Satellite", "400.00", "40.0%", "30.0%", "100.00 EUR"]
-    cash = ["Cash", "100.00", "10.0%", "21.0%", "-110.00 EUR"]
+    cash = ["Cash", "100.00", "10.0%", "21.0%", "−110.00 EUR"]
     closed = [["▸ " <> hd(core) | tl(core)], ["▸ " <> hd(satellite) | tl(satellite)], cash]
 
     assert selected(page) == {"Strategy", "Tree"}
@@ -227,13 +227,13 @@ defmodule PortfolixirWeb.DashboardAllocationStepsTest do
     assert names(page) == ["▾ Satellite", "Satellite ETF", "Cash"]
 
     summary =
-      "Showing 1 of 2 categories, those deviating by at least 5 pp. " <>
+      "Showing 1 of 2 categories, those deviating by at least 5\u00A0pp. " <>
         "Cash and unassigned always show."
 
     assert text(page, "[data-role='drift-filter-summary']") == summary
 
     pressed = fn -> texts(page, "[data-role='drift-chip'].is-active[aria-pressed='true']") end
-    assert pressed.() == ["≥ 5 pp"]
+    assert pressed.() == ["≥ 5\u00A0pp"]
     assert length(texts(page, "[data-role='drift-chip'][aria-pressed='false']")) == 2
 
     click(page, chip("5"))
@@ -269,7 +269,7 @@ defmodule PortfolixirWeb.DashboardAllocationStepsTest do
       for name <- ~w(phx-click-away phx-window-keydown phx-key), do: attribute(page, figure, name)
     end
 
-    total = "Allocated 1,000.00 EUR 100.0 %"
+    total = "Allocated 1,000.00 EUR 100.0%"
     assert centre.() == total
     assert listens.() == [nil, nil, nil]
 
@@ -381,9 +381,9 @@ defmodule PortfolixirWeb.DashboardAllocationStepsTest do
 
     for {view, sum, targets, drifts, way_to_a_plan} <- [
           {"total", ["Σ target top level: 100.0%"], ["49.0%", "30.0%", "21.0%"],
-           ["10.00 EUR", "100.00 EUR", "-110.00 EUR"], []},
+           ["10.00 EUR", "100.00 EUR", "−110.00 EUR"], []},
           {planned.id, ["Σ target top level: 100.0%"], ["60.0%", "20.0%", "20.0%"],
-           ["-100.00 EUR", "200.00 EUR", "-100.00 EUR"], []},
+           ["−100.00 EUR", "200.00 EUR", "−100.00 EUR"], []},
           {unplanned.id, [], [], [], ["/classifications/#{world.tree.id}?view=#{unplanned.id}"]}
         ] do
       page = starter(conn, "?scope=#{view}")

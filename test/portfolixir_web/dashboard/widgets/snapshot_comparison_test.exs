@@ -51,7 +51,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
           {"0.00004", "0.0%", "is-flat"},
           {"-0.00004", "0.0%", "is-flat"},
           {"0.031", "+3.1%", "is-positive"},
-          {"-0.031", "-3.1%", "is-negative"}
+          {"-0.031", "−3.1%", "is-negative"}
         ] do
       fraction = Decimal.new(return)
 
@@ -105,7 +105,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
       assert {state, text(html, group <> "[data-role='cost-recovery']"),
               text(html, group <> "[data-role='transaction-costs']"),
               text(html, group <> "[data-role='pre-cost-return']")} ==
-               {state, sentence, costs, if(locale == "de", do: "0,0%", else: "0.0%")}
+               {state, sentence, costs, if(locale == "de", do: "0,0\u00A0%", else: "0.0%")}
     end
   end
 

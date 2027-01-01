@@ -108,7 +108,7 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
              ["Jan", "1,200.00", "–", "1,200.00"],
              ["Feb" | dash],
              ["Mar" | dash],
-             ["Apr", "1,400.00", "2,600.00", "-1,200.00"],
+             ["Apr", "1,400.00", "2,600.00", "−1,200.00"],
              ["May", "500.00", "500.00", "0.00"],
              ["Jun" | dash],
              ["Jul" | dash],
@@ -162,7 +162,7 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
 
     assert texts(years, "[data-role='years-plot-title']") == ["By year"]
     assert texts(years, ".chart-plot__slot") == ~w(2024 2025 2026)
-    assert texts(years, ".chart-plot__value") == ~w(-400 -200 0 200 400)
+    assert texts(years, ".chart-plot__value") == ~w(−400 −200 0 200 400)
     assert texts(years, ".years-plot__legend li") == ["Deposits", "Withdrawals", "Net"]
     [name] = Floki.attribute(years, "figure[role='img']", "aria-label")
     assert name =~ "Deposits & withdrawals"
@@ -226,7 +226,7 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
              [false, true]
 
     assert texts(signed, ".years-plot__legend li") == ["Gain", "Loss"]
-    assert texts(signed, "tbody [data-lead]") == ["-50.00", "+100.00"]
+    assert texts(signed, "tbody [data-lead]") == ["−50.00", "+100.00"]
     assert Floki.find(signed, "tbody [data-lead].is-negative") |> length() == 1
   end
 

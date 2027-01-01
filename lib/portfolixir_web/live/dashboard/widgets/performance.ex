@@ -350,7 +350,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
 
   defp band_color(_band), do: nil
 
-  defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
+  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
   defp percent(_none), do: "—"
 
   defp sign_class(value) do

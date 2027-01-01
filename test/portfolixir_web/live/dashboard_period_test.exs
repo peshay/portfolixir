@@ -330,7 +330,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
 
     ttwror = fn period ->
       answer = api_data("/api/v1/performance?period=#{period}")["ttwror"]
-      Format.signed_percent(Decimal.new(answer)) <> "%"
+      Format.signed_percentage(Decimal.new(answer))
     end
 
     shown = fn id -> text(view, "##{id} [data-role='performance-ttwror']") end

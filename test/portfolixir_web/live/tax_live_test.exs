@@ -100,10 +100,10 @@ defmodule PortfolixirWeb.TaxLiveTest do
 
     assert texts(page, ".tax-statement__figures dd") == [
              "12,000.00",
-             "1,000.00 / -1,000.00",
-             "-2,500.00 / 0.00 / 0.00",
+             "1,000.00 / −1,000.00",
+             "−2,500.00 / 0.00 / 0.00",
              "0.00 / 200.00",
-             "-2,550.00 / -140.25 / 0.00"
+             "−2,550.00 / −140.25 / 0.00"
            ]
 
     assert text(page, "[data-role='budget-value']") == "2,500.00 EUR"

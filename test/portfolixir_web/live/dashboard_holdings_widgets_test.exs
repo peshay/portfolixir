@@ -146,7 +146,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
     assert at.("kf-cash") ==
              "Cash #{money(valuation["total_cash"])} · Cash quote " <>
-               Format.percent(Decimal.new(valuation["cash_quote"])) <> "%"
+               Format.percentage(Decimal.new(valuation["cash_quote"]))
 
     assert at.("kf-result-value") == signed(result)
     assert at.("kf-ttwror-value") == signed_percent(perf["ttwror"])
@@ -199,7 +199,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     %{"classes" => classes, "cash" => cash} = api_data("/api/v1/valuation")["by_asset_class"]
     assert length(classes) == 5
 
-    percent = &(Format.percent(Decimal.new(&1)) <> "%")
+    percent = &Format.percentage(Decimal.new(&1))
 
     lines =
       for part <- classes,
@@ -664,7 +664,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       )
 
     widget = node!(view, "#dashboard-performance-section")
-    assert texts(widget, "[data-role='benchmark-chip']") == ["Bench Test Index", "2.00 % p.a."]
+    assert texts(widget, "[data-role='benchmark-chip']") == ["Bench Test Index", "2.00% p.a."]
     for n <- 1..2, do: assert([_ | _] = Floki.find(widget, "figure .chart-benchmark-#{n}"))
     legend = text(widget, ".perf-figure [data-role='benchmark-legend']")
     assert legend =~ "Bench Test Index"
@@ -676,7 +676,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
              |> Enum.filter(&(&1 =~ "benchmarks"))
 
     assert label =~ "Bench Test Index"
-    assert label =~ "2.00 % p.a."
+    assert label =~ "2.00% p.a."
 
     for level <- ~w(category security) do
       drawn = level!(view, "dashboard-performance-section", level)

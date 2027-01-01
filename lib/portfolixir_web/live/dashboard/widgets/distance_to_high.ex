@@ -234,7 +234,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
 
   @doc false
   # A ratio as a signed percent, the dashboard's one format (0.05 is +5,0%).
-  def percent(%Decimal{} = ratio), do: Format.signed_percent(ratio) <> "%"
+  def percent(%Decimal{} = ratio), do: Format.signed_percentage(ratio)
   def percent(_none), do: "—"
 
   defp sign_class(value) do

@@ -184,7 +184,7 @@ defmodule PortfolixirWeb.PageHelpers do
 
   @doc "A return the API answers (`\"0.084\"`), as a page writes it: with its sign and „%“."
   @spec signed_percent(String.t()) :: String.t()
-  def signed_percent(fraction), do: Format.signed_percent(Decimal.new(fraction)) <> "%"
+  def signed_percent(fraction), do: Format.signed_percentage(Decimal.new(fraction))
 
   @doc """
   What the fields of `form` hold, by the last part of their name (`"kind"` for

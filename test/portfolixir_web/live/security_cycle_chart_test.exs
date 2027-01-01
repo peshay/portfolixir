@@ -127,7 +127,7 @@ defmodule PortfolixirWeb.SecurityCycleChartTest do
     end
 
     assert segments.() == %{"top_low" => 6}
-    refute Enum.any?(texts(view, ".security-chart text.chart-axis-y"), &(&1 =~ ~r/^[-−]/))
+    refute Enum.any?(texts(view, ".security-chart text.chart-axis-y"), &(&1 =~ ~r/^[-−]/u))
 
     press(view, "#cycle-line-low_low")
     assert segments.() == %{"top_low" => 6, "low_low" => 2}

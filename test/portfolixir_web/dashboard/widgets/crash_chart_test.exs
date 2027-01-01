@@ -154,11 +154,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
              Enum.sort([early, inner | Map.values(keys)])
 
     windows = [
-      {keys.dip, "Synthetic dip · Crash · #{date(-60)} – #{date(-35)} · -15,4%", "Synthetic dip"},
+      {keys.dip, "Synthetic dip · Crash · #{date(-60)} – #{date(-35)} · −15,4\u00A0%",
+       "Synthetic dip"},
       {early, "Synthetic early fall · manuell · #{date(-40)} – #{date(-20)}",
        "Synthetic early fall"},
-      {keys.running, "Crash · seit #{date(-35)}, läuft · -12,2%, zuletzt 9,9% unter dem Hoch",
-       "läuft -12,2%"},
+      {keys.running,
+       "Crash · seit #{date(-35)}, läuft · −12,2\u00A0%, zuletzt 9,9\u00A0% unter dem Hoch",
+       "läuft −12,2\u00A0%"},
       {inner, "Synthetic inner fall · manuell · #{date(-20)} – #{date(-8)}",
        "Synthetic inner fall"}
     ]
@@ -230,11 +232,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     for {depth, keys, pale, legend} <- [
           {"dip", [dip, crash, running], [true, false, true],
            [
-             "Dip · #{date(-300)} – #{date(-260)} · -6,7%",
-             "Crash · #{date(-260)} – #{date(-150)} · -14,3%",
-             "Dip · seit #{date(-30)}, läuft · -6,0%, zuletzt 3,0% unter dem Hoch"
+             "Dip · #{date(-300)} – #{date(-260)} · −6,7\u00A0%",
+             "Crash · #{date(-260)} – #{date(-150)} · −14,3\u00A0%",
+             "Dip · seit #{date(-30)}, läuft · −6,0\u00A0%, zuletzt 3,0\u00A0% unter dem Hoch"
            ]},
-          {"crash", [crash], [false], ["Crash · #{date(-260)} – #{date(-150)} · -14,3%"]}
+          {"crash", [crash], [false], ["Crash · #{date(-260)} – #{date(-150)} · −14,3\u00A0%"]}
         ] do
       listed = api_data("/api/v1/crashes?min_depth=#{depth}")["detected"]
       drawn = draw(card, "XL", "1y", depth)
@@ -259,7 +261,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
                depth
     end
 
-    assert texts(draw(card), "[data-role='crash-depth'] button") == ["Ab 5 %", "Ab 10 %"]
+    assert texts(draw(card), "[data-role='crash-depth'] button") == [
+             "Ab 5\u00A0%",
+             "Ab 10\u00A0%"
+           ]
+
     ended = CrashChart.read("year:#{day(-30).year}")
 
     if Date.compare(ended.to, day(0)) == :lt,

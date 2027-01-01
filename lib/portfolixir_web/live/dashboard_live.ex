@@ -4715,13 +4715,13 @@ defmodule PortfolixirWeb.DashboardLive do
         <span class="attention-rule" data-role="attention-explainer"><%= if @report && @report.basis && @report.basis.several_portfolios,
             do:
               gettext(
-                "Categories ±%{pp} pp or more off their target weight, at every tree level, in every portfolio.",
-                pp: threshold_pp()
+                "Categories ±%{pp} or more off their target weight, at every tree level, in every portfolio.",
+                pp: threshold()
               ),
             else:
               gettext(
-                "Categories ±%{pp} pp or more off their target weight, at every tree level.",
-                pp: threshold_pp()
+                "Categories ±%{pp} or more off their target weight, at every tree level.",
+                pp: threshold()
               ) %></span>
       </:info>
       <:shared>
@@ -4743,7 +4743,7 @@ defmodule PortfolixirWeb.DashboardLive do
           <:figure>
             <Widget.figure size={:s}><%= @report.count %><:unit><%= ngettext("category", "categories", @report.count) %></:unit></Widget.figure>
           </:figure>
-          <:line><span data-role="off-target-beyond"><%= gettext("beyond ±%{pp} pp", pp: threshold_pp()) %></span><span
+          <:line><span data-role="off-target-beyond"><%= gettext("beyond ±%{pp}", pp: threshold()) %></span><span
               :if={@item.size == "M" && @report.basis}
               data-role="off-target-plan"
             > · <%= plan_phrase(@report.basis) %></span></:line>
@@ -4782,7 +4782,7 @@ defmodule PortfolixirWeb.DashboardLive do
           data-role="all-clear"
           data-slot="body"
         >
-          <%= gettext("All targets within ±5 pp — nothing needs rebalancing.") %>
+          <%= gettext("All targets within ±%{pp} — nothing needs rebalancing.", pp: threshold()) %>
         </p>
       </:shared>
       <ul :if={@item.size == "L" && @report && @report.alerts != []} class="attention-list">
@@ -5376,15 +5376,15 @@ defmodule PortfolixirWeb.DashboardLive do
       <span><%= gettext("year to date") %></span>
       <strong class="value-slot-stale" aria-busy="true">
         <span class="visually-hidden"><%= gettext("Last known value —") %></span>
-        <span class="stale-value"><%= signed_percent(@stale.ttwror) %>%</span>
+        <span class="stale-value"><%= Format.signed_percentage(@stale.ttwror) %></span>
       </strong>
       <small data-role="stale-ttwror" class="recomputing-cue">
         <span class="spinner"></span>
         <%= ngettext(
-          "Last known: %{ttwror}% year to date — one booking through %{last}, as of %{date}. Recomputing.",
-          "Last known: %{ttwror}% year to date — %{count} bookings through %{last}, as of %{date}. Recomputing.",
+          "Last known: %{ttwror} year to date — one booking through %{last}, as of %{date}. Recomputing.",
+          "Last known: %{ttwror} year to date — %{count} bookings through %{last}, as of %{date}. Recomputing.",
           @stale.basis.booking_count,
-          ttwror: signed_percent(@stale.ttwror),
+          ttwror: Format.signed_percentage(@stale.ttwror),
           last: Format.date(@stale.basis.last_booking_date),
           date: Format.date(@stale.as_of)
         ) %>
@@ -5498,7 +5498,7 @@ defmodule PortfolixirWeb.DashboardLive do
         <% end %>
       </:cell>
       <:cell label={gettext("Cash quote")} role="total-cash-quote">
-        <%= Format.percent(@card.valuation.cash_quote) %> %
+        <%= Format.percentage(@card.valuation.cash_quote) %>
       </:cell>
     </Widget.companions>
     """
@@ -5509,7 +5509,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
   defp money_weighted_label(_read), do: KeyFiguresWidget.money_weighted_label(nil)
 
-  defp percent_or_dash(%Decimal{} = value), do: signed_percent(value) <> "%"
+  defp percent_or_dash(%Decimal{} = value), do: Format.signed_percentage(value)
   defp percent_or_dash(_none), do: "—"
 
   attr(:read, :any, required: true)
@@ -5553,7 +5553,7 @@ defmodule PortfolixirWeb.DashboardLive do
   def change_figure(assigns) do
     ~H"""
     <%= if is_map(@read) do %>
-      <span class={sign_class(@read.result.ttwror)}><%= signed_percent(@read.result.ttwror) %>%</span>
+      <span class={sign_class(@read.result.ttwror)}><%= Format.signed_percentage(@read.result.ttwror) %></span>
     <% else %>
       <span :if={is_nil(@read)} class="value-skeleton" aria-hidden="true"></span>
       <span :if={@read == :error}>—</span>
@@ -5702,15 +5702,15 @@ defmodule PortfolixirWeb.DashboardLive do
               ) %></span><small class="value-suffix"><%= @card.base_currency %></small>
               <small class="attention-item__sub">
                 <%= if trade.annualized_return do %>
-                  <span class={sign_class(trade.annualized_return)}><%= signed_percent(
+                  <span class={sign_class(trade.annualized_return)}><%= Format.signed_percentage(
                     trade.annualized_return
-                  ) %>%</span>
+                  ) %></span>
                   <%= gettext("p. a.") %>
                 <% else %>
                   <%= if trade.realized_pnl_pct do %>
-                    <span class={sign_class(trade.realized_pnl_pct)}><%= signed_percent(
+                    <span class={sign_class(trade.realized_pnl_pct)}><%= Format.signed_percentage(
                       trade.realized_pnl_pct
-                    ) %>%</span>
+                    ) %></span>
                     <%= gettext("total") %>
                   <% else %>
                     <%!-- #1142 (board 02, found while drawing 9): a
@@ -6174,16 +6174,16 @@ defmodule PortfolixirWeb.DashboardLive do
   # Readable item text (UAT fix round): "7.2 pp above target" instead of a
   # bare signed number — the direction word carries the meaning.
   defp drift_phrase(drift_weight) do
-    pp = Format.percent(Decimal.abs(drift_weight))
+    pp = Format.points(Decimal.abs(drift_weight))
 
     if Format.displayed_percent_sign(drift_weight) == :negative do
-      gettext("%{pp} pp below target", pp: pp)
+      gettext("%{pp} below target", pp: pp)
     else
-      gettext("%{pp} pp above target", pp: pp)
+      gettext("%{pp} above target", pp: pp)
     end
   end
 
-  # The ±5 pp threshold as a plain "5" for the explainer copy.
+  # The ±5 pp threshold, for the explainer copy.
   # #828 (ADR-0048 §2, §5.2): due within the horizon across the WHOLE
   # CATALOG. Each row carries whether the security is held, so the card can
   # mark a candidate rather than hide it — the default is the requirement.
@@ -6210,9 +6210,7 @@ defmodule PortfolixirWeb.DashboardLive do
     end
   end
 
-  defp threshold_pp, do: AllocationDriftWidget.threshold_pp()
-
-  defp signed_percent(value), do: Format.signed_percent(value)
+  defp threshold, do: AllocationDriftWidget.threshold()
 
   # Gain/loss colour by sign, never the accent (UX-DR7, issue 637), decided
   # on the figure as displayed (#1149, board 04 found while drawing 3): a

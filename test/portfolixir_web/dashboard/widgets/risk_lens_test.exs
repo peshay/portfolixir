@@ -118,13 +118,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
            %{max_drawdown: fall("-0.00004", peak, trough, back)}, :computed, "0.0 %",
            "2026-01-05 → 2026-02-05 · recovered 2026-03-05"},
           {"a fall made good", "max-drawdown", %{max_drawdown: fall("-0.1", peak, trough, back)},
-           :computed, "-10.0 %", "2026-01-05 → 2026-02-05 · recovered 2026-03-05"},
+           :computed, "−10.0 %", "2026-01-05 → 2026-02-05 · recovered 2026-03-05"},
           {"a fall not made good", "max-drawdown",
-           %{max_drawdown: fall("-0.1", peak, trough, nil)}, :computed, "-10.0 %",
+           %{max_drawdown: fall("-0.1", peak, trough, nil)}, :computed, "−10.0 %",
            "2026-01-05 → 2026-02-05 · not recovered"},
           {"a return per unit of risk", "risk-adjusted-return",
            %{risk_adjusted_return: metric("0.847", risk_free_rate: Decimal.new("0.025"))},
-           :computed, "0.85", "risk-free rate 2.50 % · return per unit of risk"},
+           :computed, "0.85", "risk-free rate 2.50% · return per unit of risk"},
           {"a return over no volatility", "risk-adjusted-return",
            %{risk_adjusted_return: metric(nil)}, :computed, "undefined — volatility is 0", nil},
           {"a return over six days", "risk-adjusted-return",
@@ -158,14 +158,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
     for {drawdown, printed, tone, m_tone} <- [
           {"-0.00004", "0.0", ["is-flat"], []},
           {"0", "0.0", ["is-flat"], []},
-          {"-0.124", "-12.4", ["is-negative"], ["is-negative"]}
+          {"-0.124", "−12.4", ["is-negative"], ["is-negative"]}
         ] do
       risk = risk(%{max_drawdown: metric(drawdown)})
       html = render_component(&RiskLens.metrics/1, risk: risk)
       assert {drawdown, text(html, card), classes(html, card)} == {drawdown, printed, tone}
 
       page = key_figures(risk)
-      assert {drawdown, text(page, m), classes(page, m)} == {drawdown, printed <> " %", m_tone}
+      assert {drawdown, text(page, m), classes(page, m)} == {drawdown, printed <> "%", m_tone}
     end
   end
 
@@ -190,11 +190,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
     end
 
     rows = [
-      {"all computed", {"0.1843", "-0.124", "0.517"}, {"18.4 %", "", "-12.4 %", "0.52"}},
+      {"all computed", {"0.1843", "-0.124", "0.517"}, {"18.4%", "", "−12.4%", "0.52"}},
       {"a young book", {{5, 20}, "0", {4, 20}},
-       {"not computable", " · 5 of 20 observations", "0.0 %", "not computable"}},
+       {"not computable", " · 5 of 20 observations", "0.0%", "not computable"}},
       {"a book that never moved", {"0", "0", nil},
-       {"0.0 %", "", "0.0 %", "undefined — volatility is 0"}},
+       {"0.0%", "", "0.0%", "undefined — volatility is 0"}},
       {"a view that holds nothing", {{0, 20}, {1, 2}, {0, 20}},
        {"not computable", " · 0 of 20 observations · Max. drawdown 1 of 2 observations",
         "not computable", "not computable"}}
@@ -260,11 +260,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
   #   threshold named: 7 % and 10 % for a single name, 25 % for an ETF.
   test "a largest name is marked with the threshold it is above or below" do
     rows = [
-      {"etf", "35", "warn", {"35.0 %", "above 25 %"}},
-      {"etf", "24.94", "ok", {"24.9 %", "below 25 %"}},
-      {"equity", "10.4", "hard", {"10.4 %", "above 10 %"}},
-      {"equity", "9", "warn", {"9.0 %", "above 7 %"}},
-      {"equity", "6", "ok", {"6.0 %", "below 7 %"}}
+      {"etf", "35", "warn", {"35.0%", "above 25%"}},
+      {"etf", "24.94", "ok", {"24.9%", "below 25%"}},
+      {"equity", "10.4", "hard", {"10.4%", "above 10%"}},
+      {"equity", "9", "warn", {"9.0%", "above 7%"}},
+      {"equity", "6", "ok", {"6.0%", "below 7%"}}
     ]
 
     holdings =
@@ -344,7 +344,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
           do: {text(row, "td:first-child"), text(row, "[data-lead]"), pairs(row)}
 
     assert rows == [
-             {"Nordic Grid AB · Helios Solar SE", "-0.43", [{"Observations", "69 / 60"}]},
+             {"Nordic Grid AB · Helios Solar SE", "−0.43", [{"Observations", "69 / 60"}]},
              {"Helios Solar SE · Fjord Freight ASA", "not computable",
               [{"Observations", "4 / 60"}]},
              {"Nordic Grid AB · Fjord Freight ASA", "0.70", [{"Observations", "60 / 60"}]},

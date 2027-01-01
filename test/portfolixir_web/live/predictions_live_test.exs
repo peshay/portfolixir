@@ -135,15 +135,15 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
     assert text(view, "[data-role='prediction-brier']") ==
              "Brier score #{places(brier["score"], 3)} ± #{places(brier["standard_error"], 3)} " <>
-               "± standard error · reference #{places(brier["reference"], 2)} = always 50 % · " <>
+               "± standard error · reference #{places(brier["reference"], 2)} = always 50% · " <>
                "lower is better"
 
     assert text(view, "[data-role='prediction-sharpness']") =~
              "Sharpness #{places(data["sharpness"], 2)}"
 
     assert text(view, "[data-role='prediction-hit-rate']") ==
-             "Hit rate #{percent(hit["rate"])} % ± #{percent(hit["standard_error"])} pp " <>
-               "standard error · mean stated #{percent(hit["mean_probability"])} %"
+             "Hit rate #{percent(hit["rate"])} % ± #{percent(hit["standard_error"])}\u00A0pp " <>
+               "standard error · mean stated #{percent(hit["mean_probability"])}%"
 
     assert text(view, "[data-role='prediction-counts']") ==
              "Resolved #{counts["resolved"]} #{counts["open"]} open and #{unresolved} not " <>
@@ -166,9 +166,9 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
       for {in_table, on_phone, group} <- rows do
         %{"brier" => brier, "hit_rate" => hit, "counts" => %{"resolved" => resolved}} = group
         score = "#{places(brier["score"], 3)} ± #{error(brier, &places(&1, 3))}"
-        rate = "#{percent(hit["rate"])} % ± #{error(hit, &"#{percent(&1)} pp")}"
+        rate = "#{percent(hit["rate"])}% ± #{error(hit, &"#{percent(&1)}\u00A0pp")}"
         sharpness = places(group["sharpness"], 2)
-        mean = "#{percent(hit["mean_probability"])} %"
+        mean = "#{percent(hit["mean_probability"])}%"
 
         {"#{in_table} #{resolved} #{score} #{sharpness} #{rate} #{mean}",
          "#{on_phone} #{resolved} resolved · sharpness #{sharpness} · mean stated #{mean} " <>
@@ -177,7 +177,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
       |> Enum.unzip()
 
     # A no-break space keeps an error with its sign.
-    drawn = fn rows -> view |> texts(rows) |> Enum.map(&String.replace(&1, "\u00A0", "")) end
+    drawn = fn rows -> view |> texts(rows) |> Enum.map(&String.replace(&1, "±\u00A0", "±")) end
 
     assert drawn.("#prediction-groups-table tbody tr") == table
     assert drawn.("#prediction-groups-phone-rows > li") == phone
@@ -277,12 +277,12 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     assert text(view, row(w.miss_index)) ==
              "#{Format.date(day(-98))} Agent · model-alpha-3 Synthetic Gearworks AG " <>
                "Underperforms Synthetic Industrial Index by #{Format.date(day(-10))} " <>
-               "55 % missed +7.00 pp"
+               "55% missed +7.00\u00A0pp"
 
     assert text(view, "#prediction-list-phone-rows li[data-prediction-id='#{w.miss_index.id}']") ==
              "Synthetic Gearworks AG Underperforms Synthetic Industrial Index by " <>
-               "#{Format.date(day(-10))} · 55 % #{Format.date(day(-98))} · " <>
-               "Agent · model-alpha-3 +7.00 pp missed"
+               "#{Format.date(day(-10))} · 55% #{Format.date(day(-98))} · " <>
+               "Agent · model-alpha-3 +7.00\u00A0pp missed"
 
     assert has_element?(
              view,

@@ -1413,7 +1413,7 @@ defmodule PortfolixirWeb.LayoutView do
                 if (!centre) return;
                 var currency = centre.getAttribute("data-currency") || "";
                 var word = centre.getAttribute("data-target-word") || "target";
-                var sub = percent + " %" + (target ? " · " + word + " " + target + " %" : "");
+                var sub = percent + (target ? " · " + word + " " + target : "");
                 this.writeCentre(centre, label, value + (currency ? " " + currency : ""), sub);
               },
               restoreCentre: function () {
@@ -1449,7 +1449,7 @@ defmodule PortfolixirWeb.LayoutView do
 
                 var meta = document.createElement("div");
                 meta.className = "sunburst-tooltip__meta";
-                window.Portfolixir.writeMaskedText(meta, percent + "%" + (value ? " · " + value : ""));
+                window.Portfolixir.writeMaskedText(meta, percent + (value ? " · " + value : ""));
                 this.tooltip.appendChild(meta);
 
                 this.tooltip.hidden = false;

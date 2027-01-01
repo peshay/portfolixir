@@ -170,9 +170,9 @@ function check(seen, state, width, font) {
   if (seen.cells.length > 0) fail("cells overflow: " + seen.cells.join(" | "));
   if (seen.rowsShort > 1) fail("the plan's rows end " + seen.rowsShort + " px short of the frame's right edge");
   if (!seen.read || seen.read.inputs !== 0) fail("no row without a field for the cash target", seen.read);
-  else if (seen.read.text !== "Cash-Ziel der Ansicht oben geändert, zählt hier mit 5%")
+  else if (seen.read.text !== "Cash-Ziel der Ansicht oben geändert, zählt hier mit 5 %")
     fail("the cash row reads „" + seen.read.text + "“");
-  if (seen.sumParts !== "Σ Kategorien 95 % + Cash-Ziel 5 %") fail("the Σ row reads „" + seen.sumParts + "“");
+  if (seen.sumParts !== "Σ Kategorien 95\u00a0% + Cash-Ziel 5\u00a0%") fail("the Σ row reads „" + seen.sumParts + "“");
 
   if (state === "on an archived version") {
     if (!seen.archivedNote) fail("not on the archived version");
@@ -204,13 +204,13 @@ async function saveWithEnter(page) {
   await page.fill("#soll-cash-target", "7");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() =>
-    (document.querySelector("#classifications-result") || { textContent: "" }).textContent.includes("gespeichert: 7 %")
+    (document.querySelector("#classifications-result") || { textContent: "" }).textContent.includes("gespeichert: 7\u00a0%")
   );
   await settle(page);
   let seen = await result();
   if (seen.focus !== "soll-cash-target") errors.push("after the save the focus left the field for „" + seen.focus + "“");
-  if ((seen.read || "").trim() !== "7%") errors.push("after the save the table's cash row reads „" + seen.read + "“");
-  if (seen.sumParts !== "Σ Kategorien 95 % + Cash-Ziel 7 %") errors.push("after the save the Σ row reads „" + seen.sumParts + "“");
+  if ((seen.read || "").trim() !== "7\u00a0%") errors.push("after the save the table's cash row reads „" + seen.read + "“");
+  if (seen.sumParts !== "Σ Kategorien 95\u00a0% + Cash-Ziel 7\u00a0%") errors.push("after the save the Σ row reads „" + seen.sumParts + "“");
   if (seen.value !== "7") errors.push("after the save the field holds „" + seen.value + "“");
 
   await page.fill("#soll-cash-target", "");
@@ -222,7 +222,7 @@ async function saveWithEnter(page) {
   seen = await result();
   if (seen.focus !== "soll-cash-target") errors.push("after the clear the focus left the field for „" + seen.focus + "“");
   if (seen.read !== null) errors.push("after the clear the table still carries a cash row");
-  if (seen.sumParts !== "Σ Kategorien 95 %") errors.push("after the clear the Σ row reads „" + seen.sumParts + "“");
+  if (seen.sumParts !== "Σ Kategorien 95\u00a0%") errors.push("after the clear the Σ row reads „" + seen.sumParts + "“");
   return errors;
 }
 

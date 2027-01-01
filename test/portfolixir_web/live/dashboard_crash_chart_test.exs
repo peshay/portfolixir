@@ -52,9 +52,9 @@ defmodule PortfolixirWeb.DashboardCrashChartTest do
     assert text(view, "#dashboard-crash-chart-2 #{period}") == "eigener: 1M"
 
     depth = "[data-depth][aria-pressed='true']"
-    assert text(view, "#dashboard-crash-chart #{depth}") == "Ab 5 %"
+    assert text(view, "#dashboard-crash-chart #{depth}") == "Ab 5\u00A0%"
     view |> element("#dashboard-crash-chart [data-depth='crash']") |> render_click()
-    assert text(view, "#dashboard-crash-chart #{depth}") == "Ab 10 %"
-    assert text(view, "#dashboard-crash-chart-2 #{depth}") == "Ab 10 %"
+    assert text(view, "#dashboard-crash-chart #{depth}") == "Ab 10\u00A0%"
+    assert text(view, "#dashboard-crash-chart-2 #{depth}") == "Ab 10\u00A0%"
   end
 end

@@ -218,7 +218,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
            "Last known: +10.0% year to date — one booking through #{yesterday}, " <>
              "as of #{today}. Recomputing.", "Everything 1,200.00 EUR"},
           {german(context.conn), "seit Jahresbeginn",
-           "Letzter Stand: +20,0% seit Jahresbeginn — 2 Buchungen bis #{german_day(today)}, " <>
+           "Letzter Stand: +20,0\u00A0% seit Jahresbeginn — 2 Buchungen bis #{german_day(today)}, " <>
              "per #{german_day(today)}. Wird neu berechnet.", "Alles 1.300,00 EUR"}
         ] do
       supersede!(context.book, today)

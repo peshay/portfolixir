@@ -75,7 +75,7 @@ defmodule PortfolixirWeb.Securities.PredictionsTab do
           </:line>
           <:line>
             <%= gettext(
-              "Excess = return − the benchmark's return. “Outperforms” hits above 0, “underperforms” below 0; exactly 0 misses both. A fixed rate compounds daily; 0 % is the absolute call (rises, falls)."
+              "Excess = return − the benchmark's return. “Outperforms” hits above 0, “underperforms” below 0; exactly 0 misses both. A fixed rate compounds daily; 0% is the absolute call (rises, falls)."
             ) %>
           </:line>
           <:line><%= gettext("Price return only: distributions count on neither side.") %></:line>

@@ -134,6 +134,8 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
     refute unmarked |> List.flatten() |> Enum.any?(&(&1 in ["", "—"]))
 
     german = open(german(conn), starter_path!("holdings") <> query)
-    assert {"11.2025", "+5,0%", "0,0% ab 28.11.2025"} = Enum.at(beside_benchmark(german), 1)
+
+    assert {"11.2025", "+5,0\u00A0%", "0,0\u00A0% ab 28.11.2025"} =
+             Enum.at(beside_benchmark(german), 1)
   end
 end

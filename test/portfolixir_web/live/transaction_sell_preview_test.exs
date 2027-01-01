@@ -281,7 +281,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
            }
 
     enter(view, world, security, [date: ""] ++ sale)
-    assert %{lots: [{"2026-02-05", "5", "-25.00 EUR"}]} = shown_preview(view)
+    assert %{lots: [{"2026-02-05", "5", "−25.00 EUR"}]} = shown_preview(view)
 
     enter(view, world, security, [date: "2026-03"] ++ sale)
     refute has_element?(view, "#sell-lot-preview")
@@ -333,7 +333,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
           {"a later sell stored", [first, second], sale, [later], [price: "55"],
            {"2026-01-05", "5", "+75.00 EUR"}},
           {"moved behind another sell", [first, second], sale, [later], [date: "2026-05-05"],
-           {"2026-02-05", "5", "-50.00 EUR"}}
+           {"2026-02-05", "5", "−50.00 EUR"}}
         ] do
       security = create_security!(name: "SF " <> row)
 
@@ -371,7 +371,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
 
     for {sell, lot} <- [
           {first, {"2026-01-05", "5", "+75.00 EUR"}},
-          {second, {"2026-02-05", "5", "-25.00 EUR"}}
+          {second, {"2026-02-05", "5", "−25.00 EUR"}}
         ] do
       correct(view, sell, price: "55")
       assert %{lots: [^lot], shortfall: nil} = shown_preview(view)

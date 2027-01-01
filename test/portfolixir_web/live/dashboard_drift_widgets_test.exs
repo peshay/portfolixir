@@ -114,12 +114,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   defp drift(row), do: Decimal.new(row["drift_weight"])
   defp beyond?(row), do: Decimal.compare(Decimal.abs(drift(row)), Decimal.new("0.05")) != :lt
 
-  defp weight(value), do: Format.percent(Decimal.new(value)) <> "%"
+  defp weight(value), do: Format.percentage(Decimal.new(value))
 
-  defp points(row) do
-    sign = if Decimal.negative?(drift(row)), do: "-", else: "+"
-    sign <> Format.percent(Decimal.abs(drift(row))) <> " pp"
-  end
+  defp points(row), do: Format.signed_points(drift(row))
 
   # What would close a row's gap: its drift in money, the sign turned.
   defp to_target(row),
@@ -348,10 +345,10 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     page = document(german)
 
     assert text(page, "#{@drift} [data-role='allocation-drift-here']") ==
-             "Core · Ist 60,0% · Soll 45,0%"
+             "Core · Ist 60,0\u00A0% · Soll 45,0\u00A0%"
 
     assert text(page, "#{@drift} [data-role='allocation-drift-hint'][data-name='Beta Lines']") =~
-             ~r/^Beta Lines anteilig · ≈ -\d[\d.,]* EUR · Kurs 100,00 EUR vom \d\d\.\d\d\.\d{4}$/
+             ~r/^Beta Lines anteilig · ≈ −\d[\d.,]* EUR · Kurs 100,00 EUR vom \d\d\.\d\d\.\d{4}$/u
 
     assert text(page, "#{@drift} [data-role='allocation-drift-note']") =~
              "≈ zum Soll: nur Anzeige, kein Auftrag"
@@ -420,7 +417,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     world = base_world()
     deposit!(world, "1000", Date.add(Clock.today(), -40))
     dashboard!("Drift", stacked([{"off_target", "L"}, {"allocation_drift", "L"}]))
-    all_clear = "All targets within ±5 pp — nothing needs rebalancing."
+    all_clear = "All targets within ±5\u00A0pp — nothing needs rebalancing."
 
     page = conn |> open("/") |> document()
 
@@ -483,29 +480,29 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     for {core, satellite, cash, shown, basis} <- [
           {"0.32", "0.08", nil,
            [
-             {"Core", "80.0%", "-55.0 pp", "+2,200.00"},
-             {"Satellite", "20.0%", "+5.0 pp", "-200.00"},
+             {"Core", "80.0%", "−55.0\u00A0pp", "+2,200.00"},
+             {"Satellite", "20.0%", "+5.0\u00A0pp", "−200.00"},
              {"Cash", "—No target", "—No drift: the plan sets no target", nil}
            ], " · Σ target top level 40.0%: target and drift against the allocated portion"},
           {"0.32", "0.08", "0",
            [
-             {"Core", "80.0%", "-55.0 pp", "+2,200.00"},
-             {"Satellite", "20.0%", "+5.0 pp", "-200.00"},
-             {"Cash", "0.0%", "+50.0 pp", "-2,000.00"}
+             {"Core", "80.0%", "−55.0\u00A0pp", "+2,200.00"},
+             {"Satellite", "20.0%", "+5.0\u00A0pp", "−200.00"},
+             {"Cash", "0.0%", "+50.0\u00A0pp", "−2,000.00"}
            ], " · Σ target top level 40.0%: target and drift against the allocated portion"},
           {"0.2", "0.1", "0.2",
            [
-             {"Core", "53.3%", "-28.3 pp", "+1,133.33"},
-             {"Satellite", "26.7%", "-1.7 pp", "+66.67"},
-             {"Cash", "20.0%", "+30.0 pp", "-1,200.00"}
+             {"Core", "53.3%", "−28.3\u00A0pp", "+1,133.33"},
+             {"Satellite", "26.7%", "−1.7\u00A0pp", "+66.67"},
+             {"Cash", "20.0%", "+30.0\u00A0pp", "−1,200.00"}
            ],
            " · Σ target top level 50.0%: category targets and their drift against the " <>
              "allocated portion, the cash target as entered"},
           {"0.3", "0.25", "0.45",
            [
-             {"Core", "30.0%", "-5.0 pp", "+200.00"},
-             {"Satellite", "25.0%", "0.0 pp", "0.00"},
-             {"Cash", "45.0%", "+5.0 pp", "-200.00"}
+             {"Core", "30.0%", "−5.0\u00A0pp", "+200.00"},
+             {"Satellite", "25.0%", "0.0\u00A0pp", "0.00"},
+             {"Cash", "45.0%", "+5.0\u00A0pp", "−200.00"}
            ], ""}
         ] do
       put_targets!(world, [{world.core, core}, {world.satellite, satellite}])
@@ -567,7 +564,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # - „Abseits des Ziels“ counts them at S and names them at L; „Allokation
   #   und Drift“ marks each on its level and its footer says the count, on
   #   every level; the route answers the same categories for min_drift=0.05.
-  test "both drift widgets count the same rows: every level, inclusive at 5 pp", %{conn: conn} do
+  test "both drift widgets count the same rows: every level, inclusive at 5\u00A0pp", %{
+    conn: conn
+  } do
     world = quarters!("Equity")
 
     dashboard!(
@@ -603,7 +602,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
              |> Enum.sort() == off_target
 
       for level <- levels,
-          do: assert(text(level, "#{@drift} .widget__foot") =~ "#{count} at ±5 pp or more")
+          do: assert(text(level, "#{@drift} .widget__foot") =~ "#{count} at ±5\u00A0pp or more")
 
       assert Enum.sort(Enum.map(allocation(world, "&min_drift=0.05")["categories"], & &1["name"])) ==
                off_target -- ["Cash"]
@@ -637,7 +636,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # - 52 % and 48 % held against 50 % each: no row counts as off target, and
   #   each names the amount that would close its gap.
   # - The note says once that the amounts are display only.
-  test "a drift inside ±5 pp has its amount to target too", %{conn: conn} do
+  test "a drift inside ±5\u00A0pp has its amount to target too", %{conn: conn} do
     world = world!("10000", [{"Alpha Works", 5200}, {"Beta Lines", 4800}])
 
     plan =
@@ -652,10 +651,10 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     page = conn |> open("/") |> document()
 
     assert texts(page, "#{@drift} [data-role='drift-arithmetic']") ==
-             ["Core ≈ -200.00 EUR", "Satellite ≈ +200.00 EUR"]
+             ["Core ≈ −200.00 EUR", "Satellite ≈ +200.00 EUR"]
 
     assert Floki.find(page, "#{@drift} [data-off-target]") == []
-    assert text(page, "#{@drift} .widget__foot") =~ "0 at ±5 pp or more"
+    assert text(page, "#{@drift} .widget__foot") =~ "0 at ±5\u00A0pp or more"
 
     assert text(page, "#{@drift} [data-role='allocation-drift-note']") ==
              "≈ to target: display only, no order"
@@ -673,13 +672,13 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
     alert = text(page, "#{@off_target} [data-role='drift-alert']")
     assert alert =~ "Legacy"
-    assert alert =~ "8.0 pp above target"
+    assert alert =~ "8.0\u00A0pp above target"
     assert alert =~ "800.00 EUR"
     assert Floki.find(page, "#{@off_target} [data-role='all-clear']") == []
 
     assert text(page, @legacy <> " [data-role='drift-target']") == "0.0%"
-    assert text(page, @legacy <> " [data-role='drift-points']") == "+8.0 pp"
-    assert text(page, @legacy <> " [data-role='drift-arithmetic']") == "Legacy ≈ -800.00 EUR"
+    assert text(page, @legacy <> " [data-role='drift-points']") == "+8.0\u00A0pp"
+    assert text(page, @legacy <> " [data-role='drift-arithmetic']") == "Legacy ≈ −800.00 EUR"
   end
 
   # User story (ADR-0023, amendment of 2026-12-05):
@@ -725,7 +724,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
                "alone. · View Everything"
 
     assert text(page, "#{@off_target} [data-role='attention-explainer']") ==
-             "Categories ±5 pp or more off their target weight, at every tree level, in every portfolio."
+             "Categories ±5\u00A0pp or more off their target weight, at every tree level, in every portfolio."
   end
 
   # User story:
@@ -746,7 +745,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     dashboard!("Drift", stacked([{"off_target", "M"}]))
     line = fn -> conn |> open("/") |> text("#{@off_target} [data-slot='line']") end
 
-    assert line.() == "beyond ±5 pp · no active plan"
+    assert line.() == "beyond ±5\u00A0pp · no active plan"
 
     second =
       base_world(name: "Second Synthetic", cash_name: "Second Cash", depot_name: "Second Depot")
@@ -756,7 +755,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
       name_plan!(world, name)
     end
 
-    assert line.() == "beyond ±5 pp · several active plans"
+    assert line.() == "beyond ±5\u00A0pp · several active plans"
   end
 
   # User story (ADR-0022; ADR-0023):
@@ -793,7 +792,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert text(page, "#{@off_target} [data-role='off-target-count'] .widget-figure__value") ==
              "6 categories"
 
-    assert text(page, "#{@off_target} [data-role='off-target-beyond']") == "beyond ±5 pp"
+    assert text(page, "#{@off_target} [data-role='off-target-beyond']") == "beyond ±5\u00A0pp"
 
     read = Map.new(rows(allocation(world)), &{&1["name"], &1})
     drawn = Floki.find(page, "#{list} [data-role='drift-alert']")
@@ -803,10 +802,10 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
       name = text(row, ".attention-name")
       %{"drift_value" => value} = read[name]
       under? = Decimal.negative?(drift(read[name]))
-      pp = Format.percent(Decimal.abs(drift(read[name])))
+      pp = Format.points(Decimal.abs(drift(read[name])))
 
       assert text(row, sep: "") |> String.replace(~r/\s+/, " ") ==
-               "#{name} #{pp} pp #{if under?, do: "below", else: "above"} target · " <>
+               "#{name} #{pp} #{if under?, do: "below", else: "above"} target · " <>
                  "#{Format.money(Decimal.new(value))} EUR"
 
       side = if under?, do: "is-under", else: "is-over"
@@ -820,6 +819,6 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
              "View Everything · plan “Plan One” on Steering"
 
     assert text(page, "#{list} [data-role='attention-explainer']") ==
-             "Categories ±5 pp or more off their target weight, at every tree level."
+             "Categories ±5\u00A0pp or more off their target weight, at every tree level."
   end
 end

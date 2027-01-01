@@ -139,7 +139,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
       </article>
       <article class="stat stat--compact">
         <span><%= gettext("Hit rate") %></span>
-        <strong data-role="realized-hit-rate"><%= Format.percent(@summary.hit_rate) %>%</strong>
+        <strong data-role="realized-hit-rate"><%= Format.percentage(@summary.hit_rate) %></strong>
         <small class="stat__sub">
           <%= ngettext("over %{count} closed trade", "over %{count} closed trades",
             @summary.trade_count,
@@ -244,8 +244,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
               class={["num", sign_class(Format.displayed_percent_sign(trade.annualized_return))]}
               data-label={gettext("p. a.")}
               data-none={is_nil(trade.annualized_return)}
-            ><%= if trade.annualized_return do %><%= Format.signed_percent(trade.annualized_return) %>%<% else %><.absent title={pa_absent_title(trade.annualized_return_reason)} says={pa_absent_sentence(trade.annualized_return_reason)} /><% end %></td>
-            <td class={["num", sign_class(Format.displayed_sign(trade.realized_base, 2))]} data-lead><%= Format.signed_decimal(trade.realized_base, 2) %><small class="cell-note"><%= if trade.realized_pnl_pct do %><%= Format.signed_percent(trade.realized_pnl_pct) %>%<% else %><.absent title={no_return_title()} says={no_return_sentence()} /><% end %></small></td>
+            ><%= if trade.annualized_return do %><%= Format.signed_percentage(trade.annualized_return) %><% else %><.absent title={pa_absent_title(trade.annualized_return_reason)} says={pa_absent_sentence(trade.annualized_return_reason)} /><% end %></td>
+            <td class={["num", sign_class(Format.displayed_sign(trade.realized_base, 2))]} data-lead><%= Format.signed_decimal(trade.realized_base, 2) %><small class="cell-note"><%= if trade.realized_pnl_pct do %><%= Format.signed_percentage(trade.realized_pnl_pct) %><% else %><.absent title={no_return_title()} says={no_return_sentence()} /><% end %></small></td>
           </tr>
         </tbody>
       </table>

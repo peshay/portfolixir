@@ -406,16 +406,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   defp depth_word(nil), do: pgettext("crash kind", "manual")
 
   defp fall(%{last_decline: %Decimal{} = last} = window) do
-    distance = last |> Decimal.abs() |> Format.percent()
+    distance = last |> Decimal.abs() |> Format.percentage()
 
     percent(window.decline) <>
-      ", " <> gettext("last close %{distance} below the high", distance: distance <> "%")
+      ", " <> gettext("last close %{distance} below the high", distance: distance)
   end
 
   defp fall(window), do: percent(window.decline)
 
   defp dates(window, dash), do: Format.date(window.start) <> dash <> Format.date(window.end)
 
-  defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
+  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
   defp percent(_none), do: "—"
 end

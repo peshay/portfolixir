@@ -859,7 +859,7 @@ defmodule PortfolixirWeb.NewsLive do
 
   # A yield as a percentage (A3's decimal, ADR-0003); none without items.
   defp yield(nil), do: "—"
-  defp yield(%Decimal{} = value), do: Format.percent(value) <> " %"
+  defp yield(%Decimal{} = value), do: Format.percentage(value)
 
   # A time to the minute in UTC, its date in the page's notation.
   defp time(nil), do: "—"

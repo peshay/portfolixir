@@ -495,7 +495,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   defp frame_item(%{size: "S"} = item), do: Map.put(item, :period_state, :none)
   defp frame_item(item), do: item
 
-  defp share(%Decimal{} = share), do: Format.percent(share) <> "%"
+  defp share(%Decimal{} = share), do: Format.percentage(share)
   defp share(_none), do: "—"
 
   attr(:valuation, :map, required: true)
@@ -507,7 +507,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     ~H"""
     <p class="key-figures__split">
       <span data-role="kf-securities"><%= gettext("Securities") %> <b class="num"><%= Format.money(@valuation.total_value) %></b></span>
-      <span data-role="kf-cash"><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b> · <span class="key-figures__quote"><%= gettext("Cash quote") %> <%= Format.percent(@valuation.cash_quote) %>%</span></span>
+      <span data-role="kf-cash"><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b> · <span class="key-figures__quote"><%= gettext("Cash quote") %> <%= Format.percentage(@valuation.cash_quote) %></span></span>
     </p>
     """
   end
@@ -668,7 +668,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   defp money_weighted_sub(_none), do: gettext("money-weighted, p. a.")
 
-  defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
+  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
   defp percent(_none), do: "—"
 
   # A percent companion's colour, by the percent as displayed at its one

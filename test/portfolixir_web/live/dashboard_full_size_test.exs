@@ -215,7 +215,7 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     assert attr(tile, "data-size") == "row"
 
     assert text(tile, "[data-form='wide'] [data-role='period-badge'] strong") ==
-             Format.signed_percent(Decimal.new(three["ttwror"])) <> "%"
+             Format.signed_percentage(Decimal.new(three["ttwror"]))
 
     assert text(tile, "[data-form='wide'] [data-role='period-badge-money']") =~
              Format.signed_decimal(Decimal.new(three["result"]), 2)

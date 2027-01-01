@@ -161,7 +161,7 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
     # Between „±“ and its error stands a no-break space.
     rows =
       for row <- texts(page, @calibration <> " .prediction-groups-table tbody tr"),
-          do: String.replace(row, "\u00A0", "")
+          do: String.replace(row, "±\u00A0", "±")
 
     models = for %{"model" => model} <- groups["model"], is_binary(model), do: model
     assert length(rows) == length(groups["author"]) + length(models)
@@ -172,8 +172,8 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
     assert ("Agent all models #{agent["counts"]["resolved"]} " <>
               "#{plain(brier["score"], 3)} ± #{plain(brier["standard_error"], 3)} " <>
               "#{plain(agent["sharpness"], 2)} " <>
-              "#{percent(hit["rate"])} % ± #{percent(hit["standard_error"])} pp " <>
-              "#{percent(hit["mean_probability"])} %") in rows
+              "#{percent(hit["rate"])}% ± #{percent(hit["standard_error"])}\u00A0pp " <>
+              "#{percent(hit["mean_probability"])}%") in rows
   end
 
   defp listed(page, widget \\ @list) do

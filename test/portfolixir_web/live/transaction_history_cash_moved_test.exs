@@ -84,8 +84,8 @@ defmodule PortfolixirWeb.TransactionHistoryCashMovedTest do
     assert amounts(page) == [
              {sale.id, "+298,50 EUR", "1.832,50"},
              {zero_buy.id, "0,00 EUR", "1.534,00"},
-             {drawer_buy.id, "-501,00 EUR", "1.534,00"},
-             {api_buy.id, "-965,00 EUR", "2.035,00"},
+             {drawer_buy.id, "−501,00 EUR", "1.534,00"},
+             {api_buy.id, "−965,00 EUR", "2.035,00"},
              {deposit.id, "+3.000,00 EUR", "3.000,00"}
            ]
 
@@ -117,15 +117,15 @@ defmodule PortfolixirWeb.TransactionHistoryCashMovedTest do
     page = open_account(conn, world.cash)
 
     assert amounts(page) == [
-             {write_off.id, "-1,00 EUR", "89,00"},
-             {buy.id, "-10,00 EUR", "90,00"},
+             {write_off.id, "−1,00 EUR", "89,00"},
+             {buy.id, "−10,00 EUR", "90,00"},
              {deposit.id, "+100,00 EUR", "100,00"}
            ]
 
     assert texts(page, "#transaction-phone-rows [data-role='phone-amount']") ==
-             ["-1,00 EUR", "-10,00 EUR", "+100,00 EUR"]
+             ["−1,00 EUR", "−10,00 EUR", "+100,00 EUR"]
 
-    assert summary(page, "sell") == "Verkauf: 1 · -1,00 EUR"
+    assert summary(page, "sell") == "Verkauf: 1 · −1,00 EUR"
 
     basis = text(page, "[data-role='summary-basis']")
     assert basis =~ "je Währung summiert und nicht umgerechnet."

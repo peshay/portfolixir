@@ -305,12 +305,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
     choose_crash_benchmark!(index)
 
     assert said.(read("L", @fall), @fall, "held") ==
-             "Kein Rückgang ab 5 % in den Schlusskursen von Synthetic Flat."
+             "Kein Rückgang ab 5\u00A0% in den Schlusskursen von Synthetic Flat."
 
     crash = %{@fall | depth: "crash"}
 
     assert said.(read("L", crash), crash, "held") ==
-             "Kein Rückgang ab 10 % in den Schlusskursen von Synthetic Flat."
+             "Kein Rückgang ab 10\u00A0% in den Schlusskursen von Synthetic Flat."
 
     put_quotes!(index, [{day(-20), "150"}])
 
@@ -384,9 +384,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
 
     for {size, view, universe, first} <- [
           {"L", @fall, "catalogue", ["heutiger Katalog", "Kursrendite in EUR", "kein Urteil"]},
-          {"L", crash.(@fall), "held", ["Ab 10 %", "Kursrendite in EUR"]},
+          {"L", crash.(@fall), "held", ["Ab 10\u00A0%", "Kursrendite in EUR"]},
           {"L", crash.(@recovery), "catalogue",
-           ["Ab 10 %", "heutiger Katalog", "Anstieg in 3 Monaten"]},
+           ["Ab 10\u00A0%", "heutiger Katalog", "Anstieg in 3 Monaten"]},
           {"XL", crash.(@fall), "catalogue", ["Kursrendite in EUR", "heutiger Katalog"]}
         ] do
       drawn = parts.(size, view, %{universe: universe})

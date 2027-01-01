@@ -148,8 +148,8 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
            "21.25 EUR",
            "20.00 EUR",
            "1,040.00 EUR",
-           "-65.00 EUR",
-           "-5.9%"
+           "−65.00 EUR",
+           "−5.9%"
          ],
          [
            "Nordwind Industrie AG",
@@ -178,8 +178,8 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
            "21,25 EUR",
            "20,00 EUR",
            "1.040,00 EUR",
-           "-65,00 EUR",
-           "-5,9%"
+           "−65,00 EUR",
+           "−5,9\u00A0%"
          ],
          [
            "Nordwind Industrie AG",
@@ -188,7 +188,7 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
            "128,4838 EUR",
            "2.569,68 EUR",
            "+254,28 EUR",
-           "+11,0%"
+           "+11,0\u00A0%"
          ],
          [
            "Saltmarsh Logistics SE",
@@ -197,7 +197,7 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
            "34,10 EUR",
            "102,30 EUR",
            "+2,30 EUR",
-           "+2,3%"
+           "+2,3\u00A0%"
          ]
        ]}
     ]

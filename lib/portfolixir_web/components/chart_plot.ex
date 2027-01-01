@@ -670,13 +670,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   defp tick_text(value, step, :percent) do
     shown = value * 100
     places = max(ChartAxis.places(step * 100), 1)
-    text = shown |> Decimal.from_float() |> Format.plain_decimal(places)
-
-    cond do
-      Float.round(shown, places) > 0 -> "+" <> text <> " %"
-      Float.round(shown, places) < 0 -> String.replace_prefix(text, "-", "−") <> " %"
-      true -> String.replace_prefix(text, "-", "") <> " %"
-    end
+    shown |> Decimal.from_float() |> Format.plain_signed_decimal(places) |> Format.in_percent()
   end
 
   # The dates under the plot: month starts (a year's first month by its

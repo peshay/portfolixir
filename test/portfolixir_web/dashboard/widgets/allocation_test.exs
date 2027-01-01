@@ -206,9 +206,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
         "The plan allocates 80.0%: each target is scaled up to that portion before the " <>
           "comparison, so 40.0% counts as 50.0%. The unallocated rest does not show as drift."}},
       {"a portion", "allocated_portion", {"0.8", nil, "0.4", "0.5"}, "de",
-       {"80,0% #{portion["de"]}", :plain,
-        "Der Plan verteilt 80,0%: Jedes Soll wird vor dem Vergleich auf diesen Anteil " <>
-          "hochgerechnet, 40,0% zählen als 50,0%. Der unverteilte Rest erscheint nicht als " <>
+       {"80,0\u00A0% #{portion["de"]}", :plain,
+        "Der Plan verteilt 80,0\u00A0%: Jedes Soll wird vor dem Vergleich auf diesen Anteil " <>
+          "hochgerechnet, 40,0\u00A0% zählen als 50,0\u00A0%. Der unverteilte Rest erscheint nicht als " <>
           "Abweichung."}},
       {"a portion beside cash", "allocated_portion", {"0.9", "0.1", "0.4", "0.45"}, "en",
        {"90.0% #{portion["en"]}", :plain,
@@ -217,10 +217,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
           "comparison, so 40.0% counts as 45.0%. The cash target is compared as entered. " <>
           "The unallocated rest does not show as drift."}},
       {"a portion beside cash", "allocated_portion", {"0.9", "0.1", "0.4", "0.45"}, "de",
-       {"90,0% #{portion["de"]}", :plain,
-        "Der Plan verteilt 90,0%, davon 10,0% als Cash-Ziel: Jedes Kategorie- und " <>
+       {"90,0\u00A0% #{portion["de"]}", :plain,
+        "Der Plan verteilt 90,0\u00A0%, davon 10,0\u00A0% als Cash-Ziel: Jedes Kategorie- und " <>
           "Positions-Soll wird vor dem Vergleich auf das hochgerechnet, was das Cash-Ziel " <>
-          "übrig lässt, 40,0% zählen als 45,0%. Das Cash-Ziel wird wie eingegeben " <>
+          "übrig lässt, 40,0\u00A0% zählen als 45,0\u00A0%. Das Cash-Ziel wird wie eingegeben " <>
           "verglichen. Der unverteilte Rest erscheint nicht als Abweichung."}}
     ]
 
@@ -379,7 +379,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   #   for is a dash.
   test "a drift is coloured only where it reads as an underweight" do
     for {name, drift, shown, tone} <- [
-          {"an underweight", "-92", "-92.00 EUR", ["is-negative"]},
+          {"an underweight", "-92", "−92.00 EUR", ["is-negative"]},
           {"an overweight", "232", "232.00 EUR", []},
           {"one that reads as zero", "-0.004", "0.00 EUR", []},
           {"none", nil, "—", []}
@@ -461,19 +461,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
           {"held", "en", nil, held, [], ["880.00", "81.5%", "50.0%"],
            "340.00 EUR Sell ≈ 3.09 units", []},
           {"not held", "en", nil, quoted, ["not held"], ["0.00", "0.0%", "20.0%"],
-           "-216.00 EUR Buy ≈ 4.32 units", ["at quote from 2026-07-18"]},
+           "−216.00 EUR Buy ≈ 4.32 units", ["at quote from 2026-07-18"]},
           {"not held in the view", "en", 3, quoted, ["not held in this view"],
-           ["0.00", "0.0%", "20.0%"], "-216.00 EUR Buy ≈ 4.32 units",
+           ["0.00", "0.0%", "20.0%"], "−216.00 EUR Buy ≈ 4.32 units",
            ["at quote from 2026-07-18"]},
-          {"not held, in German", "de", nil, quoted, ["ohne Bestand"], ["0,00", "0,0%", "20,0%"],
-           "-216,00 EUR Kauf ≈ 4,32 Stück", ["zum Kurs vom 18.07.2026"]},
+          {"not held, in German", "de", nil, quoted, ["ohne Bestand"],
+           ["0,00", "0,0\u00A0%", "20,0\u00A0%"], "−216,00 EUR Kauf ≈ 4,32 Stück",
+           ["zum Kurs vom 18.07.2026"]},
           {"no quote", "en", nil, unheld, ["not held", "no quote"], ["0.00", "0.0%", "20.0%"],
-           "-216.00 EUR", [add]},
+           "−216.00 EUR", [add]},
           {"a stale target", "en", nil, held ++ [stale: true], ["stale target"],
            ["880.00", "81.5%", "50.0%"], "340.00 EUR Sell ≈ 3.09 units", [moved]},
           {"below zero, without a target", "en", nil,
            [quantity: "-400", value: "-4000", share: "-0.4"], ["negative quantity"],
-           ["-4,000.00", "-40.0%", ""], "—", [debris]}
+           ["−4,000.00", "−40.0%", ""], "—", [debris]}
         ] do
       Gettext.put_locale(PortfolixirWeb.Gettext, locale)
       position = position("Moon ETF", changes)
@@ -665,17 +666,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
               {read.("data-label"), read.("data-percent"), read.("data-value"),
                read.("data-target"), text(slice, "title")}
             end) == [
-             {"Core", "60.0", "600.00", "70.0", "Core · 60.0%"},
-             {"Tech", "60.0", "600.00", nil, "Tech · 60.0%"},
-             {"Cash", "40.0", "400.00", nil, "Cash · 40.0%"},
-             {"World ETF", "60.0", "600.00", nil, "World ETF · 60.0%"}
+             {"Core", "60.0%", "600.00", "70.0%", "Core · 60.0%"},
+             {"Tech", "60.0%", "600.00", nil, "Tech · 60.0%"},
+             {"Cash", "40.0%", "400.00", nil, "Cash · 40.0%"},
+             {"World ETF", "60.0%", "600.00", nil, "World ETF · 60.0%"}
            ]
 
     assert Enum.flat_map(slices, &Floki.attribute(&1, "style")) ==
              for(delay <- [0, 300, 600, 900], do: "--seg-delay: #{delay}ms")
 
     assert text(drawn, "[data-role='sunburst-centre'][aria-live='polite']") ==
-             "Allocated 1,000.00 EUR 100.0 %"
+             "Allocated 1,000.00 EUR 100.0%"
 
     assert texts(drawn, ".donut-legend li") == ["Core 60.0% · 600.00", "Cash 40.0% · 400.00"]
 
@@ -687,7 +688,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
              "Category, value, actual, target and drift — the sunburst as rows."
 
     assert cells(drawn, disclosure <> " [data-role='allocation-category'][data-name='Core']") ==
-             ["▸ Core", "600.00", "60.0%", "70.0%", "-100.00 EUR"]
+             ["▸ Core", "600.00", "60.0%", "70.0%", "−100.00 EUR"]
   end
 
   # User story (#499, #500 and the fix round):
@@ -768,7 +769,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
           do: {read.("data-label"), read.("data-target"), read.("phx-value-target")}
 
     assert pieces == [
-             {"Growth", "40.0", "40.0"},
+             {"Growth", "40.0%", "40.0%"},
              {"Legacy", nil, nil},
              {"Unassigned", nil, nil},
              {"Cash", nil, nil},
@@ -787,7 +788,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       # 500 − 520 = −20 beside 2 000 and 500 cash.
       drawn = debris(13, 20, 500)
 
-      assert values(drawn) == [{"Satellites", "-20.00"}, {"Core", "2,000.00"}]
+      assert values(drawn) == [{"Satellites", "−20.00"}, {"Core", "2,000.00"}]
 
       marked =
         for row <- Floki.find(drawn, "tr[data-role='allocation-position']"),
@@ -814,7 +815,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       # nothing.
       drawn = debris(30, 4, 0)
 
-      assert values(drawn) == [{"Satellites", "-700.00"}, {"Core", "400.00"}]
+      assert values(drawn) == [{"Satellites", "−700.00"}, {"Core", "400.00"}]
       assert slices(drawn) == []
       assert texts(drawn, ".donut-legend .legend-name") == []
     end

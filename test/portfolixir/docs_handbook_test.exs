@@ -107,7 +107,7 @@ defmodule Portfolixir.DocsHandbookTest do
     assert DocsHandbook.states!([
              {page,
               says: ["no order-placing broker connection"], gone: [~r/a hosted (?!service)/]},
-             {page, under: section, says: ["No automatic trading"]}
+             {page, under: section, says: ["No automatic trading", "No automatic\u00A0trading"]}
            ]) == :ok
 
     error =

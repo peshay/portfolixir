@@ -286,20 +286,20 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
           [
             "Gamma Robotics NV held at neither end",
             "0.00",
-            "-100.00",
+            "−100.00",
             "0.00",
             "5.00",
             "0.00",
             "+95.00"
           ],
-          ["Beta Utilities SE", "2,000.00", "0.00", "+30.00", "0.00", "900.00", "-1,070.00"]
+          ["Beta Utilities SE", "2,000.00", "0.00", "+30.00", "0.00", "900.00", "−1,070.00"]
         ],
         rest: "Not attributed to a position",
         lines: [
           {"Interest Interest bookings that name no security: account interest, and coupons " <>
              "stored without their bond", "+1,012.50"},
           {"Standalone fees and taxes Not part of a trade, even when one names a security",
-           "-7.00"},
+           "−7.00"},
           {"Currency effect on cash Foreign-currency balances and the settlement differences of " <>
              "buys and sells", "0.00"}
         ],
@@ -337,19 +337,19 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
           [
             "Gamma Robotics NV weder zu Beginn noch am Ende im Bestand",
             "0,00",
-            "-100,00",
+            "−100,00",
             "0,00",
             "5,00",
             "0,00",
             "+95,00"
           ],
-          ["Beta Utilities SE", "2.000,00", "0,00", "+30,00", "0,00", "900,00", "-1.070,00"]
+          ["Beta Utilities SE", "2.000,00", "0,00", "+30,00", "0,00", "900,00", "−1.070,00"]
         ],
         rest: "Keiner Position zugeordnet",
         lines: [
           {"Zinsen Zinsbuchungen ohne Wertpapier: Kontozinsen und Kupons, die ohne ihre Anleihe " <>
              "gebucht sind", "+1.012,50"},
-          {"Einzelne Gebühren und Steuern Ohne Handelsbezug, auch mit Wertpapier", "-7,00"},
+          {"Einzelne Gebühren und Steuern Ohne Handelsbezug, auch mit Wertpapier", "−7,00"},
           {"Währungseffekt auf Bargeld Fremdwährungskonten und Abrechnungsdifferenzen von Käufen " <>
              "und Verkäufen", "0,00"}
         ],
@@ -423,7 +423,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       {"some came in", "de", {held, "480", []}, four,
        ["Wert ohne Wechselkurs" <> german, "+480,00"]},
       {"some left, nothing held", "en", {[], "-400", []}, four,
-       ["Value without an exchange rate" <> note, "-400.00"]},
+       ["Value without an exchange rate" <> note, "−400.00"]},
       {"an account counted zero", "en", {held, "0", francs}, four,
        ["Value without an exchange rate Tagesgeld CHF: 18 days at zero" <> note, "0.00"]}
     ]
@@ -513,7 +513,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       # 70 / 195 × 45 = 16.15
       {1, "+70.00", ["is-positive"], ["drift-bar__fill is-over"], ["width: 16.2%"]},
       {2, "0.00", [], [], []},
-      {3, "-195.00", ["is-negative"], ["drift-bar__fill is-under"], ["width: 45.0%"]},
+      {3, "−195.00", ["is-negative"], ["drift-bar__fill is-under"], ["width: 45.0%"]},
       {4, "0.00", [], [], []}
     ]
 
@@ -532,7 +532,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       {["0.004"], "0.00", []},
       {["-0.004"], "0.00", []},
       {["12.5"], "+12.50", ["is-positive"]},
-      {["70", "-195"], "-125.00", ["is-negative"]}
+      {["70", "-195"], "−125.00", ["is-negative"]}
     ]
 
     for {contributions, figure, colour} <- sums do
@@ -707,7 +707,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
        "2 cash accounts counted zero on some days of the period: Leer CHF (2,000.00 CHF, 18 " <>
          "days, no exchange rate stored), Alt CHF (150.00 CHF, 18 days, no exchange rate stored)."},
       {"an overdraft", "en", {[], [account(7, "Konto CHF", balance: d("-500"))]},
-       "One cash account counted zero on some days of the period: Konto CHF (-500.00 CHF, 18 " <>
+       "One cash account counted zero on some days of the period: Konto CHF (−500.00 CHF, 18 " <>
          "days, no exchange rate stored). With the first exchange rate on 2026-03-02, its whole " <>
          "balance entered the line “Value without an exchange rate”, and so the result — that " <>
          "is no currency loss."},
@@ -730,7 +730,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
           )
         ]},
        "2 cash accounts counted zero on some days of the period: Sparkonto CHF (400.00 CHF, 11 " <>
-         "days, no exchange rate stored), Overdraft CHF (-0.004 CHF, 18 days, no exchange rate " <>
+         "days, no exchange rate stored), Overdraft CHF (−0.004 CHF, 18 days, no exchange rate " <>
          "stored). With their first exchange rates, the whole balances of Sparkonto CHF " <>
          "(2026-03-02), Overdraft CHF (2026-03-02) entered the line “Value without an exchange " <>
          "rate”, and so the result — that is neither a currency gain nor a currency loss. One cash account " <>
@@ -742,7 +742,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
          "02.03.2026 kam sein ganzer Saldo in den Posten „Wert ohne Wechselkurs“ und damit ins " <>
          "Ergebnis — das ist kein Währungsgewinn."},
       {"an overdraft", "de", {[], [account(7, "Konto CHF", balance: d("-500"))]},
-       "Ein Verrechnungskonto zählte an einigen Tagen des Zeitraums null: Konto CHF (-500,00 " <>
+       "Ein Verrechnungskonto zählte an einigen Tagen des Zeitraums null: Konto CHF (−500,00 " <>
          "CHF, 18 Tage, kein Wechselkurs gespeichert). Mit dem ersten Wechselkurs am 02.03.2026 " <>
          "kam sein ganzer Saldo in den Posten „Wert ohne Wechselkurs“ und damit ins Ergebnis — " <>
          "das ist kein Währungsverlust."},

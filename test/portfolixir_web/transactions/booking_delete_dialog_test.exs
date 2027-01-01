@@ -189,7 +189,7 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
 
       for {booking, kind, names, figure, size} <- [
             {buy!(world, fund, quantity: "40", price: "62.50", fees: "4.90"), "Buy",
-             "<bdi>Global Aktien ETF</bdi> · <bdi>Depot 1</bdi>", "-2,504.90 EUR",
+             "<bdi>Global Aktien ETF</bdi> · <bdi>Depot 1</bdi>", "−2,504.90 EUR",
              "40 × 62.50 EUR"},
             {delivery!(world, "inbound_delivery", fund, "1", ~D[2026-01-02]), "Inbound delivery",
              "<bdi>Global Aktien ETF</bdi> · <bdi>Depot 1</bdi>", "—", "1 unit"},
@@ -204,13 +204,13 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
             {deposit!(world, "400", ~D[2026-01-02]), "Deposit", "<bdi>Girokonto</bdi>",
              "+400.00 EUR", nil},
             {cash_transfer!(world, world.cash, savings.cash, "200", ~D[2026-01-02]),
-             "Cash transfer", "<bdi>Girokonto</bdi> → <bdi>Tagesgeld</bdi>", "-200.00 EUR", nil},
+             "Cash transfer", "<bdi>Girokonto</bdi> → <bdi>Tagesgeld</bdi>", "−200.00 EUR", nil},
             {security_transfer!(world, world.depot, savings.depot, fund, "3", ~D[2026-01-02]),
              "Security transfer",
              "<bdi>Global Aktien ETF</bdi> · <bdi>Depot 1</bdi> → <bdi>Depot 2</bdi>", "—",
              "3 units"},
             {buy!(world, turned, quantity: "1", price: "10"), "Buy",
-             "<bdi>#{reordering}</bdi> · <bdi>Depot 1</bdi>", "-10.00 EUR", "1 × 10.00 EUR"}
+             "<bdi>#{reordering}</bdi> · <bdi>Depot 1</bdi>", "−10.00 EUR", "1 × 10.00 EUR"}
           ] do
         dialog = dialog(booking, [world, savings])
         assert text(dialog, "#booking-delete-subject .phone-row__name") == "2026-01-02 · #{kind}"

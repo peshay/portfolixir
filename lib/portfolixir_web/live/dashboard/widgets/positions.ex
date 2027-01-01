@@ -324,7 +324,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   defp holdings_price(%Decimal{} = price), do: Format.stored_figure(price)
   defp holdings_price(_none), do: "—"
 
-  defp holdings_percent(%Decimal{} = fraction), do: Format.signed_percent(fraction) <> "%"
+  defp holdings_percent(%Decimal{} = fraction), do: Format.signed_percentage(fraction)
   defp holdings_percent(_none), do: "—"
 
   # #1142: a P&L with no percentage beside it is one on no cost — the ledger

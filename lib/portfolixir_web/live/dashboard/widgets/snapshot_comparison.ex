@@ -117,7 +117,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
         <span><%= gettext("Real (TTWROR since the as-of date)") %></span>
         <%= if @comparison.real_ttwror do %>
           <strong class={sign_class(@comparison.real_ttwror)}>
-            <%= signed_percent(@comparison.real_ttwror) %>%
+            <%= Format.signed_percentage(@comparison.real_ttwror) %>
           </strong>
         <% else %>
           <%!-- Not-computable: quiet muted dash, never at value
@@ -130,7 +130,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
         <span><%= gettext("Frozen (hold)") %></span>
         <%= if @comparison.snapshot_return do %>
           <strong class={sign_class(@comparison.snapshot_return)}>
-            <%= signed_percent(@comparison.snapshot_return) %>%
+            <%= Format.signed_percentage(@comparison.snapshot_return) %>
           </strong>
         <% else %>
           <span class="stat-empty">—</span>
@@ -158,7 +158,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
             class={sign_class(@comparison.real_ttwror_before_costs)}
             data-role="pre-cost-return"
           >
-            <%= signed_percent(@comparison.real_ttwror_before_costs) %>%
+            <%= Format.signed_percentage(@comparison.real_ttwror_before_costs) %>
           </strong>
           <small class="hint"><%= gettext("fees and taxes on trades excluded") %></small>
         </article>
@@ -426,7 +426,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
   # An indexed point's return, printed by Format as every other figure is
   # (#1366, R-047: the table printed it through a float, „0.0%“ on a German
   # page, no sign); the chart's label and the table's cells alike.
-  defp signed_fraction(indexed), do: signed_percent(Decimal.sub(indexed, 1)) <> "%"
+  defp signed_fraction(indexed), do: Format.signed_percentage(Decimal.sub(indexed, 1))
 
   # The table samples the daily series to weekly rows (plus the last day) so
   # the chart-as-table stays readable; the full daily data is the chart's.
@@ -439,8 +439,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
       if List.last(rows) == last, do: rows, else: rows ++ [last]
     end)
   end
-
-  defp signed_percent(value), do: Format.signed_percent(value)
 
   # Gain/loss colour by sign, never the accent (UX-DR7), decided on the
   # percent as displayed (#1149): "0,0%" is `is-flat`, body ink; no class

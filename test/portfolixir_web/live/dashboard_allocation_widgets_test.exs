@@ -45,7 +45,7 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   @widget "#dashboard-allocation "
   @trees "#dashboard-allocation-allocation-classification-form"
 
-  defp percent(value), do: Format.percent(Decimal.new(value)) <> "%"
+  defp percent(value), do: Format.percentage(Decimal.new(value))
 
   # A depot with cash, two securities filed into two categories of an own
   # tree and one filed nowhere; a plan putting 40 % on each category, so
@@ -121,7 +121,7 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
     assert drawn == [
              money(valuation["total_with_cash"]) <> " " <> valuation["base_currency"],
              percent(valuation["cash_quote"]),
-             Format.signed_percent(Decimal.new(performance["ttwror"])) <> "%"
+             Format.signed_percentage(Decimal.new(performance["ttwror"]))
            ]
 
     assert text(view, line <> "[data-role='kpi-summary']") =~ "TTWROR 1Y"

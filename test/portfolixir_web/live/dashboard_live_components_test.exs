@@ -284,7 +284,7 @@ defmodule PortfolixirWeb.DashboardLiveComponentsTest do
 
     for {ttwror, class, figure} <- [
           {"0.0837", "is-positive", "+8.4%"},
-          {"-0.021", "is-negative", "-2.1%"},
+          {"-0.021", "is-negative", "−2.1%"},
           {"0", "is-flat", "0.0%"},
           {"-0.0004", "is-flat", "0.0%"}
         ] do

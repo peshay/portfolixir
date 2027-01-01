@@ -66,7 +66,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogBondTest do
   test "the section stands for a blank class carrying a maturity or a coupon", %{conn: conn} do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
-        name: "Ostsee Logistik 4,10% 2028/2033",
+        name: "Ostsee Logistik 4,10\u00A0% 2028/2033",
         currency_code: "EUR",
         coupon_rate: "4.1",
         maturity_date: ~D[2033-06-30]
@@ -137,7 +137,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogBondTest do
              face_value_currency_code: "EUR"
            } = saved
 
-    assert text(view, "[data-role='bond-strip']") =~ "Kupon 2,5 % p. a. jährlich"
+    assert text(view, "[data-role='bond-strip']") =~ "Kupon 2,5\u00A0% p. a. jährlich"
 
     click(view, "#detail-edit")
     assert %{"coupon_rate" => "2,5"} = form_values(view, @form)

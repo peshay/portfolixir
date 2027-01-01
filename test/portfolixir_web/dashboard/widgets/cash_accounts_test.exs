@@ -67,7 +67,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccountsTest do
       )
 
     assert text(widget, "[data-slot='figure'][data-role='cash-total']") == "6,000.00 EUR"
-    assert text(widget, "[data-slot='line']") == "4 accounts · Cash quote 20.0 %"
+    assert text(widget, "[data-slot='line']") == "4 accounts · Cash quote 20.0%"
 
     info = text(widget, "[data-role='section-info']")
     assert info =~ "reserves and credit lines included"

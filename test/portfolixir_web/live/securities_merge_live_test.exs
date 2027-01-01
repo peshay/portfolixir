@@ -280,7 +280,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     refute has_element?(view, "#{@dialog} input[name='merge[isin_changed_on]']")
 
     assert said(view, "merge-identity") ==
-             "Source 6.75 shares + + Target 17.75 shares = = Holdings afterwards 24.5 shares 22.5 shares if the equal booking is removed (-2)"
+             "Source 6.75 shares + + Target 17.75 shares = = Holdings afterwards 24.5 shares 22.5 shares if the equal booking is removed (−2)"
 
     assert has_element?(view, "[data-role='merge-pairs'] .merge-wide table.merge-table")
 
@@ -456,15 +456,15 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
                "2025-03-03",
                "removed",
                "Inbound delivery · #{@fund} Depot 1",
-               "-10",
-               "-800.00 EUR at the booked price"
+               "−10",
+               "−800.00 EUR at the booked price"
              ],
              [
                "2025-07-01",
                "removed at the view boundary",
                "Buy · #{@fund} View “#{core_view.name}”",
                "—",
-               "-440.00 EUR at the booked value"
+               "−440.00 EUR at the booked value"
              ]
            ]
 
@@ -701,7 +701,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
                "Changed since opening: bookings of the target 2 → 3"
 
     assert said(view, "merge-identity") ==
-             "Source 5 shares + + Target 13 shares = = Holdings afterwards 18 shares 16 shares if the equal booking is removed (-2)"
+             "Source 5 shares + + Target 13 shares = = Holdings afterwards 18 shares 16 shares if the equal booking is removed (−2)"
 
     refute has_element?(view, "#{@dialog} input[type='radio'][checked]")
     assert has_element?(view, "#{@confirm}[disabled]")

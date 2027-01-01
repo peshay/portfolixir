@@ -78,7 +78,9 @@ defmodule Portfolixir.DocsHandbook do
 
   A row names a page and the sentences it `says` and those that are `gone`
   from it, each a string or a regex met by the page's text on one line; with
-  `under`, by the section of that heading (`section!/2`).
+  `under`, by the section of that heading (`section!/2`). A label quoted from
+  the catalogue may hold a no-break space (`Ab 5 %`) where the page has a
+  plain one: a string's are read as plain ones, as the page's own are.
   """
   @spec states!([{Path.t(), keyword()}]) :: :ok
   def states!(rows) do
@@ -99,8 +101,10 @@ defmodule Portfolixir.DocsHandbook do
   end
 
   defp gaps(text, place, row) do
-    unsaid = for sentence <- row[:says], not (text =~ sentence), do: {"does not say", sentence}
-    kept = for sentence <- row[:gone], text =~ sentence, do: {"still says", sentence}
+    unsaid =
+      for sentence <- row[:says], not (text =~ plain(sentence)), do: {"does not say", sentence}
+
+    kept = for sentence <- row[:gone], text =~ plain(sentence), do: {"still says", sentence}
 
     for {verb, sentence} <- unsaid ++ kept,
         do: "#{place} #{verb}: #{if is_binary(sentence), do: sentence, else: inspect(sentence)}"
@@ -117,8 +121,12 @@ defmodule Portfolixir.DocsHandbook do
     end
   end
 
+  defp plain(sentence) when is_binary(sentence), do: String.replace(sentence, "\u00A0", " ")
+  defp plain(regex), do: regex
+
   defp fold(text) do
     text
+    |> plain()
     |> String.replace(~r/^> ?/m, "")
     |> String.replace(~r/\\$/m, "")
     |> String.replace(~r/\s+/, " ")

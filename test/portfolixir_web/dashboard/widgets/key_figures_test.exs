@@ -177,20 +177,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
       ) ++
         [
           {{"S", "eight classes, the cash below zero"}, eight, "-4",
-           three_lines ++ [{"others", "5 more classes 50.0%"}, {"cash", "Cash -4.0%"}],
+           three_lines ++ [{"others", "5 more classes 50.0%"}, {"cash", "Cash −4.0%"}],
            three_segments ++ [{"others", "0.5", others}]},
           {{"M", "eight classes, the cash below zero"}, eight, "-4",
            three_lines ++
-             three_more ++ [{"others", "2 more classes 14.0%"}, {"cash", "Cash -4.0%"}],
+             three_more ++ [{"others", "2 more classes 14.0%"}, {"cash", "Cash −4.0%"}],
            three_segments ++ in_grey ++ [{"others", "0.14", others}]},
           {{"row", "eight classes, the cash below zero"}, eight, "-4",
            three_lines ++
              three_more ++
-             [{"other", "Other 8.0%"}, {"warrant", "Warrant 6.0%"}, {"cash", "Cash -4.0%"}],
+             [{"other", "Other 8.0%"}, {"warrant", "Warrant 6.0%"}, {"cash", "Cash −4.0%"}],
            three_segments ++
              in_grey ++ [{"other", "0.08", unclassified}, {"warrant", "0.06", unclassified}]},
           {{"S", "a class below zero"}, [{"etf", "70"}, {"warrant", "-20"}], "50",
-           [{"etf", "ETF 70.0%"}, {"warrant", "Warrant -20.0%"}, {"cash", "Cash 50.0%"}],
+           [{"etf", "ETF 70.0%"}, {"warrant", "Warrant −20.0%"}, {"cash", "Cash 50.0%"}],
            [{"etf", "0.7", "#0891b2"}, {"cash", "0.5", cash}]},
           {{"M", "a total of zero"}, [{"etf", "30"}], "-30",
            [{"etf", "ETF —"}, {"cash", "Cash —"}], []}
@@ -274,11 +274,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
       page = draw("S", %{}, worth)
 
       assert Enum.map(legend(page), &elem(&1, 1)) == [
-               "ETF 40,0%",
-               "Aktie 20,0%",
-               "Kryptowährung 15,0%",
-               "2 weitere Klassen 10,0%",
-               "Cash 15,0%"
+               "ETF 40,0\u00A0%",
+               "Aktie 20,0\u00A0%",
+               "Kryptowährung 15,0\u00A0%",
+               "2 weitere Klassen 10,0\u00A0%",
+               "Cash 15,0\u00A0%"
              ]
 
       assert text(page, "[data-role='kf-unvalued']") =~ "1 Position ohne Wert"
@@ -316,7 +316,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
 
     for {start_value, end_value, result, figures, gap} <- [
           {"1.005", "2.01", "1.005", ["1.01", "0.00", "+1.01", "2.01"],
-           ["⚠ rounding gap -0.01: each figure is rounded to the cent, none is changed"]},
+           ["⚠ rounding gap −0.01: each figure is rounded to the cent, none is changed"]},
           {"1.00", "2.50", "1.50", ["1.00", "0.00", "+1.50", "2.50"], []}
         ] do
       page =

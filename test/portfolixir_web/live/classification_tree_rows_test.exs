@@ -178,7 +178,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
              positions: "1",
              value: "1.100,00",
              cost: "1.000,00",
-             result: "+100,00 +10,0%",
+             result: "+100,00 +10,0\u00A0%",
              hidden: "+1 ohne Bestand"
            }
 
@@ -231,7 +231,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
 
     for {category, value, cost, result, tone} <- [
           {"Trade price", "2,100.00", "1,900.00", "+200.00 +10.5%", "is-positive"},
-          {"Unpriced", "800.00 without 1 position", "1,000.00", "-200.00 -20.0% 1/2",
+          {"Unpriced", "800.00 without 1 position", "1,000.00", "−200.00 −20.0% 1/2",
            "is-negative"},
           {"Foreign", "9,136.36", "5,800.00", "+1,700.00 +29.3% 1/2", "is-positive"},
           {"Level", "1,000.00", "1,000.00", "0.00 0.0%", "is-flat"}
@@ -485,7 +485,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
           {"at a quote", quoted, "10.00 units", "1,100.00", [], "10,00 Stück", "1.100,00"},
           {"at its trade price", traded, "20.00 units", "at trade price 1,000.00", [],
            "20,00 Stück", "zum Handelspreis 1.000,00"},
-          {"negative", doomed, "-500.00 units", "—", ["negative quantity"], "-500,00 Stück", "—"}
+          {"negative", doomed, "−500.00 units", "—", ["negative quantity"], "−500,00 Stück", "—"}
         ] do
       cell = &text(&1, row(security) <> " [data-role='security-#{&2}']")
 

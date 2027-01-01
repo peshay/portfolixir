@@ -168,8 +168,8 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
              "Weight · Nordic Timber Holdings AB · Cap · Hard"
 
     assert text(breached, "bdi") == "Nordic Timber Holdings AB"
-    assert text(breached) =~ "38.3\u00A0%"
-    assert text(breached, ".policy-col-line") == "10.0\u00A0%"
+    assert text(breached) =~ "38.3%"
+    assert text(breached, ".policy-col-line") == "10.0%"
     assert text(breached, ".badge") == "breached · +28.3\u00A0pp"
 
     undetermined = Floki.find(page, "#policy-findings tr[data-state='undetermined']")
@@ -300,11 +300,11 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     view = conn |> open("/risk") |> edit(rule)
 
     assert text(view, "[data-role='policy-rule-version-note']") =~
-             "Saving creates version 2. Version 1 (10.0\u00A0%) is in force since"
+             "Saving creates version 2. Version 1 (10.0%) is in force since"
 
     save(view, %{threshold: "40"})
 
-    assert text(view, row(rule, "ok") <> " .policy-col-line") == "40.0\u00A0%"
+    assert text(view, row(rule, "ok") <> " .policy-col-line") == "40.0%"
 
     assert length(versions(rule)) == 2
 
@@ -354,14 +354,14 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     assert length(versions(rule)) == 2
 
     assert text(view, row(rule) <> " [data-role='policy-rule-next']") ==
-             "From #{Format.date(day(1))}: line 45.0\u00A0%"
+             "From #{Format.date(day(1))}: line 45.0%"
 
     edit(view, rule)
     assert field(view, "threshold") == ["45"]
     assert field(view, "valid_from") == [tomorrow]
 
     assert text(view, "[data-role='policy-rule-version-note']") =~
-             "Saving creates version 3. Version 1 (40.0\u00A0%) is in force since today"
+             "Saving creates version 3. Version 1 (40.0%) is in force since today"
 
     press(view, "Cancel")
 
@@ -722,7 +722,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
 
     for list <- ~w(scheduled retired) do
       assert text(view, "#policy-rules-#{list} li .muted") =~
-               ~r/ · 5\.0\x{A0}% · Version by: Agent$/u,
+               ~r/ · 5\.0% · Version by: Agent$/u,
              list
 
       assert text(view, "#policy-rules-#{list} li .muted .visually-hidden") == "Version by:",
@@ -732,13 +732,13 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     edit(view, shared)
 
     assert texts(view, "#{@dialog} ol.policy-rule-versions[role='list'] li") == [
-             "Version 1 · #{Format.date(past)} – #{Format.date(day(-1))} · 5.0\u00A0% · " <>
+             "Version 1 · #{Format.date(past)} – #{Format.date(day(-1))} · 5.0% · " <>
                "Warning · Operator",
-             "Version 2 · from #{Format.date(day(0))} · 4.0\u00A0% · Warning · Agent"
+             "Version 2 · from #{Format.date(day(0))} · 4.0% · Warning · Agent"
            ]
 
     assert text(view, "[data-role='policy-rule-version-note']") =~
-             "Saving creates version 3. Version 2 (4.0\u00A0%) is in force since today"
+             "Saving creates version 3. Version 2 (4.0%) is in force since today"
 
     german = conn |> german() |> open("/risk")
 

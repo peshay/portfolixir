@@ -469,5 +469,5 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     Enum.count(@bounds, &(Decimal.compare(size, &1) == :gt)) + 1
   end
 
-  defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
+  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
 end

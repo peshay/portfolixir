@@ -51,6 +51,7 @@ defmodule PortfolixirWeb.ImportsCorrectionConfirmLiveTest do
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
   alias Portfolixir.Repo
+  alias PortfolixirWeb.Format
 
   @section "#import-correction"
   @lines "#import-correction-table tbody tr"
@@ -92,7 +93,7 @@ defmodule PortfolixirWeb.ImportsCorrectionConfirmLiveTest do
 
       for {conn, title, subject, sentences, act} <- [
             {conn, "Correct booked amounts",
-             "4 bookings Rows 3, 4, 5, 6 · Girokonto, Tagesgeld -20.61 EUR Difference",
+             "4 bookings Rows 3, 4, 5, 6 · Girokonto, Tagesgeld −20.61 EUR Difference",
              [
                {@consequence,
                 "Afterwards Girokonto has 19.41 EUR less and Tagesgeld has 1.20 EUR less. " <>
@@ -102,7 +103,7 @@ defmodule PortfolixirWeb.ImportsCorrectionConfirmLiveTest do
                   "hashes stay as they are, so importing the same file again books nothing."}
              ], "Correct 4 bookings"},
             {german(conn), "Gebuchte Beträge korrigieren",
-             "4 Buchungen Zeilen 3, 4, 5, 6 · Girokonto, Tagesgeld -20,61 EUR Differenz",
+             "4 Buchungen Zeilen 3, 4, 5, 6 · Girokonto, Tagesgeld −20,61 EUR Differenz",
              [
                {@consequence,
                 "Danach hat Girokonto 19,41 EUR weniger und Tagesgeld 1,20 EUR weniger. " <>
@@ -167,15 +168,15 @@ defmodule PortfolixirWeb.ImportsCorrectionConfirmLiveTest do
 
       changes =
         for {name, now} <- Enum.sort(balances.()),
-            do: "#{name} #{now |> Decimal.sub(before[name]) |> Decimal.round(2)} EUR"
+            do: "#{name} #{now |> Decimal.sub(before[name]) |> Format.decimal(2)} EUR"
 
       assert per_account == Enum.join(changes, ", ") <> "."
-      assert changes == ["Girokonto -19.41 EUR", "Tagesgeld -1.20 EUR"]
+      assert changes == ["Girokonto −19.41 EUR", "Tagesgeld −1.20 EUR"]
 
       refute has_element?(view, "#{@dialog}, #{@section}")
 
       assert said(view, @result) =~
-               "4 bookings corrected: Girokonto -19.41 EUR, Tagesgeld -1.20 EUR. " <>
+               "4 bookings corrected: Girokonto −19.41 EUR, Tagesgeld −1.20 EUR. " <>
                  "The journal keeps the previous amounts."
 
       assert Enum.map(corrections(), &{&1.actor_type, &1.actor_label}) ==
@@ -240,16 +241,16 @@ defmodule PortfolixirWeb.ImportsCorrectionConfirmLiveTest do
             {~D[2026-09-01],
              "On Test-Cash, the set balance of 2026-09-01 absorbs the 50.00 EUR: its balance " <>
                "stays as it is. ",
-             "Test-Cash -50.00 EUR — the set balance of 2026-09-01 holds Test-Cash's balance. ",
+             "Test-Cash −50.00 EUR — the set balance of 2026-09-01 holds Test-Cash's balance. ",
              "0"},
             {~D[2026-07-01],
              "Afterwards Test-Cash has 25.00 EUR less. On Test-Cash, the set balance of " <>
                "2026-07-01 absorbs 25.00 EUR of the 50.00 EUR: its balance changes by " <>
-               "-25.00 EUR. ",
-             "Test-Cash -50.00 EUR — the set balance of 2026-07-01 holds 25.00 EUR of " <>
+               "−25.00 EUR. ",
+             "Test-Cash −50.00 EUR — the set balance of 2026-07-01 holds 25.00 EUR of " <>
                "Test-Cash's change. ", "-25"},
             {~D[2026-04-01], "Afterwards Test-Cash has 50.00 EUR less. ",
-             "Test-Cash -50.00 EUR. ", "-50"}
+             "Test-Cash −50.00 EUR. ", "-50"}
           ] do
         anchor = stated_balance!(test_cash, "1000.00", set_on)
         view = drop!(conn, "history.json", sales([@june, @august]))
@@ -303,7 +304,7 @@ defmodule PortfolixirWeb.ImportsCorrectionConfirmLiveTest do
         settle(view)
 
         refute has_element?(view, @pending)
-        assert figures(view, 2) == ["4", "+120.00", "+95.00", "-25.00"]
+        assert figures(view, 2) == ["4", "+120.00", "+95.00", "−25.00"]
         assert state(view, 2) =~ "Found by its date and figures"
         assert text(view, @open) == "Correct 2 bookings…"
       end
@@ -339,7 +340,7 @@ defmodule PortfolixirWeb.ImportsCorrectionConfirmLiveTest do
       correct(view)
 
       assert said(view, @result) =~
-               "One booking corrected: Test-Cash -25.00 EUR. The journal keeps the previous " <>
+               "One booking corrected: Test-Cash −25.00 EUR. The journal keeps the previous " <>
                  "amount. One more booking with a different amount from the file was found " <>
                  "since the list was shown and is not corrected. Drop the same file again to " <>
                  "correct it."
@@ -435,7 +436,7 @@ defmodule PortfolixirWeb.ImportsCorrectionConfirmLiveTest do
       capture_log(fn -> correct(view) end)
 
       assert said(view, @refusal) =~ "The correction failed unexpectedly. Nothing was corrected."
-      assert figures(view, 1) == ["4", "+120.00", "+95.00", "-25.00"]
+      assert figures(view, 1) == ["4", "+120.00", "+95.00", "−25.00"]
     end
   end
 
