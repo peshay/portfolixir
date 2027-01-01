@@ -948,6 +948,18 @@ export const CEILING_HISTORY: readonly CeilingRow[] = [
       book: 1_279,
       full: 1_279
     }
+  },
+  {
+    since: "2027-01-02",
+    why:
+      "Sprint 45, A4 (ADR-0054, amendment of 2027-01-01, points 2 and 4): the reads that state " +
+      "a computation basis take basis, paid for by what the server instructions now say once: " +
+      "that an answer is data, that a Decimal is a string, where a basis is, and how a figure's " +
+      "two scopes differ; each ceiling is lowered to the figure measured: read 125,080, book " +
+      "205,772 and full 243,639",
+    read: 125_080,
+    book: 205_772,
+    full: 243_639
   }
 ];
 

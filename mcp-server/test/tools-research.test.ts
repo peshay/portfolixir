@@ -274,7 +274,7 @@ describe("the prediction tools", () => {
       ["a call with its thesis", PREDICT, argued, "POST /api/v1/predictions", { prediction: argued }],
       ["the least sure call, against a rate", PREDICT, least, "POST /api/v1/predictions", { prediction: least }],
       ["the surest call", PREDICT, most, "POST /api/v1/predictions", { prediction: most }],
-      ["the calls", PREDICTIONS, {}, "GET /api/v1/predictions"],
+      ["the calls", PREDICTIONS, {}, "GET /api/v1/predictions?basis=short"],
       [
         "a model's open calls due on a security",
         PREDICTIONS,
@@ -287,15 +287,15 @@ describe("the prediction tools", () => {
           limit: 20
         },
         "GET /api/v1/predictions?security_id=12&status=open&author=agent&model=example-model-1" +
-          "&due_before=2027-01-01&limit=20"
+          "&due_before=2027-01-01&limit=20&basis=short"
       ],
-      ["a call", PREDICTION, { id: 5 }, "GET /api/v1/predictions/5"],
-      ["the calibration", CALIBRATION, {}, "GET /api/v1/predictions/calibration"],
+      ["a call", PREDICTION, { id: 5 }, "GET /api/v1/predictions/5?basis=short"],
+      ["the calibration", CALIBRATION, {}, "GET /api/v1/predictions/calibration?basis=short"],
       [
         "a model's calibration over a year",
         CALIBRATION,
         { author: "agent", model: "example-model-1", from: "2026-01-01", to: "2026-12-31" },
-        "GET /api/v1/predictions/calibration?author=agent&model=example-model-1&from=2026-01-01&to=2026-12-31"
+        "GET /api/v1/predictions/calibration?author=agent&model=example-model-1&from=2026-01-01&to=2026-12-31&basis=short"
       ]
     ];
 
@@ -373,7 +373,7 @@ describe("the prediction tools", () => {
     assert.ok(write.indexOf("PERMANENT") < write.indexOf("probability is"), "permanence stands before the fields");
 
     for (const read of Object.keys(reads)) {
-      assertSays({ [read]: { "that a call is permanent": /permanent/i, "its basis": /computation_basis/ } });
+      assertSays({ [read]: { "that a call is permanent": /permanent/i } });
     }
   });
 });

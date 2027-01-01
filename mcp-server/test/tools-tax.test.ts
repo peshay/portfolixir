@@ -149,7 +149,7 @@ describe("the tax tools", () => {
         "a holder's trim budget",
         TRIM_BUDGET,
         { holder: "Owner", tax_year: 2025 },
-        "GET /api/v1/tax/trim_budget?holder=Owner&tax_year=2025"
+        "GET /api/v1/tax/trim_budget?holder=Owner&tax_year=2025&basis=short"
       ]
     ];
 

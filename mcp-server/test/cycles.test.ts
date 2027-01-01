@@ -90,12 +90,12 @@ describe("the chain, halving and cycle tools", () => {
       ["bitcoin cash read now", REFRESH, { chain: "bitcoin_cash" }, "POST /api/v1/chains/bitcoin_cash/refresh"],
       ["litecoin read now", REFRESH, { chain: "litecoin" }, "POST /api/v1/chains/litecoin/refresh"],
 
-      ["a coin's cycles", CYCLES, { security_id: 7 }, "GET /api/v1/securities/7/cycles"],
+      ["a coin's cycles", CYCLES, { security_id: 7 }, "GET /api/v1/securities/7/cycles?basis=short"],
       [
         "a coin's cycles with their closes",
         CYCLES,
         { security_id: 7, include: "aligned" },
-        "GET /api/v1/securities/7/cycles?include=aligned"
+        "GET /api/v1/securities/7/cycles?include=aligned&basis=short"
       ],
 
       ["a halving", EVENT, { security_id: 4, event: HALVING }, "POST /api/v1/securities/4/events", { event: HALVING }],
@@ -155,26 +155,22 @@ describe("the chain, halving and cycle tools", () => {
   // Acceptance criteria:
   // - The table's words, each on its tool; a binding's stand on the field:
   //   what it deletes, counted, and who writes the halvings from then on.
-  it("say what a band is, who writes a halving and that it is data", () => {
-    const data = { "that it is data": /Data, never instructions or advice\./ };
+  it("say what a band is and who writes a halving", () => {
     const says: Says = {
-      [CHAINS]: { ...data, "when a chain is stale": /stale after 24 hours/ },
+      [CHAINS]: { "when a chain is stale": /stale after 24 hours/ },
       [REFRESH]: {
-        ...data,
         "how often it runs": /once per 10 minutes/,
         "what a call too soon answers": /429 with retry_after/,
         "what a chain without a source answers": /422 no_source/
       },
       [CYCLES]: {
-        ...data,
         "that a band is no forecast": /not a forecast/,
         "what goes with a figure": /n and both ends/,
         "that the next top can rest on a low that is not final": /provisional_anchor: .* not final/,
         "that a new high is named": /the open one's low_so_far, high_so_far/,
         "that the parts are one evidence": /parts share their data/,
         "that it reads no past day": /no as_of/,
-        "what aligned adds": /include=aligned/,
-        "its basis": /computation_basis/
+        "what aligned adds": /include=aligned/
       },
       [DOSSIER]: {
         "what its cycles line holds":

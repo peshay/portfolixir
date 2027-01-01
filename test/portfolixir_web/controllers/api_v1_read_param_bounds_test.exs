@@ -24,6 +24,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1, api_errors: 2]
 
   alias Portfolixir.Clock
+  alias PortfolixirWeb.Api.V1.BasisParam
   alias PortfolixirWeb.Api.V1.Contract
   alias PortfolixirWeb.Api.V1.DateParam
   alias PortfolixirWeb.Api.V1.IdParam
@@ -97,7 +98,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     include_scenarios security_id portfolio_id
     securities_account_id classification_id category_id cluster_id plan_id view_id target_id
     running_balance_for min_depth include_manual order trades_limit calendar
-    transactions_limit entries assignments)
+    transactions_limit entries assignments basis)
   @numbers ~w(offset days year top_n tax_year windows)
   @dates ~w(from to as_of since due_before)
 
@@ -106,7 +107,8 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   @bands ~w(category_id classification_id level scale sort)
 
   # What each read refuses by name when it is malformed; a read that is not
-  # listed refuses nothing. The performance reads cut a day long past to their
+  # listed refuses nothing. `basis` is refused by every read that states one,
+  # before it looks at anything else (api_v1_basis_param_test). The performance reads cut a day long past to their
   # history and answer a malformed range or year under `period`
   # (api_v1_performance_test); the contract takes any day as `since`. `days` is
   # cut to the read's most where it is not listed, and so is every `limit`.
@@ -231,12 +233,15 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
 
     asked = &walk(filled(&1, ids), needed(&1, ids), malformed(&1, &2, &3), [])
 
+    basis = MapSet.new(BasisParam.routes(), &("/api/v1" <> &1))
+    refuses = &(Map.get(@refuses, &1, []) ++ if(&1 in basis, do: ["basis"], else: []))
+
     wrong =
       for path <- paths,
           status = Map.get(@ends, path, 200),
           early = asked.(path, "-5000-01-01", "many"),
           late = asked.(path, "5874898-01-01", @huge),
-          early != {status, Enum.sort(Map.get(@refuses, path, []))} or elem(late, 0) != status,
+          early != {status, Enum.sort(refuses.(path))} or elem(late, 0) != status,
           do: {path, early, late}
 
     assert wrong == []

@@ -318,7 +318,7 @@ describe("the split tools", () => {
         "that every portfolio's row goes": /every portfolio's row of the event goes in one step/,
         "what can be booked then": /portfolixir\.splits\.create/,
         "what the other delete removes": /portfolixir\.transactions\.delete removes one row/,
-        "what it answers": /the removed rows, Decimal strings/
+        "what it answers": /the removed rows/
       }
     });
   });
@@ -351,9 +351,9 @@ describe("the holdings tools", () => {
         "a security's holdings, in chosen fields",
         HOLDINGS,
         { portfolio_id: 3, security_id: 9, securities_account_id: 7, fields: ["security_id", "quantity"] },
-        "GET /api/v1/portfolios/3/holdings?security_id=9&securities_account_id=7&fields=security_id%2Cquantity"
+        "GET /api/v1/portfolios/3/holdings?security_id=9&securities_account_id=7&fields=security_id%2Cquantity&basis=short"
       ],
-      ["a portfolio's holdings", HOLDINGS, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/holdings"],
+      ["a portfolio's holdings", HOLDINGS, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/holdings?basis=short"],
       ["the holdings of every portfolio", BY_SECURITY, {}, "GET /api/v1/holdings/by_security"],
       ["the negative holdings", "portfolixir.holdings.negative", {}, "GET /api/v1/holdings/negative"],
       [
@@ -426,40 +426,40 @@ describe("the trade and cash-flow tools", () => {
     };
 
     await assertSent([
-      ["a security's trades", TRADES, { security_id: 42 }, "GET /api/v1/securities/42/trades?limit=200"],
+      ["a security's trades", TRADES, { security_id: 42 }, "GET /api/v1/securities/42/trades?limit=200&basis=short"],
       [
         "a security's trades of a year",
         TRADES,
         { security_id: 42, from: "2026-01-01", to: "2026-12-31" },
-        "GET /api/v1/securities/42/trades?from=2026-01-01&to=2026-12-31&limit=200"
+        "GET /api/v1/securities/42/trades?from=2026-01-01&to=2026-12-31&limit=200&basis=short"
       ],
-      ["the realized gains", GAINS, {}, "GET /api/v1/realized_gains?trades_limit=200"],
+      ["the realized gains", GAINS, {}, "GET /api/v1/realized_gains?trades_limit=200&basis=short"],
       [
         "the realized gains of the newest year, with every trade",
         GAINS,
         { limit: 1, trades_limit: 10000 },
-        "GET /api/v1/realized_gains?limit=1&trades_limit=10000"
+        "GET /api/v1/realized_gains?limit=1&trades_limit=10000&basis=short"
       ],
       ...[
         [FLOWS, "external_flows"],
         [COSTS, "costs"]
       ].flatMap(([tool, route]): SentRow[] => [
-        [`the ${route}`, tool, {}, `GET /api/v1/${route}`],
-        [`the ${route} of the newest year`, tool, { limit: 1 }, `GET /api/v1/${route}?limit=1`]
+        [`the ${route}`, tool, {}, `GET /api/v1/${route}?basis=short`],
+        [`the ${route} of the newest year`, tool, { limit: 1 }, `GET /api/v1/${route}?limit=1&basis=short`]
       ]),
-      ["what the sales missed", HINDSIGHT, {}, "GET /api/v1/sales/hindsight"],
+      ["what the sales missed", HINDSIGHT, {}, "GET /api/v1/sales/hindsight?basis=short"],
       [
         "what a security's sales missed against a fund, and what the switch cost",
         HINDSIGHT,
         everything,
         "GET /api/v1/sales/hindsight?portfolio_id=3&security_id=9&from=2025-01-01&to=2025-12-31" +
-          "&benchmark=security%3A12&limit=50&include=reinvestment"
+          "&benchmark=security%3A12&limit=50&include=reinvestment&basis=short"
       ],
       [
         "what the sales missed against a rate",
         HINDSIGHT,
         { benchmark: "rate:0.02" },
-        "GET /api/v1/sales/hindsight?benchmark=rate%3A0.02"
+        "GET /api/v1/sales/hindsight?benchmark=rate%3A0.02&basis=short"
       ]
     ]);
 
@@ -529,7 +529,6 @@ describe("the trade and cash-flow tools", () => {
       "what a benchmark adds": [/rate:<decimal>/, /difference = security - benchmark/],
       "that it leaves dividends out": /dividend payer's miss is understated/,
       "that it judges nothing": /IT SCORES NOTHING AND GIVES NO VERDICT/,
-      "its basis": /computation_basis/,
       "how a switch's buys are found": [
         /include reinvestment/,
         /FOUND BY RULE/,
@@ -557,8 +556,7 @@ describe("the trade and cash-flow tools", () => {
         [tool]: {
           "a trade's annualized return, and why one has none": [/annualized_return\b/, /annualized_return_reason/],
           "when there is none": [/under 365 days held/, /no rate up to 1000/],
-          "which currency it is in": /trade currency/,
-          "its basis": /computation_basis/
+          "which currency it is in": /trade currency/
         }
       });
     }

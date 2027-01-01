@@ -70,6 +70,9 @@ defmodule PortfolixirWeb.Router do
     # N-07: a DELETE answers 422 for a query or body key its route does not
     # declare (`metadata: %{delete_takes: [...]}`), for every route.
     plug(PortfolixirWeb.Api.V1.DeleteParamsGuard)
+    # ADR-0054, amendment of 2027-01-01: basis=short on every read that states
+    # how its figures are computed.
+    plug(PortfolixirWeb.Api.V1.BasisParam)
   end
 
   scope "/", PortfolixirWeb do

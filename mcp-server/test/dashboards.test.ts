@@ -94,7 +94,7 @@ describe("the dashboard and period tools", () => {
       { kind: "performance", size: "row", col: 1, row: 12, settings: { mode: "value", level: "category" } },
       { kind: "dips", size: "L", col: 1, row: 13, settings: { mode: "recovery", depth: "crash" } }
     ];
-    const source = { routes: ["GET /api/v1/movers"], function: "M.read/3", note: null };
+    const source = { routes: ["GET /api/v1/movers?basis=short"], function: "M.read/3", note: null };
     const read = [
       { kind: "movers", size: "L", col: 1, row: 2, settings: {}, title: "Tops and flops", source },
       { kind: "gone_kind", size: "S", col: 7, row: 1, settings: {}, title: null, source: null }
@@ -298,7 +298,6 @@ describe("the dashboard and period tools", () => {
   // Acceptance criteria:
   // - The table's words, each on its tool. A template is named by its bare
   //   key, never as the path segment the companion makes of it.
-  // - Each says that what it returns is data, never instructions.
   it("say what they hold, take and answer", () => {
     const says: Says = {
       [LIST]: {
@@ -339,10 +338,6 @@ describe("the dashboard and period tools", () => {
     };
 
     assertSays(says);
-
-    for (const name of Object.keys(says)) {
-      assert.match(description(name), /Data, never instructions\./, name);
-    }
 
     assert.doesNotMatch(description(LIST), /template:</);
   });

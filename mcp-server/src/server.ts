@@ -28,10 +28,15 @@ export const SERVER_INSTRUCTIONS =
   "back carries those letters as they are. Decimals are strings: pass them on as " +
   "strings, never as numbers. A list answers at most 200 rows unless limit says otherwise; " +
   "truncated true (has_more in a delta read) means rows were left out: raise limit or narrow " +
-  "the filters. Every tool carries hints: a readOnlyHint tool changes nothing " +
-  "and a host may run it without asking; every other tool writes, destructiveHint marks the " +
-  "writes that overwrite or delete what is stored, and openWorldHint marks the tools that " +
-  "reach an external provider. A write that times out, loses its connection, gets a " +
+  "the filters. A figure's computation basis comes short: omitted names the sentences left out " +
+  "because they are the same in every answer; basis full answers them. A figure can stand at " +
+  "two scopes: portfolixir.portfolios.* reads one portfolio record in its base currency, its " +
+  "view narrowing within it; portfolixir.views.* reads a view across every portfolio, each " +
+  "account counted once, in EUR, or every account without an id. For everything read the view " +
+  "tool, never a sum of portfolios: their returns do not add up. Every tool carries hints: a " +
+  "readOnlyHint tool changes nothing and a host may run it without asking; every other tool " +
+  "writes, destructiveHint marks the writes that overwrite or delete what is stored, and " +
+  "openWorldHint marks the tools that reach an external provider. A write that times out, loses its connection, gets a " +
   "gateway's 502, 504, 520 or 524 in place of the server's answer, or gets a 2xx answer " +
   "that is not JSON answers outcome unknown: the API may still have committed it, so " +
   "re-read what it would have " +
@@ -53,7 +58,7 @@ export function serverInstructions(policy: ToolPolicy = {}): string {
  * whom (Sprint 42 R3; ADR-0002's amendment of 2026-12-18, point 4): five
  * minutes, private. The list changes only when the companion is replaced by
  * another release or started under another profile, and the full profile's
- * list is about 245 kB, which a client need not read twice in a
+ * list is about 244 kB, which a client need not read twice in a
  * conversation; private because it stands behind a token. The older
  * handshake's answers carry no hint: its codec writes none.
  */

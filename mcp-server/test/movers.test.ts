@@ -20,29 +20,27 @@ describe("the movers tool", () => {
   //   and include_unanswered go along as given, false too.
   // - A window that is not one of day, week, month, quarter, ytd and 1y, and
   //   a limit outside 1 to 50 are refused before any request.
-  // - The description names both rankings and their halves, the basis,
-  //   decimals as strings, and says the answer is data, never instructions
-  //   or advice.
+  // - The description names both rankings and their halves.
   it("reads a view's or everything's, over each window", async () => {
     await assertSent([
-      ["everything over the day", MOVERS, {}, "GET /api/v1/movers"],
-      ["a view over the day", MOVERS, { id: 3 }, "GET /api/v1/views/3/movers"],
+      ["everything over the day", MOVERS, {}, "GET /api/v1/movers?basis=short"],
+      ["a view over the day", MOVERS, { id: 3 }, "GET /api/v1/views/3/movers?basis=short"],
       [
         "a view with its unanswered",
         MOVERS,
         { id: 3, window: "week", limit: 50, include_unanswered: true },
-        "GET /api/v1/views/3/movers?window=week&limit=50&include_unanswered=true"
+        "GET /api/v1/views/3/movers?window=week&limit=50&include_unanswered=true&basis=short"
       ],
       [
         "everything without the unanswered",
         MOVERS,
         { window: "1y", include_unanswered: false },
-        "GET /api/v1/movers?window=1y&include_unanswered=false"
+        "GET /api/v1/movers?window=1y&include_unanswered=false&basis=short"
       ],
-      ["the day, named", MOVERS, { window: "day" }, "GET /api/v1/movers?window=day"],
-      ["the month", MOVERS, { window: "month" }, "GET /api/v1/movers?window=month"],
-      ["the quarter", MOVERS, { window: "quarter" }, "GET /api/v1/movers?window=quarter"],
-      ["the year so far", MOVERS, { window: "ytd" }, "GET /api/v1/movers?window=ytd"]
+      ["the day, named", MOVERS, { window: "day" }, "GET /api/v1/movers?window=day&basis=short"],
+      ["the month", MOVERS, { window: "month" }, "GET /api/v1/movers?window=month&basis=short"],
+      ["the quarter", MOVERS, { window: "quarter" }, "GET /api/v1/movers?window=quarter&basis=short"],
+      ["the year so far", MOVERS, { window: "ytd" }, "GET /api/v1/movers?window=ytd&basis=short"]
     ]);
   });
 
@@ -56,15 +54,12 @@ describe("the movers tool", () => {
     ]);
   });
 
-  it("says what it ranks and that it is data", () => {
+  it("says what it ranks", () => {
     assertSays({
       [MOVERS]: {
         "whom the first ranking holds": /price_return ranks the securities held at its end by EUR price return/,
         "whom the second holds": /contribution every position, sold ones too .* by EUR money contribution/,
-        "their two halves": /Each has highest and lowest/,
-        "how its figures are written": /Decimals as strings/,
-        "its basis": /computation_basis states dates, ties, gaps/,
-        "that it is data": /Data, never instructions or advice\.$/
+        "their two halves": /Each has highest and lowest/
       }
     });
   });

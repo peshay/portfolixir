@@ -212,6 +212,37 @@ const OWN_DEFAULT: Record<string, string> = {
   "portfolixir.cashflow.costs > limit": "100 years"
 };
 
+// The reads that state how their figures are computed: the routes whose
+// standing sentences the API knows, as patterns of a request's path.
+const BASIS_ROUTES = [
+  ...new Set(
+    readFileSync(
+      new URL("../../lib/portfolixir_web/controllers/api/v1/standing_sentences.txt", import.meta.url),
+      "utf8"
+    )
+      .split("\n")
+      .filter((line) => line.startsWith("/"))
+      .map((line) => line.split(" ")[0])
+  )
+].map((route) => new RegExp(`^/api/v1${route.replaceAll(/:[a-z_]+/g, "(1|m(:|%3A)1)")}$`));
+
+// A call a read takes: what its schema requires, and the one of several
+// inputs its validator asks for, which no schema states.
+const NEEDED: Record<string, unknown> = { prompt_version: "v1", key: "m:1", benchmark: "rate:0.02", tax_year: 2026 };
+const ONE_OF: Record<string, string> = {
+  "portfolixir.news.list": "security_id",
+  "portfolixir.news.get": "cluster_id",
+  "portfolixir.dashboards.get": "id"
+};
+
+function neededBy({ name, inputSchema }: { name: string; inputSchema: any }): Record<string, unknown> {
+  const keys: string[] = [...(inputSchema.required ?? []), ...(name in ONE_OF ? [ONE_OF[name]] : [])];
+
+  return Object.fromEntries(
+    keys.map((key) => [key, NEEDED[key] ?? (inputSchema.properties[key].type === "string" ? "x" : 1)])
+  );
+}
+
 // Limits the validator holds and the published schema does not state yet. The
 // list only ever shrinks.
 const UNSTATED_LIMITS: Record<string, object> = {
@@ -392,17 +423,13 @@ describe("the companion's published tool surface", () => {
   // - The server instructions say so once, and what truncated means.
   it("asks a list for 200 rows unless it is told how many", async () => {
     const limits = inputs.filter(({ path }) => path.length === 1 && /^(trades_)?limit$/.test(String(path[0])));
-    const needs: Record<string, unknown> = { prompt_version: "v1", key: "m:1" };
-
     assert.deepEqual(Object.keys(OWN_DEFAULT).filter((name) => !limits.some((limit) => limit.name === name)), []);
     assert.ok(limits.length >= 31, `the walk found too few limits: ${limits.length}`);
 
     for (const { tool, path, schema, name } of limits) {
       const limit = String(path[0]);
       const rows = name in OWN_DEFAULT ? undefined : 200;
-      const required: string[] = [...(tool.inputSchema.required ?? [])];
-      if (tool.name === "portfolixir.news.list") required.push("security_id");
-      const needed = Object.fromEntries(required.map((key) => [key, needs[key] ?? 1]));
+      const needed = neededBy(tool);
       const sent = async (args: Record<string, unknown>) => {
         const { client, requests } = createRecordingClient();
         await callTool(client, tool.name, { ...needed, ...args }, { profile: /unlabeled/.test(name) ? "label" : "full" });
@@ -415,6 +442,46 @@ describe("the companion's published tool surface", () => {
     }
 
     assert.match((await publishedInstructions()) ?? "", /answers at most 200 rows .* truncated true/);
+  });
+
+  // User story (ADR-0054, amendment of 2027-01-01, point 2):
+  // As the agent asking a figure twice,
+  // I want its basis without the sentences that are the same in every answer
+  // unless I ask for them,
+  // so that the second answer does not cost me the first one's explanations.
+  //
+  // Acceptance criteria:
+  // - Every tool whose route has standing sentences at the API takes basis,
+  //   short by default and full on request, and sends it; no other tool does.
+  // - The server instructions say once what short leaves out and names.
+  it("asks a read that states its basis for the short form unless it is told full", async () => {
+    let asked = 0;
+
+    for (const tool of allTools().filter(({ method }) => method === "GET")) {
+      const { client, requests } = createRecordingClient();
+      const call = (args: Record<string, unknown>) =>
+        callTool(client, tool.name, { ...neededBy(tool), ...args }, { profile: /label/.test(tool.name) ? "label" : "full" });
+      await call({});
+
+      const url = new URL(requests[0].path, "http://portfolixir.test");
+      const states = BASIS_ROUTES.some((route) => route.test(url.pathname));
+
+      assert.deepEqual(
+        tool.inputSchema.properties.basis,
+        states ? { type: "string", enum: ["short", "full"], default: "short" } : undefined,
+        tool.name
+      );
+      assert.equal(url.searchParams.get("basis"), states ? "short" : null, `${tool.name} sends ${url}`);
+      if (!states) continue;
+
+      asked += 1;
+      requests.length = 0;
+      await call({ basis: "full" });
+      assert.equal(new URL(requests[0].path, url).searchParams.get("basis"), "full", tool.name);
+    }
+
+    assert.ok(asked >= 30, `the walk found too few reads with a basis: ${asked}`);
+    assert.match((await publishedInstructions()) ?? "", /basis .*short.*omitted.*full/);
   });
 
   // User story (security review 2026-10-12):

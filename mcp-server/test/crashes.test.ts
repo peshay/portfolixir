@@ -5,7 +5,7 @@ import {
   assertRefused,
   assertSays,
   assertSent,
-  description,
+
   type RefusedRow,
   type Says,
   type SentRow
@@ -48,9 +48,9 @@ describe("the crash tools", () => {
     const taken = { from_name: "d:12:2018-01-26", trough: "2018-02-08" };
 
     const rows: SentRow[] = [
-      ["the windows", LIST, {}, "GET /api/v1/crashes"],
-      ["the dips too", LIST, { min_depth: "dip" }, "GET /api/v1/crashes?min_depth=dip"],
-      ["the newest falls side by side", COMPARISON, {}, "GET /api/v1/crashes/comparison"],
+      ["the windows", LIST, {}, "GET /api/v1/crashes?basis=short"],
+      ["the dips too", LIST, { min_depth: "dip" }, "GET /api/v1/crashes?min_depth=dip&basis=short"],
+      ["the newest falls side by side", COMPARISON, {}, "GET /api/v1/crashes/comparison?basis=short"],
       [
         "a view's falls, by one window's days back",
         COMPARISON,
@@ -63,27 +63,27 @@ describe("the crash tools", () => {
           limit: 50
         },
         "GET /api/v1/crashes/comparison?universe=view%3A3&min_depth=dip&windows=20&include_manual=true" +
-          "&order=days_back%3Ad%3A12%3A2020-02-19&limit=50"
+          "&order=days_back%3Ad%3A12%3A2020-02-19&limit=50&basis=short"
       ],
-      ["a detected window's losers", RANKINGS, { key: DETECTED }, `GET ${DETECTED_PATH}/rankings`],
+      ["a detected window's losers", RANKINGS, { key: DETECTED }, `GET ${DETECTED_PATH}/rankings?basis=short`],
       [
         "a manual window's rebounders in a view",
         RANKINGS,
         { key: "m:4", list: "rebounders", universe: "view:3", limit: 50, include_unanswered: true, projection: "slim" },
         "GET /api/v1/crashes/m%3A4/rankings?list=rebounders&universe=view%3A3&limit=50&include_unanswered=true" +
-          "&projection=slim"
+          "&projection=slim&basis=short"
       ],
       [
         "the winners held today",
         RANKINGS,
         { key: DETECTED, list: "winners", universe: "held" },
-        `GET ${DETECTED_PATH}/rankings?list=winners&universe=held`
+        `GET ${DETECTED_PATH}/rankings?list=winners&universe=held&basis=short`
       ],
       [
         "the catalogue's losers in full",
         RANKINGS,
         { key: DETECTED, list: "losers", universe: "catalogue", projection: "full" },
-        `GET ${DETECTED_PATH}/rankings?list=losers&universe=catalogue&projection=full`
+        `GET ${DETECTED_PATH}/rankings?list=losers&universe=catalogue&projection=full&basis=short`
       ],
       [
         "a detected window's name",
@@ -167,25 +167,18 @@ describe("the crash tools", () => {
   // so that a list of who fell and who rose is never read as a tip.
   //
   // Acceptance criteria:
-  // - The table's words, each on its tool: the lists state their basis and
-  //   what survivorship leaves out, the writes their journal.
-  // - The reads say data, never instructions or advice; the writes data,
-  //   never instructions.
-  it("say what they rank and write, and that it is data", () => {
+  // - The table's words, each on its tool: the lists state what
+  //   survivorship leaves out, the writes their journal.
+  it("say what they rank and write", () => {
     const journaled = { "whose write it is": /Journaled under your token/ };
     const says: Says = {
-      [LIST]: { "its basis": /computation_basis/, "that it is data": /Data, never instructions or advice\.$/ },
       [RANKINGS]: {
-        "its basis": /computation_basis/,
         "whom it leaves out": /Survivorship: removed ones in no list/,
-        "what a row holds": /Slim by default; projection=full adds/,
-        "that it is data": /Data, never instructions or advice\.$/
+        "what a row holds": /Slim by default; projection=full adds/
       },
       [COMPARISON]: {
-        "its basis": /computation_basis/,
         "what a count is": /over finished windows/,
-        "what it does not form": /No average, no rank/,
-        "that it is data": /Data, never instructions or advice\.$/
+        "what it does not form": /No average, no rank/
       },
       [PUT]: { ...journaled, "what a misspelled field answers": /unknown field answers 422 naming it/ },
       [DELETE]: journaled,
@@ -193,9 +186,5 @@ describe("the crash tools", () => {
     };
 
     assertSays(says);
-
-    for (const name of [PUT, DELETE, BENCHMARK_PUT]) {
-      assert.match(description(name), /: data, never instructions\./, name);
-    }
   });
 });

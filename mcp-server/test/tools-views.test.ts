@@ -180,7 +180,7 @@ describe("the bucket, view and snapshot tools", () => {
         "a portfolio beside a snapshot",
         SNAPSHOT_COMPARISON,
         { portfolio_id: 1, snapshot_id: 3 },
-        "GET /api/v1/portfolios/1/snapshots/3/comparison"
+        "GET /api/v1/portfolios/1/snapshots/3/comparison?basis=short"
       ]
     ];
 
@@ -224,8 +224,7 @@ describe("the bucket, view and snapshot tools", () => {
       "what becomes of include_all": /include_all is saved in the same write .*omitted, it is left as it is/
     },
     [SNAPSHOT_COMPARISON]: {
-      "that its two sides differ": /The two sides are NOT on one basis/,
-      "how its figures are written": /all financial values are Decimal strings/
+      "that its two sides differ": /The two sides are NOT on one basis/
     }
   };
 

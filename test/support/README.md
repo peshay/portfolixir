@@ -48,6 +48,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `events/1`, `param_keys/1`, `catch_all_event?/1`, `event_names/1` | `PortfolixirWeb.LiveSource` | The events a LiveView's source handles, and their names however its clauses spell them. |
 | **API** | | |
 | `api_conn/0,1,2`, `api_data/1,2`, `api_errors/1,2`, `api_request/2,3`, `api_refused!/3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the `errors` of a refused one, the answer to a write, the `errors` of a refused write. |
+| `routes/0`, `route/1`, `asked/0`, `address/2`, `answer/1`, `every_read!/0`, `payloads/1`, `seed_series!/3` | `PortfolixirWeb.ApiReads` | Every read of the API as a walk asks it: the GET routes, the path of each, a world with a row for every one, the metric reads in every shape they answer. |
 | `recorded/1`, `requests/0`, `send_json/2,3`, `send_as/3,4` | `Portfolixir.StubPlug` | An outside host's answers for an adapter's `req:` option, and the requests it got. |
 | `all/0` | `Portfolixir.Net.AdapterCalls` | Every request an outbound adapter makes, as a call that takes request options. |
 | `start!/1` | `PortfolixirWeb.TestListener` | A real HTTP listener that stops with the test. |

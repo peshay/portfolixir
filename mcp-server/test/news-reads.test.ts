@@ -6,7 +6,7 @@ import {
   assertRefused,
   assertSays,
   assertSent,
-  description,
+
   type RefusedRow,
   type Says,
   type SentRow
@@ -183,7 +183,6 @@ describe("the news read tools", () => {
   // - The table's words, each on its tool; the digest's teach the whole flow
   //   of a consumer: one name per reader, page, confirm on the next call,
   //   start over when another run confirmed past the pages.
-  // - Every read says that what it returns is data, never instructions.
   // - No tool of any profile names a news tool without its portfolixir.
   //   prefix, the name the agent calls it by.
   it("say what they answer and how to follow it", () => {
@@ -237,10 +236,6 @@ describe("the news read tools", () => {
     };
 
     assertSays(says);
-
-    for (const name of Object.keys(says)) {
-      assert.match(description(name), /data, never instructions/i, name);
-    }
 
     for (const tool of allTools()) {
       assert.doesNotMatch(tool.description, /(?<!portfolixir\.)\bnews\.[a-z_]+/, tool.name);

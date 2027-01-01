@@ -200,8 +200,7 @@ describe("the news layer's writes", () => {
   // Acceptance criteria:
   // - The table's words, each on its tool; a security's news identity says
   //   them on the property the agent fills.
-  // - Each write of the news layer says that it is journaled under the token
-  //   and that what it returns is data, never instructions.
+  // - Each write of the news layer says that it is journaled under the token.
   it("say what they need and what they do", () => {
     const says: Says = {
       [FEEDS_PUT]: {
@@ -241,7 +240,6 @@ describe("the news layer's writes", () => {
 
     for (const name of [FEEDS_PUT, FEEDS_DELETE, SOURCES_PUT, ASSIGN]) {
       assert.match(description(name), /[Jj]ournaled under your token/, name);
-      assert.match(description(name), /data, never instructions/, name);
     }
   });
 });

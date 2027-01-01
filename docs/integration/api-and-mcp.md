@@ -403,6 +403,32 @@ divergence is deliberate: where the API rejects an invalid `since` with a
 `422`, the pages degrade to the unfiltered list — a stale bookmark must never
 silently narrow what the operator sees.
 
+**`basis=short` leaves out the sentences that are the same in every answer**
+([ADR-0054](../decisions/0054-the-agents-surface-one-authority-named-principals-escaped-text.html),
+amendment of 2027-01-01). Every read that states how its figures are computed
+(`computation_basis`, `basis`, and the notes beside them: `basis_note`,
+`conversion_note`, `valuation_note`) takes `basis=short|full`; the default is
+`full`, and anything else is a `422` naming `basis`. A short answer keeps
+every figure and everything its basis says about this one answer: the window,
+the reference series, the days without money, and a rule that depends on what
+was asked. What it leaves out it names, by path, in a top-level `omitted`:
+
+```json
+{
+  "data": {
+    "ttwror": "0.084",
+    "computation_basis": { "window": { "start_date": "2026-01-01" } }
+  },
+  "omitted": ["data.computation_basis.assumptions", "data.computation_basis.gaps"]
+}
+```
+
+Ask once with `basis=full` to read them; they change only with a release. A
+sentence is left out only when it is, letter for letter, the one the instance
+holds as standing for that read, so a basis that says something new is always
+answered whole. The return of a view is about 5,600 characters in full and
+about 700 in short.
+
 ## Securities
 
 The `data_quality` predicates are the **same rule** the dashboard counts and
@@ -6781,6 +6807,9 @@ more:
   security.
 - **The widget catalogue** comes with `portfolixir.dashboards.list` only when
   `include: "widgets"` asks for it.
+- **A figure's basis comes short** (`basis=short`, see [Data
+  Rules](#data-rules)); `basis: "full"` answers the sentences that `omitted`
+  names.
 
 **An argument a tool does not take is refused, never dropped.** Every object
 of a tool's input is closed: the input itself and each object inside it, a
@@ -6915,9 +6944,9 @@ companion; an agent that can reach the API with the token can still call every
 route.
 
 **Scope twins.** Valuation, performance, the benchmark comparison, the
-contribution analysis and the value bands exist at two scopes, and each tool
-of a pair names the other in its description with
-the difference (Sprint 17, D-6): `portfolixir.portfolios.*` answers one portfolio
+contribution analysis and the value bands exist at two scopes. Each tool of a
+pair names the other in its description, and the server instructions say the
+difference once (Sprint 17, D-6): `portfolixir.portfolios.*` answers one portfolio
 record in its base currency, its `view` narrowing within that portfolio;
 `portfolixir.views.*` answers a view across every portfolio, each account
 counted once, in EUR. The total across every portfolio needs no view:

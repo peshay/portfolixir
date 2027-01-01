@@ -658,14 +658,19 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   # so that no pair looks like two unrelated tools.
   #
   # Acceptance criteria:
-  # - Every "Scope twin:" the companion's descriptions name is a pair in both
+  # - Every twin the companion's descriptions send a reader to ("For every
+  #   account read ...", "For one portfolio read ...") is a pair in both
   #   languages: the tool's bullet names its twin, and the paragraph names
   #   the figure.
   test "the reference names every scope twin the companion publishes", %{pages: pages} do
     twins =
       for tool <- published_tools(),
           [twin] <-
-            Regex.scan(~r/Scope twin: ([\w.]+)/, tool["description"], capture: :all_but_first),
+            Regex.scan(
+              ~r/For (?:every account|one portfolio) read ([\w.]+\w)\./,
+              tool["description"],
+              capture: :all_but_first
+            ),
           do: {tool["name"], twin}
 
     assert twins != []

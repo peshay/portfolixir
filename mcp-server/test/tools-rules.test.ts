@@ -116,12 +116,12 @@ describe("the policy-rule tools", () => {
       ],
       ["a rule removed", DELETE, { id: 9 }, "DELETE /api/v1/policy_rules/9"],
 
-      ["what crossed a line", FINDINGS, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/policy_findings"],
+      ["what crossed a line", FINDINGS, { portfolio_id: 3 }, "GET /api/v1/portfolios/3/policy_findings?basis=short"],
       [
         "what crossed a view's line or could not be read",
         FINDINGS,
         { portfolio_id: 3, view: 5, status: "breached,undetermined" },
-        "GET /api/v1/portfolios/3/policy_findings?view=5&status=breached%2Cundetermined"
+        "GET /api/v1/portfolios/3/policy_findings?view=5&status=breached%2Cundetermined&basis=short"
       ]
     );
 

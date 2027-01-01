@@ -124,6 +124,7 @@ defmodule PortfolixirWeb.LinkDomainTest do
     "PortfolixirWeb.ContentSecurityPolicy.parsed_host/1" =>
       "the request's, for the socket's origin in the page's policy",
     "PortfolixirWeb.Api.V1.DeleteParamsGuard.takes/1" => "the request's, to find its route",
+    "PortfolixirWeb.Api.V1.BasisParam.route/1" => "the request's, to find its route",
     "PortfolixirWeb.LiveIdRange.path_params/2" => "the page's own address, to find its route",
     "PortfolixirWeb.Endpoint.host/0" => "the instance's own, as Phoenix.Endpoint generates it",
     "PortfolixirWeb.Router.call/2" => "the request's, as Phoenix.Router generates it",
