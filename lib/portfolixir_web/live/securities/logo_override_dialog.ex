@@ -124,7 +124,7 @@ defmodule PortfolixirWeb.Securities.LogoOverrideDialog do
               <% end %>
               <span class="logo-override__file">
                 <b><%= entry.client_name %></b>
-                <small><%= file_size(entry.client_size) %></small>
+                <small><%= Format.file_size(entry.client_size) %></small>
               </span>
               <button
                 type="button"
@@ -144,7 +144,7 @@ defmodule PortfolixirWeb.Securities.LogoOverrideDialog do
             <p class="hint" id="logo-upload-help">
               <%= gettext(
                 "PNG, JPEG or WebP, at most %{size}. The image is stored on this instance; discovery does not overwrite it.",
-                size: file_size(LogoStore.upload_max_bytes())
+                size: Format.file_size(LogoStore.upload_max_bytes())
               ) %>
             </p>
             <button type="submit" class="button-primary" disabled={not @savable?}>
@@ -196,14 +196,4 @@ defmodule PortfolixirWeb.Securities.LogoOverrideDialog do
   defp upload_error_text(:too_many_files), do: gettext("Only one file at a time.")
   defp upload_error_text(:not_an_image), do: gettext("The file is not a readable image.")
   defp upload_error_text(_other), do: gettext("Could not save the logo.")
-
-  # A file size as the chooser shows it: whole kilobytes below a megabyte,
-  # one decimal above, in the page's number format.
-  defp file_size(bytes) when is_integer(bytes) and bytes < 1024 * 1024,
-    do: "#{max(div(bytes + 1023, 1024), 1)} KB"
-
-  defp file_size(bytes) when is_integer(bytes),
-    do: Format.plain_decimal(Decimal.div(bytes, 1024 * 1024), 1) <> " MB"
-
-  defp file_size(_bytes), do: ""
 end

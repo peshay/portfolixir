@@ -70,7 +70,10 @@ basis line restates the order, the cut ("since 2026-10-28 (UTC)"), the
 count, the filters and that times are UTC. The page shows the newest 100;
 "Show older entries" adds a page at a time, within the cut, up to the API's
 maximum of 1000, beyond which a filter or a later "Since" reaches older
-entries. On a phone each entry is a two-line row. The page
+entries. The stored values of one page are at most 4 MiB together; of a larger
+page the largest entries say "Stored values left out for their size" with the
+size before and after, and "Only this entry" gives them a page with less
+beside them. On a phone each entry is a two-line row. The page
 only reads; nothing on it changes the journal.
 
 Deleting a cash account, a depot or a security never takes anything with it

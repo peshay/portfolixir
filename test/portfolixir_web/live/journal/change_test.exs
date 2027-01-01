@@ -30,6 +30,27 @@ defmodule PortfolixirWeb.Journal.ChangeTest do
     end
   end
 
+  # User story (#1503):
+  # As the operator reading an entry whose values are too large for the page,
+  # I want the line to say that they are left out and how large they are,
+  # so that an empty cell never reads as a change of nothing.
+  #
+  # Acceptance criteria:
+  # - The line carries the size of each image the entry has, and there is no
+  #   fold. A deletion still reads as one.
+  test "an entry left out for its size says how large its values are" do
+    omitted = &%{before_bytes: &1, after_bytes: &2, fits_alone: false}
+
+    for {operation, sizes, lines} <- [
+          {:update, omitted.(5_242_880, 104_857), [{:omitted, "5.0 MB", "103 KB"}]},
+          {:upsert, omitted.(nil, 104_857), [{:omitted, nil, "103 KB"}]},
+          {:delete, omitted.(1, nil), [:deleted, {:omitted, "1 KB", nil}]}
+        ] do
+      entry = %Entry{operation: operation, omitted: sizes}
+      assert Change.build(entry) == %{lines: lines, values: []}
+    end
+  end
+
   # User story (P1):
   # As the operator reading a quote write in the journal with the privacy
   # mode on,

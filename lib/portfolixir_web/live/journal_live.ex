@@ -446,6 +446,8 @@ defmodule PortfolixirWeb.JournalLive do
       <%= case line do %>
         <% :deleted -> %>
           <span class="journal-change__line"><%= gettext("deleted, with every value") %></span>
+        <% {:omitted, before, after_size} -> %>
+          <span class="journal-change__line"><%= omitted_line(before, after_size) %></span>
         <% {field, from, to} -> %>
           <span class="journal-change__line" data-figure={Change.ratio?(field) && "ratio"}><%= change_line(field, from, to) %></span>
       <% end %>
@@ -476,6 +478,19 @@ defmodule PortfolixirWeb.JournalLive do
       </table>
     </details>
     """
+  end
+
+  # The sizes of the images the entry has, each `nil` for one it lacks.
+  defp omitted_line(before, after_size) do
+    sizes =
+      [
+        before && gettext("before %{size}", size: before),
+        after_size && gettext("after %{size}", size: after_size)
+      ]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.join(", ")
+
+    gettext("Stored values left out for their size: %{sizes}", sizes: sizes)
   end
 
   # „name: Festgeld → Festgeld Plus“: the old value struck and muted, the

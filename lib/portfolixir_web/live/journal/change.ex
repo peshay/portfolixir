@@ -20,6 +20,10 @@ defmodule PortfolixirWeb.Journal.Change do
   text as text, a list or a map as JSON, none as „—“. A line cuts a value at
   80 characters and the fold at 300; the API carries the whole image.
 
+  An entry whose images the page read left out for their size
+  (`Portfolixir.Journal.load_images/2`, #1503) has one line that names the
+  size of each, and no fold.
+
   **In the privacy mode** (Sprint 26 P1, I22; plan D-5;
   `PortfolixirWeb.PrivacyMode`) every value of a field that holds a figure
   in a currency or a quantity (`hidden_fields/0`: a price, a quantity,
@@ -33,6 +37,7 @@ defmodule PortfolixirWeb.Journal.Change do
   """
 
   alias Portfolixir.Journal.Entry
+  alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
 
   # Bookkeeping columns every update moves; the fold keeps them, the lines
@@ -78,11 +83,19 @@ defmodule PortfolixirWeb.Journal.Change do
   @doc """
   `%{lines: lines, values: values}` for `entry`: `lines` is `[:deleted]` for
   a delete, else `{field, before, after}` per changed field without the
-  timestamps; `values` is `{field, before, after}` per field the fold shows.
+  timestamps, and `{:omitted, before, after}`, a size or `nil` each, for an
+  entry whose images were left out; `values` is `{field, before, after}` per field the fold shows.
   A value is text, or in the privacy mode the hidden placeholder or markup
   that draws the hidden figures inside it as the bar.
   """
   @spec build(Entry.t()) :: %{lines: list(), values: [{String.t(), value(), value()}]}
+  def build(%Entry{omitted: %{before_bytes: before, after_bytes: after_bytes}} = entry) do
+    line =
+      {:omitted, before && Format.file_size(before), after_bytes && Format.file_size(after_bytes)}
+
+    %{lines: if(entry.operation == :delete, do: [:deleted, line], else: [line]), values: []}
+  end
+
   def build(%Entry{} = entry), do: build(entry, PrivacyMode.on?())
 
   defp build(%Entry{operation: :delete, before: before}, mask?) do

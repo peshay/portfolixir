@@ -525,6 +525,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "a chart value that arrives as a Decimal, an integer, a float or a " <>
         "string as the Decimal the tooltip prints, the same figure in another " <>
         "type; the quotes read answers decimals",
+    {"lib/portfolixir_web/format.ex", "PortfolixirWeb.Format.file_size/1"} =>
+      "a size in bytes as megabytes",
     {"lib/portfolixir_web/format.ex", "PortfolixirWeb.Format.percent_as_displayed/1"} =>
       "a fraction as the percent the house format prints, rounded to one place, " <>
         "to decide the sign a reader sees",
@@ -573,9 +575,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     {"lib/portfolixir_web/live/securities/bond_strip.ex",
      "PortfolixirWeb.Securities.BondStrip.percent/1"} =>
       "a bond's stored ratio (coupon, yield) as the percent it prints",
-    {"lib/portfolixir_web/live/securities/logo_override_dialog.ex",
-     "PortfolixirWeb.Securities.LogoOverrideDialog.file_size/1"} =>
-      "a file's size in bytes as megabytes",
     {"lib/portfolixir_web/live/securities_live.ex",
      "PortfolixirWeb.SecuritiesLive.decimal_for_display/1"} =>
       "a figure that arrives as a Decimal, an integer, a float or a string " <>

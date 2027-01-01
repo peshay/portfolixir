@@ -193,6 +193,20 @@ describe("the tools' descriptions", () => {
     });
   });
 
+  // User story (#1503):
+  // As the agent reading the audit journal,
+  // I want the tool to say when a page leaves values out and how to read them,
+  // so that I never take an entry without values for one that changed nothing.
+  it("say what the audit journal leaves out of a page, and how it is read", () => {
+    assertSays({
+      "portfolixir.journal.list": {
+        "how large a page may be": /Over 4 MiB a page leaves out the largest before\/after/,
+        "what stands in their place": /omitted has their bytes/,
+        "how one is read": /the since to read one alone, limit 1 \(null: too large\)/
+      }
+    });
+  });
+
   // User story (#1254, #771 and #776):
   // As the agent reading a list,
   // I want every read that takes a limit to say that it answers the limit it

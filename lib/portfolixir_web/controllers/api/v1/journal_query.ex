@@ -15,7 +15,10 @@ defmodule PortfolixirWeb.Api.V1.JournalQuery do
 
   The rows come from `Portfolixir.Journal.list_entries/1`; the page is
   `ListLimit`'s (#771, #1254): one row past the limit tells a cut answer
-  from the whole.
+  from the whole. Their `before` and `after` come from
+  `Portfolixir.Journal.load_images/2`, which bounds the page in bytes (#1503):
+  an entry too large for it stays on the page and says its sizes in
+  `omitted`, so neither surface loses an entry or a page to a large one.
   """
 
   alias Portfolixir.Actor
@@ -75,9 +78,11 @@ defmodule PortfolixirWeb.Api.V1.JournalQuery do
     opts
     |> Keyword.put(:limit, ListLimit.fetch(limit))
     |> Keyword.put(:order, order)
+    |> Keyword.put(:images, false)
     |> Keyword.update(:since, nil, &(&1 && SinceParam.cursor(&1)))
     |> Journal.list_entries()
     |> ListLimit.page(limit)
+    |> then(fn {entries, truncated} -> {Journal.load_images(entries), truncated} end)
   end
 
   # The text rule every writer meets (TextParam, G24 review round).

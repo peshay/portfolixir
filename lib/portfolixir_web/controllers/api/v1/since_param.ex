@@ -128,6 +128,18 @@ defmodule PortfolixirWeb.Api.V1.SinceParam do
   @doc "The `Portfolixir.DeltaCursor` cursor of a parsed `parse_page/1` cut."
   def cursor(%{cut: cut} = since), do: %{cut: cut, after_id: Map.get(since, :after_id)}
 
+  @doc """
+  The `since` whose first row is the one with this stamp and id: with
+  `limit=1` a paged read answers that row alone.
+  """
+  @spec starting_at(DateTime.t(), pos_integer()) :: String.t()
+  def starting_at(%DateTime{} = stamp, id) when id > 1,
+    do: DateTime.to_iso8601(stamp) <> "~" <> Integer.to_string(id - 1)
+
+  # No id lies before the first: the cut is the instant before the stamp.
+  def starting_at(%DateTime{} = stamp, 1),
+    do: stamp |> DateTime.add(-1, :microsecond) |> DateTime.to_iso8601()
+
   defp parse_value(value) do
     with :error <- parse_datetime(value),
          :error <- parse_naive(value),

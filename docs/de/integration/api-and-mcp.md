@@ -7203,6 +7203,18 @@ freigegebenen Zeilen als Vorher-Abbild.
   SOLL-Ziel-Schreibvorgänge (Kategorie- und Positionszeilen gleichermaßen)
   werden unter `resource_type=target` journalisiert, Schreibvorgänge an
   Planversionen unter `resource_type=target_plan`.
+- Eine Seite trägt höchstens 4 MiB `before` und `after` zusammen, gezählt als
+  ihr JSON-Text in der Datenbank (#1503). Was nicht hineinpasst, bleibt weg,
+  die größten Einträge zuerst: Der Eintrag bleibt an seinem Platz, beide
+  Schnappschüsse sind `null`, und `omitted` hält `before_bytes` und
+  `after_bytes` (`null` für einen Schnappschuss, den der Eintrag nicht hat,
+  wie das `before` eines Anlegens) und `since`. Dieses `since` mit `limit=1`,
+  bei einem Was-wäre-wenn-Eintrag mit `include_scenarios=true`, antwortet den
+  einen Eintrag ganz. `omitted.since` ist `null` bei einem Eintrag, der
+  allein größer als eine Seite ist: Kein Read antwortet seine Werte, sie
+  liest man in der Datenbank. Ein ganz gesendeter Eintrag sagt
+  `omitted: null`. Blättern, `has_more`, `truncated` und `as_of` sind wie
+  ohne, ein Lauf überspringt also nichts.
 - Das `before` einer Änderung oder Löschung ist die Zeile, wie sie gespeichert
   war, als der Schreibvorgang sie gesperrt hat, und das `after` einer Änderung
   die Zeile, wie sie danach gespeichert ist — Dezimalwerte in der Skala ihrer

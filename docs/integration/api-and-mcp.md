@@ -6563,6 +6563,16 @@ they replaced or released as the before-image.
   first.
   SOLL target writes (category and position rows alike) are journaled under
   `resource_type=target`; plan-version writes under `resource_type=target_plan`.
+- A page carries at most 4 MiB of `before` and `after` together, counted as
+  their JSON text in the database (#1503). What does not fit is left out, the
+  largest entries first: the entry stays in its place with both snapshots
+  `null`, and `omitted` holds `before_bytes` and `after_bytes` (`null` for a
+  snapshot the entry does not have, as a create's `before`) and `since`. That
+  `since` with `limit=1`, and `include_scenarios=true` for a what-if entry,
+  answers the one entry whole. `omitted.since` is `null` for an entry larger
+  than a page alone: no read answers its values, and they are read in the
+  database. An entry sent whole says `omitted: null`. Paging, `has_more`,
+  `truncated` and `as_of` are as without it, so a walk skips nothing.
 - An update's or a delete's `before` is the row as stored when the write took
   its lock, and an update's `after` is the row as stored after it — decimals
   at their column's scale. Two writes made from one read therefore chain: the

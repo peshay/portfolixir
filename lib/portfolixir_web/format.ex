@@ -301,6 +301,18 @@ defmodule PortfolixirWeb.Format do
 
   def utc_instant(_value, _locale), do: "—"
 
+  @doc """
+  A size in bytes as a file chooser or a journal line shows it: whole
+  kilobytes below a megabyte, rounded up, one decimal above: `"103 KB"`,
+  `"4,8 MB"` (de). It stays in the privacy mode, as `plain_decimal/3` does.
+  """
+  @spec file_size(non_neg_integer()) :: String.t()
+  def file_size(bytes) when is_integer(bytes) and bytes < 1024 * 1024,
+    do: "#{max(div(bytes + 1023, 1024), 1)} KB"
+
+  def file_size(bytes) when is_integer(bytes),
+    do: plain_decimal(Decimal.div(bytes, 1024 * 1024), 1) <> " MB"
+
   defp current_locale, do: Gettext.get_locale(PortfolixirWeb.Gettext)
 
   # A fraction as the one-decimal percent it is displayed as.
