@@ -525,8 +525,8 @@ defmodule Portfolixir.Catalog do
 
   @doc """
   Writes the logo bookkeeping on a security on behalf of `actor` (#766, H61):
-  the only path that sets `logo_path`, `logo_source`, `logo_source_host` and
-  `logo_locked`. A nil value removes the key.
+  the only path that sets `logo_path`, `logo_source`, `logo_source_host`,
+  `logo_sha256` and `logo_locked`. A nil value removes the key.
 
   A locked logo (a manual override or an explicit removal) changes only by a
   write that itself decides the lock (`logo_locked` among `logo_attrs`): a

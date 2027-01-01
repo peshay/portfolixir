@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.ApiV1LogoTest do
   use PortfolixirWeb.ConnCase
 
   import ExUnit.CaptureLog, only: [with_log: 1]
-  import Portfolixir.LogoFixtures, only: [png: 0, stub_logo_lookup!: 1]
+  import Portfolixir.LogoFixtures, only: [png: 0, sha256: 1, stub_logo_lookup!: 1]
   import Portfolixir.StubPlug, only: [recorded: 1, send_as: 3, send_json: 2]
   import Portfolixir.WorldFixtures, only: [create_security!: 1]
   import PortfolixirWeb.ConnCase, only: [api_conn: 2, api_data: 1]
@@ -95,6 +95,7 @@ defmodule PortfolixirWeb.ApiV1LogoTest do
                 "logo_path" => "/security_logos/#{security.id}.png",
                 "logo_source" => "manual",
                 "logo_source_host" => "beacon-host.test",
+                "logo_sha256" => sha256(png()),
                 "logo_locked" => true
               }}
   end

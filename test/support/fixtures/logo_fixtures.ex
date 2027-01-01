@@ -22,6 +22,10 @@ defmodule Portfolixir.LogoFixtures do
   @spec webp() :: binary()
   def webp, do: "RIFF" <> <<0, 0, 0, 0>> <> "WEBPVP8 "
 
+  @doc "The digest the logo bookkeeping keeps of a stored image."
+  @spec sha256(binary()) :: String.t()
+  def sha256(image), do: :sha256 |> :crypto.hash(image) |> Base.encode16(case: :lower)
+
   @doc "Creates a folder for stored logos and answers its path; it goes with the test."
   @spec logo_dir!() :: Path.t()
   def logo_dir! do

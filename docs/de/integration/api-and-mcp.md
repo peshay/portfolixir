@@ -2822,7 +2822,9 @@ Hand gesetzt. Ein manuelles Logo oder ein ausdrückliches „kein Logo“
   sich nicht laden lässt oder die Prüfung nicht besteht, liefert `422` mit
   `errors.logo`, einer festen Meldung, die weder Adresse noch Status nennt.
   Der Journaleintrag nennt den Prinzipal des Tokens, und sein Nachher-Abbild
-  trägt `logo_source_host`, den Host, den die URL nannte.
+  trägt `logo_source_host`, den Host, den die URL nannte, und `logo_sha256`,
+  den SHA-256 der gespeicherten Datei in Hexadezimalziffern mit
+  Kleinbuchstaben.
 - `DELETE /api/v1/securities/:security_id/logo` entfernt das Logo und hält die
   ausdrückliche Entscheidung „kein Logo“ fest (die Zeile zeigt wieder ihre
   Initialen oder ihre Flagge); auch das sperrt das Wertpapier gegen die Suche.
@@ -2833,6 +2835,13 @@ Hand gesetzt. Ein manuelles Logo oder ein ausdrückliches „kein Logo“
   automatische Suche erneut („Erneut suchen“). Die Antwort enthält ein
   `result`: `updated`, `no_source` oder `failed`. Gesperrte Wertpapiere bleiben
   unberührt und antworten mit `no_source`.
+
+Jedes gespeicherte Bild hinterlässt seinen `logo_sha256` in den `attributes`
+des Wertpapiers, neben `logo_path` und `logo_source` (Issue #1500). Ein Bild
+mit anderen Bytes ist damit eine Änderung mit eigenem Journaleintrag, auch wenn
+Pfad, Quelle und Host gleich bleiben; dasselbe Bild auf demselben Weg noch
+einmal zu speichern schreibt keinen. Ein Logo, das vor der Prüfsumme
+gespeichert wurde, hat keinen `logo_sha256`, bis es erneut gespeichert wird.
 
 Der Begleiter erreicht die drei Schreibzugriffe (Sprint 29 D3, Issue #1413):
 `portfolixir.securities.logo_put` (`security_id`, `url`; sein Schema nimmt

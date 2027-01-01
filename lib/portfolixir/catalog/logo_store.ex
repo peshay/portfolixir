@@ -6,7 +6,10 @@ defmodule Portfolixir.Catalog.LogoStore do
   The path is registered on the security's `attributes` map as
   `logo_path` (an app-relative URL starting with `/security_logos/...`)
   and `logo_source` (the adapter name, e.g. `"coingecko"`,
-  `"wikipedia"`).
+  `"wikipedia"`), with the file's SHA-256 as `logo_sha256` (#1500): an image
+  of other bytes changes the bookkeeping, so it is journaled even where its
+  path and source stay, and the same image again is no change. A logo stored
+  before the digest was kept gets it on its next store.
 
   Defensive checks:
     * The URL passes `Portfolixir.Net.UrlPolicy` before any connection (#762):
@@ -19,7 +22,7 @@ defmodule Portfolixir.Catalog.LogoStore do
     * Body must be at most `:max_bytes` (default 256 KiB).
   """
 
-  import Ecto.Query, only: [from: 2, where: 3, order_by: 3]
+  import Ecto.Query, only: [where: 3, order_by: 3]
 
   require Logger
 
@@ -89,84 +92,60 @@ defmodule Portfolixir.Catalog.LogoStore do
       when is_binary(url) and is_atom(source),
       do: fetch_and_store(actor, security, url, source, opts)
 
-  # storage_dir comes from app config/opts and the filename from the security
-  # id plus a validated extension — no user-controlled path segments.
-  # sobelow_skip ["Traversal.FileModule"]
   defp fetch_and_store(actor, security, url, source, opts) do
     max_bytes = Keyword.get(opts, :max_bytes, @default_max_bytes)
-    storage_dir = Keyword.get(opts, :storage_dir) || default_storage_dir()
     allowed_hosts = allowed_hosts_for(source)
     req = build_req(opts, max_bytes, allowed_hosts)
 
     with :ok <- UrlPolicy.check(url, allowed_hosts: allowed_hosts),
          {:ok, response} <- fetch(req, url),
          {:ok, ext} <- content_type_extension(response),
-         :ok <- size_ok(response.body, max_bytes),
-         :ok <- image_bytes_ok(response.body, ext),
-         :ok <- File.mkdir_p(storage_dir),
-         file_path = Path.join(storage_dir, "#{security.id}.#{ext}"),
-         {:ok, updated} <-
-           write_then_record(
-             security,
-             file_path,
-             response.body,
-             Keyword.get(opts, :lock, false),
-             fn ->
-               update_security_attributes(
-                 actor,
-                 security,
-                 ext,
-                 source,
-                 url_opts(url, source, opts)
-               )
-             end
-           ) do
+         :ok <- image_ok(response.body, ext, max_bytes) do
+      store_image(actor, security, response.body, ext, source, url_opts(url, source, opts))
+    end
+  end
+
+  # The one way an image enters the logo directory, fetched or uploaded: no
+  # file is replaced without the bookkeeping that names it, and its entry.
+  # storage_dir comes from app config/opts and the filename from the security
+  # id plus a validated extension — no user-controlled path segments.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp store_image(actor, security, body, ext, source, opts) do
+    storage_dir = Keyword.get(opts, :storage_dir) || default_storage_dir()
+    file_path = Path.join(storage_dir, "#{security.id}.#{ext}")
+    record = fn -> update_security_attributes(actor, security, body, ext, source, opts) end
+
+    with :ok <- File.mkdir_p(storage_dir),
+         {:ok, updated} <- record_then_replace(file_path, body, record) do
       delete_other_logo_files(security, storage_dir, ext)
       broadcast_logo_change(updated.id)
       {:ok, updated}
     end
   end
 
-  # The fetched file goes to a temporary name first and replaces the stored
-  # one only under the row's lock, once the logo is known not to be locked
-  # against this write (the closing act): a discovery whose logo an override,
-  # an upload or a removal locked during its lookup leaves the logo
-  # directory as it was, and a file that cannot take the final name leaves
-  # the row as it was. The temporary name is the final one plus a fixed
-  # suffix in the same directory, so the rename is atomic and no
-  # user-controlled segment enters the path. `Catalog.put_logo_attributes/3`
-  # re-checks the lock under the same lock.
+  # The record comes first: it takes the row's lock, so of two stores under
+  # way the digest and the file are of the same one (#1500), and a write the
+  # row refuses (a discovery whose logo was locked during its lookup, the
+  # closing act; a security deleted meanwhile) leaves the logo directory as it
+  # was. A file that cannot be written or take the final name undoes the
+  # record. The temporary name is the final one plus a fixed suffix in the
+  # same directory, so the rename is atomic and no user-controlled segment
+  # enters the path.
   # sobelow_skip ["Traversal.FileModule"]
-  defp write_then_record(security, file_path, body, sets_lock?, record) do
+  defp record_then_replace(file_path, body, record) do
     partial = file_path <> ".partial"
 
-    with :ok <- File.write(partial, body) do
-      try do
-        Repo.transaction(fn ->
-          with :ok <- unlocked_for(security, sets_lock?),
-               :ok <- File.rename(partial, file_path),
-               {:ok, updated} <- record.() do
-            updated
-          else
-            {:error, reason} -> Repo.rollback(reason)
-          end
-        end)
-      after
-        File.rm(partial)
+    Repo.transaction(fn ->
+      with {:ok, updated} <- record.(),
+           :ok <- File.write(partial, body),
+           :ok <- File.rename(partial, file_path) do
+        updated
+      else
+        {:error, reason} ->
+          File.rm(partial)
+          Repo.rollback(reason)
       end
-    end
-  end
-
-  # A write that does not itself decide the lock (a discovery) may not
-  # replace a locked logo; the row is read under its lock.
-  defp unlocked_for(_security, true), do: :ok
-
-  defp unlocked_for(%Security{id: id}, false) do
-    attributes =
-      Repo.one(from(s in Security, where: s.id == ^id, lock: "FOR UPDATE", select: s.attributes))
-
-    locked? = (attributes || %{})["logo_locked"] == true
-    if locked?, do: {:error, :locked}, else: :ok
+    end)
   end
 
   # A manual override records the host its URL named (H61): the one fetch a
@@ -196,24 +175,13 @@ defmodule Portfolixir.Catalog.LogoStore do
   """
   @spec store_manual_bytes(Actor.t(), Security.t(), binary(), String.t(), keyword()) ::
           {:ok, Security.t()} | {:error, term()}
-  # storage_dir comes from app config/opts and the filename from the security
-  # id plus a validated extension — no user-controlled path segments.
-  # sobelow_skip ["Traversal.FileModule"]
   def store_manual_bytes(%Actor{} = actor, %Security{} = security, body, content_type, opts \\ [])
       when is_binary(body) and is_binary(content_type) do
     max_bytes = Keyword.get(opts, :max_bytes, @default_max_bytes)
-    storage_dir = Keyword.get(opts, :storage_dir) || default_storage_dir()
 
     with {:ok, ext} <- extension_for_type(content_type),
-         :ok <- size_ok(body, max_bytes),
-         :ok <- image_bytes_ok(body, ext),
-         :ok <- File.mkdir_p(storage_dir),
-         file_path = Path.join(storage_dir, "#{security.id}.#{ext}"),
-         :ok <- File.write(file_path, body),
-         {:ok, updated} <- update_security_attributes(actor, security, ext, :manual, lock: true) do
-      delete_other_logo_files(security, storage_dir, ext)
-      broadcast_logo_change(updated.id)
-      {:ok, updated}
+         :ok <- image_ok(body, ext, max_bytes) do
+      store_image(actor, security, body, ext, :manual, Keyword.put(opts, :lock, true))
     end
   end
 
@@ -248,10 +216,11 @@ defmodule Portfolixir.Catalog.LogoStore do
   Removes a security's logo on behalf of `actor` and records an explicit
   "no logo" decision.
 
-  The stored file (if any) is deleted, `logo_path`/`logo_source` (and an
-  override's `logo_source_host`) are cleared and `logo_locked = true` is set
-  so discovery treats the security as intentionally logo-less and leaves the
-  initials/flag fallback in place. Journaled under `actor` (H61).
+  `logo_path`/`logo_source` (with `logo_sha256` and an override's
+  `logo_source_host`) are cleared and `logo_locked = true` is set, so
+  discovery treats the security as intentionally logo-less and leaves the
+  initials/flag fallback in place. Journaled under `actor` (H61); the stored
+  file (if any) is deleted once that is recorded.
   """
   @spec remove_logo(Actor.t(), Security.t(), keyword()) ::
           {:ok, Security.t()} | {:error, term()}
@@ -260,18 +229,19 @@ defmodule Portfolixir.Catalog.LogoStore do
   # sobelow_skip ["Traversal.FileModule"]
   def remove_logo(%Actor{} = actor, %Security{} = security, opts \\ []) do
     storage_dir = Keyword.get(opts, :storage_dir) || default_storage_dir()
-    delete_existing_logo_file(security, storage_dir)
 
     logo_attrs = %{
       "logo_path" => nil,
       "logo_source" => nil,
       "logo_source_host" => nil,
+      "logo_sha256" => nil,
       "logo_locked" => true,
       "logo_file_missing" => nil
     }
 
     case Catalog.put_logo_attributes(actor, security, logo_attrs) do
       {:ok, updated} ->
+        delete_existing_logo_file(security, storage_dir)
         broadcast_logo_change(updated.id)
         {:ok, updated}
 
@@ -541,6 +511,10 @@ defmodule Portfolixir.Catalog.LogoStore do
     end
   end
 
+  defp image_ok(body, ext, max_bytes) do
+    with :ok <- size_ok(body, max_bytes), do: image_bytes_ok(body, ext)
+  end
+
   defp size_ok(body, max_bytes) when byte_size(body) <= max_bytes, do: :ok
   defp size_ok(_body, _max_bytes), do: {:error, :too_large}
 
@@ -550,13 +524,14 @@ defmodule Portfolixir.Catalog.LogoStore do
   defp image_bytes_ok(<<"RIFF", _::binary-size(4), "WEBP", _::binary>>, "webp"), do: :ok
   defp image_bytes_ok(_body, _ext), do: {:error, :unsupported_content_type}
 
-  defp update_security_attributes(actor, security, ext, source, opts) do
+  defp update_security_attributes(actor, security, body, ext, source, opts) do
     # A stored file answers the reconciliation's mark (#933): it is cleared.
     # The source host is a manual override's only; any other store clears it.
     base = %{
       "logo_path" => @url_prefix <> "#{security.id}.#{ext}",
       "logo_source" => Atom.to_string(source),
       "logo_source_host" => Keyword.get(opts, :source_host),
+      "logo_sha256" => :sha256 |> :crypto.hash(body) |> Base.encode16(case: :lower),
       "logo_file_missing" => nil
     }
 
