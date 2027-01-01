@@ -9,7 +9,11 @@ defmodule Portfolixir.Tax.Parameters do
   argument and hardcodes nothing, so a correctly transcribed pre-2023 statement
   validates against the ceiling that actually applied to it.
 
-  Rates are stored as fractions in `[0, 1)` — `0.25`, never `25`.
+  Rates are stored as fractions in `[0, 1)` — `0.25`, never `25`. The church's
+  rates are a list, and a list column has no scale of its own, so the changeset
+  gives each of them the scale of the other rates and bounds their number
+  (#1504): one write stored a list of any length whose elements each took
+  thousands of decimal places, twice more in its journal entry.
 
   `built_in` marks a row written by the seed migration. It is not castable from
   user input: an operator correcting a seeded year keeps the marker, so the
@@ -27,6 +31,9 @@ defmodule Portfolixir.Tax.Parameters do
   # The `numeric(precision, scale)` of each bounded column (ADR-0016 §2).
   @rate_column {6, 4}
   @allowance_column {20, 6}
+
+  # Church tax is the states' law: one rate for each of the sixteen at most.
+  @max_church_tax_rates 16
 
   @jurisdictions ~w(DE)
   @min_tax_year 1990
@@ -94,6 +101,7 @@ defmodule Portfolixir.Tax.Parameters do
     |> validate_rate(:solidarity_surcharge_rate)
     |> validate_non_negative(:saver_allowance_single)
     |> validate_non_negative(:saver_allowance_joint)
+    |> bound_rate_list(:church_tax_rates)
     |> validate_rate_list(:church_tax_rates)
     |> unique_constraint([:jurisdiction, :tax_year],
       name: :tax_parameters_jurisdiction_tax_year_index
@@ -112,11 +120,36 @@ defmodule Portfolixir.Tax.Parameters do
     end)
   end
 
+  # The scalar rates' `BoundedDecimal.bound_to_column/3` for a list: each rate
+  # is rounded to the scale before the range is checked. Its magnitude needs no
+  # check of its own, a rate lies below 1.
+  defp bound_rate_list(changeset, field) do
+    {_precision, scale} = @rate_column
+
+    update_change(changeset, field, fn rates ->
+      Enum.map(rates, fn
+        %Decimal{} = rate -> BoundedDecimal.round_to_scale(rate, scale)
+        no_rate -> no_rate
+      end)
+    end)
+  end
+
   defp validate_rate_list(changeset, field) do
     validate_change(changeset, field, fn ^field, values ->
-      if Enum.all?(values, &rate?/1),
-        do: [],
-        else: [{field, "must all be fractions between 0 and 1 (0.09, not 9)"}]
+      cond do
+        length(values) > @max_church_tax_rates ->
+          [
+            {field,
+             {"must hold at most %{count} rates",
+              count: @max_church_tax_rates, validation: :length, kind: :max}}
+          ]
+
+        Enum.all?(values, &rate?/1) ->
+          []
+
+        true ->
+          [{field, "must all be fractions between 0 and 1 (0.09, not 9)"}]
+      end
     end)
   end
 

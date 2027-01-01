@@ -6351,7 +6351,7 @@
             {
               "name": "portfolixir.tax_parameters.upsert",
               "title": "Record statutory tax parameters for a year",
-              "description": "Insert or replace the statutory parameters of one tax year. Use this only when the law for a year is known and missing (e.g. a newly legislated year); the built-in German history is already seeded. Rates are Decimal string fractions in [0,1). Amounts and rates are rounded half up to their stored scale (6 decimal places for money, 4 for a rate) before they are checked, so the stored and answered value is the rounded one; a money value with more than 14 digits before the decimal point answers 422 naming the field.",
+              "description": "Insert or replace the statutory parameters of one tax year. Use this only when the law for a year is known and missing (e.g. a new law); the built-in German history is already seeded. Rates are Decimal string fractions in [0,1). Amounts and rates are rounded half up to their stored scale (6 decimal places for money, 4 for a rate) before they are checked, so the stored and answered value is the rounded one; a money value with more than 14 digits before the decimal point answers 422 naming the field.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -6392,6 +6392,7 @@
                   },
                   "church_tax_rates": {
                     "type": "array",
+                    "maxItems": 16,
                     "items": {
                       "type": "string"
                     }

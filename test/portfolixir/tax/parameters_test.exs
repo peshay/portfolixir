@@ -107,6 +107,11 @@ defmodule Portfolixir.Tax.ParametersTest do
       {"a Soli below zero", %{solidarity_surcharge_rate: "-0.055"}, solidarity},
       {"a church-tax rate as a percentage", %{church_tax_rates: ["0.08", "9"]},
        %{church_tax_rates: ["must all be fractions between 0 and 1 (0.09, not 9)"]}},
+      {"a church-tax rate that rounds to the whole tax", %{church_tax_rates: ["0.99995"]},
+       %{church_tax_rates: ["must all be fractions between 0 and 1 (0.09, not 9)"]}},
+      {"more church-tax rates than there are states",
+       %{church_tax_rates: List.duplicate("0.09", 17)},
+       %{church_tax_rates: ["must hold at most 16 rates"]}},
       {"the year 3000", %{tax_year: 3000}, %{tax_year: out_of_range}},
       {"a year past int4", %{tax_year: 99_999_999_999}, %{tax_year: out_of_range}},
       {"a jurisdiction with a NUL", %{jurisdiction: "\u0000"}, %{jurisdiction: ["is invalid"]}}
@@ -129,5 +134,43 @@ defmodule Portfolixir.Tax.ParametersTest do
     end
 
     assert Tax.list_parameters() == stored
+  end
+
+  # User story (#1504, N-27):
+  # As the operator whose agent writes a year's law,
+  # I want the church's rates kept to the scale of the other rates,
+  # so that one list cannot grow the row, and its journal images, without end.
+  #
+  # Acceptance criteria:
+  # - Each rate of the list is stored as the same text sent as the year's tax
+  #   rate is: rounded half up to four decimal places.
+  # - A rate of many decimal places takes no more room in the row or in its
+  #   journal entry than any other. Sixteen rates, one per state, are stored.
+  test "the church's rates are stored at the scale of the other rates" do
+    sent = ["0.08", "0.09005", "0.090049", "1E-6000"]
+    rates = sent ++ List.duplicate("0.09", 12)
+
+    attrs = %{
+      jurisdiction: "DE",
+      tax_year: 2027,
+      solidarity_surcharge_rate: "0.055",
+      saver_allowance_single: "1000.00",
+      saver_allowance_joint: "2000.00"
+    }
+
+    for {rate, index} <- Enum.with_index(sent) do
+      written = Map.merge(attrs, %{capital_gains_tax_rate: rate, church_tax_rates: rates})
+      assert {:ok, _written} = Tax.upsert_parameters(Actor.owner_ui(), written)
+      assert {:ok, stored} = Tax.fetch_parameters("DE", 2027)
+
+      assert length(stored.church_tax_rates) == 16
+      kept = Enum.at(stored.church_tax_rates, index)
+      assert {rate, digits(kept)} == {rate, digits(stored.capital_gains_tax_rate)}
+    end
+
+    for entry <- Journal.list_entries(resource_type: "tax_parameters"),
+        rate <- entry.after["church_tax_rates"] do
+      assert String.length(rate) <= String.length("0.0000"), rate
+    end
   end
 end
