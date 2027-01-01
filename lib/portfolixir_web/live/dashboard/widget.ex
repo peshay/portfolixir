@@ -897,6 +897,12 @@ defmodule PortfolixirWeb.Dashboard.Widget do
         <%= cond do %>
           <% Map.get(@item, :period_state) in [nil, :none] -> %>
             <p class="widget__menu-note"><%= gettext("This widget has no period.") %></p>
+          <%!-- Sprint 46 V3: a widget looked at before it is added has nothing
+               to pin and nothing to copy. --%>
+          <% Map.get(@item, :preview) -> %>
+            <p class="widget__menu-note">
+              <%= gettext("Follows the dashboard (%{period})", period: @item.dashboard_period_label) %>
+            </p>
           <% not @item.pinnable -> %>
             <p class="widget__menu-note">
               <%= gettext("Follows the dashboard (%{period})",
