@@ -140,6 +140,10 @@ defmodule Portfolixir.News.Item do
       name: :news_items_feed_class_fkey,
       message: "is not its feed's class"
     )
+    |> check_constraint(:feed_id,
+      name: :news_items_feed_binding_check,
+      message: "is bound to another security or category"
+    )
     |> foreign_key_constraint(:security_id, name: :news_items_security_id_fkey)
     |> foreign_key_constraint(:category_id, name: :news_items_category_id_fkey)
     |> foreign_key_constraint(:cluster_id, name: :news_items_cluster_id_fkey)
