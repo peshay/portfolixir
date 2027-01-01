@@ -19,7 +19,8 @@ search, and the Changed since chips show what was entered or changed
 lately. Narrowed to one account, the table gains a Balance column. Each
 row's Amount is the cash the booking moved, signed by its direction, and
 the summary above the table adds up the cash per kind, with one total per
-currency.
+currency. The list opens with your newest 100 bookings; *Load 100 more*
+under it brings the next ones.
 
 Holdings are never typed in: they follow from these bookings. Record
 transaction opens a drawer for a new booking, each row's menu offers Edit
@@ -313,6 +314,16 @@ kind, leaves it out of every sum, and says how many it left out for the
 current filter, "*1 transfer across two currencies not summed*", linking to
 `?dq=cross_currency_transfer`, where each is listed with its remedy. A kind
 whose every booking is left out shows "—" for its sums.
+
+The history opens with the newest 100 bookings the filter keeps (since Sprint
+45, issue #1517). Under a longer list stands how much of it you see — *100 of
+1,302 transactions* — with the button **Load 100 more**, which adds the next
+ones below and moves the focus to the first of them. There are no page
+numbers: a filter reaches an old booking directly, in the whole ledger and
+not only in the rows loaded. Nothing else depends on how much is loaded: the
+count, the summary, each month's count and the Balance column always stand on
+every booking, and after you save or delete a booking the rows you loaded are
+still there. Another filter starts with its own newest 100.
 
 Beside the account and type chips sit the **Changed since** chips (*Today /
 7 days / 30 days*, issue #731): they narrow the history to transactions

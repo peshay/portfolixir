@@ -451,13 +451,11 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
 
   defp event_read?(_metadata), do: false
 
-  # The dialog of a stored booking as a page with these accounts and the
-  # whole history shows it.
+  # The dialog of a stored booking as a page with these accounts shows it.
   defp dialog(%{id: id}, worlds, locale \\ "en") do
     context = %{
       cash_accounts: Enum.map(worlds, & &1.cash),
-      securities_accounts: Enum.map(worlds, & &1.depot),
-      transactions: Ledger.list_transactions()
+      securities_accounts: Enum.map(worlds, & &1.depot)
     }
 
     Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->

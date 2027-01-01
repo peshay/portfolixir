@@ -108,6 +108,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `journal_mark/0`, `entries_since/1`, `written/1`, `deletes_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote, whole or as type and operation, and the ids of the rows it deleted by them; the content of every table, to compare. |
 | `capture_all_queries/1` | `Portfolixir.DatabaseProbe` | The same as `capture_queries/1`, with what the tasks and pages it starts sent. |
 | **Stored past the rules** | | |
+| `store_deposits!/3` | `Portfolixir.StoredRows` | A ledger of many bookings, one deposit a day, stored in one statement. |
 | `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |
 | `overwrite!/2`, `store_past_changeset!/1`, `under_actor!/1` | `Portfolixir.StoredRows` | Any row or field past its changeset, under the actor the journal's guard asks for. |
 | `raw_write/1,2` | `Portfolixir.StoredRows` | What the database answers to a raw statement: written, or the refusal's code and message. |

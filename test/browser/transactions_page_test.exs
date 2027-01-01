@@ -16,6 +16,8 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
   # only, no external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.StoredRows, only: [store_deposits!: 3]
+
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
@@ -41,7 +43,7 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
   # I want its tables to fit their boxes, the costs I opened to stay open
   # while I type, and a dialog to give the focus back to the row I came from,
   # so that no figure is cut off or torn from its currency, and I never look
-  # for the field or the row I was at.
+  # for the field or the row I was at, in a history of any length.
   #
   # Acceptance criteria:
   # - history: at 1200 px, over every account and narrowed to one, the table
@@ -60,6 +62,10 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
   #   page, and below the top bar when the row was scrolled away; to the
   #   history's heading when the row is gone, with the result in view; and to
   #   nothing when the operator has gone on elsewhere on the page.
+  # - next (#1517): at 1200 and at 390 px the button under the list, pressed
+  #   with the keyboard, loads the next bookings and hands the focus to the
+  #   first of them, in view and without moving the page; the last load takes
+  #   the button with it.
   test "the history, the booking drawer and the focus after a dialog hold in a browser" do
     world = base_world(cash_name: "Verrechnungskonto Nord", depot_name: "Depot Langfristig")
     savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2").cash
@@ -73,6 +79,7 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
     cash_transfer!(world, world.cash, savings, "1200", ~D[2026-03-02])
     buy!(world, kestrel, quantity: "10", price: "24", date: ~D[2026-03-03])
     split!(kestrel, ~D[2026-03-10], {10, 1})
+    store_deposits!(world, 180, ~D[2025-12-31])
     [kept | rest] = for day <- 1..28, do: deposit!(world, "#{100 + day}", Date.new!(2026, 4, day))
 
     assert BrowserWalk.run!(@script, %{
@@ -88,6 +95,6 @@ defmodule PortfolixirWeb.Browser.TransactionsPageTest do
                one_lot: "6",
                two_lots: "15"
              }
-           }) == %{"history" => [], "costs" => [], "lots" => [], "focus" => []}
+           }) == %{"history" => [], "costs" => [], "lots" => [], "focus" => [], "next" => []}
   end
 end

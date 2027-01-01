@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
   @moduledoc """
   The transaction history's filters: the account, kind and changed-since
   chips, the "More filters" disclosure, each drawn once as the desktop row
-  and once in the phone's sheet, and the bookings a filter keeps.
+  and once in the phone's sheet, and the ledger's query a filter asks for.
 
   Two chip families (#707 D2, Part 4) plus the conditions the "More filters"
   disclosure holds. Chips within a family compose as OR -- two accounts means
@@ -13,15 +13,14 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias Portfolixir.Input.BoundedDate
+  alias Portfolixir.Ledger.Transaction
   alias PortfolixirWeb.AccountNames
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.ChangedSince
   alias PortfolixirWeb.ControlBar
+  alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.TransactionKindLabel
 
-  # The overview filters (#414) run in memory over the already-loaded history:
-  # the local ledger is bounded, so a client-side narrow is instant and keeps
-  # the query path simple. The summary always reflects the current filter.
   def default_filters,
     do: %{
       "types" => [],
@@ -32,78 +31,42 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
       "query" => ""
     }
 
-  def filter_transactions(transactions, filters) do
-    transactions
-    |> Enum.filter(&type_match?(&1, filters["types"]))
-    |> Enum.filter(&account_match?(&1, filters["account_ids"]))
-    |> Enum.filter(&security_match?(&1, filters["security_id"]))
-    |> Enum.filter(&from_match?(&1, filters["from"]))
-    |> Enum.filter(&to_match?(&1, filters["to"]))
-    |> Enum.filter(&query_match?(&1, filters["query"]))
+  @doc """
+  The page's filter as `Portfolixir.Ledger.History` reads it (#1517): the
+  chips and the disclosure's fields, the changed-since cut and a ledger
+  check's rows, in one query. A day that is none filters nothing. A kind, an
+  account or a security that is none keeps nothing, as a chip whose bookings
+  are gone does.
+  """
+  def selection(filters, since, dq_filter) do
+    %{
+      types: chosen(filters["types"], &if(&1 in Transaction.kinds(), do: &1)),
+      cash_account_ids: chosen(filters["account_ids"], &LiveParam.id/1),
+      security_ids: filters["security_id"] |> blank_or_one() |> chosen(&LiveParam.id/1),
+      from: day(filters["from"]),
+      to: day(filters["to"]),
+      updated_since: since && since.cut,
+      ids: dq_filter && dq_filter.ids,
+      text: filters["query"]
+    }
   end
 
-  # The in-memory mirror of the contexts' `updated_at > cut` delta cut
-  # (`updated_since:` in Ledger/Catalog): strictly after, by record change.
-  # Mirrored rather than re-queried because the running balance folds over
-  # the FULL history (see assign_running_balances) — narrowing the load
-  # would restate opening balances as zero. Parity with the query is pinned
-  # in changed_since_view_test.exs.
-  def filter_changed_since(transactions, nil), do: transactions
+  defp chosen([], _read), do: nil
+  defp chosen(values, read), do: for(value <- values, known = read.(value), do: known)
 
-  def filter_changed_since(transactions, %{cut: cut}),
-    do: Enum.filter(transactions, &(NaiveDateTime.compare(&1.updated_at, cut) == :gt))
+  defp blank_or_one(""), do: []
+  defp blank_or_one(value), do: [value]
 
-  defp type_match?(_tx, []), do: true
-  defp type_match?(tx, types), do: tx.type in types
-
-  # An account chip selects the rows that MOVE that account's money -- both legs
-  # of a cash transfer, and nothing that has no cash leg at all (a delivery, a
-  # split). Those rows are not this account's ledger, so they leave with it.
-  defp account_match?(_tx, []), do: true
-
-  defp account_match?(tx, ids) do
-    to_string(tx.cash_account_id) in ids or
-      to_string(Map.get(tx, :counter_cash_account_id)) in ids
+  defp day(value) do
+    case BoundedDate.parse(value) do
+      {:ok, date} -> date
+      {:error, _reason} -> nil
+    end
   end
 
   def more_filters_count(filters) do
     ["security_id", "from", "to", "query"]
     |> Enum.count(&(Map.get(filters, &1) not in ["", nil]))
-  end
-
-  defp security_match?(_tx, blank) when blank in ["", nil], do: true
-  defp security_match?(tx, id), do: to_string(tx.security_id) == id
-
-  defp from_match?(_tx, blank) when blank in ["", nil], do: true
-
-  defp from_match?(tx, str) do
-    case BoundedDate.parse(str) do
-      {:ok, date} -> Date.compare(tx.date, date) != :lt
-      _ -> true
-    end
-  end
-
-  defp to_match?(_tx, blank) when blank in ["", nil], do: true
-
-  defp to_match?(tx, str) do
-    case BoundedDate.parse(str) do
-      {:ok, date} -> Date.compare(tx.date, date) != :gt
-      _ -> true
-    end
-  end
-
-  defp query_match?(_tx, blank) when blank in ["", nil], do: true
-
-  defp query_match?(tx, query) do
-    needle = query |> String.trim() |> String.downcase()
-
-    haystack =
-      [tx.security && tx.security.name, tx.type, tx.notes, tx.currency_code]
-      |> Enum.reject(&is_nil/1)
-      |> Enum.join(" ")
-      |> String.downcase()
-
-    needle == "" or String.contains?(haystack, needle)
   end
 
   # #816: the three chip families, rendered twice — once as the desktop row
@@ -115,7 +78,7 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
   attr(:filters, :map, required: true)
   attr(:cash_accounts, :list, required: true)
   attr(:portfolio_tags, :map, required: true)
-  attr(:transactions, :list, required: true)
+  attr(:choices, :map, required: true, doc: "what `Portfolixir.Ledger.History.choices/0` gives")
   attr(:since, :any, default: nil)
 
   def chip_families(assigns) do
@@ -139,13 +102,13 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
             filters={@filters}
             cash_accounts={@cash_accounts}
             portfolio_tags={@portfolio_tags}
-            transactions={@transactions}
+            choices={@choices}
           />
         </span>
       </:group>
       <:group label={gettext("Type")} label_id="tx-family-type">
         <span class="filter-chips" role="group" aria-labelledby="tx-family-type">
-          <.type_chips prefix={@prefix} filters={@filters} transactions={@transactions} />
+          <.type_chips prefix={@prefix} filters={@filters} choices={@choices} />
         </span>
       </:group>
       <:group label={gettext("Changed since")} label_id="tx-family-since">
@@ -166,12 +129,12 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
           filters={@filters}
           cash_accounts={@cash_accounts}
           portfolio_tags={@portfolio_tags}
-          transactions={@transactions}
+          choices={@choices}
         />
       </span>
       <span class="filter-sheet__family">
         <span class="filter-chips__family"><%= gettext("Type") %></span>
-        <.type_chips prefix={@prefix} filters={@filters} transactions={@transactions} />
+        <.type_chips prefix={@prefix} filters={@filters} choices={@choices} />
       </span>
       <%!-- Only the sheet copy is prefixed, so #816 adds a surface without
             renaming one. --%>
@@ -184,14 +147,14 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
   attr(:filters, :map, required: true)
   attr(:cash_accounts, :list, required: true)
   attr(:portfolio_tags, :map, required: true)
-  attr(:transactions, :list, required: true)
+  attr(:choices, :map, required: true)
 
   # Chips are toggles, so they carry aria-pressed rather than aria-current,
   # and the pressed state shows on the border as well as the tint so it
   # survives forced colours (UX-DR7).
   defp account_chips(assigns) do
     ~H"""
-    <%= for account <- filter_account_options(@cash_accounts, @transactions) do %>
+    <%= for account <- booked_accounts(@cash_accounts, @choices) do %>
       <button
         type="button"
         id={"#{@prefix}-chip-account-#{account.id}"}
@@ -210,11 +173,11 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
 
   attr(:prefix, :string, required: true)
   attr(:filters, :map, required: true)
-  attr(:transactions, :list, required: true)
+  attr(:choices, :map, required: true)
 
   defp type_chips(assigns) do
     ~H"""
-    <%= for type <- filter_type_options(@transactions) do %>
+    <%= for type <- @choices.types do %>
       <button
         type="button"
         id={"#{@prefix}-chip-type-#{type}"}
@@ -236,7 +199,7 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
   attr(:id, :string, required: true)
   attr(:form_id, :string, required: true)
   attr(:filters, :map, required: true)
-  attr(:transactions, :list, required: true)
+  attr(:choices, :map, required: true)
   attr(:more_filters_count, :integer, required: true)
 
   def more_filters(assigns) do
@@ -257,7 +220,7 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
           <span><%= gettext("Security") %></span>
           <select name="filters[security_id]">
             <option value=""><%= gettext("All securities") %></option>
-            <%= for {id, name} <- filter_security_options(@transactions) do %>
+            <%= for {id, name} <- security_options(@choices) do %>
               <option value={id} selected={@filters["security_id"] == id}><%= name %></option>
             <% end %>
           </select>
@@ -298,27 +261,14 @@ defmodule PortfolixirWeb.Transactions.HistoryFilters do
       if(assigns[:dq_filter], do: 1, else: 0)
   end
 
-  # The distinct types / securities actually present in the history drive the
-  # filter dropdowns, so the controls never offer a value that matches nothing.
-  defp filter_type_options(transactions) do
-    transactions |> Enum.map(& &1.type) |> Enum.uniq() |> Enum.sort()
-  end
+  # The chips and the select offer what the whole ledger holds, whatever part
+  # of it is loaded, so no control offers a value that matches nothing.
+  defp booked_accounts(cash_accounts, %{cash_account_ids: booked}),
+    do: Enum.filter(cash_accounts, &MapSet.member?(booked, &1.id))
 
-  defp filter_account_options(cash_accounts, transactions) do
-    used =
-      transactions
-      |> Enum.flat_map(&[&1.cash_account_id, Map.get(&1, :counter_cash_account_id)])
-      |> Enum.reject(&is_nil/1)
-      |> MapSet.new()
-
-    Enum.filter(cash_accounts, &MapSet.member?(used, &1.id))
-  end
-
-  defp filter_security_options(transactions) do
-    transactions
-    |> Enum.filter(& &1.security)
-    |> Enum.map(&{to_string(&1.security_id), &1.security.name})
-    |> Enum.uniq()
+  defp security_options(%{securities: securities}) do
+    securities
+    |> Enum.map(&{to_string(&1.id), &1.name})
     |> Enum.sort_by(&elem(&1, 1))
   end
 end

@@ -42,7 +42,7 @@ defmodule PortfolixirWeb.Transactions.HistoryTable do
   @column_keys @default_columns ++ ["currency", "fees", "taxes", "notes"]
   @numeric_columns ["quantity", "price", "gross_amount", "fees", "taxes"]
 
-  attr(:summary, :map, required: true, doc: "what `summarise/2` gives")
+  attr(:summary, :map, required: true, doc: "what `summarise/1` gives")
 
   attr(:left_out_path, :string,
     required: true,
@@ -54,13 +54,13 @@ defmodule PortfolixirWeb.Transactions.HistoryTable do
     ~H"""
     <div id="transaction-summary" class="transaction-summary" role="status">
       <span class="summary-total">
-        <strong data-role="summary-total"><%= @summary.total %></strong>
+        <strong data-role="summary-total"><%= Format.count(@summary.total) %></strong>
         <%= gettext("transactions") %>
       </span>
       <%= for row <- @summary.by_type do %>
         <span class="summary-type" data-type={row.type}>
           <%= TransactionKindLabel.label(row.type) %>:
-          <strong data-role="summary-count"><%= row.count %></strong>
+          <strong data-role="summary-count"><%= Format.count(row.count) %></strong>
           · <.currency_totals totals={row.totals} />
         </span>
       <% end %>
@@ -96,7 +96,7 @@ defmodule PortfolixirWeb.Transactions.HistoryTable do
     """
   end
 
-  attr(:months, :list, required: true, doc: "what `grouped_by_month/1` gives")
+  attr(:months, :list, required: true, doc: "what `grouped_by_month/2` gives")
   attr(:columns, :list, required: true)
   attr(:account_ids, :list, required: true, doc: "the account chips in view")
   attr(:account_names, :map, required: true)
@@ -203,7 +203,7 @@ defmodule PortfolixirWeb.Transactions.HistoryTable do
                     <% "security" -> %>
                       <%!-- #1155 (board 08, N14 = A): a twin's
                             identifier after its name, decided over
-                            the loaded history. --%>
+                            every security booked. --%>
                       <td {cell_attrs(key)} data-role="history-security"><%= tx_cell(transaction, key) %><SecurityNames.twin_id tag={@twin_ids[transaction.security_id]} /></td>
                     <% _other -> %>
                       <td {cell_attrs(key)}><%= tx_cell(transaction, key) %></td>
@@ -330,31 +330,6 @@ defmodule PortfolixirWeb.Transactions.HistoryTable do
   defp kebab_subject(transaction, _twin_tags),
     do: account_name(transaction.cash_account) || account_name(transaction.securities_account)
 
-  # #1155 (board 08, N14 = A): the table rule's identifiers (ISIN, else WKN,
-  # else the number) over every security of the loaded history, so a filter
-  # never adds or removes a tag.
-  def twin_ids(transactions) do
-    transactions
-    |> Enum.flat_map(fn
-      %{security: %{id: id, name: name} = security} when is_binary(name) ->
-        [%{security_id: id, isin: security.isin, wkn: security.wkn, name: name}]
-
-      _other ->
-        []
-    end)
-    |> Enum.uniq_by(& &1.security_id)
-    |> SecurityNames.twin_id_map(& &1.name)
-  end
-
-  def twin_tags(transactions) do
-    transactions
-    |> Enum.flat_map(fn
-      %{security: %{id: _, name: name} = security} when is_binary(name) -> [security]
-      _other -> []
-    end)
-    |> SecurityNames.tags()
-  end
-
   # Sprint 23 V1 (board 01 ①a): under a ledger check's filter, a row's
   # second line gives the figure the check compares with the amount above.
   attr(:filter, :map, default: nil)
@@ -400,18 +375,21 @@ defmodule PortfolixirWeb.Transactions.HistoryTable do
   # same-month rows are adjacent and order is preserved. A head carries its
   # month's count and no sum (#1083, pick J3 A): an unsigned sum across kinds
   # is neither a cash flow nor a turnover, and the summary above already
-  # states the sums per kind and currency under its basis line.
-  def grouped_by_month(transactions) do
+  # states the sums per kind and currency under its basis line. `counts` are
+  # the whole filter's (`Portfolixir.Ledger.History.months/1`), so the month
+  # the loaded rows end in counts the rest of its bookings too (#1517).
+  def grouped_by_month(transactions, counts) do
     transactions
     |> Enum.chunk_by(fn tx -> {tx.date.year, tx.date.month} end)
     |> Enum.map(fn chunk ->
       first = hd(chunk)
+      id = month_group_id(first.date)
 
       %{
-        id: month_group_id(first.date),
+        id: id,
         label: month_group_label(first.date),
         transactions: chunk,
-        count: length(chunk)
+        count: Map.get(counts, id, length(chunk))
       }
     end)
   end
@@ -438,35 +416,14 @@ defmodule PortfolixirWeb.Transactions.HistoryTable do
   defp month_name(11), do: gettext("November")
   defp month_name(12), do: gettext("December")
 
-  # #1577 (S35 L4): a stored transfer across two currencies moved one amount
-  # in two currencies (#1490), so it has no one currency to be summed in: its
-  # kind counts it, no sum adds it, and `left_out` says how many the filter
-  # holds, for the line that leads to where each is corrected.
-  def summarise(transactions, left_out_ids) do
-    summed? = &(not MapSet.member?(left_out_ids, &1.id))
-
-    by_type =
-      transactions
-      |> Enum.group_by(& &1.type)
-      |> Enum.map(fn {type, list} ->
-        %{
-          type: type,
-          count: length(list),
-          totals: list |> Enum.filter(summed?) |> totals_by_currency()
-        }
-      end)
-      |> Enum.sort_by(& &1.type)
-
-    %{
-      total: length(transactions),
-      by_type: by_type,
-      left_out: Enum.count(transactions, &(not summed?.(&1)))
-    }
-  end
-
   @doc """
   The summary of the sums `Portfolixir.Ledger.History.sums/1` gives over
-  every booking a filter keeps.
+  every booking a filter keeps, loaded or not (#1517).
+
+  A stored transfer across two currencies moved one amount in two currencies
+  (#1490), so it has no one currency to be summed in (#1577): its kind counts
+  it, no sum adds it, and `left_out` says how many the filter holds, for the
+  line that leads to where each is corrected.
   """
   def summarise(sums) do
     by_type =

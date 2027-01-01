@@ -20,7 +20,8 @@ erfasst oder geändert wurde. Auf genau ein Konto eingegrenzt, bekommt die
 Tabelle eine Spalte „Saldo“. Der „Betrag“ einer Zeile ist das Geld, das
 die Buchung bewegt hat, mit dem Vorzeichen seiner Richtung, und die
 Zusammenfassung über der Tabelle summiert es je Art, mit einer Summe je
-Währung.
+Währung. Die Liste öffnet mit deinen neuesten 100 Buchungen; „Weitere 100
+laden“ darunter holt die nächsten.
 
 Bestände tippst du nie ein: Sie ergeben sich aus diesen Buchungen.
 „Transaktion erfassen“ öffnet eine Schublade für eine neue Buchung, das
@@ -349,6 +350,18 @@ herausgelassen hat, „*1 Umbuchung über zwei Währungen nicht summiert*“, mi
 Link auf `?dq=cross_currency_transfer`, wo jede mit ihrer Abhilfe steht.
 Eine Art, deren Buchungen alle herausgelassen sind, zeigt „—“ für ihre
 Summen.
+
+Die Historie öffnet mit den neuesten 100 Buchungen, die der Filter behält
+(seit Sprint 45, Issue #1517). Unter einer längeren Liste steht, wie viel
+davon Sie sehen — *100 von 1.302 Transaktionen* —, mit der Schaltfläche
+**Weitere 100 laden**: Sie hängt die nächsten unten an und setzt den Fokus
+auf die erste davon. Seitenzahlen gibt es nicht: Eine alte Buchung erreicht
+ein Filter direkt, im ganzen Hauptbuch und nicht nur in den geladenen
+Zeilen. Sonst hängt nichts daran, wie viel geladen ist: Die Anzahl, die
+Zusammenfassung, die Anzahl je Monat und die Spalte **Saldo** stehen immer
+auf allen Buchungen, und nach dem Speichern oder Löschen einer Buchung sind
+die geladenen Zeilen noch da. Ein anderer Filter beginnt mit seinen eigenen
+neuesten 100.
 
 Neben den Konto- und Art-Chips sitzen die **Geändert-seit**-Chips (*Heute /
 7 Tage / 30 Tage*, Issue #731): sie verengen die Historie auf Transaktionen,

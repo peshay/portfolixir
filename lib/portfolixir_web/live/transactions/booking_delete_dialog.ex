@@ -33,6 +33,7 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
 
   alias Portfolixir.Catalog
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.History
   alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Splits
@@ -50,10 +51,9 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
   @doc """
   What the dialog shows for `transaction`, or `nil` when it is gone (a split
   whose rows were all deleted since). `context` names the page's cash
-  accounts, depots, transactions and twin tags, each optional: the accounts
-  name a transfer's counter side, the transactions find a later set balance
-  on an affected cash account, and the tags (`SecurityNames.tags/1`) name a
-  twin security with its ISIN, as the row's kebab does.
+  accounts, depots and twin tags, each optional: the accounts name a
+  transfer's counter side, and the tags (`SecurityNames.tags/1`) name a twin
+  security with its ISIN, as the row's kebab does.
   """
   @spec prepare(%Transaction{}, map()) :: map() | nil
   def prepare(%Transaction{type: "split"} = row, context) do
@@ -76,7 +76,7 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
       kind: :booking,
       title: gettext("Delete transaction"),
       subject: booking_subject(transaction, names, Map.get(context, :account_ids) || []),
-      consequence: booking_consequence(transaction, names, context),
+      consequence: booking_consequence(transaction, names),
       journal:
         gettext(
           "The audit journal records the deletion with every value; the booking cannot be restored."
@@ -372,7 +372,7 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
   # booking's day on — then from when such a set balance keeps the account
   # unchanged, then the general recompute sentence. A set balance has its
   # own sentence: it is a level, not a flow.
-  defp booking_consequence(%Transaction{type: "balance_adjustment"} = anchor, names, _context) do
+  defp booking_consequence(%Transaction{type: "balance_adjustment"} = anchor, names) do
     [
       StoredText.isolate(
         gettext(
@@ -386,9 +386,9 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
     ]
   end
 
-  defp booking_consequence(transaction, names, context) do
+  defp booking_consequence(transaction, names) do
     effects = Projection.effects(transaction)
-    cash = cash_clauses(transaction, effects.cash, names, context)
+    cash = cash_clauses(transaction, effects.cash, names)
     clauses = quantity_clauses(transaction, effects.quantities, names) ++ cash
 
     # The first clause leads ("Afterwards …"), the rest follow ("and …").
@@ -432,8 +432,8 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
 
   defp depot_name(depot_id, names), do: Map.get(names.depots_by_id, depot_id) || "—"
 
-  defp cash_clauses(transaction, legs, names, context) do
-    anchors = first_anchors(transaction, context)
+  defp cash_clauses(transaction, legs, names) do
+    anchors = History.first_set_balances(transaction)
 
     for {account_id, {:add, %Decimal{} = delta}} <- legs,
         not is_nil(account_id),
@@ -448,18 +448,6 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialog do
   # there (the closing act, R2): from the booking's day to the day before
   # it — or, set on the booking's own day, on no day at all, because a
   # snapshot applies last in its day.
-  defp first_anchors(transaction, context) do
-    context
-    |> Map.get(:transactions, [])
-    |> Enum.filter(fn other ->
-      other.type == "balance_adjustment" and other.id != transaction.id and
-        Date.compare(other.date, transaction.date) != :lt
-    end)
-    |> Enum.sort_by(& &1.date, Date)
-    |> Enum.uniq_by(& &1.cash_account_id)
-    |> Map.new(&{&1.cash_account_id, &1.date})
-  end
-
   defp bound(nil, _date), do: :none
 
   defp bound(anchored, date) do

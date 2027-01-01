@@ -157,6 +157,15 @@ defmodule PortfolixirWeb.Format do
   def plain_decimal(_value, _places, _locale), do: "—"
 
   @doc """
+  A whole number of things, its thousands grouped: `12000` → `"12.000"` (de).
+  It counts and is no amount, so it stays in the privacy mode, as
+  `plain_decimal/3` does.
+  """
+  @spec count(integer(), String.t() | nil) :: String.t()
+  def count(number, locale \\ nil) when is_integer(number),
+    do: number |> Integer.to_string() |> localize(locale || current_locale())
+
+  @doc """
   Formats a native amount — a balance no rate converts — with at least two
   decimal places and every further digit it carries, applying locale
   separators: `2000` → `"2.000,00"` (de), `0.004` → `"0,004"`. Trailing

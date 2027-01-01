@@ -74,6 +74,38 @@ defmodule Portfolixir.StoredRows do
     store_past_changeset!(struct!(Transaction, Map.merge(world_fields, attrs)))
   end
 
+  @doc """
+  Stores `count` deposits into `world`'s cash account, one a day and the last
+  on `day`, in one statement: a ledger too long to book one by one. The n-th
+  newest is worth n. Answers them, the newest first.
+  """
+  @spec store_deposits!(map(), pos_integer(), Date.t()) :: [Transaction.t()]
+  def store_deposits!(%{portfolio: portfolio, cash: cash}, count, day) do
+    now = NaiveDateTime.truncate(NaiveDateTime.utc_now(), :second)
+
+    rows =
+      for n <- count..1//-1 do
+        %{
+          portfolio_id: portfolio.id,
+          cash_account_id: cash.id,
+          type: "deposit",
+          date: Date.add(day, 1 - n),
+          gross_amount: Decimal.new(n),
+          currency_code: cash.currency_code,
+          inserted_at: now,
+          updated_at: now
+        }
+      end
+
+    # PostgreSQL takes at most 65,535 parameters in one statement.
+    under_actor!(fn ->
+      rows
+      |> Enum.chunk_every(5_000)
+      |> Enum.flat_map(&(Transaction |> Repo.insert_all(&1, returning: true) |> elem(1)))
+      |> Enum.reverse()
+    end)
+  end
+
   @doc "Stores a close for `security` that the quote's rules may refuse (zero, negative)."
   @spec store_close!(struct(), Date.t(), String.t(), String.t()) :: Quote.t()
   def store_close!(security, date, close, source \\ "manual") do

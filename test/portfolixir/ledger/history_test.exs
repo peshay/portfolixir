@@ -26,7 +26,6 @@ defmodule Portfolixir.Ledger.HistoryTest do
   alias Portfolixir.Ledger.History
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Transaction
-  alias PortfolixirWeb.Transactions.HistoryFilters
 
   # A ledger with every way a filter can meet a row: a booking without a
   # security, one without a cash account, a transfer between two accounts, a
@@ -66,14 +65,14 @@ defmodule Portfolixir.Ledger.HistoryTest do
 
   # User story (#1517):
   # As the operator looking for a booking in a ledger of many years,
-  # I want each filter to keep what it kept while the page held every row,
-  # so that a faster page finds the same bookings.
+  # I want each filter to keep what its words say,
+  # so that I find it however far back it lies.
   #
   # Acceptance criteria:
-  # - Each filter alone keeps the rows the page's own matcher kept: kinds and
-  #   accounts as "one of these", an account as either end of a transfer, a
-  #   security, a first and a last day with the day itself, a change strictly
-  #   after the cut, given ids.
+  # - Kinds and accounts keep "one of these", an account at either end of a
+  #   transfer; a first and a last day keep the day itself; the cut keeps what
+  #   changed strictly after it; given rows keep themselves. An empty list
+  #   keeps nothing.
   # - A search finds its words in the security's name, the kind, the note and
   #   the currency, across their seams, whatever the case; `%` and `_` stand
   #   for themselves, blank finds everything, and a text no note can hold
@@ -81,71 +80,50 @@ defmodule Portfolixir.Ledger.HistoryTest do
   # - Filters compose as AND.
   # - The newest booking comes first, a day's later booking before its
   #   earlier one, each with its security and accounts.
-  test "each filter keeps what the page's own matcher kept" do
+  test "each filter keeps the bookings it names, the newest first" do
     %{world: %{cash: cash}, savings: savings, oil: oil, wood: wood, rows: rows} = ledger!()
-    stored = Ledger.list_transactions()
     all = [:saved, :split, :delivery, :transfer, :dividend, :wood, :oil, :deposit]
 
-    for {name, filter, typed, kept} <- [
-          {"none", %{}, %{}, all},
-          {"two kinds", %{types: ["buy", "split"]}, %{"types" => ["buy", "split"]},
-           [:split, :wood, :oil]},
-          {"a kind not booked", %{types: ["sell"]}, %{"types" => ["sell"]}, []},
-          {"no kind at all", %{types: []}, %{"types" => ["nonsense"]}, []},
+    for {name, filter, kept} <- [
+          {"none", %{}, all},
+          {"two kinds", %{types: ["buy", "split"]}, [:split, :wood, :oil]},
+          {"a kind not booked", %{types: ["sell"]}, []},
+          {"no kind at all", %{types: []}, []},
           {"the account a transfer leaves", %{cash_account_ids: [cash.id]},
-           %{"account_ids" => ["#{cash.id}"]}, [:transfer, :dividend, :wood, :oil, :deposit]},
+           [:transfer, :dividend, :wood, :oil, :deposit]},
           {"the account a transfer reaches", %{cash_account_ids: [savings.id]},
-           %{"account_ids" => ["#{savings.id}"]}, [:saved, :transfer]},
+           [:saved, :transfer]},
           {"both accounts", %{cash_account_ids: [cash.id, savings.id]},
-           %{"account_ids" => ["#{cash.id}", "#{savings.id}"]},
            [:saved, :transfer, :dividend, :wood, :oil, :deposit]},
-          {"no account at all", %{cash_account_ids: []}, %{"account_ids" => ["0"]}, []},
-          {"a security", %{security_ids: [wood.id]}, %{"security_id" => "#{wood.id}"},
-           [:split, :delivery, :dividend, :wood]},
-          {"from a day", %{from: ~D[2026-03-02]}, %{"from" => "2026-03-02"},
-           [:saved, :split, :delivery]},
-          {"to a day", %{to: ~D[2026-02-10]}, %{"to" => "2026-02-10"}, [:wood, :oil, :deposit]},
-          {"a name in other case", %{text: "ÖL & gas"}, %{"query" => "ÖL & gas"}, [:oil]},
-          {"a name in small letters", %{text: "öl"}, %{"query" => "öl"}, [:oil]},
-          {"a per cent sign", %{text: "0%"}, %{"query" => "0%"}, [:oil]},
-          {"an underscore", %{text: "c_w"}, %{"query" => "c_w"},
-           [:split, :delivery, :dividend, :wood]},
-          {"a wildcard alone", %{text: "%a%"}, %{"query" => "%a%"}, []},
-          {"a kind", %{text: "transfer"}, %{"query" => "transfer"}, [:transfer]},
-          {"a note over its line break", %{text: "saving\nPLAN"}, %{"query" => "saving\nPLAN"},
-           [:deposit]},
-          {"a name and the kind after it", %{text: "wood buy"}, %{"query" => "wood buy"},
-           [:wood]},
-          {"a kind and the currency after it", %{text: "interest eur"},
-           %{"query" => "interest eur"}, [:saved]},
-          {"blanks around it", %{text: "  giro  "}, %{"query" => "  giro  "}, []},
-          {"blank", %{text: "  "}, %{"query" => "  "}, all},
-          {"a zero byte", %{text: "wood\0"}, %{"query" => "wood\0"}, []},
-          {"broken bytes", %{text: <<"wood", 255>>}, %{"query" => <<"wood", 255>>}, []},
+          {"no account at all", %{cash_account_ids: []}, []},
+          {"a security", %{security_ids: [wood.id]}, [:split, :delivery, :dividend, :wood]},
+          {"from a day", %{from: ~D[2026-03-02]}, [:saved, :split, :delivery]},
+          {"to a day", %{to: ~D[2026-02-10]}, [:wood, :oil, :deposit]},
+          {"changed after a cut", %{updated_since: ~N[2026-04-01 08:00:00]}, [:wood]},
+          {"given rows", %{ids: MapSet.new([rows.oil.id, rows.split.id])}, [:split, :oil]},
+          {"no row at all", %{ids: MapSet.new()}, []},
+          {"a name in other case", %{text: "ÖL & gas"}, [:oil]},
+          {"a name in small letters", %{text: "öl"}, [:oil]},
+          {"a per cent sign", %{text: "0%"}, [:oil]},
+          {"an underscore", %{text: "c_w"}, [:split, :delivery, :dividend, :wood]},
+          {"a wildcard alone", %{text: "%a%"}, []},
+          {"a kind", %{text: "transfer"}, [:transfer]},
+          {"a note over its line break", %{text: "saving\nPLAN"}, [:deposit]},
+          {"a name and the kind after it", %{text: "wood buy"}, [:wood]},
+          {"a kind and the currency after it", %{text: "interest eur"}, [:saved]},
+          {"an account's name, which is not searched", %{text: "giro"}, []},
+          {"a word with blanks around it", %{text: "  gas  "}, [:oil]},
+          {"blank", %{text: "  "}, all},
+          {"a zero byte", %{text: "wood\0"}, []},
+          {"broken bytes", %{text: <<"wood", 255>>}, []},
           {"composed", %{types: ["buy", "dividend"], from: ~D[2026-02-01], text: "wood"},
-           %{"types" => ["buy", "dividend"], "from" => "2026-02-01", "query" => "wood"},
            [:dividend, :wood]}
         ] do
-      matched =
-        HistoryFilters.filter_transactions(
-          stored,
-          Map.merge(HistoryFilters.default_filters(), typed)
-        )
-
-      assert {name, labels(matched, rows)} == {name, kept}
       assert {name, filter |> History.page(100) |> labels(rows)} == {name, kept}
     end
 
-    cut = ~N[2026-04-01 08:00:00]
-    assert stored |> HistoryFilters.filter_changed_since(%{cut: cut}) |> labels(rows) == [:wood]
-    assert %{updated_since: cut} |> History.page(100) |> labels(rows) == [:wood]
-
-    ids = MapSet.new([rows.oil.id, rows.split.id])
-    assert %{ids: ids} |> History.page(100) |> labels(rows) == [:split, :oil]
-    assert History.page(%{ids: MapSet.new()}, 100) == []
-
     assert %{security_ids: [oil.id]} |> History.page(100) |> hd() |> Map.take(preloaded()) ==
-             stored |> Enum.find(&(&1.id == rows.oil.id)) |> Map.take(preloaded())
+             Ledger.list_transactions(security_id: oil.id) |> hd() |> Map.take(preloaded())
   end
 
   defp preloaded, do: [:id, :security, :cash_account, :securities_account]

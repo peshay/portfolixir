@@ -2,7 +2,7 @@
 // test/browser/transactions_page_test.exs, which boots the endpoint, seeds a
 // synthetic history and passes, as JSON in the only argument, the base URL,
 // the cash account to narrow the history to, the bookings to open and to
-// delete, and the sale to type in. LiveViewTest runs no client script and
+// delete, and the sale to type in. The history is longer than two loads. LiveViewTest runs no client script and
 // lays nothing out, so where the focus goes, what stays open while the
 // operator types and what a table shows at its width is read here.
 //
@@ -338,6 +338,57 @@ async function focusReturns(page) {
   return errors;
 }
 
+// --- The next bookings (issue 1517; WCAG 2.4.3) -----------------------------
+
+// The button under the list, pressed with the keyboard, on the table and on
+// the phone's rows: the focus goes to the first booking the load brought,
+// which stands where the button stood, so the page does not move; the last
+// load takes the button with it.
+async function nextBookings(page) {
+  const errors = [];
+  const foot = "#transaction-history-more";
+  for (const [width, prefix] of [[1200, "tx-kebab-"], [390, "tx-phone-kebab-"]]) {
+    await page.setViewportSize({ width, height: 700 });
+    await nextFrame(page);
+    const at = "at " + width + " px: ";
+    const kebabs = () =>
+      page.evaluate((prefix) => [...document.querySelectorAll("[id^='" + prefix + "']")].map((e) => e.id), prefix);
+    const before = await kebabs();
+    const button = page.locator(foot + " button");
+    await button.scrollIntoViewIfNeeded();
+    await button.focus();
+    const placed = await page.evaluate((foot) => {
+      const parts = [...document.querySelectorAll(foot + " p, " + foot + " button")].map((e) => e.getBoundingClientRect());
+      return {
+        scroll: window.scrollY,
+        outside: parts.filter((b) => b.left < 0 || b.right > document.documentElement.clientWidth).length
+      };
+    }, foot);
+    if (placed.outside > 0) errors.push(at + "the count or the button reaches out of the page");
+
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      ([prefix, count]) => document.querySelectorAll("[id^='" + prefix + "']").length > count,
+      [prefix, before.length]
+    );
+    await nextFrame(page);
+    await nextFrame(page);
+    const after = await kebabs();
+    const now = await focused(page);
+    const first = after[before.length];
+    if (now.id !== first || !now.drawn || !now.inView) {
+      errors.push(at + "the focus is on " + JSON.stringify(now) + ", not in view on " + first);
+    }
+    if (now.scroll !== placed.scroll) errors.push(at + "the load scrolls the page by " + (now.scroll - placed.scroll) + " px");
+
+    const line = (await page.textContent(foot + " [role='status']")).trim();
+    if (!line.startsWith(after.length + " von ")) errors.push(at + after.length + " bookings stand over „" + line + "“");
+    const left = (await button.count()) > 0;
+    if (left !== (width === 1200)) errors.push(at + "the button " + (left ? "stays" : "is gone") + " under „" + line + "“");
+  }
+  return errors;
+}
+
 (async () => {
   const browser = await launchChromium();
   const broken = {};
@@ -346,7 +397,7 @@ async function focusReturns(page) {
     await page.addInitScript(countLines);
     await visit(page, args.base_url + "/transactions?locale=de");
     await settle(page);
-    const questions = { history: historyFits, costs: costsStayOpen, lots: lotsFit, focus: focusReturns };
+    const questions = { history: historyFits, costs: costsStayOpen, lots: lotsFit, focus: focusReturns, next: nextBookings };
     for (const [name, ask] of Object.entries(questions)) {
       broken[name] = await ask(page).catch((error) => [String(error && error.message)]);
       if (name === "lots") await closed(page, "#booking-drawer", () => page.click("#booking-cancel")).catch(() => {});
