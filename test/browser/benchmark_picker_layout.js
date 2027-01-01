@@ -8,7 +8,8 @@
 // between a label and its own options, so a label starts its group instead
 // of reading as the last line of the group before it. The comparison card
 // is on the same page: its costs line is squeezed to nothing, and each
-// figure still stands on one line, the amount beside its currency.
+// figure still stands on one line, the amount beside its currency; and its ⓘ
+// stands beside the card's title and on no other part of the card.
 //
 // The picker is opened while the page's loads are still in flight, by a
 // click on its summary that lands the moment the first load arrives, in
@@ -49,8 +50,13 @@ async function measure(page) {
     const figures = costs ? Array.from(costs.querySelectorAll(".benchmark-costs__fig")) : [];
     const costFigures = figures.map((node) => ({ text: node.textContent, lines: node.getClientRects().length }));
     if (costs) costs.style.width = "";
+    const card = document.querySelector("#kpi-benchmark");
+    const tip = card.querySelector(":scope > details");
+    const parts = Array.from(card.children).filter((node) => node !== tip);
     return {
       costFigures,
+      tip: box(tip.querySelector("summary")),
+      parts: parts.map((node) => ({ name: node.dataset.role || "title", ...box(node) })),
       viewport: window.innerWidth,
       scrollWidth: document.documentElement.scrollWidth,
       groups: labels.map((label) => ({
@@ -69,6 +75,11 @@ function check(seen, width) {
     errors.push(width + " px: " + seen.costFigures.length + " figures in the costs line, not the fees and the taxes");
   for (const figure of seen.costFigures)
     if (figure.lines !== 1) errors.push(width + " px: \"" + figure.text + "\" in the costs line breaks over " + figure.lines + " lines");
+  const { tip, parts } = seen;
+  for (const part of parts)
+    if (tip.left < part.right - 0.5 && part.left < tip.right - 0.5 && tip.top < part.bottom - 0.5 && part.top < tip.bottom - 0.5)
+      errors.push(width + " px: the comparison card's ⓘ covers its " + part.name);
+  if (tip.top > parts[0].bottom) errors.push(width + " px: the comparison card's ⓘ stands below the title");
   if (seen.groups.length < 2) return errors.concat([width + " px: fewer than two groups, so the case is not measured"]);
 
   const lefts = seen.groups.map((g) => g.label.left);

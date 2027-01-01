@@ -48,6 +48,8 @@ defmodule PortfolixirWeb.Browser.BenchmarkPickerLayoutTest do
   # - At both widths the page never scrolls sideways.
   # - In the comparison card's costs line no figure breaks between its amount
   #   and its currency, however narrow the line (Sprint 24 B2).
+  # - The card's ⓘ stands beside its title and covers no other text of the
+  #   card, at either width.
   test "the picker's groups at 1200 and 390 px", %{base_url: base_url} do
     world = base_world()
     today = Date.utc_today()

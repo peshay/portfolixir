@@ -589,6 +589,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       aria-describedby={"tip-benchmark" <> @id_suffix}
     >
       <span><%= gettext("Benchmark comparison") %> (<%= @period_label %>)<%= if @of do %> · <%= of_view(@of) %><% end %></span>
+      <details class="metric-tooltip metric-tooltip--inline">
+        <summary aria-label={gettext("Benchmark comparison info")}>ⓘ</summary>
+        <p id={"tip-benchmark" <> @id_suffix} role="tooltip">
+          <%= gettext(
+            "Savings plan: the period's opening value and every deposit or withdrawal invested into the benchmark on the same days at that day's price, without fees or taxes; the figure is the actual end value minus that. Bought once: the period's TTWROR against the benchmark held from the period's start, or from its first close where that is later. Pairs read portfolio vs benchmark; flows before the benchmark's first priced day enter through the opening value."
+          ) %>
+          <span class="benchmark-costs__info"><%= costs_paid_info(@view_id) %></span>
+          <span
+            :if={Enum.any?(@comparisons, &mwr_without_money?(&1, :benchmark_mwr_reason))}
+            class="benchmark-costs__info"
+          ><%= KeyFigures.days_without_money_rule() %></span>
+          <span :if={@unrated} class="benchmark-costs__info"><%= KeyFigures.unrated_value_rule() %></span>
+          <%!-- S40 V2 (ADR-0046's amendment of 2026-12-12, point 5):
+               a late benchmark is bought once on its first close. --%>
+          <span
+            :for={line <- late_benchmark_lines(@comparisons)}
+            class="benchmark-costs__info"
+            data-role="benchmark-late-basis"
+          ><%= line %></span>
+        </p>
+      </details>
       <ul :if={@comparisons != []} class="benchmark-rows" data-role="benchmark-rows">
         <li
           :for={{comparison, index} <- Enum.with_index(@comparisons, 1)}
@@ -644,27 +665,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         ) %>
       </p>
       <strong :if={@comparisons == []}>—</strong>
-      <details class="metric-tooltip">
-        <summary aria-label={gettext("Benchmark comparison info")}>ⓘ</summary>
-        <p id={"tip-benchmark" <> @id_suffix} role="tooltip">
-          <%= gettext(
-            "Savings plan: the period's opening value and every deposit or withdrawal invested into the benchmark on the same days at that day's price, without fees or taxes; the figure is the actual end value minus that. Bought once: the period's TTWROR against the benchmark held from the period's start, or from its first close where that is later. Pairs read portfolio vs benchmark; flows before the benchmark's first priced day enter through the opening value."
-          ) %>
-          <span class="benchmark-costs__info"><%= costs_paid_info(@view_id) %></span>
-          <span
-            :if={Enum.any?(@comparisons, &mwr_without_money?(&1, :benchmark_mwr_reason))}
-            class="benchmark-costs__info"
-          ><%= KeyFigures.days_without_money_rule() %></span>
-          <span :if={@unrated} class="benchmark-costs__info"><%= KeyFigures.unrated_value_rule() %></span>
-          <%!-- S40 V2 (ADR-0046's amendment of 2026-12-12, point 5):
-               a late benchmark is bought once on its first close. --%>
-          <span
-            :for={line <- late_benchmark_lines(@comparisons)}
-            class="benchmark-costs__info"
-            data-role="benchmark-late-basis"
-          ><%= line %></span>
-        </p>
-      </details>
     </article>
     """
   end

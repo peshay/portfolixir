@@ -4128,7 +4128,23 @@ input[pattern]:invalid:not(:placeholder-shown) {
    (ADR-0046 §4). */
 .stat--wide {
   grid-column: 1 / -1;
+  grid-template-columns: minmax(0, auto) minmax(min-content, 1fr);
+  column-gap: var(--space-1);
   min-height: 0;
+}
+/* The title and its ⓘ beside it, the rest under them: in a widget the card
+   has no padding, so an ⓘ pinned to its corner lay on the costs line. */
+.stat--wide > * {
+  grid-column: 1 / -1;
+}
+.stat--wide > span:first-child {
+  grid-column: 1;
+  align-self: center;
+}
+.stat--wide > .metric-tooltip {
+  grid-column: 2;
+  justify-self: start;
+  margin-left: 0;
 }
 .benchmark-rows {
   display: grid;
