@@ -20,17 +20,21 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
   # A position bought at 42.10 with quotes over a window, a dividend of
   # 123.45, all in EUR.
   setup do
+    # Inside the year the chart opens with, whatever the day is.
+    bought = Date.add(Clock.today(), -80)
     world = base_world(name: "Privacy Charts")
-    deposit!(world, "5000", ~D[2026-01-02])
+    deposit!(world, "5000", Date.add(bought, -3))
     security = create_security!(name: "Chart Fixture AG", ticker: "CFX")
-    buy!(world, security, quantity: "30", price: "42.10", date: ~D[2026-01-05])
+    buy!(world, security, quantity: "30", price: "42.10", date: bought)
 
     put_quotes!(security, [
-      {~D[2026-01-05], "42.10"},
-      {~D[2026-01-20], "44.55"},
-      {~D[2026-02-10], "47.80"},
-      {~D[2026-03-02], "46.25"}
+      {bought, "42.10"},
+      {Date.add(bought, 15), "44.55"},
+      {Date.add(bought, 36), "47.80"},
+      {Date.add(bought, 56), "46.25"}
     ])
+
+    paid = Date.add(bought, 41)
 
     {:ok, _dividend} =
       Ledger.create_transaction(Actor.owner_ui(), %{
@@ -40,13 +44,13 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
         cash_account_id: world.cash.id,
         gross_amount: "123.45",
         currency_code: "EUR",
-        date: ~D[2026-02-15]
+        date: paid
       })
 
     {:ok, _tree} =
       Portfolixir.Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
 
-    %{security: security}
+    %{security: security, paid: paid}
   end
 
   defp masked_conn, do: build_conn() |> put_preference_cookie("portfolixir_privacy", "on")
@@ -211,7 +215,7 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
   # Acceptance criteria:
   # - A bar's native tooltip keeps its year and its series and names no
   #   amount; the amount under a bar is the placeholder.
-  test "Cash flow's bars keep their heights and name no amount" do
+  test "Cash flow's bars keep their heights and name no amount", %{paid: paid} do
     {:ok, view, _html} = masked_conn() |> live("/cashflow")
     html = render_async(view)
 
@@ -221,7 +225,7 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
       |> LazyHTML.query("svg title")
       |> Enum.map(&String.trim(LazyHTML.text(&1)))
 
-    assert "2026 · Dividends" in titles, inspect(titles)
+    assert "#{paid.year} · Dividends" in titles, inspect(titles)
     refute Enum.any?(titles, &String.ends_with?(&1, ":")), inspect(titles)
     refute Enum.any?(titles, &(&1 =~ ~r/\d+\.\d{2}/)), inspect(titles)
     refute html =~ "123.45"
