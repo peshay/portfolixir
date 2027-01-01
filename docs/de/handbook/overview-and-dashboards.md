@@ -749,9 +749,11 @@ er in **Allokation** hat.
   **Anlageklasse** hat; die ohne eine sind der Teil **Ohne Anlageklasse**.
   Ein Haus, oder was sonst weder Wertpapier noch Verrechnungskonto hier ist,
   ist kein Teil.
-- **Eine Position ohne Wert** steckt in keinem Anteil. Der Fuß zählt sie in
-  seiner Warnung, „4 Positionen ohne Wert“; so sagt ein Balken, der etwas
-  auslässt, dass er es tut.
+- **Eine Position ohne Wert** oder ein Verrechnungskonto ohne Wechselkurs
+  steckt in keinem Anteil. Der Fuß zählt sie in seiner Warnung,
+  „4 Positionen, 1 Verrechnungskonto ohne Wert“; so sagt ein Balken, der
+  etwas auslässt, dass er es tut. Das S sagt „Nicht alles enthalten“, wie
+  **Gesamtwert**, mit den Zahlen im Tooltip.
 - **Ein Teil unter null**, ein überzogenes Verrechnungskonto zum Beispiel,
   hat seine Zeile mit seinem Vorzeichen und kein Stück vom Balken. Wo der
   Gesamtwert selbst nicht über null liegt, sagt das Widget „Keine Anteile:
@@ -783,13 +785,20 @@ du das Dashboard verlässt (Sprint 43; Ergänzung von ADR-0062 vom
   eigenes Ziel, und der Betrag ist sein Anteil, nach Wert, an der Drift der
   Kategorie. Ohne Kurs sagt die Zeile „kein Kurs“, und keine Stücke werden
   genannt; eine Zeile, der der Plan keine Drift gibt, nennt beides nicht.
+  Eine Ebene, in der der Plan kein Soll setzt, etwa unter einem Plan nur für
+  die oberste Ebene, sagt das in einer eigenen Zeile.
+- **Ein Wertpapier ohne Wert** hat keine Zeile, denn von ihm lässt sich kein
+  Gewicht sagen. Die Warnung im Fuß zählt die in der offenen Kategorie und
+  darunter, „1 Position ohne Wert“.
 - **Es bleibt eine Anzeige** (ADR-0023). Jede Ebene mit einer Drift sagt
   „nur Anzeige, kein Auftrag“. Nichts daran erzeugt, speichert oder sendet
   einen, und Gebühren oder Steuern sind nicht enthalten.
 - **Was eine Kachel nicht fasst, wird gezählt.** Eine Kachel zeichnet nur
   ganze Zeilen, bis zu acht Kategorien oder vier Wertpapiere mit ihrer
   Zeile: „4 von 12 Zeilen“, und **Alle Zeilen anzeigen** öffnet die [volle
-  Größe](#die-volle-größe) mit jeder Zeile. Der Fuß zählt die Zeilen ab
+  Größe](#die-volle-größe) mit jeder Zeile. Auf der obersten Ebene behält
+  Cash immer seine Zeile, und die beiden Balken zeichnen jede Zeile, auch
+  eine, die die Kachel auslässt. Der Fuß zählt die Zeilen ab
   ±5 pp auf jeder Ebene des Baums, welche auch offen ist.
 - **Nichts wird gemerkt.** Welche Ebene offen ist, wird nie gespeichert:
   Eine neu geöffnete Seite beginnt auf der obersten, und zwei der Widgets

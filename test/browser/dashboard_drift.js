@@ -212,7 +212,7 @@ async function pointer(page, at, font, width) {
   for (const [name, scroll] of stood.reverse()) file("back", at + ", " + name, await wayBack(page, name, scroll));
   const [again] = await levels(page);
   file("back", at + ", the top level", again === top ? [] : ["shows „" + again + "“"]);
-  for (const name of ["Satellite", "Broad"]) {
+  for (const name of ["Satellite", "Broad Markets of Emerging and Frontier Regions in One"]) {
     const scroll = await press(page, opener(name));
     await wholeAt(page, at + ", " + name);
     if (font === "Inter") await shot(page, name, width);

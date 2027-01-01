@@ -834,6 +834,35 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     assert kept_settings(dashboard) == [pin, %{"mode" => "ttwror", "level" => "security"}]
   end
 
+  # User story (Sprint 43, closing act):
+  # As the operator who switched one „Wertentwicklung“ to value and then took
+  # it off the dashboard,
+  # I want the one that stays to open as it is kept,
+  # so that no widget takes over what I chose on another.
+  #
+  # Acceptance criteria:
+  # - After „Done“ the widget that moved up shows its own view, and no „Keep
+  #   view“ is offered for a switch nobody pressed.
+  test "Performance: a section that takes a removed one's place opens as it is kept",
+       %{conn: conn} do
+    seed()
+    dashboard = dashboard!("Zwei", stacked([{"performance", "row"}, {"performance", "row"}]))
+    view = open(conn, "/dashboards/#{dashboard.id}")
+    [one, two] = ~w(dashboard-performance-section dashboard-performance-section-2)
+
+    series!(view, one, "value")
+    assert Enum.map([one, two], &shown(view, &1)) == [{"value", "total"}, {"ttwror", "total"}]
+
+    view |> element("#dashboard-edit-start") |> render_click()
+    view |> element("#dashboard-edit-remove-1") |> render_click()
+    view |> element("#dashboard-edit-done") |> render_click()
+    settle(view)
+
+    assert [_one_left] = Repo.reload!(dashboard).layout
+    assert shown(view, one) == {"ttwror", "total"}
+    refute has_element?(view, "[data-role='keep-view']")
+  end
+
   # What the „Performance“ row `id` shows: its pressed figure and level.
   defp shown(view, id) do
     section = node!(view, "##{id}")

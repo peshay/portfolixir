@@ -312,19 +312,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   @doc """
   The rows of a level the widget draws, and how many it leaves out: at its
   full size all of them, on the tile as many as stand whole in an L, a row
-  less beside the footer's warning line (`warned?`).
+  less beside the footer's warning line (`warned?`). Cash, the last row of
+  the top level, keeps its place: it is what a category's amount to target
+  is taken from or put into.
   """
   @spec drawn([map()], boolean(), boolean()) :: {[map()], non_neg_integer()}
   def drawn(rows, true, _warned?), do: {rows, 0}
 
   def drawn(rows, false, warned?) do
-    heights = Enum.scan(rows, if(warned?, do: @row_height, else: 0), &(&2 + height(&1)))
+    {cash, others} = Enum.split_with(rows, &(&1.kind == :cash))
+    taken = @row_height * (length(cash) + if(warned?, do: 1, else: 0))
+    heights = Enum.scan(others, taken, &(&2 + height(&1)))
 
-    if List.last(heights, 0) <= @rows_height do
+    if List.last(heights, taken) <= @rows_height do
       {rows, 0}
     else
-      Enum.split(rows, Enum.count(heights, &(&1 <= @counted_rows_height)))
-      |> then(fn {shown, left_out} -> {shown, length(left_out)} end)
+      shown = Enum.count(heights, &(&1 <= @counted_rows_height))
+      {Enum.take(others, shown) ++ cash, length(others) - shown}
     end
   end
 
@@ -454,8 +458,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             unvalued: unvalued,
             beyond: off_target(allocation),
             # Without a plan there is no target and no deviation to draw. The
-            # bars are of the top level, whose table is their legend.
-            shares: if(plan? and is_nil(level), do: shares(rows), else: []),
+            # bars are of the top level, whose table is their legend, and they
+            # are of all its rows: a part left out would read as an empty one.
+            shares: if(plan? and is_nil(level), do: shares(all), else: []),
+            untargeted:
+              plan? and level != nil and
+                not Enum.any?(all, &(&1.has_target or &1.drift_value != nil)),
             plan?: plan?
           )
         else
@@ -468,6 +476,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             unvalued: 0,
             beyond: [],
             shares: [],
+            untargeted: false,
             plan?: false
           )
         end
@@ -499,10 +508,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <%= gettext("“Arithmetically to target” is the drift in money with its sign turned: the amount that would close the gap at today's values, muted for a drift under ±%{pp} pp. Display only: no order, no fees or taxes.", pp: threshold_pp()) %>
       </:info>
       <:info>
-        <%= gettext("The two bars: each row's actual weight and the target its drift is measured against, in the row's colour and as wide as its weight; the table names every part.") %>
+        <%= gettext("The two bars: each row's actual weight and the target its drift is measured against, in the row's colour and as wide as its weight; the table names every part, at the full size where the tile has no room for all rows.") %>
       </:info>
       <:info>
-        <%= gettext("A category's name opens it: its subcategories, then its securities. A security's units are the amount ÷ the unit price, in the base currency, of the date named: the price it is valued at, or its latest quote where it is not held. Without a target of its own it says “pro rata”: its share, by value, of the category's drift.") %>
+        <%= gettext("A category's name opens it: its subcategories, then its securities. A security's units are the amount ÷ the unit price, in the base currency, of the date named: the price it is valued at, or its latest quote where it is not held. Without a target of its own it says “pro rata”: its share, by value, of the drift of the category it stands in, where the plan sets that one a target.") %>
       </:info>
       <:warning :if={@unvalued > 0} role="drift-unvalued">
         <%= ngettext("%{count} position without a value", "%{count} positions without a value", @unvalued) %>
@@ -622,6 +631,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <span><%= ngettext("%{shown} of %{count} row", "%{shown} of %{count} rows", @count, shown: @count - @hidden) %></span>
         <.link :if={Map.get(@item, :full_href)} patch={@item.full_href}><%= gettext("Show all rows") %></.link>
       </p>
+      <%!-- A level the plan does not reach: why its columns hold dashes. --%>
+      <p :if={@untargeted} class="hint widget-drift-hint" data-role="allocation-drift-untargeted"><%= gettext("The plan sets no target on this level, so there is no drift here.") %></p>
       <%!-- ADR-0023: arithmetic, display only, said once, on every level. --%>
       <p :if={Enum.any?(@rows, & &1.drift_value)} class="hint widget-drift-hint" data-role="allocation-drift-note"><%= gettext("≈ to target: display only, no order") %><%= if Enum.any?(@rows, &Map.get(&1, :share?)) do %>. <%= gettext("“pro rata”: no target of its own, a share of the category's drift by value") %><% end %></p>
     </Widget.frame>

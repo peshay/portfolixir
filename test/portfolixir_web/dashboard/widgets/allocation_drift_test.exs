@@ -414,8 +414,45 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
 
     assert length(names(page, "row")) == 2
 
+    # At the top level cash keeps its row, and the bars draw every row's part,
+    # also of a row the tile has no room for.
     top = for n <- 1..8, do: {"Category #{n}", "10", "10"}
-    assert text(draw(top, {"20", "20"}), "[data-role='allocation-drift-rest']") =~ "7 of 9 rows"
+    page = draw(top, {"20", "20"})
+    assert text(page, "[data-role='allocation-drift-rest']") =~ "7 of 9 rows"
+    assert names(page, "row") == Enum.map(1..6, &"Category #{&1}") ++ ["Cash"]
+
+    for of <- ["actual", "target"] do
+      assert {of, bar(page, of)} ==
+               {of, Enum.map(1..8, &{"Category #{&1}", "10.00%"}) ++ [{"Cash", "20.00%"}]}
+    end
+  end
+
+  # User story (Sprint 43, closing act):
+  # As the operator whose plan sets targets for the top level only,
+  # I want the level I opened to say that nothing below has a target,
+  # so that a column of dashes is not read as figures that are missing.
+  #
+  # Acceptance criteria:
+  # - An open level with a plan and no drift in any row says so in one line,
+  #   in the place of the line on the amounts; a level with one drift, the top
+  #   level, and a tree without a plan do not.
+  test "a level the plan sets no target in says so" do
+    line = fn card, path ->
+      texts(render(card, path), "[data-role='allocation-drift-untargeted']")
+    end
+
+    core = category(1, "Core", {"20", "30"})
+    bare = category(2, "Part", {"20", nil}, under: 1, positions: [position("Alpha")])
+    plan = card([core, bare], {"80", "70"})
+    said = ["The plan sets no target on this level, so there is no drift here."]
+
+    assert line.(plan, [1]) == said
+    assert line.(plan, [1, 2]) == said
+    assert line.(plan, []) == []
+    assert line.(put_in(plan.allocation.has_plan, false), [1]) == []
+
+    aimed = category(3, "Aimed", {"0", "5"}, under: 1)
+    assert line.(card([core, bare, aimed], {"80", "70"}), [1]) == []
   end
 
   # User story:

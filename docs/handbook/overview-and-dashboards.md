@@ -673,9 +673,11 @@ first, the cash last, each in the colour it has in **Allocation**.
   A security's class is the one it has in the tree **Asset class**; the
   securities without one are the part **Unclassified**. A house, or anything
   else that is neither a security nor a cash account here, is no part.
-- **A position without a value** is in no share. The footer counts them in
-  its warning, "4 positions without a value", so a bar that leaves something
-  out says so.
+- **A position without a value**, or a cash account without an exchange
+  rate, is in no share. The footer counts them in its warning, "4 positions,
+  1 cash account without a value", so a bar that leaves something out says
+  so. The S says "Not all in the total", as **Total value** does, with the
+  counts in the tooltip.
 - **A part below zero**, an overdrawn cash account for example, has its line
   with its sign and no piece of the bar. Where the total itself is not
   above zero, the widget says "No shares: the total is not above zero."
@@ -702,14 +704,19 @@ the dashboard (Sprint 43; ADR-0062's amendment of 2026-12-31, point 4).
   **pro rata** in front, the security has no target of its own, and the
   amount is its share, by value, of the category's drift. Without a price
   the line says "no price" and no units are named; a row the plan gives no
-  drift names neither.
+  drift names neither. A level the plan sets no target in, as below a plan
+  for the top level alone, says so in a line of its own.
+- **A security without a value** has no row, since no weight can be said of
+  it. The footer's warning counts those in the open category and under it,
+  "1 position without a value".
 - **It stays a display** (ADR-0023). Every level with a drift says "display
   only, no order". Nothing on it creates, stores or sends one, and no fees or taxes
   are in it.
 - **What a tile has no room for is counted.** A tile draws whole rows only,
   up to eight categories or four securities with their line: "4 of 12 rows",
   and **Show all rows** opens the [full size](#the-full-size) with every
-  row. The footer counts the rows at ±5 pp or more on every level of the
+  row. At the top level cash always keeps its row, and the two bars draw
+  every row, also one the tile leaves out. The footer counts the rows at ±5 pp or more on every level of the
   tree, whichever level is open.
 - **Nothing is remembered.** Which level is open is never stored: a page
   opened anew starts at the top, and two of the widget on one dashboard open

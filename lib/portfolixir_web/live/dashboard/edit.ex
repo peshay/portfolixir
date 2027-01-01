@@ -100,7 +100,8 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     :places,
     stale: nil,
     previous: nil,
-    moved: []
+    moved: [],
+    settings: %{}
   ]
 
   @type t :: %__MODULE__{
@@ -123,7 +124,8 @@ defmodule PortfolixirWeb.Dashboard.Edit do
               key: pos_integer() | nil
             }
             | nil,
-          moved: [pos_integer()]
+          moved: [pos_integer()],
+          settings: %{pos_integer() => map()}
         }
 
   @typedoc """
@@ -167,8 +169,17 @@ defmodule PortfolixirWeb.Dashboard.Edit do
       read: layout,
       layout: layout,
       keys: keys,
-      next_key: length(layout) + 1
+      next_key: length(layout) + 1,
+      settings: settings(keys, layout)
     }
+  end
+
+  # What each stored widget keeps, by its key: a size back to one that takes
+  # it brings it back (`kept_again/2`).
+  defp settings(keys, layout) do
+    for {key, %{"settings" => %{} = settings}} <- Enum.zip(keys, layout),
+        into: %{},
+        do: {key, settings}
   end
 
   # The stored layout as an edit reads it: the kinds the registry holds,
@@ -196,6 +207,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
         moved: []
     }
     |> Map.put(:next_key, length(edit.read) + 1)
+    |> then(&%{&1 | settings: settings(&1.keys, &1.layout)})
   end
 
   @doc """
@@ -413,6 +425,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
 
       case resized(edit, key, index, size, order) do
         {:ok, next} ->
+          next = kept_again(next, key)
           {:ok, _index, placed} = fetch(next, key)
 
           # Board 01 ③'s words are seen („Gesamtwert ist jetzt M“); the
@@ -438,6 +451,23 @@ defmodule PortfolixirWeb.Dashboard.Edit do
       end
     else
       _not_a_size -> :error
+    end
+  end
+
+  # The size dropped what it does not take (`Layout.sized/2`); what the widget
+  # kept as it was read and the new size takes stands again, so „Zeile“, L and
+  # „Zeile“ in one edit leave a kept view as it was.
+  defp kept_again(%__MODULE__{} = edit, key) do
+    {:ok, index, item} = fetch(edit, key)
+    takes = item["kind"] |> Widgets.settings(item["size"]) |> Map.keys()
+
+    case edit.settings |> Map.get(key, %{}) |> Map.take(takes) do
+      none when none == %{} ->
+        edit
+
+      kept ->
+        item = Map.update(item, "settings", kept, &Map.merge(kept, &1))
+        %{edit | layout: List.replace_at(edit.layout, index, item)}
     end
   end
 

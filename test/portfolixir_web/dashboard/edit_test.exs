@@ -157,9 +157,10 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
   # Acceptance criteria:
   # - Another size, on the grid and off it, is taken: the widget loses `mode`
   #   and `level` and keeps its view and its pinned period.
-  # - „Rückgängig“ brings the kept view back; a move and a size of another
-  #   widget leave it.
-  test "a kept view goes with the size that takes it, and comes back with an undo" do
+  # - „Rückgängig“ brings the kept view back, and so does „Zeile“ again in the
+  #   same edit, also after a move; a move and a size of another widget leave
+  #   it. A widget that kept none gets none.
+  test "a kept view goes with the size that takes it, and comes back with it" do
     pin = %{"period" => "max"}
     kept = Map.merge(pin, %{"mode" => "value", "level" => "category"})
     layout = [item("movers", "L", 1, 1), item("performance", "row", 1, 5, kept)]
@@ -174,7 +175,16 @@ defmodule PortfolixirWeb.Dashboard.EditTest do
       assert {order, size, settings.(sized)} == {order, size, pin}
       {:ok, sized, _say, _at} = sized
       assert settings.(Edit.undo(sized)) == kept
+
+      {:ok, moved, _say, _at} = step(sized, {:move, "performance", :down})
+      back = step(moved, {:resize, "performance", "row", order})
+      assert {order, size, settings.(back)} == {order, size, kept}
     end
+
+    plain = List.replace_at(layout, 1, item("performance", "row", 1, 5, pin))
+    edit_plain = Edit.start(%Dashboard{id: 1, name: "Alpha", layout: plain}, @menu)
+    {:ok, sized, _say, _at} = step(edit_plain, {:resize, "performance", "L", :grid})
+    assert settings.(step(sized, {:resize, "performance", "row", :grid})) == pin
 
     for step <- [
           {:move, "performance", :down},

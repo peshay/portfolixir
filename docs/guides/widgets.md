@@ -482,7 +482,8 @@ line says "no price", and no units stand in the row.
 **A tile draws whole rows only**, on every level: up to eight categories, or
 four securities with their line. What it leaves out it counts, "4 of 12
 rows", and **Show all rows** beside it leads to the
-[full size](#the-full-size), which draws them all. Which level is open
+[full size](#the-full-size), which draws them all. Cash keeps its row, and
+the bars draw every row's part. Which level is open
 belongs to the page: it is never stored, and a page opened anew starts at
 the top.
 
