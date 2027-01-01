@@ -464,6 +464,29 @@ defmodule PortfolixirWeb.Transactions.HistoryTable do
     }
   end
 
+  @doc """
+  The summary of the sums `Portfolixir.Ledger.History.sums/1` gives over
+  every booking a filter keeps.
+  """
+  def summarise(sums) do
+    by_type =
+      sums
+      |> Enum.group_by(& &1.booking.type)
+      |> Enum.map(fn {type, of_type} ->
+        summed = for %{left_out?: false, booking: booking} <- of_type, do: booking
+        %{type: type, count: bookings(of_type), totals: totals_by_currency(summed)}
+      end)
+      |> Enum.sort_by(& &1.type)
+
+    %{
+      total: bookings(sums),
+      by_type: by_type,
+      left_out: sums |> Enum.filter(& &1.left_out?) |> bookings()
+    }
+  end
+
+  defp bookings(sums), do: sums |> Enum.map(& &1.count) |> Enum.sum()
+
   # Booked amounts are summed **per currency** and never across them. A single
   # figure adding dollars to euros is not a smaller lie for being one number,
   # and UX-DR21 asks a surface to name what it aggregates -- which a
