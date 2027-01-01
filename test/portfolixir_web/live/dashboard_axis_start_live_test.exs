@@ -1,15 +1,18 @@
-defmodule PortfolixirWeb.WealthAxisStartLiveTest do
+defmodule PortfolixirWeb.DashboardAxisStartLiveTest do
   # I43 (Sprint 30 W1; board `ux-design-2026-11-15-sprint30/01-axis-start`,
-  # answer C; plan D-6, D-1 criterion 2): Wealth's Total says where its axis
-  # starts. In „Wert“ at „Gesamt“ without a filter the bar carries „Achse:
-  # Ausschnitt · ab 0“, default „Ausschnitt“ (today's chart plus the
-  # axis-break mark), „ab 0“ on the address as `axis=zero`; at „ab 0“ the
-  # line meets the stack's top edge at „Kategorien“ day by day. The API is
-  # not touched: an axis is not a figure. What the chart draws for either
-  # start is components/security_chart_test.exs.
-  use PortfolixirWeb.ConnCase, async: true
+  # answer C; plan D-6, D-1 criterion 2): the section „Performance“ says where
+  # its value axis starts. In „Wert“ at „Gesamt“ without a filter it offers
+  # „Achse: Ausschnitt · ab 0“, default „Ausschnitt“ (the chart plus the
+  # axis-break mark); at „ab 0“ the line meets the stack's top edge at
+  # „Kategorien“ day by day. The API is not touched: an axis is not a figure.
+  # What the chart draws for either start is
+  # components/security_chart_test.exs.
+  #
+  # group: :dashboards -- it stores the dashboards it opens.
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5]
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
@@ -85,40 +88,69 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # -- reading the page ----------------------------------------------------------------
 
   @axis "[data-role='stack-axis']"
-  @zero "/portfolio?level=total&axis=zero"
+  @figure "#dashboard-performance-figure"
+  @stack "#performance-figure-stack-section"
+
+  # The address of a dashboard of the section alone, opening at `level` in the
+  # series `mode`.
+  defp section!(level, mode \\ "value") do
+    settings = %{"level" => level, "mode" => mode}
+    "/dashboards/#{dashboard!("Axis", [item("performance", "row", 1, 1, settings)]).id}"
+  end
 
   defp switch?(view), do: has_element?(view, @axis)
-  defp mark?(view), do: has_element?(view, "g.chart-axis-break")
+  defp mark?(view), do: has_element?(view, ".chart-axis-break")
 
   # The chosen option of the axis switch.
-  defp chosen(view), do: attribute(view, "#{@axis} a.is-active", "data-axis")
+  defp chosen(view),
+    do: attribute(view, "#{@axis} button[aria-pressed='true']", "phx-value-axis")
 
-  defp level_link(view, level),
-    do: attribute(view, "[data-role='stack-level'] a[data-level='#{level}']", "href")
+  defp axis(view, start), do: press(view, "#{@axis} button[phx-value-axis='#{start}']")
 
-  defp press(view, selector), do: view |> element(selector) |> render_click()
+  defp level(view, level),
+    do: press(view, "[data-role='performance-level'] button[phx-value-level='#{level}']")
+
+  # The page after a press, with what it asked for landed.
+  defp press(view, selector) do
+    view |> element(selector) |> render_click()
+    settle(view)
+  end
 
   # The chart's name without the unit it stands in.
-  defp name(view), do: attribute(view, "#performance-figure svg.security-chart", "aria-label")
+  defp name(view), do: attribute(view, @figure <> " svg.security-chart", "aria-label")
 
   # What the figure draws, without the ids each mount makes.
   defp figure(view) do
     view
-    |> element("#performance-figure")
+    |> element(@figure)
     |> render()
     |> String.replace(~r/chart-[0-9a-f]{12}/, "chart-ID")
   end
 
-  # The value axis: `{label, y}` per tick, from the plot's foot up. The line
-  # chart writes the height as `y`, the stack as `data-y`.
-  defp line_ticks(view), do: ticks(view, "#performance-figure .chart-axis-y", "y")
+  # The value axis: `{label, y}` per tick, from the plot's foot up, `y` in the
+  # units its chart is drawn in: the line's gutter writes it in per cent of the
+  # drawing's height, the stack's as `data-y`.
+  defp line_ticks(view) do
+    [_x, _y, _width, height] =
+      view |> attribute(@figure <> " svg.security-chart", "viewbox") |> String.split()
 
-  defp stack_ticks(view),
-    do: ticks(view, "#performance-figure-stack [data-role='plot-value']", "data-y")
+    for tick <- view |> document() |> Floki.find(@figure <> " [data-role='plot-value']") do
+      "top: " <> percent = attribute_of(tick, "style")
+      {text(tick), number(percent) / 100 * number(height)}
+    end
+  end
 
-  defp ticks(view, selector, height) do
-    for tick <- view |> document() |> Floki.find(selector),
-        do: {text(tick), tick |> attribute_of(height) |> number()}
+  defp stack_ticks(view) do
+    for tick <- view |> document() |> Floki.find(@stack <> " [data-role='plot-value']"),
+        do: {text(tick), tick |> attribute_of("data-y") |> number()}
+  end
+
+  # The amount the height `y` stands for on the axis of `ticks`.
+  defp amount([{low, foot} | _] = ticks, y) do
+    {high, top} = List.last(ticks)
+    low = low |> String.replace(",", "") |> number()
+    high = high |> String.replace(",", "") |> number()
+    low + (foot - y) / (foot - top) * (high - low)
   end
 
   defp attribute_of(node, name), do: node |> Floki.attribute(name) |> hd()
@@ -127,7 +159,7 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # The line's y per drawn day, from the chart's own payload: `[iso date,
   # display, x, y, date]` per point.
   defp line_ys(view) do
-    for [date, _display, _x, y | _rest] <- chart_payload(view, "#performance-figure")["points"],
+    for [date, _display, _x, y | _rest] <- chart_payload(view, @figure)["points"],
         into: %{},
         do: {date, y}
   end
@@ -136,7 +168,7 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # list per area: the first half its upper edge from left to right, the
   # second its lower edge from right to left.
   defp areas(view, selector) do
-    for path <- view |> document() |> Floki.find("#performance-figure-stack " <> selector),
+    for path <- view |> document() |> Floki.find(@stack <> " " <> selector),
         do: path |> attribute_of("d") |> path_points() |> Enum.map(&elem(&1, 1))
   end
 
@@ -144,7 +176,7 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # its areas above zero, and how deep its areas below zero reach.
   defp stack_days(view) do
     days =
-      view |> attribute("#performance-figure-stack svg", "data-points") |> String.to_integer()
+      view |> attribute(@stack <> " svg", "data-points") |> String.to_integer()
 
     tops =
       view
@@ -172,91 +204,78 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # categories to compare.
   #
   # Acceptance criteria:
-  # - At „Gesamt“ without a filter in „Wert“ the bar offers the switch,
+  # - At „Gesamt“ without a filter in „Wert“ the section offers the switch,
   #   „Window“ chosen, and the chart carries the axis-break mark, its lowest
   #   tick above 0; the chart's name says so.
   # - The switch is absent in „% (TTWROR)“, at a stacked level, under a
   #   filter at „Gesamt“ and in the privacy mode, whose percent axis keeps
-  #   the mark at either start.
+  #   the mark.
   # - Neither the stack, which starts at 0, nor the TTWROR carries a mark.
   test "the switch stands at Total in Value only; the mark wherever the axis is cut",
        %{conn: conn} do
     %{growth: growth} = axis_world()
+    total = section!("total")
     masked = put_preference_cookie(conn, "portfolixir_privacy", "on")
 
     table = [
-      {conn, "level=total", switch: true, mark: true},
-      {conn, "level=total&scale=ttwror&axis=zero", switch: false, mark: false},
-      {conn, "level=category&axis=zero", switch: false, mark: false},
-      {conn, "level=total&category=#{growth.id}", switch: false, mark: false},
-      {masked, "level=total&axis=zero", switch: false, mark: true}
+      {conn, total, switch: true, mark: true},
+      {conn, section!("total", "ttwror"), switch: false, mark: false},
+      {conn, section!("category"), switch: false, mark: false},
+      {masked, total, switch: false, mark: true}
     ]
 
-    [total, _ttwror, _stack, _filtered, private] =
-      for {conn, query, expected} <- table do
-        view = open(conn, "/portfolio?" <> query)
-        assert {query, switch: switch?(view), mark: mark?(view)} == {query, expected}
+    [total, _ttwror, stack, private] =
+      for {conn, path, expected} <- table do
+        view = open(conn, path)
+        assert {path, switch: switch?(view), mark: mark?(view)} == {path, expected}
         view
       end
+
+    press(stack, "#{@stack} path.stack-band[data-band='category:#{growth.id}']")
+    level(stack, "total")
+    assert {switch?(stack), mark?(stack)} == {false, false}
 
     assert chosen(total) == "window"
     assert [{lowest, _y} | _] = line_ticks(total)
     assert name(total) == "Value over time · axis from #{lowest}, not from 0"
 
-    assert [_ | _] = labels = texts(private, "#performance-figure .chart-axis-y")
+    assert [_ | _] = labels = texts(private, @figure <> " [data-role='plot-value']")
     assert Enum.reject(labels, &String.ends_with?(&1, "%")) == []
     assert name(private) =~ ~r/^Value over time · axis from -?[\d.]+%, not from 0$/
   end
 
-  # User story (I43; board 01 ④, „ab 0“; story workflow: a link handed over):
-  # As the operator who switches the axis to „ab 0“ and sends the link,
-  # I want the choice on the address,
-  # so that the link, a reload and a period switch keep it.
+  # User story (I43; board 01 ④, „ab 0“; ADR-0062's amendment of 2027-01-01,
+  # point 6):
+  # As the operator who switches the axis to „ab 0“,
+  # I want the choice kept while I look at the other levels,
+  # so that I compare the line with the categories without choosing twice.
   #
   # Acceptance criteria:
-  # - A click on „From 0“ patches `axis=zero` after the level; the axis
-  #   starts at „0“ and the mark is gone.
-  # - The address opened fresh draws the same chart.
-  # - A period chip and the bar's level links keep `axis=zero`; back at
-  #   „Gesamt“ the choice is there.
-  # - „Window“ drops the parameter: the default is never on the address.
-  # - An unknown value falls back to „Window“, and no link carries it.
-  test "From 0 rides the address, a link handed over reopens it", %{conn: conn} do
+  # - „From 0“ starts the axis at „0“ and takes the mark away; the switch is
+  #   gone at „Kategorien“ and back at „From 0“ at „Gesamt“.
+  # - „Window“ draws the chart as it was; the page opened anew starts there,
+  #   and nothing offers to keep the axis.
+  test "From 0 stays chosen through the levels, for this look", %{conn: conn} do
     axis_world()
-    view = open(conn, "/portfolio?level=total")
+    path = section!("total")
+    view = open(conn, path)
     window = figure(view)
 
-    press(view, "#{@axis} a[data-axis='zero']")
-    assert_patch(view, @zero)
-    settle(view)
-
+    axis(view, "zero")
     assert chosen(view) == "zero"
     assert [{"0", _foot} | _] = line_ticks(view)
     refute mark?(view)
+    refute has_element?(view, "[data-role='keep-view']")
 
-    fresh = open(conn, @zero)
-    assert figure(fresh) == figure(view)
+    level(view, "category")
+    refute switch?(view)
+    level(view, "total")
+    assert chosen(view) == "zero"
 
-    press(fresh, "button[phx-value-period='ytd']")
-    assert_patch(fresh, @zero <> "&period=ytd")
+    axis(view, "window")
+    assert figure(view) == window
 
-    press(fresh, "[data-role='stack-level'] a[data-level='category']")
-    assert_patch(fresh, "/portfolio?level=category&axis=zero&period=ytd")
-    settle(fresh)
-    refute switch?(fresh)
-
-    press(fresh, "[data-role='stack-level'] a[data-level='total']")
-    assert_patch(fresh, @zero <> "&period=ytd")
-    settle(fresh)
-    assert chosen(fresh) == "zero"
-
-    press(fresh, "#{@axis} a[data-axis='window']")
-    assert_patch(fresh, "/portfolio?level=total&period=ytd")
-
-    odd = open(conn, "/portfolio?level=total&axis=ZERO")
-    assert chosen(odd) == "window"
-    assert figure(odd) == window
-    assert level_link(odd, "category") == "/portfolio?level=category"
+    assert conn |> open(path) |> chosen() == "window"
   end
 
   # User story (I43; D-1 criterion 2; board 01 ③; Sprint 30 closing act,
@@ -267,12 +286,12 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # so that the two charts of one window read the same.
   #
   # Acceptance criteria (1Y, on each day the bands read answers):
-  # - The axis is the stack's: the same round ticks at the same heights, one
-  #   step below 0 included where a band reaches below it.
-  # - The line's height is the stack's top edge, to a hundredth of a viewBox
-  #   unit (each chart prints two places); on a day with a band below 0 it
-  #   runs that band's depth below the edge (the total is the bands above 0
-  #   less the one below).
+  # - The axis is the stack's: the same round ticks, one step below 0 included
+  #   where a band reaches below it.
+  # - The line stands at the amount of the stack's top edge, to two of its
+  #   currency (each chart prints its heights to two places); on a day with a
+  #   band below 0 it runs that band's depth below the edge (the total is the
+  #   bands above 0 less the one below).
   test "at From 0 the Total line meets the stack's top edge day by day", %{conn: conn} do
     %{world: world} = axis_world()
 
@@ -283,8 +302,8 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
 
     for {row, book, below, lowest} <- table do
       book.()
-      total = open(conn, @zero)
-      stack = open(conn, "/portfolio?level=category")
+      total = conn |> open(section!("total")) |> axis("zero")
+      stack = open(conn, section!("category"))
       line = line_ys(total)
 
       dates =
@@ -297,26 +316,26 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
       assert length(dates) > 300
       assert dates |> Enum.map(&line[&1]) |> Enum.uniq() |> length() > 10
 
+      {line_axis, stack_axis} = {line_ticks(total), stack_ticks(stack)}
+      assert {row, [{^lowest, _foot} | _]} = {row, line_axis}
+      assert Enum.map(line_axis, &elem(&1, 0)) == Enum.map(stack_axis, &elem(&1, 0))
+
       off =
         for {date, {top, depth}} <- Enum.zip(dates, days),
-            abs(line[date] - (top + depth)) > if(depth > 0, do: 0.02, else: 0.01),
-            do: {date, line[date], top, depth}
+            drawn = amount(line_axis, line[date]),
+            edge = amount(stack_axis, top + depth),
+            abs(drawn - edge) > 2,
+            do: {date, drawn, edge}
 
       assert {row, off} == {row, []}
       assert {row, Enum.count(days, fn {_top, depth} -> depth > 0.005 end)} == {row, below}
-
-      assert {row, [{^lowest, _foot} | _] = line_ticks} = {row, line_ticks(total)}
-      assert Enum.map(line_ticks, &elem(&1, 0)) == Enum.map(stack_ticks(stack), &elem(&1, 0))
-
-      for {{label, a}, {label, b}} <- Enum.zip(line_ticks, stack_ticks(stack)),
-          do: assert_in_delta(a, b, 0.01, "#{row}: the tick #{label}")
     end
   end
 
   # User story (I43; board 01 ④, the price chart):
   # As the operator reading a security's price chart,
   # I want the mark where its axis does not start at 0, without a switch,
-  # so that the price chart says the same as Wealth's Total.
+  # so that the price chart says the same as the section's Total.
   #
   # Acceptance criteria:
   # - A security closing between 100 and 160 draws the mark on its chart,

@@ -46,6 +46,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.BenchmarkSecurity
+  alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Lifecycle
@@ -60,6 +61,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   alias PortfolixirWeb.Components.SecurityChart
   alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Dashboard.Widgets.Allocation
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures
   alias PortfolixirWeb.Dashboard.Widgets.Line
   alias PortfolixirWeb.Format
@@ -70,6 +72,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   alias PortfolixirWeb.StoredText
 
   @chart_max_points 400
+
+  # No filter, the read's own classification, by size, the window's axis.
+  @no_choice %{tree: nil, category: nil, sort: "size", axis: "window"}
 
   @doc "The levels a dashboard's „Performance“ Zeile offers: Gesamt, Kategorien, Wertpapiere."
   @spec levels() :: [String.t()]
@@ -92,21 +97,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   The widget's read, in the page's background task, for the scope
   `view_id` (`nil`: Everything) over the dashboard period `period`, at
   `level` in the series `mode`, against the benchmark selectors
-  `selectors`: `%{performance, benchmarks, comparisons, merged, bands}`
-  (`bands` nil at „Gesamt“, `:error` where its read refuses; `merged` what
-  `surviving/1` says of a choice a merge took away), or `:error`.
+  `selectors`, with the switches `stack` (`request/2`):
+  `%{performance, benchmarks, comparisons, merged, bands, colors, zero_axis,
+  trees, tree}` (`bands` nil at „Gesamt“ without a filter, `:error` where its
+  read refuses; `merged` what `surviving/1` says of a choice a merge took
+  away; `zero_axis` the stack's axis, which „ab 0“ takes), `{:gone, stack}`
+  with the switches left where the filter's category or the classification was
+  deleted, or `:error`.
   """
-  @spec read({integer() | nil, String.t(), String.t(), String.t()}, [String.t()]) ::
-          map() | :error
-  def read({view_id, period, level, mode}, selectors) do
+  @spec read({integer() | nil, String.t(), String.t(), String.t()}, [String.t()], stack()) ::
+          map() | {:gone, stack()} | :error
+  def read({view_id, period, level, mode}, selectors, stack \\ @no_choice) do
     base_currency = base_currency()
     view_id = existing(view_id)
 
     with {:ok, term} <- term(period),
          %{} = analysis <- Performance.view_analysis(view_id, base_currency: base_currency),
-         {:ok, performance} <- Performance.summarise(analysis, term) do
+         {:ok, performance} <- Performance.summarise(analysis, term),
+         {:ok, bands} <- bands(view_id, term, base_currency, level, mode, stack) do
       {selectors, merged} = surviving(selectors)
       benchmarks = resolve_benchmarks(selectors)
+      trees = Classifications.list_classifications()
 
       %{
         performance: performance,
@@ -118,12 +129,43 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
             {:ok, comparison} <- [Benchmark.compare(analysis, term, benchmark)],
             do: comparison
           ),
-        bands: bands(view_id, term, base_currency, level, mode)
+        bands: bands,
+        colors: if(is_map(bands), do: band_colors(bands, view_id), else: %{}),
+        zero_axis: zero_axis(view_id, term, base_currency, stack),
+        trees: trees,
+        tree: shown_tree(bands, stack, trees)
       }
     else
+      {:gone, _stack} = gone -> gone
       _refused -> :error
     end
   end
+
+  # The classification the stack is drawn by: the filter's or the chosen one,
+  # else the one the read takes by itself.
+  defp shown_tree(%{classification: %{id: id}}, _stack, _trees), do: id
+  defp shown_tree(_bands, %{tree: id}, _trees) when is_integer(id), do: id
+
+  defp shown_tree(_bands, _stack, trees), do: default_tree(trees)
+
+  defp default_tree(trees) do
+    case Classifications.default_classification(trees) do
+      %{id: id} -> id
+      nil -> nil
+    end
+  end
+
+  # „ab 0“ (I43) draws the line on the axis of the stack at „Kategorien“ for
+  # the same window, its floor below 0 included, so the two charts of one
+  # window read the same. Without an answer the line spans its own values.
+  defp zero_axis(view_id, term, base_currency, %{axis: "zero"}) do
+    case Bands.for_view(view_id, period: term, base_currency: base_currency, level: :category) do
+      {:ok, result} -> StackedChart.value_axis(result)
+      _refused -> nil
+    end
+  end
+
+  defp zero_axis(_view_id, _term, _base_currency, _stack), do: nil
 
   @doc """
   The last known series of the scope `view_id` over the dashboard period
@@ -171,21 +213,159 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
          do: PeriodParam.resolve(params)
   end
 
-  defp bands(_view_id, _term, _base, "total", _mode), do: nil
+  defp bands(_view_id, _term, _base, "total", _mode, %{category: nil}), do: {:ok, nil}
 
-  defp bands(view_id, term, base_currency, level, mode) do
-    opts = [
-      period: term,
-      base_currency: base_currency,
-      level: if(level == "security", do: :security, else: :category),
-      scale: if(mode == "ttwror", do: :ttwror, else: :value)
-    ]
+  defp bands(view_id, term, base_currency, level, mode, stack) do
+    opts =
+      [
+        period: term,
+        base_currency: base_currency,
+        level: band_level(level),
+        scale: if(mode == "ttwror", do: :ttwror, else: :value),
+        sort: if(stack.sort == "change", do: :change, else: :size)
+      ] ++ filter_opts(stack)
 
     case Bands.for_view(view_id, opts) do
-      {:ok, result} -> result
-      _refused -> :error
+      {:ok, result} ->
+        {:ok, result}
+
+      {:error, reason} when reason in [:category_not_found, :category_outside_classification] ->
+        {:gone, %{stack | category: nil}}
+
+      {:error, :classification_not_found} ->
+        {:gone, %{stack | category: nil, tree: nil}}
+
+      _refused ->
+        {:ok, :error}
     end
   end
+
+  defp band_level("total"), do: :total
+  defp band_level("security"), do: :security
+  defp band_level(_level), do: :category
+
+  # A category names its own classification; the unassigned rest is the rest of
+  # the one chosen.
+  defp filter_opts(%{category: category}) when is_integer(category), do: [category_id: category]
+
+  defp filter_opts(%{category: category, tree: tree}) do
+    if(category, do: [category_id: category], else: []) ++
+      if(tree, do: [classification_id: tree], else: [])
+  end
+
+  # -- the switches of the chart -------------------------------------------------
+
+  @typedoc """
+  What a section's switches ask of its chart beside the series and the level:
+  the filter's `category` (an id, `:unclassified` or nil), the `tree` chosen
+  (nil: the read's own), the order `sort` and the value line's `axis`.
+  """
+  @type stack :: %{
+          tree: integer() | nil,
+          category: integer() | :unclassified | nil,
+          sort: String.t(),
+          axis: String.t()
+        }
+
+  @typedoc """
+  The same as a page holds it, unstored: the filter as its `trail`, the path
+  through the classification, each `{filter, name}`, the last the one shown.
+  """
+  @type choice :: %{
+          tree: integer() | nil,
+          trail: [{integer() | :unclassified, String.t()}],
+          sort: String.t(),
+          axis: String.t()
+        }
+
+  @doc "The choice a section opens with: no filter, by size, the axis on its window."
+  @spec first_choice() :: choice()
+  def first_choice, do: %{tree: nil, trail: [], sort: "size", axis: "window"}
+
+  @doc """
+  What the switches `choice` ask of a read at the view `state`, without what
+  that view has no use for, so a switch that changes nothing reads nothing.
+  """
+  @spec request(choice(), map()) :: stack()
+  def request(choice, %{level: level, mode: mode}) do
+    category = shown_filter(choice)
+    total? = level == "total"
+
+    %{
+      tree: if(total? and is_nil(category), do: nil, else: choice.tree),
+      category: category,
+      sort: if(total?, do: "size", else: choice.sort),
+      axis: if(total? and mode == "value" and is_nil(category), do: choice.axis, else: "window")
+    }
+  end
+
+  @doc """
+  `choice` after the press `params` of a section whose answer is `card`: an
+  order, an axis, a classification of the list (which drops the filter, a
+  category of the last one), a step of the path, or a band of the stack shown.
+  Anything else, and a press that changes nothing, leaves it.
+  """
+  @spec choose(choice(), map(), map() | nil) :: choice()
+  def choose(choice, %{"sort" => sort}, _card) when sort in ~w(size change),
+    do: %{choice | sort: sort}
+
+  def choose(choice, %{"axis" => axis}, _card) when axis in ~w(window zero),
+    do: %{choice | axis: axis}
+
+  def choose(choice, %{"tree" => raw}, %{trees: trees}) do
+    with {:ok, id} <- LiveParam.fetch_id(raw),
+         true <- Enum.any?(trees, &(&1.id == id)),
+         do: %{choice | tree: id, trail: []},
+         else: (_none -> choice)
+  end
+
+  def choose(choice, %{"filter" => ""}, _card), do: %{choice | trail: []}
+
+  def choose(%{trail: trail} = choice, %{"filter" => raw}, card) when is_binary(raw) do
+    {before, rest} = Enum.split_while(trail, fn {filter, _name} -> to_string(filter) != raw end)
+
+    case {rest, pressed(card, raw)} do
+      {[step | _below], _band} -> %{choice | trail: before ++ [step]}
+      {[], nil} -> choice
+      {[], step} -> %{choice | trail: trail ++ [step]}
+    end
+  end
+
+  def choose(choice, _params, _card), do: choice
+
+  # The filter a band of the stack shown is, with the name it is drawn under.
+  defp pressed(%{bands: %{bands: bands} = result}, raw) do
+    filters = StackedChart.filters(result)
+
+    Enum.find_value(bands, fn band ->
+      filter = filters[band.key]
+      if filter && to_string(filter) == raw, do: {filter, StackedChart.band_name(band)}
+    end)
+  end
+
+  defp pressed(_card, _raw), do: nil
+
+  @doc "`choice` without what a read found gone, which answered with the switches `left`."
+  @spec without_gone(choice(), stack()) :: choice()
+  def without_gone(choice, left), do: %{choice | trail: [], tree: left.tree}
+
+  @doc "The filter `choice` shows, or nil."
+  @spec shown_filter(choice()) :: integer() | :unclassified | nil
+  def shown_filter(%{trail: []}), do: nil
+  def shown_filter(%{trail: trail}), do: trail |> List.last() |> elem(0)
+
+  @doc "The id of the path's last step in a section, which takes the focus after a filter."
+  @spec place_id(String.t()) :: String.t()
+  def place_id(uid), do: "stack-crumbs-current-section" <> uid
+
+  # The path: the whole stack, then the filter's steps; none at „Gesamt“
+  # without a filter.
+  defp crumbs(%{trail: []}, "total"), do: []
+
+  defp crumbs(%{trail: trail}, _level),
+    do: [
+      {gettext("All categories"), ""} | Enum.map(trail, fn {filter, name} -> {name, filter} end)
+    ]
 
   # -- Wealth's section, moved ---------------------------------------------------
 
@@ -1154,6 +1334,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
   attr(:superseded, :any, default: nil, doc: "`superseded/1`'s answer, drawn until `card` stands")
   attr(:state, :map, required: true, doc: "%{mode, level} of this widget")
+  attr(:choice, :map, default: nil, doc: "`t:choice/0`, what its other switches show")
+  attr(:trees, :list, default: [], doc: "the classifications, held while a read runs")
   attr(:action, :string, required: true, doc: "the dashboard's address, for the picker")
   attr(:kept, :list, default: [], doc: "the address's other pairs, kept by the picker")
   attr(:scope_label, :string, default: nil)
@@ -1162,28 +1344,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   @doc "The section „Performance“ as a dashboard widget at „Zeile“."
   def widget(assigns) do
-    card = if is_map(assigns.card), do: assigns.card
     # ADR-0032 §6: the last known series holds the place of a read that runs
     # or has failed, never without its name.
-    last = if is_nil(card), do: assigns.superseded
-    performance = (card || last || %{})[:performance]
-    total? = assigns.state.level == "total"
-    bands = card && card.bands
+    last = if not is_map(assigns.card), do: assigns.superseded
+    choice = assigns.choice || first_choice()
+    total? = total?(assigns.state.level, choice)
+    reading = reading(assigns.card, last)
 
     assigns =
-      assign(assigns,
+      assigns
+      |> assign(reading)
+      |> assign(
         uid: assigns.item.uid,
         last: last,
-        performance: performance,
-        comparisons: (card && card.comparisons) || [],
-        benchmarks: (card && card.benchmarks) || [],
-        merged: (card && card.merged) || [],
-        bands: bands,
+        choice: choice,
+        tree: reading.tree || choice.tree || default_tree(assigns.trees),
         total?: total?,
-        # What the bands draw says its own window and instant.
-        basis?: performance && performance.start_date && not is_map(bands),
         waits?: is_nil(assigns.card) and not (total? and is_map(last)),
-        currency: performance && performance.base_currency
+        currency: reading.performance && reading.performance.base_currency
       )
 
     ~H"""
@@ -1200,32 +1378,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         <%= gettext("The view's daily walk over the widget's period, as Wealth's chart reads it: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start or from its first close where that is later).") %>
       </:info>
       <:switch>
-        <div class="performance-switch">
-          <.series_toggle
-            mode={@state.mode}
-            value_label={value_series_label(@currency || "EUR")}
-            item={@uid}
-          />
-          <div class="segmented-control" data-role="performance-level" role="group" aria-label={gettext("Level")}>
-            <button
-              :for={level <- levels()}
-              type="button"
-              id={level_id(@uid, level)}
-              class={["segmented-control__option", level == @state.level && "is-active"]}
-              phx-click="performance_level"
-              phx-value-level={level}
-              phx-value-item={@uid}
-              aria-pressed={to_string(level == @state.level)}
-            ><%= level_label(level) %></button>
-          </div>
-          <%!-- „Ansicht merken“ (Sprint 43 V2; board 01 ②). --%>
-          <KeptView.button :if={@keep} item={Widget.full_key(@item)} />
-          <KeptView.status><%= if @said do %><%= gettext(
-            "View kept: the section opens with %{series}, %{level}.",
-            series: series_label(@state.mode, @currency || "EUR"),
-            level: level_label(@state.level)
-          ) %><% end %></KeptView.status>
-        </div>
+        <.view_switch
+          item={@item}
+          state={@state}
+          currency={@currency || "EUR"}
+          keep={@keep}
+          said={@said}
+        />
       </:switch>
       <:controls>
         <.benchmark_picker
@@ -1235,87 +1394,43 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
           action={@action}
           kept={@kept}
         />
+        <StackedChart.controls
+          item={@uid}
+          crumbs={crumbs(@choice, @state.level)}
+          sort={if @state.level != "total", do: @choice.sort}
+          axis={offered_axis(@total?, @state.mode, @choice)}
+          trees={offered_trees(@state.level, @choice, @trees)}
+          tree={@tree}
+          id_suffix={"-section" <> @uid}
+        />
       </:controls>
       <:shared>
-        <p :if={@card == :error and is_nil(@last)} class="hint" role="alert" data-role="performance-section-failed">
-          <%= gettext("Computation failed. Reload retries.") %>
-        </p>
-        <p :if={@card == :error and @last} class="alert-error" role="alert" data-role="performance-section-failed">
-          <%= gettext(
-            "Recomputation failed. The shown series is superseded: %{basis}. Reload retries.",
-            basis: @last.basis
-          ) %>
-        </p>
-        <p :if={is_nil(@card) and @last} class="perf-stale-banner" role="status" data-role="performance-stale">
-          <%= gettext("Superseded series — %{basis}. Recomputing.", basis: @last.basis) %>
-        </p>
-        <AppShell.data_note :if={@merged != []} severity={:note} data-role="benchmark-merged">
-          <%= for note <- @merged do %>
-            <%= gettext(
-              "The benchmark named a security that was merged into “%{name}” on %{date}; the comparison now uses it.",
-              name: StoredText.slot(:name),
-              date: Format.date(note.merged_on)
-            )
-            |> StoredText.isolate(name: note.name) %>
-          <% end %>
-        </AppShell.data_note>
+        <.standing card={@card} last={@last} merged={@merged} />
       </:shared>
       <%= if @performance do %>
         <.badge performance={@performance} period_label={Widget.period_label(@period)} />
-        <%= cond do %>
-          <% @total? -> %>
-            <.chart
-              id={"dashboard-performance-figure" <> @uid}
-              series={downsample(@performance.series)}
-              summary={table_summary(@performance.series, @performance.start_value)}
-              mode={@state.mode}
-              currency={@performance.base_currency}
-              overlays={benchmark_overlays(@state.mode, @comparisons, @performance.series)}
-              axis={:gutter}
-            />
-            <%!-- UX-DR26: the limit is stated where the line is missing; a
-                 rebased return has no value axis. --%>
-            <p :if={@state.mode == "value" and @benchmarks != []} class="hint" data-role="benchmark-value-hint">
-              <%= benchmark_value_note(@currency) %>
-            </p>
-          <% is_nil(@bands) -> %>
-          <% @bands == :error -> %>
-            <p class="hint" data-role="stack-failed"><%= gettext("Computation failed. Reload retries.") %></p>
-          <% @state.mode == "ttwror" -> %>
-            <StackedChart.lines
-              result={@bands}
-              colors={band_colors(@bands)}
-              drill_paths={%{}}
-              benchmark_note={if @benchmarks != [], do: benchmark_lines_note()}
-              id_suffix={"-section" <> @uid}
-            />
-          <% true -> %>
-            <StackedChart.figure
-              result={@bands}
-              colors={band_colors(@bands)}
-              drill_paths={%{}}
-              benchmark_note={if @benchmarks != [], do: benchmark_value_note(@currency)}
-              id_suffix={"-section" <> @uid}
-            />
-        <% end %>
+        <.drawing
+          uid={@uid}
+          mode={@state.mode}
+          choice={@choice}
+          total={@total?}
+          performance={@performance}
+          comparisons={@comparisons}
+          benchmarks={@benchmarks}
+          bands={@bands}
+          colors={@colors}
+          zero_axis={@zero_axis}
+        />
       <% end %>
-      <p :if={@waits?} class="section-skeleton" aria-busy="true" data-role="performance-section-skeleton"></p>
-      <%= if @performance do %>
-        <%!-- ADR-0039 C4: a drawn series says when it was computed, which can
-             be before the page was opened. --%>
-        <p :if={@basis?} class="hint" data-role="performance-basis">
-          <%= Format.date(@performance.start_date) %> – <%= Format.date(@performance.end_date) %>
-          <span :if={@performance.as_of} data-role="performance-as-of">
-            · <%= gettext("computed %{at}", at: Format.utc_instant(@performance.as_of)) %>
-          </span>
-        </p>
-        <%!-- ADR-0024, modification 4: a bucket's accounts count over the whole
-             history, so the series of a view says whose membership it is. --%>
-        <p :if={@item.scope} class="hint" data-role="composition-label">
-          <%= gettext("Composition as of today") %> —
-          <%= gettext("the view's current bucket membership is applied to the whole history.") %>
-        </p>
-      <% end %>
+      <p :if={@waits?} class="section-skeleton" aria-busy="true" data-role="performance-section-skeleton">
+        <span class="recomputing-cue"><span class="spinner"></span> <%= gettext("computing") %></span>
+      </p>
+      <.basis
+        :if={@performance}
+        performance={@performance}
+        dated={@performance.start_date != nil and not is_map(@bands)}
+        scope={@item.scope}
+      />
       <.benchmark_card
         :if={@benchmarks != []}
         comparisons={@comparisons}
@@ -1326,6 +1441,198 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         id_suffix={@uid}
       />
     </Widget.frame>
+    """
+  end
+
+  @unread %{
+    performance: nil,
+    comparisons: [],
+    benchmarks: [],
+    merged: [],
+    bands: nil,
+    colors: %{},
+    zero_axis: nil,
+    tree: nil
+  }
+
+  # What there is to draw: the card's answer, or, until it stands, the last
+  # known series alone.
+  defp reading(card, _last) when is_map(card), do: Map.take(card, Map.keys(@unread))
+  defp reading(_pending, %{performance: performance}), do: %{@unread | performance: performance}
+  defp reading(_pending, nil), do: @unread
+
+  # The whole scope as one line: a filter's category is drawn by its parts.
+  defp total?(level, choice), do: level == "total" and choice.trail == []
+
+  # I43: the amount axis alone has the choice; in the privacy mode it reads in
+  # percent.
+  defp offered_axis(true, "value", choice), do: if(not PrivacyMode.on?(), do: choice.axis)
+  defp offered_axis(_total?, _mode, _choice), do: nil
+
+  # The classification is a choice where a category is a row or the filter.
+  defp offered_trees("category", _choice, trees), do: trees
+  defp offered_trees("security", %{trail: [_ | _]}, trees), do: trees
+  defp offered_trees(_level, _choice, _trees), do: []
+
+  attr(:item, :map, required: true)
+  attr(:state, :map, required: true)
+  attr(:currency, :string, required: true)
+  attr(:keep, :boolean, required: true)
+  attr(:said, :boolean, required: true)
+
+  # The head's switches: the series, the level, and „Ansicht merken“ for both
+  # (Sprint 43 V2; board 01 ②).
+  defp view_switch(assigns) do
+    ~H"""
+    <div class="performance-switch">
+      <.series_toggle
+        mode={@state.mode}
+        value_label={value_series_label(@currency)}
+        item={@item.uid}
+      />
+      <div class="segmented-control" data-role="performance-level" role="group" aria-label={gettext("Level")}>
+        <button
+          :for={level <- levels()}
+          type="button"
+          id={level_id(@item.uid, level)}
+          class={["segmented-control__option", level == @state.level && "is-active"]}
+          phx-click="performance_level"
+          phx-value-level={level}
+          phx-value-item={@item.uid}
+          aria-pressed={to_string(level == @state.level)}
+        ><%= level_label(level) %></button>
+      </div>
+      <KeptView.button :if={@keep} item={Widget.full_key(@item)} />
+      <KeptView.status><%= if @said do %><%= gettext(
+        "View kept: the section opens with %{series}, %{level}.",
+        series: series_label(@state.mode, @currency),
+        level: level_label(@state.level)
+      ) %><% end %></KeptView.status>
+    </div>
+    """
+  end
+
+  attr(:card, :any, required: true)
+  attr(:last, :any, required: true)
+  attr(:merged, :list, required: true)
+
+  # What the section says of its own read: that it failed, that an older
+  # series holds its place, that a benchmark was merged away.
+  defp standing(assigns) do
+    ~H"""
+    <p :if={@card == :error and is_nil(@last)} class="hint" role="alert" data-role="performance-section-failed">
+      <%= gettext("Computation failed. Reload retries.") %>
+    </p>
+    <p :if={@card == :error and @last} class="alert-error" role="alert" data-role="performance-section-failed">
+      <%= gettext(
+        "Recomputation failed. The shown series is superseded: %{basis}. Reload retries.",
+        basis: @last.basis
+      ) %>
+    </p>
+    <p :if={is_nil(@card) and @last} class="perf-stale-banner" role="status" data-role="performance-stale">
+      <%= gettext("Superseded series — %{basis}. Recomputing.", basis: @last.basis) %>
+    </p>
+    <AppShell.data_note :if={@merged != []} severity={:note} data-role="benchmark-merged">
+      <%= for note <- @merged do %>
+        <%= gettext(
+          "The benchmark named a security that was merged into “%{name}” on %{date}; the comparison now uses it.",
+          name: StoredText.slot(:name),
+          date: Format.date(note.merged_on)
+        )
+        |> StoredText.isolate(name: note.name) %>
+      <% end %>
+    </AppShell.data_note>
+    """
+  end
+
+  attr(:uid, :string, required: true)
+  attr(:mode, :string, required: true)
+  attr(:choice, :map, required: true)
+  attr(:total, :boolean, required: true)
+  attr(:performance, :map, required: true)
+  attr(:comparisons, :list, required: true)
+  attr(:benchmarks, :list, required: true)
+  attr(:bands, :any, required: true)
+  attr(:colors, :map, required: true)
+  attr(:zero_axis, :any, required: true)
+
+  # The scope as one line, or its parts as lines or as bands.
+  defp drawing(%{total: true} = assigns) do
+    ~H"""
+    <.chart
+      id={"dashboard-performance-figure" <> @uid}
+      series={downsample(@performance.series)}
+      summary={table_summary(@performance.series, @performance.start_value)}
+      mode={@mode}
+      currency={@performance.base_currency}
+      overlays={benchmark_overlays(@mode, @comparisons, @performance.series)}
+      axis_start={if @choice.axis == "zero", do: :zero, else: :window}
+      zero_axis={@zero_axis}
+      axis={:gutter}
+    />
+    <%!-- UX-DR26: the limit is stated where the line is missing; a
+         rebased return has no value axis. --%>
+    <p :if={@mode == "value" and @benchmarks != []} class="hint" data-role="benchmark-value-hint">
+      <%= benchmark_value_note(@performance.base_currency) %>
+    </p>
+    """
+  end
+
+  defp drawing(%{bands: nil} = assigns), do: ~H""
+
+  defp drawing(%{bands: :error} = assigns) do
+    ~H"""
+    <p class="hint" data-role="stack-failed"><%= gettext("Computation failed. Reload retries.") %></p>
+    """
+  end
+
+  defp drawing(%{mode: "ttwror"} = assigns) do
+    ~H"""
+    <StackedChart.lines
+      result={@bands}
+      colors={@colors}
+      item={@uid}
+      filters={StackedChart.filters(@bands)}
+      benchmark_note={if @benchmarks != [], do: benchmark_lines_note()}
+      id_suffix={"-section" <> @uid}
+    />
+    """
+  end
+
+  defp drawing(assigns) do
+    ~H"""
+    <StackedChart.figure
+      result={@bands}
+      colors={@colors}
+      item={@uid}
+      filters={StackedChart.filters(@bands)}
+      benchmark_note={if @benchmarks != [], do: benchmark_value_note(@performance.base_currency)}
+      id_suffix={"-section" <> @uid}
+    />
+    """
+  end
+
+  attr(:performance, :map, required: true)
+  attr(:dated, :boolean, required: true, doc: "whether the window and the instant are said here")
+  attr(:scope, :any, required: true)
+
+  # What the bands draw says its own window and instant.
+  defp basis(assigns) do
+    ~H"""
+    <%!-- ADR-0039 C4: a drawn series says when it was computed, which can
+         be before the page was opened. --%>
+    <p :if={@dated} class="hint" data-role="performance-basis">
+      <%= Format.date(@performance.start_date) %> – <%= Format.date(@performance.end_date) %>
+      <span :if={@performance.as_of} data-role="performance-as-of">
+        · <%= gettext("computed %{at}", at: Format.utc_instant(@performance.as_of)) %>
+      </span>
+    </p>
+    <%!-- ADR-0024, modification 4: a bucket's accounts count over the whole
+         history, so the series of a view says whose membership it is. --%>
+    <p :if={@scope} class="hint" data-role="composition-label">
+      <%= gettext("Composition as of today") %> —
+      <%= gettext("the view's current bucket membership is applied to the whole history.") %>
+    </p>
     """
   end
 
@@ -1350,23 +1657,56 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp level_label("category"), do: gettext("Categories")
   defp level_label("security"), do: gettext("Securities")
 
-  # Wealth's colours where no sunburst is read: a category's own colour,
-  # else the palette at its place; a security the palette in order; cash,
-  # the unassigned rest and „Other“ their own.
-  defp band_colors(result) do
-    result.bands
-    |> Enum.with_index()
-    |> Map.new(fn {band, index} -> {band.key, band_color(band, index)} end)
+  # Each band's colour (the owner, 2026-11-07): a category the one „Allokation“
+  # draws it in for the same classification and view, so it looks the same in
+  # both widgets; one that is not in it (nothing held today, no target) its
+  # own colour, else the palette at its place. Securities take the palette in
+  # order of size, whatever the sort; under a filter the sub-categories do
+  # too, and „‹name› (direct)“ the colour after them (FR-56, plan D-6, board
+  # 02). Cash, the unassigned rest and „Other“ have their own.
+  defp band_colors(result, view_id) do
+    allocation = allocation_colors(result, view_id)
+    ranks = ranks(result)
+    Map.new(result.bands, &{&1.key, band_color(&1, allocation, ranks)})
   end
 
-  defp band_color(%{kind: :cash}, _index), do: CategoryColors.cash()
-  defp band_color(%{kind: :unclassified}, _index), do: CategoryColors.unassigned()
-  defp band_color(%{kind: :other}, _index), do: :other
+  defp allocation_colors(
+         %{level: :category, category_id: nil, classification: %{id: id}},
+         view_id
+       ) do
+    with %{id: portfolio_id} <- Portfolios.first_portfolio(),
+         {:ok, allocation} <- Allocation.allocation_for(portfolio_id, id, view: view_id) do
+      CategoryColors.by_category(allocation.categories)
+    else
+      _none -> %{}
+    end
+  end
 
-  defp band_color(%{kind: :category} = band, _index),
-    do: Map.get(band, :color) || CategoryColors.at(Map.get(band, :tree_index) || 0)
+  defp allocation_colors(_result, _view_id), do: %{}
 
-  defp band_color(_band, index), do: CategoryColors.at(index)
+  defp ranks(%{bands: bands, category_id: filter}) do
+    ranked = if filter, do: [:security, :category], else: [:security]
+
+    bands
+    |> Enum.filter(&(&1.kind in ranked))
+    |> Enum.sort_by(& &1.name)
+    |> Enum.sort_by(& &1.end_value, {:desc, Decimal})
+    |> Enum.with_index()
+    |> Map.new(fn {band, index} -> {band.key, index} end)
+  end
+
+  defp band_color(%{key: key}, _allocation, ranks) when is_map_key(ranks, key),
+    do: CategoryColors.at(Map.fetch!(ranks, key))
+
+  defp band_color(%{kind: :direct}, _allocation, ranks), do: CategoryColors.at(map_size(ranks))
+  defp band_color(%{kind: :cash}, _allocation, _ranks), do: CategoryColors.cash()
+  defp band_color(%{kind: :unclassified}, _allocation, _ranks), do: CategoryColors.unassigned()
+  defp band_color(%{kind: :other}, _allocation, _ranks), do: :other
+
+  defp band_color(%{kind: :category} = band, allocation, _ranks),
+    do: Map.get(allocation, band.id) || band.color || CategoryColors.at(band.tree_index || 0)
+
+  defp band_color(_band, _allocation, _ranks), do: nil
 
   defp signed_percent(value), do: Format.signed_percent(value)
   defp signed_money(value), do: Format.signed_decimal(value, 2)

@@ -542,25 +542,22 @@ defmodule PortfolixirWeb.DashboardLive do
     # --- S32 W2 begin ---
     |> update(:summary_lines, &Map.filter(&1, other_period))
     # --- S32 W2 end ---
+    |> update(:superseded, &Map.filter(&1, other_period))
     # Sprint 32 W1: the section widgets' reads under the period.
-    |> update(
-      :sections,
-      &Map.reject(&1, fn {{_kind, _scope, period}, _} -> read_under?(period, key) end)
-    )
-    |> update(:asked, fn asked ->
-      Map.reject(asked, fn {_name, asked_key} ->
-        asked_key == key or match?({_scope, ^key}, asked_key) or
-          match?({_kind, _scope, ^key}, asked_key) or
-          match?({_kind, _scope, {^key, _mode, _level}}, asked_key)
-      end)
-    end)
+    |> update(:sections, &Map.reject(&1, fn {read, _answer} -> read_under?(read, key) end))
+    |> update(:asked, &Map.reject(&1, fn {_name, read} -> read_under?(read, key) end))
   end
 
   # --- S32 T4 end ---
 
-  # Sprint 32 W1: a section's read under the period key, „Performance“'s
-  # with its series and level.
-  defp read_under?({period, _mode, _level}, key), do: period == key
+  # Whether the key of a read names the period `key`: a section's with its
+  # kind and scope, „Performance“'s period beside its switches, a widget's
+  # with its scope, or the period alone.
+  defp read_under?({_kind, _scope, switched}, key) when is_tuple(switched),
+    do: elem(switched, 0) == key
+
+  defp read_under?({_kind, _scope, period}, key), do: period == key
+  defp read_under?({_scope, period}, key), do: period == key
   defp read_under?(period, key), do: period == key
 
   # A key of the period vocabulary that resolves today (Sprint 32 T1): a
@@ -1078,6 +1075,10 @@ defmodule PortfolixirWeb.DashboardLive do
         sections: %{},
         # `PerformanceSection.superseded/1` by its scope and period.
         superseded: %{},
+        # Each „Performance“ section's other switches by its id suffix, and
+        # the classifications the last answer named, held while one reads.
+        stack_choices: %{},
+        stack_trees: [],
         # The „Beitrag je Position“ widgets whose „Alle anzeigen“ is open,
         # by their id suffix.
         contribution_open: MapSet.new(),
@@ -1618,7 +1619,8 @@ defmodule PortfolixirWeb.DashboardLive do
   # ADR-0032 §6: what „Performance“ shows until its first read over a scope
   # and a period has landed, looked up once, as the read starts.
   defp hold_superseded(socket, subjects) do
-    for {_name, {"performance", scope, {period, _mode, _level}}} <- subjects, reduce: socket do
+    for {_name, {"performance", scope, {period, _mode, _level, _stack}}} <- subjects,
+        reduce: socket do
       socket ->
         update(socket, :superseded, fn held ->
           Map.put_new_lazy(held, {scope, period}, fn ->
@@ -1633,10 +1635,11 @@ defmodule PortfolixirWeb.DashboardLive do
   defp section?(%{kind: kind}), do: Map.has_key?(@section_kinds, kind)
 
   # A section's read key: its kind, scope and period; „Performance“ at
-  # „Zeile“ also its series and level.
+  # „Zeile“ also its series, its level and what its other switches ask.
   defp section_key(%{kind: "performance"} = item, assigns) do
     state = view_state(assigns, item)
-    {item.kind, item.scope, {item.period, state.mode, state.level}}
+    stack = assigns |> stack_choice(item) |> PerformanceSection.request(state)
+    {item.kind, item.scope, {item.period, state.mode, state.level, stack}}
   end
 
   defp section_key(item, _assigns), do: {item.kind, item.scope, item.period}
@@ -1648,6 +1651,40 @@ defmodule PortfolixirWeb.DashboardLive do
     Map.get_lazy(assigns[:view_states] || %{}, Widget.full_key(item), fn ->
       item[:section_start] || KeptView.of(item.kind, item.size, item.settings)
     end)
+  end
+
+  # What the other switches of a „Performance“ section show: the filter, the
+  # classification, the order and the axis, of this page alone (ADR-0062's
+  # second amendment of 2027-01-01, point 6).
+  defp stack_choice(assigns, item),
+    do: Map.get(assigns[:stack_choices] || %{}, item.uid) || PerformanceSection.first_choice()
+
+  # A press of one of them. A new filter takes the button that had the focus
+  # away, so the focus goes to the place in the path, never to <body>.
+  defp choose_stack(socket, item, params) do
+    before = stack_choice(socket.assigns, item)
+    after_ = PerformanceSection.choose(before, params, drawn_section(socket.assigns, item))
+
+    if after_ == before do
+      socket
+    else
+      socket
+      |> update(:stack_choices, &Map.put(&1, item.uid, after_))
+      |> start_widget_reads()
+      |> focus_place(item, before, after_)
+    end
+  end
+
+  defp focus_place(socket, _item, %{trail: trail}, %{trail: trail}), do: socket
+
+  defp focus_place(socket, item, _before, _after),
+    do: push_event(socket, "focus-into-view", %{id: PerformanceSection.place_id(item.uid)})
+
+  # The answer `item` shows, or nil.
+  defp drawn_section(assigns, item) do
+    item = Widget.with_period(item, assigns.period, false)
+    answer = assigns.sections[section_key(item, assigns)]
+    if is_map(answer), do: answer
   end
 
   # --- S43 V2 begin ---
@@ -1720,8 +1757,8 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S43 V2 end ---
 
-  defp read_section({"performance", scope, {period, mode, level}}, selectors),
-    do: PerformanceSection.read({scope, period, level, mode}, selectors)
+  defp read_section({"performance", scope, {period, mode, level, stack}}, selectors),
+    do: PerformanceSection.read({scope, period, level, mode}, selectors, stack)
 
   defp read_section({kind, scope, nil}, _selectors),
     do: Map.fetch!(@section_kinds, kind).read(scope)
@@ -2078,17 +2115,32 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S45 C end ---
 
   # --- S32 W1 begin ---
+  # FR-56: a filter whose category was deleted in another tab is dropped in
+  # every section that asked for it, which reads again without it.
+  defp land({:section, _kind, _scope, _slot}, key, {:ok, {:gone, left}}, socket) do
+    dropped =
+      for %{kind: "performance", size: "row"} = item <- socket.assigns.items,
+          item = Widget.with_period(item, socket.assigns.period, false),
+          section_key(item, socket.assigns) == key,
+          into: %{} do
+        {item.uid, socket.assigns |> stack_choice(item) |> PerformanceSection.without_gone(left)}
+      end
+
+    socket |> update(:stack_choices, &Map.merge(&1, dropped)) |> start_widget_reads()
+  end
+
   defp land({:section, _kind, _scope, _slot}, key, result, socket) do
     answer = section_answer(result)
 
     socket
     |> update(:sections, &Map.put(&1, key, answer))
     |> update(:superseded, &drop_superseded(&1, key, answer))
+    |> update(:stack_trees, &if(is_map(answer), do: answer[:trees] || &1, else: &1))
   end
 
   # Once a fresh series over the scope and the period has been shown, no
   # switch of the section may bring the superseded one back.
-  defp drop_superseded(held, {"performance", scope, {period, _mode, _level}}, %{}),
+  defp drop_superseded(held, {"performance", scope, {period, _mode, _level, _stack}}, %{}),
     do: Map.put(held, {scope, period}, nil)
 
   defp drop_superseded(held, _key, _answer), do: held
@@ -2916,6 +2968,15 @@ defmodule PortfolixirWeb.DashboardLive do
       else: {:noreply, socket}
   end
 
+  # Its filter, its classification, its order and its value axis: this page's
+  # alone, read again.
+  def handle_event("stack_view", %{"item" => uid} = params, socket) when is_binary(uid) do
+    case drawn_item(socket, "performance" <> uid) do
+      %{size: "row"} = item -> {:noreply, choose_stack(socket, item, params)}
+      _none -> {:noreply, socket}
+    end
+  end
+
   # „Ansicht merken“ (Sprint 43 V2): the view the widget `key` shows, stored
   # in its item; `from` says whether its ⋯ menu or its head was pressed.
   def handle_event("keep_view", %{"item" => key} = params, socket),
@@ -3337,6 +3398,7 @@ defmodule PortfolixirWeb.DashboardLive do
     assign(socket,
       view_states: %{},
       view_kept: nil,
+      stack_choices: %{},
       dips_picks: %{},
       dips_shown: %{},
       allocation_drift_open: %{}
@@ -4240,6 +4302,8 @@ defmodule PortfolixirWeb.DashboardLive do
       # Sprint 32 W1.
       :sections,
       :superseded,
+      :stack_choices,
+      :stack_trees,
       :contribution_open,
       :tile_switches,
       :holdings_columns,
@@ -4753,11 +4817,8 @@ defmodule PortfolixirWeb.DashboardLive do
     assigns =
       assign(assigns,
         state: state,
-        card:
-          Map.get(
-            assigns.sections,
-            {item.kind, item.scope, {assigns.period, state.mode, state.level}}
-          ),
+        choice: stack_choice(assigns, item),
+        card: Map.get(assigns.sections, section_key(%{item | period: assigns.period}, assigns)),
         last: Map.get(assigns.superseded, {item.scope, assigns.period}),
         action: (assigns.board && assigns.board[:path]) || "/",
         kept: benchmark_kept(assigns.page_address),
@@ -4772,6 +4833,8 @@ defmodule PortfolixirWeb.DashboardLive do
       card={@card}
       superseded={@last}
       state={@state}
+      choice={@choice}
+      trees={@stack_trees}
       action={@action}
       kept={@kept}
       keep={@keep}

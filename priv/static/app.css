@@ -6809,11 +6809,13 @@ details[open] > .disclosure-summary .disclosure-chevron {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.stack-crumbs a {
+.stack-crumbs a,
+.stack-crumbs .link-button {
   color: var(--color-accent);
   text-decoration: none;
 }
-.stack-crumbs a:hover {
+.stack-crumbs a:hover,
+.stack-crumbs .link-button:hover {
   text-decoration: underline;
 }
 .stack-crumbs__sep {
@@ -6905,10 +6907,26 @@ details[open] > .disclosure-summary .disclosure-chevron {
 .stack-legend__name {
   overflow-wrap: anywhere;
 }
-.stack-legend__drill {
+.stack-legend__drill,
+.stack-legend .stack-legend__drill {
   color: var(--color-text);
+  text-align: start;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
+}
+/* A category's name opens it, and so does a place in the path over the
+   chart: a thumb gets 44 px there, so the rows grow with them. */
+@media (pointer: coarse), (width < 600px) {
+  .stack-legend .stack-legend__drill,
+  .stack-crumbs :is(a, .link-button) {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .stack-legend tr:has(.stack-legend__drill) > td {
+    padding-block: 0;
+  }
 }
 .stack-legend__chevron {
   margin-left: 4px;
@@ -22752,6 +22770,12 @@ th .table-sort.dips-sort {
     flex: 1 1 min-content;
     color: var(--color-text);
     font-size: 16px;
+  }
+
+  /* A legend's 44 px link takes the row's padding, so the row is no taller
+     than one without. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr .stack-legend__drill {
+    margin-block: calc(-1 * var(--space-2));
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-lead] {

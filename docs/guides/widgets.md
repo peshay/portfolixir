@@ -351,11 +351,21 @@ after a booking the section shows the last known series, named as superseded
 with the bookings it holds, until the new one is there. If the new one fails,
 the old one stays under an alert that says so.
 
+At the categories a press on a band, a line or a name in the table under the
+chart filters the **Row** to that category, or to what is assigned to none
+(#1620): its subcategories, its securities at the level of the securities, its
+own line at the total. The path above the chart leads back up. Beside it stand
+the classification the categories come from and the order, by size or by
+change. The value series at the total has a switch of its axis: the window's
+own span, which the mark at its foot says does not start at 0, or from 0, on
+the same axis as the stack.
+
 Pressing a switch of the **Row** changes this page only and stores nothing.
 To have the section open that way from now on, press **Keep view** beside
 the switches (Sprint 43): it stands there while the switches differ from
 what the section opens with, and the next page, on any device, opens with
-the view you kept. The
+the view you kept. That is the series and the level; the filter, the
+classification, the order and the axis are for this look. The
 [handbook](/handbook/overview-and-dashboards.html#overview-page) has the
 rules.
 
