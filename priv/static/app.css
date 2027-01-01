@@ -23876,3 +23876,9 @@ th .table-sort.dips-sort {
     font-size: 12px;
   }
 }
+
+/* An amount without cents (`Figures.whole_amount/1`). */
+.whole-amount {
+  position: relative;
+  white-space: nowrap;
+}

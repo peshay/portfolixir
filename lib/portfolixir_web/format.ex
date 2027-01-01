@@ -12,8 +12,8 @@ defmodule PortfolixirWeb.Format do
   everywhere else (ADR-0003); rounding happens only here.
 
   **The privacy mode** (Sprint 26 P1, I22; `PortfolixirWeb.PrivacyMode`):
-  while it is on for the rendering process, `money/2`, `native_amount/2`,
-  `exact/2`, `decimal/3` and `signed_decimal/3` return the one constant
+  while it is on for the rendering process, `money/2`, `whole_money/2`,
+  `native_amount/2`, `exact/2`, `decimal/3` and `signed_decimal/3` return the one constant
   placeholder instead of the figure, whatever it is — they render amounts
   and quantities, so they hide unless told otherwise. A figure that is no
   amount and no quantity (a ratio, a rate, a percent axis, a size) is
@@ -35,18 +35,20 @@ defmodule PortfolixirWeb.Format do
   """
   def money(value, locale \\ nil)
 
-  def money(%Decimal{} = value, locale) do
-    if PrivacyMode.on?(), do: PrivacyMode.hidden(), else: money_text(value, locale)
-  end
+  def money(%Decimal{} = value, locale), do: amount(value, 2, locale)
 
   def money(_value, _locale), do: "—"
 
-  defp money_text(value, locale) do
-    value
-    |> Decimal.round(2)
-    |> unsigned_zero()
-    |> Decimal.to_string(:normal)
-    |> localize(locale || current_locale())
+  defp amount(value, places, locale) do
+    if PrivacyMode.on?() do
+      PrivacyMode.hidden()
+    else
+      value
+      |> Decimal.round(places)
+      |> unsigned_zero()
+      |> Decimal.to_string(:normal)
+      |> localize(locale || current_locale())
+    end
   end
 
   @doc """
@@ -76,6 +78,24 @@ defmodule PortfolixirWeb.Format do
       amount: value |> Decimal.div(1_000_000) |> decimal(places)
     )
   end
+
+  @doc """
+  An amount in whole units, for an overview (ADR-0062's third amendment of
+  2027-01-01, point 2: no cents there), e.g. `1.753.898` (de) or `1,753,898`
+  (en). The exact amount is to stand within reach: `Dashboard.Figures`
+  draws the two together (`whole_amount/1`). Otherwise as `money/2`.
+  """
+  @spec whole_money(term(), String.t() | nil) :: String.t() | PrivacyMode.Hidden.t()
+  def whole_money(value, locale \\ nil)
+  def whole_money(%Decimal{} = value, locale), do: amount(value, 0, locale)
+  def whole_money(_value, _locale), do: "—"
+
+  @doc """
+  `whole_money/2` with the sign it is displayed with (`displayed_sign/2` at no
+  places): `+142.978`, and `0` from either side for under half a unit.
+  """
+  @spec signed_whole_money(term(), String.t() | nil) :: String.t() | PrivacyMode.Hidden.t()
+  def signed_whole_money(value, locale \\ nil), do: signed_decimal(value, 0, locale)
 
   @doc """
   An amount as a machine-readable attribute value (a bar's total, a band's
