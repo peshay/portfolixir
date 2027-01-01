@@ -9,6 +9,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # of the second dashboard_anatomy_kinds_test.exs. Synthetic data only.
   use PortfolixirWeb.ConnCase, async: true
 
+  import Phoenix.LiveViewTest, only: [assert_push_event: 3, render_click: 3]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
 
   import Portfolixir.WorldFixtures,
@@ -29,7 +30,17 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, node!: 2, open: 2, text: 2, text: 3, texts: 2]
+    only: [
+      attribute: 3,
+      classes: 2,
+      click: 2,
+      document: 1,
+      node!: 2,
+      open: 2,
+      text: 2,
+      text: 3,
+      texts: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -125,11 +136,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
   # User story:
   # As the operator reading „Allokation und Drift“,
-  # I want actual and target as two bars, each category with its weights, its
-  # drift and the arithmetic to its target, and the largest drifts one level
-  # down as rows of their own,
-  # so that I see the deviation at a glance and where inside a category it
-  # sits, in the figures my agent reads.
+  # I want actual and target as two bars, and each category with its weights,
+  # its drift and the arithmetic to its target,
+  # so that I see the deviation at a glance, in the figures my agent reads.
   #
   # Acceptance criteria:
   # - Held and planned: Global 50 % against 30 %, Regional 10 % against 20 %,
@@ -144,12 +153,10 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # - Each share bar draws a part per row, in the table's order, of the
   #   weight the row says and in the colour of its swatch; the table is hidden
   #   from no reader, so no part is named by colour alone.
-  # - „Largest drifts one level down“ lists Global, Small and Micro, the
-  #   largest first, with their drift and arithmetic, and counts Regional.
   # - No word of an order or a verdict, in English or German; the note says
   #   that the arithmetic is display only.
   # - „Edit targets →“ opens the plan editor for the tree and the view read.
-  test "„Allokation und Drift“ draws the allocation read, its bars and its second level",
+  test "„Allokation und Drift“ draws the allocation read and its bars",
        %{conn: conn} do
     world =
       world!("10000", [
@@ -226,34 +233,176 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
       end
     end
 
-    deeper = "#{@drift} [data-role='allocation-drift-deeper"
-    assert text(page, "#{deeper}-heading']") == "Largest drifts one level down"
-    drawn = Floki.find(page, "#{deeper}-row']")
-    assert named(drawn) == ["Global", "Small", "Micro"]
-
-    for row <- drawn do
-      read = Enum.find(answer["categories"], &([&1["name"]] == named([row])))
-      assert text(row, "[data-role='drift-points']") == points(read)
-
-      assert text(row, "[data-role='drift-arithmetic']") ==
-               "#{read["name"]} ≈ #{to_target(read)} EUR"
-    end
-
-    assert text(page, "#{deeper}-rest']") == "and 1 more off target"
-
     assert text(page, "#{@drift} [data-role='allocation-drift-note']") ==
              "≈ to target: display only, no order"
 
     assert attribute(page, "#{@drift} [data-role='allocation-edit-targets']", "href") ==
              "/classifications/#{world.tree.id}?view=total&form=plan"
 
-    german = conn |> open("/?locale=de") |> document()
-    assert text(german, "#{deeper}-heading']") == "Größte Abweichungen darunter"
-    assert text(german, "#{deeper}-rest']") == "und 1 weitere abseits des Ziels"
-
-    for drawn <- [page, german], part <- ["table", "deeper"] do
-      refute text(drawn, "#{@drift} [data-role='allocation-drift-#{part}']") =~ @order_or_verdict
+    for drawn <- [page, conn |> open("/?locale=de") |> document()] do
+      refute text(drawn, "#{@drift} [data-role='allocation-drift-table']") =~ @order_or_verdict
     end
+  end
+
+  # What the widget `within` shows of its open level: the line over the table
+  # (nil at the top) and the rows' names.
+  defp level(view, within \\ @drift) do
+    page = document(view)
+
+    {page |> texts("#{within} [data-role='allocation-drift-here']") |> List.first(),
+     page |> Floki.find("#{within} [data-role='allocation-drift-row']") |> named()}
+  end
+
+  defp open_category(view, name, within \\ @drift),
+    do: click(view, "#{within} [data-role='allocation-drift-open'][title='#{name}']")
+
+  defp back(view, within \\ @drift),
+    do: click(view, "#{within} [data-role='allocation-drift-back']")
+
+  # User story (ADR-0062, amendment of 2026-12-31, point 4):
+  # As the operator who sees a category drift,
+  # I want to open it where it stands, down to its securities, each with its
+  # quantity, its amount, its price and that price's day,
+  # so that I know what the drift is made of without leaving the dashboard.
+  #
+  # Acceptance criteria:
+  # - Core holds 60 % against 45 %: Global in it 40 % against 30 %, with Alpha
+  #   40 % against a target of its own of 30 %; Beta, right in Core, 20 %.
+  # - A press on Core replaces the bars and the table by Global and Beta,
+  #   under a line that names Core with its weights; one on Global by Alpha.
+  #   Back leads to Core, then to the top level with its bars.
+  # - A security's row says the route's `rebalance_quantity` and `drift_value`
+  #   with their signs turned, its `unit_price` and its `price_date`, and „pro
+  #   rata“ where the `hint_basis` is `category_share`.
+  # - The focus goes to the way back, and back to the category that was left.
+  # - Nothing is stored: the page opened anew stands at the top.
+  # - No word of an order or a verdict on any level, in English or German.
+  test "a category opens in place, down to its securities, and leads back", %{conn: conn} do
+    world = world!("10000", [{"Alpha Works", 4000}, {"Beta Lines", 2000}])
+    core = category!(world.tree, "Core")
+    global = category!(world.tree, "Global", parent_id: core.id)
+    [alpha, beta] = world.securities
+    assign!(alpha, global)
+    assign!(beta, core)
+    put_targets!(world, [{core, "0.45"}, {global, "0.3"}, {global, alpha, "0.3"}])
+    cash_target!(world, "0.55")
+    dashboard!("Drift", stacked([{"allocation_drift", "L"}]))
+
+    positions =
+      for category <- allocation(world)["categories"],
+          position <- category["positions"],
+          into: %{},
+          do: {position["security_name"], position}
+
+    assert %{"hint_basis" => "own_target", "unit_price" => "100"} = positions["Alpha Works"]
+    assert %{"hint_basis" => "category_share"} = positions["Beta Lines"]
+
+    view = open(conn, "/")
+    top = level(view)
+    assert top == {nil, ["Core", "Cash"]}
+
+    open_category(view, "Core")
+    in_core = {"Core · Actual 60.0% · Target 45.0%", ["Global", "Beta Lines"]}
+    assert level(view) == in_core
+    assert texts(document(view), "#{@drift} [data-role='drift-share']") == []
+    assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-allocation-drift-back"]})
+
+    open_category(view, "Global")
+    assert level(view) == {"Global · Actual 40.0% · Target 30.0%", ["Alpha Works"]}
+
+    hint = fn view, name ->
+      row = "#{@drift} [data-role='allocation-drift-row'][data-name='#{name}']"
+      page = document(view)
+
+      {text(page, "#{row} [data-role='drift-quantity'] .num"),
+       text(page, "#{@drift} [data-role='allocation-drift-hint'][data-name='#{name}']")}
+    end
+
+    expected = fn name, mark ->
+      read = positions[name]
+      units = read["rebalance_quantity"] |> Decimal.new() |> Decimal.negate()
+
+      {Format.signed_decimal(units, 0),
+       "#{name} #{mark}≈ #{to_target(read)} EUR · price " <>
+         "#{Format.money(Decimal.new(read["unit_price"]))} EUR of #{read["price_date"]}"}
+    end
+
+    assert hint.(view, "Alpha Works") == expected.("Alpha Works", "")
+
+    back(view)
+    assert level(view) == in_core
+    assert hint.(view, "Beta Lines") == expected.("Beta Lines", "pro rata · ")
+
+    opener = "dashboard-allocation-drift-open-#{global.id}"
+    assert_push_event(view, "dashboard-edit-focus", %{ids: [^opener | _], restore: true})
+
+    back(view)
+    assert level(view) == top
+    assert length(Floki.find(document(view), "#{@drift} [data-role='drift-share']")) == 2
+
+    open_category(view, "Core")
+    assert conn |> open("/") |> level() == top
+
+    german = open(conn, "/?locale=de")
+    open_category(german, "Core")
+    page = document(german)
+
+    assert text(page, "#{@drift} [data-role='allocation-drift-here']") ==
+             "Core · Ist 60,0% · Soll 45,0%"
+
+    assert text(page, "#{@drift} [data-role='allocation-drift-hint'][data-name='Beta Lines']") =~
+             ~r/^Beta Lines anteilig · ≈ -\d[\d.,]* EUR · Kurs 100,00 EUR vom \d\d\.\d\d\.\d{4}$/
+
+    assert text(page, "#{@drift} [data-role='allocation-drift-note']") =~
+             "≈ zum Soll: nur Anzeige, kein Auftrag"
+
+    for drawn <- [document(view), page] do
+      refute text(drawn, "#{@drift} [data-role='allocation-drift-table']") =~ @order_or_verdict
+    end
+  end
+
+  # User story:
+  # As the operator with the widget twice on a dashboard, on two views,
+  # I want each to open for itself, and a stray event to change nothing,
+  # so that one widget never moves the other and none shows a level that no
+  # button offers.
+  #
+  # Acceptance criteria:
+  # - Core opened in the second widget leaves the first at the top level, and
+  #   stays open in that widget's full size.
+  # - An id that is no category's, one that is no id, a category with nothing
+  #   below it, a widget that is not there, and the way back at the top level
+  #   change nothing.
+  test "two of the widget open each for itself, and a stray event opens nothing", %{conn: conn} do
+    world = quarters!()
+    empty = category!(world.tree, "Empty")
+    put_targets!(world, [{world.core, "0.5"}, {empty, "0.5"}])
+    dashboard!("Drift", stacked([{"allocation_drift", "L"}, {"allocation_drift", "L"}]))
+    second = "#{@drift}-2"
+    view = open(conn, "/")
+    top = level(view)
+
+    open_category(view, "Core", second)
+    assert {"Core · " <> _weights, ["Alpha Works"]} = opened = level(view, second)
+    assert level(view) == top
+
+    for {event, params} <- [
+          {"open_drift_category", %{"item" => "", "category-id" => "0"}},
+          {"open_drift_category", %{"item" => "", "category-id" => "not an id"}},
+          {"open_drift_category", %{"item" => "", "category-id" => to_string(empty.id)}},
+          {"open_drift_category", %{"item" => "-3", "category-id" => to_string(world.core.id)}},
+          {"leave_drift_category", %{"item" => ""}},
+          {"leave_drift_category", %{"item" => "-3"}}
+        ] do
+      render_click(view, event, params)
+      assert {event, params, level(view), level(view, second)} == {event, params, top, opened}
+    end
+
+    click(view, "#{second} [data-role='widget-full']")
+    assert level(view, second) == opened
+
+    back(view, second)
+    assert level(view, second) == top
   end
 
   # User story:
@@ -265,7 +414,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # - No tree: „No classification to steer by yet.“; nothing is off target
   #   and no plan is named.
   # - A tree with categories and no plan: the table of actual weights and
-  #   „No active plan …“ under both; no share bar and no second level.
+  #   „No active plan …“ under both; no share bar. A category opens without a
+  #   plan too, its securities with their weight alone.
   test "without a tree or a plan both widgets say so", %{conn: conn} do
     world = base_world()
     deposit!(world, "1000", Date.add(Clock.today(), -40))
@@ -285,7 +435,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     buy!(world, alpha, quantity: "5", price: "100", date: Date.add(Clock.today(), -30))
     put_quote!(alpha, Clock.today(), "100")
     assign!(alpha, category!(tree, "Global", parent_id: category!(tree, "Core").id))
-    page = conn |> open("/") |> document()
+    view = open(conn, "/")
+    page = document(view)
 
     assert text(page, "#{@drift} [data-role='allocation-drift-basis']") ==
              "No active plan on Steering: the actual weights alone."
@@ -294,11 +445,15 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
              ["Core", "Cash"]
 
     assert Floki.find(page, "#{@drift} [data-role='drift-share']") == []
-    assert Floki.find(page, "#{@drift} [data-role='allocation-drift-deeper']") == []
     assert text(page, "#{@off_target} [data-role='all-clear']") == all_clear
 
     assert text(page, "#{@off_target} [data-role='attention-basis']") ==
              "View Everything — no active plan on Steering"
+
+    open_category(view, "Core")
+    open_category(view, "Global")
+    assert {"Global · Actual 50.0% · Target — No target", ["Alpha Works"]} = level(view)
+    assert texts(document(view), "#{@drift} [data-role='allocation-drift-hint']") == []
   end
 
   # User story:
@@ -405,8 +560,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   #   targets of Core, Satellite and cash, and the rows off target. Every
   #   level of the tree and cash count, from exactly 5 pp on.
   # - „Abseits des Ziels“ counts them at S and names them at L; „Allokation
-  #   und Drift“ gives each its arithmetic and its footer the count; the route
-  #   answers the same categories for min_drift=0.05.
+  #   und Drift“ marks each on its level and its footer says the count, on
+  #   every level; the route answers the same categories for min_drift=0.05.
   test "both drift widgets count the same rows: every level, inclusive at 5 pp", %{conn: conn} do
     world = quarters!("Equity")
 
@@ -422,7 +577,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
         ] do
       put_targets!(world, [{world.core, core}, {world.satellite, satellite}])
       cash_target!(world, cash)
-      page = conn |> open("/") |> document()
+      view = open(conn, "/")
+      page = document(view)
       count = length(off_target)
 
       assert text(page, "#{@off_target} [data-role='off-target-count'] .widget-figure__value") ==
@@ -434,15 +590,15 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
       assert length(Floki.find(page, "#{list} [data-role='all-clear']")) ==
                if(count == 0, do: 1, else: 0)
 
-      assert page
-             |> Floki.find(
-               "#{@drift} [data-off-target], #{@drift} [data-role='allocation-drift-deeper-row']"
-             )
-             |> named()
-             |> Enum.sort() ==
-               off_target
+      open_category(view, "Equity")
+      levels = [page, document(view)]
 
-      assert text(page, "#{@drift} .widget__foot") =~ "#{count} at ±5 pp or more"
+      assert levels
+             |> Enum.flat_map(&(&1 |> Floki.find("#{@drift} [data-off-target]") |> named()))
+             |> Enum.sort() == off_target
+
+      for level <- levels,
+          do: assert(text(level, "#{@drift} .widget__foot") =~ "#{count} at ±5 pp or more")
 
       assert Enum.sort(Enum.map(allocation(world, "&min_drift=0.05")["categories"], & &1["name"])) ==
                off_target -- ["Cash"]

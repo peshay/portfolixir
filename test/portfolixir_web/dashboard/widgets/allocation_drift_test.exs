@@ -10,6 +10,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
 
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.AllocationDrift
+  alias PortfolixirWeb.PrivacyMode
 
   # A row of the read: its weight and its target in percent, `nil` for a row
   # the plan does not name; the drift their difference, in 10,000 EUR.
@@ -27,16 +28,98 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     }
   end
 
-  # The widget at L over the categories `{name, depth, actual, target}` and
+  # The widget at L over the top-level categories `{name, actual, target}` and
   # the cash's `{actual, target}` of a plan as entered.
-  defp draw(categories, {cash_actual, cash_target}) do
-    card = %{
+  defp draw(categories, cash) do
+    rows =
+      for {{name, actual, target}, id} <- Enum.with_index(categories, 1),
+          do: category(id, name, {actual, target})
+
+    rows |> card(cash) |> render()
+  end
+
+  # A category of the read, under the one `under` names.
+  defp category(id, name, {actual, target}, opts \\ []) do
+    actual
+    |> figures(target)
+    |> Map.merge(%{
+      category_id: id,
+      parent_id: opts[:under],
+      depth: opts[:depth] || if(opts[:under], do: 1, else: 0),
+      name: name,
+      color: nil,
+      positions: opts[:positions] || []
+    })
+  end
+
+  # A position of the read without a target, a price or a hint, but for
+  # what `figures` names.
+  defp position(name, figures \\ []) do
+    Map.merge(
+      %{
+        security_id: System.unique_integer([:positive]),
+        security_name: name,
+        weight: Decimal.new("0.1"),
+        target_weight: nil,
+        drift_target_weight: nil,
+        drift_weight: nil,
+        drift_value: nil,
+        rebalance_quantity: nil,
+        unit_price: nil,
+        hint_basis: nil,
+        held: true,
+        stale: false,
+        quote_date: nil
+      },
+      Map.new(figures, fn
+        {field, value} when is_binary(value) -> {field, Decimal.new(value)}
+        figure -> figure
+      end)
+    )
+  end
+
+  # A position on its own target and one on its category's drift, as the read
+  # answers them.
+  defp own(name, figures \\ []) do
+    position(
+      name,
+      Keyword.merge(
+        [
+          target_weight: "0.15",
+          drift_target_weight: "0.15",
+          drift_weight: "-0.05",
+          drift_value: "-500",
+          rebalance_quantity: "-5",
+          unit_price: "100",
+          hint_basis: :own_target,
+          price_date: ~D[2026-12-30]
+        ],
+        figures
+      )
+    )
+  end
+
+  defp share(name, figures \\ []) do
+    position(
+      name,
+      Keyword.merge(
+        [
+          drift_value: "60",
+          rebalance_quantity: "1.5",
+          unit_price: "40",
+          hint_basis: :category_share,
+          price_date: ~D[2026-12-29]
+        ],
+        figures
+      )
+    )
+  end
+
+  defp card(categories, {cash_actual, cash_target}) do
+    %{
       state: :ok,
       allocation: %{
-        categories:
-          for {name, depth, actual, target} <- categories do
-            Map.merge(figures(actual, target), %{name: name, depth: depth, color: nil})
-          end,
+        categories: categories,
         cash: figures(cash_actual, cash_target),
         has_plan: true,
         base_currency: "EUR"
@@ -46,14 +129,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
       tree: %{id: 1, key: nil, name: "Steering"},
       plan_names: ["Plan"]
     }
-
-    render(card)
   end
 
-  defp render(card) do
+  # The widget at L, or at its full size, with the level `path` names open.
+  defp render(card, path \\ [], full \\ false) do
     [item] = Widget.items([item("allocation_drift", "L", 1, 1)], nil, [])
-    document(render_component(&AllocationDrift.widget/1, item: item, card: card))
+    item = Map.merge(item, %{full: full, full_href: if(full, do: nil, else: "/?full=here")})
+
+    document(render_component(&AllocationDrift.widget/1, item: item, card: card, open: path))
   end
+
+  defp names(page, role),
+    do:
+      page |> Floki.find("[data-role='allocation-drift-#{role}']") |> Floki.attribute("data-name")
 
   # A bar's parts: each its name and its width.
   defp bar(page, of) do
@@ -78,16 +166,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
   #   with a weight of zero or below, draws no part.
   test "the share bars take one scale, the larger sum where a plan is above 100 %" do
     for {plan, categories, cash, actual, target} <- [
-          {"a full plan", [{"Core", 0, "60", "50"}, {"Satellite", 0, "30", "21"}], {"10", "29"},
+          {"a full plan", [{"Core", "60", "50"}, {"Satellite", "30", "21"}], {"10", "29"},
            [{"Core", "60.00%"}, {"Satellite", "30.00%"}, {"Cash", "10.00%"}],
            [{"Core", "50.00%"}, {"Satellite", "21.00%"}, {"Cash", "29.00%"}]},
-          {"above 100 %", [{"Core", 0, "60", "60"}, {"Satellite", 0, "30", "30"}], {"10", "15"},
+          {"above 100 %", [{"Core", "60", "60"}, {"Satellite", "30", "30"}], {"10", "15"},
            [{"Core", "57.14%"}, {"Satellite", "28.57%"}, {"Cash", "9.52%"}],
            [{"Core", "57.14%"}, {"Satellite", "28.57%"}, {"Cash", "14.29%"}]},
           {"a row without a target, cash overdrawn",
-           [{"Core", 0, "70", "80"}, {"Legacy", 0, "20", nil}, {"New", 0, "0", "20"}],
-           {"-10", nil}, [{"Core", "70.00%"}, {"Legacy", "20.00%"}],
-           [{"Core", "80.00%"}, {"New", "20.00%"}]}
+           [{"Core", "70", "80"}, {"Legacy", "20", nil}, {"New", "0", "20"}], {"-10", nil},
+           [{"Core", "70.00%"}, {"Legacy", "20.00%"}], [{"Core", "80.00%"}, {"New", "20.00%"}]}
         ] do
       page = draw(categories, cash)
       assert {plan, bar(page, "actual")} == {plan, actual}
@@ -95,48 +182,257 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     end
   end
 
-  # User story:
-  # As the operator reading which rows below the top level are off target,
-  # I want the largest of them listed and the others counted,
-  # so that the tile lists a deeper row only where it is off target and
-  # leaves none out unsaid.
+  # User story (ADR-0062, amendment of 2026-12-31, point 4):
+  # As the operator who sees a category drift,
+  # I want its name to open it where something is below it,
+  # so that a button never leads to an empty table.
   #
   # Acceptance criteria:
-  # - Each row: the categories below Core, the rows the block lists and the
-  #   line that counts the rest. A category right under the top level is
-  #   listed from 5 pp on, the largest drift first, three at most; a fourth
-  #   one, and one a level further down, is counted.
-  # - A tree without a second level, or with one inside ±5 pp, draws no block.
-  # - Core and cash are on target, so the table gives each an amount of zero,
-  #   also where a row below bears the same name and is off target.
-  test "the block of deeper drifts lists three, counts the rest, and is absent without one" do
-    for {plan, below, listed, rest} <- [
-          {"no second level", [], [], []},
-          {"inside ±5 pp", [{"Global", 1, "50", "46"}, {"Regional", 1, "10", "14.9"}], [], []},
-          {"at 5 pp", [{"Global", 1, "50", "45"}, {"Regional", 1, "10", "14"}], ["Global"], []},
-          {"named as the row above it", [{"Core", 1, "50", "45"}], ["Core"], []},
-          {"four, the third level too",
-           [
-             {"Small", 1, "10", "16"},
-             {"Global", 1, "20", "10"},
-             {"World", 2, "20", "10"},
-             {"Regional", 1, "20", "40"},
-             {"Micro", 1, "10", "2"}
-           ], ["Regional", "Global", "Micro"], ["and 2 more off target"]}
+  # - A category with a subcategory, one with a security held and one with a
+  #   security the plan names and nobody holds are buttons; one with neither,
+  #   and cash, are names.
+  test "a category with something below it is a button, any other row a name" do
+    page =
+      [
+        category(1, "Core", {"50", "50"}),
+        category(2, "Global", {"50", "50"}, under: 1),
+        category(3, "Held", {"20", "20"}, positions: [share("Alpha Works")]),
+        category(4, "Wished", {"0", "10"}, positions: [own("Beta Lines", held: false)]),
+        category(5, "Empty", {"0", "10"})
+      ]
+      |> card({"30", "10"})
+      |> render()
+
+    assert names(page, "row") == ["Core", "Held", "Wished", "Empty", "Cash"]
+
+    assert texts(page, "[data-role='allocation-drift-row'] button [data-name-slot]") ==
+             ~w(Core Held Wished)
+
+    assert Floki.find(page, "[data-role='allocation-drift-level']") == []
+  end
+
+  # User story:
+  # As the operator with a level open while the tree changes,
+  # I want the widget to stand on the nearest level that is still there,
+  # so that it never shows an empty table or another category's rows.
+  #
+  # Acceptance criteria:
+  # - Each row: the path that was opened, from the top, and the level drawn
+  #   with the way back from it; the top level has none.
+  # - A category that is gone gives way to the one it was opened from; so
+  #   does one with nothing below it any more. One moved elsewhere keeps its
+  #   level and leads back to where it now stands.
+  # - The level names the category with its actual weight and its target; the
+  #   table lists its subcategories, then its own securities.
+  test "an open level that is gone gives way to the nearest one there is" do
+    categories = [
+      category(1, "Core", {"60", "50"}, positions: [share("Alpha Works")]),
+      category(2, "Global", {"40", "30"}, under: 1),
+      category(3, "Developed", {"40", nil}, under: 2, depth: 2, positions: [share("Beta Lines")]),
+      category(4, "Emptied", {"0", "10"})
+    ]
+
+    top = {nil, nil, ~w(Core Emptied Cash)}
+
+    core =
+      {"Core · Actual 60.0% · Target 50.0%", "Back to all categories", ["Global", "Alpha Works"]}
+
+    global = {"Global · Actual 40.0% · Target 30.0%", "Back to Core", ["Developed"]}
+
+    developed =
+      {"Developed · Actual 40.0% · Target — No target", "Back to Global", ["Beta Lines"]}
+
+    for {what, path, drawn} <- [
+          {"nothing opened", [], top},
+          {"the first level", [1], core},
+          {"the second", [1, 2], global},
+          {"the third", [1, 2, 3], developed},
+          {"the opened one gone", [1, 2, 99], global},
+          {"it and its parent gone", [1, 98, 99], core},
+          {"all of them gone", [97, 98, 99], top},
+          {"emptied", [4], top},
+          {"moved from a parent that is gone", [99, 2], global}
         ] do
-      page = draw([{"Core", 0, "60", "60"} | below], {"40", "40"})
-      block = "data-role='allocation-drift-deeper"
-      arithmetic = "[data-role='drift-arithmetic']"
-      names = page |> Floki.find("[#{block}-row']") |> Floki.attribute("data-name")
+      page = categories |> card({"40", "40"}) |> render(path)
+      level = Floki.find(page, "[data-role='allocation-drift-level']")
+      back = Floki.find(page, "[data-role='allocation-drift-back']")
 
-      assert {plan, names} == {plan, listed}
+      shown =
+        if level != [], do: text(page, "[data-role='allocation-drift-here']")
 
-      assert {plan, texts(page, "[data-role='allocation-drift-row'] #{arithmetic}")} ==
-               {plan, ["Core ≈ 0.00 EUR", "Cash ≈ 0.00 EUR"]}
-
-      assert {plan, texts(page, "[#{block}-rest']")} == {plan, rest}
-      assert {plan, Floki.find(page, "[#{block}']") == []} == {plan, listed == []}
+      assert {what,
+              {shown, back |> Floki.attribute("aria-label") |> List.first(), names(page, "row")}} ==
+               {what, drawn}
     end
+  end
+
+  # User story (ADR-0062, amendment of 2026-12-31, point 4; ADR-0023):
+  # As the operator on a category's last level,
+  # I want each security's quantity to its target, and under it the amount,
+  # the price and that price's date,
+  # so that I can check the arithmetic, and see where it is only a share.
+  #
+  # Acceptance criteria:
+  # - Each row: a position as the read answers it, then its target, its drift,
+  #   its quantity and the line under them. The quantity and the amount carry
+  #   the drift's sign turned, as the category's amount does.
+  # - A quantity has six decimals at most and no zeros after the last; one
+  #   that rounds to nothing is 0, without a sign.
+  # - „pro rata“ stands where the hint is the category's, and only there.
+  # - A position without a price names its amount and says so; one without a
+  #   hint has neither a quantity nor a line.
+  # - No row reads as an order, and the note says so on this level too, with
+  #   what „pro rata“ means where a row says it.
+  test "a security's row states its quantity, its amount, its price and what they rest on" do
+    for {what, position, drawn} <- [
+          {"its own target", own("Alpha"),
+           {"15.0%", "−5.0 pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-30"}},
+          {"a share of the category's drift", share("Alpha"),
+           {"— No target", "— No drift: the plan sets no target", "-1.5 units",
+            "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
+          {"on its target",
+           own("Alpha", drift_weight: "0", drift_value: "0", rebalance_quantity: "0"),
+           {"15.0%", "0.0 pp", "0 units", "≈ 0.00 EUR · price 100.00 EUR of 2026-12-30"}},
+          {"not held yet", own("Alpha", held: false, price_date: nil, quote_date: ~D[2026-12-28]),
+           {"15.0%", "−5.0 pp", "+5 units", "≈ +500.00 EUR · price 100.00 EUR of 2026-12-28"}},
+          {"a long fraction", share("Alpha", rebalance_quantity: "-0.33333350000"),
+           {"— No target", "— No drift: the plan sets no target", "+0.333334 units",
+            "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
+          {"next to nothing", share("Alpha", rebalance_quantity: "0.0000004"),
+           {"— No target", "— No drift: the plan sets no target", "0 units",
+            "pro rata · ≈ -60.00 EUR · price 40.00 EUR of 2026-12-29"}},
+          {"no price", own("Alpha", rebalance_quantity: nil, unit_price: nil, hint_basis: nil),
+           {"15.0%", "−5.0 pp", "", "≈ +500.00 EUR · no price"}},
+          {"no hint", position("Alpha"),
+           {"— No target", "— No drift: the plan sets no target", "", nil}}
+        ] do
+      page =
+        [category(1, "Core", {"20", "15"}, positions: [position])]
+        |> card({"80", "85"})
+        |> render([1])
+
+      row = "[data-role='allocation-drift-row']"
+
+      cells =
+        for cell <- ~w(drift-target drift-points allocation-drift-arithmetic),
+            do: text(page, "#{row} [data-role='#{cell}']")
+
+      line =
+        page
+        |> texts("[data-role='allocation-drift-hint']")
+        |> List.first()
+
+      quantity = List.last(cells)
+      quantity = if quantity == "", do: "", else: String.replace_prefix(quantity, "Alpha ", "")
+      line = line && String.replace_prefix(line, "Alpha ", "")
+      [target, drift, _quantity] = cells
+      assert {what, {target, drift, quantity, line}} == {what, drawn}
+
+      refute text(page, "[data-role='allocation-drift-table']") =~
+               ~r/\b(buy|sell|order|rebalance|should|recommend)\b/i
+
+      note = "≈ to target: display only, no order"
+      rata = ". “pro rata”: no target of its own, a share of the category's drift by value"
+      hinted? = line != nil
+
+      assert {what, texts(page, "[data-role='allocation-drift-note']")} ==
+               {what,
+                cond do
+                  not hinted? -> []
+                  line =~ "pro rata" -> [note <> rata]
+                  true -> [note]
+                end}
+    end
+  end
+
+  # User story:
+  # As the operator with more categories or securities than a tile holds,
+  # I want the rows left out counted beside a way to all of them,
+  # so that a level never looks complete when it is not.
+  #
+  # Acceptance criteria:
+  # - Each row: a level's subcategories and its securities, and how many rows
+  #   the tile draws, in the level's order. Eight rows of one line fit, a
+  #   security with its line under it is as high as two less a little; where
+  #   they do not all fit, the line that counts them takes a row's room.
+  # - The line says how many of how many, and leads to the full size, which
+  #   draws them all and counts nothing.
+  # - The top level, with cash as its last row, counts the same way.
+  test "a tile draws the rows it holds whole and counts the rest" do
+    for {categories, securities, hint, drawn} <- [
+          {8, 0, :none, 8},
+          {9, 0, :none, 7},
+          {0, 8, :none, 8},
+          {0, 4, :share, 4},
+          {0, 5, :share, 4},
+          {1, 4, :share, 5},
+          {2, 4, :share, 4},
+          {9, 3, :share, 7}
+        ] do
+      below = for n <- 1..categories//1, do: category(n + 1, "Part #{n}", {"1", "1"}, under: 1)
+
+      positions =
+        for n <- 1..securities//1,
+            do: if(hint == :share, do: share("Security #{n}"), else: position("Security #{n}"))
+
+      card = card([category(1, "Core", {"20", "15"}, positions: positions) | below], {"80", "85"})
+      count = categories + securities
+      all = names(render(card, [1], true), "row")
+      page = render(card, [1])
+
+      assert {categories, securities, length(all)} == {categories, securities, count}
+      assert Floki.find(render(card, [1], true), "[data-role='allocation-drift-rest']") == []
+
+      assert {categories, securities, names(page, "row")} ==
+               {categories, securities, Enum.take(all, drawn)}
+
+      line = if drawn < count, do: ["#{drawn} of #{count} rows Show all rows"], else: []
+
+      assert {categories, securities, texts(page, "[data-role='allocation-drift-rest']")} ==
+               {categories, securities, line}
+
+      if line != [],
+        do:
+          assert(
+            page
+            |> Floki.find("[data-role='allocation-drift-rest'] a")
+            |> Floki.attribute("href") == ["/?full=here"]
+          )
+    end
+
+    top = for n <- 1..8, do: {"Category #{n}", "10", "10"}
+    assert text(draw(top, {"20", "20"}), "[data-role='allocation-drift-rest']") =~ "7 of 9 rows"
+  end
+
+  # User story:
+  # As the operator who shows the dashboard with the privacy mode on,
+  # I want a security's quantity, its amount and its price hidden as every
+  # amount is,
+  # so that opening a category tells nobody what I hold.
+  #
+  # Acceptance criteria:
+  # - The quantity, the amount and the price are each a bar, with their unit
+  #   and their currency beside it; no digit of theirs stands in the widget.
+  # - The weights, the drift and the price's date stay.
+  test "in the privacy mode a security's quantity, amount and price are bars" do
+    PrivacyMode.put(true)
+
+    alpha =
+      own("Alpha", drift_value: "-567.89", rebalance_quantity: "-4.321", unit_price: "131.42")
+
+    page =
+      [category(1, "Core", {"20", "15"}, positions: [alpha])]
+      |> card({"80", "85"})
+      |> render([1])
+
+    bars = fn role -> length(Floki.find(page, "[data-role='#{role}'] .pf-mask")) end
+    assert {bars.("drift-quantity"), bars.("allocation-drift-hint")} == {1, 2}
+    refute Floki.raw_html(page) =~ ~r/567|4[.,]32|131/
+
+    assert text(page, "[data-role='allocation-drift-row'] [data-role='drift-points']") ==
+             "−5.0 pp"
+
+    assert text(page, "[data-role='allocation-drift-hint']") =~ "of 2026-12-30"
   end
 
   # User story:
@@ -157,7 +453,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
       page = render(card)
       assert text(page, "[data-role='allocation-drift-#{role}']") == line
 
-      for part <- ~w(shares table deeper note),
+      for part <- ~w(shares table level note),
           do: assert(Floki.find(page, "[data-role='allocation-drift-#{part}']") == [])
     end
   end

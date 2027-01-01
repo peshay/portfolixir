@@ -510,7 +510,8 @@ const ATTACKS = {
       ask: "cuts",
       css: ELLIPSIS,
       break: ({ css }) => {
-        const el = [...document.querySelectorAll("[data-role='dashboard-grid'] [data-name-slot]")].find((n) => n.getClientRects().length > 0 && n.checkVisibility());
+        // The first name longer than the 3rem it is held to.
+        const el = [...document.querySelectorAll("[data-role='dashboard-grid'] [data-name-slot]")].find((n) => n.getBoundingClientRect().width > 64 && n.checkVisibility());
         el.style.cssText += css;
         return el.scrollWidth > el.clientWidth + 1 ? el.closest(".dashboard-widget").id : null;
       }

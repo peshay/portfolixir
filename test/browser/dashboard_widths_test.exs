@@ -236,9 +236,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   1200 px (Sprint 39 W4), and on the narrowest grids, 834 × 1112 and
   #   1024 × 768 beside the sidebar (the S39 closing act, finding 6 of Lane
   #   W: „Abseits des Ziels“ L cut its amounts there); at 1200 px
-  #   „Allokation und Drift“'s deeper
-  #   rows hold an amount of seven digits in either font (the polish
-  #   list's line on them).
+  #   „Allokation und Drift“ holds an amount of seven digits in either font
+  #   (the polish list's line on it).
   # - On the grid no two parts of a sized tile are drawn over each other,
   #   at 1200 px on every dashboard, and at 1200 and 834 px where a note
   #   stands in place of a body: „Abseits des Ziels“ L with every target
@@ -341,8 +340,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   each named against 1200 px, in both fonts; at 393 px a table's
   #   second column and a list row's figure hidden, each named (Sprint 39
   #   W4).
-  # - A deeper row of „Allokation und Drift“ given an amount of 120
-  #   digits at 1200 px: its spill named.
+  # - A row of „Allokation und Drift“ given an amount of 120 digits at
+  #   1200 px: its spill named.
   # - At 1200 px a widget moved onto its neighbour's col, and one drawn a
   #   row taller than its tile: each named.
   # - Under forced colours in the edit mode, the chosen size drawn with
