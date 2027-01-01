@@ -388,7 +388,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   # its name, „Dip“ or „Crash“, its dates and its fall — the running one „seit
   # <Start>, läuft“ and how far the last close is below its high —, its own
   # dates even where it began before the period. The word stands for the name
-  # of a window without one. A manual window has no depth and no fall.
+  # of a window without one. A manual window has no depth and no fall: it says
+  # „manuell“, or its wash would read as a crash's (ADR-0058 §4).
   defp legend(window) do
     dates =
       if window.running,
@@ -402,7 +403,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
 
   defp depth_word(:dip), do: pgettext("crash depth", "Dip")
   defp depth_word(:crash), do: pgettext("crash depth", "Crash")
-  defp depth_word(nil), do: nil
+  defp depth_word(nil), do: pgettext("crash kind", "manual")
 
   defp fall(%{last_decline: %Decimal{} = last} = window) do
     distance = last |> Decimal.abs() |> Format.percent()

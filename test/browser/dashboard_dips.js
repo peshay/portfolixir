@@ -304,7 +304,7 @@ async function presses(page, at) {
   await press(page, option(EXTRA, "universe", "held"));
 
   await entry(page, LARGE, "universe", "catalogue");
-  await said("„Katalog“ in the menu", LARGE, (now) => (now.foot[0].startsWith(args.catalogue - now.names.length + " ") ? [] : ["the foot says „" + now.foot.join(" · ") + "“"]));
+  await said("„Katalog“ in the menu", LARGE, (now) => (now.foot[0] === "heutiger Katalog" && now.foot[1].startsWith(args.catalogue - now.names.length + " ") ? [] : ["the foot says „" + now.foot.join(" · ") + "“"]));
   await entry(page, LARGE, "universe", "held");
   await entry(page, LARGE, "depth", "crash");
   await said("„Ab 10 %“ in the menu", LARGE, (now) => (now.falls === 3 && JSON.stringify(now.sorted) === JSON.stringify(large.sorted) ? [] : ["draws " + now.falls + " falls"]));
@@ -385,6 +385,37 @@ function region(page, root = LARGE) {
   }, root);
 }
 
+// Scrolls the region to its last row and says what does not stay: each head
+// stands at the region's top, over the rows, and the region within the window.
+// A browser may hold a head the table's row spacing below the top; the rows
+// then show above it unless its own shade fills that gap.
+async function pinned(page, root) {
+  await page.evaluate((selector) => {
+    const scroll = document.querySelector(selector + " [data-role='dips-scroll']");
+    scroll.scrollIntoView({ block: "center" });
+    scroll.scrollTop = scroll.scrollHeight;
+  }, root);
+  await drawn(page);
+  return page.evaluate((selector) => {
+    const scroll = document.querySelector(selector + " [data-role='dips-scroll']");
+    const box = scroll.getBoundingClientRect();
+    const findings = [];
+    if (box.height > document.documentElement.clientHeight) findings.push("the table is " + Math.round(box.height) + " px high, so its heads leave the window");
+    if (scroll.scrollHeight - scroll.clientHeight > 1 && scroll.scrollTop === 0) findings.push("the rows do not scroll");
+    for (const head of scroll.querySelectorAll("thead th")) {
+      const r = head.getBoundingClientRect();
+      const words = head.textContent.replace(/\s+/g, " ").trim();
+      if (r.top < box.top - 1 || r.bottom > box.bottom) findings.push("the head „" + words + "“ has left");
+      const shade = getComputedStyle(head).boxShadow.match(/0px (-\d+(?:\.\d+)?)px 0px 0px/);
+      if (r.top - box.top > (shade ? -parseFloat(shade[1]) : 0) + 0.5) findings.push("a row shows above the head „" + words + "“");
+      const x = r.left + r.width / 2;
+      if (x > box.left && x < box.right && !document.elementFromPoint(x, r.top + r.height / 2)?.closest("thead")) findings.push("a row stands over the head „" + words + "“");
+    }
+    scroll.scrollTop = 0;
+    return findings;
+  }, root);
+}
+
 async function full(page, at, width) {
   const step = async (what, wrong) => file("full", at + ", " + what, wrong);
   // Under a finger on the grid the icon yields to the ⋯ menu's entry.
@@ -417,6 +448,9 @@ async function full(page, at, width) {
     ...(before.width >= 640 && Math.abs(after.counts[1] - before.counts[1]) > 1 ? ["the count moved"] : []),
     ...(before.more > 0 && after.at === 0 ? ["nothing scrolled"] : [])
   ]);
+
+  const down = await pinned(page, LARGE);
+  await step("scrolled to the last security", down);
 
   const last = LARGE + " thead [data-key]:nth-last-child(2) button";
   const first = LARGE + " thead [data-key]:nth-child(2) button";
@@ -471,6 +505,8 @@ async function risk(page, at, width) {
   const offers = (await page.locator(all).textContent()).trim();
   await press(page, all);
   await step("„" + offers + "“", (now) => (offers === "Alle " + args.catalogue + " Wertpapiere zeigen" && now.rows === args.catalogue ? [] : ["draws " + now.rows + " securities"]));
+  const down = await pinned(page, root);
+  await step("scrolled to the last security", () => down);
   const line = "[data-role='crash-window']";
   const before = await page.locator(line).textContent();
   const dip = await page.locator("#crash-window optgroup option").first().getAttribute("value");

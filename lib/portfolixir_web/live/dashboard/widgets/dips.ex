@@ -195,15 +195,22 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
         true -> @windows
       end
 
+    hidden = if ready, do: assigns.card.securities - shown, else: 0
+
+    chosen =
+      if assigns.item.size == "L" and not full, do: chosen(assigns.view, assigns.pick), else: []
+
+    basis = basis(assigns.view.mode, assigns.pick.universe)
+
     assigns =
       assign(assigns,
+        foot: chosen ++ if(hidden > 0, do: [left_out(hidden)], else: []) ++ (basis -- chosen),
         uid: assigns.item.uid,
         key: Widget.full_key(assigns.item),
         universe: assigns.pick.universe,
         ready: ready,
         head: assigns.item.size != "L",
-        falls: falls,
-        hidden: if(ready, do: assigns.card.securities - shown, else: 0)
+        falls: falls
       )
 
     ~H"""
@@ -238,8 +245,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
       <.comparison id={"dashboard-dips-table" <> @uid} card={@card} view={@view} universe={@universe} falls={@falls} item={@key} />
       <:foot :if={@ready}>
         <span class="dips-foot" data-role="dips-foot">
-          <span :if={@hidden > 0} class="dips-foot__part"><%= left_out(@hidden) %></span>
-          <span :for={part <- basis(@view.mode, @universe)} class="dips-foot__part"><%= part %></span>
+          <span :for={part <- @foot} class="dips-foot__part"><%= part %></span>
         </span>
       </:foot>
     </Widget.frame>
@@ -441,6 +447,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Dips do
   defp empty(_no_row, _depth, "catalogue"), do: gettext("No other security in the catalogue.")
 
   defp empty(_no_row, _depth, _held), do: gettext("No other security is held today.")
+
+  # What an L shows that it does not open with. Its switches are in the ⋯ menu,
+  # so its foot names the choice first, where no width cuts it off.
+  defp chosen(view, pick) do
+    depth = if view.depth == "crash", do: [pgettext("crash depth", "From 10%")], else: []
+    if pick.universe == "catalogue", do: depth ++ [securities("catalogue")], else: depth
+  end
 
   defp left_out(count),
     do: ngettext("%{count} more · at full size", "%{count} more · at full size", count)

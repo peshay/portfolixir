@@ -285,9 +285,9 @@ loss, a warning as one line rather than a box, and a footer of one line.
   over the widget's period with every fall that lies in it shaded in red: a
   crash from 10 % below the last high, a dip from 5 %, paler. Each is named
   with its dates and how deep it went, the running one also with how far
-  the last close is below its high ("last close 3.0% below the high"). The
-  switch "From 5% · From 10%" leaves the dips out; the page keeps it until
-  you load it again. A dip inside a crash that has not recovered is not a
+  the last close is below its high ("last close 3.0% below the high"); a
+  window you drew by hand says "manual". The switch "From 5% · From 10%"
+  leaves the dips out; the page keeps it until you load it again. A dip inside a crash that has not recovered is not a
   window of its own, since the high is the same one. The widget follows the
   dashboard's period, so a copy pinned to 1M is the zoom. Its windows are
   `GET /api/v1/crashes?min_depth=dip`'s, its line the quotes route's
@@ -303,8 +303,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   size draws every security and up to twenty falls and counts over those. Its
   switches choose the table, the falls from 5 % or from 10 % and the
   securities, held today (the dashboard's view) or the whole catalogue; at L
-  the last two stand in the ⋯ menu. **Keep view** stores the table and the
-  depth. A column's head sorts. The same table stands on the
+  the last two stand in the ⋯ menu, and its foot begins with what you chose
+  there. **Keep view** stores the table and the depth. A column's head sorts. The same table stands on the
   [Risk tab](/handbook/risk.html#crashes), which says what each cell and the
   count mean; an agent reads it as `GET /api/v1/crashes/comparison`.
   It took the place of **Crashes compared** and **Rebounders after crashes**:

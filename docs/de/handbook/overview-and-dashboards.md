@@ -317,8 +317,9 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   hinterlegt: ab 10 % unter dem letzten Hoch ein Crash, ab 5 % ein Dip,
   blasser. Jeder ist mit seinen Daten und seiner Tiefe benannt, der laufende
   auch damit, wie weit der letzte Schlusskurs unter seinem Hoch liegt
-  („zuletzt 3,0% unter dem Hoch“). Der Schalter „Ab 5 % · Ab 10 %“ lässt die
-  Dips weg; er gilt bis zum nächsten Laden der Seite. Ein Dip innerhalb
+  („zuletzt 3,0% unter dem Hoch“); ein von Hand gezeichnetes Fenster sagt
+  „manuell“. Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg; er gilt bis
+  zum nächsten Laden der Seite. Ein Dip innerhalb
   eines Crashs, der noch nicht erholt ist, ist kein eigenes Fenster, denn
   das Hoch ist dasselbe. Das Widget folgt dem Zeitraum des Dashboards, eine
   auf 1M festgepinnte Kopie ist also der Zoom. Seine Fenster sind die von
@@ -337,7 +338,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   zwanzig Rückgänge und zählt über diese. Seine Schalter wählen die Tabelle,
   die Rückgänge ab 5 % oder ab 10 % und die Wertpapiere, heute gehaltene (die
   der Ansicht des Dashboards) oder den ganzen Katalog; in L stehen die beiden
-  letzten im Menü ⋯. **Ansicht merken** speichert die Tabelle und die Tiefe.
+  letzten im Menü ⋯, und die Fußzeile beginnt mit dem, was du dort gewählt
+  hast. **Ansicht merken** speichert die Tabelle und die Tiefe.
   Ein Spaltenkopf sortiert. Dieselbe Tabelle steht im
   [Risiko-Tab](/de/handbook/risk.html#crashes), dort steht auch, was jede
   Zelle und die Zählung sagen; ein Agent liest sie mit

@@ -790,8 +790,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   fonts; at 700 px a figure dropped from the first full size that
   #   prints one: named against 393 px, in both fonts.
   # - Sprint 44 W2: the region the falls scroll in, out of the keyboard's
-  #   reach: named as any other that scrolls; not to be scrolled: named as
-  #   cutting its parts.
+  #   reach: named as any other that scrolls; not to be scrolled, sideways or
+  #   down: named as cutting its parts.
   test "the walk names a cut full size, a flat plot, a table beside its plot and a dropped figure",
        %{found: %{full_attack: result}} do
     assert result["ok"] == true, inspect(result)
@@ -808,9 +808,11 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"transparent", "700 px", "shows the figures"},
           {"faint", "834 px", " rows, at 393 px"},
           {"stacked", "1200 px", " rows, at 393 px"},
-          # Sprint 44 W2: the falls' region without its focus, and locked.
+          # Sprint 44 W2: the falls' region without its focus, and locked, in
+          # its width and in its height.
           {"unreached", "393 x 852", "scrolls sideways inside its tile"},
           {"locked", "1200 x 900", "cuts "},
+          {"sealed", "700 x 900", "cuts "},
           # Finding 4: a part drawn at 60 % by `transform` at 393 px.
           {"scaled", "393 x 852", "holds a text under 12 px"},
           # Finding 1: a tile clipped by `clip-path`, a list by `contain`.
