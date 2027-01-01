@@ -105,7 +105,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
       item={@item}
       title={Widgets.title("monthly_returns")}
       scope_label={@scope_label}
-      wide_slot="body"
     >
       <:info><%= gettext("Each cell is the time-weighted return of a calendar month, from the close before its first day to the close of its last, out of the walk “Performance” draws. Money paid in or out moves it neither way. GET /api/v1/performance with calendar=true.") %></:info>
       <:info><%= gettext("The year's return is the product of its months, never their sum. In money a month is its end value less its start value less what was paid in and out, and the year their sum.") %></:info>

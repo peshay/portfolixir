@@ -877,7 +877,8 @@ volle Größe.
   und Drift), „Regeln bearbeiten →“ (Eigene Regeln), „Neuer Snapshot →“
   (Snapshot-Liste, und Snapshots, solange keiner existiert),
   „Vergleichen →“ (Snapshots), „Wertpapiere prüfen →“ (Datenqualität),
-  „Abrechnungen bearbeiten →“ (Erfasste Abrechnungen) und „Wechselkurse
+  „Abrechnungen bearbeiten →“ (Erfasste Abrechnungen), „Buchungen
+  bearbeiten →“ (Handelsaktivität) und „Wechselkurse
   nachladen →“ (die vier Abschnitte von Cashflow, in denen ein fehlender
   Kurs etwas auslässt). Seit Sprint 42
   öffnet ein Link zu einem Formular dieses Formular auf seiner Seite,

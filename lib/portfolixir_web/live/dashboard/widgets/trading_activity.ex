@@ -1,0 +1,297 @@
+defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
+  @moduledoc """
+  The widget „Handelsaktivität“ `trading_activity` (ADR-0063 §2; board
+  `ux-design-2027-01-01-sprint45/01` ②): what was bought and sold in each
+  calendar month of the period. Its one read is `Portfolixir.Portfolios.
+  TradingActivity.for_view/2`, which `GET /api/v1/trading_activity` and
+  `GET /api/v1/views/:view_id/trading_activity` answer for the same parameters,
+  in the first portfolio's base currency, as the widgets beside it.
+
+  The buys stand over the zero line and the sells under it, on one scale
+  (`ChartPlot.month_bars/1`), their sums in words above. Its switch „Volumen ·
+  Anzahl“ turns both between what was booked and how many bookings there were;
+  it is the page's, never stored. Always months, never weeks: a week's trades of
+  one operator are mostly none.
+
+  An M has its sums in whole units, both on one line; an L has them to the cent
+  and says what the trades cost and what was delivered; „Zeile“ and the full
+  size hold the months with a trade in a table too. The newest bookings are not listed: a
+  widget is one read, and the list where one is corrected is the page the foot
+  leads to.
+  """
+  use Phoenix.Component
+  use Gettext, backend: PortfolixirWeb.Gettext
+
+  alias Portfolixir.Buckets
+  alias Portfolixir.Clock
+  alias Portfolixir.Dashboards.Widgets
+  alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.TradingActivity
+  alias PortfolixirWeb.Api.V1.PeriodParam
+  alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Components.ChartPlot
+  alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PrivacyMode
+
+  @choices ~w(volume count)
+
+  @doc "What its switch offers, the first the one it opens on."
+  @spec choices() :: [String.t()]
+  def choices, do: @choices
+
+  @doc """
+  The trades of the scope `view_id` (nil: Everything) over the dashboard period
+  `period`, or `:error`. A view that vanished meanwhile reads Everything.
+  """
+  @spec read(integer() | nil, String.t()) :: map() | :error
+  def read(view_id, period) do
+    base_currency =
+      case Portfolios.first_portfolio() do
+        %{base_currency_code: code} -> code
+        nil -> "EUR"
+      end
+
+    view = view_id && Buckets.get_view(view_id)
+
+    with {:ok, params} <- Widgets.source_params("trading_activity", period, Clock.today()),
+         {:ok, term} <- PeriodParam.resolve(params),
+         {:ok, activity} <-
+           TradingActivity.for_view(view && view.id, period: term, base_currency: base_currency) do
+      activity
+    else
+      _refused -> :error
+    end
+  end
+
+  attr(:item, :map, required: true)
+  attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
+  attr(:shown, :string, required: true, doc: "one of `choices/0`")
+  attr(:scope_label, :string, default: nil)
+
+  def widget(assigns) do
+    full? = assigns.item.size == "row" or Map.get(assigns.item, :full, false)
+
+    assigns =
+      assign(assigns,
+        id: "dashboard-trading-activity" <> assigns.item.uid,
+        key: Widget.full_key(assigns.item),
+        traded?: traded?(assigns.card),
+        large?: full? or assigns.item.size == "L",
+        full?: full?
+      )
+
+    ~H"""
+    <Widget.frame
+      id={@id}
+      item={@item}
+      title={Widgets.title("trading_activity")}
+      scope_label={@scope_label}
+      action_href="/transactions"
+      action_label={gettext("Edit transactions →")}
+      action_role="trading-transactions"
+    >
+      <:info><%= gettext("A buy and a sell count at quantity times price, converted at the rate stored for the booking's own day. GET /api/v1/trading_activity with the period's parameters.") %></:info>
+      <:info><%= gettext("Fees and taxes stand beside the sums and are in neither. Deliveries are counted apart; a split and a transfer between two depots do not appear.") %></:info>
+      <:info><%= gettext("A trade without a rate for its day is counted and is in no sum.") %></:info>
+      <:switch>
+        <Widget.tile_switch item={@key} label={gettext("Show")} options={options()} chosen={@shown} />
+      </:switch>
+      <div class="trading">
+        <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="trading-skeleton"></p>
+        <p :if={@card && not @traded?} class="hint" data-role="trading-empty"><%= empty(@card) %></p>
+        <%= if @traded? do %>
+          <p class="trading__sums">
+            <span :for={side <- [:up, :down]} class="trading__sum" data-role="trading-sum"><span class={"trading__swatch is-#{side}"} aria-hidden="true"></span><%= side_word(side) %> <b class="num"><.sum card={@card} side={side} shown={@shown} places={if @large?, do: 2, else: 0} /></b></span>
+          </p>
+          <div class="trading__plot" data-plot-slot>
+            <ChartPlot.month_bars
+              id={@id <> "-plot"}
+              label={plot_label(@card)}
+              unit={if @shown == "count", do: :count, else: :money}
+              steps={if @large?, do: 4, else: 2}
+              months={Enum.map(@card.months, &plot_month(&1, @card, @shown))}
+            />
+          </div>
+        <% end %>
+        <Widget.companions :if={@traded? and @large?}>
+          <:cell label={gettext("Fees")}><.amount value={@card.totals.fees} card={@card} /></:cell>
+          <:cell label={gettext("Taxes")}><.amount value={@card.totals.taxes} card={@card} /></:cell>
+          <:cell label={gettext("Delivered in")}><%= @card.totals.deliveries_in %></:cell>
+          <:cell label={gettext("Delivered out")}><%= @card.totals.deliveries_out %></:cell>
+        </Widget.companions>
+        <.months_table :if={@traded? and @full?} id={@id <> "-months"} card={@card} />
+      </div>
+      <:warning :if={@traded? and @card.excluded.count > 0} role="trading-excluded"><%= excluded(@card.excluded) %></:warning>
+      <:foot :if={@traded? and @large?}><span><%= gettext("per month") %></span></:foot>
+    </Widget.frame>
+    """
+  end
+
+  defp traded?(%{totals: totals}), do: trades?(totals)
+  defp traded?(_no_answer), do: false
+
+  defp trades?(figures), do: figures.buy_count + figures.sell_count > 0
+
+  defp empty(:error), do: gettext("Couldn't load the trading activity.")
+  defp empty(_no_trade), do: gettext("Nothing bought or sold in this period.")
+
+  defp options,
+    do: [
+      {"volume", pgettext("trading activity", "Volume")},
+      {"count", pgettext("trading activity", "Count")}
+    ]
+
+  defp side_word(:up), do: pgettext("trading activity", "Buys")
+  defp side_word(:down), do: pgettext("trading activity", "Sells")
+
+  defp figure(figures, :up, "volume"), do: figures.buys
+  defp figure(figures, :down, "volume"), do: figures.sells
+  defp figure(figures, :up, "count"), do: figures.buy_count
+  defp figure(figures, :down, "count"), do: figures.sell_count
+
+  attr(:card, :map, required: true)
+  attr(:side, :atom, required: true)
+  attr(:shown, :string, required: true)
+  attr(:places, :integer, required: true)
+
+  defp sum(assigns) do
+    assigns = assign(assigns, :figure, figure(assigns.card.totals, assigns.side, assigns.shown))
+
+    ~H"""
+    <%= if @shown == "count" do %><%= @figure %><% else %><.amount value={@figure} card={@card} places={@places} /><% end %>
+    """
+  end
+
+  attr(:value, :any, required: true)
+  attr(:card, :map, required: true)
+  attr(:places, :integer, default: 2)
+
+  defp amount(assigns), do: ~H"<%= Format.decimal(@value, @places) %> <%= @card.base_currency %>"
+
+  defp excluded(%{count: count, currencies: currencies}) do
+    ngettext(
+      "%{count} transaction without an exchange rate (%{currencies})",
+      "%{count} transactions without an exchange rate (%{currencies})",
+      count,
+      currencies: Enum.join(currencies, ", ")
+    )
+  end
+
+  defp plot_label(card) do
+    gettext("Buys and sells per month, %{from} to %{to}",
+      from: Format.month(hd(card.months).month),
+      to: Format.month(List.last(card.months).month)
+    )
+  end
+
+  defp plot_month(month, card, shown) do
+    %{
+      month: month.month,
+      up: Decimal.new(figure(month, :up, shown)),
+      down: Decimal.new(figure(month, :down, shown)),
+      title: month_title(month, card)
+    }
+  end
+
+  # Both figures of both sides, whichever is drawn. A tooltip is text alone,
+  # which the privacy mode's bar is not: it keeps the number of trades there
+  # and names no volume, as the years' bars do.
+  defp month_title(month, card) do
+    sides =
+      for side <- [:up, :down] do
+        volume =
+          if PrivacyMode.on?(),
+            do: "",
+            else: "#{Format.money(figure(month, side, "volume"))} #{card.base_currency} "
+
+        "#{side_word(side)} #{volume}(#{figure(month, side, "count")})"
+      end
+
+    days =
+      if month.partial,
+        do: [
+          gettext("%{days} of %{days_in_month} days",
+            days: month.partial.days,
+            days_in_month: month.partial.days_in_month
+          )
+        ],
+        else: []
+
+    Format.month(month.month) <> ": " <> Enum.join(sides ++ days, ", ")
+  end
+
+  attr(:id, :string, required: true)
+  attr(:card, :map, required: true)
+
+  # The plot draws every month; a row of dashes would only make the table long.
+  defp months_table(assigns) do
+    {listed, left_out} = Enum.split_with(assigns.card.months, &trades?/1)
+
+    assigns =
+      assign(assigns,
+        listed: Enum.reverse(listed),
+        left_out: length(left_out),
+        columns: columns(assigns.card)
+      )
+
+    ~H"""
+    <details id={@id} class="perf-table-disclosure" phx-hook="DisclosureState">
+      <summary class="disclosure-summary">
+        <AppShell.icon name={:chevron_right} size={12} class="disclosure-chevron" />
+        <%= gettext("Data as table") %>
+      </summary>
+      <div class="data-table-wrapper">
+        <table class="perf-data-table" data-role="trading-table" data-rows>
+          <caption class="sr-only"><%= gettext("Buys and sells per month") %></caption>
+          <thead>
+            <tr>
+              <th scope="col"><%= gettext("Month") %></th>
+              <th :for={{label, _key} <- @columns} scope="col" class="num"><%= label %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr :for={month <- @listed}>
+              <th scope="row"><%= Format.month(month.month) %></th>
+              <.cell :for={{label, key} <- @columns} label={label} value={Map.fetch!(month, key)} />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p :if={@left_out > 0} class="hint" data-role="trading-left-out"><%= ngettext("%{count} month without a trade is not listed", "%{count} months without a trade are not listed", @left_out) %></p>
+    </details>
+    """
+  end
+
+  defp columns(card) do
+    [
+      {in_currency(side_word(:up), card), :buys},
+      {in_currency(side_word(:down), card), :sells},
+      {gettext("Number of buys"), :buy_count},
+      {gettext("Number of sells"), :sell_count},
+      {in_currency(gettext("Fees"), card), :fees},
+      {in_currency(gettext("Taxes"), card), :taxes}
+    ]
+  end
+
+  attr(:label, :string, required: true)
+  attr(:value, :any, required: true)
+
+  # A zero is a dash, as in the sections of „Cashflow“, and on a phone's row not
+  # drawn (`data-none`).
+  defp cell(assigns) do
+    assigns = assign(assigns, :none?, zero?(assigns.value))
+
+    ~H"""
+    <td class="num" data-label={@label} data-none={@none?}><%= if @none? do %><span class="matrix-zero">–</span><% else %><%= cell_text(@value) %><% end %></td>
+    """
+  end
+
+  defp zero?(count) when is_integer(count), do: count == 0
+  defp zero?(amount), do: Format.displayed_sign(amount, 2) == :zero
+
+  defp cell_text(count) when is_integer(count), do: count
+  defp cell_text(amount), do: Format.money(amount)
+
+  defp in_currency(word, card), do: "#{word} (#{card.base_currency})"
+end

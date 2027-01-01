@@ -210,6 +210,9 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
     {".accent-dot-coral, .accent-current-dot-coral", "color-accent-coral"} => @swatch,
     {".chart-ma-50", "color-accent-teal"} => @series,
     {".chart-ma-200", "color-accent-coral"} => @series,
+    {":root, [data-theme], [data-accent]", "color-accent-violet"} =>
+      "--chart-buy of the chart language: teal and coral are the gain's and the loss's colour, " <>
+        "and a buy is neither, whichever accent is picked (ADR-0063 §2)",
     {".alert-error", "color-accent-coral-soft"} =>
       "the problem tint, written before --color-danger-soft named the role"
   }

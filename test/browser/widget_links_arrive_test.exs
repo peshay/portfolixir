@@ -31,6 +31,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use ExUnit.Case, async: false, group: :dashboards
 
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
   import Portfolixir.WorldFixtures, only: [book_cash!: 5]
 
@@ -53,7 +54,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   @register "test/invariants/widget_foot_links_test.exs"
 
   # Each link the register excuses: the German label the operator clicks,
-  # the register's kind and label, the starter that holds the kind,
+  # the register's kind and label, the starter that holds the kind (`links!/1`
+  # makes a dashboard for the one on no starter),
   # and what it arrives at: a form's first field (`form: true`), with the
   # line the form names its scope by (`beside`), or the heading or first
   # element of the editor or list its reason names.
@@ -226,6 +228,15 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       starter: "allocation_targets",
       kind: "summary_line",
       target: "#kpi-total"
+    },
+    %{
+      name: "Buchungen bearbeiten →",
+      label: "Edit transactions →",
+      # On no starter: a dashboard of its own (`links!/1`).
+      starter: "trades",
+      kind: "trading_activity",
+      # The list where a booking is corrected and deleted.
+      target: "#transaction-history-heading"
     }
   ]
 
@@ -279,8 +290,12 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     {:ok, %{stored: stored}} = Starters.seed()
     assert "taxes" in stored and "overview" in stored
 
+    trades = dashboard!("Trades", [item("trading_activity", "L", 1, 1)])
+
     paths =
-      Map.new(Dashboards.list_dashboards(), &{&1.template_key, "/dashboards/#{&1.id}"})
+      Dashboards.list_dashboards()
+      |> Map.new(&{&1.template_key, "/dashboards/#{&1.id}"})
+      |> Map.put("trades", "/dashboards/#{trades.id}?period=max")
 
     for link <- @links,
         Map.get(link, :new, false) == new,

@@ -12171,6 +12171,7 @@ phone too, its tables as rows.*
 | Wertentwicklung (`performance`) | S · L · XL · Zeile | headed „Rendite“ · f the period's TTWROR · l its basis · c the course in miniature · ft „Ganze Ansicht →“ | — | f the TTWROR and the end value · b the value's course with its lowest and highest value *(Replaced by the amendment of 2026-12-09.)* | headed „Wertentwicklung nach Kategorien“ · b the course stacked by category with its legend *(Replaced by the amendment of 2026-12-09.)* |
 | Tops und Flops (`movers`) | S · M · L | f the highest price return · l its name · c the lowest as one row · ft „In Vermögen →“ | no figure: b from the figure's track, the three highest and the three lowest price returns with their bars | h the switch „Kursrendite · Beitrag“ · b the highest and the lowest, four a half with their bars, „+n weitere“ *(Replaced by the amendment of 2026-12-09.)* | — |
 | Rendite je Monat (`monthly_returns`) | L · Zeile | — | — | h the switch „in % · in €“ · b a table of the newest four years, each its figure and two rows of six months, a shaded cell a month · ft „ganze Jahre“, how many years are left out, what „*“ marks *(Added by the amendment of ADR-0062 of 2027-01-01, Sprint 45 H4.)* | — |
+| Handelsaktivität (`trading_activity`) | M · L · Zeile | — | h the switch „Volumen · Anzahl“ · b both sums in words, a bar a month up for the buys and down for the sells · ft „je Monat“ | + c fees, taxes, deliveries in and out | — |
 | Snapshots (`snapshots`) | S · M | f the real TTWROR since the latest snapshot · l its date and how many · c the course in miniature · ft „Vergleichen →“ | f the same, 34 px · l „seitdem“, the date and the snapshot's name · c the frozen holdings' return, the trading costs since, the securities left out | — | — |
 | Allokation und Drift (`allocation_drift`) | L | — | — | no figure: b the top level's table, Ist, Soll, Drift with its bar, „≈ zum Soll“ · ft the plan, „Ziele bearbeiten →“ *(Replaced by the amendment of 2026-12-09.)* | — |
 | Crashes im Vergleich (`crashes`) | L | — | — | h the switch „Im Depot · Katalog“ · b the windows' table: name and dates, the benchmark's fall, the lowest return with its name, „Erholt“ · ft the benchmark, „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | — |
@@ -12680,6 +12681,8 @@ rules) was never written here; it is gone, with no caller left.
 | `--chart-part-edge` | `1.5px` | a part's full-colour edge |
 | `--chart-part-hover` | `0.62` | the wash under the pointer: a band that sets a filter, a piece of the ring |
 | `--chart-part-other` | `var(--color-chart-other)` | „Sonstige“, the stack's rest band and its edge |
+| `--chart-buy` | `var(--color-accent-violet)` | a month's buys, whatever the accent is *(Sprint 45 H5)* |
+| `--chart-sell` | `var(--color-text-muted)` | a month's sells *(Sprint 45 H5)* |
 | `--chart-span` | `var(--color-danger)` | a crash window's wash and edges; its legend swatch |
 | `--chart-span-wash` | `0.12` | a span's and a box's wash |
 | `--chart-span-running-wash` | `0.2` | a running span's and a running box's wash |
@@ -14082,8 +14085,34 @@ table of Sprint 44 with the years as rows and the months as columns.
   nothing for one before the first booking or after today, „*“ after a month in
   part, explained in the foot.
 - **L** draws the newest four years, „Zeile“ and the full size every one.
+- **It has no figure of its own, so its body starts on the figure's track** (no
+  `wide_slot`), as that of „Handelsaktivität“ does: in the body's track a tile
+  with a figure beside it pushed the last year over the foot.
 - **A switch that shows one read another way** is `Widget.tile_switch/1`: the
   page holds what is chosen, by the item, and stores nothing.
 - **The gate**: `test/browser/dashboard_months.js` measures it at six widths in
   both fonts with amounts of up to seven figures, and the contrast of every step
   in both themes.
+
+### Bars both ways
+
+„Handelsaktivität“ (`trading_activity`,
+`PortfolixirWeb.Dashboard.Widgets.TradingActivity`,
+`ChartPlot.month_bars/1`) draws two amounts of a month over and under one zero
+line.
+
+- **One scale for both directions**, its values without a sign: the side says
+  which figure a bar is, and a bar of the same height is the same amount.
+- **The colours are roles of their own**, `--chart-buy` and `--chart-sell`, and
+  follow no accent: two of the three accents are the gain's and the loss's
+  colour, and a buy is neither.
+- **Every month has its slot**, one without a trade an empty one; the slot holds
+  the tooltip. A bar takes 64 % of it, and one under a hundredth of the plot
+  keeps a line of 1 px, so a small trade beside a large one is still seen.
+- **A count's hairlines are whole.**
+- **An M under a warning's line** in a dashboard of less than 840 px is a
+  miniature, the bars without their axes: its head takes two lines there.
+- **Its table lists the months with a buy or a sell**, a zero in one the quiet dash of
+  the Cash flow sections, and a line under it counts the months left out.
+- **The sums stand in words over the plot** with the bars' swatches, which are its
+  legend. The same gate measures them, the plot's height and both colours' 3:1.

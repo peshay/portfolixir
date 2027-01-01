@@ -44,6 +44,7 @@ defmodule Portfolixir.LocalizationTest do
     "at most %{days} days old" => @fixed,
     "within %{days} days" => @fixed,
     "the statement is %{days} days old" => "said only past 90 days",
+    "%{days} of %{days_in_month} days" => "the days of a calendar month, 28 to 31",
     "The file has %{n} rows" => @past_the_limit,
     "The file expands to %{n} entries" => @past_the_limit,
     "while %{benchmark} closes lower" => "a verb, of the benchmark",

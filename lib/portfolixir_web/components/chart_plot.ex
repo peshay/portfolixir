@@ -411,6 +411,142 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   defp coord_2(value), do: :erlang.float_to_binary(value * 1.0, decimals: 2)
   # --- S38 K3 end ---
 
+  # --- S45 H5 begin ---
+  # A month's bar takes this share of its slot, and a few months no more than
+  # this much of the plot.
+  @month_bar 0.64
+  @widest_bar 60.0
+  # A bar under a hundredth of the plot takes an outline (`is-least`): a small
+  # amount beside a large one would read as none.
+  @least_bar 10.0
+
+  attr(:id, :string, required: true)
+  attr(:label, :string, required: true, doc: "the accessible name, what the plot shows")
+
+  attr(:months, :list,
+    required: true,
+    doc:
+      "`%{month: Date.t(), up: Decimal.t(), down: Decimal.t(), title: String.t()}` in date " <>
+        "order, without a hole: `month` its first day, the two figures never negative"
+  )
+
+  attr(:unit, :atom, required: true, doc: "`:money` or `:count`")
+  attr(:steps, :integer, default: @y_ticks, doc: "about how many steps the values take")
+
+  @doc """
+  The months of a period, each with a bar over the zero line and one under it,
+  on one scale (ADR-0063 §2), in the frame of `frame/1`. Its values carry no
+  sign: the side says which figure a bar is. Each month's slot carries its
+  `title`, so a month without a bar names itself too.
+  """
+  def month_bars(assigns) do
+    %{months: months, unit: unit} = assigns
+    highest = fn side -> months |> Enum.map(&Decimal.to_float(&1[side])) |> Enum.max() end
+    {lo, hi, {values, step}} = both_ways(highest.(:up), highest.(:down), unit, assigns.steps)
+    y = &((hi - &1) / (hi - lo) * @box)
+    slot = @box / length(months)
+    width = min(slot * @month_bar, @widest_bar)
+
+    bars =
+      for {month, index} <- Enum.with_index(months) do
+        left = index * slot
+
+        %{
+          month: month.month,
+          title: month.title,
+          slot: coord_2(left),
+          x: coord_2(left + (slot - width) / 2),
+          up: height(month.up, hi - lo),
+          down: height(month.down, hi - lo)
+        }
+      end
+
+    ticks =
+      for value <- values,
+          do: %{y: y.(value), text: bare_text(value, step, unit), zero: value == 0.0}
+
+    assigns =
+      assign(assigns,
+        bars: bars,
+        ticks: ticks,
+        names: month_names(months),
+        slot: coord_2(slot),
+        width: coord_2(width),
+        zero: y.(0.0),
+        least: @least_bar,
+        box: @box
+      )
+
+    ~H"""
+    <.frame id={@id} label={@label} chart="months" ticks={@ticks} names={@names}>
+      <g :for={bar <- @bars} data-role="plot-month" data-month={bar.month |> Date.to_iso8601() |> String.slice(0, 7)}>
+        <title><%= bar.title %></title>
+        <rect class="chart-plot__month" x={bar.slot} y="0" width={@slot} height={@box} />
+        <rect
+          :if={bar.up}
+          class={["chart-plot__bar is-up", bar.up < @least && "is-least"]}
+          x={bar.x}
+          y={coord_2(@zero - bar.up)}
+          width={@width}
+          height={coord_2(bar.up)}
+          data-role="plot-bar"
+          data-side="up"
+        />
+        <rect
+          :if={bar.down}
+          class={["chart-plot__bar is-down", bar.down < @least && "is-least"]}
+          x={bar.x}
+          y={coord_2(@zero)}
+          width={@width}
+          height={coord_2(bar.down)}
+          data-role="plot-bar"
+          data-side="down"
+        />
+      </g>
+    </.frame>
+    """
+  end
+
+  defp both_ways(up, down, :money, steps),
+    do: ChartAxis.plot_ticks(-down, up, from_zero: true, count: steps)
+
+  # A count's hairlines are whole: where the usual steps would cut one, fewer.
+  defp both_ways(up, down, :count, steps) do
+    Enum.find_value(steps..1//-1, fn count ->
+      {_lo, _hi, {_values, step}} =
+        axis = ChartAxis.plot_ticks(-down, up, from_zero: true, count: count, min_step: 1.0)
+
+      if step == Float.round(step), do: axis
+    end)
+  end
+
+  defp bare_text(value, step, unit) do
+    if unit == :money and PrivacyMode.on?(),
+      do: "",
+      else: value |> abs() |> Decimal.from_float() |> Format.plain_decimal(ChartAxis.places(step))
+  end
+
+  defp height(%Decimal{} = value, span) do
+    if Decimal.gt?(value, 0), do: Decimal.to_float(value) / span * @box
+  end
+
+  # As many names as a plot holds, each under the middle of its month; none so
+  # near the end that it would stand over the tile's edge.
+  defp month_names(months) do
+    count = length(months)
+    step = month_step(count)
+
+    for {%{month: month}, index} <- Enum.with_index(months),
+        rem(month.year * 12 + month.month - 1, step) == 0,
+        text = month_text(month, step, count > 18),
+        text != "",
+        at = (index + 0.5) / count * 100,
+        at < 97,
+        do: %{at: at, text: text, rest: ""}
+  end
+
+  # --- S45 H5 end ---
+
   # -- the geometry ---------------------------------------------------------------
 
   # nil with fewer than two points that are numbers (the caller's empty
@@ -655,14 +791,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
 
     if days > 62 do
       months = div(days, 30) + 1
-      # Up to a century a step, so the count stays at `@x_ticks` for any
-      # span (the closing act: „Max“ read 1910 … 2010, eleven dates).
-      step =
-        Enum.find(
-          [1, 2, 3, 4, 6, 12, 24, 36, 60, 120, 240, 300, 600],
-          1200,
-          &(div(months, &1) <= @x_ticks)
-        )
+      step = month_step(months)
 
       first
       |> month_starts(last)
@@ -675,6 +804,16 @@ defmodule PortfolixirWeb.Components.ChartPlot do
           date = Date.add(first, offset),
           do: {date, day_text(date)}
     end
+  end
+
+  # Up to a century a step, so the count stays at `@x_ticks` for any span
+  # (the Sprint 38 closing act: „Max“ read 1910 … 2010, eleven dates).
+  defp month_step(months) do
+    Enum.find(
+      [1, 2, 3, 4, 6, 12, 24, 36, 60, 120, 240, 300, 600],
+      1200,
+      &(div(months, &1) <= @x_ticks)
+    )
   end
 
   defp month_starts(first, last) do

@@ -18302,6 +18302,19 @@ th .table-sort.dips-sort {
   color: var(--color-danger);
 }
 
+/* Off the grid a year and its figure head their months in the phone's type,
+   and „in €“ is as wide as a thumb's target (ADR-0062's amendment of
+   2026-12-10, point 6). */
+@container dashboard (width < 720px) {
+  .months-table :is(.months-table__year, .months-table__total) {
+    font-size: 15px;
+  }
+
+  .dashboard-widget[data-widget-kind="monthly_returns"] .widget__switch .segmented-control__option {
+    min-width: 44px;
+  }
+}
+
 /* A hidden amount no wider than a cell. */
 .months-cell .pf-mask {
   width: 2.4em;
@@ -18419,6 +18432,93 @@ th .table-sort.dips-sort {
   }
 }
 /* --- S45 H4 end --- */
+
+/* --- S45 H5 begin --- */
+/* „Handelsaktivität“ (board ux-design-2027-01-01-sprint45/01 ②): the sums in
+   words over the plot, which takes what its tile leaves it; under a dashboard
+   of 720 px, and in „Zeile“, it has a height of its own. */
+.trading {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.trading > * {
+  flex: none;
+  margin: 0;
+}
+
+/* In its column at the right, under the figures. */
+.trading .perf-data-table .matrix-zero {
+  display: inline;
+}
+
+.trading__sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: 13px;
+}
+
+.trading__sum {
+  white-space: nowrap;
+}
+
+.trading__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-1);
+  border-radius: 2px;
+}
+
+.trading > .trading__plot {
+  display: grid;
+  height: 240px;
+}
+
+@container dashboard (width < 720px) {
+  .trading > .trading__plot {
+    height: 160px;
+  }
+}
+
+@container dashboard (width >= 720px) {
+  .dashboard-widget[data-widget-kind="trading_activity"] > .widget__wide {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dashboard-widget:not(.widget--row, .is-full) .trading > .trading__plot {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+
+  /* An M's head takes two lines under 400 px: its sums stand close over the
+     plot, so the plot keeps its height there too. */
+  .dashboard-widget[data-size="M"]:not(.is-full) .trading {
+    gap: var(--space-1);
+  }
+
+  .dashboard-widget[data-size="M"]:not(.is-full) .trading__sums {
+    gap: 0 var(--space-3);
+    font-size: 12px;
+  }
+
+  /* With a warning's line in its foot as well, such an M is a miniature: the
+     bars without their axes. The sums stand over them, and a month's tooltip
+     names it with its figures. */
+  @container dashboard (width < 840px) {
+    .dashboard-widget[data-size="M"]:not(.is-full):has([data-role="trading-excluded"]) :is(.chart-plot__x, .chart-plot__y) {
+      display: none;
+    }
+  }
+}
+/* --- S45 H5 end --- */
 
 /* --- S44 W2 begin --- */
 /* The whole table (`DipsTable`, `falls: :all`): each fall as wide as its
@@ -20887,7 +20987,8 @@ th .table-sort.dips-sort {
   .widget-bar__fill,
   .income-share,
   .income-share__fill,
-  .years-plot__swatch {
+  .years-plot__swatch,
+  .trading__swatch {
     forced-color-adjust: none;
   }
 }
@@ -21056,6 +21157,52 @@ th .table-sort.dips-sort {
   background: var(--chart-series);
 }
 /* --- S45 C end --- */
+/* --- S45 H5 begin --- */
+/* „Handelsaktivität“ (`ChartPlot.month_bars/1`; board
+   ux-design-2027-01-01-sprint45/01 ②): a month's buys over the zero line, its
+   sells under it. Both colours stay whatever the accent is: two accents are
+   the gain's and the loss's colour, and a buy is neither. */
+:root,
+[data-theme],
+[data-accent] {
+  --chart-buy: var(--color-accent-violet);
+  --chart-sell: var(--color-text-muted);
+}
+
+/* A month's slot, drawn only under the pointer: it holds the tooltip. */
+.chart-plot__month {
+  fill: transparent;
+}
+
+.chart-plot__bar.is-up {
+  fill: var(--chart-buy);
+}
+
+.chart-plot__bar.is-down {
+  fill: var(--chart-sell);
+}
+
+.chart-plot__bar.is-least {
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-plot__bar.is-up.is-least {
+  stroke: var(--chart-buy);
+}
+
+.chart-plot__bar.is-down.is-least {
+  stroke: var(--chart-sell);
+}
+
+.trading__swatch.is-up {
+  background: var(--chart-buy);
+}
+
+.trading__swatch.is-down {
+  background: var(--chart-sell);
+}
+/* --- S45 H5 end --- */
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */

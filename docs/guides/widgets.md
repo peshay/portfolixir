@@ -113,7 +113,8 @@ its full size already.
   is stored and nothing is written to the audit journal.
 - A footer leads only to a form or a worklist: "Edit targets →", "Edit
   rules →", "New snapshot →", "Compare →", "Check securities →", "Edit
-  statements →" and "Fetch exchange rates →". A link to a form opens its
+  statements →", "Edit transactions →" and "Fetch exchange rates →". A
+  link to a form opens its
   page with the form open (Sprint 42): "New snapshot →" the Snapshots
   page's form, "Edit targets →" the plan editor of the classification,
   "Record a statement →" and "Record an allowance order →" the Tax page's
@@ -142,6 +143,9 @@ amendment of 2026-12-08):
   every width, and its type never scales.
 - A **signed bar** under a list's rows grows from its zero mark, to the
   right for a plus and to the left for a minus.
+- **Bars of months** ("Trading activity") stand on one zero line, one
+  amount upwards and one downwards on the same scale. Violet is a buy and
+  grey a sell, whatever your accent is; neither is a gain or a loss.
 - In the **privacy mode** an axis of amounts keeps its lines and shows no
   value.
 
@@ -469,6 +473,57 @@ With `calendar=true` both answer the months and years the widget draws.
 <picture>
 <source srcset="/assets/widgets/monthly_returns-row-dark.png 2x" media="(prefers-color-scheme: dark)">
 <img srcset="/assets/widgets/monthly_returns-row-light.png 2x" src="/assets/widgets/monthly_returns-row-light.png" alt="Monthly returns at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+## Trading activity
+
+`trading_activity` · sizes M, L, Row
+
+What was bought and sold in each month of the period above the dashboard:
+the buys upwards, the sells downwards, on one scale, with both sums in
+words above. The switch in its head turns the bars and the sums between
+the volume, quantity times price, and the number of transactions; nothing
+of it is stored. A bar's tooltip has both figures of its month.
+
+A trade in another currency counts at the rate of its own day. One without
+a rate for that day is in the number and in no sum, and a line says how
+many there are and in which currency. Fees and taxes are in neither sum.
+Deliveries in and out are counted apart; a split and a transfer between
+two depots do not appear.
+
+**M** draws the sums in whole units and the bars; **L** has the sums to
+the cent and adds the fees, the taxes and the deliveries; **Row** and the
+full size hold the months in a table as well, under "Data as table": each
+with a buy or a sell, and a line for how many are left out.
+"Edit transactions →" leads to the list where a transaction is corrected.
+
+**Source:**
+
+- `GET /api/v1/trading_activity`
+- `GET /api/v1/views/:view_id/trading_activity`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/trading_activity-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/trading_activity-m-light.png 2x" src="/assets/widgets/trading_activity-m-light.png" alt="Trading activity at M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/trading_activity-l-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/trading_activity-l-light.png 2x" src="/assets/widgets/trading_activity-l-light.png" alt="Trading activity at L" loading="lazy">
+</picture>
+<figcaption>L</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/trading_activity-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/trading_activity-row-light.png 2x" src="/assets/widgets/trading_activity-row-light.png" alt="Trading activity at Row" loading="lazy">
 </picture>
 <figcaption>Row</figcaption>
 </figure>

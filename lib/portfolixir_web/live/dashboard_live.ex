@@ -129,6 +129,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.TaxBudget, as: TaxBudgetWidget
   alias PortfolixirWeb.Dashboard.Widgets.TaxScope
   alias PortfolixirWeb.Dashboard.Widgets.TaxStatements, as: TaxStatementsWidget
+  alias PortfolixirWeb.Dashboard.Widgets.TradingActivity, as: TradingActivityWidget
   alias PortfolixirWeb.DateInput
   alias PortfolixirWeb.DeletePreviewDialog
   alias PortfolixirWeb.ExcludedSales
@@ -1544,12 +1545,13 @@ defmodule PortfolixirWeb.DashboardLive do
     "contribution" => ContributionWidget,
     "positions" => PositionsWidget,
     "cash_accounts" => CashAccountsWidget,
-    "monthly_returns" => MonthlyReturnsWidget
+    "monthly_returns" => MonthlyReturnsWidget,
+    "trading_activity" => TradingActivityWidget
   }
 
   # The kinds whose head holds a `Widget.tile_switch/1`: what it offers is
   # their `choices/0`.
-  @switched_kinds %{"monthly_returns" => MonthlyReturnsWidget}
+  @switched_kinds Map.take(@section_kinds, ~w(monthly_returns trading_activity))
 
   defp tile_choices(%{kind: kind}) do
     case Map.fetch(@switched_kinds, kind) do
@@ -5100,6 +5102,18 @@ defmodule PortfolixirWeb.DashboardLive do
 
     ~H"""
     <MonthlyReturnsWidget.widget item={@item} card={@card} unit={@unit} scope_label={scope_label(@item, @views)} />
+    """
+  end
+
+  defp widget(%{item: %{kind: "trading_activity"} = item} = assigns) do
+    assigns =
+      assign(assigns,
+        card: Map.get(assigns.sections, {item.kind, item.scope, assigns.period}),
+        shown: tile_choice(assigns, item)
+      )
+
+    ~H"""
+    <TradingActivityWidget.widget item={@item} card={@card} shown={@shown} scope_label={scope_label(@item, @views)} />
     """
   end
 
