@@ -2,8 +2,9 @@
 // "Figures: one set of rules"; driven by figure_edges_test.exs, which seeds the
 // review seed and passes dashboards that together hold every kind in every size).
 // Each dashboard is opened once in German and drawn at three widths in Inter
-// and in DejaVu Sans, as it loads and with its entries and disclosures open;
-// in English at one width. Of every tile it asks:
+// and in DejaVu Sans, as it loads and with its entries and disclosures open,
+// then under a finger in the two windows of the folding phone; in English at one
+// width. Of every tile it asks:
 //
 // - edges: the figures of one group end at one right edge (0.5 px). It finds the
 //   groups itself: a column of a table (a row of one turned on its side, whose
@@ -12,6 +13,9 @@
 //   takes `data-figure-edge`, which groups what a component draws apart. It asks
 //   again with every second figure a digit longer, so figures that happen to be
 //   equally wide hide nothing. A heat map's stand in the middle of their cells.
+// - level: a name and the figures beside it, in a row of a table or a list, stand
+//   on one line (2 px): a figure's middle is that of the name's first line, of the
+//   whole name as it is drawn or of the name with its note.
 // - running: no two figures in one text with a „·“, a „/“ or a comma between.
 // - outside: no text is cut but a name that ends in an ellipsis, nothing leaves
 //   its tile, and nothing in it scrolls sideways.
@@ -30,7 +34,7 @@
 const { launchChromium } = require("./launch");
 const { eachFont } = require("./fonts");
 const { leave, settle, visit } = require("./settle");
-const { resize, undone } = require("./walk");
+const { resize, touch, undone } = require("./walk");
 
 const { base_url: base, ids } = JSON.parse(process.argv[2]);
 // A phone, a folding phone opened beside the unfolded menu and a desk: a
@@ -40,6 +44,12 @@ const WINDOWS = [
   { width: 951, height: 900 },
   { width: 1200, height: 900 }
 ];
+// The folding phone as it is held, closed and open, where a finger's targets of
+// 44 px make the rows taller than a mouse's.
+const HELD = [
+  { width: 382, height: 580 },
+  { width: 951, height: 537 }
+];
 
 // What the rules name on the page as it stands, tile by tile; with `longer`,
 // every second figure of a group is a digit longer first. Marks a figure of each
@@ -48,6 +58,7 @@ function look(page, { longer = false } = {}) {
   return page.evaluate((longer) => {
     for (const el of document.querySelectorAll("[data-walk-kept]")) delete el.dataset.walkKept;
     const TOLERANCE = 0.5;
+    const LEVEL = 2;
     const DIGITS = "(?:\\d{1,3}(?:[.,\u00a0\u202f’']\\d{3})+|\\d+)(?:[.,]\\d+)?";
     const UNIT = "(?:%|‰|Pp|pp|EUR|€|USD|\\$|CHF|BTC|x|×)(?![\\p{L}])";
     const SIGN = "[+\\-−±]";
@@ -117,9 +128,13 @@ function look(page, { longer = false } = {}) {
         if (boxes.some(({ box: by }) => Math.min(box.bottom, by.bottom) - Math.max(box.top, by.top) <= 1)) continue;
         const by = boxes.find((cutter) => cutter.el !== tile);
         const cut = by && (box.left < by.box.left - 1 || box.right > by.box.right + 1) ? by.style : null;
+        // A name of two lines at most has its others under the box that ends it.
+        const drawn = rects.filter((rect) => !by || rect.bottom <= by.box.bottom + 1);
+        const first = around(drawn.filter((rect) => rect.top < rects[0].bottom - 1));
+        Object.assign(box, { top: around(drawn).top, bottom: around(drawn).bottom });
         if (by) Object.assign(box, { left: Math.max(box.left, by.box.left), right: Math.min(box.right, by.box.right) });
         const figure = FIGURE.test(text) && !el.closest("button, select");
-        all.push({ text, el, node: walker.currentNode, box, cut, svg: el.closest("svg") !== null, figure, inked: box.right > box.left });
+        all.push({ text, el, node: walker.currentNode, box, first, cut, svg: el.closest("svg") !== null, figure, inked: box.right > box.left });
       }
       return all;
     };
@@ -200,6 +215,41 @@ function look(page, { longer = false } = {}) {
       return groups;
     };
 
+    // The rows of a tile with a name and figures beside it, each as the texts of
+    // its name, the name first and its note after it, and the figures: a table's,
+    // whose first cell has the name, and a list's.
+    const rowsOf = (tile, leaves) => {
+      const rows = [];
+      const level = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+      const over = (a, b) => a.bottom <= b.top + 1 && a.left < b.right && b.left < a.right;
+      const worded = (leaf) => /\p{L}{2}/u.test(leaf.text) && !leaf.figure;
+      const add = (kind, name, figures) => figures.length > 0 && rows.push({ kind, name, figures });
+      for (const row of tile.querySelectorAll("table > :is(tbody, tfoot) > tr")) {
+        const [first, ...others] = [...row.cells].filter(shown).map((cell) => ({ cell, ...cell.getBoundingClientRect().toJSON() }));
+        const inside = (cell) => leaves.filter((leaf) => cell.contains(leaf.el));
+        const name = first ? inside(first.cell) : [];
+        if (!name.some(worded) || name.some((leaf) => leaf.figure)) continue;
+        // A figure under another one of its row stands beside no name.
+        const beside = others.filter((cell) => level(cell, first) && !others.some((other) => over(other, cell)));
+        add("column", name.slice(name.findIndex(worded)), beside.flatMap(({ cell }) => inside(cell).filter((leaf) => leaf.figure)));
+      }
+      const loose = leaves.filter((leaf) => !leaf.el.closest("table"));
+      for (const parent of tile.querySelectorAll("*")) {
+        if (parent.children.length < 2 || parent.closest("table, svg")) continue;
+        for (const repeated of Map.groupBy([...parent.children].filter(shown), named).values()) {
+          if (repeated.length < 2) continue;
+          for (const row of repeated) {
+            const inside = loose.filter((leaf) => row.contains(leaf.el));
+            const name = inside.find(worded);
+            if (!name) continue;
+            const notes = inside.filter((leaf) => over(name.box, leaf.box) && leaf.box.left <= name.box.left + 1);
+            add("list", [name, ...notes], inside.filter((leaf) => leaf.figure && leaf.box.left >= name.box.right - 1 && level(leaf.box, name.box)));
+          }
+        }
+      }
+      return rows;
+    };
+
     const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")];
     if (longer) {
       for (const tile of tiles) {
@@ -208,8 +258,8 @@ function look(page, { longer = false } = {}) {
       }
     }
     return tiles.map((tile) => {
-      const findings = { edges: [], running: [], outside: [], minus: [], drawn: [] };
-      const asked = { edges: 0, running: 0, outside: 0, minus: 0, drawn: 1 };
+      const findings = { edges: [], level: [], running: [], outside: [], minus: [], drawn: [] };
+      const asked = { edges: 0, level: 0, running: 0, outside: 0, minus: 0, drawn: 1 };
       const all = texts(tile);
       const leaves = all.filter((leaf) => leaf.inked && !leaf.svg);
       const frame = tile.getBoundingClientRect();
@@ -228,6 +278,18 @@ function look(page, { longer = false } = {}) {
         }
         if ((!stacked || members.every((member) => member.worded)) && spread(members.map((member) => member.left)) <= TOLERANCE) continue;
         findings.edges.push(what + ": " + members.slice(0, 4).map((member) => quote(member.text) + " ends at " + (member.right - frame.left).toFixed(1)).join(", ") + (members.length > 4 ? ", …" : ""));
+      }
+
+      // A figure on its name's line: not above or below it.
+      const middle = (box) => (box.top + box.bottom) / 2;
+      for (const { kind, name, figures } of rowsOf(tile, leaves)) {
+        const lines = [name[0].first, name[0].box, around(name.map((leaf) => leaf.box))].map(middle);
+        for (const figure of figures) {
+          asked.level += 1;
+          const off = lines.map((line) => middle(figure.box) - line).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+          if (Math.abs(off) <= LEVEL) figure.el.dataset.walkKept = (figure.el.dataset.walkKept || "") + " " + kind + "-level";
+          else findings.level.push(quote(figure.text) + " stands " + Math.abs(off).toFixed(1) + " px " + (off > 0 ? "below" : "above") + " its name " + quote(name[0].text) + " in " + place(figure.el, tile));
+        }
       }
 
       // Two figures in one text, or in one line of inline parts, with a „·“, a
@@ -293,6 +355,8 @@ const ATTACKS = {
   "a column's figure 3 px off": ["column", "edges", (el) => (el.style.cssText += "; position: relative; left: -3px")],
   "a list's figure 3 px off": ["list", "edges", (el) => (el.style.cssText += "; position: relative; left: -3px")],
   "a cell's figure 3 px off both edges": ["cell", "edges", (el) => (el.style.cssText += "; position: relative; left: -3px")],
+  "a figure 3 px over its name": ["column-level", "level", (el) => (el.style.cssText += "; position: relative; top: -3px")],
+  "a list's figure 3 px under its name": ["list-level", "level", (el) => (el.style.cssText += "; position: relative; top: 3px")],
   "a figure 3 px off and hidden": ["column", null, (el) => (el.style.cssText += "; position: relative; left: -3px; visibility: hidden")],
   "a component's own group": ["column", "edges", (el) => {
     el.dataset.figureEdge = "own";
@@ -326,7 +390,7 @@ async function attack(page, answer) {
     await undone(page, async () => {
       const key = await page.evaluate(
         ([kept, change]) => {
-          const el = document.querySelector("[data-walk-kept='" + kept + "']");
+          const el = document.querySelector("[data-walk-kept~='" + kept + "']");
           if (!el) return null;
           const { widgetKind, size } = el.closest(".dashboard-widget").dataset;
           new Function("el", "return (" + change + ")(el)")(el);
@@ -379,6 +443,18 @@ async function walk(browser, id, answer) {
     });
     await attack(page, answer);
   }
+  await touch(page);
+  for (const window of HELD) {
+    await resize(page, window);
+    await eachFont(page, async (font) => {
+      const where = window.width + " px, " + font.name + ", finger";
+      await file(page, where);
+      await undone(page, async () => {
+        await openUp(page);
+        await file(page, where + ", open");
+      });
+    });
+  }
   await leave(page.context());
 
   const english = await open("en", WINDOWS[1]);
@@ -390,7 +466,7 @@ async function walk(browser, id, answer) {
   const browser = await launchChromium();
   const answer = {
     findings: [],
-    asked: { edges: 0, running: 0, outside: 0, minus: 0, drawn: 0 },
+    asked: { edges: 0, level: 0, running: 0, outside: 0, minus: 0, drawn: 0 },
     seen: {},
     attacks: [],
     tried: Object.fromEntries(Object.keys(ATTACKS).map((name) => [name, 0]))

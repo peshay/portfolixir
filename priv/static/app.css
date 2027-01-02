@@ -22853,6 +22853,20 @@ html:has(.dashboard-footbar.is-editing) {
   .entries tr[data-detailed] .entries__toggle {
     min-height: 44px;
   }
+
+  /* In the table the button has the line's 44 px from a pad over and under its
+     name, and the figures the same pad, so a name of one line or of three begins
+     on their line. */
+  @container entries (width >= 47em) {
+    .entries tr[data-detailed] > th {
+      padding-block: 0;
+    }
+
+    .entries tr[data-detailed] > th > .entries__toggle,
+    .entries tr[data-detailed] > td.num {
+      padding-block: calc((44px - 1lh) / 2);
+    }
+  }
 }
 /* „Alle Prognosen“ under a 660 px dashboard: the three rows of chips behind one
    button, in place. What is set stays in force and is counted on it. */
@@ -24126,6 +24140,12 @@ html:has(.dashboard-footbar.is-editing) {
 /* A part below zero has no piece in the ring. */
 .entries__swatch.is-undrawn {
   visibility: hidden;
+}
+
+/* A category's figures stand on its name's line, not between it and the note
+   under it („Unterkategorien: …“). */
+.allocation-rows > tbody > tr > td {
+  vertical-align: baseline;
 }
 
 @media (pointer: coarse) {
