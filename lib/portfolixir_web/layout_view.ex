@@ -171,6 +171,12 @@ defmodule PortfolixirWeb.LayoutView do
             window.Portfolixir._inlineStyles = function (sourceEl, cloneEl) {
               var props = window.Portfolixir._CHART_EXPORT_PROPS;
               var srcStyle = window.getComputedStyle(sourceEl);
+              // What the screen leaves out (a phone most of a cycle's labels)
+              // is not in the file either.
+              if (srcStyle.display === "none") {
+                cloneEl.setAttribute("style", "display:none");
+                return;
+              }
               var decls = [];
               for (var i = 0; i < props.length; i++) {
                 var name = props[i];
@@ -916,6 +922,7 @@ defmodule PortfolixirWeb.LayoutView do
                 var upx = Math.max(view.width / rect.width, view.height / rect.height);
                 this.el.style.setProperty("--chart-upx", upx.toFixed(4));
                 this.placeAxis(rect, upx);
+                this.placeLabels(upx);
               },
               // J5 A, rule ③ (the U3 review): the values move inside the plot
               // on a chart at most 760 px wide, or when the widest value is
@@ -939,6 +946,230 @@ defmodule PortfolixirWeb.LayoutView do
                 } else {
                   this.el.removeAttribute("data-axis-inside");
                 }
+              },
+              // Sprint 46, Lane C (#1358): a cycle's labels keep their 9 px at
+              // every width, so how much of the plot one takes is known here
+              // alone. Each goes to the cheapest free place by what it names:
+              // inside the plot, clear of the axis' texts and of the labels
+              // before it, and rather off the course, the cones and the marks.
+              // Where it has no room it gives up its last lines and then its
+              // place: the tables under the chart hold every figure. On a phone
+              // a band's figures stand under its name. All in viewBox units, `u`
+              // of them to a CSS pixel.
+              placeLabels: function (u) {
+                var svg = this.svg;
+                var all = function (selector) { return Array.prototype.slice.call(svg.querySelectorAll(selector)); };
+                var nodes = all("text.cycle-label");
+                var axes = svg.querySelector(".chart-axes");
+                var matrix = svg.getScreenCTM();
+                if (nodes.length === 0 || !axes || !matrix) return;
+                var LINE = 10.8 * u;
+                var UP = 7.5 * u;
+                var number = function (node, name) { return parseFloat(node.getAttribute(name)); };
+                var box = function (node) {
+                  var r = node.getBoundingClientRect();
+                  return { l: (r.left - matrix.e) / matrix.a, r: (r.right - matrix.e) / matrix.a, t: (r.top - matrix.f) / matrix.d, b: (r.bottom - matrix.f) / matrix.d };
+                };
+                var over = function (a, b, x, y) { return a.l < b.r + x && a.r > b.l - x && a.t < b.b + y && a.b > b.t - y; };
+                var plot = axes.getBBox();
+                var right = plot.x + plot.width;
+                var foot = plot.y + plot.height;
+
+                // Everything is measured before anything is written.
+                var marks = all("path.cycle-top, path.cycle-low").map(box);
+                var ends = nodes.filter(function (n) { return !n.hasAttribute("data-event") && /cycle-label--(top|low)( |$)/.test(n.getAttribute("class")); });
+                var labels = nodes.map(function (node) {
+                  var is = function (kind) { return node.classList.contains("cycle-label--" + kind); };
+                  var parts = Array.prototype.slice.call(node.children);
+                  var lines = parts.length > 0 ? parts : [node];
+                  var widths = lines.map(function (line) { return line.getComputedTextLength(); });
+                  var shown = widths.filter(function (width) { return width > 0; }).length;
+                  var range = node.querySelector(".cycle-label__range");
+                  var forms = [shown, 2, 1].filter(function (count, i, counts) { return count <= shown && counts.indexOf(count) === i; })
+                    .map(function (count) { return { lines: count, rows: count, width: Math.max.apply(null, widths.slice(0, count)) }; });
+                  if (range && shown === 1 && parts.length > 1) {
+                    var figures = range.getComputedTextLength();
+                    var gap = lines[0].getSubStringLength(lines[0].firstChild.length - 1, 1);
+                    forms.unshift({ lines: 1, rows: 2, width: Math.max(widths[0] - figures - gap, figures), gap: gap });
+                  }
+                  return {
+                    node: node, parts: parts, range: range, shown: shown, forms: forms, up: is("top"),
+                    kind: is("today") ? 0 : is("band") ? 2 : is("halving") ? 3 : is("segment") ? 4 : 1,
+                    mark: marks[ends.indexOf(node)]
+                  };
+                }).filter(function (label) { return label.shown > 0; });
+                var taken = all(".chart-axis-labels text, .chart-axis-break").map(box);
+
+                // What a label rather leaves seen, with the cost of covering it.
+                var upright = function (n) { return { l: number(n, "x1"), r: number(n, "x1"), t: plot.y, b: foot }; };
+                var soft = marks.map(function (b) { return [b, 4]; })
+                  .concat(all("line.cycle-halving, line.cycle-today").map(function (n) { return [upright(n), 1]; }))
+                  .concat(all(".note-pin circle").map(function (n) { return [box(n), 2]; }))
+                  .concat(all(".tx-marker").map(function (n) { return [box(n), 0.5]; }));
+                var courses = all("polyline.quote-line, polyline.cycle-aligned__line").map(function (line) {
+                  return { points: Array.prototype.map.call(line.points, function (p) { return { x: p.x, y: p.y }; }), weight: line.matches(".cycle-aligned__line:not(.is-open)") ? 2 : 4 };
+                });
+                var courseAt = function (points, x) {
+                  var low = 0;
+                  var high = points.length - 1;
+                  if (high < 1 || x < points[0].x || x > points[high].x) return null;
+                  while (high - low > 1) {
+                    var half = (low + high) >> 1;
+                    if (points[half].x <= x) low = half; else high = half;
+                  }
+                  var a = points[low];
+                  var b = points[high];
+                  return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x || 1);
+                };
+                var cones = all(".cycle-cone__area");
+                var bands = all("rect.cycle-band").map(function (n) {
+                  return { l: number(n, "x"), r: number(n, "x") + number(n, "width"), t: number(n, "y"), b: number(n, "y") + number(n, "height") };
+                });
+                var share = function (at, test) {
+                  var hit = 0;
+                  for (var i = 0; i < 12; i++) if (test(at.l + ((i + 0.5) * (at.r - at.l)) / 12)) hit++;
+                  return hit / 12;
+                };
+                var cost = function (at, kind) {
+                  var sum = 0;
+                  soft.forEach(function (s) { if (over(at, s[0], 0, 0)) sum += s[1]; });
+                  courses.forEach(function (course) {
+                    sum += course.weight * share(at, function (x) {
+                      var y = courseAt(course.points, x);
+                      return y !== null && y > at.t && y < at.b;
+                    });
+                  });
+                  if (kind > 2 && bands.some(function (band) { return over(at, band, 0, 0); })) sum += 2;
+                  if (kind === 2 || kind === 3) {
+                    var point = svg.createSVGPoint();
+                    sum += 2 * share(at, function (x) {
+                      point.x = x;
+                      return [at.t, (at.t + at.b) / 2, at.b].some(function (y) {
+                        point.y = y;
+                        return cones.some(function (cone) { return cone.isPointInFill(point); });
+                      });
+                    });
+                  }
+                  return sum;
+                };
+
+                // A place: the text's anchor, the top of its first line and how
+                // far it is from the best one.
+                var rows = function (x, anchor, top, step, count, far, away) {
+                  var out = [];
+                  for (var i = 0; i < count; i++) out.push({ x: x, anchor: anchor, top: top + i * step, far: far + i * (away === undefined ? Math.abs(step) / (14 * u) : away) });
+                  return out;
+                };
+                var within = function (top, height) { return Math.min(top, foot - 2 * u - height); };
+                var around = function (at, height, up) {
+                  var middle = (at.l + at.r) / 2;
+                  var beside = within((at.t + at.b - height) / 2, height);
+                  var out = rows(at.r + 4 * u, "start", beside, 0, 1, 2).concat(rows(at.l - 4 * u, "end", beside, 0, 1, 2));
+                  [[middle, "middle", 0], [Math.min(middle + 8 * u, right - 2 * u), "end", 0.5], [Math.max(middle - 8 * u, plot.x + 2 * u), "start", 0.5]].forEach(function (a) {
+                    out = out.concat(
+                      rows(a[0], a[1], at.t - 2 * u - height, -5 * u, 6, (up ? 0.5 : 3) + a[2]),
+                      rows(a[0], a[1], at.b + 2 * u, 5 * u, 6, (up ? 3 : 0.5) + a[2])
+                    );
+                  });
+                  return out;
+                };
+                // `gap`: the space that stands after a name on its own line.
+                var besideBand = function (at, height, gap) {
+                  var out = [];
+                  var count = Math.ceil((at.b - at.t) / (2.5 * u)) + 2;
+                  [[at.r + 4 * u, "start"], [at.l - 4 * u, "end"]].forEach(function (side) {
+                    out = out.concat(rows(side[0], side[1], within(at.t, height), 2.5 * u, count, 1), rows(side[0], side[1], within(at.t, height), -2.5 * u, count, 1));
+                  });
+                  [[Math.min(at.r, right - 2 * u - gap), "end"], [at.l, "start"], [(at.l + at.r) / 2, "middle"]].forEach(function (side) {
+                    out = out.concat(rows(side[0], side[1], at.b + 3 * u, 2.5 * u, 12, 1.5), rows(side[0], side[1], at.t - 3 * u - height, -2.5 * u, 12, 1.5));
+                  });
+                  return out;
+                };
+                // A halving's line runs the plot's height, so its name is at home
+                // anywhere along it, best at the top.
+                var alongHalving = function (x) {
+                  var count = Math.ceil(plot.height / (6 * u));
+                  return rows(x + 3 * u, "start", plot.y + 2 * u, 6 * u, count, 0.5, 0.03).concat(rows(x - 3 * u, "end", plot.y + 2 * u, 6 * u, count, 1, 0.03));
+                };
+                var onSegment = function (line, height) {
+                  var x1 = number(line, "x1"), y1 = number(line, "y1"), x2 = number(line, "x2"), y2 = number(line, "y2");
+                  var from = Math.max(x1, plot.x);
+                  var to = Math.min(x2, right);
+                  return [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].reduce(function (out, part, i) {
+                    var x = from + (to - from) * part;
+                    var y = y1 + ((y2 - y1) * (x - x1)) / (x2 - x1 || 1);
+                    return out.concat(rows(x, "middle", y - 2 * u - height, -5 * u, 2, 1 + i * 0.3), rows(x, "middle", y + 2 * u, 5 * u, 2, 1.2 + i * 0.3));
+                  }, []);
+                };
+                var places = function (label, height, gap) {
+                  var node = label.node;
+                  var named = function (selector) { return svg.querySelector(selector); };
+                  if (label.kind === 1 && label.mark) return around(label.mark, height, label.up);
+                  if (label.kind === 2) {
+                    var band = named("rect.cycle-band[data-event='" + node.getAttribute("data-event") + "']");
+                    return band ? besideBand({ l: number(band, "x"), r: number(band, "x") + number(band, "width"), t: number(band, "y"), b: number(band, "y") + number(band, "height") }, height, gap) : [];
+                  }
+                  if (label.kind === 3) {
+                    var halving = named("line.cycle-halving[data-date='" + node.getAttribute("data-halving") + "']");
+                    return halving ? alongHalving(number(halving, "x1")) : [];
+                  }
+                  var segment = named("line.cycle-segment[data-line='" + node.getAttribute("data-line") + "'][data-from='" + node.getAttribute("data-from") + "']");
+                  return segment ? onSegment(segment, height) : [];
+                };
+
+                var place = function (label) {
+                  var node = label.node;
+                  // „heute“ stands under its line, where the server set it.
+                  if (label.kind === 0) return taken.push(box(node));
+                  for (var f = 0; f < label.forms.length; f++) {
+                    var form = label.forms[f];
+                    var height = (form.rows - 1) * LINE + 9.5 * u;
+                    var best = null;
+                    places(label, height, form.gap || 0).forEach(function (spot) {
+                      var left = spot.anchor === "end" ? spot.x - form.width : spot.anchor === "middle" ? spot.x - form.width / 2 : spot.x;
+                      var at = { l: left, r: left + form.width, t: spot.top, b: spot.top + height };
+                      if (at.l < plot.x + u || at.r > right - u || at.t < 0 || at.b > foot - u) return;
+                      if (taken.some(function (b) { return over(at, b, 5 * u, u); })) return;
+                      // A segment's figure goes before it covers a top or a low.
+                      if (label.kind === 4 && marks.some(function (b) { return over(at, b, 0, 0); })) return;
+                      var price = spot.far + cost(at, label.kind);
+                      if (!best || price < best.price) best = { x: spot.x, anchor: spot.anchor, at: at, price: price, form: form };
+                    });
+                    if (!best) continue;
+                    taken.push(best.at);
+                    label.best = best;
+                    return;
+                  }
+                };
+                // In the order of what the reader needs first; of a kind the
+                // newest first, so what has no room is a cycle long past.
+                labels.reverse().sort(function (a, b) { return a.kind - b.kind; }).forEach(place);
+
+                labels.forEach(function (label) {
+                  var best = label.best;
+                  if (label.kind === 0) return;
+                  if (!best) return label.node.setAttribute("visibility", "hidden");
+                  var x = best.x.toFixed(2);
+                  label.node.removeAttribute("visibility");
+                  label.node.setAttribute("x", x);
+                  label.node.setAttribute("y", (best.at.t + UP).toFixed(2));
+                  label.node.setAttribute("text-anchor", best.anchor);
+                  label.parts.forEach(function (part, i) {
+                    part.setAttribute("x", x);
+                    if (i < best.form.lines || label.shown < label.parts.length) part.removeAttribute("visibility");
+                    else part.setAttribute("visibility", "hidden");
+                  });
+                  if (!label.range) return;
+                  if (!best.form.gap) {
+                    label.range.removeAttribute("x");
+                    label.range.removeAttribute("dy");
+                    return;
+                  }
+                  // The space after the name is part of its line.
+                  label.parts[0].setAttribute("x", (best.x + best.form.gap * (best.anchor === "end" ? 1 : best.anchor === "middle" ? 0.5 : 0)).toFixed(2));
+                  label.range.setAttribute("x", x);
+                  label.range.setAttribute("dy", "1.2em");
+                });
               },
               destroyed: function () {
                 if (this.resizeObserver) this.resizeObserver.disconnect();
@@ -1162,6 +1393,9 @@ defmodule PortfolixirWeb.LayoutView do
               },
               placeAxis: function (rect, upx) {
                 Hooks.ChartCrosshair.placeAxis.call(this, rect, upx);
+              },
+              placeLabels: function (upx) {
+                Hooks.ChartCrosshair.placeLabels.call(this, upx);
               },
               destroyed: function () {
                 if (this.resizeObserver) this.resizeObserver.disconnect();

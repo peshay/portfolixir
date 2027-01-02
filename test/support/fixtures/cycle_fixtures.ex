@@ -147,7 +147,9 @@ defmodule Portfolixir.CycleFixtures do
   `:closes_after` (more `{date, close}` rows on the closes' own calendar,
   moved with them, a row on a day of theirs in its place; there the next
   low's band runs from 2019-12-29 to 2020-12-31 by 300 to 382.93, and the
-  open window's top is 1500 on 2019-10-01).
+  open window's top is 1500 on 2019-10-01), `:times` (every close that many
+  times as high, `1` by default: a hundred gives the coin prices of six
+  figures).
   """
   def synthetic_cycle_coin!(opts \\ []) do
     name = Keyword.get(opts, :name, "Synthetic Cycle Coin")
@@ -181,12 +183,17 @@ defmodule Portfolixir.CycleFixtures do
     end
 
     from = Keyword.get(opts, :closes_from, ~D[1900-01-01])
+    times = Decimal.new(Keyword.get(opts, :times, 1))
     closes = Map.merge(Map.new(@closes), Map.new(Keyword.get(opts, :closes_after, [])))
 
     rows =
       for {date, close} <- closes,
           Date.compare(date, from) != :lt,
-          do: %{date: Date.add(date, shift), close: Decimal.new(close), source: "manual"}
+          do: %{
+            date: Date.add(date, shift),
+            close: Decimal.mult(Decimal.new(close), times),
+            source: "manual"
+          }
 
     {:ok, _count} = Quotes.upsert_many(coin.id, rows)
     coin

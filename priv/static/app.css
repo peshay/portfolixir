@@ -13473,8 +13473,9 @@ dialog.merge-dialog {
   fill: var(--color-text-muted);
 }
 /* On a phone the plot is about 130 px tall: the marks, the bands and the
-   cones stay, and of the labels only each band's first line (a band's
-   label names its event too, `--top` or `--low`, as a mark's does); the
+   cones stay, and of the labels only each band's first line, which the
+   chart's hook breaks before its figures (a band's label names its event
+   too, `--top` or `--low`, as a mark's does); the
    figures stand in the interval table and the disclosure under the
    chart. */
 @media (max-width: 560px) {
