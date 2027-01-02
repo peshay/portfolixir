@@ -235,14 +235,15 @@ defmodule PortfolixirWeb.WidgetAddDialogTest do
           {gaps, "the grid has no free place."}
         ] do
       view = adding(conn, dashboard!("Full", layout))
-      look(view, "crash_chart")
+      look(view, "dips")
+      size(view, "XL")
       press(view, "add-widget")
 
       assert text(view, "#widget-add-status") ==
-               "#{Widgets.title("crash_chart")} can't be added: #{why}"
+               "#{Widgets.title("dips")} can't be added: #{why}"
 
       refute has_element?(view, "[data-role='add-undo']")
-      refute has_element?(view, "#dashboard-grid [data-widget-kind='crash_chart']")
+      refute has_element?(view, "#dashboard-grid [data-widget-kind='dips']")
       settle(view)
     end
   end

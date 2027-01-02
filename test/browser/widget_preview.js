@@ -22,6 +22,13 @@
 // The walk is its own check (`attack`): each rule is broken on the page and
 // seen named, then taken back.
 //
+// Another kind, another size and the closed dialog end the look in the stage,
+// and with its process the read it still runs, which takes the tests' one
+// database connection with it: nothing lands after that. So every press of this
+// walk waits for what runs (`rest`), and a walk in which nothing lands any more,
+// or whose time is up (`time_ms`), is given up at once and says how far it came
+// (`giveUp`), instead of waiting in vain at every look that is left.
+//
 // With WIDGET_PREVIEW_SHOTS naming a directory, it saves what it sees there.
 //
 // Prints one JSON object on stdout: the findings by question, under `rows`
@@ -41,7 +48,7 @@ for (const name of QUESTIONS) {
   found[name] = [];
   found.rows[name] = 0;
 }
-const { context, open, step } = walk(args, found);
+const { context, open, ...own } = walk(args, found);
 
 const WIDTHS = [382, 951, 1440];
 const PLACE = "#widget-add-stage [data-phx-session]";
@@ -58,27 +65,82 @@ function errors(page) {
   return heard;
 }
 
+// --- giving up ---------------------------------------------------------------
+
+const LOOKS = args.kinds.flatMap((kind) => kind.sizes).length * WIDTHS.length;
+const started = Date.now();
+let inVain = 0;
+
+function giveUp(why) {
+  const came = QUESTIONS.map((name) => name + " " + found.rows[name] + (name === "looks" ? " of " + LOOKS : "")).join(", ");
+  const wrong = QUESTIONS.flatMap((name) => found[name].map((finding) => "\n  " + name + ": " + finding)).slice(0, 12);
+  console.error("the walk was given up after " + Math.round((Date.now() - started) / 1000) + " s: " + why + "\nIt came to: " + came + (wrong.length > 0 ? "\nFound until then:" + wrong.join("") : ""));
+  process.exit(1);
+}
+
+// A step as `walk` has it. One wait that runs out is a finding of its step; the
+// third says that nothing lands any more.
+function step(name, label, run) {
+  return own.step(name, label, async () => {
+    try {
+      await run();
+    } catch (error) {
+      if (error.name !== "TimeoutError" && !error.unsettled) throw error;
+      found[name].push(label + ": " + error.message.split("\n")[0]);
+      inVain += 1;
+      if (inVain === 3) giveUp("three waits ran out, so nothing lands any more");
+    }
+  });
+}
+
 async function shot(page, name) {
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + ".png") });
 }
 
-// The look at `kind` in `size` stands: its own process is connected, and every
-// read it started has landed.
-async function looked(page, kind, size) {
-  await page.waitForSelector(`[id='widget-preview-${kind}-${size}'].phx-connected section[data-widget-kind='${kind}'][data-size='${size}']`);
+// Nothing runs on the page: the look in the stage, where there is one, has
+// joined its own process, and every read has landed. LiveView's client is asked
+// for the first: it drops the class `phx-connected` from an embedded view when
+// the page around that is drawn anew.
+async function rest(page) {
+  await page.waitForFunction((place) => {
+    const look = document.querySelector(place);
+    if (!look) return true;
+    const view = window.liveSocket.getViewByEl(look);
+    return Boolean(view) && !view.joinPending;
+  }, PLACE);
   const state = await settle(page);
-  check(state.settled, "the look at " + kind + " " + size + " still waits for " + state.pending.join(", "));
+  if (!state.settled) throw Object.assign(new Error("the page still waits for " + state.pending.join(", ")), { unsettled: true });
+}
+
+// The look at `kind` in `size` stands, whole.
+async function looked(page, kind, size) {
+  await page.waitForSelector(`[id='widget-preview-${kind}-${size}'] section[data-widget-kind='${kind}'][data-size='${size}']`);
+  await rest(page);
 }
 
 // How a hand presses a control: with a finger, or with the keys, which bring
-// the focus there first.
+// the focus there first. `click` is the mouse's press, `key` a key alone.
 const HANDS = {
-  finger: (page) => (selector) => page.tap(selector),
+  finger: (page) => async (selector) => {
+    await rest(page);
+    await page.tap(selector);
+  },
   keys: (page) => async (selector) => {
+    await rest(page);
     await tabTo(page, selector);
     await page.keyboard.press("Enter");
   }
 };
+
+async function click(page, selector) {
+  await rest(page);
+  await page.click(selector);
+}
+
+async function key(page, name) {
+  await rest(page);
+  await page.keyboard.press(name);
+}
 
 // A topic's chip, and the kind at `row` of its list: a finger on both, or the
 // keys, the arrows within the list, which look where the look stands beside it.
@@ -87,12 +149,12 @@ async function choose(page, hand, group, kind, row) {
   await HANDS[hand](page)(`[data-role='add-group'][data-group='${group}']`);
   await page.waitForSelector(`[data-role='add-group'][data-group='${group}'][aria-pressed='true']`);
   if (hand === "finger") {
-    await page.tap("#widget-add-kind-" + kind);
+    await HANDS.finger(page)("#widget-add-kind-" + kind);
   } else {
     await tabTo(page, "[data-role='add-kind']");
-    for (let i = 0; i < row; i++) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < row; i++) await key(page, "ArrowDown");
     check((await focus(page)).at === "widget-add-kind-" + kind, "the arrow keys lead to " + JSON.stringify(await focus(page)) + ", not to " + kind);
-    if (narrow) await page.keyboard.press("Enter");
+    if (narrow) await key(page, "Enter");
   }
   await page.waitForSelector(`#widget-add-panes[data-kind='${kind}'][data-step='look']`);
   await looked(page, kind, args.opens[kind]);
@@ -156,7 +218,9 @@ function stage({ columns }) {
 }
 
 // A few windows share the looks, each on a page with its dialog open; a look is
-// one more press in it, and is read at each width.
+// one more press in it, and is read at each width. A kind is looked at in the
+// size it opens in first, so none is opened for nothing. Nothing slides here:
+// at two of the three widths the sidebar would take 180 ms to its place.
 async function looks(browser) {
   const queue = [...args.kinds];
   await sideBySide(4, queue, async (each) => {
@@ -165,22 +229,21 @@ async function looks(browser) {
     const heard = errors(page);
     await step("looks", "the dialog", async () => {
       await open(page, args.edited);
-      await page.click("[data-role='edit-start']");
-      await page.click("[data-role='add-open']");
+      await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
+      await click(page, "[data-role='edit-start']");
+      await click(page, "[data-role='add-open']");
       await looked(page, args.kinds[0].key, args.opens[args.kinds[0].key]);
       await each(async (kind) => {
-        await page.evaluate((key) => document.getElementById("widget-add-kind-" + key).click(), kind.key);
-        await page.waitForSelector(`#widget-add-panes[data-kind='${kind.key}'][data-step='look']`);
-        for (const { size, columns } of kind.sizes) {
+        const opens = args.opens[kind.key];
+        const sizes = [...kind.sizes].sort((a, b) => (b.size === opens) - (a.size === opens));
+        for (const { size, columns } of sizes) {
           await step("looks", kind.key + " " + size, async () => {
-            if ((await page.getAttribute("#widget-add-panes", "data-size")) !== size) {
-              await page.click(`[data-role='add-size'][data-size='${size}']`);
-            }
+            await click(page, size === opens ? "#widget-add-kind-" + kind.key : `[data-role='add-size'][data-size='${size}']`);
             await looked(page, kind.key, size);
             for (const width of WIDTHS) {
               await resize(page, width);
               (await page.evaluate(stage, { columns })).forEach((wrong) => found.looks.push(kind.key + " " + size + ", " + width + " px: " + wrong));
-              if (kind === args.kinds[0] && size === kind.sizes[0].size) await attackLook(page, width, columns);
+              if (kind === args.kinds[0] && size === opens) await attackLook(page, width, columns);
               found.rows.looks += 1;
             }
             heard.splice(0).forEach((text) => found.looks.push(kind.key + " " + size + ": the console says " + text));
@@ -227,14 +290,13 @@ async function added(browser, width, hand) {
     await press("[data-role='edit-start']");
     await press("[data-role='add-open']");
     await page.waitForSelector("#widget-add[open]");
-    await settle(page);
+    // Beside an empty place the first kind is shown at once.
+    const narrow = width < 900;
+    if (!narrow) await looked(page, args.kinds[0].key, args.opens[args.kinds[0].key]);
+    await rest(page);
     const before = await held(page);
     check((await focus(page)).inside, "the focus does not go into the dialog: " + JSON.stringify(await focus(page)));
-    const narrow = width < 900;
-    if (!narrow) {
-      // Beside an empty place the first kind is shown at once.
-      await page.waitForSelector(PLACE + ".phx-connected");
-    } else if (hand === "finger") {
+    if (narrow && hand === "finger") {
       check(!(await page.isVisible("[data-role='add-widget']")), "the choice shows a button that adds nothing");
     }
 
@@ -268,8 +330,8 @@ async function added(browser, width, hand) {
     await page.waitForSelector("#dashboard-grid > [data-widget-kind='data_quality']", { state: "detached" });
     check((await focus(page)).inside, "the focus leaves the dialog once a step is taken back");
 
-    if (hand === "finger") await page.tap("[data-role='add-close']");
-    else await page.keyboard.press("Escape");
+    if (hand === "finger") await press("[data-role='add-close']");
+    else await key(page, "Escape");
     await page.waitForSelector("#widget-add", { state: "detached" });
     await page.waitForFunction(() => document.activeElement.dataset.role === "add-open", null, { timeout: 5000 }).catch(async () => {
       throw new Error("the dialog closed, the focus is not back on its button: " + JSON.stringify(await focus(page)));
@@ -279,7 +341,7 @@ async function added(browser, width, hand) {
     // Nothing is stored before „Fertig“, and the walk leaves it at that: the
     // next one finds the dashboard as this one did.
     await press("[data-role='edit-reset']");
-    await settle(page);
+    await rest(page);
     check(JSON.stringify(await held(page)) === JSON.stringify(before), "„Reset“ does not take the added widget away");
     found.rows.added += 1;
   });
@@ -307,7 +369,7 @@ async function all(browser, width, hand) {
     await shot(page, "all-where-" + width + "-" + hand);
     await press("[data-role='add-back']");
     await looked(page, "movers", args.opens.movers);
-    await page.keyboard.press("Escape");
+    await key(page, "Escape");
     await page.waitForSelector("#widget-add", { state: "detached" });
     await page.waitForFunction(() => document.activeElement.dataset.widgetKind === "movers", null, { timeout: 5000 }).catch(async () => {
       throw new Error("the dialog closed, the focus is not back on the card: " + JSON.stringify(await focus(page)));
@@ -346,8 +408,8 @@ async function foot(browser, width) {
   const page = await ctx.newPage();
   await step("foot", label, async () => {
     await open(page, args.edited);
-    await page.click("[data-role='edit-start']");
-    await settle(page);
+    await click(page, "[data-role='edit-start']");
+    await rest(page);
     await page.evaluate(END);
     await drawn(page);
     (await page.evaluate(covered)).forEach((wrong) => found.foot.push(label + ": " + wrong));
@@ -481,10 +543,11 @@ async function access(browser, width) {
     const label = width + " px, " + colorScheme;
     await step("access", label, async () => {
       await open(page, args.edited);
-      await page.click("[data-role='edit-start']");
-      await page.click("[data-role='add-open']");
+      await click(page, "[data-role='edit-start']");
+      await click(page, "[data-role='add-open']");
       await page.waitForSelector("#widget-add[open]");
-      await settle(page);
+      if (width >= 900) await looked(page, args.kinds[0].key, args.opens[args.kinds[0].key]);
+      await rest(page);
       const ask = async (at) => {
         await drawn(page);
         (await page.evaluate(missed, { finger })).forEach((wrong) => found.access.push(label + ", " + at + ": " + wrong));
@@ -492,10 +555,10 @@ async function access(browser, width) {
       };
       await ask("the choice");
       // One the dashboard under the dialog holds already, so its ids would meet.
-      await page.click(`#widget-add-kind-${args.held}`);
+      await click(page, `#widget-add-kind-${args.held}`);
       await looked(page, args.held, args.opens[args.held]);
       await ask("the look");
-      await page.click("[data-role='add-widget']");
+      await click(page, "[data-role='add-widget']");
       await page.waitForSelector("#widget-add-status:not(:empty)");
       await ask("the answer");
       await shot(page, "access-" + width + "-" + colorScheme);
@@ -516,6 +579,7 @@ async function access(browser, width) {
 }
 
 async function run() {
+  setTimeout(() => giveUp("its time is up"), args.time_ms).unref();
   const browser = await launchChromium();
   try {
     await looks(browser);
