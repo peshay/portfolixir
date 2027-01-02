@@ -46,8 +46,9 @@ defmodule PortfolixirWeb.Browser.FigureEdgesTest do
     base_url = serve!()
     ReviewSeedBoard.load_seed!()
     ids = Enum.map(every_kind!(), & &1.id)
+    beside = beside!().id
     keep_derived!()
-    %{found: run!(@script, %{base_url: base_url, ids: ids})}
+    %{found: run!(@script, %{base_url: base_url, ids: ids, beside: beside})}
   end
 
   # User story (Sprint 46 F5; the amendment's points 2 and 3; plan D-1):
@@ -62,8 +63,10 @@ defmodule PortfolixirWeb.Browser.FigureEdgesTest do
   #   951 px beside the unfolded menu and of 1200 px, in Inter and in DejaVu
   #   Sans, as it loads and with its entries and disclosures open, at 382 and
   #   951 px under a finger too, there also without the menu, and in English at
-  #   951 px: the rules `edges`, `level`, `names`, `height`, `running`, `outside`,
-  #   `minus` and `drawn` of the script.
+  #   951 px: the rules `edges`, `level`, `names`, `rows`, `height`, `running`,
+  #   `outside`, `minus` and `drawn` of the script.
+  # - Every kind's L beside an M with a figure, a line and companions, whose
+  #   lines on the grid are its own too, at 1200 and 1470 px: the rule `rows`.
   # - A kind and size that breaks one stands in `figure_edges_open.txt`; one
   #   that breaks none does not.
   test "a widget's figures end at one edge, in a place of their own", %{found: found} do
@@ -148,6 +151,18 @@ defmodule PortfolixirWeb.Browser.FigureEdgesTest do
 
       dashboard!("Kanten #{n}", layout)
     end)
+  end
+
+  # Every kind's L, each beside an M that fills the grid's lines.
+  defp beside! do
+    large = for {kind, "L"} <- tiles(), do: kind
+
+    layout =
+      for {kind, n} <- Enum.with_index(large),
+          item <- [item(kind, "L", 1, 4 * n + 1), item("total_value", "M", 7, 4 * n + 1)],
+          do: item
+
+    dashboard!("Kanten nebeneinander", layout)
   end
 
   defp height(size) do
