@@ -1683,3 +1683,44 @@ behaves.
 - It looks back. A running fall is not counted, an equal figure is not better, and
   a security that was removed is in no row. The ⓘ says all three, and no word
   of the widget grades a security or advises one.
+
+## Amendment 2027-01-02 — A widget is seen before it is added *(Sprint 46, FR-60, idea I72; ADR-0062's third amendment of 2027-01-01; board 02 of `mockups/ux-design-2027-01-01-sprint46/`)*
+
+How a widget is chosen, looked at and added. The look is `DESIGN.md`'s. Written
+from `PortfolixirWeb.Dashboard.AddDialog` and the edit mode on the sprint branch.
+It **replaces** „The catalogue opens beside the grid“ of 2026-11-21 and moves
+„Fertig“ into a bar at the foot.
+
+### The bar at the foot
+
+- **„Widget hinzufügen“ and „Fertig“ stand at the foot of the window** at every
+  width while the edit mode is open, wherever the page is scrolled to. On a phone
+  the bar takes the place of the app's own.
+- **Nothing covers it.** A step's note stands above it, never on it.
+
+### The dialog
+
+- **First the kinds, by topic**, each with a sign of its form and one sentence
+  that says what it shows; a search keeps those whose name or sentence holds the
+  words.
+- **Then the widget itself**, with the operator's own figures, in the view and
+  period of the dashboard, in every size it takes. It opens in the size it reads
+  best in. On a wide screen it stands beside the list, on a phone it takes the
+  list's place, and „‹“ goes back to where the list was.
+- **Twelve fields show how much of a row the size takes**, with the words for it,
+  since a phone cannot show a width it does not have.
+- **Looking stores nothing**, and neither does a press inside the preview: its
+  switches are the preview's own, and a link in it opens a tab, since the edit
+  under the dialog is not stored yet.
+- **A widget with nothing to show says what is missing**, as it would on the
+  dashboard, so an empty one is known before it is added.
+- **„Hinzufügen“ puts it at the first free place** in the size looked at, says
+  where and offers „Rückgängig“. The dialog stays open for the next one.
+- **Esc closes the dialog** from every step, and the focus returns to the button
+  that opened it. The arrow keys walk the kinds and the sizes.
+- **Closing brings the last widget added into the window**, with its note.
+
+### From „Alle Widgets“
+
+- The same dialog, in the default view over one year. „Hinzufügen“ there asks
+  which dashboard, writes at once, links the dashboard and stays open.
