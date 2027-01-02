@@ -26,7 +26,7 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
     0743de76 13c13cb2 ca6244d9 6590b7e5 78dbb3af 68f6a51c 9fd7904e cab88d29
     4901c4fc ad3febc2 9168bfcf fe299dbb be3afbdc f640f802 b70b357d bbec2f25
     560194c9 b253f7bd 31da32ca 2d279be4 22823633 50b1875c 69cf85b8 4a21ad1a
-    3b401d42
+    3b401d42 1d2e7d87
   )
 
   # The pairs that shipped on one day before this check stood. A day a consumer

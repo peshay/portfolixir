@@ -47,6 +47,49 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 51,
+      # What each widget kind shows, and its recommended size (Sprint 46).
+      date: ~D[2027-01-04],
+      summary:
+        "Sprint 46 (ADR-0062, third amendment of 2027-01-01). The catalogue of widget " <>
+          "kinds says of each what it shows and in which size it shows all of it, so a " <>
+          "widget is chosen without adding it first. Two kinds gain the whole width, " <>
+          "the line of key figures is a form of the key figures, and one title changes. " <>
+          "No figure and no basis moved.",
+      endpoints: [],
+      tools: [],
+      parameters: [
+        "GET /api/v1/widgets (portfolixir.dashboards.list with include=widgets), " <>
+          "added: widgets[].description, one English sentence that says what the widget " <>
+          "shows, and widgets[].default_size, the one of its sizes in which it shows " <>
+          "everything that sentence says, never full; place a widget in it unless there " <>
+          "is a reason for another",
+        "GET /api/v1/widgets, changed: widgets[].sizes of crash_chart and " <>
+          "bitcoin_cycle gain row, the section over the whole width with every fall of " <>
+          "the period, or with the cycle's chart and its bands as a table; the " <>
+          "full_form of both is now row (it was XL), and the source.routes of " <>
+          "bitcoin_cycle name GET /api/v1/securities/:security_id/quotes too, which its " <>
+          "picture always read. The title of key_figures is \"Risk figures\" (it was " <>
+          "\"Portfolio metrics\"); its key, sizes and source stay. A stored layout with " <>
+          "any of them is as it was",
+        "GET /api/v1/widgets, changed: the kind summary_line is gone, and " <>
+          "wealth_key_figures takes its place at row with settings.form line: the total " <>
+          "incl. cash, the cash quote and the period's TTWROR. A stored dashboard's " <>
+          "items of it were turned at their place, in their size and with their view " <>
+          "and period, and the dashboard's lock_version moved on by one",
+        "PUT and POST /api/v1/dashboards (portfolixir.dashboards.put): the settings " <>
+          "of a wealth_key_figures item at row take form beside view_id and period: " <>
+          "full, which an item without it reads, or line. Any other value is refused as " <>
+          "unsupported_value, at S and M as unknown_setting. A layout that names " <>
+          "summary_line is refused with the reason replaced_kind, whose message names " <>
+          "wealth_key_figures"
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 50,
       # Short answers, months and trades, cash flow as a dashboard (Sprint 45).
       date: ~D[2027-01-03],

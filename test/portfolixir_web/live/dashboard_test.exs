@@ -29,7 +29,7 @@ defmodule PortfolixirWeb.DashboardTest do
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [node!: 2, open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [exact: 2, node!: 2, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
@@ -70,7 +70,7 @@ defmodule PortfolixirWeb.DashboardTest do
   test "the total's Everything is named in the page's language", %{conn: conn} do
     holding_world!()
     view = conn |> german() |> open("/")
-    assert text(view, "#dashboard-wealth-card .visually-hidden") == "Alles"
+    assert text(view, "#dashboard-wealth-card > .visually-hidden") == "Alles"
     refute has_element?(view, "[data-role='dashboard-grid']", "Everything")
   end
 
@@ -143,7 +143,7 @@ defmodule PortfolixirWeb.DashboardTest do
 
     view = open(conn, "/")
 
-    assert text(view, "#dashboard-wealth-card") ==
+    assert exact(view, "#dashboard-wealth-card") ==
              "#{mine.name} #{Format.money(Decimal.new(scoped["total_with_cash"]))} EUR"
 
     refute has_element?(view, "#dashboard-wealth [data-role='wealth-card-excluded-short']")
