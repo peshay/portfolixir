@@ -1886,6 +1886,7 @@ defmodule PortfolixirWeb.LayoutView do
                 var self = this;
                 var el = this.el;
                 this.step = el.dataset.step;
+                this.noted = this.note();
                 this.onKeydown = function (event) { self.walk(event); };
                 // What a press in the preview may not do is leave the page: the
                 // edit under the dialog is not stored yet. A link opens a tab of
@@ -1932,9 +1933,18 @@ defmodule PortfolixirWeb.LayoutView do
                 var add = this.el.querySelector("[data-role='add-widget']");
                 if (this.held && add && !this.el.contains(document.activeElement)) add.focus({ preventScroll: true });
               },
+              // What the last step's widget says of it, under its tile.
+              note: function () {
+                var note = document.querySelector(".widget__note.is-shown");
+                return note && note.textContent;
+              },
               destroyed: function () {
                 clearTimeout(this.pending);
                 this.sizes.disconnect();
+                // The widget added is seen, with its note over the bar.
+                if (this.note() && this.note() !== this.noted) {
+                  document.querySelector(".widget__note.is-shown").scrollIntoView({ block: "nearest", inline: "nearest" });
+                }
                 document.documentElement.style.overflow = "";
                 document.documentElement.style.scrollbarGutter = "";
                 this.el.removeEventListener("keydown", this.onKeydown);

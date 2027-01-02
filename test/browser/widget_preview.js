@@ -376,6 +376,23 @@ async function added(browser, width, hand) {
     });
     check((await page.evaluate(() => document.documentElement.style.overflow)) === "", "the page under the closed dialog does not scroll");
 
+    // What was added is seen once the dialog is closed, its note over the bar.
+    await press("[data-role='add-open']");
+    await choose(page, hand, "overview", "data_quality", 1);
+    await press("[data-role='add-widget']");
+    await page.waitForSelector("#dashboard-grid > [data-widget-kind='data_quality'] .widget__note.is-shown", { state: "attached" });
+    await rest(page);
+    await key(page, "Escape");
+    await page.waitForSelector("#widget-add", { state: "detached" });
+    await rest(page);
+    const note = await page.evaluate(() => {
+      const n = document.querySelector("#dashboard-grid > [data-widget-kind='data_quality'] .widget__note").getBoundingClientRect();
+      const foot = document.querySelector(".dashboard-footbar.is-editing").getBoundingClientRect();
+      const head = document.getElementById("app-topbar-title").closest("header").getBoundingClientRect();
+      return n.top >= head.bottom - 1 && n.bottom <= foot.top + 1 ? null : { note: [n.top, n.bottom], head: head.bottom, foot: foot.top };
+    });
+    check(note === null, "the added widget's note is not in sight: " + JSON.stringify(note));
+
     // Nothing is stored before „Fertig“, and the walk leaves it at that: the
     // next one finds the dashboard as this one did.
     await press("[data-role='edit-reset']");

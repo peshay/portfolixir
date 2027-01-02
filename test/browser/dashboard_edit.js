@@ -761,6 +761,38 @@ function controlBreaks(m, at) {
   return broken;
 }
 
+// At the page's end the last widget's note stands whole over the bar at the
+// foot, and covers none of its buttons (Sprint 46's operator's walk: „Fertig“
+// lay under it on a closed phone).
+async function lastNote(page, at) {
+  const control = await page.evaluate(() => {
+    const end = (w) => w.getBoundingClientRect().bottom;
+    const last = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].sort((a, b) => end(a) - end(b)).pop();
+    const size = last.querySelector("[data-role='edit-size'][aria-pressed='false']");
+    return size && size.id;
+  });
+  if (!control) return [at + ": the last widget has no other size to press"];
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.click("#" + control);
+  await page.waitForFunction((id) => document.getElementById(id).closest("[data-widget-kind]").querySelector(".widget__note.is-shown"), control, { timeout: 10000 });
+  await settle(page);
+  const broken = await page.evaluate((id) => {
+    const note = document.getElementById(id).closest("[data-widget-kind]").querySelector(".widget__note");
+    const n = note.getBoundingClientRect();
+    const foot = document.querySelector(".dashboard-footbar.is-editing");
+    const said = [];
+    if (n.bottom > foot.getBoundingClientRect().top + 0.5) said.push("the last widget's note, to " + Math.round(n.bottom) + " px, reaches the bar at " + Math.round(foot.getBoundingClientRect().top));
+    for (const button of foot.querySelectorAll("button")) {
+      const b = button.getBoundingClientRect();
+      if (n.left < b.right && n.right > b.left && n.top < b.bottom && n.bottom > b.top) said.push("the note lies on „" + button.textContent.trim() + "“");
+    }
+    return said;
+  }, control);
+  await page.click(".widget__note.is-shown [data-role='edit-undo']");
+  await settle(page);
+  return broken.map((text) => at + ": " + text);
+}
+
 async function classWalk(browser, dashboard) {
   const broken = [];
   const caught = [];
@@ -850,6 +882,8 @@ async function classWalk(browser, dashboard) {
     // ↑ and ↓, each by one in the reading order.
     await reorder(page, at, "allocation_drift", "up", broken);
     await reorder(page, at, "total_value", "down", broken);
+
+    broken.push(...(await lastNote(page, at)));
 
     if (viewport.width === PHONE.width) {
       order = await readingOrder(page);
