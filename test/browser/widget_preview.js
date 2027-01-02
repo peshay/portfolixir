@@ -8,7 +8,8 @@
 // this is measured here, at 382, 951 and 1440 px:
 //
 // - `looks`: every kind in every size is drawn in the stage, as wide as the
-//   strip of twelve fields says, whole, and with no error in the console.
+//   strip of twelve fields says, whole, and with no error in the console; the
+//   names in a plot and the crosshair of a chart stand where they belong.
 // - `added`: from „Bearbeiten“ to two widgets on the dashboard without leaving
 //   the dialog, once with a finger and once with the keys alone; the last one
 //   is taken back, Escape closes, the focus is back on the button.
@@ -206,15 +207,51 @@ function stage({ columns }) {
   // dashboard too narrow for them gives a widget that stands alone the whole.
   const taken = document.querySelectorAll("[data-role='add-columns'] .is-taken").length;
   if (taken !== columns) wrong.push("the strip says " + taken + " of 12 columns");
+  const words = [...document.querySelectorAll(".widget-add__width")].find((node) => node.getClientRects().length > 0);
+  if (!words || words.getBoundingClientRect().top > document.querySelector("[data-role='add-columns']").getBoundingClientRect().bottom) {
+    wrong.push("the strip's words do not stand beside it");
+  }
   const twelve = getComputedStyle(tile.parentElement).gridTemplateColumns.split(" ").length === 12;
   const share = twelve ? columns / 12 : 1;
   if (Math.abs(at.width / grid.width - share) > 0.03) {
     wrong.push("takes " + px((at.width / grid.width) * 100) + " % of its dashboard, not " + px(share * 100) + " %");
   }
+  // A name in a plot stands beside what it names, and on no box. Its hook
+  // measures the page, where the stage may draw the plot smaller than it is.
+  for (const name of tile.querySelectorAll(".chart-plot__name[data-fits]")) {
+    const r = name.getBoundingClientRect();
+    const plot = name.parentElement.getBoundingClientRect();
+    const [x0, y0, x1, y1] = name.dataset.box.split(" ").map((share) => parseFloat(share) / 100);
+    const of = { left: plot.left + x0 * plot.width, right: plot.left + x1 * plot.width, top: plot.top + y0 * plot.height, bottom: plot.top + y1 * plot.height };
+    const away = Math.max(of.left - r.right, r.left - of.right, of.top - r.bottom, r.top - of.bottom);
+    const words = "the name „" + name.innerText.trim() + "“ ";
+    if (away > 24) wrong.push(words + "stands " + px(away) + " px from what it names");
+    for (const box of name.closest(".chart-plot").querySelectorAll(".chart-plot__box")) {
+      const b = box.getBoundingClientRect();
+      if (r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) wrong.push(words + "stands on a box");
+    }
+  }
   const failed = tile.querySelector("[data-role$='failed'], [data-severity='problem']");
   if (failed) wrong.push("says „" + failed.textContent.trim() + "“");
   if (!tile.querySelector(".widget__head h2")) wrong.push("has no title");
   return wrong;
+}
+
+// What is wrong with the crosshair of the chart in the stage, where there is one:
+// it stands at the point nearest to the pointer.
+async function pointed(page) {
+  const chart = await page.$("#widget-add-stage svg.security-chart");
+  if (!chart || !(await chart.isVisible())) return [];
+  const { width, height } = await chart.boundingBox();
+  await chart.hover({ position: { x: width * 0.75, y: height / 2 } });
+  const away = await page.evaluate(() => {
+    const line = document.querySelector("#widget-add-stage .chart-crosshair");
+    const at = document.querySelector("#widget-add-stage svg.security-chart").getBoundingClientRect();
+    return line.hidden ? null : Math.round(line.getBoundingClientRect().left - at.left - at.width * 0.75);
+  });
+  await page.mouse.move(0, 0);
+  if (away === null) return ["shows no crosshair"];
+  return Math.abs(away) > width * 0.03 ? ["the crosshair stands " + away + " px from the pointer"] : [];
 }
 
 // A few windows share the looks, each on a page with its dialog open; a look is
@@ -242,7 +279,8 @@ async function looks(browser) {
             await looked(page, kind.key, size);
             for (const width of WIDTHS) {
               await resize(page, width);
-              (await page.evaluate(stage, { columns })).forEach((wrong) => found.looks.push(kind.key + " " + size + ", " + width + " px: " + wrong));
+              const wrong = [...(await page.evaluate(stage, { columns })), ...(await pointed(page))];
+              wrong.forEach((what) => found.looks.push(kind.key + " " + size + ", " + width + " px: " + what));
               if (kind === args.kinds[0] && size === opens) await attackLook(page, width, columns);
               found.rows.looks += 1;
             }

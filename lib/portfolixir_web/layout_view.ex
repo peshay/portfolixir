@@ -121,6 +121,17 @@ defmodule PortfolixirWeb.LayoutView do
 
             window.Portfolixir = window.Portfolixir || {};
 
+            // How much smaller `el` is drawn than it is laid out: 1, but in the
+            // stage of „Widget hinzufügen“, which draws a wide widget smaller
+            // (`WidgetAdd`). A hook that measures with getBoundingClientRect
+            // and writes px divides by it: the one is the page's px, the other
+            // the element's own.
+            window.Portfolixir.drawnScale = function (el) {
+              var drawn = el.getBoundingClientRect().width;
+              var wide = el.offsetWidth;
+              return !wide || Math.abs(drawn - wide) < 1 ? 1 : drawn / wide;
+            };
+
             // The privacy mode (Sprint 26 P1, I22): a display string the
             // server built carries a hidden figure as the constant text
             // "••••", never the figure. Written into a tooltip, each one is
@@ -1007,14 +1018,15 @@ defmodule PortfolixirWeb.LayoutView do
                 var svgRect = this.svg.getBoundingClientRect();
                 var frameRect = this.el.getBoundingClientRect();
                 if (svgRect.width === 0 || svgRect.height === 0) return;
+                var drawn = window.Portfolixir.drawnScale(this.el);
 
                 if (this.zoom) {
                   var left = Math.min(this.zoom.startX, event.clientX) - frameRect.left;
                   var width = Math.abs(event.clientX - this.zoom.startX);
-                  this.zoomRect.style.left = left + "px";
-                  this.zoomRect.style.top = (svgRect.top - frameRect.top) + "px";
-                  this.zoomRect.style.width = width + "px";
-                  this.zoomRect.style.height = svgRect.height + "px";
+                  this.zoomRect.style.left = left / drawn + "px";
+                  this.zoomRect.style.top = (svgRect.top - frameRect.top) / drawn + "px";
+                  this.zoomRect.style.width = width / drawn + "px";
+                  this.zoomRect.style.height = svgRect.height / drawn + "px";
                   this.zoomRect.hidden = false;
                 }
 
@@ -1030,14 +1042,14 @@ defmodule PortfolixirWeb.LayoutView do
                 var px = point[2];
                 var py = point[3];
 
-                var svgOffsetX = svgRect.left - frameRect.left;
-                var svgOffsetY = svgRect.top - frameRect.top;
-                var cssX = svgOffsetX + px * (svgRect.width / view.width);
-                var cssY = svgOffsetY + py * (svgRect.height / view.height);
+                var svgOffsetX = (svgRect.left - frameRect.left) / drawn;
+                var svgOffsetY = (svgRect.top - frameRect.top) / drawn;
+                var cssX = svgOffsetX + px * (svgRect.width / drawn / view.width);
+                var cssY = svgOffsetY + py * (svgRect.height / drawn / view.height);
 
                 this.crosshair.style.left = cssX + "px";
                 this.crosshair.style.top = svgOffsetY + "px";
-                this.crosshair.style.height = svgRect.height + "px";
+                this.crosshair.style.height = svgRect.height / drawn + "px";
                 this.crosshair.hidden = false;
 
                 var tx = this.transactionAt(payload.txs, px);
@@ -1045,7 +1057,7 @@ defmodule PortfolixirWeb.LayoutView do
                 var note = this.noteAt(payload.notes, px);
                 this.renderTooltip(shownDate, close, tx, note);
 
-                this.positionTooltip(cssX, cssY, frameRect.width);
+                this.positionTooltip(cssX, cssY, frameRect.width / drawn);
               },
               nearestIndex: function (points, x) {
                 var lo = 0;
@@ -1182,7 +1194,7 @@ defmodule PortfolixirWeb.LayoutView do
                 if (this.resizeObserver) this.resizeObserver.disconnect();
               },
               // The course's corners in px from the plot's corner.
-              course: function (figure, area) {
+              course: function (figure, area, drawn) {
                 var path = figure.querySelector("[data-role='plot-course']");
                 var svg = figure.querySelector("svg");
                 var matrix = svg && svg.getScreenCTM ? svg.getScreenCTM() : null;
@@ -1190,7 +1202,7 @@ defmodule PortfolixirWeb.LayoutView do
                 var numbers = (path.getAttribute("d") || "").match(/-?[0-9.]+/g) || [];
                 var points = [];
                 for (var i = 0; i + 1 < numbers.length; i += 2) {
-                  points.push({ x: matrix.a * parseFloat(numbers[i]) + matrix.e - area.left, y: matrix.d * parseFloat(numbers[i + 1]) + matrix.f - area.top });
+                  points.push({ x: (matrix.a * parseFloat(numbers[i]) + matrix.e) / drawn - area.left, y: (matrix.d * parseFloat(numbers[i + 1]) + matrix.f) / drawn - area.top });
                 }
                 return points;
               },
@@ -1214,13 +1226,23 @@ defmodule PortfolixirWeb.LayoutView do
                 var names = this.el.querySelectorAll(".chart-plot__name");
                 if (!figure || names.length === 0) return;
                 var c = this.CLEAR;
-                var area = this.el.getBoundingClientRect();
-                var inArea = function (node) {
+                // Every length below is the plot's own px, so the names stand in
+                // the small stage of „Widget hinzufügen“ as on the dashboard.
+                var drawn = window.Portfolixir.drawnScale(this.el);
+                var own = function (node) {
                   var r = node.getBoundingClientRect();
+                  return {
+                    left: r.left / drawn, right: r.right / drawn, top: r.top / drawn, bottom: r.bottom / drawn,
+                    width: r.width / drawn, height: r.height / drawn
+                  };
+                };
+                var area = own(this.el);
+                var inArea = function (node) {
+                  var r = own(node);
                   return { left: r.left - area.left, right: r.right - area.left, top: r.top - area.top, bottom: r.bottom - area.top };
                 };
                 var all = function (selector) { return Array.prototype.map.call(figure.querySelectorAll(selector), inArea); };
-                var course = this.course(figure, area);
+                var course = this.course(figure, area, drawn);
                 var hairlines = all(".chart-plot__rule").map(function (r) { return r.top; });
                 var marks = all(".chart-plot__mark");
                 var boxes = all(".chart-plot__box");
@@ -1265,7 +1287,7 @@ defmodule PortfolixirWeb.LayoutView do
                   var sides = (name.getAttribute("data-sides") || "").split(" ");
                   var show = function (form) {
                     for (var k = 0; k < name.children.length; k++) name.children[k].hidden = name.children[k] !== form;
-                    return name.getBoundingClientRect();
+                    return own(name);
                   };
                   var tries = [];
                   if (name.getAttribute("data-kind") === "box") {

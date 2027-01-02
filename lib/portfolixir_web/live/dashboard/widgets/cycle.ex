@@ -364,7 +364,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   # it and its state, each in a place of its own.
   defp bands(assigns) do
     ~H"""
-    <dl class="cycle-bands" data-role="cycle-bands">
+    <dl class="band-lines" data-role="cycle-bands">
       <div :for={event <- @events} data-role="cycle-band" data-event={event.event}>
         <dt><%= event_label(event.event) %></dt>
         <%= if event.band do %>

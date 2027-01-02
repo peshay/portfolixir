@@ -381,12 +381,14 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
       </div>
       <%!-- One size is no choice, so it has no switch, as in the edit mode. --%>
       <span :if={length(@sizes) == 1} class="widget-size" data-role="add-size-only"><%= Widget.size_label(@size) %></span>
-      <span class="widget-add__columns" aria-hidden="true" data-role="add-columns"><i
-          :for={column <- 1..12}
-          class={column <= @columns && "is-taken"}
-        ></i></span>
-      <span class="widget-add__width widget-add__width--grid"><%= width(@size, @columns) %></span>
-      <span class="widget-add__width widget-add__width--column"><%= narrow_width(@size, @columns) %></span>
+      <div class="widget-add__share">
+        <span class="widget-add__columns" aria-hidden="true" data-role="add-columns"><i
+            :for={column <- 1..12}
+            class={column <= @columns && "is-taken"}
+          ></i></span>
+        <span class="widget-add__width widget-add__width--grid"><%= width(@size, @columns) %></span>
+        <span class="widget-add__width widget-add__width--column"><%= narrow_width(@size, @columns) %></span>
+      </div>
     </div>
     """
   end

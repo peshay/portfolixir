@@ -111,7 +111,7 @@ function measure(page) {
           if (at.left - years[i][1].right < 8) say("its years " + years[i][0] + " and " + year + " touch");
         });
 
-        const parts = [...tile.querySelectorAll(".figure-grid, .widget-cycle__picture, .cycle-bands > div, .cycle-parts__note")].map((part) => [part.dataset.event || part.className, box(part), part.scrollHeight - part.clientHeight]);
+        const parts = [...tile.querySelectorAll(".figure-grid, .widget-cycle__picture, .band-lines > div, .cycle-parts__note")].map((part) => [part.dataset.event || part.className, box(part), part.scrollHeight - part.clientHeight]);
         parts.forEach(([name, one, past], i) => {
           if (one.bottom > body.bottom + 1 || one.right > body.right + 1) say("its part „" + name + "“ leaves the tile's body");
           if (past > 1) say("its part „" + name + "“ is " + past + " px higher than its place");
@@ -142,9 +142,9 @@ const ATTACKS = [
   ["wide, the tile's body", ".cycle-parts .widget-cycle__plot { margin-right: 40px; }"],
   ["px high, not", ".widget--row .widget-cycle__plot { height: 190px !important; }"],
   ["(L, ", ".cycle-parts--l .widget-cycle__plot { flex: 0 0 90px !important; } .cycle-parts--l .chart-plot { height: 90px !important; }"],
-  ["leaves the tile's body", ".cycle-parts--xl > .cycle-bands { margin-right: -30px; }"],
+  ["leaves the tile's body", ".cycle-parts--xl > .band-lines { margin-right: -30px; }"],
   ["cut without an ellipsis", "[data-role='cycle-security'] { display: inline-flex !important; max-width: 60px; }"],
-  ["higher than its place", ".cycle-parts--l > .cycle-bands > div { height: 30px; }"],
+  ["higher than its place", ".cycle-parts--l > .band-lines > div { height: 30px; }"],
   ["stands over „", ".cycle-parts > .figure-grid { margin-bottom: -40px; }"],
   ["does not name „next_top“", "[data-of='next_top'] { visibility: hidden !important; }"],
   ["touches the course", "[data-of='next_low'] { left: 20% !important; top: 40% !important; transform: scale(3, 14); }"],
