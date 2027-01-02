@@ -337,7 +337,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
   end
 
   defp figure_width(count) when is_integer(count),
-    do: Figures.figure_width(Decimal.new(count), 0, plain: true)
+    do: count |> Integer.to_string() |> Figures.words_width()
 
   defp figure_width(amount), do: Figures.figure_width(amount, 2)
 
