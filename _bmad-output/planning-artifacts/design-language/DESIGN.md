@@ -13096,9 +13096,10 @@ side).
    second, the drift bar under the row.
 4. **What stands side by side stands one under the other under 440 px of
    tile**, in the order it is read: the halves of „Tops und Flops“ L and
-   M („Höchste“ over „Niedrigste“); „Beitrag je Position“ XL in one
-   column, each row's value course („100.000,00 → 129.000,00 EUR“) on its
-   second line; „Erholer nach Crashes“' columns, each the body's width;
+   M („Höchste“ over „Niedrigste“); „Beitrag je Position“ XL with each
+   row's start and end on its second line (since Sprint 46 a table of one
+   column of rows at every width: „Values against a line of their own“);
+   „Erholer nach Crashes“' columns, each the body's width;
    a plot and its legend (the stacked chart, the crash chart's legend);
    „Bitcoin-Zyklus“ XL's bands over its cycle. A name in such a row
    stays on one line, cut with „…“ and whole in its tooltip.
@@ -14355,14 +14356,18 @@ Each asks the width of its own place with a container query, never the window's.
   the accent. The figures stand beside it, so a screen reader does not meet it.
   A band has two strokes, its ends.
 - **Values against a line of their own** (`measured/1`: „Eigene Regeln“,
-  „Größte Einzelpositionen“, „Abseits des Ziels“, „Crashes“): the name with a
+  „Größte Einzelpositionen“, „Abseits des Ziels“, „Crashes“, „Beitrag je Position“
+  XL): the name with a
   note of 12 px under it at the left, whole in every form; what was measured and
   its line in two columns at the right, the line muted (`quiet`); the bar on the
   list's one scale. An optional last column (`tag_label`) has the state or the
   amount. Under 564 px of room the bar crosses the whole place under the words
   and the last column stands under the figures, as a figure does that would leave
   the name no room (`under`, its head under the others' too); from there each is a
-  column. Nothing opens: every row has all it says.
+  column. Two such figures, a start and an end („Beitrag je Position“ XL: Anfang,
+  Ende, Beitrag), stand side by side under the name, the end at the edge of the
+  figure beside the name, and every name of that list takes one line, so its eight
+  rows stand in a tile of 448 px. Nothing opens: every row has all it says.
 - **The gates**: `test/browser/figure_parts.js` measures the components at eight
   widths in both fonts. `test/browser/figure_edges.js` measures every widget in
   every size at three, and the folding phone's two again under a finger: the

@@ -487,7 +487,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     attr(:under, :boolean,
       doc:
         "whether it stands below the others, and its head below theirs, where there is no room " <>
-          "for its column"
+          "for its column; of two that come first, the second stands under the one beside the name"
     )
   end
 
@@ -502,12 +502,13 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   note under it wrap.
   """
   def measured(assigns) do
-    beside = Enum.count(assigns.figure, &(not Map.get(&1, :under, false)))
-    columns = "--measured-figures: #{length(assigns.figure)}; --measured-beside: #{beside}"
-    assigns = assign(assigns, :style, columns)
+    under = Enum.count(assigns.figure, & &1[:under])
+    figures = length(assigns.figure)
+    columns = "--measured-figures: #{figures}; --measured-beside: #{figures - under}"
+    assigns = assign(assigns, style: columns, pair: under == 2)
 
     ~H"""
-    <div id={@id} class="measured" data-role="measured" data-tagged={@tag_label != nil} style={@style} {@rest}>
+    <div id={@id} class="measured" data-role="measured" data-tagged={@tag_label != nil} data-pair={@pair} style={@style} {@rest}>
       <%!-- The roles are written out for the reason `entries/1` has. --%>
       <table role="table" aria-label={@label}>
         <thead role="rowgroup">
