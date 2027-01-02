@@ -5,7 +5,7 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [starter_path!: 1]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, heard: 2, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import Portfolixir.WorldFixtures,
@@ -22,8 +22,9 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
 
   @table "#dashboard-performance-section [data-role='perf-summary-table']"
 
-  # Every row of the one table, as the texts of its cells.
-  defp rows(page), do: for(row <- rows_of(page), do: texts(row, "td"))
+  # Every row of the one table, its name and its cells as they are heard.
+  defp rows(page),
+    do: for(row <- rows_of(page), do: texts(row, "th .entries__plain") ++ heard(row, "td"))
 
   defp rows_of(page) do
     assert [table] = page |> document() |> Floki.find(@table)
@@ -61,9 +62,9 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
     assert text(page, "[data-role='bridge-start']") =~ ~r/ 0\.00$/
 
     assert page |> rows() |> Enum.take(3) == [
-             ["2026-01", "0.00", "10,000.00", "0.0%", "10,000.00"],
-             ["2026-02", "10,000.00", "15,050.00", "+0.3%", "5,000.00"],
-             ["2026-03", "15,050.00", "15,100.00", "+0.3%", "0.00"]
+             ["2026-01", "0.00", "10,000.00", "0.0", "10,000.00"],
+             ["2026-02", "10,000.00", "15,050.00", "+0.3", "5,000.00"],
+             ["2026-03", "15,050.00", "15,100.00", "+0.3", "0.00"]
            ]
 
     # The one disclosure of the app (UX-DR10): its name and its purpose.
@@ -74,7 +75,7 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
              "Start/end value, return and flows per period — the chart, summarised."
 
     assert texts(page, @table <> " thead th") ==
-             ["Month", "Start value (EUR)", "End value (EUR)", "TTWROR", "Net flows (EUR)"]
+             ["Month", "Start value EUR", "End value EUR", "TTWROR %", "Net flows EUR"]
   end
 
   # A benchmark first quoted on 28 November, when the portfolio stands at +5 %;
@@ -110,8 +111,7 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
   # As the operator reading the table beside a benchmark that starts late,
   # I want no figure before its first close, the row that holds that close to
   # name the day it counts from, and each row to print the row's own return,
-  # so that the row does not set a month beside a quarter, nor a phone draw a
-  # pair that says nothing.
+  # so that the row does not set a month beside a quarter.
   test "a late benchmark: a dash before its first close, then the row's own return", %{
     conn: conn
   } do
@@ -121,21 +121,12 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
 
     # December is 55 over 50, not the +15.5% the chart draws from October.
     assert beside_benchmark(page) == [
-             {"2025-10", "0.0%", "—"},
-             {"2025-11", "+5.0%", "0.0% from 2025-11-28"},
-             {"2025-12", "+10.0%", "+10.0%"}
+             {"2025-10", "0.0", "—"},
+             {"2025-11", "+5.0", "0.0 from 2025-11-28"},
+             {"2025-12", "+10.0", "+10.0"}
            ]
 
-    # The row form of a phone does not draw a pair marked empty: the dash's,
-    # and no other.
-    unmarked = for row <- rows_of(page), do: texts(row, "td:not([data-none])")
-    marked = for row <- rows_of(page), do: texts(row, "td[data-none]")
-    assert Enum.take(marked, -3) == [["—"], [], []]
-    refute unmarked |> List.flatten() |> Enum.any?(&(&1 in ["", "—"]))
-
     german = open(german(conn), starter_path!("holdings") <> query)
-
-    assert {"11.2025", "+5,0\u00A0%", "0,0\u00A0% ab 28.11.2025"} =
-             Enum.at(beside_benchmark(german), 1)
+    assert {"11.2025", "+5,0", "0,0 ab 28.11.2025"} = Enum.at(beside_benchmark(german), 1)
   end
 end

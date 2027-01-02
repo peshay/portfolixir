@@ -188,6 +188,7 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
 
     view |> element(form.("line")) |> render_click()
     assert_push_event(view, "dashboard-edit-focus", %{ids: ["widget-menu-wealth_key_figures"]})
+    assert has_element?(view, "summary#widget-menu-wealth_key_figures")
     assert attribute(view, form.("line"), "aria-pressed") == "true"
     refute has_element?(view, bar)
     assert stored.() == [%{"view_id" => scope.id}, %{}]

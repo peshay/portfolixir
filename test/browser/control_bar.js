@@ -25,12 +25,21 @@ async function ready(page, path) {
   await page.waitForSelector("[data-phx-main].phx-connected");
 }
 
+// „Benchmark und Darstellung“ opened, which holds the chart's bar.
+async function openDisplay(page) {
+  await settle(page);
+  await page.click("[data-role='benchmark-picker'] > summary");
+  await page.waitForSelector("[data-role='stack-bar']");
+  await settle(page);
+}
+
 async function nextFrame(page) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
 }
 
 // The stacked chart's bar, the component's first user: its two groups,
-// classification and sort; the level stands in the section's head.
+// classification and sort, behind „Benchmark und Darstellung“; the level stands
+// in the widget's ⋯ menu.
 const STACK_GROUPS = [
   ["label[for='stack-classification-section']", "#stack-classification-section"],
   ["#stack-sort-label-section", "[data-role='stack-sort']"]
@@ -119,7 +128,7 @@ function layoutOf(m) {
 }
 
 // The options of a segmented control (DESIGN.md, {components.selected-segment};
-// UX-DR6, UX-DR18), on the level's: the ring a focused one draws and what a
+// UX-DR6, UX-DR18), on the sort's: the ring a focused one draws and what a
 // choice changes on it.
 function readOptions(page) {
   return page.evaluate(() => {
@@ -131,7 +140,7 @@ function readOptions(page) {
       return seen;
     };
     const accent = computed("var(--color-accent)");
-    const track = document.querySelector("[data-role='performance-level']");
+    const track = document.querySelector("[data-role='stack-sort']");
     return {
       ring: "2px solid " + accent + " 2px",
       fill: computed("var(--color-on-accent)") + " on " + accent,
@@ -150,18 +159,17 @@ function readOptions(page) {
 }
 
 async function optionErrors(page) {
-  const option = (level) => "[data-role='performance-level'] button[phx-value-level='" + level + "']";
-  const choose = async (level) => {
-    await page.focus(option(level));
+  const option = (sort) => "[data-role='stack-sort'] button[data-sort='" + sort + "']";
+  const choose = async (sort) => {
+    await page.focus(option(sort));
     await page.keyboard.press("Enter");
-    await page.waitForSelector(option(level) + "[aria-pressed='true']");
+    await page.waitForSelector(option(sort) + "[aria-pressed='true']");
     await settle(page);
   };
   const before = await readOptions(page);
-  await choose("security");
+  await choose("change");
   const { ring, fill, options } = await readOptions(page);
-  // Back to the level whose bar holds both groups.
-  await choose("category");
+  await choose("size");
   console.error(JSON.stringify({ before: before.options, after: options }));
   const errors = [];
   const chosen = options.filter((option) => option.chosen);
@@ -176,7 +184,7 @@ async function optionErrors(page) {
 }
 
 // The options under a finger: every one the page draws, the dashboard's period,
-// the chart's unit and level and the bar's, whatever rule gives it its height.
+// the chart's unit and the bar's, whatever rule gives it its height.
 async function touchErrors(page) {
   const options = await page.evaluate(() =>
     [...document.querySelectorAll(".segmented-control__option")]
@@ -184,7 +192,7 @@ async function touchErrors(page) {
       .map((option) => ({ name: option.textContent.trim(), height: option.getBoundingClientRect().height }))
   );
   console.error(JSON.stringify({ touch: options }));
-  const drawn = await page.evaluate(() => ["dashboard-period", "chart-series", "performance-level", "stack-sort"].filter((role) => !document.querySelector("[data-role='" + role + "'] .segmented-control__option")));
+  const drawn = await page.evaluate(() => ["dashboard-period", "chart-series", "stack-sort"].filter((role) => !document.querySelector("[data-role='" + role + "'] .segmented-control__option")));
   if (drawn.length > 0) return ["no option is drawn of " + drawn.join(", ")];
   return options.filter(({ height }) => height < 44).map(({ name, height }) => name + " is " + height + " px high under a finger");
 }
@@ -234,7 +242,7 @@ async function inEachLocale(browser, walk) {
 // in German, whose „Klassifizierung“ is the longest label, each in Inter
 // and in DejaVu Sans (fonts.js); every control keeps the width its content
 // asks for, none leaves the bar and the page never scrolls sideways. On the
-// same pages the segmented options: at 1200 px one of the level's is focused
+// same pages the segmented options: at 1200 px one of the sort's is focused
 // and chosen by keyboard; under a finger, on a phone (390 px) and on a tablet
 // (1024 px), each on the page is 44 px high.
 async function stackBarLayout(browser) {
@@ -242,7 +250,7 @@ async function stackBarLayout(browser) {
   await inEachLocale(browser, async (page, locale) => {
     await ready(page, args.path);
     await page.waitForSelector("#stack-legend-section tbody tr");
-    await settle(page);
+    await openDisplay(page);
     const readAt = async (width) => {
       await resize(page, width);
       // In each font (fonts.js): the layout a width shows is the bar's
@@ -307,7 +315,7 @@ async function stackAxisLayout(browser) {
   await inEachLocale(browser, async (page, locale) => {
     await ready(page, args.path);
     await page.waitForSelector("#dashboard-performance-figure .chart-axis-break");
-    await settle(page);
+    await openDisplay(page);
     for (const width of [1200, 1024, 900, 390, 320]) {
       await resize(page, width);
       await eachFont(page, async (font) => {
@@ -884,6 +892,7 @@ const SINGLE =
 const STRAY_EXCEPTIONS = [
   { selector: "#research-entry-form", reason: FORM_FIELDS + " (a security's Research tab, „Eintrag anhängen“)" },
   { selector: ".category-form", reason: FORM_FIELDS + " (a classification's new category: name, parent, colour, description)" },
+  { selector: "[data-role='benchmark-form']", reason: FORM_FIELDS + " (the performance's comparisons: securities, a fixed rate, then „Anwenden“)" },
   { selector: "#classification-form", reason: SINGLE + " (a new classification's name, then „Klassifizierung anlegen“)" },
   { selector: "#soll-plan-picker-form", reason: SINGLE + " (a classification's target plan version)" },
   { selector: "[id^='liquidity-role-form-']", reason: SINGLE + " (a cash account's liquidity role, one per account row)" },

@@ -7,8 +7,8 @@
 // options, and a larger gap before every label after the first than
 // between a label and its own options, so a label starts its group instead
 // of reading as the last line of the group before it. The comparison card
-// is on the same page: its costs line is squeezed to nothing, and each
-// figure still stands on one line, the amount beside its currency; and its ⓘ
+// is on the same page: its costs are squeezed to nothing, and each
+// figure still stands on one line; and its ⓘ
 // stands beside the card's title and on no other part of the card.
 //
 // The picker is opened while the page's loads are still in flight, by a
@@ -47,7 +47,7 @@ async function measure(page) {
     const labels = Array.from(groups.querySelectorAll(".bm-groups__label"));
     const costs = document.querySelector("[data-role=benchmark-costs]");
     if (costs) costs.style.width = "0";
-    const figures = costs ? Array.from(costs.querySelectorAll(".benchmark-costs__fig")) : [];
+    const figures = costs ? Array.from(costs.querySelectorAll("[data-figure] .whole-amount")) : [];
     const costFigures = figures.map((node) => ({ text: node.textContent, lines: node.getClientRects().length }));
     if (costs) costs.style.width = "";
     const card = document.querySelector("#kpi-benchmark");
@@ -72,9 +72,9 @@ function check(seen, width) {
   if (!seen) return [width + " px: no labelled groups"];
   if (seen.scrollWidth > seen.viewport) errors.push(width + " px: the page scrolls sideways: " + seen.scrollWidth);
   if (seen.costFigures.length !== 2)
-    errors.push(width + " px: " + seen.costFigures.length + " figures in the costs line, not the fees and the taxes");
+    errors.push(width + " px: " + seen.costFigures.length + " figures among the costs, not the fees and the taxes");
   for (const figure of seen.costFigures)
-    if (figure.lines !== 1) errors.push(width + " px: \"" + figure.text + "\" in the costs line breaks over " + figure.lines + " lines");
+    if (figure.lines !== 1) errors.push(width + " px: \"" + figure.text + "\" among the costs breaks over " + figure.lines + " lines");
   const { tip, parts } = seen;
   for (const part of parts)
     if (tip.left < part.right - 0.5 && part.left < tip.right - 0.5 && tip.top < part.bottom - 0.5 && part.top < tip.bottom - 0.5)

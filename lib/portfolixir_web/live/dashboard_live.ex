@@ -1779,14 +1779,11 @@ defmodule PortfolixirWeb.DashboardLive do
       case drawn_item(socket, key) do
         nil -> []
         _item when from == "menu" -> ["widget-menu-" <> key]
-        item -> [view_switch_id(item, view_state(socket.assigns, item))]
+        item -> [DipsWidget.mode_id(item.uid, view_state(socket.assigns, item).mode)]
       end
 
     push_event(socket, "dashboard-edit-focus", %{ids: beside ++ ["app-topbar-title"]})
   end
-
-  defp view_switch_id(%{kind: "dips"} = item, view), do: DipsWidget.mode_id(item.uid, view.mode)
-  defp view_switch_id(item, view), do: PerformanceSection.level_id(item.uid, view.level)
 
   # --- S43 V2 end ---
 
@@ -3004,19 +3001,13 @@ defmodule PortfolixirWeb.DashboardLive do
       else: {:noreply, socket}
   end
 
-  # „Performance“ at „Zeile“: its series and its level, for the widget named
-  # by its id suffix; the page's state, read again, not stored by a switch.
+  # „Performance“ at „Zeile“: its series, for the widget named by its id
+  # suffix; the page's state, read again, not stored by a switch. Its level is
+  # a choice of its ⋯ menu (`widget_view`).
   def handle_event("set_chart_mode", %{"mode" => mode, "item" => uid}, socket)
       when is_binary(mode) and is_binary(uid) do
     if mode in PerformanceSection.modes(),
       do: {:noreply, switch_view(socket, "performance" <> uid, "mode", mode)},
-      else: {:noreply, socket}
-  end
-
-  def handle_event("performance_level", %{"level" => level, "item" => uid}, socket)
-      when is_binary(level) and is_binary(uid) do
-    if level in PerformanceSection.levels(),
-      do: {:noreply, switch_view(socket, "performance" <> uid, "level", level)},
       else: {:noreply, socket}
   end
 

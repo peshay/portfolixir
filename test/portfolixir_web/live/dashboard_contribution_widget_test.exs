@@ -31,7 +31,17 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [document: 1, lines: 2, money: 1, open: 2, settle: 1, text: 2, texts: 2]
+    only: [
+      document: 1,
+      heard: 2,
+      lines: 2,
+      money: 1,
+      open: 2,
+      settle: 1,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
 
   alias PortfolixirWeb.Format
 
@@ -156,8 +166,9 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
   # The period's result as the table sums it and as the badge above it states
   # it.
   defp sum_and_badge(view) do
+    [badge] = heard(view, "[data-role='period-badge-money']")
     [{_name, [], [sum | _]}] = entries(view, "tfoot")
-    {sum <> " EUR", text(view, "[data-role='period-badge'] [data-role='period-badge-money']")}
+    {sum <> " EUR", badge <> " EUR"}
   end
 
   # User story (FR-41, ADR-0051 §1–§3 and §12, board pick A; Sprint 40 P3,
@@ -312,7 +323,7 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
              ]
 
     assert sum_and_badge(view) == {"0.00 EUR", "0.00 EUR"}
-    assert has_element?(view, "[data-role='period-badge-money'].is-flat", "0.00 EUR")
+    assert has_element?(view, "[data-role='period-badge-money'].is-flat", "0.00")
 
     render_hook(view, "set_period", %{"period" => "max"})
     settle(view)

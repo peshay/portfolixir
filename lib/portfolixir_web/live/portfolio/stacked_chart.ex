@@ -7,14 +7,18 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   The anatomy (DESIGN.md → Amendment 2026-11-07 → the stacked chart):
 
-    * **the bar** (`controls/1`) above the chart, in both series (FR-57):
-      the breadcrumb on a line of its own, the filter's path through its
-      tree, then the controls from the bar's left edge: the classification
-      and the sort (Size · Change), in the value series at the level Total
-      the axis (I43, Sprint 30 W1: „Achse: Ausschnitt · ab 0“), each only
-      where it applies. The level is the widget's own switch, in its frame;
-      every choice is this page's alone, never stored and never on the
-      address (ADR-0062, point 6). The bar is the first user of "labelled controls start on one edge"
+    * **the line over the chart** (`caption/2`): what the chart shows and the
+      unit its axis reads in, „Marktwert je Kategorie von „Strategie“, Mio.
+      EUR“, beside the widget's own switch (board
+      `ux-design-2027-01-01-sprint46/01` ②); the widget draws it, so that it
+      stands while a read runs. Under a filter the path through its tree
+      (`path/1`) stands under it;
+    * **the bar** (`controls/1`), behind the widget's disclosure since Sprint
+      46 W3: the classification and the sort (Size · Change), in the value
+      series at the level Total the axis (I43, Sprint 30 W1: „Achse:
+      Ausschnitt · ab 0“), each only where it applies. Every choice is this
+      page's alone, never stored and never on the address (ADR-0062, point
+      6). The bar is the first user of "labelled controls start on one edge"
       (DESIGN.md, amendment of 2026-11-08), built as the shared
       `PortfolixirWeb.ControlBar.bar/1` (issue 1435): a container query
       turns it into a label column at 780 px of its width, or labels above
@@ -33,13 +37,15 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
       in a gutter beside it at every width, never on a band (#1358). At the
       category level a category's band, and the unassigned rest's, sets the
       filter on a click and keeps the level;
-    * **the legend as a table**, reading like the stack, the top band first:
-      the swatch in the band's full colour and the name (a filterable band's name is the link), the
+    * **the legend as a table** (`PortfolixirWeb.Dashboard.Figures.entries/1`),
+      reading like the stack, the top band first: the swatch in the band's
+      full colour and the name (a filterable band's name is a button), the
       value on the window's last day, its share and its change without
-      flows;
-    * **the basis line**: one line, what the chart shows, the window and
-      when it was computed, ending in the section's ⓘ that holds the method
-      (I1; #1366).
+      flows, the units in the head; where the place is wide, the band's own
+      course in miniature, each on its own scale, because a small band's
+      course is a straight edge in the stack;
+    * **the basis line**: one line, the window and when it was computed,
+      ending in the section's ⓘ that holds the method (I1; #1366).
 
   **The TTWROR series** (`lines/1`; FR-57, Sprint 28 S4, board
   `ux-design-2026-11-08-sprint28/03-ttwror-levels`): the same bar, level and
@@ -56,9 +62,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   total is not above zero (a buy booked before its money), the axis indexes
   to the first day it is, and says so behind the ⓘ; where no day is, the
   ticks carry no label. The axis reads round steps in its own unit (an
-  amount, or a whole percent in the mode), 0 among them whenever the stack
-  reaches below zero (the closing act's design critic, D2); the plot's
-  range is the data's in either mode. The legend keeps share (the API's net share) and
+  amount, in millions from steps of 100,000 on, or a whole percent in the
+  mode), 0 among them whenever the stack reaches below zero (the closing
+  act's design critic, D2); the plot's range is the data's in either mode. The legend keeps share (the API's net share) and
   change and drops the value, the bands' tooltips name no amount, and no
   attribute carries one. Sprint 27's 100 % stack retired with D-A2.
 
@@ -73,6 +79,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   alias PortfolixirWeb.Components.ChartAxis
   alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.ControlBar
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widgets.Line
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
@@ -92,15 +99,68 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   @padding_left 88
   @max_points 400
 
+  # -- over the chart ------------------------------------------------------------
+
+  @doc """
+  What the chart of a `Bands` answer shows and the unit its axis reads in, for
+  the line over it: its value scale's bands or its TTWROR lines.
+  """
+  @spec caption(map(), :value | :ttwror) :: String.t()
+  def caption(result, :ttwror), do: lines_shows(result) <> ", %"
+  def caption(result, :value), do: shows(result) <> ", " <> unit_words(result)
+
+  defp unit_words(%{base_currency: currency} = result) do
+    cond do
+      PrivacyMode.on?() -> "%"
+      in_millions?(result) -> gettext("million %{currency}", currency: currency)
+      true -> currency
+    end
+  end
+
+  # From steps of 100,000 on the axis counts millions, so that on a phone its
+  # values leave the plot its room (board 01 ②).
+  @million 1_000_000
+  @from_step 100_000
+
+  defp in_millions?(result) do
+    case value_axis(result) do
+      {_lo, _hi, step} -> step >= @from_step
+      nil -> false
+    end
+  end
+
+  attr(:item, :string, required: true, doc: "the section's id suffix, sent with every press")
+  attr(:crumbs, :list, required: true, doc: "`{label, filter}`, the last the place shown")
+  attr(:id_suffix, :string, default: "")
+
+  @doc """
+  The path to the filter of a dashboard's section, each step up a button, the
+  place shown the last; nothing without a filter.
+  """
+  def path(assigns) do
+    ~H"""
+    <nav :if={@crumbs != []} class="stack-crumbs" data-role="stack-crumbs" aria-label={gettext("Stack")}>
+      <%= for {{label, filter}, index} <- Enum.with_index(@crumbs, 1) do %>
+        <span :if={index > 1} class="stack-crumbs__sep" aria-hidden="true">›</span>
+        <%= if index < length(@crumbs) do %>
+          <button
+            type="button"
+            class="link-button"
+            phx-click="stack_view"
+            phx-value-item={@item}
+            phx-value-filter={filter}
+          ><%= label %></button>
+        <% else %>
+          <span id={"stack-crumbs-current" <> @id_suffix} aria-current="location" tabindex="-1"><%= label %></span>
+        <% end %>
+      <% end %>
+    </nav>
+    """
+  end
+
   # -- the controls of a dashboard's section ----------------------------------------
 
   attr(:item, :string, required: true, doc: "the section's id suffix, sent with every press")
-
-  attr(:crumbs, :list,
-    required: true,
-    doc: "the path: `{label, filter}`, the last the place shown"
-  )
-
   attr(:sort, :string, default: nil, doc: "the chosen order, nil where there is none")
   attr(:axis, :string, default: nil, doc: "`window` or `zero`, nil where the axis has no choice")
   attr(:trees, :list, default: [], doc: "the classifications to choose from, [] where none is")
@@ -108,37 +168,18 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   attr(:id_suffix, :string, default: "")
 
   @doc """
-  The controls of a dashboard's section above its chart: the path to the
-  filter, where the axis starts, the classification and the order, each only
-  where it is given. Every press is the event `stack_view` with the section's
-  `item`, and a switch of this page alone.
+  The controls of a dashboard's section: where the axis starts, the
+  classification and the order, each only where it is given. Every press is the
+  event `stack_view` with the section's `item`, and a switch of this page alone.
   """
   def controls(assigns) do
     ~H"""
     <ControlBar.bar
-      :if={@crumbs != [] or @sort != nil or @axis != nil or @trees != []}
+      :if={@sort != nil or @axis != nil or @trees != []}
       fold={780}
       floor={380}
       data-role="stack-bar"
     >
-      <:head :if={@crumbs != []}>
-        <nav class="stack-crumbs" data-role="stack-crumbs" aria-label={gettext("Stack")}>
-          <%= for {{label, filter}, index} <- Enum.with_index(@crumbs, 1) do %>
-            <span :if={index > 1} class="stack-crumbs__sep" aria-hidden="true">›</span>
-            <%= if index < length(@crumbs) do %>
-              <button
-                type="button"
-                class="link-button"
-                phx-click="stack_view"
-                phx-value-item={@item}
-                phx-value-filter={filter}
-              ><%= label %></button>
-            <% else %>
-              <span id={"stack-crumbs-current" <> @id_suffix} aria-current="location" tabindex="-1"><%= label %></span>
-            <% end %>
-          <% end %>
-        </nav>
-      </:head>
       <:group :if={@axis} label={gettext("Axis")} label_id={"stack-axis-label" <> @id_suffix}>
         <div
           class="segmented-control"
@@ -209,8 +250,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   defp filter_of(%{kind: :unclassified}, nil), do: :unclassified
   defp filter_of(_band, _shown), do: nil
 
-  # What a press on a band, a line or a legend row's name sends; nothing for
-  # one that is no filter, nor in a tile, which gives no `item`.
+  # What a press on a band, a line or a legend row sends; nothing for one that
+  # is no filter, nor in a tile, which gives no `item`.
   defp drill(%{item: item, filters: filters}, key) when is_binary(item) do
     case filters do
       %{^key => filter} ->
@@ -227,18 +268,12 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   defp drill(_assigns, _key), do: %{}
 
-  attr(:name, :string, required: true)
-  attr(:press, :map, required: true)
-
-  # A legend row's name, which sets the filter its band is.
-  defp drill_name(assigns) do
-    ~H"""
-    <%= if @press == %{} do %>
-      <%= @name %>
-    <% else %>
-      <button type="button" class="link-button stack-legend__drill" {@press}><%= @name %></button>
-    <% end %>
-    """
+  # The same for a legend row's name, which is a text where nothing is sent.
+  defp press(assigns, key) do
+    case drill(assigns, key) do
+      none when none == %{} -> nil
+      press -> press
+    end
   end
 
   # „Ausschnitt · ab 0“ (I43, board 01): the window's own span, or from 0.
@@ -256,7 +291,6 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   attr(:colors, :map, required: true)
   attr(:item, :string, default: nil, doc: "the dashboard item a press names; nil in a tile")
   attr(:filters, :map, default: %{}, doc: "`filters/1`, where a press filters the section")
-  attr(:benchmark_note, :string, default: nil)
 
   attr(:id_suffix, :string,
     default: "",
@@ -267,9 +301,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   The stacked bands and their legend. `result` is a `Bands` answer,
   `colors` each band's colour by key (`:other` for the neutral token),
   `filters` the filter a press on a band sets, by key (FR-56: a category,
-  or the unassigned rest), and `benchmark_note` the sentence
-  that the benchmarks are drawn in the TTWROR series only, when any is
-  chosen; it joins the method behind the basis line's ⓘ.
+  or the unassigned rest). What it shows, and its axis' unit, stand over it:
+  `caption/2`.
   """
   def figure(assigns) do
     privacy? = PrivacyMode.on?()
@@ -347,70 +380,43 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
             </ChartPlot.frame>
           </div>
           <div class="stack-figure__side">
-            <%!-- `data-rows`: in a dashboard section under 440 px each band
-                 is a row (Sprint 41 F3; board ux-design-2026-12-13-sprint41/04
-                 A, the full size at 393 px): its name and its value on one
-                 line, its share and its change as pairs. --%>
-            <table
+            <Figures.entries
               id={"stack-legend" <> @id_suffix}
-              class="stack-legend"
-              data-role="stack-legend"
+              label={gettext("The bands on %{date}, the top band first", date: Format.date(@result.end_date))}
+              name_label={legend_head(@result)}
+              entries={@legend}
+              entry_id={&row_id/1}
+              name={&band_name/1}
+              press={&press(assigns, &1.key)}
+              entry_attrs={&%{"data-band" => &1.key, "data-end-value" => Format.amount_attribute(Decimal.normalize(&1.end_value))}}
+              table_from={0}
               data-date={Date.to_iso8601(@result.end_date)}
-              data-rows
             >
-              <caption class="sr-only">
-                <%= gettext("The bands on %{date}, the top band first", date: Format.date(@result.end_date)) %>
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">
-                    <%= legend_head(@result) %>
-                  </th>
-                  <th :if={not @privacy?} scope="col" class="num"><%= gettext("Value") %></th>
-                  <th scope="col" class="num"><%= gettext("Share") %></th>
-                  <th scope="col" class="num"><%= pgettext("stack column", "Change") %></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  :for={band <- @legend}
-                  data-band={band.key}
-                  data-end-value={Format.amount_attribute(Decimal.normalize(band.end_value))}
-                >
-                  <td class="stack-legend__name">
-                    <span
-                      class={["stack-swatch", Map.get(@colors, band.key) == :other && "stack-swatch--other"]}
-                      style={swatch_style(Map.get(@colors, band.key))}
-                      aria-hidden="true"
-                    >
-                    </span>
-                    <.drill_name
-                      name={band_name(band)}
-                      press={drill(assigns, band.key)}
-                    />
-                    <span :if={drill(assigns, band.key) != %{}} class="stack-legend__chevron" aria-hidden="true">›</span>
-                  </td>
-                  <td :if={not @privacy?} class="num" data-role="stack-value" data-lead><%= Format.money(band.end_value) %></td>
-                  <td :if={not @privacy?} class="num" data-role="stack-share" data-label={gettext("Share")}><%= share(band.share) %></td>
-                  <td :if={@privacy?} class="num" data-role="stack-share" data-lead><%= share(band.share) %></td>
-                  <td class={["num", sign_class(band.change)]} data-role="stack-change" data-label={pgettext("row pair", "Change")}>
-                    <%= change(band.change) %>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+              <:mark :let={band}><.swatch color={Map.get(@colors, band.key)} /></:mark>
+              <:column :let={band} :if={plot?(@result)} label={gettext("Course, own scale")} role="stack-course" wide>
+                <Line.sparkline id={"stack-course-" <> row_id(band) <> @id_suffix} values={band.values} />
+              </:column>
+              <:column :let={band} :if={not @privacy?} label={@result.base_currency} role="stack-value">
+                <Figures.whole_amount value={band.end_value} />
+              </:column>
+              <:column :let={band} label={Format.head(gettext("Share"), :percent)} role="stack-share"><%= Format.percent(band.share) %></:column>
+              <:column
+                :let={band}
+                label={Format.head(pgettext("stack column", "Change"), :percent)}
+                role="stack-change"
+                tone={&Format.displayed_percent_sign(&1.change)}
+              ><%= Format.signed_percent(band.change) %></:column>
+            </Figures.entries>
             <%!-- I1 (#1351; #1366, amendment D-A4, board 07 ② and ③): one
-                 line stays, what the chart shows, the window and when it was
-                 computed; the method sits in the ⓘ at its end. Under the
-                 legend since Sprint 38 K3 (board 03, „Wertentwicklung nach
-                 Kategorien“ XL). --%>
+                 line stays, the window and when it was computed; the method
+                 sits in the ⓘ at its end. Under the legend since Sprint 38 K3
+                 (board 03, „Wertentwicklung nach Kategorien“ XL). --%>
             <div class="hint stack-basis" data-role="stack-basis">
               <span data-role="stack-basis-line">
-                <%= shows(@result) %> · <%= Format.date(@result.start_date) %> – <%= Format.date(@result.end_date) %><%= if @result.as_of do %> · <%= gettext("computed %{at}", at: Format.utc_instant(@result.as_of)) %><% end %>
+                <.window result={@result} />
               </span>
               <AppShell.section_info>
                 <:line :for={line <- method(@result, @index, filters?(assigns), @other?)}><%= line %></:line>
-                <:line :if={@benchmark_note}><span data-role="benchmark-value-hint"><%= @benchmark_note %></span></:line>
               </AppShell.section_info>
             </div>
           </div>
@@ -419,6 +425,27 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     </figure>
     """
   end
+
+  attr(:result, :map, required: true)
+
+  # The basis line's words: the window and when it was computed.
+  defp window(assigns) do
+    ~H"""
+    <%= Format.date(@result.start_date) %> – <%= Format.date(@result.end_date) %><%= if @result.as_of do %> · <%= gettext("computed %{at}", at: Format.utc_instant(@result.as_of)) %><% end %>
+    """
+  end
+
+  attr(:color, :any, required: true, doc: "a colour, `:other` for the neutral token, or nil")
+  attr(:class, :any, default: nil)
+
+  defp swatch(assigns) do
+    ~H"""
+    <span class={["entries__swatch", @class, @color == :other && "stack-swatch--other"]} style={swatch_style(@color)} aria-hidden="true"></span>
+    """
+  end
+
+  # A band's key as a part of an id, which a selector can name.
+  defp row_id(%{key: key}), do: String.replace(key, ":", "-")
 
   defp plot_box do
     {@padding_left, @padding_top, @width - @padding_right - @padding_left,
@@ -438,7 +465,6 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
   attr(:colors, :map, required: true)
   attr(:item, :string, default: nil, doc: "the dashboard item a press names; nil in a tile")
   attr(:filters, :map, default: %{}, doc: "`filters/1`, where a press filters the section")
-  attr(:benchmark_note, :string, default: nil)
 
   attr(:id_suffix, :string,
     default: "",
@@ -543,76 +569,42 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
               <% end %>
             </ChartPlot.frame>
           </div>
-          <%!-- `data-rows`: in a dashboard section under 440 px each line
-               is a row, its name and its TTWROR (Sprint 41 F3). --%>
-          <table
+          <Figures.entries
             id={"lines-legend" <> @id_suffix}
-            class="stack-legend lines-legend"
-            data-role="lines-legend"
+            label={gettext("Each line's TTWROR on %{date}, the bold line first", date: Format.date(@result.end_date))}
+            name_label={legend_head(@result)}
+            entries={@legend}
+            entry_id={&row_id/1}
+            name={&legend_name(&1, @parent)}
+            press={&if(bold?(&1, @parent), do: nil, else: press(assigns, &1.key))}
+            strong={&bold?(&1, @parent)}
+            entry_attrs={&%{"data-band" => &1.key}}
+            table_from={0}
             data-date={Date.to_iso8601(@result.end_date)}
-            data-rows
           >
-            <caption class="sr-only">
-              <%= gettext("Each line's TTWROR on %{date}, the bold line first",
-                date: Format.date(@result.end_date)
-              ) %>
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <%= legend_head(@result) %>
-                </th>
-                <th scope="col" class="num"><%= gettext("TTWROR") %></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                :for={line <- @legend}
-                data-band={line.key}
-                class={bold?(line, @parent) && "lines-legend__parent"}
-              >
-                <td class="stack-legend__name lines-legend__name">
-                  <span
-                    class={["stack-swatch", bold?(line, @parent) && "lines-swatch--bold"]}
-                    style={"background: #{line_stroke(line, @parent, @colors)}"}
-                    aria-hidden="true"
-                  >
-                  </span>
-                  <%= if bold?(line, @parent) do %>
-                    <%= gettext("%{name} (bold)", name: line_name(line)) %>
-                  <% else %>
-                    <.drill_name
-                      name={line_name(line)}
-                      press={drill(assigns, line.key)}
-                    />
-                  <% end %>
-                  <%!-- A late band's first day, the dot's date (board 03 ②). --%>
-                  <%= if start = Map.get(@geometry.starts, line.key) do %>
-                    <span class="lines-legend__since">(<%= gettext("from %{date}", date: Format.date(start.date)) %>)</span>
-                  <% end %>
-                  <span
-                    :if={not bold?(line, @parent) and drill(assigns, line.key) != %{}}
-                    class="stack-legend__chevron"
-                    aria-hidden="true"
-                  >›</span>
-                </td>
-                <td class={["num", sign_class(line.ttwror)]} data-role="line-ttwror" data-lead>
-                  <%= change(line.ttwror) %>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+            <:mark :let={line}>
+              <.swatch color={line_stroke(line, @parent, @colors)} class={bold?(line, @parent) && "lines-swatch--bold"} />
+            </:mark>
+            <%!-- A late band's first day, the dot's date (board 03 ②). --%>
+            <:column :let={line} :if={@geometry.starts != %{}} label={pgettext("stack column", "Since")} role="line-since">
+              <%= Format.date(since(line, @geometry.starts, @result)) %>
+            </:column>
+            <:column
+              :let={line}
+              label={Format.head(gettext("TTWROR"), :percent)}
+              role="line-ttwror"
+              tone={&Format.displayed_percent_sign(&1.ttwror)}
+            ><%= Format.signed_percent(line.ttwror) %></:column>
+          </Figures.entries>
         </div>
-        <%!-- I1 (#1351; #1366, amendment D-A4): one line, what the lines
-             show, the window and when they were computed; the method in
-             the ⓘ at its end. --%>
+        <%!-- I1 (#1351; #1366, amendment D-A4): one line, the window and
+             when they were computed; the method in the ⓘ at its end. --%>
         <div class="hint stack-basis" data-role="stack-basis">
           <span data-role="stack-basis-line">
-            <%= lines_shows(@result) %> · <%= Format.date(@result.start_date) %> – <%= Format.date(@result.end_date) %><%= if @result.as_of do %> · <%= gettext("computed %{at}", at: Format.utc_instant(@result.as_of)) %><% end %>
+            <.window result={@result} />
           </span>
           <AppShell.section_info>
             <:line :for={line <- lines_method(@result, filters?(assigns))}><%= line %></:line>
-            <:line :if={@benchmark_note}><span data-role="benchmark-lines-hint"><%= @benchmark_note %></span></:line>
           </AppShell.section_info>
         </div>
       <% end %>
@@ -633,21 +625,30 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
       else: Map.get(colors, line.key) || "var(--color-text)"
   end
 
+  defp legend_name(line, parent) do
+    if bold?(line, parent),
+      do: gettext("%{name} (bold)", name: line_name(line)),
+      else: line_name(line)
+  end
+
+  # The day a line begins: a late one's first, else the window's.
+  defp since(line, starts, result) do
+    case Map.get(starts, line.key) do
+      %{date: date} -> date
+      nil -> result.start_date
+    end
+  end
+
   # The tooltip: the name and the TTWROR, and where a line starts late, its
   # first day. A percentage, never an amount.
   defp line_title(line, parent, starts) do
-    name =
-      if bold?(line, parent),
-        do: gettext("%{name} (bold)", name: line_name(line)),
-        else: line_name(line)
-
     since =
       case Map.get(starts, line.key) do
         %{date: date} -> " · " <> gettext("from %{date}", date: Format.date(date))
         nil -> ""
       end
 
-    "#{name} · #{change(line.ttwror)}#{since}"
+    "#{legend_name(line, parent)} · #{Format.signed_percentage(line.ttwror)}#{since}"
   end
 
   defp lines_aria_label(%{level: :security}), do: gettext("TTWROR per security over time")
@@ -914,24 +915,10 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   # The tooltip: the name and the share, and the value unless the privacy
   # mode is on (the figure's text would be the stand-in, never the bar).
-  defp band_title(band, true), do: "#{band_name(band)} · #{share(band.share)}"
+  defp band_title(band, true), do: "#{band_name(band)} · #{Format.percentage(band.share)}"
 
   defp band_title(band, false),
-    do: "#{band_name(band)} · #{Format.money(band.end_value)} · #{share(band.share)}"
-
-  defp share(%Decimal{} = share), do: Format.percentage(share)
-  defp share(_none), do: "—"
-
-  defp change(%Decimal{} = change), do: Format.signed_percentage(change)
-  defp change(_none), do: "—"
-
-  defp sign_class(value) do
-    case Format.displayed_percent_sign(value) do
-      :positive -> "is-positive"
-      :negative -> "is-negative"
-      _other -> nil
-    end
-  end
+    do: "#{band_name(band)} · #{Format.money(band.end_value)} · #{Format.percentage(band.share)}"
 
   defp fill(color) when is_binary(color), do: color
   defp fill(_other), do: nil
@@ -1061,16 +1048,19 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
 
   # A tick in the privacy mode reads as a whole percent of the index's
   # total (a ratio, so the plain form); a tick in money as the shared
-  # chart's axis prints it.
-  defp tick_label(value, {_date, total, _first?}, _places) do
+  # chart's axis prints it, or in millions.
+  defp tick_label(value, {_date, total, _first?}, _step) do
     percent = round(value / Decimal.to_float(total) * 100)
     Format.in_percent(Format.plain_decimal(Decimal.new(percent), 0))
   end
 
-  defp tick_label(value, nil, _places) when value == 0, do: Format.decimal(Decimal.new(0), 0)
+  defp tick_label(value, nil, step) when step >= @from_step,
+    do: Format.decimal(Decimal.from_float(value / @million), places(step / @million))
 
-  defp tick_label(value, nil, places),
-    do: Format.decimal(Decimal.from_float(value * 1.0), places)
+  defp tick_label(value, nil, _step) when value == 0, do: Format.decimal(Decimal.new(0), 0)
+
+  defp tick_label(value, nil, step),
+    do: Format.decimal(Decimal.from_float(value * 1.0), places(step))
 
   # -- geometry ---------------------------------------------------------------------
 
@@ -1111,7 +1101,12 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
         lower = edges |> Enum.with_index() |> Enum.map(fn {{l, _u}, i} -> {x.(i), y.(l)} end)
         edge = if part == :negative, do: lower, else: upper
 
-        %{key: key, part: part, d: path(upper ++ Enum.reverse(lower)), edge: open_path(edge)}
+        %{
+          key: key,
+          part: part,
+          d: closed_path(upper ++ Enum.reverse(lower)),
+          edge: open_path(edge)
+        }
       end)
 
     ticks = Enum.map(ticks, &{&1, y.(&1)})
@@ -1122,7 +1117,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
       parts: parts,
       zero: lo < 0,
       ticks: ticks,
-      places: places(step),
+      step: step,
       first_date: first,
       last_date: List.last(dates)
     }
@@ -1139,7 +1134,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
       %{
         y: y,
         text:
-          if(privacy? and index == :none, do: "", else: tick_label(value, index, geometry.places)),
+          if(privacy? and index == :none, do: "", else: tick_label(value, index, geometry.step)),
         zero: geometry.zero and value == 0
       }
     end
@@ -1281,7 +1276,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
     ChartAxis.zero_range(lowest, highest)
   end
 
-  defp path([{x, y} | rest]) do
+  defp closed_path([{x, y} | rest]) do
     IO.iodata_to_binary([
       "M",
       coord(x),

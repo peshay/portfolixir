@@ -1901,14 +1901,6 @@ li + li {
     overflow-x: auto;
     white-space: nowrap;
   }
-
-  /* The stacked chart's legend stays a table whose name cell wraps, so its
-     value, share and change stay in view beside the name instead of
-     scrolling out of the box (I23; the closing act's design critic, D2). */
-  .stack-legend {
-    display: table;
-    white-space: normal;
-  }
 }
 
 /* A phone's top bar holds four controls since the privacy switch (Sprint
@@ -4150,51 +4142,6 @@ input[pattern]:invalid:not(:placeholder-shown) {
   justify-self: start;
   margin-left: 0;
 }
-.benchmark-rows {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.benchmark-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-3);
-}
-.stat .benchmark-row strong {
-  font-size: 22px;
-}
-.benchmark-row__name {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-weight: 600;
-}
-.benchmark-row__detail {
-  font-size: 13px;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.benchmark-row__coverage {
-  flex-basis: 100%;
-}
-/* The costs line under the rows (ADR-0046, amended 2026-11-04; board
-   ux-design-2026-11-04-sprint24/02, A): the rows' detail ink, its two
-   figures in body ink; the ⓘ's sentence about it starts its own line. */
-.benchmark-costs {
-  display: block;
-  margin: var(--space-1) 0 0;
-  font-size: 12.5px;
-  color: var(--color-text-muted);
-}
-.benchmark-costs .benchmark-costs__fig {
-  font-weight: 600;
-  color: var(--color-text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .metric-tooltip p .benchmark-costs__info {
   display: block;
   margin-top: 6px;
@@ -4224,19 +4171,6 @@ input[pattern]:invalid:not(:placeholder-shown) {
   border-radius: 999px;
   font-size: 12px;
   letter-spacing: 0;
-}
-.benchmark-row__figure-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-text-muted);
-  margin-right: var(--space-1);
-}
-/* Narrow screens: every row is the same three-line composition — name,
-   figure, detail — instead of two compositions in one card. */
-@media (max-width: 560px) {
-  .benchmark-row__name {
-    flex-basis: 100%;
-  }
 }
 /* Thumb-sized controls in the picker on a coarse pointer (UX-DR12): the
    checkbox rows, the rate field and the Apply button reach 44 px. */
@@ -6494,42 +6428,6 @@ details[open] > .disclosure-summary .disclosure-chevron {
   gap: var(--space-1);
 }
 
-/* Period-performance badge: TTWROR % + absolute € gain, coloured by sign
-   (issue 336). */
-.perf-badge {
-  display: inline-flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-2);
-  font-size: 14px;
-}
-.perf-badge.is-positive {
-  color: var(--color-positive);
-}
-.perf-badge.is-negative {
-  color: var(--color-danger);
-}
-.perf-badge.is-flat {
-  color: var(--color-text-muted);
-}
-/* The money figure carries its own sign class (board
-   ux-review-2026-10-03/01-contribution-repairs, R1): the bare .is-positive /
-   .is-negative colour it; a zero takes the badge's flat colour rather than
-   inheriting the TTWROR's. */
-.perf-badge .is-flat {
-  color: var(--color-text-muted);
-}
-.perf-badge-of,
-.perf-badge-sep,
-.perf-badge-period {
-  color: var(--color-text-muted);
-  font-weight: 500;
-}
-.perf-badge-period {
-  font-size: 12px;
-}
-
 /* Labeled value/date axes + accessible data table for the performance chart
    (issue 411, UX-DR10). */
 .perf-figure {
@@ -6763,13 +6661,8 @@ details[open] > .disclosure-summary .disclosure-chevron {
   --control-bar-control-margin: 6px;
 }
 /* control-bar end */
-/* The breadcrumb takes a line of its own, so the controls start at the
-   bar's left edge at every level: with the breadcrumb beside them and the
-   bar spread between the two, the level's control stood at the right edge
-   at Total and jumped to the left one at Categories once the bar wrapped
-   (the owner's report of 2026-11-11). At Total there is no breadcrumb. */
+/* The path to the filter, a line of its own over the chart. */
 .stack-crumbs {
-  flex-basis: 100%;
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text);
@@ -6811,66 +6704,14 @@ details[open] > .disclosure-summary .disclosure-chevron {
 .stack-basis {
   margin: 0;
 }
-.stack-legend {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-.stack-legend th {
-  text-align: left;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  padding: 4px 6px;
-  border-bottom: 1px solid var(--color-border);
-}
-.stack-legend td {
-  padding: 5px 6px;
-  border-bottom: 1px solid var(--color-border);
-}
-.stack-legend .num {
-  text-align: right;
-  white-space: nowrap;
-}
-.stack-legend__name {
-  overflow-wrap: anywhere;
-}
-.stack-legend__drill,
-.stack-legend .stack-legend__drill {
-  color: var(--color-text);
-  text-align: start;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-}
-/* A category's name opens it, and so does a place in the path over the
-   chart: a thumb gets 44 px there, so the rows grow with them. */
+/* A step of the path is a thumb's target. */
 @media (pointer: coarse), (width < 600px) {
-  .stack-legend .stack-legend__drill,
   .stack-crumbs .link-button {
     display: inline-flex;
     align-items: center;
     min-width: 44px;
     min-height: 44px;
   }
-  .stack-legend tr:has(.stack-legend__drill) > td {
-    padding-block: 0;
-  }
-}
-.stack-legend__chevron {
-  margin-left: 4px;
-  color: var(--color-accent);
-  font-weight: 700;
-}
-.stack-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  margin-right: 7px;
-  vertical-align: -1px;
 }
 .stack-swatch--other {
   background: var(--color-chart-other);
@@ -6916,14 +6757,6 @@ details[open] > .disclosure-summary .disclosure-chevron {
 .stack-line-start--bold {
   stroke-width: 8;
 }
-.lines-legend__parent td {
-  font-weight: 700;
-}
-.lines-legend__since {
-  margin-left: 4px;
-  color: var(--color-text-muted);
-  font-size: 11.5px;
-}
 /* --- Sprint 28 S4 end --- */
 
 .perf-table-disclosure > summary {
@@ -6949,7 +6782,7 @@ details[open] > .disclosure-summary .disclosure-chevron {
 /* S40 V1 (board 01 ① A): the first row a late benchmark reaches names the
    close its figure counts from, on its own line under the figure, so a
    narrow cell never breaks the figure from its sign. */
-.perf-data-table .perf-cell-since {
+.perf-cell-since {
   display: block;
   color: var(--color-text-muted);
   font-size: 11.5px;
@@ -9722,7 +9555,6 @@ select:disabled {
    act, design critic F4). */
 .link-button:focus-visible,
 .data-note a:focus-visible,
-.stack-legend__drill:focus-visible,
 .stack-crumbs [aria-current]:focus-visible,
 a.sidebar-version__text:focus-visible,
 .summary-left-out:focus-visible,
@@ -18638,50 +18470,22 @@ th .table-sort.dips-sort {
 }
 
 /* --- S43 V2 begin --- */
-/* „Ansicht merken“ beside the two switches it stores (board
-   ux-design-2026-12-31-sprint43/01 ②): outlined in the accent, in their
-   type and as high as they stand, off the grid a thumb's target as they
-   are. Where the line does not hold the three, the button takes the next,
-   on the grid under the switches' end: the title keeps its longest word
-   (at a 730 px dashboard „Wertentwicklung“ ran into them). */
-.performance-switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-@container dashboard (width >= 660px) {
-  .widget__switch:has(> .performance-switch) {
-    flex: 0 1 auto;
-  }
-
-  .performance-switch {
-    justify-content: flex-end;
-  }
-
-  .dashboard-widget > .widget__head:has(> .widget__switch > .performance-switch) > .section-title {
-    min-width: min-content;
-  }
-}
-
 /* „Ansicht merken“ comes and goes with a choice, and the switches keep their
    place: it stands before them, whose right edge holds them, and where that
    takes too much room, on a line of its own under them. */
 @container dashboard (width >= 900px) {
-  :is(.performance-switch, .dips-switch) > .widget__keep {
+  .dips-switch > .widget__keep {
     order: -1;
   }
 }
 
 @container dashboard (width < 900px) {
-  :is(.performance-switch, .dips-switch):has(> .widget__keep)::after {
+  .dips-switch:has(> .widget__keep)::after {
     content: "";
     flex: 0 0 100%;
   }
 
-  :is(.performance-switch, .dips-switch) > .widget__keep {
+  .dips-switch > .widget__keep {
     order: 1;
   }
 }
@@ -18690,15 +18494,15 @@ th .table-sort.dips-sort {
    head either, which would break the title beside them: the empty line keeps
    its place, and it stands there out of the line, at the switches' end. */
 @container dashboard (660px <= width < 900px) {
-  :is(.performance-switch, .dips-switch):has(> .widget__keep) {
+  .dips-switch:has(> .widget__keep) {
     position: relative;
   }
 
-  :is(.performance-switch, .dips-switch):has(> .widget__keep)::after {
+  .dips-switch:has(> .widget__keep)::after {
     height: var(--widget-keep-height, 30px);
   }
 
-  :is(.performance-switch, .dips-switch) > .widget__keep {
+  .dips-switch > .widget__keep {
     position: absolute;
     inset: auto 0 0 auto;
   }
@@ -20126,18 +19930,19 @@ th .table-sort.dips-sort {
   min-height: 0;
 }
 
-/* Beside the plot the legend is as wide as its table asks, in whatever
-   font draws it (a share of the body cut the change column in DejaVu Sans
-   at 760 px), up to 24rem, where a name wraps; the basis line wraps to
-   the table's width and asks for none of its own. */
+/* Beside the plot the legend takes what its four columns need, and up to
+   24rem of a wide body: a list that lays itself out by its own width
+   (`.entries`) has no width to ask for. */
 @container tile (width >= 600px) {
   .performance-xl .stack-figure__body {
-    grid-template-columns: minmax(0, 1fr) fit-content(24rem);
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 42%, 24rem);
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .performance-xl .stack-basis {
-    contain: inline-size;
+  /* Nine bands, the most there are, with the basis under them, fit the tile. */
+  .performance-xl .entries tbody :is(th, td) {
+    padding-block: var(--space-1);
+    line-height: 1.3;
   }
 }
 /* --- S38 K3 end --- */
@@ -21014,22 +20819,6 @@ th .table-sort.dips-sort {
     }
   }
 
-  /* „Wertentwicklung nach Kategorien“ XL: its legend's rows, the name
-     at 16 px, its three figures at 15, the cells padding 4 px a side, so
-     the four columns stand inside a 307 px body in either font. */
-  .dashboard-widget .stack-legend tbody td {
-    font-size: 16px;
-  }
-
-  .dashboard-widget .stack-legend tbody td.num {
-    font-size: 15px;
-  }
-
-  .dashboard-widget .stack-legend :is(th, td) {
-    padding-right: 4px;
-    padding-left: 4px;
-  }
-
   /* „Datenqualität“ L: each finding's counted sentence. */
   .dashboard-widget .widget-findings--full .widget-findings__text {
     font-size: 16px;
@@ -21262,14 +21051,6 @@ th .table-sort.dips-sort {
     flex: 1 1 min-content;
     color: var(--color-text);
     font-size: 16px;
-  }
-
-  /* A legend's 44 px link takes the row's padding, so the row is no taller
-     than one without; the figures of the next line stand under its foot and
-     leave it the tap. */
-  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr .stack-legend__drill {
-    position: relative;
-    margin-block: calc(-1 * var(--space-2));
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-lead] {
@@ -21876,7 +21657,7 @@ th .table-sort.dips-sort {
    layout with the phone's type, and a phone turned sideways still stands
    there (844 x 390: 706 px): the 12 px floor (ADR-0062 §6) holds for it. */
 @container dashboard (660px <= width < 720px) {
-  .dashboard-grid > .dashboard-widget :is(.data-table, .stack-legend) thead th,
+  .dashboard-grid > .dashboard-widget .data-table thead th,
   .dashboard-grid > .dashboard-widget .movers-l__head,
   .dashboard-grid > .dashboard-widget .widget-drift-table__to-target small {
     font-size: 12px;
@@ -22431,6 +22212,13 @@ th .table-sort.dips-sort {
   .entries--table .entries__press {
     min-height: 44px;
   }
+}
+
+/* Where nothing bounds the height a name takes a second line instead of
+   ending in „…“. */
+.dashboard-widget:is(.is-full, .widget--row) .entries--table [data-name-slot] {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* A value against its target or limit (`Figures.target_bar/1`), and lighter
@@ -23159,8 +22947,8 @@ dialog.widget-add {
 }
 
 /* „Benchmark …“ loads the page anew with what was ticked and remembers it:
-   nothing a preview may do. */
-.widget-add__canvas [data-role="benchmark-picker"] {
+   nothing a preview may do. The chart's own controls beside it stay. */
+.widget-add__canvas :is([data-role="benchmark-form"], [data-role="benchmark-picker"]:not(:has([data-role="stack-bar"]))) {
   display: none;
 }
 
@@ -24936,6 +24724,131 @@ html:has(.dashboard-footbar.is-editing) {
   .waterfall__bar {
     forced-color-adjust: none;
   }
+}
+
+/* „Wertentwicklung“: the return as the widget's figure with its result beside
+   it, then what the chart shows and in which unit, beside its one switch. */
+.performance-read {
+  display: contents;
+}
+
+.performance-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+
+.performance-headline__result {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-view {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* The switch keeps its place, however many lines say what the chart shows. */
+.chart-view > .segmented-control {
+  flex: none;
+  align-self: start;
+}
+
+@media (pointer: coarse) {
+  .chart-view .segmented-control__option {
+    min-width: 44px;
+  }
+}
+
+.chart-view__shows {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-wrap: balance;
+}
+
+/* A part's own course beside its figures: its shape, in the ink of a label. */
+.entries table td[data-role="stack-course"] {
+  color: var(--color-text-muted);
+}
+
+[data-role="stack-course"] .widget-spark {
+  width: 90px;
+  height: 18px;
+  margin-inline-start: auto;
+}
+
+[data-role="stack-course"] .widget-spark__area {
+  display: none;
+}
+
+[data-role="stack-course"] .widget-spark__course {
+  stroke: currentcolor;
+}
+
+/* The comparison with a benchmark: its lead over the savings plan, the returns
+   as a table, and under all of them what the portfolio paid. */
+.benchmark-row {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.benchmark-row .entries__name {
+  white-space: normal;
+}
+
+.benchmark-row__plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: baseline;
+}
+
+.benchmark-row__name {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.benchmark-row__label {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.benchmark-row__figure {
+  font-size: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmark-costs {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* „Wertentwicklung“ XL: its line has what the bands show and, at the other
+   end, the return of the whole. */
+.performance-xl__line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.performance-xl__return {
+  white-space: nowrap;
 }
 
 /* Sprint 46, lane W: end. */

@@ -47,7 +47,7 @@ off_target: -
 
 own_rules: -
 
-performance: row
+performance: -
 
 positions: -
 

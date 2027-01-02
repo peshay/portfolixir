@@ -542,7 +542,7 @@ serves its last known figure the same way. (ADR-0032.)
 
 **Benchmark comparison**
 ([ADR-0046](/decisions/0046-benchmark-comparison.html), FR-9) — *was the
-effort worth it?* Under **Benchmark…** in the performance section, pick up
+effort worth it?* Under **Benchmark and display** in the performance section, pick up
 to two benchmarks: a security from the picker's two groups —
 **Benchmarks**, the securities marked as a benchmark on the Securities page
 (an index proxied by an ETF, gold by an ETC, quoted through the ordinary
@@ -572,8 +572,8 @@ date. **Savings plan** — the period's opening value
 and every deposit or withdrawal invested into the benchmark on the same day
 at that day's price, without fees or taxes, and what came in or went out
 without an exchange rate like them — gives an end value; the
-comparison block next to TTWROR/IRR shows the real end value minus it as the
-figure, beside the bought-once pair and the two IRRs on identical flows,
+comparison under the chart shows the real end value minus it as its
+figure, and under it the bought-once pair and the two IRRs on identical flows,
 under a year the two MWRs. Each side is asked about its own days without
 money: a portfolio that lost all its money on the tenth day shows `—` beside
 the benchmark's own MWR. Where the portfolio's money was paid out, the row
@@ -583,13 +583,13 @@ close on 2026-11-28: 2 flows until then enter through the opening value": a
 flow dated before it is not invested on its own day but is part of the value
 the comparison starts with.
 The synthetic portfolio is frictionless, which biases the comparison against
-the real portfolio — the conservative direction. One line under the rows says
-how large that bias was: "Paid in
-the period: fees … · taxes …; the benchmark pays none." — the fees and taxes
+the real portfolio — the conservative direction. Two figures under the
+comparison say how large that bias was, "Paid in the period; the benchmark pays
+neither." beside them: the fees and taxes
 the portfolio (or the view) booked in the same period, by the cost report's
 rule and in the base currency, the same figures as the payload's
 `costs_paid`. A cost with no stored rate on its booking day is in neither
-sum, and the line names it ("1 cost in USD has no stored rate on its booking
+sum, and a line names it ("1 cost in USD has no stored rate on its booking
 day and is not included."). The sums are not subtracted from the figure and no rest is named:
 a fee paid early would have compounded until the period's end, which the
 booked amount leaves out (the amendment of 2026-11-04). Nothing is stored: both comparisons are derived on read, per
@@ -599,8 +599,9 @@ period and per view, and available over the API
 
 #### The value chart by category
 
-In the **Value** series of the section **Performance**, a bar above the
-chart stacks the value by what it is made of (I23, FR-53):
+In the **Value** series of the section **Performance**, the chart can stack the
+value by what it is made of (I23, FR-53). The level is a choice of the widget's
+⋯ menu; the others stand behind **Benchmark and display** under the chart:
 
 - **Level**: *Total* is the one value line, unchanged; *Categories* stacks
   one band per top-level category of the
@@ -633,9 +634,10 @@ starts at 0 or below, the logarithmic scale and a return series carry none.
 The axis is how a figure is drawn, not a figure, so the API and the MCP
 tools are unchanged.
 
-The legend beside the chart is a table that reads like the stack, the top
+The legend under the chart is a table that reads like the stack, the top
 band first: each band's value on the window's last day, its share and its
-change. A click on a category's band, or on its name in the legend,
+change, and on a wide widget its course over the window in small, each on its
+own scale. A click on a category's band, or on its name in the legend,
 **filters** the stack to that category and keeps the level (FR-56): at
 *Categories* its direct sub-categories become the bands, each over its
 whole subtree, plus "‹name› (direct)" for the securities filed in the
@@ -658,8 +660,9 @@ two, is drawn as two areas, above and below the zero line, the lower one
 with its edge at its foot; a band that changes sign sits next to the zero
 line, so it never crosses the other bands. The axis then reaches one round step below
 zero, labelled, so even a dip shallower than one step reads against a
-value. One line under the chart says what it shows,
-the window and when it was computed; its ⓘ holds how it is computed.
+value. The line over the chart says what it shows and in which unit its axis
+reads; the one under it names the window and when it was computed, and its ⓘ
+holds how it is computed.
 
 The series and the level are what the section opens with once you press
 **Keep view**; the classification, the filter, the sort and the axis are
@@ -680,7 +683,7 @@ value, and no tooltip names an amount. Your agent reads the same bands over
 `…/performance/bands` and the MCP tools `portfolixir.portfolios.bands` and
 `portfolixir.views.bands` ([API and MCP](/integration/api-and-mcp.html)).
 
-In the **% (TTWROR)** series the same bar stands above the chart and keeps
+The **% (TTWROR)** series keeps
 the level, the filter, the classification and the sort when you switch
 series (FR-57). At *Total* without a filter the chart is the TTWROR line you
 know, with its benchmarks; the section opens there until a view is kept. At
@@ -696,8 +699,8 @@ can still differ from the bold line, by two things: the bold line also contains
 the fees and taxes of trades, which no band's line does, and it has a return on a
 day that opens at zero, when shares are bought again after all were sold. A
 band that gains its first value inside the period, a first buy into a new
-category, starts at 0 % on that day, marked by a dot, and its legend row
-says from when. A day on which a band opens at or below zero, all sold or a short
+category, starts at 0 % on that day, marked by a dot, and the legend
+says since when. A day on which a band opens at or below zero, all sold or a short
 sold inside the period, adds no return: its line waits until the band is above
 zero again, so covering the short never wipes out what the band earned
 before. At most eight lines are drawn, the largest by value at the

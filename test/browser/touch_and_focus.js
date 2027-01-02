@@ -482,7 +482,7 @@ async function thumb(browser) {
   });
 
   await at(page, ids.stack, async () => {
-    await ring(page, "a band of the stack", ".stack-legend__drill");
+    await ring(page, "a band of the stack", "[data-role='entry'] .entries__press");
     await page.keyboard.press("Enter");
     await page.waitForSelector("#stack-crumbs-current-section");
     await settle(page);

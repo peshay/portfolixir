@@ -242,7 +242,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
 
       refute basis =~ @iso
 
-      months = texts(view, ~s([data-role="perf-summary-table"] tbody tr td:first-child))
+      months = texts(view, ~s([data-role="perf-summary-table"] tbody th .entries__plain))
       assert months != []
       assert Enum.all?(months, &(&1 =~ ~r/^\d{2}\.\d{4}$/))
     end

@@ -39,6 +39,7 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
       attribute: 3,
       chart_payload: 2,
       document: 1,
+      heard: 2,
       open: 2,
       signed_percent: 1,
       text: 1,
@@ -174,14 +175,16 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
     assert texts(page, @chips) == names
     assert attribute(page, "#{@form} [name='benchmark_rate']", "value") == "2"
     assert texts(page, "#{@legend} li") == legend(names)
-    assert Enum.take(texts(page, "[data-role='perf-summary-table'] th"), -2) == names
+
+    assert Enum.take(texts(page, "[data-role='perf-summary-table'] thead th"), -2) ==
+             Enum.map(names, &(&1 <> " %"))
 
     assert attribute(page, "#{@figure} svg[role='img']", "aria-label") ==
              "Cumulative TTWROR over time · benchmarks: Bench ETF, 2.00% p.a."
 
     for n <- 1..2 do
       assert has_element?(page, "#{@figure} svg .chart-benchmark-#{n}")
-      assert has_element?(page, "#{@card} li:nth-child(#{n}) .chart-benchmark-#{n}")
+      assert has_element?(page, "#{@card} [data-role='benchmark-row'] .chart-benchmark-#{n}")
     end
 
     assert last_day(page) =~ "· Bench ETF +10.0% ·"
@@ -207,28 +210,34 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
   end
 
   # What each row says of its benchmark: the savings plan's difference, then the
-  # pairs of returns.
+  # two returns, the portfolio's beside the benchmark's.
   defp compared(page) do
-    ["benchmark-delta", "benchmark-bought-once", "benchmark-irr"]
-    |> Enum.map(&rows(page, "[data-role='#{&1}']"))
-    |> Enum.zip_with(& &1)
+    for row <- page |> document() |> Floki.find("#{@card} [data-role='benchmark-row']") do
+      heard(row, "[data-role='benchmark-delta']") ++
+        for part <- ~w(benchmark-bought-once benchmark-irr),
+            do: [
+              text(row, "[data-role='#{part}'] th")
+              | texts(row, "[data-role='#{part}'] td")
+            ]
+    end
   end
 
   # The same, as the read answers it.
   defp figures(read) do
     [
-      "savings plan: #{delta(read)} EUR",
-      "bought once: #{pair(read["bought_once"], "ttwror", "return")}",
-      "MWR: #{pair(read["savings_plan"], "mwr", "mwr")}"
+      delta(read),
+      ["Bought once (TTWROR)" | pair(read["bought_once"], "ttwror", "return")],
+      ["As a savings plan (MWR)" | pair(read["savings_plan"], "mwr", "mwr")]
     ]
   end
 
   defp delta(read),
     do: Format.signed_decimal(Decimal.new(read["savings_plan"]["end_value_delta"]), 2)
 
+  # Each as a column of percents shows it, the unit in its head.
   defp pair(read, portfolio, benchmark) do
-    signed_percent(read["portfolio_#{portfolio}"]) <>
-      " vs " <> signed_percent(read["benchmark_#{benchmark}"])
+    for key <- ["portfolio_#{portfolio}", "benchmark_#{benchmark}"],
+        do: Format.signed_percent(Decimal.new(read[key]))
   end
 
   # User story (ADR-0046, amended 2026-11-04, point 4):
@@ -272,8 +281,8 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
   #
   # Acceptance criteria:
   # - The value chart draws no benchmark, in the picture, its legend or its
-  #   table, and says so once: under the chart at Total, behind the basis
-  #   line's ⓘ in the stack.
+  #   table, and says so once, under the chart, at every level: a chip of a
+  #   benchmark over a chart without its line says why (#1358).
   # - The TTWROR lines of a level say the same of theirs: the benchmarks stand
   #   over the scope's own line, at Total.
   # - The form sent with nothing ticked clears the choice.
@@ -287,14 +296,11 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
     assert texts(total, hint) == [note]
     assert texts(total, "#{@figure} [class*='chart-benchmark']") == []
     assert texts(total, @legend) == []
-    refute "Bench ETF" in texts(total, "[data-role='perf-summary-table'] th")
+    refute "Bench ETF %" in texts(total, "[data-role='perf-summary-table'] th")
 
     stacked = section!(%{"mode" => "value", "level" => "category"})
     stack = open(conn, choosing(stacked, [world.bench]))
     assert texts(stack, hint) == [note]
-
-    assert text(stack, "[data-role='stack-basis'] [data-role='section-info'] [role='tooltip']") =~
-             note
 
     lines = section!(%{"level" => "category"})
 
@@ -349,12 +355,10 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
              "kein abgedecktes Fenster — 2 Flüsse vor dem ersten bepreisten Tag der Benchmark"
            ]
 
-    assert List.last(rows(page, "[data-role='benchmark-delta']")) == "Sparplan: —"
+    assert List.last(rows(page, "[data-role='benchmark-delta']")) == "—"
+    assert hd(rows(page, "[data-role='benchmark-bought-once']")) =~ ~r/ \+10,0$/
 
-    assert hd(rows(page, "[data-role='benchmark-bought-once']")) =~
-             ~r/^Einmalanlage: [^ ]+ vs\. \+10,0\x{A0}%$/u
-
-    assert last_day(page) =~ "Late Bench +10,0\u00A0% seit #{german_day(15)}"
+    assert last_day(page) =~ "Late Bench +10,0\u00a0% seit #{german_day(15)}"
 
     assert text(page, "#tip-benchmark") =~
              "Late Bench wird einmal zu seinem ersten Kurs am #{german_day(15)} gekauft"
@@ -369,13 +373,13 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
   # so that they stand beside the difference they belong to.
   #
   # Acceptance criteria:
-  # - The line carries the read's `costs_paid` for the same view and period:
+  # - The figures are the read's `costs_paid` for the same view and period:
   #   4.20 + 1,250.00 and 1.30 + 10.00 - 2.00. The fee of 400 days ago is
   #   outside the section's year, the one of another account outside the view.
   # - A fee in USD without a rate on its day is in neither sum and named.
   # - The ⓘ speaks of the accounts in this view.
   # - From the first booking on, the old fee is in the sum.
-  test "the costs line states what the view's accounts paid in the section's period",
+  test "the costs are what the view's accounts paid in the section's period",
        %{conn: conn} = world do
     deposit!(world, "2000", day(-12))
     trade = [quantity: "1", price: "100", date: day(-8), fees: "4.20", taxes: "1.30"]
@@ -413,15 +417,17 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
     section = section!()
     page = open(conn, choosing(section, ["2"], [{"scope", view.id}]))
 
-    assert text(page, "[data-role='benchmark-costs']", sep: "") ==
-             "Paid in the period: fees\u00a01,254.20 EUR · taxes\u00a09.30 EUR; the benchmark pays none. " <>
-               "1 cost in USD has no stored rate on its booking day and is not included."
+    assert heard(page, "[data-role='benchmark-costs'] .figure-grid__cell") ==
+             ["Fees EUR 1,254.20", "Taxes EUR 9.30"]
+
+    assert text(page, "[data-role='benchmark-costs-excluded']") ==
+             "1 cost in USD has no stored rate on its booking day and is not included."
 
     assert text(page, "#tip-benchmark") =~
              "paid in the same period from the cash accounts in this view"
 
     page = open(conn, choosing(section, ["2"], [{"scope", view.id}, {"period", "max"}]))
-    assert text(page, "[data-role='benchmark-costs']", sep: "") =~ "fees\u00a01,257.20 EUR ·"
+    assert hd(heard(page, "[data-role='benchmark-fees']")) == "Fees EUR 1,257.20"
   end
 
   # User story (#1416, B2; ADR-0046's amendment of 2026-11-07, point 3;
@@ -450,8 +456,7 @@ defmodule PortfolixirWeb.DashboardBenchmarkLiveTest do
     assert texts(page, "#{@legend} li") == legend(["World ETF"])
     assert attribute(page, "#{@form} input[checked]", "value") == ticked
 
-    assert rows(page, "[data-role='benchmark-delta']") ==
-             ["savings plan: #{delta(read(ticked))} EUR"]
+    assert heard(page, "#{@card} [data-role='benchmark-delta']") == [delta(read(ticked))]
   end
 
   # User story (#1416, B2; ADR-0058 F5; the closing act, UAT-13's rule):

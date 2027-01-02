@@ -155,10 +155,11 @@ loss, a warning as one line rather than a box, and a footer of one line.
   pin is not written: the page shows the dashboard as stored and says so.
 - **A performance section keeps its view** (Sprint 43; ADR-0062's amendment
   of 2026-12-31, point 3), and since Sprint 44 **Dips compared** its table and
-  its depth, in the same way. The switches of **Performance** as a "Row", % or
-  value and the level, change this page only: a look at the value stores
-  nothing. While they differ from what the section opens with, **Keep
-  view** stands beside them. Press it, and the section opens that way from
+  its depth, in the same way. What **Performance** as a "Row" shows, the value
+  or the return by the switch beside its chart and the level by its ⋯ menu,
+  changes this page only: a look at the value stores
+  nothing. While it differs from what the section opens with, **Keep
+  view** stands in the same menu. Press it, and the section opens that way from
   now on, on every device; the button goes, since there is nothing left to
   keep. Two sections on one dashboard keep a view each, so one can open on
   the return and the other on the value by category. To let a kept view go,
@@ -395,9 +396,10 @@ loss, a warning as one line rather than a box, and a footer of one line.
   cents do not add up the gap is shown, never moved into a figure. At S and
   M it is the bar and its shares without the total
   ([below](#what-the-wealth-consists-of)).
-  **Performance** as a Row is the whole section: the % or value series and
-  the level switch on the widget, for this page only until you press **Keep
-  view**; the benchmark picker sets the same benchmarks for every dashboard.
+  **Performance** as a Row is the whole section: the value or the return by
+  the switch beside its chart, the level in its ⋯ menu, for this page only until
+  you press **Keep view** there; **Benchmark and display** under the chart sets
+  the same benchmarks for every dashboard.
   **Data
   notes** stands only while a
   note exists; a missing exchange rate leads to Accounts & depots, where

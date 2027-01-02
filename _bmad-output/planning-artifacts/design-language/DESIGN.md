@@ -14314,8 +14314,9 @@ Each asks the width of its own place with a container query, never the window's.
     stack or a ring, two to four short figures beside a name, is the table at
     every width, 13 px, its columns 12 px apart under 564 px and 16 px from
     there. A column marked `wide` joins from 564 px. A name that is a button
-    (`press`) has the chevron; under a finger its whole line is 44 px high and
-    answers. An entry that adds others up within the list (`strong`) has the
+    (`press`) has the chevron; under a finger and off the grid it is 44 px high,
+    and under a finger its whole line answers. In a „Zeile“ and at full size,
+    where nothing bounds the height, a long name takes a second line. An entry that adds others up within the list (`strong`) has the
     weight of a sum, 650.
 - **A value against its target or limit** (`target_bar/1`, its list's one scale
   from `target_scale/1`): a track of 8 px, the bar in the accent for the value,
@@ -14426,3 +14427,16 @@ Each asks the width of its own place with a container query, never the window's.
   their line. It replaces the widget „Kennzahlen-Zeile“.
 - **A choice in the ⋯ menu** is a group of entries under its name, the chosen one
   pressed (`Widget.menu_choice/1`): for what a head does not show all the time.
+- **„Wertentwicklung“** (②): the TTWROR as the big figure and the result in money
+  as its companion, under each other's line in the head of the body. Over the
+  chart a line says what it shows and in which unit the axis reads („Marktwert je
+  Kategorie, Mio. EUR“), and beside it the one switch in sight, the value or the
+  return. The level is a choice of the ⋯ menu; the benchmarks, the classification,
+  the order and the value's axis stand behind „Benchmark und Darstellung“ under
+  the chart, whose label names the chosen benchmarks. A legend of bands or lines
+  is always a table, its units in its head; from a place of 564 px it has each
+  part's course, 90 by 18 px in the muted ink, without a fill and on its own
+  scale, which its head says. The comparison's figure is how far ahead of the
+  savings plan, each pair of returns a row under it with the two sides as
+  columns. At L the three companions are key figures, and XL says in one line
+  what its chart shows and the return.

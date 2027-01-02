@@ -154,7 +154,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     refute has_element?(page, @stale)
 
     switched =
-      page |> element("#{@section} button[phx-value-level='total']") |> render_click()
+      page |> element("#{@section} button[phx-value-to='total']") |> render_click()
 
     assert texts(switched, @stale <> ", " <> @badge) == []
     settle(page)
@@ -292,7 +292,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
                ~r/^Recomputation failed\. The shown series is superseded: One booking through 2024-01-02, computed .+\. Reload retries\.$/
 
       refute has_element?(page, @stale)
-      assert text(page, @badge) =~ "(1Y)"
+      assert text(page, @badge) =~ "TTWROR"
       assert texts(page, "[aria-busy='true']") == []
 
       Memo.reset()

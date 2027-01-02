@@ -12,7 +12,16 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   import Phoenix.LiveViewTest
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, node!: 2, path_points: 1, text: 1, text: 2, texts: 2]
+    only: [
+      attribute: 3,
+      classes: 2,
+      heard: 2,
+      node!: 2,
+      path_points: 1,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
 
   alias PortfolixirWeb.Portfolio.StackedChart
   alias PortfolixirWeb.PrivacyMode
@@ -211,7 +220,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     end
 
     for {key, color} <- @colors do
-      assert attribute(doc, "#stack-legend tr[data-band='#{key}'] .stack-swatch", "style") ==
+      assert attribute(doc, "#stack-legend tr[data-band='#{key}'] .entries__swatch", "style") ==
                "background: #{color}"
     end
   end
@@ -286,7 +295,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   # so that I read both without dividing an odd range by four.
   #
   # Acceptance criteria:
-  # - The labels are equal steps of 1, 2, 2.5 or 5 times a power of ten; in
+  # - The labels are equal steps of 1, 2, 2.5 or 5 times a power of ten, in
+  #   millions from steps of 100,000 on, which the line over the chart names; in
   #   the privacy mode whole percents of the first day's total.
   # - A stack that reaches below zero has 0 on the zero line and a label at
   #   or below its lowest day, also where the dip is shallower than a step.
@@ -296,6 +306,10 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
            ["0", "2,500", "5,000", "7,500", "10,000"], ["0%", "25%", "50%", "75%", "100%"]},
           {"below one unit", ["0.8", "0.8", "0.8", "0.8", "0.8"], ["0.2", "0", "0", "0.2", "0"],
            ["0", "0.25", "0.50", "0.75", "1.00"], ["0%", "25%", "50%", "75%", "100%"]},
+          {"from steps of 100,000 on in millions",
+           [1_100_000, 1_150_000, 1_200_000, 1_250_000, 1_300_000],
+           [400_000, 400_000, 400_000, 400_000, 400_000], ["0.0", "0.5", "1.0", "1.5"],
+           ["0%", "25%", "50%", "75%", "100%"]},
           {"two days of −300 under 1,860", [1_000, 1_800, 1_820, 1_840, 1_860],
            [500, -300, -300, 0, 0], ["−500", "0", "500", "1,000", "1,500"],
            ["−50%", "0%", "50%", "100%"]},
@@ -307,12 +321,12 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
       plain = stack(answer)
       masked = in_privacy_mode(fn -> stack(answer) end)
 
-      assert ticks(plain) == money, name
-      assert ticks(masked) == percent, name
+      assert {name, ticks(plain)} == {name, money}
+      assert {name, ticks(masked)} == {name, percent}
 
       below_zero? = Enum.any?(cash, &(is_integer(&1) and &1 < 0))
 
-      for {doc, zero} <- [{plain, "0"}, {masked, "0%"}] do
+      for {doc, zero} <- [{plain, hd(Enum.filter(money, &(&1 in ["0", "0.0"])))}, {masked, "0%"}] do
         on_zero_line =
           for y <- attributes(doc, "line.chart-plot__rule.is-zero", "y1"),
               tick <- Floki.find(doc, "[data-role='plot-value'][data-y='#{y}']"),
@@ -382,17 +396,17 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   test "in the privacy mode the stack keeps its picture and names no amount" do
     for {name, first_day, answer, shares} <- [
           {"an overdrawn cash account", 44_000, overdrawn(),
-           %{"category:1" => "70.0%", "category:2" => "27.0%", "cash" => "3.0%"}},
+           %{"category:1" => "70.0", "category:2" => "27.0", "cash" => "3.0"}},
           {"cash below zero at the end", 100,
            answer([
              band("security:1", "Alpha Synthetic AG", [100, 300, 300, 300, 300], "3"),
              band("cash", nil, [0, -200, -200, -200, -200], "-2")
-           ]), %{"security:1" => "300.0%", "cash" => "−200.0%"}},
+           ]), %{"security:1" => "300.0", "cash" => "−200.0"}},
           {"a category's sub-categories", 2_000,
            in_income([
              band("category:3", "Dividends", [1_000, 1_000, 1_020, 1_040, 1_050], "0.54"),
              band("direct:2", "Income", [1_000, 960, 940, 920, 900], "0.46")
-           ]), %{"category:3" => "54.0%", "direct:2" => "46.0%"}}
+           ]), %{"category:3" => "54.0", "direct:2" => "46.0"}}
         ] do
       plain = stack(answer)
       masked = in_privacy_mode(fn -> stack(answer) end)
@@ -419,8 +433,12 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
         assert text(doc, "tr[data-band='#{key}'] [data-role='stack-share']") == share, name
       end
 
-      assert texts(plain, "#stack-legend th") |> Enum.drop(1) == ["Value", "Share", "Change"]
-      assert texts(masked, "#stack-legend th") |> Enum.drop(1) == ["Share", "Change"], name
+      assert texts(plain, "#stack-legend thead th") |> Enum.drop(1) ==
+               ["Course, own scale", "EUR", "Share %", "Change %"]
+
+      assert texts(masked, "#stack-legend thead th") |> Enum.drop(1) ==
+               ["Course, own scale", "Share %", "Change %"],
+             name
 
       assert texts(masked, "[data-role='stack-change']") ==
                texts(plain, "[data-role='stack-change']"),
@@ -499,16 +517,22 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   # - The legend lists the bold line first, then the lines in the answer's
   #   order, each with its TTWROR only; the bold line is drawn last, on top.
   # - A line whose band had no value on the first day starts at a dot, and
-  #   its row names that day; the others have none.
+  #   the legend says from which day each line runs; where all run through the
+  #   window it has no such column.
   # - The privacy mode changes nothing: no amount is in either picture.
   test "the TTWROR lines stand under the bold line, a late one starts at a dot" do
     doc = lines(income_lines(), colors: %{"category:3" => "#2563eb", "direct:2" => "#0d9488"})
 
     assert for(row <- Floki.find(doc, "#lines-legend tbody tr"), do: text(row)) == [
-             "Income (bold) +2.0%",
-             "Dividends (from 2026-06-03) +5.0%",
-             "Income (direct) −10.0%"
+             "Income (bold) 2026-06-01 +2.0",
+             "Dividends 2026-06-03 +5.0",
+             "Income (direct) 2026-06-01 −10.0"
            ]
+
+    assert texts(doc, "#lines-legend thead th") == ["Subcategory", "Since", "TTWROR %"]
+
+    throughout = in_income([line("direct:2", "Income", ["0", "0", "0", "0", "0"])])
+    assert texts(lines(throughout), "#lines-legend thead th") == ["Subcategory", "TTWROR %"]
 
     assert attributes(doc, "g.stack-line", "data-band") == [
              "direct:2",
@@ -516,7 +540,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
              "category:2"
            ]
 
-    for bold <- ["g.stack-line--bold", "#lines-legend tr.lines-legend__parent"],
+    for bold <- ["g.stack-line--bold", "#lines-legend tr.is-strong"],
         do: assert(attributes(doc, bold, "data-band") == ["category:2"], bold)
 
     assert attributes(doc, ".stack-line-start", "data-band") == ["category:3"]
@@ -610,13 +634,16 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   # User story (#1351, #1366, amendment D-A4, board 07 ① to ③; FR-56, boards
   # 02 ② and 03 ②; the closing act's design critic, D3):
   # As the operator reading the stack or the TTWROR lines,
-  # I want one short line under them that says what they show, the window
-  # and when it was computed, and the legend's head to name its rows,
+  # I want one line over them that says what they show and in which unit, one
+  # under them with the window and when it was computed, and the legend's head
+  # to name its rows,
   # so that I read „Dividends“ as a part of „Income“, not as a category
   # beside it, and the chart is not followed by five open sentences.
   #
   # Acceptance criteria:
-  # - The line names the classification, or the filter under one.
+  # - The line over the chart names the classification, or the filter under
+  #   one, and the unit its axis reads in: the currency, its millions from
+  #   steps of 100,000 on, or a percent.
   # - The head reads "Subcategory" only where the rows are a filtered
   #   category's sub-categories, else "Category", and "Security" at that
   #   level.
@@ -653,15 +680,69 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
            "TTWROR of what “Strategy” files nowhere", "Without cash and the unassigned rest"}
         ] do
       answer = keys |> both_scales() |> answer(fields)
-      window = " · 2026-06-01 – 2026-06-05 · computed 2026-06-05 08:30 UTC"
+      window = "2026-06-01 – 2026-06-05 · computed 2026-06-05 08:30 UTC"
       {stack, lines} = {stack(answer), lines(answer)}
 
-      assert text(stack, "[data-role='stack-basis-line']") == value <> window, name
-      assert text(lines, "[data-role='stack-basis-line']") == ttwror <> window, name
-      assert text(stack, "#stack-legend th:first-child") == head, name
-      assert text(lines, "#lines-legend th:first-child") == head, name
+      assert StackedChart.caption(answer, :value) == value <> ", EUR", name
+      assert StackedChart.caption(answer, :ttwror) == ttwror <> ", %", name
+      assert text(stack, "[data-role='stack-basis-line']") == window, name
+      assert text(lines, "[data-role='stack-basis-line']") == window, name
+      assert text(stack, "#stack-legend thead th:first-child") == head, name
+      assert text(lines, "#lines-legend thead th:first-child") == head, name
       assert method(stack) =~ holds, name
     end
+
+    wealth = answer([band("category:1", "Growth", List.duplicate(1_200_000, 5))])
+    shown = "Market value per category of “Strategy”, "
+    assert StackedChart.caption(wealth, :value) == shown <> "million EUR"
+    assert in_privacy_mode(fn -> StackedChart.caption(wealth, :value) end) == shown <> "%"
+  end
+
+  # User story (ADR-0062's third amendment of 2027-01-01, point 2; board
+  # ux-design-2027-01-01-sprint46/01 ②):
+  # As the operator reading what each part of my wealth did,
+  # I want the legend as a table with the units in its head, and where there is
+  # room the course of each part on its own scale,
+  # so that I compare two figures by eye and see what a small part did, whose
+  # course in the stack is a straight edge.
+  #
+  # Acceptance criteria:
+  # - A row holds the band's value without cents, the exact one to hear, its
+  #   share and its change, which alone is coloured.
+  # - Its course stands in a column for wide places, in the privacy mode too,
+  #   and names no amount; a period without two days has none.
+  test "the legend is a table, each band's course on its own scale" do
+    doc = stack(overdrawn(), colors: @colors)
+
+    assert for(row <- Floki.find(doc, "#stack-legend tbody tr"), do: hd(heard(row, "tr"))) == [
+             "Income 12,500.00 27.0 +4.2",
+             "Growth 33,000.00 70.0 +10.0",
+             "Cash 1,500.00 3.0 0.0"
+           ]
+
+    assert texts(doc, ".whole-amount__brief") == ["12,500", "33,000", "1,500"]
+
+    for role <- ["stack-value", "stack-share"],
+        do: assert(Floki.find(doc, "[data-role='#{role}']:is(.is-positive, .is-negative)") == [])
+
+    change = Floki.find(doc, "[data-role='stack-change']")
+
+    assert Enum.map(change, &classes(&1, "td")) == [
+             ~w(num is-positive),
+             ~w(num is-positive),
+             ~w(num)
+           ]
+
+    masked = in_privacy_mode(fn -> stack(overdrawn(), colors: @colors) end)
+
+    courses =
+      &attributes(&1, "td[data-wide][data-role='stack-course'] .widget-spark__course", "d")
+
+    assert length(Enum.uniq(courses.(doc))) == 3
+    assert courses.(masked) == courses.(doc)
+
+    day = answer([band("cash", nil, [100])], dates: [hd(@dates)], end_date: hd(@dates))
+    assert courses.(stack(day)) == []
   end
 
   # User story (#1366, amendment D-A4; I1; FR-57):
@@ -742,7 +823,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   test "the fixed words follow the language" do
     legend = fn key, name ->
       fn ->
-        [band(key, name, [1, 1, 1, 1, 1])] |> answer() |> stack() |> text("tbody td:first-child")
+        [band(key, name, [1, 1, 1, 1, 1])] |> answer() |> stack() |> text("tbody th")
       end
     end
 
@@ -755,8 +836,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
            "Achse"},
           {"the axis' choices", fn -> text(bar(axis: "zero"), "[data-role='stack-axis']") end,
            "Window From 0", "Ausschnitt ab 0"},
-          {"the legend's change", fn -> text(stack(overdrawn()), "th:last-child") end, "Change",
-           "Veränd."},
+          {"the legend's change", fn -> text(stack(overdrawn()), "thead th:last-child") end,
+           "Change %", "Veränd. %"},
           {"the basis on the change", fn -> method(stack(overdrawn())) end,
            "Change without deposits", "Veränderung ohne Ein- und Auszahlungen"},
           {"a category's own securities", legend.("direct:2", "Income"), "Income (direct)",
@@ -765,11 +846,11 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
           {"the unassigned rest", legend.("unclassified", nil), "Unassigned", "Nicht zugeordnet"},
           {"the rest of many", legend.("other", nil), "Other", "Sonstige"},
           {"a category's parts",
-           fn -> text(lines(income_lines()), "#lines-legend th:first-child") end, "Subcategory",
-           "Unterkategorie"},
+           fn -> text(lines(income_lines()), "#lines-legend thead th:first-child") end,
+           "Subcategory", "Unterkategorie"},
           {"the view's line",
-           fn -> text(lines(answer([], parent: total)), ".lines-legend__name") end, "View (bold)",
-           "Ansicht (fett)"}
+           fn -> text(lines(answer([], parent: total)), "#lines-legend tbody th") end,
+           "View (bold)", "Ansicht (fett)"}
         ] do
       assert read.() =~ english, name
       assert in_german(read) =~ german, name
@@ -783,7 +864,14 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   # The bar of the section `-2`, as the page gives it its parts.
   defp bar(parts) do
     (&StackedChart.controls/1)
-    |> render_component(Keyword.merge([item: "-2", id_suffix: "-2", crumbs: []], parts))
+    |> render_component(Keyword.merge([item: "-2", id_suffix: "-2"], parts))
+    |> Floki.parse_fragment!()
+  end
+
+  # The path of the same section.
+  defp path(crumbs) do
+    (&StackedChart.path/1)
+    |> render_component(item: "-2", id_suffix: "-2", crumbs: crumbs)
     |> Floki.parse_fragment!()
   end
 
@@ -813,11 +901,11 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   # As the operator choosing the chart's classification, order and axis, by
   # pointer, keyboard or screen reader,
   # I want each control named, the chosen option marked, and the path to the
-  # filter I am in above them,
+  # filter I am in over the chart,
   # so that I know what I am looking at and how to step back.
   #
   # Acceptance criteria:
-  # - Under a filter the breadcrumb is a navigation named "Stack": each step
+  # - Under a filter, and only there, the path is a navigation named "Stack": each step
   #   up sets its filter, the last one is the place shown
   #   (`aria-current="location"`), which a script can focus.
   # - Order and axis are groups named by their labels; a press names the
@@ -826,19 +914,14 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   #   in the page's language. Its change names the section too.
   # - Every id carries the section's suffix.
   test "the bar names its groups and its section, and marks the chosen options" do
-    doc =
-      bar(
-        sort: "change",
-        axis: "window",
-        trees: @classifications,
-        tree: 7,
-        crumbs: [{"All categories", ""}, {"Income", "3"}, {"Dividends", "5"}]
-      )
+    doc = bar(sort: "change", axis: "window", trees: @classifications, tree: 7)
+    path = path([{"All categories", ""}, {"Income", "3"}, {"Dividends", "5"}])
+    assert path([]) == []
 
-    assert attribute(doc, "[data-role='stack-crumbs']", "aria-label") == "Stack"
-    assert text(doc, "nav[data-role='stack-crumbs']") == "All categories › Income › Dividends"
+    assert attribute(path, "[data-role='stack-crumbs']", "aria-label") == "Stack"
+    assert text(path, "nav[data-role='stack-crumbs']") == "All categories › Income › Dividends"
 
-    assert for(step <- Floki.find(doc, "[data-role='stack-crumbs'] button"), do: press(step)) ==
+    assert for(step <- Floki.find(path, "[data-role='stack-crumbs'] button"), do: press(step)) ==
              for(
                filter <- ["", "3"],
                do: %{
@@ -848,7 +931,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
                }
              )
 
-    assert text(doc, "#stack-crumbs-current-2[aria-current='location'][tabindex='-1']") ==
+    assert text(path, "#stack-crumbs-current-2[aria-current='location'][tabindex='-1']") ==
              "Dividends"
 
     assert options(doc, "sort") == [{"Size", "size", false}, {"Change", "change", true}]
@@ -882,7 +965,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   #
   # Acceptance criteria:
   # - Each control stands where its choice is given and nowhere else; with
-  #   none, and no path, there is no bar. Which level gives which is
+  #   none there is no bar. Which level gives which is
   #   test/portfolixir_web/live/dashboard_stacked_chart_live_test.exs.
   test "the bar holds the controls it is given, and is absent without one" do
     for {name, parts, groups} <- [
@@ -890,12 +973,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
           {"an order", [sort: "size"], ["Sort"]},
           {"a classification", [trees: @classifications], ["Classification"]},
           {"all three", [axis: "zero", sort: "size", trees: @classifications],
-           ["Axis", "Classification", "Sort"]},
-          {"a path alone", [crumbs: [{"All categories", ""}, {"Growth", "1"}]], []}
+           ["Axis", "Classification", "Sort"]}
         ] do
-      doc = bar(parts)
-      assert {name, texts(doc, ".control-bar__label")} == {name, groups}
-      assert {name, length(Floki.find(doc, "nav"))} == {name, if(parts[:crumbs], do: 1, else: 0)}
+      assert {name, texts(bar(parts), ".control-bar__label")} == {name, groups}
     end
 
     assert bar([]) == []

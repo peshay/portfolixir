@@ -597,7 +597,7 @@ dieselbe Weise. (ADR-0032.)
 
 **Benchmark-Vergleich**
 ([ADR-0046](/decisions/0046-benchmark-comparison.html), FR-9) — *war der
-Aufwand das wert?* Unter **Benchmark…** im Performance-Abschnitt lassen
+Aufwand das wert?* Unter **Benchmark und Darstellung** im Performance-Abschnitt lassen
 sich bis zu zwei Benchmarks wählen: ein Wertpapier aus den zwei Gruppen
 der Auswahl — **Benchmarks**, die auf der Wertpapierseite als Benchmark
 markierten Wertpapiere (ein Index über einen ETF, Gold über einen ETC, per
@@ -629,8 +629,8 @@ abdeckt, nennt kein Datum.
 **Sparplan** — Eröffnungswert des Zeitraums und jede Einzahlung oder Entnahme
 am selben Tag zum Kurs jenes Tages in die Benchmark investiert, ohne Gebühren
 und Steuern, ebenso was ohne Wechselkurs hinzukam oder abging — ergibt einen
-Endwert; der Vergleichsblock neben TTWROR/IRR
-zeigt den realen Endwert minus diesem Wert als Kennzahl, daneben das
+Endwert; der Vergleich unter dem Chart
+zeigt den realen Endwert minus diesem Wert als Kennzahl, darunter das
 Einmal-gekauft-Paar und die beiden IRRs auf identischen Flüssen, unter einem
 Jahr die beiden MWRs. Jede Seite wird nach ihren eigenen Tagen ohne Geld
 gefragt: Ein Portfolio, das am zehnten Tag all sein Geld verloren hat, zeigt
@@ -641,13 +641,13 @@ ihren ersten Kurs: „ab dem ersten Kurs am 28.11.2026: 2 Flüsse bis dahin gehe
 über den Anfangswert ein“. Ein Fluss davor wird nicht an seinem Tag angelegt,
 er steckt im Wert, mit dem der Vergleich beginnt. Das synthetische Portfolio ist reibungsfrei, was den
 Vergleich gegen das reale Portfolio verzerrt — die konservative Richtung.
-Eine Zeile unter den Zeilen nennt, wie groß diese Verzerrung war: „Im
-Zeitraum gezahlt: Gebühren … · Steuern … — die Benchmark zahlt keine.“ —
+Zwei Zahlen unter dem Vergleich nennen, wie groß diese Verzerrung war, daneben
+„Im Zeitraum gezahlt; die Benchmark zahlt beides nicht.“:
 die Gebühren und Steuern, die das Portfolio (oder die View) im selben
 Zeitraum gebucht hat, nach der Regel des Kostenberichts und in der
 Basiswährung, dieselben Zahlen wie `costs_paid` im Payload. Ein
 Kostenposten ohne gespeicherten Kurs an seinem Buchungstag steht in keiner
-der beiden Summen, und die Zeile nennt ihn („1 Kostenposten in USD ohne
+der beiden Summen, und eine Zeile nennt ihn („1 Kostenposten in USD ohne
 gespeicherten Kurs am Buchungstag ist nicht enthalten.“). Die Summen werden
 nicht von der Kennzahl abgezogen, und kein Rest wird benannt: eine früh
 gezahlte Gebühr hätte bis zum Ende des Zeitraums weiter Ertrag gebracht,
@@ -659,9 +659,10 @@ und die MCP-Tools `portfolixir.portfolios.benchmark` und
 
 #### Das Wertdiagramm nach Kategorien
 
-In der Reihe **Wert** des Abschnitts **Wertentwicklung** stapelt eine Leiste
-über dem Diagramm den Wert nach dem, woraus
-er besteht (I23, FR-53):
+In der Reihe **Wert** des Abschnitts **Wertentwicklung** kann das Diagramm den
+Wert nach dem stapeln, woraus er besteht (I23, FR-53). Die Ebene wählst du im
+⋯-Menü des Widgets, das andere unter dem Diagramm hinter **Benchmark und
+Darstellung**:
 
 - **Ebene**: *Gesamt* ist die eine Wertlinie, unverändert; *Kategorien*
   stapelt ein Band je oberster Kategorie der
@@ -698,9 +699,10 @@ die logarithmische Skala und eine Renditereihe tragen keine. Die Achse ist
 die Art, wie eine Zahl gezeichnet wird, keine Zahl; die API und die
 MCP-Werkzeuge bleiben daher unverändert.
 
-Die Legende neben dem Diagramm ist eine Tabelle, die sich wie der Stapel
+Die Legende unter dem Diagramm ist eine Tabelle, die sich wie der Stapel
 liest, oberstes Band zuerst: Wert jedes Bands am letzten Tag des Zeitraums,
-Anteil und Veränderung. Ein Klick auf das Band einer Kategorie oder auf
+Anteil und Veränderung, und auf einem breiten Widget sein Verlauf im Kleinen,
+jeder auf eigener Skala. Ein Klick auf das Band einer Kategorie oder auf
 ihren Namen in der Legende **filtert** den Stapel auf diese Kategorie und
 behält die Ebene (FR-56): bei *Kategorien* werden ihre direkten
 Unterkategorien die Bänder, jede über ihren ganzen Teilbaum, dazu
@@ -726,8 +728,9 @@ Ein Band, das an einigen Tagen negativ ist, etwa ein für ein, zwei Tage
 Nulllinie, die untere mit ihrer Kante unten; ein Band, das das Vorzeichen
 wechselt, liegt direkt an der Nulllinie und kreuzt so kein anderes Band. Die Achse reicht dann einen
 runden Schritt unter null, beschriftet, sodass auch eine Delle, flacher als
-ein Schritt, an einem Wert abzulesen ist. Eine Zeile unter dem Diagramm
-sagt, was es zeigt, den Zeitraum und wann es berechnet wurde; ihr ⓘ sagt,
+ein Schritt, an einem Wert abzulesen ist. Die Zeile über dem Diagramm
+sagt, was es zeigt und in welcher Einheit seine Achse zählt; die darunter nennt
+den Zeitraum und wann es berechnet wurde, und ihr ⓘ sagt,
 wie es berechnet ist.
 
 Mit der Reihe und der Ebene öffnet der Abschnitt, sobald du **Ansicht
@@ -751,8 +754,8 @@ nennt einen Betrag. Dein Agent liest dieselben Bänder über
 `portfolixir.views.bands`
 ([API und MCP](/de/integration/api-and-mcp.html)).
 
-In der Reihe **% (TTWROR)** steht dieselbe Leiste über dem Diagramm und
-behält Ebene, Filter, Klassifizierung und Sortierung, wenn du die Reihe
+Die Reihe **% (TTWROR)** behält Ebene, Filter, Klassifizierung und
+Sortierung, wenn du die Reihe
 wechselst (FR-57). Bei *Gesamt* ohne Filter ist das Diagramm die bekannte
 TTWROR-Linie mit ihren Benchmarks; dort öffnet der Abschnitt, bis eine
 Ansicht gemerkt ist. Auf jeder anderen
@@ -770,7 +773,7 @@ Trades, die in keiner Linie eines Bandes stehen, und sie hat eine Rendite an
 einem Tag, der bei null beginnt, wenn nach einem vollständigen Verkauf wieder
 gekauft wird. Ein Band, das erst im Zeitraum Wert bekommt, etwa
 durch den ersten Kauf in einer neuen Kategorie, beginnt an diesem Tag bei
-0 %, markiert durch einen Punkt, und seine Legendenzeile sagt, ab wann. Ein
+0 %, markiert durch einen Punkt, und die Legende sagt, seit wann. Ein
 Tag, an dem ein Band bei null oder darunter beginnt, weil alles verkauft ist
 oder im Zeitraum leer verkauft wurde, trägt keine Rendite bei: seine Linie
 wartet, bis das

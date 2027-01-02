@@ -87,14 +87,15 @@ die Methode
 ### Das Wertdiagramm nach Kategorien
 
 Das Wertdiagramm des Abschnitts **Wertentwicklung** teilt sich auf Wunsch in
-Bänder: eine Leiste darüber wählt die Ebene (die Gesamtlinie, die Kategorien
-einer Klassifizierung oder die Wertpapiere), die Klassifizierung und die
+Bänder: das ⋯-Menü des Widgets wählt die Ebene (die Gesamtlinie, die Kategorien
+einer Klassifizierung oder die Wertpapiere), **Benchmark und Darstellung** unter
+dem Chart die Klassifizierung und die
 Reihenfolge (Größe oder Veränderung). Die Bänder ergeben an jedem Tag die
 Linie, Cash und der nicht zugeordnete Rest eingeschlossen; ein Klick auf
 eine Kategorie filtert den Stapel auf sie, auf derselben Ebene, ihre
 Unterkategorien und Wertpapiere als Bänder, ein Pfad darüber führt Stufe für
 Stufe zurück, und **Ansicht merken** speichert die Ebene, mit der der
-Abschnitt öffnet. In der Ansicht TTWROR zeichnet dieselbe Leiste jedes Band
+Abschnitt öffnet. In der Ansicht TTWROR zeichnet dieselbe Ebene jedes Band
 als
 Linie, seine eigene zeitgewichtete Rendite, die Linie der Ansicht fett, ein
 erst im Zeitraum gekauftes Band ab 0 % mit einem Punkt. Eine Kategorie trägt

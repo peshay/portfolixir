@@ -266,11 +266,17 @@ async function topbarTitles(browser) {
   check(errors.length === 0, "at 390 px: " + errors.join("; "));
 }
 
-// Presses a level of the section „Performance“ and waits for its legend, or at
-// „total“ for its line.
+// Presses a level of the section „Performance“ in its ⋯ menu and waits for its
+// legend, or at „total“ for its line.
 async function pressLevel(page, level) {
-  await page.click("[data-role='performance-level'] button[phx-value-level='" + level + "']");
-  await page.waitForSelector("[data-role='performance-level'] button[phx-value-level='" + level + "'][aria-pressed='true']");
+  const button = "[data-role='performance-level'] button[phx-value-to='" + level + "']";
+  // A read that lands late draws the section anew, which closes its menu.
+  for (let tries = 0; !(await page.isVisible(button)) && tries < 5; tries++) {
+    await page.click("#dashboard-performance-section .widget__menu > summary");
+    await nextFrame(page);
+  }
+  await page.click(button, { timeout: 5000 });
+  await page.waitForSelector(button + "[aria-pressed='true']", { state: "attached" });
   await page.waitForSelector(level === "total" ? "#dashboard-performance-figure" : "#stack-legend-section tbody tr");
   await settle(page);
 }
@@ -289,7 +295,9 @@ async function stackPhone(browser) {
       const legend = document.querySelector("#stack-legend-section");
       const box = legend.getBoundingClientRect();
       const width = document.documentElement.clientWidth;
-      const cells = Array.from(legend.querySelectorAll("td.num")).map((cell) => {
+      // A column for wide places is not drawn here.
+      const drawn = Array.from(legend.querySelectorAll("td.num")).filter((cell) => cell.getClientRects().length > 0);
+      const cells = drawn.map((cell) => {
         const r = cell.getBoundingClientRect();
         return { text: cell.textContent.trim(), left: r.left, right: r.right };
       });
@@ -317,7 +325,7 @@ async function stackPhone(browser) {
   await legend("the categories");
   // D5: a drill by keyboard leaves the focus on the breadcrumb's current
   // item, not on <body>.
-  await page.locator("#stack-legend-section .stack-legend__drill", { hasText: args.category }).focus();
+  await page.locator("#stack-legend-section .entries__press", { hasText: args.category }).focus();
   await page.keyboard.press("Enter");
   await page.waitForFunction(
     () => document.activeElement && document.activeElement.id === "stack-crumbs-current-section",
@@ -352,6 +360,9 @@ async function stackBarEdge(browser) {
     const page = await context.newPage();
     await ready(page, args.path);
     await page.waitForSelector("#stack-legend-section tbody tr");
+    await settle(page);
+    await page.click("[data-role='benchmark-picker'] > summary");
+    await page.waitForSelector("[data-role='stack-bar']");
     await nextFrame(page);
     // In Inter and in the fallback font (fonts.js).
     await eachFont(page, async (font) => {
@@ -399,12 +410,11 @@ async function stackBarEdge(browser) {
 }
 
 // The owner's report of 2026-11-11: switching the level from Total to
-// Categories moved the level's control from the bar's right edge to its
-// left one. Measured at every width from the desktop to the phone, in both
-// languages: pressed from Total to Categories, the level's control in the
-// section's head stays where it was, and the title beside it keeps its lines
-// while „Ansicht merken“ comes and goes (Sprint 45, the operator's walk). A
-// breadcrumb only exists where it has a step to show.
+// Categories moved a control of the section under the pointer. Measured at
+// every width from the desktop to the phone, in both languages: pressed from
+// Total to Categories, the one switch in sight, the value or the return, stays
+// where it was, whatever the line beside it says, and so does the title. A
+// breadcrumb only exists where it has a step to show: at neither.
 async function levelSwitch(browser) {
   const errors = [];
   const widths = [1200, 1100, 1024, 1000, 960, 900, 390];
@@ -425,7 +435,7 @@ async function levelSwitch(browser) {
         await eachFont(page, async (font) => {
           const m = await page.evaluate(() => {
             const tile = document.querySelector("#dashboard-performance-section").getBoundingClientRect();
-            const control = document.querySelector("[data-role='performance-level']").getBoundingClientRect();
+            const control = document.querySelector("[data-role='chart-series']").getBoundingClientRect();
             return {
               left: control.left - tile.left,
               top: control.top - tile.top,
@@ -435,13 +445,13 @@ async function levelSwitch(browser) {
           });
           const at = locale + " at " + width + " px in " + font.name;
           (seen[at] ||= {})[level] = m;
-          if ((m.crumbs === 0) !== (level === "total")) errors.push(at + ", " + level + ": " + m.crumbs + " breadcrumbs are rendered");
+          if (m.crumbs !== 0) errors.push(at + ", " + level + ": " + m.crumbs + " breadcrumbs are rendered");
         });
       }
     }
     for (const [at, { total, category }] of Object.entries(seen)) {
       for (const edge of ["left", "top"]) {
-        if (Math.abs(total[edge] - category[edge]) > 1) errors.push(at + ": the level's control moves from " + total[edge] + " to " + category[edge] + " px from the section's " + edge);
+        if (Math.abs(total[edge] - category[edge]) > 1) errors.push(at + ": the switch moves from " + total[edge] + " to " + category[edge] + " px from the section's " + edge);
       }
       if (Math.abs(total.title - category.title) > 1) errors.push(at + ": the title is " + total.title + " px high at Total, " + category.title + " at Categories");
     }

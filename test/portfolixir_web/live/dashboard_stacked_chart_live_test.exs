@@ -40,12 +40,13 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     only: [
       attribute: 3,
       document: 1,
+      heard: 2,
       money: 1,
       node!: 2,
       open: 2,
       settle: 1,
-      signed_percent: 1,
-      text: 2
+      text: 2,
+      texts: 2
     ]
 
   alias Portfolixir.Actor
@@ -148,6 +149,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
   @lines_legend "#lines-legend-section"
   @crumb "#stack-crumbs-current-section"
   @crumbs "[data-role='stack-crumbs']"
+  @shows "[data-role='chart-shows']"
   @total "#dashboard-performance-figure"
   @tree_form "#stack-classification-form-section"
 
@@ -156,7 +158,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
 
   defp area(key), do: "#{@stack} path.stack-band[data-band='#{key}']"
   defp row(key), do: "#{@legend} tr[data-band='#{key}']"
-  defp level(name), do: "[data-role='performance-level'] button[phx-value-level='#{name}']"
+  defp level(name), do: "[data-role='performance-level'] button[phx-value-to='#{name}']"
   defp series(name), do: "[data-role='chart-series'] button[phx-value-mode='#{name}']"
   defp sort(name), do: "[data-role='stack-sort'] button[data-sort='#{name}']"
 
@@ -166,13 +168,16 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     settle(view)
   end
 
+  # The place the section shows: its level, and its path, nil where no filter
+  # is chosen and none is drawn.
   defp assert_at(view, level, crumbs) do
     assert has_element?(view, level(level) <> "[aria-pressed='true']")
-    assert text(view, @crumbs) == crumbs
+    assert texts(view, @crumbs) == List.wrap(crumbs)
   end
 
+  # A return as a column of percents shows it, its unit in the head.
   defp change(nil), do: "—"
-  defp change(fraction), do: signed_percent(fraction)
+  defp change(fraction), do: Format.signed_percent(Decimal.new(fraction))
 
   # The stack on the screen and in the API's answer to the same request: the
   # legend's rows, the top band first, each with the window's last day's
@@ -185,10 +190,10 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
       cells = node!(view, row(band["key"]))
       assert Floki.attribute(cells, "data-end-value") == [band["end_value"]]
 
-      assert {band["key"], text(cells, "[data-role='stack-value']"),
+      assert {band["key"], heard(cells, "[data-role='stack-value']"),
               text(cells, "[data-role='stack-share']"), text(cells, "[data-role='stack-change']")} ==
-               {band["key"], money(band["end_value"]),
-                Format.percentage(Decimal.new(band["share"])), change(band["change"])}
+               {band["key"], [money(band["end_value"])],
+                Format.percent(Decimal.new(band["share"])), change(band["change"])}
     end
   end
 
@@ -235,8 +240,8 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
   # - The legend reads like the stack, the top band first: the API's bands
   #   for the same request and period in reverse, the largest at the bottom,
   #   each with the API's value, share and change on the window's last day.
-  # - The basis line names the classification the stack uses; the section's
-  #   own window line is not repeated.
+  # - The line over the stack names the classification it uses and the unit;
+  #   the section's own window line is not repeated.
   test "the category stack shows the API's bands for the same period, the largest at the bottom",
        %{conn: conn} do
     w = stack_world()
@@ -247,11 +252,9 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
 
     assert_same_bands(view, bands(%{"level" => "category"}))
     assert keys(view) == ["unclassified", w.growth, w.income, "cash"]
-    assert text(view, row("cash") <> " [data-role='stack-value']") == "6,600.00"
-    assert text(view, row(w.growth) <> " [data-role='stack-change']") == "+20.0%"
-
-    assert text(view, "[data-role='stack-basis-line']") =~
-             "Market value per category of “Strategy”"
+    assert heard(view, row("cash") <> " [data-role='stack-value']") == ["6,600.00"]
+    assert text(view, row(w.growth) <> " [data-role='stack-change']") == "+20.0"
+    assert text(view, @shows) == "Market value per category of “Strategy”, EUR"
 
     refute has_element?(view, "[data-role='performance-basis']")
   end
@@ -263,7 +266,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
   # so that my agent and I talk about the same numbers.
   #
   # Acceptance criteria:
-  # - With a USD base portfolio, the stack's basis names USD, and each legend
+  # - With a USD base portfolio, the line over the stack names USD, and each legend
   #   row is the view-less bands read's asked with `base_currency=USD`, the
   #   screen's currency.
   # - The same read without it answers in EUR, so the figures differ: the
@@ -284,7 +287,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     usd = bands(%{"level" => "category", "base_currency" => "USD"})
     assert usd["base_currency"] == "USD"
     assert_same_bands(view, usd)
-    assert text(view, "[data-role='stack-basis']") =~ "in USD"
+    assert text(view, @shows) =~ ", USD"
 
     eur = bands(%{"level" => "category"})
     refute Enum.map(eur["bands"], & &1["end_value"]) == Enum.map(usd["bands"], & &1["end_value"])
@@ -360,7 +363,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
 
     for {key, color} <- colors do
       assert {key, attribute(view, area(key), "fill")} == {key, color}
-      assert attribute(view, row(key) <> " .stack-swatch", "style") == "background: #{color}"
+      assert attribute(view, row(key) <> " .entries__swatch", "style") == "background: #{color}"
     end
   end
 
@@ -415,7 +418,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
 
     classes = Enum.find(Classifications.list_classifications(), &(&1.key == "asset_class"))
     choose_tree(view, classes.id)
-    assert text(view, first <> @crumbs) == "All categories"
+    refute has_element?(view, first <> @crumbs)
 
     assert_same_bands(
       view,
@@ -468,7 +471,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
   # keyboard,
   # I want a click on its band or its legend row to filter the stack to it
   # while the level stays, a breadcrumb that leads up one level at a time, and
-  # the focus on the breadcrumb's current item after each step,
+  # the focus on the place shown after each step,
   # so that I walk down my tree and back without losing the level I read or
   # my place on the page.
   #
@@ -482,8 +485,11 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
   #   unfiltered stack, each at the level shown.
   # - A level chosen with a filter keeps it: „Wertpapiere“ shows Income's
   #   securities, none of them a filter; „Gesamt“ Income's own line.
-  # - Each step moves the focus to the place shown; a change of sort under a
-  #   filter moves none.
+  # - Without a filter there is no breadcrumb: a path of one step says nothing
+  #   the line over the chart does not.
+  # - Each step moves the focus to the place shown, the breadcrumb's current
+  #   item or, without a filter, the line over the chart; a change of sort under
+  #   a filter moves none.
   test "a click filters and keeps the level, the breadcrumb leads up one level at a time",
        %{conn: conn} do
     w = stack_world()
@@ -492,14 +498,15 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     focus = %{id: String.trim_leading(@crumb, "#")}
 
     view = open(conn, values())
-    assert text(view, @crumb) == "All categories"
+    assert_at(view, "category", nil)
+    assert has_element?(view, @shows <> @crumb)
 
     click(view, area(w.income))
     assert_push_event(view, "focus-into-view", ^focus)
     assert_at(view, "category", "All categories › Income")
     assert_same_bands(view, bands(%{"level" => "category", "category_id" => income}))
     assert keys(view) == [w.direct, w.dividends]
-    assert text(view, @legend <> " th:first-child") == "Subcategory"
+    assert text(view, @legend <> " thead th:first-child") == "Subcategory"
     assert text(view, row(w.direct)) =~ "Income (direct)"
     refute has_element?(view, row(w.direct) <> " button")
     refute has_element?(view, area(w.direct) <> "[phx-click]")
@@ -533,7 +540,9 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
 
     click(view, level("security"))
     click(view, @crumbs <> " button", "All categories")
-    assert_at(view, "security", "All categories")
+    assert_push_event(view, "focus-into-view", ^focus)
+    assert_at(view, "security", nil)
+    assert has_element?(view, @shows <> @crumb, "Market value per security and the cash, EUR")
     assert "cash" in keys(view)
   end
 
@@ -545,7 +554,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
   # the legend.
   #
   # Acceptance criteria:
-  # - With a filter the line names the view before its figures, in the value
+  # - With a filter a line names the view over its figures, in the value
   #   and in the TTWROR series, „Everything“ where the section reads all.
   # - The comparison with a benchmark is the whole view's too, and its head
   #   names it as the line does (the closing act's design critic).
@@ -555,26 +564,28 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     w = stack_world()
     view = open(conn, values() <> "?benchmark_rate=4")
     compared = &text(&1, "#kpi-benchmark > span")
-    badge = &(&1 |> text("[data-role='period-badge']") |> String.replace(" : ", ": "))
-    whole = badge.(view)
-    assert whole =~ ~r/^[+−][\d.]+% · [+−][\d,.]+ EUR \(1Y\)$/u
+    figures = &(&1 |> heard("[data-role='period-badge']") |> hd())
+    of = &texts(&1, "[data-role='period-badge-of']")
+    whole = figures.(view)
+    assert whole =~ ~r/^TTWROR [+−][\d.]+% Result [+−][\d,.]+ EUR$/u
+    assert of.(view) == []
     assert compared.(view) == "Benchmark comparison (1Y)"
 
     click(view, area(w.income))
-    assert badge.(view) == "View Everything: " <> whole
+    assert {of.(view), figures.(view)} == {["View Everything"], whole}
     assert compared.(view) == "Benchmark comparison (1Y) · View Everything"
 
     click(view, series("ttwror"))
-    assert badge.(view) == "View Everything: " <> whole
+    assert {of.(view), figures.(view)} == {["View Everything"], whole}
 
     click(view, @crumbs <> " button", "All categories")
-    assert badge.(view) == whole
+    assert {of.(view), figures.(view)} == {[], whole}
     assert compared.(view) == "Benchmark comparison (1Y)"
 
     scope = view!("All depots", :all)
     scoped = open(conn, values() <> "?scope=#{scope.id}")
     click(scoped, area(w.income))
-    assert badge.(scoped) =~ "View #{scope.name}: "
+    assert of.(scoped) == ["View #{scope.name}"]
   end
 
   # User story (FR-56, I29; board 02 ① and ④):
@@ -659,13 +670,13 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
 
     {:ok, _} = Classifications.delete_category(Actor.owner_ui(), category)
     click(view, level("security"))
-    assert_at(view, "security", "All categories")
+    assert_at(view, "security", nil)
     assert "cash" in keys(view)
 
     {:ok, _} = Classifications.delete_classification(Actor.owner_ui(), gone)
     click(view, sort("change"))
     click(view, level("category"))
-    assert text(view, "[data-role='stack-basis-line']") =~ "“Strategy”"
+    assert text(view, @shows) =~ "“Strategy”"
   end
 
   # User story (#1366, the line of 2026-11-06):
@@ -790,7 +801,7 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     view = conn |> open(values()) |> click(series("ttwror"))
 
     assert has_element?(view, series("ttwror") <> ".is-active")
-    assert_at(view, "category", "All categories")
+    assert_at(view, "category", nil)
     assert has_element?(view, @lines <> "[data-level='category']")
     refute has_element?(view, @stack)
     refute has_element?(view, @total)
@@ -798,11 +809,10 @@ defmodule PortfolixirWeb.DashboardStackedChartLiveTest do
     assert_same_lines(view, lines(%{"level" => "category"}))
     assert keys(view, rows) == ["total", w.income, w.growth]
 
-    assert text(view, @lines_legend <> " tr[data-band='total'] .lines-legend__name") ==
-             "View (bold)"
+    assert text(view, @lines_legend <> " tr[data-band='total'] th") == "View (bold)"
 
     assert keys(view, dots) == []
-    assert text(view, "[data-role='stack-basis-line']") =~ "TTWROR per category of “Strategy”"
+    assert text(view, @shows) == "TTWROR per category of “Strategy”, %"
 
     click(view, "g.stack-line[data-band='#{w.income}']")
     assert_at(view, "category", "All categories › Income")

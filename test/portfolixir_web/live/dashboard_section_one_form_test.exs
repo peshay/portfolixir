@@ -36,7 +36,6 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
 
   import PortfolixirWeb.PageHelpers, only: [document: 1, pairs: 1, text: 1, text: 2, texts: 2]
 
-  alias Portfolixir.Catalog
   alias Portfolixir.Clock
   alias PortfolixirWeb.ReviewSeedBoard
 
@@ -44,11 +43,8 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   # are, the lead's name and how it reads, and the names of a row's pairs.
   # `""` is a pair without a name (a depot, a view, a class); a lead that
   # says what it is (a date, a balance) has no name.
-  @percent ~r/^[+−]?[\d.,]+ ?%$/u
   @money ~r/^−?[\d.,]+( [A-Z]{3})?$/u
   @sections [
-    {"holdings", "performance-section", "table[data-role='perf-summary-table'][data-rows]",
-     {"TTWROR", @percent}, ["Start (EUR)", "End (EUR)", "Flows (EUR)", :benchmark]},
     {"holdings", "cash-accounts", "table.cash-table[data-rows]",
      {nil, ~r/^−?[\d.,]+ −?[\d.,]+( [A-Z]{3})?/u}, []},
     {"allocation_targets", "allocation", "table.drift-table[data-rows]",
@@ -71,23 +67,20 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   # - On the review seed every section of the four starters that has a table
   #   opts in to the row form and draws at least one row: its lead reads as
   #   the table above says and carries its name where the hidden head did
-  #   (the return is „TTWROR“, the frozen value „Frozen value“), its pairs
-  #   have the head's names in the head's order, the currency in them, and
-  #   with a benchmark in the address its name last.
+  #   (the frozen value is „Frozen value“), its pairs
+  #   have the head's names in the head's order, the currency in them. The
+  #   lists of `Dashboard.Figures.entries/1` have their own rule
+  #   (dashboard/figures_test.exs).
   # - A section draws no phone rows beside its table.
   # - A head that holds a control is marked for the row form's strip, any
   #   other is not.
   test "each section's table is rows with their lead and their named pairs", %{conn: conn} do
     ReviewSeedBoard.load_seed!()
 
-    benchmark =
-      Catalog.list_securities() |> Enum.filter(& &1.is_benchmark) |> Enum.min_by(& &1.id)
-
     pages =
       Map.new(~w(holdings allocation_targets snapshots risk), fn key ->
         dashboard = template_copy!(key)
-        query = URI.encode_query(%{"benchmark[]" => "security:#{benchmark.id}"})
-        {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?" <> query)
+        {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
         ReviewSeedBoard.render_board(view)
         {key, document(view)}
       end)
@@ -95,7 +88,6 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
     for {starter, item, table, {name, reads}, names} <- @sections do
       rows = Floki.find(pages[starter], "#dashboard-#{item} #{table} > tbody > tr")
       assert rows != [], "#{item} draws no row"
-      names = Enum.map(names, &if(&1 == :benchmark, do: benchmark.name, else: &1))
 
       for row <- rows do
         assert text(row, "[data-lead]") =~ reads, item

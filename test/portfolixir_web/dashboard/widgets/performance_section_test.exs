@@ -28,15 +28,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
       chart_payload: 2,
       classes: 2,
       document: 1,
+      heard: 2,
       text: 1,
       text: 2,
-      texts: 2,
-      texts: 3
+      texts: 2
     ]
 
   alias Portfolixir.Clock
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.PerformanceSection
+  alias PortfolixirWeb.Format
 
   @year %{start_date: ~D[2025-01-01], end_date: ~D[2025-12-31]}
 
@@ -89,23 +90,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   end
 
   # User story (#1149):
-  # As the operator reading the period's badge,
-  # I want the return and the money each in the tone of the figure it prints,
+  # As the operator reading what the period brought,
+  # I want the return as the section's figure and the result beside it, each in
+  # the tone of the figure it prints,
   # so that a flat period does not read as a gain, and a loss of money beside a
   # positive return reads as a loss.
   #
   # Acceptance criteria:
-  # - A figure that reads zero carries no sign and is `is-flat`; the badge's
-  #   own tone is the return's, the money's is its own.
-  test "the badge's return and money are toned by the figure as it reads" do
-    for {ttwror, result, badge, return, money, amount} <- [
-          {"0.000004", "0.004", "is-flat", "0.0%", "is-flat", "0.00 EUR"},
-          {"-0.000004", "-0.004", "is-flat", "0.0%", "is-flat", "0.00 EUR"},
-          {"0.05", "-12.5", "is-positive", "+5.0%", "is-negative", "−12.50 EUR"}
+  # - A figure that reads zero carries no sign and is `is-flat`.
+  # - The result stands without cents, the exact one is heard and its tooltip.
+  # - A screen reader hears what each of the two is.
+  test "the section's return and result are toned by the figure as it reads" do
+    for {ttwror, result, return, amount, exact} <- [
+          {"0.000004", "0.004", {"is-flat", "0.0%"}, {"is-flat", "0"}, "0"},
+          {"-0.000004", "-0.4", {"is-flat", "0.0%"}, {"is-flat", "0"}, "-0.4"},
+          {"0.05", "-12.5", {"is-positive", "+5.0%"}, {"is-negative", "−13"}, "-12.5"}
         ] do
       html =
-        render_component(&PerformanceSection.badge/1,
-          period_label: "1Y",
+        render_component(&PerformanceSection.headline/1,
           performance: %{
             ttwror: Decimal.new(ttwror),
             result: Decimal.new(result),
@@ -113,14 +115,22 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
           }
         )
 
-      drawn =
-        {classes(html, "[data-role='period-badge']"), text(html, "strong"),
-         classes(html, "[data-role='period-badge-money']"),
-         text(html, "[data-role='period-badge-money']")}
+      exact = Format.signed_decimal(Decimal.new(exact), 2)
 
-      assert {result, drawn} == {result, {["perf-badge", badge], return, [money], amount}}
+      toned = fn part ->
+        {hd(classes(html, part)), html |> document() |> Floki.find(part) |> brief()}
+      end
+
+      assert {result, toned.("[data-role='period-badge-return']")} == {result, return}
+      assert {result, toned.("[data-role='period-badge-money']")} == {result, amount}
+
+      assert heard(html, "[data-role='period-badge']") ==
+               ["TTWROR #{elem(return, 1)} Result #{exact} EUR"]
     end
   end
+
+  # What the eye reads of a figure: an amount without its cents.
+  defp brief(node), do: node |> Floki.filter_out(".visually-hidden") |> text()
 
   # User story (#572, ADR-0046 §4; #1416, ADR-0058 F5):
   # As the operator whose address or cookie names what I compare with,
@@ -211,7 +221,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   #
   # Acceptance criteria:
   # - A difference that reads zero is unsigned and `is-flat`.
-  # - A covered window under a year shows the MWR pair, a year the IRR pair.
+  # - The returns are a table, the portfolio's beside the benchmark's, bought
+  #   once and as the savings plan: a covered window under a year names the MWR,
+  #   a year the IRR.
   # - A benchmark that covers nothing shows dashes, never a zero; a card whose
   #   walk failed shows one.
   test "a comparison's row tones its difference and names its rates by its window" do
@@ -220,22 +232,25 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     nothing = %{start_date: nil, end_date: ~D[2025-12-31]}
 
     for {name, delta, window, tone, difference, rates} <- [
-          {"ahead over a year", "50", @year, ["is-positive"], "+50.00 EUR",
-           "IRR: +21.0% vs +11.0%"},
-          {"behind, a day under a year", "-12.5", months, ["is-negative"], "−12.50 EUR",
-           "MWR: +4.0% vs +3.0%"},
-          {"level", "0.004", @year, ["is-flat"], "0.00 EUR", "IRR: +21.0% vs +11.0%"}
+          {"ahead over a year", "50", @year, "is-positive", "50",
+           ["As a savings plan (IRR)", "+21.0", "+11.0"]},
+          {"behind, a day under a year", "-12.5", months, "is-negative", "-12.5",
+           ["As a savings plan (MWR)", "+4.0", "+3.0"]},
+          {"level", "0.004", @year, "is-flat", "0", ["As a savings plan (IRR)", "+21.0", "+11.0"]}
         ] do
       row = %{window: window, savings_plan: %{plan | end_value_delta: Decimal.new(delta)}}
       drawn = card([comparison(row)])
 
-      assert {name, classes(drawn, "[data-role='benchmark-delta']")} == {name, tone}
+      assert tone in classes(drawn, "[data-role='benchmark-delta']"), name
 
-      assert {name, text(drawn, "[data-role='benchmark-delta']")} ==
-               {name, "savings plan: " <> difference}
+      assert {name, heard(drawn, "[data-role='benchmark-delta']")} ==
+               {name, [Format.signed_decimal(Decimal.new(difference), 2)]}
 
-      assert {name, text(drawn, "[data-role='benchmark-irr']")} == {name, rates}
-      assert text(drawn, "[data-role='benchmark-bought-once']") == "bought once: +20.0% vs +10.0%"
+      assert text(drawn, "[data-role='benchmark-row']") =~ "Against the savings plan, EUR"
+      assert texts(drawn, "thead th") == ["Return", "Portfolio %", "Benchmark %"]
+      assert {name, cells(drawn, "benchmark-irr")} == {name, rates}
+
+      assert cells(drawn, "benchmark-bought-once") == ["Bought once (TTWROR)", "+20.0", "+10.0"]
     end
 
     uncovered =
@@ -247,12 +262,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
         )
       ])
 
-    assert text(uncovered, "[data-role='benchmark-delta']") == "savings plan: —"
-    assert classes(uncovered, "[data-role='benchmark-delta']") == []
-    assert text(uncovered, "[data-role='benchmark-bought-once']") == "bought once: — vs —"
-    assert text(uncovered, "[data-role='benchmark-irr']") == "IRR: — vs —"
+    assert text(uncovered, "[data-role='benchmark-delta']") == "—"
+    refute Enum.any?(classes(uncovered, "[data-role='benchmark-delta']"), &(&1 =~ "is-"))
+    assert cells(uncovered, "benchmark-bought-once") == ["Bought once (TTWROR)", "—", "—"]
+    assert cells(uncovered, "benchmark-irr") == ["As a savings plan (IRR)", "—", "—"]
     assert text(card([]), "#kpi-benchmark > strong") == "—"
   end
+
+  # A comparison's table, one row of it: its name and the two returns.
+  defp cells(drawn, role),
+    do: texts(drawn, "[data-role='#{role}'] th, [data-role='#{role}'] td")
 
   # User story (#1670, ADR-0034, amendment of 2026-12-24; ADR-0046):
   # As the operator beside a savings account at 2 %, in the language I read,
@@ -265,8 +284,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   #   the ⓘ says nothing of days without money.
   # - Doubled half-way and 1500 paid out: +217.1 % beside the dash of an
   #   account that would owe 495 from then on; the ⓘ says the rule.
-  # - All of it paid out on the tenth day: neither side has one; the row says
-  #   why in place of two dashes, and the ⓘ says the rule.
+  # - All of it paid out on the tenth day: neither side has one; the card says
+  #   why under the two dashes, and the ⓘ says the rule.
   test "one side without money leaves the other its MWR" do
     words = %{"en" => "no figure, days without money", "de" => "keine Angabe, Tage ohne Geld"}
 
@@ -276,9 +295,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     }
 
     for {name, booked, pair, rule?} <- [
-          {"a loss of everything", [{"fee", "1000", -190}], "— vs +1.1%", false},
+          {"a loss of everything", [{"fee", "1000", -190}], ["—", "+1.1"], false},
           {"a payout beyond the account", [{"interest", "1000", -100}, {"removal", "1500", -100}],
-           "+217.1% vs —", true},
+           ["+217.1", "—"], true},
           {"everything paid out", [{"removal", "1000", -190}], words, true}
         ] do
       world = base_world(name: name, cash_name: name)
@@ -293,9 +312,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
       for locale <- if(is_map(pair), do: ["en", "de"], else: ["en"]) do
         Gettext.put_locale(PortfolixirWeb.Gettext, locale)
         drawn = card(comparisons)
-        said = if is_map(pair), do: pair[locale], else: pair
 
-        assert {name, text(drawn, "[data-role='benchmark-irr']")} == {name, "MWR: " <> said}
+        {pair, why} =
+          if is_map(pair), do: {["—", "—"], ["MWR: " <> pair[locale]]}, else: {pair, []}
+
+        assert {name, tl(cells(drawn, "benchmark-irr"))} == {name, pair}
+        assert {name, texts(drawn, "[data-role='benchmark-irr-why']")} == {name, why}
         assert {name, text(drawn, "#tip-benchmark") =~ rule[locale]} == {name, rule?}
       end
     end
@@ -378,28 +400,26 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   # User story (I17; ADR-0046, amended 2026-11-04; board
   # ux-design-2026-11-04-sprint24/02, variant A):
   # As the operator reading "was it worth it", in the language I read,
-  # I want one line under the rows with the fees and taxes my portfolio paid in
-  # the period, and what of them it could not convert,
+  # I want the fees and taxes my portfolio paid in the period under the
+  # comparisons, and what of them it could not convert,
   # so that I see how large the frictionless benchmark's advantage was, and a
   # missing rate never reads as a smaller cost.
   #
   # Acceptance criteria:
-  # - The line stands once, under the rows, however many benchmarks there are;
-  #   the space before each figure does not break.
+  # - The two figures stand once, under the comparisons, however many benchmarks
+  #   there are, each under its name, with the exact amount to hear.
   # - Costs without a stored rate are counted and their currencies named; where
-  #   every cost was converted, the line says nothing of it.
+  #   every cost was converted, nothing is said of it.
   # - The ⓘ, which describes the card, says which costs were summed for the
   #   scope, at which rate, and that the return the money would have earned is
   #   not in them.
-  test "the costs line says what was paid, what it leaves out and for which scope" do
+  test "the costs say what was paid, what they leave out and for which scope" do
     paid = %{
-      "en" =>
-        "Paid in the period: fees\u00a01,254.20 EUR · taxes\u00a09.30 EUR; the benchmark pays none.",
-      "de" =>
-        "Im Zeitraum gezahlt: Gebühren\u00a01.254,20 EUR · Steuern\u00a09,30 EUR — die Benchmark zahlt keine."
+      "en" => ["Fees EUR 1,254.20", "Taxes EUR 9.30"],
+      "de" => ["Gebühren EUR 1.254,20", "Steuern EUR 9,30"]
     }
 
-    costs_line = "[data-role='benchmark-costs']"
+    costs = "[data-role='benchmark-costs']"
 
     for {locale, currencies, left_out} <- [
           {"en", [], ""},
@@ -415,7 +435,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
         ] do
       Gettext.put_locale(PortfolixirWeb.Gettext, locale)
 
-      costs = %{
+      paid_costs = %{
         fees: Decimal.new("1254.2"),
         taxes: Decimal.new("9.3"),
         excluded: %{count: length(currencies), currencies: currencies}
@@ -424,13 +444,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
       rate = %{kind: :rate, annual_rate: Decimal.new("0.02")}
 
       drawn =
-        card([comparison(costs_paid: costs), comparison(benchmark: rate, costs_paid: costs)])
+        card([
+          comparison(costs_paid: paid_costs),
+          comparison(benchmark: rate, costs_paid: paid_costs)
+        ])
 
       row = {locale, currencies}
-      line = [paid[locale] <> left_out]
-      assert {row, texts(drawn, costs_line, sep: "")} == {row, line}
-      under_the_rows = "[data-role='benchmark-rows'] + " <> costs_line
-      assert {row, texts(drawn, under_the_rows, sep: "")} == {row, line}
+      figures = "[data-role='benchmark-row'] + #{costs} "
+
+      assert {row, heard(drawn, figures <> ".figure-grid__cell")} == {row, paid[locale]}
+      assert length(heard(drawn, costs)) == 1
+
+      assert {row, texts(drawn, costs <> " [data-role='benchmark-costs-excluded']")} ==
+               {row, left_out |> String.trim() |> List.wrap() |> Enum.reject(&(&1 == ""))}
     end
 
     for {locale, view_id, info} <- [
@@ -481,13 +507,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     assert [name, rows, costs] = parts
     assert text(name) == "Benchmark comparison (1Y)"
 
-    assert text(rows) ==
-             "Bench ETF savings plan: +50.00 EUR bought once: +20.0% vs +10.0% · MWR: +4.0% vs +3.0% " <>
+    assert heard(rows, "[data-role='benchmark-row']") == [
+             "Bench ETF Against the savings plan, EUR +50.00 " <>
+               "Return Portfolio % Benchmark % " <>
+               "Bought once (TTWROR) +20.0 +10.0 As a savings plan (MWR) +4.0 +3.0 " <>
                "from its first close on 2025-03-01: 1 flow until then enters through the opening value"
+           ]
 
-    assert text(costs, sep: "") ==
-             "Paid in the period: fees\u00a07.00 EUR · taxes\u00a01.50 EUR; the benchmark pays none. " <>
+    assert heard(costs, "[data-role='benchmark-costs']") == [
+             "Fees EUR 7.00 Taxes EUR 1.50 Paid in the period; the benchmark pays neither. " <>
                "1 cost in USD has no stored rate on its booking day and is not included."
+           ]
 
     refute drawn |> text("#tip-benchmark") |> String.replace("2025-03-01", "") =~ ~r/\d/
   end

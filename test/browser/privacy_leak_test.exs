@@ -107,8 +107,9 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
   # flow“; what „After the sale“ compares with; and the money of „Monthly
   # returns“ (#1620).
   @extra_clicks [
-    "#dashboard-performance-section .stack-legend__drill",
-    "#dashboard-performance-section button[phx-value-level='security'][aria-pressed='false']",
+    "#dashboard-performance-section .entries__press",
+    "#dashboard-performance-section .widget__menu > summary",
+    "#dashboard-performance-section [data-role='performance-level'] button[phx-value-to='security'][aria-pressed='false']",
     "#dashboard-performance-section button[phx-value-mode='value'][aria-pressed='false']",
     "#dashboard-allocation-allocation-disclosure:not([open]) > summary",
     "#dashboard-allocation button[phx-click='toggle_all_categories']",
