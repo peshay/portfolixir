@@ -86,34 +86,40 @@ becomes a permanently wrong number. The statement list then renders the pots
 with the statement's printed sign, so a recorded row stays visually comparable
 to the paper.
 
-**The page is a budget dashboard plus a check list.** Taxpayer and tax year
-are segmented controls (the scope is in the URL, `?holder=…&year=…`). A
-taxpayer or institution is one identity however it was typed: the name is
-stored composed, without invisible characters and with single spaces, and
-matched without regard to case, so "Anna Muster" and "ANNA MUSTER" are one
-entry in the taxpayer control with one budget, and a bank recorded as
+**The page is a budget dashboard plus a check list.** Taxpayer and tax
+year are segmented controls (the scope is in the URL, `?holder=…&year=…`).
+A taxpayer or institution is one identity however it was typed: the name
+is stored composed, without invisible characters and with single spaces,
+and matched without regard to case, so "Anna Muster" and "ANNA MUSTER" are
+one entry in the taxpayer control with one budget, and a bank recorded as
 "Bank Eins" and as "bank eins" is one institution in it (E25 S6). Names
-recorded before that rule are stored the same way by the upgrade, each change
-in the audit journal; a name that would then equal another record of the same
-key is left as it was and named in the upgrade's log, for you to correct or
-remove one of the two on this page. The budget renders as a meter: the remaining amount as the value, the allowance
-utilisation as a fill level with no threshold colouring, the as-of date and
-the covered institutions on the basis line, and the composition — equity loss
-pot, general loss pot ("Loss pot, other"), remaining allowance, the statutory
+recorded before that rule are stored the same way by the upgrade, each
+change in the audit journal; a name that would then equal another record
+of the same key is left as it was and named in the upgrade's log, for you
+to correct or remove one of the two on this page. The budget renders as a
+meter: the remaining amount as the value, the allowance utilisation as a
+fill level with no threshold colouring, the as-of date and the covered
+institutions on the basis line, and the composition — equity loss pot,
+general loss pot ("Loss pot, other"), remaining allowance, the statutory
 ceiling — beside it with an ⓘ for why both pots count and for the
-recorded-not-derived rule. A stale or incomplete budget is a data note beside
-the meter with its remedy inside ("Record a new statement"). The recorded
-statements are a list; each consistency finding is a data note on its row
-with the check control inside, and "Correct" and "Delete" sit in the row
-menu. Both entry forms open from a disclosure and are closed by default; the
-sign convention is field help on the amount inputs, and the configured
-Freistellungsaufträge sit behind a disclosure that states their purpose.
-What your agent wrote with its token is marked with the word "Agent" (K12):
-a statement it recorded reads "recorded · Agent" instead of "recorded
-manually", one you recorded and it corrected last reads "recorded manually ·
-corrected · Agent", an allowance order it put carries "· Agent", and the
-basis line names "(Agent)" after each institution whose counted statement is
-the agent's. Your own entries carry no word.
+recorded-not-derived rule. A stale or incomplete budget is a data note
+beside the meter with its remedy inside ("Record a new statement"). The
+recorded statements are a list: each institution with its two loss pots,
+the withholding tax, the allowance used and the statement's date; on a
+phone the institution and its loss pot for equities. Press an institution
+and its other figures, its own budget, the tax year and the source open
+under it, with the menu that holds "Correct" and "Delete". Each
+consistency finding is a data note under its statement, open or not, with
+the check control inside. Both entry forms open from a disclosure and are
+closed by default; the sign convention is field help on the amount inputs,
+and the configured Freistellungsaufträge sit behind a disclosure that
+states their purpose. What your agent wrote with its token is marked with
+the word "Agent" (K12): a statement it recorded reads "recorded · Agent"
+instead of "recorded manually", one you recorded and it corrected last
+reads "recorded manually · corrected · Agent", an allowance order it put
+carries "· Agent", and the basis line names "(Agent)" after each
+institution whose counted statement is the agent's. Your own entries carry
+no word.
 
 **The trim budget** is the equity loss pot plus the general loss pot plus the
 remaining allowance (`granted − used`). With 1,000 of allowance left, 0 in the
@@ -204,7 +210,7 @@ catalogue](/guides/widgets.html#tax-free-trim-budget)).
 - **The widgets' links use it**: "Record a statement →" and "Record an
   allowance order →" under the head of "Recorded statements", and "Record
   a new statement →" in the budget's stale note, open the form for the
-  widget's taxpayer and year; "Edit statements →" in its footer opens
-  this page for them, where a statement is corrected or deleted from its
-  row's menu. On the dashboard a check finding is its words; its control
-  is this page's.
+  widget's taxpayer and year; "Edit statements →" in its footer opens this
+  page for them, where a statement is corrected or deleted from the menu
+  in its opened entry. On the dashboard a check finding is its words; its
+  control is this page's.

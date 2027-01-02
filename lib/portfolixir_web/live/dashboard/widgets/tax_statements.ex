@@ -12,25 +12,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
   tax year, newest statement date first, the list `GET
   /api/v1/tax/statement_snapshots?holder=&tax_year=` answers, each with
   its consistency findings (`Tax.findings_for/1`): the institution, the
-  statement date, its source, the figures in five groups with the sign
-  the paper prints (ADR-0031 §2: storage stays magnitudes), the
-  institution's own budget and the findings as data notes.
+  statement date, its source, the figures, each under its own name with the
+  sign the paper prints (ADR-0031 §2: storage stays magnitudes) and its cents,
+  the institution's own budget and the findings as data notes.
 
   **The forms stay on the page** (ADR-0062's amendment of 2026-12-17,
   point 3): on a dashboard „Abrechnung erfassen →“ and
   „Freistellungsauftrag hinterlegen →“ open the page with that form open
   (`/tax?form=statement`, `/tax?form=order`) for the widget's taxpayer
   and year, and the foot's „Abrechnungen bearbeiten →“ leads to the page
-  for them, where a statement is corrected and deleted from its row's
-  menu and the stored allowance orders stand. A finding's remedy is the
+  for them, where a statement is corrected and deleted from its opened
+  entry's menu and the stored allowance orders stand. A finding's remedy is the
   page's control, so on a dashboard a finding is its words alone.
 
-  It draws one form in every width class (ADR-0062's amendment of
-  2026-12-13, point 1): a statement's groups of figures stand in a grid
-  of 220 px columns that lays out by the tile's own width, one column
-  under it; nothing is left out and nothing scrolls sideways. The
-  taxpayer and the year are the widget's own switches, as
-  „Steuerfreier Verkaufsspielraum“'s (`TaxScope`).
+  A statement is an entry of `Figures.entries/1` (ADR-0062's third
+  amendment of 2027-01-01; board `ux-design-2027-01-01-sprint46/03` ⑤): the
+  four figures a budget rests on are columns from 600 px, under it the loss
+  pot for equities stands beside the institution; the others stand in the
+  opened entry, a name and a figure a line. A finding is no detail: it stands
+  under its statement, open or not. A loss pot is a balance, so no figure has
+  a gain's or a loss's colour. The taxpayer and the year are the widget's own
+  switches, as „Steuerfreier Verkaufsspielraum“'s (`TaxScope`).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -39,10 +41,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
   alias Portfolixir.Tax
   alias Portfolixir.Tax.Budget
   alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.TaxScope
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
+
+  # A statement's figures are in the currency German tax is assessed in.
+  @currency "EUR"
 
   # Rendered with the statement's printed sign: the loss pots and the
   # allowance-consumption figures appear as negatives on the paper even
@@ -51,14 +57,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
                         allowance_used capital_gains_tax_withheld
                         solidarity_surcharge_withheld church_tax_withheld)a
 
-  # The five groups of a statement's figures, in the page's order.
-  @groups [
-    [:taxable_income],
-    [:allowance_granted, :allowance_used],
-    [:loss_pot_equities, :loss_pot_other, :loss_carryforward_prior_years],
-    [:withholding_tax_pot, :withholding_tax_credited],
-    [:capital_gains_tax_withheld, :solidarity_surcharge_withheld, :church_tax_withheld]
-  ]
+  # A statement's figures that its columns leave to the opened entry, in the
+  # order of the page's form.
+  @detail ~w(taxable_income allowance_granted loss_carryforward_prior_years
+             withholding_tax_pot capital_gains_tax_withheld
+             solidarity_surcharge_withheld church_tax_withheld)a
 
   # -- the read -------------------------------------------------------------------
 
@@ -97,62 +100,49 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
   slot(:finding_action, doc: "the page's remedy inside a finding, given {statement, finding}")
 
   @doc """
-  The statements as a list: each one's institution, date, tax year and
-  source, its figures in five groups with the paper's sign, its own
-  budget, its findings as data notes and its note; „Keine Abrechnung …“
-  without one.
+  The statements as a list: each one's institution and the figures its
+  budget rests on, with the paper's sign; opened, the others, its tax year,
+  its source, its own budget and its note; its findings as data notes under
+  it; „Keine Abrechnung …“ without one.
   """
   def list(assigns) do
-    assigns = assign(assigns, :groups, @groups)
+    assigns = assign(assigns, currency: @currency, detail: @detail, twice: twice(assigns.entries))
 
     ~H"""
     <p :if={@entries == []} class="hint" data-role="statements-empty">
       <%= gettext("No statement recorded for this taxpayer and year.") %>
     </p>
 
-    <ul :if={@entries != []} class="tax-statements" role="list">
-      <li
-        :for={entry <- @entries}
-        class="tax-statement"
-        id={@prefix <> "tax-statement-#{entry.row.id}"}
-        data-role="tax-statement"
-        data-statement-id={entry.row.id}
-      >
-        <div class="tax-statement__head">
-          <h3><%= entry.row.institution %></h3>
-          <span class="hint">
-            <%= Format.date(entry.row.as_of) %>
-            · <%= gettext("Tax year %{year}", year: entry.row.tax_year) %>
-            · <.statement_source row={entry.row} />
-          </span>
-          <%= render_slot(@row_action, entry.row) %>
-        </div>
-
-        <dl class="tax-statement__figures">
-          <div :for={fields <- @groups} data-fields={Enum.join(fields, " ")}>
-            <dt><%= group_label(fields) %></dt>
-            <dd><%= PrivacyMode.html(printed_group(entry.row, fields)) %></dd>
-          </div>
-        </dl>
-
-        <p class="summary-basis" data-role="statement-budget">
-          <%= PrivacyMode.html(gettext("Tax-free trim budget at this institution: %{value}.",
-            value: Format.money(Budget.tax_free_trim_budget(entry.row))
-          )) %>
-        </p>
-
-        <%!-- Each consistency finding is a data note with the check
-             control inside (UX-DR17); one status region per row. It
-             clamps, the control in its actions below the cut (I1,
-             board ux-design-2026-11-03-sprint23-i1 ③). On a dashboard
-             the control is the page's, so the note is its words. --%>
-        <div :if={entry.findings != []} class="tax-statement__notes" role="status">
+    <Figures.entries
+      :if={@entries != []}
+      id={@prefix <> "tax-statement"}
+      label={gettext("Recorded statements")}
+      name_label={gettext("Institution")}
+      entries={@entries}
+      entry_id={& &1.row.id}
+      name={& &1.row.institution}
+    >
+      <%!-- Two statements of one institution are told apart by their day. --%>
+      <:tag :let={entry}><small :if={entry.row.institution in @twice} class="muted"><%= Format.date(entry.row.as_of) %></small></:tag>
+      <:column :let={entry} label={pgettext("tax statement", "Losses, equities") <> " " <> @currency} lead><%= printed(:loss_pot_equities, entry.row.loss_pot_equities) %></:column>
+      <:column :let={entry} label={pgettext("tax statement", "Losses, other") <> " " <> @currency}><%= printed(:loss_pot_other, entry.row.loss_pot_other) %></:column>
+      <:column :let={entry} label={pgettext("tax statement", "Withholding tax") <> " " <> @currency}><%= printed(:withholding_tax_credited, entry.row.withholding_tax_credited) %></:column>
+      <:column :let={entry} label={pgettext("tax statement", "Allowance used") <> " " <> @currency}><%= printed(:allowance_used, entry.row.allowance_used) %></:column>
+      <:column :let={entry} label={gettext("As of")}><%= Format.date(entry.row.as_of) %></:column>
+      <%!-- Each consistency finding is a data note with the check
+           control inside (UX-DR17); one status region per row. It
+           clamps, the control in its actions below the cut (I1,
+           board ux-design-2026-11-03-sprint23-i1 ③). On a dashboard
+           the control is the page's, so the note is its words. --%>
+      <:note :let={entry} given={&(&1.findings != [])}>
+        <div class="tax-statement__notes" role="status">
           <AppShell.data_note
             :for={{finding, index} <- Enum.with_index(entry.findings)}
             severity={:attention}
             id={@prefix <> "tax-statement-#{entry.row.id}-finding-#{index}"}
             clamp
             data-role="statement-finding"
+            data-figures="words"
           >
             <%= PrivacyMode.html(finding_text(finding)) %>
             <:actions :if={@finding_action != []}>
@@ -160,26 +150,26 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
             </:actions>
           </AppShell.data_note>
         </div>
-
-        <p :if={entry.row.note} class="hint"><%= entry.row.note %></p>
-      </li>
-    </ul>
+      </:note>
+      <:detail :let={entry}>
+        <Figures.facts>
+          <:fact :for={field <- @detail} label={field_label(field) <> " " <> @currency}><%= printed(field, Map.fetch!(entry.row, field)) %></:fact>
+          <:fact label={gettext("Tax-free trim budget") <> " " <> @currency}><%= Format.money(Budget.tax_free_trim_budget(entry.row)) %></:fact>
+          <:fact label={gettext("Tax year")}><%= entry.row.tax_year %></:fact>
+          <:fact label={gettext("Source")}><.statement_source row={entry.row} /></:fact>
+        </Figures.facts>
+        <p :if={entry.row.note} class="hint" data-figures="words"><%= entry.row.note %></p>
+        <div :if={@row_action != []} class="tax-statement__actions"><%= render_slot(@row_action, entry.row) %></div>
+      </:detail>
+    </Figures.entries>
     """
   end
 
-  # A group's label: a figure alone is named by its field; two or three
-  # of one kind by the group's words.
-  defp group_label([field]), do: field_label(field)
-  defp group_label([:allowance_granted | _rest]), do: gettext("Allowance granted / used")
-
-  defp group_label([:loss_pot_equities | _rest]),
-    do: gettext("Loss pots: equities / other / carry-forward")
-
-  defp group_label([:withholding_tax_pot | _rest]),
-    do: gettext("Foreign withholding: pot / credited")
-
-  defp group_label([:capital_gains_tax_withheld | _rest]),
-    do: gettext("Withheld: capital-gains tax / solidarity surcharge / church tax")
+  # The institutions with more than one statement in the list.
+  defp twice(entries) do
+    names = Enum.map(entries, & &1.row.institution)
+    Enum.uniq(names -- Enum.uniq(names))
+  end
 
   @doc "A statement's figure with the sign the paper prints."
   @spec printed(atom(), Decimal.t()) :: String.t()
@@ -189,11 +179,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
     else
       Format.money(value)
     end
-  end
-
-  # Several figures of one kind on one line, each with its printed sign.
-  defp printed_group(row, fields) do
-    Enum.map_join(fields, " / ", &printed(&1, Map.fetch!(row, &1)))
   end
 
   @doc "The label of a statement's figure, on the list and on the page's form."

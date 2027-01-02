@@ -1313,14 +1313,17 @@ only; on a phone the meter stands over its composition.
 
 The statements recorded for the taxpayer and tax year its own switches
 choose, as on "Tax-free trim budget", newest statement date first: the
-institution, the statement's date and source, the figures in five groups
-with the sign the statement prints, the institution's own budget, and
-what does not add up as a note. **Record a statement →** and **Record an
-allowance order →** under its head open the Tax page with that form open
-for the same taxpayer and year; **Edit statements →** in the footer leads
-to the Tax page, where a statement is corrected and deleted and the
-stored allowance orders are listed. It takes no period and no view.
-**Row** only; on a phone the groups stand one under the other.
+institution, the loss pots for equities and for the rest, the withholding
+tax and the allowance used, each to the cent with the sign the statement
+prints, and the statement's date. A statement opens its other figures, the
+institution's own budget, the tax year and the source; what does not add
+up stands under it as a note, open or not. **Record a statement →** and
+**Record an allowance order →** under its head open the Tax page with that
+form open for the same taxpayer and year; **Edit statements →** in the
+footer leads to the Tax page, where a statement is corrected and deleted
+and the stored allowance orders are listed. It takes no period and no
+view. **Row** only; on a phone a statement is its institution and the loss
+pot for equities, and opens the rest.
 
 **Source:**
 

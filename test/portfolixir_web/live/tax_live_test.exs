@@ -15,7 +15,9 @@ defmodule PortfolixirWeb.TaxLiveTest do
       attribute: 3,
       classes: 2,
       document: 1,
+      entries: 2,
       free_paragraphs: 1,
+      minus: 1,
       node!: 2,
       open: 2,
       text: 1,
@@ -96,15 +98,20 @@ defmodule PortfolixirWeb.TaxLiveTest do
     assert stored.author == :operator
 
     page = document(view)
-    assert text(page, "#tax-statement-#{stored.id} h3") == "Harbour Bank"
+    assert has_element?(view, "#tax-statement-#{stored.id}")
+    assert [{"Harbour Bank", figures}] = entries(page, "#tax-statements")
 
-    assert texts(page, ".tax-statement__figures dd") == [
-             "12,000.00",
-             "1,000.00 / −1,000.00",
-             "−2,500.00 / 0.00 / 0.00",
-             "0.00 / 200.00",
-             "−2,550.00 / −140.25 / 0.00"
-           ]
+    for {name, figure} <- [
+          {"Taxable investment income", "12,000.00"},
+          {"Allowance used", minus("-1,000.00")},
+          {"Losses, equities", minus("-2,500.00")},
+          {"Losses, other", "0.00"},
+          {"Withholding tax", "200.00"},
+          {"Capital-gains tax withheld", minus("-2,550.00")},
+          {"Solidarity surcharge withheld", minus("-140.25")}
+        ] do
+      assert {name, figures[name <> " EUR"]} == {name, figure}
+    end
 
     assert text(page, "[data-role='budget-value']") == "2,500.00 EUR"
 
@@ -313,15 +320,15 @@ defmodule PortfolixirWeb.TaxLiveTest do
   # so that no button that deletes stands on the page for a press by mistake.
   #
   # Acceptance criteria:
-  # - The row has one button, which opens the menu with "Correct" and "Delete";
-  #   deleting asks first.
+  # - The opened entry ends in one button, which opens the menu with "Correct"
+  #   and "Delete"; deleting asks first.
   # - The correction opens with the stored figures and stores what was changed.
   test "a recorded statement is corrected and deleted from its row's menu", %{conn: conn} do
     statement = record!()
     row = "statement-#{statement.id}"
     view = open(conn, @page)
 
-    buttons = view |> document() |> Floki.find(".tax-statement button")
+    buttons = view |> document() |> Floki.find("#tax-#{row} .entries__detail button")
     assert Enum.map(buttons, &attribute(&1, "button", "id")) == ["tax-row-kebab-#{row}"]
 
     refute has_element?(view, "[role='menu']")
@@ -503,7 +510,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
              "Trim budget 3,160.00"
            ]
 
-    assert free_paragraphs(page) == ["budget-basis", "statement-budget"]
+    assert free_paragraphs(page) == ["budget-basis"]
 
     # Switching the taxpayer patches the scope.
     view |> element("[data-role='tax-holders'] a", "Partner") |> render_click()
@@ -601,7 +608,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
   # no instruction of the agent's for mine.
   #
   # Acceptance criteria:
-  # - The head of a statement the agent recorded ends with its mark.
+  # - The source of a statement the agent recorded ends with its mark.
   # - The budget's basis line marks each institution whose counted statement the
   #   agent recorded or corrected last, the mark joined to the name by a no-break
   #   space.
@@ -626,8 +633,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
     view = open(conn, @page)
     page = document(view)
 
-    assert text(page, "#tax-statement-#{recorded.id} .tax-statement__head .hint") =~
-             "Recorded by: Agent"
+    assert text(page, "#tax-statement-#{recorded.id} .figure-facts") =~ "Recorded by: Agent"
 
     assert text(page, "[data-role='budget-basis']", sep: "") ==
              "Allowance 1,000.00 of 1,000.00 used · as of 2025-12-31 · Harbour Bank, " <>

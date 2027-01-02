@@ -1371,18 +1371,21 @@ der Messbalken über seiner Zusammensetzung.
 
 `tax_statements` · Größen Zeile
 
-Die Abrechnungen, die für die Person und das Steuerjahr erfasst sind,
-die seine eigenen Schalter wählen, wie bei „Steuerfreier
-Verkaufsspielraum“, der neueste Stichtag zuerst: das Institut, Stichtag
-und Quelle der Abrechnung, die Zahlen in fünf Gruppen mit dem Vorzeichen,
-das die Abrechnung druckt, der eigene Spielraum des Instituts und als
-Hinweis, was nicht aufgeht. **Abrechnung erfassen →** und
-**Freistellungsauftrag hinterlegen →** unter seinem Kopf öffnen die Seite
-Steuern mit diesem Formular offen, für dieselbe Person und dasselbe Jahr;
-**Abrechnungen bearbeiten →** im Fuß führt zur Seite Steuern, wo eine
-Abrechnung korrigiert und gelöscht wird und die hinterlegten
+Die Abrechnungen, die für die Person und das Steuerjahr erfasst sind, die
+seine eigenen Schalter wählen, wie bei „Steuerfreier Verkaufsspielraum“,
+der neueste Stichtag zuerst: das Institut, der Verlusttopf Aktien und der
+für den Rest, die Quellensteuer und der genutzte Freibetrag, alle auf den
+Cent mit dem Vorzeichen, das die Abrechnung druckt, und der Stichtag. Eine
+Abrechnung klappt ihre übrigen Zahlen auf, den eigenen Spielraum des
+Instituts, das Steuerjahr und die Quelle; was nicht aufgeht, steht als
+Hinweis unter ihr, ob aufgeklappt oder nicht. **Abrechnung erfassen →**
+und **Freistellungsauftrag hinterlegen →** unter seinem Kopf öffnen die
+Seite Steuern mit diesem Formular offen, für dieselbe Person und dasselbe
+Jahr; **Abrechnungen bearbeiten →** im Fuß führt zur Seite Steuern, wo
+eine Abrechnung korrigiert und gelöscht wird und die hinterlegten
 Freistellungsaufträge stehen. Es nimmt weder Zeitraum noch Ansicht. Nur
-**Zeile**; auf einem Telefon stehen die Gruppen untereinander.
+**Zeile**; auf einem Telefon ist eine Abrechnung ihr Institut und der
+Verlusttopf Aktien und klappt den Rest auf.
 
 **Quelle:**
 
