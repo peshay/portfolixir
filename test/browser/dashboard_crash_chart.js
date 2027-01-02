@@ -39,6 +39,8 @@ const shots = process.env.DASHBOARD_CRASH_CHART_SHOTS;
 const WINDOWS = [
   { width: 390, height: 844 },
   { width: 951, height: 900 },
+  // The iPhone Duo open: a finger's switch takes a line of its own there.
+  { width: 951, height: 537, touch: true },
   { width: 1200, height: 900 },
   { width: 1468, height: 1000 }
 ];
@@ -193,8 +195,8 @@ const pressedIn = (page, tile) =>
   const browser = await launchChromium();
   const broken = [];
   try {
-    for (const viewport of WINDOWS) {
-      const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 600 });
+    for (const { touch = false, ...viewport } of WINDOWS) {
+      const ctx = await browser.newContext({ viewport, hasTouch: touch || viewport.width < 600, isMobile: touch });
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(String(error && error.message)));
