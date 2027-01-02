@@ -20086,20 +20086,29 @@ th .table-sort.dips-sort {
   position: absolute;
   top: 0;
   left: 0;
-  visibility: hidden;
   color: var(--chart-text);
   font-variant-numeric: normal;
   line-height: 1.2;
   white-space: nowrap;
 }
 
-.chart-plot__name[data-fits] {
-  visibility: visible;
+.chart-plot__name:not([data-fits]) {
+  visibility: hidden;
 }
 
 .chart-plot__name[data-of="last"] {
   color: var(--chart-text-strong);
   font-weight: 600;
+}
+
+/* A security's chart names its first and its last day: each ends at the plot's
+   edge, never past it. */
+.chart-plot__date.is-start {
+  transform: none;
+}
+
+.chart-plot__date.is-end {
+  transform: translateX(-100%);
 }
 
 /* Under 300 px of plot every second year gives way, of three years the middle
@@ -24797,6 +24806,12 @@ html:has(.dashboard-footbar.is-editing) {
   font-size: 13px;
 }
 
+@container dashboard (width < 660px) {
+  .cycle-parts__ways > summary {
+    line-height: 44px;
+  }
+}
+
 /* L and XL say a band in short: its name on the left, and on the right, each on
    a line, its price, its window, its cycles and its state. */
 .cycle-bands {
@@ -25012,8 +25027,15 @@ html:has(.dashboard-footbar.is-editing) {
     grid-auto-flow: column;
   }
 
-  .band-table :is(thead, tbody, tr) {
+  .band-table :is(thead, tbody) {
     display: contents;
+  }
+
+  .band-table tr {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    min-width: 0;
   }
 
   .band-table :is(th, td) {
