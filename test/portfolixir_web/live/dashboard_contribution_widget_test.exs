@@ -31,7 +31,7 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [document: 1, lines: 2, money: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
+    only: [document: 1, lines: 2, money: 1, open: 2, settle: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Format
 
@@ -136,15 +136,18 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
 
   # -- reading the page -------------------------------------------------------------
 
-  @table "#dashboard-contribution-block-table"
-
-  # The table's rows under `role`, each cell as it reads.
-  defp rows(view, role) do
-    for row <- view |> document() |> Floki.find("#{@table} tr[data-role='#{role}']"),
-        do: row |> Floki.find("td") |> Enum.map(&text/1)
+  # The entries of one part of the list: the positions, the lines of the
+  # remainder or the sum. Each is its name, what is said of it under it and its
+  # figures to the cent, the contribution first.
+  defp entries(view, part) do
+    for row <-
+          view |> document() |> Floki.find("#dashboard-contribution-block-table #{part} tr"),
+        figures = Floki.find(row, "td.num"),
+        figures != [] do
+      {row |> texts(".entries__name") |> hd(), texts(row, ".entries__note div div"),
+       Enum.flat_map(figures, &Floki.attribute(&1, ".whole-amount", "title"))}
+    end
   end
-
-  defp names(view), do: view |> rows("contribution-row") |> Enum.map(&hd/1)
 
   defp scope(view), do: text(view, "#dashboard-contribution [data-role='contribution-scope']")
 
@@ -153,8 +156,8 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
   # The period's result as the table sums it and as the badge above it states
   # it.
   defp sum_and_badge(view) do
-    {text(view, "#{@table} [data-role='contribution-sum-figure']"),
-     text(view, "[data-role='period-badge'] [data-role='period-badge-money']")}
+    [{_name, [], [sum | _]}] = entries(view, "tfoot")
+    {sum <> " EUR", text(view, "[data-role='period-badge'] [data-role='period-badge-money']")}
   end
 
   # User story (FR-41, ADR-0051 §1–§3 and §12, board pick A; Sprint 40 P3,
@@ -186,14 +189,17 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
 
     assert scope(view) == "1Y · View Everything · sorted by contribution"
 
-    assert names(view) == [
-             "Harbour Industrial AG WKN CNTRB1 not held at the start",
-             "Gamma Robotics NV held at neither end",
-             "Harbour Industrial AG WKN CNTRB2 not held at the start"
+    positions = entries(view, "tbody:first-of-type")
+
+    assert for({name, notes, _figures} <- positions, do: {name, notes}) == [
+             {"Harbour Industrial AG WKN CNTRB1", ["not held at the start"]},
+             {"Gamma Robotics NV", ["held at neither end"]},
+             {"Harbour Industrial AG WKN CNTRB2", ["not held at the start"]}
            ]
 
-    figures = fn row ->
+    figures = fn row, contribution ->
       [
+        signed(contribution),
         money(row["start_value"]),
         signed(row["net_flows"]),
         signed(row["income"]),
@@ -202,22 +208,19 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
       ]
     end
 
-    assert Enum.map(rows(view, "contribution-row"), &tl/1) ==
-             Enum.map(read["positions"], &(figures.(&1) ++ [signed(&1["contribution"])]))
+    assert for({_name, _notes, figures} <- positions, do: figures) ==
+             Enum.map(read["positions"], &figures.(&1, &1["contribution"]))
 
     lines = ~w(interest standalone_fees_and_taxes cash_currency_effect unrated_value)
+    remainder = entries(view, ".entries__lines")
 
-    assert Enum.map(rows(view, "contribution-remainder"), &List.last/1) ==
+    assert for({_name, _notes, [figure]} <- remainder, do: figure) ==
              Enum.map(lines, &signed(read["remainder"][&1]))
 
-    francs = "#{@table} tr[data-line='unrated_value'] td"
-    assert text(view, francs <> ":last-child") == "+2,500.00"
+    assert {"Value without an exchange rate", ["Tagesgeld CHF: 18 days at zero", _what_it_holds],
+            ["+2,500.00"]} = List.last(remainder)
 
-    assert texts(view, "#{@table} .contribution-unvalued-mark") ==
-             texts(view, francs <> ":first-child .contribution-unvalued-mark")
-
-    assert text(view, francs <> ":first-child .contribution-unvalued-mark") ==
-             "Tagesgeld CHF: 18 days at zero"
+    for {_name, notes, _figures} <- Enum.drop(remainder, -1), do: assert([_what_it_holds] = notes)
 
     summed =
       for column <- ~w(start_value net_flows income costs end_value), into: %{} do
@@ -225,11 +228,11 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
         {column, amounts |> Enum.reduce(&Decimal.add/2) |> Decimal.to_string(:normal)}
       end
 
-    assert [[_label | sums]] = rows(view, "contribution-sum")
-    assert sums == figures.(summed) ++ [signed(read["totals"]["result"]) <> " EUR"]
+    assert [{_name, [], sums}] = entries(view, "tfoot")
+    assert sums == figures.(summed, read["totals"]["result"])
 
     # The world's own figures, so an empty read cannot pass by matching.
-    assert sums == ["0.00", "+1,900.00", "+30.00", "10.00", "2,100.00", "+2,725.00 EUR"]
+    assert sums == ["+2,725.00", "0.00", "+1,900.00", "+30.00", "10.00", "2,100.00"]
     assert sum_and_badge(view) == {"+2,725.00 EUR", "+2,725.00 EUR"}
   end
 
@@ -274,11 +277,17 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
     ten = for gain <- Enum.to_list(10..3//-1) ++ [-40, -50], do: "Moves #{gain}"
     all = for gain <- Enum.to_list(10..1//-1) ++ [-40, -50], do: "Moves #{gain}"
 
-    for shown <- [ten, all, ten] do
-      assert names(view) == Enum.map(shown, &(&1 <> " not held at the start"))
+    loss = signed("-35") <> " EUR"
 
-      assert sum_and_badge(view) == {"−35.00 EUR", "−35.00 EUR"}
-      view |> element("#{@table} button[data-role='contribution-show-all']") |> render_click()
+    for shown <- [ten, all, ten] do
+      assert for({name, _notes, _figures} <- entries(view, "tbody:first-of-type"), do: name) ==
+               shown
+
+      assert sum_and_badge(view) == {loss, loss}
+
+      view
+      |> element("#dashboard-contribution button[data-role='contribution-show-all']")
+      |> render_click()
     end
   end
 
@@ -296,8 +305,11 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
     delta_world()
     view = starter(conn)
 
-    assert rows(view, "contribution-row") ==
-             [["Delta Shipping ASA", "1,500.00", "0.00", "0.00", "0.00", "1,500.00", "0.00"]]
+    assert entries(view, "tbody:first-of-type") ==
+             [
+               {"Delta Shipping ASA", [],
+                ["0.00", "1,500.00", "0.00", "0.00", "0.00", "1,500.00"]}
+             ]
 
     assert sum_and_badge(view) == {"0.00 EUR", "0.00 EUR"}
     assert has_element?(view, "[data-role='period-badge-money'].is-flat", "0.00 EUR")
@@ -307,10 +319,10 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
 
     assert scope(view) =~ "Max · "
 
-    assert [["Delta Shipping ASA not held at the start" | figures]] =
-             rows(view, "contribution-row")
+    assert [{"Delta Shipping ASA", ["not held at the start"], figures}] =
+             entries(view, "tbody:first-of-type")
 
-    assert figures == ["0.00", "+1,000.00", "0.00", "0.00", "1,500.00", "+500.00"]
+    assert figures == ["+500.00", "0.00", "+1,000.00", "0.00", "0.00", "1,500.00"]
     assert sum_and_badge(view) == {"+500.00 EUR", "+500.00 EUR"}
   end
 
@@ -333,13 +345,14 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
     table = [
       {"", "View Everything",
        [
-         ["Inside Holdings AG not held at the start", "0.00", "+500.00", "0.00", "+20.00"],
-         ["Outside Holdings AG not held at the start", "0.00", "+500.00", "+6.00", "−44.00"]
-       ], "−24.00 EUR"},
+         {"Inside Holdings AG", ["not held at the start"], ["+20.00", "0.00", "+500.00", "0.00"]},
+         {"Outside Holdings AG", ["not held at the start"],
+          [signed("-44"), "0.00", "+500.00", "+6.00"]}
+       ], signed("-24") <> " EUR"},
       {"?scope=#{scoped.id}", "View #{scoped.name}",
        [
-         ["Inside Holdings AG not held at the start", "0.00", "+500.00", "0.00", "+20.00"],
-         ["Outside Holdings AG held at neither end", "0.00", "0.00", "+6.00", "+6.00"]
+         {"Inside Holdings AG", ["not held at the start"], ["+20.00", "0.00", "+500.00", "0.00"]},
+         {"Outside Holdings AG", ["held at neither end"], ["+6.00", "0.00", "0.00", "+6.00"]}
        ], "+26.00 EUR"}
     ]
 
@@ -348,9 +361,8 @@ defmodule PortfolixirWeb.DashboardContributionWidgetTest do
       assert scope(view) =~ " · #{name} · "
 
       assert for(
-               [name, start, flows, income, _costs, _end, figure] <-
-                 rows(view, "contribution-row"),
-               do: [name, start, flows, income, figure]
+               {name, notes, figures} <- entries(view, "tbody:first-of-type"),
+               do: {name, notes, Enum.take(figures, 4)}
              ) == rows
 
       assert sum_and_badge(view) == {sum, sum}

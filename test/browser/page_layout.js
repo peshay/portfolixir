@@ -80,7 +80,7 @@ function alike(page, label, all = false) {
     const kinds = {
       "a gain": [every(".is-positive"), { color: "var(--color-positive)" }],
       "a loss": [every(".is-negative"), { color: "var(--color-danger)" }],
-      "a figure as a loss": [every("td.num:not(.is-positive, .is-negative, .trade-pa--na, .hs-span--open, .contribution-table__none, .crash-pp)"), { color: "var(--color-danger)" }],
+      "a figure as a loss": [every("td.num:not(.is-positive, .is-negative, .trade-pa--na, .hs-span--open, .crash-pp)"), { color: "var(--color-danger)" }],
       "a table in its frame": [every(".data-table-wrapper > table"), { overflow: "visible" }],
       // In a tile as narrow as a phone a row is lines, and has no column.
       "the column it is read for": [every(".col-subject").filter((el) => getComputedStyle(el).display === "table-cell"), { position: "sticky", right: "0px" }],

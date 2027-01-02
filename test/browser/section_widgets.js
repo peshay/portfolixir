@@ -10,13 +10,12 @@
 // - `holdings`: „Positionen“ with every column: how wide each is, and that the
 //   widest of them fit the tile from which as many are a table, so it scrolls
 //   sideways at no width; its figures on one line, each with one edge, those
-//   with their currency too. On the same page „Beitrag je Position“: its table where the
-//   dashboard is 858 px wide and holds its columns, its rows below, whatever the
-//   window; and the table's bars, band, sum row, marks and names. And the line of
+//   with their currency too. On the same page „Beitrag je Position“ the same
+//   way: the tile from which it is a table holds its columns. And the line of
 //   „Performance“ in each accent, the badge's money figure of zero muted, the
 //   distance between the notes of „Datenqualität“ and the line of its fold.
-// - `contribution_rows`: the rows of „Beitrag je Position“ on a phone, the band
-//   of what no position owns and the sum among them.
+// - `contribution_rows`: under the entries of „Beitrag je Position“ on a phone,
+//   the control that shows every position.
 // - `allocation`: on a phone, a tapped sunburst slice leaves no floating
 //   tooltip, „Daten als Tabelle“ stays open when its categories unfold (#1339),
 //   and the switch „Baum | Positionen“ shows its focus whole (#875); in the
@@ -34,7 +33,7 @@
 
 const { launchChromium } = require("./launch");
 const { settle, leave } = require("./settle");
-const { FONTS, eachFont } = require("./fonts");
+const { eachFont } = require("./fonts");
 const { walk, token, resize } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
@@ -44,14 +43,7 @@ const { context: newContext, open } = walk(args);
 // pick is a table on this seed, whose quantities and missing figures are long.
 const TABLET_TILE = 683;
 
-// The columns with a figure of „Beitrag je Position“.
-const CONTRIBUTION_FIGURES = 6;
-
-// The width of the dashboard from which „Beitrag je Position“ draws its table.
-const CONTRIBUTION_TABLE_FROM = 858;
-
-// The bar under a contribution, and the least size of a target on touch.
-const BAR = 110;
+// The least size of a target on touch.
 const TOUCH = 44;
 
 const ACCENTS = ["violet", "teal", "coral"];
@@ -73,36 +65,7 @@ const COLUMNS = [
 
 // What the measures below read on the page itself.
 function pageHelpers() {
-  // The distinct lines boxes stand on: their tops, those within 4 px of each
-  // other one line (an element's own box and its text's differ by the font's
-  // half-leading).
-  const lines = (boxes) => {
-    const tops = boxes.filter((box) => box.width > 0).map((box) => box.top);
-    tops.sort((a, b) => a - b);
-    return tops.filter((top, i) => i === 0 || top - tops[i - 1] > 4).length;
-  };
-  // Each text of `node` as `match` cuts it, its boxes beside it; `skip`
-  // leaves out what it matches.
-  const pieces = (node, match, skip) => {
-    const found = [];
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      if (skip && text.parentElement.closest(skip)) continue;
-      for (const piece of text.textContent.matchAll(match)) {
-        const range = document.createRange();
-        range.setStart(text, piece.index);
-        range.setEnd(text, piece.index + piece[0].length);
-        found.push({ text: piece[0], boxes: Array.from(range.getClientRects()) });
-      }
-    }
-    return found;
-  };
   window.walk = {
-    // The lines a node's text takes.
-    linesOf: (node, skip) => (node ? lines(pieces(node, /\S[^]*\S|\S/g, skip).flatMap((piece) => piece.boxes)) : 0),
-    // The words of a node that stand on more than one line; a hyphen of the
-    // text itself is a place to break.
-    brokenWords: (node) => pieces(node, /[^\s-]+-?/g).filter((word) => lines(word.boxes) > 1).map((word) => word.text),
     // Where the ink of a node's text ends on the right, if it has any; what
     // `skip` matches is left out.
     edges: (node, skip) => {
@@ -198,150 +161,21 @@ function listFormErrors({ from, seen: [table, entries] }, what) {
   return errors.map((error) => what + " " + error);
 }
 
-// What „Beitrag je Position“ draws on a dashboard `width` px wide in the
-// window as it is, its table or its rows, and whether its scroller holds it.
-function measureContribution(page, width) {
-  return page.evaluate((width) => {
-    const dashboard = document.querySelector(".dashboard");
-    const before = dashboard.getAttribute("style") || "";
-    dashboard.style.cssText = before + ";box-sizing:content-box;width:" + width + "px";
-    const wrapper = document.getElementById("dashboard-contribution-block-table-wrap");
-    const drawn = getComputedStyle(wrapper.querySelector("table")).display === "table" ? "table" : "rows";
-    const seen = { drawn, scroll: wrapper.scrollWidth, client: wrapper.clientWidth };
-    dashboard.style.cssText = before;
-    return seen;
-  }, width);
-}
-
-// „Beitrag je Position“ as a table: its bars, where the columns have room to
-// spare; in the widget as it is, its band, its sum row and its marks; and in a
-// scroller too narrow for it, the marks out of the way, which figures and words
-// break, and how wide the name column is under names of one letter.
-function measureContributionTable(page) {
-  return page.evaluate(() => {
-    const { linesOf, brokenWords, computed } = window.walk;
-    const block = document.getElementById("dashboard-contribution-block");
-    const wrapper = document.getElementById("dashboard-contribution-block-table-wrap");
-    const kept = { style: block.getAttribute("style") || "", table: wrapper.innerHTML };
-    const widen = (px) => (block.style.cssText = kept.style + ";box-sizing:content-box;width:" + px + "px");
-    const all = (selector) => Array.from(wrapper.querySelectorAll(selector));
-    const look = (node, ...names) => names.map((name) => getComputedStyle(node).getPropertyValue(name)).join(" ");
-
-    widen(3000);
-    const bars = all("td.contribution-table__figure").map((cell) => {
-      const figure = cell.querySelector("span").getBoundingClientRect();
-      const bar = cell.querySelector(".drift-bar").getBoundingClientRect();
-      return { text: cell.textContent.trim(), width: bar.width, under: bar.top >= figure.bottom - 1, off: figure.right - bar.right };
-    });
-
-    block.style.cssText = kept.style;
-    const seen = {
-      bars,
-      band: all("tr:has(> [data-role='contribution-rest-head']) td, tr[data-role='contribution-remainder'] td").map((cell) =>
-        look(cell, "background-color")
-      ),
-      sum: all("tr[data-role='contribution-sum'] td").map((cell) =>
-        look(cell, "font-weight", "border-top-width", "border-top-style", "border-top-color")
-      ),
-      marks: all("[data-role='contribution-unvalued-mark']").map((mark) => ({
-        row: mark.closest("tr").dataset.role,
-        look: look(mark, "border-top-style", "border-top-color", "color")
-      })),
-      expected: {
-        band: computed("background-color", "var(--color-bg-muted)"),
-        strong: computed("color", "var(--color-border-strong)"),
-        warning: computed("color", "var(--color-warning)")
-      }
-    };
-
-    wrapper.style.width = "500px";
-    const names = all("tbody td.contribution-table__name");
-    seen.hyphens = look(names[0], "hyphens") + " in " + document.documentElement.lang;
-    all("[data-role='contribution-unvalued-mark']").forEach((mark) => mark.remove());
-    names.forEach((cell) => (cell.style.hyphens = "manual"));
-    // Each position and each line of the remainder has a name; the sum is one
-    // row more.
-    seen.rows = names.length + 1;
-    seen.figures = all("tbody .num").length;
-    seen.brokenFigures = all(".num").filter((cell) => linesOf(cell) !== 1).map((cell) => cell.textContent.replace(/\s+/g, " ").trim());
-    seen.brokenWords = names.flatMap(brokenWords);
-    all("tr > :first-child").forEach((cell) => (cell.textContent = "a a a"));
-    const floor = names[0].appendChild(document.createElement("i"));
-    floor.style.cssText = "display:block;width:14ch;margin-right:-14ch";
-    seen.floor = floor.getBoundingClientRect().width;
-    seen.nameColumn = names[0].getBoundingClientRect().width;
-
-    wrapper.style.width = "";
-    wrapper.innerHTML = kept.table;
-    return seen;
-  });
-}
-
-function contributionTableErrors(m, locale) {
-  const errors = [];
-  if (m.bars.length === 0) errors.push("shows no bar");
-  for (const bar of m.bars)
-    if (Math.abs(bar.width - BAR) > 0.5 || !bar.under || Math.abs(bar.off) > 1)
-      errors.push("the bar of " + bar.text + " is not " + BAR + " px under its figure's right edge: " + JSON.stringify(bar));
-  if (m.band.length < 4 || m.band.some((color) => color !== m.expected.band))
-    errors.push("the remainder stands on " + [...new Set(m.band)].join(" and ") + ", not on one band of " + m.expected.band);
-  const strong = "700 2px solid " + m.expected.strong;
-  if (m.sum.length !== 7 || m.sum.some((look) => look !== strong))
-    errors.push("the sum row is " + [...new Set(m.sum)].join(" and ") + ", not " + strong);
-  for (const row of ["contribution-row", "contribution-remainder"])
-    if (!m.marks.some((mark) => mark.row === row)) errors.push("shows no mark on a " + row);
-  const dashed = "dashed " + m.expected.warning + " " + m.expected.warning;
-  for (const mark of m.marks) if (mark.look !== dashed) errors.push("a mark on a " + mark.row + " is " + mark.look + ", not " + dashed);
-  if (m.hyphens !== "auto in " + locale) errors.push("hyphenates " + m.hyphens);
-  if (m.nameColumn < m.floor - 0.5) errors.push("squeezed, the name column is " + m.nameColumn + " px, under " + m.floor);
-  for (const word of m.brokenWords) errors.push("the word „" + word + "“ breaks");
-  if (m.figures !== m.rows * CONTRIBUTION_FIGURES) errors.push("shows " + m.figures + " figures in " + m.rows + " rows, not " + CONTRIBUTION_FIGURES + " in each");
-  for (const figure of m.brokenFigures) errors.push("„" + figure + "“ breaks");
-  return errors.map((error) => "„Beitrag je Position“: " + error);
-}
-
-// The rows of „Beitrag je Position“ on a phone: each row's name and figure, and
-// the control that shows all.
-function measureContributionRows(page) {
-  return page.evaluate(() => {
-    const { computed } = window.walk;
-    const list = document.getElementById("dashboard-contribution-block-table-wrap");
-    // The first line of what `node` says.
-    const line = (node) => {
-      const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, (t) => (t.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)).nextNode();
-      const range = document.createRange();
-      range.setStart(text, text.data.search(/\S/));
-      range.setEnd(text, text.data.trimEnd().length);
-      const { left, right, top, bottom } = range.getClientRects()[0];
-      return { left, right, top, bottom, text: text.data.trim() };
-    };
-    const more = list.querySelector("[data-role='contribution-show-all']");
+// „Alle anzeigen“ under the entries of „Beitrag je Position“ on a phone.
+const CONTRIBUTION = "dashboard-contribution-block-table";
+const MORE = "#dashboard-contribution [data-role='contribution-show-all']";
+function measureMore(page) {
+  return page.$eval(MORE, (more) => {
     more.focus({ focusVisible: true });
     const ring = getComputedStyle(more);
-    const plain = list.appendChild(document.createElement("button"));
+    const plain = more.parentElement.appendChild(document.createElement("button"));
     plain.className = "link-button";
     plain.textContent = more.textContent;
     const seen = {
-      rows: Array.from(list.querySelectorAll("tr:is([data-role='contribution-row'], [data-role='contribution-remainder'], [data-role='contribution-sum'])")).map((row) => {
-        const [name, figure] = [row.cells[0], row.querySelector("[data-lead]")];
-        const { borderTopWidth, borderTopStyle, borderTopColor } = getComputedStyle(row);
-        return {
-          role: row.dataset.role,
-          ground: getComputedStyle(row).backgroundColor,
-          rule: [borderTopWidth, borderTopStyle, borderTopColor].join(" "),
-          bold: Array.from(row.cells, (cell) => getComputedStyle(cell).fontWeight).every((weight) => weight === "700"),
-          name: line(name),
-          figure: { ...line(figure), right: figure.getBoundingClientRect().right - parseFloat(getComputedStyle(figure).paddingRight) }
-        };
-      }),
-      more: { height: more.getBoundingClientRect().height, ring: [ring.outlineWidth, ring.outlineStyle, ring.outlineColor, ring.outlineOffset].join(" ") },
+      height: more.getBoundingClientRect().height,
+      ring: [ring.outlineWidth, ring.outlineStyle, ring.outlineColor, ring.outlineOffset].join(" "),
       plain: plain.getBoundingClientRect().height,
-      head: getComputedStyle(list.querySelector("tr:has(> [data-role='contribution-rest-head'])")).backgroundColor,
-      caption: ["color", "fontSize"].map((name) => getComputedStyle(list.querySelector("[data-role='contribution-rest-head']"))[name]).join(" "),
-      quiet: computed("color", "var(--color-text-muted)") + " 12px",
-      band: computed("background-color", "var(--color-bg-muted)"),
-      strong: "2px solid " + computed("color", "var(--color-border-strong)"),
-      ring: "2px solid " + computed("color", "var(--color-accent)") + " 2px"
+      accent: "2px solid " + window.walk.computed("color", "var(--color-accent)") + " 2px"
     };
     plain.remove();
     more.blur();
@@ -349,22 +183,10 @@ function measureContributionRows(page) {
   });
 }
 
-function contributionRowsErrors(m) {
+function moreErrors(m) {
   const errors = [];
-  const [first] = m.rows;
-  const sum = m.rows.find((row) => row.role === "contribution-sum");
-  if (!first || first.role !== "contribution-row" || !sum || m.rows.every((row) => row.role !== "contribution-remainder")) return ["„Beitrag je Position“ has no phone row of a kind"];
-  for (const { name, figure } of m.rows) {
-    const off = [name.left - first.name.left, figure.right - first.figure.right];
-    if (off.some((px) => Math.abs(px) > 0.5)) errors.push("„" + name.text + "“ stands " + off.join(" and ") + " px off the other rows' edges");
-  }
-  for (const { role, name, ground } of [...m.rows, { role: "contribution-remainder", name: { text: "the head" }, ground: m.head }])
-    if ((ground === m.band) !== (role === "contribution-remainder")) errors.push("„" + name.text + "“ stands on " + ground + ", the remainder's band is " + m.band);
-  if (m.caption !== m.quiet) errors.push("the remainder's head is " + m.caption + ", not " + m.quiet);
-  if (!sum.bold) errors.push("the sum is not bold");
-  if (sum.rule !== m.strong) errors.push("the sum stands under a rule of " + sum.rule + ", not " + m.strong);
-  if (m.more.height < TOUCH) errors.push("„Alle anzeigen“ is " + m.more.height + " px high on touch");
-  if (m.more.ring !== m.ring) errors.push("„Alle anzeigen“ draws the focus ring " + m.more.ring + ", not " + m.ring);
+  if (m.height < TOUCH) errors.push("„Alle anzeigen“ is " + m.height + " px high on touch");
+  if (m.ring !== m.accent) errors.push("„Alle anzeigen“ draws the focus ring " + m.ring + ", not " + m.accent);
   if (m.plain >= TOUCH) errors.push("every link button is " + m.plain + " px high on touch, not only „Alle anzeigen“");
   return errors.map((error) => "„Beitrag je Position“ on a phone: " + error);
 }
@@ -464,28 +286,20 @@ async function holdings(browser) {
     const page = await ctx.newPage();
     await open(page, args.path);
     await page.waitForFunction((count) => document.querySelectorAll("#dashboard-positions-list thead th").length === count, COLUMNS.length);
-    await page.waitForSelector("#dashboard-contribution-block-table-wrap", { state: "attached" });
+    await page.waitForSelector("#" + CONTRIBUTION, { state: "attached" });
     await settle(page);
     await eachFont(page, async (font) => {
       const label = locale + " in " + font.name + ": ";
       const m = await measureHoldings(page);
       console.error(label + JSON.stringify(m));
       errors.push(...holdingsErrors(m).map((error) => label + error));
-      const all = await listForm(page, "dashboard-positions-list");
-      console.error(label + JSON.stringify(all));
-      errors.push(...listFormErrors(all, "„Positionen“ with every column").map((error) => label + error));
-      const table = await measureContributionTable(page);
-      errors.push(...contributionTableErrors(table, locale).map((error) => label + error));
-      console.error(label + JSON.stringify(table));
-      for (const [width, drawn] of [
-        [CONTRIBUTION_TABLE_FROM, "table"],
-        [CONTRIBUTION_TABLE_FROM - 1, "rows"]
+      for (const [id, what] of [
+        ["dashboard-positions-list", "„Positionen“ with every column"],
+        [CONTRIBUTION, "„Beitrag je Position“"]
       ]) {
-        const seen = await measureContribution(page, width);
-        console.error(label + width + " px " + JSON.stringify(seen));
-        const at = label + "„Beitrag je Position“ on a dashboard of " + width + " px ";
-        if (seen.drawn !== drawn) errors.push(at + "draws its " + seen.drawn + ", not its " + drawn);
-        if (font === FONTS[0] && seen.scroll > seen.client) errors.push(at + "needs " + seen.scroll + " px and has " + seen.client);
+        const form = await listForm(page, id);
+        console.error(label + what + " " + JSON.stringify(form));
+        errors.push(...listFormErrors(form, what).map((error) => label + error));
       }
     });
     const unpicked = await ctx.newPage();
@@ -518,11 +332,11 @@ async function contributionRows(browser) {
   const ctx = await context(browser, 390, "de");
   const page = await ctx.newPage();
   await open(page, args.path);
-  await page.waitForSelector("#dashboard-contribution-block-table-wrap");
+  await page.waitForSelector(MORE);
   await eachFont(page, async (font) => {
-    const rows = await measureContributionRows(page);
-    errors.push(...contributionRowsErrors(rows).map((error) => "in " + font.name + ": " + error));
-    console.error(font.name + " " + JSON.stringify(rows));
+    const more = await measureMore(page);
+    errors.push(...moreErrors(more).map((error) => "in " + font.name + ": " + error));
+    console.error(font.name + " " + JSON.stringify(more));
   });
   await leave(ctx);
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));

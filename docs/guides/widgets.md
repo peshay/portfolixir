@@ -79,8 +79,7 @@ follows the width, so its tile is longer there:
   (Sprint 41). On a tile under 440 px its table becomes rows: each row's
   name and its leading figure (or its status mark) on one line, every
   other column as a pair with the column's name on the lines under it,
-  the table's head left out; "Contribution by position" becomes rows
-  under 856 px. Nothing in its tile scrolls sideways.
+  the table's head left out. Nothing in its tile scrolls sideways.
 
 To resize a widget on a phone, open **Edit**: every widget whose kind
 takes more than one size shows its size switch under its footer. Tap a
@@ -1212,13 +1211,17 @@ which fetches it. **Row** only.
 `contribution` · sizes L, XL, Row
 
 Which position made how much of the period's result (end value − start
-value − flows + income − costs). **Row** is the whole table: the ten
-largest, "Show all", the remainder not attributed to a position and the
-sum row, which is the period's result. **L** shows the period's result
+value − flows + income − costs). **Row** is the whole list: the ten
+largest, the contribution first and then what it is made of, "Show all",
+the remainder not attributed to a position and the sum, which is the
+period's result. It is a table where its columns fit, from a tile of 600 px
+at the earliest; on a narrower one and on a phone a position is its name and
+its contribution, and **a press on it opens the rest**. **L** shows the period's result
 as its figure, "Result of the period · sum of all contributions" under
 it, and the six largest contributions with their bar, one line counting
 the rest; **XL** the eight largest in two columns, with their start and
-end value.
+end value. Amounts are drawn without cents; the exact one is the amount's
+tooltip and stands in an opened entry.
 
 **Source:**
 
@@ -1253,10 +1256,13 @@ end value.
 
 `positions` · sizes Row
 
-Every position: one row per depot and security, in the columns
-picked with its column picker (the holdings projection's fields), the
-market value in the base currency as the total sums it. The columns picked
-once hold for every dashboard. **Row** only.
+Every position, one per depot and security, the largest first: its value in
+the base currency, as the total sums it, its share, then the quantity and the
+result. The column picker adds the holdings projection's other fields; the
+columns picked once hold for every dashboard. It is a table where its columns
+fit, from a tile of 600 px at the earliest; on a narrower one and on a phone a
+position is its name and its value, and **a press on it opens the rest**.
+**Row** only.
 
 **Source:**
 

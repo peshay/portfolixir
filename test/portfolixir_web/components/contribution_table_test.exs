@@ -23,6 +23,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       texts: 3
     ]
 
+  alias PortfolixirWeb.Format
   alias PortfolixirWeb.Portfolio.ContributionTable
 
   # -- the answers ------------------------------------------------------------------
@@ -112,8 +113,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
           period_label: "YTD",
           view_name: "Everything",
           id: "contribution",
-          toggle_value: "-2",
-          labelled_by: "contribution-title"
+          toggle_value: "-2"
         },
         Map.new(assigns)
       )
@@ -124,14 +124,34 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   defp draw_in(language, answer),
     do: Gettext.with_locale(PortfolixirWeb.Gettext, language, fn -> draw(answer) end)
 
-  @row "#contribution-table tr[data-role='contribution-row']"
-  @unrated_row "#contribution-table tr[data-line='unrated_value']"
+  @list "#contribution-table"
 
-  defp ids(html, rows), do: html |> Floki.find(rows) |> Floki.attribute("data-security-id")
+  # Every position drawn, in the list's order.
+  defp ids(html) do
+    for "contribution-table-" <> id <-
+          html |> Floki.find("#{@list} tbody:first-of-type tr") |> Floki.attribute("id"),
+        do: id
+  end
 
-  # A table's row, each cell as it reads.
-  defp cells(html, row),
-    do: html |> node!(row) |> Floki.find("td") |> Enum.map(&text/1)
+  # An entry as it reads, a position by its id, a line of the remainder or the
+  # sum by its key: its name, what is said of it under it, and its figures to
+  # the cent.
+  defp entry(html, key) do
+    row = node!(html, "#contribution-table-#{key}")
+
+    {row |> texts(".entries__name") |> hd(), texts(row, ".entries__note div div"),
+     for(cell <- Floki.find(row, "td.num"), do: exact(cell))}
+  end
+
+  defp exact(cell) do
+    case Floki.attribute(cell, ".whole-amount", "title") do
+      [title] -> title
+      [] -> text(cell)
+    end
+  end
+
+  # A figure below zero, with the minus `Format` writes.
+  defp minus(figure), do: String.first(Format.signed_decimal(d("-1"), 0)) <> figure
 
   # The note's sentences, without the word of its severity.
   defp note(html), do: text(html, "#contribution-unvalued-note .data-note__body", sep: "")
@@ -214,23 +234,27 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
   # -- the table ---------------------------------------------------------------------
 
-  # User story (FR-41, ADR-0051 §1–§3, board pick A; UX-DR27; #928, ADR-0051's
-  # amendment of 2026-10-09, point 5):
+  # User story (FR-41, ADR-0051 §1–§3; #928, ADR-0051's amendment of
+  # 2026-10-09, point 5; ADR-0062's third amendment of 2027-01-01, points 2 and
+  # 3; board ux-design-2027-01-01-sprint46/03 ②):
   # As a local portfolio maintainer reading the contribution in English or in
   # German,
-  # I want each position's terms, then what no position owns under its own
-  # head, then the sum, in my language's words and figures,
+  # I want each position's contribution and behind it what it is made of, then
+  # what no position owns under its own head, then the sum, in my language's
+  # words and figures,
   # so that I can check every figure and know where a coupon stands.
   #
   # Acceptance criteria:
-  # - A row names the position, where it was held only at one end or at
-  #   neither, and its start value, flows, income, costs, end value and
-  #   contribution; flows, income and contribution carry their sign.
+  # - An entry names the position, where it was held only at one end or at
+  #   neither, and its contribution, which leads, start value, flows, income,
+  #   costs and end value; contribution, flows and income carry their sign.
+  # - Each head has the currency once and no figure repeats it; a figure is
+  #   drawn without cents and has the exact amount as its tooltip.
   # - The three remainder lines say what they hold: the interest line the
   #   interest that names no security, and coupons stored without their bond.
-  # - The sum row adds up each column over the positions and the contribution
-  #   over the positions and the lines, with the currency.
-  # - The table is named by the widget's head.
+  # - The sum adds up each column over the positions and the contribution
+  #   over the positions and the lines.
+  # - The list is named as the widget is.
   test "the table reads in the reader's language" do
     answer =
       answer(
@@ -264,104 +288,75 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
     table = %{
       "en" => %{
+        title: "Contribution by position",
         heads: [
-          "Security",
-          "Start value",
-          "Flows in/out",
-          "Income",
-          "Costs",
-          "End value",
-          "Contribution"
+          "Position",
+          "Contribution EUR",
+          "Start EUR",
+          "Flows in/out EUR",
+          "Income EUR",
+          "Costs EUR",
+          "End EUR"
         ],
-        rows: [
-          [
-            "Alpha Industrial AG not held at the start",
-            "0.00",
-            "+1,000.00",
-            "0.00",
-            "5.00",
-            "1,200.00",
-            "+195.00"
-          ],
-          [
-            "Gamma Robotics NV held at neither end",
-            "0.00",
-            "−100.00",
-            "0.00",
-            "5.00",
-            "0.00",
-            "+95.00"
-          ],
-          ["Beta Utilities SE", "2,000.00", "0.00", "+30.00", "0.00", "900.00", "−1,070.00"]
+        entries: [
+          {"Alpha Industrial AG", ["not held at the start"],
+           ["+195.00", "0.00", "+1,000.00", "0.00", "5.00", "1,200.00"]},
+          {"Gamma Robotics NV", ["held at neither end"],
+           ["+95.00", "0.00", minus("100.00"), "0.00", "5.00", "0.00"]},
+          {"Beta Utilities SE", [],
+           [minus("1,070.00"), "2,000.00", "0.00", "+30.00", "0.00", "900.00"]}
         ],
         rest: "Not attributed to a position",
         lines: [
-          {"Interest Interest bookings that name no security: account interest, and coupons " <>
-             "stored without their bond", "+1,012.50"},
-          {"Standalone fees and taxes Not part of a trade, even when one names a security",
-           "−7.00"},
-          {"Currency effect on cash Foreign-currency balances and the settlement differences of " <>
-             "buys and sells", "0.00"}
+          {"Interest",
+           [
+             "Interest bookings that name no security: account interest, and coupons " <>
+               "stored without their bond"
+           ], "+1,012.50"},
+          {"Standalone fees and taxes", ["Not part of a trade, even when one names a security"],
+           minus("7.00")},
+          {"Currency effect on cash",
+           ["Foreign-currency balances and the settlement differences of buys and sells"], "0.00"}
         ],
-        sum: [
-          "Sum = result in the period",
-          "2,000.00",
-          "+900.00",
-          "+30.00",
-          "10.00",
-          "2,100.00",
-          "+225.50 EUR"
-        ],
+        sum:
+          {"Sum = result in the period", [],
+           ["+225.50", "2,000.00", "+900.00", "+30.00", "10.00", "2,100.00"]},
         basis: "per position in EUR, currency move included"
       },
       "de" => %{
+        title: "Beitrag je Position",
         heads: [
-          "Wertpapier",
-          "Anfangswert",
-          "Zu-/Abflüsse",
-          "Erträge",
-          "Kosten",
-          "Endwert",
-          "Beitrag"
+          "Position",
+          "Beitrag EUR",
+          "Anfang EUR",
+          "Zu-/Abflüsse EUR",
+          "Erträge EUR",
+          "Kosten EUR",
+          "Ende EUR"
         ],
-        rows: [
-          [
-            "Alpha Industrial AG zu Beginn nicht im Bestand",
-            "0,00",
-            "+1.000,00",
-            "0,00",
-            "5,00",
-            "1.200,00",
-            "+195,00"
-          ],
-          [
-            "Gamma Robotics NV weder zu Beginn noch am Ende im Bestand",
-            "0,00",
-            "−100,00",
-            "0,00",
-            "5,00",
-            "0,00",
-            "+95,00"
-          ],
-          ["Beta Utilities SE", "2.000,00", "0,00", "+30,00", "0,00", "900,00", "−1.070,00"]
+        entries: [
+          {"Alpha Industrial AG", ["zu Beginn nicht im Bestand"],
+           ["+195,00", "0,00", "+1.000,00", "0,00", "5,00", "1.200,00"]},
+          {"Gamma Robotics NV", ["weder zu Beginn noch am Ende im Bestand"],
+           ["+95,00", "0,00", minus("100,00"), "0,00", "5,00", "0,00"]},
+          {"Beta Utilities SE", [],
+           [minus("1.070,00"), "2.000,00", "0,00", "+30,00", "0,00", "900,00"]}
         ],
         rest: "Keiner Position zugeordnet",
         lines: [
-          {"Zinsen Zinsbuchungen ohne Wertpapier: Kontozinsen und Kupons, die ohne ihre Anleihe " <>
-             "gebucht sind", "+1.012,50"},
-          {"Einzelne Gebühren und Steuern Ohne Handelsbezug, auch mit Wertpapier", "−7,00"},
-          {"Währungseffekt auf Bargeld Fremdwährungskonten und Abrechnungsdifferenzen von Käufen " <>
-             "und Verkäufen", "0,00"}
+          {"Zinsen",
+           [
+             "Zinsbuchungen ohne Wertpapier: Kontozinsen und Kupons, die ohne ihre Anleihe " <>
+               "gebucht sind"
+           ], "+1.012,50"},
+          {"Einzelne Gebühren und Steuern", ["Ohne Handelsbezug, auch mit Wertpapier"],
+           minus("7,00")},
+          {"Währungseffekt auf Bargeld",
+           ["Fremdwährungskonten und Abrechnungsdifferenzen von Käufen und Verkäufen"], "0,00"}
         ],
-        sum: [
-          "Summe = Ergebnis im Zeitraum",
-          "2.000,00",
-          "+900,00",
-          "+30,00",
-          "10,00",
-          "2.100,00",
-          "+225,50 EUR"
-        ],
+        sum:
+          {"Summe = Ergebnis im Zeitraum", [],
+           ["+225,50", "2.000,00", "+900,00", "+30,00", "10,00", "2.100,00"]},
         basis: "je Position in EUR, einschließlich der Währungsbewegung"
       }
     }
@@ -369,23 +364,25 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     for {language, reads} <- table do
       html = draw_in(language, answer)
 
-      assert attribute(html, "#contribution-table", "aria-labelledby") == "contribution-title"
-      assert texts(html, "#contribution-table thead th") == reads.heads
-      assert Enum.map(1..3, &cells(html, "#{@row}[data-security-id='#{&1}']")) == reads.rows
-      assert text(html, "#contribution-table [data-role='contribution-rest-head']") == reads.rest
+      assert attribute(html, "#{@list} table", "aria-label") == reads.title
+      assert texts(html, "#{@list} thead th") == reads.heads
+      assert texts(html, "#{@list} .entries__head span") == Enum.take(reads.heads, 2)
+      assert Enum.map(1..3, &entry(html, &1)) == reads.entries
+      assert text(html, "#{@list} .entries__group") == reads.rest
 
       lines =
         for line <- ~w(interest standalone_fees_and_taxes cash_currency_effect) do
-          assert [label, "—", "—", "—", "—", "—", figure] =
-                   cells(html, "#contribution-table tr[data-line='#{line}']")
-
-          {label, figure}
+          assert {name, notes, [figure]} = entry(html, line)
+          {name, notes, figure}
         end
 
       assert lines == reads.lines
-      assert cells(html, "#contribution-table tr[data-role='contribution-sum']") == reads.sum
+      assert entry(html, :sum) == reads.sum
       assert text(html, "[data-role='contribution-basis']") == reads.basis
     end
+
+    assert texts(draw(answer), "#contribution-table-1 .whole-amount__brief") ==
+             ["+195", "0", "+1,000", "0", "5", "1,200"]
   end
 
   # User story (#1690; ADR-0051 §3, amendment of 2026-12-24):
@@ -409,34 +406,41 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     francs = [account(7, "Tagesgeld CHF")]
 
     note =
-      " Came into the total with a currency's first exchange rate, or left it for a currency " <>
+      "Came into the total with a currency's first exchange rate, or left it for a currency " <>
         "without one; in no return"
 
     german =
-      " Kam mit dem ersten Wechselkurs einer Währung in die Summe oder verließ sie in eine " <>
+      "Kam mit dem ersten Wechselkurs einer Währung in die Summe oder verließ sie in eine " <>
         "Währung ohne Kurs; in keiner Rendite"
 
+    en = "Value without an exchange rate"
+    zero = "Tagesgeld CHF: 18 days at zero"
+
     table = [
-      {"none", "en", {held, "0", []}, three, []},
-      {"some came in", "en", {held, "480", []}, four,
-       ["Value without an exchange rate" <> note, "+480.00"]},
-      {"some came in", "de", {held, "480", []}, four,
-       ["Wert ohne Wechselkurs" <> german, "+480,00"]},
-      {"some left, nothing held", "en", {[], "-400", []}, four,
-       ["Value without an exchange rate" <> note, "−400.00"]},
-      {"an account counted zero", "en", {held, "0", francs}, four,
-       ["Value without an exchange rate Tagesgeld CHF: 18 days at zero" <> note, "0.00"]}
+      {"none", "en", {held, "0", []}, nil},
+      {"some came in", "en", {held, "480", []}, {en, [note], "+480.00"}},
+      {"some came in", "de", {held, "480", []}, {"Wert ohne Wechselkurs", [german], "+480,00"}},
+      {"some left, nothing held", "en", {[], "-400", []}, {en, [note], minus("400.00")}},
+      {"an account counted zero", "en", {held, "0", francs}, {en, [zero, note], "0.00"}}
     ]
 
-    for {row, language, {positions, unrated, accounts}, lines, line} <- table do
+    for {row, language, {positions, unrated, accounts}, line} <- table do
       remainder = [unrated_value: d(unrated)]
       html = draw_in(language, answer(positions, remainder: remainder, accounts: accounts))
-      drawn = Floki.find(html, "#contribution-table tr[data-role='contribution-remainder']")
 
-      assert {row, language, Floki.attribute(drawn, "data-line")} == {row, language, lines}
+      drawn =
+        for "contribution-table-" <> key <-
+              html |> Floki.find("#{@list} .entries__lines tr") |> Floki.attribute("id"),
+            do: key
 
-      assert {row, language, texts(html, "#{@unrated_row} td") -- List.duplicate("—", 5)} ==
-               {row, language, line}
+      assert {row, language, drawn} == {row, language, if(line, do: four, else: three)}
+
+      if line do
+        {name, notes, figure} = line
+
+        assert {row, language, entry(html, :unrated_value)} ==
+                 {row, language, {name, notes, [figure]}}
+      end
     end
   end
 
@@ -458,88 +462,65 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     stays = " It stays in the sum, as in the result above."
 
     table = [
-      {"held throughout", %{name: "Fund"}, "Fund", []},
-      {"no name", %{name: nil, isin: "XSEXMPL40072"}, "XSEXMPL40072", []},
-      {"neither name nor ISIN", %{name: nil}, "—", []},
-      {"bought inside", %{name: "Fund", held_at_start: false}, "Fund not held at the start", []},
-      {"sold out", %{name: "Fund", held_at_end: false}, "Fund no longer held at the end", []},
+      {"held throughout", %{name: "Fund"}, {"Fund", []}, []},
+      {"no name", %{name: nil, isin: "XSEXMPL40072"}, {"XSEXMPL40072", []}, []},
+      {"neither name nor ISIN", %{name: nil}, {"—", []}, []},
+      {"bought inside", %{name: "Fund", held_at_start: false},
+       {"Fund", ["not held at the start"]}, []},
+      {"sold out", %{name: "Fund", held_at_end: false}, {"Fund", ["no longer held at the end"]},
+       []},
       {"bought and sold inside", %{name: "Fund", held_at_start: false, held_at_end: false},
-       "Fund held at neither end", []},
-      {"no rate on twelve days", %{name: "Fund", unvalued_days: 12, unvalued_reason: :no_rate},
-       "Fund 12 days at zero", [counted <> "Fund (12 days, no exchange rate stored)." <> stays]},
+       {"Fund", ["held at neither end"]}, []},
+      {"no rate on twelve days, sold out",
+       %{name: "Fund", unvalued_days: 12, unvalued_reason: :no_rate, held_at_end: false},
+       {"Fund", ["12 days at zero", "no longer held at the end"]},
+       [counted <> "Fund (12 days, no exchange rate stored)." <> stays]},
       {"no price at the start value's close",
-       %{name: "Fund", unvalued_days: 1, unvalued_reason: :no_price}, "Fund 1 day at zero",
+       %{name: "Fund", unvalued_days: 1, unvalued_reason: :no_price}, {"Fund", ["1 day at zero"]},
        [counted <> "Fund (1 day, no price stored)." <> stays]}
     ]
 
     for {row, fields, name, note} <- table do
       html = draw(answer([position(1, "30", fields)]))
-      assert {row, hd(cells(html, @row))} == {row, name}
-
-      marks = if String.contains?(name, "at zero"), do: 1, else: 0
-
-      assert {row, length(Floki.find(html, "#{@row} .contribution-unvalued-mark"))} ==
-               {row, marks}
+      assert {drawn, notes, _figures} = entry(html, 1)
+      assert {row, {drawn, notes}} == {row, name}
 
       assert {row, texts(html, "#contribution-unvalued-note .data-note__body", sep: "")} ==
                {row, note}
     end
   end
 
-  # User story (FR-41, board pick A; UX-DR7; #1149, review SF-1):
+  # User story (FR-41; UX-DR7; #1149, review SF-1):
   # As a local portfolio maintainer scanning the contribution column,
-  # I want each figure in its sign's colour over a bar as long as its share
-  # of the largest,
-  # so that the rows compare at a glance while the figure stays what is read.
+  # I want each contribution in its sign's colour and no other figure coloured,
+  # so that gains and losses stand apart from what flowed in and out.
   #
   # Acceptance criteria:
-  # - The bar is decoration (`aria-hidden`); the largest amount, a loss too,
-  #   fills 45 % of its track, on its sign's side.
-  # - A figure that reads zero, from above or from below, has no sign, no
-  #   colour and no bar.
-  # - The sum carries the colour of the figure it prints.
-  test "a contribution carries its sign's colour and a bar scaled to the largest" do
-    html =
-      draw(
-        answer([
-          position(1, "70"),
-          position(2, "0.004"),
-          position(3, "-195"),
-          position(4, "-0.004")
-        ])
-      )
-
-    table = [
-      # 70 / 195 × 45 = 16.15
-      {1, "+70.00", ["is-positive"], ["drift-bar__fill is-over"], ["width: 16.2%"]},
-      {2, "0.00", [], [], []},
-      {3, "−195.00", ["is-negative"], ["drift-bar__fill is-under"], ["width: 45.0%"]},
-      {4, "0.00", [], [], []}
-    ]
-
-    for {id, figure, colour, side, width} <- table do
-      cell = "#{@row}[data-security-id='#{id}'] td.contribution-table__figure"
-      fill = html |> Floki.find("#{cell} > .drift-bar[aria-hidden='true'] > span")
-
-      assert {id, text(html, cell), classes(html, cell <> " > span:first-child")} ==
-               {id, figure, colour}
-
-      assert {id, Floki.attribute(fill, "class"), Floki.attribute(fill, "style")} ==
-               {id, side, width}
+  # - A contribution that is drawn as zero, from above or from below, has no
+  #   sign and no colour; the sum carries the colour of the figure it draws.
+  # - Flows, income and costs have none.
+  test "a contribution and the sum carry their sign's colour" do
+    tones = fn html, key ->
+      for cell <- Floki.find(html, "#contribution-table-#{key} td"),
+          do: {text(cell, ".whole-amount__brief"), classes(cell, "td") -- ["num"]}
     end
 
+    html =
+      draw(answer([position(1, "70", net_flows: d("-30"), income: d("5"), costs: d("2"))]))
+
+    assert [{"+70", ["is-positive"]} | others] = tones.(html, 1)
+    assert Enum.map(others, &elem(&1, 1)) == List.duplicate([], 5)
+
     sums = [
-      {["0.004"], "0.00", []},
-      {["-0.004"], "0.00", []},
-      {["12.5"], "+12.50", ["is-positive"]},
-      {["70", "-195"], "−125.00", ["is-negative"]}
+      {["0.4"], "0", []},
+      {["-0.4"], "0", []},
+      {["12.5"], "+13", ["is-positive"]},
+      {["70", "-195"], minus("125"), ["is-negative"]}
     ]
 
     for {contributions, figure, colour} <- sums do
       positions = for {amount, id} <- Enum.with_index(contributions, 1), do: position(id, amount)
-      html = draw(answer(positions))
-      cell = "#contribution-table [data-role='contribution-sum-figure'] > span"
-      assert {text(html, cell), classes(html, cell)} == {figure, colour}
+      assert hd(tones.(draw(answer(positions)), :sum)) == {figure, colour}
     end
   end
 
@@ -575,14 +556,14 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
     ten = Enum.map(1..10, &Integer.to_string/1)
     all = ten ++ ["12", "11"]
-    of_twelve = ["1,200.00", "+120.00", "+12.00", "24.00", "2,188.00", "+856.00 EUR"]
+    of_twelve = ["+856.00", "1,200.00", "+120.00", "+12.00", "24.00", "2,188.00"]
 
     table = [
       {"ten positions", Enum.take(twelve, 10), false, ten, nil, [],
-       ["1,000.00", "+100.00", "+10.00", "20.00", "1,970.00", "+860.00 EUR"]},
+       ["+860.00", "1,000.00", "+100.00", "+10.00", "20.00", "1,970.00"]},
       {"eleven", Enum.take(twelve, 11), false, ten, {"Show all 11", "false"},
        ["1 smaller position is not shown; the sum includes it."],
-       ["1,100.00", "+110.00", "+11.00", "22.00", "2,082.00", "+861.00 EUR"]},
+       ["+861.00", "1,100.00", "+110.00", "+11.00", "22.00", "2,082.00"]},
       {"twelve", twelve, false, ten, {"Show all 12", "false"},
        ["2 smaller positions are not shown; the sum includes them."], of_twelve},
       {"twelve opened", twelve, true, all, {"Show the ten largest", "true"}, [], of_twelve}
@@ -590,7 +571,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
     for {row, positions, open?, shown, control, sentence, sum} <- table do
       html = draw(answer(positions), show_all?: open?)
-      assert {row, ids(html, @row)} == {row, shown}
+      assert {row, ids(html)} == {row, shown}
 
       buttons =
         for button <- Floki.find(html, "button[data-role='contribution-show-all']") do
@@ -602,9 +583,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
       assert {row, texts(html, "[data-role='contribution-more'] > span")} == {row, sentence}
 
-      assert ["Sum = result in the period" | columns] =
-               cells(html, "#contribution-table tr[data-role='contribution-sum']")
-
+      assert {_name, [], columns} = entry(html, :sum)
       assert {row, columns} == {row, sum}
     end
   end
@@ -647,7 +626,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
       "Position 10"
     ]
 
-    assert texts(html, "#{@row} .contribution-table__name", sep: "") == names
+    assert for(id <- ids(html), {name, [], _figures} = entry(html, id), do: name) == names
   end
 
   # -- the note and the marks --------------------------------------------------------
@@ -778,9 +757,10 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # so that the line its balance came in on says whose balance it is.
   #
   # Acceptance criteria:
-  # - That line carries a mark per account, "Tagesgeld CHF: 18 days at zero",
-  #   "… 18 Tage mit 0 bewertet"; the other three carry none.
-  test "the line of value without a rate marks each account that counted zero" do
+  # - That line names each account with its days before what the line holds,
+  #   "Tagesgeld CHF: 18 days at zero", "… 18 Tage mit 0 bewertet"; the other
+  #   three name none.
+  test "the line of value without a rate names each account that counted zero" do
     accounts = [account(7, "Tagesgeld CHF"), account(8, "USD Settlement", unvalued_days: 1)]
     answer = answer([position(1, "5")], accounts: accounts)
 
@@ -791,16 +771,12 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
 
     for {language, marks} <- table do
       html = draw_in(language, answer)
-      mark = ".contribution-unvalued-mark"
-      line = @unrated_row <> " "
 
-      assert texts(html, line <> mark) == marks
-      assert texts(html, "#contribution-table #{mark}") == marks
+      assert {_name, notes, _figures} = entry(html, :unrated_value)
+      assert {language, Enum.drop(notes, -1)} == {language, marks}
 
-      assert html |> Floki.find(line <> mark) |> Floki.attribute("data-cash-account-id") == [
-               "7",
-               "8"
-             ]
+      for line <- ~w(interest standalone_fees_and_taxes cash_currency_effect),
+          do: assert({_name, [_what_it_holds], _figures} = entry(html, line))
     end
   end
 end

@@ -12665,16 +12665,12 @@ dialog.merge-dialog {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-/* ===== The contribution table under the performance chart (FR-41,
-   ADR-0051 §12; board fr41-2026-09-25/01-contribution-surface, pick A) =====
-   Every part is an existing form: .data-table with .num columns, the drift
-   bar's anatomy, the attention data note, the muted basis line and the
-   two-line phone rows (DESIGN.md → Amendment 2026-10-03 → the contribution
-   table). */
+/* ===== „Beitrag je Position“ as „Zeile“ (FR-41, ADR-0051 §12): the scope
+   line, the list (`Figures.entries/1`), the attention data note and the muted
+   basis line ===== */
 .contribution {
   display: grid;
   gap: var(--space-2);
-  margin-top: var(--space-4);
 }
 
 /* The head: the h3 and, beside it, the scope line — period · view · order. */
@@ -12693,43 +12689,10 @@ dialog.merge-dialog {
   color: var(--color-text-muted);
 }
 
-/* A reading table, not a matrix: it fits its wrapper, the name wraps, the
-   figures never do. UX-DR15's scroller stays the fallback. */
-.data-table-wrapper > .contribution-table {
-  min-width: 0;
-}
-
-.contribution-table td.num,
-.contribution-table th.num {
-  white-space: nowrap;
-}
-
-/* The name wraps between words and, where the browser has the page
-   language's dictionary (the root carries `lang`), at a syllable with a
-   hyphen; it breaks inside a word only when the word alone is wider than
-   the cell. `anywhere` split German compounds at whatever letter met the
-   edge (board ux-review-2026-10-03/01-contribution-repairs, R4). */
-.contribution-table td.contribution-table__name {
-  min-width: 14ch;
-  overflow-wrap: break-word;
-  -webkit-hyphens: auto;
-  hyphens: auto;
-}
-
-/* The line under a name: held at one end or neither, or what a remainder
-   line holds. */
-.contribution-table .contribution-table__note {
-  display: block;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-text-muted);
-}
-
 /* Issues 1316 and 1332 (board ux-design-2026-11-01-sprint22/02 ①): a cell's second
    line that names where its figure comes from ("zum Handelspreis",
    "Handelspreis · 01.07.2025") or why it is missing ("kein Preis · nicht in
-   der Summe"). The anatomy of .contribution-table__note, lifted to any
-   data-table cell. */
+   der Summe"), in any data-table cell. */
 .data-table td .cell-note {
   display: block;
   margin-left: 0;
@@ -12761,15 +12724,6 @@ dialog.merge-dialog {
   white-space: nowrap;
 }
 
-/* The bar rides under its own figure, right-aligned with it: decorative
-   (aria-hidden), the figure carries the sign and the colour (UX-DR7). */
-.contribution-table td.contribution-table__figure .drift-bar {
-  display: block;
-  width: 110px;
-  min-width: 110px;
-  margin: 5px 0 0 auto;
-}
-
 /* A position that counted zero on some days: the count in words, in the
    attention colour with a dashed edge — the word is the channel (UX-DR25). */
 .contribution-unvalued-mark {
@@ -12784,13 +12738,15 @@ dialog.merge-dialog {
   white-space: nowrap;
 }
 
-/* Above ten positions: the hidden count and the control, on one line. */
-.contribution-table tr.contribution-table__more td {
+/* Above ten positions, under the list: the hidden count and the control. */
+.contribution__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  margin: 0;
   color: var(--color-text-muted);
-}
-
-.contribution-table tr.contribution-table__more .link-button {
-  margin-left: var(--space-2);
+  font-size: 12px;
 }
 
 /* The show-all control stands on its own after the sentence, so it is 44 px
@@ -12802,36 +12758,6 @@ dialog.merge-dialog {
   .link-button.contribution-show-all {
     min-height: 44px;
   }
-}
-
-/* The remainder: its own head on the muted band, then its three lines. The
-   band outranks the zebra stripe `.data-table tbody tr:nth-child(even) td`
-   (0,2,3) and the row hover at 0,3,3, so all four rows sit on one solid band
-   whatever the number of positions above them (board
-   ux-review-2026-10-03/01-contribution-repairs, R2). */
-.data-table.contribution-table tbody tr.contribution-table__rest-head td,
-.data-table.contribution-table tbody tr.contribution-table__rest td {
-  background: var(--color-bg-muted);
-}
-
-.contribution-table tr.contribution-table__rest-head td {
-  padding-top: 10px;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.contribution-table td.contribution-table__none {
-  color: var(--color-text-muted);
-}
-
-/* The sum row: bold under a strong rule; its contribution is the badge's
-   money figure. */
-.contribution-table tr.contribution-table__sum td {
-  font-weight: 700;
-  border-top: 2px solid var(--color-border-strong);
 }
 
 /* The Quotes tab at 390 px (Sprint 18 U5, board
@@ -21478,10 +21404,9 @@ th .table-sort.dips-sort {
     overflow-wrap: normal;
   }
 
-  /* The phone's floor of 12 px (ADR-0062 §6) for the marks and the
-     group head the tab draws at 11 px. */
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-unvalued-mark,
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-table tr.contribution-table__rest-head td {
+  /* The phone's floor of 12 px (ADR-0062 §6) for the marks the tab draws at
+     11 px. */
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-unvalued-mark {
     font-size: 12px;
   }
 
@@ -22043,49 +21968,7 @@ th .table-sort.dips-sort {
     hyphens: manual;
   }
 
-  /* „Beitrag je Position“: the head of the rows no position owns keeps its
-     small capitals, where a row's first cell is its name. */
-  .dashboard-grid > .dashboard-widget.widget--row table.contribution-table > tbody > tr.contribution-table__rest-head > td:first-child {
-    color: var(--color-text-muted);
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  /* What no position owns stands on its muted band and the sum bold under a
-     strong rule in the rows too (board ux-review-2026-10-03/01, R2 and R5).
-     The band reaches 8 px past its words into the tile's inset, drawn as a
-     border's image, which makes nothing wider, so they stay on the other rows'
-     edges;
-     a pair's name stays quiet beside its figure. */
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr:is(.contribution-table__rest-head, .contribution-table__rest) {
-    background: var(--color-bg-muted);
-    border-image: conic-gradient(var(--color-bg-muted) 0 0) fill 0 / 0 / 0 var(--space-2);
-  }
-
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr:is(.contribution-table__rest-head, .contribution-table__rest) > td {
-    background: none;
-  }
-
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__sum {
-    border-top: 2px solid var(--color-border-strong);
-  }
-
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__sum > td {
-    border: 0;
-    font-weight: 700;
-  }
-
-  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__sum > td::before {
-    font-weight: 400;
-  }
-
-  /* „Positionen“ with four to six picked columns (the S41 closing act,
-     design case 6): its depot on one line and a cell's note under its
-     pair's figure, as under 440 px. */
-  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-label=""] .cell-depot {
-    white-space: nowrap;
-  }
-
+  /* A cell's note stands under its pair's figure, as under 440 px. */
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > td .cell-note {
     margin-left: 0;
     white-space: normal;
@@ -24873,4 +24756,28 @@ html:has(.dashboard-footbar.is-editing) {
   max-width: 10em;
   color: var(--color-text-muted);
   font-weight: 400;
+}
+
+/* „Beitrag je Position“ XL: the unit of its figures once over the list, and
+   under a name where it started and where it ended, each in a column. */
+.contribution-widget-unit {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.contribution-widget-rows--xl .widget-row {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.contribution-widget-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 10em));
+  column-gap: var(--space-4);
+}
+
+.contribution-widget-pair > span {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
 }

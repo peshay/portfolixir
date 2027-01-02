@@ -215,9 +215,10 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   #   totals.result with the base currency, and that is the read's sum:
   #   every position's contribution plus the remainder lines.
   # - Its line reads „Result of the period · sum of all contributions“.
-  # - The six largest contributions by their amount stand as rows, each with
-  #   its figure and its bar, as long as its amount against the largest
-  #   listed, which fills 45 % of the track.
+  # - The six largest contributions by their amount are the entries of a list
+  #   with the widget's name, each with its figure and its bar, as long as its
+  #   amount against the largest listed, which fills 45 % of the track.
+  # - Each amount is drawn without cents and has the exact one behind it.
   # - One line counts the rest, on the footer's line, which a row's taller
   #   neighbour never cuts, not under the rows.
   test "„Beitrag je Position“ draws the period's result and six contributions", %{conn: conn} do
@@ -232,8 +233,9 @@ defmodule PortfolixirWeb.DashboardListsLTest do
 
     assert Decimal.eq?(Enum.reduce(parts, 0, &Decimal.add(Decimal.new(&1), &2)), result)
 
-    assert text(card, "[data-role='contribution-result'] .widget-figure__value") ==
-             Format.signed_decimal(result, 2) <> " " <> read["base_currency"]
+    figure = "[data-role='contribution-result'] .widget-figure__value"
+    assert attribute(card, figure <> " .whole-amount", "title") == signed(result)
+    assert text(card, figure) =~ ~r/ #{read["base_currency"]}$/
 
     assert text(card, "[data-slot='line']") == "Result of the period · sum of all contributions"
 
@@ -250,15 +252,19 @@ defmodule PortfolixirWeb.DashboardListsLTest do
     end
 
     assert for(
-             item <- Floki.find(card, "[data-role='contribution-item']"),
+             item <- Floki.find(card, "ul > li > [data-role='contribution-item']"),
              do:
-               {hd(Floki.attribute(item, "data-security-id")), text(item, ".widget-row__figure"),
+               {hd(Floki.attribute(item, "data-security-id")),
+                attribute(item, ".widget-row__figure .whole-amount", "title"),
                 attribute(item, "[data-anatomy='bar'] .widget-bar__fill", "style")}
            ) ==
              for(
                {id, amount} <- largest,
-               do: {id, Format.signed_decimal(amount, 2), "width: #{width.(amount)}%"}
+               do: {id, signed(amount), "width: #{width.(amount)}%"}
              )
+
+    assert attribute(card, "ul:has([data-role='contribution-item'])", "aria-label") ==
+             "Contribution by position"
 
     more = "[data-role='contribution-widget-more']"
 
@@ -267,4 +273,6 @@ defmodule PortfolixirWeb.DashboardListsLTest do
 
     assert length(Floki.find(card, more)) == 1
   end
+
+  defp signed(amount), do: Format.signed_decimal(amount, 2)
 end
