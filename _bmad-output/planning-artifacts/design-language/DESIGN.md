@@ -14370,7 +14370,11 @@ Each asks the width of its own place with a container query, never the window's.
   from an L on at least 16 letters of a name (12 in DejaVu Sans), no two figures
   in one text, no hyphen for a minus, nothing cut and nothing beside its tile; and
   on the open phone no L and no XL more than 1.3 times as high beside the menu as
-  without it, because its neighbours are stretched to its height.
+  without it, because its neighbours are stretched to its height. On a desk every L
+  stands beside an M with a figure, a line and companions, and each of its rows is
+  whole: a list without a figure begins on the neighbour's figure, not under its
+  companions („Dips im Vergleich“, „Abstand zum Hoch“, „Abseits des Ziels“, whose
+  line stands there).
   `test/invariants/displayed_units_test.exs` reads the web layer's source and both
   catalogues: a figure's unit and its minus come from `PortfolixirWeb.Format`, and
   a message takes the figure with its unit. What does not keep the rules

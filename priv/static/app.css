@@ -16801,8 +16801,19 @@ th .table-sort.dips-sort {
   /* A table has no figure of its own to share the row's line with: it
      starts under the title, as „Tops und Flops“ does, so its rows stand
      whole beside a tile that draws one. */
-  .dashboard-grid > .dashboard-widget[data-widget-kind="dips"]:not(.is-full) > [data-slot="body"] {
+  .dashboard-grid > .dashboard-widget:is([data-widget-kind="dips"], [data-widget-kind="distance_to_high"]):not(.is-full) > [data-slot="body"] {
     grid-row: 2 / -2;
+  }
+
+  /* „Abseits des Ziels“ L has a line and no figure: the line stands where a
+     neighbour has its figure, and the list begins under it. After the
+     neighbour's companions it had no room for the fifth category. */
+  .dashboard-grid > .dashboard-widget[data-widget-kind="off_target"].widget--l:not(.is-full) > [data-slot="line"] {
+    grid-row: 2;
+  }
+
+  .dashboard-grid > .dashboard-widget[data-widget-kind="off_target"].widget--l:not(.is-full) > [data-slot="body"] {
+    grid-row: 3 / -2;
   }
 
   /* The footer is one line the row's tiles share: the view is left out

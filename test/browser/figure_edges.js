@@ -22,6 +22,8 @@
 // - names: from an L on an entry's name that ends in an ellipsis still shows 16
 //   letters, in the wider DejaVu Sans 12; one that shares its line with what tells
 //   it from its twin is not asked.
+// - rows: an L and an XL draw each row of a list whole, and none under their foot
+//   without a word: what a list leaves out it counts.
 // - height: beside the unfolded menu an L and an XL of the opened folding phone are
 //   at most 1.3 times as high as without it, where an L is 415 px wide and not 341:
 //   their neighbours are as high as they are.
@@ -42,7 +44,7 @@ const { eachFont } = require("./fonts");
 const { leave, settle, visit } = require("./settle");
 const { drawn, resize, touch, undone } = require("./walk");
 
-const { base_url: base, ids } = JSON.parse(process.argv[2]);
+const { base_url: base, ids, beside } = JSON.parse(process.argv[2]);
 // A phone, a folding phone opened beside the unfolded menu and a desk: a
 // dashboard of 348, 683 and 932 px.
 const WINDOWS = [
@@ -57,6 +59,11 @@ const HELD = [
   { width: 951, height: 537 }
 ];
 const TALLER = 1.3;
+// A desk's: from a dashboard of 900 px on a tile's height is fixed.
+const DESKS = [
+  { width: 1200, height: 900 },
+  { width: 1470, height: 900 }
+];
 // The letters of a name by the font it is drawn in.
 const LETTERS = { Inter: 16, "DejaVu Sans": 12 };
 
@@ -287,8 +294,8 @@ function look(page, { font = "Inter", longer = false } = {}) {
       }
     }
     return tiles.map((tile) => {
-      const findings = { edges: [], level: [], names: [], height: [], running: [], outside: [], minus: [], drawn: [] };
-      const asked = { edges: 0, level: 0, names: 0, height: 0, running: 0, outside: 0, minus: 0, drawn: 1 };
+      const findings = { edges: [], level: [], names: [], rows: [], height: [], running: [], outside: [], minus: [], drawn: [] };
+      const asked = { edges: 0, level: 0, names: 0, rows: 0, height: 0, running: 0, outside: 0, minus: 0, drawn: 1 };
       const all = texts(tile);
       const leaves = all.filter((leaf) => leaf.inked && !leaf.svg);
       const frame = tile.getBoundingClientRect();
@@ -352,6 +359,16 @@ function look(page, { font = "Inter", longer = false } = {}) {
         else if (length > 20) leaf.el.dataset.walkKept = (leaf.el.dataset.walkKept || "") + " named";
       }
 
+      for (const row of /^X?L$/.test(tile.dataset.size) ? tile.querySelectorAll("tbody > tr, li") : []) {
+        const box = row.getBoundingClientRect();
+        const by = cutters(row.parentElement, tile).find((cutter) => cutter.el !== tile);
+        if (!shown(row) || box.height === 0 || row.closest(".widget__head, details")) continue;
+        asked.rows += 1;
+        const under = by ? box.bottom - by.box.bottom : 0;
+        if (under > 1) findings.rows.push(quote(row.textContent.trim().replace(/\s+/g, " ").slice(0, 30)) + " ends " + Math.round(under) + " px under the body");
+        else if (by) row.dataset.walkKept = "row";
+      }
+
       for (const leaf of all) {
         asked.outside += 1;
         if (/\d/.test(leaf.text)) asked.minus += 1;
@@ -411,6 +428,7 @@ const ATTACKS = {
   }],
   "two figures for a screen reader": ["column", null, (el) => el.insertAdjacentHTML("beforeend", "<span class='visually-hidden'>12,4 % · 3,1 %</span>")],
   "a name cut to a few letters": ["named", "names", (el) => (el.closest("[data-name-slot]").style.cssText += "; display: block; width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap")],
+  "a row under the foot": ["row", "rows", (el) => (el.style.cssText += "; position: relative; top: 1000px")],
   "a hyphen for a minus": ["column", "minus", (el) => (el.textContent = "-12,4")],
   "a hyphen for a minus in a sentence": ["column", "minus", (el) => (el.textContent = "von -12,4 an")],
   "a range with a hyphen": ["column", null, (el) => (el.textContent = "10-12")],
@@ -449,6 +467,30 @@ async function attack(page, answer) {
   }
 }
 
+// The page `id` in `window`.
+async function opened(browser, id, locale, window) {
+  const context = await browser.newContext({ viewport: window });
+  const page = await context.newPage();
+  await visit(page, base + "/dashboards/" + id + "?locale=" + locale);
+  await settle(page);
+  return page;
+}
+
+// Each L beside an M whose figure, line and companions push its own down.
+async function neighbours(browser, id, answer) {
+  const page = await opened(browser, id, "de", DESKS[0]);
+  for (const window of DESKS) {
+    await resize(page, window);
+    await eachFont(page, async (font) => {
+      for (const { key, findings, asked } of await look(page, { font: font.name })) {
+        answer.findings.push(...findings.rows.map((finding) => [key, "rows", window.width + " px, " + font.name + ", beside an M", finding]));
+        answer.asked.rows += asked.rows;
+      }
+    });
+  }
+  await leave(page.context());
+}
+
 async function walk(browser, id, answer) {
   const file = async (page, font, where, options) => {
     const tiles = await look(page, { font, ...options });
@@ -465,13 +507,7 @@ async function walk(browser, id, answer) {
   };
   // Without the menu and then beside it again.
   const unfold = (page) => page.locator(".sidebar-toggle-control").evaluate((control) => control.click());
-  const open = async (locale, window) => {
-    const context = await browser.newContext({ viewport: window });
-    const page = await context.newPage();
-    await visit(page, base + "/dashboards/" + id + "?locale=" + locale);
-    await settle(page);
-    return page;
-  };
+  const open = (locale, window) => opened(browser, id, locale, window);
 
   const page = await open("de", WINDOWS[0]);
   for (const window of WINDOWS) {
@@ -522,13 +558,13 @@ async function walk(browser, id, answer) {
   const browser = await launchChromium();
   const answer = {
     findings: [],
-    asked: { edges: 0, level: 0, names: 0, height: 0, running: 0, outside: 0, minus: 0, drawn: 0 },
+    asked: { edges: 0, level: 0, names: 0, rows: 0, height: 0, running: 0, outside: 0, minus: 0, drawn: 0 },
     seen: {},
     attacks: [],
     tried: Object.fromEntries(Object.keys(ATTACKS).map((name) => [name, 0]))
   };
   try {
-    await Promise.all(ids.map((id) => walk(browser, id, answer)));
+    await Promise.all([...ids.map((id) => walk(browser, id, answer)), neighbours(browser, beside, answer)]);
   } finally {
     await leave(browser);
   }
