@@ -6764,21 +6764,6 @@ details[open] > .disclosure-summary .disclosure-chevron {
   font-size: 12px;
   color: var(--color-text-muted);
 }
-.perf-data-table {
-  width: 100%;
-  margin-top: var(--space-2);
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-.perf-data-table th,
-.perf-data-table td {
-  padding: var(--space-1) var(--space-2);
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-}
-.perf-data-table td.num {
-  text-align: right;
-}
 /* S40 V1 (board 01 ① A): the first row a late benchmark reaches names the
    close its figure counts from, on its own line under the figure, so a
    narrow cell never breaks the figure from its sign. */
@@ -10905,8 +10890,7 @@ dialog.booking-drawer {
    cell marked `.num` is right-aligned with tabular numerals, in any table —
    the scoped `.num` rules above predate it and agree with it. It sits last in
    the file on purpose: several tables reset `th, td` to `text-align: left`
-   at the same specificity as `th.num` (`.perf-data-table th`, `.drift-table
-   th`, …), and only source order lets a later rule win that tie. The third
+   at the same specificity as `th.num` (`.drift-table th`, …), and only source order lets a later rule win that tie. The third
    selector lifts the header cell over `.data-table thead th`'s
    `text-align: left`, which `th.num` cannot outrank by order alone.
    A decimal field joins the family (issue 869, DESIGN.md → Numeric inputs;
@@ -17026,21 +17010,6 @@ th .table-sort.dips-sort {
   margin: 0;
 }
 
-/* In its column at the right, under the figures. */
-.trading .perf-data-table .matrix-zero {
-  display: inline;
-}
-
-/* On a phone a month's figures are a line each, its name left and it at the
-   right edge. */
-@container dashboard (width < 442px) {
-  .dashboard-grid > .dashboard-widget.widget--row .trading table[data-rows] > tbody > tr > [data-label] {
-    display: flex;
-    flex: 1 0 100%;
-    justify-content: space-between;
-  }
-}
-
 .trading__sums {
   display: flex;
   flex-wrap: wrap;
@@ -20101,14 +20070,13 @@ th .table-sort.dips-sort {
 
 /* A section's tables fit its tile from 440 px on, the grid's too: the
    figures stay whole and a head wraps between its words. */
-.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .perf-data-table,
 .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .drift-table,
 .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .crash-windows-table {
   min-width: 0;
   width: 100%;
 }
 
-.dashboard-grid > .dashboard-widget.widget--row :is(.perf-data-table, .drift-table, .crash-windows-table) th {
+.dashboard-grid > .dashboard-widget.widget--row :is(.drift-table, .crash-windows-table) th {
   white-space: normal;
 }
 

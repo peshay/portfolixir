@@ -425,6 +425,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
   # - A return says its sign by its colour, as it is displayed: one that reads
   #   0,0 has none.
   # - Where the performance read refused, three dashes.
+  # - The result and the total read the same in the columns and in the bridge,
+  #   also where the amount to the cent ends on half a unit.
   test "the result and the two returns stand in even columns" do
     changes = %{result: Decimal.new("-1234.56"), ttwror: Decimal.new("0.0004")}
     page = draw("row", changes)
@@ -450,6 +452,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     refused = draw("row", :refused)
     assert texts(refused, ".figure-grid dd[data-figure]") == ["—", "—", "—"]
     assert Floki.find(refused, "[data-role='key-figures-bridge']") == []
+
+    half =
+      draw(
+        "row",
+        %{result: Decimal.new("0.497"), end_value: Decimal.new("1000.497")},
+        valuation([{"etf", "400"}], "600.497")
+      )
+
+    brief = &text(half, "[data-role='#{&1}'] .whole-amount__brief")
+
+    assert {brief.("kf-total"), brief.("kf-result-value")} ==
+             {brief.("bridge-end"), brief.("bridge-result")}
   end
 
   # User story (#1358, „Kennzahlen“: the legend's „3 weitere Klassen“ is cut on

@@ -551,10 +551,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "Allocation.off_target_threshold/0 (a fraction) as the percentage points " <>
         "the screens name",
     {"lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex",
-     "PortfolixirWeb.Dashboard.Widgets.MonthlyReturns.displayed_sign/2"} =>
-      "the sign of a month's or a year's result in the unit the table prints it in, " <>
-        "for its colour",
-    {"lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex",
      "PortfolixirWeb.Dashboard.Widgets.MonthlyReturns.figure/2"} =>
       "the calendar's result of a month or a year in thousands or millions where " <>
         "the table stands in them; the tooltip has it to the cent",

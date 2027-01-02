@@ -465,8 +465,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   Categories in value. **Allocation and drift** lists each
   top-level category of the steering tree and cash, the widest drift first,
   with its actual and target weight, its drift, bold from ±5 pp on, and, in
-  the column "≈ to target", the amount that would close the gap ("Display
-  only, no order."): the drift in money with its sign turned (ADR-0023),
+  the column "≈ to target", the amount that would close the gap ("display
+  only, no order"): the drift in money with its sign turned (ADR-0023),
   never an order; under each a bar for the actual weight, with a stroke at
   the target and the drift as the lighter part between them; a category opens in place, down to its securities
   ([below](#a-category-opened-in-place)); the plan it measures against is

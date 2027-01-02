@@ -88,6 +88,9 @@ defmodule PortfolixirWeb.FormatTest do
   # Acceptance criteria:
   # - An amount reads in whole units, half a unit rounded away from zero, in
   #   the page's language; its signed form carries a plus on a gain.
+  # - It is the whole of the amount to the cent that stands in its tooltip, so an
+  #   amount that is first rounded to the cent and one that is not read the same
+  #   (1000.497, 1,000.50 in the tooltip, 1,001).
   # - The sign is the displayed one: an amount that rounds to zero has none,
   #   and `displayed_sign/2` at no places agrees with it.
   # - A missing value is an em dash; in the privacy mode the placeholder.
@@ -97,7 +100,9 @@ defmodule PortfolixirWeb.FormatTest do
       {"1753898.12", "1.753.898", "1,753,898", "+1.753.898", :positive},
       {"142977.5", "142.978", "142,978", "+142.978", :positive},
       {"0.5", "1", "1", "+1", :positive},
+      {"1000.497", "1.001", "1,001", "+1.001", :positive},
       {"0.49", "0", "0", "0", :zero},
+      {"-0.497", "−1", "−1", "−1", :negative},
       {"0", "0", "0", "0", :zero},
       {"-0.49", "0", "0", "0", :zero},
       {"-0.5", "−1", "−1", "−1", :negative},

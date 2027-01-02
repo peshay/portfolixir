@@ -608,7 +608,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       <p :if={@untargeted} class="hint widget-drift-hint" data-role="allocation-drift-untargeted"><%= gettext("The plan sets no target on this level, so there is no drift here.") %></p>
       <%!-- What the bars show and from where on a drift is bold; and, on every
            level with an amount, ADR-0023's sentence, said once. --%>
-      <p :if={@ready and note(@rows, @scale) != []} class="hint widget-drift-hint" data-role="allocation-drift-note"><%= Enum.join(note(@rows, @scale), " ") %></p>
+      <p :if={@ready and note(@rows, @scale) != []} class="hint widget-drift-hint" data-role="allocation-drift-note" data-figures="words"><%= Enum.join(note(@rows, @scale), " · ") %></p>
     </Widget.frame>
     """
   end
@@ -645,22 +645,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp hinted?(%{kind: :security} = row), do: row.drift_value != nil or row.twin_id != nil
   defp hinted?(_row), do: false
 
+  # One sentence, as every free paragraph is; the ⓘ explains its words.
   defp note(rows, scale) do
     weighed = Enum.reject(rows, &(&1.kind == :security))
 
     [
       weighed != [] && scale_note(scale, Enum.any?(weighed, & &1.has_target)),
       Enum.any?(weighed, & &1.drift_weight) &&
-        gettext("Bold from %{pp}.", pp: threshold()),
-      Enum.any?(rows, & &1.drift_value) && gettext("Display only, no order."),
+        gettext("bold from %{pp}", pp: threshold()),
+      Enum.any?(rows, & &1.drift_value) && gettext("display only, no order"),
       Enum.any?(rows, &Map.get(&1, :share?)) &&
-        gettext("“pro rata”: no target of its own, a share of the category's drift by value.")
+        gettext("“pro rata”: a share of the category's drift")
     ]
     |> Enum.filter(& &1)
   end
 
-  # The bars' sentence and the one on a share of the category's drift together
-  # are a third line of the note.
+  # What the bars are and what „pro rata“ is together are a third line of the
+  # note.
   defp long_note?(rows),
     do: Enum.any?(rows, &(&1.kind != :security)) and Enum.any?(rows, &Map.get(&1, :share?))
 
@@ -668,8 +669,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     top = scale |> Decimal.mult(100) |> Format.plain_exact() |> Format.in_percent()
 
     if aimed?,
-      do: gettext("Bar actual, stroke target, scale 0 to %{top}.", top: top),
-      else: gettext("Bar actual, scale 0 to %{top}.", top: top)
+      do: gettext("Bar actual, stroke target, scale 0 to %{top}", top: top),
+      else: gettext("Bar actual, scale 0 to %{top}", top: top)
   end
 
   attr(:row, :map, required: true)

@@ -217,8 +217,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
     assert bar(page, "Legacy") == {"60%", {nil, nil}, nil}
 
     assert note(page) ==
-             "Bar actual, stroke target, scale 0 to 60%. Bold from #{Format.in_points("5")}. " <>
-               "Display only, no order."
+             "Bar actual, stroke target, scale 0 to 60% · bold from #{Format.in_points("5")} · " <>
+               "display only, no order"
 
     assert page |> Floki.find("tr[data-off-target]") |> Floki.attribute("data-name") ==
              ["Core", "Cash", "Edge"]
@@ -248,13 +248,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
           {"0.42", "0.5%"}
         ] do
       page = draw([{"Core", largest, largest}], {"0", "0"})
-      assert {largest, note(page)} |> elem(1) =~ "scale 0 to #{top}."
+      assert {largest, note(page)} |> elem(1) =~ "scale 0 to #{top} · "
     end
 
     bare =
       put_in(card([category(1, "Core", {"60", nil})], {"40", nil}).allocation.has_plan, false)
 
-    assert note(render(bare)) == "Bar actual, scale 0 to 70%."
+    assert note(render(bare)) == "Bar actual, scale 0 to 70%"
   end
 
   # User story (#1358, the line on a plan over 100 %):
@@ -432,14 +432,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
 
       assert Floki.find(page, "[data-role='target-bar']") == []
 
-      rata = " “pro rata”: no target of its own, a share of the category's drift by value."
+      rata = " · “pro rata”: a share of the category's drift"
 
       assert {what, texts(page, "[data-role='allocation-drift-note']")} ==
                {what,
                 cond do
                   line == nil -> []
-                  line =~ "pro rata" -> ["Display only, no order." <> rata]
-                  true -> ["Display only, no order."]
+                  line =~ "pro rata" -> ["display only, no order" <> rata]
+                  true -> ["display only, no order"]
                 end}
     end
   end
