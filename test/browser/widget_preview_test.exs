@@ -22,6 +22,7 @@ defmodule PortfolixirWeb.Browser.WidgetPreviewTest do
   # dashboards (`Portfolixir.LockTable` row 30).
   use ExUnit.Case, async: false, group: :dashboards
 
+  import Portfolixir.CycleFixtures, only: [recent_shift: 2, synthetic_cycle_coin!: 1]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
@@ -128,6 +129,12 @@ defmodule PortfolixirWeb.Browser.WidgetPreviewTest do
     put_targets!(world, for({category, _security, target} <- targets, do: {category, target}))
     {_category, sold, _target} = hd(targets)
     sell!(world, sold, quantity: "20", price: "115", date: Date.add(today, -60))
+    # The coin of „Bitcoin-Zyklus“, whose plot writes names beside what it draws;
+    # not held, so the other kinds do not change.
+    synthetic_cycle_coin!(
+      shift_days: recent_shift(today, 300),
+      closes_after: [{~D[2020-10-01], "350"}, {~D[2021-01-15], "250"}, {~D[2021-01-25], "320"}]
+    )
 
     dashboard =
       dashboard!("Looked at", [

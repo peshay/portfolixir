@@ -23171,6 +23171,14 @@ dialog.widget-add {
   font-size: 13px;
 }
 
+/* The strip and its words: where the sizes leave them no room they go to the
+   next line together. */
+.widget-add__share {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 /* The dashboard's twelve columns, those the size takes filled. */
 .widget-add__columns {
   display: inline-flex;
@@ -23192,12 +23200,17 @@ dialog.widget-add {
 
 /* Beside three sizes a finger can press, so the words keep their line. */
 @media (width < 600px) {
+  .widget-add__size,
+  .widget-add__share {
+    column-gap: var(--space-2);
+  }
+
   .widget-add__columns {
-    width: 94px;
+    width: 82px;
   }
 
   .widget-add__columns i {
-    width: 6px;
+    width: 5px;
   }
 }
 
@@ -24510,7 +24523,7 @@ html:has(.dashboard-footbar.is-editing) {
 
 /* L and XL say a band in short: its name on the left, and on the right, each on
    a line, its price, its window, its cycles and its state. */
-.cycle-bands {
+.band-lines {
   display: grid;
   align-content: start;
   margin: 0;
@@ -24520,7 +24533,7 @@ html:has(.dashboard-footbar.is-editing) {
   line-height: 18px;
 }
 
-.cycle-bands > div {
+.band-lines > div {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) auto;
   column-gap: var(--space-3);
@@ -24528,18 +24541,18 @@ html:has(.dashboard-footbar.is-editing) {
   border-top: 1px solid var(--color-border);
 }
 
-.cycle-bands dt {
+.band-lines dt {
   grid-row: 1 / span 4;
   color: var(--color-text-muted);
 }
 
-.cycle-bands dd {
+.band-lines dd {
   grid-column: 2;
   margin: 0;
   text-align: end;
 }
 
-.cycle-bands dt + dd {
+.band-lines dt + dd {
   grid-row: 1;
 }
 
@@ -24563,12 +24576,12 @@ html:has(.dashboard-footbar.is-editing) {
 
   /* XL has the width for a band a line, its parts in columns. */
   @container tile (width < 960px) {
-    .cycle-parts--xl > .cycle-bands {
+    .cycle-parts--xl > .band-lines {
       grid-template-columns: repeat(4, auto) minmax(0, 1fr);
       column-gap: var(--space-2);
     }
 
-    .cycle-parts--xl > .cycle-bands > div {
+    .cycle-parts--xl > .band-lines > div {
       grid-template-columns: subgrid;
       grid-column: 1 / -1;
       column-gap: inherit;
@@ -24576,19 +24589,19 @@ html:has(.dashboard-footbar.is-editing) {
       border: 0;
     }
 
-    .cycle-parts--xl > .cycle-bands :is(dt, dd) {
+    .cycle-parts--xl > .band-lines :is(dt, dd) {
       grid-row: 1;
       grid-column: auto;
       text-align: start;
     }
 
-    .cycle-parts--xl > .cycle-bands :is([data-role="cycle-band-price"], [data-role="cycle-band-dates"], [data-role="cycle-band-n"]) {
+    .cycle-parts--xl > .band-lines :is([data-role="cycle-band-price"], [data-role="cycle-band-dates"], [data-role="cycle-band-n"]) {
       text-align: end;
     }
   }
 
   @container tile (720px <= width < 960px) {
-    .cycle-parts--xl > .cycle-bands {
+    .cycle-parts--xl > .band-lines {
       column-gap: var(--space-5);
     }
   }
@@ -24603,18 +24616,18 @@ html:has(.dashboard-footbar.is-editing) {
       column-gap: var(--space-5);
     }
 
-    .cycle-parts--xl > :not(.figure-grid, .cycle-bands) {
+    .cycle-parts--xl > :not(.figure-grid, .band-lines) {
       grid-column: 1 / -1;
     }
 
-    .cycle-parts--xl > .cycle-bands {
+    .cycle-parts--xl > .band-lines {
       grid-row: 1;
       grid-column: 2;
       grid-template-columns: auto auto;
       column-gap: var(--space-5);
     }
 
-    .cycle-parts--xl > .cycle-bands > div {
+    .cycle-parts--xl > .band-lines > div {
       padding: 0;
       border: 0;
     }
@@ -24645,11 +24658,11 @@ html:has(.dashboard-footbar.is-editing) {
       grid-template-columns: min-content minmax(0, 1fr);
     }
 
-    .cycle-parts--l > .cycle-bands > div {
+    .cycle-parts--l > .band-lines > div {
       grid-template-columns: minmax(min-content, 1fr) auto;
     }
 
-    .cycle-parts--l > .cycle-bands dd {
+    .cycle-parts--l > .band-lines dd {
       white-space: nowrap;
     }
   }
