@@ -263,11 +263,14 @@ async function tileWalk(browser, at) {
   // last line in its tile, the cash's since Sprint 43 K2; with „Widget
   // hinzufügen“ closed its note's „Rückgängig“ is free; Ctrl+Z takes the add
   // back and says so.
-  await page.click("[data-role='add-open']");
-  await page.click("#widget-add-kind-wealth_key_figures");
-  await page.click("[data-role='add-size'][data-size='S']");
-  await page.click("[data-role='add-widget']");
+  // The preview is a live page of its own: another choice, and the dialog's
+  // close, end it with its loads, as leaving a page does (settle.js).
+  for (const press of ["[data-role='add-open']", "#widget-add-kind-wealth_key_figures", "[data-role='add-size'][data-size='S']", "[data-role='add-widget']"]) {
+    await page.click(press);
+    await settle(page);
+  }
   await page.waitForSelector("[data-role='add-said']:not(:empty)", { timeout: 10000 });
+  await settle(page);
   await page.keyboard.press("Escape");
   await page.waitForSelector("#widget-add", { state: "detached", timeout: 10000 });
   await page.waitForSelector("[data-widget-kind='wealth_key_figures'] [data-role='kf-part'][data-part='cash']", { timeout: 10000 });

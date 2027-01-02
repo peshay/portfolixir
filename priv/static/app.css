@@ -10890,7 +10890,8 @@ dialog.booking-drawer {
    cell marked `.num` is right-aligned with tabular numerals, in any table —
    the scoped `.num` rules above predate it and agree with it. It sits last in
    the file on purpose: several tables reset `th, td` to `text-align: left`
-   at the same specificity as `th.num` (`.drift-table th`, …), and only source order lets a later rule win that tie. The third
+   at the same specificity as `th.num` (`.drift-table th`, …), and only
+   source order lets a later rule win that tie. The third
    selector lifts the header cell over `.data-table thead th`'s
    `text-align: left`, which `th.num` cannot outrank by order alone.
    A decimal field joins the family (issue 869, DESIGN.md → Numeric inputs;

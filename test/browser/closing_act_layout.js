@@ -270,7 +270,8 @@ async function topbarTitles(browser) {
 // legend, or at „total“ for its line.
 async function pressLevel(page, level) {
   const button = "[data-role='performance-level'] button[phx-value-to='" + level + "']";
-  // A read that lands late draws the section anew, which closes its menu.
+  // A read that lands draws the section anew, which closes its menu.
+  await settle(page);
   for (let tries = 0; !(await page.isVisible(button)) && tries < 5; tries++) {
     await page.click("#dashboard-performance-section .widget__menu > summary");
     await nextFrame(page);

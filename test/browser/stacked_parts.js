@@ -93,7 +93,7 @@ function measure(page, root) {
       );
       const line = edge && getComputedStyle(edge);
       const scale = edge ? edge.getScreenCTM().d : 1;
-      const swatch = figure.querySelector("tr[data-band='" + CSS.escape(key) + "'] .stack-swatch");
+      const swatch = figure.querySelector("tr[data-band='" + CSS.escape(key) + "'] .entries__swatch");
       let strength = 1;
       for (let el = swatch; el && el !== figure; el = el.parentElement) strength *= Number(getComputedStyle(el).opacity);
       return {
