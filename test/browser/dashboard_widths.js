@@ -1910,8 +1910,10 @@ const SECTION_DESK = { width: 1440, height: 900 };
 const SECTION_TARGETS = "a[href], button, summary, select, input:not([type='hidden']), [role='button'], [role='tab']";
 
 // Opens every disclosure in a section's body (not the head's ⓘ and ⋯, and
-// not a column's ⓘ, a tooltip that lies over the table), and every entry of a
-// list that opens (`Dashboard.Figures.entries`).
+// not a column's ⓘ, a tooltip that lies over the table), every entry of a
+// list that opens (`Dashboard.Figures.entries`), the filters a phone folds
+// behind their button, and the years a phone shows by their total alone until
+// one is pressed (`YearsTable`).
 function openSectionDetails(page, { full = false } = {}) {
   return page.evaluate(({ sizes, full }) => {
     let opened = 0;
@@ -1926,6 +1928,14 @@ function openSectionDetails(page, { full = false } = {}) {
       }
       for (const toggle of tile.querySelectorAll(".entries__toggle[aria-expanded='false']")) {
         toggle.setAttribute("aria-expanded", "true");
+        opened += 1;
+      }
+      for (const toggle of tile.querySelectorAll(".prediction-filter-toggle[aria-expanded='false']")) {
+        toggle.setAttribute("aria-expanded", "true");
+        opened += 1;
+      }
+      for (const years of tile.querySelectorAll(".years-block[data-brief]:not([data-open])")) {
+        years.setAttribute("data-open", "");
         opened += 1;
       }
     }

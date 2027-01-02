@@ -491,7 +491,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   the same figures (each decimal figure of its text outside a plot),
   #   the same rows and the same cells per table column at 393, 690 and
   #   1200 px, in the page's Inter and in DejaVu Sans; a disclosure in its
-  #   body („Daten als Tabelle“) is opened before each read.
+  #   body („Daten als Tabelle“), an entry, a phone's filters and its years
+  #   are opened before each read (Sprint 46 G4 and G7).
   # - At 393 and 690 px nothing in a section's tile scrolls sideways and
   #   nothing leaves it, every text is 12 px or more and every target a
   #   thumb presses is 44 px each way (the tile's own in the two units);
