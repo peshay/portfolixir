@@ -97,7 +97,7 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
      ~w(price_return contribution highest lowest unanswered_entries), []},
     {"the widget catalogue and the starters", ["/widgets", "/dashboards/:id"], :widgets,
      ~w(widgets title_key sizes source routes function period periods param values ranges
-        translated scope compact full_form description default_size groups grid max_items layout settings name subtitle),
+        translated scope compact full_form description default_size begins_with groups grid max_items layout settings name subtitle),
      []}
   ]
 

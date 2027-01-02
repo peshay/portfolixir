@@ -6755,7 +6755,12 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   `data_quality`, `due`, `off_target` und `movers` `M`), `default_size`
   (seit Sprint 46: die seiner `sizes`, in der es alles zeigt, was sein Satz
   sagt, nie `full`; in ihr öffnet es die Auswahl am Bildschirm, und in ihr
-  platziert man es, solange nichts für eine andere spricht), `full_form` (seit
+  platziert man es, solange nichts für eine andere spricht), `begins_with`
+  (seit Sprint 46: je Größe die `settings`, die der Bildschirm einem neuen
+  Element gibt, `{}` bei einer Art, die ihrem Dashboard folgt; `crash_chart`
+  beginnt in `XL` und `row` mit dem Zeitraum `max` und nennt so jeden Rückgang.
+  Der Server ergänzt nichts: ein Element ohne `settings` folgt seinem
+  Dashboard), `full_form` (seit
   Sprint 41, Ergänzung von ADR-0062 vom 15.12.2026, Punkt 6: die Größe,
   die die volle Größe des Widgets zeichnet, immer eine seiner `sizes` und
   nie `full` — seine `row`, wo es eine nimmt, sonst seine größte

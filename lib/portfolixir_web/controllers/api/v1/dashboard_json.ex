@@ -71,11 +71,13 @@ defmodule PortfolixirWeb.Api.V1.DashboardJSON do
       title: kind.title,
       title_key: %{context: "widget kind", msgid: kind.title},
       # Sprint 46 V1 (ADR-0062's third amendment of 2027-01-01, point 4):
-      # what the kind shows, and the size it opens in when it is chosen.
+      # what the kind shows, the size it opens in when it is chosen, and by
+      # size the settings the screen gives a new item of it.
       description: kind.description,
       group: kind.group,
       sizes: kind.sizes,
       default_size: kind.default_size,
+      begins_with: Map.get(kind, :begins_with, %{}),
       source: source(kind),
       period: period(kind.period),
       scope: Atom.to_string(kind.scope),

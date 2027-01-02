@@ -6162,7 +6162,11 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   `off_target` and `movers` take `M`), `default_size` (since Sprint 46:
   the one of its `sizes` in which it shows everything its sentence says,
   never `full`; the size the screen's choice opens it in, and the one to
-  place it in unless there is a reason for another), `full_form` (since Sprint 41,
+  place it in unless there is a reason for another), `begins_with` (since
+  Sprint 46: by size the `settings` the screen gives a new item, `{}` for a kind
+  that follows its dashboard; `crash_chart` begins at `XL` and `row` with the
+  period `max`, so it lists every fall. The server fills nothing in: an item sent
+  without `settings` follows its dashboard), `full_form` (since Sprint 41,
   ADR-0062's addition of 2026-12-15, point 6: the size the widget's full
   size draws, always one of its `sizes` and never `full` — its `row` where
   it takes one, else its largest grid size: `performance`, `contribution`

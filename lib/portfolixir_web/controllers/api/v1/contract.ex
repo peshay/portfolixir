@@ -64,6 +64,11 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "shows, and widgets[].default_size, the one of its sizes in which it shows " <>
           "everything that sentence says, never full; place a widget in it unless there " <>
           "is a reason for another",
+        "GET /api/v1/widgets, added: widgets[].begins_with, by size the settings the " <>
+          "screen gives a new item of the kind, empty for a kind that follows its " <>
+          "dashboard: crash_chart begins at XL and row with period max, so it lists " <>
+          "every fall. The server fills nothing in: an item sent without settings " <>
+          "follows its dashboard",
         "GET /api/v1/widgets, changed: widgets[].sizes of crash_chart and " <>
           "bitcoin_cycle gain row, the section over the whole width with every fall of " <>
           "the period, or with the cycle's chart and its bands as a table; the " <>
