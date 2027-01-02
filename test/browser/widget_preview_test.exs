@@ -53,6 +53,10 @@ defmodule PortfolixirWeb.Browser.WidgetPreviewTest do
   alias Portfolixir.Dashboards.Widgets
 
   @moduletag :browser
+  # What the walk may take, its connection's owner and the test longer: the walk
+  # gives itself up first, and says how far it came. It takes three quarters of
+  # a minute on the four cores CI has.
+  @walk_ms 240_000
   @moduletag timeout: 300_000
 
   @script Path.expand("widget_preview.js", __DIR__)
@@ -83,10 +87,11 @@ defmodule PortfolixirWeb.Browser.WidgetPreviewTest do
       edited: path,
       held: @held,
       kinds: kinds,
-      opens: Map.new(Widgets.kinds(), &{&1.key, &1.default_size})
+      opens: Map.new(Widgets.kinds(), &{&1.key, &1.default_size}),
+      time_ms: @walk_ms
     }
 
-    %{found: run!(@script, args), looks: 3 * length(Enum.flat_map(kinds, & &1.sizes))}
+    %{found: run!(@script, args), args: args, looks: 3 * length(Enum.flat_map(kinds, & &1.sizes))}
   end
 
   # Invented names and figures: three funds in a tree with targets, one sold in
@@ -171,5 +176,16 @@ defmodule PortfolixirWeb.Browser.WidgetPreviewTest do
   } do
     assert found["rows"]["looks"] == looks
     assert found["attack"] == []
+  end
+
+  # Acceptance criteria:
+  # - A walk that runs out of time ends there, and says that it did and how many
+  #   of the looks it had done; it does not wait in vain at each that is left.
+  test "a walk whose time is up says so", %{args: args, looks: looks} do
+    given_up =
+      assert_raise ExUnit.AssertionError, fn -> run!(@script, %{args | time_ms: 1}) end
+
+    assert given_up.message =~ "the walk was given up after 0 s: its time is up"
+    assert given_up.message =~ "It came to: looks 0 of #{looks}, added 0"
   end
 end
