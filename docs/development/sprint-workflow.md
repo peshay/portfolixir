@@ -176,6 +176,14 @@ which has no plan and no close-out.
   pick. *Why:* each pick onto a branch that had moved shifted the line
   references of `default.pot`, and four of Sprint 40's fixups did nothing
   else (Sprint 40 retrospective, process finding 1).
+- **A lane that changes a shared part looks for its readers.** Before it
+  hands over a changed component, class or sentence that other screens use,
+  it searches `test/`, `test/browser/` and the stylesheet for the old text
+  and class and runs the suite of the web layer.
+  *Why:* each of Sprint 46's lanes ran its own tests, and thirteen tests
+  elsewhere still read the text or the class a lane had changed; two lanes
+  had also given a class the same name (Sprint 46 retrospective, process
+  finding 3).
 - **Read a gate's exit status directly**, never through a pipe.
   *Why:* three Sprint 19 commits carried stale gettext references because a
   failing check was piped into `tail` (Sprint 19 retrospective).
