@@ -117,6 +117,9 @@ function look(page) {
           for (const cell of figures) if (cell.scrollWidth > cell.clientWidth || ink(cell).right > place.right + 0.5 || ink(cell).left < place.left) edges(title + "'s " + cell.dataset.label + " is cut");
           const slots = [...entry.querySelectorAll("th [data-name-slot]")].filter(shown);
           if (slots.length !== 1) edges(title + " is named " + slots.length + " times");
+          // Opened on a phone that is turned since: the table has nothing open.
+          const link = entry.querySelector(".entries__link");
+          if (width >= TABLE && link && shown(link)) edges(title + "'s link stands twice in the table");
           const slot = slots[0];
           if (slot && open && slot.scrollWidth > slot.clientWidth) edges(title + " is cut in the opened entry");
           const lead = figures.find((cell) => cell.hasAttribute("data-lead"));
@@ -308,6 +311,7 @@ const ATTACKS = [
   ["edges", "scrolls sideways", ".entries table { width: 120% !important; }"],
   ["edges", "without its cents", ".entries .whole-amount__brief { display: inline !important; }"],
   ["edges", "named 2 times", ".entries .entries__plain { display: flex !important; }"],
+  ["edges", "stands twice in the table", ".entries table td.entries__link { display: block !important; }"],
   ["edges", "figures for 1", ".entries td { display: block !important; }", "closed"],
   ["edges", "cut in the opened entry", ".entries [data-name-slot] { white-space: nowrap !important; }"],
   ["edges", "is cut", ".entries td { overflow: hidden; max-width: 20px; }"],

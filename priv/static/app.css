@@ -24424,7 +24424,7 @@ html:has(.dashboard-footbar.is-editing) {
     font: inherit;
   }
 
-  .entries tr:has(.entries__toggle[aria-expanded="true"]) > td:is(.entries__detail, .entries__link) {
+  .entries tr[data-detailed]:has(.entries__toggle[aria-expanded="true"]) > td:is(.entries__detail, .entries__link) {
     display: block;
     grid-column: 1 / -1;
     padding: var(--space-3);
