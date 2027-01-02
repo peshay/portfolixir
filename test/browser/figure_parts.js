@@ -1,8 +1,8 @@
 // Measures the components every widget draws its figures with
 // (`PortfolixirWeb.Dashboard.Figures`) on the page figure_parts_test.exs
 // serves: a tile per width, each with one to six key figures, a list of three
-// entries with a sum, and three bars. In Inter and in DejaVu Sans. Prints, per
-// question, what is wrong, and how many things it asked.
+// entries with a sum, a legend of four, and three bars. In Inter and in DejaVu
+// Sans. Prints, per question, what is wrong, and how many things it asked.
 //
 // - grids: how many columns, equally wide, labels and figures at one height.
 // - edges: the list's figures per column and per opened entry at one right
@@ -10,6 +10,8 @@
 // - details: the list with a detail, a note and a tag, closed and open.
 // - lines: a list with figures of no entry, one of them with a note, and a later
 //   first width of its table.
+// - legend: the list that is a table at every width: its columns, their edges,
+//   its names' ellipsis; its lines under a finger.
 // - opens: by key, by mouse on the name and on the figure, by finger, and
 //   after the server drew the list anew.
 // - read: the accessibility tree's roles, names and figures.
@@ -26,7 +28,7 @@ const { drawn, touch, undone } = require("./walk");
 
 const { base_url: base, path, locale } = JSON.parse(process.argv[2]);
 const [GRID, FOUR, TABLE, WIDE_TABLE] = [280, 480, 564, 820];
-const QUESTIONS = ["grids", "edges", "details", "lines", "opens", "read", "copied", "bars", "measured", "attacks"];
+const QUESTIONS = ["grids", "edges", "details", "lines", "legend", "opens", "read", "copied", "bars", "measured", "attacks"];
 const found = Object.fromEntries(QUESTIONS.map((question) => [question, []]));
 found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
 
@@ -34,8 +36,8 @@ found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
 function look(page) {
   return page.evaluate(
     ({ GRID, FOUR, TABLE, WIDE_TABLE }) => {
-      const findings = { grids: [], edges: [], details: [], lines: [], bars: [], measured: [] };
-      const rows = { grids: 0, edges: 0, details: 0, lines: 0, bars: 0, measured: 0 };
+      const findings = { grids: [], edges: [], details: [], lines: [], legend: [], bars: [], measured: [] };
+      const rows = { grids: 0, edges: 0, details: 0, lines: 0, legend: 0, bars: 0, measured: 0 };
       const near = (a, b, by = 0.5) => Math.abs(a - b) <= by;
       const spread = (values) => Math.max(...values) - Math.min(...values);
       const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -139,6 +141,30 @@ function look(page) {
         } else {
           const head = list.querySelector("[data-role='entries-head'] span:last-child");
           column([head, ...entries.map((entry) => entry.querySelector("[data-lead]"))], words(head), place.right);
+        }
+
+        const legend = name("legend");
+        const parts = tile.querySelector(".entries--table");
+        const lines = [...parts.querySelectorAll("tr")];
+        if (parts.scrollWidth > parts.clientWidth) legend("it scrolls sideways");
+        if (lines.length !== 5 || !lines.every(shown)) legend(lines.filter(shown).length + " lines for a head and four");
+        const drawnCells = lines.map((line) => [...line.cells].filter(shown));
+        const wantedCells = width >= TABLE ? 5 : 4;
+        if (!drawnCells.every((cells) => cells.length === wantedCells)) legend(drawnCells.map((cells) => cells.length).join(", ") + " cells for " + wantedCells);
+        for (const n of drawnCells[0].keys()) {
+          const column = drawnCells.map((cells) => cells[n]).filter(Boolean);
+          rows.legend += 1;
+          if (n === 0) {
+            for (const cell of column.slice(1)) {
+              const slot = cell.querySelector("[data-name-slot]");
+              if (slot.getBoundingClientRect().right > ink(cell.closest("tr").querySelector("td[data-lead]")).left) legend(words(slot) + " runs into its figure");
+            }
+            continue;
+          }
+          const rights = column.map((cell) => ink(cell).right);
+          if (spread([...rights, ...(n === drawnCells[0].length - 1 ? [place.right] : [])]) > 0.5) legend(words(column[0]) + " ends at " + rights.map((right) => (right - place.left).toFixed(1)).join(", "));
+          const lefts = drawnCells.map((cells) => ink(cells[n - 1]).right);
+          if (n > 1 && column.some((cell, line) => ink(cell).left < lefts[line] + 4)) legend(words(column[0]) + " touches the column before it");
         }
 
         const bars = name("bars");
@@ -279,7 +305,7 @@ async function opens(page, label) {
     if (!same(states_.map((state) => state.split("=")[1] === "true"), wanted)) found.opens.push(label + ", " + width + " px: " + what + ": " + states_.join(", "));
   };
   const first = buttons(page, 312).first();
-  await page.locator("#list-305 .entries__toggle").last().focus();
+  await page.locator("#legend-305 .entries__press").last().focus();
   // Past the key figures, which are no stop.
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
@@ -423,6 +449,9 @@ const ATTACKS = [
   ["lines", "no head over", ".entries__group { display: none !important; }"],
   ["lines", "leading figures end", ".entries tbody + tbody td[data-lead] { padding-right: 12px !important; }"],
   ["lines", "a table drawn", ".entries { font-size: 12px !important; }"],
+  ["legend", "ends at", ".entries--table td { text-align: start !important; }"],
+  ["legend", "cells for", ".entries--table [data-wide] { display: block !important; }"],
+  ["legend", "runs into its figure", ".entries--table [data-name-slot] { overflow: visible; flex: none; }"],
   ["bars", "outside the track", ".target-bar__value { margin-left: -8px; }"],
   ["bars", "no bar", ".target-bar__value { display: none; }"],
   ["bars", "cross the track", ".target-bar__target { inset-block: 2px !important; }"],
@@ -488,6 +517,16 @@ async function attacks(page) {
     const low = await buttons(page, 312).evaluateAll((all) => all.map((button) => button.getBoundingClientRect().height).filter((height) => height < 44));
     found.rows.opens += 1;
     if (low.length > 0) found.opens.push("under a finger an entry is " + low.join(", ") + " px high");
+    const legend = page.locator("#legend-312 tbody tr");
+    for (const [line, wanted] of [[0, ""], [1, "312-3"], [3, "312-1"]]) {
+      const box = await legend.nth(line).boundingBox();
+      found.rows.legend += 1;
+      if (line > 0 && box.height < 44) found.legend.push("under a finger a line is " + box.height + " px high");
+      await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
+      await settle(page);
+      const pressed = (await page.locator("#pressed").textContent()).trim();
+      if (pressed !== wanted) found.legend.push("a press at the end of line " + line + " says „" + pressed + "“ for „" + wanted + "“");
+    }
     await openAll(page, true);
     const links = await page.locator("#list-312 .entries__link a").evaluateAll((all) => all.map((a) => a.getBoundingClientRect()).filter((box) => box.height < 44 || box.width < 44).map((box) => box.width + " x " + box.height));
     if (links.length > 0) found.opens.push("under a finger an entry's link is " + links.join(", ") + " px");

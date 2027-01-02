@@ -14310,6 +14310,13 @@ Each asks the width of its own place with a container query, never the window's.
   - **A note** (`note`) stands under its entry, open or not: a warning, a claim,
     the depot it lies in.
     What tells two entries of one name apart (`tag`) is never cut.
+  - **Always the table** (`table_from` 0; board 01 ①, ② and ③): the legend of a bar, a
+    stack or a ring, two to four short figures beside a name, is the table at
+    every width, 13 px, its columns 12 px apart under 564 px and 16 px from
+    there. A column marked `wide` joins from 564 px. A name that is a button
+    (`press`) has the chevron; under a finger its whole line is 44 px high and
+    answers. An entry that adds others up within the list (`strong`) has the
+    weight of a sum, 650.
 - **A value against its target or limit** (`target_bar/1`, its list's one scale
   from `target_scale/1`): a track of 8 px, the bar in the accent for the value,
   a stroke of 2 px in the text's colour, 3 px over each side, for the target,

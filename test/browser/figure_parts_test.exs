@@ -49,7 +49,9 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
 
     @impl true
     def mount(_params, %{"widths" => widths}, socket),
-      do: {:ok, assign(socket, widths: widths, entries: Enum.map(@entries, &decimals/1))}
+      do:
+        {:ok,
+         assign(socket, widths: widths, pressed: nil, entries: Enum.map(@entries, &decimals/1))}
 
     # The page draws its list anew: other figures, in another order.
     @impl true
@@ -60,6 +62,10 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
 
       {:noreply, assign(socket, entries: Enum.reverse(entries))}
     end
+
+    # A press on a legend's name.
+    def handle_event("press", %{"entry" => id}, socket),
+      do: {:noreply, assign(socket, pressed: id)}
 
     defp decimals(entry) do
       for {key, value} <- entry, into: %{} do
@@ -75,6 +81,7 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
     def render(assigns) do
       ~H"""
       <button id="patch" phx-click="patch">Neu</button>
+      <output id="pressed"><%= @pressed %></output>
       <article :for={width <- @widths} class="dashboard-widget" data-width={width} style={"width: #{width + 36}px"}>
         <Figures.key_figures :for={count <- 1..6} label={"Kennzahlen #{count}"} data-count={count}>
           <:figure :for={n <- 1..count} label={label(n)} line={n == 2 && "seit dem 02.01.2026"}>
@@ -95,6 +102,24 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
           <:column :let={entry} label="Stück"><%= entry.units %></:column>
           <:column :let={entry} label="Wert EUR" lead><Figures.whole_amount value={entry.value} /></:column>
           <:column :let={entry} label="Ergebnis EUR" tone={&Format.displayed_sign(&1.result, 0)}><Figures.whole_amount value={entry.result} signed /></:column>
+        </Figures.entries>
+        <Figures.entries
+          :if={width > 200}
+          id={"legend-#{width}"}
+          label="Legende"
+          name_label="Kategorie"
+          entries={[%{id: "s", name: "Wertpapiere", value: Decimal.new("123456789.12"), share: Decimal.new("81.1")} | @entries]}
+          entry_id={& &1.id}
+          name={& &1.name}
+          table_from={0}
+          press={&(&1.id != "s" && %{"phx-click" => "press", "phx-value-entry" => "#{width}-#{&1.id}"})}
+          strong={&(&1.id == "s")}
+        >
+          <:mark :let={entry}><i :if={entry.id != "s"} class="stack-swatch"></i></:mark>
+          <:column label="Verlauf, eigene Skala" wide>~</:column>
+          <:column :let={entry} label="EUR" lead><Figures.whole_amount value={entry.value} /></:column>
+          <:column :let={entry} label="Anteil %"><%= Format.percent(entry.share) %></:column>
+          <:column label="Veränd. %">+38,8</:column>
         </Figures.entries>
         <div :if={width > 200}>
           <p :for={entry <- @entries}>
@@ -302,6 +327,23 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
   # - A list that asks for a tile of 856 px is a table from a place of 820 px.
   test "figures of no entry stand at the list's edge with their note", %{found: found} do
     assert_answers(found, "lines")
+  end
+
+  # User story (Sprint 46 W; board 01 ①, ② and ③):
+  # As the operator who reads a chart's legend on a phone,
+  # I want it as the table a wide tile has, each name's press found by a
+  # finger anywhere in its line,
+  # so that I compare the parts at a glance and reach one without aiming.
+  #
+  # Acceptance criteria:
+  # - At every width of an M and up it is a table with its head, a nine-digit
+  #   amount, a share and a change beside each name; from 564 px the wide
+  #   column joins. Every column ends at one edge, the last at the place's.
+  # - A name too long ends in an ellipsis, and no figure is cut.
+  # - Under a finger a line with a button is 44 px high, and a press on its
+  #   last figure is a press on its name; one without a button does nothing.
+  test "a legend is a table at every width, and its lines answer", %{found: found} do
+    assert_answers(found, "legend")
   end
 
   # User story (Sprint 46 F4; the amendment's point 3):

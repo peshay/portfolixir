@@ -119,8 +119,19 @@ defmodule PortfolixirWeb.Dashboard.Figures do
 
   attr(:table_from, :integer,
     default: 600,
-    doc: "the tile's width from which it is a table: more for the columns 600 px do not hold"
+    doc:
+      "the tile's width from which it is a table: more for the columns 600 px do not hold, 0 for " <>
+        "a table at every width, which few and short figures allow"
   )
+
+  attr(:press, :any,
+    default: nil,
+    doc:
+      "with `table_from` 0: an entry to the attributes of the button its name is, or nil for a text"
+  )
+
+  attr(:strong, :any, default: nil, doc: "an entry to whether it adds up others of the list")
+  attr(:entry_attrs, :any, default: nil, doc: "an entry to the attributes of its row, a map")
 
   attr(:rest, :global)
 
@@ -131,6 +142,8 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     attr(:label, :string, required: true, doc: "the column's head with its unit: „Wert EUR“")
     attr(:lead, :boolean, doc: "the one figure a phone shows: the one the list is sorted by")
     attr(:tone, :any, doc: "an entry to `Format.displayed_sign/2`'s answer, which colours it")
+    attr(:wide, :boolean, doc: "drawn from 564 px only: what a narrow place does without")
+    attr(:role, :string, doc: "its cells' `data-role`")
   end
 
   slot :note, doc: "words under an entry, open or not: a warning, a claim, where it lies" do
@@ -164,6 +177,11 @@ defmodule PortfolixirWeb.Dashboard.Figures do
 
   A name too long for its line ends in an ellipsis, whole in its tooltip and
   in the opened entry; a figure never does.
+
+  With a `table_from` of 0 it is the table at every width: the legend of a bar,
+  a stack or a ring, whose two or three short figures a phone holds beside the
+  name (board 01). Its names may be buttons (`press`), which a finger finds in
+  the whole line; a column marked `wide` joins from 564 px.
   """
   def entries(assigns) do
     lead = Enum.find(assigns.column, hd(assigns.column), & &1[:lead])
@@ -171,20 +189,21 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     assigns =
       assign(assigns,
         lead: lead,
-        columns: Enum.map(assigns.column, &{&1, &1 == lead})
+        columns: Enum.map(assigns.column, &{&1, &1 == lead}),
+        folds: assigns.table_from > 0
       )
 
     ~H"""
     <div
       id={@id}
-      class="entries"
+      class={["entries", !@folds && "entries--table"]}
       data-role="entries"
-      style={"--entries-columns: #{length(@columns)}; --entries-table-from: #{@table_from}"}
+      style={"#{column_counts(@column)}; --entries-table-from: #{@table_from}"}
       {@rest}
     >
       <%!-- The head of a phone's list. Each cell of an entry says its own
            column's name to a screen reader, so this one is for the eye. --%>
-      <div class="entries__head" data-role="entries-head" aria-hidden="true">
+      <div :if={@folds} class="entries__head" data-role="entries-head" aria-hidden="true">
         <span><%= @name_label %></span><span><%= @lead.label %></span>
       </div>
       <%!-- The roles are the elements' own. They are written out because the
@@ -194,7 +213,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
         <thead role="rowgroup">
           <tr role="row">
             <th role="columnheader" scope="col"><%= @name_label %></th>
-            <th :for={column <- @column} role="columnheader" scope="col" class="num"><%= column.label %></th>
+            <th :for={column <- @column} role="columnheader" scope="col" class="num" data-wide={column[:wide]}><%= column.label %></th>
           </tr>
         </thead>
         <tbody role="rowgroup">
@@ -210,6 +229,10 @@ defmodule PortfolixirWeb.Dashboard.Figures do
             columns={@columns}
             note={@note}
             detail={@detail}
+            folds={@folds}
+            press={@press && @press.(entry)}
+            strong={@strong && @strong.(entry)}
+            attrs={(@entry_attrs && @entry_attrs.(entry)) || %{}}
           />
         </tbody>
         <tbody :if={@lines != []} role="rowgroup" class="entries__lines">
@@ -224,6 +247,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
             columns={@columns}
             note={@note}
             lead_only
+            attrs={(@entry_attrs && @entry_attrs.(line)) || %{}}
           />
         </tbody>
         <tfoot :if={@sum} role="rowgroup">
@@ -232,11 +256,25 @@ defmodule PortfolixirWeb.Dashboard.Figures do
             entry={@sum}
             name={@name.(@sum)}
             columns={@columns}
+            folds={@folds}
+            attrs={(@entry_attrs && @entry_attrs.(@sum)) || %{}}
           />
         </tfoot>
       </table>
     </div>
     """
+  end
+
+  # How many figures an entry has, for the styles' grid: with the columns a
+  # narrow place does without, and where there are any, without them.
+  defp column_counts(columns) do
+    case Enum.count(columns, & &1[:wide]) do
+      0 ->
+        "--entries-columns: #{length(columns)}"
+
+      wide ->
+        "--entries-columns: #{length(columns)}; --entries-narrow-columns: #{length(columns) - wide}"
+    end
   end
 
   # What a table's columns take at its 13 px in DejaVu Sans, the wider of the
@@ -327,12 +365,23 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   attr(:detail, :list, default: [])
   attr(:lead_only, :boolean, default: false, doc: "whether it has no figure but the leading one")
 
+  attr(:folds, :boolean,
+    default: true,
+    doc: "whether a narrow place has its other figures closed"
+  )
+
+  attr(:press, :any, default: nil, doc: "the attributes of the button its name is")
+  attr(:strong, :boolean, default: false)
+  attr(:attrs, :map, default: %{})
+
   defp entry(assigns) do
     [notes, detail] =
       for slots <- [assigns.note, assigns.detail],
           do: Enum.filter(slots, &(is_nil(&1[:given]) or &1.given.(assigns.entry)))
 
-    opens = not assigns.lead_only and (length(assigns.columns) > 1 or detail != [])
+    opens =
+      not assigns.lead_only and
+        ((assigns.folds and length(assigns.columns) > 1) or detail != [])
 
     # The columns after the leading one, which a figure of no entry leaves to
     # the words about it.
@@ -342,7 +391,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     assigns = assign(assigns, opens: opens, notes: notes, detail: detail, beside: beside)
 
     ~H"""
-    <tr id={@id} role="row" data-role="entry" data-detailed={@detail != []}>
+    <tr id={@id} role="row" class={@strong && "is-strong"} data-detailed={@detail != []} {Map.merge(%{"data-role" => "entry"}, @attrs)}>
       <th role="rowheader" scope="row" title={@name}>
         <%!-- The name stands twice and is drawn once: as the button that
              opens the entry, and as the table's text or link. --%>
@@ -357,7 +406,8 @@ defmodule PortfolixirWeb.Dashboard.Figures do
           <span class="entries__name">{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}<AppShell.icon name={:chevron_right} size={12} class="entries__chevron" /></span>
         </button>
         <.link :if={@href} navigate={@href} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}</.link>
-        <span :if={!@href} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}</span>
+        <button :if={@press} type="button" class="entries__name entries__press" {@press}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}<AppShell.icon name={:chevron_right} size={12} class="entries__chevron" /></button>
+        <span :if={!@href && !@press} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}</span>
       </th>
       <%= for {column, lead} <- @columns do %>
         <td :if={@lead_only and not lead and !@beside} role="cell" class="num" data-none>—</td>
@@ -366,6 +416,8 @@ defmodule PortfolixirWeb.Dashboard.Figures do
           role="cell"
           class={["num", column[:tone] && tone_class(column.tone.(@entry))]}
           data-label={column.label}
+          data-role={column[:role]}
+          data-wide={column[:wide]}
           data-lead={lead}
         ><%= render_slot(column, @entry) %></td>
       <% end %>
