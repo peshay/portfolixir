@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2027-01-01 (Sprint 45 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2027-01-02 (Sprint 46 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -53,6 +53,24 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 35 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2027-01-02, Sprint 46) -- one sprint PR (#1735), branch
+# agent/claude/sprint-46; 80 commits with this close-out against the plan's
+# about 66. Shrink: none, both pieces named first to go are in. OPEN at this
+# record; the session merges it on the owner's word in chat.
+# D-1: figures at one edge PASS (figure_edges_test.exs: 38 kinds in every size at
+# 382, 951, 1200 and 1470 px, both fonts and languages; no exception left); no
+# hyphen for a minus PASS (invariant on Format); twelve columns at 683 px PASS;
+# seen and added without leaving the dialog, every preview writing nothing PASS
+# (widget_preview_test.exs); the cycle's chart PASS (dashboard_cycle_test.exs);
+# every fall with depth, durations and dates PASS (crash_chart_test.exs); nothing
+# scrolls sideways PASS; every gate passes. None on time, so none outside euro.
+# Suite on 2027-04-01: 2 failures, both of the method.
+# Regressions, counted apart: one S1, 18 S2, about 15 S3, all fixed on the
+# branch. Older: #1736; lines on #1356 and #1358. One migration: summary_line
+# turns into „Kennzahlen“ as a line. epics.md: FR-60 extended. ADR-0062 amended,
+# 0063 corrected. API: contract 51, not additive in the kind it drops.
+# Retrospective: sprint-46-retro-2027-01-02.md; UAT: uat-sprint46-2027-01-02/.
 #
 # CLOSED OUT (2027-01-01, Sprint 45) -- one sprint PR, branch
 # agent/claude/sprint-45; 82 commits with this close-out against the plan's
