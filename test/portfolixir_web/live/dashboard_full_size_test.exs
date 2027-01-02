@@ -198,7 +198,10 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     valuation = api_data("/api/v1/valuation?include_positions=false")
     ytd = api_data("/api/v1/performance?period=ytd")
 
-    assert text(page, "#dashboard-wealth [data-slot='figure'] [data-role='total-digits']") ==
+    assert text(
+             page,
+             "#dashboard-wealth [data-slot='figure'] [data-role='total-digits'] .whole-amount__exact"
+           ) ==
              Format.money(Decimal.new(valuation["total_with_cash"]))
 
     assert text(page, "#dashboard-wealth [data-slot='line']") ==

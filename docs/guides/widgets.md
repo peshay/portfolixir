@@ -167,13 +167,14 @@ mix test test/browser/widget_gallery_test.exs --only gallery
 
 The total of the widget's view with its currency. **S** the total, the
 period's TTWROR under it and the value's course in miniature; **M** the
-total and the period's TTWROR, and beside each other under them the
+total and the period's TTWROR, and in three equal columns under them the
 period's result, its IRR (under a year the period's MWR) and the cash
 quote; **L** the M's figures and, filling its body, the value's course
 over the period with its axis, its last point the period's end value. What
 the total leaves out stands in the footer in brief words, the whole
 sentence in their tooltip; at L the tooltip holds the whole note with the
-names; the total itself opens the dashboard Holdings. On a phone every size
+names; the total itself opens the dashboard Holdings. Amounts are drawn without
+cents, the exact one in the amount's tooltip. On a phone every size
 shows the same.
 
 **Source:**
@@ -213,8 +214,8 @@ shows the same.
 
 The data findings over the held securities and the ledger's checks. **S**
 how many findings there are and the most severe one's short line; **M**
-the count, the counts by severity and the three most severe as counted
-lines, each linked to the list it opens; **L** every finding as a row with
+the count, the three most severe as counted lines, each linked to the
+list it opens, and how many more the full size has; **L** every finding as a row with
 its full sentence, what it does to the total under it, and the severities
 in words in the head. Each count is the length of the list its link
 opens; "Check securities →" in the footer.
@@ -1289,10 +1290,11 @@ position is its name and its value, and **a press on it opens the rest**.
 
 Each cash account of the view with its balance in its own currency; a
 reserve or a credit line muted, outside the cash quote. Setting a balance
-stays on Accounts & depots, linked. **S** (headed "Cash") draws the
+stays on Accounts & depots, linked. **S** draws the
 valuation's cash, every valued account with reserves and credit lines
-included, how many valued accounts it sums and the cash quote (which counts
-only the deployable share); **Row** the table.
+included, and a row each for how many valued accounts it sums and for the
+cash quote (which counts only the deployable share); **Row** the table, its
+head naming the currency where every account is in one.
 
 **Source:**
 

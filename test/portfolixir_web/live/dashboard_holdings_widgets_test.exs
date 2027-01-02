@@ -92,19 +92,23 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     page = page(conn, "/")
     rows = Floki.find(page, "#dashboard-cash-accounts [data-role='cash-account']")
 
-    assert Enum.map(rows, &{Floki.attribute(&1, "data-cash-account-id"), text(&1)}) ==
+    assert Enum.map(rows, fn row ->
+             {Floki.attribute(row, "data-cash-account-id"), text(row, "td:first-child"),
+              text(row, ".whole-amount__exact")}
+           end) ==
              for(
                cash <- valuation["cash_balances"],
-               do:
-                 {["#{cash["cash_account_id"]}"],
-                  "#{cash["name"]} #{money(cash["balance"])} #{cash["currency"]}"}
+               do: {["#{cash["cash_account_id"]}"], cash["name"], money(cash["balance"])}
              )
+
+    assert text(page, "#dashboard-cash-accounts th.num") == "Balance EUR"
 
     assert length(rows) == 2
     assert [_] = Floki.find(page, "#dashboard-cash-accounts a[href='/portfolios']")
 
-    assert text(page, "#dashboard-cash-accounts-2 [data-slot='figure'][data-role='cash-total']") ==
-             money(valuation["total_cash"]) <> " EUR"
+    total = "#dashboard-cash-accounts-2 [data-slot='figure'][data-role='cash-total']"
+    assert text(page, total <> " .whole-amount__exact") == money(valuation["total_cash"])
+    assert text(page, total <> " .widget-figure__unit") == "EUR"
   end
 
   # User story (board 06, variant A; Sprint 41 N4, ADR-0062's amendment of

@@ -129,7 +129,7 @@ defmodule PortfolixirWeb.AccountPortfolioTwinsTest do
 
     assert Enum.any?(
              texts(page, "#dashboard-cash-accounts tbody tr"),
-             &String.starts_with?(&1, "Demo Cash 2,899.90 EUR")
+             &(&1 == "Demo Cash 2,900 2,899.90")
            )
   end
 end

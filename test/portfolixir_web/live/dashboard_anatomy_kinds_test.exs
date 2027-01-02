@@ -111,7 +111,11 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
   # The companions of an M, each by its role: {label, figure}.
   defp companions(tile) do
-    for cell <- Floki.find(tile, "[data-slot='companions'] .widget-companions__cell"),
+    for cell <-
+          Floki.find(
+            tile,
+            "[data-slot='companions'] .widget-companions__cell, [data-slot='companions'] .figure-grid__cell"
+          ),
         into: %{} do
       {hd(Floki.attribute(cell, "data-role")), {shown(cell, "dt"), shown(cell, "dd")}}
     end
@@ -148,7 +152,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   #   line, the cash last (ADR-0062, amendment of 2026-12-31, point 1).
   test "S: each kind's title, figure, line and companion", %{s: s} do
     rows = [
-      {"total_value", "Gesamtwert", ~r/\A[\d.]+,\d\d EUR\z/, ~r/TTWROR/, "svg"},
+      {"total_value", "Gesamtwert", ~r/\A[\d.]+ EUR\z/, ~r/TTWROR/, "svg"},
       {"data_quality", "Datenqualität", ~r/\A\d+ offene Punkte\z/, ~r/./, nil},
       {"due", "Fällig", ~r/\A\d\d\.\d\d\.\d{4}\z/, ~r/./, nil},
       {"off_target", "Abseits des Ziels", ~r/\A\d+ Kategorien\z/, ~r/außerhalb ±5\x{A0}Pp/u, nil},
@@ -157,7 +161,8 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
       {"snapshots", "Snapshots", ~r/%\z/, ~r/\d\d\.\d\d\.\d{4}/, "svg"},
       {"concentration", "Klumpenrisiko", ~r/\A[\d.]+\z/, ~r/./, ".risk-hhi__track"},
       {"wealth_key_figures", "Kennzahlen", ~r/\A\z/, ~r/\A\z/, nil},
-      {"cash_accounts", "Cash", ~r/\A[\d.]+,\d\d EUR\z/, ~r/Konten.*Cashquote/, nil}
+      {"cash_accounts", "Verrechnungs\u00ADkonten", ~r/\A[\d.]+ EUR\z/, ~r/\A\z/,
+       "[data-role='cash-quote']"}
     ]
 
     wrong =
@@ -246,11 +251,12 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     expected = %{
       "total_value" => %{
-        figure: eur(valuation["total_with_cash"]),
+        figure: Format.whole_money(Decimal.new(valuation["total_with_cash"])) <> " EUR",
         line: signed_percent(total["ttwror"]) <> " TTWROR · 1J",
         companions: %{
-          "total-result" => {"Ergebnis · 1J", result(total)},
-          "total-irr" => {"IRR · 1J", signed_percent(total["irr"])},
+          "total-result" =>
+            {"Ergebnis · 1J", Format.signed_whole_money(Decimal.new(total["result"]))},
+          "total-irr" => {"IRR · 1J", Format.signed_percentage(Decimal.new(total["irr"]))},
           "total-cash-quote" =>
             {"Cashquote", Format.percentage(Decimal.new(valuation["cash_quote"]))}
         }
@@ -303,7 +309,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     # shares it bought have no rate and are left out of the value. What a
     # rate brought into the result or its want took out of it is no return
     # (#1690): 5,504.89 EUR of the 6,072.55 were earned.
-    assert drawn["total_value"].companions["total-result"] == {"Ergebnis · 1J", "+6.072,55 EUR"}
+    assert drawn["total_value"].companions["total-result"] == {"Ergebnis · 1J", "+6.073"}
     assert drawn["total_value"].companions["total-irr"] == {"IRR · 1J", "+8,0\u00A0%"}
 
     assert shown(tile(m, "snapshots", "M"), "[data-slot='line'] [data-name-slot]") ==
@@ -317,8 +323,9 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   # so that the tile names the worst without a list screen.
   #
   # Acceptance criteria:
-  # - „Datenqualität“: the count, the counts by severity, the three most severe
-  #   findings, each its severity's word for a screen reader and its list.
+  # - „Datenqualität“: the count, the three most severe findings, each its
+  #   severity's word for a screen reader and its list, and how many more the
+  #   full size has: no finding is said twice.
   # - „Fällig“: the calendar read's next date with its security and kind of
   #   event, and the three dates after it.
   # - „Abseits des Ziels“: the count, the threshold and the plan, the three
@@ -329,7 +336,8 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     quality = tile(m, "data_quality", "M")
     assert shown(quality, ".widget__head h2") == "Datenqualität"
     assert slot(quality, "figure") == "5 offene Punkte"
-    assert slot(quality, "line") == "2 Probleme · 1 Achtung · 2 Hinweise"
+    assert slot(quality, "line") == "2 weitere in voller Größe"
+    assert node!(quality, "[data-slot='line'] a[href*='full=data_quality']")
 
     findings =
       for link <- Floki.find(quality, "[data-slot='body'][data-role='data-quality-top'] a") do
@@ -594,7 +602,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     assert Floki.find(body(drift), "[data-role='allocation-drift-basis']") == []
 
     assert shown(tile(s, "due", "S"), ".widget__foot") =~ "+3 weitere"
-    assert shown(tile(m, "due", "M"), ".widget__foot") =~ "Ganzer Katalog · nächste 30 Tage"
+    assert shown(tile(m, "due", "M"), ".widget__foot") =~ "Nächste 30 Tage"
     assert shown(tile(m, "off_target", "M"), ".widget__foot") =~ "Ansicht Alles"
   end
 end

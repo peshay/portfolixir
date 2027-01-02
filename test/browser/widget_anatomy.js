@@ -157,24 +157,37 @@ function measure(page) {
         // (its own width decides, 2026-12-02), not the window's width.
         const wideGrid = getComputedStyle(grid).gridTemplateColumns.split(" ").length === 12;
         const roomy = wideGrid && grid.getBoundingClientRect().width >= 900;
-        // A title's word on two lines (2026-12-02: „Gesamt|wert“).
+        // A title's word on two lines (2026-12-02: „Gesamt|wert“). A word may
+        // part at the soft hyphen its catalogue entry sets, and nowhere else
+        // (Sprint 46 P4: „Verrechnungs-|konten“, one word wider than an S).
         const brokenWords = [];
         if (title) {
           const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
           for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            const re = /\S+/g;
+            const re = /[^\s\u00AD]+/g;
             let match;
             while ((match = re.exec(node.data))) {
-              const range = document.createRange();
-              range.setStart(node, match.index);
-              range.setEnd(node, match.index + match[0].length);
-              const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+              // Letter by letter: the hyphen drawn at a joint counts to the
+              // letter after it, as a first box on the line above.
+              const tops = new Set(
+                [...match[0]].map((_, letter) => {
+                  const range = document.createRange();
+                  range.setStart(node, match.index + letter);
+                  range.setEnd(node, match.index + letter + 1);
+                  const boxes = range.getClientRects();
+                  return boxes.length ? Math.round(boxes[boxes.length - 1].top) : null;
+                })
+              );
+              tops.delete(null);
               if (tops.size > 1) brokenWords.push(match[0]);
             }
           }
         }
+        // Such a word fills an S's line, so its ⓘ stands on the next.
+        const oneJoined = title && /^[^\s\u00AD]+\u00AD\S+$/.test(title.textContent.trim());
         const offLine = t && roomy
           ? parts
+              .filter((p) => !(oneJoined && p.closest("[data-role='section-info']")))
               .filter((p) => {
                 const r = rect(p);
                 const mid = (r.top + r.bottom) / 2;
@@ -711,6 +724,10 @@ function breakEach(page, viewport) {
       // list's wide form cut mid-row.
       const cutTitle = widgets[3].querySelector(".widget__head h2");
       cutTitle.textContent = "Ein Titel, der in keine Kachel passt, auch nicht in die breiteste";
+      // A word with a joint, broken beside it.
+      const joined = widgets[4].querySelector(".widget__head h2");
+      joined.textContent = "Ver\u00ADrechnungskonten";
+      joined.style.cssText = "width: 6ch; min-width: 6ch; white-space: normal; overflow-wrap: anywhere";
       const listed = widgets.find((w) => w.querySelector(".widget__wide li"));
       const body = listed.querySelector(".widget__wide");
       const row = body.querySelector("li").getBoundingClientRect();

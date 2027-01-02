@@ -22714,6 +22714,68 @@ th .table-sort.dips-sort {
   }
 }
 
+/* An amount that can be longer than a small tile gives way in size before its
+   unit leaves its line, down to 15 px: a digit is 0.62 of its type's size, the
+   unit and the space before it 34 px. */
+.widget-figure[data-fit] {
+  --figure-size: var(--widget-figure-secondary);
+  --figure-unit: 0px;
+  container: figure-line / inline-size;
+  width: 100%;
+  justify-items: stretch;
+}
+
+.widget-figure--m[data-fit] {
+  --figure-size: var(--widget-figure-m);
+}
+
+.widget-figure[data-fit]:has(.widget-figure__unit) {
+  --figure-unit: 34px;
+}
+
+.widget-figure[data-fit] .widget-figure__value {
+  font-size: clamp(15px, calc((100cqi - var(--figure-unit)) / (0.62 * var(--figure-length))), var(--figure-size));
+  white-space: nowrap;
+}
+
+.widget-figure[data-fit] .widget-figure__unit {
+  font-size: clamp(12px, 0.62em, 15px);
+}
+
+/* „Verrechnungskonten“ as rows keeps its head: the unit of its balances stands
+   there alone. */
+@container dashboard (width < 442px) {
+  .dashboard-grid > .dashboard-widget.widget--row table.cash-table[data-rows] > thead {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.cash-table[data-rows] > thead > tr {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.cash-table[data-rows] > thead th {
+    padding: 0 0 var(--space-1);
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+}
+
+/* A footer's line that waits for its note takes no room, its gap neither. */
+.widget__foot-line:has(> [role="status"]:empty:only-child) {
+  position: absolute;
+}
+
 /* The rules that do not count yet or no longer: the name, its line at the right
    and its time under it. */
 .policy-rules-retired {
@@ -24838,6 +24900,15 @@ html:has(.dashboard-footbar.is-editing) {
   max-width: 10em;
   color: var(--color-text-muted);
   font-weight: 400;
+}
+
+/* „Datenqualität“ M: the way to the findings it leaves out, a finger's height. */
+@container dashboard (width < 660px) {
+  a[data-role="data-quality-more"] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 /* „Beitrag je Position“ XL: the unit of its figures once over the list, and
