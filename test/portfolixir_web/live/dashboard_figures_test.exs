@@ -99,7 +99,7 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
       doc =
         drawn(~H"""
         <Figures.key_figures label="Kennzahlen">
-          <:figure label="Ergebnis" line="seit 02.01.2026" tone={:positive}>+142.977</:figure>
+          <:figure label="Ergebnis" line="seit 02.01.2026" tone={:positive} role="result">+142.977</:figure>
           <:figure label="Cashquote">{"19,2\u00A0%"}</:figure>
         </Figures.key_figures>
         """)
@@ -109,6 +109,7 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
       assert texts(doc, "dd[data-figure]") == ["+142.977", "19,2\u00A0%"]
       assert texts(doc, "dd:not([data-figure])") == ["seit 02.01.2026"]
       assert texts(doc, "dd.is-positive") == ["+142.977"]
+      assert texts(doc, "[data-role='result'] dt") == ["Ergebnis"]
     end
 
     test "the columns of every count leave no value alone in a line" do
@@ -568,6 +569,93 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
       assert attribute(doc, "#falls", "style") == ["--measured-figures: 2; --measured-beside: 1"]
       assert texts(doc, "thead .measured__under") == ["ggü. Benchmark Pp"]
       assert texts(doc, "tbody .measured__under.measured__quiet") == ["20", "5"]
+    end
+  end
+
+  # User story (Sprint 46 W; board 01 ①, ② and ③, the tables under a bar, a
+  # stack and a ring):
+  # As the operator who reads the legend of a chart on a phone,
+  # I want it as a table there too, every entry with its amount and its share,
+  # so that I compare the parts without opening one after the other.
+  #
+  # Acceptance criteria:
+  # - With a `table_from` of 0 the list is a table at every width: no head of its
+  #   own for a phone and no button that opens an entry.
+  # - A column marked `wide` is drawn only where the place has 564 px, and
+  #   the columns are counted with and without it.
+  # - A name can be a button of its own, with the attributes the page gives
+  #   it; an entry without any is its name alone.
+  # - An entry can carry attributes, can be drawn strong where it adds others
+  #   up within the list, and a cell can carry its role.
+  describe "entries/1 as a table at every width" do
+    defp legend do
+      assigns = %{
+        entries: [
+          %{id: "a", name: "ETF", value: "518.683", filter: 4},
+          %{id: "sum", name: "Wertpapiere", value: "518.683", filter: nil},
+          %{id: "cash", name: "Cash", value: "337.398", filter: nil}
+        ]
+      }
+
+      drawn(~H"""
+      <Figures.entries
+        id="legend"
+        label="Anlageklassen"
+        name_label="Anlageklasse"
+        entries={@entries}
+        entry_id={& &1.id}
+        name={& &1.name}
+        table_from={0}
+        press={&(&1.filter && %{"phx-click" => "filter", "phx-value-filter" => &1.filter})}
+        strong={&(&1.id == "sum")}
+        entry_attrs={&%{"data-band" => &1.id, "data-role" => "band"}}
+      >
+        <:mark :let={entry}><i data-mark={entry.id}></i></:mark>
+        <:column :let={entry} label="Verlauf" wide><svg data-course={entry.id}></svg></:column>
+        <:column :let={entry} label="EUR" role="value" lead>{entry.value}</:column>
+      </Figures.entries>
+      """)
+    end
+
+    test "has no head for a phone and nothing to open" do
+      doc = legend()
+
+      assert attribute(doc, "#legend", "class") == ["entries entries--table"]
+      assert Floki.find(doc, "[data-role='entries-head']") == []
+      assert Floki.find(doc, "[aria-expanded]") == []
+      assert texts(doc, "thead th") == ["Anlageklasse", "Verlauf", "EUR"]
+      assert texts(doc, "tbody th") == ["ETF", "Wertpapiere", "Cash"]
+    end
+
+    test "counts its columns with and without the wide one" do
+      doc = legend()
+
+      assert attribute(doc, "#legend", "style") == [
+               "--entries-columns: 2; --entries-narrow-columns: 1; --entries-table-from: 0"
+             ]
+
+      assert texts(doc, "thead th[data-wide]") == ["Verlauf"]
+      assert length(Floki.find(doc, "tbody td[data-wide] [data-course]")) == 3
+      assert Floki.find(doc, "tbody td[data-role='value'][data-wide]") == []
+    end
+
+    test "a name is the button the page asks for, and text where it asks for none" do
+      doc = legend()
+
+      assert texts(doc, "tbody th button") == ["ETF"]
+      assert attribute(doc, "tbody th button", "type") == ["button"]
+      assert attribute(doc, "tbody th button", "phx-click") == ["filter"]
+      assert attribute(doc, "tbody th button", "phx-value-filter") == ["4"]
+      assert attribute(doc, "tbody [data-mark]", "data-mark") == ["a", "sum", "cash"]
+    end
+
+    test "an entry carries its attributes, its weight and its cells' roles" do
+      doc = legend()
+
+      assert attribute(doc, "tbody tr", "data-band") == ["a", "sum", "cash"]
+      assert attribute(doc, "tbody tr", "data-role") == ["band", "band", "band"]
+      assert texts(doc, "tbody tr.is-strong th") == ["Wertpapiere"]
+      assert texts(doc, "tbody td[data-role='value']") == ["518.683", "518.683", "337.398"]
     end
   end
 

@@ -22533,6 +22533,96 @@ th .table-sort.dips-sort {
   }
 }
 
+/* Always a table (`table_from` 0), a chart's legend: in a narrow place its
+   columns stand closer together, and those for a wide one (`wide`) are left
+   out. The element's font has no size then, so no width is below its 47 em. */
+.entries--table table {
+  grid-template-columns: minmax(4em, max-content) repeat(var(--entries-columns), minmax(min-content, auto));
+  font-size: 13px;
+}
+
+.entries table .is-strong :is(th, td) {
+  font-weight: 650;
+}
+
+@container entries (width < 564px) {
+  .entries--table table {
+    column-gap: var(--space-3);
+  }
+
+  .entries--table table:has([data-wide]) {
+    grid-template-columns: minmax(4em, max-content) repeat(var(--entries-narrow-columns), minmax(min-content, auto));
+  }
+
+  .entries--table table [data-wide] {
+    display: none;
+  }
+}
+
+.entries__press {
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  text-align: start;
+}
+
+.entries__press .entries__chevron {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.entries__press:hover {
+  color: var(--color-accent);
+}
+
+.entries__press:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Under a finger, and off the dashboard's grid whatever points at it, a name
+   that is a button is 44 px high, and under a finger it answers anywhere in
+   its line. */
+@media (pointer: coarse) {
+  .entries--table tr:has(> th > .entries__press) {
+    position: relative;
+    align-items: center;
+  }
+
+  .entries--table th:has(> .entries__press) {
+    padding-block: 0;
+  }
+
+  .entries--table .entries__press {
+    min-height: 44px;
+  }
+
+  .entries__press::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}
+
+@container dashboard (width < 660px) {
+  .entries--table tr:has(> th > .entries__press) {
+    align-items: center;
+  }
+
+  .entries--table th:has(> .entries__press) {
+    padding-block: 0;
+  }
+
+  .entries--table .entries__press {
+    min-height: 44px;
+  }
+}
+
 /* A value against its target or limit (`Figures.target_bar/1`), and lighter
    the part between the two where the list asks how far off it is. */
 .target-bar {
