@@ -695,10 +695,10 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   # every second one to spare. A period with fewer than two takes its months.
   defp dates(:years, first, last, x) do
     years =
-      for year <- (first.year + 1)..last.year//1,
-          at = x.(Date.new!(year, 1, 1)) / @box * 100,
+      for %Date{month: 1} = day <- month_starts(first, last),
+          at = x.(day) / @box * 100,
           at >= @x_margin and at <= 100 - @x_margin,
-          do: {at, Integer.to_string(year)}
+          do: {at, Integer.to_string(day.year)}
 
     if length(years) > 1 do
       for {{at, text}, index} <- Enum.with_index(years),

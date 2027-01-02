@@ -202,10 +202,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     "trading_activity" => "L",
     "snapshots" => "M",
     "allocation_drift" => "L",
-    "bitcoin_cycle" => "XL",
     "sale_review" => "L",
     "distance_to_high" => "L",
-    "crash_chart" => "XL",
     "dips" => "XL",
     "key_figures" => "row",
     "concentration" => "S",
@@ -227,7 +225,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #   of at most 80 characters, no two alike and none its title; the screen
   #   reads it in the operator's language.
   # - Every kind has a recommended size, one the grid takes: the size of the
-  #   table above, and „Zeile“ where it is the kind's only one.
+  #   table above, and „Zeile“ where it is the kind's only one, or where the
+  #   kind is the Bitcoin cycle or „Dips und Crashes“.
   # - An unknown key, an atom or another term has neither.
   test "every kind says what it shows, and in which size it opens" do
     for kind <- Widgets.kinds() do
@@ -246,7 +245,11 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
       assert {:ok, _cells} = Widgets.dimensions(kind.default_size), kind.key
     end
 
-    for kind <- Widgets.kinds(), not is_map_key(@opens_in, kind.key) do
+    # The two whose picture needs the whole width and the height it takes: an
+    # XL is 496 px high, which holds no chart with its list (point 7).
+    for kind <- Widgets.kinds(),
+        not is_map_key(@opens_in, kind.key),
+        kind.key not in ~w(bitcoin_cycle crash_chart) do
       assert kind.sizes == ["row"], kind.key
     end
 

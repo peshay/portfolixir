@@ -458,7 +458,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # the bands a table under it.
       sizes: ~w(L XL row full),
       # Opens at XL: the chart of the cycles comes with the XL.
-      default_size: "XL",
+      default_size: "row",
       form: "line",
       source: %{
         routes: [
@@ -538,7 +538,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # fall of the period under the course, as long as it gets.
       sizes: ~w(L XL row),
       # Opens at XL: three decades of closes need the width.
-      default_size: "XL",
+      default_size: "row",
       form: "falls",
       source: %{
         routes: ["GET /api/v1/crashes", "GET /api/v1/securities/:security_id/quotes"],

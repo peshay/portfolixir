@@ -759,9 +759,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["cells"] > 0
     sized = Enum.count(full, &(Widgets.family(&1) != nil))
     assert measured["sized"] == sized
-    # „Gesamtwert“ L's and „Bitcoin-Zyklus“ XL's plots, at the five widths
-    # in both fonts.
-    assert measured["plots"] == 2 * 5 * 2
+    # „Gesamtwert“ L's plot, at the five widths in both fonts. „Bitcoin-Zyklus“
+    # opens as its „Zeile“ (Sprint 46 C3), whose chart's height
+    # dashboard_cycle_test.exs holds.
+    assert measured["plots"] == 5 * 2
     # „Wertentwicklung nach Kategorien“'s stacked plot and its table.
     assert measured["stacks"] == 5 * 2
     # „Verkleinern“ in every full size at 393 and 690 px in both fonts;
