@@ -13,6 +13,7 @@
 //   - years: two names under a plot without a gap between them, or one that
 //     does not stand under its bar;
 //   - more: „Alle … anzeigen“ against its table;
+//   - cents: which amounts of the years are drawn to the cent;
 //   - trades: a closed trade's figure, its line and its colour.
 "use strict";
 
@@ -22,7 +23,7 @@ const { eachFont } = require("./fonts");
 const { token, walk } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
-const found = { figures: [], years: [], more: [], trades: [] };
+const found = { figures: [], years: [], more: [], cents: [], trades: [] };
 const { context, open, step } = walk(args, found);
 
 // Of each section its name and the words that end right of its text, each
@@ -109,6 +110,38 @@ function readTrades() {
   };
 }
 
+// The years' tables: of each whether it holds an amount of a million, and of the
+// amounts drawn in its open year and its months, and of those in its other
+// years, how many have their cents and how many do not.
+function readYears() {
+  return [...document.querySelectorAll(".years-table")].map((table) => {
+    const count = (rows) => {
+      const amounts = [...table.querySelectorAll(rows)].filter((el) => el.checkVisibility());
+      const exact = amounts.filter((el) => el.querySelector(".whole-amount__exact")?.getBoundingClientRect().width > 2);
+      const whole = amounts.filter((el) => el.querySelector(".whole-amount__brief")?.checkVisibility());
+      return { exact: exact.length, whole: whole.length, all: amounts.length };
+    };
+    return {
+      title: table.closest(".widget--cashflow").querySelector("h2, h3").textContent.trim(),
+      long: table.hasAttribute("data-long"),
+      open: count("tr:is(.is-open, [data-month]) .whole-amount"),
+      closed: count("tr[data-year]:not(.is-open) .whole-amount")
+    };
+  });
+}
+
+async function cents(page, width, label) {
+  const tables = await page.evaluate(readYears);
+  await step("cents", label, async (report) => {
+    if (tables.filter(({ long }) => long).length !== 1) report("not one table holds a million");
+    for (const { title, long, open, closed } of tables) {
+      const drawn = long && width === 393 ? { exact: 0, whole: open.all } : { exact: open.all, whole: 0 };
+      if (open.all === 0 || open.exact !== drawn.exact || open.whole !== drawn.whole) report(title + ", open: " + JSON.stringify(open));
+      if (closed.all === 0 || closed.exact !== 0 || closed.whole !== closed.all) report(title + ", closed: " + JSON.stringify(closed));
+    }
+  });
+}
+
 const COLORS = { "is-positive": "--color-positive", "is-negative": "--color-danger", "matrix-zero": "--color-text-muted" };
 
 async function trades(page, width, label) {
@@ -168,9 +201,10 @@ async function measure(page, label) {
       }
       const opened = await page.locator(".years-table__months").count();
       if (opened !== 4) found.years.push(width + " px: " + opened + " sections have a year open, not 4");
+      await cents(page, width, width + " px");
       await eachFont(page, (font) => measure(page, width + " px in " + font.name + ", a year open"));
       await follow(page, () => page.click(".privacy-toggle"));
-      await page.waitForSelector(".phx-connected .widget--cashflow .pf-mask");
+      await page.waitForSelector(".phx-connected .widget--cashflow .pf-mask:visible");
       await settle(page);
       await eachFont(page, (font) => measure(page, width + " px in " + font.name + ", hidden"));
       await leave(ctx);

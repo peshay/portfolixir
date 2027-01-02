@@ -358,7 +358,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
       section =
         conn |> german() |> open("/dashboards/#{dashboard.id}") |> text("#dashboard-income")
 
-      assert section =~ "Kestrel Versorger AG 1 15.03.2025"
+      assert section =~ "Kestrel Versorger AG 80 80,00 – 80 80,00 1 15.03.2025"
       refute section =~ @iso
     end
 

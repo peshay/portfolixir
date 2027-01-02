@@ -293,10 +293,10 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
             "(correction_totals/1, its own row), formed only when all share one currency"
       ],
     {"lib/portfolixir_web/live/dashboard/widgets/income.ex",
-     "PortfolixirWeb.Dashboard.Widgets.Income.contributors/1"} => [
+     "PortfolixirWeb.Dashboard.Widgets.Income.sum/2"} => [
       no_twin:
-        "a per-security sum over the rows of the list per position in the same section, " <>
-          "each row the income read's positions[] (one per security and payment currency)"
+        "a per-security sum over the income read's positions[] (one per security and " <>
+          "payment currency), which the security's opened entry lists one by one"
     ],
     {"lib/portfolixir_web/live/sale_hindsight_section.ex",
      "PortfolixirWeb.SaleHindsightSection.invested/1"} => [
@@ -328,9 +328,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
      "PortfolixirWeb.Components.YearsTable.tick/3"} =>
       "an axis tick, a float the scale chose, as the Decimal its label " <>
         "prints at the step's places",
-    {"lib/portfolixir_web/live/dashboard/widgets/income.ex",
-     "PortfolixirWeb.Dashboard.Widgets.Income.share/2"} =>
-      "a contributor's gross over the largest one's, the width of the bar under it",
     {"lib/portfolixir_web/components/chart_plot.ex",
      "PortfolixirWeb.Components.ChartPlot.corners/5"} =>
       "a price box's corners as floats for the plot's x and y scales; the " <>

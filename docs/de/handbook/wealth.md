@@ -1208,29 +1208,30 @@ sie nicht kennt, liest ihn als „alles Geld, das hereinkam".
 
 #### Income (Dividenden und Zinsen)
 
-Der Abschnitt **Erträge** ist der retrospektive Ertragsbericht: die bereits im
-Ledger gebuchten Dividenden und Zinsen, ohne externe Daten oder Prognose. Er
-zeigt eine **Zeile je Jahr** mit seinen Dividenden, seinen Zinsen und ihrer
-Summe, **Top-Beiträge**, die fünf Wertpapiere, die am meisten gezahlt haben,
-und eine **Tabelle je Position** mit, für jedes Wertpapier und jede
-Zahlungswährung, der Anzahl der Zahlungen, dem Datum der letzten, dem
-Brutto-Gezahlten, der einbehaltenen Steuer und dem
-Netto. Ein Wertpapier, das auf Konten in zwei
-Währungen gezahlt hat, hat eine Zeile je Währung. Das **Brutto** einer
-Dividende ist das gutgeschriebene Netto-Cash plus
-die auf der Transaktion erfasste einbehaltene Steuer. Zinsen
-(Portfolio-Performance INTEREST: Kontozinsen oder Anleihekupons) werden
-genauso gelesen — eine mit einbehaltener Steuer gebuchte Zinszahlung zeigt
-Brutto = Netto + Steuer, eine ohne Steuer gebuchte Brutto gleich Netto — und
-werden als eigene Reihe neben Dividenden geführt. Ein Kupon,
-der seine Anleihe nennt, wie ihn ein Import einer Portfolio-Performance-Datei
-jetzt speichert, ist die Zeile dieser Anleihe in der Tabelle je Position und
-in „Top-Beiträge“ (das jedes Wertpapier einmal führt, seine Währungen in
-der Basiswährung summiert); Zinsen ohne Wertpapier teilen sich die Zeile „Zinsen“.
-Diagramm und Jahre trennen nach Art und bleiben gleich. Ein Druck auf
-ein Jahr öffnet seine zwölf Monate. Die einzelnen Zahlungen stehen in der
-Historie der [Transaktionen](/de/handbook/transactions.html), gefiltert nach
-den Arten Dividende und Zinsen.
+Der Abschnitt **Erträge** ist der retrospektive Ertragsbericht: die
+bereits im Ledger gebuchten Dividenden und Zinsen, ohne externe Daten oder
+Prognose. Er zeigt eine **Zeile je Jahr** mit seinen Dividenden, seinen
+Zinsen und ihrer Summe, und darunter eine **Liste der Wertpapiere**, das
+mit der höchsten Summe zuerst, mit dem Brutto-Gezahlten, der einbehaltenen
+Steuer, dem Netto, der Anzahl der Zahlungen und dem Datum der letzten, in
+der Basiswährung. Ein Wertpapier, das in einer anderen Währung gezahlt
+hat, klappt auf, was es in jeder gezahlt hat, die eigenen Zahlen neben
+denen in der Basiswährung. Die Beträge stehen ohne Cent; ein aufgeklapptes
+Jahr oder Wertpapier zeigt sie auf den Cent. Das **Brutto** einer
+Dividende ist das gutgeschriebene Netto-Cash plus die auf der Transaktion
+erfasste einbehaltene Steuer. Zinsen (Portfolio-Performance INTEREST:
+Kontozinsen oder Anleihekupons) werden genauso gelesen — eine mit
+einbehaltener Steuer gebuchte Zinszahlung zeigt Brutto = Netto + Steuer,
+eine ohne Steuer gebuchte Brutto gleich Netto — und werden als eigene
+Reihe neben Dividenden geführt. Ein Kupon, der seine Anleihe nennt, wie
+ihn ein Import einer Portfolio-Performance-Datei jetzt speichert, ist der
+Eintrag dieser Anleihe in der Liste, die jedes Wertpapier einmal führt,
+seine Währungen in der Basiswährung summiert; Zinsen ohne Wertpapier
+teilen sich den Eintrag „Zinsen“. Diagramm und Jahre trennen nach Art und
+bleiben gleich. Ein Druck auf ein Jahr öffnet seine zwölf Monate. Die
+einzelnen Zahlungen stehen in der Historie der
+[Transaktionen](/de/handbook/transactions.html), gefiltert nach den Arten
+Dividende und Zinsen.
 
 Die Balken neben den Jahren sind **gestapelt**, nicht summiert:
 Dividenden und Zinsen sind zwei Segmente, sodass Diagramm und Tabelle sich nie
