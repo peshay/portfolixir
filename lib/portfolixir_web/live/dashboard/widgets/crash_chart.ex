@@ -330,11 +330,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     ~H"""
     <Figures.key_figures label={Widgets.title("crash_chart")} data-role="crash-chart-figures">
       <:figure label={gettext("Below the high today")} line={running(@card.standing.running, @depth)}>
-        <%= Format.signed_percentage(@card.standing.distance) %>
+        <%= depth_figure(@card.standing.distance) %>
       </:figure>
-      <:figure label={gettext("Count")} line={counted(@card)}><%= length(@falls) %></:figure>
+      <:figure label={gettext("Count")} line={counted(@card, @falls)}><%= length(@falls) %></:figure>
       <:figure label={pgettext("crash", "Deepest")} line={@deepest && name(@deepest)}>
-        <%= Format.signed_percentage(@deepest && @deepest.decline) %>
+        <%= depth_figure(@deepest && @deepest.decline) %>
       </:figure>
       <:figure label={pgettext("crash", "Longest")} line={@longest && name(@longest)}>
         <%= if @longest, do: lasted(days(@longest)), else: "—" %>
@@ -432,7 +432,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         ><span data-role="fall-name" data-name-slot title={@name}><%= @name %></span></button>
         <.link :if={@detected and is_nil(@fall.name)} navigate={naming(@fall)} class="link-button"><%= gettext("Give a name") %></.link>
       </div>
-      <span class={["fall__depth", not @detected && "fall__kind"]} data-role="fall-depth"><%= if @detected, do: Format.signed_percentage(@fall.decline), else: pgettext("crash kind", "manual") %></span>
+      <span class={["fall__depth", not @detected && "fall__kind"]} data-role="fall-depth"><%= if @detected, do: depth_figure(@fall.decline), else: pgettext("crash kind", "manual") %></span>
       <span class="fall__bar" data-role="fall-bar" aria-hidden="true"><i :for={{part, days} <- parts(@fall)} data-part={part} style={"width: #{width(days, @longest)}%"}></i></span>
       <span class="fall__total" data-role="fall-total"><%= lasted(days(@fall)) %></span>
       <dl class="fall__dates" data-role="fall-dates">
@@ -498,11 +498,42 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   defp none("dip"), do: gettext("No fall of 5% or more in this period.")
   defp none("crash"), do: gettext("No fall of 10% or more in this period.")
 
-  # The months the falls are counted over.
-  defp counted(%{drawn_from: from, to: to, today: today}) do
-    if Date.compare(to, today) == :lt,
-      do: gettext("%{from} to %{to}", from: Format.month(from), to: Format.month(to)),
-      else: gettext("since %{month}", month: Format.month(from))
+  # How far below its high a close is, as every depth of this widget reads: one
+  # decimal, and where that would reach a threshold the value does not (ADR-0058
+  # §2 compares it exactly), two, cut and not rounded: 9.96 % reads „−9,96 %“,
+  # so a dip never says 10 % beside „Ab 10 %“.
+  defp depth_figure(%Decimal{} = share) do
+    percent = Decimal.mult(share, 100)
+
+    reached? = fn figure, threshold ->
+      figure |> Decimal.abs() |> Decimal.compare(Decimal.mult(threshold, 100)) != :lt
+    end
+
+    if Enum.any?(
+         [PeakTrough.threshold(:dip), PeakTrough.threshold(:crash)],
+         &(reached?.(Decimal.round(percent, 1), &1) and not reached?.(percent, &1))
+       ),
+       do:
+         percent
+         |> Decimal.round(2, :down)
+         |> Format.plain_signed_decimal(2)
+         |> Format.in_percent(),
+       else: Format.signed_percentage(share)
+  end
+
+  defp depth_figure(none), do: Format.signed_percentage(none)
+
+  # The months the falls are counted over: an ended period by its own, a running
+  # one since the plot starts, or since the oldest fall counted where that began
+  # before (a window by hand older than the benchmark's first close, a fall
+  # under way as the period begins).
+  defp counted(%{drawn_from: from, to: to, today: today}, falls) do
+    if Date.compare(to, today) == :lt do
+      gettext("%{from} to %{to}", from: Format.month(from), to: Format.month(to))
+    else
+      since = Enum.min([from | Enum.map(falls, & &1.start)], Date)
+      gettext("since %{month}", month: Format.month(since))
+    end
   end
 
   # A fall's name, or its kind and the month of its high.
@@ -600,7 +631,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
       key: fall.key,
       chosen: fall.key == chosen.key,
       label: name(fall),
-      figure: fall.decline && Format.signed_percentage(fall.decline)
+      figure: fall.decline && depth_figure(fall.decline)
     }
   end
 end
