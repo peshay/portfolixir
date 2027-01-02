@@ -1,12 +1,14 @@
 // The halving cycles on the security chart in a real browser (Sprint 29 H7;
 // ADR-0060 §11; board ux-design-2026-11-12-sprint29/07, ③ and ⑧), driven
 // by test/browser/cycle_chart_test.exs, which boots the endpoint and passes
-// the coin's chart URL. For each theme at 1200 and 390 px, and once more
+// the coin's chart URL. For each theme at 1200, 690 and 390 px, and once more
 // in the privacy mode at each width, it does what the operator does: „Max“,
 // „Zyklen“, „Top – Top“, „Ausgerichtet“ and back, then opens „Bänder und
 // ihre Teile“, and checks after each step that the page does not scroll
 // sideways, that the bar's labels stand over their controls at 390 px, that
-// the cycle labels keep a legible size, and that the privacy mode shows no
+// the cycle labels keep a legible size and lie over nothing (`labelFaults`;
+// with "labels" after the URL the script checks only these, on a coin with
+// both bands), and that the privacy mode shows no
 // price. The chain is read a moment ago, so „Jetzt lesen“ waits: in the bar
 // and in „Bearbeiten“ it looks disabled and follows the health line.
 // CYCLE_CHART_SHOTS=<dir> also writes a screenshot of each run.
@@ -20,16 +22,20 @@
 // "..."}; the exit status is 0 either way unless the browser itself fails.
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 const { eachFont } = require("./fonts");
 
 const url = process.argv[2];
+// "labels": only the chart's names (`labelWalk`), on the coin of the URL.
+const mode = process.argv[3];
 const PANEL = "#detail-tab-panel-chart";
 const THEMES = ["light", "dark"];
 const WIDTHS = [
   { width: 1200, height: 900 },
+  { width: 690, height: 900 },
   { width: 390, height: 844 }
 ];
 const shots = process.env.CYCLE_CHART_SHOTS || null;
@@ -108,12 +114,108 @@ function check(tag, m, viewport, privacy, errors) {
   }
 }
 
+// How the chart's labels stand, in words: none over another or over the axis,
+// none past the plot, on a phone none that fills the plot or hides the course,
+// and each that the width asks for is there: a band's at
+// every width, a halving's, a top's and a low's from 561 px on, and on the desk
+// most of the segments'.
+function labelFaults(page) {
+  return page.evaluate((panel) => {
+    const svg = document.querySelector(panel + " svg.security-chart");
+    const faults = [];
+    const shown = (node) => getComputedStyle(node).display !== "none" && getComputedStyle(node).visibility !== "hidden" && node.getBoundingClientRect().width > 0;
+    const plot = svg.querySelector(".chart-axes").getBoundingClientRect();
+    const named = (node) => "„" + node.textContent.replace(/\s+/g, " ").trim().slice(0, 40) + "“";
+    const lines = (node) => {
+      const parts = Array.from(node.querySelectorAll("tspan"));
+      return (parts.length ? parts : [node]).filter(shown).map((part) => part.getBoundingClientRect());
+    };
+    // The part of a line's width along which the course runs behind it.
+    const course = Array.from(svg.querySelectorAll("polyline.quote-line, polyline.cycle-aligned__line.is-open")).map((line) => {
+      const m = line.getScreenCTM();
+      return Array.from(line.points).map((p) => [p.x * m.a + m.e, p.y * m.d + m.f]);
+    });
+    const covered = (a) => {
+      const columns = Array.from({ length: 24 }, (_, i) => a.left + ((i + 0.5) * (a.right - a.left)) / 24);
+      const at = (points, x) => {
+        const i = points.findIndex((p) => p[0] >= x);
+        return i < 1 ? null : points[i - 1][1] + ((points[i][1] - points[i - 1][1]) * (x - points[i - 1][0])) / (points[i][0] - points[i - 1][0] || 1);
+      };
+      return columns.filter((x) => course.some((points) => { const y = at(points, x); return y !== null && y > a.top + 1 && y < a.bottom - 1; })).length / 24;
+    };
+    const labels = Array.from(svg.querySelectorAll("text.cycle-label"));
+    const drawn = labels.filter((node) => lines(node).length > 0);
+    const all = drawn.concat(Array.from(svg.querySelectorAll(".chart-axis-labels text")).filter(shown)).map((node) => [node, lines(node)]);
+    all.forEach(([node, mine], i) => {
+      for (const [other, theirs] of all.slice(i + 1)) {
+        if (!node.matches(".cycle-label") && !other.matches(".cycle-label")) continue;
+        const over = mine.some((a) => theirs.some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2.5));
+        if (over) faults.push("the label " + named(node) + " stands over " + named(other));
+      }
+      // On a phone a label takes at most three fifths of the plot's width (a
+      // band's six figures with their mark, its name over them), and hides the
+      // course along at most a third of its own.
+      if (node.matches(".cycle-label") && innerWidth <= 560) {
+        const wide = Math.max(...mine.map((a) => a.right)) - Math.min(...mine.map((a) => a.left));
+        if (wide > plot.width * 0.6) faults.push("the label " + named(node) + " takes " + Math.round((100 * wide) / plot.width) + " % of the plot's width");
+        const hidden = mine.reduce((most, a) => Math.max(most, covered(a)), 0);
+        if (hidden > 1 / 3) faults.push("the label " + named(node) + " hides the course along " + Math.round(100 * hidden) + " % of its width");
+      }
+      if (node.matches(".cycle-label") && mine.some((a) => a.left < plot.left - 1 || a.right > plot.right + 1)) faults.push("the label " + named(node) + " leaves the plot");
+    });
+    // A segment's figure gives way where its line has no room, as the interval
+    // table has it; on the desk most of them stand.
+    const isSegment = (label) => label.matches(".cycle-label--segment");
+    for (const node of labels.filter((label) => !drawn.includes(label) && !isSegment(label))) {
+      if (innerWidth > 560 || node.matches(".cycle-label--band")) faults.push("the label " + named(node) + " is not drawn");
+    }
+    const [segments, there] = [labels.filter(isSegment).length, drawn.filter(isSegment).length];
+    if (innerWidth >= 1200 && there * 2 < segments) faults.push("only " + there + " of " + segments + " segments have their figure");
+    return faults;
+  }, PANEL);
+}
+
+// The ways a label can stand wrong, each of which `labelFaults` must name.
+async function labelAttacks(page, tag, viewport, errors) {
+  const attacks = [
+    ["stands over", "band.parentNode.appendChild(band.cloneNode(true))"],
+    ["leaves the plot", "band.querySelectorAll('tspan').forEach((part) => part.setAttribute('x', 0)); band.setAttribute('text-anchor', 'middle')"],
+    ["is not drawn", "band.setAttribute('visibility', 'hidden')"]
+  ];
+  if (viewport.width <= 560) {
+    attacks.push(
+      ["% of the plot's width", "band.querySelector('tspan').append(' und noch ein langer Name')"],
+      ["hides the course", "const p = course.points.getItem(Math.floor(course.points.numberOfItems * 0.9)); band.setAttribute('y', p.y + 8); band.setAttribute('text-anchor', 'end'); band.querySelectorAll('tspan').forEach((part) => part.setAttribute('x', p.x)); course.setAttribute('points', Array.from({ length: 60 }, (_, i) => p.x - 300 + 5 * i + ',' + p.y).join(' '))"]
+    );
+  }
+  for (const [words, change] of attacks) {
+    const undo = await page.evaluateHandle(
+      ([panel, change]) => {
+        const svg = document.querySelector(panel + " svg.security-chart");
+        const layer = svg.querySelector("g.cycle-layer--front");
+        const course = svg.querySelector("polyline.quote-line");
+        const before = [layer.innerHTML, course.getAttribute("points")];
+        new Function("band", "course", change)(layer.querySelector("text.cycle-label--band"), course);
+        return () => {
+          layer.innerHTML = before[0];
+          course.setAttribute("points", before[1]);
+        };
+      },
+      [PANEL, change]
+    );
+    const named = await labelFaults(page);
+    if (!named.some((fault) => fault.includes(words))) errors.push(tag + ": a label that " + words + " is not named (" + named.join("; ") + ")");
+    await undo.evaluate((back) => back());
+  }
+}
+
 // `check` in Inter and in DejaVu Sans (fonts.js); answers the measure in
 // the page's own font.
 async function checkFonts(page, tag, viewport, privacy, errors) {
   const [own] = await eachFont(page, async (font) => {
     const m = await measure(page);
     check(tag + " " + font.name, m, viewport, privacy, errors);
+    for (const fault of await labelFaults(page)) errors.push(tag + " " + font.name + ": " + fault);
     return m;
   });
   return own;
@@ -184,6 +286,14 @@ async function walk(browser, theme, viewport, privacy, errors) {
   const desk = viewport.width >= 1200 && !privacy;
   if (desk) await checkRead(page, tag + " bar", "[data-role='cycle-bar']", errors);
 
+  // The range „Zyklus“, where the bands stand beside the course.
+  await click(page, PANEL + " button[phx-click='set_detail_range'][phx-value-range='CYCLE']");
+  await page.waitForSelector(PANEL + " button[phx-value-range='CYCLE'].is-active");
+  await checkFonts(page, tag + " Zyklus", viewport, privacy, errors);
+  if (shots) await page.screenshot({ path: path.join(shots, tag.replace(/ /g, "-") + "-cycle.png"), fullPage: true });
+  await click(page, PANEL + " button[phx-click='set_detail_range'][phx-value-range='MAX']");
+  await page.waitForSelector(PANEL + " button[phx-value-range='MAX'].is-active");
+
   await click(page, "#cycle-line-top_top");
   await page.waitForSelector(PANEL + " g.cycle-cone[data-line='top_top']");
   await checkFonts(page, tag + " Top – Top", viewport, privacy, errors);
@@ -241,16 +351,67 @@ async function walk(browser, theme, viewport, privacy, errors) {
   await leave(context);
 }
 
+// The names alone, in „Zyklus“, „Max“ with every line on, and „Ausgerichtet“.
+async function labelWalk(browser, theme, viewport, errors) {
+  const tag = theme + " " + viewport.width;
+  const context = await browser.newContext({ viewport, locale: "de-DE" });
+  await context.addInitScript((th) => localStorage.setItem("portfolixir-theme", th), theme);
+  const page = await context.newPage();
+  await visit(page, url + "&cycles=1");
+  await settle(page);
+  const look = async (step) => {
+    await eachFont(page, async (font) => {
+      for (const fault of await labelFaults(page)) errors.push(tag + " " + step + " " + font.name + ": " + fault);
+    });
+    const shots = process.env.CYCLE_CHART_SHOTS;
+    if (shots) await (await page.$(PANEL + " svg.security-chart")).screenshot({ path: path.join(shots, ["labels", theme, viewport.width, step].join("-") + ".png") });
+  };
+  await page.waitForSelector(PANEL + " button[phx-value-range='CYCLE'].is-active");
+  await look("Zyklus");
+  if (theme === "light") await labelAttacks(page, tag, viewport, errors);
+  // The exported file shows the names the screen does, where it does.
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("[data-chart-export='svg']")]);
+  const names = await page.evaluate(
+    ([panel, text]) => {
+      const shown = (root) =>
+        Array.from(root.querySelectorAll("text.cycle-label, text.cycle-label > tspan"))
+          .filter((node) => node.getComputedTextLength() > 0 && getComputedStyle(node).visibility !== "hidden" && !(node.matches("text") && node.children.length > 0))
+          .map((node) => node.textContent.trim());
+      const drawn = document.createElement("div");
+      drawn.attachShadow({ mode: "open" }).innerHTML = text.replace(/^<\?xml[^>]*>/, "");
+      document.body.append(drawn);
+      const pair = [shown(document.querySelector(panel + " svg.security-chart")), shown(drawn.shadowRoot)];
+      drawn.remove();
+      return pair.map((list) => list.join(" | "));
+    },
+    [PANEL, fs.readFileSync(await file.path(), "utf8")]
+  );
+  if (names[0] === "" || names[0] !== names[1]) errors.push(tag + ": the exported file names „" + names[1] + "“, the screen „" + names[0] + "“");
+  for (const line of ["top_top", "low_low"]) {
+    await click(page, "#cycle-line-" + line);
+    await page.waitForSelector("#cycle-line-" + line + ".is-active");
+  }
+  await look("Zyklus mit allen Strecken");
+  await click(page, PANEL + " button[phx-click='set_detail_range'][phx-value-range='MAX']");
+  await page.waitForSelector(PANEL + " button[phx-value-range='MAX'].is-active");
+  await look("Max");
+  await click(page, "#cycle-mode-aligned");
+  await page.waitForSelector("[data-role='cycle-aligned'] polyline.cycle-aligned__line");
+  await look("Ausgerichtet");
+  await leave(context);
+}
+
 (async () => {
   const browser = await launchChromium();
   const errors = [];
   try {
     for (const theme of THEMES) {
       for (const viewport of WIDTHS) {
-        await walk(browser, theme, viewport, false, errors);
+        if (mode === "labels") await labelWalk(browser, theme, viewport, errors);
+        else await walk(browser, theme, viewport, false, errors);
       }
     }
-    for (const viewport of WIDTHS) {
+    for (const viewport of mode === "labels" ? [] : WIDTHS) {
       await walk(browser, "light", viewport, true, errors);
     }
     process.stdout.write(JSON.stringify(errors.length === 0 ? { ok: true } : { ok: false, error: errors.join("; ") }) + "\n");

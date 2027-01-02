@@ -303,9 +303,9 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
   # units above the baseline.
   defp box(label) do
     lines =
-      case Floki.find(label, "tspan") do
+      case for({"tspan", _attributes, _words} = line <- Floki.children(label), do: text(line)) do
         [] -> [text(label)]
-        tspans -> Enum.map(tspans, &text/1)
+        lines -> lines
       end
 
     width = (lines |> Enum.map(&String.length/1) |> Enum.max()) * 5.4

@@ -36,6 +36,11 @@ defmodule PortfolixirWeb.Components.CycleChart do
   mark sits where the price line does. Everything outside the axis is
   clipped to the plot.
 
+  **The labels** keep 9 CSS px at every width, so how much of the plot one
+  takes is known in the browser alone: the chart's hook places them by what
+  they name (`ChartCrosshair.placeLabels`, `layout_view.ex`). The places given
+  here are for 1200 px and for a page without a script.
+
   **The range „Zyklus“** (Sprint 29 H8, ADR-0060 §11; board 07 ⑤):
   `cycle_range/1` gives its dates, from three months before the last
   confirmed halving to four months after the later end of the two bands,
@@ -606,6 +611,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
       <text
         :for={h <- @marks.halving_labels}
         class={["cycle-label", "cycle-label--halving", h.estimate? && "is-estimate"]}
+        data-halving={Date.to_iso8601(h.date)}
         x={h.x}
         y={h.y}
         text-anchor={h.anchor}
@@ -616,6 +622,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
         :for={s <- @marks.segment_labels}
         class={["cycle-label", "cycle-label--segment", "cycle-label--#{s.line}"]}
         data-line={s.line}
+        data-from={Date.to_iso8601(s.from)}
         x={s.x}
         y={s.y}
         text-anchor="middle"
@@ -630,9 +637,11 @@ defmodule PortfolixirWeb.Components.CycleChart do
         y={m.y}
         text-anchor={m.anchor}
       >
-        <tspan :for={{line, index} <- Enum.with_index(m.lines)} x={m.label_x} dy={if index == 0, do: "0", else: "1.2em"}>
-          <%= line %>
-        </tspan>
+        <tspan
+          :for={{line, index} <- Enum.with_index(m.lines)}
+          x={m.label_x}
+          dy={if index == 0, do: "0", else: "1.2em"}
+        ><%= line %></tspan>
       </text>
       <text
         :for={b <- @marks.band_labels}
@@ -647,9 +656,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
           class={index > 0 && "cycle-label__more"}
           x={b.x}
           dy={if index == 0, do: "0", else: "1.2em"}
-        >
-          <%= line %>
-        </tspan>
+        ><%= if index == 0 and line != b.name do %><%= b.name %> <tspan class="cycle-label__range"><%= String.replace_prefix(line, b.name <> " ", "") %></tspan><% else %><%= line %><% end %></tspan>
       </text>
     </g>
     """
@@ -796,7 +803,9 @@ defmodule PortfolixirWeb.Components.CycleChart do
     extremes = extremes(payload, scale)
 
     segment_labels =
-      for s <- segments, s.label_visible?, do: Map.take(s, [:line, :text]) |> Map.merge(s.label)
+      for s <- segments,
+          s.label_visible?,
+          do: Map.take(s, [:line, :from, :text]) |> Map.merge(s.label)
 
     extreme_boxes = Enum.map(extremes, &label_box(&1.label_x, &1.y, &1.anchor, &1.lines))
     band_labels = Enum.flat_map(events(payload), &band_label(&1, payload, scale, extreme_boxes))
@@ -1114,7 +1123,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
           gettext("Halving ≈ %{date} (estimate)", date: Format.date(h.date))
       end
 
-    %{x_value: h.x_value, text: text, estimate?: h.estimate?, anchor: "start"}
+    %{date: h.date, x_value: h.x_value, text: text, estimate?: h.estimate?, anchor: "start"}
   end
 
   defp band_label(%{band: nil}, _payload, _scale, _taken), do: []
@@ -1162,6 +1171,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
           x: coord(x),
           y: coord(y),
           anchor: anchor,
+          name: band_name(event.event),
           lines: lines
         }
       ]
@@ -1175,15 +1185,9 @@ defmodule PortfolixirWeb.Components.CycleChart do
     band = event.band
 
     head =
-      case event.event do
-        :next_low -> gettext("Low band")
-        :next_top -> gettext("Top band")
-      end
-
-    head =
       if PrivacyMode.on?(),
-        do: head,
-        else: head <> " " <> price_range(band.price, currency)
+        do: band_name(event.event),
+        else: band_name(event.event) <> " " <> price_range(band.price, currency)
 
     [
       head <> provisional_mark(event),
@@ -1192,6 +1196,9 @@ defmodule PortfolixirWeb.Components.CycleChart do
       state_text(event)
     ]
   end
+
+  defp band_name(:next_low), do: gettext("Low band")
+  defp band_name(:next_top), do: gettext("Top band")
 
   @doc false
   def agree_text(%{agree: %{} = agree}, currency) do

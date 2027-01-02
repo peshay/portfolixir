@@ -10918,8 +10918,20 @@ holds the toggle, the mode and the three switches.
      says „ · vorläufig“ on its first line, the one line a phone keeps.
    - Labels are 9 CSS px at every width (`--chart-upx`) over a halo in the
      frame's colour, as the axis labels are. **Under 560 px** only the
-     marks, bands, cones and each band's first line stay: a 390 px plot is
-     about 130 px tall, and the figures stand in the tables below.
+     marks, bands, cones and each band's first line stay, its name over its
+     figures: a 390 px plot is about 130 px tall, and the figures stand in
+     the tables below.
+   - **Where a label stands** *(Sprint 46, Lane C)*: the hook that draws the
+     scale places it (`ChartCrosshair.placeLabels`), by what it names and on
+     the side that covers least: never over another label or an axis value,
+     never past the plot, and rather off the course, the cones, the marks and a
+     band that is not its own. The newest cycle's choose first, the tops and
+     lows before the bands, then the halvings, then the segments. Without a
+     place a label gives up its last lines, then itself; a segment's goes before
+     it covers a mark. The exported file leaves out what the screen does.
+     *Replaced: the server placed the labels as if a unit of the drawing were a
+     pixel, which holds at 1200 px; at 690 px they lay over each other and the
+     axis. Its places remain for a page without a script.*
 4. **„Ausgerichtet“** (`[data-role=cycle-aligned]`) replaces the price
    chart: the windows laid over each other from their halving, x the
    calendar days („Tag 0“ … every 365), y the close ÷ the halving day's
