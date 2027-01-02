@@ -231,6 +231,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     for kind <- Widgets.kinds() do
       assert String.match?(kind.description, ~r/\A[A-Z][^.!?\n]{10,78}\.\z/), kind.key
       refute kind.description =~ kind.title, kind.key
+      # Which year or month it shows is its own head's to say.
+      refute kind.description =~ ~r/\b(this|last) (year|month)\b/, kind.key
 
       assert Gettext.with_locale(PortfolixirWeb.Gettext, "en", fn ->
                Widgets.description(kind.key)

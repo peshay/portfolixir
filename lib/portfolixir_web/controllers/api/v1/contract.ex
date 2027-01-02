@@ -62,8 +62,8 @@ defmodule PortfolixirWeb.Api.V1.Contract do
         "GET /api/v1/widgets (portfolixir.dashboards.list with include=widgets), " <>
           "added: widgets[].description, one English sentence that says what the widget " <>
           "shows, and widgets[].default_size, the one of its sizes in which it shows " <>
-          "everything that sentence says, never full; place a widget in it unless there " <>
-          "is a reason for another",
+          "every part of what that sentence says, never full, a long list cut to a " <>
+          "count of the rest; place a widget in it unless there is a reason for another",
         "GET /api/v1/widgets, added: widgets[].begins_with, by size the settings the " <>
           "screen gives a new item of the kind, empty for a kind that follows its " <>
           "dashboard: crash_chart begins at XL and row with period max, so it lists " <>

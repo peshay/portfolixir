@@ -6160,8 +6160,8 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   `S`, `M`, `L`, `XL`, `row`
   and `full`, smallest first; since Sprint 34 `data_quality`, `due`,
   `off_target` and `movers` take `M`), `default_size` (since Sprint 46:
-  the one of its `sizes` in which it shows everything its sentence says,
-  never `full`; the size the screen's choice opens it in, and the one to
+  the one of its `sizes` in which it shows every part of what its sentence
+  says, never `full`, a long list cut to a count of the rest; the size the screen's choice opens it in, and the one to
   place it in unless there is a reason for another), `begins_with` (since
   Sprint 46: by size the `settings` the screen gives a new item, `{}` for a kind
   that follows its dashboard; `crash_chart` begins at `XL` and `row` with the
@@ -6187,8 +6187,8 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   too, its tables as rows on a narrow tile: no kind draws a compact form,
   and the field keeps its value).
 - `groups`: `{key, title}` in order (`overview`, `performance`,
-  `allocation`, `risk`, `analyses` and, since Sprint 42, `tax`, titled
-  "Taxes", and since Sprint 45 `cashflow`, titled "Cash flow").
+  `allocation`, `risk`, `analyses`, since Sprint 45 `cashflow`, titled
+  "Cash flow", and since Sprint 42 `tax`, titled "Taxes").
 
 **The four kinds of Sprint 42** (ADR-0062's amendments of 2026-12-13,
 point 2, and of 2026-12-17; the contract's entry 41, additive) each take
@@ -6479,7 +6479,7 @@ the previous name, layout or place back restores them.
 `portfolixir.dashboards.delete` takes `id` and `dry_run`; it is admin.
 The companion checks a layout's shape before any request (an item's keys,
 a size among `S`, `M`, `L`, `XL` and `row`, `col` 1 to 12, a `mode`, a
-`level` and a `depth` from their lists, at most 40 items, a name of at most 60 characters) and takes an item's `title` and `source` as
+`level`, a `depth` and a `form` from their lists, at most 40 items, a name of at most 60 characters) and takes an item's `title` and `source` as
 `get` answers them without sending them, so `get`, a change and `put` is
 one round trip; the API checks the rest and its refusals
 reach the agent as the tool's error, a stale `lock_version`'s `409` with

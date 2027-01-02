@@ -6101,8 +6101,8 @@ const declaredTools: DeclaredTool[] = [
     "List dashboards and widgets",
     "Which dashboards are there, and what can stand on one? data.dashboards in menu order, " +
       "then templates (key), data.periods (the operator's own, as saved:<id>) and data.quick. " +
-      "To write one, include=widgets: data.widgets is the catalogue of " +
-      "widget kinds with their sizes, periods and scope, the grid and the limits.",
+      "To write one, include=widgets: data.widgets is the catalogue, each kind with " +
+      "sizes, periods, scope and begins_with (a new item's settings).",
     dashboardsListSchema,
     dashboardsListZ
   ),
