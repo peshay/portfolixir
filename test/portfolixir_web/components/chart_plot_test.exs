@@ -552,13 +552,15 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
   #   its title, and a small one beside a large one is still to be seen.
   # - The hairlines stand at round values, both ways without a sign; a count's
   #   are whole. The dates stand under the middle of their months.
+  # - An axis in thousands or millions shows its values divided, and no bar
+  #   changes: the words over the chart name the unit.
   # - In the privacy mode an axis of amounts shows no value, one of counts does.
   test "months draw their amounts over and under one zero line" do
-    draw = fn unit, months ->
-      assigns = %{unit: unit, months: months}
+    draw = fn unit, months, per ->
+      assigns = %{unit: unit, months: months, per: per}
 
       ~H"""
-      <ChartPlot.month_bars id="b" label="Je Monat" unit={@unit} months={@months} />
+      <ChartPlot.month_bars id="b" label="Je Monat" unit={@unit} months={@months} per={@per} />
       """
       |> rendered_to_string()
       |> Floki.parse_fragment!()
@@ -574,7 +576,7 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
       month.(~D[2026-03-01], "1500", "1000")
     ]
 
-    doc = draw.(:money, months)
+    doc = draw.(:money, months, 1)
     assert texts(doc, ".chart-plot__value") == ["1.000", "0", "1.000", "2.000", "3.000"]
     assert length(Floki.find(doc, "line.chart-plot__rule.is-zero")) == 1
 
@@ -594,6 +596,15 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
              {"down", "803.33", "750.00", "60.00", "250.00"}
            ]
 
+    for {per, values} <- [
+          {1_000, ["1", "0", "1", "2", "3"]},
+          {2_000, ["0,5", "0,0", "0,5", "1,0", "1,5"]}
+        ] do
+      divided = draw.(:money, months, per)
+      assert {per, texts(divided, ".chart-plot__value")} == {per, values}
+      assert bars.(divided) == bars.(doc)
+    end
+
     assert texts(doc, "[data-role='plot-month'] title") ==
              ["2026-01-01", "2026-02-01", "2026-03-01"]
 
@@ -602,7 +613,7 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     assert doc |> Floki.find(".chart-plot__date") |> Floki.attribute("style") |> hd() ==
              "left: 16.67%"
 
-    small = draw.(:money, [month.(~D[2026-01-01], "90000", "1")])
+    small = draw.(:money, [month.(~D[2026-01-01], "90000", "1")], 1)
     assert [{"up", _, _, _, _}, {"down", _, _, _, "0.01"}] = bars.(small)
     assert small |> Floki.find(".is-least") |> Floki.attribute("data-side") == ["down"]
     assert Floki.find(doc, ".is-least") == []
@@ -610,13 +621,13 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     # A year's name stands under its January, and none over the tile's edge.
     years = for n <- 0..36, do: month.(Date.shift(~D[2024-01-01], month: n), "1", "0")
 
-    assert texts(draw.(:money, years), ".chart-plot__date") == ["2024", "2025", "2026"]
+    assert texts(draw.(:money, years, 1), ".chart-plot__date") == ["2024", "2025", "2026"]
 
     counts = [month.(~D[2026-01-01], "7", "3")]
-    assert texts(draw.(:count, counts), ".chart-plot__value") == ["5", "0", "5", "10"]
+    assert texts(draw.(:count, counts, 1), ".chart-plot__value") == ["5", "0", "5", "10"]
 
     PrivacyMode.put(true)
-    assert texts(draw.(:money, months), ".chart-plot__value") == []
-    assert texts(draw.(:count, counts), ".chart-plot__value") == ["5", "0", "5", "10"]
+    assert texts(draw.(:money, months, 1), ".chart-plot__value") == []
+    assert texts(draw.(:count, counts, 1), ".chart-plot__value") == ["5", "0", "5", "10"]
   end
 end

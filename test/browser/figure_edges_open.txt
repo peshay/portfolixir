@@ -76,6 +76,6 @@ top_holdings: -
 
 total_value: -
 
-trading_activity: row
+trading_activity: -
 
 wealth_key_figures: -

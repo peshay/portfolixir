@@ -433,6 +433,11 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   attr(:unit, :atom, required: true, doc: "`:money` or `:count`")
   attr(:steps, :integer, default: @y_ticks, doc: "about how many steps the values take")
 
+  attr(:per, :integer,
+    default: 1,
+    doc: "what an amount on the axis is divided by: the words over the plot name the thousand"
+  )
+
   @doc """
   The months of a period, each with a bar over the zero line and one under it,
   on one scale (ADR-0063 §2), in the frame of `frame/1`. Its values carry no
@@ -463,7 +468,11 @@ defmodule PortfolixirWeb.Components.ChartPlot do
 
     ticks =
       for value <- values,
-          do: %{y: y.(value), text: bare_text(value, step, unit), zero: value == 0.0}
+          do: %{
+            y: y.(value),
+            text: bare_text(value / assigns.per, step / assigns.per, unit),
+            zero: value == 0.0
+          }
 
     assigns =
       assign(assigns,

@@ -14181,12 +14181,14 @@ line.
   the tooltip. A bar takes 64 % of it, and one under a hundredth of the plot
   keeps a line of 1 px, so a small trade beside a large one is still seen.
 - **A count's hairlines are whole.**
-- **An M under a warning's line** in a dashboard of less than 840 px is a
-  miniature, the bars without their axes: its head takes two lines there.
+- **An M** in a dashboard of less than 840 px is a miniature, the bars without
+  the axis of their values, and under a warning's line without the months' names
+  too: its head takes two lines there.
 - **Its table lists the months with a buy or a sell**, a zero in one the quiet dash of
   the Cash flow sections, and a line under it counts the months left out.
-- **The sums stand in words over the plot** with the bars' swatches, which are its
+- **The sums stand over the plot** with the bars' swatches, which are its
   legend. The same gate measures them, the plot's height and both colours' 3:1.
+  *(How an L draws them: Sprint 46 W8, see „The wealth widgets“.)*
 
 ## Amendment 2027-01-01 — A total is drawn once *(Sprint 45, #1620; ADR-0062's amendment of 2027-01-01)*
 
@@ -14300,7 +14302,9 @@ Each asks the width of its own place with a container query, never the window's.
   one to three figures in as many, four two by two and from 480 px side by side, five and six three a
   line. A label that wraps keeps every figure of its line at one height; a
   column grows with its figure rather than cut it. Under 280 px, an S, each is a
-  row, its figure at the right edge. Up to six; more are a list.
+  row, its figure at the right edge. Up to six; more are a list. A figure whose
+  bars a chart under the grid draws has their colour before its label (`mark`), a
+  swatch of 10 px, and the chart has no legend of its own.
 - **A list whose entries have several figures** (`entries/1`), for an M and up:
   - **From 564 px of room, a tile of 600, a table**: its head in the muted
     surface with the units, 13 px, a hairline over each entry, a sum as its foot
@@ -14503,3 +14507,14 @@ Each asks the width of its own place with a container query, never the window's.
   another is pressed or reached with the arrows, and its cell carries a strong
   outline; a muted line names the months in part. „Farbe: Rendite des
   Monats“ and the switch „% · €“ stand over the table. L draws six years.
+- **„Handelsaktivität“** (⑧): the sums of the buys and the sells are the first two
+  key figures and the chart's legend, each with the swatch of its bars
+  (`.chart-key`, `mark` on `Figures.key_figures/1`), beside the fees and the taxes;
+  the deliveries in and out join them only where there were any, both then, so four
+  or six stand and no line holds one alone. Over the plot a line says what the axis
+  is in, „Je Monat, Tsd. EUR“, with the switch beside it: from 10,000 in a month on
+  the axis counts in thousands, from a million on in millions
+  (`ChartPlot.month_bars/1`'s `per`), so its values leave the bars their width on a
+  phone. In the privacy mode the line names the currency alone, since a thousand
+  would say how large the hidden amounts are. Under the plot one line says which
+  way is which. The M keeps its switch in the head and its sums on one line.

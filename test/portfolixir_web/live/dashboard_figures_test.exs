@@ -112,6 +112,24 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
       assert texts(doc, "[data-role='result'] dt") == ["Ergebnis"]
     end
 
+    # Acceptance criteria (Sprint 46 W8; board 01 ⑧):
+    # - A figure whose bars a chart beside it draws carries their colour before
+    #   its label, so the two need no legend; a screen reader is spared it.
+    test "a figure a chart draws has the chart's colour before its label" do
+      assigns = %{}
+
+      doc =
+        drawn(~H"""
+        <Figures.key_figures label="Handel">
+          <:figure label="Käufe EUR" mark="is-buy">51.638</:figure>
+          <:figure label="Gebühren EUR">158</:figure>
+        </Figures.key_figures>
+        """)
+
+      assert texts(doc, "dt:has(.chart-key.is-buy[aria-hidden='true'])") == ["Käufe EUR"]
+      assert length(Floki.find(doc, ".chart-key")) == 1
+    end
+
     test "the columns of every count leave no value alone in a line" do
       for {count, narrow, wide} <- [
             {1, 1, 1},

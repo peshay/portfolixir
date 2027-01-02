@@ -20,7 +20,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, exact: 2, open: 2, settle: 1, text: 2]
+    only: [attribute: 3, document: 1, heard: 2, open: 2, settle: 1, text: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -46,7 +46,8 @@ defmodule PortfolixirWeb.DashboardPageTest do
     "#{name} #{Format.money(Decimal.new(data["total_with_cash"]))} EUR"
   end
 
-  defp drawn_total(view, uid \\ ""), do: exact(view, "#dashboard-wealth-card" <> uid)
+  defp drawn_total(view, uid \\ ""),
+    do: view |> heard("#dashboard-wealth-card" <> uid) |> List.first()
 
   defp foot(view, uid \\ ""),
     do: text(view, "#dashboard-wealth#{uid} [data-role='widget-scope']")

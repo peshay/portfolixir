@@ -560,8 +560,8 @@ Widget zeigt.
 
 Was in jedem Monat des Zeitraums über dem Dashboard gekauft und verkauft
 wurde: die Käufe nach oben, die Verkäufe nach unten, auf einer Skala,
-beide Summen in Worten darüber. Der Schalter im Kopf, „Volumen · Anzahl“,
-zeigt Balken und Summen als Stückzahl mal Kurs oder als Zahl der
+beide Summen darüber in den Farben der Balken. Der Schalter „Volumen ·
+Anzahl“ zeigt Balken und Summen als Stückzahl mal Kurs oder als Zahl der
 Buchungen; gespeichert wird davon nichts. Der Tooltip eines Balkens hat
 beide Zahlen seines Monats.
 
@@ -572,12 +572,15 @@ Steuern sind in keiner der beiden Summen. Ein- und Auslieferungen sind
 eigens gezählt; ein Split und ein Übertrag zwischen zwei Depots kommen
 nicht vor.
 
-**M** zeigt die Summen in ganzen Einheiten und die Balken; **L** hat die
-Summen auf den Cent und dazu Gebühren, Steuern und Lieferungen; **Zeile**
-und die volle Größe haben die Monate auch in einer Tabelle, unter „Daten
-als Tabelle“: jeden mit einem Kauf oder Verkauf, und eine Zeile sagt,
-wie viele fehlen. „Buchungen bearbeiten →“ führt zur Liste, in der eine
-Buchung korrigiert wird.
+**M** zeigt die beiden Summen in einer Zeile und die Balken. **L** hat
+die Summen als Kennzahlen mit Gebühren und Steuern, und mit den
+Lieferungen, wenn es welche gab; eine Zeile über den Balken sagt neben dem
+Schalter, worin die Achse zählt: in der Währung, in Tausend oder in
+Millionen. Beträge stehen in ganzen Einheiten, ihr Tooltip hat sie auf den
+Cent. **Zeile** und die volle Größe haben die Monate auch in einer Tabelle
+auf den Cent, unter „Daten als Tabelle“: jeden mit einem Kauf oder
+Verkauf, und eine Zeile sagt, wie viele fehlen. „Buchungen bearbeiten →“
+führt zur Liste, in der eine Buchung korrigiert wird.
 
 **Quelle:**
 

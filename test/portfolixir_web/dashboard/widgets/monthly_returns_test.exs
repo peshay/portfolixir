@@ -248,7 +248,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
              "04.2025: #{Format.in_percent(signed("-0.4"))}, #{amount("-41.26")} EUR"
 
     named = &text(&1, "[data-role='months-partial']")
-    assert named.(drawn) == said("%{month} is a month in part.", month: "Mär 2025")
+    assert named.(drawn) == said("Month in part: %{month}.", month: "Mär 2025")
     assert text(drawn, "[data-role='months-foot']") == "ganze Jahre"
 
     both =
@@ -257,7 +257,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
       |> draw("L", "percent")
 
     assert named.(both) ==
-             said("%{first} and %{last} are months in part.", first: "Mär 2025", last: "Mai 2025")
+             said("Months in part: %{first} and %{last}.", first: "Mär 2025", last: "Mai 2025")
 
     whole = %{3 => {"0.021", "204.5"}} |> card() |> draw("L", "percent")
     assert Floki.find(whole, "[data-role='months-partial']") == []

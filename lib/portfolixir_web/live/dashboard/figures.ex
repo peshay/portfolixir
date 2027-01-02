@@ -63,6 +63,10 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     attr(:line, :any, doc: "a line under it: what it is against, since when")
     attr(:tone, :atom, doc: "`Format.displayed_sign/2`'s answer, which colours it")
     attr(:role, :string, doc: "the `data-role` of the figure with its label and line")
+
+    attr(:mark, :string,
+      doc: "the class that colours the swatch before its label: the bars of a chart beside it"
+    )
   end
 
   @doc """
@@ -80,7 +84,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     <div class="figure-grid" {@rest}>
       <dl class="figure-grid__cells" aria-label={@label} data-narrow={@narrow} data-wide={@wide}>
         <div :for={figure <- @figure} class="figure-grid__cell" data-role={figure[:role]}>
-          <dt><%= figure.label %></dt>
+          <dt><span :if={figure[:mark]} class={["chart-key", figure.mark]} aria-hidden="true"></span><%= figure.label %></dt>
           <dd class={tone_class(figure[:tone])} data-figure><%= render_slot(figure) %></dd>
           <dd :if={figure[:line]} class="figure-grid__line"><%= figure.line %></dd>
         </div>

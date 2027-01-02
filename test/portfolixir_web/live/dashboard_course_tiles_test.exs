@@ -38,7 +38,6 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       attribute: 3,
       classes: 2,
       document: 1,
-      exact: 2,
       heard: 2,
       lines: 2,
       node!: 2,
@@ -99,7 +98,8 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   defp money(value), do: Format.money(Decimal.new(value)) <> " EUR"
   defp signed(value), do: Format.signed_decimal(Decimal.new(value), 2) <> " EUR"
 
-  defp slot(view, tile, name), do: exact(view, tile <> " [data-slot='#{name}']")
+  defp slot(view, tile, name),
+    do: view |> heard(tile <> " [data-slot='#{name}']") |> Enum.join(" ")
 
   # The colour of the return.
   defp sign(view, tile), do: classes(view, tile <> " [data-role='performance-ttwror']")
@@ -204,13 +204,13 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       {money_weighted, key} = weighted
 
       expected = [
-        {"Result · " <> label, signed(read["result"])},
+        {"Result · " <> label, Format.signed_decimal(Decimal.new(read["result"]), 2)},
         {money_weighted, signed_percent(read[key])},
         {"Cash quote", Format.percentage(Decimal.new(valuation["cash_quote"]))}
       ]
 
-      assert {label, companions(view, medium)} == {label, expected}
-      assert {label, companions(view, large)} == {label, expected}
+      assert {label, key_figures(view, medium)} == {label, expected}
+      assert {label, key_figures(view, large)} == {label, expected}
 
       drawn = view |> node!(medium) |> Floki.filter_out(".widget__head")
       assert Floki.find(drawn, "svg") == [], label

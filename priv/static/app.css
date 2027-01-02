@@ -17009,9 +17009,9 @@ th .table-sort.dips-sort {
 }
 
 /* --- S45 H5 begin --- */
-/* „Handelsaktivität“ (board ux-design-2027-01-01-sprint45/01 ②): the sums in
-   words over the plot, which takes what its tile leaves it; under a dashboard
-   of 660 px, and in „Zeile“, it has a height of its own. */
+/* „Handelsaktivität“ (board ux-design-2027-01-01-sprint46/01 ⑧): the sums over
+   the plot, which takes what its tile leaves it; under a dashboard of 660 px, and
+   in „Zeile“, it has a height of its own. */
 .trading {
   display: flex;
   flex-direction: column;
@@ -17031,6 +17031,16 @@ th .table-sort.dips-sort {
   display: inline;
 }
 
+/* On a phone a month's figures are a line each, its name left and it at the
+   right edge. */
+@container dashboard (width < 442px) {
+  .dashboard-grid > .dashboard-widget.widget--row .trading table[data-rows] > tbody > tr > [data-label] {
+    display: flex;
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+}
+
 .trading__sums {
   display: flex;
   flex-wrap: wrap;
@@ -17040,14 +17050,6 @@ th .table-sort.dips-sort {
 
 .trading__sum {
   white-space: nowrap;
-}
-
-.trading__swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: var(--space-1);
-  border-radius: 2px;
 }
 
 .trading > .trading__plot {
@@ -17073,6 +17075,12 @@ th .table-sort.dips-sort {
     min-height: 0;
   }
 
+  /* An L's rows grow with it under 900 px: six figures and a finger's switch
+     take their room there and not the plot's. */
+  .dashboard-widget[data-size="L"]:not(.is-full) .trading > .trading__plot {
+    min-height: 132px;
+  }
+
   /* An M's head takes two lines under 400 px: its sums stand close over the
      plot, so the plot keeps its height there too. */
   .dashboard-widget[data-size="M"]:not(.is-full) .trading {
@@ -17084,11 +17092,13 @@ th .table-sort.dips-sort {
     font-size: 12px;
   }
 
-  /* With a warning's line in its foot as well, such an M is a miniature: the
-     bars without their axes. The sums stand over them, and a month's tooltip
-     names it with its figures. */
+  /* Such an M is a miniature: its bars are too low for an axis of values, whose
+     texts would lie over each other, and with a warning's line in its foot for
+     the months' names too. The sums stand over them, and a month's tooltip names
+     it with its figures. */
   @container dashboard (width < 840px) {
-    .dashboard-widget[data-size="M"]:not(.is-full):has([data-role="trading-excluded"]) :is(.chart-plot__x, .chart-plot__y) {
+    .dashboard-widget[data-size="M"]:not(.is-full) .trading__plot .chart-plot__y,
+    .dashboard-widget[data-size="M"]:not(.is-full):has([data-role="trading-excluded"]) .chart-plot__x {
       display: none;
     }
   }
@@ -19250,7 +19260,7 @@ th .table-sort.dips-sort {
   .widget-bar,
   .widget-bar__fill,
   .years-plot__swatch,
-  .trading__swatch {
+  .chart-key {
     forced-color-adjust: none;
   }
 }
@@ -19449,11 +19459,11 @@ th .table-sort.dips-sort {
   stroke: var(--chart-sell);
 }
 
-.trading__swatch.is-up {
+.chart-key.is-buy {
   background: var(--chart-buy);
 }
 
-.trading__swatch.is-down {
+.chart-key.is-sell {
   background: var(--chart-sell);
 }
 /* --- S45 H5 end --- */
@@ -23795,6 +23805,15 @@ html:has(.dashboard-footbar.is-editing) {
   border-radius: 3px;
 }
 
+/* The same before a figure's label, for the bars of a chart under the grid. */
+.chart-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-1);
+  border-radius: 3px;
+}
+
 /* „Kennzahlen“ as „Zeile“: the total with its returns and the way to it, and
    what it consists of. In a place of 564 px (a tile of 600) side by side, in
    a narrower one under each other. */
@@ -24013,6 +24032,8 @@ html:has(.dashboard-footbar.is-editing) {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
+  /* Two lines are no higher than the switch beside them. */
+  line-height: 1.2;
   text-wrap: balance;
 }
 
