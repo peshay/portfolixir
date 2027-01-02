@@ -145,6 +145,8 @@ async function windowShot(page, file) {
 // the top bar.
 async function windowShotAt(page, file, selector) {
   await page.setViewportSize({ width: WIDTH, height: HEIGHT });
+  // A widget is drawn once its read is back.
+  await page.waitForSelector(selector, { timeout: 30_000 });
   await page.evaluate((target) => {
     const element = document.querySelector(target);
     if (!element) throw new Error(`no ${target} on ${location.pathname}`);

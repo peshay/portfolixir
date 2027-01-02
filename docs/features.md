@@ -43,7 +43,7 @@ rules of every chart and table below.
 
 {% include screenshot.html name="lookup-wealth" alt="The dashboard Holdings beside the menu: the key figures with the bar of what the wealth consists of and the value bridge, and the data notes under them, with the view and the period above" caption="The key figures of the dashboard Holdings, for the view and the period you choose." %}
 
-{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, the four lines not attributed to a position and the sum row" caption="Contribution by position: each row adds up by hand, and the rows add up to the period's result." width="1220" height="1099" %}
+{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions, the four lines not attributed to a position and the sum row" caption="Contribution by position: each row adds up by hand, and the rows add up to the period's result." width="1220" height="1099" %}
 
 ### The calculation breakdown: which position made how much
 
@@ -235,7 +235,7 @@ pages [Audit journal](/handbook/audit-journal.html) and
 
 {% include screenshot.html name="lookup-audit-journal" alt="The Audit journal with its filters above a list of entries, the newest first." caption="The journal: every change, the newest first, filtered by what you look for." %}
 
-{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the risk figures." caption="Your own rules and their findings, over the risk metrics with the series they are measured on." %}
+{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the risk figures." caption="Your own rules and their findings, over the risk figures; the ⓘ names the series they are measured on." %}
 
 ### Figures that say how they were computed
 

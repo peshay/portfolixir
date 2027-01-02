@@ -883,7 +883,7 @@ konnten: bei einer Währung, die die EZB nicht veröffentlicht, bei Geld vor
 1999 oder auf einer Instanz, die sie noch nicht geholt hat (kein Netzwerk,
 Hintergrund-Downloads abgeschaltet).
 
-{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen mit ihren Balken, Alle 42 anzeigen, die vier Posten ohne Position, die Summenzeile und ein Hinweis auf die Positionen, die an einigen Tagen null zählten" width="1220" height="1117" %}
+{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen, Alle 42 anzeigen, die vier Posten ohne Position, die Summenzeile und ein Hinweis auf die Positionen, die an einigen Tagen null zählten" width="1220" height="1099" %}
 
 *Beitrag je Position auf dem synthetischen Demo-Datensatz.*
 
@@ -1324,9 +1324,9 @@ weitere Kennzahlen gemeinsam:
   Handelsgebühren und -steuern des Zeitfensters als Geld, das am Ende des
   Tages hinausgeht, statt als Verlust gewertet werden;
 - **Transaktionskosten** — deren Summe in der Basiswährung;
-- **Wieder eingespielt?** — *Ja*, wenn die echte Rendite bereits vor der
+- **Wieder verdient?** — *Ja*, wenn die echte Rendite bereits vor der
   eingefrorenen liegt; *Noch nicht*, mit dem verbleibenden Abstand, wenn sie
-  vor Kosten vorne liegt und nach Kosten nicht; und *Auch vor Kosten zurück*,
+  vor Kosten vorne liegt und nach Kosten nicht; und *Nein, auch ohne Kosten im Rückstand*,
   wenn die Kosten nicht der Grund sind und sich die Änderungen aus eigener
   Kraft nicht ausgezahlt haben.
 

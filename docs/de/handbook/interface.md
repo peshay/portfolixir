@@ -172,13 +172,13 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 
 {% include screenshot.html name="dashboard" alt="Das Menü auf einem breiten Fenster: Dashboards mit den acht, mit denen eine Instanz beginnt, Entdecken mit Wertpapiere, Nachrichten und Alle Widgets, Pflege am Fuß, neben dem Dashboard Überblick" width="1440" height="2160" %}
 
-{% include screenshot.html name="widgets" alt="Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips" width="1440" height="2371" %}
+{% include screenshot.html name="widgets" alt="Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips" width="1440" height="2458" %}
 
 {% include screenshot.html name="new-dashboard" alt="Neues Dashboard: Leer beginnen neben den Vorlagen, wie die heutigen Seiten und nach Themen, darüber der Dialog Leeres Dashboard mit dem Namen und Anlegen" %}
 
 | Ein Telefon hochkant: die Tab-Leiste | Mehr geöffnet | Ein Telefon quer: die Seitenleiste |
 |---|---|---|
-| {% include screenshot.html name="phone-tabbar" alt="Der Überblick bei 393 px mit der Tab-Leiste Dashboards, Wertpapiere, Nachrichten, Mehr am Fuß" width="393" height="852" %} | {% include screenshot.html name="phone-more" alt="Das Blatt Mehr über der Tab-Leiste: Vermögen und Alle Widgets unter Entdecken, die fünf Seiten der Pflege" width="393" height="852" %} | {% include screenshot.html name="phone-rail" alt="Der Überblick bei 844 × 390 mit den vier Einträgen als Leiste am Rand" width="844" height="390" %} |
+| {% include screenshot.html name="phone-tabbar" alt="Der Überblick bei 393 px mit der Tab-Leiste Dashboards, Wertpapiere, Nachrichten, Mehr am Fuß" width="393" height="852" %} | {% include screenshot.html name="phone-more" alt="Das Blatt Mehr über der Tab-Leiste: Alle Widgets unter Entdecken, die fünf Seiten der Pflege" width="393" height="852" %} | {% include screenshot.html name="phone-rail" alt="Der Überblick bei 844 × 390 mit den vier Einträgen als Leiste am Rand" width="844" height="390" %} |
 
 *Die Screens auf dem synthetischen Demo-Datensatz (`priv/demo`), in der
 deutschen Oberfläche.*
