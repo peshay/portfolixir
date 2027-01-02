@@ -477,6 +477,100 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
     end
   end
 
+  # User story (Sprint 46, lane P; board 03 ⑥):
+  # As the operator with values that each have a line of their own, a limit, a
+  # threshold or a target,
+  # I want both figures in columns and the bar with its stroke beside them,
+  # so that I see which value is over its line without reading a sentence.
+  #
+  # Acceptance criteria:
+  # - It is a table named for what it lists: a head with the names', the
+  #   figures' and the last column's words, a row per entry whose name is the
+  #   row's head, what is to know of it under the name.
+  # - Each figure's cell carries its column's words, so what reads a cell alone
+  #   knows the unit that stands in the head.
+  # - The bar stands in a cell a screen reader does not meet, and its column
+  #   has no head.
+  # - Without words for its head there is no last column.
+  # - A figure that stands below the others on a phone takes no column there:
+  #   the list says how many do.
+  describe "measured/1" do
+    @rules [
+      %{id: 4, name: "Größte Position", note: "Gewicht", value: "18.1", limit: "20"},
+      %{id: 8, name: "Cash mindestens", note: nil, value: "3.2", limit: "5"}
+    ]
+
+    defp measured(tag_label) do
+      assigns = %{rows: @rules, tag_label: tag_label}
+
+      drawn(~H"""
+      <Figures.measured id="rules" label="Eigene Regeln" name_label="Regel" rows={@rows} row_id={& &1.id} tag_label={@tag_label}>
+        <:name :let={row}>{row.name}</:name>
+        <:note :let={row}>{row.note}</:note>
+        <:figure :let={row} label="Gemessen %">{row.value}</:figure>
+        <:figure :let={row} label="Grenze %" quiet>{row.limit}</:figure>
+        <:bar :let={row}>
+          <Figures.target_bar value={Decimal.new(row.value)} target={Decimal.new(row.limit)} scale={25} />
+        </:bar>
+        <:tag :let={row}>{if row.id == 8, do: "verletzt"}</:tag>
+      </Figures.measured>
+      """)
+    end
+
+    test "is a table of a value and its line, the bar beside them for the eye" do
+      doc = measured("Stand")
+
+      assert attribute(doc, "table", "aria-label") == ["Eigene Regeln"]
+
+      assert attribute(doc, "#rules", "style") == [
+               "--measured-figures: 2; --measured-beside: 2"
+             ]
+
+      assert texts(doc, "thead [role='columnheader']") ==
+               ["Regel", "Gemessen %", "Grenze %", "Stand"]
+
+      assert attribute(doc, "tbody tr", "id") == ["rules-4", "rules-8"]
+
+      assert texts(doc, "th[role='rowheader'] [data-name-slot]") == [
+               "Größte Position",
+               "Cash mindestens"
+             ]
+
+      assert texts(doc, "#rules-4 td") == ["18.1", "20", "", ""]
+      assert texts(doc, "td.measured__quiet") == ["20", "5"]
+      assert attribute(doc, "#rules-4 td.num", "data-label") == ["Gemessen %", "Grenze %"]
+      assert texts(doc, "#rules-8 td.measured__tag") == ["verletzt"]
+
+      assert attribute(doc, "tbody td.measured__bar", "aria-hidden") == ["true", "true"]
+      assert length(Floki.find(doc, "td.measured__bar .target-bar")) == 2
+    end
+
+    test "has no last column without words for its head" do
+      doc = measured(nil)
+
+      assert length(Floki.find(doc, "thead [role='columnheader']")) == 3
+      assert Floki.find(doc, ".measured__tag") == []
+    end
+
+    test "keeps a figure below the others out of a phone's columns" do
+      assigns = %{rows: @rules}
+
+      doc =
+        drawn(~H"""
+        <Figures.measured id="falls" label="Verlierer" name_label="Wertpapier" rows={@rows} row_id={& &1.id}>
+          <:name :let={row}>{row.name}</:name>
+          <:figure :let={row} label="Kursrendite %">{row.value}</:figure>
+          <:figure :let={row} label="ggü. Benchmark Pp" quiet under>{row.limit}</:figure>
+          <:bar></:bar>
+        </Figures.measured>
+        """)
+
+      assert attribute(doc, "#falls", "style") == ["--measured-figures: 2; --measured-beside: 1"]
+      assert texts(doc, "thead .measured__under") == ["ggü. Benchmark Pp"]
+      assert texts(doc, "tbody .measured__under.measured__quiet") == ["20", "5"]
+    end
+  end
+
   # User story (Sprint 46 F4; board 03 ⑥; the amendment's point 2):
   # As the operator who holds a value against its target or its limit,
   # I want one bar for the value and a stroke for the target, on the scale
@@ -518,6 +612,10 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
       assert bar(value: "18.1", target: "20") == [value: "width: 72.4%", target: "left: 80%"]
       assert bar(value: "18.1") == [value: "width: 72.4%"]
       assert bar(target: "20") == [target: "left: 80%"]
+      # A band has two ends.
+      assert bar(value: "5", target: [Decimal.new("10"), Decimal.new("20")]) ==
+               [value: "width: 20%", target: "left: 40%", target: "left: 80%"]
+
       assert bar(value: "40", target: "-3") == [value: "width: 100%", target: "left: 0%"]
     end
 

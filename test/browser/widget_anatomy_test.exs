@@ -181,7 +181,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
           "wraps its warning in a narrow column: Nicht in der Summe",
           "draws text under 12 px: Elf Pixel at 11.0 px",
           "table runs past the widget: Breite Tabelle",
-          "table runs past the widget: risk-fit-table scrolls by",
+          "table runs past the widget: measured scrolls by",
           "is not the full width"
         ] do
       assert Enum.any?(narrow, &(&1 =~ caught)), caught <> ": " <> inspect(narrow)

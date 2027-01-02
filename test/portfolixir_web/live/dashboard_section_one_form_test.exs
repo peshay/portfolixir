@@ -58,9 +58,7 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
     {"snapshots", "snapshot-list", "table[data-role='snapshot-list'][data-rows]",
      {nil, ~r/^\d{4}-\d\d-\d\d$/}, [""]},
     {"risk", "crash-section", "table.crash-windows-table[data-rows]", {nil, ~r/\d%$|^—$/},
-     ["High", "Low"]},
-    {"risk", "asset-class-limits", "table[data-rows]", {nil, ~r/^−?\d|^not computable$/u},
-     ["Observations"]}
+     ["High", "Low"]}
   ]
 
   # User story:

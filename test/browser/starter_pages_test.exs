@@ -66,10 +66,7 @@ defmodule PortfolixirWeb.Browser.StarterPagesTest do
           kind: "own_rules",
           page_root: "#policy-rules",
           parts: [
-            # The counts without the „·“ that follows the page's title (the
-            # S32 closing act: the widget's line starts with its count).
-            "[data-role='policy-rules-counts']",
-            "table.policy-findings-table tbody",
+            "[data-role='measured'] tbody",
             "[data-role='policy-rules-basis']"
           ]
         },
@@ -100,7 +97,7 @@ defmodule PortfolixirWeb.Browser.StarterPagesTest do
         %{
           kind: "top_holdings",
           page_root: "#risk-top-holdings",
-          parts: ["table.risk-top-table tbody"]
+          parts: ["table tbody"]
         },
         %{
           kind: "concentration",
@@ -143,9 +140,8 @@ defmodule PortfolixirWeb.Browser.StarterPagesTest do
   # - Each compared part reads the same, letter for letter, on the
   #   dashboard and on the page, in German at 1200 px; none is missing or
   #   empty.
-  # - At 393 px each finding of „Eigene Regeln“ names its line once: in its
-  #   own pair on the dashboard, under the measured figure on the page, whose
-  #   column „Grenze“ steps aside there.
+  # - At 393 px each finding of „Eigene Regeln“ names its line once, in its
+  #   own column, on the dashboard as on the page.
   # - The page's way back to its dashboard starts where the page's headings
   #   start, at 393 and at 1200 px, not at the edge of the window.
   # - In a rule's dialog each version is numbered once, by its label: the
@@ -172,16 +168,17 @@ defmodule PortfolixirWeb.Browser.StarterPagesTest do
                "#{starter.key}: a part is missing: #{inspect(read)}"
       end
 
-      assert mismatches(starter, read["widgets"], read["page"]) == [],
-             "#{starter.key}: #{inspect(read)}"
+      differ = mismatches(starter, read["widgets"], read["page"])
+
+      assert differ == [],
+             "#{starter.key}: #{inspect(differ)}: #{inspect({read["widgets"], read["page"]}, printable_limit: :infinity)}"
     end
 
     %{"lines" => %{"widget" => widget, "page" => page}, "versions" => versions} = found["risk"]
 
     assert widget != []
     assert Enum.map(widget, & &1["line"]) == Enum.map(page, & &1["line"])
-    for %{"line" => line, "seen" => seen} <- widget, do: assert(seen == [line])
-    for %{"line" => line, "seen" => seen} <- page, do: assert(seen == ["Grenze " <> line])
+    for %{"line" => line, "seen" => seen} <- widget ++ page, do: assert(seen == [line])
 
     assert Enum.uniq(versions["markers"]) == ["none"]
     assert versions["indent"] == "0px"

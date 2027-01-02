@@ -27,7 +27,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
       view!: 2
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
@@ -168,8 +168,8 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
              "Weight · Nordic Timber Holdings AB · Cap · Hard"
 
     assert text(breached, "bdi") == "Nordic Timber Holdings AB"
-    assert text(breached) =~ "38.3%"
-    assert text(breached, ".policy-col-line") == "10.0%"
+    assert texts(page, "#policy-findings thead th") == ["Rule", "Measured %", "Line %", "State"]
+    assert breached |> texts("td.num") |> Enum.take(2) == ["38.3", "10.0"]
     assert text(breached, ".badge") == "breached · +28.3\u00A0pp"
 
     undetermined = Floki.find(page, "#policy-findings tr[data-state='undetermined']")
@@ -304,7 +304,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
 
     save(view, %{threshold: "40"})
 
-    assert text(view, row(rule, "ok") <> " .policy-col-line") == "40.0%"
+    assert text(view, row(rule, "ok") <> " .measured__quiet") == "40.0"
 
     assert length(versions(rule)) == 2
 
@@ -366,7 +366,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     press(view, "Cancel")
 
     assert text(view, "#policy-rules-scheduled li") =~
-             "Ab nächster Woche · from #{Format.date(day(7))}"
+             "Ab nächster Woche 10.0% from #{Format.date(day(7))}"
 
     edit(view, later)
     refute has_element?(view, "#{@dialog} button", "Retire rule")
@@ -401,9 +401,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   # - On a German page the built-in trees' categories read in German in the
   #   dialog's subject control and in the rule's words, never the stored
   #   English names.
-  # - A figure never splits from its unit: value and unit are joined by a
-  #   non-breaking space, so the phone table can only break at "…".
-  test "built-in categories read in German and a figure keeps its unit", %{conn: conn} do
+  test "built-in categories read in German", %{conn: conn} do
     world = rules_world()
     Classifications.ensure_builtins()
     asset_class = Classifications.get_classification_by_key("asset_class")
@@ -430,7 +428,6 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
 
     assert text(view, "#policy-findings bdi") == "Staatsanleihe"
     refute render(view) =~ "Government bond"
-    assert text(view, "#policy-findings td.policy-col-line") == "5,0\u00A0%"
 
     view |> element("button", "Regel anlegen") |> render_click()
     options = texts(view, @form <> " select[name='rule[subject]'] option")
@@ -721,12 +718,11 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     assert words.(view, shared) == "Weight · Cash · Floor · Warning · Version in force by: Agent"
 
     for list <- ~w(scheduled retired) do
-      assert text(view, "#policy-rules-#{list} li .muted") =~
-               ~r/ · 5\.0% · Version by: Agent$/u,
-             list
-
-      assert text(view, "#policy-rules-#{list} li .muted .visually-hidden") == "Version by:",
-             list
+      line = "#policy-rules-#{list} li .policy-rules-retired__line"
+      time = "#policy-rules-#{list} li .policy-rules-retired__time"
+      assert text(view, line) == "5.0%", list
+      assert text(view, time) =~ ~r/\d · Version by: Agent$/, list
+      assert text(view, time <> " .visually-hidden") == "Version by:", list
     end
 
     edit(view, shared)

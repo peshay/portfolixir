@@ -9,7 +9,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
   import Portfolixir.DashboardFixtures, only: [item: 4]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, pairs: 1, text: 2, texts: 2]
+    only: [attribute: 3, classes: 2, document: 1, text: 2, texts: 2]
 
   alias Portfolixir.Portfolios.Risk
   alias PortfolixirWeb.Dashboard.Widget
@@ -252,19 +252,22 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
 
   # User story:
   # As the operator reading my largest names,
-  # I want each one's weight beside the threshold it is above or below,
+  # I want each one's weight beside the threshold it is above or below, and
+  # the bar with the threshold's stroke,
   # so that the mark names the lens' line and rates nothing.
   #
   # Acceptance criteria:
   # - Each row: the asset class, the weight and the read's severity, then the
-  #   threshold named: 7 % and 10 % for a single name, 25 % for an ETF.
+  #   weight and the threshold in percent as drawn, 7 and 10 for a single name
+  #   and 25 for an ETF, and the words of the mark. Every bar and stroke
+  #   stands on one scale, which ends a twentieth above the largest.
   test "a largest name is marked with the threshold it is above or below" do
     rows = [
-      {"etf", "35", "warn", {"35.0%", "above 25%"}},
-      {"etf", "24.94", "ok", {"24.9%", "below 25%"}},
-      {"equity", "10.4", "hard", {"10.4%", "above 10%"}},
-      {"equity", "9", "warn", {"9.0%", "above 7%"}},
-      {"equity", "6", "ok", {"6.0%", "below 7%"}}
+      {"etf", "35", "warn", {"35.0", "25", "above the threshold", "95.24%", "68.03%"}},
+      {"etf", "24.94", "ok", {"24.9", "25", "below the threshold", "67.86%", "68.03%"}},
+      {"equity", "10.4", "hard", {"10.4", "10", "above the threshold", "28.3%", "27.21%"}},
+      {"equity", "9", "warn", {"9.0", "7", "above the threshold", "24.49%", "19.05%"}},
+      {"equity", "6", "ok", {"6.0", "7", "below the threshold", "16.33%", "19.05%"}}
     ]
 
     holdings =
@@ -288,16 +291,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
       )
 
     drawn =
-      for row <- Floki.find(page, "tbody tr"),
-          do:
-            {text(row, "[data-lead]"), attribute(row, ".badge", "data-severity"),
-             text(row, ".badge")}
+      for row <- Floki.find(page, "tbody tr") do
+        [weight, threshold, _value] = texts(row, "td.num")
 
-    assert drawn ==
-             for(
-               {_class, _weight, severity, {weight, mark}} <- rows,
-               do: {weight, severity, mark}
-             )
+        {attribute(row, ".badge", "data-severity"),
+         {weight, threshold, text(row, ".badge"),
+          attribute(row, ".target-bar__value", "style") |> String.replace("width: ", ""),
+          attribute(row, ".target-bar__target", "style") |> String.replace("left: ", "")}}
+      end
+
+    assert drawn == for({_class, _weight, severity, drawn} <- rows, do: {severity, drawn})
+    assert texts(page, "thead th") == ["Security", "Share %", "Threshold %", "Value EUR"]
   end
 
   # User story:
@@ -310,7 +314,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
   # Acceptance criteria:
   # - The pairs stand in the read's order, each named by its two securities
   #   and led by its coefficient to two places, or by „not computable“;
-  #   „Observations“ reads those the pair had of those it needs. A stored
+  #   beside it the observations the pair had and those it needs. A stored
   #   rate that no figure can carry leaves a pair without a coefficient over
   #   enough closes.
   # - A name left out for want of an exchange rate is named.
@@ -340,17 +344,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
       draw(&RiskLens.asset_class_limits_widget/1, "asset_class_limits", "row", risk)
 
     rows =
-      for row <- Floki.find(page, "table[data-rows] tbody tr"),
-          do: {text(row, "td:first-child"), text(row, "[data-lead]"), pairs(row)}
+      for row <- Floki.find(page, "tbody tr"),
+          do:
+            {hd(texts(row, "[data-name-slot]")), hd(texts(row, ".entries__note")),
+             texts(row, "td.num")}
 
     assert rows == [
-             {"Nordic Grid AB · Helios Solar SE", "−0.43", [{"Observations", "69 / 60"}]},
-             {"Helios Solar SE · Fjord Freight ASA", "not computable",
-              [{"Observations", "4 / 60"}]},
-             {"Nordic Grid AB · Fjord Freight ASA", "0.70", [{"Observations", "60 / 60"}]},
-             {"Nordic Grid AB · Kestrel Industrial Group NV", "not computable",
-              [{"Observations", "365 / 60"}]}
+             {"Nordic Grid AB", "with Helios Solar SE", ["−0.43", "69", "60"]},
+             {"Helios Solar SE", "with Fjord Freight ASA", ["not computable", "4", "60"]},
+             {"Nordic Grid AB", "with Fjord Freight ASA", ["0.70", "60", "60"]},
+             {"Nordic Grid AB", "with Kestrel Industrial Group NV",
+              ["not computable", "365", "60"]}
            ]
+
+    assert texts(page, "thead th") == ["Pair", "Correlation", "Observations", "Minimum"]
 
     assert "Left out, no stored exchange-rate path: Fjord Freight ASA" in texts(page, "p.hint")
   end

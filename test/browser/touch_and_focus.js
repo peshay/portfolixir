@@ -342,7 +342,7 @@ async function thumb(browser) {
   const page = await ctx.newPage();
 
   await at(page, "/dashboards/" + ids.board, async () => {
-    await ring(page, "a finding's row", ".attention-item", { corner: "--radius-sm" });
+    await ring(page, "a finding's row", ".measured__link", { drawer: ".measured tr:has(.measured__link)", corner: "--radius-sm" });
     await ring(page, "a widget's link to a form", ".tax-statements__forms > a");
     await ring(page, "a widget's foot link", ".widget__foot a");
   });

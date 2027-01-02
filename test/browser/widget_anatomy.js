@@ -407,13 +407,12 @@ function measure(page) {
               break;
             }
           }
-          // A table meant to fit (`.risk-fit-table`, the Risk tab's: „these
-          // tables are meant to fit, not to scroll“) never scrolls
-          // sideways in a widget either (finding 6).
-          for (const table of w.querySelectorAll(".risk-fit-table")) {
-            const box = table.parentElement;
-            if (shown(table) && box && box.scrollWidth > box.clientWidth + 1) {
-              tableOver.push(table.className + " scrolls by " + (box.scrollWidth - box.clientWidth) + " px");
+          // A list of values against a line of their own, the Risk page's
+          // tables of old, fits its widget and never scrolls sideways
+          // (finding 6).
+          for (const box of w.querySelectorAll(".measured")) {
+            if (shown(box) && box.scrollWidth > box.clientWidth + 1) {
+              tableOver.push(box.className + " scrolls by " + (box.scrollWidth - box.clientWidth) + " px");
             }
           }
         }
@@ -682,10 +681,10 @@ function breakEach(page, viewport) {
       over.innerHTML = "<tbody><tr><td>Breite Tabelle</td></tr></tbody>";
       second.appendChild(over);
       const fit = document.createElement("div");
-      fit.className = "data-table-wrapper";
+      fit.className = "measured";
       fit.style.cssText = "overflow-x: auto; width: 100px";
       fit.innerHTML =
-        "<table class='risk-fit-table' style='display: table; width: 600px'><tbody><tr><td>Passt nicht</td></tr></tbody></table>";
+        "<table style='display: table; width: 600px'><tbody><tr><td>Passt nicht</td></tr></tbody></table>";
       second.appendChild(fit);
       const small = widgets.filter((x) => x.dataset.size === "S").pop();
       if (small) small.style.width = "50%";

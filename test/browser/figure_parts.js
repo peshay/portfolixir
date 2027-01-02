@@ -14,6 +14,7 @@
 //   after the server drew the list anew.
 // - read: the accessibility tree's roles, names and figures.
 // - bars: every bar and stroke inside its track.
+// - measured: values against a line of their own, a band and one not read.
 // - attacks: each rule broken on the page, which the questions must name.
 "use strict";
 
@@ -24,7 +25,7 @@ const { drawn, touch, undone } = require("./walk");
 
 const { base_url: base, path, locale } = JSON.parse(process.argv[2]);
 const [GRID, FOUR, TABLE, WIDE_TABLE] = [280, 480, 564, 820];
-const QUESTIONS = ["grids", "edges", "details", "lines", "opens", "read", "bars", "attacks"];
+const QUESTIONS = ["grids", "edges", "details", "lines", "opens", "read", "bars", "measured", "attacks"];
 const found = Object.fromEntries(QUESTIONS.map((question) => [question, []]));
 found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
 
@@ -32,8 +33,8 @@ found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
 function look(page) {
   return page.evaluate(
     ({ GRID, FOUR, TABLE, WIDE_TABLE }) => {
-      const findings = { grids: [], edges: [], details: [], lines: [], bars: [] };
-      const rows = { grids: 0, edges: 0, details: 0, lines: 0, bars: 0 };
+      const findings = { grids: [], edges: [], details: [], lines: [], bars: [], measured: [] };
+      const rows = { grids: 0, edges: 0, details: 0, lines: 0, bars: 0, measured: 0 };
       const near = (a, b, by = 0.5) => Math.abs(a - b) <= by;
       const spread = (values) => Math.max(...values) - Math.min(...values);
       const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -211,6 +212,44 @@ function look(page) {
         const box = line.querySelector(".entries__note");
         if (box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight + 1) lines("the note is cut");
       }
+
+      for (const tile of document.querySelectorAll("[data-measured-width]")) {
+        const width = Number(tile.dataset.measuredWidth);
+        const measured = (finding) => findings.measured.push(width + " px: " + finding);
+        const place = tile.querySelector(".measured").getBoundingClientRect();
+        const table = tile.querySelector("table");
+        const lines = [...table.tBodies[0].rows].map((row) => {
+          const [name, ...cells] = row.cells;
+          const bar = cells.find((cell) => cell.matches(".measured__bar"));
+          return { name, figures: cells.filter((cell) => cell.matches("td.num:not(.measured__tag)")), bar, tag: cells.at(-1) };
+        });
+        const one = (what, edges) => spread(edges) > 0.5 && measured(what + " at " + edges.map((edge) => (edge - place.left).toFixed(1)).join(", "));
+        if (tile.scrollWidth > tile.clientWidth) measured("the list scrolls sideways");
+        const heads = [...table.tHead.rows[0].cells].slice(1, 4).map(ink);
+        for (const [n, head] of heads.entries()) one("the figures end", [head, ...lines.map((line) => ink(line.figures[n]))].map((box) => box.right));
+        if (width < TABLE ? heads[2].top < heads[1].bottom : heads[2].left < heads[1].right) measured("the third head does not stand where its figures do");
+        one("the names start", lines.map((line) => ink(line.name).left));
+        const tracks = lines.map((line) => line.bar.querySelector(".target-bar").getBoundingClientRect());
+        one("the bars start", tracks.map((track) => track.left));
+        one("the bars end", tracks.map((track) => track.right));
+        for (const [n, { name, figures, bar, tag }] of lines.entries()) {
+          rows.measured += 1;
+          const [text, state, track] = [ink(name), ink(tag), tracks[n]];
+          const [first, last, under] = figures.map(ink);
+          const title = words(name.querySelector("[data-name-slot]"));
+          for (const box of [text, first, last, under, state]) if (box.left < place.left - 0.5 || box.right > place.right + 0.5) measured(title + " leaves the place");
+          // The two are rounded, each its own way.
+          for (const cell of [name, ...figures, tag]) if (cell.scrollWidth > cell.clientWidth + 1) measured(title + " is cut");
+          if (text.right > first.left || first.right > last.left) measured(title + "'s parts run into each other");
+          if ([...bar.querySelectorAll(".target-bar__target")].filter(shown).length !== (n === 1 ? 2 : 1)) measured(title + " has too few strokes");
+          if (width < TABLE) {
+            if (track.top < Math.max(text.bottom, last.bottom, state.bottom) || !near(track.left, place.left) || !near(track.right, place.right)) measured(title + "'s bar does not stand below its words");
+            if (under.top < last.bottom || !near(under.right, last.right)) measured(title + "'s third figure does not stand under the others");
+            if (state.top < under.bottom || !near(state.right, last.right, 12)) measured(title + "'s state does not stand under its figures");
+          } else if (under.left < last.right) measured(title + "'s third figure has no column of its own");
+          else if (track.left < under.right || track.right > state.left || track.width < 60) measured(title + "'s bar has no column of its own");
+        }
+      }
       return { findings, rows };
     },
     { GRID, FOUR, TABLE, WIDE_TABLE }
@@ -353,7 +392,16 @@ const ATTACKS = [
   ["lines", "a table drawn", ".entries { font-size: 12px !important; }"],
   ["bars", "outside the track", ".target-bar__value { margin-left: -8px; }"],
   ["bars", "no bar", ".target-bar__value { display: none; }"],
-  ["bars", "cross the track", ".target-bar__target { inset-block: 2px !important; }"]
+  ["bars", "cross the track", ".target-bar__target { inset-block: 2px !important; }"],
+  ["measured", "figures end", ".measured tbody tr:first-child td.num { padding-right: 20px !important; }"],
+  ["measured", "leaves the place", ".measured [data-name-slot] { white-space: nowrap !important; }"],
+  ["measured", "below its words", ".measured .measured__bar { grid-row: 1 !important; }"],
+  ["measured", "under its figures", ".measured .measured__tag { grid-row: 1 !important; }"],
+  ["measured", "bar has no column", ".measured .measured__bar { grid-column: 3 !important; }"],
+  ["measured", "under the others", ".measured .measured__under { grid-row: 1 !important; }"],
+  ["measured", "third head", ".measured thead .measured__under { grid-row: 1 !important; }"],
+  ["measured", "third figure has no column", ".measured .measured__under { grid-column: 3 !important; }"],
+  ["measured", "too few strokes", ".measured .target-bar__target { display: none; }"]
 ];
 
 async function attacks(page) {

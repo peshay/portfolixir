@@ -4734,6 +4734,9 @@ defmodule PortfolixirWeb.DashboardLive do
            line): the view, the plan and the tree. --%>
       <%!-- Sprint 34 C3: at M the view, the plan and the tree behind ⓘ
            (its line names the plan); L draws them as its basis line. --%>
+      <:info :if={@item.size == "L"}>
+        <%= gettext("The bar is the actual weight, the stroke the target, the lighter part between them the drift. An amount with a plus is over the target.") %>
+      </:info>
       <:info :if={@item.size == "M" && @report && @report.basis}>
         <span data-role="attention-basis"><%= basis_phrase(@report.basis) %></span>
       </:info>
@@ -4786,7 +4789,7 @@ defmodule PortfolixirWeb.DashboardLive do
           <li :for={alert <- Enum.take(@report.alerts, 3)}>
             <a href={allocation_href(@item)} data-role="drift-alert" class="widget-mlist__row">
               <span class="widget-mlist__name" data-name-slot><%= alert.name %></span>
-              <span class={["num", drift_sign_class(alert.drift_weight)]}><%= AllocationDriftWidget.points(alert.drift_weight) %></span>
+              <span class="num"><%= AllocationDriftWidget.points(alert.drift_weight) %></span>
             </a>
           </li>
         </ul>
@@ -4819,35 +4822,47 @@ defmodule PortfolixirWeb.DashboardLive do
           <%= gettext("No target weights set yet.") %>
         </Missing.note>
       </:shared>
-      <ul :if={@item.size == "L" && @report && @report.alerts != []} class="attention-list">
-        <li :for={alert <- @report.alerts}>
-          <a href={allocation_href(@item)} data-role="drift-alert" class="attention-item">
-            <span class="attention-name" title={alert.name} data-name-slot>
-              <%= alert.name %>
-            </span>
-            <%!-- #798: a decorative drift bar around zero — aria-hidden;
-                 sign, colour and the direction word stay the accessible
-                 channels (UX-DR7). Scaled to the worst drift listed. --%>
-            <span class="drift-bar" aria-hidden="true">
-              <span
-                class={["drift-bar__fill", drift_bar_side(alert.drift_weight)]}
-                style={"width: #{drift_bar_width(alert.drift_weight, @report.alerts)}%"}
-              >
-              </span>
-            </span>
-            <%!-- Sprint 39 W3 (ADR-0062's amendment of 2026-12-10, point 3):
-                 the drift and the amount as two parts, so that under a
-                 tile width of 440 px the amount takes the row's second
-                 line (app.css, „S39 W3“); the text is the same. The dot
-                 between them is a part of its own, so where a wider row
-                 has no room the amount wraps under the drift and the dot
-                 ends the first line (the S39 closing act). --%>
-            <span class={["num", drift_sign_class(alert.drift_weight)]}>
-              <span class="attention-item__drift"><%= drift_phrase(alert.drift_weight) %></span><span class="attention-item__dot"> · </span><span class="attention-item__amount"><%= Format.money(alert.drift_value) %> <%= alert.base_currency %></span>
-            </span>
-          </a>
-        </li>
-      </ul>
+      <%!-- Each category's weight against its target, the drift between the
+           two lighter, as „Allokation und Drift“ draws it (board
+           ux-design-2027-01-01-sprint46/03 ⑥): what is over its target has a
+           plus, in points and in money. --%>
+      <Figures.measured
+        :if={@item.size == "L" && @report && @report.alerts != []}
+        id={"dashboard-attention" <> @item.uid <> "-list"}
+        label={Widgets.title("off_target")}
+        name_label={gettext("Category")}
+        rows={@report.alerts}
+        row_id={& &1.id}
+      >
+        <:name :let={alert}>
+          <a href={allocation_href(@item)} data-role="drift-alert" class="measured__link" title={alert.name}><%= alert.name %></a>
+        </:name>
+        <:figure :let={alert} label={Format.head(gettext("Drift"), :points)}>
+          <%= Format.signed_percent(alert.drift_weight) %>
+        </:figure>
+        <:figure :let={alert} label={Format.head(gettext("Drift"), hd(@report.alerts).base_currency)} quiet>
+          <Figures.whole_amount value={alert.drift_value} signed />
+        </:figure>
+        <:bar :let={alert}>
+          <Figures.target_bar
+            value={alert.actual}
+            target={alert.target}
+            scale={drift_scale(@report.alerts)}
+            difference
+            title={gettext("Actual %{actual}, target %{target}",
+              actual: Format.percentage(alert.actual),
+              target: Format.percentage(alert.target)
+            )}
+          />
+        </:bar>
+      </Figures.measured>
+      <:foot :if={@item.size == "L" && @report && @report.count > length(@report.alerts)}>
+        <span data-role="off-target-more"><%= ngettext(
+          "%{count} more in the list",
+          "%{count} more in the list",
+          @report.count - length(@report.alerts)
+        ) %></span>
+      </:foot>
     </Widget.frame>
     """
   end
@@ -6084,30 +6099,9 @@ defmodule PortfolixirWeb.DashboardLive do
   defp ttwror_of(%{ttwror: %Decimal{} = ttwror}), do: ttwror
   defp ttwror_of(_summary), do: nil
 
-  # The drift bar's side and length (#798): over target grows right of the
-  # zero line, under target grows left; the worst drift listed fills 45 % of
-  # the track, so the rows read against each other.
-  defp drift_bar_side(drift_weight) do
-    if Decimal.compare(drift_weight, 0) == :lt, do: "is-under", else: "is-over"
-  end
-
-  defp drift_bar_width(drift_weight, alerts) do
-    worst =
-      alerts
-      |> Enum.map(&Decimal.abs(&1.drift_weight))
-      |> Enum.max(Decimal, fn -> Decimal.new(0) end)
-
-    if Decimal.compare(worst, 0) == :gt do
-      drift_weight
-      |> Decimal.abs()
-      |> Decimal.div(worst)
-      |> Decimal.mult(45)
-      |> Decimal.round(1)
-      |> Decimal.to_string(:normal)
-    else
-      "0"
-    end
-  end
+  # One scale for the weights and the targets the card lists.
+  defp drift_scale(alerts),
+    do: alerts |> Enum.flat_map(&[&1.actual, &1.target]) |> Figures.target_scale()
 
   # Categories drifting beyond ±5 pp against the default steering tree's plan
   # for the default view (ADR-0020: SOLL plans are view-bound; `nil` view =
@@ -6213,7 +6207,10 @@ defmodule PortfolixirWeb.DashboardLive do
           # ADR-0024: the portfolio is the iteration mechanism only — its name
           # is not surfaced as a grouping label.
           %{
+            id: "#{portfolio.id}-#{Map.get(row, :category_id, :cash)}",
             name: if(row.name == :cash, do: gettext("Cash"), else: row.name),
+            actual: row.actual_weight,
+            target: AllocationDriftWidget.drift_target(row),
             drift_weight: row.drift_weight,
             drift_value: row.drift_value,
             base_currency: allocation.base_currency
@@ -6222,25 +6219,6 @@ defmodule PortfolixirWeb.DashboardLive do
 
       _ ->
         []
-    end
-  end
-
-  # Decided on the drift as displayed, one-decimal percentage points
-  # (#1149). The card lists only drifts beyond the threshold, so a drift
-  # that reads zero never reaches it; the rule is kept for one reading.
-  defp drift_sign_class(drift_weight) do
-    if Format.displayed_percent_sign(drift_weight) == :negative, do: "is-negative", else: nil
-  end
-
-  # Readable item text (UAT fix round): "7.2 pp above target" instead of a
-  # bare signed number — the direction word carries the meaning.
-  defp drift_phrase(drift_weight) do
-    pp = Format.points(Decimal.abs(drift_weight))
-
-    if Format.displayed_percent_sign(drift_weight) == :negative do
-      gettext("%{pp} below target", pp: pp)
-    else
-      gettext("%{pp} above target", pp: pp)
     end
   end
 

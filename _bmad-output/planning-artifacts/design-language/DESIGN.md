@@ -14289,6 +14289,16 @@ Each asks the width of its own place with a container query, never the window's.
   a stroke of 2 px in the text's colour, 3 px over each side, for the target,
   and where a list asks how far off it is the part between the two at 35 % of
   the accent. The figures stand beside it, so a screen reader does not meet it.
+  A band has two strokes, its ends.
+- **Values against a line of their own** (`measured/1`: „Eigene Regeln“,
+  „Größte Einzelpositionen“, „Abseits des Ziels“, „Crashes“): the name with a
+  note of 12 px under it at the left, whole in every form; what was measured and
+  its line in two columns at the right, the line muted (`quiet`); the bar on the
+  list's one scale. An optional last column (`tag_label`) has the state or the
+  amount. Under 564 px of room the bar crosses the whole place under the words
+  and the last column stands under the figures, as a figure does that would leave
+  the name no room (`under`, its head under the others' too); from there each is a
+  column. Nothing opens: every row has all it says.
 - **The gates**: `test/browser/figure_parts.js` measures the components at eight
   widths in both fonts. `test/browser/figure_edges.js` measures every widget in
   every size at three: the figures of a group at one right edge, no two figures in
