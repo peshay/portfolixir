@@ -85,12 +85,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   end
 
   @doc """
-  What the metrics' ⓘ says (Sprint 23, Lane I): the gap rule and the
-  correlations' rule, method sentences.
+  What the metrics' ⓘ says (Sprint 23, Lane I): what the figures read, the gap
+  rule and the correlations' rule, method sentences.
   """
   @spec metrics_info(map()) :: [String.t()]
   def metrics_info(risk) do
     [
+      gettext(
+        "Basis: the flow-adjusted daily return factors of the TTWROR chain, in %{currency}, annualized by √365 — a deposit is not a return.",
+        currency: risk.base_currency
+      ),
       gettext("A day without a return base yields no observation, never a zero."),
       if risk.metrics.correlations.leading_names >= 2 do
         ngettext(
@@ -115,7 +119,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
 
   @doc """
   The risk figures: volatility, maximum drawdown, the risk-adjusted return and
-  the correlations, each with its line, in an even grid, then the basis line.
+  the correlations, each with its line, in an even grid.
   """
   def metrics(assigns) do
     metrics = assigns.risk.metrics
@@ -160,15 +164,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
         <.metric metric={@correlations} value={&Format.plain_decimal(&1.value, 2)} />
       </:figure>
     </Figures.key_figures>
-    <%!-- E25 S4, F72 (board 11, part 3): the number of leading names
-         comes from the answer; it reads in the heading's ⓘ since Sprint
-         23's Lane I. --%>
-    <p class="summary-basis" data-role="risk-basis">
-      <%= gettext(
-        "Basis: the flow-adjusted daily return factors of the TTWROR chain, in %{currency}, annualized by √365 — a deposit is not a return.",
-        currency: @risk.base_currency
-      ) %>
-    </p>
     """
   end
 
@@ -242,7 +237,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
         <span class="risk-hhi__marker" style={"left: #{hhi_position(@risk.hhi.value)}%"}></span>
       </div>
       <small :if={@scale} class="stat__sub" data-figures="words">
-        <%= gettext("0 · low below %{low} · %{high} and above concentrated · 10,000",
+        <%= gettext("low below %{low}, concentrated from %{high}",
           low: Format.plain_decimal(@defaults.hhi.low, 0),
           high: Format.plain_decimal(@defaults.hhi.high, 0)
         ) %>
@@ -564,8 +559,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
 
   defp volatility_line(metric) do
     ngettext(
-      "1 year · %{count} observation · min. %{required}",
-      "1 year · %{count} observations · min. %{required}",
+      "1 year · %{count} observation, at least %{required} needed",
+      "1 year · %{count} observations, at least %{required} needed",
       metric.observations,
       required: metric.required
     )

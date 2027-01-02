@@ -77,8 +77,7 @@ defmodule PortfolixirWeb.Browser.StarterPagesTest do
             "[data-role='risk-metric-volatility']",
             "[data-role='risk-metric-max-drawdown']",
             "[data-role='risk-metric-risk-adjusted-return']",
-            "[data-role='risk-metric-correlations']",
-            "[data-role='risk-basis']"
+            "[data-role='risk-metric-correlations']"
           ]
         },
         %{

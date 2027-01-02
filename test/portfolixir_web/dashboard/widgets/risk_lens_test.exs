@@ -109,7 +109,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
     for {name, card, metrics, figure, line} <- [
           # {name, card, what the read says, figure, line under it}
           {"a volatility", "volatility", %{volatility: metric("0.1234")}, "12.3%",
-           "1 year · 365 observations · min. 20"},
+           "1 year · 365 observations, at least 20 needed"},
           {"a volatility over six days", "volatility", %{volatility: metric({6, 20})},
            "not computable", "6 of 20 observations"},
           {"no fall", "max-drawdown", %{max_drawdown: metric("0")}, "0.0%",

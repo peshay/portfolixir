@@ -71,7 +71,8 @@ function scan(args) {
   const NOT_DECIMAL = [/^[+\-−]?\d{1,3}\.\d{3}$/, /^(0?[1-9]|1[0-2])\.(19|20)\d\d$/];
   const findings = [];
   const plainBefore = /(×|x|\[)\s*$/;
-  const plainAfter = /^\s*(%|pp\b|Pp\b|PP\b|Prozentpunkte|Jahre|years|MB\b|-Fache|times\b)/;
+  // A band says its unit once, after its upper end: "−2,0 … +2,0 Pp".
+  const plainAfter = /^(?:\s*…\s*[+\-−]?\d+[.,]\d+)?\s*(%|pp\b|Pp\b|PP\b|Prozentpunkte|Jahre|years|MB\b|-Fache|times\b)/;
 
   // Elements whose figures are not amounts and stay in the mode, by the
   // rule (plan D-5: percentages, dates, counts and ratios stay).

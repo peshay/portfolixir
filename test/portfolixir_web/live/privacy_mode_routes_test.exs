@@ -538,7 +538,8 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   # the journal's stored values; closing act of Sprint 26, finding S2),
   # and the stand-in text of a hidden figure where the bar belongs. Scripts,
   # styles and templates are not text; the plain selectors' figures stay.
-  @amount ~r/(?<![\d.,])(?<!×)(?<!× )(?<!x)(?<!x )(?<!\[)([+\-−]?\d{1,3}(?:\.\d{3})*,\d+)(?![\d,])(?!\s*(?:%|pp\b|Pp\b|PP\b|Prozentpunkte|Jahre|years|MB\b|-Fache|times\b))/u
+  # A band says its unit once, after its upper end: "−2,0 … +2,0 Pp".
+  @amount ~r/(?<![\d.,])(?<!×)(?<!× )(?<!x)(?<!x )(?<!\[)([+\-−]?\d{1,3}(?:\.\d{3})*,\d+)(?![\d,])(?!(?:\s*…\s*[+\-−]?\d+[.,]\d+)?\s*(?:%|pp\b|Pp\b|PP\b|Prozentpunkte|Jahre|years|MB\b|-Fache|times\b))/u
   @quantity ~r/(?<![\d.,])(\d[\d.,]*)\s*(Stück|shares?|units?)(?![\p{L}])/u
 
   # A raw decimal as stored ("123.45", "1234.5", "-0.5"): a point and one to
@@ -547,7 +548,7 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   # a percentage. What reads as no decimal is left out: three digits after
   # at most three are a German thousands group ("1.250", a count), a month
   # and a year are a German month ("11.2025").
-  @raw ~r/(?<![\p{L}\d.,:\/_])([+\-−]?\d+\.\d{1,4})(?![\d.])(?!,\d)(?!\s*(?:%|pp\b|Pp\b|PP\b|Prozentpunkte))/u
+  @raw ~r/(?<![\p{L}\d.,:\/_])([+\-−]?\d+\.\d{1,4})(?![\d.])(?!,\d)(?!(?:\s*…\s*[+\-−]?\d+[.,]\d+)?\s*(?:%|pp\b|Pp\b|PP\b|Prozentpunkte))/u
   @not_decimal [~r/^[+\-−]?\d{1,3}\.\d{3}$/u, ~r/^(0?[1-9]|1[0-2])\.(19|20)\d\d$/u]
 
   defp refute_amounts(path, html) do

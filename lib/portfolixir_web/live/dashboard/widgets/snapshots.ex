@@ -117,9 +117,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
           </:figure>
           <:line>
             <%= if @comparison && @comparison.real_ttwror do %>
-              <%= gettext("since then") %> · <span data-role="snapshots-latest"><%= Format.date(@latest.as_of) %></span> ·
+              <%= gettext("since") %> <span data-role="snapshots-latest"><%= Format.date(@latest.as_of) %></span> ·
             <% end %>
-            <span :if={@item.size == "S"} data-role="snapshots-count"><%= ngettext("the only one", "latest of %{count}", @card.count) %></span>
+            <span :if={@item.size == "S"} data-role="snapshots-count"><%= ngettext("the only snapshot", "latest of %{count} snapshots", @card.count) %></span>
             <bdi :if={@item.size == "M"} class="widget-short__name" data-role="snapshots-name" data-name-slot><%= @latest.name %></bdi>
           </:line>
           <:companion :if={@item.size == "S" && @comparison}>

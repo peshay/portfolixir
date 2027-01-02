@@ -144,7 +144,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     # - „Risiko-Kennzahlen“ shows the volatility, the drawdown, the
     #   risk-adjusted return and the correlations' card as the tab does; at
     #   M the first three as headline figures, each the read's, no
-    #   correlations and no basis line.
+    #   correlations.
     # - „Anlageklassen-Obergrenzen“ says no cap is configured and holds the
     #   correlations as the tab does: the read's pairs in its order, by name.
     #   Of two names closed daily for ten weeks, the one up when the other is
@@ -226,8 +226,6 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
 
       assert Floki.find(page, "#dashboard-key-figures-2 [data-role='risk-metric-correlations']") ==
                []
-
-      assert Floki.find(page, "#dashboard-key-figures-2 [data-role='risk-basis']") == []
 
       m = Floki.find(page, "#dashboard-key-figures-2")
       figure = &Decimal.new(risk["metrics"][&1]["365d"]["value"])

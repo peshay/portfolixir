@@ -88,13 +88,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
           {:recovered, "0", %{}, "Yes", "Ja"},
           {:partly_recovered, "0.0331", %{}, "Not yet — 3.3 percentage points to go",
            "Noch nicht — 3,3 Prozentpunkte fehlen"},
-          {:not_recovered, "0.0331", %{}, "Behind even before costs", "Auch vor Kosten zurück"},
+          {:not_recovered, "0.0331", %{}, "Behind even before costs",
+           "Nein, auch ohne Kosten im Rückstand"},
           {:not_comparable, nil, frozen_cash, "No comparable frozen value at the snapshot date",
            "Kein vergleichbarer eingefrorener Wert zum Snapshot-Datum"}
         ],
         {locale, sentence, costs} <- [
           {"en", "Earned back? " <> english, {"10 EUR", "9.90"}},
-          {"de", "Wieder eingespielt? " <> german, {"10 EUR", "9,90"}}
+          {"de", "Wieder verdient? " <> german, {"10 EUR", "9,90"}}
         ] do
       recovery = %{state: state, outstanding: outstanding && Decimal.new(outstanding)}
       html = body(Map.put(other_fields, :cost_recovery, recovery), locale)

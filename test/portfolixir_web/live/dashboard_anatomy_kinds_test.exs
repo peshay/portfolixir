@@ -264,7 +264,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
       },
       "snapshots" => %{
         figure: signed_percent(since["real_ttwror"]),
-        line: "seitdem · #{Format.date(Date.from_iso8601!(latest["as_of"]))} · #{latest["name"]}",
+        line: "seit #{Format.date(Date.from_iso8601!(latest["as_of"]))} · #{latest["name"]}",
         companions: %{
           "snapshots-frozen" =>
             {"Eingefroren", Format.signed_percentage(Decimal.new(since["snapshot_return"]))},
