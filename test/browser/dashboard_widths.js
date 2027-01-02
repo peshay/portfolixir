@@ -141,7 +141,7 @@ const SLACK = 1.5;
 // §6; DESIGN.md's compact floor; Sprint 31 closing act, Y5). The controls
 // the page draws on `/` and, on „Alle Widgets“, each widget's card.
 const TAP = 44;
-const SWITCH_TARGET = ".dashboard-widget .widget__switch .segmented-control__option";
+const SWITCH_TARGET = ".dashboard-widget :is(.widget__switch, .movers-switch, .chart-view) .segmented-control__option";
 // A sized tile's links in its body: a list's rows („Tops und Flops“,
 // „Fällig“, „Abseits des Ziels“, „Verkaufsrückblick“), „Datenqualität“'s
 // findings, „Gesamtwert“'s total (the S39 closing act, the A11y lens's
@@ -1085,7 +1085,7 @@ function narrowRules(m, at, cls) {
       mine(keys.get(b.tile), "draws a body text at " + b.size + " px, under the phone's " + BODY_TYPE + ": " + JSON.stringify(b.text) + " (" + b.selector + ")");
     }
   }
-  // A head switch's option as wide as its words and its padding (44 px
+  // A widget's switch's option as wide as its words and its padding (44 px
   // at least), so every switch is the head's small pill at the left, as
   // „Im Depot · Katalog“ is (board 02, rule 1; the S39 closing act, the
   // design critic's finding 6: W3 drew „Kursrendite · Beitrag“ as a bar
@@ -3333,7 +3333,7 @@ async function fullAttack(browser, starters) {
           };
           switch (tile.dataset.widgetKind) {
             case "movers":
-              return [...tile.querySelectorAll(".movers-l__halves")].reduce((out, e) => ({ ...out, ...mark("halves", e) }), {});
+              return [...tile.querySelectorAll(".movers-halves")].reduce((out, e) => ({ ...out, ...mark("halves", e) }), {});
             case "bitcoin_cycle":
               return mark("bands", tile.querySelector(".cycle-parts"));
             case "total_value":

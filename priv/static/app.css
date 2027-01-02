@@ -13452,18 +13452,8 @@ dialog.merge-dialog {
    section head with the I1 ⓘ and the „→“ link of the trades card, the
    shared control bar, `.attention-list` rows, the contribution table's bar
    under its figure and the neutral badge for „verkauft“. New are only the
-   grid, the two small labels and the count line. The card is a container:
-   narrower than 640 px (every window under 560 px, and a window whose
-   sidebar leaves the card that little) it stacks the two rankings, the
-   price return first (A1); the bar leaves under 560 px, as the drift bar
-   does everywhere. --- */
-/* The container is the card's form, not the card: on the grid the card
-   is a subgrid (Sprint 34 G1), which no containment may break. The head's
-   switch keeps its width. */
-.movers > .widget__wide {
-  container: movers / inline-size;
-}
-
+   grid, the two small labels and the count line. What it draws
+   today is Sprint 46 W6's (the block „Sprint 46, lane W“). --- */
 .movers .section-head {
   margin-bottom: 0;
 }
@@ -13474,24 +13464,6 @@ dialog.merge-dialog {
   color: var(--color-text-muted);
 }
 
-/* The card's two-way switches at their floor (the window's six chips
-   left the card for the dashboard's period, Sprint 31 D5): below 380 px of
-   the card (a phone, its labels above) „Kursrendite · Beitrag“ and
-   „Höchste · Niedrigste“ take the card's width, each option sharing it
-   with a narrower inset, as „Nach dem Verkauf“'s comparison does under
-   560 px. */
-@container movers (max-width: 380px) {
-  .movers .segmented-control {
-    display: flex;
-    width: 100%;
-  }
-
-  .movers .segmented-control__option {
-    flex: 1 1 auto;
-    justify-content: center;
-    padding-inline: var(--space-1);
-  }
-}
 /* --- S30 T3 end --- */
 
 /* „Tops und Flops“ in the dashboard's wide form (Sprint 31 closing act,
@@ -14184,7 +14156,6 @@ a.widget-row:hover .widget-row__label {
   }
 
   /* The floor: two labels the grid sets at 11 px reach 12 px here. */
-  .dashboard-grid > .dashboard-widget > .widget__wide .movers-l__head,
   .dashboard-grid > .dashboard-widget > .widget__wide .widget-drift-table__to-target small {
     font-size: 12px;
   }
@@ -14676,45 +14647,6 @@ a.widget-row:hover .widget-row__label {
   font-size: 13px;
 }
 
-/* „Tops und Flops“ M: „Höchste“ and „Niedrigste“ side by side, each its
-   head over three rows; a row is its name and its return on one line, its
-   bar under them. */
-.movers-m {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: auto minmax(0, 1fr);
-  column-gap: var(--space-4);
-  min-width: 0;
-  min-height: 0;
-}
-
-.movers-m__half {
-  display: contents;
-}
-
-.movers-m__half > * {
-  grid-column: 1;
-}
-
-.movers-m__half + .movers-m__half > * {
-  grid-column: 2;
-}
-
-.movers-m__head {
-  grid-row: 1;
-  margin: 0 0 var(--space-1);
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.movers-m__half > .widget-mlist {
-  grid-row: 2;
-  gap: var(--space-1);
-}
-
 .movers-m__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -14741,11 +14673,15 @@ a.widget-row:hover .widget-row__label {
     grid-row: 4 / -2;
   }
 
-  /* Left out whole: the rows stand in a column that wraps into a second
-     one past the tile's edge where a row has no room (as „Verkaufsrück-
-     blick“'s list, Sprint 34 G2). */
+}
+
+/* Left out whole: the rows stand in a column that wraps into a second one past
+   the tile's edge where a row has no room (as „Verkaufsrückblick“'s list, Sprint
+   34 G2). Only where a tile's height is fixed: on a narrower grid its rows grow
+   with the list, and a list that wraps is laid out anew for every height tried. */
+@container dashboard (width >= 900px) {
   .dashboard-grid > .dashboard-widget > .widget-mlist,
-  .dashboard-grid > .dashboard-widget .movers-m__half > .widget-mlist {
+  .dashboard-grid > .dashboard-widget .movers-half > .widget-mlist {
     display: flex;
     flex-direction: column;
     flex-wrap: wrap;
@@ -14756,7 +14692,7 @@ a.widget-row:hover .widget-row__label {
   }
 
   .dashboard-grid > .dashboard-widget > .widget-mlist > li,
-  .dashboard-grid > .dashboard-widget .movers-m__half > .widget-mlist > li {
+  .dashboard-grid > .dashboard-widget .movers-half > .widget-mlist > li {
     width: 100%;
   }
 }
@@ -15474,16 +15410,6 @@ a.widget__menu-option {
     overflow: visible;
     overflow-wrap: anywhere;
   }
-}
-
-/* What the one column stands one under the other, the full size does too,
-   in every width class (ADR-0062's amendment of 2026-12-13, the addition
-   of 2026-12-15, point 6; the S41 closing act, gate lens, finding 2: in
-   the two units the full size fell back to the L's two-unit arrangement):
-   „Tops und Flops“ L's „Höchste“ over „Niedrigste“. */
-.dashboard-grid > .dashboard-widget.is-full .movers-l__halves {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--space-3);
 }
 
 /* The full size shows a widget whole (the S41 closing act, UAT finding
@@ -18358,15 +18284,6 @@ th .table-sort.dips-sort {
 }
 
 @container dashboard (width >= 660px) {
-  .widget__period-via {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
   /* An S tile's head (L2): the title 14 px and the mark tighter, so
      „Tops und Flops“ stays whole beside its ⓘ, mark and ⋯ in DejaVu Sans
      too. */
@@ -20331,15 +20248,6 @@ th .table-sort.dips-sort {
   margin: 4px 0 6px;
 }
 
-/* „Tops und Flops“ L: the ranking the head's switch shows, its highest
-   and its lowest side by side, each under its small label, and the line
-   for the rest under both. The wide form is the body here (it carries no
-   slot, so it starts under the title whatever its neighbours draw): a
-   container of its own width, named `tile` as every rebuilt body is. */
-.dashboard-widget.movers > .widget__wide {
-  container-name: movers tile;
-}
-
 .movers-l {
   display: grid;
   min-width: 0;
@@ -20353,28 +20261,6 @@ th .table-sort.dips-sort {
   min-width: 0;
 }
 
-.movers-l__halves {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 22px;
-  align-items: start;
-}
-
-.movers-l__half {
-  min-width: 0;
-}
-
-.movers-l__head {
-  margin: 0 0 2px;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  line-height: 16px;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 .movers-l__rest {
   margin: 0;
   color: var(--color-text-muted);
@@ -20382,11 +20268,6 @@ th .table-sort.dips-sort {
   line-height: 17px;
 }
 
-@container tile (width < 360px) {
-  .movers-l__halves {
-    column-gap: var(--space-3);
-  }
-}
 /* --- S38 C3 end --- */
 
 /* --- S39 W3 begin --- */
@@ -20421,12 +20302,6 @@ th .table-sort.dips-sort {
     font-size: 15px;
   }
 
-  /* „Tops und Flops“ M: its halves stand in no body of their own (they
-     are the tile's shared part), so the list is its own container. */
-  .dashboard-grid > .dashboard-widget .movers-m {
-    container: tile / inline-size;
-  }
-
   /* „Beitrag je Position“ XL: its wide form is its body (it carries no
      slot), a container of its own width as the L's body is. */
   .dashboard-grid > .dashboard-widget[data-widget-kind="contribution"] > .widget__wide {
@@ -20434,33 +20309,6 @@ th .table-sort.dips-sort {
   }
 
   @container tile (width < 404px) {
-    /* „Tops und Flops“ L (rule 1 A): „Höchste“ over „Niedrigste“, each
-       with the size's count; a row's name on one line, cut with an
-       ellipsis and whole in its tooltip, the figure at the right, the bar
-       under the row across its width (`widget-row--signed`). */
-    .movers-l__halves {
-      grid-template-columns: minmax(0, 1fr);
-      row-gap: var(--space-3);
-    }
-
-    /* „Tops und Flops“ M: the same, three and three. */
-    .movers-m__half > *,
-    .movers-m__half + .movers-m__half > * {
-      grid-column: 1 / -1;
-    }
-
-    .movers-m__half > .movers-m__head {
-      grid-row: auto;
-    }
-
-    .movers-m__half > .widget-mlist {
-      grid-row: auto;
-    }
-
-    .movers-m__half + .movers-m__half > .movers-m__head {
-      margin-top: var(--space-3);
-    }
-
     /* „Beitrag je Position“ XL (rule 4, right tile): its eight rows in one
        column, each with its value course on its second line. */
     .contribution-widget-rows--xl {
@@ -21457,7 +21305,6 @@ th .table-sort.dips-sort {
    there (844 x 390: 706 px): the 12 px floor (ADR-0062 §6) holds for it. */
 @container dashboard (660px <= width < 720px) {
   .dashboard-grid > .dashboard-widget .data-table thead th,
-  .dashboard-grid > .dashboard-widget .movers-l__head,
   .dashboard-grid > .dashboard-widget .widget-drift-table__to-target small {
     font-size: 12px;
   }
@@ -24566,7 +24413,13 @@ html:has(.dashboard-footbar.is-editing) {
 
 @container dashboard (width < 660px) {
   .chart-view .segmented-control__option {
+    min-width: 44px;
     min-height: 44px;
+  }
+
+  /* The phone's type in a sized tile's list, as in its other lists. */
+  .dashboard-widget:not(.widget--row) .entries--table table {
+    font-size: 15px;
   }
 }
 
@@ -24837,6 +24690,17 @@ html:has(.dashboard-footbar.is-editing) {
   width: 2.4em;
 }
 
+/* The phone's type. */
+@container dashboard (width < 660px) {
+  .months-table {
+    font-size: 15px;
+  }
+
+  .months-table thead .months-table__year {
+    width: 2.5rem;
+  }
+}
+
 .months-table__letter {
   display: none;
 }
@@ -24903,4 +24767,85 @@ html:has(.dashboard-footbar.is-editing) {
   }
 }
 
+/* „Tops und Flops“ (board ⑤): the highest and the lowest stand beside each
+   other where each has 12rem, else one over the other. They wrap by
+   themselves and ask no container: a grid nested in a tile whose rows are its
+   content's was laid out again and again, 3 to 4 s on a dashboard of 19
+   widgets. */
+.movers-halves {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+  min-height: 0;
+}
+
+.movers-half {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dashboard-widget.is-full .movers-half {
+  flex-basis: 100%;
+}
+
+.movers-half__head {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.movers-half > .widget-mlist {
+  gap: var(--space-1);
+}
+
+.movers-half :is(.widget-row__figure, [data-role="movers-figure"]) {
+  font-weight: 400;
+}
+
+/* A row of the L is 36 px and a line under its name half of it, as the server
+   counts them (`MoversCard.drawn/3`): a bar from the row's start has no mark
+   at zero that stands out under it. */
+.movers-half .widget-row__bar {
+  margin-bottom: var(--space-1);
+}
+
+.movers-half .widget-row__sub {
+  line-height: 18px;
+}
+
+.movers-half .widget-row__sub > :is(.badge, .contribution-unvalued-mark) {
+  line-height: 16px;
+}
+
+.movers-l {
+  row-gap: var(--space-2);
+}
+
+/* From here on a tile is as high as its units. The M's halves stay side by
+   side in it, and each leaves out whole the row it has no room for. The L's
+   switch is as low as a head's: seven rows and two lines of what is left out
+   take the rest. */
+@container dashboard (width >= 900px) {
+  .movers-m {
+    flex-wrap: nowrap;
+  }
+
+  .dashboard-widget:not(.is-full) .movers-switch .segmented-control__option {
+    min-height: 24px;
+    padding-block: 0;
+    font-size: 12px;
+  }
+
+  .movers-half > .widget-mlist {
+    flex: 1 1 auto;
+  }
+}
 /* Sprint 46, lane W: end. */

@@ -95,6 +95,17 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
     end
   end
 
+  # The tooltip of a mark whose figures are for another window than the picked
+  # period's. Its German comes with the sprint's last commit.
+  defp read_as(period, window) do
+    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
+      Gettext.gettext(PortfolixirWeb.Gettext, "%{period}, read as %{window}",
+        period: period,
+        window: window
+      )
+    end)
+  end
+
   # User story:
   # As the operator reading a widget,
   # I want it to say quietly which period its figures are for,
@@ -103,9 +114,9 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   # Acceptance criteria:
   # - Each row: the period picked above, the name a widget that follows it
   #   says („folgt · 3M“), and the window Tops und Flops reads for it. It
-  #   knows Tag, Woche, Monat, Quartal, YTD and 1J, and says which it reads
-  #   where that is another span („folgt · 3M → Quartal“), in its tooltip
-  #   too; at YTD and 1J it says no arrow.
+  #   knows Tag, Woche, Monat, Quartal, YTD and 1J, and its mark names the one
+  #   its figures are for („folgt · Quartal“); where that is another span than
+  #   the one picked its tooltip names both, in words.
   # - A widget without a period draws no tag; its ⋯ menu says it has none.
   test "a widget follows, translates, or has no period, and says so", %{conn: conn} do
     dashboard!(
@@ -123,15 +134,15 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
     last_year = Clock.today().year - 1
 
     for {period, name, window, reads} <- [
-          {"1d", "1T", "day", " → Tag"},
-          {"1w", "1W", "week", " → Woche"},
-          {"3m", "3M", "quarter", " → Quartal"},
-          {"max", "Max", "1y", " → 1J"},
-          {"mtd", "lfd. Monat", "month", " → Monat"},
-          {"prev_quarter", "Vorquartal", "quarter", " → Quartal"},
-          {"year:#{last_year}", "#{last_year}", "1y", " → 1J"},
-          {"ytd", "YTD", "ytd", ""},
-          {"1y", "1J", "1y", ""}
+          {"1d", "1T", "day", "Tag"},
+          {"1w", "1W", "week", "Woche"},
+          {"3m", "3M", "quarter", "Quartal"},
+          {"max", "Max", "1y", "1J"},
+          {"mtd", "lfd. Monat", "month", "Monat"},
+          {"prev_quarter", "Vorquartal", "quarter", "Quartal"},
+          {"year:#{last_year}", "#{last_year}", "1y", "1J"},
+          {"ytd", "YTD", "ytd", nil},
+          {"1y", "1J", "1y", nil}
         ] do
       pick_period(view, period)
       settle(view)
@@ -141,10 +152,10 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
         assert state(view, follower) == "follows"
       end
 
-      assert tag(view, "movers") == "folgt · " <> name <> reads
+      assert tag(view, "movers") == "folgt · " <> (reads || name)
 
       assert attribute(view, "#{kind("movers")} [data-role='widget-period']", "title") ==
-               tag(view, "movers")
+               "folgt · " <> if(reads, do: read_as(name, reads), else: name)
 
       assert attribute(view, "#dashboard-movers", "data-window") == window, period
     end
@@ -249,7 +260,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
     pin(view, "performance", "max")
 
     assert Dashboards.get_dashboard(dashboard.id).layout == elsewhere.layout
-    assert tag(view, "movers") == "eigener: 1W → Woche"
+    assert tag(view, "movers") == "eigener: Woche"
     assert tag(view, "performance") == "folgt · 1J"
     assert has_element?(view, "[data-role='period-pin-status']", "anderswo geändert")
 

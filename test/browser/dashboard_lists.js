@@ -16,7 +16,8 @@
 //   (the switch set to each in turn), „Beitrag je Position“ six, every
 //   row whole inside its tile's body and its figure inside its row, and
 //   the line under them whole; each ranking's halves side by side; the same
-//   in English, there and at 393 px;
+//   in English, there and at 393 px; each row's bar under its name, from the
+//   row's one end to the other (board 01 ⑤ of ux-design-2027-01-01-sprint46);
 // - on „Day“ (`?period=1d`), where each price row keeps its two dates on
 //   a second line: four price rows a half, each whole, at 1200 x 900 and
 //   at 760 x 580;
@@ -25,11 +26,13 @@
 // - the marks: two rows of the contribution's ranking given „verkauft“,
 //   and „verkauft“ with its days at zero („12 Tage mit 0“, the row's
 //   short form), as the server draws them, each
-//   as tall as `MoversCard.drawn/3` counts it (half a row, 19 px, a line)
+//   as tall as `MoversCard.drawn/3` counts it (half a row, 18 px, a line)
 //   and its marks inside the row, at 1200 x 900 and 760 x 580;
 // - at 834 x 1112 and 760 x 580 (the narrower grid, a body that grows
-//   with its rows) and in a body narrowed to 288 px at 1200 x 900: the
-//   same rows, each whole;
+//   with its rows): the same rows, each whole, and under a tile width of
+//   440 px the halves of „Tops und Flops“ L and M one under the other, as off
+//   the grid (Sprint 46 W6); „Beitrag je Position“ L also in a body narrowed
+//   to 288 px at 1200 x 900;
 // - „Abstand zum Hoch“ L, at 1200 x 900, 834 x 1112, 760 x 580, 951 x
 //   537 beside the sidebar, 690 and 393 px (two units, one column) and in
 //   a body narrowed to 288 px at 393 px, where its tile grows with its
@@ -64,7 +67,8 @@
 // drawn on the page it walks and taken back: the rows of „Tops und Flops“
 // made 12 px taller, so the last rows of a half no longer fit, the names
 // of „Abstand zum Hoch“ let wrap, „Tops und Flops“' halves one under the
-// other, „Abstand zum Hoch“ L given the phone's two-line rows on the grid
+// other at 1200 px and side by side at 760 px, its bars half as long,
+// „Abstand zum Hoch“ L given the phone's two-line rows on the grid
 // at 834 x 1112, its L and XL rows read in the markup's order of before at
 // 393 px and their head's columns in that order at 1200 px, each seen
 // named; and at 393 x 852 each off-grid
@@ -103,6 +107,9 @@ const NARROWER = [
 const BESIDE = { width: 951, height: 537 };
 // An L at 1200 px (board 03).
 const TILE = { width: 462, height: 448 };
+// What an L whose rows fit it takes on the grid: four rows of 7rem, and at the
+// two narrow windows, where they grow with the content, up to 24 px more.
+const GRID_L = 472;
 // The narrowest body a tile is laid out for (the Sprint 38 plan).
 const NARROW = 288;
 // The rows each list draws (board 03; the build's count in both fonts).
@@ -154,7 +161,7 @@ async function open(page, query = "", locale = "de") {
   }
 }
 
-// The ranking the head's switch shows.
+// The ranking the switch shows.
 async function rank(page, side) {
   await page.evaluate((side) => {
     const input = document.querySelector("#dashboard-movers [data-role='movers-switch'] input[value='" + side + "']");
@@ -200,7 +207,11 @@ function measure(page) {
         return {
           name: name.textContent.replace(/\s+/g, " ").trim().slice(0, 40),
           whole: inside(r, clipBox(row, tile)) && f.right <= r.right + 0.5 && f.left >= r.left - 0.5,
-          clear: !figure || !label || label.getBoundingClientRect().right <= f.left + 0.5
+          clear: !figure || !label || label.getBoundingClientRect().right <= f.left + 0.5,
+          bar: (() => {
+            const b = row.querySelector(".widget-bar").getBoundingClientRect();
+            return Math.abs(b.left - r.left) <= 0.5 && Math.abs(b.right - r.right) <= 0.5 && b.top >= (label || name).getBoundingClientRect().bottom - 0.5;
+          })()
         };
       });
     const line = (el, tile) => (el && drawn(el) ? inside(el.getBoundingClientRect(), clipBox(el, tile)) : null);
@@ -237,6 +248,7 @@ function broken(m, at, want) {
     if (want.movers !== null && h.rows.length !== want.movers) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + " draws " + h.rows.length + " rows, not " + want.movers);
     for (const r of h.rows) if (!r.whole) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + ", the row „" + r.name + "“ is not whole inside the body");
     for (const r of h.rows) if (!r.clear) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + ", the name „" + r.name + "“ runs over its figure");
+    for (const r of h.rows) if (!r.bar) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + ", the bar of „" + r.name + "“ does not stand under it across the row");
   }
   if (m.halves.length !== 2) errors.push(at + ": „Tops und Flops“ draws " + m.halves.length + " halves");
   const [first, second] = m.halves;
@@ -326,7 +338,6 @@ function measureDistance(page) {
       body: Math.round(body.getBoundingClientRect().width),
       grid,
       height: Math.round(tile.getBoundingClientRect().height),
-      l: Math.round(document.getElementById("dashboard-movers").getBoundingClientRect().height),
       rows,
       head,
       foot: foot && drawn(foot) ? inside(foot.getBoundingClientRect(), clipBox(foot)) : null
@@ -340,7 +351,7 @@ function distanceBroken(m, at) {
   // a dashboard of 660 to about 880 px an L is 329 to 440 px wide, and its
   // rows took the phone's two lines there, the tile 737 to 773 px high).
   const two = m.body < DISTANCE_ROWS_UNDER && !m.grid;
-  if (m.grid && m.height > m.l + 1) errors.push(at + ": „Abstand zum Hoch“ L needs " + m.height + " px on the grid, more than the grid's L of " + m.l + " px");
+  if (m.grid && m.height > GRID_L) errors.push(at + ": „Abstand zum Hoch“ L needs " + m.height + " px on the grid, more than the grid's L of " + GRID_L + " px");
   if (m.rows.length !== DISTANCE) errors.push(at + ": „Abstand zum Hoch“ draws " + m.rows.length + " rows, not " + DISTANCE);
   for (const r of m.rows) {
     if (!r.whole) errors.push(at + ": „Abstand zum Hoch“, the row „" + r.name + "“ is not whole inside the body");
@@ -429,8 +440,9 @@ async function both(page, at, want) {
   const measured = [];
   for (const side of ["return", "contribution"]) {
     await rank(page, side);
-    const results = await eachFont(page, async (font) => ({ at: at + " " + side + " (" + font.name + ")", m: await measure(page) }));
+    const results = await eachFont(page, async (font) => ({ at: at + " " + side + " (" + font.name + ")", m: await measure(page), o: want.arranged && (await measureOffGrid(page)) }));
     for (const r of results) {
+      if (want.arranged) errors.push(...arranged(r.o, r.at));
       const sideWant = { ...want, side, ...(side === "contribution" && want.contributionSide !== undefined ? { movers: want.contributionSide } : {}) };
       errors.push(...broken(r.m, r.at, sideWant));
       measured.push({ at: r.at, tile: r.m.tile, halves: r.m.halves.map((h) => h.rows.length), contribution: r.m.contribution.length });
@@ -480,9 +492,10 @@ async function marks(page, at) {
   const errors = [];
   for (const { at: where, m } of results) {
     const [one, two, plain] = m;
-    if (Math.abs(one.height - (plain.height + 19)) > 0.5) errors.push(where + ": a row with „verkauft“ is " + one.height + " px, not " + (plain.height + 19));
-    if (Math.abs(two.height - (plain.height + 19 * two.lines)) > 0.5 || two.lines > 2)
-      errors.push(where + ": a row with both marks is " + two.height + " px on " + two.lines + " lines, not " + (plain.height + 19 * two.lines));
+    const marked = (lines) => plain.height * (1 + lines / 2);
+    if (Math.abs(one.height - marked(1)) > 0.5) errors.push(where + ": a row with „verkauft“ is " + one.height + " px, not " + marked(1));
+    if (Math.abs(two.height - marked(two.lines)) > 0.5 || two.lines > 2)
+      errors.push(where + ": a row with both marks is " + two.height + " px on " + two.lines + " lines, not " + marked(two.lines));
     for (const [i, row] of [one, two].entries()) {
       if (!row.clear) errors.push(where + ": the marked row " + (i + 1) + "'s name runs over its figure");
       if (!row.inside) errors.push(where + ": the marked row " + (i + 1) + "'s marks leave the row");
@@ -564,11 +577,9 @@ function measureOffGrid(page) {
         inside: within(box(row), xlTile)
       };
     });
-    // „Tops und Flops“ M: its halves are `display: contents`, so each is
-    // measured by its list.
     const m = document.getElementById("dashboard-movers-2");
     const mTile = box(m);
-    const mLists = [...m.querySelectorAll(".movers-m__half > .widget-mlist")].filter(drawn).map((list) => ({
+    const mLists = [...m.querySelectorAll("[data-half] > .widget-mlist")].filter(drawn).map((list) => ({
       ...box(list),
       rows: [...list.querySelectorAll("[data-role='movers-row']")].filter(drawn).map((row) => {
         const label = row.querySelector("[data-name-slot]");
@@ -612,22 +623,25 @@ async function switchOnGrid(page, at) {
 // The rules off the grid (see the header). Answers the breaks.
 function offGridBroken(m, at) {
   const errors = [];
-  const stacked = m.tile < STACK;
   if (m.options.length !== 2) errors.push(at + ": „Tops und Flops“ draws " + m.options.length + " options of its switch, not 2");
   for (const o of m.options) {
     if (o.height < TAP - 0.5) errors.push(at + ": „Tops und Flops“'s switch has an option " + o.height + " px high, under " + TAP);
   }
   errors.push(...uncentred(m.options, at));
   if (m.fill !== m.accent) errors.push(at + ": „Tops und Flops“'s chosen option is filled " + m.fill + ", not the accent " + m.accent);
+  errors.push(...arranged(m, at));
+  return errors.concat(lists(m, at));
+}
+
+// Side by side or one under the other, by the tile's width alone: the rule of
+// every width class (Sprint 46 W6), at L and at M.
+function arranged(m, at) {
+  const errors = [];
+  const stacked = m.tile < STACK;
   const [high, low] = m.halves;
   if (high && low) {
     if (stacked && low.top < high.bottom - 0.5) errors.push(at + ": „Tops und Flops“ in a tile of " + m.tile + " px stands its halves side by side, not one under the other");
     if (!stacked && (Math.abs(low.top - high.top) > 0.5 || low.left < high.right - 0.5)) errors.push(at + ": „Tops und Flops“ in a tile of " + m.tile + " px stands its halves one under the other, not side by side");
-  }
-  for (const r of m.rows) {
-    if (r.cell < NAME) errors.push(at + ": „Tops und Flops“, the name „" + r.name + "“ has a cell " + r.cell + " px wide, under " + NAME);
-    if (r.lines !== 1) errors.push(at + ": „Tops und Flops“, the name „" + r.name + "“ stands on " + r.lines + " lines");
-    if (!r.inside) errors.push(at + ": „Tops und Flops“, the row „" + r.name + "“ leaves its tile");
   }
   const mm = m.m;
   if (mm.lists.length !== 2) errors.push(at + ": „Tops und Flops“ M draws " + mm.lists.length + " halves, not 2");
@@ -635,6 +649,18 @@ function offGridBroken(m, at) {
   if (first && second) {
     if (mm.tile < STACK && second.top < first.bottom - 0.5) errors.push(at + ": „Tops und Flops“ M in a tile of " + mm.tile + " px stands its halves side by side, not one under the other");
     if (mm.tile >= STACK && (Math.abs(second.top - first.top) > 0.5 || second.left < first.right - 0.5)) errors.push(at + ": „Tops und Flops“ M in a tile of " + mm.tile + " px stands its halves one under the other, not side by side");
+  }
+  return errors;
+}
+
+// The rows of the three lists off the grid.
+function lists(m, at) {
+  const errors = [];
+  const mm = m.m;
+  for (const r of m.rows) {
+    if (r.cell < NAME) errors.push(at + ": „Tops und Flops“, the name „" + r.name + "“ has a cell " + r.cell + " px wide, under " + NAME);
+    if (r.lines !== 1) errors.push(at + ": „Tops und Flops“, the name „" + r.name + "“ stands on " + r.lines + " lines");
+    if (!r.inside) errors.push(at + ": „Tops und Flops“, the row „" + r.name + "“ leaves its tile");
   }
   for (const list of mm.lists) {
     if (list.rows.length !== MOVERS_M) errors.push(at + ": „Tops und Flops“ M draws " + list.rows.length + " rows a half, not " + MOVERS_M);
@@ -691,14 +717,14 @@ async function offGrid(page, size, note = "") {
   return { errors, measured };
 }
 
-async function narrow(page, width) {
-  await page.evaluate((width) => {
-    for (const id of ["dashboard-movers", "dashboard-contribution", "dashboard-distance"]) {
+async function narrow(page, width, tiles) {
+  await page.evaluate(({ width, tiles }) => {
+    for (const id of tiles) {
       const body = document.querySelector("#" + id + " [data-form='wide']");
       body.style.width = width + "px";
       body.style.justifySelf = "start";
     }
-  }, width);
+  }, { width, tiles });
 }
 
 async function shoot(page, name) {
@@ -727,12 +753,14 @@ async function walk(browser) {
   const tile = (await measure(page)).tile;
   if (Math.abs(tile.width - TILE.width) > 1 || Math.abs(tile.height - TILE.height) > 1)
     errors.push("1200 x 900: „Tops und Flops“ L is " + tile.width + " x " + tile.height + ", not " + TILE.width + " x " + TILE.height);
-  add(await both(page, "1200 x 900", { ...whole, beside: true }));
+  add(await both(page, "1200 x 900", { ...whole, beside: true, arranged: true }));
   add(await switchOnGrid(page, "1200 x 900"));
   add(await distance(page, "1200 x 900"));
   await markedAt(DESK);
   await undone(page, async () => {
-    await narrow(page, NARROW);
+    // Not „Tops und Flops“, whose halves stack in so narrow a body: an L as
+    // narrow stands in a dashboard whose rows grow with it.
+    await narrow(page, NARROW, ["dashboard-contribution", "dashboard-distance"]);
     await shoot(page, "body-" + NARROW);
     add(await both(page, "a body of " + NARROW + " px", whole));
   });
@@ -741,7 +769,8 @@ async function walk(browser) {
   for (const size of NARROWER) {
     await resize(page, size);
     await shoot(page, String(size.width));
-    add(await both(page, name(size), whole));
+    add(await both(page, name(size), { ...whole, arranged: true }));
+    add(await switchOnGrid(page, name(size)));
     add(await distance(page, name(size)));
     caught.push(...(await attack(page, size)));
   }
@@ -762,7 +791,7 @@ async function walk(browser) {
     // are one line there.
     if (size === PHONES[0])
       await undone(page, async () => {
-        await narrow(page, NARROW);
+        await narrow(page, NARROW, ["dashboard-movers", "dashboard-contribution", "dashboard-distance"]);
         await shoot(page, "body-" + NARROW + "-393");
         add(await distance(page, "a body of " + NARROW + " px at " + size.width + " px"));
       });
@@ -802,9 +831,23 @@ const ATTACKS = [
   {
     // Its halves one under the other.
     size: DESK,
-    css: "#dashboard-movers .movers-l__halves { grid-template-columns: minmax(0, 1fr) !important; }",
+    css: "#dashboard-movers .movers-halves { flex-direction: column !important; flex-wrap: nowrap !important; }",
     read: async (page, at) => broken(await measure(page), at, { movers: MOVERS, contribution: false, beside: true }),
     names: ["does not stand its halves side by side"]
+  },
+  {
+    // Its halves side by side in a tile under 440 px on the grid, at L and M.
+    size: NARROWER[1],
+    css: ".movers-halves { flex-wrap: nowrap !important; }",
+    read: async (page, at) => arranged(await measureOffGrid(page), at),
+    names: ["stands its halves side by side, not one under the other"]
+  },
+  {
+    // Its bars half as long, as a signed bar from the row's middle was.
+    size: DESK,
+    css: "#dashboard-movers .widget-bar { margin-inline-start: 50% !important; width: 50% !important; }",
+    read: async (page, at) => broken(await measure(page), at, { movers: MOVERS, contribution: false }),
+    names: ["does not stand under it across the row"]
   },
   {
     // The names of „Abstand zum Hoch“ let wrap as they did before Sprint 39
@@ -878,16 +921,13 @@ async function attackOffGrid(page, size) {
   const at = "attack at " + size.width + " x " + size.height;
   const breaks = {
     both: "#dashboard-movers [data-role='movers-contribution'] { display: grid !important; }",
-    beside: "#dashboard-movers .movers-l__halves { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }",
+    beside: "#dashboard-movers .movers-halves { flex-wrap: nowrap !important; }",
     switch: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { min-height: 24px !important; height: 24px !important; }",
     fill: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { background: transparent !important; }",
     centre: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { align-content: start !important; }",
     wrap: "#dashboard-movers .widget-row__label, #dashboard-movers .widget-row__label > bdi { white-space: normal !important; overflow: visible !important; }",
     xl: "#dashboard-contribution-2 .contribution-widget-rows--xl { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }",
-    m:
-      "#dashboard-movers-2 .movers-m__half > * { grid-column: 1 !important; } " +
-      "#dashboard-movers-2 .movers-m__half + .movers-m__half > * { grid-column: 2 !important; } " +
-      "#dashboard-movers-2 .movers-m__head { grid-row: 1 !important; } #dashboard-movers-2 .movers-m__half > .widget-mlist { grid-row: 2 !important; }",
+    m: "#dashboard-movers-2 .movers-halves { flex-wrap: nowrap !important; }",
     // A row left out: the last of the highest half.
     fewer: "#dashboard-movers [data-role='movers-return'] [data-half='highest'] li:last-child { display: none !important; }"
   };

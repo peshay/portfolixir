@@ -432,12 +432,13 @@ rules.
 
 Which names moved the view in the period's window. **S** the highest price
 return, its name, and the lowest as one row; **M** no figure: the three
-highest and the three lowest price returns, each with its bar; **L** the
-highest and lowest of the price return or the contribution (the switch in
-the head) side by side, as many rows a half as the tile holds whole (seven
-on the desk; fewer on **Day**, where a row keeps its two dates under its
-name), every row with its bar, and one line for the rest: "6 more with a
-price return · 2 without a price return: …".
+highest and the three lowest price returns; **L** the highest and lowest of
+the price return or the contribution (the switch over them), seven a half,
+or fewer on **Day**, where a row keeps its two dates under its name, and one
+line for the rest: "6 more with a price return · 2 without a price return:
+…". Each name has its bar under it, from the left edge, all of them on one
+scale: the largest figure of either half fills the row. The halves stand
+side by side, in a tile under 440 px one under the other.
 
 **Source:**
 

@@ -11546,12 +11546,14 @@ compact targets below say what the closing act built.
     as the dashboard's (board 05 A):
     - **follows** (`--follows`): outlined in {colors.border}, muted text:
       „folgt · 3M“; where the kind answers the period with its own nearest
-      window, the window follows an arrow: „folgt · 3M → Quartal“;
+      window, the window stands in the period's place: „folgt · Quartal“,
+      and the tooltip says both, „folgt · 3M, gelesen als Quartal“ (Sprint 46
+      W6; until then after an arrow);
     - **pinned** (`--pinned`): no border, {colors.accent-soft} behind
       {colors.accent} text, weight 700, the pin as a glyph the screen reader
       skips: a pin drawn in the stroke set (`AppShell.icon/1`'s `:pin`,
       12 px, in the mark's colour; never the emoji, Sprint 41 K1) before
-      „eigener: Max“ (and „… → 1J“ where translated);
+      „eigener: Max“ (the window in its place where translated);
     - **none** (`--none`): a dashed {colors.border-strong} outline:
       „ohne Zeitraum“, **drawn only in the edit mode**, where it helps
       placing; on the grid the ⋯ menu says it (DS3).
@@ -11909,8 +11911,8 @@ still draws its own body with the pieces it had.
 2. **The period mark** (`span.widget__period`): the period alone, „1J“,
    outlined, 12 px, padding 0 6 px; pinned „Max“ after the drawn pin
    (`.widget__period-pin`, 12 px, 3 px before the period; Sprint 41 K1) in
-   {colors.accent} on {colors.accent-soft}; „→ Quartal“ after it where the
-   kind reads its nearest window. The words „folgt ·“ and „eigener:“ are
+   {colors.accent} on {colors.accent-soft}; „Quartal“ in its place where the
+   kind reads that window (Sprint 46 W6). The words „folgt ·“ and „eigener:“ are
    visually hidden, read by a screen reader and in the mark's tooltip, so
    the mark's text is the tag's as before. **A kind without a period draws
    no mark**, in the edit mode too (board 07 ②: „ohne Zeitraum“
@@ -14267,6 +14269,21 @@ otherwise of a widget's figures, this one holds.
 8. **One spelling**: „+9,0 %“ with a no-break space and „Pp“ in German, "+9.0%"
    and "pp" in English.
 
+### What a tile costs to lay out *(`test/browser/dashboard_layout_cost_test.exs`)*
+
+A dashboard 660 to 900 px wide, the unfolded phone with its menu open, grows
+each row with its content, and a tile is a subgrid over those rows: the browser
+asks a tile's content for its height once per height it tries. What asks its own
+content again multiplies that, over all tiles that share rows: with „Tops und
+Flops“ at M as it was, a resize took seconds.
+
+- In a sized tile no list wraps into a second column to leave out what does not
+  fit, and no grid has a row of what is left (`minmax(0, 1fr)`), except from a
+  dashboard of 900 px on, where a tile's height is fixed.
+- Columns of two lists are aligned by shared widths, not by a grid around both
+  with their own boxes dissolved (`display: contents`).
+- A container query inside a tile asks the dashboard where that answers it.
+
 ### The components *(`PortfolixirWeb.Dashboard.Figures`; the block `Sprint 46, lane F` of `app.css`)*
 
 Each asks the width of its own place with a container query, never the window's.
@@ -14451,6 +14468,16 @@ Each asks the width of its own place with a container query, never the window's.
   its line stays, or the column would not add up. An expandable category in
   „Daten als Tabelle“ is 44 px high under a finger, and as rows on a phone each
   row's figures stand under their labels in columns of one width.
+- **„Tops und Flops“** (⑤): each name on a line with its figure, and under it a
+  bar of 6 px from the row's left edge, all of them on one scale: the largest
+  figure of either half fills the row, its colour the figure's sign. A half's
+  head has the unit, „Höchste, %“, so its figures read without one, in the
+  regular weight. The halves stand side by side where each has 192 px, else one
+  over the other, by `flex-wrap` alone: no container query. The L's switch stands
+  over the ranking it turns, at every width where a phone draws it, so the head
+  keeps one line; from a dashboard of 900 px, where the tile's height is fixed,
+  its options are 24 px high and a row 36 px. The period's mark names the window
+  the figures are for.
 - **„Rendite je Monat“** (⑦): a year is one row of twelve months at every width,
   one table in the browser's fixed layout, the year at the left and its figure at
   the right edge. From a tile of 600 px a month has its figure on its shade, a

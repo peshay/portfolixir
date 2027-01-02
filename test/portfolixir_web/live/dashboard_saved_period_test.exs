@@ -117,7 +117,7 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
   #   Umschichtung“ and its change line's TTWROR is the one
   #   GET /api/v1/performance answers for `period=saved:<id>`.
   # - Tops und Flops reads the window nearest the span and says so:
-  #   „folgt · Seit Umschichtung → 1J“.
+  #   „folgt · 1J“.
   # - A deleted period's key opens 1J.
   test "an own period in the address: its name, its figure the API's, tops and flops by length",
        %{conn: conn} do
@@ -127,7 +127,7 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
     view = open_board(conn, dashboard, "?period=" <> key)
 
     assert tag(view, "total_value") == "folgt · Seit Umschichtung"
-    assert tag(view, "movers") == "folgt · Seit Umschichtung → 1J"
+    assert tag(view, "movers") == "folgt · 1J"
     assert attribute(view, "#dashboard-movers", "data-window") == "1y"
     assert change_line(view) == api_ttwror(key) <> " TTWROR · Seit Umschichtung"
 
@@ -156,7 +156,9 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
         "#dashboard-movers [data-role='movers-return'] [data-half='highest'] [data-role='movers-figure']"
       )
 
-    assert Enum.take(shown, length(highest)) == Enum.map(highest, &signed_percent(&1["return"]))
+    # Without their unit, which the half's head names.
+    assert Enum.take(shown, length(highest)) ==
+             Enum.map(highest, &String.trim_trailing(signed_percent(&1["return"]), "\u00A0%"))
   end
 
   # User story (T5):
@@ -188,7 +190,7 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
       for kind <- @kinds, do: pin(view, kind, period)
       assert Enum.map(@kinds, &stored_pin(dashboard.id, &1)) == [period, period, period]
       assert tag(view, "performance") == "eigener: " <> name
-      assert tag(view, "movers") == "eigener: #{name} → #{reads}"
+      assert tag(view, "movers") == "eigener: #{reads}"
       assert_figures_are_the_api(view, period, window)
     end
 
@@ -202,7 +204,7 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
 
     view = open_board(conn, dashboard)
     assert tag(view, "performance") == "eigener: Letzte Wochen"
-    assert tag(view, "movers") == "eigener: Letzte Wochen → Woche"
+    assert tag(view, "movers") == "eigener: Woche"
     assert_figures_are_the_api(view, key, "week")
   end
 

@@ -138,7 +138,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   1D as Day, 1W as Week, 1M as Month, 3M and 6M as Quarter, YTD as YTD,
   and 1Y, 3Y, 5Y and Max as 1Y; this month and last month as Month, this
   quarter, last quarter and Q1 to Q4 as Quarter, last year and a year as
-  1Y — so at 3M it says **3M → Quarter**.
+  1Y — so at 3M its mark says **Quarter**, and its tooltip **3M, read as
+  Quarter**.
 - **A widget may pin its own period.** Its ⋯ menu offers **Pin a period
   …**, which opens the same period menu as the bar, for that widget; the
   period you pick there is the pin. An own period is pinned by reference,

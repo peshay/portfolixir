@@ -19,7 +19,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       leads to no other screen (Sprint 41 F4: „Vergrößern“ shows its full
       size in place);
     * no control of its own: the period above the dashboard drives it,
-      and the frame says which window it reads („folgt · 3M → Quartal“;
+      and the frame says which window it reads („folgt · Quartal“ for 3M;
       board 05 A supersedes the window chips boards 01 and 03 drew inside
       the widget; Sprint 31 D5);
     * one basis line: the view, the window and its dates, the currency;
@@ -176,10 +176,18 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
            two-way switch the browser holds; both rankings stay whole in
            the markup, and the drawing
            shows four rows a half (until Sprint 41 F4 the rest stood
-           behind „In Vermögen →“). Since
-           Sprint 32 L2 (board 07 ① 9; ③) the switch is the head's, as
-           every widget's own switch is. S draws no switch. --%>
-      <:switch :if={@f && not @f.empty? && @item.size == "L"}>
+           behind „In Vermögen →“). It stands over the ranking it turns,
+           at every width where a phone draws it: in the head, where
+           Sprint 32 L2 had put it, it broke the title's line (Sprint 46
+           W6). S draws no switch. --%>
+      <%!-- Sprint 38 C3 (board 03 „Tops und Flops“ L; ADR-0062's
+           amendment of 2026-12-08, point 2): the ranking the switch
+           shows, its highest and its lowest side by side, as many rows a
+           half as the tile holds whole, each with its signed bar, and
+           one line under them for what is left out and what has no
+           figure. Both rankings stay in the markup; the browser shows
+           one. --%>
+      <div :if={@f && not @f.empty? && @item.size == "L"} class="movers-l" data-role="movers-l">
         <div
           class="movers-switch segmented-control"
           role="radiogroup"
@@ -191,15 +199,6 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
             <%= side_label(side) %>
           </label>
         </div>
-      </:switch>
-      <%!-- Sprint 38 C3 (board 03 „Tops und Flops“ L; ADR-0062's
-           amendment of 2026-12-08, point 2): the ranking the switch
-           shows, its highest and its lowest side by side, as many rows a
-           half as the tile holds whole, each with its signed bar, and
-           one line under them for what is left out and what has no
-           figure. Both rankings stay in the markup; the browser shows
-           one. --%>
-      <div :if={@f && not @f.empty? && @item.size == "L"} class="movers-l" data-role="movers-l">
         <.side side={:price} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
         <.side side={:contribution} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
       </div>
@@ -222,7 +221,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     <Widget.short :if={@highest} role="movers-return">
       <:figure>
         <Widget.figure size={:s}>
-          <.figure entry={@highest} side={:price} largest={@f.price_largest} privacy_mode={@privacy_mode} />
+          <.figure entry={@highest} side={:price} unit />
         </Widget.figure>
       </:figure>
       <:line>
@@ -231,7 +230,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       <:companion :if={@lowest}>
         <a href={"/securities/#{@lowest.security.id}"} class="movers__low" data-role="movers-row">
           <span class="widget-short__name" data-name-slot><%= security_name(@lowest.security) %></span>
-          <.figure entry={@lowest} side={:price} largest={@f.price_largest} privacy_mode={@privacy_mode} />
+          <.figure entry={@lowest} side={:price} unit />
         </a>
       </:companion>
     </Widget.short>
@@ -251,18 +250,18 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   # return's ranking of the movers read.
   defp medium(assigns) do
     ~H"""
-    <div class="movers-m" data-role="movers-m">
+    <div class="movers-halves movers-m" data-role="movers-m">
       <%= if @f.price_answered == 0 do %>
         <p class="hint" data-role="movers-none"><%= gettext("No figure in this period.") %></p>
       <% else %>
-        <div :for={{half, rows} <- @f.price_halves} class="movers-m__half" data-half={half}>
-          <h4 class="movers-m__head"><%= half_label(half) %></h4>
+        <div :for={{half, rows} <- @f.price_halves} class="movers-half" data-half={half}>
+          <h4 class="movers-half__head"><%= half_label(half, :price) %></h4>
           <ul class="widget-mlist">
             <li :for={entry <- Enum.take(rows, 3)}>
               <a href={"/securities/#{entry.security.id}"} class="widget-mlist__row movers-m__row" data-role="movers-row">
                 <bdi class="widget-mlist__name" data-name-slot><%= security_name(entry.security) %></bdi>
-                <.figure entry={entry} side={:price} largest={@f.price_largest} privacy_mode={false} />
-                <Widget.bar value={entry.return} largest={@f.price_largest} places={3} class="movers-m__bar" />
+                <.figure entry={entry} side={:price} />
+                <Widget.bar value={entry.return} largest={@f.price_largest} places={3} full class="movers-m__bar" />
               </a>
             </li>
           </ul>
@@ -308,9 +307,9 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     ~H"""
     <section class="movers-l__side" data-role={@role} aria-labelledby={@role <> @uid}>
       <h3 id={@role <> @uid} class="visually-hidden"><%= side_label(if @side == :price, do: "return", else: "contribution") %></h3>
-      <div :if={@answered > 0} class="movers-l__halves">
-        <div :for={{half, rows} <- @halves} class="movers-l__half" data-half={half}>
-          <h4 class="movers-l__head"><%= if @side == :price, do: half_label(half), else: amount_label(half) %></h4>
+      <div :if={@answered > 0} class="movers-halves">
+        <div :for={{half, rows} <- @halves} class="movers-half" data-half={half}>
+          <h4 class="movers-half__head"><%= half_label(half, @side) %></h4>
           <ul class="widget-signed-list">
             <li :for={entry <- rows}>
               <.l_row entry={entry} side={@side} f={@f} privacy_mode={@privacy_mode} />
@@ -378,10 +377,11 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       bar_value={@entry.return}
       bar_largest={@f.price_largest}
       bar_places={3}
+      bar_full
     >
       <:name><bdi data-name-slot><%= security_name(@entry.security) %></bdi></:name>
       <:sub :if={@dates}><span data-role="movers-dates"><%= @dates %></span></:sub>
-      <:figure><.figure entry={@entry} side={:price} largest={@f.price_largest} privacy_mode={@privacy_mode} /></:figure>
+      <:figure><.figure entry={@entry} side={:price} /></:figure>
     </Widget.row>
     """
   end
@@ -395,6 +395,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       title={security_name(@entry.security)}
       bar_value={@entry.contribution}
       bar_largest={@f.largest}
+      bar_full
     >
       <:name><bdi data-name-slot><%= security_name(@entry.security) %></bdi></:name>
       <:sub :if={mark?(@entry, :contribution, @f)}><span
@@ -407,7 +408,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
           data-role="movers-unvalued-mark"
           title={ngettext("%{count} day at zero", "%{count} days at zero", @entry.unvalued_days)}
         ><%= pngettext("movers row", "%{count} day at zero", "%{count} days at zero", @entry.unvalued_days) %></span></:sub>
-      <:figure><.figure entry={@entry} side={:contribution} largest={@f.largest} privacy_mode={@privacy_mode} /></:figure>
+      <:figure><.figure entry={@entry} side={:contribution} /></:figure>
     </Widget.row>
     """
   end
@@ -432,21 +433,20 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
 
   attr(:entry, :map, required: true)
   attr(:side, :atom, required: true)
-  attr(:largest, :any, required: true)
-  attr(:privacy_mode, :boolean, required: true)
+  attr(:unit, :boolean, default: false, doc: "with its unit, where no head names it")
 
   defp figure(%{side: :price} = assigns) do
     ~H"""
     <span
       class={["num", percent_sign_class(@entry.return)]}
       data-role="movers-figure"
-    ><%= Format.signed_percentage(@entry.return) %></span>
+    ><%= if @unit, do: Format.signed_percentage(@entry.return), else: Format.signed_percent(@entry.return) %></span>
     """
   end
 
   # The contribution's figure: the signed amount in its sign colour,
-  # without its currency, which its half's head names („· in EUR“), as board 03
-  # draws a list's amounts (Sprint 38 C3); the bar under the row. In the
+  # without its currency, which its half's head names, as board 03 draws a
+  # list's amounts (Sprint 38 C3); the bar under the row. In the
   # privacy mode the amount is the mask alone, its colour and its bar kept
   # (board 04 ④).
   defp figure(assigns) do
@@ -525,14 +525,11 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   defp side_label("return"), do: pgettext("movers", "Price return")
   defp side_label("contribution"), do: gettext("Contribution")
 
-  defp half_label(:highest), do: gettext("Highest")
-  defp half_label(:lowest), do: gettext("Lowest")
-
-  # A half of the contribution's ranking at L names the currency its
-  # amounts read without, since the basis stands behind ⓘ (the closing
-  # act's UAT persona found no currency on the tile).
-  defp amount_label(:highest), do: gettext("Highest · in EUR")
-  defp amount_label(:lowest), do: gettext("Lowest · in EUR")
+  # A half names the unit its figures read without.
+  defp half_label(half, :price), do: half_label(half, "%")
+  defp half_label(half, :contribution), do: half_label(half, "EUR")
+  defp half_label(:highest, unit), do: gettext("Highest, %{unit}", unit: unit)
+  defp half_label(:lowest, unit), do: gettext("Lowest, %{unit}", unit: unit)
 
   defp view_label(nil), do: gettext("Everything")
   defp view_label(name), do: name

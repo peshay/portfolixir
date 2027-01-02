@@ -97,14 +97,13 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   #   its order, each name, figure and link the API's, each with its bar:
   #   seven, or four on „Day“, where a price row keeps its two closes' dates
   #   under its name.
-  # - A contribution reads without its currency, which its halves' heads
-  #   name.
+  # - A figure reads without its unit, which its half's head names.
   # - Under each ranking one line counts the rest and, by reason, what has
   #   no figure: a bond without a close and a fund without an exchange rate.
   test "„Tops und Flops“ draws the API's rows and one line for the rest", %{conn: conn} do
     seed!(20)
     path = lists!()
-    percent = &Format.signed_percentage(Decimal.new(&1["return"]))
+    percent = &Format.signed_percent(Decimal.new(&1["return"]))
     amount = &Format.signed_decimal(Decimal.new(&1["contribution"]), 2)
 
     for {query, window, returns, no_close, without} <- [
@@ -141,7 +140,7 @@ defmodule PortfolixirWeb.DashboardListsLTest do
       end
 
       assert texts(page, "#dashboard-movers h4") ==
-               ["Highest", "Lowest", "Highest · in EUR", "Lowest · in EUR"]
+               ["Highest, %", "Lowest, %", "Highest, EUR", "Lowest, EUR"]
 
       if window == "day" do
         for half <- ~w(highest lowest) do

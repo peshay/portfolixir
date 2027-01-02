@@ -49,8 +49,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   (`with_period/3`), and the frame's head says it quietly, as a small
   mark on the title's line (Sprint 32 L1): „3M“, „Max“ after a drawn pin
   in the accent (the stroke set's `:pin`, Sprint 41 K1),
-  „3M → Quartal“ where the kind reads its nearest window instead (the
-  registry's rule, `translated`), the words „folgt ·“ and „eigener:“ for
+  „Quartal“ where the kind reads that window instead (the registry's
+  rule, `translated`; the tooltip has both), the words „folgt ·“ and „eigener:“ for
   a screen reader and in its tooltip; no mark for a kind that takes none.
 
   **The anatomy** (Sprint 32 L1; board ux-design-2026-11-25-sprint32/07
@@ -412,38 +412,36 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   @doc """
   The period tag's words for an item `with_period/3` gave its period:
-  „folgt · 3M“, „eigener: Max“ (after the drawn pin), „ohne Zeitraum“, each followed by
-  „→ Quartal“ where the kind reads its nearest window instead (its
+  „folgt · 3M“, „eigener: Max“ (after the drawn pin), „ohne Zeitraum“, and „3M,
+  gelesen als Quartal“ where the kind reads its nearest window instead (its
   registry rule's `translated`); `nil` for an item without its period.
   """
   @spec period_tag(map()) :: String.t() | nil
   def period_tag(%{period_state: :none}), do: gettext("no period")
 
   def period_tag(%{period_state: :follows} = item),
-    do: gettext("follows · %{period}", period: item_label(item)) <> translated(item)
+    do: gettext("follows · %{period}", period: item_words(item))
 
   def period_tag(%{period_state: :pinned} = item),
-    do: gettext("own: %{period}", period: item_label(item)) <> translated(item)
+    do: gettext("own: %{period}", period: item_words(item))
 
   def period_tag(_item), do: nil
 
   # The period mark (Sprint 32 L1; board 07 ②, 1): the period alone where
   # the eye reads it, the tag's words before it for a screen reader, so
-  # the mark's text is the tag's („follows · 1Y“, „own: Max“).
+  # the mark's text is the tag's („follows · 1Y“, „own: Max“). Where the
+  # kind reads another window the mark names that one, the one its figures
+  # are for (Sprint 46 W6), and the tooltip both.
   attr(:item, :map, required: true)
 
   defp period_mark(assigns) do
     assigns =
       assign(assigns,
         words: period_words_before(assigns.item),
-        mark: item_label(assigns.item),
-        via: translated(assigns.item)
+        mark: read_window(assigns.item) || item_label(assigns.item)
       )
 
-    # The window a kind reads instead („ → Woche“) yields on the wide
-    # grid's head, where its title needs the room (Sprint 32 L2); it stays
-    # for a screen reader and in the tooltip, and the ⓘ names the window.
-    ~H|<span class="visually-hidden"><%= @words %> </span><%= @mark %><span :if={@via != ""} class="widget__period-via"><%= @via %></span>|
+    ~H|<span class="visually-hidden"><%= @words %> </span><%= @mark %>|
   end
 
   defp period_words_before(%{period_state: :follows}), do: pgettext("period mark", "follows ·")
@@ -455,16 +453,23 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   defp item_label(%{period_label: label}) when is_binary(label), do: label
   defp item_label(%{period: period}), do: period_label(period)
 
-  # „ → Quartal“ where the kind answers the period with another span, by
-  # its registry rule; nothing where it answers the period itself.
-  defp translated(%{kind: kind, period: period}) do
+  defp item_words(item) do
+    case read_window(item) do
+      nil -> item_label(item)
+      window -> gettext("%{period}, read as %{window}", period: item_label(item), window: window)
+    end
+  end
+
+  # „Quartal“ where the kind answers the period with another span, by its
+  # registry rule; nil where it answers the period itself.
+  defp read_window(%{kind: kind, period: period}) do
     with true <- Widgets.translated?(kind, period),
          {:ok, params} <- Widgets.source_params(kind, period, Clock.today()),
          {:ok, %{param: param}} <- Widgets.fetch(kind) |> period_rule(),
          label when is_binary(label) <- source_label(kind, Map.get(params, param)) do
-      " → " <> label
+      label
     else
-      _itself -> ""
+      _itself -> nil
     end
   end
 
@@ -989,6 +994,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   attr(:bar_value, :any, default: nil, doc: "the row's figure as a Decimal, for the bar under it")
   attr(:bar_largest, :any, default: nil, doc: "the largest figure listed, which fills 45 %")
   attr(:bar_places, :integer, default: 2, doc: "the places the row's figure is displayed at")
+  attr(:bar_full, :boolean, default: false, doc: "`bar/1`'s `full`")
 
   attr(:class, :any,
     default: nil,
@@ -1037,7 +1043,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
         :title,
         :bar_value,
         :bar_largest,
-        :bar_places
+        :bar_places,
+        :bar_full
       ])
 
   attr(:name, :list, required: true)
@@ -1048,6 +1055,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   attr(:bar_value, :any, required: true)
   attr(:bar_largest, :any, required: true)
   attr(:bar_places, :integer, required: true)
+  attr(:bar_full, :boolean, required: true)
 
   defp row_parts(assigns) do
     ~H"""
@@ -1059,7 +1067,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       <%= render_slot(@figure) %>
       <small :if={@figure_sub != []} class="widget-row__sub"><%= render_slot(@figure_sub) %></small>
     </span>
-    <.bar :if={@bar_value} value={@bar_value} largest={@bar_largest} places={@bar_places} class="widget-row__bar" />
+    <.bar :if={@bar_value} value={@bar_value} largest={@bar_largest} places={@bar_places} full={@bar_full} class="widget-row__bar" />
     """
   end
 
@@ -1078,6 +1086,12 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     default: :centre,
     doc:
       "where the track's zero stands: its centre (a list of either sign), or its start (a list of one sign, „Abstand zum Hoch“)"
+  )
+
+  attr(:full, :boolean,
+    default: false,
+    doc:
+      "from the track's start, the largest figure listed over the whole of it („Tops und Flops“)"
   )
 
   attr(:class, :string, default: nil)
@@ -1101,10 +1115,16 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   row is as tall as the others and no empty track reads as a zero.
   """
   def bar(assigns) do
-    reach = if assigns.zero == :start, do: @bar_reach_from_start, else: @bar_reach
+    reach =
+      cond do
+        assigns.full -> Decimal.new(100)
+        assigns.zero == :start -> @bar_reach_from_start
+        true -> @bar_reach
+      end
 
     assigns =
       assign(assigns,
+        from_start: assigns.full or assigns.zero == :start,
         side: bar_side(assigns.value, assigns.places),
         width: bar_width(assigns.value, assigns.largest, reach),
         none: not is_struct(assigns.value, Decimal)
@@ -1114,8 +1134,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     <span
       class={[
         "widget-bar",
-        @zero == :start && "widget-bar--from-start",
-        @zero == :start && @none && "is-none",
+        @from_start && "widget-bar--from-start",
+        @from_start && @none && "is-none",
         @class
       ]}
       aria-hidden="true"

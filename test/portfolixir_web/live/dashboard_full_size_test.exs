@@ -53,7 +53,7 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
 
   # „Gesamtwert“ S, pinned to YTD; „Wertentwicklung“ S, following the
   # dashboard; „Wertentwicklung“ as a „Zeile“ under them, and „Tops und
-  # Flops“ L, whose head holds its window's switch.
+  # Flops“ L.
   defp board!,
     do:
       dashboard!("Voll", [
@@ -90,6 +90,7 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
        %{conn: conn} do
     seed()
     dashboard = board!()
+    dips = dashboard!("Dips", [item("dips", "L", 1, 1)])
     before = journal()
     view = open(conn, "/dashboards/#{dashboard.id}")
 
@@ -112,9 +113,11 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
              "Enlarge"
            )
 
-    # So does ⋯ of a head with a switch („Tops und Flops“ L's window),
-    # where the icon yields by touch on the grid.
-    assert has_element?(view, "#widget-full-menu-movers", "Enlarge")
+    # So does ⋯ of a head with a switch („Dips im Vergleich“'s), where the
+    # icon yields by touch on the grid; an L's without one does not.
+    switched = open(conn, "/dashboards/#{dips.id}")
+    assert has_element?(switched, "#widget-full-menu-dips", "Enlarge")
+    refute has_element?(view, "#widget-full-menu-movers")
     refute has_element?(view, "#widget-full-menu-performance-2")
 
     # A „Zeile“ has none.
