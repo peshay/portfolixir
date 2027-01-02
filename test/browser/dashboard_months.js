@@ -23,7 +23,8 @@
 //   reader still meets every figure.
 // - `pick`: a month pressed by mouse or finger, or reached by the arrows, is the
 //   one marked cell and is read under the table as its cell says; the table is
-//   one stop of the Tab key; the switch keeps the month and turns its figure.
+//   one stop of the Tab key; the switch keeps the month and turns its figure;
+//   a hidden amount is read as the bar.
 // - `press`: the switch turns its own tile, and no cell of it moves; the focus
 //   stays on it with its ring, by pointer and by keyboard.
 // - `shade`: each figure over its shade holds 4.5:1, light and dark, and a
@@ -354,6 +355,16 @@ async function pick(page, tile, touch) {
   const turned = await reading(page, tile);
   if (turned.name !== months[at + 7] || turned.marked !== turned.name || turned.figure === before || !turned.figure.endsWith(" EUR")) findings.push("the switch reads „" + turned.name + "“, „" + turned.figure + "“");
   await press(page, option(tile, "percent"));
+
+  // A month whose amount the privacy mode hides, as its cell then carries it.
+  const hidden = await page.evaluate((body) => {
+    const cell = document.querySelector(body + " td[data-name]:not([aria-selected='true'])");
+    cell.dataset.read = "•••• EUR";
+    cell.focus();
+    const read = document.querySelector(body + " [data-read='figure']");
+    return { text: read.textContent.trim(), bars: read.querySelectorAll(".pf-mask[role='img'][aria-label]").length };
+  }, body);
+  if (hidden.text !== "EUR" || hidden.bars !== 1) findings.push("a hidden amount is read as „" + hidden.text + "“ with " + hidden.bars + " bars");
   return findings;
 }
 

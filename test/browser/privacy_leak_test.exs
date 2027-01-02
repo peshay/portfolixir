@@ -87,8 +87,9 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
     "[data-role='performance-course-plot']",
     # The journal's stored ratios (a probability, a weight, an exchange
     # rate, a tax rate) read as stored, a raw decimal in a table cell; its
-    # amounts, prices and quantities are bars (closing act, finding S2). And a
-    # month's return, whose unit stands on the widget's switch.
+    # amounts, prices and quantities are bars (closing act, finding S2). And the
+    # returns whose unit the head over them has: a month's and a year's, and a
+    # mover's.
     "[data-figure='ratio']"
   ]
 

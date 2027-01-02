@@ -2434,8 +2434,10 @@ defmodule PortfolixirWeb.LayoutView do
                   other.tabIndex = other === cell ? 0 : -1;
                 });
                 ["name", "figure"].forEach(function (part) {
-                  self.el.querySelector("[data-role='months-reading'] [data-read='" + part + "']").textContent =
-                    cell.getAttribute(part === "name" ? "data-name" : "data-read");
+                  window.Portfolixir.writeMaskedText(
+                    self.el.querySelector("[data-role='months-reading'] [data-read='" + part + "']"),
+                    cell.getAttribute(part === "name" ? "data-name" : "data-read")
+                  );
                 });
               },
               key: function (e) {
