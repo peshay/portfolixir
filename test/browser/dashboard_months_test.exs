@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   # The widgets of calendar months in a real browser (ADR-0063; board
-  # `ux-design-2027-01-01-sprint45/01`), through `dashboard_months.js`: what
+  # `ux-design-2027-01-01-sprint46/01` ⑦ and ⑧), through `dashboard_months.js`: what
   # stands in each tile at each width, what its switch does when it is pressed
   # and how well a figure reads on its shade. Their figures against the API and
   # their words: monthly_returns_test.exs and trading_activity_test.exs in
@@ -54,7 +54,7 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   end
 
   # Invented depots whose months differ only in size: amounts of up to four, six
-  # and seven figures, over the six years to today, and one that traded. Beside
+  # and seven figures, over the seven years to today, and one that traded. Beside
   # each on the grid stands a tile with a figure, whose lines the row shares.
   defp world! do
     year = Clock.today().year
@@ -89,7 +89,7 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
 
   defp view!(units, year) do
     world = base_world()
-    first = Date.new!(year - 5, 4, 14)
+    first = Date.new!(year - 6, 4, 14)
     months = Stream.iterate(Date.end_of_month(first), &(&1 |> Date.add(1) |> Date.end_of_month()))
 
     closes =
@@ -138,20 +138,22 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
     view_over!([world.depot, abroad.depot], [])
   end
 
-  # User story (ADR-0063 §1; board ①):
+  # User story (ADR-0063 §1; board ⑦):
   # As the operator on a phone, a tablet or a desk,
-  # I want every month of the table whole in its tile,
-  # so that I read a year at a glance without opening or scrolling anything.
+  # I want every year as one row of the table, whole in its tile,
+  # so that I see my years at a glance without opening or scrolling anything.
   #
   # Acceptance criteria:
-  # - No figure, month or year is cut, over the footer or out of its cell, in
+  # - No figure that is seen, month or year is cut, over the footer or out of its
+  #   cell, in
   #   per cent or in money of up to seven figures, in Inter and in DejaVu Sans,
   #   also beside a tile whose figure and lines share the row;
   #   the page never scrolls sideways; nothing is under 12 px.
-  # - An L draws the same four years and „Zeile“ the same six at every width
-  #   (ADR-0062: a size is one content).
-  # - A year is one row where twelve months fit, else rows of six that name
-  #   each month; half a year without a month of the table takes no room.
+  # - An L draws the same six years and „Zeile“ the same seven at every width
+  #   (ADR-0062: a size is one content), each on one row.
+  # - From a tile of 600 px each month shows its figure under its name; in a
+  #   narrower one twelve figures of 12 px do not fit, so it shows its shade
+  #   under a letter, and a screen reader still meets every figure.
   test "every month stands whole in its tile at every width", %{found: found} do
     for question <- ~w(whole form), do: assert_answers(found, question)
   end
@@ -163,6 +165,22 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   # place.
   test "the switch turns its own tile, moves nothing and keeps the focus", %{found: found} do
     assert_answers(found, "press")
+  end
+
+  # User story (Sprint 46 W7; board ⑦):
+  # As the operator whose phone shows the months as shades,
+  # I want to press one, or walk to it with the arrows, and read it under the
+  # table,
+  # so that the shade leads me to a figure without opening anything.
+  #
+  # Acceptance criteria:
+  # - Until one is chosen the newest whole month is read. A month pressed by mouse
+  #   or finger, or reached by an arrow, Home or End, is read in the words its
+  #   cell carries, is the one marked cell and has the focus with its ring.
+  # - The table is one stop of the Tab key, met again where it was left.
+  # - The switch keeps the month and turns its figure.
+  test "a month pressed or walked to is read under the table", %{found: found} do
+    assert_answers(found, "pick")
   end
 
   # User story:
@@ -199,6 +217,9 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
           {"high", "over the footer"},
           {"large", "leaves its cell"},
           {"small", "px type"},
+          {"halves", "rows"},
+          {"seen", "of its figures"},
+          {"pick", "a press reads"},
           {"shade", "holds"},
           {"flat", "px high"},
           {"values", "lie over each other"},
@@ -208,5 +229,7 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
                {broken, Enum.any?(found["attack"][broken], &String.contains?(&1, says))},
              "#{broken}: #{inspect(found["attack"][broken])}"
     end
+
+    assert found["attack"]["unheard"] != []
   end
 end

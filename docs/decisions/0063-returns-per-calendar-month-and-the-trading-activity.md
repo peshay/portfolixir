@@ -33,8 +33,9 @@ widget may draw a new figure.
   less the value at its start and the net of what was paid in and out. A year's
   result is the sum of its months.
 - A cell's shade follows its figure in fixed steps, and the figure always stands
-  in the cell. *Why:* a shade alone cannot be read by everyone, and a scale
-  fitted to the data would color a calm year like a wild one.
+  in the cell *(where twelve fit side by side, since the amendment below)*.
+  *Why:* a shade alone cannot be read by everyone, and a scale fitted to the data
+  would color a calm year like a wild one.
 
 ### 2. The trading activity
 
@@ -70,3 +71,22 @@ widget may draw a new figure.
   the themes that waited for them can be built.
 - The first month of a portfolio is partial by nature and will look smaller or
   larger than a whole one. The mark says so.
+
+## Amendment: a year is one row at every width (2027-01-01)
+
+Sprint 46 W7, on the board `ux-design-2027-01-01-sprint46/01` ⑦, which the owner
+adopted with the sprint's plan.
+
+1. **A year is one row of twelve months at every width.** Until now it broke into
+   two rows of six where twelve figures had no room. *Why:* two rows a year made
+   the widget about 1,000 px high on a phone, and no year could be held against
+   the next.
+2. **Under a tile width of 600 px a month shows its shade alone**, under its
+   letter. Twelve figures of 12 px do not fit beside each other in 348 px, and
+   smaller type cannot be read. The reason of §1 stands, so no figure is lost:
+   one month is always read in words under the table, the newest whole one until
+   another is pressed or reached with the arrows; a screen reader meets every
+   month's figure in its cell; and the year's figure stands in its column.
+3. **The months in part are named in a line under the table**, not by a mark in
+   their cells. *Why:* a cell without a figure has no place for a mark, and the
+   line says which months they are.

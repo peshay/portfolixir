@@ -37,6 +37,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
     :ok
   end
 
+  # A text of this sprint, whose German the catalogue gets with the sprint's last
+  # commit.
+  defp said(msgid, bindings \\ []),
+    do: Gettext.gettext(PortfolixirWeb.Gettext, msgid, bindings)
+
   defp tile("full"), do: Map.put(tile("row"), :full, true)
   defp tile(size), do: [item("monthly_returns", size, 1, 1)] |> Widget.items(nil, []) |> hd()
 
@@ -44,7 +49,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
     document(render_component(&MonthlyReturns.widget/1, item: tile(size), card: card, unit: unit))
   end
 
-  # Invented figures over six calendar years: a fund bought in the middle of a
+  # The years an L holds.
+  @years_l 6
+
+  # Invented figures over seven calendar years: a fund bought in the middle of a
   # November, sold and paid out in a February, bought again in an October.
   defp invested! do
     world = base_world()
@@ -53,17 +61,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
     on = fn back, month, day -> Date.new!(year - back, month, day) end
 
     book_days!(world, fund, [
-      {on.(5, 11, 15), deposit: "10000", buy: {"100", "100"}, close: "100"},
+      {on.(6, 11, 15), deposit: "1000", buy: {"10", "100"}, close: "100"},
       {on.(5, 12, 30), close: "112.5"},
       {on.(4, 6, 30), close: "97"},
       {on.(3, 3, 31), close: "131.4"},
       {on.(1, 1, 31), close: "128"},
-      {on.(1, 2, 14), sell: {"100", "126"}},
-      {on.(1, 10, 6), deposit: "9000", buy: {"75", "120"}, close: "120"},
+      {on.(1, 2, 14), sell: {"10", "126"}},
+      {on.(1, 10, 6), deposit: "900", buy: {"7.5", "120"}, close: "120"},
       {on.(1, 12, 30), close: "124.05"}
     ])
 
-    book_cash!(world, "removal", "12600", on.(1, 2, 14))
+    book_cash!(world, "removal", "1260", on.(1, 2, 14))
     world
   end
 
@@ -88,7 +96,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
 
   defp expected(calendar, unit) do
     [from, to] = for key <- ~w(start_date end_date), do: Date.from_iso8601!(calendar[key])
-    sign = %{"percent" => "\u00A0%", "money" => " €"}[unit]
 
     for %{"year" => year, "months" => months} = whole <- calendar["years"] do
       cells =
@@ -100,11 +107,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
             else: figure(months["#{month}"], unit)
         end
 
-      {"#{year}", cells, figure(whole, unit) <> sign}
+      {"#{year}", cells, figure(whole, unit)}
     end
   end
 
-  # User story (ADR-0063 §1; board ux-design-2027-01-01-sprint45/01 ①):
+  # User story (ADR-0063 §1; board ux-design-2027-01-01-sprint46/01 ⑦):
   # As the operator asking how my months went,
   # I want each month and each year of my performance in one table, in per cent
   # or in money,
@@ -114,8 +121,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
   # Acceptance criteria:
   # - Each cell is the month's return or result of GET /api/v1/performance with
   #   calendar=true, and the year's figure the year's; the newest year first.
-  # - The per cent sign stands at its figure, as everywhere („+5,6 %“).
-  # - „Zeile“ draws every year, an L the newest four, and its foot counts the
+  # - The head of the years' figures names their unit, and no figure repeats it.
+  # - „Zeile“ draws every year, an L the newest six, and its foot counts the
   #   others.
   # - A month in which nothing was held reads „–“; one before the first booking
   #   or after today is empty.
@@ -123,16 +130,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
     invested!()
     calendar = api_data("/api/v1/performance", calendar: "true")["calendar"]
     card = MonthlyReturns.read(nil)
-    assert length(calendar["years"]) == 6
+    assert length(calendar["years"]) == 7
 
-    for unit <- MonthlyReturns.choices(), {size, years} <- [{"row", 6}, {"full", 6}, {"L", 4}] do
+    for {unit, sign} <- [{"percent", "%"}, {"money", "€"}],
+        {size, years} <- [{"row", 7}, {"full", 7}, {"L", @years_l}] do
       drawn = draw(card, size, unit)
       answer = calendar |> expected(unit) |> Enum.take(years)
 
       assert {size, unit, rows(drawn)} == {size, unit, answer}
+      assert text(drawn, "[data-role='months-total-head']") == "Jahr " <> sign
 
-      assert {size, text(drawn, "[data-role='months-foot']") =~ "2 frühere in voller Größe"} ==
-               {size, years == 4}
+      assert {size, text(drawn, "[data-role='months-foot']") =~ "frühere"} ==
+               {size, years < 7}
     end
 
     gap = for {_year, cells, _total} <- expected(calendar, "percent"), "–" <- cells, do: :gap
@@ -215,12 +224,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
   end
 
   # Acceptance criteria (ADR-0063 §1, „partial months“):
-  # - A month the walk covers in part carries a mark the foot explains, and says
-  #   its days to a screen reader and in its tooltip; a whole one carries none,
-  #   and without a partial month the foot explains nothing.
+  # - A month the walk covers in part is named under the table and says its days
+  #   to a screen reader and in its tooltip; without one nothing stands there.
   # - The tooltip holds both figures of the month, the money to the cent.
   # - The foot says that the years are whole, whatever period stands above.
-  test "a month in part is marked, and every cell says both figures" do
+  test "a month in part is named, and every cell says both figures" do
     drawn =
       %{3 => {"0.021", "204.5", 17}, 4 => {"-0.004", "-41.26"}}
       |> card(from: ~D[2025-03-15], to: ~D[2025-04-30])
@@ -230,32 +238,111 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
       for month <- [3, 4],
           do: Floki.find(drawn, "[data-role='months-cell'][data-month='#{month}']")
 
-    # Its name and its figure each carry the mark, of which a form draws one.
-    assert text(march) == "Mär * +2,1 * angebrochener Monat, 17 von 31 Tagen"
-    assert text(april) == "Apr −0,4"
+    assert text(march) == "#{signed("2.1")} angebrochener Monat, 17 von 31 Tagen"
+    assert text(april) == signed("-0.4")
 
-    assert attribute(march, "td", "title") == "03.2025: +2,1\u00A0%, +204,50 EUR, 17 von 31 Tagen"
-    assert attribute(april, "td", "title") == "04.2025: −0,4\u00A0%, −41,26 EUR"
+    assert attribute(march, "td", "title") ==
+             "03.2025: #{Format.in_percent(signed("2.1"))}, +204,50 EUR, 17 von 31 Tagen"
 
-    assert text(drawn, "[data-role='months-foot']") == "ganze Jahre * angebrochener Monat"
+    assert attribute(april, "td", "title") ==
+             "04.2025: #{Format.in_percent(signed("-0.4"))}, #{amount("-41.26")} EUR"
+
+    named = &text(&1, "[data-role='months-partial']")
+    assert named.(drawn) == said("%{month} is a month in part.", month: "Mär 2025")
+    assert text(drawn, "[data-role='months-foot']") == "ganze Jahre"
+
+    both =
+      %{3 => {"0.021", "204.5", 17}, 4 => {"0.01", "9"}, 5 => {"0.01", "9", 2}}
+      |> card(from: ~D[2025-03-15], to: ~D[2025-05-02])
+      |> draw("L", "percent")
+
+    assert named.(both) ==
+             said("%{first} and %{last} are months in part.", first: "Mär 2025", last: "Mai 2025")
 
     whole = %{3 => {"0.021", "204.5"}} |> card() |> draw("L", "percent")
-    assert text(whole, "[data-role='months-foot']") == "ganze Jahre"
+    assert Floki.find(whole, "[data-role='months-partial']") == []
   end
 
-  # Acceptance criteria (board ①, „ganze Beträge“):
-  # - A cell holds six characters. Where the largest month has more, every amount
-  #   of the table stands in thousands, or in millions, the year's too, and the
-  #   switch names them so, in either unit; the tooltips stay as they are.
+  defp signed(percent),
+    do: percent |> Decimal.new() |> Decimal.div(100) |> Format.signed_percent()
+
+  defp amount(value), do: value |> Decimal.new() |> Format.signed_decimal(2)
+
+  # User story (Sprint 46 W7; board ux-design-2027-01-01-sprint46/01 ⑦):
+  # As the operator whose phone shows a year's months as twelve fields of
+  # colour,
+  # I want one month read under them, the newest whole one until I choose,
+  # so that the colour leads me to a month and the figure stands right there.
+  #
+  # Acceptance criteria:
+  # - The month read is the newest the days cover whole; with none whole, the
+  #   newest of all. It is the one marked cell, and the table's one stop of the
+  #   Tab key; every other month can have the focus, one outside the days can
+  #   not.
+  # - It reads the month's name, then its return, or its result to the cent, as
+  #   the switch stands; a month in part its days; one without a figure why.
+  # - Every cell carries the words it is read with, which the page puts there.
+  test "one month is read under the table, the newest whole one at first" do
+    reading = fn drawn ->
+      {text(drawn, "[data-role='months-reading'] [data-read='name']"),
+       text(drawn, "[data-role='months-reading'] [data-read='figure']")}
+    end
+
+    given = %{
+      3 => {"0.021", "204.5", 17},
+      4 => {"-0.004", "-41.26"},
+      6 => {nil, "3"},
+      7 => {"0.05", "1234.5", 2}
+    }
+
+    card = card(given, from: ~D[2025-03-15], to: ~D[2025-07-02])
+    percent = draw(card, "L", "percent")
+    money = draw(card, "L", "money")
+
+    assert reading.(percent) ==
+             {"Jun 2025", "keine Rendite: nichts Angelegtes, an dem sie sich messen ließe"}
+
+    assert reading.(money) == {"Jun 2025", "+3,00 EUR"}
+
+    cells = Floki.find(percent, "[data-role='months-cell']")
+    words = &hd(Floki.attribute([&1], &2) ++ [nil])
+
+    assert for(cell <- cells, do: {words.(cell, "tabindex"), words.(cell, "aria-selected")}) ==
+             List.duplicate({nil, nil}, 2) ++
+               List.duplicate({"-1", "false"}, 3) ++
+               [{"0", "true"}, {"-1", "false"}] ++ List.duplicate({nil, nil}, 5)
+
+    assert for(
+             cell <- Enum.slice(cells, 2..6),
+             do: {words.(cell, "data-name"), words.(cell, "data-read")}
+           ) == [
+             {"Mär 2025, 17 von 31 Tagen", Format.in_percent(signed("2.1"))},
+             {"Apr 2025", Format.in_percent(signed("-0.4"))},
+             {"Mai 2025", "nichts gehalten"},
+             {"Jun 2025", "keine Rendite: nichts Angelegtes, an dem sie sich messen ließe"},
+             {"Jul 2025, 2 von 31 Tagen", Format.in_percent(signed("5"))}
+           ]
+
+    only = card(%{7 => {"0.05", "1234.5", 2}}, from: ~D[2025-07-30], to: ~D[2025-07-31])
+    assert reading.(draw(only, "L", "money")) == {"Jul 2025, 2 von 31 Tagen", "+1.234,50 EUR"}
+  end
+
+  # Acceptance criteria (ADR-0063 §1; Sprint 46 W7):
+  # - A cell of a row of twelve holds five characters. Where the largest month has
+  #   more, every amount of the table stands in thousands, or in millions, the
+  #   year's too, and the switch names them so, in either unit; the tooltips and
+  #   the month that is read stay as they are.
   test "amounts too long for a cell stand in thousands, and the switch says so" do
     # The largest month, a small one beside it, the year's sum of 10; what each
     # reads, and what the switch offers.
+    thousand = said("thousand %{currency}", currency: "€")
+
     table = [
-      {"-9999.4", ["−9.999", "+205", "+10 €"], "in €"},
-      {"-9999.5", ["−10,0", "+0,2", "0,0"], "in Tsd. €"},
-      {"-999949", ["−999,9", "+0,2", "0,0"], "in Tsd. €"},
-      {"-999950", ["−1.000", "0", "0"], "in Tsd. €"},
-      {"-9999500", ["−10,0", "0,0", "0,0"], "in Mio. €"}
+      {"-999.4", ["−999", "+205", "+10"], "€"},
+      {"-999.5", ["−1,0", "+0,2", "0,0"], thousand},
+      {"-99949", ["−99,9", "+0,2", "0,0"], thousand},
+      {"-99950", ["−100", "0", "0"], thousand},
+      {"-999500", ["−1,0", "0,0", "0,0"], said("million %{currency}", currency: "€")}
     ]
 
     drawn =
@@ -266,9 +353,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
         switch = "[data-role='tile-switch'] button"
 
         for unit <- MonthlyReturns.choices(),
-            do: assert(["in %", ^words] = texts(draw(card, "L", unit), switch))
+            do: assert(["%", ^words] = texts(draw(card, "L", unit), switch))
 
-        {largest, figures ++ [text(page, "[data-role='months-total']")], words}
+        assert text(page, "[data-role='months-total-head']") == "Jahr " <> words
+
+        shown = figures ++ [text(page, "[data-role='months-total']")]
+        {largest, shown, words}
       end
 
     assert drawn == table
@@ -296,9 +386,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
 
     assert nil |> draw("L", "percent") |> Floki.find("[data-role='months-skeleton']") != []
 
-    for {currency, label} <- [{"EUR", "in €"}, {"CHF", "in CHF"}] do
+    for {currency, label} <- [{"EUR", "€"}, {"CHF", "CHF"}] do
       drawn = %{1 => {"0.01", "10"}} |> card(currency: currency) |> draw("L", "money")
-      assert texts(drawn, "[data-role='tile-switch'] button") == ["in %", label]
+      assert texts(drawn, "[data-role='tile-switch'] button") == ["%", label]
       assert text(drawn, "[data-role='tile-switch'] [aria-pressed='true']") == label
     end
   end
@@ -345,8 +435,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
   # so that I can show how it went without showing how much it is.
   #
   # Acceptance criteria:
-  # - Neither a figure nor a tooltip holds an amount, and no thousands on the
-  #   switch tell their size.
+  # - Neither a figure, a tooltip nor the month that is read holds an amount, and
+  #   no thousands on the switch tell their size.
   # - A month's per cent, which stands without its sign, is marked as a ratio
   #   and its money is not, so the privacy walk tells them apart.
   test "the privacy mode hides the money and keeps the per cent" do
@@ -355,16 +445,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
     open = draw(card, "L", "percent")
     large = card(%{1 => {"0.021", "20450"}})
     switch = fn -> large |> draw("L", "money") |> texts("[data-role='tile-switch'] button") end
-    assert switch.() == ["in %", "in Tsd. €"]
+    assert switch.() == ["%", said("thousand %{currency}", currency: "€")]
     PrivacyMode.put(true)
 
-    assert switch.() == ["in %", "in €"]
+    assert switch.() == ["%", "€"]
     hidden = draw(card, "L", "percent")
     assert rows(hidden) == rows(open)
 
     money = draw(card, "L", "money")
     assert [{"2025", ["", "" | _gaps], total}] = rows(money)
-    assert total == "€"
+    assert total == ""
+    assert text(money, "[data-role='months-reading'] [data-read='figure']") == "•••• EUR"
     assert length(Floki.find(money, "[data-role='months-figure'] .pf-mask")) == 2
 
     ratios = &length(Floki.find(&1, "[data-role='months-figure'][data-figure='ratio']"))
@@ -374,7 +465,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
       refute Floki.raw_html(drawn) =~ "204"
 
       assert attribute(hd(Floki.find(drawn, "td[title]")), "td", "title") ==
-               "01.2025: +2,1\u00A0%, •••• EUR"
+               "01.2025: #{Format.in_percent(signed("2.1"))}, •••• EUR"
     end
   end
 end

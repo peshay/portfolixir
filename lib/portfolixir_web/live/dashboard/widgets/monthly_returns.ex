@@ -8,21 +8,30 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   currency, as the widgets beside it.
 
   **Its years are whole**, whatever period stands above, so it takes none
-  (`period: :none`), and its foot says so. An L draws the newest four, „Zeile“
+  (`period: :none`), and its foot says so. An L draws the newest six, „Zeile“
   and the full size every one.
 
-  **Its switch** „in % · in €“ turns the figures of the months between their
-  return and their result. It is the page's, never stored. The table keeps its
+  **Its switch** „% · €“ over the table turns the figures of the months between
+  their return and their result. It is the page's, never stored. The table keeps its
   form, and a shade its strength: a fixed step in money would mean another thing
   in every depot, so both units are shaded by the month's return. The colour
   follows the sign of the figure shown, since money paid in or out can set the
   two apart.
 
-  **One table, two forms** (`app.css`, the block `S45 H4`): a row a year where
-  twelve columns fit, else a year as two rows of six months under or beside its
-  own figure. A cell holds six characters, so the amounts are whole ones, and
-  from five figures on all of them stand in thousands or millions, as the switch
-  names them; a cell's tooltip has them to the cent.
+  **A year is one row at every width** (Sprint 46 W7; board
+  `ux-design-2027-01-01-sprint46/01` ⑦). In a tile under 600 px twelve figures do
+  not stand side by side in type one can read: the cells keep their colour, and a
+  screen reader every figure. From there on a cell holds five characters, so from
+  four figures on the amounts stand in thousands or millions, as the switch names
+  them. It is one table in the browser's own fixed layout, and its width is asked
+  of the dashboard: as a size container in a tile whose rows are its content's it
+  was laid out again for each of them, 3 to 5 s in a dashboard of 19 widgets.
+
+  **One month is read under the table**, at every width, its amount to the cent:
+  the newest whole one until another is pressed or has the focus (the hook
+  `MonthPick`, which the page's figures reach as `data-name` and `data-read`).
+  The months are one stop of the Tab key, and the arrows lead from one to the
+  next.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -39,7 +48,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
 
   @choices ~w(percent money)
   # The years an L's height holds (test/browser/dashboard_months.js).
-  @years_l 4
+  @years_l 6
   # The steps of a shade: a month's return in per cent, as displayed, up to each
   # of these, and above the last.
   @steps Enum.map([1, 2, 4, 6, 10], &Decimal.new/1)
@@ -96,7 +105,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
         years: drawn,
         earlier: length(years) - length(drawn),
         scale: scale(drawn),
-        partial?: Enum.any?(drawn, fn year -> Enum.any?(year.months, &partial?/1) end)
+        read: newest(drawn),
+        partial:
+          for(
+            year <- Enum.reverse(drawn),
+            {month, %{partial: %{}}} <- Enum.sort(year.months),
+            do: {year.year, month}
+          )
       )
 
     ~H"""
@@ -113,19 +128,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
       <:warning :if={is_map(@card) && @card[:unrated?]} role="months-unrated">
         <span title={KeyFigures.unrated_value_rule()}><%= gettext("Not all in the total") %></span>
       </:warning>
-      <:switch>
-        <Widget.tile_switch item={@key} label={gettext("Unit")} options={units(@card, @scale)} chosen={@unit} />
-      </:switch>
-      <div class="months">
+      <div id={@id <> "-months"} class="months" phx-hook="MonthPick">
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="months-skeleton"></p>
         <p :if={@card && @years == []} class="hint" data-role="months-empty"><%= empty(@card) %></p>
-        <.table :if={@years != []} id={@id <> "-table"} years={@years} card={@card} scale={if @unit == "money", do: @scale} />
+        <%= if @years != [] do %>
+          <div class="chart-view">
+            <p class="chart-view__shows"><%= gettext("Color: the month's return") %></p>
+            <Widget.tile_switch item={@key} label={gettext("Unit")} options={units(@card, @scale)} chosen={@unit} />
+          </div>
+          <.table id={@id <> "-table"} years={@years} card={@card} read={@read} scale={if @unit == "money", do: @scale} />
+          <.reading years={@years} card={@card} read={@read} money?={@unit == "money"} />
+          <p :if={@partial != []} class="months-partial" data-role="months-partial"><%= in_part(@partial) %></p>
+        <% end %>
       </div>
       <:foot :if={@years != []}>
         <span class="widget-foot-parts" data-role="months-foot">
           <span class="widget-foot-parts__part"><%= gettext("whole years") %></span>
           <span :if={@earlier > 0} class="widget-foot-parts__part"><%= ngettext("%{count} earlier at full size", "%{count} earlier at full size", @earlier) %></span>
-          <span :if={@partial?} class="widget-foot-parts__part"><%= gettext("* month in part") %></span>
         </span>
       </:foot>
     </Widget.frame>
@@ -138,20 +157,36 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   defp empty(%{base_currency: currency}),
     do: gettext("Nothing held yet that has a value in %{currency}.", currency: currency)
 
-  defp partial?({_month, %{partial: partial}}), do: partial != nil
+  # The newest month the days cover whole, which is read before one is chosen;
+  # without one the newest of all.
+  defp newest(years) do
+    months =
+      for year <- years,
+          {month, %{result: %Decimal{}} = figures} <- Enum.sort(year.months, :desc),
+          do: {figures.partial == nil, {year.year, month}}
 
-  # Until the read has landed the money is the base currency most depots have.
+    Enum.find_value(months, fn {whole?, month} -> whole? && month end) ||
+      Enum.find_value(months, &elem(&1, 1))
+  end
+
+  # The first month of the walk and the running one, by their names.
+  defp in_part([month]), do: gettext("%{month} is a month in part.", month: month_name(month))
+
+  defp in_part(months),
+    do:
+      gettext("%{first} and %{last} are months in part.",
+        first: month_name(hd(months)),
+        last: month_name(List.last(months))
+      )
+
+  defp month_name({year, month}), do: "#{ChartPlot.month_label(month)} #{year}"
+
   defp units(%{base_currency: currency}, scale),
-    do: [
-      {"percent", pgettext("monthly returns", "in %")},
-      {"money", amounts(scale, sign(currency))}
-    ]
+    do: [{"percent", "%"}, {"money", amounts(scale, sign(currency))}]
 
-  defp units(_no_answer, scale), do: units(%{base_currency: "EUR"}, scale)
-
-  defp amounts({1, _places}, sign), do: gettext("in %{currency}", currency: sign)
-  defp amounts({1_000, _places}, sign), do: gettext("in thousand %{currency}", currency: sign)
-  defp amounts({1_000_000, _places}, sign), do: gettext("in million %{currency}", currency: sign)
+  defp amounts({1, _places}, sign), do: sign
+  defp amounts({1_000, _places}, sign), do: gettext("thousand %{currency}", currency: sign)
+  defp amounts({1_000_000, _places}, sign), do: gettext("million %{currency}", currency: sign)
 
   defp sign("EUR"), do: "€"
   defp sign(code), do: code
@@ -159,57 +194,88 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   attr(:id, :string, required: true)
   attr(:years, :list, required: true)
   attr(:card, :map, required: true)
+  attr(:read, :any, required: true, doc: "the month read under the table, `{year, month}`")
   attr(:scale, :any, required: true, doc: "nil in per cent, else `scale/1`'s")
 
-  # The roles are written out, because the narrow form lays the rows out as
-  # grids, and a browser then drops the table's own.
+  # A grid to a screen reader: its months take the focus.
   defp table(assigns) do
     ~H"""
-    <table id={@id} class="months-table" role="table" aria-label={Widgets.title("monthly_returns")} data-role="months-table">
-      <thead role="rowgroup">
-        <tr role="row">
-          <th scope="col" role="columnheader" class="months-table__year"><span class="visually-hidden"><%= gettext("Calendar year") %></span></th>
-          <th :for={month <- 1..12} scope="col" role="columnheader"><%= ChartPlot.month_label(month) %></th>
-          <th scope="col" role="columnheader" class="months-table__total"><%= gettext("Year") %></th>
+    <table id={@id} class="months-table" role="grid" aria-readonly="true" aria-label={Widgets.title("monthly_returns")} data-role="months-table">
+      <thead>
+        <tr>
+          <th scope="col" class="months-table__year"><span class="visually-hidden"><%= gettext("Calendar year") %></span></th>
+          <th :for={month <- 1..12} scope="col"><span class="months-table__letter" aria-hidden="true"><%= String.first(ChartPlot.month_label(month)) %></span><span class="months-table__month"><%= ChartPlot.month_label(month) %></span></th>
+          <th scope="col" class="months-table__total" data-role="months-total-head"><%= gettext("Year") %> <br /><%= unit(@scale, @card) %></th>
         </tr>
       </thead>
-      <tbody role="rowgroup">
-        <tr :for={year <- @years} role="row" data-halves={halves(year, @card)}>
-          <th scope="row" role="rowheader" class="months-table__year" data-role="months-year"><%= year.year %></th>
-          <.cell :for={month <- 1..12} year={year.year} month={month} figures={year.months[month]} card={@card} scale={@scale} />
-          <td role="cell" class={["months-table__total", sign_class(year, @scale)]} data-role="months-total"><%= total(year, @scale) %><%= if known?(year, @scale), do: currency(@scale, @card) %></td>
+      <tbody>
+        <tr :for={year <- @years}>
+          <th scope="row" class="months-table__year" data-role="months-year"><%= year.year %></th>
+          <.cell :for={month <- 1..12} month={{year.year, month}} figures={year.months[month]} card={@card} read?={@read == {year.year, month}} scale={@scale} />
+          <td class={["months-table__total", sign_class(year, @scale)]} data-role="months-total"><%= figure(year, @scale) %></td>
         </tr>
       </tbody>
     </table>
     """
   end
 
-  attr(:year, :integer, required: true)
-  attr(:month, :integer, required: true)
+  attr(:years, :list, required: true)
+  attr(:card, :map, required: true)
+  attr(:read, :any, required: true)
+  attr(:money?, :boolean, required: true)
+
+  # The month that is read: the page's own until the hook puts another here.
+  defp reading(%{read: {year, month}} = assigns) do
+    figures = Enum.find(assigns.years, &(&1.year == year)).months[month]
+    assigns = assign(assigns, :figures, figures)
+
+    ~H"""
+    <p class="months-reading" data-role="months-reading">
+      <b data-read="name"><%= reading_name(@read, @figures) %></b>
+      <span data-read="figure"><%= reading_figure(@figures, @card, @money?) %></span>
+    </p>
+    """
+  end
+
+  defp reading(assigns), do: ~H""
+
+  defp reading_name(month, %{partial: %{} = partial}),
+    do: "#{month_name(month)}, #{days(partial)}"
+
+  defp reading_name(month, _whole), do: month_name(month)
+
+  defp reading_figure(%{result: nil}, _card, _money?), do: nothing_held()
+  defp reading_figure(figures, card, true), do: exact(figures, card)
+  defp reading_figure(%{return: nil}, _card, _money?), do: no_return()
+  defp reading_figure(figures, _card, _money?), do: Format.signed_percentage(figures.return)
+
+  defp exact(figures, card),
+    do: "#{Format.signed_decimal(figures.result, 2)} #{card.base_currency}"
+
+  attr(:month, :any, required: true, doc: "`{year, month}`")
   attr(:figures, :map, required: true)
   attr(:card, :map, required: true)
+  attr(:read?, :boolean, required: true)
   attr(:scale, :any, required: true)
 
   defp cell(assigns) do
-    month = {assigns.year, assigns.month}
-
     assigns =
-      assign(assigns,
-        state: state(assigns.figures, month, assigns.card, assigns.scale),
-        title: title(assigns.figures, month, assigns.card)
-      )
+      assign(assigns, :state, state(assigns.figures, assigns.month, assigns.card, assigns.scale))
 
     ~H"""
+    <td :if={@state == :outside} class="months-cell is-outside" data-role="months-cell" data-month={elem(@month, 1)}><span class="months-cell__figure" data-role="months-figure"></span></td>
     <td
-      role="cell"
+      :if={@state != :outside}
       class={["months-cell", @state != :known && "is-missing"]}
-      title={if @state != :outside, do: @title}
+      title={title(@figures, @month, @card)}
+      tabindex={if @read?, do: 0, else: -1}
+      aria-selected={to_string(@read?)}
       data-role="months-cell"
-      data-month={@month}
-      data-half={if @month > 6, do: 2, else: 1}
+      data-month={elem(@month, 1)}
       data-step={if @state == :known, do: step(@figures, @scale)}
-    ><span class="months-cell__name" aria-hidden="true"><%= ChartPlot.month_label(@month) %><span :if={@figures.partial}>*</span></span>
-      <span class="months-cell__figure" data-role="months-figure" data-figure={is_nil(@scale) && "ratio"}><%= shown(@state, @figures, @scale) %></span><span :if={@figures.partial} class="months-cell__mark" aria-hidden="true">*</span>
+      data-name={reading_name(@month, @figures)}
+      data-read={reading_figure(@figures, @card, @scale != nil)}
+    ><span class="months-cell__figure" data-role="months-figure" data-figure={is_nil(@scale) && "ratio"}><%= shown(@state, @figures, @scale) %></span>
       <span :if={spoken(@state, @figures)} class="visually-hidden"><%= spoken(@state, @figures) %></span></td>
     """
   end
@@ -228,12 +294,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   defp month_of(date), do: {date.year, date.month}
 
   defp shown(:known, figures, scale), do: figure(figures, scale)
-  defp shown(:outside, _figures, _scale), do: nil
   defp shown(_no_figure, _figures, _scale), do: "–"
 
   defp spoken(:gap, _figures), do: nothing_held()
   defp spoken(:no_return, _figures), do: no_return()
-  defp spoken(:outside, _figures), do: nil
 
   defp spoken(:known, %{partial: %{} = partial}),
     do: gettext("month in part, %{days}", days: days(partial))
@@ -245,11 +309,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
     parts =
       if figures.result,
         do: [
-          if(figures.return,
-            do: Format.signed_percentage(figures.return),
-            else: no_return()
-          ),
-          "#{Format.signed_decimal(figures.result, 2)} #{card.base_currency}",
+          reading_figure(figures, card, false),
+          exact(figures, card),
           figures.partial && days(figures.partial)
         ],
         else: [nothing_held()]
@@ -269,9 +330,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   defp no_return, do: gettext("no return: nothing was invested to measure it against")
 
   # The form of every amount of the table: what it is divided by and its places,
-  # the first in which the largest month keeps within six characters. With the
+  # the first in which the largest month keeps within five characters. With the
   # amounts hidden it tells nothing of their size.
-  @scales [{1, 0, 10_000}, {1_000, 1, 1_000}, {1_000, 0, 10_000}]
+  @scales [{1, 0, 1_000}, {1_000, 1, 100}, {1_000, 0, 1_000}]
 
   defp scale(years) do
     largest =
@@ -291,9 +352,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
       else: @scales |> Enum.find({1_000_000, 1, nil}, fits?) |> Tuple.delete_at(2)
   end
 
-  defp known?(figures, nil), do: figures.return != nil
-  defp known?(figures, _scale), do: figures.result != nil
-
   defp figure(%{return: %Decimal{} = return}, nil), do: Format.signed_percent(return)
 
   defp figure(%{result: %Decimal{} = result}, {by, places}),
@@ -301,13 +359,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
 
   defp figure(_none, _scale), do: "–"
 
-  # A year's figure is the table's only one with its unit. An amount in thousands
-  # carries no currency of its own; the switch names both.
-  defp total(%{return: %Decimal{} = return}, nil), do: Format.signed_percentage(return)
-  defp total(year, scale), do: figure(year, scale)
-
-  defp currency({1, _places}, card), do: " " <> sign(card.base_currency)
-  defp currency(_percent_or_thousands, _card), do: nil
+  defp unit(nil, _card), do: "%"
+  defp unit(scale, card), do: amounts(scale, sign(card.base_currency))
 
   defp displayed_sign(figures, nil), do: Format.displayed_percent_sign(figures.return)
 
@@ -335,16 +388,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
       :positive -> "rise-#{strength}"
       :negative -> "fall-#{strength}"
       _zero -> nil
-    end
-  end
-
-  # The halves of the year that hold a month of the table: where a year is two
-  # rows, one that holds none is not drawn.
-  defp halves(%{year: year}, card) do
-    cond do
-      {year, 6} < month_of(card.start_date) -> "2"
-      {year, 7} > month_of(card.end_date) -> "1"
-      true -> nil
     end
   end
 end

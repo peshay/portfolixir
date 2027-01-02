@@ -472,29 +472,33 @@ price return · 2 without a price return: …".
 
 `monthly_returns` · sizes L, Row
 
-The return of each calendar month and year, the newest year first. The
-switch in its head, "in % · in €", turns the months between their
+The return of each calendar month and year, a year a row, the newest
+first. The switch over the table, "% · €", turns the months between their
 time-weighted return and what they earned in money; nothing of it is
 stored. The shade follows the month's return in fixed steps, up to 1, 2,
-4, 6 and 10% and above, in either unit, and the figure always stands in
-its cell. The year's return is the product of its months, in money it is
-their sum.
+4, 6 and 10% and above, in either unit. The year's return is the product
+of its months, in money it is their sum.
+
+One month is read under the table, its amount to the cent: the newest
+whole one, until you press another or go to it with the arrow keys. In a
+tile under 600 px twelve figures do not fit beside each other, so the
+months are their shades alone there, and the line under them has the
+figure; a screen reader reads every month in either form.
 
 Its years are whole, whatever period stands above the dashboard. A month
 in which nothing was held reads "–" and is no 0%; one before the first
-booking or after today is empty; an asterisk marks a month in part, the
-first one and the one today stands in. Where a month's amount has five
-figures or more, every amount stands in thousands or millions, as the
-switch then says, and a cell's tooltip has it to the cent. In the privacy
-mode the money is hidden and the per cent stays.
+booking or after today is empty. A line under the table names the months
+in part, the first one and the one today stands in. Where a month's
+amount has four figures or more, every amount stands in thousands or
+millions, as the switch then says, and a cell's tooltip has it to the
+cent. In the privacy mode the money is hidden and the per cent stays.
 
 Value that came into the total with a currency's first exchange rate, or
 left it for want of one, is in a month's money and in no return, so the
 two can have opposite signs. The foot then warns "Not all in the total".
 
-**L** draws the newest four years and counts the others; **Row** and the
-full size draw every year. Where twelve months do not fit beside each
-other, a year is two rows of six, each month named over its figure.
+**L** draws the newest six years and counts the others; **Row** and the
+full size draw every year.
 
 **Source:**
 

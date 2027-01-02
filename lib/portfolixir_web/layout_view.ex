@@ -2382,6 +2382,83 @@ defmodule PortfolixirWeb.LayoutView do
               }
             };
 
+            // „Rendite je Monat“ (Sprint 46 W7, board
+            // ux-design-2027-01-01-sprint46/01 ⑦): the month that is pressed
+            // or has the focus is read under the table, in the words its cell
+            // carries. The table is one stop of the Tab key; the arrows, Home
+            // and End lead from month to month. Until one is chosen the server
+            // names the month, and a patch writes that one again, so the hook
+            // puts the chosen one back.
+            Hooks.MonthPick = {
+              mounted: function () {
+                var self = this;
+                this.chosen = null;
+                this.onFocus = function (e) {
+                  var cell = self.cell(e.target);
+                  if (cell) self.choose(cell);
+                };
+                this.onClick = function (e) {
+                  var cell = self.cell(e.target);
+                  if (cell) cell.focus({ preventScroll: true });
+                };
+                this.onKey = function (e) { self.key(e); };
+                this.el.addEventListener("focusin", this.onFocus);
+                this.el.addEventListener("click", this.onClick);
+                this.el.addEventListener("keydown", this.onKey);
+              },
+              updated: function () {
+                var self = this;
+                this.cells(this.el).some(function (cell) {
+                  if (self.chosen !== self.named(cell)) return false;
+                  self.choose(cell);
+                  return true;
+                });
+              },
+              destroyed: function () {
+                this.el.removeEventListener("focusin", this.onFocus);
+                this.el.removeEventListener("click", this.onClick);
+                this.el.removeEventListener("keydown", this.onKey);
+              },
+              cell: function (target) {
+                return target.closest ? target.closest("td[data-name]") : null;
+              },
+              cells: function (within) {
+                return Array.prototype.slice.call(within.querySelectorAll("td[data-name]"));
+              },
+              named: function (cell) { return cell.getAttribute("data-name"); },
+              choose: function (cell) {
+                var self = this;
+                this.chosen = this.named(cell);
+                this.cells(this.el).forEach(function (other) {
+                  other.setAttribute("aria-selected", other === cell ? "true" : "false");
+                  other.tabIndex = other === cell ? 0 : -1;
+                });
+                ["name", "figure"].forEach(function (part) {
+                  self.el.querySelector("[data-role='months-reading'] [data-read='" + part + "']").textContent =
+                    cell.getAttribute(part === "name" ? "data-name" : "data-read");
+                });
+              },
+              key: function (e) {
+                var cell = this.cell(e.target);
+                if (!cell || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                var row = this.cells(cell.parentElement);
+                var column = this.cells(this.el).filter(function (other) {
+                  return other.getAttribute("data-month") === cell.getAttribute("data-month");
+                });
+                var next = {
+                  ArrowLeft: row[row.indexOf(cell) - 1],
+                  ArrowRight: row[row.indexOf(cell) + 1],
+                  ArrowUp: column[column.indexOf(cell) - 1],
+                  ArrowDown: column[column.indexOf(cell) + 1],
+                  Home: row[0],
+                  End: row[row.length - 1]
+                };
+                if (!(e.key in next)) return;
+                e.preventDefault();
+                if (next[e.key]) next[e.key].focus();
+              }
+            };
+
             // I1 (issue 1351, board ux-design-2026-11-01-sprint22/01-i1 ③):
             // a clamped data note. The stylesheet cuts the text; the hook
             // shows „mehr“ only where the cut hides text, and on its click
