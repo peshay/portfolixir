@@ -304,8 +304,9 @@ describe("the dashboard and period tools", () => {
     const says: Says = {
       [LIST]: {
         "where the kinds are": /include=widgets: data\.widgets is the catalogue/,
-        "a kind's sizes and full form": /widget kinds with their sizes/,
-        "a kind's source, period rule and view": /periods and scope/,
+        "a kind's sizes and full form": /each kind with sizes/,
+        "a kind's source, period rule and view": /periods, scope/,
+        "what a new item begins with": /begins_with \(a new item's settings\)/,
         "the periods and the quick choice": /data\.periods .* data\.quick/
       },
       [GET]: {

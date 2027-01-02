@@ -560,7 +560,8 @@ defmodule Portfolixir.Dashboards.Widgets do
           "The windows of GET /api/v1/crashes?min_depth=dip that overlap the period (a " <>
             "detected one from its start to recovered_on, or to today while provisional; a manual one to its " <>
             "trough) over the crash benchmark's quotes from the period's from to its to, " <>
-            "their adjusted_close."
+            "their adjusted_close. How far it is below its high today is of every stored " <>
+            "close, not of the period's: last_decline of the window that runs, if one does."
       },
       period: @crash_chart_period,
       scope: :none,
@@ -951,7 +952,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     %{
       key: "tax_budget",
       title: "Tax-free trim budget",
-      description: gettext_noop("How much gain can still be taken tax-free this year."),
+      description:
+        gettext_noop(
+          "How much gain a tax year still leaves tax-free, by its recorded statements."
+        ),
       group: "tax",
       sizes: ~w(row),
       default_size: "row",

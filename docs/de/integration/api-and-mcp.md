@@ -6753,8 +6753,9 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   Teilmenge von `S`, `M`, `L`,
   `XL`, `row` und `full`, die kleinste zuerst; seit Sprint 34 nehmen
   `data_quality`, `due`, `off_target` und `movers` `M`), `default_size`
-  (seit Sprint 46: die seiner `sizes`, in der es alles zeigt, was sein Satz
-  sagt, nie `full`; in ihr öffnet es die Auswahl am Bildschirm, und in ihr
+  (seit Sprint 46: die seiner `sizes`, in der es jeden Teil dessen zeigt, was
+  sein Satz sagt, nie `full`, eine lange Liste gekürzt um die Zahl der übrigen;
+  in ihr öffnet es die Auswahl am Bildschirm, und in ihr
   platziert man es, solange nichts für eine andere spricht), `begins_with`
   (seit Sprint 46: je Größe die `settings`, die der Bildschirm einem neuen
   Element gibt, `{}` bei einer Art, die ihrem Dashboard folgt; `crash_chart`
@@ -6782,8 +6783,8 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   schmalen Kachel als Zeilen: Keine Art zeichnet eine kompakte Form, und
   das Feld behält seinen Wert).
 - `groups`: `{key, title}` in ihrer Reihenfolge (`overview`, `performance`,
-  `allocation`, `risk`, `analyses` und, seit Sprint 42, `tax` mit dem
-  Titel „Steuern“, seit Sprint 45 `cashflow` mit dem Titel „Cashflow“).
+  `allocation`, `risk`, `analyses`, seit Sprint 45 `cashflow` mit dem Titel
+  „Cashflow“ und seit Sprint 42 `tax` mit dem Titel „Steuern“).
 
 **Die vier Arten von Sprint 42** (Ergänzungen von ADR-0062 vom
 13.12.2026, Punkt 2, und vom 17.12.2026; Eintrag 41 des Vertrags,
@@ -7101,7 +7102,7 @@ vorige Platz, wieder gesendet, sie wiederherstellt.
 `portfolixir.dashboards.delete` nimmt `id` und `dry_run`; es ist Admin. Der
 Begleiter prüft die Form eines Layouts vor jeder Anfrage (die Schlüssel
 eines Elements, eine Größe aus `S`, `M`, `L`, `XL` und `row`, `col` 1 bis 12,
-`mode`, `level` und `depth` aus ihren Listen, höchstens 40 Elemente, ein Name von höchstens 60 Zeichen) und nimmt
+`mode`, `level`, `depth` und `form` aus ihren Listen, höchstens 40 Elemente, ein Name von höchstens 60 Zeichen) und nimmt
 `title` und `source` eines Elements, wie `get` sie liefert, ohne sie zu
 senden, damit `get`, eine Änderung und `put` ein Durchgang sind; den Rest
 prüft die API, und ihre Ablehnungen erreichen den Agenten als Fehler des Tools,
