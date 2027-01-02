@@ -877,9 +877,10 @@ Wertpapier weniger fiel als die Benchmark oder vor ihr zurück war: „4 von
 **XL** zeigt die sechs neuesten Rückgänge, **L** die drei neuesten; beide
 zählen über dieselben sechs. Die Schalter: gefallen oder erholt, Rückgänge
 ab 5 % oder ab 10 %, heute gehalten oder der ganze Katalog; ein L hat die
-letzten beiden im ⋯-Menü. Auf dem Telefon dieselben Zeilen und dieselben
-Rückgänge: Name und Zählung eines Wertpapiers auf einer Zeile, seine
-Rückgänge darunter. Wie oft etwas in vergangenen Rückgängen zutraf, sagt
+letzten beiden im ⋯-Menü. Auf dem Telefon hat der Name eines Wertpapiers
+eine Zeile für sich, darunter seine Zahlen und seine Zählung, und die
+Rückgänge stehen zu dritt unter einem Kopf: **Neuere** und **Ältere** oder
+ein Wischen zur Seite blättern zu den anderen drei eines XL. Wie oft etwas in vergangenen Rückgängen zutraf, sagt
 nichts über den nächsten; die Überlebensverzerrung steht hinter ⓘ.
 
 **Quelle:**

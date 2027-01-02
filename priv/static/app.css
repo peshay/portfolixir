@@ -16838,8 +16838,8 @@ a.widget__menu-option {
 /* --- S44 W1 begin --- */
 /* „Dips im Vergleich“ L and XL (board ux-design-2027-01-01-sprint44/01 ①;
    `DipsTable`): a column per fall, each figure in a cell of its own shade,
-   a few pixels apart. Each name on one line, cut with an ellipsis and whole
-   in its tooltip; the falls share the width the name and the count leave.
+   a few pixels apart. Each name on one line, at an L on up to two, cut with an
+   ellipsis and whole in its tooltip.
    The rows keep their ground under the pointer: a hover would shift every
    shade. */
 .dips-table {
@@ -16873,7 +16873,7 @@ a.widget__menu-option {
 }
 
 .dips-table .dips-table__name {
-  width: 190px;
+  width: clamp(190px, 30cqi, 360px);
   padding-left: 0;
   text-align: left;
 }
@@ -16956,6 +16956,10 @@ th .table-sort.dips-sort {
 .dashboard-widget[data-widget-kind="dips"]:not(.is-full) > [data-slot="body"] {
   margin-inline: calc(-1 * var(--space-1));
   padding-inline: var(--space-1);
+}
+
+.dips-pager {
+  display: none;
 }
 
 .dips-sort__label {
@@ -17125,11 +17129,26 @@ th .table-sort.dips-sort {
   }
 }
 
-/* An L's three falls beside a shorter name; what tells it apart stands under
-   it. */
+/* An L's three falls are as wide as their figures and its names take the rest,
+   on two lines of a row where one does not hold them; what tells a name apart
+   stands under it. */
 @container dips (width < 640px) {
   .dips-table .dips-table__name {
-    width: 28%;
+    width: auto;
+  }
+
+  .dips-table .dips-table__fall {
+    width: 84px;
+  }
+
+  .dips-table tbody th > [data-name-slot] {
+    display: -webkit-box;
+    font-size: 12px;
+    line-height: 14px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .dips-table__tagged,
@@ -17141,12 +17160,16 @@ th .table-sort.dips-sort {
 /* An L on a tablet's grid, where the tile's height holds no second line. */
 @container dashboard (width >= 720px) {
   @container dips (width < 404px) {
-    .dips-table .dips-table__name {
-      width: 23%;
+    .dips-table .dips-table__fall {
+      width: 64px;
     }
 
     .dips-table .dips-table__count {
-      width: 60px;
+      width: 56px;
+    }
+
+    .dips-table tbody th > [data-name-slot] {
+      font-size: 11px;
     }
 
     .dips-table .dips-cell {
@@ -17187,25 +17210,25 @@ th .table-sort.dips-sort {
     font-size: 12px;
   }
 
-  /* Too narrow for its columns (board ①, „am Telefon“; ADR-0062: none of them
-     is left out): the falls' names, then per security its name and its count
-     on one line and its falls under them, an XL's six on two lines or, where
-     there is room, on one. */
+  /* Too narrow for the names beside the falls (ADR-0062: none of them is left
+     out): the falls' names and the count's head on one line, then per security
+     its name on a line of its own over its figures and its count. */
   @container dips (width < 690px) {
     .dips-table,
-    .dips-table :is(thead, tbody) {
-      display: block;
+    .dips-table :is(thead, tbody, tr) {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
     }
 
     .dips-table {
       --dips-line: 3;
+      grid-template-columns: repeat(var(--dips-line), minmax(0, 1fr)) auto;
       width: auto;
       margin-inline: 0;
     }
 
     .dips-table tr {
-      display: grid;
-      grid-template-columns: repeat(var(--dips-line), minmax(0, 1fr));
       gap: var(--space-1);
       padding-block: var(--space-2);
     }
@@ -17222,17 +17245,25 @@ th .table-sort.dips-sort {
     }
 
     .dips-table tr > .dips-table__name {
-      grid-row: 1;
-      grid-column: 1 / -2;
+      grid-column: 1 / -1;
     }
 
-    .dips-table tr > .dips-table__count {
-      grid-row: 1;
-      grid-column: -2;
+    .dips-table tr > .dips-table__name > [data-name-slot] {
+      display: block;
+      font-size: inherit;
+      line-height: inherit;
+      overflow-wrap: break-word;
     }
 
     .dips-table__tagged {
       display: flex;
+    }
+
+    /* The count's head, the longest word of it a line, sets its column. */
+    .dips-table thead .dips-table__count {
+      width: min-content;
+      justify-self: end;
+      padding-left: var(--space-1);
     }
   }
 
@@ -17240,13 +17271,45 @@ th .table-sort.dips-sort {
     .dips-table.is-many {
       --dips-line: 6;
     }
+  }
 
-    .dips-table.is-many tr > .dips-table__name {
-      grid-column: 1 / -3;
+  /* Three falls are a page. The buttons that turn it stand beside the first
+     head, whose line they have to themselves. */
+  @container dips (width < 404px) {
+    .dips-pages {
+      position: relative;
+      touch-action: pan-y;
     }
 
-    .dips-table.is-many tr > .dips-table__count {
-      grid-column: -3 / -1;
+    .dips-pages > .dips-pager {
+      display: flex;
+      position: absolute;
+      inset: var(--space-2) 0 auto auto;
+      z-index: 1;
+    }
+
+    .dips-pager .segmented-control__option {
+      min-height: 44px;
+      font-size: 15px;
+    }
+
+    .dips-pages .dips-table thead .dips-table__name {
+      min-height: 46px;
+    }
+
+    /* A rise of more than 100 % in the wider fallback type stays in its cell. */
+    .dips-table tr > .dips-cell {
+      padding-inline: 0 var(--space-1);
+      font-size: 14px;
+    }
+
+    .dips-table.is-recovery tr > .dips-cell {
+      font-size: 13px;
+    }
+
+    .dips-pages[data-page="1"] [data-page-of="2"],
+    .dips-pages[data-page="2"] [data-page-of="1"] {
+      display: none;
     }
   }
 }

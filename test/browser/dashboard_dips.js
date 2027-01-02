@@ -17,10 +17,16 @@
 //   whole in its tooltip; no figure leaves its cell; the page does not scroll
 //   sideways; a head is 24 px high, and 44 px under a finger, as a phone's
 //   switch is.
-// - `form`: the falls and the rows a tile draws, the same at every width: six
-//   falls at XL, the three newest at L, as many securities as the view has
-//   rows, and the foot counts the rest; a phone sets each security's cells
-//   under its name, three on a line, every other window in columns.
+// - `form`: the falls and the rows a tile draws: six falls at XL, the three
+//   newest at L, as many securities as the view has rows, and the foot counts
+//   the rest; a phone sets each security's cells under its name, which has the
+//   line to itself, and three falls at a time under one head. Every other
+//   window has them in columns, and an L's name is never cut under 70 px.
+// - `page`: on a phone the XL's other three falls stand one page away, turned to
+//   by „Ältere“ and „Neuere“ and by a swipe to the left and to the right, under
+//   their own heads and with no row moved; a swipe down the page turns nothing;
+//   the page stays when the table is drawn anew; no other window has the
+//   buttons.
 // - `press`: each switch and each head does what it says: „Erholt“ draws the
 //   days, „Ab 10 %“ leaves the dips out, „Katalog“ adds the securities not held,
 //   a head sorts its column and says so, the other tile as it was.
@@ -43,8 +49,8 @@
 //   deeper fall is never the paler.
 //
 // `attack` is the walk's own check: a row too high for the tile, a name column
-// too narrow, a shade too strong and a pressed head that loses the focus, each
-// drawn on the page and seen named.
+// too narrow, a shade too strong, a pressed head that loses the focus and a page
+// whose cells are not those of its heads, each drawn on the page and seen named.
 //
 // With DASHBOARD_DIPS_SHOTS naming a directory, the walk saves the tiles there
 // at each window, in the page's own font.
@@ -61,7 +67,7 @@ const { walk, undone, drawn } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const shots = process.env.DASHBOARD_DIPS_SHOTS;
-const CASES = ["whole", "form", "press", "keep", "full", "risk", "keyboard", "shade"];
+const CASES = ["whole", "form", "page", "press", "keep", "full", "risk", "keyboard", "shade"];
 const found = { rows: {}, attack: {} };
 for (const name of CASES) {
   found[name] = [];
@@ -119,7 +125,9 @@ function whole(page, tile) {
         if (slot) {
           const titled = slot.title || (slot.closest("[title]") || { title: "" }).title;
           if (t.right > slot.getBoundingClientRect().right + 0.5 && !titled.includes(slot.textContent.trim())) findings.push("a cut name without its tooltip: " + said(slot));
-          if (cell.scope === "row" && slot.clientWidth < 48) findings.push("a name cut to " + slot.clientWidth + " px: " + said(slot));
+          // A name that stands whole may be short; one cut is never cut to a
+          // few letters.
+          if (cell.scope === "row" && (slot.scrollWidth > slot.clientWidth + 1 || slot.scrollHeight > slot.clientHeight + 1) && slot.clientWidth < 70) findings.push("a name cut to " + slot.clientWidth + " px: " + said(slot));
           continue;
         }
         if (t.left < c.left - 0.5 || t.right > c.right + 0.5 || t.bottom > c.bottom + 1 || t.top < c.top - 1) findings.push("„" + texts.currentNode.data.trim() + "“ leaves its cell");
@@ -154,6 +162,7 @@ function form(page, tile) {
       width: tile.clientWidth,
       grid: document.querySelector("[data-role='dashboard-grid']").clientWidth,
       falls: seen("thead [data-key]").length,
+      pager: seen("[data-role='dips-pager'] button").map((el) => el.textContent.trim()),
       line: new Set(seen("tbody tr:first-child [data-role='dips-cell']").map((el) => Math.round(el.getBoundingClientRect().left))).size,
       names: seen("[data-role='dips-row'] [data-name-slot]").map((el) => el.textContent.trim()),
       sorted: seen("th[aria-sort]").map((el) => el.getAttribute("aria-sort") + " " + (el.dataset.key || el.querySelector("button").getAttribute("phx-value-by"))),
@@ -249,11 +258,13 @@ async function measure(page, at, font, width) {
       const { cells, findings } = await whole(page, tile);
       file("whole", here, cells > 11 ? findings : [...findings, "measured only " + cells + " cells"]);
       const drew = await form(page, tile);
-      const falls = size === "XL" ? 6 : 3;
+      // A phone draws three falls at a time.
+      const paged = size === "XL" && drew.grid < 718 && drew.body < 404;
+      const falls = size === "XL" && !paged ? 6 : 3;
       const rows = Math.min(mode === "fall" ? 8 : 6, args.securities);
-      // The phone's form stands on the narrowest grids too (951 px: 683 px).
-      const line = drew.grid >= 718 ? falls : drew.body < 404 ? 3 : falls;
+      const line = falls;
       file("form", here, [
+        ...(drew.pager.join() === (paged ? "Neuere,Ältere" : "") ? [] : ["offers the pages „" + drew.pager.join() + "“"]),
         ...(drew.falls === falls ? [] : ["draws " + drew.falls + " falls, not " + falls]),
         ...(drew.names.length === rows ? [] : ["draws " + drew.names.length + " securities, not " + rows]),
         ...(drew.line === line ? [] : ["draws " + drew.line + " falls on a line, not " + line]),
@@ -263,6 +274,88 @@ async function measure(page, at, font, width) {
     }
     await press(page, option(tile, "mode", "fall"));
   }
+}
+
+// The page of falls a tile shows: its heads, its cells, each under its head,
+// and where its rows stand.
+function shownPage(page, tile) {
+  return page.evaluate((selector) => {
+    const tile = document.querySelector(selector);
+    const seen = (root, query) => [...root.querySelectorAll(query)].filter((el) => el.checkVisibility());
+    const left = (el) => Math.round(el.getBoundingClientRect().left);
+    const heads = seen(tile, "thead [data-key]");
+    const findings = [];
+    const rows = seen(tile, "tbody tr");
+    for (const row of rows) {
+      const cells = seen(row, "[data-role='dips-cell']");
+      if (cells.map(left).join() !== heads.map(left).join()) findings.push("cells at " + cells.map(left).join() + " px under heads at " + heads.map(left).join());
+      if (cells.map((el) => el.dataset.pageOf).join() !== heads.map((el) => el.dataset.pageOf).join()) findings.push("the cells of page " + cells.map((el) => el.dataset.pageOf).join() + " under the heads of page " + heads.map((el) => el.dataset.pageOf).join());
+    }
+    return {
+      findings: [...new Set(findings)],
+      keys: heads.map((el) => el.dataset.key),
+      pressed: seen(tile, "[data-role='dips-pager'] button").filter((el) => el.getAttribute("aria-pressed") === "true").map((el) => el.textContent.trim()).join(),
+      tops: rows.map((el) => Math.round(el.getBoundingClientRect().top - tile.getBoundingClientRect().top)).join(),
+      low: seen(tile, "[data-role='dips-pager'] button").some((el) => el.getBoundingClientRect().height < (matchMedia("(pointer: coarse)").matches ? 43.5 : 23.5))
+    };
+  }, tile);
+}
+
+// A finger drawn over the table by `x` and `y` px.
+function swipe(page, tile, x, y) {
+  return page.evaluate(([selector, x, y]) => {
+    const el = document.querySelector(selector + " tbody [data-role='dips-row'] [data-role='dips-cell']");
+    const touch = (dx, dy) => new Touch({ identifier: 1, target: el, clientX: 200 + dx, clientY: 300 + dy });
+    const send = (type, at, held) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: held ? [at] : [], targetTouches: held ? [at] : [], changedTouches: [at] }));
+    send("touchstart", touch(0, 0), true);
+    send("touchmove", touch(x / 2, y / 2), true);
+    send("touchend", touch(x, y), false);
+  }, [tile, x, y]);
+}
+
+async function pages(page, at) {
+  const first = await shownPage(page, EXTRA);
+  // Another order has other names on two lines, so its rows may stand elsewhere.
+  const step = async (what, words, keys, order = "the same") => {
+    await drawn(page);
+    const now = await shownPage(page, EXTRA);
+    file("page", at + ", " + what, [
+      ...now.findings,
+      ...(now.low ? ["a button of the pages is too low a target"] : []),
+      ...(now.keys.length === 3 && keys(now.keys) ? [] : ["draws the falls " + now.keys.join()]),
+      ...(now.pressed === words ? [] : ["„" + now.pressed + "“ is pressed, not „" + words + "“"]),
+      ...(now.tops === first.tops || order === "another" ? [] : ["the rows moved from " + first.tops + " to " + now.tops])
+    ]);
+  };
+  const newer = (keys) => keys.join() === first.keys.join();
+  const older = (keys) => keys.every((key) => !first.keys.includes(key));
+  const button = (n) => EXTRA + " [data-role='dips-pager'] button:nth-child(" + n + ")";
+  await step("opened", "Neuere", newer);
+  await page.locator(button(2)).click();
+  await step("„Ältere“", "Ältere", older);
+  await press(page, EXTRA + " .dips-table__name button");
+  await step("sorted on the second page", "Ältere", older, "another");
+  await press(page, EXTRA + " .dips-table__count button");
+  await page.locator(button(1)).click();
+  await step("„Neuere“", "Neuere", newer);
+  await swipe(page, EXTRA, -120, 10);
+  await step("a swipe to the left", "Ältere", older);
+  await swipe(page, EXTRA, -120, 10);
+  await step("a swipe past the last page", "Ältere", older);
+  await swipe(page, EXTRA, 60, 200);
+  await step("a finger down the page", "Ältere", older);
+  await press(page, option(EXTRA, "depth", "crash"));
+  const three = await shownPage(page, EXTRA);
+  file("page", at + ", three falls", three.keys.length === 3 && three.pressed === "" ? three.findings : ["draws " + three.keys.length + " falls and the pages „" + three.pressed + "“"]);
+  await press(page, option(EXTRA, "depth", "dip"));
+  await step("six falls again", "Neuere", newer);
+  await swipe(page, EXTRA, -120, 0);
+  await swipe(page, EXTRA, 120, 0);
+  await step("a swipe to the right", "Neuere", newer);
+  found.attack.page = await undone(page, async () => {
+    await page.addStyleTag({ content: EXTRA + " tbody [data-page-of='1'] { display: none !important; } " + EXTRA + " tbody [data-page-of='2'] { display: block !important; }" });
+    return (await shownPage(page, EXTRA)).findings;
+  });
 }
 
 // Each control of both tiles pressed once, and what it then draws.
@@ -605,6 +698,7 @@ async function attack(page) {
         await open(page, args.path);
         await eachFont(page, (font) => measure(page, at + " in " + font.name, font.name, size.width));
         if (size.width === 1200 || size.width === 393) await presses(page, at);
+        if (size.width === 393) await pages(page, at);
         if (size.width === 1200 || size.width === 951 || size.width === 393) await keeps(page, at, size.width);
         if (size.width === 1200 || size.width === 834 || size.width === 393) await full(page, at, size.width);
         if (size.width === 1200) {

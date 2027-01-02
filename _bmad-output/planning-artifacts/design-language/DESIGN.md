@@ -14078,10 +14078,12 @@ dimensions; a list of one figure keeps its bar.
   carries an arrow in the accent and `aria-sort`.
 - **The sizes.** XL six falls and the three switches in the head; L three falls,
   „Gefallen · Erholt“ in the head and the other two in the ⋯ menu. Eight rows in
-  „Gefallen“, six in „Erholt“, whose rows have two lines. Under a tile of 440 px
-  a row is lines: the name with its count, then its falls three to a line, the
-  same rows and falls as the size has elsewhere. What is left out is counted in
-  the foot.
+  „Gefallen“, six in „Erholt“, whose rows have two lines. An L's name takes the
+  room its figures leave, on up to two lines. Under a tile of 440 px a row is
+  its name on a line of its own over its figures and its count, and three falls
+  at a time stand under one head: an XL's other three are a page away, turned to
+  by „Neuere · Ältere“, 44 px high, or by a swipe (Sprint 46 P8; ADR-0062's third
+  amendment of 2027-01-01). What is left out is counted in the foot.
 - **The full size, and the Risk tab's table**, draw every security and up to
   twenty falls. The table scrolls sideways in a region of its own
   (`.dips-scroll`), named and focusable, the names fixed; with more than ten

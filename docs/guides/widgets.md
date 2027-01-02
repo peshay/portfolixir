@@ -837,8 +837,9 @@ of 5". A cell's shade follows its figure. A column's head sorts. **XL**
 draws the six newest falls, **L** the three newest; both count over the
 same six. The switches: fell or recovered, falls from 5 % or from 10 %, held
 today or the whole catalogue; an L keeps the last two in its ⋯ menu. On a
-phone the same rows and the same falls: a security's name and count on one
-line, its falls under them. A count of past falls says nothing about the
+phone each security's name has a line to itself, over its figures and its
+count, and the falls stand three at a time under one head: **Newer** and
+**Older**, or a swipe to the side, turn to the other three of an XL. A count of past falls says nothing about the
 next one; survivorship is named behind ⓘ.
 
 **Source:**
