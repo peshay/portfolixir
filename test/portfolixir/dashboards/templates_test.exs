@@ -49,8 +49,8 @@ defmodule Portfolixir.Dashboards.TemplatesTest do
       "der Vergleich mit einem Snapshot, alle Snapshots"},
      [{"snapshot_comparison", "row", 1, 1}, {"snapshot_list", "row", 1, 2}]},
     {"risk", "starter", false, {"Risk", "Risiko"},
-     {"own rules, portfolio metrics, crashes, concentration",
-      "eigene Regeln, Kennzahlen des Portfolios, Crashes, Konzentration"},
+     {"own rules, risk figures, crashes, concentration",
+      "eigene Regeln, Risiko-Kennzahlen, Crashes, Konzentration"},
      [
        {"own_rules", "row", 1, 1},
        {"key_figures", "row", 1, 2},

@@ -401,7 +401,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Größe „Zeile“: **Eigene Regeln** (die Befunde, verletzte und unbestimmte
   zuerst; Regeln werden im Dialog dieser Seite angelegt und geändert,
   **Regeln
-  bearbeiten →**), **Kennzahlen des Portfolios** (auch M, Volatilität,
+  bearbeiten →**), **Risiko-Kennzahlen** (auch M, Volatilität,
   Rückgang und risikobereinigte Rendite), **Crashes** (der ganze Abschnitt
   dieser Seite, Fenster, Liste und Wertpapiere im Widget gewählt;
   Crash-Benchmark und Fenster auf der Seite gesetzt), **Größte

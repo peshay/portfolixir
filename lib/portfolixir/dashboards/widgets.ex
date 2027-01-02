@@ -709,10 +709,10 @@ defmodule Portfolixir.Dashboards.Widgets do
     },
     %{
       key: "key_figures",
-      title: "Portfolio metrics",
+      title: "Risk figures",
       description: gettext_noop("Volatility, largest fall and correlation."),
       group: "risk",
-      # Sprint 32 W4: the portfolio metrics of the Risk tab (ADR-0047 §3);
+      # Sprint 32 W4: the risk figures of the Risk tab (ADR-0047 §3);
       # M the volatility, the drawdown and the risk-adjusted return.
       sizes: ~w(M row),
       # Opens at „Zeile“: the correlation is „Zeile“'s alone.
@@ -1460,7 +1460,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   # --- S32 W3 end ---
   # --- S32 W4 begin ---
   def title("own_rules"), do: pgettext("widget kind", "Own rules")
-  def title("key_figures"), do: pgettext("widget kind", "Portfolio metrics")
+  def title("key_figures"), do: pgettext("widget kind", "Risk figures")
   def title("crash_section"), do: pgettext("widget kind", "Crashes")
   def title("top_holdings"), do: pgettext("widget kind", "Largest single names")
   def title("concentration"), do: pgettext("widget kind", "Concentration risk")

@@ -20,7 +20,7 @@ dort in der Ansicht, die das Dashboard zeigt.
 
 Ganz oben steht **Eigene Regeln**: die Ober- und Untergrenzen und Bänder,
 die du selbst setzt, mit ihren Befunden, verletzte und nicht bestimmbare
-zuerst. Darunter folgen die **Kennzahlen des Portfolios** über ein Jahr
+zuerst. Darunter folgen die **Risiko-Kennzahlen** über ein Jahr
 (Volatilität, maximaler Rückgang, risikoadjustierte Rendite, höchste
 Korrelation), dann **Crashes**: die Rückgänge des Marktes nebeneinander mit
 deinen Wertpapieren darin, und für einen davon die Wertpapiere, die am
@@ -30,7 +30,7 @@ ihren Schwellen, **Klumpenrisiko (HHI)** mit seinem Band,
 **Anlageklassen-Obergrenzen**, sofern gesetzt, und hinter einer
 Aufklappfläche die **Korrelationen** der größten Positionen.
 
-{% include screenshot.html name="lookup-risk" alt="Die Seite Risiko mit den eigenen Regeln und ihren Befunden über den Kennzahlen des Portfolios." caption="Verletzte und nicht bestimmbare Regeln stehen zuerst; der Name einer Regel öffnet ihren Dialog." %}
+{% include screenshot.html name="lookup-risk" alt="Die Seite Risiko mit den eigenen Regeln und ihren Befunden über den Risiko-Kennzahlen." caption="Verletzte und nicht bestimmbare Regeln stehen zuerst; der Name einer Regel öffnet ihren Dialog." %}
 
 ## Was du tun kannst
 
@@ -80,7 +80,7 @@ beantworten — wie konzentriert ist das Portfolio, und wie stark schwankt es �
   des Agenten gelten wie die eigenen; das Wort sagt nur, wer die Linie gezogen
   hat. Wie man eine Regel Schritt für Schritt anlegt, liest, ändert und
   beendet, steht im [Leitfaden Eigene Regeln](/de/guides/own-rules.html).
-- **Kennzahlen des Portfolios**, ein Jahr: die annualisierte **Volatilität**,
+- **Risiko-Kennzahlen**, ein Jahr: die annualisierte **Volatilität**,
   der **maximale Rückgang** mit Beginn, Tiefpunkt und Erholung, die
   **risikoadjustierte Rendite** (bei einem risikofreien Satz von 0 ist sie
   Rendite je Risikoeinheit) und die höchste **Korrelation** unter den größten
@@ -89,7 +89,7 @@ beantworten — wie konzentriert ist das Portfolio, und wie stark schwankt es �
   spart, liest bei gleichen Kursen dasselbe Risiko wie wer nur hält. Eine Zahl
   ohne ausreichende Historie sagt **„nicht berechenbar“** mit der Zahl der
   vorhandenen und der nötigen Beobachtungen, statt eine Zahl zu zeigen.
-- **Crashes**, nach den Kennzahlen des Portfolios: die Dips und Crashes, die
+- **Crashes**, nach den Risiko-Kennzahlen: die Dips und Crashes, die
   ein Benchmark Ihrer Wahl durchlaufen hat, in einer Tabelle verglichen, und
   je Fenster die Wertpapiere, die am tiefsten fielen, stiegen und sich am
   besten erholten; beschrieben unter [Crashes](#crashes) unten.

@@ -106,72 +106,72 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
   test "a metric's card says its figure, or why it has none" do
     {peak, trough, back} = {~D[2026-01-05], ~D[2026-02-05], ~D[2026-03-05]}
 
-    for {name, card, metrics, state, figure, line} <- [
-          # {name, card, what the read says, state, figure, line under it}
-          {"a volatility", "volatility", %{volatility: metric("0.1234")}, :computed, "12.3 %",
+    for {name, card, metrics, figure, line} <- [
+          # {name, card, what the read says, figure, line under it}
+          {"a volatility", "volatility", %{volatility: metric("0.1234")}, "12.3%",
            "1 year · 365 observations · min. 20"},
-          {"a volatility over six days", "volatility", %{volatility: metric({6, 20})}, :refused,
+          {"a volatility over six days", "volatility", %{volatility: metric({6, 20})},
            "not computable", "6 of 20 observations"},
-          {"no fall", "max-drawdown", %{max_drawdown: metric("0")}, :computed, "0.0 %",
+          {"no fall", "max-drawdown", %{max_drawdown: metric("0")}, "0.0%",
            "no decline in the period"},
           {"a fall that reads zero", "max-drawdown",
-           %{max_drawdown: fall("-0.00004", peak, trough, back)}, :computed, "0.0 %",
+           %{max_drawdown: fall("-0.00004", peak, trough, back)}, "0.0%",
            "2026-01-05 → 2026-02-05 · recovered 2026-03-05"},
           {"a fall made good", "max-drawdown", %{max_drawdown: fall("-0.1", peak, trough, back)},
-           :computed, "−10.0 %", "2026-01-05 → 2026-02-05 · recovered 2026-03-05"},
+           "−10.0%", "2026-01-05 → 2026-02-05 · recovered 2026-03-05"},
           {"a fall not made good", "max-drawdown",
-           %{max_drawdown: fall("-0.1", peak, trough, nil)}, :computed, "−10.0 %",
+           %{max_drawdown: fall("-0.1", peak, trough, nil)}, "−10.0%",
            "2026-01-05 → 2026-02-05 · not recovered"},
           {"a return per unit of risk", "risk-adjusted-return",
-           %{risk_adjusted_return: metric("0.847", risk_free_rate: Decimal.new("0.025"))},
-           :computed, "0.85", "risk-free rate 2.50% · return per unit of risk"},
+           %{risk_adjusted_return: metric("0.847", risk_free_rate: Decimal.new("0.025"))}, "0.85",
+           "risk-free rate 2.50% · return per unit of risk"},
           {"a return over no volatility", "risk-adjusted-return",
-           %{risk_adjusted_return: metric(nil)}, :computed, "undefined — volatility is 0", nil},
+           %{risk_adjusted_return: metric(nil)}, "—", "undefined — volatility is 0"},
           {"a return over six days", "risk-adjusted-return",
-           %{risk_adjusted_return: metric({6, 20})}, :refused, "not computable",
-           "6 of 20 observations"},
+           %{risk_adjusted_return: metric({6, 20})}, "not computable", "6 of 20 observations"},
           {"the highest pair", "correlations",
            %{pairs: [pair(1, 2, "0.42", 250), pair(1, 3, nil, 260), pair(2, 3, "-0.7", 250)]},
-           :computed, "0.42", "highest of 2 pairs · 1 year"},
+           "0.42", "highest of 2 pairs · 1 year"},
           {"no pair computed", "correlations",
-           %{pairs: [pair(1, 2, nil, 12), pair(1, 3, nil, 42)]}, :refused, "not computable",
+           %{pairs: [pair(1, 2, nil, 12), pair(1, 3, nil, 42)]}, "not computable",
            "42 of 60 observations"},
-          {"one name", "correlations", %{}, :refused, "not computable", "fewer than two names"}
+          {"one name", "correlations", %{}, "not computable", "fewer than two names"}
         ] do
       html = render_component(&RiskLens.metrics/1, risk: risk(metrics))
-      root = "[data-role='risk-metric-#{card}']"
-      state_shown = if attribute(html, root, "data-refused"), do: :refused, else: :computed
+      root = "[data-role='risk-metric-#{card}'] "
 
-      assert {name, state_shown, text(html, root <> " strong"),
-              List.first(texts(html, root <> " .stat__sub"))} == {name, state, figure, line}
+      assert {name, text(html, root <> "dd[data-figure]"),
+              text(html, root <> ".figure-grid__line")} == {name, figure, line}
     end
   end
 
   # User story (#1149):
-  # As the operator reading the Risk tab or „Kennzahlen des Portfolios“,
+  # As the operator reading the Risk tab or „Risiko-Kennzahlen“,
   # I want a maximum drawdown in the tone of the figure it prints,
   # so that one that reads zero is not coloured as a loss.
   test "the maximum drawdown is toned by the figure as it reads" do
-    card = "[data-role='risk-metric-max-drawdown'] strong span"
-    m = "[data-role='risk-m-max-drawdown'] dd span"
-
-    for {drawdown, printed, tone, m_tone} <- [
-          {"-0.00004", "0.0", ["is-flat"], []},
-          {"0", "0.0", ["is-flat"], []},
-          {"-0.124", "−12.4", ["is-negative"], ["is-negative"]}
+    for {drawdown, printed, tone} <- [
+          {"-0.00004", "0.0%", []},
+          {"0", "0.0%", []},
+          {"-0.124", "−12.4%", ["is-negative"]}
         ] do
       risk = risk(%{max_drawdown: metric(drawdown)})
-      html = render_component(&RiskLens.metrics/1, risk: risk)
-      assert {drawdown, text(html, card), classes(html, card)} == {drawdown, printed, tone}
 
-      page = key_figures(risk)
-      assert {drawdown, text(page, m), classes(page, m)} == {drawdown, printed <> "%", m_tone}
+      for {page, role} <- [
+            {render_component(&RiskLens.metrics/1, risk: risk), "risk-metric-max-drawdown"},
+            {key_figures(risk), "risk-m-max-drawdown"}
+          ] do
+        figure = "[data-role='#{role}'] dd[data-figure]"
+
+        assert {drawdown, role, text(page, figure), classes(page, figure)} ==
+                 {drawdown, role, printed, tone}
+      end
     end
   end
 
   # User story:
   # As the operator whose book is young, has never moved or holds nothing,
-  # I want „Kennzahlen des Portfolios“ at M to say why a figure is missing,
+  # I want „Risiko-Kennzahlen“ at M to say why a figure is missing,
   # so that an undefined ratio never reads as a missing history, and „not
   # computable“ never stands without its reason.
   #
@@ -182,8 +182,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
   # - A refused metric is „not computable“; the line says how many
   #   observations the volatility had of those it needs, then the drawdown's,
   #   by its name.
-  # - Over a volatility of 0 the risk-adjusted return is undefined, not short
-  #   of data.
+  # - Over a volatility of 0 the risk-adjusted return is a dash, and the line
+  #   says that it is undefined, not short of data.
   test "the M shows each metric, or says what it lacks or why it has none" do
     companion = fn page, role ->
       text(page, "[data-slot='companions'] [data-role='#{role}'] dd")
@@ -194,7 +194,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
       {"a young book", {{5, 20}, "0", {4, 20}},
        {"not computable", " · 5 of 20 observations", "0.0%", "not computable"}},
       {"a book that never moved", {"0", "0", nil},
-       {"0.0%", "", "0.0%", "undefined — volatility is 0"}},
+       {"0.0%", " · Risk-adjusted return undefined — volatility is 0", "0.0%", "—"}},
       {"a view that holds nothing", {{0, 20}, {1, 2}, {0, 20}},
        {"not computable", " · 0 of 20 observations · Max. drawdown 1 of 2 observations",
         "not computable", "not computable"}}

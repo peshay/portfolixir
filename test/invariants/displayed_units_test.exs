@@ -27,9 +27,7 @@ defmodule Portfolixir.Invariants.DisplayedUnitsTest do
   # The widgets whose unit still stands in a tag of its own, because another
   # lane of Sprint 46 rebuilds their template: the session empties this list
   # when it has merged them. A file put right leaves it.
-  @rebuilt_by_another_lane %{
-    "lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex" => ["metrics"]
-  }
+  @rebuilt_by_another_lane %{}
 
   # User story:
   # As the operator comparing two figures on two screens,

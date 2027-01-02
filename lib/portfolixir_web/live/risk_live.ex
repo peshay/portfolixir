@@ -10,7 +10,7 @@ defmodule PortfolixirWeb.RiskLive do
       agent-only since it shipped: the Top-N single names with their weight and
       the threshold each is above or below, the HHI with its band, and the
       asset-class cap violations;
-    * the **portfolio metrics** of FR-40 (ADR-0047 §3) that ride the same read:
+    * the **risk figures** of FR-40 (ADR-0047 §3) that ride the same read:
       volatility, maximum drawdown, risk-adjusted return and the Top-N
       correlation matrix — the matrix behind a closed disclosure.
 
@@ -193,19 +193,19 @@ defmodule PortfolixirWeb.RiskLive do
                    sentences, in the heading's ⓘ; the series, the currency
                    and the annualisation stay as the basis line (②). --%>
               <div class="section-title">
-                <h2 id="risk-metrics-title"><%= gettext("Portfolio metrics") %></h2>
+                <h2 id="risk-metrics-title"><%= gettext("Risk figures") %></h2>
                 <AppShell.section_info>
                   <:line :for={line <- RiskLens.metrics_info(@risk)}><%= line %></:line>
                 </AppShell.section_info>
               </div>
             </header>
-            <%!-- Sprint 32 W4: drawn by the widget „Kennzahlen des
-                 Portfolios“'s module, one code path for both. --%>
+            <%!-- Sprint 32 W4: drawn by the widget „Risiko-Kennzahlen“'s
+                 module, one code path for both. --%>
             <RiskLens.metrics risk={@risk} />
           </section>
 
           <%!-- Sprint 29 C6 (board ux-design-2026-11-12-sprint29/01, P1 A):
-               the Crashes section after the portfolio metrics, whose
+               the Crashes section after the risk figures, whose
                „Max. Rückgang“ is the same notion on the view. --%>
           <.live_component
             module={CrashSection}

@@ -141,7 +141,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #   the same module.
     # - „Klumpenrisiko“ shows the read's HHI and band; at S without the
     #   scale line.
-    # - „Kennzahlen des Portfolios“ shows the volatility, the drawdown, the
+    # - „Risiko-Kennzahlen“ shows the volatility, the drawdown, the
     #   risk-adjusted return and the correlations' card as the tab does; at
     #   M the first three as headline figures, each the read's, no
     #   correlations and no basis line.
@@ -235,9 +235,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       assert text(m, "[data-slot='figure']") == Format.percentage(figure.("volatility"))
 
       assert text(m, "[data-role='risk-m-max-drawdown'] dd") ==
-               Format.in_percent(
-                 Format.plain_signed_decimal(Decimal.mult(figure.("max_drawdown"), 100), 1)
-               )
+               Format.signed_percentage(figure.("max_drawdown"))
 
       assert text(m, "[data-role='risk-m-risk-adjusted-return'] dd") ==
                Format.plain_decimal(figure.("risk_adjusted_return"), 2)

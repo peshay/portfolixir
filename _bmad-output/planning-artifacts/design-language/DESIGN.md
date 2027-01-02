@@ -1875,7 +1875,10 @@ variants in `../ux-review-2026-09-12.md`. Appearance decided here:
 **Amended 2027-01-01 (issue 1620; ADR-0062's second amendment):** the lead
 tier went with the pages Wealth and Cash flow, its last two uses, and
 `.stat--lead` and `.kpi-band__lead` with it. The compact card and the value
-suffix stay, on the dashboards' sections, on Risk and on Predictions.
+suffix stay, on the dashboards' sections, on Risk and on Predictions. Since
+Sprint 46 the compact card is the concentration's alone, and the four in one
+row (`.kpi-band__support`) are a grid of key figures
+(`Figures.key_figures/1`).
 
 `{components.stat-card}` in two variants on the Wealth Holdings tab; one
 band per area, so the Allocation & targets tab carries the summary line
@@ -2693,6 +2696,15 @@ row's shipped overflow form (D6 above: scroll-snap, the right-edge mask,
 sidebar keeps Wealth current on `/risk`.
 
 ### Anatomy, top to bottom
+
+**Amended 2027-01-02 (Sprint 46, lane P; ADR-0062's third amendment of
+2027-01-01, points 3 and 9):** the metrics are called "Risk figures" /
+„Risiko-Kennzahlen“ and are key figures of one size in an even grid
+(`Figures.key_figures/1`), each with its line; `.kpi-band__support` went with
+them. A risk-adjusted return that is undefined is a dash, the reason on its
+line. The largest names are values against a line of their own
+(`Figures.measured/1`): the threshold is a column and a stroke on the bar, and
+the badge says above or below it. The correlations are a list of entries.
 
 1. **Portfolio metrics** — four `.stat.stat--compact` cards in the KPI band's
    supporting grid (`.kpi-band__support`: four columns, pairs under 720 px):

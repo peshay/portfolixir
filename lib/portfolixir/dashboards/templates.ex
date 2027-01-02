@@ -479,7 +479,7 @@ defmodule Portfolixir.Dashboards.Templates do
 
   # --- S32 W4 begin ---
   def subtitle("risk"),
-    do: pgettext("dashboard template", "own rules, portfolio metrics, crashes, concentration")
+    do: pgettext("dashboard template", "own rules, risk figures, crashes, concentration")
 
   # --- S32 W4 end ---
 

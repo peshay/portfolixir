@@ -39,7 +39,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"snapshot_list", ~w(row), "performance", "Snapshot-Liste"},
     # „Risiko“,
     {"own_rules", ~w(row), "risk", "Eigene Regeln"},
-    {"key_figures", ~w(M row), "risk", "Kennzahlen des Portfolios"},
+    {"key_figures", ~w(M row), "risk", "Risiko-Kennzahlen"},
     {"crash_section", ~w(row), "risk", "Crashes"},
     {"top_holdings", ~w(row), "risk", "Größte Einzelpositionen"},
     {"concentration", ~w(S row), "risk", "Klumpenrisiko"},
@@ -153,7 +153,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #   `bitcoin_cycle` as the catalogue answers it.
   # - „Wertentwicklung“ opens its section, „Bitcoin-Zyklus“ its „Zeile“
   #   with the chart over the whole width (Sprint 46 C3), „Gesamtwert“ its L,
-  #   „Fällig“ its M, „Kennzahlen des Portfolios“ its section, „Allokation und
+  #   „Fällig“ its M, „Risiko-Kennzahlen“ its section, „Allokation und
   #   Drift“ its one L, „Dips und Crashes“ the „Zeile“ with every fall
   #   (Sprint 46 C1).
   # - An unknown key, an atom or another term has none.

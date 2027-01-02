@@ -1,14 +1,14 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   @moduledoc """
   The section widgets of the page „Risiko“ that read the concentration
-  lens and its portfolio metrics (I57; Sprint 32 W4; ADR-0062's amendment
+  lens and its risk figures (I57; Sprint 32 W4; ADR-0062's amendment
   of 2026-11-25, points 3 and 7; planning board
   `ux-design-2026-11-25-sprint32/02` ②), moved here from
   `PortfolixirWeb.RiskLive` so that one code path draws each section on the
   tab (`metrics/1`, `top_holdings/1`, `hhi/1`, `caps/1` under the
   sections' heads, which the tab keeps) and on a dashboard:
 
-    * **Kennzahlen des Portfolios** `key_figures` (`key_figures_widget/1`;
+    * **Risiko-Kennzahlen** `key_figures` (`key_figures_widget/1`;
       Zeile, M): volatility, maximum drawdown, the risk-adjusted return and
       the correlations' card over one year (ADR-0047 §3), each refusing
       below its minimum with what it had and needed; M the volatility as
@@ -114,68 +114,52 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   attr(:risk, :map, required: true)
 
   @doc """
-  The portfolio metrics: volatility, maximum drawdown, the risk-adjusted
-  return and the correlations' card, then the basis line.
+  The risk figures: volatility, maximum drawdown, the risk-adjusted return and
+  the correlations, each with its line, in an even grid, then the basis line.
   """
   def metrics(assigns) do
-    assigns = assign(assigns, :window, @window)
+    metrics = assigns.risk.metrics
+
+    assigns =
+      assign(assigns,
+        volatility: metrics.volatility[@window],
+        drawdown: metrics.max_drawdown[@window],
+        ratio: metrics.risk_adjusted_return[@window],
+        correlations: correlations(metrics.correlations)
+      )
 
     ~H"""
-    <div class="kpi-band__support">
-      <.metric_card
-        role="volatility"
+    <Figures.key_figures label={Widgets.title("key_figures")} data-role="risk-figures">
+      <:figure
         label={gettext("Volatility, annualized")}
-        metric={@risk.metrics.volatility[@window]}
+        line={metric_line(@volatility, &volatility_line/1)}
+        role="risk-metric-volatility"
       >
-        <:value :let={m}><%= Format.percent(m.value) %><small class="value-suffix">%</small></:value>
-        <:sub :let={m}>
-          <%= ngettext(
-            "1 year · %{count} observation · min. %{required}",
-            "1 year · %{count} observations · min. %{required}",
-            m.observations,
-            required: m.required
-          ) %>
-        </:sub>
-      </.metric_card>
-
-      <.metric_card
-        role="max-drawdown"
+        <.metric metric={@volatility} value={&Format.percentage(&1.value)} />
+      </:figure>
+      <:figure
         label={gettext("Max. drawdown")}
-        metric={@risk.metrics.max_drawdown[@window]}
+        line={metric_line(@drawdown, &drawdown_line/1)}
+        tone={Format.displayed_percent_sign(@drawdown.value)}
+        role="risk-metric-max-drawdown"
       >
-        <:value :let={m}>
-          <span class={drawdown_class(m.value)}><%= Format.signed_percent(m.value) %></span><small class="value-suffix">%</small>
-        </:value>
-        <:sub :let={m}>
-          <%!-- #1343 (board 02 ④): a drawdown of exactly 0 is no
-               episode; the payload serves no dates for it. --%>
-          <%= if m.peak_date do %>
-            <%= Format.date(m.peak_date) %> → <%= Format.date(m.trough_date) %> ·
-            <%= if m.recovery_date,
-              do: gettext("recovered %{date}", date: Format.date(m.recovery_date)),
-              else: gettext("not recovered") %>
-          <% else %>
-            <%= gettext("no decline in the period") %>
-          <% end %>
-        </:sub>
-      </.metric_card>
-
-      <.metric_card
-        role="risk-adjusted-return"
+        <.metric metric={@drawdown} value={&Format.signed_percentage(&1.value)} />
+      </:figure>
+      <:figure
         label={gettext("Risk-adjusted return")}
-        metric={@risk.metrics.risk_adjusted_return[@window]}
-        undefined={gettext("undefined — volatility is 0")}
+        line={metric_line(@ratio, &ratio_line/1)}
+        role="risk-metric-risk-adjusted-return"
       >
-        <:value :let={m}><%= Format.plain_decimal(m.value, 2) %></:value>
-        <:sub :let={m}>
-          <%= gettext("risk-free rate %{rate} · return per unit of risk",
-            rate: Format.in_percent(Format.plain_decimal(Decimal.mult(m.risk_free_rate, 100), 2))
-          ) %>
-        </:sub>
-      </.metric_card>
-
-      <.correlation_card correlations={@risk.metrics.correlations} />
-    </div>
+        <.metric metric={@ratio} value={&Format.plain_decimal(&1.value, 2)} />
+      </:figure>
+      <:figure
+        label={gettext("Correlations")}
+        line={@correlations.line}
+        role="risk-metric-correlations"
+      >
+        <.metric metric={@correlations} value={&Format.plain_decimal(&1.value, 2)} />
+      </:figure>
+    </Figures.key_figures>
     <%!-- E25 S4, F72 (board 11, part 3): the number of leading names
          comes from the answer; it reads in the heading's ⓘ since Sprint
          23's Lane I. --%>
@@ -350,7 +334,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   attr(:scope_label, :string, default: nil)
 
   @doc """
-  The widget „Kennzahlen des Portfolios“: the metrics; at M the volatility
+  The widget „Risiko-Kennzahlen“: the metrics; at M the volatility
   with its basis, and the drawdown and the risk-adjusted return beside it.
   """
   def key_figures_widget(assigns) do
@@ -365,11 +349,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
       info={if match?(%{state: :ok}, @card), do: metrics_info(@card.risk), else: []}
     >
       <:body :let={%{risk: risk}}>
-        <div :if={@item.size != "M"} class="kpi-band" data-role="risk-metrics">
-          <.metrics risk={risk} />
-        </div>
+        <.metrics :if={@item.size != "M"} risk={risk} />
         <%!-- Sprint 39 R3 (ADR-0062's amendment of 2026-12-08, point 2,
-             the content table's row „Kennzahlen des Portfolios“ M; board
+             the content table's row „Risiko-Kennzahlen“ M; board
              ux-design-2026-12-10-sprint39/02, rule 3, „eine Zahl
              führt“): the volatility as the figure, its basis on the line,
              the maximum drawdown and the risk-adjusted return as
@@ -381,29 +363,35 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
         <Widget.short :if={@item.size == "M"} role="risk-m-volatility">
           <:figure>
             <Widget.figure size={:m}>
-              <.m_value metric={risk.metrics.volatility[@window]} value={&Format.percentage(&1.value)} />
+              <.metric
+                metric={risk.metrics.volatility[@window]}
+                value={&Format.percentage(&1.value)}
+              />
             </Widget.figure>
           </:figure>
           <:line>
-            <%= gettext("Volatility p. a. · daily returns · %{window}", window: gettext("1Y")) %><%= refusal(risk.metrics.volatility[@window]) %><%= refusal(risk.metrics.max_drawdown[@window], gettext("Max. drawdown")) %>
+            <%= gettext("Volatility p. a. · daily returns · %{window}", window: gettext("1Y")) %><%= refusal(risk.metrics.volatility[@window]) %><%= refusal(risk.metrics.max_drawdown[@window], gettext("Max. drawdown")) %><%= undefined(risk.metrics.risk_adjusted_return[@window]) %>
           </:line>
           <:companion>
-            <Widget.companions>
-              <:cell label={gettext("Max. drawdown")} role="risk-m-max-drawdown">
-                <span class={drawdown_sign_class(risk.metrics.max_drawdown[@window])}><.m_value
-                    metric={risk.metrics.max_drawdown[@window]}
-                    value={&Format.signed_percentage(&1.value)}
-                  /></span>
-              </:cell>
-              <:cell label={gettext("Risk-adjusted return")} role="risk-m-risk-adjusted-return">
+            <Figures.key_figures label={Widgets.title("key_figures")}>
+              <:figure
+                label={gettext("Max. drawdown")}
+                tone={Format.displayed_percent_sign(risk.metrics.max_drawdown[@window].value)}
+                role="risk-m-max-drawdown"
+              >
+                <.metric
+                  metric={risk.metrics.max_drawdown[@window]}
+                  value={&Format.signed_percentage(&1.value)}
+                />
+              </:figure>
+              <:figure label={gettext("Risk-adjusted return")} role="risk-m-risk-adjusted-return">
                 <%!-- A ratio without a unit, which no privacy mode hides. --%>
-                <span data-figure="ratio"><.m_value
+                <span data-figure="ratio"><.metric
                     metric={risk.metrics.risk_adjusted_return[@window]}
                     value={&Format.plain_decimal(&1.value, 2)}
-                    undefined={gettext("undefined — volatility is 0")}
                   /></span>
-              </:cell>
-            </Widget.companions>
+              </:figure>
+            </Figures.key_figures>
           </:companion>
         </Widget.short>
       </:body>
@@ -553,25 +541,87 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
 
   attr(:metric, :map, required: true)
   attr(:value, :any, required: true, doc: "the metric to its figure's text")
-  attr(:undefined, :string, default: nil)
 
-  # One figure of M: the metric's value, or below its minimum „nicht
-  # berechenbar“ (what it had and needed stands on the line, `refusal/2`),
-  # never a dash or a number; a value the read leaves undefined says why.
-  defp m_value(assigns) do
+  # One figure: the metric's value; below its minimum „nicht berechenbar“, and
+  # a dash where the read leaves it undefined, each with its reason on the
+  # line (`metric_line/2`, at M `refusal/2` and `undefined/1`).
+  defp metric(assigns) do
     ~H"""
     <%= cond do %>
       <% @metric.insufficient_data -> %><span class="stat-empty"><%= gettext("not computable") %></span>
-      <% is_nil(@metric.value) -> %><span class="stat-empty"><%= @undefined %></span>
+      <% is_nil(@metric.value) -> %>—
       <% true -> %><%= @value.(@metric) %>
     <% end %>
     """
   end
 
-  # What a refused volatility had and needed, after its basis on the line;
-  # a refused drawdown's after it, named, as the tab names each under its
-  # card (Sprint 39 closing act: the companion's cell holds its figure
-  # only, so its reason stands on the line).
+  # The line under a figure of the section: what it is over, or why there is
+  # none.
+  defp metric_line(%{line: line}, _line_of), do: line
+
+  defp metric_line(%{insufficient_data: true} = metric, _line_of),
+    do: observations_of(metric.observations, metric.required)
+
+  defp metric_line(%{value: nil}, _line_of), do: gettext("undefined — volatility is 0")
+  defp metric_line(metric, line_of), do: line_of.(metric)
+
+  defp volatility_line(metric) do
+    ngettext(
+      "1 year · %{count} observation · min. %{required}",
+      "1 year · %{count} observations · min. %{required}",
+      metric.observations,
+      required: metric.required
+    )
+  end
+
+  # #1343 (board 02 ④): a drawdown of exactly 0 is no episode; the payload
+  # serves no dates for it.
+  defp drawdown_line(%{peak_date: nil}), do: gettext("no decline in the period")
+
+  defp drawdown_line(metric) do
+    recovery =
+      if metric.recovery_date,
+        do: gettext("recovered %{date}", date: Format.date(metric.recovery_date)),
+        else: gettext("not recovered")
+
+    "#{Format.date(metric.peak_date)} → #{Format.date(metric.trough_date)} · #{recovery}"
+  end
+
+  defp ratio_line(metric) do
+    rate = metric.risk_free_rate |> Decimal.mult(100) |> Format.plain_decimal(2)
+
+    gettext("risk-free rate %{rate} · return per unit of risk", rate: Format.in_percent(rate))
+  end
+
+  # The matrix in one figure: the highest computed pair, or, when no pair
+  # reached 60 shared observations, what the best-covered pair had.
+  defp correlations(%{pairs: pairs}) do
+    computed = Enum.filter(pairs, &(&1.value != nil))
+    highest = Enum.max_by(computed, & &1.value, Decimal, fn -> nil end)
+    best = Enum.max_by(pairs, & &1.observations, fn -> nil end)
+
+    line =
+      cond do
+        highest ->
+          ngettext(
+            "highest of %{count} pair · 1 year",
+            "highest of %{count} pairs · 1 year",
+            length(computed)
+          )
+
+        best ->
+          observations_of(best.observations, best.required)
+
+        true ->
+          gettext("fewer than two names")
+      end
+
+    %{value: highest && highest.value, insufficient_data: is_nil(highest), line: line}
+  end
+
+  # At M, what a refused volatility had and needed, after its basis on the
+  # line; a refused drawdown's after it, named (Sprint 39 closing act: the
+  # companion's cell holds its figure only, so its reason stands on the line).
   defp refusal(metric, name \\ nil)
 
   defp refusal(%{insufficient_data: true} = metric, name),
@@ -582,83 +632,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
 
   defp refusal(_metric, _name), do: ""
 
-  # The drawdown's colour as the tab decides it: a loss, or none at zero.
-  defp drawdown_sign_class(%{value: %Decimal{} = value}),
-    do: if(negative?(value), do: "is-negative")
+  # Why a risk-adjusted return over no volatility is a dash, there too.
+  defp undefined(%{insufficient_data: false, value: nil}),
+    do: " · " <> gettext("Risk-adjusted return") <> " " <> gettext("undefined — volatility is 0")
 
-  defp drawdown_sign_class(_metric), do: nil
-
-  # -- helpers moved from the tab (Sprint 32 W4) --------------------------------------
-
-  attr(:role, :string, required: true)
-  attr(:label, :string, required: true)
-  attr(:metric, :map, required: true)
-  attr(:undefined, :string, default: nil)
-  slot(:value, required: true)
-  slot(:sub, required: true)
-
-  # One metric card: the value with its sub-line, or — below the metric's
-  # minimum — "not computable" with what it had and what it needed.
-  defp metric_card(assigns) do
-    ~H"""
-    <article
-      class="stat stat--compact"
-      data-role={"risk-metric-#{@role}"}
-      data-refused={@metric.insufficient_data || nil}
-    >
-      <span><%= @label %></span>
-      <%= cond do %>
-        <% @metric.insufficient_data -> %>
-          <strong class="stat-empty"><%= gettext("not computable") %></strong>
-          <small class="stat__sub">
-            <%= observations_of(@metric.observations, @metric.required) %>
-          </small>
-        <% is_nil(@metric.value) -> %>
-          <strong class="stat-empty"><%= @undefined %></strong>
-        <% true -> %>
-          <strong><%= render_slot(@value, @metric) %></strong>
-          <small class="stat__sub"><%= render_slot(@sub, @metric) %></small>
-      <% end %>
-    </article>
-    """
-  end
-
-  attr(:correlations, :map, required: true)
-
-  # The matrix's summary card: the highest computed pair, or — when no pair
-  # reached 60 shared observations — what the best-covered pair had.
-  defp correlation_card(assigns) do
-    computed = Enum.filter(assigns.correlations.pairs, &(&1.value != nil))
-
-    assigns =
-      assign(assigns,
-        computed: computed,
-        highest: Enum.max_by(computed, & &1.value, Decimal, fn -> nil end),
-        best: Enum.max_by(assigns.correlations.pairs, & &1.observations, fn -> nil end)
-      )
-
-    ~H"""
-    <article class="stat stat--compact" data-role="risk-metric-correlations" data-refused={is_nil(@highest) || nil}>
-      <span><%= gettext("Correlations") %></span>
-      <%= if @highest do %>
-        <strong><%= Format.plain_decimal(@highest.value, 2) %></strong>
-        <small class="stat__sub">
-          <%= ngettext(
-            "highest of %{count} pair · 1 year",
-            "highest of %{count} pairs · 1 year",
-            length(@computed)
-          ) %>
-        </small>
-      <% else %>
-        <strong class="stat-empty"><%= gettext("not computable") %></strong>
-        <small :if={@best} class="stat__sub">
-          <%= observations_of(@best.observations, @best.required) %>
-        </small>
-        <small :if={is_nil(@best)} class="stat__sub"><%= gettext("fewer than two names") %></small>
-      <% end %>
-    </article>
-    """
-  end
+  defp undefined(_metric), do: ""
 
   @doc """
   "n of required observations": the noun follows the requirement, which is
@@ -677,18 +655,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
 
   defp asset_class_label(nil), do: "—"
   defp asset_class_label(code), do: AssetClasses.label(code)
-
-  # Decided on the drawdown as displayed, percentage points with one decimal
-  # (`Format.signed_percentage/1`; #1149): a drawdown that reads "0,0" is not a loss.
-  defp negative?(%Decimal{} = value),
-    do: value |> Decimal.mult(100) |> Format.displayed_sign(1) == :negative
-
-  defp negative?(_value), do: false
-
-  # A drawdown reads as a loss, or, where it reads zero, in body ink: no
-  # class would leave it the stat card's accent (#1149; the γ closing act,
-  # DB1).
-  defp drawdown_class(value), do: if(negative?(value), do: "is-negative", else: "is-flat")
 
   defp severity_class("hard"), do: "badge--danger"
   defp severity_class("warn"), do: "badge-warning"
