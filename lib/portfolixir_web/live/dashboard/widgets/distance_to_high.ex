@@ -117,12 +117,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
   the size's (`@shown`) in every width class. Each name on one line, cut
   with an ellipsis and whole in its tooltip. Each distance has a
   signed bar from zero (the chart language's rule 6), its zero at the
-  track's start (a distance is never above zero). Under a tile 440 px
-  wide (`@container tile`, the body's own width) a row is two lines: the
-  name with the distance beside it, the bar under them, and the 52-week
-  high and the largest drawdown on the second line, each with its label;
-  no column is dropped. The footer's line counts the rest and, where every
-  listed high is in one currency, names it once; otherwise each high
+  track's start (a distance is never above zero). The head carries the
+  unit, „Abstand %“. Under a tile 440 px wide (`@container tile`, the body's
+  own width) a row off the grid is two lines: the name with the distance
+  beside it, the bar under them, and the 52-week high and the largest
+  drawdown on the second line, each with its label. On the grid such an L
+  keeps its columns and leaves the 52-week high to the full size, which the
+  footer's line then says (Sprint 46). That line counts the rest and, where
+  every listed high is in one currency, names it once; otherwise each high
   carries its own.
   """
   def widget(assigns) do
@@ -163,13 +165,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
           <%= gettext("No security held in this view.") %>
         </Missing.note>
       </:shared>
+      <%!-- A phone's list has no head of columns; each cell of a row says its
+           own name to a screen reader, so this one is for the eye. --%>
+      <div :if={@rows != []} class="widget-distance-head" aria-hidden="true">
+        <span><%= gettext("Security") %></span><span><%= Format.head(gettext("Distance"), :percent) %></span>
+      </div>
       <table :if={@rows != []} class="data-table widget-distance-table" data-role="distance-table">
         <thead>
           <tr>
             <th scope="col" class="widget-distance-table__name"><span class="widget-distance-table__label-one-line"><%= gettext("Security") %></span></th>
-            <th scope="col" class="num widget-distance-table__value" colspan="2"><%= gettext("Distance") %></th>
+            <th scope="col" class="num widget-distance-table__value" colspan="2"><%= Format.head(gettext("Distance"), :percent) %></th>
             <th scope="col" class="num widget-distance-table__high"><%= gettext("52W high") %></th>
-            <th scope="col" class="num widget-distance-table__drawdown"><%= gettext("Largest drawdown") %></th>
+            <th scope="col" class="num widget-distance-table__drawdown"><%= Format.head(gettext("Largest drawdown"), :percent) %></th>
           </tr>
         </thead>
         <tbody>
@@ -180,8 +187,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
               <bdi class="widget-distance-table__label-one-line" title={row.name} data-name-slot><%= row.name %></bdi>
             </th>
             <td class={["num widget-distance-table__value", sign_class(row.distance)]}>
-              <span class="widget-distance-table__label"><%= gettext("Distance") %></span>
-              <span data-role="distance-value"><%= percent(row.distance) %></span>
+              <span class="widget-distance-table__label"><%= Format.head(gettext("Distance"), :percent) %></span>
+              <span data-role="distance-value" data-label={Format.head(gettext("Distance"), :percent)}><%= percent(row.distance) %></span>
             </td>
             <td class="widget-distance-table__bar">
               <Widget.bar value={row.distance} largest={@largest} places={3} zero={:start} />
@@ -191,8 +198,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
               <span data-role="distance-high"><%= PrivacyMode.html(money(row.high, row.currency, @currency)) %></span>
             </td>
             <td class="num widget-distance-table__drawdown">
-              <span class="widget-distance-table__label"><%= gettext("max. drawdown") %></span>
-              <span class={sign_class(row.drawdown)} data-role="distance-drawdown"><%= percent(row.drawdown) %></span>
+              <span class="widget-distance-table__label"><%= Format.head(gettext("max. drawdown"), :percent) %></span>
+              <span class={sign_class(row.drawdown)} data-role="distance-drawdown" data-label={Format.head(gettext("max. drawdown"), :percent)}><%= percent(row.drawdown) %></span>
             </td>
           </tr>
         </tbody>
@@ -201,7 +208,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
            the row's tiles share and none cuts (as „Beitrag je Position“ L
            counts its rest, the Sprint 38 closing act). --%>
       <:foot :if={@hidden > 0 or @currency}>
-        <span data-role="distance-foot"><span :if={@hidden > 0} data-role="distance-more"><%= ngettext("%{count} more in the list", "%{count} more in the list", @hidden) %></span><%= if @hidden > 0 and @currency, do: " · " %><span :if={@currency} data-role="distance-currency"><%= gettext("prices in %{currency}", currency: @currency) %></span></span>
+        <span data-role="distance-foot"><span :if={@hidden > 0} data-role="distance-more"><%= ngettext("%{count} more in the list", "%{count} more in the list", @hidden) %></span><span :if={@currency} class="distance-foot__currency"><%= if @hidden > 0, do: " · " %><span data-role="distance-currency"><%= gettext("prices in %{currency}", currency: @currency) %></span></span></span>
+      </:foot>
+      <%!-- Where an L leaves the high out (app.css), its full size has it. --%>
+      <:foot :if={@rows != [] and @item.size == "L"}>
+        <span class="distance-foot__high" data-role="distance-foot-high"><%= gettext("52W high at full size") %></span>
       </:foot>
     </Widget.frame>
     """
@@ -233,8 +244,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
   defp money(%Decimal{} = value, currency, _one), do: "#{Format.money(value)} #{currency}"
 
   @doc false
-  # A ratio as a signed percent, the dashboard's one format (0.05 is +5,0%).
-  def percent(%Decimal{} = ratio), do: Format.signed_percentage(ratio)
+  # A ratio as a signed percent, its unit in the column's head (0.05 is +5,0).
+  def percent(%Decimal{} = ratio), do: Format.signed_percent(ratio)
   def percent(_none), do: "—"
 
   defp sign_class(value) do

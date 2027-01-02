@@ -21,7 +21,8 @@
 //   newest at L, as many securities as the view has rows, and the foot counts
 //   the rest; a phone sets each security's cells under its name, which has the
 //   line to itself, and three falls at a time under one head. Every other
-//   window has them in columns, and an L's name is never cut under 70 px.
+//   window, the unfolded phone's beside its menu too, has them in columns on
+//   the name's line, and an L's name is never cut under 70 px.
 // - `page`: on a phone the XL's other three falls stand one page away, turned to
 //   by „Ältere“ and „Neuere“ and by a swipe to the left and to the right, under
 //   their own heads and with no row moved; a swipe down the page turns nothing;
@@ -164,6 +165,7 @@ function form(page, tile) {
       falls: seen("thead [data-key]").length,
       pager: seen("[data-role='dips-pager'] button").map((el) => el.textContent.trim()),
       line: new Set(seen("tbody tr:first-child [data-role='dips-cell']").map((el) => Math.round(el.getBoundingClientRect().left))).size,
+      beside: seen("[data-role='dips-row'] th").every((el) => el.getBoundingClientRect().bottom > el.nextElementSibling.getBoundingClientRect().top + 1),
       names: seen("[data-role='dips-row'] [data-name-slot]").map((el) => el.textContent.trim()),
       sorted: seen("th[aria-sort]").map((el) => el.getAttribute("aria-sort") + " " + (el.dataset.key || el.querySelector("button").getAttribute("phx-value-by"))),
       first: tile.querySelector("tbody tr").dataset.role,
@@ -259,7 +261,7 @@ async function measure(page, at, font, width) {
       file("whole", here, cells > 11 ? findings : [...findings, "measured only " + cells + " cells"]);
       const drew = await form(page, tile);
       // A phone draws three falls at a time.
-      const paged = size === "XL" && drew.grid < 718 && drew.body < 404;
+      const paged = size === "XL" && drew.grid < 658 && drew.body < 404;
       const falls = size === "XL" && !paged ? 6 : 3;
       const rows = Math.min(mode === "fall" ? 8 : 6, args.securities);
       const line = falls;
@@ -268,6 +270,7 @@ async function measure(page, at, font, width) {
         ...(drew.falls === falls ? [] : ["draws " + drew.falls + " falls, not " + falls]),
         ...(drew.names.length === rows ? [] : ["draws " + drew.names.length + " securities, not " + rows]),
         ...(drew.line === line ? [] : ["draws " + drew.line + " falls on a line, not " + line]),
+        ...(drew.beside === drew.grid >= 658 ? [] : ["draws the figures " + (drew.beside ? "beside" : "under") + " their name"]),
         ...(drew.foot[0] === args.securities - rows + " weitere · in voller Größe" ? [] : ["the foot says „" + drew.foot.join(" · ") + "“"])
       ]);
       if (shots && font === "Inter") await page.locator(tile).screenshot({ path: path.join(shots, "dips-" + width + "-" + size + "-" + mode + ".png") });

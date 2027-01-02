@@ -53,10 +53,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
   # Acceptance criteria:
   # - At both sizes each row's cells stand in the markup as the row under
   #   440 px draws them: the name, the distance, its bar (which says nothing),
-  #   the 52-week high, the largest drawdown, the last three figures each with
-  #   its label.
+  #   the 52-week high, the largest drawdown, the three figures each with
+  #   its label, which has the unit the figure leaves out (Sprint 46).
   # - The head's columns follow the cells' order, so each cell's column
-  #   head is its own; „Abstand“ stands over the distance and the bar.
+  #   head is its own; „Abstand %“ stands over the distance and the bar. The
+  #   head a phone draws in its place names the two parts of a row's first line
+  #   and is for the eye alone.
+  # - An L's footer says that the full size has the 52-week high, for the widths
+  #   that leave it out (test/browser/dashboard_lists.js); an XL, which has it at
+  #   every width, says nothing of it.
   test "the rows read in the order a narrow tile draws them" do
     rows = card([{"Synthetic Fund", "EUR", "120", "-0.25", "-0.4"}])
 
@@ -66,10 +71,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
       assert texts(page, "[data-role='distance-row'] > *") ==
                [
                  "Synthetic Fund",
-                 "Abstand −25,0\u00A0%",
+                 "Abstand % −25,0",
                  "",
                  "52W-Hoch 120,00",
-                 "max. Rückgang −40,0\u00A0%"
+                 "max. Rückgang % −40,0"
                ],
              size
 
@@ -79,11 +84,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
              ) ==
                [
                  {"Wertpapier", nil},
-                 {"Abstand", "2"},
+                 {"Abstand %", "2"},
                  {"52W-Hoch", nil},
-                 {"Größter Rückgang", nil}
+                 {"Größter Rückgang %", nil}
                ],
              size
+
+      assert texts(page, ".widget-distance-head[aria-hidden='true'] > span") ==
+               ["Wertpapier", "Abstand %"]
+
+      assert texts(page, "[data-role='distance-foot-high']") ==
+               if(size == "L", do: ["52W-Hoch in voller Größe"], else: [])
     end
   end
 
@@ -176,7 +187,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
       assert Enum.map(highs, &text/1) == currencies
       assert Enum.map(highs, &length(Floki.find(&1, ".pf-mask"))) == Enum.map(rows, fn _ -> 1 end)
       refute Floki.raw_html(page) =~ ~r/120,00|60,00/
-      assert "−25,0\u00A0%" in texts(page, "[data-role='distance-value']")
+      assert "−25,0" in texts(page, "[data-role='distance-value']")
     end
   end
 end

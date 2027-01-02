@@ -43,7 +43,9 @@
 //   lines, the 52-week high and the
 //   largest drawdown under the name, and on the 12-column grid, at every
 //   width (also at 834 x 1112, 760 x 580 and 951 x 537 beside the
-//   sidebar, where an L is under 440 px), the table's four columns and
+//   sidebar, where an L is under 440 px), the table's four columns, without
+//   the 52-week high under a dashboard of 760 px, where the footer's line says
+//   that the full size has it (Sprint 46), and
 //   the tile needing no more height than the grid's L (the closing act of
 //   Sprint 39); at L and XL
 //   (under the lists) each row read in the order it is drawn where it is
@@ -120,6 +122,8 @@ const DISTANCE = 9;
 // The body's width under which „Abstand zum Hoch“'s rows are two lines: a
 // tile of 440 px less its 18 px a side (app.css, S39 R1).
 const DISTANCE_ROWS_UNDER = 404;
+// The dashboard under which an L on the grid leaves the 52-week high out.
+const DISTANCE_HIGH_FROM = 760;
 // Its tiles, L and XL (the reading order, the closing act of Sprint 39).
 const DISTANCE_TILES = ["dashboard-distance", "dashboard-distance-2"];
 // One column and two units (dashboard_widths.js).
@@ -329,6 +333,7 @@ function measureDistance(page) {
     });
     const foot = tile.querySelector("[data-role='distance-foot']");
     const head = [...body.querySelectorAll("thead th")].filter(drawn).length;
+    const away = tile.querySelector("[data-role='distance-foot-high']");
     // The 12-column grid: a dashboard (`container: dashboard`) 660 px wide
     // or more, where an L is as high as the grid's four rows make it (as
     // „Tops und Flops“ L above) and a tile whose content needs more makes
@@ -340,6 +345,8 @@ function measureDistance(page) {
       height: Math.round(tile.getBoundingClientRect().height),
       rows,
       head,
+      board: tile.closest(".dashboard-grid").clientWidth,
+      away: drawn(away) ? inside(away.getBoundingClientRect(), clipBox(away)) : null,
       foot: foot && drawn(foot) ? inside(foot.getBoundingClientRect(), clipBox(foot)) : null
     };
   });
@@ -360,7 +367,10 @@ function distanceBroken(m, at) {
     if (two && !r.second) errors.push(at + ": „Abstand zum Hoch“, the row „" + r.name + "“ has no second line under its name in a body of " + m.body + " px");
   }
   if (two && m.head !== 0) errors.push(at + ": „Abstand zum Hoch“ draws its table's head in a body of " + m.body + " px");
-  if (!two && m.head !== 4) errors.push(at + ": „Abstand zum Hoch“ draws " + m.head + " head columns in a body of " + m.body + " px, not 4");
+  const highless = m.grid && m.board < DISTANCE_HIGH_FROM;
+  const heads = highless ? 3 : 4;
+  if (!two && m.head !== heads) errors.push(at + ": „Abstand zum Hoch“ draws " + m.head + " head columns in a body of " + m.body + " px, not " + heads);
+  if (m.away !== (highless ? true : null)) errors.push(at + ": „Abstand zum Hoch“'s footer " + (highless ? "does not say whole where the 52-week high is" : "says that the 52-week high it draws is elsewhere"));
   if (m.foot !== true) errors.push(at + ": „Abstand zum Hoch“'s footer line is not whole");
   return errors;
 }

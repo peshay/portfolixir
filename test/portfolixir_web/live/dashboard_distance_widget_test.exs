@@ -22,7 +22,7 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, open: 2, signed_percent: 1, text: 2]
+    only: [attribute: 3, classes: 2, document: 1, open: 2, text: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -32,7 +32,7 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   alias PortfolixirWeb.Format
 
   defp percent(nil), do: "—"
-  defp percent(value), do: signed_percent(value)
+  defp percent(value), do: Format.signed_percent(Decimal.new(value))
 
   # `name` held in `world`'s depot since its first close, `closes` its
   # stored closes as `{days ago, close}`.
@@ -203,10 +203,10 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
           do: {text(row, "th"), text(row, "[data-role='distance-value']")}
 
     assert drawn == [
-             {"Steep Fall", "−70,0\u00A0%"},
-             {"Bravo Tie", "−20,0\u00A0%"},
-             {"Uniform Tie", "−20,0\u00A0%"},
-             {"Near High", "−1,8\u00A0%"},
+             {"Steep Fall", "−70,0"},
+             {"Bravo Tie", "−20,0"},
+             {"Uniform Tie", "−20,0"},
+             {"Near High", "−1,8"},
              {"Kilo Kurz", "—"},
              {"Zulu Kurz", "—"}
            ]

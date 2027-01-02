@@ -13139,8 +13139,8 @@ five, and nothing is computed anew.
 
 | Kind (`key`) | Size | Figure · line | Companions | Body | Footer |
 |---|---|---|---|---|---|
-| Abstand zum Hoch (`distance_to_high`) | L | — | — | **nine** held securities, the farthest below their high first: each name on one line (a `bdi` cut with „…“, whole in its tooltip), the distance with a signed **bar from zero** (`Widget.bar` with `zero: :start`, the largest listed filling 90 %), „52W-Hoch“ and „Größter Rückgang“; a security with no 52-week high last, „—“ for its figures and no fill; under a 404 px body two lines a row (rule 3) | „26 weitere in der Liste · Kurse in EUR“ — the currency named only where every listed high is in it, else each high keeps its own —; „Wertpapiere →“ |
-| Abstand zum Hoch (`distance_to_high`) | XL | — | — | eight rows, the table as before with the head „52W-Hoch“, no bar (since Sprint 46 P9 the bar too, longer than at L, which has none on the grid under a 404 px body, where it cut the names to three letters); under a 404 px body two lines a row | as L |
+| Abstand zum Hoch (`distance_to_high`) | L | — | — | **nine** held securities, the farthest below their high first: each name on one line (a `bdi` cut with „…“, whole in its tooltip), the distance with a signed **bar from zero** (`Widget.bar` with `zero: :start`, the largest listed filling 90 %), „52W-Hoch“ and „Größter Rückgang“; a security with no 52-week high last, „—“ for its figures and no fill; the unit in the head, „Abstand %“; on the grid under a 404 px body the bar under its distance, and under a dashboard of 760 px, half a tile beside the unfolded phone's menu, no „52W-Hoch“, so a name keeps 16 letters: the footer's line says „52W-Hoch in voller Größe“ in place of the currency (Sprint 46); off it two lines a row (rule 3) | „26 weitere in der Liste · Kurse in EUR“ — the currency named only where every listed high is in it, else each high keeps its own —; „Wertpapiere →“ |
+| Abstand zum Hoch (`distance_to_high`) | XL | — | — | eight rows, the table as before with the head „52W-Hoch“, no bar (since Sprint 46 P9 the bar too, longer than at L); under a 404 px body two lines a row | as L |
 | Erholer nach Crashes (`rebounders`) | L · XL | — | — | the switch „Im Depot · Katalog“ in the head; **a column per window that has an answer**, of the last three windows whose fall has ended, newest first, sharing the body's whole width whatever their count (`minmax(0, 1fr)` tracks, each column a subgrid of heading, span line and rows); a heading „Nach „‹Fenster›““ on one line, the span „bis 3 Monate nach dem Tief des Fensters“ (a list still inside its three months „bis heute gemessen, vollständig am ‹Datum›“); up to **seven** rebounders a column, **three** where an L holds three windows, each with its bar; „mehrfach“ marks a name in more than one drawn column. A window no security answered draws no column; where none answered, the tile says „Kein Wertpapier lieferte einen Wert.“ | the scope („… · keine Prognose“), „Alle Fenster →“ |
 | Kennzahlen des Portfolios (`key_figures`) | M | **the volatility** over a year, by the Risk tab's read · „Volatilität p. a. · tägliche Renditen · 1J“ | „Max. Rückgang“ and „Risikoadjustierte Rendite“ (`Widget.companions/1`) | — | „Ganze Ansicht →“ |
 
@@ -14082,7 +14082,8 @@ dimensions; a list of one figure keeps its bar.
   above. A fall takes `--color-danger`, a rise `--color-positive`, mixed into
   the tile's ground by `--heat-1` to `--heat-6`, tokens of each theme; the dark
   theme stops earlier (46 % against 60 %), so that the figure keeps 4.5:1 on
-  every step. A figure displayed as 0 has no shade.
+  every step. A figure displayed as 0 has no shade. The unit stands once, under
+  the names' head: „Rendite %“, „Anstieg %“ (Sprint 46).
 - **A cell without a figure has no shade and says why in a word**: „zu jung“,
   „läuft“, „kein Kurs“, „kein EUR-Kurs“, muted, the sentence in its tooltip.
 - **The cells stand a few pixels apart** (`border-spacing`, 5 px radius) and
@@ -14096,9 +14097,11 @@ dimensions; a list of one figure keeps its bar.
 - **The sizes.** XL six falls and the three switches in the head; L three falls,
   „Gefallen · Erholt“ in the head and the other two in the ⋯ menu. Eight rows in
   „Gefallen“, six in „Erholt“, whose rows have two lines. An L's name takes the
-  room its figures leave, on up to two lines. Under a tile of 440 px a row is
-  its name on a line of its own over its figures and its count, and three falls
-  at a time stand under one head: an XL's other three are a page away, turned to
+  room its figures leave, on up to two lines, and a fall's name over its column
+  does too. This is the form of every grid, also beside the unfolded phone's menu,
+  where an L is 341 px wide. Off the grid a row under a tile of 440 px is its name
+  on a line of its own over its figures and its count, and three falls at a time
+  stand under one head: an XL's other three are a page away, turned to
   by „Neuere · Ältere“, 44 px high, or by a swipe (Sprint 46 P8; ADR-0062's third
   amendment of 2027-01-01). What is left out is counted in the foot.
 - **The full size, and the Risk tab's table**, draw every security and up to
@@ -14245,10 +14248,8 @@ The sections above keep their dates and their words. Read them so:
   dashboard of 706 px, so a grid under 720 px draws no text under 12 px: a
   table's head, a ranking's head and a unit behind an amount, 10.5 and 11 px at
   the desk.
-- **What keeps 720**, because its content needs the room: the comparison of the
-  dips draws the phone's form under a 720 px dashboard (its L would give a fall
-  54 px, and „+122,4 %“ needs more), and the flat worklist's „Kategorie“ is 10 em
-  wide only from there.
+- **What keeps 720**, because its content needs the room: the flat worklist's
+  „Kategorie“ is 10 em wide only from there.
 - **The gate**: `test/browser/dashboard_widths.js` reads the grid at 951 x 537
   beside the menu and at 694 x 900, where it begins, in both fonts;
   `dashboard_lines.js`, `dashboard_lists.js`, `dashboard_dips.js`,
@@ -14344,8 +14345,8 @@ Each asks the width of its own place with a container query, never the window's.
     every width, 13 px, its columns 12 px apart under 564 px and 16 px from
     there. A column marked `wide` joins from 564 px. A name that is a button
     (`press`) has the chevron; under a finger and off the grid it is 44 px high,
-    and under a finger its whole line answers. In a „Zeile“ and at full size,
-    where nothing bounds the height, a long name takes a second line. An entry that adds others up within the list (`strong`) has the
+    and under a finger its whole line answers. In a „Zeile“, at full size and off the
+    grid, where nothing bounds the height, a long name takes a second line. An entry that adds others up within the list (`strong`) has the
     weight of a sum, 650.
 - **A value against its target or limit** (`target_bar/1`, its list's one scale
   from `target_scale/1`): a track of 8 px, the bar in the accent for the value,
@@ -14366,8 +14367,10 @@ Each asks the width of its own place with a container query, never the window's.
   widths in both fonts. `test/browser/figure_edges.js` measures every widget in
   every size at three, and the folding phone's two again under a finger: the
   figures of a group at one right edge, a name and its figures on one line (2 px),
-  no two figures in one text, no hyphen for a minus, nothing cut and nothing
-  beside its tile.
+  from an L on at least 16 letters of a name (12 in DejaVu Sans), no two figures
+  in one text, no hyphen for a minus, nothing cut and nothing beside its tile; and
+  on the open phone no L and no XL more than 1.3 times as high beside the menu as
+  without it, because its neighbours are stretched to its height.
   `test/invariants/displayed_units_test.exs` reads the web layer's source and both
   catalogues: a figure's unit and its minus come from `PortfolixirWeb.Format`, and
   a message takes the figure with its unit. What does not keep the rules

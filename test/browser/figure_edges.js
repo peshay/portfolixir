@@ -19,6 +19,12 @@
 // - running: no two figures in one text with a „·“, a „/“ or a comma between.
 // - outside: no text is cut but a name that ends in an ellipsis, nothing leaves
 //   its tile, and nothing in it scrolls sideways.
+// - names: from an L on an entry's name that ends in an ellipsis still shows 16
+//   letters, in the wider DejaVu Sans 12; one that shares its line with what tells
+//   it from its twin is not asked.
+// - height: beside the unfolded menu an L and an XL of the opened folding phone are
+//   at most 1.3 times as high as without it, where an L is 415 px wide and not 341:
+//   their neighbours are as high as they are.
 // - minus: a figure below zero carries the minus (U+2212) and no hyphen.
 // - drawn: the tile draws something under its head.
 //
@@ -34,7 +40,7 @@
 const { launchChromium } = require("./launch");
 const { eachFont } = require("./fonts");
 const { leave, settle, visit } = require("./settle");
-const { resize, touch, undone } = require("./walk");
+const { drawn, resize, touch, undone } = require("./walk");
 
 const { base_url: base, ids } = JSON.parse(process.argv[2]);
 // A phone, a folding phone opened beside the unfolded menu and a desk: a
@@ -50,12 +56,15 @@ const HELD = [
   { width: 382, height: 580 },
   { width: 951, height: 537 }
 ];
+const TALLER = 1.3;
+// The letters of a name by the font it is drawn in.
+const LETTERS = { Inter: 16, "DejaVu Sans": 12 };
 
 // What the rules name on the page as it stands, tile by tile; with `longer`,
 // every second figure of a group is a digit longer first. Marks a figure of each
 // kind of group that keeps its edge with `data-walk-kept`, for the attacks.
-function look(page, { longer = false } = {}) {
-  return page.evaluate((longer) => {
+function look(page, { font = "Inter", longer = false } = {}) {
+  return page.evaluate(([least, longer]) => {
     for (const el of document.querySelectorAll("[data-walk-kept]")) delete el.dataset.walkKept;
     const TOLERANCE = 0.5;
     const LEVEL = 2;
@@ -137,6 +146,26 @@ function look(page, { longer = false } = {}) {
         all.push({ text, el, node: walker.currentNode, box, first, cut, svg: el.closest("svg") !== null, figure, inked: box.right > box.left });
       }
       return all;
+    };
+
+    // The letters of a name that are seen, and how many it has: on one line up to the
+    // ellipsis, on more up to the last line its box holds.
+    const letters = ({ node, el }) => {
+      const slot = el.closest("[data-name-slot]");
+      const by = slot.getBoundingClientRect();
+      const style = getComputedStyle(slot);
+      const range = document.createRange();
+      const held = [];
+      for (let at = 0; at < node.data.length; at += 1) {
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        const box = range.getBoundingClientRect();
+        if (box.width > 0 || held.length > 0) held.push(box);
+      }
+      const { length } = node.data.trim();
+      if (held.slice(0, length).every((box) => box.right <= by.right + 1 && box.bottom <= by.bottom + 1)) return { seen: length, length };
+      const end = by.right - (style.whiteSpace === "nowrap" ? 0.9 * parseFloat(style.fontSize) : -1);
+      return { seen: held.findIndex((box) => box.right > end || box.bottom > by.bottom + 1), length };
     };
 
     // The runs of a part: its texts on one line until a gap of 8 px, each
@@ -258,8 +287,8 @@ function look(page, { longer = false } = {}) {
       }
     }
     return tiles.map((tile) => {
-      const findings = { edges: [], level: [], running: [], outside: [], minus: [], drawn: [] };
-      const asked = { edges: 0, level: 0, running: 0, outside: 0, minus: 0, drawn: 1 };
+      const findings = { edges: [], level: [], names: [], height: [], running: [], outside: [], minus: [], drawn: [] };
+      const asked = { edges: 0, level: 0, names: 0, height: 0, running: 0, outside: 0, minus: 0, drawn: 1 };
       const all = texts(tile);
       const leaves = all.filter((leaf) => leaf.inked && !leaf.svg);
       const frame = tile.getBoundingClientRect();
@@ -313,6 +342,16 @@ function look(page, { longer = false } = {}) {
         if (two) findings.running.push(quote(text) + " in " + place(el, tile));
       }
 
+      for (const leaf of leaves) {
+        const slot = leaf.el.closest("[data-name-slot]");
+        if (!slot || slot.closest("thead") || /^[SM]$/.test(tile.dataset.size)) continue;
+        if ([...slot.parentElement.children].some((other) => other !== slot && all.some(({ el }) => other.contains(el)))) continue;
+        asked.names += 1;
+        const { seen, length } = letters(leaf);
+        if (seen < Math.min(length, least)) findings.names.push(quote(leaf.text) + " ends after " + seen + " letters");
+        else if (length > 20) leaf.el.dataset.walkKept = (leaf.el.dataset.walkKept || "") + " named";
+      }
+
       for (const leaf of all) {
         asked.outside += 1;
         if (/\d/.test(leaf.text)) asked.minus += 1;
@@ -332,9 +371,9 @@ function look(page, { longer = false } = {}) {
         const box = el.getBoundingClientRect();
         if (box.width > 0 && (box.left < frame.left - TOLERANCE || box.right > frame.right + TOLERANCE)) findings.outside.push(place(el, tile) + " leaves the tile by " + Math.max(frame.left - box.left, box.right - frame.right).toFixed(1) + " px");
       }
-      return { key: tile.dataset.widgetKind + " " + tile.dataset.size, findings, asked };
+      return { key: tile.dataset.widgetKind + " " + tile.dataset.size, findings, asked, height: frame.height };
     });
-  }, longer);
+  }, [LETTERS[font], longer]);
 }
 
 // What a tile holds behind a press: a list's entries and its disclosures, but
@@ -371,6 +410,7 @@ const ATTACKS = {
     el.textContent = "12,4 % · 3,1 %";
   }],
   "two figures for a screen reader": ["column", null, (el) => el.insertAdjacentHTML("beforeend", "<span class='visually-hidden'>12,4 % · 3,1 %</span>")],
+  "a name cut to a few letters": ["named", "names", (el) => (el.closest("[data-name-slot]").style.cssText += "; display: block; width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap")],
   "a hyphen for a minus": ["column", "minus", (el) => (el.textContent = "-12,4")],
   "a hyphen for a minus in a sentence": ["column", "minus", (el) => (el.textContent = "von -12,4 an")],
   "a range with a hyphen": ["column", null, (el) => (el.textContent = "10-12")],
@@ -410,8 +450,9 @@ async function attack(page, answer) {
 }
 
 async function walk(browser, id, answer) {
-  const file = async (page, where, options) => {
-    for (const { key, findings, asked } of await look(page, options)) {
+  const file = async (page, font, where, options) => {
+    const tiles = await look(page, { font, ...options });
+    for (const { key, findings, asked } of tiles) {
       for (const [rule, list] of Object.entries(findings)) {
         // A longer figure asks about the edges alone: it may need more room.
         if (options && rule !== "edges") continue;
@@ -420,7 +461,10 @@ async function walk(browser, id, answer) {
       }
       (answer.seen[key] ||= new Set()).add(where);
     }
+    return tiles;
   };
+  // Without the menu and then beside it again.
+  const unfold = (page) => page.locator(".sidebar-toggle-control").evaluate((control) => control.click());
   const open = async (locale, window) => {
     const context = await browser.newContext({ viewport: window });
     const page = await context.newPage();
@@ -434,11 +478,11 @@ async function walk(browser, id, answer) {
     await resize(page, window);
     await eachFont(page, async (font) => {
       const where = window.width + " px, " + font.name;
-      await file(page, where);
-      if (font.name === "Inter") await undone(page, () => file(page, where + ", longer", { longer: true }));
+      await file(page, font.name, where);
+      if (font.name === "Inter") await undone(page, () => file(page, font.name, where + ", longer", { longer: true }));
       await undone(page, async () => {
         await openUp(page);
-        await file(page, where + ", open");
+        await file(page, font.name, where + ", open");
       });
     });
     await attack(page, answer);
@@ -448,17 +492,29 @@ async function walk(browser, id, answer) {
     await resize(page, window);
     await eachFont(page, async (font) => {
       const where = window.width + " px, " + font.name + ", finger";
-      await file(page, where);
+      const beside = await file(page, font.name, where);
+      if (window.width > 900) {
+        await unfold(page);
+        await drawn(page);
+        const wide = await file(page, font.name, where + ", no menu");
+        beside.forEach(({ key, height }, n) => {
+          if (!/ X?L$/.test(key)) return;
+          answer.asked.height += 1;
+          if (height > TALLER * wide[n].height) answer.findings.push([key, "height", where, "is " + Math.round(height) + " px high beside the menu and " + Math.round(wide[n].height) + " without it"]);
+        });
+        await unfold(page);
+        await drawn(page);
+      }
       await undone(page, async () => {
         await openUp(page);
-        await file(page, where + ", open");
+        await file(page, font.name, where + ", open");
       });
     });
   }
   await leave(page.context());
 
   const english = await open("en", WINDOWS[1]);
-  await eachFont(english, (font) => file(english, WINDOWS[1].width + " px, " + font.name + ", English"));
+  await eachFont(english, (font) => file(english, font.name, WINDOWS[1].width + " px, " + font.name + ", English"));
   await leave(english.context());
 }
 
@@ -466,7 +522,7 @@ async function walk(browser, id, answer) {
   const browser = await launchChromium();
   const answer = {
     findings: [],
-    asked: { edges: 0, level: 0, running: 0, outside: 0, minus: 0, drawn: 0 },
+    asked: { edges: 0, level: 0, names: 0, height: 0, running: 0, outside: 0, minus: 0, drawn: 0 },
     seen: {},
     attacks: [],
     tried: Object.fromEntries(Object.keys(ATTACKS).map((name) => [name, 0]))

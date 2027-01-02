@@ -22,7 +22,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, signed_percent: 1, text: 1, text: 2, texts: 2]
+    only: [attribute: 3, document: 1, text: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Dips
@@ -61,11 +61,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   end
 
   defp figure(%{"return" => nil, "return_reason" => reason}, "fall"), do: word(reason)
-  defp figure(%{"return" => return}, "fall"), do: signed_percent(return)
+  defp figure(%{"return" => return}, "fall"), do: percent(return)
   defp figure(%{"rise" => nil, "rise_reason" => reason}, "recovery"), do: word(reason)
 
   defp figure(%{"rise" => rise, "days_back" => days}, "recovery"),
-    do: signed_percent(rise) <> " " <> if(days, do: "#{days} Tage", else: "noch nicht")
+    do: percent(rise) <> " " <> if(days, do: "#{days} Tage", else: "noch nicht")
 
   # A row's cells: only the running fall runs, another without a close at its
   # end has no price, nor has one that began when the security was priced.
@@ -80,6 +80,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
       end
     end
   end
+
+  defp percent(fraction), do: Format.signed_percent(Decimal.new(fraction))
 
   defp word("no_close_at_start"), do: "zu jung"
   defp word("no_close_at_end"), do: "läuft"
@@ -99,16 +101,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
   # - At XL the six newest falls, at L the three newest, newest first; each
   #   cell is GET /api/v1/crashes/comparison's return („Gefallen“), or its rise
   #   over the days until back („Erholt“), „noch nicht“ for one not back yet
-  #   and „zu jung“ for one whose closes start after the high.
+  #   and „zu jung“ for one whose closes start after the high. Its unit stands
+  #   once, under the names' head: „Rendite %“, „Anstieg %“.
   # - The benchmark's row is first and says „(Vergleich)“, without a count.
   # - A row's count is the read's fell_less or back_first with its n, over the
   #   same six falls at both sizes, which its head says; „—“ where n is 0.
   test "every figure is the comparison's, under the benchmark's own row" do
     falls_world!()
 
-    for {view, order, head} <- [
-          {@fall, "fell_less", "Weniger gefallen neueste 6"},
-          {@recovery, "back_first", "Früher zurück neueste 6"}
+    for {view, order, names, head} <- [
+          {@fall, "fell_less", "Wertpapier Rendite %", "Weniger gefallen neueste 6"},
+          {@recovery, "back_first", "Wertpapier Anstieg %", "Früher zurück neueste 6"}
         ],
         {size, falls} <- [{"L", 3}, {"XL", 6}] do
       drawn = draw(read(size, view), size, view)
@@ -129,7 +132,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
                "(Vergleich)"
 
       heads = drawn |> Floki.filter_out(".dips-sort__mark") |> texts("[data-role='dips-head']")
-      assert {size, hd(heads), List.last(heads)} == {size, "Wertpapier", head}
+      assert {size, hd(heads), List.last(heads)} == {size, names, head}
       assert length(heads) == falls + 2
     end
   end
@@ -269,7 +272,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
         ] do
       cell = with_cell.(@fall, %{return: Decimal.new(figure), return_reason: nil}, %{}, high)
       assert {figure, List.first(Floki.attribute(cell, "data-step"))} == {figure, step}
-      assert text(cell) == signed_percent(figure)
+      assert text(cell) == percent(figure)
     end
   end
 

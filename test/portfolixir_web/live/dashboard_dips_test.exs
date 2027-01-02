@@ -24,7 +24,6 @@ defmodule PortfolixirWeb.DashboardDipsTest do
       document: 1,
       open: 2,
       settle: 1,
-      signed_percent: 1,
       text: 1,
       text: 2,
       texts: 2
@@ -104,7 +103,12 @@ defmodule PortfolixirWeb.DashboardDipsTest do
 
     first = read["rows"] |> Enum.map(&hd(&1["cells"])) |> Enum.map(& &1["rise"])
     assert [_ | _] = rises = Enum.reject(first, &is_nil/1)
-    for rise <- rises, do: assert(Enum.any?(newest(view, @extra), &(&1 =~ signed_percent(rise))))
+
+    for rise <- rises,
+        do:
+          assert(
+            Enum.any?(newest(view, @extra), &(&1 =~ Format.signed_percent(Decimal.new(rise))))
+          )
 
     assert names(view, @large) == fallen
     assert attribute(view, pick(@large, "mode", "fall"), "aria-pressed") == "true"
