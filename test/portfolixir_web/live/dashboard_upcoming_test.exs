@@ -98,13 +98,13 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
   # User story (Sprint 34 C2, C3 and its closing act):
   # As the operator reading „Fällig“,
   # I want its footer to count every date due in the 30 days after the ones
-  # it names, and to say what it reads where there is none,
+  # it names, and to name the days where there is none,
   # so that a busy month is not told as a quiet one.
   #
   # Acceptance criteria:
   # - S names one date, M four; each counts the rest.
   test "the footer counts what is due after the dates the tile names", %{conn: conn, held: held} do
-    basis = "Whole catalogue · next 30 days"
+    basis = "Next 30 days"
 
     for {due, small, medium} <- [
           {1, {1, basis}, {1, basis}},

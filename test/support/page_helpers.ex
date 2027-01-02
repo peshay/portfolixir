@@ -94,6 +94,14 @@ defmodule PortfolixirWeb.PageHelpers do
   def texts(source, selector, opts \\ []),
     do: source |> document() |> Floki.find(selector) |> Enum.map(&text(&1, opts))
 
+  @doc """
+  The text of the one node of `source` that matches `selector`, its amounts to
+  the cent as a screen reader has them: without the whole amounts the eye reads.
+  """
+  @spec exact(source(), String.t()) :: String.t()
+  def exact(source, selector),
+    do: [node!(source, selector)] |> Floki.filter_out(".whole-amount__brief") |> text()
+
   @doc "`text` with every run of white space but a no-break space folded to one space."
   @spec squish(String.t()) :: String.t()
   def squish(text), do: text |> String.split() |> Enum.join(" ")

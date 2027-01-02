@@ -38,6 +38,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       attribute: 3,
       classes: 2,
       document: 1,
+      exact: 2,
       lines: 2,
       node!: 2,
       open: 2,
@@ -97,7 +98,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   defp money(value), do: Format.money(Decimal.new(value)) <> " EUR"
   defp signed(value), do: Format.signed_decimal(Decimal.new(value), 2) <> " EUR"
 
-  defp slot(view, tile, name), do: text(view, tile <> " [data-slot='#{name}']")
+  defp slot(view, tile, name), do: exact(view, tile <> " [data-slot='#{name}']")
 
   # The colour of the return.
   defp sign(view, tile), do: classes(view, tile <> " [data-role='performance-ttwror']")
