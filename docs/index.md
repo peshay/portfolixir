@@ -50,7 +50,7 @@ lang_de: /de/index.html
     </div>
   </article>
   <article class="home-group">
-    {% include screenshot.html name="widgets" alt="" width="1440" height="2282" %}
+    {% include screenshot.html name="widgets" alt="" width="1440" height="2376" %}
     <div class="home-group-body">
       <h3>Dashboards</h3>
       <p>Put together your own overviews from widgets, or take one of the starters.</p>

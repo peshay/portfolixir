@@ -46,7 +46,7 @@ jedes Diagramms und jeder Tabelle unten.
 
 {% include screenshot.html name="lookup-wealth" alt="Das Dashboard Bestände neben dem Menü: die Kennzahlen mit dem Balken, woraus das Vermögen besteht, und der Wertbrücke, darunter die Datenhinweise, darüber Ansicht und Zeitraum" caption="Die Kennzahlen des Dashboards Bestände, für die Ansicht und den Zeitraum, die du wählst." %}
 
-{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen mit ihren Balken, die vier Posten ohne Position und die Summenzeile" caption="Beitrag je Position: Jede Zeile lässt sich von Hand nachrechnen, und die Zeilen ergeben das Ergebnis des Zeitraums." width="1220" height="1117" %}
+{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen, die vier Posten ohne Position und die Summenzeile" caption="Beitrag je Position: Jede Zeile lässt sich von Hand nachrechnen, und die Zeilen ergeben das Ergebnis des Zeitraums." width="1220" height="1099" %}
 
 ### Die Aufschlüsselung: welche Position wie viel beigetragen hat
 
@@ -264,7 +264,7 @@ was vorher stand. Die Nachschlage-Seiten
 
 {% include screenshot.html name="lookup-audit-journal" alt="Das Audit-Journal mit seinen Filtern über der Liste der Einträge, die neuesten zuerst." caption="Das Journal: jede Änderung, die neueste zuerst, gefiltert nach dem, was du suchst." %}
 
-{% include screenshot.html name="lookup-risk" alt="Die Seite Risiko mit den eigenen Regeln und ihren Befunden über den Risiko-Kennzahlen." caption="Deine eigenen Regeln und ihre Befunde, über den Risikokennzahlen mit der Reihe, über die sie gemessen sind." %}
+{% include screenshot.html name="lookup-risk" alt="Die Seite Risiko mit den eigenen Regeln und ihren Befunden über den Risiko-Kennzahlen." caption="Deine eigenen Regeln und ihre Befunde, über den Risikokennzahlen; die Reihe, über die sie gemessen sind, nennt das ⓘ." %}
 
 ### Zahlen, die sagen, wie sie berechnet wurden
 

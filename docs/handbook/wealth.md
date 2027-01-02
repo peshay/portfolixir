@@ -794,7 +794,7 @@ such an account is left only where they could not: a currency the ECB does
 not publish, money held before 1999, or an instance that has not fetched
 them yet (no network, background fetches off).
 
-{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, Show all 42, the four lines not attributed to a position, the sum row, and a note naming the positions that counted zero on some days" width="1220" height="1099" %}
+{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions, Show all 42, the four lines not attributed to a position, the sum row, and a note naming the positions that counted zero on some days" width="1220" height="1099" %}
 
 *Contribution by position on the synthetic demo dataset.*
 
