@@ -28,6 +28,8 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
   alias Portfolixir.Actor
   alias Portfolixir.Portfolios.Snapshots
 
+  # What a whole amount is to the cent, which a screen reader reads.
+  @exact ".whole-amount__exact"
   @comparison "[data-role='snapshot-comparison'] "
   @row "[data-role='snapshot-row']"
   @alert "#snapshots-action-result-alert[role='alert']"
@@ -59,7 +61,7 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
   #
   # Acceptance criteria:
   # - The comparison stands above the list. It shows the real return, the
-  #   frozen one with its values then and today, and, where trades cost
+  #   frozen one, its values then and today under the chart, and, where trades cost
   #   something, the return before those costs, the costs and whether they are
   #   earned back, together (ADR-0027 amendment of 2026-08-15 §4).
   # - The cost definition and the limitation sit behind the heading's ⓘ, the
@@ -98,23 +100,31 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
        "Vergleich gegen „Before restructuring“"},
       {@comparison <> "[data-role='comparison-scope']", "Everything · #{then}",
        "Alles · #{damals}"},
-      {@comparison <> "[data-role='kpi-real']",
-       "Real (TTWROR since the as-of date) +2.6% net, all costs included",
-       "Real (TTWROR seit Stichtag) +2,6\u00A0% netto, alle Kosten enthalten"},
-      {@comparison <> "[data-role='kpi-frozen']",
-       "Frozen (hold) +9.1% Buy-and-hold of the holdings frozen on #{then}: 550.00 → 600.00 EUR",
-       "Eingefroren (Halten) +9,1\u00A0% Buy-and-hold der am #{damals} eingefrorenen Bestände: 550,00 → 600,00 EUR"},
-      {@comparison <> "#comparison-costs > .stat:first-child",
+      {@comparison <> "[data-role='kpi-real']", "Real (TTWROR) +2.6% net, all costs included",
+       "Real (TTWROR) +2,6\u00A0% netto, alle Kosten enthalten"},
+      {@comparison <> "[data-role='kpi-frozen']", "Frozen (buy-and-hold) +9.1%",
+       "Eingefroren (Buy-and-hold) +9,1\u00A0%"},
+      {@comparison <> "[data-role='comparison-values'] .figure-grid__cell:first-child dt",
+       "Frozen holdings on #{then}", "Eingefrorene Bestände am #{damals}"},
+      {@comparison <> "[data-role='comparison-values'] .figure-grid__cell:first-child #{@exact}",
+       "550.00", "550,00"},
+      {@comparison <> "[data-role='comparison-values'] .figure-grid__cell:last-child dt",
+       "Frozen holdings today", "Eingefrorene Bestände heute"},
+      {@comparison <> "[data-role='comparison-values'] .figure-grid__cell:last-child #{@exact}",
+       "600.00", "600,00"},
+      {@comparison <> "[data-role='pre-cost-return']",
        "Real before transaction costs +8.3% fees and taxes on trades excluded",
        "Real vor Transaktionskosten +8,3\u00A0% Gebühren und Steuern auf Handelsgeschäfte ausgenommen"},
-      {@comparison <> "#comparison-costs > .stat:last-child",
-       "Transaction costs 40.00 EUR Earned back? Behind even before costs",
-       "Transaktionskosten 40,00 EUR Wieder eingespielt? Auch vor Kosten zurück"},
+      {@comparison <> "[data-role='transaction-costs'] dt", "Transaction costs",
+       "Transaktionskosten"},
+      {@comparison <> "[data-role='transaction-costs'] #{@exact}", "40.00", "40,00"},
+      {@comparison <> "[data-role='transaction-costs'] .figure-grid__line",
+       "Earned back? Behind even before costs", "Wieder eingespielt? Auch vor Kosten zurück"},
       {@comparison <> ".comparison-notes > .data-note--clamped .data-note__text",
        "Not included: 2 positions with no usable quote or exchange rate at the as-of date — Unquoted Alpha, Unquoted Beta",
        "Nicht enthalten: 2 Positionen ohne verwendbaren Kurs oder Wechselkurs zum Stichtag — Unquoted Alpha, Unquoted Beta"},
       {@comparison <> "[data-role='comparison-legend']", "Frozen (buy-and-hold) Real (TTWROR)",
-       "Eingefroren (Buy-and-hold) Echt (TTWROR)"},
+       "Eingefroren (Buy-and-hold) Real (TTWROR)"},
       {@comparison <> "[data-role='comparison-basis']",
        "since #{then} · in EUR · gross, price development only",
        "seit #{damals} · in EUR · brutto, nur Kursentwicklung"},
@@ -140,11 +150,13 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
     info = @comparison <> ".section-title > [data-role='section-info'] > [role='tooltip']"
 
     assert lines(view, info) == [
+             "Real (TTWROR): net, all costs included. Real before transaction costs: fees and taxes on trades excluded.",
              "Transaction costs = fees and taxes booked on trades since then; standalone fees, taxes and dividend withholding stay inside the return on both sides",
              "The comparison is gross and price development only — dividends are not yet included."
            ]
 
     assert lines(view_de, info) == [
+             "Real (TTWROR): netto, alle Kosten enthalten. Real vor Transaktionskosten: Gebühren und Steuern auf Handelsgeschäfte ausgenommen.",
              "Transaktionskosten = seitdem auf Handelsgeschäften gebuchte Gebühren und Steuern; eigenständige Gebühren, Steuern und Quellensteuer auf Dividenden bleiben auf beiden Seiten in der Rendite",
              "Der Vergleich ist brutto und nur Kursentwicklung — Dividenden sind noch nicht enthalten."
            ]

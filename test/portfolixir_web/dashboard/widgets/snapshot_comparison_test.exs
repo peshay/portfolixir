@@ -6,9 +6,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
-  import PortfolixirWeb.PageHelpers, only: [classes: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, text: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotComparison
+  alias PortfolixirWeb.Format
 
   # A comparison in which something was paid and nothing left out, two weeks
   # after its snapshot; `overrides` are the fields a test is about.
@@ -48,10 +49,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
   # so that the comparison does not call a flat hold a gain.
   test "the comparison's returns are toned by the figure as it reads" do
     for {return, printed, tone} <- [
-          {"0.00004", "0.0%", "is-flat"},
-          {"-0.00004", "0.0%", "is-flat"},
-          {"0.031", "+3.1%", "is-positive"},
-          {"-0.031", "−3.1%", "is-negative"}
+          {"0.00004", "0.0%", []},
+          {"-0.00004", "0.0%", []},
+          {"0.031", "+3.1%", ["is-positive"]},
+          {"-0.031", Format.signed_percentage(Decimal.new("-0.031")), ["is-negative"]}
         ] do
       fraction = Decimal.new(return)
 
@@ -62,13 +63,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
           real_ttwror_before_costs: fraction
         })
 
-      for figure <- [
-            "[data-role='kpi-real'] strong",
-            "[data-role='kpi-frozen'] strong",
-            "strong[data-role='pre-cost-return']"
-          ] do
+      for role <- ~w(kpi-real kpi-frozen pre-cost-return),
+          figure = "[data-role='#{role}'] dd[data-figure]" do
         assert {figure, return, text(html, figure), classes(html, figure)} ==
-                 {figure, return, printed, [tone]}
+                 {figure, return, printed, tone}
       end
     end
   end
@@ -79,8 +77,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
   # so that "not yet" is told apart from "the changes were wrong".
   #
   # Acceptance criteria:
-  # - Each of the four states has its sentence, the costs beside it; the one
-  #   where only the costs are missing names the gap.
+  # - Each of the four states has its sentence under the costs; the one where
+  #   only the costs are missing names the gap.
   # - A snapshot frozen while all was cash has no return to compare with: the
   #   costs are drawn all the same, and the sentence says so.
   test "the costs say whether they are earned back" do
@@ -95,18 +93,79 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
            "Kein vergleichbarer eingefrorener Wert zum Snapshot-Datum"}
         ],
         {locale, sentence, costs} <- [
-          {"en", "Earned back? " <> english, "9.90 EUR"},
-          {"de", "Wieder eingespielt? " <> german, "9,90 EUR"}
+          {"en", "Earned back? " <> english, {"10 EUR", "9.90"}},
+          {"de", "Wieder eingespielt? " <> german, {"10 EUR", "9,90"}}
         ] do
       recovery = %{state: state, outstanding: outstanding && Decimal.new(outstanding)}
       html = body(Map.put(other_fields, :cost_recovery, recovery), locale)
-      group = "#comparison-costs[role='group'] "
+      costs_cell = "[data-role='transaction-costs'] "
 
-      assert {state, text(html, group <> "[data-role='cost-recovery']"),
-              text(html, group <> "[data-role='transaction-costs']"),
-              text(html, group <> "[data-role='pre-cost-return']")} ==
+      assert {state, text(html, costs_cell <> ".figure-grid__line"),
+              {brief(html, costs_cell), text(html, costs_cell <> ".whole-amount__exact")},
+              text(html, "[data-role='pre-cost-return'] dd[data-figure]")} ==
                {state, sentence, costs, if(locale == "de", do: "0,0\u00A0%", else: "0.0%")}
     end
+  end
+
+  # The figure of a cell as it is drawn, without what a screen reader hears.
+  defp brief(html, cell) do
+    html
+    |> document()
+    |> Floki.find(cell <> "dd[data-figure]")
+    |> Floki.filter_out(".visually-hidden")
+    |> text()
+  end
+
+  # User story (Sprint 46 P5):
+  # As the operator on a phone,
+  # I want the comparison's figures two by two and its course right under them,
+  # so that I see how the two went without scrolling past four figures.
+  #
+  # Acceptance criteria:
+  # - The figures are one set of key figures, named as the chart's legend names
+  #   its lines: the real return, the frozen one, and with costs the return
+  #   before them and the costs.
+  # - The chart follows them; what the frozen holdings were worth on the day
+  #   and are worth today stands under it, without cents.
+  # - The chart's axis has round values.
+  test "the figures are one grid, the course under them and the holdings' values under that" do
+    html =
+      body(%{
+        current_value: Decimal.new("540.40"),
+        series: [
+          point(~D[2026-02-15], "1"),
+          point(~D[2026-03-01], "1.0808")
+        ]
+      })
+
+    assert texts(html, "[data-role='comparison-figures'] dt") == [
+             "Real (TTWROR)",
+             "Frozen (buy-and-hold)",
+             "Real before transaction costs",
+             "Transaction costs"
+           ]
+
+    assert texts(html, "[data-role='comparison-legend'] li") ==
+             ["Frozen (buy-and-hold)", "Real (TTWROR)"]
+
+    values = "[data-role='comparison-values'] "
+
+    assert texts(html, values <> "dt") ==
+             ["Frozen holdings on 2026-02-15", "Frozen holdings today"]
+
+    assert texts(html, values <> ".whole-amount__brief") == ["500", "540"]
+    assert texts(html, values <> ".whole-amount__exact") == ["500.00", "540.40"]
+
+    order =
+      for node <- Floki.find(document(html), "[data-role]"),
+          [role] = Floki.attribute(node, "data-role"),
+          role in ~w(comparison-figures comparison-chart comparison-values),
+          do: role
+
+    assert order == ~w(comparison-figures comparison-chart comparison-values)
+
+    assert texts(html, "[data-role='comparison-chart'] [data-role='plot-value']") ==
+             ["0.0%", "+2.5%", "+5.0%", "+7.5%", "+10.0%"]
   end
 
   # Acceptance criteria (#708, ADR-0027 amendment of 2026-08-15 §4):
@@ -120,8 +179,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
         ] do
       html = body(fields)
 
-      assert texts(html, "#comparison-costs, [data-role='cost-recovery']") == [], row
-      assert text(html, "[data-role='kpi-real'] strong") == "0.0%", row
+      assert texts(html, ":is([data-role='transaction-costs'], [data-role='pre-cost-return'])") ==
+               [],
+             row
+
+      assert text(html, "[data-role='kpi-real'] dd[data-figure]") == "0.0%", row
       assert text(html, "[data-role='comparison-basis']") =~ "since 2026-02-15", row
     end
   end
@@ -160,28 +222,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
   end
 
   # Acceptance criteria (#671):
-  # - A return that cannot be computed is a quiet dash, never at the weight of
-  #   a figure; the other return stands.
+  # - A return that cannot be computed is a dash without a tone; the other
+  #   return stands.
   # - Without a frozen value there is nothing to index against: a line says so
   #   where the chart, its basis line and its table would stand.
   test "a missing return is a quiet dash, and without a frozen value nothing is compared" do
     no_value = [point(~D[2026-02-15], nil), point(~D[2026-03-01], nil)]
 
     # What is left out, the real return, the series, and how the real return
-    # is drawn: the figures and the dashes of its card.
+    # is drawn.
     for {row, real, series, drawn} <- [
-          {"every position without a quote", Decimal.new("0.00004"), no_value, {["0.0%"], []}},
-          {"no position, no return either", nil, [], {[], ["—"]}}
+          {"every position without a quote", Decimal.new("0.00004"), no_value, {"0.0%", []}},
+          {"no position, no return either", nil, [], {"—", []}}
         ] do
       fields = %{real_ttwror: real, snapshot_return: nil, series: series}
       html = body(fields)
 
       card = fn role ->
-        {texts(html, "[data-role='#{role}'] > strong"),
-         texts(html, "[data-role='#{role}'] > .stat-empty")}
+        figure = "[data-role='#{role}'] dd[data-figure]"
+        {text(html, figure), classes(html, figure)}
       end
 
-      assert {row, card.("kpi-frozen"), card.("kpi-real")} == {row, {[], ["—"]}, drawn}
+      assert {row, card.("kpi-frozen"), card.("kpi-real")} == {row, {"—", []}, drawn}
 
       assert text(html, "[data-role='comparison-empty']") ==
                "No valuable holdings at the as-of date — nothing to compare yet."

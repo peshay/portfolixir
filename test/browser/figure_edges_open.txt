@@ -61,7 +61,7 @@ sale_hindsight: -
 
 sale_review: -
 
-snapshot_comparison: row
+snapshot_comparison: -
 
 snapshot_list: -
 

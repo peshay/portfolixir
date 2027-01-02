@@ -739,6 +739,10 @@ async function others(page) {
 // widen the page otherwise.
 async function snapshots(page) {
   await open(page, "/snapshots");
+  await row(page, "placed", "the comparison's legend", () => {
+    const tops = Array.from(document.querySelectorAll("[data-role='comparison-legend'] > li"), (el) => Math.round(el.getBoundingClientRect().top));
+    return tops.length === 2 && tops[0] === tops[1] ? [] : ["its entries stand at " + (tops.join(" and ") || "no") + " px"];
+  });
   await resize(page, PHONE);
   await row(page, "width", "a table's hidden words", () => {
     const words = Array.from(document.querySelectorAll(".data-table-wrapper :is(.visually-hidden, .sr-only)")).filter((el) => getComputedStyle(el).position === "absolute");

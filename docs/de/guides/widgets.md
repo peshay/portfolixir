@@ -600,9 +600,9 @@ Buchung korrigiert wird.
 Das Datum des letzten Snapshots, wie viele es gibt und die echte TTWROR
 seitdem: **S** beginnt mit der TTWROR seitdem, darunter Datum und Anzahl,
 daneben ihre Tageslinie; **M** beginnt ebenso, nennt den Snapshot neben
-dem Datum und setzt darunter, was der eingefrorene Bestand erzielt hat,
-die seitdem gebuchten Handelskosten und wie viele Wertpapiere der
-Vergleich nicht bewerten konnte und auslässt.
+dem Datum und setzt darunter in drei gleichen Spalten, was der
+eingefrorene Bestand erzielt hat, die seitdem gebuchten Handelskosten und
+wie viele Wertpapiere der Vergleich nicht bewerten konnte und auslässt.
 
 **Quelle:**
 
@@ -967,9 +967,11 @@ Breite; auf dem Handy zeigt er dasselbe, seine Tabellen als Zeilen.
 
 Der Vergleich mit einem eingefrorenen Snapshot (ADR-0027): die echte
 TTWROR seit dem Stichtag gegen das Halten der eingefrorenen Bestände, die
-Transaktionskosten seither und ob sie wieder verdient sind (nur wenn Trades
-etwas kosteten), die ausgelassenen Positionen und beide Verläufe als
-Diagramm mit seiner Tabelle. Er vergleicht den neuesten Snapshot, bis ein
+Rendite vor Transaktionskosten und die Kosten seither und ob sie wieder
+verdient sind (nur wenn Trades etwas kosteten), die ausgelassenen
+Positionen, beide Verläufe als Diagramm mit seiner Tabelle und was der
+eingefrorene Bestand am Stichtag wert war und heute ist. Die Zahlen stehen
+in gleichen Spalten, auf dem Handy zwei mal zwei. Er vergleicht den neuesten Snapshot, bis ein
 Name in der „Snapshot-Liste“ einen anderen wählt; der Fuß nennt den
 Snapshot, seinen Umfang und sein Datum. **Zeile** zeichnet den Abschnitt
 über die ganze Breite; auf dem Handy zeigt er dasselbe, seine Tabelle als

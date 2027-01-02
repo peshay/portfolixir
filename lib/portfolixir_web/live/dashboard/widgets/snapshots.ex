@@ -35,6 +35,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.SnapshotComparison
   alias Portfolixir.Portfolios.Snapshots
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Line
   alias PortfolixirWeb.Format
@@ -135,7 +136,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
 
   attr(:comparison, :map, required: true)
 
-  # The M's companions, the comparison's own figures: the frozen holdings'
+  # The M's companions, the comparison's own figures in equal columns: the frozen holdings'
   # return since the as-of date, the trading costs booked since, in the
   # portfolio's base currency, and how many held securities it could not
   # value and so left out of both sides.
@@ -143,17 +144,25 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
     assigns = assign(assigns, :left_out, length(assigns.comparison.gaps.unvalued_securities))
 
     ~H"""
-    <Widget.companions>
-      <:cell label={gettext("Frozen")} role="snapshots-frozen">
-        <span class={sign_class(@comparison.snapshot_return)}><%= percent(@comparison.snapshot_return) %></span>
-      </:cell>
-      <:cell label={gettext("Costs since")} role="snapshots-costs">
-        <%= Format.money(@comparison.transaction_costs) %> <small class="value-suffix"><%= @comparison.base_currency %></small>
-      </:cell>
-      <:cell label={gettext("Left out")} role="snapshots-left-out">
-        <%= ngettext("%{count} security", "%{count} securities", @left_out) %>
-      </:cell>
-    </Widget.companions>
+    <Figures.key_figures label={Widgets.title("snapshots")}>
+      <:figure
+        label={gettext("Frozen")}
+        tone={Format.displayed_percent_sign(@comparison.snapshot_return)}
+        role="snapshots-frozen"
+      >
+        <%= Format.signed_percentage(@comparison.snapshot_return) %>
+      </:figure>
+      <:figure label={gettext("Costs since")} role="snapshots-costs">
+        <Figures.whole_amount value={@comparison.transaction_costs} /> <%= @comparison.base_currency %>
+      </:figure>
+      <:figure
+        label={gettext("Left out")}
+        line={ngettext("security", "securities", @left_out)}
+        role="snapshots-left-out"
+      >
+        <%= @left_out %>
+      </:figure>
+    </Figures.key_figures>
     """
   end
 

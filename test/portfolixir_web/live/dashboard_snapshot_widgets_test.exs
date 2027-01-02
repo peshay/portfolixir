@@ -117,14 +117,14 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
 
     figures = fn page ->
       for role <- ~w(kpi-real kpi-frozen),
-          do: text(page, @comparison <> "[data-role='#{role}'] strong")
+          do: text(page, @comparison <> "[data-role='#{role}'] dd[data-figure]")
     end
 
     page = document(view)
 
     assert figures.(page) == [
-             signed_percent(route["real_ttwror"]),
-             signed_percent(route["snapshot_return"])
+             percentage(route["real_ttwror"]),
+             percentage(route["snapshot_return"])
            ]
 
     assert text(page, @comparison <> "[data-role='comparison-scope']") =~ "Nach dem Umbau"
@@ -173,8 +173,8 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     route = comparison(world, older)
 
     assert figures.(page) == [
-             signed_percent(route["real_ttwror"]),
-             signed_percent(route["snapshot_return"])
+             percentage(route["real_ttwror"]),
+             percentage(route["snapshot_return"])
            ]
 
     assert text(page, @comparison <> "[data-role='comparison-scope']") =~ "Vor dem Umbau"
@@ -184,8 +184,10 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     assert length(Snapshots.list_snapshots()) == 2
   end
 
+  defp percentage(value), do: value |> Decimal.new() |> Format.signed_percentage()
+
   defp since_start(nil), do: "—"
-  defp since_start(indexed), do: indexed |> Decimal.new() |> Decimal.sub(1) |> signed_percent()
+  defp since_start(indexed), do: indexed |> Decimal.new() |> Decimal.sub(1) |> percentage()
 
   # User story (Sprint 32 closing act, PR 2, coverage):
   # As the operator who froze one view,
@@ -206,8 +208,8 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     assert scope =~ "Ansicht eingefroren"
     assert scope =~ "Alles drin"
 
-    assert text(view, @comparison <> "[data-role='kpi-real'] strong") ==
-             signed_percent(comparison(world, frozen)["real_ttwror"])
+    assert text(view, @comparison <> "[data-role='kpi-real'] dd[data-figure]") ==
+             percentage(comparison(world, frozen)["real_ttwror"])
   end
 
   # User story:

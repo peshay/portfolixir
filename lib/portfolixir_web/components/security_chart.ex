@@ -152,6 +152,9 @@ defmodule PortfolixirWeb.Components.SecurityChart do
   # Sprint 30 closing act's design critic, finding 1); nil spans the
   # line's own values.
   attr(:zero_axis, :any, default: nil)
+  # Sprint 46 P5: a percent axis in round steps, its foot and top on one
+  # (`ChartAxis.plot_ticks/3`); off, it spans the values padded.
+  attr(:round_axis?, :boolean, default: false)
   # Sprint 39 A1: where the axis' values and dates stand, in the SVG (J5 A)
   # or in a gutter beside the plot in the chart language's type.
   attr(:axis, :atom, default: :svg, values: [:svg, :gutter])
@@ -181,7 +184,8 @@ defmodule PortfolixirWeb.Components.SecurityChart do
         axis: {assigns.axis_from, assigns.axis_to},
         price_axis?: assigns.price_axis? and assigns.value_mode == :absolute,
         from_zero?: assigns.axis_start == :zero and assigns.value_mode == :absolute,
-        zero_axis: assigns.zero_axis
+        zero_axis: assigns.zero_axis,
+        round_axis?: assigns.round_axis? and assigns.value_mode == :percent_values
       )
 
     {padding_top, padding_right, padding_bottom, padding_left} = paddings(assigns.axis)
@@ -745,16 +749,22 @@ defmodule PortfolixirWeb.Components.SecurityChart do
     log_scale? = log_scale? and not percent_mode?
     from_zero? = Keyword.get(opts, :from_zero?, false) and not percent_mode? and not log_scale?
 
-    {y_min, y_max} =
+    {y_min, y_max, round_ticks} =
       cond do
         log_scale? ->
-          {safe_log(log_floor(y_min, raw_min)), safe_log(y_max)}
+          {safe_log(log_floor(y_min, raw_min)), safe_log(y_max), nil}
 
         from_zero? ->
-          zero_range(Keyword.get(opts, :zero_axis), raw_min, raw_max)
+          zero_axis = Keyword.get(opts, :zero_axis)
+          {lo, hi} = zero_range(zero_axis, raw_min, raw_max)
+          {lo, hi, zero_ticks(zero_axis, lo, hi)}
+
+        Keyword.get(opts, :round_axis?, false) ->
+          ChartAxis.plot_ticks(raw_min, raw_max)
 
         true ->
-          {axis_floor(y_min, raw_min, rebase?, Keyword.get(opts, :price_axis?, false)), y_max}
+          {axis_floor(y_min, raw_min, rebase?, Keyword.get(opts, :price_axis?, false)), y_max,
+           nil}
       end
 
     %{
@@ -768,7 +778,7 @@ defmodule PortfolixirWeb.Components.SecurityChart do
       log_scale?: log_scale?,
       percent_mode?: percent_mode?,
       rebased?: rebase?,
-      round_ticks: if(from_zero?, do: zero_ticks(Keyword.get(opts, :zero_axis), y_min, y_max))
+      round_ticks: round_ticks
     }
   end
 
@@ -1232,6 +1242,9 @@ defmodule PortfolixirWeb.Components.SecurityChart do
 
   defp top_tick?(index, _y, assigns), do: index == length(assigns.y_ticks) - 1
 
+  defp tick_text(value, %{percent_axis?: true, geometry: %{round_ticks: {_ticks, step}}}),
+    do: format_percent(value, ChartAxis.places(step))
+
   defp tick_text(value, %{percent_axis?: true}), do: format_percent(value)
 
   # „ab 0“ prints its ticks as the stack does: „0“, the others with the
@@ -1260,10 +1273,12 @@ defmodule PortfolixirWeb.Components.SecurityChart do
 
   defp format_axis_value(value), do: to_string(value)
 
-  # The house's signed percent, as the KPI band prints it, with one decimal; a
-  # tick that reads zero carries no sign.
-  defp format_percent(value) when is_float(value),
-    do: Format.in_percent(Format.plain_signed_decimal(Decimal.from_float(value), 1))
+  # The house's signed percent, as the KPI band prints it: one decimal, or the
+  # places of a round axis' step; a tick that reads zero carries no sign.
+  defp format_percent(value, places \\ 1)
 
-  defp format_percent(_), do: "—"
+  defp format_percent(value, places) when is_float(value),
+    do: Format.in_percent(Format.plain_signed_decimal(Decimal.from_float(value), places))
+
+  defp format_percent(_, _places), do: "—"
 end
