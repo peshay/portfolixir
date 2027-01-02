@@ -27,7 +27,9 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
   #   Sprint 41 F1, its full form (what its full size draws); since
   #   Sprint 34 C1 „Datenqualität“, „Fällig“, „Abseits des Ziels“ and
   #   „Tops und Flops“ take M; since Sprint 46 V1 the sentence that says what
-  #   it shows, in English, and the size it opens in when it is chosen.
+  #   it shows, in English, the size it opens in when it is chosen, and by
+  #   size the settings the screen gives a new item of it: the crash chart
+  #   begins with the whole history where it lists every fall.
   # - It answers the groups with their titles, the grid (12 columns, the
   #   highest row, the item cap and each grid size's columns and rows; full
   #   is the full size, opened in place, never placed), the dashboard
@@ -50,6 +52,7 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
              # Sprint 46 V1 (ADR-0062's third amendment of 2027-01-01, point 4).
              "description" => "What rose and what fell the most over the period.",
              "default_size" => "M",
+             "begins_with" => %{},
              "group" => "performance",
              "sizes" => ["S", "M", "L"],
              "source" => %{
@@ -109,6 +112,9 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
     assert sizes["off_target"] == ["S", "M", "L"]
     assert sizes["movers"] == ["S", "M", "L"]
 
+    falls = Enum.find(data["widgets"], &(&1["key"] == "crash_chart"))
+    assert falls["begins_with"]["row"] == %{"period" => "max"}
+
     due = Enum.find(data["widgets"], &(&1["key"] == "due"))
     assert due["period"] == "none"
     assert due["scope"] == "none"
@@ -125,6 +131,16 @@ defmodule PortfolixirWeb.Api.V1.WidgetCatalogueTest do
       assert kind["description"] == registered.description
       assert kind["default_size"] == Widgets.default_size(kind["key"])
       assert kind["default_size"] in kind["sizes"]
+
+      assert kind["begins_with"] ==
+               for(
+                 size <- kind["sizes"],
+                 settings = Widgets.begins_with(kind["key"], size),
+                 settings != %{},
+                 into: %{},
+                 do: {size, settings}
+               )
+
       assert Enum.all?(kind["source"]["routes"], &String.starts_with?(&1, "GET /api/v1/"))
     end
 

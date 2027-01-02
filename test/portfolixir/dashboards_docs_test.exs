@@ -75,9 +75,11 @@ defmodule Portfolixir.DashboardsDocsTest do
     "S → S, W → M, M → L, T → L, L → XL",
     # What a widget's full size draws (Sprint 41 F1).
     "`full_form`",
-    # What a widget shows, and the size it opens in (Sprint 46 V1).
+    # What a widget shows, the size it opens in and what it begins with there
+    # (Sprint 46 V1).
     "`description`",
-    "`default_size`"
+    "`default_size`",
+    "`begins_with`"
   ]
 
   # User story (Sprint 31 D2; FR-60, ADR-0062 §8; the coverage rule):
@@ -104,8 +106,8 @@ defmodule Portfolixir.DashboardsDocsTest do
   # - They name the four families with their columns and rows, the fixed row,
   #   the size rule and how a Sprint 31 layout is read; W is no size any more.
   # - They name `full_form` and say that the full size opens in place, not as
-  #   a page; and `description` and `default_size`, by which a kind is
-  #   chosen.
+  #   a page; and `description`, `default_size` and `begins_with`, by which a
+  #   kind is chosen and placed.
   test "the API references describe the dashboards and widgets, in English and German" do
     api_says = @api_says ++ for(reason <- refusal_reasons(), do: "`#{reason}`")
 
