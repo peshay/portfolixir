@@ -14257,6 +14257,7 @@ Each asks the width of its own place with a container query, never the window's.
     stands under it on the muted surface, mostly `facts/1`, a name at the left
     and its figure at the right edge, one a line and at most 26 rem wide. The
     entry's link ends it. Nothing a list would scroll sideways for is a column.
+    An entry it is not `given` for does not open in the table.
   - **A note** (`note`) stands under its entry, open or not: a warning, a claim.
     What tells two entries of one name apart (`tag`) is never cut.
 - **A value against its target or limit** (`target_bar/1`, its list's one scale

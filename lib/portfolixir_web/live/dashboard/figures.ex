@@ -122,9 +122,10 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     attr(:given, :any, doc: "an entry to whether it has this note")
   end
 
-  slot(:detail,
-    doc: "what stands in an opened entry alone, at every width: `facts/1`, a small table"
-  )
+  slot :detail,
+    doc: "what stands in an opened entry alone, at every width: `facts/1`, a small table" do
+    attr(:given, :any, doc: "an entry to whether it has this detail")
+  end
 
   @doc """
   A list whose entries have several figures (the amendment's point 3; board
@@ -140,7 +141,8 @@ defmodule PortfolixirWeb.Dashboard.Figures do
 
   A list with more figures than a table of 564 px holds has a `detail`: then an
   entry opens in the table too, by its name, and its link stands at the
-  detail's end. What an operator must not miss is no detail but a `note`.
+  detail's end; one the detail is not `given` for has nothing to open there.
+  What an operator must not miss is no detail but a `note`.
 
   A name too long for its line ends in an ellipsis, whole in its tooltip and
   in the opened entry; a figure never does.
@@ -212,9 +214,12 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   attr(:detail, :list, required: true)
 
   defp entry(assigns) do
-    notes = Enum.filter(assigns.note, &(is_nil(&1[:given]) or &1.given.(assigns.entry)))
-    opens = length(assigns.columns) > 1 or assigns.detail != []
-    assigns = assign(assigns, opens: opens, notes: notes)
+    [notes, detail] =
+      for slots <- [assigns.note, assigns.detail],
+          do: Enum.filter(slots, &(is_nil(&1[:given]) or &1.given.(assigns.entry)))
+
+    opens = length(assigns.columns) > 1 or detail != []
+    assigns = assign(assigns, opens: opens, notes: notes, detail: detail)
 
     ~H"""
     <tr id={@id} role="row" data-role="entry" data-detailed={@detail != []}>
