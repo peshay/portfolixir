@@ -511,8 +511,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   pair's label, a category's in a pair without one, set by the walk
   #   whatever the seed names) stays in its tile, in both fonts.
   # - The S41 closing act, group N, finding 2: „Bestände“ is read with
-  #   „Kurs“ and „Marktwert“ picked in „Positionen“ beside its defaults,
-  #   each with its notes, the levels with the defaults.
+  #   „Kurs“ picked in „Positionen“ beside its defaults, with its notes, the
+  #   levels with the defaults.
   # - The S41 closing act, group N, finding 1: every control of a
   #   section's body shown at 1200 px (a sort control, a column's ⓘ, a
   #   link, a disclosure) is shown and visible at 393 and 690 px, in both
@@ -845,7 +845,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # The row form of a section and the full size (Sprint 41 closing act, the
   # design critic's findings; board ux-design-2026-12-13-sprint41/02 A, rule 1,
   # and 04), asked on the pages the two walks above have open
-  # (`section_rows.js`): the five starters, „Positionen“ in eleven columns,
+  # (`section_rows.js`): the five starters, „Positionen“ in every column,
   # „Wertentwicklung“ at its levels and the flat worklist of „Allokation &
   # Ziele“, and every full size. In each case the same page is then drawn with
   # the rule broken, and the walk must name it.
@@ -901,9 +901,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # - Every column head of a row-form table stays in the page for a screen
   #   reader (hidden from sight only, never dropped), and one that holds a
   #   control (a sort control, the drift's ⓘ) is seen with it.
-  # - The walk read a table of each value of `data-rows`, „Positionen“ in
-  #   eleven columns included. An inset line drawn left of every lead, a head
-  #   dropped and a strip hidden from sight are named.
+  # - The walk read a table of each value of `data-rows`. An inset line drawn
+  #   left of every lead, a head dropped and a strip hidden from sight are
+  #   named.
   test "a row draws no pinned column's seam and keeps its table's head", walks do
     %{errors: errors, caught: caught, measured: measured} = row_form(walks, "seams")
     assert errors == []
@@ -911,7 +911,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["heads"] > measured["controls"]
     # The drift's ⓘ and the flat worklist's three sort controls.
     assert measured["controls"] >= 4
-    assert Enum.uniq(measured["rows"]) |> Enum.sort() == ["", "wide", "wider"]
+    assert Enum.uniq(measured["rows"]) |> Enum.sort() == ["", "wide"]
 
     for named <- ["draws a seam", "is gone for a screen reader", "holds a control nobody sees"] do
       assert Enum.any?(caught, &(&1 =~ named)), named
@@ -1049,44 +1049,35 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
 
   defp section_path({_key, dashboard}), do: "/dashboards/#{dashboard.id}"
 
-  # A starter's entry in the sections' walk: „Bestände“ with „Kurs“ and
-  # „Marktwert“ picked beside the picker's defaults, as a browser keeps a
-  # pick (the S41 closing act, group N, finding 2: a cell's note under
-  # either left the tile in the row form). The levels below read it with
-  # the defaults. All eleven columns (plan D-5's case) do not fit a
-  # section's tile as a table at any width up to 1200 px (1164 px in
-  # 886 px there), a finding of its own, reported with this fix.
+  # A starter's entry in the sections' walk: „Bestände“ with „Kurs“ picked
+  # beside the picker's defaults, as a browser keeps a pick (the S41 closing
+  # act, group N, finding 2: a note under a price left the tile). The levels
+  # below read it with the defaults.
   defp section_entry({"holdings", _dashboard} = section) do
-    columns = Positions.default_columns() ++ ~w(latest_price market_value)
-
     %{
       path: section_path(section),
-      storage: %{Positions.storage_key() => Jason.encode!(columns)}
+      storage: %{
+        Positions.storage_key() =>
+          Jason.encode!(Positions.columns(nil, []) ++ ~w(latest_price depot))
+      }
     }
   end
 
   defp section_entry(section), do: section_path(section)
 
-  # „Bestände“ again with all eleven columns of „Positionen“'s picker
-  # picked (the S41 closing act, gate lens, design case 6; plan D-5's
-  # case): the table needs more than the tile up to 1200 px and turns to
-  # its rows where its columns do not fit, so nothing scrolls sideways.
+  # „Bestände“ again with every column of „Positionen“'s picker picked (the S41
+  # closing act, gate lens, design case 6; plan D-5's case): they need more than
+  # the tile up to 1200 px, so the list's entries open there and nothing scrolls
+  # sideways.
   defp every_column(sections) do
     {_key, holdings} = List.keyfind(sections, "holdings", 0)
     path = "/dashboards/#{holdings.id}"
-
-    columns =
-      Positions.default_columns() ++
-        ~w(isin wkn currency avg_cost latest_price market_value unrealized_pnl_abs unrealized_pnl_pct)
+    columns = for {_legend, keys} <- Positions.column_groups(), {key, _label} <- keys, do: key
 
     %{
       path: path,
       label: path <> "#every-column",
-      storage: %{Positions.storage_key() => Jason.encode!(columns)},
-      # Seven columns or more are rows under other rules (app.css,
-      # `data-rows="wider"`), which draw a signed figure in the text's colour
-      # and break a name's word: asked here once they are repaired.
-      unasked: ~w(colours words)
+      storage: %{Positions.storage_key() => Jason.encode!(columns)}
     }
   end
 

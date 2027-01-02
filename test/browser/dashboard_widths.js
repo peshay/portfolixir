@@ -2109,6 +2109,9 @@ function measureSections(page, { off = true, full = false } = {}) {
           const parent = node.parentElement;
           if (!parent || !seen.has(node) || plotted(parent) || clipped(parent)) continue;
           if (parent.closest(".widget__head, [data-role='widget-menu'], [data-role='section-info'], .widget__edit, .widget__sizes")) continue;
+          // The digits of a name („4,00 % 2031“) are no figure of the list: a
+          // table ends a long name in an ellipsis and has it in its tooltip.
+          if (parent.closest(".entries [data-name-slot]")) continue;
           // An amount in whole units has its exact one behind it, which a
           // phone's opened entry draws: the two are one figure.
           const text = parent.closest(".whole-amount")?.title || node.textContent;

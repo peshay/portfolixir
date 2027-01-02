@@ -445,6 +445,10 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "a benchmark's drawn level, its growth set on the portfolio's level at the " <>
         "anchor day (ADR-0046's amendment of 2026-12-12, point 1); the tooltip " <>
         "prints the comparison's own cumulative_return (point 2)",
+    {"lib/portfolixir_web/live/dashboard/widgets/positions.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Positions.percent/1"} =>
+      "how wide a share or a return is drawn, for the tile from which the list is " <>
+        "a table; the figure is printed as the read answers it",
     {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
      "PortfolixirWeb.Dashboard.Widgets.RiskLens.hhi_position/1"} =>
       "the HHI marker's left offset in percent of the scale (0–10,000 to 0–100); " <>

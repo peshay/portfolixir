@@ -7,12 +7,10 @@
 // applies no CSS and runs no client script, so where a box lands and what a tap
 // leaves on the screen is measured here.
 //
-// - `holdings`: „Positionen“ at 1200 px with six columns, the most it draws
-//   as a table there (#1322; board 02 ①, answer A): every note and every depot
-//   one line, a noted row at most one note line taller than the plainest, no
-//   figure broken, the table in its scroller in Inter, also with a longer name
-//   and note, and the name column at its floor where the scroller is too narrow
-//   for the columns. On the same page „Beitrag je Position“: its table where the
+// - `holdings`: „Positionen“ with every column: how wide each is, and that the
+//   widest of them fit the tile from which as many are a table, so it scrolls
+//   sideways at no width; its figures on one line, each with one edge, those
+//   with their currency too. On the same page „Beitrag je Position“: its table where the
 //   dashboard is 858 px wide and holds its columns, its rows below, whatever the
 //   window; and the table's bars, band, sum row, marks and names. And the line of
 //   „Performance“ in each accent, the badge's money figure of zero muted, the
@@ -42,15 +40,11 @@ const { walk, token, resize } = require("./walk");
 const args = JSON.parse(process.argv[2]);
 const { context: newContext, open } = walk(args);
 
-// A classic scrollbar's width, which a window with visible scrollbars takes
-// from the page (#1366 line 1).
-const SCROLLBAR = 16;
+// The tile on a folding phone opened beside the menu, where „Positionen“ before a
+// pick is a table on this seed, whose quantities and missing figures are long.
+const TABLET_TILE = 683;
 
-// The least width of the positions' name column, 8rem.
-const NAME_FLOOR = 128;
-
-// The columns with a figure: of the positions, and of „Beitrag je Position“.
-const POSITION_FIGURES = 4;
+// The columns with a figure of „Beitrag je Position“.
 const CONTRIBUTION_FIGURES = 6;
 
 // The width of the dashboard from which „Beitrag je Position“ draws its table.
@@ -62,13 +56,19 @@ const TOUCH = 44;
 
 const ACCENTS = ["violet", "teal", "coral"];
 
+// Every column of „Positionen“, the depot under the name among them.
 const COLUMNS = [
-  "depot",
-  "security",
-  "quantity",
-  "latest_price",
   "market_value",
-  "unrealized_pnl_abs"
+  "weight",
+  "quantity",
+  "unrealized_pnl_abs",
+  "unrealized_pnl_pct",
+  "avg_cost",
+  "latest_price",
+  "currency",
+  "depot",
+  "isin",
+  "wkn"
 ];
 
 // What the measures below read on the page itself.
@@ -103,6 +103,20 @@ function pageHelpers() {
     // The words of a node that stand on more than one line; a hyphen of the
     // text itself is a place to break.
     brokenWords: (node) => pieces(node, /[^\s-]+-?/g).filter((word) => lines(word.boxes) > 1).map((word) => word.text),
+    // Where the ink of a node's text ends on the right, if it has any; what
+    // `skip` matches is left out.
+    edges: (node, skip) => {
+      const boxes = [];
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, (text) => (/\S/.test(text.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (skip && text.parentElement.closest(skip)) continue;
+        const range = document.createRange();
+        range.setStart(text, text.data.search(/\S/));
+        range.setEnd(text, text.data.trimEnd().length);
+        boxes.push(...range.getClientRects());
+      }
+      return boxes.length > 0 ? [Math.max(...boxes.map((box) => box.right))] : [];
+    },
     // What a declaration comes to on the page, such as a colour's token.
     computed: (property, value) => {
       const probe = document.body.appendChild(document.createElement("i"));
@@ -121,81 +135,67 @@ async function context(...args) {
   return ctx;
 }
 
-// ① Each note and each depot: the lines its text takes (the distinct tops
-// of its text's boxes), and each row's height.
+// „Positionen“ with every column, on a dashboard wide enough for all: what it
+// draws, and the figures whose edge is not their column's.
 function measureHoldings(page) {
-  return page.evaluate((scrollbar) => {
-    const lines = window.walk.linesOf;
-    const wrapper = document.getElementById("dashboard-positions-positions-wrapper");
-    const rows = Array.from(document.querySelectorAll("#dashboard-positions-positions-table tbody tr"));
-    return {
-      scroll: wrapper.scrollWidth,
-      client: wrapper.clientWidth,
-      // The scroller a scrollbar's width narrower, as on a window with
-      // visible scrollbars: what the table then needs, and the room.
-      narrowed: (() => {
-        const before = wrapper.style.width;
-        wrapper.style.width = wrapper.clientWidth - scrollbar + "px";
-        const seen = { scroll: wrapper.scrollWidth, client: wrapper.clientWidth };
-        wrapper.style.width = before;
-        return seen;
-      })(),
-      // The table with one name a single long word and one note a sentence:
-      // both break inside their cells, so neither widens it.
-      stretched: (() => {
-        const cells = ["td.cell-name", ".cell-note"].map((s) => document.querySelector("#dashboard-positions-positions-table " + s));
-        const before = cells.map((cell) => cell.innerHTML);
-        cells[0].textContent = "W".repeat(60);
-        cells[1].append(" and more words".repeat(10));
-        const seen = { scroll: wrapper.scrollWidth, client: wrapper.clientWidth };
-        cells.forEach((cell, i) => (cell.innerHTML = before[i]));
-        return seen;
-      })(),
-      // The name column where the columns no longer fit: it would break its
-      // names letter by letter without its floor.
-      nameColumn: (() => {
-        const before = wrapper.style.width;
-        wrapper.style.width = "600px";
-        const seen = document.querySelector("#dashboard-positions-positions-table th.cell-name").getBoundingClientRect().width;
-        wrapper.style.width = before;
-        return seen;
-      })(),
-      figures: document.querySelectorAll("#dashboard-positions-positions-table tbody .num").length,
-      brokenFigures: Array.from(document.querySelectorAll("#dashboard-positions-positions-table .num"))
-        .filter((cell) => lines(cell, ".cell-note") !== 1)
-        .map((cell) => cell.textContent.replace(/\s+/g, " ").trim()),
-      columns: Array.from(document.querySelectorAll("#dashboard-positions-positions-table thead th")).length,
-      rows: rows.map((row) => {
-        const depot = row.querySelector("td[data-column='depot']");
-        const titled = depot && depot.querySelector("[title]");
-        // The height the name alone asks of the row: its text's box and
-        // its cell's padding (a long name wraps in its column, #1322).
-        const nameCell = row.querySelector("td[data-column='security']");
-        let nameNeeds = 0;
-        if (nameCell) {
-          const range = document.createRange();
-          range.selectNodeContents(nameCell);
-          const style = getComputedStyle(nameCell);
-          nameNeeds = range.getBoundingClientRect().height + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-        }
-        return {
-          name: (nameCell || row).textContent.trim().slice(0, 40),
-          height: Math.round(row.getBoundingClientRect().height),
-          nameNeeds: Math.round(nameNeeds),
-          notes: Array.from(row.querySelectorAll(".cell-note")).map((note) => ({
-            text: note.textContent.replace(/\s+/g, " ").trim(),
-            lines: lines(note),
-            lead: note.querySelector(".cell-note__lead") !== null
-          })),
-          depot: depot && {
-            text: depot.textContent.trim(),
-            lines: lines(depot),
-            title: titled ? titled.getAttribute("title") : null
-          }
-        };
+  return page.evaluate(() => {
+    const dashboard = document.querySelector(".dashboard");
+    const before = dashboard.getAttribute("style") || "";
+    dashboard.style.cssText = before + ";box-sizing:content-box;width:1800px";
+    const table = document.querySelector("#dashboard-positions-list table");
+    const rows = [...table.tHead.rows, ...table.tBodies[0].rows];
+    const seen = {
+      drawn: getComputedStyle(table.tHead).display,
+      rows: table.tBodies[0].rows.length,
+      notes: table.querySelectorAll(".entries__line").length,
+      reasons: table.querySelectorAll(".entries__why").length,
+      subs: [...table.querySelectorAll(".entries__note")].filter((note) => note.textContent.trim()).length,
+      columns: [...table.tHead.rows[0].cells].slice(1).map((head, n) => {
+        const cells = rows.map((row) => row.cells[n + 1]);
+        const edges = cells.slice(1).flatMap((cell) => window.walk.edges(cell, ".visually-hidden"));
+        return { name: head.textContent.trim(), off: Math.max(...edges) - Math.min(...edges) };
       })
     };
-  }, SCROLLBAR);
+    dashboard.style.cssText = before;
+    return seen;
+  });
+}
+
+function holdingsErrors(m) {
+  const errors = [];
+  if (m.drawn === "none") errors.push("is no table on a dashboard of 1800 px");
+  if (m.columns.length !== COLUMNS.length - 1) errors.push(m.columns.length + " columns, not " + (COLUMNS.length - 1));
+  if (m.notes === 0 || m.reasons === 0) errors.push("the seed shows no price of a trade or no missing figure");
+  if (m.subs !== m.rows) errors.push(m.subs + " of " + m.rows + " entries say their depot and have it whole in a tooltip");
+  for (const column of m.columns) if (column.off > 0.5) errors.push("the figures of „" + column.name + "“ end " + column.off.toFixed(1) + " px apart");
+  return errors.map((error) => "„Positionen“: " + error);
+}
+
+// In the widths around the one from which the list says it is a table, by its
+// columns and figures: what it draws and how far it runs over its place.
+function listForm(page, id) {
+  return page.evaluate((id) => {
+    const list = document.getElementById(id);
+    const tile = list.closest(".dashboard-widget");
+    const before = tile.getAttribute("style") || "";
+    const from = Number(list.style.getPropertyValue("--entries-table-from"));
+    const seen = [from, from - 1].map((width) => {
+      tile.style.cssText = before + ";box-sizing:border-box;width:" + width + "px;min-width:" + width + "px";
+      const drawn = getComputedStyle(list.querySelector("thead")).display === "none" ? "entries" : "table";
+      const columns = getComputedStyle(list.querySelector("table")).gridTemplateColumns;
+      return { width, drawn, over: list.scrollWidth - list.clientWidth, columns };
+    });
+    tile.style.cssText = before;
+    return { from, seen };
+  }, id);
+}
+
+function listFormErrors({ from, seen: [table, entries] }, what) {
+  const errors = [];
+  if (table.drawn !== "table" || entries.drawn !== "entries") errors.push("is " + table.drawn + " from " + from + " px and " + entries.drawn + " under it");
+  if (table.over > 0) errors.push("runs " + table.over + " px over a tile of " + from + " px, its columns " + table.columns);
+  if (entries.over > 0) errors.push("runs " + entries.over + " px over a tile of " + (from - 1) + " px");
+  return errors.map((error) => what + " " + error);
 }
 
 // What „Beitrag je Position“ draws on a dashboard `width` px wide in the
@@ -463,66 +463,17 @@ async function holdings(browser) {
     }, COLUMNS);
     const page = await ctx.newPage();
     await open(page, args.path);
-    await page.waitForSelector("#dashboard-positions-positions-table td[data-column='unrealized_pnl_abs']");
+    await page.waitForFunction((count) => document.querySelectorAll("#dashboard-positions-list thead th").length === count, COLUMNS.length);
     await page.waitForSelector("#dashboard-contribution-block-table-wrap", { state: "attached" });
     await settle(page);
     await eachFont(page, async (font) => {
-      const m = await measureHoldings(page);
       const label = locale + " in " + font.name + ": ";
-      if (m.columns !== COLUMNS.length) errors.push(label + m.columns + " columns, not " + COLUMNS.length);
-      const plain = m.rows.filter((r) => r.notes.length === 0).map((r) => r.height);
-      const noted = m.rows.filter((r) => r.notes.length > 0);
-      if (plain.length === 0 || noted.length === 0) errors.push(label + "the seed shows no plain or no noted row");
-      const floor = Math.min(...plain);
-      for (const row of noted) {
-        for (const note of row.notes) {
-          if (note.lines !== 1) errors.push(label + "„" + note.text + "“ on " + row.name + " takes " + note.lines + " lines");
-          if (!note.lead) errors.push(label + "„" + note.text + "“ has no first phrase that never breaks");
-        }
-        // One note line (17 px at its 12 px) over the plainest row, unless
-        // the row's name alone asks for more.
-        if (row.height > Math.max(floor + 18, row.nameNeeds + 3))
-          errors.push(
-            label + row.name + " is " + row.height + " px, the plainest row " + floor + " px, its name needs " + row.nameNeeds
-          );
-      }
-      for (const row of m.rows) {
-        if (!row.depot) {
-          errors.push(label + row.name + " shows no depot");
-          continue;
-        }
-        if (row.depot.lines !== 1) errors.push(label + "the depot „" + row.depot.text + "“ takes " + row.depot.lines + " lines");
-        if (row.depot.title !== row.depot.text) errors.push(label + "the depot „" + row.depot.text + "“ has no whole title");
-      }
-      // #1366 line 1 (Sprint 32 W5): the table keeps a scrollbar's width
-      // of headroom in its scroller, so a window with visible scrollbars
-      // (about 15 px narrower) or a six-figure value does not make it scroll
-      // sideways; measured as it is drawn, fraction included, no rounding
-      // excused.
-      if (font === FONTS[0] && m.client - m.narrowed.client < SCROLLBAR)
-        errors.push(label + "the scroller was not narrowed by a scrollbar's width");
-      if (font === FONTS[0] && m.narrowed.scroll > m.narrowed.client)
-        errors.push(
-          label + "the table leaves no scrollbar's headroom: " + m.narrowed.scroll + " in " + m.narrowed.client
-        );
-      if (font === FONTS[0] && m.stretched.scroll > m.stretched.client)
-        errors.push(label + "a longer name or note widens the table: " + m.stretched.scroll + " in " + m.stretched.client);
-      if (m.nameColumn < NAME_FLOOR) errors.push(label + "squeezed, the name column is " + m.nameColumn + " px, under " + NAME_FLOOR);
-      if (m.figures !== m.rows.length * POSITION_FIGURES)
-        errors.push(label + m.figures + " figures in " + m.rows.length + " rows, not " + POSITION_FIGURES + " in each");
-      for (const figure of m.brokenFigures) errors.push(label + "„" + figure + "“ breaks");
-      console.error(
-        label +
-          JSON.stringify({
-            scroll: m.scroll,
-            client: m.client,
-            name: m.nameColumn,
-            floor,
-            noted: noted.map((r) => r.height),
-            rows: m.rows.length,
-            figures: m.figures
-          })
-      );
+      const m = await measureHoldings(page);
+      console.error(label + JSON.stringify(m));
+      errors.push(...holdingsErrors(m).map((error) => label + error));
+      const all = await listForm(page, "dashboard-positions-list");
+      console.error(label + JSON.stringify(all));
+      errors.push(...listFormErrors(all, "„Positionen“ with every column").map((error) => label + error));
       const table = await measureContributionTable(page);
       errors.push(...contributionTableErrors(table, locale).map((error) => label + error));
       console.error(label + JSON.stringify(table));
@@ -537,6 +488,19 @@ async function holdings(browser) {
         if (font === FONTS[0] && seen.scroll > seen.client) errors.push(at + "needs " + seen.scroll + " px and has " + seen.client);
       }
     });
+    const unpicked = await ctx.newPage();
+    await unpicked.addInitScript(() => window.localStorage.setItem("wealth.holdings.columns", "[]"));
+    await open(unpicked, args.path);
+    await unpicked.waitForSelector("#dashboard-positions-list thead th:nth-child(6)", { state: "attached" });
+    await settle(unpicked);
+    await eachFont(unpicked, async (font) => {
+      const label = locale + " in " + font.name + ": ";
+      const first = await listForm(unpicked, "dashboard-positions-list");
+      console.error(label + JSON.stringify(first));
+      if (first.from > TABLET_TILE) errors.push(label + "„Positionen“ before a pick is a table from " + first.from + " px only");
+      errors.push(...listFormErrors(first, "„Positionen“ before a pick").map((error) => label + error));
+    });
+    await leave(unpicked);
     if (locale === "de") {
       errors.push(...lineErrors(await measureLine(page)), ...flatMoneyErrors(await measureFlatMoney(page)), ...noteGapErrors(await measureNoteGaps(page)));
       errors.push(...foldErrors(await measureFold(page), "Details anzeigen"));

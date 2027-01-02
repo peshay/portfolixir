@@ -1,10 +1,10 @@
 defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
-  # „Positionen“ on the starter „Bestände“: the table in the columns the
+  # „Positionen“ on the starter „Bestände“: the list in the columns the
   # operator picked. Which columns the picker offers, and how it opens and
-  # closes, is components/column_picker_test.exs; under which width the table
-  # is rows is test/portfolixir_web/dashboard/widgets/positions_test.exs; the
-  # rule for two securities of one name is
-  # test/portfolixir_web/security_names_test.exs.
+  # closes, is components/column_picker_test.exs; how one figure is drawn and
+  # from which width the list is a table is
+  # test/portfolixir_web/dashboard/widgets/positions_test.exs; the rule for two
+  # securities of one name is test/portfolixir_web/security_names_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
@@ -28,21 +28,25 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [document: 1, open: 2, text: 1, text: 2, texts: 2, texts: 3]
+    only: [document: 1, open: 2, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias PortfolixirWeb.Format
 
-  @table "#dashboard-positions-positions-table"
+  @list "#dashboard-positions-list"
 
-  defp heads(view), do: texts(view, @table <> " thead th")
+  defp heads(view), do: texts(view, @list <> " thead th")
 
-  # The table's rows, each cell as it reads.
+  # The list's entries: the name with what stands under it, then each figure
+  # as a screen reader reads it, its amount to the cent.
   defp rows(view) do
-    for row <- view |> document() |> Floki.find(@table <> " tbody tr"),
-        do: row |> Floki.find("td") |> Enum.map(&text/1)
+    page = view |> document() |> Floki.filter_out("[aria-hidden='true'], .entries__plain")
+
+    for row <- Floki.find(page, @list <> " tbody tr"),
+        do: [text(row, "th") | texts(row, "td")]
   end
 
   # The starter in English or German, its positions in `columns`.
@@ -62,26 +66,27 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
   # so that the fields an agent reads over `fields=` are readable by me too.
   #
   # Acceptance criteria:
-  # - Before a pick the table shows depot, security and quantity.
+  # - Before a pick the list shows value, share, quantity and result
+  #   (ADR-0062, third amendment of 2027-01-01, point 10).
   # - A pick shows exactly the picked columns, and the browser is told to
-  #   store them under the key the table's hook restores from.
-  # - The security's column carries the name's class (`cell-name`), which its
-  #   width keys on, wherever the pick puts it.
-  # - The hook's event applies a stored choice; an empty choice shows the
-  #   first columns again, never a table without a column.
+  #   store them under the key the list's hook restores from.
+  # - The hook's event applies a stored choice, one from before the value was
+  #   shown included; an empty choice shows the first columns again, never a
+  #   list without a figure.
   test "the picked columns are shown, stored and restored", %{conn: conn} do
     world = base_world(depot_name: "Demo Depot")
     security = create_security!(name: "Column Co", isin: "XSWPOSLV0018")
     buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-05])
     put_quote!(security, ~D[2026-01-06], "120")
 
+    first = ["Position", "Value EUR", "Share %", "Quantity", "Result EUR", "Result %"]
+
     view = open(conn, starter_path!("holdings"))
-    assert heads(view) == ["Depot", "Security", "Quantity"]
-    assert rows(view) == [["Demo Depot", "Column Co", "10"]]
-    assert texts(view, @table <> " .cell-name") == ["Security", "Column Co"]
+    assert heads(view) == first
+    assert rows(view) == [["Column Co", "1,200.00", "100.0", "10", "+200.00", "+20.0"]]
 
     view |> element("#dashboard-positions-column-toggle") |> render_click()
-    picked = ["security", "isin", "latest_price", "market_value"]
+    picked = ["market_value", "latest_price", "isin"]
     view |> form("#dashboard-positions-column-form", %{"columns" => picked}) |> render_change()
 
     assert_push_event(view, "column-prefs-changed", %{
@@ -89,21 +94,20 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
       columns: ^picked
     })
 
-    assert heads(view) == ["Security", "ISIN", "Latest price", "Market value"]
-    assert rows(view) == [["Column Co", "XSWPOSLV0018", "120.00 EUR", "1,200.00 EUR"]]
-    assert texts(view, @table <> " .cell-name") == ["Security", "Column Co"]
+    assert heads(view) == ["Position", "Value EUR", "Latest price EUR", "ISIN"]
+    assert rows(view) == [["Column Co", "1,200.00", "120.00", "XSWPOSLV0018"]]
 
     view
     |> element(
       "#dashboard-positions-positions-wrapper[phx-hook='ColumnPrefs']" <>
         "[data-storage-key='wealth.holdings.columns'][data-restore-event='set_holdings_columns']"
     )
-    |> render_hook("set_holdings_columns", %{"columns" => ["security", "currency"]})
+    |> render_hook("set_holdings_columns", %{"columns" => ["depot", "security", "quantity"]})
 
-    assert rows(view) == [["Column Co", "EUR"]]
+    assert rows(view) == [["Column Co", "10", "Demo Depot"]]
 
     view |> form("#dashboard-positions-column-form", %{"columns" => [""]}) |> render_change()
-    assert heads(view) == ["Depot", "Security", "Quantity"]
+    assert heads(view) == first
   end
 
   # User story (#1125, board 04 of 2026-10-09, pick N5 A; Sprint 20 β B3):
@@ -115,11 +119,12 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
   # printed as the raw fraction.
   #
   # Acceptance criteria:
-  # - Market value and P&L read at two places, a price at two to four, a
-  #   P&L % at one, each in the language's separators.
-  # - Every money figure names its currency after a space, also where the
-  #   column "Currency" is not picked.
-  # - P&L and P&L % carry their sign and its colour.
+  # - Value and result are to the cent for a tooltip and a screen reader and
+  #   whole for the eye (the amendment of 2027-01-01, point 2), a price has two
+  #   to four places, a result in percent one, each in the language's
+  #   separators.
+  # - The unit stands once, in the column's head.
+  # - The results carry their sign and its colour.
   test "money, prices and returns read in the reader's figures", %{conn: conn} do
     world = base_world()
 
@@ -137,80 +142,62 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
     end
 
     columns =
-      ~w(security quantity avg_cost latest_price market_value unrealized_pnl_abs unrealized_pnl_pct)
+      ~w(market_value quantity unrealized_pnl_abs unrealized_pnl_pct avg_cost latest_price)
+
+    less = &Format.signed_decimal(Decimal.new(&1), &2, &3)
+
+    quantity =
+      Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
+        Gettext.pgettext(PortfolixirWeb.Gettext, "a position's", "Quantity")
+      end)
 
     table = [
       {"en",
+       ["Position", "Value EUR", "Quantity", "Result EUR", "Result %", "Avg cost EUR"] ++
+         ["Latest price EUR"],
        [
+         ["Nordwind Industrie AG", "2,569.68", "20", "+254.28", "+11.0", "115.77", "128.4838"],
          [
            "Halvorsen Shipping AS",
+           "1,040.00",
            "52",
-           "21.25 EUR",
-           "20.00 EUR",
-           "1,040.00 EUR",
-           "−65.00 EUR",
-           "−5.9%"
+           less.("-65", 2, "en"),
+           less.("-5.9", 1, "en"),
+           "21.25",
+           "20.00"
          ],
-         [
-           "Nordwind Industrie AG",
-           "20",
-           "115.77 EUR",
-           "128.4838 EUR",
-           "2,569.68 EUR",
-           "+254.28 EUR",
-           "+11.0%"
-         ],
-         [
-           "Saltmarsh Logistics SE",
-           "3",
-           "33.3333 EUR",
-           "34.10 EUR",
-           "102.30 EUR",
-           "+2.30 EUR",
-           "+2.3%"
-         ]
-       ]},
+         ["Saltmarsh Logistics SE", "102.30", "3", "+2.30", "+2.3", "33.3333", "34.10"]
+       ], ["2,570", "+254", "1,040", less.("-65", 0, "en"), "102", "+2"]},
       {"de",
+       ["Position", "Wert EUR", quantity, "Ergebnis EUR", "Ergebnis %", "Ø Kosten EUR"] ++
+         ["Letzter Kurs EUR"],
        [
+         ["Nordwind Industrie AG", "2.569,68", "20", "+254,28", "+11,0", "115,77", "128,4838"],
          [
            "Halvorsen Shipping AS",
+           "1.040,00",
            "52",
-           "21,25 EUR",
-           "20,00 EUR",
-           "1.040,00 EUR",
-           "−65,00 EUR",
-           "−5,9\u00A0%"
+           less.("-65", 2, "de"),
+           less.("-5.9", 1, "de"),
+           "21,25",
+           "20,00"
          ],
-         [
-           "Nordwind Industrie AG",
-           "20",
-           "115,77 EUR",
-           "128,4838 EUR",
-           "2.569,68 EUR",
-           "+254,28 EUR",
-           "+11,0\u00A0%"
-         ],
-         [
-           "Saltmarsh Logistics SE",
-           "3",
-           "33,3333 EUR",
-           "34,10 EUR",
-           "102,30 EUR",
-           "+2,30 EUR",
-           "+2,3\u00A0%"
-         ]
-       ]}
+         ["Saltmarsh Logistics SE", "102,30", "3", "+2,30", "+2,3", "33,3333", "34,10"]
+       ], ["2.570", "+254", "1.040", less.("-65", 0, "de"), "102", "+2"]}
     ]
 
-    for {language, [loss | gains] = expected} <- table do
+    for {language, heads, expected, seen} <- table do
       view = holdings(conn, language, columns)
+      assert {language, heads(view)} == {language, heads}
       assert {language, rows(view)} == {language, expected}
+      assert {language, texts(view, @list <> " .whole-amount__brief")} == {language, seen}
 
-      # The currency is the figure's quiet suffix; the signed columns, the
-      # last two, wear the colour of their sign.
-      assert texts(view, @table <> " small.value-suffix") == List.duplicate("EUR", 12)
-      assert texts(view, @table <> " td.is-negative") == Enum.take(loss, -2)
-      assert texts(view, @table <> " td.is-positive") == Enum.flat_map(gains, &Enum.take(&1, -2))
+      [gain, loss, other_gain] = expected
+      signed = &texts(Floki.filter_out(document(view), ".whole-amount__brief"), &1)
+      assert signed.(@list <> " td.is-negative") == Enum.slice(loss, 3, 2)
+
+      assert signed.(@list <> " td.is-positive") ==
+               Enum.slice(gain, 3, 2) ++ Enum.slice(other_gain, 3, 2)
     end
   end
 
@@ -226,10 +213,11 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
   # Acceptance criteria:
   # - A position without a quote reads its last own trade price with
   #   "Trade price · <date>", its market value and its P&L, never "—".
-  # - A USD position's market value is in EUR at the latest stored rate; its
-  #   price and its P&L stay in USD.
+  # - A USD position's value is in EUR at the latest stored rate; its price and
+  #   its result stay in USD, and with more than one currency in the list each
+  #   price and result names its own.
   # - A position without a price, and a CHF one that no exchange rate
-  #   reaches, name their reason and are in no total.
+  #   reaches, name their reason and are in no total and last in the list.
   # - The rows' market values, 96 + 1,200 + 1,100, are the securities' figure
   #   of the total.
   # - The section's line says what a row is and what values it, not where the
@@ -271,38 +259,40 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
     table = [
       {"en",
        [
-         ["Helios Example SE", "19.20 EUR Trade price · 2025-03-14", "96.00 EUR", "+4.80 EUR"],
-         ["Placeholder Bond", "— no price · not in the total", "—", "—"],
-         ["Quoted Equity AG", "120.00 EUR", "1,200.00 EUR", "+200.00 EUR"],
+         ["Quoted Equity AG", "1,200.00", "+200.00 EUR", "120.00 EUR"],
+         ["Arbolia Example Inc", "1,100.00", "+110.00 USD", "121.00 USD"],
+         ["Helios Example SE", "96.00", "+4.80 EUR", "19.20 EUR Trade price · 2025-03-14"],
          [
            "Alpine Example AG",
-           "50.00 CHF",
-           "— no exchange rate · not in the total",
-           "+150.00 CHF"
+           "no exchange rate · not in the total",
+           "+150.00 CHF",
+           "50.00 CHF"
          ],
-         ["Arbolia Example Inc", "121.00 USD", "1,100.00 EUR", "+110.00 USD"]
+         ["Placeholder Bond"] ++
+           ["no price · not in the total", "—", "no price · not in the total"]
        ], "2,396.00",
        {"One row per depot and security, valued at the newer of the latest stored close " <>
           "and the last own booked price.", "Market value in EUR, the figure the total sums."}},
       {"de",
        [
-         ["Helios Example SE", "19,20 EUR Handelspreis · 14.03.2025", "96,00 EUR", "+4,80 EUR"],
-         ["Placeholder Bond", "— kein Preis · nicht in der Summe", "—", "—"],
-         ["Quoted Equity AG", "120,00 EUR", "1.200,00 EUR", "+200,00 EUR"],
+         ["Quoted Equity AG", "1.200,00", "+200,00 EUR", "120,00 EUR"],
+         ["Arbolia Example Inc", "1.100,00", "+110,00 USD", "121,00 USD"],
+         ["Helios Example SE", "96,00", "+4,80 EUR", "19,20 EUR Handelspreis · 14.03.2025"],
          [
            "Alpine Example AG",
-           "50,00 CHF",
-           "— ohne Wechselkurs · nicht in der Summe",
-           "+150,00 CHF"
+           "ohne Wechselkurs · nicht in der Summe",
+           "+150,00 CHF",
+           "50,00 CHF"
          ],
-         ["Arbolia Example Inc", "121,00 USD", "1.100,00 EUR", "+110,00 USD"]
+         ["Placeholder Bond"] ++
+           ["kein Preis · nicht in der Summe", "—", "kein Preis · nicht in der Summe"]
        ], "2.396,00",
        {"Eine Zeile je Depot und Wertpapier, bewertet zum neueren aus zuletzt gespeichertem " <>
           "Kurs und letztem eigenen Buchungspreis.", "Marktwert in EUR, wie ihn die Summe zählt."}}
     ]
 
     for {language, expected, total, {line, tip}} <- table do
-      view = holdings(conn, language, ~w(security latest_price market_value unrealized_pnl_abs))
+      view = holdings(conn, language, ~w(market_value unrealized_pnl_abs latest_price))
       assert {language, rows(view)} == {language, expected}
 
       # The securities' part of the total, then the cash.
@@ -345,30 +335,28 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
     path = starter_path!("holdings")
 
     for {scope, names} <- [
-          {"total", ["Bravo Freight", "Alpha Works"]},
+          {"total", ["Alpha Works", "Bravo Freight"]},
           {scoped.id, ["Bravo Freight"]}
         ] do
       page = open(conn, path <> "?scope=#{scope}")
-      assert {scope, texts(page, @table <> " tbody td.cell-name")} == {scope, names}
+      assert {scope, texts(page, @list <> " tbody th button [data-name-slot]")} == {scope, names}
     end
   end
 
-  # User story (#1065 and #1057; board 06, picks J6 A and J6.2 A;
-  # EXPERIENCE.md → UX-DR27):
-  # As the operator reading my positions on a phone,
-  # I want each position led by its quantity under its name, and two
-  # securities of one name told apart,
-  # so that the quantity is on the screen without a sideways swipe and no row
-  # reads as another one printed twice.
+  # User story (#1057; board 06, pick J6.2 A; EXPERIENCE.md → UX-DR27):
+  # As the operator reading my positions,
+  # I want two securities of one name told apart, and a position in each of two
+  # depots named by its depot,
+  # so that no entry reads as another one printed twice.
   #
   # Acceptance criteria:
-  # - The one table lists a position per row by depot, then name; where a
-  #   narrow tile draws it as rows, the security names a row, the quantity
-  #   leads it with all its stored digits, and the depot stands under both.
   # - Two securities of one name carry their ISIN, else their WKN, else their
-  #   number ("no. 42", "Nr. 42"), in one depot or in two; where one has only an ISIN and the other only a WKN,
-  #   both carry their number. One security in two depots carries none.
-  test "a position is led by its quantity, two of one name told apart", %{conn: conn} do
+  #   number ("no. 42", "Nr. 42"), after the name, in one depot or in two;
+  #   where one has only an ISIN and the other only a WKN, both carry their
+  #   number. One security in two depots carries none.
+  # - With positions in two depots each entry names its depot under its name.
+  # - Each entry's quantity has all its stored digits.
+  test "two positions of one name are told apart", %{conn: conn} do
     first = base_world(depot_name: "Demo Depot")
 
     second =
@@ -392,41 +380,36 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
     hold.(first, create_security!(name: "Pinecrest Utilities SA", wkn: "WPOSL3"), "3")
     hold.(first, create_security!(name: "Quarry Lane AG", isin: "XSWPOSLV0059"), "2.5")
     hold.(second, nordwind, "10")
-    hold.(second, create_security!(name: "Quarry Lane AG", isin: "XSWPOSLV0067"), "4")
+    hold.(second, create_security!(name: "Quarry Lane AG", isin: "XSWPOSLV0067"), "5")
 
-    names = fn number ->
+    # By value, which at one price is the quantity.
+    entries = fn number, point ->
       [
-        {"Demo Depot", "Harbour Mills plc #{number} #{harbour_a.id}"},
-        {"Demo Depot", "Harbour Mills plc #{number} #{harbour_b.id}"},
-        {"Demo Depot", "Juniper Rail AG ISIN XSWPOSLV0034"},
-        {"Demo Depot", "Juniper Rail AG ISIN XSWPOSLV0042"},
-        {"Demo Depot", "Nordwind Industrie AG"},
-        {"Demo Depot", "Orchid Bay plc #{number} #{orchid_a.id}"},
-        {"Demo Depot", "Orchid Bay plc #{number} #{orchid_b.id}"},
-        {"Demo Depot", "Pinecrest Utilities SA WKN WPOSL2"},
-        {"Demo Depot", "Pinecrest Utilities SA WKN WPOSL3"},
-        {"Demo Depot", "Quarry Lane AG ISIN XSWPOSLV0059"},
-        {"Depot 2", "Nordwind Industrie AG"},
-        {"Depot 2", "Quarry Lane AG ISIN XSWPOSLV0067"}
+        {"Nordwind Industrie AG", "Demo Depot", "25"},
+        {"Juniper Rail AG ISIN XSWPOSLV0034", "Demo Depot", "18"},
+        {"Nordwind Industrie AG", "Depot 2", "10"},
+        {"Juniper Rail AG ISIN XSWPOSLV0042", "Demo Depot", "9"},
+        {"Pinecrest Utilities SA WKN WPOSL2", "Demo Depot", "8"},
+        {"Quarry Lane AG ISIN XSWPOSLV0067", "Depot 2", "5"},
+        {"Harbour Mills plc #{number} #{harbour_b.id}", "Demo Depot", "4"},
+        {"Pinecrest Utilities SA WKN WPOSL3", "Demo Depot", "3"},
+        {"Quarry Lane AG ISIN XSWPOSLV0059", "Demo Depot", "2#{point}5"},
+        {"Harbour Mills plc #{number} #{harbour_a.id}", "Demo Depot", "2"},
+        {"Orchid Bay plc #{number} #{orchid_a.id}", "Demo Depot", "1"},
+        {"Orchid Bay plc #{number} #{orchid_b.id}", "Demo Depot", "0#{point}333333333333"}
       ]
     end
 
-    table = [
-      {"en", names.("no."), ~w(2 4 18 9 25 1 0.333333333333 8 3 2.5 10 4)},
-      {"de", names.("Nr."), ~w(2 4 18 9 25 1 0,333333333333 8 3 2,5 10 4)}
-    ]
-
-    for {language, names, quantities} <- table do
+    for {language, number, point} <- [{"en", "no.", "."}, {"de", "Nr.", ","}] do
       view = conn |> in_language(language) |> open(starter_path!("holdings"))
+      entry = &texts(view, "#{@list} tbody #{&1}")
 
-      # Inline text, as a browser joins it: a name and its identifier stand
-      # apart by the space the page has between them.
-      cells = &texts(view, "#{@table}[data-rows] #{&1}", sep: "")
-
-      assert {language, Enum.zip(cells.("td[data-column='depot']"), cells.("td[data-name]"))} ==
-               {language, names}
-
-      assert cells.("td[data-lead][data-column='quantity']") == quantities
+      assert {language,
+              Enum.zip([
+                entry.("th button"),
+                entry.(".entries__note"),
+                entry.("td:nth-of-type(3)")
+              ])} == {language, entries.(number, point)}
     end
   end
 
@@ -444,7 +427,7 @@ defmodule PortfolixirWeb.DashboardPositionsWidgetTest do
 
     assert has_element?(view, "#dashboard-positions", "No holdings yet")
 
-    for gone <- [@table, "#dashboard-positions-column-toggle"],
+    for gone <- [@list, "#dashboard-positions-column-toggle"],
         do: refute(has_element?(view, gone), gone)
   end
 end

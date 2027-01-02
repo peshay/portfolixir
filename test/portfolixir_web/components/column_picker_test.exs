@@ -53,8 +53,8 @@ defmodule PortfolixirWeb.ColumnPickerTest do
       ~w(date type security account quantity price gross_amount fees taxes currency notes)
 
     positions =
-      ~w(depot security quantity isin wkn currency avg_cost latest_price market_value
-         unrealized_pnl_abs unrealized_pnl_pct)
+      ~w(market_value weight quantity depot unrealized_pnl_abs unrealized_pnl_pct avg_cost
+         latest_price currency isin wkn)
 
     # A column a table gains is owed here, and with it in the picker.
     assert Enum.sort(registry(@history_table, :column_keys)) == Enum.sort(transactions)
@@ -65,7 +65,7 @@ defmodule PortfolixirWeb.ColumnPickerTest do
        {["Booking", "Amounts", "Other"], transactions}},
       {@positions, "/dashboards/#{dashboard.id}", "dashboard-positions-column-toggle",
        "dashboard-positions-column-picker", "dashboard-positions-column-form",
-       {["Position", "Identifiers", "Valuation"], positions}},
+       {["Position", "Result", "Price", "Identifiers"], positions}},
       {@securities, "/securities", "toggle-column-popover", "column-picker",
        "securities-column-form",
        {["Core data", "Prices", "Online source", "Other", "Classifications"],

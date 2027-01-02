@@ -422,13 +422,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # so that the positions stand in the columns I picked.
   #
   # Acceptance criteria:
-  # - The widget lists one row per depot and security, each named by its
-  #   security and led by its quantity, the holdings read's (GET
+  # - The widget lists one entry per depot and security. Its value and its
+  #   share equal the view valuation's for the same depot and security (GET
+  #   /api/v1/valuation), its quantity the holdings read's (GET
   #   /api/v1/portfolios/:id/holdings).
-  # - Its column picker adds the market value, which equals the view
-  #   valuation's market_value for the same depot and security
-  #   (GET /api/v1/valuation); the choice is written to the browser's key
-  #   the columns were kept under before the section was a widget.
+  # - Its column picker adds the holdings read's latest price; the choice is
+  #   written to the browser's key the columns were kept under before the
+  #   section was a widget.
   test "Positionen: the positions and their picked columns as the API gives them", %{conn: conn} do
     %{home: home, away: away, security: security} = seed()
     buy!(away, security, quantity: "7", price: "100", date: Date.add(Clock.today(), -200))
@@ -441,40 +441,45 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     [_, _] = positions = api_data("/api/v1/valuation")["positions"]
     view = open(conn, "/")
 
-    rows =
-      view |> document() |> Floki.find("#dashboard-positions [data-role='holdings-position']")
+    # Each entry's id ends in its depot and its security.
+    entries = fn selector ->
+      for entry <- view |> document() |> Floki.find("#dashboard-positions-list tbody tr"),
+          into: %{} do
+        [depot, security] =
+          entry |> Floki.attribute("id") |> hd() |> String.split("-") |> Enum.take(-2)
 
-    assert Floki.attribute(rows, "data-security-id") == ["#{security.id}", "#{security.id}"]
+        {{depot, security}, text(entry, selector)}
+      end
+    end
 
-    assert Enum.sort(
-             for row <- rows,
-                 do:
-                   {text(row, "td[data-name][data-column='security']"),
-                    text(row, "td[data-lead][data-column='quantity']")}
-           ) ==
-             Enum.sort(
-               for %{"quantity" => quantity} <- holdings,
-                   do: {"Alpha Werke", Format.exact(Decimal.new(quantity))}
-             )
+    held = fn row, figure ->
+      {{"#{row["securities_account_id"]}", "#{row["security_id"]}"}, figure}
+    end
+
+    assert entries.("td[data-lead] .whole-amount__exact") ==
+             Map.new(positions, &held.(&1, money(&1["market_value"])))
+
+    assert entries.("td:nth-of-type(2)") ==
+             Map.new(positions, &held.(&1, Format.percent(Decimal.new(&1["weight"]))))
+
+    assert entries.("td:nth-of-type(3)") ==
+             Map.new(holdings, &held.(&1, Format.exact(Decimal.new(&1["quantity"]))))
 
     view |> element("#dashboard-positions-column-toggle") |> render_click()
 
     view
-    |> form("#dashboard-positions-column-form", %{"columns" => ["security", "market_value"]})
+    |> form("#dashboard-positions-column-form", %{"columns" => ["latest_price"]})
     |> render_change()
 
     assert_push_event(view, "column-prefs-changed", %{
       key: "wealth.holdings.columns",
-      columns: ["security", "market_value"]
+      columns: ["latest_price"]
     })
 
-    assert view
-           |> texts("#dashboard-positions tbody td")
-           |> Enum.chunk_every(2)
-           |> Enum.sort() ==
-             Enum.sort(
-               for position <- positions,
-                   do: ["Alpha Werke", money(position["market_value"]) <> " EUR"]
+    assert entries.("td") ==
+             Map.new(
+               holdings,
+               &held.(&1, Format.stored_figure(Decimal.new(&1["latest_price"])))
              )
   end
 
