@@ -23,11 +23,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       C3; board 03 of `ux-design-2026-12-08-sprint38/`; board 01, finding
       9: a list without its sum). The rows are `Widget.row/1`'s
       `widget-row--signed`, the rows of „Tops und Flops“ L;
-    * **XL** — the eight largest in two columns of four, the start and the end
-      value under each name.
+    * **XL** — the eight largest with their start and end value as a table under
+      one head (`Figures.measured/1`; Sprint 46), its columns those of the
+      „Zeile“.
 
-  Amounts are without cents (`Figures.whole_amount/1`), and the rows of L and
-  XL a list, so a screen reader says how many there are (#1358). Each size is
+  Amounts are without cents (`Figures.whole_amount/1`), and the rows of L a
+  list, so a screen reader says how many there are (#1358). Each size is
   one form in every width class (ADR-0062's amendments of 2026-12-08, point 3,
   and of 2026-12-13, point 1; Sprint 39 W6 and Sprint 41 N2).
   """
@@ -161,16 +162,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
         <p :if={@contribution && @rows == []} class="hint" data-role="contribution-widget-empty">
           <%= gettext("No position contributed in this period.") %>
         </p>
-        <p :if={@item.size == "XL" and @rows != []} class="contribution-widget-unit">
-          <%= gettext("Amounts in %{currency}", currency: @contribution.base_currency) %>
-        </p>
-        <ul
-          :if={@rows != []}
-          class={["widget-signed-list", @item.size == "XL" && "contribution-widget-rows--xl"]}
-          aria-label={Widgets.title("contribution")}
-        >
-          <li :for={row <- @rows}><.row row={row} largest={@largest} size={@item.size} /></li>
+        <ul :if={@item.size != "XL" and @rows != []} class="widget-signed-list" aria-label={Widgets.title("contribution")}>
+          <li :for={row <- @rows}><.row row={row} largest={@largest} /></li>
         </ul>
+        <.sheet
+          :if={@item.size == "XL" and @rows != []}
+          id={@id <> "-list"}
+          rows={@rows}
+          largest={@largest}
+          currency={@contribution.base_currency}
+        />
       <% end %>
       <%!-- The count of the rows the wide form leaves out stands on the
            footer's line, which the row's tiles share and none cuts; under
@@ -186,30 +187,58 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
 
   attr(:row, :map, required: true)
   attr(:largest, :any, required: true)
-  attr(:size, :string, required: true)
 
   defp row(assigns) do
     ~H"""
     <Widget.row
-      class={@size == "L" && "widget-row--signed"}
-      title={@row.name || @row.isin || "—"}
+      class="widget-row--signed"
+      title={name(@row)}
       bar_value={@row.contribution}
       bar_largest={@largest}
       bar_places={0}
       data-role="contribution-item"
       data-security-id={@row.security_id}
     >
-      <:name><bdi data-name-slot><%= @row.name || @row.isin || "—" %></bdi></:name>
-      <:sub :if={@size == "XL"}>
-        <span class="contribution-widget-pair">
-          <span><%= pgettext("row pair", "Start") %> <Figures.whole_amount value={@row.start_value} /></span>
-          <span><%= pgettext("row pair", "End") %> <Figures.whole_amount value={@row.end_value} /></span>
-        </span>
-      </:sub>
+      <:name><bdi data-name-slot><%= name(@row) %></bdi></:name>
       <:figure><Figures.whole_amount value={@row.contribution} signed tone /></:figure>
     </Widget.row>
     """
   end
+
+  attr(:id, :string, required: true)
+  attr(:rows, :list, required: true)
+  attr(:largest, :any, required: true)
+  attr(:currency, :string, required: true)
+
+  # The rows of an XL: where each position started and ended and what it
+  # contributed, in columns; where they have no room beside a name the first
+  # two stand under it, the end's figures at the contribution's edge.
+  defp sheet(assigns) do
+    ~H"""
+    <Figures.measured
+      id={@id}
+      label={Widgets.title("contribution")}
+      name_label={gettext("Position")}
+      rows={@rows}
+      row_id={& &1.security_id}
+      row_attrs={&%{"data-role" => "contribution-item", "data-security-id" => &1.security_id}}
+    >
+      <:name :let={row}><bdi title={name(row)}><%= name(row) %></bdi></:name>
+      <:figure :let={row} label={Format.head(pgettext("row pair", "Start"), @currency)} quiet under>
+        <Figures.whole_amount value={row.start_value} />
+      </:figure>
+      <:figure :let={row} label={Format.head(pgettext("row pair", "End"), @currency)} quiet under>
+        <Figures.whole_amount value={row.end_value} />
+      </:figure>
+      <:figure :let={row} label={Format.head(gettext("Contribution"), @currency)}>
+        <Figures.whole_amount value={row.contribution} signed tone />
+      </:figure>
+      <:bar :let={row}><Widget.bar value={row.contribution} largest={@largest} places={0} /></:bar>
+    </Figures.measured>
+    """
+  end
+
+  defp name(row), do: row.name || row.isin || "—"
 
   # The figure at L: the read's `totals.result`, where its window holds a
   # walked day (a window before the history has none, and draws its empty

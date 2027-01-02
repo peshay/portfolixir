@@ -62,8 +62,8 @@
 //   every name on one line in a cell 120 px wide or more; every row
 //   inside its tile; „Tops und Flops“ M its three and three, arranged by
 //   the same rule. „Beitrag je Position“ L its six rows, XL its eight,
-//   under a tile width of 440 px in one column, each row's value course
-//   on its second line.
+//   each row's start and end on its second line, the end at the
+//   contribution's edge; its foot counts the rest.
 //
 // The walk is its own check too (`attack`, `attackOffGrid`), each defect
 // drawn on the page it walks and taken back: the rows of „Tops und Flops“
@@ -77,7 +77,7 @@
 // rule of Sprint 39 W3 broken on purpose (both rankings drawn, the halves
 // side by side, a name wrapped onto a second line, a row left out, a
 // small switch, a chosen option without its fill, „Beitrag je Position“
-// XL in two columns, M's halves side by side), each seen named.
+// XL's rows in two columns, M's halves side by side), each seen named.
 //
 // With DASHBOARD_LISTS_SHOTS naming a directory, the walk also saves the
 // five tiles there at each window, in the page's own font.
@@ -139,6 +139,8 @@ const OFF_GRID = PHONES;
 // Under this tile width what stands side by side stands one under the
 // other (the amendment of 2026-12-10, point 4).
 const STACK = 440;
+// From this tile width a list of values against a line is a table of columns.
+const TABLE = 600;
 // The narrowest name cell a row keeps (the Sprint 39 plan, W3).
 const NAME = 120;
 // A target a thumb presses off the grid (§6; the amendment's point 6).
@@ -572,18 +574,17 @@ function measureOffGrid(page) {
     const xl = document.getElementById("dashboard-contribution-2");
     const xlTile = box(xl);
     const xlRows = [...xl.querySelectorAll("[data-form='wide'] [data-role='contribution-item']")].filter(drawn).map((row) => {
-      const label = row.querySelector(".widget-row__label");
-      const sub = row.querySelector(".widget-row__sub");
+      const label = row.querySelector("th [data-name-slot]");
       const l = label.getBoundingClientRect();
       const r = row.getBoundingClientRect();
-      const q = sub && drawn(sub) ? sub.getBoundingClientRect() : null;
+      const [start, end, gain] = [...row.querySelectorAll("td.num")].filter(drawn).map(box);
       return {
         name: words(label),
         left: Math.round(r.left),
         cell: Math.round(l.width),
         lines: lines(label),
-        course: q ? words(sub) : null,
-        second: q ? q.top >= l.bottom - 0.5 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5 : false,
+        course: Boolean(gain) && end.left >= start.right + 4 && (start.left >= l.right - 0.5 || start.top >= l.bottom - 0.5),
+        second: Boolean(gain) && start.top >= gain.bottom - 0.5 && Math.abs(start.top - end.top) < 1 && Math.abs(end.right - gain.right) < 1,
         inside: within(box(row), xlTile)
       };
     });
@@ -603,7 +604,7 @@ function measureOffGrid(page) {
       accent,
       halves,
       rows,
-      xl: { tile: Math.round(xlTile.width), rows: xlRows },
+      xl: { tile: Math.round(xlTile.width), rows: xlRows, rest: [...xl.querySelectorAll("[data-role='contribution-widget-more']")].filter(drawn).length },
       m: { tile: Math.round(mTile.width), lists: mLists }
     };
   });
@@ -682,12 +683,14 @@ function lists(m, at) {
   }
   const xl = m.xl;
   if (xl.rows.length !== CONTRIBUTION_XL) errors.push(at + ": „Beitrag je Position“ XL draws " + xl.rows.length + " rows, not " + CONTRIBUTION_XL);
+  if (xl.rest !== 1) errors.push(at + ": „Beitrag je Position“ XL does not say how many it leaves out");
   const lefts = new Set(xl.rows.map((r) => r.left));
-  if (xl.tile < STACK && lefts.size > 1) errors.push(at + ": „Beitrag je Position“ XL in a tile of " + xl.tile + " px draws its rows in " + lefts.size + " columns, not one");
+  if (lefts.size > 1) errors.push(at + ": „Beitrag je Position“ XL in a tile of " + xl.tile + " px draws its rows in " + lefts.size + " columns, not one");
   for (const r of xl.rows) {
     if (r.cell < NAME) errors.push(at + ": „Beitrag je Position“ XL, the name „" + r.name + "“ has a cell " + r.cell + " px wide, under " + NAME);
     if (r.lines !== 1) errors.push(at + ": „Beitrag je Position“ XL, the name „" + r.name + "“ stands on " + r.lines + " lines");
-    if (!r.course || !r.second) errors.push(at + ": „Beitrag je Position“ XL, the row „" + r.name + "“ has no value course on its second line");
+    if (!r.course) errors.push(at + ": „Beitrag je Position“ XL, the row „" + r.name + "“ does not set its start and its end clear of the name and of each other");
+    if (xl.tile < TABLE && !r.second) errors.push(at + ": „Beitrag je Position“ XL, the row „" + r.name + "“ has no value course on its second line, its end at the contribution's edge");
     if (!r.inside) errors.push(at + ": „Beitrag je Position“ XL, the row „" + r.name + "“ leaves its tile");
   }
   return errors;
@@ -936,7 +939,8 @@ async function attackOffGrid(page, size) {
     fill: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { background: transparent !important; }",
     centre: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { align-content: start !important; }",
     wrap: "#dashboard-movers .widget-row__label, #dashboard-movers .widget-row__label > bdi { white-space: normal !important; overflow: visible !important; }",
-    xl: "#dashboard-contribution-2 .contribution-widget-rows--xl { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }",
+    xl: "#dashboard-contribution-2 .measured tbody tr:nth-child(even) { transform: translateX(20px); }",
+    pair: "#dashboard-contribution-2 .measured tr > :nth-child(3) { justify-self: start !important; }",
     m: "#dashboard-movers-2 .movers-halves { flex-wrap: nowrap !important; }",
     // A row left out: the last of the highest half.
     fewer: "#dashboard-movers [data-role='movers-return'] [data-half='highest'] li:last-child { display: none !important; }"

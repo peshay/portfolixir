@@ -285,5 +285,60 @@ defmodule PortfolixirWeb.DashboardListsLTest do
     assert length(Floki.find(card, more)) == 1
   end
 
+  # User story (the design review of Sprint 46, finding 4):
+  # As the operator reading „Beitrag je Position“ at XL,
+  # I want start, end and contribution of every position in columns under one
+  # head, as in the „Zeile“,
+  # so that I run down a column instead of reading „Start“ and „End“ again in
+  # every row.
+  #
+  # Acceptance criteria:
+  # - One head names the position, the start, the end and the contribution with
+  #   the base currency; no row repeats a head's word.
+  # - The eight largest contributions by their amount are its rows, each with
+  #   the read's start value, end value and contribution in this order, drawn
+  #   without cents with the exact amount behind them, and its bar.
+  test "„Beitrag je Position“ XL is one table of start, end and contribution", %{conn: conn} do
+    seed!(20)
+    dashboard = dashboard!("Liste XL", [item("contribution", "XL", 1, 1)])
+    read = api_data("/api/v1/performance/contribution?period=1y")
+    card = conn |> open("/dashboards/#{dashboard.id}") |> node!("#dashboard-contribution")
+    currency = read["base_currency"]
+
+    assert texts(card, "thead th") ==
+             ["Position", "Start #{currency}", "End #{currency}", "Contribution #{currency}"]
+
+    largest =
+      read["positions"]
+      |> Enum.sort_by(&Decimal.abs(Decimal.new(&1["contribution"])), {:desc, Decimal})
+      |> Enum.take(8)
+
+    exact = &Format.decimal(Decimal.new(&1), 2)
+    rows = Floki.find(card, "tbody tr[data-role='contribution-item']")
+
+    assert for(
+             row <- rows,
+             do:
+               {hd(Floki.attribute(row, "data-security-id")),
+                for(
+                  figure <- Floki.find(row, "td.num .whole-amount"),
+                  do: hd(Floki.attribute(figure, "title"))
+                )}
+           ) ==
+             for(
+               position <- largest,
+               do:
+                 {to_string(position["security_id"]),
+                  [
+                    exact.(position["start_value"]),
+                    exact.(position["end_value"]),
+                    signed(Decimal.new(position["contribution"]))
+                  ]}
+             )
+
+    assert length(Floki.find(rows, "[data-anatomy='bar'] .widget-bar__fill")) == 8
+    refute Enum.any?(texts(rows, "td"), &(&1 =~ ~r/Start|End/))
+  end
+
   defp signed(amount), do: Format.signed_decimal(amount, 2)
 end

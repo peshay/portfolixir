@@ -1238,7 +1238,7 @@ at the earliest; on a narrower one and on a phone a position is its name and
 its contribution, and **a press on it opens the rest**. **L** shows the period's result
 as its figure, "Result of the period · sum of all contributions" under
 it, and the six largest contributions with their bar, one line counting
-the rest; **XL** the eight largest in two columns, with their start and
+the rest; **XL** the eight largest in a table, with their start and
 end value. Amounts are drawn without cents; the exact one is the amount's
 tooltip and stands in an opened entry.
 

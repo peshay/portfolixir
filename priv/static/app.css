@@ -14755,20 +14755,12 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S34 G2 sale review brief end --- */
-/* „Beitrag je Position“ counts the rows its wide form leaves out on the
-   footer's line, beside the link, as „Verkaufsrückblick“ L says its brief
-   words (Sprint 38's closing act, the UAT persona: under the rows a
-   taller neighbour's tracks cut the count). The section counts its own
-   in its table. */
-.widget__foot-line:has(> .contribution-widget-more) {
-  display: none;
-}
-
-@container dashboard (width >= 660px) {
-  .dashboard-grid > .dashboard-widget[data-widget-kind="contribution"] > .widget__foot > .widget__foot-line:has(> .contribution-widget-more) {
-    display: block;
-    flex: 0 1 auto;
-  }
+/* „Beitrag je Position“ counts the rows it leaves out on the footer's line,
+   beside the link (Sprint 38's closing act, the UAT persona: under the rows a
+   taller neighbour's tracks cut the count). The section counts its own in its
+   table. */
+.dashboard-grid > .dashboard-widget[data-widget-kind="contribution"] > .widget__foot > .widget__foot-line:has(> .contribution-widget-more) {
+  flex: 0 1 auto;
 }
 
 /* --- S31 D5 begin --- */
@@ -18595,17 +18587,6 @@ th .table-sort.dips-sort {
   border-radius: 2px;
 }
 
-/* „Beitrag je Position“ at XL (Sprint 32 W1): the eight largest in two
-   columns of four, read down the first column, then the second, so each
-   row keeps its second line, and the count of the rest its line, inside
-   the fixed tile. */
-.contribution-widget-rows--xl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(4, auto);
-  grid-auto-flow: column;
-  column-gap: var(--space-4);
-}
 /* --- S32 W1 end --- */
 
 /* --- S32 closing act, PR 2 (the design critic) begin --- */
@@ -20023,21 +20004,6 @@ th .table-sort.dips-sort {
     font-size: 15px;
   }
 
-  /* „Beitrag je Position“ XL: its wide form is its body (it carries no
-     slot), a container of its own width as the L's body is. */
-  .dashboard-grid > .dashboard-widget[data-widget-kind="contribution"] > .widget__wide {
-    container: tile / inline-size;
-  }
-
-  @container tile (width < 404px) {
-    /* „Beitrag je Position“ XL (rule 4, right tile): its eight rows in one
-       column, each with its value course on its second line. */
-    .contribution-widget-rows--xl {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: none;
-      grid-auto-flow: row;
-    }
-  }
 }
 
 /* --- S39 W3 end --- */
@@ -21843,6 +21809,15 @@ th .table-sort.dips-sort {
   text-wrap: balance;
 }
 
+/* A start and an end beside the figure: every name takes one line, so the
+   rows are one height and a tile of a fixed height holds them all. */
+.measured[data-pair] [data-name-slot] > bdi {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A name that leads on takes the press of its whole row, and one line of it. */
 .measured table tr:has(.measured__link) {
   position: relative;
@@ -21936,6 +21911,32 @@ th .table-sort.dips-sort {
     white-space: nowrap;
   }
 
+  /* Two of them, a start and an end, side by side under the name, which
+     crosses to the figure beside it: the end stands under that figure. */
+  .measured[data-pair] table {
+    grid-template-columns: minmax(0, 1fr) repeat(2, auto);
+  }
+
+  .measured[data-pair] table tbody tr {
+    grid-template-rows: none;
+  }
+
+  .measured[data-pair] table tr > th:first-child {
+    grid-area: 1 / 1 / auto / span 2;
+  }
+
+  .measured[data-pair] table tr > :nth-child(2) {
+    grid-column: 2;
+  }
+
+  .measured[data-pair] table tr > :nth-child(4) {
+    grid-column: 3;
+  }
+
+  .measured[data-pair] table tr > .measured__bar {
+    grid-row: 3;
+  }
+
   .measured table thead:has(.measured__under) th {
     padding-block: 0;
   }
@@ -21961,13 +21962,13 @@ th .table-sort.dips-sort {
   }
 
   .measured table {
-    grid-template-columns: fit-content(24em) 0 repeat(var(--measured-figures), auto) minmax(6em, 1fr);
+    grid-template-columns: fit-content(max(24em, 40%)) 0 repeat(var(--measured-figures), auto) minmax(6em, 1fr);
     column-gap: var(--space-4);
     font-size: 13px;
   }
 
   .measured[data-tagged] table {
-    grid-template-columns: fit-content(24em) 0 repeat(var(--measured-figures), auto) minmax(6em, 1fr) auto;
+    grid-template-columns: fit-content(max(24em, 40%)) 0 repeat(var(--measured-figures), auto) minmax(6em, 1fr) auto;
   }
 
   .measured table thead tr {
@@ -23897,43 +23898,6 @@ html:has(.dashboard-footbar.is-editing) {
   }
 }
 
-/* „Beitrag je Position“ XL: the unit of its figures once over the list, and
-   under a name where it started and where it ended, each in a column. */
-.contribution-widget-unit {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.contribution-widget-rows--xl .widget-row {
-  border-bottom: 1px solid var(--color-border);
-}
-
-/* Across the row, so the columns stand still whatever the amount beside the
-   name takes. */
-.contribution-widget-rows--xl .widget-row__name {
-  display: contents;
-}
-
-.contribution-widget-rows--xl .widget-row__sub {
-  grid-area: 2 / 1 / auto / -1;
-}
-
-.contribution-widget-rows--xl .widget-row__figure {
-  grid-area: 1 / 2;
-}
-
-.contribution-widget-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 10em));
-  column-gap: var(--space-4);
-}
-
-.contribution-widget-pair > span {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
 /* Sprint 46, lane W: the wealth widgets by the rules of figures (ADR-0062's
    third amendment of 2027-01-01; board ux-design-2027-01-01-sprint46/01). */
 

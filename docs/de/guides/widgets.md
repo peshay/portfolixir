@@ -1290,7 +1290,7 @@ Telefon ist eine Position ihr Name und ihr Beitrag, und **ein Tipp darauf
 öffnet den Rest**. **L** zeigt das Ergebnis des Zeitraums als Zahl, darunter
 „Ergebnis der Periode · Summe aller Beiträge“, und die sechs größten
 Beiträge mit ihrem Balken, eine Zeile zählt den Rest; **XL** die acht
-größten in zwei Spalten, mit Anfangs- und Endwert. Beträge stehen ohne
+größten als Tabelle, mit Anfangs- und Endwert. Beträge stehen ohne
 Cent; der genaue steht im Hinweis des Betrags und im geöffneten Eintrag.
 
 **Quelle:**

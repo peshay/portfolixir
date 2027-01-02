@@ -190,9 +190,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   from it side by side, at L and at M (three and three), on the grid too
   #   (Sprint 46 W6; a name kept 60 px beside its neighbour there); every name
   #   stands on one line in a cell of 120 px or more.
-  # - „Beitrag je Position“ L draws its six rows, XL its eight, XL under a
-  #   tile width of 440 px in one column with each row's value course on
-  #   its second line.
+  # - „Beitrag je Position“ L draws its six rows, XL its eight in one column,
+  #   off the grid each with its start and end on its second line, the end at
+  #   the contribution's edge, and says how many it leaves out.
   test "„Tops und Flops“ L and „Beitrag je Position“ L: their rows whole in both fonts", %{
     walked: result
   } do
@@ -212,7 +212,8 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # 39 W3): both rankings drawn, the halves side by side (L and M), a name
   # wrapped, a switch of 24 px, a chosen option without its fill, its
   # text at the option's top (the S39 closing act, finding 3 of Lane W),
-  # „Beitrag je Position“ XL in two columns, and a row left out.
+  # „Beitrag je Position“ XL in two columns, its end off the contribution's
+  # edge, and a row left out.
   test "the walk names a row the body does not hold whole", %{walked: result} do
     caught = result["caught"]
     assert Enum.any?(caught, &(&1 =~ ~r/is not whole inside the body/)), inspect(result)
@@ -288,6 +289,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
            inspect(off["centre"])
 
     assert Enum.any?(off["xl"], &(&1 =~ "columns, not one")), inspect(off["xl"])
+    assert Enum.any?(off["pair"], &(&1 =~ "at the contribution's edge")), inspect(off["pair"])
 
     assert Enum.any?(off["m"], &(&1 =~ ~r/M in a tile of \d+ px stands its halves side by side/)),
            inspect(off["m"])
