@@ -23630,6 +23630,15 @@ th .table-sort.dips-sort {
   }
 }
 
+/* The empty line that keeps the place of „Ansicht merken“ under the switches
+   takes no room in their line, not even the gap before it: 4 px broke
+   „Wertentwicklung“ beside them in DejaVu Sans at 690 px. */
+@container dashboard (660px <= width < 900px) {
+  :is(.performance-switch, .dips-switch):has(> .widget__keep)::after {
+    margin-left: calc(-1 * var(--space-1));
+  }
+}
+
 /* Until the grid began at 660 px a dashboard of this width drew the phone's
    layout with the phone's type, and a phone turned sideways still stands
    there (844 x 390: 706 px): the 12 px floor (ADR-0062 §6) holds for it. */
