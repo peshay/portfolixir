@@ -212,7 +212,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
         <tr :for={year <- @years}>
           <th scope="row" class="months-table__year" data-role="months-year"><%= year.year %></th>
           <.cell :for={month <- 1..12} month={{year.year, month}} figures={year.months[month]} card={@card} read?={@read == {year.year, month}} scale={@scale} />
-          <td class={["months-table__total", sign_class(year, @scale)]} data-role="months-total"><%= figure(year, @scale) %></td>
+          <td class={["months-table__total", sign_class(year, @scale)]} data-role="months-total" data-figure={is_nil(@scale) && "ratio"}><%= figure(year, @scale) %></td>
         </tr>
       </tbody>
     </table>
@@ -232,7 +232,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
     ~H"""
     <p class="months-reading" data-role="months-reading">
       <b data-read="name"><%= reading_name(@read, @figures) %></b>
-      <span data-read="figure"><%= reading_figure(@figures, @card, @money?) %></span>
+      <span data-read="figure"><%= PrivacyMode.html(reading_figure(@figures, @card, @money?)) %></span>
     </p>
     """
   end

@@ -97,7 +97,9 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   #   its order, each name, figure and link the API's, each with its bar:
   #   seven, or four on „Day“, where a price row keeps its two closes' dates
   #   under its name.
-  # - A figure reads without its unit, which its half's head names.
+  # - A figure reads without its unit, which its half's head names; a return is
+  #   marked as the ratio it is, a contribution is not, so the privacy walk
+  #   tells them apart.
   # - Under each ranking one line counts the rest and, by reason, what has
   #   no figure: a bond without a close and a fund without an exchange rate.
   test "„Tops und Flops“ draws the API's rows and one line for the rest", %{conn: conn} do
@@ -123,6 +125,9 @@ defmodule PortfolixirWeb.DashboardListsLTest do
         drawn =
           for row <- rows(page, side, half) do
             assert [_bar] = Floki.find(row, "[data-anatomy='bar']")
+
+            assert Floki.attribute(row, "[data-role='movers-figure']", "data-figure") ==
+                     if(side == "movers-return", do: ["ratio"], else: [])
 
             {hd(Floki.attribute(row, "href")), text(row, "[data-name-slot]"),
              text(row, "[data-role='movers-figure']")}

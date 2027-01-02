@@ -179,6 +179,7 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   #   cell carries, is the one marked cell and has the focus with its ring.
   # - The table is one stop of the Tab key, met again where it was left.
   # - The switch keeps the month and turns its figure.
+  # - An amount the privacy mode hides is read as its bar.
   test "a month pressed or walked to is read under the table", %{found: found} do
     assert_answers(found, "pick")
   end

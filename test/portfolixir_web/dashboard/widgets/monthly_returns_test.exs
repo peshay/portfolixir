@@ -436,9 +436,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
   #
   # Acceptance criteria:
   # - Neither a figure, a tooltip nor the month that is read holds an amount, and
-  #   no thousands on the switch tell their size.
-  # - A month's per cent, which stands without its sign, is marked as a ratio
-  #   and its money is not, so the privacy walk tells them apart.
+  #   no thousands on the switch tell their size. What is read has the bar in
+  #   its place, as every other.
+  # - The per cent of a month and of a year, which stands without its sign, is
+  #   marked as a ratio and its money is not, so the privacy walk tells them
+  #   apart.
   test "the privacy mode hides the money and keeps the per cent" do
     on_exit(fn -> PrivacyMode.put(false) end)
     card = card(%{1 => {"0.021", "204.5"}, 2 => {"-0.004", "-41.26"}})
@@ -455,11 +457,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
     money = draw(card, "L", "money")
     assert [{"2025", ["", "" | _gaps], total}] = rows(money)
     assert total == ""
-    assert text(money, "[data-role='months-reading'] [data-read='figure']") == "•••• EUR"
+    assert text(money, "[data-role='months-reading'] [data-read='figure']") == "EUR"
+    assert length(Floki.find(money, "[data-role='months-reading'] .pf-mask")) == 1
     assert length(Floki.find(money, "[data-role='months-figure'] .pf-mask")) == 2
 
-    ratios = &length(Floki.find(&1, "[data-role='months-figure'][data-figure='ratio']"))
-    assert {ratios.(hidden), ratios.(money)} == {12, 0}
+    ratios = &length(Floki.find(&1, "td [data-figure='ratio'], td[data-figure='ratio']"))
+    assert {ratios.(hidden), ratios.(money)} == {13, 0}
 
     for drawn <- [hidden, money] do
       refute Floki.raw_html(drawn) =~ "204"
