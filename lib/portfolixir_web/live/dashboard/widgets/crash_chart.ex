@@ -406,7 +406,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
 
     ~H"""
     <%= for {shown, rest} <- @left_out do %>
-      <.link :if={@href} patch={@href} class="link-button falls__more" data-role="falls-more" data-shown={shown}><%= ngettext("Show %{count} older", "Show %{count} older", rest) %></.link>
+      <.link :if={@href} patch={@href} class="link-button falls__more" data-role="falls-more" data-shown={shown}><%= ngettext("%{count} older", "%{count} older", rest) %></.link>
       <span :if={!@href} class="falls__more" data-role="falls-more" data-shown={shown}><%= ngettext("%{count} older", "%{count} older", rest) %></span>
     <% end %>
     """
@@ -421,7 +421,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     assigns = assign(assigns, name: name(assigns.fall), detected: assigns.fall.kind == "detected")
 
     ~H"""
-    <li class={["fall", @chosen && "is-chosen"]} data-role="fall" data-key={@fall.key}>
+    <li class="fall" data-role="fall" data-key={@fall.key} data-chosen={@chosen}>
       <div class="fall__name">
         <button
           type="button"
