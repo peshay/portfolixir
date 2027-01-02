@@ -332,11 +332,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
 
     ~H"""
     <Figures.key_figures label={Widgets.title("crash_chart")} data-role="crash-chart-figures">
-      <:figure label={gettext("Below the high today")} line={running(@card.standing.running, @depth)}>
+      <:figure label={gettext("Below the high today")} line={running(@card.standing.running, @depth)} tone={Format.displayed_percent_sign(@card.standing.distance)}>
         <%= depth_figure(@card.standing.distance) %>
       </:figure>
       <:figure label={gettext("Count")} line={counted(assigns)}><%= length(@detected) %></:figure>
-      <:figure label={pgettext("crash", "Deepest")} line={@deepest && name(@deepest)}>
+      <:figure label={pgettext("crash", "Deepest")} line={@deepest && name(@deepest)} tone={Format.displayed_percent_sign(@deepest && @deepest.decline)}>
         <%= depth_figure(@deepest && @deepest.decline) %>
       </:figure>
       <:figure label={pgettext("crash", "Longest")} line={@longest && name(@longest)}>

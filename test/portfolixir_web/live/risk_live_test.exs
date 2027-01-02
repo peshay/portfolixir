@@ -101,8 +101,8 @@ defmodule PortfolixirWeb.RiskLiveTest do
   #
   # Acceptance criteria:
   # - The heading and the ⓘ of each section sit in its `.section-title`; the
-  #   ⓘ holds the method sentences, and the basis line, or the empty state,
-  #   stays on the page.
+  #   ⓘ holds the method sentences, what the risk figures read among them
+  #   (Sprint 46's design review); the empty state stays on the page.
   # - The correlations' rule and the line above the pairs name how many of
   #   the largest names they run over, as the answer says (E25 S4, F72).
   # - The German reads the same sentences.
@@ -126,13 +126,10 @@ defmodule PortfolixirWeb.RiskLiveTest do
            ]},
           {"English", english, tip.("#risk-metrics"),
            [
+             "Basis: the flow-adjusted daily return factors of the TTWROR chain, in EUR, " <>
+               "annualized by √365 — a deposit is not a return.",
              "A day without a return base yields no observation, never a zero.",
              "Correlations convert to EUR first and run over the 3 largest positions."
-           ]},
-          {"English", english, "[data-role='risk-basis']",
-           [
-             "Basis: the flow-adjusted daily return factors of the TTWROR chain, in EUR, " <>
-               "annualized by √365 — a deposit is not a return."
            ]},
           {"English", english, tip.(caps), ["Caps are set per request over the API."]},
           {"English", english, "#{caps} > p.empty-state",
@@ -152,13 +149,10 @@ defmodule PortfolixirWeb.RiskLiveTest do
            ]},
           {"German", german, tip.("#risk-metrics"),
            [
+             "Grundlage: die um Zahlungen bereinigten täglichen Renditefaktoren der TTWROR-Kette, " <>
+               "in EUR, annualisiert mit √365 — eine Einzahlung ist keine Rendite.",
              "Ein Tag ohne Renditebasis liefert keine Beobachtung, nie eine Null.",
              "Korrelationen rechnen zuerst in EUR um und laufen über die 3 größten Einzelpositionen."
-           ]},
-          {"German", german, "[data-role='risk-basis']",
-           [
-             "Grundlage: die um Zahlungen bereinigten täglichen Renditefaktoren der TTWROR-Kette, " <>
-               "in EUR, annualisiert mit √365 — eine Einzahlung ist keine Rendite."
            ]},
           {"German", german, tip.(caps),
            ["Obergrenzen werden pro Abfrage über die API gesetzt."]},

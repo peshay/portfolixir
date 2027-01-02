@@ -2719,7 +2719,8 @@ the badge says above or below it, or above the upper one. The correlations are a
    observations"** as the sub-line (#838), never a dash and never a number. A
    risk-adjusted return over a volatility of exactly 0 is "undefined —
    volatility is 0", which is a different statement from "short of data".
-3. **Basis line** (`.summary-basis`) under the cards: the flow-adjusted TTWROR
+3. **Basis line** (under the cards until Sprint 46, since then the first line of
+   the ⓘ at the heading, on the page and in the widget): the flow-adjusted TTWROR
    factors, the base currency, `√365`, the gap rule, the conversion of the
    matrix (UX-DR26: the limit is stated on the surface), and how many of the
    largest names the correlations run over — the number the answer carries
@@ -8473,7 +8474,7 @@ a page listed here conforms to the anatomy above without a deviation.
 - **Risiko**: conformant. „Eigene Regeln“, „Kennzahlen des Portfolios“
   and „Anlageklassen-Obergrenzen“ each gain a section ⓘ with the method
   sentences of their basis line or empty state; the as-of and view, the
-  series, currency and √365, and „Keine Obergrenze konfiguriert …“ stay.
+  series, currency and √365 (in the ⓘ since Sprint 46), and „Keine Obergrenze konfiguriert …“ stay.
 - **Klassifizierungen**: conformant. The assignment nudge
   (`#assignment-nudge`) and the category result's exclusion note
   (`#category-result-excluded-note`) name rows left out, so they clamp and
@@ -14266,7 +14267,8 @@ otherwise of a widget's figures, this one holds.
 2. **No figures in running text.** Two values are two columns or two rows, never
    a „·“, a „/“ or a comma between them.
 3. **The unit once**, in the head of a column or a list. A single large figure
-   keeps its own.
+   keeps its own. A percentage without its „%“ carries the head's words in
+   `data-label`: the privacy checks tell it from an amount by that.
 4. **An overview shows no cents.** The exact amount stands in the figure's
    tooltip, in an opened entry and in „Daten als Tabelle“.
 5. **A true minus** („−“, U+2212), as wide as the plus.
@@ -14402,7 +14404,8 @@ Each asks the width of its own place with a container query, never the window's.
   fall; the closes with every fall marked, the chosen one strongest and named
   (the chart language's rule 3); the falls, the newest first; what a bar's parts
   mean.
-- **A fall** is its name, its depth at the right edge, a bar and its dates. The
+- **A fall** is its name, its depth at the right edge in the loss's colour, as
+  the figures over it and on „Risiko“, a bar and its dates. The
   bar has two parts on the list's one scale, the days from the high to the low
   in `--chart-span` and those back to the old high lighter; a running one's
   second part is hatched. The days since the one before stand by the low and by

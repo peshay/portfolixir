@@ -2060,7 +2060,9 @@ function measureSections(page, { off = true, full = false } = {}) {
             if (alpha(getComputedStyle(parent).color) === 0 || opacity(parent) < 0.1) continue;
             const range = document.createRange();
             range.selectNodeContents(node);
-            let q = [...range.getClientRects()].filter((b) => b.width >= 1 && b.height >= 1).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+            // Of a name that ends after its second line the others are not drawn.
+            const end = getComputedStyle(parent).webkitLineClamp === "none" ? Infinity : parent.getBoundingClientRect().bottom + 1;
+            let q = [...range.getClientRects()].filter((b) => b.width >= 1 && b.height >= 1 && b.bottom <= end).sort((a, b) => b.width * b.height - a.width * a.height)[0];
             // A name that ends in an ellipsis is read at the middle of what
             // stands there: cut to less than half, it is a name all the same.
             const slot = q && parent.closest("[data-name-slot]");

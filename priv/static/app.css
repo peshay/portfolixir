@@ -18719,6 +18719,7 @@ th .table-sort.dips-sort {
 }
 
 .crash-pick select {
+  justify-self: start;
   width: auto;
   max-width: 100%;
 }
@@ -23221,6 +23222,10 @@ html:has(.dashboard-footbar.is-editing) {
   .crash-falls__closes > summary {
     line-height: 44px;
   }
+}
+
+.fall__depth:not(.fall__kind) {
+  color: var(--color-danger);
 }
 
 .fall__depth {

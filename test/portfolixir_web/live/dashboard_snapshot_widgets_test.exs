@@ -264,7 +264,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     view = tiles!(conn)
 
     for {tile, role, last} <- [
-          {"#dashboard-snapshots ", "count", "letzter von 2"},
+          {"#dashboard-snapshots ", "count", "letzter von 2 Snapshots"},
           {"#dashboard-snapshots-2 ", "name", "Nach dem Umbau"}
         ] do
       line = tile <> "[data-slot='line'] "
@@ -288,7 +288,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
   #
   # Acceptance criteria:
   # - Where the comparison answers no `real_ttwror`, the day is the figure and
-  #   the line says no „seitdem“, at S and at M.
+  #   the line says no „seit“, at S and at M.
   test "the tile of a snapshot without a return since leads with its day", %{conn: conn} do
     world = world!()
     early = snapshot!("Vor der ersten Einzahlung", 600)
@@ -297,7 +297,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
 
     for tile <- ["#dashboard-snapshots ", "#dashboard-snapshots-2 "] do
       assert text(view, tile <> "[data-slot='figure']") == Format.date(early.as_of)
-      refute text(view, tile <> "[data-slot='line']") =~ "seitdem"
+      refute text(view, tile <> "[data-slot='line']") =~ "seit "
     end
   end
 
