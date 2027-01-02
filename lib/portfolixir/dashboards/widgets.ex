@@ -457,7 +457,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # „Zeile“ (Sprint 46 C3; board 01 ⑨) gives the chart the whole width,
       # the bands a table under it.
       sizes: ~w(L XL row full),
-      # Opens at XL: the chart of the cycles comes with the XL.
+      # Opens as „Zeile“: the chart and the bands' table need the width.
       default_size: "row",
       form: "line",
       source: %{
@@ -537,7 +537,7 @@ defmodule Portfolixir.Dashboards.Widgets do
       # pinned to 1M the zoom. „Zeile“ (Sprint 46 C1; board 01 ⑥) lists every
       # fall of the period under the course, as long as it gets.
       sizes: ~w(L XL row),
-      # Opens at XL: three decades of closes need the width.
+      # Opens as „Zeile“: every fall of the period needs the width and the height.
       default_size: "row",
       form: "falls",
       source: %{
