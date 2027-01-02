@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
     only: [
       attribute: 3,
       document: 1,
+      entries: 2,
       money: 1,
       node!: 2,
       open: 2,
@@ -279,35 +280,42 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
       else: Format.money(value)
   end
 
-  # Every statement of the route for the scope is a row, in its order. The
-  # row prints every money field a statement holds, in five groups, and every
-  # figure it prints is the route's: each group, the institution's budget in
-  # its whole sentence and the date.
+  # The name the list gives each money field of the route.
+  @named %{
+    "taxable_income" => "Taxable investment income",
+    "allowance_granted" => "Allowance granted",
+    "allowance_used" => "Allowance used",
+    "loss_pot_equities" => "Losses, equities",
+    "loss_pot_other" => "Losses, other",
+    "loss_carryforward_prior_years" => "Loss carry-forward",
+    "withholding_tax_pot" => "Foreign withholding pot",
+    "withholding_tax_credited" => "Withholding tax",
+    "capital_gains_tax_withheld" => "Capital-gains tax withheld",
+    "solidarity_surcharge_withheld" => "Solidarity surcharge withheld",
+    "church_tax_withheld" => "Church tax withheld"
+  }
+
+  # Every statement of the route for the scope is an entry, in its order. The
+  # entry prints every money field a statement holds under its own name, and
+  # every figure it prints is the route's: each field, the institution's budget
+  # and the date.
   defp assert_statements(page, root, {holder, year}) do
     route = api_data("/api/v1/tax/statement_snapshots", %{holder: holder, tax_year: year})
-    rows = page |> document() |> Floki.find(root <> " [data-role='tax-statement']")
-    ids = rows |> Floki.attribute("data-statement-id") |> Enum.map(&String.to_integer/1)
-    assert ids == Enum.map(route, & &1["id"])
+    prefix = if root == @statements, do: "dashboard-tax-statements-", else: ""
+    ids = page |> document() |> Floki.attribute(root <> " tr[data-role='entry']", "id")
+    assert ids == for(statement <- route, do: "#{prefix}tax-statement-#{statement["id"]}")
 
-    for {row, statement} <- Enum.zip(rows, route) do
-      assert text(row, "h3") == statement["institution"]
-      assert text(row) =~ Format.date(Date.from_iso8601!(statement["as_of"]))
-      groups = Floki.find(row, "[data-fields]")
-      assert length(groups) == 5
+    for {{name, figures}, statement} <- Enum.zip(entries(page, root), route) do
+      assert name == statement["institution"]
+      assert figures["As of"] == Format.date(Date.from_iso8601!(statement["as_of"]))
+      assert Map.keys(@named) -- @money_fields == [] and @money_fields -- Map.keys(@named) == []
 
-      assert groups |> Floki.attribute("data-fields") |> Enum.flat_map(&String.split/1) ==
-               @money_fields
-
-      for group <- groups, [fields] = Floki.attribute(group, "data-fields") do
-        assert group |> texts("dd") |> Enum.join(" ") ==
-                 fields
-                 |> String.split()
-                 |> Enum.map_join(" / ", &on_paper(&1, statement[&1]))
+      for field <- @money_fields do
+        assert {field, figures[@named[field] <> " EUR"]} ==
+                 {field, on_paper(field, statement[field])}
       end
 
-      assert text(row, "[data-role='statement-budget']") ==
-               "Tax-free trim budget at this institution: " <>
-                 money(statement["tax_free_trim_budget"]) <> "."
+      assert figures["Tax-free trim budget EUR"] == money(statement["tax_free_trim_budget"])
     end
 
     route

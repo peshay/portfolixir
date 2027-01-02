@@ -9706,45 +9706,6 @@ select:disabled {
   display: flex;
   gap: var(--space-3);
 }
-.tax-statements {
-  list-style: none;
-  padding: 0;
-  margin: var(--space-3) 0 0;
-  display: grid;
-  gap: var(--space-3);
-}
-.tax-statement {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-3) var(--space-4);
-}
-.tax-statement__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-3);
-}
-.tax-statement__head h3 {
-  margin: 0;
-  font-size: 15px;
-}
-.tax-statement__head .row-actions__kebab {
-  margin-left: auto;
-}
-.tax-statement__figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--space-2) var(--space-4);
-  margin: var(--space-3) 0;
-}
-.tax-statement__figures dt {
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-.tax-statement__figures dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
 .tax-statement__notes {
   display: grid;
   gap: var(--space-2);
@@ -18923,6 +18884,12 @@ th .table-sort.dips-sort {
   font-size: 12px;
 }
 
+@media (pointer: coarse) {
+  .widget__switch .segmented-control__option {
+    min-height: 44px;
+  }
+}
+
 /* Off the grid the head's switch („Im Depot · Katalog“) is a thumb's
    target: 44 px high in the phone's type, whatever the pointer, since the
    small switch above outranks the coarse-pointer floor (ADR-0062's
@@ -22934,24 +22901,6 @@ th .table-sort.dips-sort {
   text-decoration: underline;
 }
 
-/* On a dashboard a statement is no card inside the widget's card (board
-   10 D „Eine Fläche“; the anatomy walk): no frame and no rounding, the
-   statements parted by a hairline, as a list's rows are. The page keeps
-   its cards. */
-.dashboard-grid > .dashboard-widget .tax-statements {
-  gap: 0;
-}
-
-.dashboard-grid > .dashboard-widget .tax-statement {
-  border: 0;
-  border-radius: 0;
-  padding: var(--space-3) 0;
-}
-
-.dashboard-grid > .dashboard-widget .tax-statement + .tax-statement {
-  border-top: 1px solid var(--color-border);
-}
-
 /* Under a 660 px dashboard each is a 44 px target, as a section's own
    controls are (ADR-0062 §6; block „S41 N“). */
 @container dashboard (width < 660px) {
@@ -24527,6 +24476,12 @@ html:has(.dashboard-footbar.is-editing) {
   .widget--cashflow .years-block[data-brief]:not([data-open]) .data-table.years-table tbody tr > :is(th, td) {
     font-size: 14px;
   }
+}
+
+/* A statement's own actions end its opened entry, as a link does. */
+.tax-statement__actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* What a security paid in each of its currencies, one under the other. */

@@ -326,7 +326,7 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
 
   # Sizes and weights a heading's rule writes out, as counted on 2026-12-25: the
   # top bar's title, the heads of dialogs, sheets and cards. Only ever lowered.
-  @off_ramp 23
+  @off_ramp 22
 
   # As above: DESIGN.md knows no fourth step and no heading of its own, so a rule
   # nobody listed, a more specific one of a panel too, is one too many.

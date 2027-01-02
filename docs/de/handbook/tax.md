@@ -91,38 +91,44 @@ einem Übertragungsfehler eine dauerhaft falsche Zahl. Die Liste der
 Abrechnungen stellt die Töpfe anschließend mit dem gedruckten Vorzeichen dar,
 damit eine erfasste Zeile mit dem Papier vergleichbar bleibt.
 
-**Die Seite ist eine Budget-Anzeige plus Prüfliste.** Steuerpflichtige Person
-und Steuerjahr sind segmentierte Steuerelemente (der Bereich steht in der
-URL, `?holder=…&year=…`). Eine steuerpflichtige Person oder ein Institut ist
-eine Identität, wie auch immer sie getippt wurde: Der Name wird
-zusammengesetzt, ohne unsichtbare Zeichen und mit einfachen Leerzeichen
-gespeichert und ohne Rücksicht auf Groß- und Kleinschreibung abgeglichen.
-„Anna Muster" und „ANNA MUSTER" sind daher ein Eintrag im Steuerelement mit
-einem Budget, und eine als „Bank Eins" und als „bank eins" erfasste Bank ist
-darin ein Institut (E25 S6). Namen, die vor dieser Regel erfasst wurden,
-speichert das Upgrade ebenso, jede Änderung im Prüfprotokoll; ein Name, der
-danach einem anderen Eintrag desselben Schlüssels gliche, bleibt, wie er war,
-und wird im Log des Upgrades genannt, damit Sie einen der beiden auf dieser
-Seite korrigieren oder entfernen. Das Budget erscheint als Füllstandsanzeige: der
-verbleibende Betrag als Wert, die Ausschöpfung des Freistellungsauftrags als
-Füllstand ohne Schwellenfärbung, Stichtag und erfasste Institute auf der
-Basiszeile, daneben die Zusammensetzung — Verlusttopf Aktien, Verlusttopf
-Sonstige, verbleibender Freistellungsauftrag, gesetzlicher Höchstbetrag — mit
-einem ⓘ dazu, warum beide Töpfe zählen, und zur Regel „erfasst, nicht
+**Die Seite ist eine Budget-Anzeige plus Prüfliste.** Steuerpflichtige
+Person und Steuerjahr sind segmentierte Steuerelemente (der Bereich steht
+in der URL, `?holder=…&year=…`). Eine steuerpflichtige Person oder ein
+Institut ist eine Identität, wie auch immer sie getippt wurde: Der Name
+wird zusammengesetzt, ohne unsichtbare Zeichen und mit einfachen
+Leerzeichen gespeichert und ohne Rücksicht auf Groß- und Kleinschreibung
+abgeglichen. „Anna Muster" und „ANNA MUSTER" sind daher ein Eintrag im
+Steuerelement mit einem Budget, und eine als „Bank Eins" und als „bank
+eins" erfasste Bank ist darin ein Institut (E25 S6). Namen, die vor dieser
+Regel erfasst wurden, speichert das Upgrade ebenso, jede Änderung im
+Prüfprotokoll; ein Name, der danach einem anderen Eintrag desselben
+Schlüssels gliche, bleibt, wie er war, und wird im Log des Upgrades
+genannt, damit Sie einen der beiden auf dieser Seite korrigieren oder
+entfernen. Das Budget erscheint als Füllstandsanzeige: der verbleibende
+Betrag als Wert, die Ausschöpfung des Freistellungsauftrags als Füllstand
+ohne Schwellenfärbung, Stichtag und erfasste Institute auf der Basiszeile,
+daneben die Zusammensetzung — Verlusttopf Aktien, Verlusttopf Sonstige,
+verbleibender Freistellungsauftrag, gesetzlicher Höchstbetrag — mit einem
+ⓘ dazu, warum beide Töpfe zählen, und zur Regel „erfasst, nicht
 berechnet". Ein veraltetes oder unvollständiges Budget ist eine Datennotiz
 neben der Anzeige mit dem Mittel darin („Neue Abrechnung erfassen"). Die
-erfassten Abrechnungen sind eine Liste; jeder Prüfbefund ist eine Datennotiz
-an seiner Zeile mit dem Prüf-Bedienelement darin, und „Korrigieren" und
-„Löschen" sitzen im Zeilenmenü. Beide Eingabeformulare öffnen sich aus einem
-Aufklappen und sind standardmäßig geschlossen; die Vorzeichenregel ist
-Feldhilfe an den Betragsfeldern, und die hinterlegten Freistellungsaufträge
-sitzen hinter einem Aufklappen, das ihren Zweck nennt. Was Ihr Agent mit
-seinem Token geschrieben hat, trägt das Wort „Agent" (K12): Eine Abrechnung,
-die er erfasst hat, liest „erfasst · Agent" statt „manuell erfasst", eine, die
+erfassten Abrechnungen sind eine Liste: jedes Institut mit seinen beiden
+Verlusttöpfen, der Quellensteuer, dem genutzten Freibetrag und dem
+Stichtag; auf einem Telefon das Institut und sein Verlusttopf Aktien. Ein
+Druck auf ein Institut klappt seine übrigen Zahlen, seinen eigenen
+Spielraum, das Steuerjahr und die Quelle auf, mit dem Menü für
+„Korrigieren" und „Löschen". Jeder Prüfbefund ist eine Datennotiz unter
+seiner Abrechnung, ob aufgeklappt oder nicht, mit dem Prüf-Bedienelement
+darin. Beide Eingabeformulare öffnen sich aus einem Aufklappen und sind
+standardmäßig geschlossen; die Vorzeichenregel ist Feldhilfe an den
+Betragsfeldern, und die hinterlegten Freistellungsaufträge sitzen hinter
+einem Aufklappen, das ihren Zweck nennt. Was Ihr Agent mit seinem Token
+geschrieben hat, trägt das Wort „Agent" (K12): Eine Abrechnung, die er
+erfasst hat, liest „erfasst · Agent" statt „manuell erfasst", eine, die
 Sie erfasst und er zuletzt korrigiert hat, „manuell erfasst · korrigiert ·
-Agent", ein Freistellungsauftrag, den er erteilt hat, trägt „· Agent", und die
-Basiszeile nennt „(Agent)" hinter jedem Institut, dessen gezählte Abrechnung
-vom Agenten stammt. Ihre eigenen Einträge tragen kein Wort.
+Agent", ein Freistellungsauftrag, den er erteilt hat, trägt „· Agent", und
+die Basiszeile nennt „(Agent)" hinter jedem Institut, dessen gezählte
+Abrechnung vom Agenten stammt. Ihre eigenen Einträge tragen kein Wort.
 
 **Der Verkaufsspielraum** ist der Verlusttopf Aktien plus der Verlusttopf
 Sonstige plus der verbleibende Freistellungsauftrag (`erteilt − verbraucht`).
@@ -225,6 +231,6 @@ Sie können auf jedem Dashboard stehen (siehe den
   Abrechnungen“ und „Neue Abrechnung erfassen →“ im Hinweis des veralteten
   Spielraums öffnen das Formular für Person und Jahr des Widgets;
   „Abrechnungen bearbeiten →“ in seinem Fuß öffnet diese Seite für sie, wo
-  eine Abrechnung im Menü ihrer Zeile korrigiert oder gelöscht wird. Auf
-  dem Dashboard ist ein Prüfbefund seine Worte; sein Schalter ist der
-  dieser Seite.
+  eine Abrechnung im Menü ihres aufgeklappten Eintrags korrigiert oder
+  gelöscht wird. Auf dem Dashboard ist ein Prüfbefund seine Worte; sein
+  Schalter ist der dieser Seite.

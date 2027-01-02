@@ -71,7 +71,7 @@ summary_line: -
 
 tax_budget: -
 
-tax_statements: row
+tax_statements: -
 
 top_holdings: row
 
