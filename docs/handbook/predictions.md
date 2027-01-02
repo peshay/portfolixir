@@ -57,21 +57,23 @@ how much weight a call deserves; it recommends nothing.
   on a model clears it). The filters live in the address, so a filtered
   report can be linked: `/predictions?author=agent&model=…`.
 - **Calibration**, with how many calls are resolved, open and not
-  resolved: the **Brier score** with its standard error beside the
-  reference 0.25 (the score of always saying 50 %; lower is better), the
-  **sharpness** (how far from 50 % the calls are stated: saying 50 % to
-  everything is perfectly calibrated and says nothing), the **hit rate**
-  with its standard error beside the mean stated probability, which a
-  calibrated author's hit rate matches, and the resolved count. Open and
-  unresolved calls count in no score; they are counted. The **ⓘ** gives
-  every formula.
+  resolved: the **Brier score** with its standard error (lower is better;
+  always saying 50 % scores 0.25), the **sharpness** (how far from 50 %
+  the calls are stated: saying 50 % to everything is perfectly calibrated
+  and says nothing), the **hit rate** with its standard error and under it
+  the mean stated probability, which a calibrated author's hit rate
+  matches, and the resolved count. Open and unresolved calls count in no
+  score; they are counted. The **ⓘ** gives every formula and says what
+  each figure is held against.
 - **By probability**, the five bands 0.50–0.59 to 0.90–0.99. A band shows
   its hit rate only from **20 resolved calls in it**; until one does, a
-  sentence says why and one line counts the calls per band, and the Brier
-  score with its standard error carries the finding. Expect that for a
-  long time: it is the honest answer for a small sample.
+  sentence says why, the bands show how many calls each holds and their
+  mean stated probability, and the Brier score with its standard error
+  carries the finding. Expect that for a long time: it is the honest
+  answer for a small sample.
 - **By author and model**: the same figures for the operator, the agent
-  over all its models, and each model, so a change of model shows.
+  over all its models, and each model, so a change of model shows. An
+  entry opens the standard errors of its Brier score and its hit rate.
 - **All predictions** across securities, newest first: the day made and
   the author, the security (a link to its Predictions tab) and the claim,
   the probability, the status (a call not resolved names its reason) and

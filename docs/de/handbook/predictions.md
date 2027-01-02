@@ -62,22 +62,24 @@ nichts.
   `/predictions?author=agent&model=…`.
 - **Kalibrierung**, mit der Zahl der aufgelösten, offenen und nicht
   aufgelösten Prognosen: der **Brier-Score** mit seinem Standardfehler
-  neben der Referenz 0,25 (der Score von „immer 50 %“; niedriger ist
-  besser), die **Schärfe** (wie weit von 50 % die Aussagen angegeben sind:
-  wer immer 50 % sagt, ist perfekt kalibriert und sagt nichts), die
-  **Trefferquote** mit ihrem Standardfehler neben der mittleren
-  angegebenen Wahrscheinlichkeit, der eine kalibrierte Quote entspricht,
-  und die Zahl der aufgelösten. Offene und nicht aufgelöste Prognosen
-  zählen in keinem Score; sie werden gezählt. Das **ⓘ** nennt jede Formel.
+  (niedriger ist besser; „immer 50 %“ ergibt 0,25), die **Schärfe** (wie
+  weit von 50 % die Aussagen angegeben sind: wer immer 50 % sagt, ist
+  perfekt kalibriert und sagt nichts), die **Trefferquote** mit ihrem
+  Standardfehler und darunter die mittlere angegebene Wahrscheinlichkeit,
+  der eine kalibrierte Quote entspricht, und die Zahl der aufgelösten.
+  Offene und nicht aufgelöste Prognosen zählen in keinem Score; sie werden
+  gezählt. Das **ⓘ** nennt jede Formel und sagt, woran jede Zahl gemessen
+  wird.
 - **Nach Wahrscheinlichkeit**, die fünf Bänder 0,50–0,59 bis 0,90–0,99.
   Ein Band zeigt seine Trefferquote erst ab **20 aufgelösten Prognosen
-  darin**; bis eines sie erreicht, sagt ein Satz warum, eine Zeile zählt
-  die Prognosen je Band, und der Brier-Score mit seinem Standardfehler
-  trägt die Aussage. Das bleibt lange so: Es ist die ehrliche Antwort
-  einer kleinen Stichprobe.
+  darin**; bis eines sie erreicht, sagt ein Satz warum, die Bänder zeigen
+  ihre Zahl an Prognosen und deren mittlere angegebene Wahrscheinlichkeit,
+  und der Brier-Score mit seinem Standardfehler trägt die Aussage. Das
+  bleibt lange so: Es ist die ehrliche Antwort einer kleinen Stichprobe.
 - **Nach Urheber und Modell**: dieselben Zahlen für den Operator, den
   Agenten über alle Modelle und jedes Modell, sodass ein Modellwechsel
-  sichtbar wird.
+  sichtbar wird. Ein Eintrag klappt die Standardfehler seines Brier-Scores
+  und seiner Trefferquote auf.
 - **Alle Prognosen** über alle Wertpapiere, die neueste zuerst: Tag der
   Abgabe und Urheber, das Wertpapier (ein Link in seinen Tab Prognosen)
   und die Aussage, die Wahrscheinlichkeit, der Stand (eine nicht

@@ -11,12 +11,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   Its report is `Portfolixir.Predictions.calibration_report/2`'s for the
   author and the model, the read `GET /api/v1/predictions/calibration`
   answers, computed from the calls the list shows
-  (`PortfolixirWeb.Dashboard.Widgets.PredictionRead`): the Brier score ± its standard error beside the 0.25
-  reference, the sharpness, the hit rate ± its standard error beside the
-  mean stated probability, the resolved count with what is counted in no
-  score; the bands by stated probability; the same block per author and
-  per model. Its computation basis is the page's: the ⓘ's lines and the
-  basis line under the cards.
+  (`PortfolixirWeb.Dashboard.Widgets.PredictionRead`): the Brier score ± its
+  standard error, the sharpness, the hit rate ± its standard error and the
+  mean stated probability under it, the resolved count; the bands by stated
+  probability; the same block per author and per model. Its computation basis
+  is the page's: the ⓘ's lines, which say what each figure is and what it is
+  held against, and the basis line under the figures.
 
   **The filters are the widget's own** (ADR-0062's amendment of
   2026-12-13, point 2): the author and model chips (`filters/1`, the bar
@@ -25,11 +25,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   the dashboard's address. A prediction belongs to no view and the report
   reads no period (ADR-0055 §4): the foot says so.
 
-  It draws one form in every width class (ADR-0062's amendment of
-  2026-12-13, point 1): its bands and its author and model table as rows
-  under a tile of 440 px (`data-rows`), no phone rows of its own. The
-  page keeps its phone rows under 560 px (`phone_rows`). **No verdict**: a
-  score says how calls scored, not which to follow.
+  The figures stand two by two (`Figures.key_figures/1`), a band and a model
+  each an entry of a list (`Figures.entries/1`; ADR-0062's third amendment of
+  2027-01-01), a table from 600 px, on a page as on a dashboard. A model's
+  standard errors stand in its opened entry. **No verdict**: a score says how
+  calls scored, not which to follow.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -37,9 +37,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Input.Text
   alias PortfolixirWeb.ControlBar
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
-  alias PortfolixirWeb.StoredText
 
   # Every figure here is a ratio (a Brier score, its error and reference,
   # a sharpness, a band's bounds), a percentage or a count, so each stays
@@ -94,7 +94,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
       gettext(
         "Brier score: the mean of (p − o)² over the resolved predictions, p the stated probability, o 1 for a hit and 0 otherwise. The reference %{reference} is the score of “always 50%”.",
         reference: Format.plain_decimal(report.brier.reference, 2)
-      ),
+      ) <> " " <> gettext("Lower is better."),
       gettext(
         "Standard error: the sample standard deviation of the squared errors, divided by √n; for the hit rate, that of the hits."
       ),
@@ -105,6 +105,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
         "Hit rate: hits divided by n, beside the mean stated probability, which a calibrated hit rate matches."
       ),
       gettext("Open and unresolved predictions count in no score; they are counted."),
+      gettext(
+        "A band shows a hit rate from %{minimum} resolved predictions in it, and “too few” under that.",
+        minimum: report.computation_basis.minimum_band_count
+      ),
       gettext(
         "Resolved as on a security's Predictions tab; price return only, closes at most %{days} days old.",
         days: report.computation_basis.staleness_days
@@ -224,7 +228,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   @doc "The counts: resolved, open, not resolved."
   def summary(assigns) do
     ~H"""
-    <span class="section-head__meta" data-role="prediction-calibration-summary"><%= if @lead do %>· <% end %><%= gettext("%{resolved} resolved · %{open} open · %{unresolved} not resolved",
+    <span class="section-head__meta" data-role="prediction-calibration-summary" data-figures="words"><%= if @lead do %>· <% end %><%= gettext("%{resolved} resolved · %{open} open · %{unresolved} not resolved",
         resolved: @report.counts.resolved,
         open: @report.counts.open,
         unresolved: unresolved(@report.counts)
@@ -239,213 +243,112 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
 
   attr(:report, :map, required: true)
 
-  attr(:phone_rows, :boolean,
-    default: true,
-    doc: "the page's two-line rows under 560 px; a widget draws none"
-  )
-
-  @doc "The cards, the basis line, the bands and the groups."
+  @doc "The four figures, the basis line, the bands and the groups."
   def body(assigns) do
-    assigns = assign(assigns, :unresolved, unresolved(assigns.report.counts))
-
     ~H"""
-    <div class="kpi-band__support prediction-kpis">
-      <article class="stat stat--compact" data-role="prediction-brier">
-        <span><%= gettext("Brier score") %></span>
-        <strong>
-          <%= Format.plain_decimal(@report.brier.score, 3) %><small class="value-suffix"> ± <%= Format.plain_decimal(@report.brier.standard_error, 3) %></small>
-        </strong>
-        <small class="stat__sub">
-          <%= gettext("± standard error · reference %{reference} = always 50% · lower is better",
-            reference: Format.plain_decimal(@report.brier.reference, 2)
-          ) %>
-        </small>
-      </article>
-      <article class="stat stat--compact" data-role="prediction-sharpness">
-        <span><%= gettext("Sharpness") %></span>
-        <strong><%= Format.plain_decimal(@report.sharpness, 2) %></strong>
-        <small class="stat__sub">
-          <%= gettext("mean distance of the probability from 0.50 · 0 = always 50%") %>
-        </small>
-      </article>
-      <article class="stat stat--compact" data-role="prediction-hit-rate">
-        <span><%= gettext("Hit rate") %></span>
-        <strong>
-          <%= Format.percent(@report.hit_rate.rate) %><small :if={@report.hit_rate.rate} class="value-suffix">%</small>
-        </strong>
-        <small class="stat__sub">
-          <%= gettext("± %{se} standard error · mean stated %{mean}",
-            se: Format.points(@report.hit_rate.standard_error),
-            mean: percent(@report.hit_rate.mean_probability)
-          ) %>
-        </small>
-      </article>
-      <article class="stat stat--compact" data-role="prediction-counts">
-        <span><%= pgettext("prediction status", "Resolved") %></span>
-        <strong><%= @report.counts.resolved %></strong>
-        <small class="stat__sub">
-          <%= gettext("%{open} open and %{unresolved} not resolved count in no score",
-            open: @report.counts.open,
-            unresolved: @unresolved
-          ) %>
-        </small>
-      </article>
-    </div>
+    <Figures.key_figures label={gettext("Calibration")} data-role="prediction-figures">
+      <:figure label={gettext("Brier score")}>
+        <.with_error figure={Format.plain_decimal(@report.brier.score, 3)} error={Format.plain_decimal(@report.brier.standard_error, 3)} />
+      </:figure>
+      <:figure label={gettext("Sharpness")}><%= Format.plain_decimal(@report.sharpness, 2) %></:figure>
+      <:figure
+        label={gettext("Hit rate")}
+        line={gettext("mean stated %{mean}", mean: Format.percentage(@report.hit_rate.mean_probability))}
+      >
+        <.with_error figure={Format.percentage(@report.hit_rate.rate)} error={Format.points(@report.hit_rate.standard_error)} />
+      </:figure>
+      <:figure label={pgettext("prediction status", "Resolved")}><%= Format.count(@report.counts.resolved) %></:figure>
+    </Figures.key_figures>
     <p class="summary-basis" data-role="prediction-basis">
       <%= gettext(
         "Basis: every resolved prediction once, its probability and outcome as on the security's Predictions tab."
       ) %>
     </p>
 
-    <.bands bands={@report.bands} minimum={@report.computation_basis.minimum_band_count} />
-    <.groups prefix={@prefix} groups={@report.groups} phone_rows={@phone_rows} />
-    """
-  end
-
-  attr(:bands, :list, required: true)
-  attr(:minimum, :integer, required: true)
-
-  # Board 02 ⑤ and judgment call 7 (Sprint 26): one sentence and a count
-  # line while no band has the minimum; the table from the first band at
-  # it, a band its row under a tile of 440 px.
-  defp bands(assigns) do
-    assigns = assign(assigns, :table?, Enum.any?(assigns.bands, &(&1.count >= assigns.minimum)))
-
-    ~H"""
-    <div class="prediction-bands" data-role="prediction-bands" data-state={if @table?, do: "table", else: "too_few"}>
-      <div class="section-title"><h3><%= gettext("By probability") %></h3></div>
-      <%= if @table? do %>
-        <div class="data-table-wrapper">
-          <%!-- `data-rows`: in a dashboard section under 440 px each band
-               is a row (ADR-0062's amendment of 2026-12-13, point 1): the
-               band and its hit rate on one line, its count and mean as
-               pairs. --%>
-          <table class="data-table prediction-bands-table" data-rows>
-            <thead>
-              <tr>
-                <th><%= gettext("Band") %></th>
-                <th class="num"><%= pgettext("prediction status", "Resolved") %></th>
-                <th class="num"><%= gettext("Mean stated") %></th>
-                <th class="num"><%= gettext("Hit rate") %></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr :for={band <- @bands}>
-                <td><%= band_label(band) %></td>
-                <td class="num" data-label={pgettext("prediction status", "Resolved")}><%= band.count %></td>
-                <td class="num" data-label={gettext("Mean stated")}><%= percent(band.mean_probability) %></td>
-                <td class="num" data-lead data-lead-label={gettext("Hit rate")}>
-                  <%= if band.hit_rate == :too_few do %>
-                    <span class="prediction-too-few">
-                      <%= ngettext(
-                        "too few · %{count} of %{minimum}",
-                        "too few · %{count} of %{minimum}",
-                        band.count,
-                        minimum: @minimum
-                      ) %>
-                    </span>
-                  <% else %>
-                    <%= percent(band.hit_rate) %>
-                  <% end %>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      <% else %>
-        <p class="prediction-bands__why">
-          <%= gettext(
-            "A hit rate per band shows from %{minimum} resolved predictions in the band; none has reached %{minimum} yet. Until then the Brier score with its standard error carries the finding.",
-            minimum: @minimum
-          ) %>
-        </p>
-        <p class="summary-basis prediction-bands__counts">
-          <%= gettext("Resolved per band:") %>
-          <%= Enum.map_join(@bands, " · ", &"#{band_label(&1)}: #{&1.count}") %>
-        </p>
-      <% end %>
-    </div>
-    """
-  end
-
-  attr(:prefix, :string, required: true)
-  attr(:groups, :map, required: true)
-  attr(:phone_rows, :boolean, required: true)
-
-  # Board 02 ⑥ (Sprint 26): the operator, the agent over all its models,
-  # then each model, indented; on the page's phone as two-line rows, in a
-  # dashboard section under 440 px as the section's rows.
-  defp groups(assigns) do
-    assigns = assign(assigns, :rows, group_rows(assigns.groups))
-
-    ~H"""
-    <div class="prediction-groups" data-role="prediction-groups">
-      <div class="section-title"><h3><%= gettext("By author and model") %></h3></div>
-      <div class="data-table-wrapper" id={@prefix <> "prediction-groups-table-wrap"}>
-        <%!-- `data-rows="wide"`: in a section under 856 px the author
-             and the model on one line with the Brier score, the other
-             columns as pairs; the seven columns need up to 655 px (the
-             width walk, DejaVu Sans), more than a tile of two units. --%>
-        <table class="data-table prediction-groups-table" id={@prefix <> "prediction-groups-table"} data-rows="wide">
-          <thead>
-            <tr>
-              <th><%= gettext("Author") %></th>
-              <th><%= gettext("Model") %></th>
-              <th class="num"><%= pgettext("prediction status", "Resolved") %></th>
-              <th class="num"><%= gettext("Brier score") %></th>
-              <th class="num"><%= gettext("Sharpness") %></th>
-              <th class="num"><%= gettext("Hit rate") %></th>
-              <th class="num"><%= gettext("Mean stated") %></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={row <- @rows} class={row.model? && "prediction-groups__model"}>
-              <td><%= row.author %></td>
-              <%!-- `data-none`: the Operator has no model, a lone dash
-                   the section's rows do not draw (DESIGN.md, 2026-12-16,
-                   „A section in the narrow classes“, item 3). --%>
-              <td data-label="" data-none={is_nil(row.model)}><%= row.model || "—" %></td>
-              <td class="num" data-label={pgettext("prediction status", "Resolved")}><%= row.block.counts.resolved %></td>
-              <td class="num" data-lead data-lead-label={gettext("Brier score")}><.with_error figure={Format.plain_decimal(row.block.brier.score, 3)} error={Format.plain_decimal(row.block.brier.standard_error, 3)} /></td>
-              <td class="num" data-label={gettext("Sharpness")}><%= Format.plain_decimal(row.block.sharpness, 2) %></td>
-              <td class="num" data-label={gettext("Hit rate")}><.with_error figure={percent(row.block.hit_rate.rate)} error={Format.points(row.block.hit_rate.standard_error)} /></td>
-              <td class="num" data-label={gettext("Mean stated")}><%= percent(row.block.hit_rate.mean_probability) %></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <ul :if={@phone_rows} class="phone-rows" id={@prefix <> "prediction-groups-phone-rows"}>
-        <li :for={row <- @rows} class="phone-row">
-          <span class="phone-row__body">
-            <span class="phone-row__name"><%= row.author %><%= if row.model? do %> · <%= row.model %><% end %></span>
-            <span class="phone-row__ids">
-              <%= ngettext(
-                "%{count} resolved · sharpness %{sharpness} · mean stated %{mean}",
-                "%{count} resolved · sharpness %{sharpness} · mean stated %{mean}",
-                row.block.counts.resolved,
-                sharpness: Format.plain_decimal(row.block.sharpness, 2),
-                mean: percent(row.block.hit_rate.mean_probability)
-              ) %>
-            </span>
-          </span>
-          <span class="phone-row__figures">
-            <span class="phone-row__figure"><%= brier(row.block) %></span>
-            <span class="phone-row__figure2"><%= gettext("Hit rate") %> <%= hit_rate(row.block) %></span>
-          </span>
-        </li>
-      </ul>
-    </div>
+    <.bands prefix={@prefix} bands={@report.bands} minimum={@report.computation_basis.minimum_band_count} />
+    <.groups prefix={@prefix} groups={@report.groups} />
     """
   end
 
   attr(:figure, :string, required: true)
   attr(:error, :string, required: true)
 
-  # A figure and its standard error, each whole: where its column is
-  # narrow (a section's tile of two units), „± error“ goes under it.
+  # A figure with its standard error, smaller beside it.
   defp with_error(assigns) do
     ~H"""
-    <span class="prediction-figure"><%= @figure %></span> ±&nbsp;<span class="prediction-figure"><%= @error %></span>
+    <%= @figure %> <small class="value-suffix">± <%= @error %></small>
+    """
+  end
+
+  attr(:prefix, :string, required: true)
+  attr(:bands, :list, required: true)
+  attr(:minimum, :integer, required: true)
+
+  # Board 02 ⑤ and judgment call 7 (Sprint 26): while no band has the minimum
+  # one sentence says why none has a hit rate, over the counts; from the first
+  # band at it the hit rates, a band under it „too few“.
+  defp bands(assigns) do
+    assigns = assign(assigns, :rated?, Enum.any?(assigns.bands, &(&1.count >= assigns.minimum)))
+
+    ~H"""
+    <div class="prediction-bands" data-role="prediction-bands" data-state={if @rated?, do: "table", else: "too_few"}>
+      <div class="section-title"><h3><%= gettext("By probability") %></h3></div>
+      <p :if={!@rated?} class="prediction-bands__why" data-figures="words">
+        <%= gettext(
+          "A hit rate per band shows from %{minimum} resolved predictions in the band; none has reached %{minimum} yet. Until then the Brier score with its standard error carries the finding.",
+          minimum: @minimum
+        ) %>
+      </p>
+      <Figures.entries
+        id={@prefix <> "prediction-bands"}
+        label={gettext("By probability")}
+        name_label={gettext("Band")}
+        entries={@bands}
+        entry_id={&String.replace(Decimal.to_string(&1.from), ".", "-")}
+        name={&band_label/1}
+      >
+        <:column :let={band} :if={@rated?} label={Format.head(gettext("Hit rate"), :percent)} lead>
+          <span :if={band.hit_rate == :too_few} class="prediction-too-few"><%= gettext("too few") %></span><%= if band.hit_rate != :too_few, do: Format.percent(band.hit_rate) %>
+        </:column>
+        <:column :let={band} label={pgettext("prediction status", "Resolved")}><%= Format.count(band.count) %></:column>
+        <:column :let={band} label={Format.head(gettext("Mean stated"), :percent)}><%= Format.percent(band.mean_probability) %></:column>
+      </Figures.entries>
+    </div>
+    """
+  end
+
+  attr(:prefix, :string, required: true)
+  attr(:groups, :map, required: true)
+
+  # Board 02 ⑥ (Sprint 26): the operator, the agent over all its models,
+  # then each model.
+  defp groups(assigns) do
+    assigns = assign(assigns, :rows, group_rows(assigns.groups))
+
+    ~H"""
+    <div class="prediction-groups" data-role="prediction-groups">
+      <div class="section-title"><h3><%= gettext("By author and model") %></h3></div>
+      <Figures.entries
+        id={@prefix <> "prediction-groups"}
+        label={gettext("By author and model")}
+        name_label={gettext("Author") <> " · " <> gettext("Model")}
+        entries={@rows}
+        entry_id={& &1.id}
+        name={& &1.name}
+      >
+        <:column :let={row} label={gettext("Brier score")} lead><%= Format.plain_decimal(row.block.brier.score, 3) %></:column>
+        <:column :let={row} label={gettext("Sharpness")}><%= Format.plain_decimal(row.block.sharpness, 2) %></:column>
+        <:column :let={row} label={Format.head(gettext("Hit rate"), :percent)}><%= Format.percent(row.block.hit_rate.rate) %></:column>
+        <:column :let={row} label={Format.head(gettext("Mean stated"), :percent)}><%= Format.percent(row.block.hit_rate.mean_probability) %></:column>
+        <:column :let={row} label={pgettext("prediction status", "Resolved")}><%= Format.count(row.block.counts.resolved) %></:column>
+        <:detail :let={row}>
+          <Figures.facts>
+            <:fact label={gettext("Standard error of the Brier score")}><%= Format.plain_decimal(row.block.brier.standard_error, 3) %></:fact>
+            <:fact label={Format.head(gettext("Standard error of the hit rate"), :points)}><%= Format.percent(row.block.hit_rate.standard_error) %></:fact>
+          </Figures.facts>
+        </:detail>
+      </Figures.entries>
+    </div>
     """
   end
 
@@ -453,27 +356,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
     operator =
       for group <- groups.author,
           group.author == :operator,
-          do: %{author: gettext("Operator"), model: nil, model?: false, block: group}
+          do: %{id: "operator", name: gettext("Operator"), block: group}
 
     agent =
       for group <- groups.author,
           group.author == :agent,
           do: %{
-            author: gettext("Agent"),
-            model: gettext("all models"),
-            model?: false,
+            id: "agent",
+            name: gettext("Agent") <> " · " <> gettext("all models"),
             block: group
           }
 
     models =
-      for group <- groups.model,
+      for {group, index} <- Enum.with_index(groups.model),
           is_binary(group.model),
-          do: %{
-            author: gettext("Agent"),
-            model: StoredText.bdi(group.model),
-            model?: true,
-            block: group
-          }
+          do: %{id: "model-" <> chip_id(group.model, index), name: group.model, block: group}
 
     operator ++ agent ++ models
   end
@@ -534,7 +431,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
         <.empty :if={@card == %{state: :empty}} />
         <%= if match?(%{state: :ok}, @card) do %>
           <p class="widget-prediction-calibration__summary"><.summary report={@card.report} lead={false} /></p>
-          <.body prefix={@id <> "-"} report={@card.report} phone_rows={false} />
+          <.body prefix={@id <> "-"} report={@card.report} />
         <% end %>
       </:shared>
     </Widget.frame>
@@ -578,15 +475,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
 
   defp band_label(band),
     do: "#{Format.plain_decimal(band.from, 2)}–#{Format.plain_decimal(band.to, 2)}"
-
-  defp brier(block),
-    do:
-      "#{Format.plain_decimal(block.brier.score, 3)} ± #{Format.plain_decimal(block.brier.standard_error, 3)}"
-
-  # The standard error in percentage points, as the card's sub-line says it
-  # (Sprint 26 closing act, the UAT persona: „50,0 % ± 50,0“ had no unit).
-  defp hit_rate(block),
-    do: "#{percent(block.hit_rate.rate)} ± #{Format.points(block.hit_rate.standard_error)}"
 
   @doc "A share as a percentage with its sign, „—“ for none."
   @spec percent(Decimal.t() | nil) :: String.t()

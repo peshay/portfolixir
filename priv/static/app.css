@@ -5904,13 +5904,12 @@ details[open] > .cat-summary::before {
 
 /* --- Sprint 26 V2 begin: Predictions, the calibration report --- */
 /* F1 (ADR-0055 §4; board ux-design-2026-11-06-sprint26-f1, part 2, pick A).
-   The KPI band's compact cards, data tables and the summary-basis voice;
-   new are the bands' "too few" sentence, the model rows' indent and the
-   list's fit to its wrapper (Risk's fit tables): the name cell keeps a
-   14 rem floor and wraps, figures never do. */
+   The shared figures and lists (`.figure-grid`, `.entries`) and the
+   summary-basis voice; new are the bands' "too few" sentence and the
+   list's fit to its wrapper: the name cell keeps a 14 rem floor and wraps,
+   figures never do. */
 @media (max-width: 560px) {
-  #prediction-list-table-wrap,
-  #prediction-groups-table-wrap {
+  #prediction-list-table-wrap {
     display: none;
   }
 }
@@ -5935,10 +5934,6 @@ details[open] > .cat-summary::before {
 .prediction-too-few {
   color: var(--color-text-muted);
   font-size: 12px;
-}
-.prediction-groups__model td:first-child {
-  padding-left: 1.75rem;
-  color: var(--color-text-muted);
 }
 .filter-chip__count {
   margin-left: 0.4em;
@@ -5971,8 +5966,7 @@ details[open] > .cat-summary::before {
   display: block;
 }
 /* Rows without a logo: the body takes the elastic track (as the trades'). */
-#prediction-list-phone-rows .phone-row,
-#prediction-groups-phone-rows .phone-row {
+#prediction-list-phone-rows .phone-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 /* --- Sprint 26 V2 end --- */
@@ -22667,10 +22661,8 @@ th .table-sort.dips-sort {
    ADR-0062's amendments of 2026-12-13, points 1 and 2, and of
    2026-12-17, point 4; boards ux-design-2026-12-13-sprint41/03 and
    ux-design-2026-12-17-sprint42/01 ① A). One content in every width
-   class: the chips wrap under the title, never a sideways scroller; the
-   cards, the bands and the groups and the list fit the tile, and under
-   440 px each table is the section's rows, the groups and the list
-   under 856 px (the block „S41 N“). */
+   class: the chips wrap under the title, never a sideways scroller, and the
+   list fits the tile, the section's rows under 856 px (the block „S41 N“). */
 .prediction-widget-filters {
   display: grid;
   gap: var(--space-2);
@@ -22726,35 +22718,22 @@ th .table-sort.dips-sort {
 /* The tables fit their tile at every width, the grid's narrowest too: a
    name, a model and a claim wrap in their cells, a figure stays whole and
    a head wraps between its words. */
-.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > :is(.prediction-bands-table, .prediction-groups-table, .prediction-list-table) {
+.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .prediction-list-table {
   min-width: 0;
   width: 100%;
 }
 
-.dashboard-grid > .dashboard-widget.widget--row :is(.prediction-bands-table, .prediction-groups-table, .prediction-list-table) th {
+.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table th {
   white-space: normal;
 }
 
-.dashboard-grid > .dashboard-widget.widget--row :is(.prediction-groups-table, .prediction-list-table) td {
+.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td {
   white-space: normal;
   overflow-wrap: break-word;
 }
 
 .dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td.num {
   white-space: nowrap;
-}
-
-/* A figure and its standard error are each whole; on the grid's
-   narrowest tile the error goes under its figure, so the seven columns
-   fit. Under 856 px the groups are the section's rows
-   (`data-rows="wide"`, the block „S41 N“): at 700 px in DejaVu Sans they
-   took 655 px of 628 (Sprint 42 P2's width walk). */
-.prediction-figure {
-  white-space: nowrap;
-}
-
-.dashboard-grid > .dashboard-widget.widget--row .prediction-groups-table td.num {
-  white-space: normal;
 }
 
 /* The day made's author, a model's free text, wraps within its pair. */
@@ -22776,14 +22755,9 @@ th .table-sort.dips-sort {
   white-space: nowrap;
 }
 
-/* Under 660 px two cards abreast, under 440 px one under another (board
-   03 of 2026-12-13 at 393 px); a chip is a thumb's target, 44 px high in
-   both narrow classes (ADR-0062 §6). */
+/* A chip is a thumb's target, 44 px high in both narrow classes (ADR-0062
+   §6). */
 @container dashboard (width < 660px) {
-  .dashboard-grid > .dashboard-widget.widget--row .prediction-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .dashboard-grid > .dashboard-widget.widget--row .prediction-widget-filters .filter-chip {
     min-height: 44px;
   }
@@ -22798,24 +22772,6 @@ th .table-sort.dips-sort {
   }
 }
 
-@container dashboard (width < 442px) {
-  .dashboard-grid > .dashboard-widget.widget--row .prediction-kpis {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* Where the groups are rows (under 856 px): the Brier score with its
-   error leads a group's row whole, and a model row, indented on the
-   grid, stands at the row's edge, as the operator's and the agent's do. */
-@container dashboard (width < 858px) {
-  .dashboard-grid > .dashboard-widget.widget--row .prediction-groups-table td[data-lead] {
-    white-space: nowrap;
-  }
-
-  .dashboard-grid > .dashboard-widget.widget--row .prediction-groups__model td:first-child {
-    padding-left: 0;
-  }
-}
 /* --- S42 P1 end --- */
 
 /* --- S42 T1 begin --- */

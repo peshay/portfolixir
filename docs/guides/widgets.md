@@ -1341,18 +1341,19 @@ pot for equities, and opens the rest.
 
 `prediction_calibration` · sizes Row
 
-How your recorded predictions scored, over every security: the Brier
-score with its standard error beside the reference of always saying 50 %,
-the sharpness, the hit rate with its standard error beside the mean
-stated probability, and how many are resolved; then the bands by stated
-probability and a table by author and model. Its ⓘ and the line under
-the cards state the computation basis. **Author** and **Model** are the
+How your recorded predictions scored, over every security: the Brier score
+with its standard error, the sharpness, the hit rate with its standard
+error and the mean stated probability under it, and how many are resolved;
+then the bands by stated probability and an entry per author and model,
+which opens its standard errors. Its ⓘ says what each figure is and what
+it is held against, the reference of always saying 50 % among it; the line
+under the figures states the basis. **Author** and **Model** are the
 widget's own filters, kept while the page is open and never stored. A
 prediction belongs to no view and the report reads no period, as the
 footer says. A score says how calls scored, not which to follow. **Row**
-only; under 856 px of tile the table by author and model is rows. The
-picture shows dashes: the review seed holds two open predictions and none
-resolved.
+only; on a phone the four figures stand two by two, and a band and a model
+are each one figure that opens the rest. The picture shows dashes: the
+review seed holds two open predictions and none resolved.
 
 **Source:**
 

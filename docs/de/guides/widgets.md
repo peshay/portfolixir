@@ -1404,18 +1404,20 @@ Verlusttopf Aktien und klappt den Rest auf.
 `prediction_calibration` · Größen Zeile
 
 Wie die erfassten Prognosen abgeschnitten haben, über alle Wertpapiere:
-der Brier-Score mit seinem Standardfehler neben der Referenz „immer
-50 %“, die Schärfe, die Trefferquote mit ihrem Standardfehler neben der
-mittleren angegebenen Wahrscheinlichkeit und wie viele aufgelöst sind;
-dann die Bänder nach angegebener Wahrscheinlichkeit und eine Tabelle nach
-Urheber und Modell. Sein ⓘ und die Zeile unter den Karten nennen die
-Rechengrundlage. **Urheber** und **Modell** sind die eigenen Filter des
-Widgets, gültig, solange die Seite offen ist, und nie gespeichert. Eine
-Prognose gehört zu keiner Ansicht, und der Bericht liest keinen Zeitraum,
-wie der Fuß sagt. Ein Score sagt, wie Aussagen abgeschnitten haben, nicht,
-welcher zu folgen ist. Nur **Zeile**; unter 856 px Kachel ist die Tabelle
-nach Urheber und Modell Zeilen. Das Bild zeigt Striche: der Review-Seed
-hält zwei offene Prognosen und keine aufgelöste.
+der Brier-Score mit seinem Standardfehler, die Schärfe, die Trefferquote
+mit ihrem Standardfehler, darunter die mittlere angegebene
+Wahrscheinlichkeit, und wie viele aufgelöst sind; dann die Bänder nach
+angegebener Wahrscheinlichkeit und ein Eintrag je Urheber und Modell, der
+seine Standardfehler aufklappt. Sein ⓘ sagt, was jede Zahl ist und woran
+sie gemessen wird, auch die Referenz „immer 50 %“; die Zeile unter den
+Zahlen nennt die Grundlage. **Urheber** und **Modell** sind die eigenen
+Filter des Widgets, gültig, solange die Seite offen ist, und nie
+gespeichert. Eine Prognose gehört zu keiner Ansicht, und der Bericht liest
+keinen Zeitraum, wie der Fuß sagt. Ein Score sagt, wie Aussagen
+abgeschnitten haben, nicht, welcher zu folgen ist. Nur **Zeile**; auf
+einem Telefon stehen die vier Zahlen zu zweit nebeneinander, und ein Band
+und ein Modell sind je eine Zahl, die den Rest aufklappt. Das Bild zeigt
+Striche: der Review-Seed hält zwei offene Prognosen und keine aufgelöste.
 
 **Quelle:**
 
