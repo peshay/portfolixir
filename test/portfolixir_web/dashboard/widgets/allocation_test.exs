@@ -670,6 +670,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
                  " · as of #{Format.date(Clock.today())}"
     end
 
+    # Of several portfolios it is one, and the line names it: its total is not
+    # the one of a tile beside it that reads them all.
+    assert text(body(allocation, portfolio_name: "Synthetic"), "[data-role='allocation-basis']") =~
+             ~r/\APortfolio Synthetic · Plan on Strategy · /
+
     drawn = body(allocation)
     assert attribute(drawn, "svg.sunburst", "phx-hook") == "SunburstTooltip"
     slices = drawn |> document() |> Floki.find("path.sunburst-seg")

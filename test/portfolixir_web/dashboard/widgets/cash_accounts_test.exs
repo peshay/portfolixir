@@ -109,8 +109,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccountsTest do
   # - Each account is a row of the one table (`data-rows`), its balance
   #   leading, without cents; where every account has one currency the head
   #   names it, else each balance has its own.
-  # - The account without a rate says „⚠ no exchange rate“ beside its balance;
-  #   the others do not.
+  # - The account without a rate says „⚠ no exchange rate“ beside its name, so
+  #   that every balance ends at one edge; the others do not.
   # - An account outside the cash quote is muted and named by its role.
   test "a row marks an account without a rate and one outside the cash quote" do
     {heads, rows} = table(valuation())
@@ -122,7 +122,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccountsTest do
              {"Reserve Cash reserve", "5,000 EUR", true},
              {"Lombard credit line", "0 EUR", true},
              {"Escrow not in cash quote", "0 EUR", true},
-             {"Dollar Cash", "250 USD ⚠ no exchange rate", false}
+             {"Dollar Cash ⚠ no exchange rate", "250 USD", false}
            ]
 
     euros = Map.update!(valuation(), :cash_balances, &Enum.take(&1, 2))

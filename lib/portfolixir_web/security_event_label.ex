@@ -13,6 +13,9 @@ defmodule PortfolixirWeb.SecurityEventLabel do
   """
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias Portfolixir.Knowledge.SecurityEvent
+  alias PortfolixirWeb.Format
+
   @spec kind(String.t() | atom()) :: String.t()
   def kind(value) when is_atom(value) and not is_nil(value), do: kind(Atom.to_string(value))
 
@@ -47,4 +50,15 @@ defmodule PortfolixirWeb.SecurityEventLabel do
   def timing("estimated"), do: gettext("Estimated")
   def timing("window"), do: gettext("Within a period")
   def timing("month"), do: gettext("Month known, day not")
+
+  @doc """
+  The date a calendar fact could fall on, said the way it is known: a single
+  day, a range, or a month, each in the page's language (Sprint 19 U3).
+  """
+  @spec date(SecurityEvent.t()) :: String.t()
+  def date(%SecurityEvent{timing: :window, date: from, date_end: to}),
+    do: "#{Format.date(from)} – #{Format.date(to)}"
+
+  def date(%SecurityEvent{timing: :month, date: date}), do: Format.month(date)
+  def date(%SecurityEvent{date: date}), do: Format.date(date)
 end

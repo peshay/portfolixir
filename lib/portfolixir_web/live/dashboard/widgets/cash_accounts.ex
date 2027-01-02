@@ -101,9 +101,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
                 <%= if not cash.deployable do %>
                   <span class="hint"><%= liquidity_role_hint(cash.liquidity_role) %></span>
                 <% end %>
-              </td>
-              <td class="num" data-lead>
-                <Figures.whole_amount value={cash.balance} /><%= if is_nil(@currency), do: " " <> cash.currency %>
+                <%!-- Beside the name: every balance ends at one edge. --%>
                 <span
                   :if={not cash.valued}
                   class="cash-unvalued"
@@ -111,6 +109,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
                 >
                   ⚠ <%= gettext("no exchange rate") %>
                 </span>
+              </td>
+              <td class="num" data-lead>
+                <Figures.whole_amount value={cash.balance} /><%= if is_nil(@currency), do: " " <> cash.currency %>
               </td>
             </tr>
           <% end %>

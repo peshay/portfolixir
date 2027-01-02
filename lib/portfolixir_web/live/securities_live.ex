@@ -29,7 +29,6 @@ defmodule PortfolixirWeb.SecuritiesLive do
   alias Portfolixir.Input.Text
   alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.Events
-  alias Portfolixir.Knowledge.SecurityEvent
   alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.Knowledge.ThesisState
   alias Portfolixir.Ledger
@@ -1754,7 +1753,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
                 <div class="research-entry__head">
                   <span class="badge"><%= SecurityEventLabel.kind(event.kind) %></span>
                   <time datetime={Date.to_iso8601(event.date)}>
-                    <%= event_date_label(event) %>
+                    <%= SecurityEventLabel.date(event) %>
                   </time>
                   <span class="badge badge--neutral" data-role="event-timing">
                     <%= SecurityEventLabel.timing(event.timing) %>
@@ -4606,15 +4605,6 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # The sign is the one the one-decimal percent shows (#1149): "0,0%", never
   # "+0,0%".
   defp signed_ratio(%Decimal{} = value), do: Format.signed_percentage(value)
-
-  # The date a calendar fact could fall on, said the way it is known: a single
-  # day, a range, or a month — each in the page's language (Sprint 19 U3).
-  defp event_date_label(%SecurityEvent{timing: :window, date: from, date_end: to}),
-    do: "#{Format.date(from)} – #{Format.date(to)}"
-
-  defp event_date_label(%SecurityEvent{timing: :month, date: date}), do: Format.month(date)
-
-  defp event_date_label(%SecurityEvent{date: date}), do: Format.date(date)
 
   defp detail_tabs do
     [

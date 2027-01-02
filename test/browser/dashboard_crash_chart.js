@@ -88,7 +88,10 @@ function measure(page) {
         }
         if (size !== "row") {
           const more = [...tile.querySelectorAll("[data-role='falls-more']")].filter(shown);
-          const total = Number(tile.querySelector(".figure-grid__cell:nth-child(2) [data-figure]").textContent);
+          // The detected falls, and after the „·“ of the line under them the
+          // windows drawn by hand, which the list has too.
+          const cell = tile.querySelector(".figure-grid__cell:nth-child(2)");
+          const total = Number(cell.querySelector("[data-figure]").textContent) + Number((cell.textContent.match(/· (\d+)/) || [0, 0])[1]);
           const counted = more.length === 1 ? Number(more[0].textContent.match(/\d+/)[0]) : 0;
           if (more.length > 1) say("says how many more there are " + more.length + " times");
           if (falls.length + counted !== total) say("lists " + falls.length + " falls and counts " + counted + " more of " + total);

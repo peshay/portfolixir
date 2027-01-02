@@ -232,9 +232,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   # - The distance is the running fall's `last_decline` of GET /api/v1/crashes,
   #   and where none runs the last close of the quotes route against the highest
   #   before it; the line under it says whether a fall runs.
-  # - The count, the deepest and the longest are over the falls the list holds,
-  #   each of the two with its fall's name; a window drawn by hand counts and is
-  #   neither.
+  # - The count, the deepest and the longest are over the detected falls the list
+  #   holds, each of the two with its fall's name; a window drawn by hand is
+  #   none of them, and the line under the count names how many the list has, as
+  #   the page Risk does (Sprint 46's operator's walk: „Ab 10 %“ said 2 where one
+  #   fall was that deep).
   test "the key figures are today's distance to the high, the count, the deepest, the longest" do
     %{index: index} = falls_world!()
     manual_window!("Synthetic drawn fall", -1000, -400)
@@ -252,7 +254,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
 
     assert figures.(draw(CrashChart.read("max"))) == [
              "Heute unter dem Hoch #{fall_of(running)} Dip läuft",
-             "Anzahl 8 #{since}",
+             "Anzahl 7 #{since} · 1 manuell",
              "Tiefster #{fall_of("-0.21")} Crash ab #{month(-1300)}",
              "Längster 3 Monate Crash ab #{month(-1300)}"
            ]
@@ -260,7 +262,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     # „Ab 10 %“: the dip that runs is none of the crashes.
     assert figures.(draw(CrashChart.read("max"), "row", "max", depth: "crash")) == [
              "Heute unter dem Hoch #{fall_of(running)} kein Crash läuft",
-             "Anzahl 4 #{since}",
+             "Anzahl 3 #{since} · 1 manuell",
              "Tiefster #{fall_of("-0.21")} Crash ab #{month(-1300)}",
              "Längster 3 Monate Crash ab #{month(-1300)}"
            ]
@@ -274,7 +276,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     # A period that has ended says from when to when it counts.
     year = day(-800).year
     assert ["Heute" <> _, counted | _] = figures.(draw(CrashChart.read("year:#{year}")))
-    assert counted =~ ~r/\AAnzahl \d+ 01\.#{year} bis 12\.#{year}\z/
+    assert counted =~ ~r/\AAnzahl \d+ 01\.#{year} bis 12\.#{year}( · 1 manuell)?\z/
   end
 
   # User story (Sprint 46's correctness lens):
@@ -283,9 +285,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
   # so that the count and its „seit“ say the same.
   #
   # Acceptance criteria:
-  # - „seit“ names the first close's month, or the month of the oldest fall in
-  #   the list where that one is earlier: a window drawn by hand from before
-  #   the benchmark's first close, a fall under way as the period begins.
+  # - „seit“ names the first close's month, or the month of the oldest fall
+  #   counted where that one is earlier: a fall under way as the period begins.
+  #   A window drawn by hand is not counted and does not move it.
   # - It follows the switch: a fall the list leaves out does not move it.
   test "the count's „seit“ is no later than the oldest fall it counts" do
     index = create_security!(name: "Synthetic Since", ticker: "SYS")
@@ -313,8 +315,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     assert counted.("1y", "crash") == "Anzahl 1 seit #{Format.month(from)}"
 
     manual_window!("Synthetic fall before the index", -2000, -1900)
-    assert counted.("max", "dip") == "Anzahl 3 seit #{month(-2000)}"
-    assert counted.("max", "crash") == "Anzahl 2 seit #{month(-2000)}"
+    assert counted.("max", "dip") == "Anzahl 2 seit #{month(-900)} · 1 manuell"
+    assert counted.("max", "crash") == "Anzahl 1 seit #{month(-900)} · 1 manuell"
     assert counted.("1y", "dip") == "Anzahl 2 seit #{month(-420)}"
   end
 

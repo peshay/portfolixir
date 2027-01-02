@@ -4613,12 +4613,20 @@ defmodule PortfolixirWeb.DashboardLive do
 
   defp widget(%{item: %{kind: "due"}} = assigns) do
     # The dates an S or an M names (its figure, and at M the three after
-    # it), and how many more are due after them, which the footer says.
-    shown = if assigns.item.size == "M", do: 4, else: 1
+    # it, two where a period's end stands under it), and how many more are due
+    # after them, which the footer says.
+    next = List.first(assigns.upcoming_events)
+
+    shown =
+      cond do
+        assigns.item.size != "M" -> 1
+        next && due_known(next.event) -> 3
+        true -> 4
+      end
 
     assigns =
       assign(assigns,
-        next: List.first(assigns.upcoming_events),
+        next: next,
         after_next: assigns.upcoming_events |> Enum.drop(1) |> Enum.take(shown - 1),
         more: max(length(assigns.upcoming_events) - shown, 0)
       )
@@ -4666,8 +4674,9 @@ defmodule PortfolixirWeb.DashboardLive do
              at M its kind of event too; how many more is the footer's. --%>
         <Widget.short :if={@next} role="upcoming-next">
           <:figure>
-            <Widget.figure size={:secondary} fit={Format.date(@next.event.date)}>
-              <a href={"/securities/#{@next.event.security_id}?tab=events"} data-role="upcoming-next-link"><%= Format.date(@next.event.date) %></a>
+            <Widget.figure size={:secondary} fit={due_figure(@next.event)}>
+              <a href={"/securities/#{@next.event.security_id}?tab=events"} data-role="upcoming-next-link"><%= due_figure(@next.event) %></a>
+              <:sub :if={due_known(@next.event)}><%= due_known(@next.event) %></:sub>
             </Widget.figure>
           </:figure>
           <:line>
@@ -5365,6 +5374,18 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S32 W3 end ---
 
+  # The next date as the tile's figure: of a period its first day, whose last
+  # stands under it (`due_known/1`); a smallest tile has no room for both in a line.
+  defp due_figure(%{timing: :window, date: from}), do: Format.date(from)
+  defp due_figure(event), do: SecurityEventLabel.date(event)
+
+  # What stands under it: a period's last day, and of an estimate that it is one.
+  defp due_known(%{timing: :window, date_end: to}),
+    do: gettext("until %{date}", date: Format.date(to))
+
+  defp due_known(%{timing: :estimated}), do: SecurityEventLabel.timing(:estimated)
+  defp due_known(_event), do: nil
+
   attr(:row, :map, required: true)
 
   # One upcoming date at S: the date, then the security's name, cut with an
@@ -5377,6 +5398,10 @@ defmodule PortfolixirWeb.DashboardLive do
         :about,
         Enum.join(
           [assigns.row.security_name, SecurityEventLabel.kind(assigns.row.event.kind)] ++
+            if(assigns.row.event.timing == :exact,
+              do: [],
+              else: [SecurityEventLabel.timing(assigns.row.event.timing)]
+            ) ++
             if(assigns.row.held, do: [], else: [gettext("no position")]),
           " · "
         )
@@ -5388,10 +5413,11 @@ defmodule PortfolixirWeb.DashboardLive do
       data-role="upcoming-event"
       class="widget-due__line"
       title={@about}
-      aria-label={Format.date(@row.event.date) <> " · " <> @about}
+      aria-label={SecurityEventLabel.date(@row.event) <> " · " <> @about}
     >
-      <span class="num"><%= Format.date(@row.event.date) %></span>
+      <span class="num"><%= SecurityEventLabel.date(@row.event) %></span>
       <span class="widget-due__name" data-name-slot><%= @row.security_name %></span>
+      <span :if={@row.event.timing == :estimated} class="widget-due__unheld"><%= SecurityEventLabel.timing(:estimated) %></span>
       <span
         :if={not @row.held}
         class="widget-due__unheld"
