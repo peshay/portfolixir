@@ -15833,7 +15833,8 @@ a.widget__menu-option {
   position: absolute;
   top: calc(100% + var(--space-1));
   left: var(--space-2);
-  z-index: 45;
+  /* Under the bar at the foot and the one at the top: it covers no button. */
+  z-index: 29;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -22442,6 +22443,12 @@ dialog.widget-add {
   order: 1;
   flex: 1 1 16rem;
   margin-left: var(--space-2);
+}
+
+/* The last widget's note hangs under it: at the page's end it stands over the
+   bar, in two lines and „Rückgängig“. */
+.dashboard-grid[data-editing="true"]:has(.widget__note.is-shown) {
+  margin-bottom: calc(2 * var(--space-8));
 }
 
 /* A control the keyboard reaches stops over the bar, not under it. */
