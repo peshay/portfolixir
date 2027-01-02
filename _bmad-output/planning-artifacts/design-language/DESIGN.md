@@ -14325,6 +14325,9 @@ Each asks the width of its own place with a container query, never the window's.
     the table (`table_from`, the tile's width in px); until then it is the list.
     Where the figures decide it, `table_from/1` adds up what `figure_width/3` and
     `words_width/1` give for each column.
+  - **A name and its figures share one line**, the name's first, in both forms:
+    what a finger needs over and under a name is the figures' pad too, so a line
+    of 35 px is one of 45 under a finger and nothing in it moves.
   - **One table in both forms**: no figure stands twice, and a screen reader
     meets rows with a head and each figure with its column's name.
   - **A detail** (`detail`), where an entry has more figures than a table of
@@ -14361,8 +14364,10 @@ Each asks the width of its own place with a container query, never the window's.
   column. Nothing opens: every row has all it says.
 - **The gates**: `test/browser/figure_parts.js` measures the components at eight
   widths in both fonts. `test/browser/figure_edges.js` measures every widget in
-  every size at three: the figures of a group at one right edge, no two figures in
-  one text, no hyphen for a minus, nothing cut and nothing beside its tile.
+  every size at three, and the folding phone's two again under a finger: the
+  figures of a group at one right edge, a name and its figures on one line (2 px),
+  no two figures in one text, no hyphen for a minus, nothing cut and nothing
+  beside its tile.
   `test/invariants/displayed_units_test.exs` reads the web layer's source and both
   catalogues: a figure's unit and its minus come from `PortfolixirWeb.Format`, and
   a message takes the figure with its unit. What does not keep the rules
