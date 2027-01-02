@@ -70,13 +70,15 @@ async function pinned(page, label, table, { follows = true } = {}) {
 }
 
 // Every figure of the page, in a table's head, a cell or a field: at the
-// right edge, in digits of one width.
+// right edge, in digits of one width. A page that reads left to right ends
+// there, so `end` is that edge too.
 function figures(page, label, kinds = ["th.num", "td.num"]) {
   return row(page, "cells", label, (kinds) =>
     kinds.flatMap((kind) => {
       const cells = layout.all(kind);
       if (cells.length === 0) return ["no " + kind + " is shown"];
-      return cells.flatMap((cell) => layout.differs(cell, { textAlign: "right", fontVariantNumeric: "tabular-nums" }).map((finding) => kind + " „" + layout.words(cell) + "“: " + finding)).slice(0, 5);
+      const right = (cell) => (getComputedStyle(cell).direction === "ltr" && getComputedStyle(cell).textAlign === "end" ? "end" : "right");
+      return cells.flatMap((cell) => layout.differs(cell, { textAlign: right(cell), fontVariantNumeric: "tabular-nums" }).map((finding) => kind + " „" + layout.words(cell) + "“: " + finding)).slice(0, 5);
     }), kinds);
 }
 
@@ -124,7 +126,7 @@ async function cashflow(page) {
   await open(page, "/dashboards/" + ids.cashflow);
   await signs(page, "the closed trades", ["is-positive", "is-negative"]);
   await row(page, "cells", "a trade's missing return", () => {
-    const dashes = layout.all(".trade-list .matrix-zero");
+    const dashes = layout.all("[data-widget-kind='realized_gains'] .entries .matrix-zero");
     if (dashes.length === 0) return ["every trade has one"];
     return dashes.flatMap((dash) => layout.differs(dash, { color: "var(--color-text-muted)" }));
   });
