@@ -58,14 +58,11 @@ defmodule PortfolixirWeb.RiskLiveTest do
     risk = Risk.for_portfolio(world.portfolio.id)
     view = open(conn, "/risk")
 
-    metric = &text(view, "#risk-metrics [data-role='risk-metric-#{&1}'] strong")
+    metric = &text(view, "#risk-metrics [data-role='risk-metric-#{&1}'] dd[data-figure]")
     year = &risk.metrics[&1]["365d"].value
 
-    # The unit is a part of its own beside the large figure.
-    assert metric.("volatility") == Format.percent(year.(:volatility)) <> " %"
-
-    assert metric.("max-drawdown") ==
-             Format.plain_signed_decimal(Decimal.mult(year.(:max_drawdown), 100), 1) <> " %"
+    assert metric.("volatility") == Format.percentage(year.(:volatility))
+    assert metric.("max-drawdown") == Format.signed_percentage(year.(:max_drawdown))
 
     assert metric.("risk-adjusted-return") ==
              Format.plain_decimal(year.(:risk_adjusted_return), 2)
@@ -117,7 +114,7 @@ defmodule PortfolixirWeb.RiskLiveTest do
     german = conn |> german() |> open("/risk")
 
     for {language, view, selector, sentences} <- [
-          {"English", english, "#risk-metrics .section-title > h2", ["Portfolio metrics"]},
+          {"English", english, "#risk-metrics .section-title > h2", ["Risk figures"]},
           {"English", english, "#{caps} .section-title > h2", ["Asset-class caps"]},
           {"English", english, tip.("#policy-rules"),
            [

@@ -98,7 +98,7 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
   # so that I see at once what the latest fall did to what I hold.
   #
   # Acceptance criteria:
-  # - The section sits after „Kennzahlen des Portfolios“ (P1).
+  # - The section sits after „Risiko-Kennzahlen“ (P1).
   # - One bar of labelled controls, the window's select its first control
   #   (P2), then the list and the universe.
   # - It opens on the newest window (P4), „Im Depot“ (P3) and Verlierer,

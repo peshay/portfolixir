@@ -56,7 +56,7 @@ sein Link hält ihn ganz.
 Seit Sprint 38 zeichnen die großen Widgets mit einem Chart und die der
 Vorlage „Überblick“ ihre ganze Größe: eine Zahl und ihre Begleiter über dem
 Verlauf, der Tabelle oder der Liste, die die Kachel füllt; seit Sprint 39
-auch „Abstand zum Hoch“ L und „Kennzahlen des Portfolios“ M.
+auch „Abstand zum Hoch“ L und „Risiko-Kennzahlen“ M.
 
 ## Auf einem Telefon
 
@@ -1043,11 +1043,11 @@ werden im Dialog der Seite Risiko angelegt und geändert: **Regeln bearbeiten
 <figcaption>Zeile</figcaption>
 </figure>
 
-## Kennzahlen des Portfolios
+## Risiko-Kennzahlen
 
 `key_figures` · Größen M, Zeile
 
-Die Kennzahlen des Portfolios über ein Jahr: die
+Die Risiko-Kennzahlen über ein Jahr: die
 annualisierte Volatilität, der größte Rückgang mit seinen Daten, die
 risikobereinigte Rendite und die höchste Korrelation der größten
 Positionen; unter ihrem Minimum sagt eine Kennzahl, was sie hatte und
@@ -1063,7 +1063,7 @@ nebeneinander den größten Rückgang und die risikobereinigte Rendite;
 <figure class="widget-gallery">
 <picture>
 <source srcset="/assets/widgets/key_figures-m-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/key_figures-m-light.png 2x" src="/assets/widgets/key_figures-m-light.png" alt="Kennzahlen des Portfolios in M" loading="lazy">
+<img srcset="/assets/widgets/key_figures-m-light.png 2x" src="/assets/widgets/key_figures-m-light.png" alt="Risiko-Kennzahlen in M" loading="lazy">
 </picture>
 <figcaption>M</figcaption>
 </figure>
@@ -1071,7 +1071,7 @@ nebeneinander den größten Rückgang und die risikobereinigte Rendite;
 <figure class="widget-gallery">
 <picture>
 <source srcset="/assets/widgets/key_figures-row-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/key_figures-row-light.png 2x" src="/assets/widgets/key_figures-row-light.png" alt="Kennzahlen des Portfolios in Zeile" loading="lazy">
+<img srcset="/assets/widgets/key_figures-row-light.png 2x" src="/assets/widgets/key_figures-row-light.png" alt="Risiko-Kennzahlen in Zeile" loading="lazy">
 </picture>
 <figcaption>Zeile</figcaption>
 </figure>

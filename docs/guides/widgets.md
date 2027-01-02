@@ -52,7 +52,7 @@ Only a name (a security's, a category's, a crash window's) may end in
 Since Sprint 38 the large widgets with a chart, and those of the template
 "Overview", draw their whole size: a figure and its companions above the
 course, the table or the list, which fills the tile; since Sprint 39
-"Distance to high" L and "Portfolio metrics" M do too.
+"Distance to high" L and "Risk figures" M do too.
 
 ## On a phone
 
@@ -995,11 +995,11 @@ page's dialog: **Edit rules →** leads there.
 <figcaption>Row</figcaption>
 </figure>
 
-## Portfolio metrics
+## Risk figures
 
 `key_figures` · sizes M, Row
 
-The portfolio metrics over one year: the annualized
+The risk figures over one year: the annualized
 volatility, the maximum drawdown with its dates, the risk-adjusted return
 and the highest correlation of the largest positions; below its minimum a
 metric says what it had and needed, never a number. **M** the volatility as its
@@ -1014,7 +1014,7 @@ under it; **Row** all four with the basis line.
 <figure class="widget-gallery">
 <picture>
 <source srcset="/assets/widgets/key_figures-m-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/key_figures-m-light.png 2x" src="/assets/widgets/key_figures-m-light.png" alt="Portfolio metrics at M" loading="lazy">
+<img srcset="/assets/widgets/key_figures-m-light.png 2x" src="/assets/widgets/key_figures-m-light.png" alt="Risk figures at M" loading="lazy">
 </picture>
 <figcaption>M</figcaption>
 </figure>
@@ -1022,7 +1022,7 @@ under it; **Row** all four with the basis line.
 <figure class="widget-gallery">
 <picture>
 <source srcset="/assets/widgets/key_figures-row-dark.png 2x" media="(prefers-color-scheme: dark)">
-<img srcset="/assets/widgets/key_figures-row-light.png 2x" src="/assets/widgets/key_figures-row-light.png" alt="Portfolio metrics at Row" loading="lazy">
+<img srcset="/assets/widgets/key_figures-row-light.png 2x" src="/assets/widgets/key_figures-row-light.png" alt="Risk figures at Row" loading="lazy">
 </picture>
 <figcaption>Row</figcaption>
 </figure>

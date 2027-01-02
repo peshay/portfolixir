@@ -19,7 +19,7 @@ it: **Edit rules →** there opens the page in the view the dashboard shows.
 
 At the top are your **Own rules** — the caps, floors and bands you set —
 with what they find, breached and undetermined ones first. Below come the
-**Portfolio metrics** over one year (volatility, maximum drawdown,
+**Risk figures** over one year (volatility, maximum drawdown,
 risk-adjusted return, the highest correlation), then **Crashes**: the
 market's falls side by side with your securities in them, and for one fall
 the securities that fell furthest, rose or recovered best, beside a crash
@@ -28,7 +28,7 @@ their thresholds, the **Concentration (HHI)** with its band, any
 **Asset-class caps**, and, behind a disclosure, the **Correlations** of the
 largest positions.
 
-{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the portfolio metrics." caption="Breached and undetermined rules come first; a rule's name opens its dialog." %}
+{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the risk figures." caption="Breached and undetermined rules come first; a rule's name opens its dialog." %}
 
 ## What you can do
 
@@ -74,7 +74,7 @@ The page **Risk** shows two things that answer one question
   The agent's rules are in force like yours; the word only says who drew the
   line. How to write, read, change and end a rule, step by step, is in the
   [Own Rules Guide](/guides/own-rules.html).
-- **Portfolio metrics**, one year: the annualized **volatility**, the
+- **Risk figures**, one year: the annualized **volatility**, the
   **maximum drawdown** with the day it started, its low and the day it
   recovered, the **risk-adjusted return** (at a risk-free rate of 0 it is
   return per unit of risk), and the highest **correlation** among the largest
@@ -83,7 +83,7 @@ The page **Risk** shows two things that answer one question
   and a holder on the same prices read the same risk. A figure without enough
   history says **"not computable"** with how many observations it had and how
   many it needs, instead of showing a number it cannot stand behind.
-- **Crashes**, after the portfolio metrics: the dips and crashes a benchmark
+- **Crashes**, after the risk figures: the dips and crashes a benchmark
   of your choice went through, compared in one table, and for each the
   securities that fell furthest, rose and recovered best; described under
   [Crashes](#crashes) below.

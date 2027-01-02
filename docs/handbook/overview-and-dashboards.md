@@ -759,7 +759,7 @@ full size already.
 - **What it shows** is the widget's full form, which the catalogue names
   for each widget (`full_form` in `GET /api/v1/widgets`): its "Row" where
   it has one, else its largest size. **Performance**, **Sale review**,
-  **Contribution by position**, **Portfolio metrics**, **Concentration
+  **Contribution by position**, **Risk figures**, **Concentration
   risk**, **Key figures**, **Cash accounts**, **Dips and crashes** and
   **Bitcoin cycle** open their section;
   **Total value**, **Data quality**, **Off target**, **Tops and flops** and

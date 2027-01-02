@@ -167,7 +167,7 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #   footer note #1358 found clamped at 393 px, a fourth the new M's of
   #   „Datenqualität“, „Fällig“, „Abseits des Ziels“ and „Tops und Flops“,
   #   Sprint 34 C3, a fifth the M's with companions, „Gesamtwert“,
-  #   „Kennzahlen“ and „Snapshots“, C4, and „Kennzahlen des Portfolios“,
+  #   „Kennzahlen“ and „Snapshots“, C4, and „Risiko-Kennzahlen“,
   #   Sprint 39 R3), at those windows and at
   #   393 x 852, in Inter and in DejaVu Sans: no drawn element inside a
   #   tile, „Zeile“ included, is wider than its box where its overflow is

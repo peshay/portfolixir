@@ -1705,13 +1705,14 @@ li + li {
   padding: 0 var(--space-3) var(--space-3);
 }
 
-/* Not-computable value in a stat card (UX-DR20 / issue 671): a quiet muted
-   dash, never at value weight — a stable input may rest in this state, so it
-   must not look like a state in flight. */
+/* A figure that is not computable (UX-DR20 / issue 671): quiet and muted,
+   never at value weight — a stable input may rest in this state, so it must
+   not look like a state in flight. */
 .stat-empty {
   color: var(--color-text-muted);
-  font-size: 16px;
-  line-height: 1;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: normal;
 }
 
 /* The comparison's findings as one stacked data-note region (issue 671). */
@@ -9928,25 +9929,10 @@ a.sidebar-version__text:hover {
 }
 
 /* ===== KPI band (issue 797, review C1 variant A) ===== */
-/* Four figures at half height; the currency is a small suffix so a value
-   never wraps, and a card's second figure is a sub-line (DESIGN.md →
-   Amendment 2026-09-12 → Value suffix; Components → KPI band). Under 720 px
-   the cards pair up, as the 390 px mockup shows. The tier of full-size lead
-   cards above them went with the pages Wealth and Cash flow (issue 1620). */
+/* A section of figures and the line under them; the figures are a grid of
+   `Figures.key_figures/1` (Sprint 46). */
 .kpi-band {
   gap: var(--space-4);
-}
-
-.kpi-band__support {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-
-@media (max-width: 720px) {
-  .kpi-band__support {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* The card reserves its footprint (UX-DR20) while the value is still
@@ -10055,12 +10041,10 @@ a.sidebar-version__text:hover {
   color: var(--color-text-muted);
 }
 
-/* Not-computable inside a stat card or the summary line (DESIGN.md → Value
-   slot): the quiet muted dash, never at value weight, so "cannot be computed"
-   is told apart from "still computing" at a glance. The selectors carry the
-   element because `.stat strong` and `.kpi-summary strong` would otherwise
-   win on specificity. */
-.stat strong.stat-empty,
+/* Not-computable inside the summary line (DESIGN.md → Value slot): the quiet
+   muted dash, never at value weight, so "cannot be computed" is told apart
+   from "still computing" at a glance. The selector carries the element because
+   `.kpi-summary strong` would otherwise win on specificity. */
 .kpi-summary strong.stat-empty {
   color: var(--color-text-muted);
   font-size: 16px;
@@ -11131,10 +11115,9 @@ dialog.booking-drawer {
 }
 
 /* ===== Risk (Sprint 14 D-2, pick E1-A) =====
-   Board: ux-design-2026-09-20/01-wealth-risk-surface. The four metric cards
-   reuse `.kpi-band__support` + `.stat--compact`, the Top-N reuses
-   `.data-table`, the correlation matrix the chart-as-table disclosure; only
-   the HHI scale and the danger badge are new. */
+   Board: ux-design-2026-09-20/01-wealth-risk-surface. The HHI scale and the
+   danger badge; the figures are `Figures.key_figures`, the largest names
+   `Figures.measured`. */
 .badge--danger {
   background: var(--color-danger-soft);
   color: var(--color-danger);
@@ -19190,23 +19173,9 @@ th .table-sort.dips-sort {
   font-size: var(--widget-figure-secondary);
 }
 
-/* „nicht berechenbar“ stays the quiet muted sentence (UX-DR20), never at
-   a figure's size or weight. */
-.dashboard-widget .stat strong.stat-empty {
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
 /* „Klumpenrisiko“: the HHI is the widget's one figure. */
 .dashboard-widget .stat.risk-hhi strong {
   font-size: var(--widget-figure-s);
-}
-
-/* „Kennzahlen des Portfolios“: the basis line under the four figures
-   keeps the body's gap, not glued to them. */
-.dashboard-widget .kpi-band__support + .summary-basis {
-  margin-top: var(--space-2);
 }
 
 /* A table or a chart in a widget stands on the surface, its rows on

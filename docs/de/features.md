@@ -263,7 +263,7 @@ was vorher stand. Die Nachschlage-Seiten
 
 {% include screenshot.html name="lookup-audit-journal" alt="Das Audit-Journal mit seinen Filtern über der Liste der Einträge, die neuesten zuerst." caption="Das Journal: jede Änderung, die neueste zuerst, gefiltert nach dem, was du suchst." %}
 
-{% include screenshot.html name="lookup-risk" alt="Die Seite Risiko mit den eigenen Regeln und ihren Befunden über den Kennzahlen des Portfolios." caption="Deine eigenen Regeln und ihre Befunde, über den Risikokennzahlen mit der Reihe, über die sie gemessen sind." %}
+{% include screenshot.html name="lookup-risk" alt="Die Seite Risiko mit den eigenen Regeln und ihren Befunden über den Risiko-Kennzahlen." caption="Deine eigenen Regeln und ihre Befunde, über den Risikokennzahlen mit der Reihe, über die sie gemessen sind." %}
 
 ### Zahlen, die sagen, wie sie berechnet wurden
 

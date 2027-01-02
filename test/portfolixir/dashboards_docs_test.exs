@@ -745,7 +745,7 @@ defmodule Portfolixir.DashboardsDocsTest do
          "The **values** stand beside the chart",
          "A **signed bar**",
          "In the **privacy mode** an axis of amounts keeps its lines and shows no value.",
-         "since Sprint 39 \"Distance to high\" L and \"Portfolio metrics\" M do too",
+         "since Sprint 39 \"Distance to high\" L and \"Risk figures\" M do too",
          # „Dips und Crashes“ as a list of falls (Sprint 46 C2).
          "a bar in two parts on one scale for the list",
          "the dates of the high, the low and the recovery",
@@ -766,7 +766,7 @@ defmodule Portfolixir.DashboardsDocsTest do
          "Die **Werte** stehen neben dem Chart",
          "Ein **Balken mit Vorzeichen**",
          "Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und zeigt keinen Wert.",
-         "seit Sprint 39 auch „Abstand zum Hoch“ L und „Kennzahlen des Portfolios“ M",
+         "seit Sprint 39 auch „Abstand zum Hoch“ L und „Risiko-Kennzahlen“ M",
          "als zweiteiliger Balken auf einer Skala für die Liste",
          "die Daten von Hoch, Tief und Erholung",
          "Einer, der noch läuft, sagt das und hat keine Erholung",

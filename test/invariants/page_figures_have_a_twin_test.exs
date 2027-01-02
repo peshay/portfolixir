@@ -562,12 +562,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "the performance read's cumulative TTWROR (a fraction) as the percent the " <>
         "chart draws in TTWROR mode",
     {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
-     "PortfolixirWeb.Dashboard.Widgets.RiskLens.metrics/1"} =>
-      "the risk read's risk_free_rate (a fraction) as the percent its sub-line " <>
-        "prints (in its template)",
-    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
-     "PortfolixirWeb.Dashboard.Widgets.RiskLens.negative?/1"} =>
-      "a fraction as a percent, to decide the sign the house format prints",
+     "PortfolixirWeb.Dashboard.Widgets.RiskLens.ratio_line/1"} =>
+      "the risk read's risk_free_rate (a fraction) as the percent its line prints",
     {"lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex",
      "PortfolixirWeb.Dashboard.Widgets.SnapshotComparison.percent_change/1"} =>
       "the snapshot comparison read's index (base 1) as the change in percent, " <>

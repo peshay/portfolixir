@@ -235,7 +235,7 @@ pages [Audit journal](/handbook/audit-journal.html) and
 
 {% include screenshot.html name="lookup-audit-journal" alt="The Audit journal with its filters above a list of entries, the newest first." caption="The journal: every change, the newest first, filtered by what you look for." %}
 
-{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the portfolio metrics." caption="Your own rules and their findings, over the risk metrics with the series they are measured on." %}
+{% include screenshot.html name="lookup-risk" alt="The Risk page with the own rules and their findings above the risk figures." caption="Your own rules and their findings, over the risk metrics with the series they are measured on." %}
 
 ### Figures that say how they were computed
 

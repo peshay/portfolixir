@@ -286,9 +286,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
         figure: Format.percentage(volatility),
         line: "Volatilität p. a. · tägliche Renditen · 1J",
         companions: %{
-          "risk-m-max-drawdown" =>
-            {"Max. Rückgang",
-             Format.in_percent(Format.plain_signed_decimal(Decimal.mult(drawdown, 100), 1))},
+          "risk-m-max-drawdown" => {"Max. Rückgang", Format.signed_percentage(drawdown)},
           "risk-m-risk-adjusted-return" =>
             {"Risikoadjustierte Rendite", Format.plain_decimal(risk_adjusted, 2)}
         }

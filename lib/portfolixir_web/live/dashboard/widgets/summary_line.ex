@@ -4,7 +4,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
   ADR-0062's amendment of 2026-11-25, point 3; planning board
   `ux-design-2026-11-25-sprint32/02` ②): the summary line that heads
   the template „Allokation & Ziele“ (#797). It is not „Kennzahlen“
-  (`wealth_key_figures`) nor „Kennzahlen des Portfolios“ (Risk's).
+  (`wealth_key_figures`) nor „Risiko-Kennzahlen“ (Risk's).
 
   Its figures: the total incl. cash and the cash quote of the view
   valuation (`Portfolixir.Portfolios.Valuation.for_view/2`, `GET
