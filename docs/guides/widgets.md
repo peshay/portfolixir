@@ -611,38 +611,41 @@ the comparison could not value and left out.
 
 `allocation_drift` · sizes L
 
-Actual and target as two share bars, each part in its category's colour
-and as wide as its weight; under them each top-level category of the
-steering tree and cash: actual and target weight, the drift, and in the
-column "≈ to target" the amount that would close the gap, muted for a drift
-under ±5 pp — arithmetic for display, never an order. Where the widget is
-560 px wide or more, a bar stands beside each drift. Without an active plan
-the table of actual weights stands alone.
+Each top-level category of the steering tree and cash, the widest drift
+first, whichever side it is on: actual and target weight, the drift, bold
+from ±5 pp on, and in the column "≈ to target" the amount that would close the
+gap, without cents, the exact one in its tooltip — arithmetic for display,
+never an order. Under each row a bar is the actual weight, the stroke on it
+the target, and the lighter part between them the drift. The note under the
+rows names the one scale they share, "scale 0 to 50%". Without an active plan
+the actual weights stand alone with their bars.
 
 **A category opens in place** (Sprint 43). A name with "›" has something
 below it: press it, and the table shows its subcategories and the
 securities that stand right in it, down to the last level. The line above
 the table names the category with its actual weight and its target and leads
-back, one level at a time. The two share bars belong to the top level.
+back, one level at a time.
 
-**A security's row** gives the units to the target and, on a line under
-them, what they rest on: the amount, the price of one unit and that price's
-date. "pro rata" in front marks a security without a target of its own: its
-amount is its share, by value, of the category's drift. Without a price the
-line says "no price", without the rate to value it "no exchange rate", and no
-units stand in the row.
+**A security's row** gives its amount to the target like a category's and, on
+a line under it, the units that are and what they rest on: the price of one
+unit and that price's date. "pro rata" in front marks a security without a
+target of its own: its amount is its share, by value, of the category's
+drift. Without a price the line says "no price", without the rate to value it
+"no exchange rate", and it names no units.
 
 **A category far off target that no row shows** is named under the table,
 from ±5 pp on, the widest first, with the count of the others: "Not listed
 here, at ±5 pp or more: Platforms -9.0 pp · 2 more".
 
-**A tile draws whole rows only**, on every level: up to eight categories, or
+**A plan whose targets add up to more than 100%** says so in the footer's
+warning, "Σ target top level 105.0% – over 100%": no portfolio can reach it.
+
+**A tile draws whole rows only**, on every level: up to six categories, or
 four securities with their line. What it leaves out it counts, "4 of 12
 rows", and **Show all rows** beside it leads to the
-[full size](#the-full-size), which draws them all. Cash keeps its row, and
-the bars draw every row's part. Which level is open
-belongs to the page: it is never stored, and a page opened anew starts at
-the top.
+[full size](#the-full-size), which draws them all. Cash keeps its row. Which
+level is open belongs to the page: it is never stored, and a page opened anew
+starts at the top.
 
 **Source:**
 

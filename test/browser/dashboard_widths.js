@@ -1278,14 +1278,14 @@ async function narrowWalk(browser, dashboards) {
         });
       });
       await resize(wide, WIDE);
-      // „Allokation und Drift“ holds an amount of seven digits with its
-      // „EUR“ in either font (the polish list's line on it: a large amount
-      // ran past its column in DejaVu Sans): the first row's amount drawn as
-      // such, then measured with the rest below.
+      // „Allokation und Drift“ holds an amount of seven digits in either
+      // font (the polish list's line on it: a large amount ran past its
+      // column in DejaVu Sans): the first row's amount drawn as such, then
+      // measured with the rest below.
       const probed = await wide.evaluate(() => {
-        const amount = document.querySelector("[data-role='allocation-drift-row'] [data-role='drift-arithmetic'] .num");
+        const amount = document.querySelector("[data-role='allocation-drift-row'] [data-role='drift-to-target'] .whole-amount__brief");
         if (!amount) return null;
-        amount.textContent = "−1.234.567,89";
+        amount.textContent = "−1.234.567";
         return amount.closest(".dashboard-widget").id;
       });
       if (probed) measured.probed.push(where);
@@ -1816,7 +1816,7 @@ async function attack(browser) {
   // first row of „Allokation und Drift“ given an amount of 120 digits,
   // which spills past the tile.
   const spilled = await wide.evaluate(() => {
-    const amount = document.querySelector("[data-role='allocation-drift-row'] [data-role='drift-arithmetic'] .num");
+    const amount = document.querySelector("[data-role='allocation-drift-row'] [data-role='drift-to-target'] .whole-amount__brief");
     if (!amount) return null;
     amount.textContent = "9".repeat(120);
     return amount.closest(".dashboard-widget").id;
@@ -2510,9 +2510,8 @@ function stackRules(page, at, { full = false } = {}) {
 // table or list under the plot). Answers {errors, measured}.
 //
 // - Its blocks — every plot (`.chart-plot`, `.chart-frame`,
-//   `.stack-figure__chart`, `.widget-cycle__plot`, `.sunburst-figure`,
-//   `.drift-shares`), table and list (`table`, `ul`, `ol`, `dl`) of its
-//   body, the outermost of each nest, a screen reader's 1 px box left out
+//   `.stack-figure__chart`, `.widget-cycle__plot`, `.sunburst-figure`),
+//   table and list (`table`, `ul`, `ol`, `dl`) of its body, the outermost of each nest, a screen reader's 1 px box left out
 //   — stand one under another: no two share a line (their vertical
 //   extents overlap by more than SLACK). Every pair is held, so two lists
 //   side by side („Höchste“ beside „Niedrigste“) are named as a plot beside
@@ -2521,7 +2520,7 @@ function stackRules(page, at, { full = false } = {}) {
 //   the flow and, where one is the wide form (`.widget__wide`), that
 //   form's — the two levels a kind's full form puts its slots on (a figure
 //   and its line straight in the tile, or in the wide form as „Gesamtwert“
-//   does; „Allokation und Drift“'s bars, table and rows in it). Each spans
+//   does; „Allokation und Drift“'s rows and their note in it). Each spans
 //   its parent's content width (± SLACK) and starts below the one before.
 //   A slot nested deeper is a part's own business, held by the blocks.
 function arrangeRules(page, at, { full = false } = {}) {
@@ -2529,7 +2528,7 @@ function arrangeRules(page, at, { full = false } = {}) {
     ({ at, full, slack }) => {
       const errors = [];
       let measured = 0;
-      const PLOTS = ".chart-plot, .chart-frame, .stack-figure__chart, .widget-cycle__plot, .sunburst-figure, .drift-shares";
+      const PLOTS = ".chart-plot, .chart-frame, .stack-figure__chart, .widget-cycle__plot, .sunburst-figure";
       const BLOCKS = PLOTS + ", table, ul, ol, dl";
       const drawn = (e) => {
         if (e.getClientRects().length === 0 || !e.checkVisibility({ visibilityProperty: true })) return false;
@@ -3312,7 +3311,7 @@ async function fullAttack(browser, starters) {
     // The S41 closing act, gate lens, finding 2: at 834 px „Tops und
     // Flops“' halves side by side, „Bitcoin-Zyklus“' parts beside its
     // picture, „Gesamtwert“'s parts in two columns, and „Allokation und
-    // Drift“'s share bars beside its table.
+    // Drift“'s note beside its rows.
     if (width === 834) {
       const arranged = await attackStyle(
         page,
@@ -3320,8 +3319,7 @@ async function fullAttack(browser, starters) {
           "[data-walk-attack='halves'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }",
           "[data-walk-attack='bands'] { display: grid !important; grid-template-columns: 16rem minmax(0, 1fr) !important; }",
           "[data-walk-attack='columns'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }",
-          "[data-walk-attack='shares'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; align-items: start !important; }",
-          "[data-walk-attack='shares'] > .widget-drift-table { grid-column: 2 !important; grid-row: 1 / span 4 !important; }"
+          "[data-walk-attack='noted'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; align-items: start !important; }"
         ].join("\n"),
         () => {
           const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']");
@@ -3339,7 +3337,7 @@ async function fullAttack(browser, starters) {
             case "total_value":
               return mark("columns", tile);
             case "allocation_drift":
-              return mark("shares", tile.querySelector(":scope > .widget__wide"));
+              return mark("noted", tile.querySelector(":scope > .widget__wide"));
             default:
               return {};
           }

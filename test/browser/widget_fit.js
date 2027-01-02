@@ -69,8 +69,8 @@ function measure(question) {
   }
 
   if (question === "bars") {
-    for (const table of document.querySelectorAll("[data-widget-kind='allocation_drift'] .widget-drift-table")) {
-      const bars = [...table.querySelectorAll(".drift-bar")].filter(shown).map((bar) => bar.getBoundingClientRect());
+    for (const table of document.querySelectorAll("[data-widget-kind='allocation_drift'] .drift-list")) {
+      const bars = [...table.querySelectorAll(".target-bar")].filter(shown).map((bar) => bar.getBoundingClientRect());
       rows += bars.length;
       for (const bar of bars) {
         if (Math.abs(bar.left - bars[0].left) > 0.5 || Math.abs(bar.width - bars[0].width) > 0.5) {
@@ -115,7 +115,7 @@ function measure(question) {
 // Each question's rule broken by a style of the page's: the walk has to name it.
 const BREAKS = {
   ring: ".sunburst-centre__value { font-size: 34px !important }",
-  bars: ".widget-drift-table tr:nth-child(2) .drift-bar { flex: none !important; width: 31px !important; min-width: 0 !important }",
+  bars: ".drift-list tr:nth-child(2) .target-bar { width: 31px !important }",
   dates: ".chart-plot__date { font-size: 60px !important; display: block !important }",
   feet: ".widget--s > .widget__foot > span > * { position: relative; top: 30px }"
 };

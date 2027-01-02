@@ -484,8 +484,8 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   # Acceptance criteria:
   # - „Datenqualität“: a list, each finding a row with its one link, and no
   #   red note.
-  # - „Allokation und Drift“: „≈ zum Soll“ as the last column, the amounts in
-  #   its cells and nowhere else.
+  # - „Allokation und Drift“: a row per category and cash, its figures in
+  #   columns whose units stand in the head, and its bar under them.
   # - „Tops und Flops“: a bar in every row of both rankings.
   # - „Bitcoin-Zyklus“: its plot with both analog bands, from the closes the
   #   page hands it.
@@ -498,14 +498,11 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     drift = tile(l, "allocation_drift", "L")
     heads = texts(drift, "[data-role='allocation-drift-table'] thead th")
-    assert List.last(heads) == "≈ zum Soll"
-
-    assert Floki.find(
-             drift,
-             "[data-role='allocation-drift-row'] td [data-role='drift-arithmetic']"
-           ) != []
-
-    assert Floki.find(drift, "p[data-role='allocation-drift-arithmetic']") == []
+    assert heads == ["Kategorie", "Ist %", "Soll %", "Drift Pp", "≈ zum Soll EUR"]
+    rows = Floki.find(drift, "[data-role='allocation-drift-row']")
+    assert rows != []
+    assert length(Floki.find(rows, "[data-role='drift-to-target'] [title]")) == length(rows)
+    assert length(Floki.find(rows, "[data-role='target-bar']")) == length(rows)
 
     movers = tile(l, "movers", "L")
 

@@ -1697,11 +1697,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   defp stale_categories(allocation),
     do: for(row <- allocation.categories, row.has_stale, do: row.name)
 
-  defp plan_overshoot(%{has_plan: true, top_level_target_sum: %Decimal{} = sum}) do
+  @doc "What a plan's top-level targets sum to where it is more than the whole, else nil."
+  @spec plan_overshoot(map()) :: Decimal.t() | nil
+  def plan_overshoot(%{has_plan: true, top_level_target_sum: %Decimal{} = sum}) do
     if Decimal.gt?(sum, 1), do: sum
   end
 
-  defp plan_overshoot(_allocation), do: nil
+  def plan_overshoot(_allocation), do: nil
 
   defp rebalance_hint_parts(nil), do: nil
 

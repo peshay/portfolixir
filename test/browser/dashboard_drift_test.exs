@@ -159,7 +159,7 @@ defmodule PortfolixirWeb.Browser.DashboardDriftTest do
     for {broken, says} <- [
           {"high", "over the footer"},
           {"transparent", "transparent"},
-          {"column", "off „Actual“"},
+          {"column", "off „Actual %“"},
           {"scroll", "it stood at"},
           {"focus", "the focus stands on"}
         ] do
