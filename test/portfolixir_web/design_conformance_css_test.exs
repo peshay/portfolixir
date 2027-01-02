@@ -29,8 +29,6 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
     (".dashboard-widget .widget-distance-table tbody " <>
        "td:is(.widget-distance-table__high, .widget-distance-table__drawdown)") => @stacked,
     ".dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :is(td, th)" =>
-      @stacked,
-    ~s{.dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :is(td, th)} =>
       @stacked
   }
 
