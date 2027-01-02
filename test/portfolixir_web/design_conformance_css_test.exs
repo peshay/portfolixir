@@ -53,6 +53,7 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
     ".widget-allocation-switch select" => "as high as the switch beside it",
     ".liquidity-role-field select" => "a small choice inside a line of the accounts table",
     ".new-dashboard__name input" => "alone on its line, at the head of its dialog",
+    ".fall__name > button" => "a fall's name; its target is the whole entry it stands in",
     ".crash-benchmark-form select" => "alone on its line, its buttons under it",
     ~s(.recolor-label input[type="color"]) =>
       "without effect: the shared least height is above it, so the swatch is 34 px too",

@@ -24457,7 +24457,7 @@ html:has(.dashboard-footbar.is-editing) {
   font-variant-numeric: tabular-nums;
 }
 
-.fall.is-chosen {
+.fall[data-chosen] {
   border-radius: var(--radius-md);
   background: var(--color-bg-muted);
 }

@@ -311,7 +311,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
       more = "a[data-role='falls-more']"
 
       assert {size, texts(tile, more)} ==
-               {size, for(rest <- 6..3//-1, do: "#{rest} ältere zeigen")}
+               {size, for(rest <- 6..3//-1, do: "#{rest} ältere")}
 
       assert tile |> Floki.find(more) |> Floki.attribute("href") |> Enum.uniq() ==
                ["/dashboards/1?full=x"]
