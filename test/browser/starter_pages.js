@@ -79,15 +79,14 @@ async function inOrder(page, roots) {
 }
 
 // Of each finding of „Eigene Regeln“ inside `rootSelector` at a phone's
-// width: its line, and the text of every place it is seen in, the column
-// „Grenze“ or the words under the measured figure.
+// width: its line, and the text of every cell of it that is seen.
 async function findingLines(page, rootSelector) {
   await resize(page, PHONE);
   const findings = await page.evaluate((rootSel) => {
     const clean = (node) => node.textContent.replace(/\s+/g, " ").trim();
-    return Array.from(document.querySelectorAll(rootSel + " table.policy-findings-table tbody tr")).map((row) => ({
-      line: clean(row.querySelector(".policy-col-line")),
-      seen: Array.from(row.querySelectorAll(".policy-col-line, .policy-rule__line-sub"))
+    return Array.from(document.querySelectorAll(rootSel + " .measured tbody tr")).map((row) => ({
+      line: clean(row.querySelector(".measured__quiet")),
+      seen: Array.from(row.querySelectorAll(".measured__quiet"))
         .filter((node) => node.getClientRects().length > 0)
         .map(clean)
     }));

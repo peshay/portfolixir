@@ -457,9 +457,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
      "PortfolixirWeb.Dashboard.Widgets.SnapshotComparison.comparison_chart/1"} =>
       "the real series' change in percent as the float y of the overlay " <>
         "line; the cards and the table print the read's decimals",
-    {"lib/portfolixir_web/live/dashboard_live.ex",
-     "PortfolixirWeb.DashboardLive.drift_bar_width/2"} =>
-      "a drift bar's length against the worst alert's drift",
     {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
      "PortfolixirWeb.Portfolio.StackedChart.index_basis/1"} =>
       "the privacy mode's 100 % of the axis, the bands' total on the first day " <>

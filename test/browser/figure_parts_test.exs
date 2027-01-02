@@ -149,7 +149,33 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
           <:note :let={entry} given={&(&1.id == "interest")}>Zinsbuchungen ohne Wertpapier: Kontozinsen und Kupons, die ohne ihre Anleihe gebucht sind</:note>
         </Figures.entries>
       </article>
+      <%!-- Values against a line of their own: one line, a band, none read. --%>
+      <article :for={width <- [312, 563, 564, 1100]} class="dashboard-widget" data-measured-width={width} style={"width: #{width + 36}px"}>
+        <Figures.measured id={"measured-#{width}"} label="Regeln" name_label="Regel" rows={measured()} row_id={& &1.id} tag_label="Zustand">
+          <:name :let={row}><%= row.name %></:name>
+          <:note :let={row}><%= row.note %></:note>
+          <:figure :let={row} label="Gemessen %"><%= row.value && Format.percent(Decimal.new(row.value)) || "—" %></:figure>
+          <:figure :let={row} label="Grenze %" quiet><%= row.words %></:figure>
+          <:figure label="Abstand Pp" quiet under>3,4</:figure>
+          <:bar :let={row}>
+            <Figures.target_bar value={row.value && Decimal.new(row.value)} target={Enum.map(row.lines, &Decimal.new/1)} scale={Decimal.new("42")} />
+          </:bar>
+          <:tag :let={row}><span class="badge"><%= row.state %></span></:tag>
+        </Figures.measured>
+      </article>
       """
+    end
+
+    defp measured do
+      [
+        %{id: 1, name: "Technologieaktien im gesamten Bestand mit allen Konten", value: "18.1"}
+        |> Map.merge(%{lines: ["20"], words: "20,0", state: "eingehalten"})
+        |> Map.put(:note, "Gewicht der Kategorie Technologie, höchstens"),
+        %{id: 2, name: "Schwankung", value: "5", lines: ["10", "40"], words: "10,0 … 40,0"}
+        |> Map.merge(%{state: "verletzt", note: "Volatilität über ein Jahr, innerhalb"}),
+        %{id: 3, name: "Gold", value: nil, lines: ["10"], words: "10,0"}
+        |> Map.merge(%{state: "unbestimmt", note: "Gewicht der Kategorie Gold, mindestens"})
+      ]
     end
 
     defp sum(entries), do: entries |> Enum.map(& &1.value) |> Enum.reduce(&Decimal.add/2)
@@ -335,6 +361,26 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
   # so that each entry is read on the list's one scale.
   test "a bar and its stroke stand inside the track", %{found: found} do
     assert_answers(found, "bars")
+  end
+
+  # User story (Sprint 46, lane P; board 03 ⑥):
+  # As the operator with limits of my own,
+  # I want what each measured and its limit at two edges and every bar on one
+  # track,
+  # so that I see down the list which comes near its limit.
+  #
+  # Acceptance criteria:
+  # - Each column's figures and its head end at one right edge, and nothing is
+  #   cut or leaves the place.
+  # - Under 564 px the name stands left of the figures, a figure kept out of
+  #   their columns under them, the state under that, and the bar across the
+  #   whole place below; from there every figure has its column and the bars
+  #   stand in one of their own between the figures and the state.
+  # - A band has two strokes, and a row that could not be read has its line's.
+  test "measured figures and their limits end at two edges over bars of one track", %{
+    found: found
+  } do
+    assert_answers(found, "measured")
   end
 
   # User story (the story workflow's "a walk attacks itself"):

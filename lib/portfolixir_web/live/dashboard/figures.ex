@@ -62,6 +62,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     attr(:label, :string, required: true)
     attr(:line, :any, doc: "a line under it: what it is against, since when")
     attr(:tone, :atom, doc: "`Format.displayed_sign/2`'s answer, which colours it")
+    attr(:role, :string, doc: "the `data-role` of the figure with its label and line")
   end
 
   @doc """
@@ -78,7 +79,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     ~H"""
     <div class="figure-grid" {@rest}>
       <dl class="figure-grid__cells" aria-label={@label} data-narrow={@narrow} data-wide={@wide}>
-        <div :for={figure <- @figure} class="figure-grid__cell">
+        <div :for={figure <- @figure} class="figure-grid__cell" data-role={figure[:role]}>
           <dt><%= figure.label %></dt>
           <dd class={tone_class(figure[:tone])} data-figure><%= render_slot(figure) %></dd>
           <dd :if={figure[:line]} class="figure-grid__line"><%= figure.line %></dd>
@@ -406,8 +407,82 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     """
   end
 
+  attr(:id, :string, required: true)
+  attr(:label, :string, required: true, doc: "what is listed, for a screen reader")
+  attr(:name_label, :string, required: true, doc: "the head over the names: „Regel“")
+  attr(:rows, :list, required: true)
+  attr(:row_id, :any, required: true, doc: "a row to an id that stays its own over a sort")
+
+  attr(:tag_label, :string,
+    default: nil,
+    doc: "the head of the last column: „Stand“, „Wert EUR“; without it there is none"
+  )
+
+  attr(:row_attrs, :any, default: nil, doc: "a row to its element's further attributes")
+  attr(:rest, :global)
+
+  slot(:name, required: true, doc: "a row's name as it is drawn: text, a link, a button")
+  slot(:note, doc: "what stands under the name; an empty one takes no room")
+
+  slot :figure, required: true, doc: "a figure as it is drawn" do
+    attr(:label, :string, required: true, doc: "the column's head with its unit: „Anteil %“")
+    attr(:quiet, :boolean, doc: "whether it stands back: the line the value is measured against")
+
+    attr(:under, :boolean,
+      doc:
+        "whether it stands below the others, and its head below theirs, where there is no room " <>
+          "for its column"
+    )
+  end
+
+  slot(:bar, required: true, doc: "`target_bar/1`")
+  slot(:tag, doc: "the last column: the row's state or its amount")
+
+  @doc """
+  A list of values, each against a line of its own (board 03 ⑥): its target, its
+  limit, its threshold. A row is its name, the figures in columns and the bar;
+  from a place of 564 px the bar stands beside the figures, below it under
+  them, and the last column under the figures. Nothing opens: a name and the
+  note under it wrap.
+  """
+  def measured(assigns) do
+    beside = Enum.count(assigns.figure, &(not Map.get(&1, :under, false)))
+    columns = "--measured-figures: #{length(assigns.figure)}; --measured-beside: #{beside}"
+    assigns = assign(assigns, :style, columns)
+
+    ~H"""
+    <div id={@id} class="measured" data-role="measured" data-tagged={@tag_label != nil} style={@style} {@rest}>
+      <%!-- The roles are written out for the reason `entries/1` has. --%>
+      <table role="table" aria-label={@label}>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col"><%= @name_label %></th>
+            <th :for={figure <- @figure} role="columnheader" scope="col" class={["num", figure[:under] && "measured__under"]}><%= figure.label %></th>
+            <th :if={@tag_label} role="columnheader" scope="col" class="num measured__tag"><%= @tag_label %></th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr :for={row <- @rows} id={"#{@id}-#{@row_id.(row)}"} role="row" {(@row_attrs && @row_attrs.(row)) || %{}}>
+            <th role="rowheader" scope="row">
+              <span data-name-slot><%= render_slot(@name, row) %></span>
+              <span :if={@note != []} class="measured__note"><%= render_slot(@note, row) %></span>
+            </th>
+            <td :for={figure <- @figure} role="cell" class={["num", figure[:quiet] && "measured__quiet", figure[:under] && "measured__under"]} data-label={figure.label}><%= render_slot(figure, row) %></td>
+            <td aria-hidden="true" class="measured__bar"><%= render_slot(@bar, row) %></td>
+            <td :if={@tag_label} role="cell" class="num measured__tag"><%= render_slot(@tag, row) %></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
   attr(:value, :any, required: true, doc: "a `Decimal`, or nil for no bar")
-  attr(:target, :any, default: nil, doc: "the target or the limit, or nil for no stroke")
+
+  attr(:target, :any,
+    default: nil,
+    doc: "the target or the limit, the two ends of a band as a list, or nil for no stroke"
+  )
 
   attr(:scale, :any,
     required: true,
@@ -428,11 +503,11 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   meet it. It is for shares, which the privacy mode leaves on the page.
   """
   def target_bar(assigns) do
-    {bar, off, stroke} = parts(assigns)
-    assigns = assign(assigns, bar: bar, off: off, stroke: stroke)
+    {bar, off, strokes} = parts(assigns)
+    assigns = assign(assigns, bar: bar, off: off, strokes: strokes)
 
     ~H"""
-    <span class="target-bar" aria-hidden="true" data-role="target-bar" {@rest}><i :if={@bar} class="target-bar__value" style={"width: #{number(@bar)}%"}></i><i :if={@off} class="target-bar__difference" style={"left: #{number(@bar)}%; width: #{number(@off)}%"}></i><i :if={@stroke} class="target-bar__target" style={"left: #{number(@stroke)}%"}></i></span>
+    <span class="target-bar" aria-hidden="true" data-role="target-bar" {@rest}><i :if={@bar} class="target-bar__value" style={"width: #{number(@bar)}%"}></i><i :if={@off} class="target-bar__difference" style={"left: #{number(@bar)}%; width: #{number(@off)}%"}></i><i :for={stroke <- @strokes} class="target-bar__target" style={"left: #{number(stroke)}%"}></i></span>
     """
   end
 
@@ -453,15 +528,17 @@ defmodule PortfolixirWeb.Dashboard.Figures do
       else: Decimal.new(1)
   end
 
-  # Where the bar ends, how long the lighter part after it is and where the
-  # stroke stands, each in percent of the track or nil where it is not drawn.
+  # Where the bar ends, how long the lighter part after it is, nil where it is
+  # not drawn, and where the strokes stand, each in percent of the track.
   defp parts(%{scale: scale} = assigns) do
-    case {share(assigns.value, scale), share(assigns.target, scale)} do
-      {%Decimal{} = value, %Decimal{} = target} when assigns.difference ->
-        {Decimal.min(value, target), value |> Decimal.sub(target) |> Decimal.abs(), target}
+    strokes = for %Decimal{} = target <- List.wrap(assigns.target), do: share(target, scale)
 
-      {value, target} ->
-        {value, nil, target}
+    case {share(assigns.value, scale), strokes} do
+      {%Decimal{} = value, [target]} when assigns.difference ->
+        {Decimal.min(value, target), value |> Decimal.sub(target) |> Decimal.abs(), strokes}
+
+      {value, strokes} ->
+        {value, nil, strokes}
     end
   end
 

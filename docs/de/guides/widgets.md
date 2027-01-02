@@ -308,8 +308,10 @@ und wie viele weitere im Fuß.
 Die Kategorien, die ±5 pp oder mehr von ihrem Sollgewicht abweichen, auf
 jeder Ebene des Steuerungsbaums. **S** ihre Anzahl und die Schwelle; **M**
 ihre Anzahl, die Schwelle und der Plan sowie die drei größten Abweichungen
-in Prozentpunkten; **L** die Liste, jede mit ihrer Drift als Balken und in
-Geld.
+in Prozentpunkten; **L** die Liste, die größte Abweichung zuerst: jede mit
+einem Balken für das Ist-Gewicht, einem Strich für das Soll und der Drift
+heller dazwischen, dazu die Drift in Prozentpunkten und in Geld, ein Plus
+über dem Soll.
 
 **Quelle:**
 
@@ -1018,8 +1020,9 @@ Feld im Fokus.
 `own_rules` · Größen Zeile
 
 Ihre eigenen Regeln und ihre Befunde für die Ansicht
-des Widgets: verletzte und unbestimmte zuerst, jede mit den Worten der
-Regel neben dem gemessenen Wert und ihrer Linie; die Zählung steht oben;
+des Widgets: verletzte und unbestimmte zuerst, jede mit dem gemessenen Wert
+und ihrer Grenze in zwei Spalten und als Balken mit Strich; die Zählung
+steht oben;
 geplante Regeln, die beendeten hinter einer Aufklappung. Ein Befund sagt,
 auf welcher Seite der Linie eine Zahl liegt, nicht was zu tun ist. Regeln
 werden im Dialog der Seite Risiko angelegt und geändert: **Regeln bearbeiten
@@ -1103,8 +1106,9 @@ verlinkt.
 `top_holdings` · Größen Zeile
 
 Die größten Einzelwerte der Linse auf der steuerbaren Basis: jeder mit
-Anlageklasse, Wert und Gewicht und der allgemeinen Schwelle, über oder
-unter der er liegt — allgemeine Schwellen, nicht Ihre eigenen Regeln.
+Anlageklasse, Wert und Gewicht, das Gewicht als Balken mit einem Strich an
+der allgemeinen Schwelle, über oder unter der er liegt — allgemeine
+Schwellen, nicht Ihre eigenen Regeln.
 
 **Quelle:**
 
@@ -1151,8 +1155,9 @@ Zahl, ihr Band und die Skala; **Zeile** mit der Skalen-Zeile.
 `asset_class_limits` · Größen Zeile
 
 Die Obergrenzen je Anlageklasse — der Bildschirm setzt keine, also gibt
-es nichts zu überschreiten (Obergrenzen werden je Anfrage über die API
-gesetzt) — und die Korrelationen der größten Positionen hinter einer
+es nichts zu überschreiten: Obergrenzen werden je Anfrage über die API
+gesetzt, und eine eigene Grenze ist eine Regel, zu der **Regeln bearbeiten
+→** führt — und die Korrelationen der größten Positionen hinter einer
 Aufklappung.
 
 **Quelle:**

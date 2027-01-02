@@ -7,7 +7,7 @@ allocation: row
 
 allocation_drift: -
 
-asset_class_limits: row
+asset_class_limits: -
 
 bitcoin_cycle: -
 
@@ -43,9 +43,9 @@ monthly_returns: L row
 
 movers: -
 
-off_target: L
+off_target: -
 
-own_rules: row
+own_rules: -
 
 performance: row
 
@@ -73,7 +73,7 @@ tax_budget: -
 
 tax_statements: -
 
-top_holdings: row
+top_holdings: -
 
 total_value: -
 

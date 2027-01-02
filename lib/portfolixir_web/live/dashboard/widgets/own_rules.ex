@@ -22,8 +22,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
   finding says which side of the line a figure is on, not what to do.
 
   It draws one form in every width class (ADR-0062's amendment of
-  2026-12-13, point 1; Sprint 41 N2), the findings as rows under a tile
-  of 440 px (`widget--single-form`).
+  2026-12-13, point 1; Sprint 41 N2; `widget--single-form`): a finding is what
+  was measured against its line, with a bar (`Figures.measured/1`; the
+  amendment of 2027-01-01, board `ux-design-2027-01-01-sprint46/03` ⑥).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -37,6 +38,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
   alias Portfolixir.Portfolios.PolicyRules
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.ClassificationName
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens
   alias PortfolixirWeb.Format
@@ -166,17 +168,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
 
   attr(:findings, :map, required: true)
 
-  attr(:lead, :boolean,
-    default: true,
-    doc:
-      "the leading „·“ that follows the title on the tab's head; a widget, whose title stands in its frame's head, draws the line without it"
-  )
-
-  @doc "The findings counted: breached, undetermined, met."
+  @doc "The findings counted beside the tab's heading: breached, undetermined, met."
   def summary(assigns) do
     ~H"""
     <span class="section-head__meta" data-role="policy-rules-summary">
-      <%= if @lead do %>· <% end %><span data-role="policy-rules-counts"><%= ngettext("%{count} breached", "%{count} breached", @findings.summary.breached) %>
+      · <span data-role="policy-rules-counts"><%= ngettext("%{count} breached", "%{count} breached", @findings.summary.breached) %>
       · <%= ngettext("%{count} undetermined", "%{count} undetermined", @findings.summary.undetermined) %>
       · <%= ngettext("%{count} met", "%{count} met", @findings.summary.ok) %></span>
     </span>
@@ -196,7 +192,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
 
   @doc """
   The findings with the rules' words, the basis line, the scheduled rules
-  and the retired ones behind a disclosure.
+  and the retired ones behind a disclosure. The head of the figures names the
+  unit where every finding has the same one.
   """
   def body(assigns) do
     assigns =
@@ -204,6 +201,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
       |> assign(:retired, Enum.filter(assigns.rules, &(&1.status == :retired)))
       |> assign(:scheduled, Enum.filter(assigns.rules, &(&1.status == :scheduled)))
       |> assign(:rules_by_id, Map.new(assigns.rules, &{&1.id, &1}))
+      |> assign(:unit, unit(assigns.findings.findings))
+      |> assign(:scales, scales(assigns.findings.findings))
 
     ~H"""
     <%= if @findings.findings == [] do %>
@@ -211,59 +210,59 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
         <%= gettext("No rule in force for this view. A rule sets a line over a weight, a drift, the HHI or a portfolio metric; its finding says which side of the line the figure is on.") %>
       </p>
     <% else %>
-      <div class="data-table-wrapper">
-        <%!-- `data-rows`: in a dashboard section under 440 px each finding
-             is a row (Sprint 41 N2; board ux-design-2026-12-13-sprint41/02
-             A): the name and its state mark on one line, its words under
-             the name, the measured figure and the line as two pairs. --%>
-        <table class="data-table policy-findings-table risk-fit-table" id={@prefix <> "policy-findings"} data-rows>
-          <thead>
-            <tr>
-              <th><%= gettext("Rule") %></th>
-              <th class="num"><%= gettext("Measured") %></th>
-              <th class="num policy-col-line"><%= gettext("Line") %></th>
-              <th><%= gettext("State") %></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={finding <- @findings.findings} data-state={finding.state} data-rule-id={finding.rule_id}>
-              <td>
-                <.rule_name editable={@editable} id={finding.rule_id} class="link-button policy-rule__name"><%= finding.rule_name %></.rule_name><.author_mark author={finding.rule_name_author} lead={gettext("Named by:")} role="policy-rule-name-author" />
-                <span class="policy-rule__words"><.rule_words parts={PolicyRuleFormat.word_parts(finding, @names)} /><.author_mark author={finding.author} lead={gettext("Version in force by:")} /></span>
-                <%!-- A planned change is part of the rule's standard; it
-                     is shown where the rule is, with the day it starts. --%>
-                <span
-                  :if={next = next_version(@rules_by_id, finding.rule_id)}
-                  class="policy-rule__next"
-                  data-role="policy-rule-next"
-                >
-                  <%= gettext("From %{date}: line %{line}",
-                    date: Format.date(next.valid_from),
-                    line: PolicyRuleFormat.line(next)
-                  ) %>
-                </span>
-              </td>
-              <td class="num" data-label={gettext("Measured")}>
-                <%= PolicyRuleFormat.value(finding.measure, finding.value) %>
-                <span class="policy-rule__line-sub">
-                  <%= gettext("Line %{line}", line: PolicyRuleFormat.line(finding)) %>
-                </span>
-              </td>
-              <td class="num policy-col-line" data-label={gettext("Line")}><%= PolicyRuleFormat.line(finding) %></td>
-              <td data-lead>
-                <span class={["badge", state_class(finding)]} data-state={finding.state}>
-                  <%= PolicyRuleLabel.state(finding.state) %><%= if finding.state == :breached do %>
-                    · <%= PolicyRuleFormat.distance(finding.measure, finding.distance) %>
-                  <% end %>
-                </span>
-                <span :if={finding.state == :undetermined} class="policy-rule__reason">
-                  <%= undetermined_reason(finding) %>
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <Figures.measured
+        id={@prefix <> "policy-findings"}
+        label={Widgets.title("own_rules")}
+        name_label={gettext("Rule")}
+        rows={@findings.findings}
+        row_id={& &1.rule_id}
+        row_attrs={&%{"data-state" => &1.state, "data-rule-id" => &1.rule_id}}
+        tag_label={gettext("State")}
+      >
+        <:name :let={finding}>
+          <.rule_name editable={@editable} id={finding.rule_id} class="link-button policy-rule__name"><%= finding.rule_name %></.rule_name><.author_mark author={finding.rule_name_author} lead={gettext("Named by:")} role="policy-rule-name-author" />
+        </:name>
+        <:note :let={finding}>
+          <span class="policy-rule__words"><.rule_words parts={PolicyRuleFormat.word_parts(finding, @names)} /><.author_mark author={finding.author} lead={gettext("Version in force by:")} /></span>
+          <%!-- A planned change is part of the rule's standard; it is shown
+               where the rule is, with the day it starts. --%>
+          <span
+            :if={next = next_version(@rules_by_id, finding.rule_id)}
+            class="policy-rule__next"
+            data-role="policy-rule-next"
+          >
+            <%= gettext("From %{date}: line %{line}",
+              date: Format.date(next.valid_from),
+              line: PolicyRuleFormat.line(next)
+            ) %>
+          </span>
+        </:note>
+        <:figure :let={finding} label={with_unit(gettext("Measured"), @unit)}>
+          <%= figure(finding.measure, finding.value, @unit) %>
+        </:figure>
+        <:figure :let={finding} label={with_unit(gettext("Line"), @unit)} quiet>
+          <%= finding |> lines() |> Enum.map_join(" … ", &figure(finding.measure, &1, @unit)) %>
+        </:figure>
+        <:bar :let={finding}>
+          <% {value, lines} = magnitudes(finding) %>
+          <Figures.target_bar
+            :if={lines != []}
+            value={value}
+            target={lines}
+            scale={@scales[PolicyRuleFormat.unit(finding.measure)]}
+          />
+        </:bar>
+        <:tag :let={finding}>
+          <span class={["badge", state_class(finding)]} data-state={finding.state}>
+            <%= PolicyRuleLabel.state(finding.state) %><%= if finding.state == :breached do %>
+              · <%= PolicyRuleFormat.distance(finding.measure, finding.distance) %>
+            <% end %>
+          </span>
+          <span :if={finding.state == :undetermined} class="policy-rule__reason">
+            <%= undetermined_reason(finding) %>
+          </span>
+        </:tag>
+      </Figures.measured>
     <% end %>
 
     <p class="summary-basis" data-role="policy-rules-basis">
@@ -281,12 +280,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
       <h3 class="policy-rules-scheduled__title"><%= gettext("Scheduled rules") %></h3>
       <ul class="policy-rules-retired">
         <li :for={rule <- @scheduled}>
-          <.rule_name editable={@editable} id={rule.id} class="link-button"><%= rule.name %></.rule_name><.author_mark author={rule.name_author} lead={gettext("Named by:")} role="policy-rule-name-author" />
-          <span class="muted">
-            · <%= gettext("from %{date}", date: Format.date(rule.next_version.valid_from)) %>
-            · <%= PolicyRuleFormat.line(rule.next_version) %>
-            <.author_mark author={rule.next_version.author} lead={gettext("Version by:")} />
-          </span>
+          <.dormant_rule
+            editable={@editable}
+            rule={rule}
+            version={rule.next_version}
+            time={gettext("from %{date}", date: Format.date(rule.next_version.valid_from))}
+          />
         </li>
       </ul>
     </div>
@@ -298,15 +297,29 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
       </summary>
       <ul class="policy-rules-retired">
         <li :for={rule <- @retired}>
-          <.rule_name editable={@editable} id={rule.id} class="link-button"><%= rule.name %></.rule_name><.author_mark author={rule.name_author} lead={gettext("Named by:")} role="policy-rule-name-author" />
-          <span class="muted">
-            · <%= PolicyRuleFormat.period(List.last(rule.versions)) %>
-            · <%= PolicyRuleFormat.line(List.last(rule.versions)) %>
-            <.author_mark author={List.last(rule.versions).author} lead={gettext("Version by:")} />
-          </span>
+          <.dormant_rule
+            editable={@editable}
+            rule={rule}
+            version={List.last(rule.versions)}
+            time={PolicyRuleFormat.period(List.last(rule.versions))}
+          />
         </li>
       </ul>
     </details>
+    """
+  end
+
+  attr(:editable, :boolean, required: true)
+  attr(:rule, :map, required: true)
+  attr(:version, :map, required: true)
+  attr(:time, :string, required: true)
+
+  # A rule that does not count yet or no longer: its name, its line and when.
+  defp dormant_rule(assigns) do
+    ~H"""
+    <span><.rule_name editable={@editable} id={@rule.id} class="link-button"><%= @rule.name %></.rule_name><.author_mark author={@rule.name_author} lead={gettext("Named by:")} role="policy-rule-name-author" /></span>
+    <span class="policy-rules-retired__line"><%= PolicyRuleFormat.line(@version) %></span>
+    <span class="policy-rules-retired__time"><%= @time %> <.author_mark author={@version.author} lead={gettext("Version by:")} /></span>
     """
   end
 
@@ -354,9 +367,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
           <%= gettext("No portfolio yet — risk is measured over holdings, and there are none.") %>
         </p>
         <%= if match?(%{state: :ok}, @card) do %>
-          <%!-- The S32 closing act: the title stands in the frame's head, so
-               the line starts with its first count, not with „·“. --%>
-          <p class="widget-own-rules__summary"><.summary findings={@card.findings} lead={false} /></p>
+          <Figures.key_figures label={gettext("The rules counted")} data-role="policy-rules-counts">
+            <:figure label={gettext("Breached")}><%= @card.findings.summary.breached %></:figure>
+            <:figure label={gettext("Undetermined")}><%= @card.findings.summary.undetermined %></:figure>
+            <:figure label={gettext("Met")}><%= @card.findings.summary.ok %></:figure>
+          </Figures.key_figures>
           <.body
             prefix={@id <> "-"}
             findings={@card.findings}
@@ -403,6 +418,52 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
     ~H"""
     <%= if @author == :agent do %><span class="author-mark" data-role={@role}> · <span class="visually-hidden"><%= @lead %> </span><%= gettext("Agent") %></span><% end %>
     """
+  end
+
+  # The unit every finding's figures have, which the head then names; nil where
+  # they have several or none, and each figure has its own.
+  defp unit(findings) do
+    case findings |> Enum.map(&PolicyRuleFormat.unit(&1.measure)) |> Enum.uniq() do
+      ["%"] -> :percent
+      [points] when points != "" -> :points
+      _several_or_none -> nil
+    end
+  end
+
+  defp with_unit(head, nil), do: head
+  defp with_unit(head, unit), do: Format.head(head, unit)
+
+  defp figure(measure, %Decimal{} = value, unit) when unit != nil do
+    if measure in [:max_drawdown, :drift],
+      do: Format.plain_signed_decimal(value, 1),
+      else: Format.plain_decimal(value, 1)
+  end
+
+  defp figure(measure, value, _unit), do: PolicyRuleFormat.value(measure, value)
+
+  defp lines(%{kind: :band, lower: lower, upper: upper}), do: [lower, upper]
+  defp lines(%{threshold: threshold}), do: [threshold]
+
+  # A finding's figures as lengths from zero, for the bar and its strokes: a
+  # fall and its limit are both below it. None where they stand on both sides.
+  defp magnitudes(finding) do
+    figures = Enum.reject([finding.value | lines(finding)], &is_nil/1)
+    sides = figures |> Enum.reject(&Decimal.equal?(&1, 0)) |> Enum.uniq_by(&Decimal.negative?/1)
+
+    if length(sides) > 1,
+      do: {nil, []},
+      else:
+        {finding.value && Decimal.abs(finding.value), Enum.map(lines(finding), &Decimal.abs/1)}
+  end
+
+  # One scale for the bars of each unit.
+  defp scales(findings) do
+    findings
+    |> Enum.group_by(&PolicyRuleFormat.unit(&1.measure), fn finding ->
+      {value, lines} = magnitudes(finding)
+      [value | lines]
+    end)
+    |> Map.new(fn {unit, figures} -> {unit, Figures.target_scale(List.flatten(figures))} end)
   end
 
   defp next_version(rules_by_id, rule_id) do

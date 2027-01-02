@@ -7216,8 +7216,7 @@ thead .col-subject {
    issue 1084): beside the default Konto column the scroller's `min-width:
    max-content` kept every name on one line, and the table ran past its
    wrapper at 1200 px — 1092 px of table in a 922 px scroller on the demo
-   seed, Preis and Betrag out of view with no cue. The Risk tables' fit
-   pattern (`.risk-fit-table`), at every width: the table fits its wrapper,
+   seed, Preis and Betrag out of view with no cue. At every width the table fits its wrapper,
    the security and account names wrap between words — hyphenated where the
    page language's dictionary allows, never `anywhere`, the contribution
    table's name rule (R4) — the date and the kind stay on one line, and the
@@ -11079,7 +11078,6 @@ dialog.booking-drawer {
   border: 1px dashed var(--color-border-strong);
 }
 
-.policy-rules-retired,
 .policy-rule-versions {
   font-size: 12px;
   color: var(--color-text-muted);
@@ -11115,31 +11113,6 @@ dialog.booking-drawer {
 
   .policy-rule-dialog .modal-footer > button:first-child {
     margin-right: auto;
-  }
-}
-
-/* At phone width the Line column steps aside and the line rides under the
-   measured value, so the rule's name keeps the room it needs to be read
-   (the Top-N table's own 720 px treatment, applied to the findings). */
-.policy-rule__line-sub {
-  display: none;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-@media (max-width: 720px) {
-  .policy-findings-table .policy-col-line {
-    display: none;
-  }
-
-  /* A band's line ("−2.0 pp … +2.0 pp") wraps inside the cell rather than
-     pushing the state column off the table. */
-  .policy-findings-table td.num {
-    white-space: normal;
-  }
-
-  .policy-rule__line-sub {
-    display: block;
   }
 }
 
@@ -11196,29 +11169,6 @@ dialog.booking-drawer {
   width: 2px;
   height: calc(100% + var(--space-2));
   background: var(--color-text);
-}
-
-/* The Risk tab's two tables at phone width: the Top-N's weight and
-   threshold and the matrix's correlation are the columns each table exists
-   for, so the names in the first column wrap rather than pushing those
-   off-screen, and the Top-N's asset class and value step aside
-   (design-critic findings at 390 px). */
-@media (max-width: 720px) {
-  /* Beats `.data-table-wrapper > table { min-width: max-content }`: these
-     tables are meant to fit, not to scroll. */
-  .data-table-wrapper > .risk-fit-table {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .risk-top-table .risk-col-optional {
-    display: none;
-  }
-
-  .risk-fit-table th,
-  .risk-fit-table td {
-    white-space: normal;
-  }
 }
 
 /* The generic numeric cell (issue 833, DESIGN.md → Components →
@@ -14602,14 +14552,9 @@ a.widget-row:hover .widget-row__label {
   }
 
   /* An S widget is three columns wide: a list row's figure goes under its
-     name where both do not fit beside each other, and the decorative drift
-     bar gives way (its sign and words stay). */
+     name where both do not fit beside each other. */
   .widget--s .attention-item {
     flex-wrap: wrap;
-  }
-
-  .widget--s .attention-item .drift-bar {
-    display: none;
   }
 
   .widget--s .attention-item .num {
@@ -19400,29 +19345,6 @@ th .table-sort.dips-sort {
   .widget-warning > a {
     flex: 1 0 100%;
   }
-
-  /* „Größte Einzelpositionen“ fits its widget and the names wrap
-     (finding 6: the last column cut at 834 px); since Sprint 41 N2 its
-     asset class and value stay. */
-  .dashboard-widget .data-table-wrapper > .risk-fit-table {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .dashboard-widget .risk-fit-table th,
-  .dashboard-widget .risk-fit-table td {
-    padding-right: 6px;
-    padding-left: 6px;
-    white-space: normal;
-    overflow-wrap: break-word;
-  }
-
-  /* A head word wider than its column („BEOBACHTUNGEN“ at 12 px) breaks
-     rather than push the table past the widget. */
-  .dashboard-widget .risk-fit-table th {
-    hyphens: auto;
-    overflow-wrap: anywhere;
-  }
 }
 
 /* No text under 12 px in a widget in the compact and medium classes
@@ -21051,94 +20973,9 @@ th .table-sort.dips-sort {
       grid-template-rows: none;
       grid-auto-flow: row;
     }
-
-    /* „Abseits des Ziels“ L: off the grid its amount, on its own line
-       (the rule below), in the phone's type. */
-    .dashboard-widget[data-widget-kind="off_target"] .attention-item__amount {
-      font-size: 15px;
-    }
   }
 }
 
-/* „Abseits des Ziels“ L in a body under 404 px in every class, the
-   12-column grid included: an L on a grid under about 830 px (a
-   1024 px laptop beside the sidebar, an upright tablet) has a body of
-   340 to 380 px, where its one line („29,9 pp unter dem Soll ·
-   -22.452,23 EUR“) ran past the tile and was cut („-22.45“; the S39
-   closing act, finding 6 of Lane W). */
-@container tile (width < 404px) {
-  /* „Abseits des Ziels“ L (rule 3): the category on one line, its
-     drift beside it, the amount on a second line under the name, and
-     the drift bar under the row across its width. */
-  .dashboard-widget[data-widget-kind="off_target"] .attention-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    column-gap: var(--space-3);
-    row-gap: 2px;
-  }
-
-  .dashboard-widget[data-widget-kind="off_target"] .attention-item > .attention-name {
-    grid-row: 1;
-    grid-column: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* The figure's two parts on the row's two lines: the figure is a
-     subgrid of the row over both, so it stays a box of its own. */
-  .dashboard-widget[data-widget-kind="off_target"] .attention-item > .num {
-    display: grid;
-    grid-row: 1 / span 2;
-    grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    grid-template-rows: subgrid;
-  }
-
-  .dashboard-widget[data-widget-kind="off_target"] .attention-item__drift {
-    grid-row: 1;
-    grid-column: 2;
-    text-align: right;
-  }
-
-  .dashboard-widget[data-widget-kind="off_target"] .attention-item__amount {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-
-  .dashboard-widget[data-widget-kind="off_target"] .attention-item__dot {
-    display: none;
-  }
-
-  .dashboard-widget[data-widget-kind="off_target"] .attention-item > .drift-bar {
-    display: block;
-    grid-row: 3;
-    grid-column: 1 / -1;
-    width: 100%;
-    min-width: 0;
-    margin-top: 4px;
-  }
-}
-
-/* „Abseits des Ziels“ L in a body of 404 px or more keeps its one line;
-   where the figure has no room beside the name and the bar (a short wide
-   window of two units, 600 × 390 with the rail, a body of 434 px), the
-   amount wraps under the drift, at the right, rather than run past the
-   tile (the S39 closing act, finding 4 of Lane W). The figure gives way
-   with the name, each by its share, and never below its widest part. */
-@container tile (width >= 404px) {
-  [data-widget-kind="off_target"] .attention-item > .num {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    min-width: min-content;
-  }
-
-  [data-widget-kind="off_target"] .attention-item > .num > * {
-    white-space: pre;
-  }
-}
 /* --- S39 W3 end --- */
 
 /* --- S39 W4 begin --- */
@@ -21150,22 +20987,6 @@ th .table-sort.dips-sort {
    Vergleich“); the 12-column grid is untouched, every such rule stands
    under a 660 px dashboard. */
 
-/* „Abseits des Ziels“ L on the grid: the category keeps its room before
-   the decorative drift bar, which takes what is left, 24 px at least; a
-   name longer than its room gives way with „…“ (whole in its tooltip).
-   Its text ran past its box into the bar, 3 to 12 px at 1200 px (the gate
-   dashboard_widths.js, Sprint 39 W4). */
-.dashboard-widget[data-widget-kind="off_target"] .attention-item > .attention-name {
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dashboard-widget[data-widget-kind="off_target"] .attention-item > .drift-bar {
-  flex: 1 1 0;
-  min-width: 24px;
-}
 /* --- S39 W4 end --- */
 
 /* --- S39 closing act: tap rows begin --- */
@@ -21236,16 +21057,6 @@ th .table-sort.dips-sort {
 
   .dashboard-widget .widget-findings--full .widget-findings__row {
     padding-block: 0;
-  }
-
-  /* „Abseits des Ziels“ L on its one line (a body of 404 px or more, the
-     two units' L): 22 px tall there; under 404 px its three lines are
-     taller than 44 px already. */
-  @container tile (width >= 404px) {
-    .dashboard-widget[data-widget-kind="off_target"] .attention-item {
-      min-height: 44px;
-      align-items: center;
-    }
   }
 }
 /* --- S39 closing act: tap rows end --- */
@@ -21382,20 +21193,7 @@ th .table-sort.dips-sort {
   white-space: normal;
 }
 
-/* „Größte Einzelpositionen“ and „Eigene Regeln“ show every column in
-   both narrow classes (Sprint 41 N2): the Risk tab's 660 px rules, which
-   set the asset class and the value aside and fold the line under the
-   measured figure, are the tab's, not a section's. */
 @container dashboard (width < 660px) {
-  .dashboard-grid > .dashboard-widget.widget--row .risk-top-table .risk-col-optional,
-  .dashboard-grid > .dashboard-widget.widget--row .policy-findings-table .policy-col-line {
-    display: table-cell;
-  }
-
-  .dashboard-grid > .dashboard-widget.widget--row .policy-findings-table .policy-rule__line-sub {
-    display: none;
-  }
-
   /* A head names its column whole: its word never breaks („GE-WICH-T“);
      the column takes the word's width. */
   .dashboard-grid > .dashboard-widget.widget--row table th {
@@ -21446,24 +21244,6 @@ th .table-sort.dips-sort {
     align-items: center;
     min-height: 44px;
   }
-}
-
-/* The Risk tab's tables fit a section's tile at every width, the grid's
-   narrowest too (834 px: „Größte Einzelpositionen“ took 785 px of 756,
-   „Eigene Regeln“ 759): a name and a rule's words wrap in their cells,
-   a figure and a head's word stay whole. */
-.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .risk-fit-table {
-  min-width: 0;
-  width: 100%;
-}
-
-.dashboard-grid > .dashboard-widget.widget--row .risk-fit-table td {
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-.dashboard-grid > .dashboard-widget.widget--row .risk-fit-table td.num {
-  white-space: nowrap;
 }
 
 /* Rule 1 of board 02: a table in a section tile under 440 px is rows. A
@@ -22931,6 +22711,308 @@ th .table-sort.dips-sort {
   .target-bar,
   .target-bar > i {
     forced-color-adjust: none;
+  }
+}
+
+/* The rules that do not count yet or no longer: the name, its line at the right
+   and its time under it. */
+.policy-rules-retired {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.policy-rules-retired > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.policy-rules-retired__line {
+  color: var(--color-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.policy-rules-retired__time {
+  grid-column: 1 / -1;
+}
+
+/* Values against a line of their own (`Figures.measured/1`): a name, the
+   figures in columns and the bar. Laid as grids, so the columns are the
+   list's and the bar takes the room that is left, or a line of its own. */
+.measured {
+  container: measured / inline-size;
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.measured table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(auto, 0fr) repeat(var(--measured-beside), auto);
+  column-gap: var(--space-3);
+  overflow: visible;
+  font-size: 14px;
+  white-space: normal;
+}
+
+.measured table :is(thead, tbody, tr) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.measured table :is(th, td) {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-weight: 400;
+}
+
+.measured table thead th {
+  padding-block: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.measured table tr {
+  align-items: start;
+}
+
+.measured table tbody tr {
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+/* Every cell has its place by name, because the grid would set one with a row
+   alone before one without. */
+.measured table .num {
+  grid-row: 1;
+  text-align: end;
+}
+
+.measured table tr > th:first-child {
+  grid-area: 1 / 1 / auto / span 2;
+  overflow-wrap: break-word;
+}
+
+.measured table tr > :nth-child(2) {
+  grid-column: 3;
+}
+
+.measured table tr > :nth-child(3) {
+  grid-column: 4;
+}
+
+.measured table tr > :nth-child(4) {
+  grid-column: 5;
+}
+
+.measured table tbody :is([data-name-slot], td.num:not(.measured__quiet, .measured__tag)) {
+  font-weight: 650;
+}
+
+.measured table .measured__quiet,
+.measured__note {
+  color: var(--color-text-muted);
+}
+
+.measured table td.is-positive {
+  color: var(--color-positive);
+}
+
+.measured table td.is-negative {
+  color: var(--color-danger);
+}
+
+.measured table tbody th {
+  font-size: inherit;
+}
+
+.measured [data-name-slot] {
+  text-wrap: balance;
+}
+
+/* A name that leads on takes the press of its whole row, and one line of it. */
+.measured table tr:has(.measured__link) {
+  position: relative;
+}
+
+.measured__link {
+  display: block;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.measured__link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+/* The ring stands round what the press takes, and a tile's body, which cuts
+   what does not fit, leaves it its 4 px. */
+.measured__link:focus-visible {
+  outline: none;
+  text-decoration: underline;
+}
+
+.measured table tr:has(.measured__link:focus-visible) {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.dashboard-grid > .dashboard-widget > [data-slot="body"]:has(.measured__link) {
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+
+.measured tr:hover .measured__link {
+  text-decoration: underline;
+}
+
+/* 44 px of its own for a finger, its line where it was. */
+@container dashboard (width < 660px) {
+  .measured__link {
+    margin-block: calc(-1 * var(--space-3));
+    padding-block: var(--space-3);
+  }
+}
+
+.measured__note {
+  display: block;
+  font-size: 12px;
+}
+
+.measured table .measured__bar {
+  align-self: center;
+}
+
+/* A bar of its own in the cell: the strokes stand out of it as far as those of
+   `target-bar`. */
+.measured .crash-track {
+  height: 8px;
+}
+
+.measured .crash-track > span {
+  inset-block: -3px;
+}
+
+.measured .crash-track > .crash-track__bar {
+  inset-block: 0;
+  height: auto;
+}
+
+@container measured (width < 564px) {
+  .measured__wide {
+    display: none;
+  }
+
+  /* The name takes two lines beside the figures and what stands under them,
+     which may be wider than they are: the track between gives that room, so
+     the figures keep their columns. */
+  .measured table tbody tr {
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .measured table tbody tr > th:first-child {
+    grid-area: 1 / 1 / span 3 / auto;
+  }
+
+  .measured table thead .measured__tag {
+    display: none;
+  }
+
+  .measured table tr > .measured__under {
+    grid-area: 2 / 2 / auto / -1;
+    justify-self: end;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .measured table thead:has(.measured__under) th {
+    padding-block: 0;
+  }
+
+  .measured table thead:has(.measured__under) {
+    padding-block: var(--space-1);
+  }
+
+  .measured table tbody tr > .measured__tag {
+    grid-area: 3 / 2 / auto / -1;
+  }
+
+  .measured table tr > .measured__bar {
+    grid-area: 4 / 1 / auto / -1;
+    padding-top: var(--space-2);
+  }
+}
+
+@container measured (width >= 564px) {
+  .measured__narrow,
+  .measured__unit {
+    display: none;
+  }
+
+  .measured table {
+    grid-template-columns: fit-content(24em) 0 repeat(var(--measured-figures), auto) minmax(6em, 1fr);
+    column-gap: var(--space-4);
+    font-size: 13px;
+  }
+
+  .measured[data-tagged] table {
+    grid-template-columns: fit-content(24em) 0 repeat(var(--measured-figures), auto) minmax(6em, 1fr) auto;
+  }
+
+  .measured table thead tr {
+    align-items: end;
+    background: var(--color-bg-muted);
+  }
+
+  .measured table tbody tr {
+    align-items: center;
+  }
+
+  .measured table tr > :is(.measured__bar, .measured__tag) {
+    grid-area: 1 / -2;
+  }
+
+  .measured[data-tagged] table tr > .measured__bar {
+    grid-column: -3;
+  }
+}
+
+/* A sized tile's type on a phone, and 44 px of its own for a finger on a name
+   that leads on, its line where it was; a row holds them. */
+@container dashboard (width < 660px) {
+  .dashboard-widget:not(.widget--row) .measured table {
+    font-size: 15px;
+  }
+
+  .measured__link {
+    margin-block: calc(-1 * var(--space-3));
+    padding-block: var(--space-3);
+  }
+
+  .measured table tbody tr:has(.measured__link) {
+    min-height: 48px;
   }
 }
 
@@ -24768,6 +24850,20 @@ html:has(.dashboard-footbar.is-editing) {
 
 .contribution-widget-rows--xl .widget-row {
   border-bottom: 1px solid var(--color-border);
+}
+
+/* Across the row, so the columns stand still whatever the amount beside the
+   name takes. */
+.contribution-widget-rows--xl .widget-row__name {
+  display: contents;
+}
+
+.contribution-widget-rows--xl .widget-row__sub {
+  grid-area: 2 / 1 / auto / -1;
+}
+
+.contribution-widget-rows--xl .widget-row__figure {
+  grid-area: 1 / 2;
 }
 
 .contribution-widget-pair {

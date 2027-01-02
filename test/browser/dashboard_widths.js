@@ -1485,11 +1485,11 @@ function driftFills(page) {
     };
     const errors = [];
     let measured = 0;
-    for (const fill of document.querySelectorAll(":is(.widget--s, .widget--m, .widget--l, .widget--xl) .drift-bar__fill")) {
+    for (const fill of document.querySelectorAll(":is(.widget--s, .widget--m, .widget--l, .widget--xl) :is(.drift-bar__fill, .target-bar > i)")) {
       const box = fill.getBoundingClientRect();
       if (box.width < 1 || box.height < 1 || !fill.checkVisibility({ visibilityProperty: true })) continue;
       measured += 1;
-      const track = fill.closest(".drift-bar");
+      const track = fill.closest(".drift-bar, .target-bar");
       const [own, under, behind] = [paint(fill), paint(track), paint(track.parentElement)];
       if (own === under || own === behind) {
         const tile = fill.closest(".dashboard-widget");
@@ -1865,7 +1865,7 @@ async function attack(browser) {
   caught.forced_fill = { measured: 0, errors: [] };
   for (const where of DASHBOARDS) {
     await open(forced, where);
-    await attackStyle(forced, ".drift-bar, .drift-bar__fill { forced-color-adjust: auto !important; }");
+    await attackStyle(forced, ".drift-bar, .drift-bar__fill, .target-bar, .target-bar > i { forced-color-adjust: auto !important; }");
     caught.forced_fill = await driftFills(forced);
     if (caught.forced_fill.measured > 0) break;
   }

@@ -43,6 +43,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Risk
   alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
@@ -197,42 +198,49 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   attr(:defaults, :map, required: true)
   attr(:table_id, :string, default: "risk-top-holdings")
 
-  @doc "The Top-N single names with their weight and generic threshold."
+  @doc """
+  The Top-N single names, each weight against its generic threshold
+  (`Figures.measured/1`).
+  """
   def top_holdings(assigns) do
+    figures =
+      Enum.flat_map(assigns.risk.top_holdings, &[&1.weight, threshold(&1, assigns.defaults)])
+
+    assigns = assign(assigns, :scale, Figures.target_scale(figures))
+
     ~H"""
     <%= if @risk.top_holdings == [] do %>
       <.no_position />
     <% else %>
-      <div class="data-table-wrapper">
-        <%!-- `data-rows`: in a dashboard section under 440 px each holding
-             is a row (Sprint 41 N2; board ux-design-2026-12-13-sprint41/02
-             A): the name and the weight on one line, the asset class, the
-             value and the threshold mark on the second. --%>
-        <table class="data-table risk-top-table risk-fit-table" id={@table_id} data-rows>
-          <thead>
-            <tr>
-              <th><%= gettext("Security") %></th>
-              <th class="risk-col-optional"><%= gettext("Asset class") %></th>
-              <th class="num risk-col-optional"><%= gettext("Value") %></th>
-              <th class="num"><%= gettext("Weight") %></th>
-              <th><%= gettext("Generic threshold") %></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={holding <- @risk.top_holdings} data-security-id={holding.security_id}>
-              <td><%= holding.security_name %></td>
-              <td class="muted risk-col-optional" data-label=""><%= asset_class_label(holding.asset_class) %></td>
-              <td class="num risk-col-optional" data-label=""><%= Format.money(holding.market_value) %> <%= @risk.base_currency %></td>
-              <td class="num" data-lead><%= Format.in_percent(Format.plain_decimal(holding.weight, 1)) %></td>
-              <td data-label="">
-                <span class={["badge", severity_class(holding.severity)]} data-severity={holding.severity}>
-                  <%= threshold_label(holding, @defaults) %>
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <Figures.measured
+        id={@table_id}
+        label={Widgets.title("top_holdings")}
+        name_label={gettext("Security")}
+        rows={@risk.top_holdings}
+        row_id={& &1.security_id}
+        row_attrs={&%{"data-security-id" => &1.security_id}}
+        tag_label={Format.head(gettext("Value"), @risk.base_currency)}
+      >
+        <:name :let={holding}><%= holding.security_name %></:name>
+        <:note :let={holding}>
+          <%= asset_class_label(holding.asset_class) %>
+          <span class={["badge", severity_class(holding.severity)]} data-severity={holding.severity}>
+            <%= if holding.severity in ["hard", "warn"],
+              do: gettext("above the threshold"),
+              else: gettext("below the threshold") %>
+          </span>
+        </:note>
+        <:figure :let={holding} label={Format.head(gettext("Share"), :percent)}><%= Format.plain_decimal(holding.weight, 1) %></:figure>
+        <:figure :let={holding} label={Format.head(gettext("Threshold"), :percent)} quiet>
+          <%= Format.plain_decimal(threshold(holding, @defaults), 0) %>
+        </:figure>
+        <:bar :let={holding}>
+          <Figures.target_bar value={holding.weight} target={threshold(holding, @defaults)} scale={@scale} />
+        </:bar>
+        <:tag :let={holding}>
+          <Figures.whole_amount value={holding.market_value} /><small class="value-suffix measured__unit"> <%= @risk.base_currency %></small>
+        </:tag>
+      </Figures.measured>
     <% end %>
     """
   end
@@ -311,33 +319,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
           ) %>
         <% end %>
       </p>
-      <div class="data-table-wrapper">
-        <%!-- `data-rows`: in a dashboard section under 440 px each pair is
-             a row (Sprint 41 N4): the pair and its correlation on one line,
-             its observations as a pair. --%>
-        <table class="data-table risk-fit-table" data-rows>
-          <thead>
-            <tr>
-              <th><%= gettext("Pair") %></th>
-              <th class="num"><%= gettext("Correlation") %></th>
-              <th class="num"><%= gettext("Observations") %></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={pair <- @risk.metrics.correlations.pairs}>
-              <td>
-                <%= name_of(@risk, pair.security_id_a) %> · <%= name_of(@risk, pair.security_id_b) %>
-              </td>
-              <td class="num" data-lead>
-                <%= if pair.value,
-                  do: Format.plain_decimal(pair.value, 2),
-                  else: gettext("not computable") %>
-              </td>
-              <td class="num" data-label={gettext("Observations")}><%= pair.observations %> / <%= pair.required %></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <Figures.entries
+        id={@prefix <> "risk-correlation-pairs"}
+        label={gettext("Correlations")}
+        name_label={gettext("Pair")}
+        entries={@risk.metrics.correlations.pairs}
+        entry_id={&"#{&1.security_id_a}-#{&1.security_id_b}"}
+        name={&name_of(@risk, &1.security_id_a)}
+      >
+        <:column :let={pair} label={gettext("Correlation")} lead>
+          <%= if pair.value, do: Format.plain_decimal(pair.value, 2), else: gettext("not computable") %>
+        </:column>
+        <:column :let={pair} label={gettext("Observations")}><%= pair.observations %></:column>
+        <:column :let={pair} label={gettext("Minimum")}><%= pair.required %></:column>
+        <:note :let={pair}><%= gettext("with %{name}", name: name_of(@risk, pair.security_id_b)) %></:note>
+      </Figures.entries>
       <p :if={@risk.metrics.correlations.excluded != []} class="hint">
         <%= gettext("Left out, no stored exchange-rate path: %{names}",
           names: Enum.map_join(@risk.metrics.correlations.excluded, ", ", &name_of(@risk, &1.security_id))
@@ -699,23 +695,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   defp severity_class(_ok), do: "badge--neutral"
 
   # The lens's own vocabulary, not a verdict: the threshold a weight is above,
-  # or the one it is still below.
-  defp threshold_label(%{asset_class: @etf, severity: "warn"}, d),
-    do: gettext("above %{pct}", pct: whole_percent(d.etf.warn))
-
-  defp threshold_label(%{asset_class: @etf}, d),
-    do: gettext("below %{pct}", pct: whole_percent(d.etf.warn))
-
-  defp threshold_label(%{severity: "hard"}, d),
-    do: gettext("above %{pct}", pct: whole_percent(d.stock.hard))
-
-  defp threshold_label(%{severity: "warn"}, d),
-    do: gettext("above %{pct}", pct: whole_percent(d.stock.warn))
-
-  defp threshold_label(_ok, d),
-    do: gettext("below %{pct}", pct: whole_percent(d.stock.warn))
-
-  defp whole_percent(number), do: Format.in_percent(Format.plain_decimal(number, 0))
+  # or the one it is still below, in percent.
+  defp threshold(%{asset_class: @etf}, defaults), do: defaults.etf.warn
+  defp threshold(%{severity: "hard"}, defaults), do: defaults.stock.hard
+  defp threshold(_warned_or_below, defaults), do: defaults.stock.warn
 
   defp band_label("low"), do: gettext("low")
   defp band_label("moderate"), do: gettext("moderate")

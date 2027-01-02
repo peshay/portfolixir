@@ -32,7 +32,6 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   import PortfolixirWeb.PageHelpers,
     only: [
       attribute: 3,
-      classes: 2,
       click: 2,
       document: 1,
       node!: 2,
@@ -589,7 +588,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
                "#{count} categories"
 
       list = "#{@off_target}-2"
-      assert Enum.sort(texts(page, "#{list} .attention-name")) == off_target
+      assert Enum.sort(texts(page, "#{list} [data-role='drift-alert']")) == off_target
 
       assert length(Floki.find(page, "#{list} [data-role='all-clear']")) ==
                if(count == 0, do: 1, else: 0)
@@ -670,10 +669,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert %{"has_target" => true, "drift_value" => "800"} = legacy!("0")
     page = conn |> open("/") |> document()
 
-    alert = text(page, "#{@off_target} [data-role='drift-alert']")
-    assert alert =~ "Legacy"
-    assert alert =~ "8.0\u00A0pp above target"
-    assert alert =~ "800.00 EUR"
+    assert {"Legacy", "+8.0", "+800.00"} in alerts(page, @off_target)
     assert Floki.find(page, "#{@off_target} [data-role='all-clear']") == []
 
     assert text(page, @legacy <> " [data-role='drift-target']") == "0.0%"
@@ -760,18 +756,41 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert line.() == "beyond ±5\u00A0pp · several active plans"
   end
 
+  # The rows „Abseits des Ziels“ lists: each category, its drift in points and
+  # its drift in money, to the cent.
+  defp alerts(page, list) do
+    for row <- Floki.find(page, "#{list} tbody tr") do
+      [points, _brief] = texts(row, "td.num")
+      [amount] = row |> Floki.find(".whole-amount") |> Floki.attribute("title")
+      {text(row, "[data-role='drift-alert']"), points, amount}
+    end
+  end
+
+  # The bar of a row: the weight, the drift and the target's stroke.
+  defp bars(page, list, row) do
+    page
+    |> Floki.find("#{list} tbody .target-bar")
+    |> Enum.at(row)
+    |> Floki.children()
+    |> Floki.attribute("style")
+  end
+
+  defp signed(drift), do: Format.signed_percent(drift)
+  defp exact(value), do: Format.signed_decimal(value, 2)
+
   # User story (ADR-0022; ADR-0023):
   # As the operator steering against a target plan,
   # I want the categories off their target listed, the worst first, each with
-  # its drift in words and in money,
+  # its drift in points and in money and its weight drawn against its target,
   # so that the morning glance answers whether anything needs me and leads to
   # the allocation where I would look.
   #
   # Acceptance criteria:
   # - Six rows are off target: Equity by 26 pp, Satellite 21, Bonds and cash
   #   10, Gold 6, Core 5. At S the figure is six; at L the five largest are
-  #   listed, each the route's drift_weight as „above“ or „below target“ and
-  #   its drift_value, a bar to the side of its sign, a link to the allocation.
+  #   listed, each the route's drift_weight and drift_value, both with their
+  #   sign, the weight's bar, the target's stroke and the part between them on
+  #   one scale, a link to the allocation; the footer says one more is off.
   # - Nothing else stands in a row: the portfolio read is not named.
   # - The card is named for what it contains; its basis line names the view,
   #   the plan and the tree, its ⓘ the rule.
@@ -797,23 +816,23 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert text(page, "#{@off_target} [data-role='off-target-beyond']") == "beyond ±5\u00A0pp"
 
     read = Map.new(rows(allocation(world)), &{&1["name"], &1})
-    drawn = Floki.find(page, "#{list} [data-role='drift-alert']")
-    assert Enum.map(drawn, &text(&1, ".attention-name")) == ~w(Equity Satellite Bonds Cash Gold)
+    drawn = alerts(page, list)
+    assert Enum.map(drawn, &elem(&1, 0)) == ~w(Equity Satellite Bonds Cash Gold)
+    assert texts(page, "#{list} thead th") == ["Category", "Drift pp", "Drift EUR"]
 
-    for row <- drawn do
-      name = text(row, ".attention-name")
-      %{"drift_value" => value} = read[name]
-      under? = Decimal.negative?(drift(read[name]))
-      pp = Format.points(Decimal.abs(drift(read[name])))
-
-      assert text(row, sep: "") |> String.replace(~r/\s+/, " ") ==
-               "#{name} #{pp} #{if under?, do: "below", else: "above"} target · " <>
-                 "#{Format.money(Decimal.new(value))} EUR"
-
-      side = if under?, do: "is-under", else: "is-over"
-      assert "drift-bar__fill" in classes(row, ".drift-bar[aria-hidden='true'] .#{side}")
-      assert Floki.attribute(row, "href") == [targets]
+    for {name, points, amount} <- drawn do
+      value = Decimal.new(read[name]["drift_value"])
+      assert {name, points, amount} == {name, signed(drift(read[name])), exact(value)}
     end
+
+    # Equity holds 50 % against the 24 % its children's targets add up to, the
+    # largest of both is cash's target of 60 %.
+    assert bars(page, list, 0) == ["width: 38.1%", "left: 38.1%; width: 41.27%", "left: 38.1%"]
+
+    assert page |> Floki.find("#{list} [data-role='drift-alert']") |> Floki.attribute("href") ==
+             List.duplicate(targets, 5)
+
+    assert text(page, "#{list} [data-role='off-target-more']") == "1 more in the list"
 
     assert text(page, "#{list} h2") == "Off target"
 

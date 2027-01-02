@@ -29,7 +29,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, pairs: 1, text: 1, text: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, open: 2, pairs: 1, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -133,10 +135,10 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #
     # Acceptance criteria:
     # - „Größte Einzelpositionen“ lists GET /api/v1/portfolios/:id/risk's
-    #   top_holdings in order; under a tile of 440 px each is a row
-    #   (`data-rows`) led by its weight, its asset class, its value and its
-    #   threshold mark on the second line, the weight and value the read's;
-    #   the tab lists the same rows with the same module.
+    #   top_holdings in order, each its weight beside the lens' threshold, its
+    #   asset class, whether it is above the threshold, and its value; the
+    #   weight and the value are the read's; the tab lists the same rows with
+    #   the same module.
     # - „Klumpenrisiko“ shows the read's HHI and band; at S without the
     #   scale line.
     # - „Kennzahlen des Portfolios“ shows the volatility, the drawdown, the
@@ -173,37 +175,35 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       page = conn |> open("/") |> document()
       tab = conn |> open("/risk") |> document()
 
-      rows = Floki.find(page, "#dashboard-top-holdings table[data-rows] tbody tr")
+      rows = Floki.find(page, "#dashboard-top-holdings tbody tr")
 
       assert Enum.map(rows, &hd(Floki.attribute(&1, "data-security-id"))) ==
                Enum.map(risk["top_holdings"], &to_string(&1["security_id"]))
 
       drawn =
         for row <- rows do
-          assert [{"", class}, {"", value}, {"", mark}] = pairs(row)
-          {text(row, "td:first-child"), text(row, "[data-lead]"), class, value, mark}
+          [weight, threshold, _value] = texts(row, "td.num")
+
+          {{text(row, "[data-name-slot]"), text(row, ".measured__note"), threshold}, weight,
+           row |> Floki.find(".whole-amount") |> Floki.attribute("title")}
         end
 
-      assert Enum.map(drawn, &{elem(&1, 0), elem(&1, 2), elem(&1, 4)}) == [
-               {"Nordic Grid AB", "Equity", "above 10%"},
-               {"Welt Index ETF", "ETF", "above 25%"},
-               {"Helios Solar SE", "Equity", "above 10%"},
-               {"Fjord Freight ASA", "Equity", "below 7%"}
+      assert Enum.map(drawn, &elem(&1, 0)) == [
+               {"Nordic Grid AB", "Equity above the threshold", "10"},
+               {"Welt Index ETF", "ETF above the threshold", "25"},
+               {"Helios Solar SE", "Equity above the threshold", "10"},
+               {"Fjord Freight ASA", "Equity below the threshold", "7"}
              ]
 
-      for {{name, weight, _class, value, _mark}, holding} <- Enum.zip(drawn, risk["top_holdings"]) do
+      for {{{name, _note, _threshold}, weight, value}, holding} <-
+            Enum.zip(drawn, risk["top_holdings"]) do
         assert name == holding["security_name"]
-
-        assert weight ==
-                 Format.in_percent(Format.plain_decimal(Decimal.new(holding["weight"]), 1))
-
-        assert value ==
-                 Format.money(Decimal.new(holding["market_value"])) <>
-                   " " <> risk["base_currency"]
+        assert weight == Format.plain_decimal(Decimal.new(holding["weight"]), 1)
+        assert value == [Format.money(Decimal.new(holding["market_value"]))]
       end
 
       assert text(Floki.find(tab, "#risk-top-holdings tbody")) ==
-               text(Floki.find(page, "#dashboard-top-holdings table tbody"))
+               text(Floki.find(page, "#dashboard-top-holdings tbody"))
 
       hhi = Floki.find(page, "#dashboard-concentration [data-role='risk-hhi'] strong")
       assert [band] = Floki.attribute(hhi, "data-band")
@@ -249,15 +249,20 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       names = Map.new(risk["top_holdings"], &{&1["security_id"], &1["security_name"]})
 
       assert for(
-               row <- Floki.find(caps, "table[data-rows] tbody tr"),
-               do: {text(row, "td:first-child"), text(row, "[data-lead]"), pairs(row)}
+               row <- Floki.find(caps, "tbody tr"),
+               do:
+                 {hd(texts(row, "[data-name-slot]")), hd(texts(row, ".entries__note")),
+                  pairs(row)}
              ) ==
                for(
                  pair <- correlations,
                  do:
-                   {names[pair["security_id_a"]] <> " · " <> names[pair["security_id_b"]],
-                    coefficient(pair["value"]),
-                    [{"Observations", "#{pair["observations"]} / #{pair["required"]}"}]}
+                   {names[pair["security_id_a"]], "with " <> names[pair["security_id_b"]],
+                    [
+                      {"Correlation", coefficient(pair["value"])},
+                      {"Observations", "#{pair["observations"]}"},
+                      {"Minimum", "#{pair["required"]}"}
+                    ]}
                )
 
       assert {["-" <> _], [_ | _]} =
@@ -342,12 +347,8 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     # - The findings are GET /api/v1/portfolios/:id/policy_findings', each
     #   rule's name and state; the counts head the widget; the tab draws
     #   the same rows with the same module.
-    # - Under a tile of 440 px a finding is a row (`data-rows`) led by its
-    #   state, the measured figure and the line its two named pairs, as the
-    #   read answers them.
-    # - On the page a breached finding says its line under its measured figure
-    #   too, which a phone draws instead of the column „Line“
-    #   (test/browser/starter_pages_test.exs measures it).
+    # - A finding is its name, the measured figure, the line and its state, as
+    #   the read answers them, the unit in the head where every rule has it.
     # - On the dashboard a rule's name opens no dialog (no edit event);
     #   „Regeln bearbeiten →“ leads to the tab.
     # - The S32 closing act (PR 2's design critic): the counts' line starts
@@ -360,31 +361,38 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       findings = api_data("/api/v1/portfolios/#{w.portfolio.id}/policy_findings")
 
       widget = conn |> open("/") |> document() |> Floki.find("#dashboard-own-rules")
-      assert [row] = rows = Floki.find(widget, "table[data-rows] tbody tr")
+      assert [row] = Floki.find(widget, "tbody tr")
       assert [%{"state" => "breached"} = finding] = findings["findings"]
       assert Floki.attribute(row, "data-state") == ["breached"]
-      assert text(row, "[data-lead]") =~ "breached"
-      assert [{"Measured", measured}, {"Line", line}] = pairs(row)
-      assert measured =~ Format.plain_decimal(Decimal.new(finding["value"]), 1)
-      assert line =~ "10"
+      assert texts(widget, "thead th") == ["Rule", "Measured %", "Line %", "State"]
+      assert [measured, line, state] = texts(row, "td.num")
+      assert measured == Format.plain_decimal(Decimal.new(finding["value"]), 1)
+      assert line == Format.plain_decimal(Decimal.new(finding["threshold"]), 1)
+      assert state =~ "breached"
 
       assert text(Floki.find(widget, "[data-role='policy-rule-name']")) == "Nordic cap"
-      assert text(Floki.find(widget, "[data-role='policy-rules-summary']")) =~ "1 breached"
-      assert text(Floki.find(widget, "[data-role='policy-rules-summary']")) =~ ~r/^1 breached · /
+
+      counts = findings["summary"]
+
+      assert Enum.zip(
+               texts(widget, "[data-role='policy-rules-counts'] dt"),
+               texts(widget, "[data-role='policy-rules-counts'] dd")
+             ) ==
+               for(
+                 {label, key} <- [
+                   {"Breached", "breached"},
+                   {"Undetermined", "undetermined"},
+                   {"Met", "ok"}
+                 ],
+                 do: {label, "#{counts[key]}"}
+               )
+
       assert Floki.find(widget, "[phx-click='edit_rule'], [phx-click='new_rule']") == []
       assert [_] = Floki.find(widget, "a[href='/risk?view=total'][data-role='own-rules-edit']")
 
       tab = conn |> open("/risk") |> document()
 
-      assert text(tab, "#policy-findings tbody tr .policy-rule__line-sub") ==
-               "Line " <>
-                 Format.in_percent(Format.plain_decimal(Decimal.new(finding["threshold"]), 1))
-
-      assert Enum.map(
-               Floki.find(tab, "#policy-findings tbody tr"),
-               &(&1 |> Floki.find("td") |> Enum.drop(1) |> text())
-             ) ==
-               Enum.map(rows, &(&1 |> Floki.find("td") |> Enum.drop(1) |> text()))
+      assert texts(tab, "#policy-findings tbody td") == texts(row, "td")
     end
   end
 

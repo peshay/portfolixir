@@ -289,7 +289,10 @@ the footer.
 The categories ±5 pp or more off their target weight, at every level of the
 steering tree. **S** their count and the threshold; **M** their count,
 the threshold and the plan, and the three largest drifts in percentage
-points; **L** the list, each with its drift as a bar and in money.
+points; **L** the list, the largest drift first: each with a bar for its
+actual weight, a stroke for its target and the drift lighter between the
+two, and the drift in percentage points and in money, where a plus is over
+the target.
 
 **Source:**
 
@@ -970,8 +973,8 @@ opens it with that form open and its first field focused.
 `own_rules` · sizes Row
 
 Your own rules and their findings for the widget's view:
-breached and undetermined first, each with the rule's words beside the
-measured value and its line; the counts head the widget; scheduled rules,
+breached and undetermined first, each with the measured value and its line
+in two columns and as a bar with a stroke; the counts head the widget; scheduled rules,
 and the retired ones behind a disclosure. A finding says which side of the
 line a figure is on, not what to do. Rules are made and changed in the Risk
 page's dialog: **Edit rules →** leads there.
@@ -1053,8 +1056,9 @@ compact relative.
 `top_holdings` · sizes Row
 
 The lens's largest single names on the steerable basis: each with its
-asset class, value and weight, and the generic threshold it is above or
-below — generic thresholds, not your own rules.
+asset class, value and weight, and the weight as a bar with a stroke at the
+generic threshold it is above or below — generic thresholds, not your own
+rules.
 
 **Source:**
 
@@ -1101,8 +1105,9 @@ and the track; **Row** with the scale line.
 `asset_class_limits` · sizes Row
 
 The asset-class caps — the screen configures none, so there is nothing
-to exceed (caps are set per request over the API) — and the correlations
-of the largest positions behind a disclosure.
+to exceed: caps are set per request over the API, and a limit of your own
+is a rule, which **Edit rules →** leads to — and the correlations of the
+largest positions behind a disclosure.
 
 **Source:**
 
