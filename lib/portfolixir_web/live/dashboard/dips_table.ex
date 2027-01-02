@@ -17,7 +17,8 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   deep falls before it reads them; the figure always stands in the cell, so no
   shade speaks alone. A step is five points wide up to 20 %, the fifth ends at
   30 % and the last has no end: a fall of a third and one of a half are both
-  deep, and the figure says which. The shades are tokens per theme
+  deep, and the figure says which. The unit stands once, under the names'
+  head („Rendite %“, „Anstieg %“). The shades are tokens per theme
   (`--heat-1` to `--heat-6`, app.css) and keep the figure at 4.5:1.
 
   **A cell without a figure** says why in a word („zu jung“, „läuft“), whole
@@ -169,6 +170,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
         <tr>
           <.head by="name" sorted={@sorted} item={@item} target={@target} class="dips-table__name" title={gettext("Sort by name")}>
             <%= gettext("Security") %>
+            <:sub><%= figures_label(@mode) %></:sub>
           </.head>
           <.head
             :for={window <- @windows}
@@ -275,6 +277,11 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     </th>
     """
   end
+
+  # What the cells say, with the unit they leave out, once under the names'
+  # head (DESIGN.md → Figures: one set of rules, item 3).
+  defp figures_label("recovery"), do: Format.head(gettext("Rise"), :percent)
+  defp figures_label(_fall), do: Format.head(gettext("Return"), :percent)
 
   # The column the answer is sorted by and its direction.
   defp sorted("name"), do: {"name", "ascending"}
@@ -418,6 +425,8 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   defp of(%{count: count, n: n}), do: gettext("%{met} of %{n}", met: count, n: n)
 
   # -- a cell ------------------------------------------------------------------
+  # Its `data-label` has the unit its figure leaves out: a percentage, which the
+  # privacy mode shows, not an amount.
 
   attr(:cell, :map, required: true)
   attr(:mode, :string, required: true)
@@ -427,7 +436,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
 
   defp cell(%{mode: "recovery", cell: %{rise: %Decimal{}}} = assigns) do
     ~H"""
-    <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.rise)} {@rest}>
+    <td class="dips-cell" data-role="dips-cell" data-label={figures_label(@mode)} data-step={step(@cell.rise)} {@rest}>
       <span><%= percent(@cell.rise) %></span>
       <small :if={@cell.days_back}><span aria-hidden="true"><%= ngettext("%{count} day", "%{count} days", @cell.days_back) %></span><span class="visually-hidden"><%= ngettext(
         "back after %{count} day",
@@ -441,7 +450,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
 
   defp cell(%{mode: "fall", cell: %{return: %Decimal{}}} = assigns) do
     ~H"""
-    <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.return)} {@rest}><%= percent(@cell.return) %></td>
+    <td class="dips-cell" data-role="dips-cell" data-label={figures_label(@mode)} data-step={step(@cell.return)} {@rest}><%= percent(@cell.return) %></td>
     """
   end
 
@@ -525,5 +534,5 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     Enum.count(@bounds, &(Decimal.compare(size, &1) == :gt)) + 1
   end
 
-  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
+  defp percent(%Decimal{} = value), do: Format.signed_percent(value)
 end

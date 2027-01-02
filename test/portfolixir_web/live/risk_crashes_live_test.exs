@@ -31,7 +31,6 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
       document: 1,
       open: 2,
       settle: 1,
-      signed_percent: 1,
       squish: 1,
       text: 2,
       texts: 2
@@ -256,7 +255,11 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
 
     for row <- read["rows"] do
       {row["security"]["name"],
-       for(cell <- row["cells"], value = cell[figure], do: signed_percent(value))}
+       for(
+         cell <- row["cells"],
+         value = cell[figure],
+         do: Format.signed_percent(Decimal.new(value))
+       )}
     end
   end
 

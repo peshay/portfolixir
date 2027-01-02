@@ -16243,7 +16243,7 @@ a.widget__menu-option {
    cells and heads, the drawdown's head on two lines. */
 .dashboard-widget .widget-distance-table {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(4, min-content);
+  grid-template-columns: minmax(0, 1fr) repeat(3, min-content) fit-content(88px);
 }
 
 .dashboard-widget .widget-distance-table > :is(thead, tbody),
@@ -16323,8 +16323,10 @@ a.widget__menu-option {
 }
 
 /* A label of the row's second line: the table's head names the column
-   on the grid, so the label is drawn only where the row is two lines. */
-.widget-distance-table__label {
+   on the grid, so the label is drawn only where the row is two lines, and
+   there the list's one head names the two parts of its first line. */
+.widget-distance-table__label,
+.widget-distance-head {
   display: none;
 }
 
@@ -16340,7 +16342,7 @@ a.widget__menu-option {
    it: an XL. */
 @container tile (width >= 600px) {
   .dashboard-widget .widget-distance-table {
-    grid-template-columns: minmax(0, 3fr) min-content minmax(0, 2fr) repeat(2, min-content);
+    grid-template-columns: minmax(0, 3fr) min-content minmax(0, 2fr) min-content fit-content(88px);
   }
 
   .widget-distance-table__bar > .widget-bar {
@@ -16370,6 +16372,14 @@ a.widget__menu-option {
    773 px, its row partner with it). */
 @container dashboard (width < 660px) {
   @container tile (width < 404px) {
+    .widget-distance-head {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-3);
+      color: var(--color-text-muted);
+      font-size: 12px;
+    }
+
     .dashboard-widget .widget-distance-table,
     .dashboard-widget .widget-distance-table > tbody {
       display: block;
@@ -16473,11 +16483,10 @@ a.widget__menu-option {
   }
 }
 /* On the 12-column grid an L is 329 to 440 px wide on a dashboard of 660
-   to about 880 px (a body of 293 to 404 px), and its height is fixed:
-   there the table keeps its head and its columns (the closing act of
-   Sprint 39), set closer, so it stands inside the body in both fonts: the
-   cells 3 px a side and the bar under its figure, since 32 px beside it would
-   cut „Ostsee Logistik“ to „Ost…“. */
+   to about 880 px (a body of 293 to 404 px), and there the table keeps its
+   head and its columns (the closing act of Sprint 39), set closer, so it
+   stands inside the body in both fonts: the cells 3 px a side and the bar
+   under its figure, which the names have the room of. */
 @container dashboard (width >= 660px) {
   @container tile (width < 404px) {
     .dashboard-widget .widget-distance-table :is(thead th, tbody th, tbody td) {
@@ -16504,6 +16513,42 @@ a.widget__menu-option {
       width: 100%;
       height: 4px;
     }
+  }
+}
+
+/* Under a dashboard of 760 px, the unfolded phone's beside its menu, half a
+   tile holds three figures a row or a name one can read, not both (Sprint 46:
+   „Ostsee Logi…“): the 52-week high is in the full size, and the footer's line
+   says so where it named the high's currency. Its column and the bar's are
+   empty. */
+.widget__foot-line > .distance-foot__high {
+  display: none;
+}
+
+@container dashboard (660px <= width < 760px) {
+  .dashboard-widget.widget--l .widget-distance-table .widget-distance-table__high,
+  .dashboard-widget.widget--l .distance-foot__currency {
+    display: none;
+  }
+
+  .dashboard-widget.widget--l .widget-distance-table {
+    grid-template-columns: minmax(0, 1fr) 0 0 min-content fit-content(88px);
+  }
+
+  .dashboard-widget.widget--l .widget-distance-table .widget-distance-table__name {
+    grid-column: 1;
+  }
+
+  .dashboard-widget.widget--l .widget-distance-table thead .widget-distance-table__value {
+    grid-column: 4;
+  }
+
+  .widget__foot-line > .distance-foot__high {
+    display: inline;
+  }
+
+  .widget__foot-line > [data-role="distance-foot"]:has(> [data-role="distance-more"]) + .distance-foot__high::before {
+    content: " · ";
   }
 }
 /* --- S39 R1 end --- */
@@ -16799,12 +16844,39 @@ th .table-sort.dips-sort {
 
   .dips-table thead th {
     padding-inline: 0;
+    vertical-align: bottom;
+  }
+
+  /* Names of one line and of two over one line of months. */
+  th .table-sort.dips-sort {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+
+  .dips-cell small {
+    white-space: normal;
+  }
+
+  /* A fall's name on two lines, so „ab 03.2026“ keeps its year. */
+  .dips-table__fall [data-name-slot] {
+    display: -webkit-box;
+    hyphens: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  /* What tells a name apart stands under it: beside it the name had 11 letters. */
+  .dips-table__tagged,
+  .dips-table__tagged > small {
+    display: block;
   }
 }
 
 /* An L's three falls are as wide as their figures and its names take the rest,
-   on two lines of a row where one does not hold them; what tells a name apart
-   stands under it. */
+   on two lines of a row where one does not hold them. */
 @container dips (width < 640px) {
   .dips-table .dips-table__name {
     width: auto;
@@ -16823,18 +16895,15 @@ th .table-sort.dips-sort {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
-
-  .dips-table__tagged,
-  .dips-table__tagged > small {
-    display: block;
-  }
 }
 
-/* An L on a tablet's grid, where the tile's height holds no second line. */
-@container dashboard (width >= 720px) {
+/* An L on a tablet's grid and on the unfolded phone's beside its menu, half a
+   tile of 330 px and more: each security on one line there too, or its
+   neighbours are as high as its names and figures one under the other. */
+@container dashboard (width >= 660px) {
   @container dips (width < 404px) {
     .dips-table .dips-table__fall {
-      width: 64px;
+      width: 52px;
     }
 
     .dips-table .dips-table__count {
@@ -16865,10 +16934,49 @@ th .table-sort.dips-sort {
   }
 }
 
-/* Off the grid nothing bounds the rows' height: the type of the phone. So on
-   the narrowest grids, under 720 px, whose rows grow: an L there is 329 to
-   360 px wide and its columns cut a recovery's days and percentages. */
-@container dashboard (width < 720px) {
+/* The narrowest grids draw no text under 12 px, and their rows grow: a fall's
+   column holds „138 Tage“ in the page's font, and in a wider one the days take
+   a second line. */
+@container dashboard (660px <= width < 720px) {
+  .dips-sort small,
+  .dips-cell small,
+  .dips-table__tagged > small {
+    font-size: 12px;
+  }
+
+  @container dips (width < 404px) {
+    .dips-table {
+      border-spacing: 3px;
+    }
+
+    .dips-table .dips-table__fall {
+      width: 55px;
+    }
+
+    .dips-table .dips-table__count {
+      width: 57px;
+    }
+
+    .dips-table :is(.dips-table__name, .dips-table__count) {
+      padding-inline: 0;
+    }
+
+    .dips-sort__label {
+      hyphens: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .dips-sort__label,
+    .dips-table .dips-cell.is-missing,
+    .dips-table tbody th > [data-name-slot] {
+      font-size: 12px;
+    }
+  }
+}
+
+/* Off the grid nothing bounds the rows' height: the type of the phone. */
+@container dashboard (width < 660px) {
   .dips-table {
     font-size: 15px;
   }
@@ -21429,11 +21537,18 @@ th .table-sort.dips-sort {
   }
 }
 
-/* Where nothing bounds the height a name takes a second line instead of
-   ending in „…“. */
+/* Where nothing bounds the height, off the grid too, a name takes a second
+   line instead of ending in „…“. */
 .dashboard-widget:is(.is-full, .widget--row) .entries--table [data-name-slot] {
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+@container dashboard (width < 660px) {
+  .entries--table [data-name-slot] {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 
 /* A value against its target or limit (`Figures.target_bar/1`), and lighter
