@@ -12182,7 +12182,7 @@ phone too, its tables as rows.*
 | Snapshots (`snapshots`) | S · M | f the real TTWROR since the latest snapshot · l its date and how many · c the course in miniature · ft „Vergleichen →“ | f the same, 34 px · l „seitdem“, the date and the snapshot's name · c the frozen holdings' return, the trading costs since, the securities left out | — | — |
 | Allokation und Drift (`allocation_drift`) | L | — | — | no figure: b the top level's table, Ist, Soll, Drift with its bar, „≈ zum Soll“ · ft the plan, „Ziele bearbeiten →“ *(Replaced by the amendment of 2026-12-09.)* | — |
 | Crashes im Vergleich (`crashes`) | L | — | — | h the switch „Im Depot · Katalog“ · b the windows' table: name and dates, the benchmark's fall, the lowest return with its name, „Erholt“ · ft the benchmark, „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | — |
-| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL | — | — | b the card „‹Name›-Zyklus“ per security with the cycle view · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | L, and the first security's chart on the range „Zyklus“ with its bands *(Replaced by the amendment of 2026-12-09.)* |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL · Zeile | — | — | b the card „‹Name›-Zyklus“ per security with the cycle view · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | L, and the first security's chart on the range „Zyklus“ with its bands *(Replaced by the amendment of 2026-12-09.)* |
 | Verkaufsrückblick (`sale_review`) | L · Zeile | — | — | no figure: b the five newest closed trades · ft the warning in brief, „Alle Trades →“ | — |
 | Abstand zum Hoch (`distance_to_high`) | L · XL | — | — | no figure: b five held securities by their distance to the 52-week high, with the largest drawdown · ft „Wertpapiere →“ *(Replaced by the amendment of 2026-12-11.)* | eight rows |
 | Crash-Chart (`crash_chart`) | L · XL · Zeile | — | — | l the benchmark and its date · b the closes with the windows shaded and named, the first, lowest, highest and last close under them · ft „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | as L, the full width *(Replaced by the amendment of 2026-12-09.)* |
@@ -13441,8 +13441,9 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   Ziels“, „Tops und Flops“, „Allokation und Drift“ and „Crashes im
   Vergleich“ their L; „Bitcoin-Zyklus“, „Abstand zum Hoch“, „Crash-Chart“
   and „Erholer nach Crashes“ their XL; „Fällig“ and „Snapshots“ their M.
-  The catalogue answers it per kind in `full_form`. *(Sprint 46 C1:
-  „Dips und Crashes“, once „Crash-Chart“, opens its „Zeile“.)*
+  The catalogue answers it per kind in `full_form`. *(Sprint 46 C1 and C3:
+  „Dips und Crashes“, once „Crash-Chart“, and „Bitcoin-Zyklus“ open
+  their „Zeile“.)*
 - **Where it stands** (`Widget.full_item/1`): the item alone in the
   dashboard's surface, at its first column and row, over the 12 columns
   (`w: 12`), its rows the full form's; its index, id suffix, scope and
@@ -14304,3 +14305,20 @@ Each asks the width of its own place with a container query, never the window's.
 - **The durations** are calendar days between the stored dates, from 60 days on
   in months of 30.44 days.
 - **The gate** is `test/browser/dashboard_crash_chart.js`.
+
+## „Bitcoin-Zyklus“: the chart over the whole width *(Sprint 46 C3, FR-60; ADR-0062's third amendment of 2027-01-01; board 01 ⑨ of `mockups/ux-design-2027-01-01-sprint46/`, as adopted)*
+
+- **From the top**: the day of the cycle; four key figures in one line, the last
+  close, the low so far, its fall from the top and the next halving, which is an
+  estimate and says so; the chart; the two bands as a table.
+- **The chart** spans the tile: 36 % of its width high, at least 200 px and at
+  most 420 px, so 420 px on a tile of 1200 px and 233 px on one of 683 px.
+- **The bands' table** has a band a row: price from, price to, time from, time
+  to, cycles (n), state. Every figure ends at its column's right edge; the
+  currency stands in the head. Under 564 px it turns, a band a column. A band's
+  price is rounded to three digits, and the exact one is its tooltip: a range
+  from two or three cycles has no cents.
+- **Nothing ADR-0060 §8 asks for is lost**: both ends of each range, never one
+  date or price; the n, as the least and the most of the band's ways, and each
+  way with its own under „Die Wege der Bänder“; the state with „vorläufig“; the
+  foot says that a band is no price target.

@@ -6,7 +6,8 @@
 // in English at one width. Of every tile it asks:
 //
 // - edges: the figures of one group end at one right edge (0.5 px). It finds the
-//   groups itself: a column of a table, a part that the rows of a list repeat,
+//   groups itself: a column of a table (a row of one turned on its side, whose
+//   rows stand beside each other), a part that the rows of a list repeat,
 //   a cell that stands over others like it (there one left edge will do); and it
 //   takes `data-figure-edge`, which groups what a component draws apart. It asks
 //   again with every second figure a digit longer, so figures that happen to be
@@ -154,14 +155,18 @@ function look(page, { longer = false } = {}) {
       const add = (what, stacked) => (members, key) => members.length > 1 && groups.push({ what: what + " " + key, stacked, members });
       for (const table of tile.querySelectorAll("table")) {
         const columns = new Map();
-        for (const row of table.querySelectorAll(":scope > :is(tbody, tfoot) > tr")) {
+        const rows = [...table.querySelectorAll(":scope > :is(tbody, tfoot) > tr")];
+        const [first, second] = rows.map((row) => row.cells[0].getBoundingClientRect());
+        const turned = second !== undefined && second.left >= first.right - 1;
+        for (const row of rows) {
           let column = 0;
           for (const cell of row.cells) {
             const { left, right } = cell.getBoundingClientRect();
             const shade = ![getComputedStyle(cell), getComputedStyle(cell.firstElementChild || cell)].every((style) => style.backgroundColor === "rgba(0, 0, 0, 0)" && style.backgroundImage === "none");
             for (const run of runs(leaves.filter((leaf) => cell.contains(leaf.el)), cell)) {
               const middle = Math.abs(run.left - left - (right - run.right)) <= 2;
-              gather(columns, "column " + (column + 1) + (cell.colSpan > 1 ? " over " + cell.colSpan : "") + " " + run.key, { ...run, middle, shade });
+              const place = turned ? "turned row " + (row.rowIndex + 1) : "column " + (column + 1) + (cell.colSpan > 1 ? " over " + cell.colSpan : "") + " " + run.key;
+              gather(columns, place, { ...run, middle, shade });
             }
             column += cell.colSpan;
           }

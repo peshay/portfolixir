@@ -760,10 +760,10 @@ full size already.
   for each widget (`full_form` in `GET /api/v1/widgets`): its "Row" where
   it has one, else its largest size. **Performance**, **Sale review**,
   **Contribution by position**, **Portfolio metrics**, **Concentration
-  risk**, **Key figures**, **Cash accounts** and **Dips and crashes** open
-  their section;
+  risk**, **Key figures**, **Cash accounts**, **Dips and crashes** and
+  **Bitcoin cycle** open their section;
   **Total value**, **Data quality**, **Off target**, **Tops and flops** and
-  **Allocation and drift** their L; **Bitcoin cycle**, **Distance to high**
+  **Allocation and drift** their L; **Distance to high**
   and **Dips compared** their XL; **Due** and **Snapshots** their M. The template's
   **Performance by category** (Performance at XL) opens its section at
   the level Categories in value, as its tile draws it; a level or a series

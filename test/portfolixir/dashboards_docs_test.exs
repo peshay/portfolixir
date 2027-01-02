@@ -391,7 +391,7 @@ defmodule Portfolixir.DashboardsDocsTest do
        "### ② The stacked chart's gutter",
        "„Gesamtwert“ at L and „Verkaufsrückblick“ as „Zeile“ draw the whole note.",
        "| Crash-Chart (`crash_chart`) | L · XL · Zeile |",
-       "| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL |",
+       "| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL · Zeile |",
        "**Not built yet:**"
      ]},
     # Sprint 39 D1: board 02's six rules, the three tiles' cells, and a sized

@@ -25,7 +25,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     {"trading_activity", ~w(M L row), "performance", "Handelsaktivität"},
     {"snapshots", ~w(S M), "performance", "Snapshots"},
     {"allocation_drift", ~w(L), "allocation", "Allokation und Drift"},
-    {"bitcoin_cycle", ~w(L XL full), "analyses", "Bitcoin-Zyklus"},
+    {"bitcoin_cycle", ~w(L XL row full), "analyses", "Bitcoin-Zyklus"},
     {"sale_review", ~w(L row), "analyses", "Verkaufsrückblick"},
     # The themes' kinds (I61).
     {"distance_to_high", ~w(L XL), "analyses", "Abstand zum Hoch"},
@@ -151,10 +151,11 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #   its „Zeile“ (`row`) where it registers one, else its largest grid
   #   size; never `full`, which stays in `sizes` for `performance` and
   #   `bitcoin_cycle` as the catalogue answers it.
-  # - „Wertentwicklung“ opens its section, „Bitcoin-Zyklus“ its XL,
-  #   „Gesamtwert“ its L, „Fällig“ its M, „Kennzahlen des Portfolios“ its
-  #   section, „Allokation und Drift“ its one L, „Dips und Crashes“ the
-  #   „Zeile“ with every fall (Sprint 46 C1).
+  # - „Wertentwicklung“ opens its section, „Bitcoin-Zyklus“ its „Zeile“
+  #   with the chart over the whole width (Sprint 46 C3), „Gesamtwert“ its L,
+  #   „Fällig“ its M, „Kennzahlen des Portfolios“ its section, „Allokation und
+  #   Drift“ its one L, „Dips und Crashes“ the „Zeile“ with every fall
+  #   (Sprint 46 C1).
   # - An unknown key, an atom or another term has none.
   test "every kind has a full form, one of its registered sizes" do
     for kind <- Widgets.kinds() do
@@ -172,7 +173,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     end
 
     assert Widgets.full_form("performance") == "row"
-    assert Widgets.full_form("bitcoin_cycle") == "XL"
+    assert Widgets.full_form("bitcoin_cycle") == "row"
     assert Widgets.full_form("total_value") == "L"
     assert Widgets.full_form("due") == "M"
     assert Widgets.full_form("key_figures") == "row"
@@ -345,6 +346,12 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     "trading_activity" =>
       {:view, ["GET /api/v1/trading_activity", "GET /api/v1/views/:view_id/trading_activity"],
        {Portfolixir.Portfolios.TradingActivity, :for_view, 2}},
+    "bitcoin_cycle" =>
+      {:none,
+       [
+         "GET /api/v1/securities/:security_id/cycles",
+         "GET /api/v1/securities/:security_id/quotes"
+       ], {Portfolixir.Catalog.SecurityCycles, :for_security, 2}},
     "sale_review" =>
       {:none, ["GET /api/v1/realized_gains"],
        {Portfolixir.Portfolios.RealizedGains, :newest_trades, 2}},

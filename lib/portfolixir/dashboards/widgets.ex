@@ -454,12 +454,17 @@ defmodule Portfolixir.Dashboards.Widgets do
       description: gettext_noop("Where Bitcoin stands against its earlier halving cycles."),
       group: "analyses",
       # XL is Sprint 31's L; Lane L draws the cycle chart in it (plan L3).
-      sizes: ~w(L XL full),
+      # „Zeile“ (Sprint 46 C3; board 01 ⑨) gives the chart the whole width,
+      # the bands a table under it.
+      sizes: ~w(L XL row full),
       # Opens at XL: the chart of the cycles comes with the XL.
       default_size: "XL",
       form: "line",
       source: %{
-        routes: ["GET /api/v1/securities/:security_id/cycles"],
+        routes: [
+          "GET /api/v1/securities/:security_id/cycles",
+          "GET /api/v1/securities/:security_id/quotes"
+        ],
         function: {Portfolixir.Catalog.SecurityCycles, :for_security, 2},
         note: nil
       },

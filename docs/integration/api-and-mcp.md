@@ -6166,7 +6166,7 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   ADR-0062's addition of 2026-12-15, point 6: the size the widget's full
   size draws, always one of its `sizes` and never `full` — its `row` where
   it takes one, else its largest grid size: `performance`, `contribution`
-  and `sale_review` `row`, `total_value` `L`, `bitcoin_cycle` `XL`, `due`
+  and `sale_review` `row`, `total_value` `L`, `distance_to_high` `XL`, `due`
   `M`), `source` (`routes`, the `GET /api/v1/...` routes it draws;
   `function`, the context function behind them; `note`, where the figures
   have no route of their own), `period` (`"none"`, or `{periods, param,

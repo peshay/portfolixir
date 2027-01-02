@@ -6760,7 +6760,7 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   die die volle Größe des Widgets zeichnet, immer eine seiner `sizes` und
   nie `full` — seine `row`, wo es eine nimmt, sonst seine größte
   Rastergröße: `performance`, `contribution` und `sale_review` `row`,
-  `total_value` `L`, `bitcoin_cycle` `XL`, `due` `M`), `source` (`routes`, die `GET /api/v1/...`-Routen,
+  `total_value` `L`, `distance_to_high` `XL`, `due` `M`), `source` (`routes`, die `GET /api/v1/...`-Routen,
   die es zeichnet; `function`, die Kontextfunktion dahinter; `note`, wo die
   Zahlen keine eigene Route haben), `period` (`"none"` oder `{periods, param,
   values, ranges, years, keyed, translated}`: die Dashboard-Zeiträume, die

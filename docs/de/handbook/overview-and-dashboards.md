@@ -850,10 +850,10 @@ volle Größe.
   jedes Widget nennt (`full_form` in `GET /api/v1/widgets`): seine
   „Zeile“, wo es eine hat, sonst seine größte Größe. **Wertentwicklung**,
   **Verkaufsrückblick**, **Beitrag je Position**, **Kennzahlen des
-  Portfolios**, **Klumpenrisiko**, **Kennzahlen**, **Verrechnungskonten**
-  und **Dips und Crashes** öffnen ihren Abschnitt; **Gesamtwert**,
+  Portfolios**, **Klumpenrisiko**, **Kennzahlen**, **Verrechnungskonten**,
+  **Dips und Crashes** und **Bitcoin-Zyklus** öffnen ihren Abschnitt; **Gesamtwert**,
   **Datenqualität**, **Abseits des Ziels**, **Tops und Flops** und
-  **Allokation und Drift** ihr L; **Bitcoin-Zyklus**, **Abstand zum Hoch**
+  **Allokation und Drift** ihr L; **Abstand zum Hoch**
   und **Dips im Vergleich** ihr XL; **Fällig** und **Snapshots** ihr M.
   **Wertentwicklung nach Kategorien** aus der Vorlage (Wertentwicklung in
   XL) öffnet ihren Abschnitt auf der Ebene Kategorien im Wert, wie ihre

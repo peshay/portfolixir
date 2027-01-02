@@ -113,7 +113,8 @@ defmodule PortfolixirWeb.Browser.WidgetFitTest do
             item("allocation_drift", "L", 1, below),
             item("bitcoin_cycle", "L", 7, below),
             item("bitcoin_cycle", "XL", 1, below + 4),
-            item("allocation", "row", 1, below + 8)
+            item("allocation", "row", 1, below + 8),
+            item("bitcoin_cycle", "row", 1, below + 9)
           ]
       )
 

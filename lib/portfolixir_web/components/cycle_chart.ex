@@ -1230,55 +1230,71 @@ defmodule PortfolixirWeb.Components.CycleChart do
   window's top (`max_drawdown`) and the days after it once that top is an
   anchor (ADR-0060 §2), and the days after the band's end where the
   window has ended before the low. `days?: false` leaves the days out, for
-  a line that has no room for them.
+  a line that has no room for them. Beside the parts in words `fall`,
+  `after_top` and `after_band` are their figures, `nil` without a source.
   """
   @spec low_so_far(map(), keyword()) ::
-          %{close: Decimal.t(), date: Date.t(), parts: [String.t()]} | nil
+          %{
+            close: Decimal.t(),
+            date: Date.t(),
+            fall: Decimal.t() | nil,
+            after_top: integer() | nil,
+            after_band: pos_integer() | nil,
+            parts: [String.t()]
+          }
+          | nil
   def low_so_far(payload, opts \\ [])
 
   def low_so_far(%{projection: %{next_low: %{low_so_far: %{} = low} = event}} = payload, opts) do
     days? = Keyword.get(opts, :days?, true)
-    open = Enum.find(payload.cycles, &(&1.kind == :open))
 
-    top_parts =
-      case open do
+    {fall, after_top} =
+      case Enum.find(payload.cycles, &(&1.kind == :open)) do
         %{top: %{anchor: true} = top, max_drawdown: %Decimal{} = fall} ->
-          [gettext("%{change} from the top", change: Format.signed_percentage(fall))] ++
-            if(days?, do: [after_top(Date.diff(low.date, top.date))], else: [])
+          {fall, Date.diff(low.date, top.date)}
 
         _no_anchor ->
-          []
+          {nil, nil}
       end
+
+    after_band = after_band(event)
 
     %{
       close: low.close,
       date: low.date,
-      parts: top_parts ++ if(days?, do: after_band(event), else: [])
+      fall: fall,
+      after_top: after_top,
+      after_band: after_band,
+      parts:
+        for(
+          {figure, text} <- [
+            {fall, &from_top/1},
+            {days? && after_top, &after_top_text/1},
+            {days? && after_band, &after_band_text/1}
+          ],
+          figure,
+          do: text.(figure)
+        )
     }
   end
 
   def low_so_far(_payload, _opts), do: nil
 
-  defp after_top(days),
+  defp from_top(fall),
+    do: gettext("%{change} from the top", change: Format.signed_percentage(fall))
+
+  defp after_top_text(days),
     do: ngettext("%{count} day after the top", "%{count} days after the top", days)
 
-  defp after_band(%{window_ended: true, band: %{window: %{to: to}}, low_so_far: low}) do
-    case Date.diff(low.date, to) do
-      days when days > 0 ->
-        [
-          ngettext(
-            "%{count} day after the band's end",
-            "%{count} days after the band's end",
-            days
-          )
-        ]
+  defp after_band_text(days),
+    do: ngettext("%{count} day after the band's end", "%{count} days after the band's end", days)
 
-      _inside ->
-        []
-    end
+  defp after_band(%{window_ended: true, band: %{window: %{to: to}}, low_so_far: low}) do
+    days = Date.diff(low.date, to)
+    if days > 0, do: days
   end
 
-  defp after_band(_event), do: []
+  defp after_band(_event), do: nil
 
   attr(:low, :map, required: true, doc: "`low_so_far/2`")
   attr(:currency, :string, required: true)
