@@ -22,10 +22,17 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
 
   **A cell without a figure** says why in a word („zu jung“, „läuft“), whole
   in its tooltip.
+
+  **On a phone** three falls are a page under one head (Sprint 46 P8;
+  ADR-0062's third amendment of 2027-01-01): a name on a line of its own, its
+  three figures and its count under it. A table of more falls has a second
+  page, which „Neuere · Ältere“ and a swipe turn to; the stylesheet alone
+  decides where the pages apply, and the press stays in the browser.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias Phoenix.LiveView.JS
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.SecurityNames
 
@@ -33,8 +40,8 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   # the last step 6.
   @bounds Enum.map(~w(0.05 0.1 0.15 0.2 0.3), &Decimal.new/1)
 
-  # The falls a phone sets on one line under a name (board ①, „am Telefon“).
-  @phone_line 3
+  # The falls a phone draws at a time.
+  @page 3
 
   @typedoc "What a head sorts by: the name, the count, or a fall's figure or days."
   @type sort :: :name | :count | {String.t(), :figure | :days}
@@ -91,19 +98,65 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
       tabindex="0"
       aria-label={gettext("Comparison of the falls, scrollable")}
     >
-      <.table id={@id} read={@read} mode={@mode} falls={length(@read.windows)} item={@item} target={@target} />
+      <.sheet id={@id} read={@read} mode={@mode} falls={length(@read.windows)} item={@item} target={@target} />
     </div>
     """
   end
 
   def table(assigns) do
+    assigns = assign(assigns, :paged, min(length(assigns.read.windows), assigns.falls) > @page)
+
+    ~H"""
+    <div :if={@paged} id={@id <> "-pages"} class="dips-pages" data-role="dips-pages" data-page="1" phx-hook="PageSwipe">
+      <div class="segmented-control widget-switch dips-pager" role="group" aria-label={gettext("Falls")} data-role="dips-pager">
+        <button
+          :for={{page, label} <- pages()}
+          type="button"
+          id={"#{@id}-page-#{page}"}
+          class={["segmented-control__option", page == 1 && "is-active"]}
+          phx-click={turn(@id, page)}
+          aria-pressed={to_string(page == 1)}
+        ><%= label %></button>
+      </div>
+      <.sheet id={@id} read={@read} mode={@mode} falls={@falls} item={@item} target={@target} />
+    </div>
+    <.sheet :if={not @paged} id={@id} read={@read} mode={@mode} falls={@falls} item={@item} target={@target} />
+    """
+  end
+
+  defp pages, do: [{1, pgettext("dips", "Newer")}, {2, pgettext("dips", "Older")}]
+
+  # Which page is turned to is the browser's, and stays when the table is drawn
+  # anew.
+  defp turn(id, page) do
+    for {other, _label} <- pages(),
+        reduce: JS.set_attribute({"data-page", "#{page}"}, to: "##{id}-pages") do
+      js ->
+        button = "##{id}-page-#{other}"
+        js = JS.set_attribute(js, {"aria-pressed", to_string(other == page)}, to: button)
+
+        if other == page,
+          do: JS.add_class(js, "is-active", to: button),
+          else: JS.remove_class(js, "is-active", to: button)
+    end
+  end
+
+  attr(:id, :string, required: true)
+  attr(:read, :map, required: true)
+  attr(:mode, :string, required: true)
+  attr(:falls, :integer, required: true)
+  attr(:item, :string, required: true)
+  attr(:target, :any, required: true)
+
+  defp sheet(assigns) do
     windows = Enum.take(assigns.read.windows, assigns.falls)
     keys = Enum.map(windows, & &1.key)
 
     assigns =
       assign(assigns,
         windows: windows,
-        many: length(windows) > @phone_line,
+        many: length(windows) > @page,
+        pages: keys |> Enum.with_index() |> Map.new(fn {key, n} -> {key, div(n, @page) + 1} end),
         by_key: Map.new(windows, &{&1.key, &1}),
         sorted: sorted(assigns.read.order),
         reference: assigns.read.reference && drawn(assigns.read.reference.cells, keys),
@@ -126,6 +179,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
             class="dips-table__fall"
             title={fall_title(window, @mode, @sorted)}
             data-key={window.key}
+            data-page-of={@pages[window.key]}
           >
             <bdi data-name-slot><%= fall_name(window) %></bdi>
             <:sub><%= fall_when(window, @mode) %></:sub>
@@ -144,7 +198,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
               <small><%= pgettext("dips", "(benchmark)") %></small>
             </span>
           </th>
-          <.cell :for={cell <- @reference} cell={cell} mode={@mode} window={@by_key[cell.key]} />
+          <.cell :for={cell <- @reference} cell={cell} mode={@mode} window={@by_key[cell.key]} data-page-of={@pages[cell.key]} />
           <td class="dips-table__count" data-role="dips-count">—</td>
         </tr>
         <tr :for={row <- @rows} data-role="dips-row" data-security-id={row.security.id}>
@@ -161,6 +215,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
             mode={@mode}
             window={@by_key[cell.key]}
             since={row.first_close_on}
+            data-page-of={@pages[cell.key]}
           />
           <td class="dips-table__count" data-role="dips-count"><%= count(row, @mode) %></td>
         </tr>
@@ -368,10 +423,11 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
   attr(:mode, :string, required: true)
   attr(:window, :map, required: true)
   attr(:since, :any, default: nil, doc: "the day of the security's first close")
+  attr(:rest, :global)
 
   defp cell(%{mode: "recovery", cell: %{rise: %Decimal{}}} = assigns) do
     ~H"""
-    <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.rise)}>
+    <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.rise)} {@rest}>
       <span><%= percent(@cell.rise) %></span>
       <small :if={@cell.days_back}><span aria-hidden="true"><%= ngettext("%{count} day", "%{count} days", @cell.days_back) %></span><span class="visually-hidden"><%= ngettext(
         "back after %{count} day",
@@ -385,7 +441,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
 
   defp cell(%{mode: "fall", cell: %{return: %Decimal{}}} = assigns) do
     ~H"""
-    <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.return)}><%= percent(@cell.return) %></td>
+    <td class="dips-cell" data-role="dips-cell" data-step={step(@cell.return)} {@rest}><%= percent(@cell.return) %></td>
     """
   end
 
@@ -398,7 +454,7 @@ defmodule PortfolixirWeb.Dashboard.DipsTable do
     assigns = assign(assigns, word: word, whole: whole)
 
     ~H"""
-    <td class="dips-cell is-missing" data-role="dips-cell" title={@whole}><span class="dips-cell__word"><%= @word %></span></td>
+    <td class="dips-cell is-missing" data-role="dips-cell" title={@whole} {@rest}><span class="dips-cell__word"><%= @word %></span></td>
     """
   end
 

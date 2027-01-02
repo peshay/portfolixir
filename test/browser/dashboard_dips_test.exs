@@ -104,11 +104,21 @@ defmodule PortfolixirWeb.Browser.DashboardDipsTest do
   # - No row, head or figure is cut, over the footer or out of its cell, in
   #   either view, in Inter and in DejaVu Sans; a cut name is whole in its
   #   tooltip; the page never scrolls sideways.
-  # - An XL draws six falls and an L the three newest, each the same
-  #   securities at every width (ADR-0062: a size is one content), and its foot
-  #   counts the rest; a phone sets the cells under the name, three on a line.
+  # - An XL has six falls and an L the three newest, each the same securities
+  #   at every width (ADR-0062: a size is one content), and its foot counts the
+  #   rest; a phone sets the cells under the name, three falls at a time.
+  # - An L beside other widgets cuts no name to a few letters (Sprint 46 P8).
   test "the tile holds its rows whole at every width, and the phone its own form", %{found: found} do
     for question <- ~w(whole form), do: assert_answers(found, question)
+  end
+
+  # User story (ADR-0062, third amendment of 2027-01-01):
+  # As the operator on a phone,
+  # I want to turn from the three newest falls to the older ones by a button or
+  # by a swipe,
+  # so that every figure keeps its fall's name over it and no row moves.
+  test "a phone turns the falls three at a time, by the buttons and by a swipe", %{found: found} do
+    assert_answers(found, "page")
   end
 
   # User story:
@@ -140,13 +150,14 @@ defmodule PortfolixirWeb.Browser.DashboardDipsTest do
   # As the maintainer who trusts the walk,
   # I want each rule broken on purpose and seen named,
   # so that a check that measures nothing cannot pass for one that does.
-  test "the walk names a row over the footer, a cut name, a lost figure and a lost focus",
+  test "the walk names a row over the footer, a cut name, a lost figure, a lost focus and a wrong page",
        %{found: found} do
     for {broken, says} <- [
           {"high", "over the footer"},
           {"narrow", "a name cut to"},
           {"shade", "holds"},
-          {"focus", "the focus stands on"}
+          {"focus", "the focus stands on"},
+          {"page", "under the heads of page"}
         ] do
       assert {broken, true} ==
                {broken, Enum.any?(found["attack"][broken], &String.contains?(&1, says))},

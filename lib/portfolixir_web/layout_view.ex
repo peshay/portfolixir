@@ -2456,6 +2456,39 @@ defmodule PortfolixirWeb.LayoutView do
               }
             };
 
+            // A list that shows a page at a time where there is no room for all
+            // of it (`DipsTable`): a swipe across it presses the button of the
+            // page beside, the drawn ones being a group of `aria-pressed`. A
+            // finger that scrolls the page down moves more that way than across.
+            Hooks.PageSwipe = {
+              mounted: function () {
+                var el = this.el;
+                var from = null;
+                this.onStart = function (event) {
+                  from = event.touches.length === 1 ? event.touches[0] : null;
+                };
+                this.onEnd = function (event) {
+                  var to = event.changedTouches[0];
+                  var across = from && to ? to.clientX - from.clientX : 0;
+                  var down = from && to ? to.clientY - from.clientY : 0;
+                  from = null;
+                  if (Math.abs(across) < 48 || Math.abs(across) < 2 * Math.abs(down)) return;
+                  var pages = Array.from(el.querySelectorAll("[role='group'] > button")).filter(function (button) {
+                    return button.getClientRects().length > 0;
+                  });
+                  var at = pages.findIndex(function (button) { return button.getAttribute("aria-pressed") === "true"; });
+                  var next = pages[at + (across < 0 ? 1 : -1)];
+                  if (at >= 0 && next) next.click();
+                };
+                el.addEventListener("touchstart", this.onStart, { passive: true });
+                el.addEventListener("touchend", this.onEnd, { passive: true });
+              },
+              destroyed: function () {
+                this.el.removeEventListener("touchstart", this.onStart);
+                this.el.removeEventListener("touchend", this.onEnd);
+              }
+            };
+
             Hooks.DashboardEdit = {
               mounted: function () {
                 var self = this;

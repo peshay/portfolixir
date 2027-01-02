@@ -412,6 +412,44 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DipsTest do
     refute text(drawn) =~ ~r/Durchschnitt|Note|Rang|Punkt/
   end
 
+  # User story (ADR-0062, third amendment of 2027-01-01; board
+  # ux-design-2027-01-01-sprint46/03):
+  # As the operator on a phone,
+  # I want three falls at a time under one head, and a page to turn to the
+  # older ones,
+  # so that each figure stands under the fall it belongs to.
+  #
+  # Acceptance criteria:
+  # - Six falls are two pages: „Neuere“, which the tile opens with, and
+  #   „Ältere“. Every row's cells stand on the page their head stands on, and
+  #   the name and the count on both.
+  # - Three falls are one page and have nothing to turn: an L, an XL from 10 %;
+  #   the full size scrolls instead.
+  # - The pages turn on the page alone: no press is sent, so the falls drawn
+  #   and the figures are those of the read. (That they turn by the buttons and
+  #   by a swipe is test/browser/dashboard_dips_test.exs.)
+  test "six falls are two pages of three under one head" do
+    falls_world!()
+    drawn = "XL" |> read(@fall) |> draw("XL", @fall)
+    buttons = Floki.find(drawn, "[data-role='dips-pager'] button")
+
+    assert Enum.map(buttons, &text/1) == ["Neuere", "Ältere"]
+    assert Floki.attribute(buttons, "aria-pressed") == ["true", "false"]
+    assert attribute(drawn, "[data-role='dips-pager']", "aria-label") == "Rückgänge"
+    assert attribute(drawn, "[data-role='dips-pages']", "data-page") == "1"
+
+    for press <- Floki.attribute(buttons, "phx-click"), do: refute(press =~ ~s("push"))
+
+    for row <- Floki.find(drawn, "[data-role='dips-table'] tr") do
+      assert Floki.attribute(row, "[data-page-of]", "data-page-of") == ~w(1 1 1 2 2 2)
+    end
+
+    for {size, view} <- [{"L", @fall}, {"XL", %{@fall | depth: "crash"}}] do
+      assert size |> read(view) |> draw(size, view) |> Floki.find("[data-role='dips-pager']") ==
+               []
+    end
+  end
+
   # User story (Sprint 44 W2):
   # As the operator with more falls and more securities than a tile holds,
   # I want the full size to put all of them in one table,

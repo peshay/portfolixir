@@ -793,7 +793,7 @@ defmodule Portfolixir.DashboardsDocsTest do
          "the distance with a bar drawn from zero",
          "\"26 more in the list · prices in EUR\"",
          # „Dips im Vergleich“ (Sprint 44 W3).
-         "On a phone the same rows and the same falls",
+         "On a phone each security's name has a line to itself",
          "**M** the volatility as its figure",
          "\"Volatility p. a. · daily returns · 1Y\""
        ],
@@ -821,7 +821,7 @@ defmodule Portfolixir.DashboardsDocsTest do
          "der Abstand mit einem Balken ab null",
          "„26 weitere in der Liste · Kurse in EUR“",
          # „Dips im Vergleich“ (Sprint 44 W3).
-         "Auf dem Telefon dieselben Zeilen und dieselben Rückgänge",
+         "Auf dem Telefon hat der Name eines Wertpapiers eine Zeile für sich",
          "**M** die Volatilität als Zahl",
          "„Volatilität p. a. · tägliche Renditen · 1J“"
        ],
