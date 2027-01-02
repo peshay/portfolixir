@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.DashboardTradingActivityTest do
     only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, sell!: 3, view_over!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, settle: 1, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, heard: 2, open: 2, settle: 1]
   import PortfolixirWeb.PeriodMenuHelpers, only: [pick_period: 2]
 
   alias Portfolixir.Clock
@@ -46,12 +46,15 @@ defmodule PortfolixirWeb.DashboardTradingActivityTest do
     %{page: open(conn, "/dashboards/#{dashboard.id}?period=max"), scope: view}
   end
 
-  defp sums(page, tile), do: page |> document() |> texts(tile <> "[data-role='trading-sum']")
+  defp sums(page, tile), do: page |> document() |> heard(tile <> "[data-role='trading-sum']")
 
-  defp answered(path, params) do
-    %{"buys" => buys, "sells" => sells} = api_data(path, params)["totals"]
-    money = &(&1 |> Decimal.new() |> Format.money())
-    ["Buys #{money.(buys)} EUR", "Sells #{money.(sells)} EUR"]
+  # Both sums as a tile says them: an M's line has the currency after each
+  # amount, an L's label before it.
+  defp answered(path, params, tile) do
+    for {word, key} <- [{"Buys", "buys"}, {"Sells", "sells"}] do
+      amount = api_data(path, params)["totals"][key] |> Decimal.new() |> Format.money()
+      if tile == @medium, do: "#{word} #{amount} EUR", else: "#{word} EUR #{amount}"
+    end
   end
 
   # User story (ADR-0063 §2; board ux-design-2027-01-01-sprint45/01 ②):
@@ -69,19 +72,17 @@ defmodule PortfolixirWeb.DashboardTradingActivityTest do
     all = "/api/v1/trading_activity"
     view = "/api/v1/views/#{scope.id}/trading_activity"
 
-    assert sums(page, @large) == answered(all, period: "max")
-    # An M has its sums in whole units.
-    assert sums(page, @medium) ==
-             view |> answered(period: "max") |> Enum.map(&String.replace(&1, ".00 ", " "))
+    assert sums(page, @large) == answered(all, [period: "max"], @large)
+    assert sums(page, @medium) == answered(view, [period: "max"], @medium)
 
     page |> element(@medium <> "[phx-value-to='count']") |> render_click()
     settle(page)
     assert sums(page, @medium) == ["Buys 1", "Sells 1"]
-    assert sums(page, @large) == answered(all, period: "max")
+    assert sums(page, @large) == answered(all, [period: "max"], @large)
 
     pick_period(page, "prev_year")
     settle(page)
     assert sums(page, @medium) == ["Buys 0", "Sells 1"]
-    assert sums(page, @large) == answered(all, year: Clock.today().year - 1)
+    assert sums(page, @large) == answered(all, [year: Clock.today().year - 1], @large)
   end
 end

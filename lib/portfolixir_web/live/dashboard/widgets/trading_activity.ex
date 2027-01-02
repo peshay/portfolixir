@@ -1,23 +1,24 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
   @moduledoc """
   The widget „Handelsaktivität“ `trading_activity` (ADR-0063 §2; board
-  `ux-design-2027-01-01-sprint45/01` ②): what was bought and sold in each
+  `ux-design-2027-01-01-sprint46/01` ⑧): what was bought and sold in each
   calendar month of the period. Its one read is `Portfolixir.Portfolios.
   TradingActivity.for_view/2`, which `GET /api/v1/trading_activity` and
   `GET /api/v1/views/:view_id/trading_activity` answer for the same parameters,
   in the first portfolio's base currency, as the widgets beside it.
 
   The buys stand over the zero line and the sells under it, on one scale
-  (`ChartPlot.month_bars/1`), their sums in words above. Its switch „Volumen ·
-  Anzahl“ turns both between what was booked and how many bookings there were;
-  it is the page's, never stored. Always months, never weeks: a week's trades of
-  one operator are mostly none.
+  (`ChartPlot.month_bars/1`), and their sums, which carry the bars' colors, are
+  its legend. Its switch „Volumen · Anzahl“ turns both between what was booked
+  and how many bookings there were; it is the page's, never stored. Always
+  months, never weeks: a week's trades of one operator are mostly none.
 
-  An M has its sums in whole units, both on one line; an L has them to the cent
-  and says what the trades cost and what was delivered; „Zeile“ and the full
-  size hold the months with a trade in a table too. The newest bookings are not listed: a
-  widget is one read, and the list where one is corrected is the page the foot
-  leads to.
+  An M has its sums on one line; from an L on they are key figures with the
+  fees and the taxes, and with the deliveries where there were any, and the line
+  over the plot names what its axis is in beside the switch. „Zeile“ and the full
+  size hold the months with a trade in a table too, to the cent. The newest
+  bookings are not listed: a widget is one read, and the list where one is
+  corrected is the page the foot leads to.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -30,6 +31,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
   alias PortfolixirWeb.Api.V1.PeriodParam
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Components.ChartPlot
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
@@ -71,14 +73,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
 
   def widget(assigns) do
     full? = assigns.item.size == "row" or Map.get(assigns.item, :full, false)
+    large? = full? or assigns.item.size == "L"
+    traded? = traded?(assigns.card)
 
     assigns =
       assign(assigns,
         id: "dashboard-trading-activity" <> assigns.item.uid,
         key: Widget.full_key(assigns.item),
-        traded?: traded?(assigns.card),
-        large?: full? or assigns.item.size == "L",
-        full?: full?
+        traded?: traded?,
+        large?: large?,
+        full?: full?,
+        per: if(large? and traded? and assigns.shown == "volume", do: per(assigns.card), else: 1)
       )
 
     ~H"""
@@ -94,36 +99,36 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
       <:info><%= gettext("A buy and a sell count at quantity times price, converted at the rate stored for the booking's own day. GET /api/v1/trading_activity with the period's parameters.") %></:info>
       <:info><%= gettext("Fees and taxes stand beside the sums and are in neither. Deliveries are counted apart; a split and a transfer between two depots do not appear.") %></:info>
       <:info><%= gettext("A trade without a rate for its day is counted and is in no sum.") %></:info>
-      <:switch>
+      <:switch :if={not (@large? and @traded?)}>
         <Widget.tile_switch item={@key} label={gettext("Show")} options={options()} chosen={@shown} />
       </:switch>
       <div class="trading">
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="trading-skeleton"></p>
         <p :if={@card && not @traded?} class="hint" data-role="trading-empty"><%= empty(@card) %></p>
         <%= if @traded? do %>
-          <p class="trading__sums">
-            <span :for={side <- [:up, :down]} class="trading__sum" data-role="trading-sum"><span class={"trading__swatch is-#{side}"} aria-hidden="true"></span><%= side_word(side) %> <b class="num"><.sum card={@card} side={side} shown={@shown} places={if @large?, do: 2, else: 0} /></b></span>
+          <p :if={not @large?} class="trading__sums">
+            <span :for={side <- [:up, :down]} class="trading__sum" data-role="trading-sum"><span class={["chart-key", side_mark(side)]} aria-hidden="true"></span><%= side_word(side) %> <b class="num"><.sum card={@card} side={side} shown={@shown} /></b><%= if @shown == "volume", do: " " <> @card.base_currency %></span>
           </p>
+          <.figures :if={@large?} card={@card} shown={@shown} />
+          <div :if={@large?} class="chart-view">
+            <p class="chart-view__shows"><%= shows(@card, @shown, @per) %></p>
+            <Widget.tile_switch item={@key} label={gettext("Show")} options={options()} chosen={@shown} />
+          </div>
           <div class="trading__plot" data-plot-slot>
             <ChartPlot.month_bars
               id={@id <> "-plot"}
               label={plot_label(@card)}
               unit={if @shown == "count", do: :count, else: :money}
               steps={if @large?, do: 4, else: 2}
+              per={@per}
               months={Enum.map(@card.months, &plot_month(&1, @card, @shown))}
             />
           </div>
         <% end %>
-        <Widget.companions :if={@traded? and @large?}>
-          <:cell label={gettext("Fees")}><.amount value={@card.totals.fees} card={@card} /></:cell>
-          <:cell label={gettext("Taxes")}><.amount value={@card.totals.taxes} card={@card} /></:cell>
-          <:cell label={gettext("Delivered in")}><%= @card.totals.deliveries_in %></:cell>
-          <:cell label={gettext("Delivered out")}><%= @card.totals.deliveries_out %></:cell>
-        </Widget.companions>
+        <p :if={@traded? and @large?} class="hint" data-role="trading-ways"><%= gettext("Buys upward, sells downward.") %></p>
         <.months_table :if={@traded? and @full?} id={@id <> "-months"} card={@card} />
       </div>
       <:warning :if={@traded? and @card.excluded.count > 0} role="trading-excluded"><%= excluded(@card.excluded) %></:warning>
-      <:foot :if={@traded? and @large?}><span><%= gettext("per month") %></span></:foot>
     </Widget.frame>
     """
   end
@@ -145,6 +150,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
   defp side_word(:up), do: pgettext("trading activity", "Buys")
   defp side_word(:down), do: pgettext("trading activity", "Sells")
 
+  defp side_mark(:up), do: "is-buy"
+  defp side_mark(:down), do: "is-sell"
+
   defp figure(figures, :up, "volume"), do: figures.buys
   defp figure(figures, :down, "volume"), do: figures.sells
   defp figure(figures, :up, "count"), do: figures.buy_count
@@ -153,21 +161,68 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
   attr(:card, :map, required: true)
   attr(:side, :atom, required: true)
   attr(:shown, :string, required: true)
-  attr(:places, :integer, required: true)
 
   defp sum(assigns) do
     assigns = assign(assigns, :figure, figure(assigns.card.totals, assigns.side, assigns.shown))
 
     ~H"""
-    <%= if @shown == "count" do %><%= @figure %><% else %><.amount value={@figure} card={@card} places={@places} /><% end %>
+    <%= if @shown == "count" do %><%= @figure %><% else %><Figures.whole_amount value={@figure} /><% end %>
     """
   end
 
-  attr(:value, :any, required: true)
   attr(:card, :map, required: true)
-  attr(:places, :integer, default: 2)
+  attr(:shown, :string, required: true)
 
-  defp amount(assigns), do: ~H"<%= Format.decimal(@value, @places) %> <%= @card.base_currency %>"
+  # Four, or six where anything was delivered: no line holds one alone.
+  defp figures(assigns) do
+    totals = assigns.card.totals
+
+    assigns =
+      assign(assigns,
+        totals: totals,
+        delivered?: totals.deliveries_in + totals.deliveries_out > 0
+      )
+
+    ~H"""
+    <Figures.key_figures label={gettext("Buys, sells and costs")}>
+      <:figure :for={side <- [:up, :down]} label={sum_label(side, @card, @shown)} mark={side_mark(side)} role="trading-sum"><.sum card={@card} side={side} shown={@shown} /></:figure>
+      <:figure label={Format.head(gettext("Fees"), @card.base_currency)}><Figures.whole_amount value={@totals.fees} /></:figure>
+      <:figure label={Format.head(gettext("Taxes"), @card.base_currency)}><Figures.whole_amount value={@totals.taxes} /></:figure>
+      <:figure :if={@delivered?} label={gettext("Delivered in")}><%= @totals.deliveries_in %></:figure>
+      <:figure :if={@delivered?} label={gettext("Delivered out")}><%= @totals.deliveries_out %></:figure>
+    </Figures.key_figures>
+    """
+  end
+
+  defp sum_label(side, _card, "count"), do: side_word(side)
+  defp sum_label(side, card, "volume"), do: Format.head(side_word(side), card.base_currency)
+
+  # What the axis's values are divided by, so that on a phone they leave the bars
+  # the width.
+  defp per(card) do
+    largest =
+      card.months |> Enum.flat_map(&[&1.buys, &1.sells]) |> Enum.reduce(&Decimal.max/2)
+
+    Enum.find_value([{1_000_000, 1_000_000}, {10_000, 1_000}], 1, fn {from, per} ->
+      if Decimal.compare(largest, from) != :lt, do: per
+    end)
+  end
+
+  # What the bars are in, over the plot. Where the amounts are hidden it does not
+  # say how large they are.
+  defp shows(_card, "count", _per), do: gettext("Number per month")
+
+  defp shows(%{base_currency: currency}, "volume", per) do
+    unit =
+      cond do
+        PrivacyMode.on?() -> currency
+        per == 1_000 -> gettext("thousand %{currency}", currency: currency)
+        per == 1_000_000 -> gettext("million %{currency}", currency: currency)
+        true -> currency
+      end
+
+    gettext("Per month, %{unit}", unit: unit)
+  end
 
   defp excluded(%{count: count, currencies: currencies}) do
     ngettext(
@@ -293,5 +348,5 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
   defp cell_text(count) when is_integer(count), do: count
   defp cell_text(amount), do: Format.money(amount)
 
-  defp in_currency(word, card), do: "#{word} (#{card.base_currency})"
+  defp in_currency(word, card), do: Format.head(word, card.base_currency)
 end

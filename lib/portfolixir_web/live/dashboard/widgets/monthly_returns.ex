@@ -170,11 +170,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   end
 
   # The first month of the walk and the running one, by their names.
-  defp in_part([month]), do: gettext("%{month} is a month in part.", month: month_name(month))
+  defp in_part([month]), do: gettext("Month in part: %{month}.", month: month_name(month))
 
   defp in_part(months),
     do:
-      gettext("%{first} and %{last} are months in part.",
+      gettext("Months in part: %{first} and %{last}.",
         first: month_name(hd(months)),
         last: month_name(List.last(months))
       )

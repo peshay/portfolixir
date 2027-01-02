@@ -26,16 +26,20 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
       base_world: 0,
       base_world: 1,
       book_days!: 3,
+      bucket!: 1,
       buy!: 3,
       create_security!: 1,
       delivery!: 5,
       sell!: 3,
+      view!: 2,
       view_over!: 2
     ]
 
   import PortfolixirWeb.BrowserWalk,
     only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
+  alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Clock
 
   @moduletag :browser
@@ -61,7 +65,7 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
 
     items =
       for {units, n} <- Enum.with_index(["700", "9000", "90000"]),
-          view = view!(units, year),
+          view = fund!(units, year),
           {kind, size, col, row} <- [
             {"monthly_returns", "L", 1, 1},
             {"total_value", "L", 7, 1},
@@ -69,17 +73,19 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
           ],
           do: item(kind, size, col, 10 * n + row, %{"view_id" => view.id})
 
-    trades = trades!(year)
+    {trades, rated} = trades!(year)
 
     traded =
-      for {kind, size, col, row} <- [
-            {"trading_activity", "M", 1, 1},
-            {"total_value", "M", 7, 1},
-            {"trading_activity", "L", 1, 5},
-            {"total_value", "L", 7, 5},
-            {"trading_activity", "row", 1, 9}
+      for {kind, size, col, row, view} <- [
+            {"trading_activity", "M", 1, 1, trades},
+            {"total_value", "M", 7, 1, trades},
+            {"trading_activity", "L", 1, 5, trades},
+            {"total_value", "L", 7, 5, trades},
+            {"trading_activity", "row", 1, 9, trades},
+            {"trading_activity", "M", 1, 13, rated},
+            {"total_value", "M", 7, 13, rated}
           ],
-          do: item(kind, size, col, row, %{"view_id" => trades.id})
+          do: item(kind, size, col, row, %{"view_id" => view.id})
 
     %{
       months: "/dashboards/#{dashboard!("Months", items).id}",
@@ -87,7 +93,7 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
     }
   end
 
-  defp view!(units, year) do
+  defp fund!(units, year) do
     world = base_world()
     first = Date.new!(year - 6, 4, 14)
     months = Stream.iterate(Date.end_of_month(first), &(&1 |> Date.add(1) |> Date.end_of_month()))
@@ -115,7 +121,8 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
 
   # A view of trades of up to six figures: a large buy, then buys and sells in
   # every second month of two years, a small one among them, a delivery, and a
-  # buy in a currency without a rate, whose line takes its room at every size.
+  # buy in a currency without a rate, whose line takes its room at every size. And
+  # the view without that buy.
   defp trades!(year) do
     [world, abroad] = [base_world(), base_world(name: "Abroad", currency: "SEK")]
     [fund, foreign] = [create_security!(ticker: nil), create_security!(currency_code: "SEK")]
@@ -135,7 +142,12 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
     end
 
     delivery!(world, "inbound_delivery", fund, "5", Date.new!(year - 1, 2, 3))
-    view_over!([world.depot, abroad.depot], [])
+    [rated, all] = [bucket!("Rated"), bucket!("All")]
+
+    for {depot, buckets} <- [{world.depot, [rated.id, all.id]}, {abroad.depot, [all.id]}],
+        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, buckets)
+
+    {view!("All", [all]), view!("Rated", [rated])}
   end
 
   # User story (ADR-0063 §1; board ⑦):
@@ -192,7 +204,7 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
     assert_answers(found, "shade")
   end
 
-  # User story (ADR-0063 §2; board ②):
+  # User story (ADR-0063 §2; board ⑧):
   # As the operator on a phone, a tablet or a desk,
   # I want the trades' sums, bars and months whole in their tile,
   # so that a busy month is seen at once and read where I stand.
@@ -202,7 +214,8 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   #   among them, in a plot of 20 px at M, 100 at L and 120 in „Zeile“, at the
   #   least, also beside a tile with a figure; nothing is cut, over the footer or
   #   over its neighbour, in Inter and in DejaVu Sans.
-  # - The switch changes the bars and moves nothing else.
+  # - The switch changes the bars and moves nothing else; it is a finger high
+  #   under a finger and off the grid.
   # - Both colours hold 3:1 on the tile, light and dark.
   test "the trades stand whole in their tile at every width", %{found: found} do
     assert_answers(found, "trades")

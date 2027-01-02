@@ -95,14 +95,6 @@ defmodule PortfolixirWeb.PageHelpers do
     do: source |> document() |> Floki.find(selector) |> Enum.map(&text(&1, opts))
 
   @doc """
-  The text of the one node of `source` that matches `selector`, its amounts to
-  the cent as a screen reader has them: without the whole amounts the eye reads.
-  """
-  @spec exact(source(), String.t()) :: String.t()
-  def exact(source, selector),
-    do: [node!(source, selector)] |> Floki.filter_out(".whole-amount__brief") |> text()
-
-  @doc """
   The text of every node of `source` that matches `selector`, as a screen
   reader reads it: without what the markup hides from one. An overview's amount
   (`PortfolixirWeb.Dashboard.Figures.whole_amount/1`) reads to the cent, once.

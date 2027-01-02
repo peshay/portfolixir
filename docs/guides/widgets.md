@@ -529,10 +529,10 @@ With `calendar=true` both answer the months and years the widget draws.
 `trading_activity` · sizes M, L, Row
 
 What was bought and sold in each month of the period above the dashboard:
-the buys upwards, the sells downwards, on one scale, with both sums in
-words above. The switch in its head turns the bars and the sums between
-the volume, quantity times price, and the number of transactions; nothing
-of it is stored. A bar's tooltip has both figures of its month.
+the buys upwards, the sells downwards, on one scale, with both sums above
+in the bars' colors. The switch turns the bars and the sums between the
+volume, quantity times price, and the number of transactions; nothing of
+it is stored. A bar's tooltip has both figures of its month.
 
 A trade in another currency counts at the rate of its own day. One without
 a rate for that day is in the number and in no sum, and a line says how
@@ -540,10 +540,13 @@ many there are and in which currency. Fees and taxes are in neither sum.
 Deliveries in and out are counted apart; a split and a transfer between
 two depots do not appear.
 
-**M** draws the sums in whole units and the bars; **L** has the sums to
-the cent and adds the fees, the taxes and the deliveries; **Row** and the
-full size hold the months in a table as well, under "Data as table": each
-with a buy or a sell, and a line for how many are left out.
+**M** draws the two sums on one line and the bars. **L** has the sums as
+key figures with the fees and the taxes, and with the deliveries where
+there were any; a line over the bars says what their axis is in, the
+currency or its thousands or millions, beside the switch. Amounts are in
+whole units, and their tooltip has them to the cent. **Row** and the full
+size hold the months in a table to the cent as well, under "Data as
+table": each with a buy or a sell, and a line for how many are left out.
 "Edit transactions →" leads to the list where a transaction is corrected.
 
 **Source:**

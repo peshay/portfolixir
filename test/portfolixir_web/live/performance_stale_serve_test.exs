@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     only: [dashboard!: 2, item: 5, stacked: 1, starter_path!: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, exact: 2, node!: 2, settle: 1, text: 2, texts: 2]
+    only: [attribute: 3, document: 1, heard: 2, node!: 2, settle: 1, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -233,7 +233,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
 
       for {size, tile} <- tiles(settle(page)) do
         assert {size, Floki.find(tile, @tile_mark)} == {size, []}
-        assert {size, exact(tile, "[data-slot='figure']")} == {size, total}
+        assert {size, heard(tile, "[data-slot='figure']")} == {size, [total]}
       end
     end
   end
@@ -254,7 +254,9 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
 
     for {size, tile} <- tiles(settle(page)),
         do:
-          assert({size, exact(tile, "[data-slot='figure']")} == {size, "Everything 1,100.00 EUR"})
+          assert(
+            {size, heard(tile, "[data-slot='figure']")} == {size, ["Everything 1,100.00 EUR"]}
+          )
   end
 
   # User story (ADR-0032 §6 and §7, point 5):

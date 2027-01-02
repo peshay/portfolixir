@@ -29,10 +29,10 @@
 //   stays on it with its ring, by pointer and by keyboard.
 // - `shade`: each figure over its shade holds 4.5:1, light and dark, and a
 //   higher step is never the paler.
-// - `trades`: „Handelsaktivität“ draws the same bars at every width, its sums,
+// - `trades`: „Handelsaktivität“ draws the same bars at every width, its figures,
 //   its plot of a height that reads, its values beside it and its table whole
-//   in the tile, in both units; the switch moves nothing; a bar holds 3:1 on
-//   the tile, light and dark.
+//   in the tile, in both units; the switch moves nothing and is 24 px high, off
+//   the grid 44; a bar holds 3:1 on the tile, light and dark.
 //
 // `attack` is the walk's own check: rows too high for the tile, type too large
 // and too small, a year on two rows, figures kept from a screen reader, a month
@@ -66,7 +66,8 @@ const TILES = ["four", "six", "seven"].flatMap((figures, n) =>
   ["L", "row"].map((size, m) => ({ figures, size, tile: "#dashboard-monthly-returns" + (2 * n + m ? "-" + (2 * n + m + 1) : "") }))
 );
 const [LARGE, ROW] = TILES.map(({ tile }) => tile);
-const TRADES = ["M", "L", "row"].map((size, n) => ({ size, tile: "#dashboard-trading-activity" + (n ? "-" + (n + 1) : "") }));
+// The last M has no trade without a rate, so no warning's line in its foot.
+const TRADES = ["M", "L", "row", "M"].map((size, n) => ({ size, tile: "#dashboard-trading-activity" + (n ? "-" + (n + 1) : "") }));
 const WINDOWS = [
   { width: 1440, height: 900 },
   { width: 1200, height: 900 },
@@ -395,12 +396,22 @@ function traded(page, tile, least) {
       const r = el.getBoundingClientRect();
       if (r.right > plot.right + 0.5 || r.top < plot.top - 8) findings.push("„" + said(el) + "“ leaves the plot");
     }
-    const texts = shown("[data-role='trading-sum'], .widget-companions :is(dt, dd), [data-role='plot-value'], .chart-plot__date, [data-role='trading-excluded'], [data-role='trading-table'] :is(th, td)").filter((el) => !el.closest("thead") || getComputedStyle(el.closest("thead")).position !== "absolute");
-    for (const el of texts) {
+    const texts = shown(".trading__sum, .figure-grid :is(dt, dd), .chart-view__shows, [data-role='trading-ways'], [data-role='plot-value'], .chart-plot__date, [data-role='trading-excluded'], [data-role='trading-table'] :is(th, td)").filter((el) => !el.closest("thead") || getComputedStyle(el.closest("thead")).position !== "absolute");
+    // What is seen of a text: an amount holds the exact one for a screen reader.
+    const ink = (el) => {
       const range = document.createRange();
-      range.selectNodeContents(el);
-      const t = range.getBoundingClientRect();
-      if (!t.width) continue;
+      const seen = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (node) => (node.parentElement.closest(".visually-hidden") || !node.data.trim() ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+      const boxes = [];
+      while (seen.nextNode()) {
+        range.selectNodeContents(seen.currentNode);
+        boxes.push(range.getBoundingClientRect());
+      }
+      const reach = (pick, side) => pick(...boxes.map((b) => b[side]));
+      return boxes.length && { left: reach(Math.min, "left"), right: reach(Math.max, "right"), bottom: reach(Math.max, "bottom") };
+    };
+    for (const el of texts) {
+      const t = ink(el);
+      if (!t) continue;
       if (t.left < box.left - 0.5 || t.right > box.right + 0.5) findings.push("„" + said(el) + "“ leaves the tile");
       if (!el.closest(".widget__foot") && t.bottom > foot.top + 0.5) findings.push("„" + said(el) + "“ stands over the footer");
       const size = parseFloat(getComputedStyle(el).fontSize);
@@ -433,7 +444,8 @@ function traded(page, tile, least) {
       bars: bars.map((bar) => bar.parentElement.dataset.month + " " + bar.dataset.side).join(),
       heights: bars.map((bar) => bar.getAttribute("height")).join(),
       lines: new Set(shown("[data-role='trading-sum']").map((el) => Math.round(el.getBoundingClientRect().top))).size,
-      places: shown(".trading__plot, .widget-companions, [data-role='trading-table']").map(spot).join()
+      low: shown(".segmented-control__option").map((el) => Math.round(el.getBoundingClientRect().height * 10) / 10).sort((a, b) => a - b)[0],
+      places: shown(".trading__plot, .figure-grid, .chart-view, [data-role='trading-table']").map(spot).join()
     };
   }, { selector: tile, least });
 }
@@ -452,21 +464,22 @@ function barContrast(page, tile) {
 
 const drawnBars = {};
 // The plot's height a size holds at every width: an M is two units of a head, a
-// line of sums and the foot, here with a warning's line in it, around it; where
-// its head takes two lines as well it draws the bars without their axes.
+// line of sums and the foot, in the first with a warning's line in it, around it;
+// where its head takes two lines as well it draws the bars without their values.
 const PLOT = { M: 20, L: 100, row: 120 };
 
-async function trades(page, at, font, width) {
+async function trades(page, at, font, { width, hasTouch }) {
   for (const { size, tile } of TRADES) {
     const places = {};
     if (size === "row") await page.evaluate((tile) => (document.querySelector(tile + " .perf-table-disclosure").open = true), tile);
     for (const shown of ["count", "volume"]) {
       await press(page, option(tile, shown));
-      const { texts, findings, bars, heights, lines, places: stand } = await traded(page, tile, PLOT[size]);
-      const least = { M: 3, L: 16, row: 100 }[size];
+      const { texts, findings, bars, heights, lines, low, places: stand } = await traded(page, tile, PLOT[size]);
+      if (low < (hasTouch || width < 800 ? 44 : 24)) findings.push("the switch is " + low + " px high");
+      const least = { M: 2, L: 18, row: 100 }[size];
       if (texts < least) findings.push("measured only " + texts + " texts");
-      drawnBars[size + shown] = drawnBars[size + shown] || bars + heights;
-      if (drawnBars[size + shown] !== bars + heights) findings.push("draws other bars than in the first window");
+      drawnBars[tile + shown] = drawnBars[tile + shown] || bars + heights;
+      if (drawnBars[tile + shown] !== bars + heights) findings.push("draws other bars than in the first window");
       if (bars.split(",").length < 20) findings.push("draws only " + bars);
       // Amounts of seven figures may take a second line, which counts do not.
       places[lines] = places[lines] || stand;
@@ -542,7 +555,7 @@ async function attackTrades(page) {
         if (size.width === 1200) await attack(page);
         await open(page, args.trades);
         await colors(page);
-        await eachFont(page, (font) => trades(page, at + " in " + font.name, font.name, size.width));
+        await eachFont(page, (font) => trades(page, at + " in " + font.name, font.name, { width: size.width, hasTouch }));
         if (size.width === 1200) await attackTrades(page);
       } catch (error) {
         found.press.push(at + ": " + String(error && error.message).split("\n").slice(0, 12).join(" "));
