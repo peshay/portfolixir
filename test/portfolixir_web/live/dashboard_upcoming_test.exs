@@ -16,6 +16,7 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Knowledge.Events
+  alias PortfolixirWeb.Format
 
   @small "#dashboard-upcoming"
   @medium "#dashboard-upcoming-2"
@@ -29,15 +30,20 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
     %{held: held, candidate: create_security!(name: "Candidate Co", ticker: nil)}
   end
 
-  defp event!(security, days, kind \\ "earnings") do
+  defp event!(security, days, kind \\ "earnings", known \\ %{timing: "exact"}) do
     {:ok, _event} =
-      Events.create_event(Actor.owner_ui(), %{
-        security_id: security.id,
-        kind: kind,
-        timing: "exact",
-        source_quality: "primary",
-        date: Date.add(Clock.today(), days)
-      })
+      Events.create_event(
+        Actor.owner_ui(),
+        Map.merge(
+          %{
+            security_id: security.id,
+            kind: kind,
+            source_quality: "primary",
+            date: Date.add(Clock.today(), days)
+          },
+          known
+        )
+      )
   end
 
   # User story (#828, ADR-0048 §2; ADR-0062's amendment of 2026-12-03, points
@@ -94,6 +100,62 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
     assert Floki.attribute(nodes, "aria-label") ==
              Enum.zip_with([second, third], named, &"#{&1} · #{&2}")
   end
+
+  # User story (Sprint 46's operator's walk):
+  # As the operator who plans by these dates,
+  # I want a date said as well as it is known,
+  # so that I do not wait for a day nobody has announced.
+  #
+  # Acceptance criteria:
+  # - A period is its first and last day, a month is the month, as the
+  #   security's own page says them; an estimate says that it is one.
+  test "a period, a month and an estimate are said as such", %{conn: conn, held: held} do
+    today = Clock.today()
+    # The month a day of which is due on every date the suite runs on; which of
+    # the three comes first follows from it.
+    month = today |> Date.add(10) |> Date.beginning_of_month()
+    event!(held, 1, "earnings", %{timing: "window", date_end: Date.add(today, 4)})
+    event!(held, 2, "earnings", %{timing: "estimated"})
+    event!(held, 0, "earnings", %{timing: "month", date: month})
+
+    named =
+      Map.new([
+        {"#{day(today, 1)} – #{day(today, 4)}", {"", "Innerhalb eines Zeitraums"}},
+        {day(today, 2), {"Geschätzt", "Geschätzt"}},
+        {Format.month(month, "de"), {"", "Monat bekannt, Tag nicht"}}
+      ])
+
+    view = conn |> german() |> open("/")
+    period = "#{day(today, 1)} – #{day(today, 4)}"
+    figure = text(view, @small <> " [data-slot='figure'] a")
+    assert text(view, @medium <> " [data-slot='figure'] a") == figure
+    next = if figure == day(today, 1), do: period, else: figure
+
+    # At the head a period is its first day, and its last stands under it.
+    for tile <- [@small, @medium] do
+      said = text(view, tile <> " [data-slot='figure']")
+
+      assert {tile, said =~ "Geschätzt", said =~ "bis #{day(today, 4)}"} ==
+               {tile, next == day(today, 2), next == period}
+    end
+
+    rows =
+      view
+      |> document()
+      |> Floki.find(@medium <> " [data-slot='body'] [data-role='upcoming-event']")
+
+    dates = Enum.map(rows, &text(&1, ".num"))
+    assert Enum.sort([next | dates]) == named |> Map.keys() |> Enum.sort()
+
+    for {row, date} <- Enum.zip(rows, dates), {mark, timing} = named[date] do
+      assert text(row, "a") == String.trim("#{date} Held Co #{mark}")
+
+      assert attribute(row, "a", "aria-label") ==
+               "#{date} · Held Co · Geschäftszahlen · #{timing}"
+    end
+  end
+
+  defp day(today, days), do: today |> Date.add(days) |> Format.date("de")
 
   # User story (Sprint 34 C2, C3 and its closing act):
   # As the operator reading „Fällig“,

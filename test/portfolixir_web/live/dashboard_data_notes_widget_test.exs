@@ -26,7 +26,7 @@ defmodule PortfolixirWeb.DashboardDataNotesWidgetTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [classes: 2, controls: 1, document: 1, heard: 2, open: 2, text: 1, text: 2, texts: 2]
+    only: [classes: 2, controls: 1, document: 1, heard: 2, open: 2, text: 1, text: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -125,7 +125,7 @@ defmodule PortfolixirWeb.DashboardDataNotesWidgetTest do
     assert controls(actions.("dq-missing-fx")) == [{"a", ["/portfolios#exchange-rates"]}]
 
     unvalued = "#dashboard-cash-accounts table tr:has([data-role='cash-unvalued'])"
-    assert heard(page, unvalued) == ["USD Cash 500.00 USD ⚠ no exchange rate"]
+    assert heard(page, unvalued) == ["USD Cash ⚠ no exchange rate 500.00 USD"]
   end
 
   # Each note `selector` finds: what it is, its severity, what it says, and

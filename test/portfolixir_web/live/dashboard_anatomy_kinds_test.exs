@@ -34,6 +34,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   alias Portfolixir.Portfolios
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.ReviewSeedBoard
+  alias PortfolixirWeb.SecurityEventLabel
 
   @endpoint PortfolixirWeb.Endpoint
 
@@ -154,7 +155,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     rows = [
       {"total_value", "Gesamtwert", ~r/\A[\d.]+ EUR\z/, ~r/TTWROR/, "svg"},
       {"data_quality", "Datenqualität", ~r/\A\d+ offene Punkte\z/, ~r/./, nil},
-      {"due", "Fällig", ~r/\A\d\d\.\d\d\.\d{4}\z/, ~r/./, nil},
+      {"due", "Fällig", ~r/\A\d\d\.\d\d\.\d{4} bis \d\d\.\d\d\.\d{4}\z/, ~r/./, nil},
       {"off_target", "Abseits des Ziels", ~r/\A\d+ Kategorien\z/, ~r/außerhalb ±5\x{A0}Pp/u, nil},
       {"performance", "Rendite", ~r/%\z/, ~r/TTWROR/, "svg"},
       {"movers", "Tops und Flops", ~r/%\z/, ~r/./, "[data-role='movers-row']"},
@@ -360,7 +361,10 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     assert shown(due, ".widget__head h2") == "Fällig"
     names = Map.new(Catalog.list_securities(), &{&1.id, &1.name})
     [next | later] = Events.upcoming(days: 30, limit: 8)
-    assert slot(due, "figure") == Format.date(next.date)
+    # A period: its first day, and under it its last.
+    assert slot(due, "figure") ==
+             "#{Format.date(next.date)} bis #{Format.date(next.date_end)}"
+
     assert slot(due, "line") =~ names[next.security_id]
     assert slot(due, "line") =~ "Ende der Haltefrist"
     assert slot(due, "line") =~ "ohne Bestand"
@@ -370,13 +374,14 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
         {shown(row, ".num"), shown(row, "[data-name-slot]"), hd(Floki.attribute(row, "href"))}
       end
 
+    # Two: the third has given its place to the period's last day.
     assert length(later) == 3
 
     assert dates ==
              for(
-               event <- later,
+               event <- Enum.take(later, 2),
                do:
-                 {Format.date(event.date), names[event.security_id],
+                 {SecurityEventLabel.date(event), names[event.security_id],
                   "/securities/#{event.security_id}?tab=events"}
              )
 
@@ -601,7 +606,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     assert Floki.find(body(drift), "[data-role='allocation-drift-basis']") == []
 
     assert shown(tile(s, "due", "S"), ".widget__foot") =~ "+3 weitere"
-    assert shown(tile(m, "due", "M"), ".widget__foot") =~ "Nächste 30 Tage"
+    assert shown(tile(m, "due", "M"), ".widget__foot") =~ "+1 weiterer"
     assert shown(tile(m, "off_target", "M"), ".widget__foot") =~ "Ansicht Alles"
   end
 end

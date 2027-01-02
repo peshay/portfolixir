@@ -134,7 +134,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
               classifications: classifications,
               classification_id: tree_id,
               view_id: view_id,
-              view_name: view && view.name
+              view_name: view && view.name,
+              portfolio_name: if(Portfolios.count_portfolios() > 1, do: portfolio.name)
             })
 
           {:error, :view_not_found} ->
@@ -343,6 +344,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   attr(:view_id, :any, required: true)
   attr(:view_name, :string, default: nil, doc: "the view's name, nil for Everything")
 
+  attr(:portfolio_name, :string,
+    default: nil,
+    doc: "of several portfolios the one read, else nil"
+  )
+
   @doc """
   The section's body: the plan line, the sunburst and the drift table or
   the flat worklist; without a tree a line saying so, and while the read
@@ -368,6 +374,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
            level over a plan steered deeper in the tree is explained,
            not left as a contradiction (fix round). --%>
       <p class="summary-basis allocation-basis" data-role="allocation-basis">
+        <%!-- The total beside it may be of every portfolio (MO4). --%>
+        <%= if @portfolio_name do %><%= gettext("Portfolio %{name}", name: @portfolio_name) %> ·<% end %>
         <%= if @allocation.has_plan do %>
           <%= gettext("Plan on %{classification}",
             classification: allocation_tree_name(@allocation)
@@ -1148,6 +1156,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           currency={@card.allocation && @card.allocation.base_currency}
           view_id={@card.view_id}
           view_name={@card.view_name}
+          portfolio_name={@card.portfolio_name}
         />
       </:shared>
     </Widget.frame>

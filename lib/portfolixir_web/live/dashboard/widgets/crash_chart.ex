@@ -286,7 +286,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
           <span data-name-slot title={@card.benchmark.name}><%= @card.benchmark.name %></span>
           <span><%= gettext("as of %{date}", date: Format.date(@summary.last.date)) %></span>
         </p>
-        <.key_figures card={@card} falls={@falls} depth={@depth} />
+        <.key_figures card={@card} falls={@falls} depth={@depth} whole={@whole} />
         <div class="crash-falls__plot" data-plot-slot>
           <ChartPlot.course
             id={"dashboard-crash-chart-plot" <> @item.uid}
@@ -317,12 +317,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   attr(:card, :map, required: true)
   attr(:falls, :list, required: true)
   attr(:depth, :string, required: true)
+  attr(:whole, :boolean, required: true)
 
   defp key_figures(assigns) do
     detected = Enum.filter(assigns.falls, &(&1.kind == "detected"))
 
     assigns =
       assign(assigns,
+        detected: detected,
+        manual: length(assigns.falls) - length(detected),
         deepest: Enum.min_by(detected, & &1.decline, Decimal, fn -> nil end),
         longest: Enum.max_by(detected, &days/1, fn -> nil end)
       )
@@ -332,7 +335,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
       <:figure label={gettext("Below the high today")} line={running(@card.standing.running, @depth)}>
         <%= depth_figure(@card.standing.distance) %>
       </:figure>
-      <:figure label={gettext("Count")} line={counted(@card, @falls)}><%= length(@falls) %></:figure>
+      <:figure label={gettext("Count")} line={counted(assigns)}><%= length(@detected) %></:figure>
       <:figure label={pgettext("crash", "Deepest")} line={@deepest && name(@deepest)}>
         <%= depth_figure(@deepest && @deepest.decline) %>
       </:figure>
@@ -523,11 +526,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
 
   defp depth_figure(none), do: Format.signed_percentage(none)
 
+  # The line under the count. The windows drawn by hand stand in the list beside
+  # the falls counted, each marked there, so the line names how many those are, as
+  # the page Risk does; a tile has no room for it and keeps it for a screen reader.
+  defp counted(assigns) do
+    ~H"""
+    <%= counted_over(@card, @detected) %><span :if={@manual > 0} class={not @whole && "visually-hidden"}> · <%= ngettext("%{count} manual", "%{count} manual", @manual) %></span>
+    """
+  end
+
   # The months the falls are counted over: an ended period by its own, a running
   # one since the plot starts, or since the oldest fall counted where that began
-  # before (a window by hand older than the benchmark's first close, a fall
-  # under way as the period begins).
-  defp counted(%{drawn_from: from, to: to, today: today}, falls) do
+  # before (a fall under way as the period begins).
+  defp counted_over(%{drawn_from: from, to: to, today: today}, falls) do
     if Date.compare(to, today) == :lt do
       gettext("%{from} to %{to}", from: Format.month(from), to: Format.month(to))
     else
