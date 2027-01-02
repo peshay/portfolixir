@@ -1397,18 +1397,21 @@ security with its claim and the probability on its first line.
 
 Every dividend and interest payment of every portfolio, a row per year,
 the newest first: dividends, interest and their total, before withheld
-tax. **A year opens its twelve months** under it; a month without a
-payment shows a dash, not a zero. The plot draws the same rows, dividends
-and interest as one bar per year, and the months while a year is open.
-Under the years stand the five securities that paid most over all years,
-and the list per position: its payments, the day of the last one, gross,
-withheld tax and net, ten rows, then **Show all**. Amounts are in the base
-currency, converted at the rate stored on the day of the payment or the
-newest before it. A payment without such a rate is in no figure; the
-footer names it, and **Fetch exchange rates →** leads to where rates are
-fetched. It takes no period and no view: every year stands there, as the
-footer says. **Row** only; on a phone the plot stands over the years, and
-a position is a row with its net beside its name.
+tax. On a phone a year is its total alone. Amounts stand without cents; an
+opened year shows them to the cent. **A year opens its twelve months**
+under it; a month without a payment shows a dash, not a zero. The plot
+draws the same rows, dividends and interest as one bar per year, and the
+months while a year is open. Under the years stands one list of what each
+security paid over all years, the one that paid most first: gross,
+withheld tax, net, the number of payments and the day of the last one, ten
+rows, then **Show all**. A security that paid in another currency opens
+what it paid in each. Amounts are in the base currency, converted at the
+rate stored on the day of the payment or the newest before it. A payment
+without such a rate is in no figure; the footer names it, and **Fetch
+exchange rates →** leads to where rates are fetched. It takes no period
+and no view: every year stands there, as the footer says. **Row** only; on
+a phone the plot stands over the years, and a security is its name and its
+gross, which opens the rest.
 
 **Source:**
 
@@ -1430,10 +1433,10 @@ What was paid into the portfolios and taken out of them, a row per year:
 deposits, withdrawals and the net of the two. Money only: securities
 delivered in or out are in neither, and a transfer between two accounts of
 your own is neither. In the plot deposits rise from the zero line and
-withdrawals fall below it, and a mark shows the net. **A year opens its
-twelve months** under it. Amounts, a missing rate, the period and the view
-are as on "Income". **Row** only; on a phone the plot stands over the
-years.
+withdrawals fall below it, and a mark shows the net. On a phone a year
+keeps its three figures. **A year opens its twelve months** under it.
+Amounts, a missing rate, the period and the view are as on "Income".
+**Row** only; on a phone the plot stands over the years.
 
 **Source:**
 
@@ -1453,10 +1456,10 @@ years.
 
 The fees and taxes inside any booking and the fee and tax bookings of
 their own, a row per year: fees, taxes and their total. A tax refund is
-taken off the taxes, so a month can read below zero. **A year opens its
-twelve months** under it. Amounts, a missing rate, the period and the
-view are as on "Income". **Row** only; on a phone the plot stands over
-the years.
+taken off the taxes, so a month can read below zero. On a phone a year
+keeps its three figures. **A year opens its twelve months** under it.
+Amounts, a missing rate, the period and the view are as on "Income".
+**Row** only; on a phone the plot stands over the years.
 
 **Source:**
 

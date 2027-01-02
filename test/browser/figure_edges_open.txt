@@ -17,7 +17,7 @@ concentration: -
 
 contribution: row
 
-costs: row
+costs: -
 
 crash_chart: L XL
 
@@ -33,9 +33,9 @@ distance_to_high: -
 
 due: S
 
-external_flows: row
+external_flows: -
 
-income: row
+income: -
 
 key_figures: -
 

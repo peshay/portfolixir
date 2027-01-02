@@ -3,16 +3,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
   The section widget „Erträge“ `income` (ADR-0062's second amendment of
   2027-01-01, point 1; board `ux-design-2027-01-01-sprint45/02` A; #1611):
   the dividends and interest of every portfolio by year, a year opening its
-  months (`PortfolixirWeb.Components.YearsTable`), the five securities that
-  paid most, and a row per position. Its figures are
+  months (`PortfolixirWeb.Components.YearsTable`), and an entry per security,
+  the one that paid most first (ADR-0062's third amendment: one list where a
+  list of the five largest stood beside one per position). Its figures are
   `Portfolixir.Portfolios.Income.report/1`'s, the read `GET /api/v1/income`
-  answers, gross where a column does not say net.
+  answers, gross where a name does not say net.
 
-  A position is a security and the currency it paid in (#1274). Its gross,
-  tax and net stand in the base currency, so they add up down the column; a
-  payment in another currency keeps its own net under the converted one. A
-  year whose payments no rate converts has a dash for its sum, never 0,00,
-  which would read as a year without income (#1293).
+  The read's position is a security and the currency it paid in (#1274). An
+  entry adds a security's up in the base currency, so the figures add up down
+  the column; what it paid in another currency, and each of several currencies,
+  stands in the opened entry with the net in that currency. A year whose
+  payments no rate converts has a dash for its sum, never 0,00, which would
+  read as a year without income (#1293).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -20,13 +22,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Portfolios.Income
   alias PortfolixirWeb.Components.YearsTable
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.CashflowSection
   alias PortfolixirWeb.Format
-  alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityNames
-
-  @contributors 5
 
   @doc "The section's read, in the dashboard's background task (no text is translated here)."
   @spec read() :: map()
@@ -51,28 +51,33 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
       base_currency: report.base_currency,
       excluded: report.excluded,
       rows: rows,
-      contributors: contributors(positions),
-      positions: positions
+      securities: by_security(positions)
     }
   end
 
-  # The securities that paid most, by gross. They rank securities, not position
-  # rows: one paid in two currencies has a row per currency and is summed in
-  # the base currency here (#1274).
-  defp contributors(positions) do
+  # A security once, whatever currencies it paid in, the one with the largest
+  # gross first; interest that names none is an entry of its own.
+  defp by_security(positions) do
     positions
     |> Enum.group_by(& &1.security_id)
-    |> Enum.map(fn {_security_id, [first | _] = rows} ->
+    |> Enum.map(fn {security_id, [first | _] = paid} ->
       %{
+        key: security_id || "interest",
         security_name: first.security_name,
         twin_id: first.twin_id,
-        gross: Enum.reduce(rows, Decimal.new(0), &Decimal.add(&2, &1.gross)),
-        net: Enum.reduce(rows, Decimal.new(0), &Decimal.add(&2, &1.net))
+        gross: sum(paid, & &1.gross),
+        tax: sum(paid, & &1.tax),
+        net: sum(paid, & &1.net),
+        payment_count: paid |> Enum.map(& &1.payment_count) |> Enum.sum(),
+        last_payment: paid |> Enum.map(& &1.last_payment) |> Enum.max(Date),
+        paid: Enum.sort_by(paid, & &1.gross, {:desc, Decimal})
       }
     end)
     |> Enum.sort_by(& &1.gross, {:desc, Decimal})
-    |> Enum.take(@contributors)
   end
+
+  defp sum(rows, amount),
+    do: Enum.reduce(rows, Decimal.new(0), &Decimal.add(&2, amount.(&1)))
 
   # Each currency no rate converts, with the securities it was paid for: „CHF
   # (Velden Water AG)“. Interest that names no security is named „Zinsen“
@@ -98,6 +103,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
 
   @doc "The widget „Erträge“."
   def widget(assigns) do
+    assigns = assign(assigns, :list, CashflowSection.dom_id(assigns.item) <> "-positions")
+
     ~H"""
     <CashflowSection.frame
       item={@item}
@@ -119,91 +126,84 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Income do
         series={series()}
         open={@open}
         currency={@card.base_currency}
+        brief
       />
-      <div :if={@card.positions != []} class="cashflow-lists">
-        <div class="cashflow-lists__parts">
-          <section aria-labelledby={CashflowSection.dom_id(@item) <> "-top"}>
-            <h3 id={CashflowSection.dom_id(@item) <> "-top"}><%= gettext("Top contributors, gross") %></h3>
-            <.contributor_list rows={@card.contributors} />
-          </section>
-          <section aria-labelledby={CashflowSection.dom_id(@item) <> "-positions"}>
-            <h3 id={CashflowSection.dom_id(@item) <> "-positions"}><%= gettext("Per position") %></h3>
-            <.position_table
-              rows={CashflowSection.cut(@card.positions, @all?)}
-              currency={@card.base_currency}
-            />
-            <CashflowSection.show_all
-              item={Widget.full_key(@item)}
-              total={length(@card.positions)}
-              all?={@all?}
-            />
-          </section>
-        </div>
-      </div>
+      <section :if={@card.securities != []} class="cashflow-lists" aria-labelledby={@list}>
+        <h3 id={@list}><%= gettext("Per position") %></h3>
+        <.security_list
+          id={@list <> "-list"}
+          rows={CashflowSection.cut(@card.securities, @all?)}
+          currency={@card.base_currency}
+        />
+        <CashflowSection.show_all
+          item={Widget.full_key(@item)}
+          total={length(@card.securities)}
+          all?={@all?}
+        />
+      </section>
     </CashflowSection.frame>
     """
   end
 
-  attr(:rows, :list, required: true)
-
-  defp contributor_list(assigns) do
-    assigns = assign(assigns, :largest, hd(assigns.rows).gross)
-
-    ~H"""
-    <ol class="contributor-list income-contributors">
-      <li :for={row <- @rows} class="contributor-row" data-role="income-contributor">
-        <span class="contributor-name"><%= row.security_name || gettext("Interest") %><SecurityNames.twin_id tag={row.twin_id} /></span>
-        <span class="contributor-figures">
-          <strong><%= Format.money(row.gross) %></strong>
-          <span :if={Format.money(row.net) != Format.money(row.gross)} class="muted"><%= PrivacyMode.html(gettext("net %{net}", net: Format.money(row.net))) %></span>
-        </span>
-        <span class="income-share" aria-hidden="true"><span class="income-share__fill" style={"width: #{share(row.gross, @largest)}%"}></span></span>
-      </li>
-    </ol>
-    """
-  end
-
+  attr(:id, :string, required: true)
   attr(:rows, :list, required: true)
   attr(:currency, :string, required: true)
 
-  defp position_table(assigns) do
+  defp security_list(assigns) do
     ~H"""
-    <div class="data-table-wrapper">
-      <%!-- `data-rows`: in a section under 440 px a position is a row, its
-           net beside its name and the rest under it, each named. --%>
-      <table class="data-table income-positions" data-rows>
-        <thead>
-          <tr>
-            <th scope="col"><%= gettext("Security") %></th>
-            <th scope="col" class="num"><%= gettext("Payments") %></th>
-            <th scope="col"><%= gettext("Last payment") %></th>
-            <th scope="col" class="num"><%= gettext("Gross") %></th>
-            <th scope="col" class="num"><%= gettext("Withheld tax") %></th>
-            <th scope="col" class="num"><%= gettext("Net") %></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr :for={row <- @rows} data-role="income-position">
-            <th scope="row"><%= row.security_name || gettext("Interest") %><SecurityNames.twin_id tag={row.twin_id} /></th>
-            <td class="num" data-label={gettext("Payments")}><%= row.payment_count %></td>
-            <td data-label={gettext("Last payment")}><%= Format.date(row.last_payment) %></td>
-            <td class="num" data-label={gettext("Gross")}><%= Format.money(row.gross) %></td>
-            <td class="num" data-label={gettext("Withheld tax")} data-none={untaxed?(row)}><%= if untaxed?(row), do: "–", else: Format.money(row.tax) %></td>
-            <td class="num" data-lead data-lead-label={gettext("Net")}><%= Format.money(row.net) %><small :if={row.currency != @currency} class="cell-note"><%= PrivacyMode.html("#{Format.money(row.native_net)} #{row.currency}") %></small></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <Figures.entries
+      id={@id}
+      label={gettext("Per position")}
+      name_label={gettext("Security")}
+      entries={@rows}
+      entry_id={& &1.key}
+      name={&(&1.security_name || gettext("Interest"))}
+    >
+      <:tag :let={row}><SecurityNames.twin_id tag={row.twin_id} /></:tag>
+      <:column :let={row} label={gettext("Gross") <> " " <> @currency} lead><Figures.whole_amount value={row.gross} /></:column>
+      <:column :let={row} label={gettext("Withheld tax") <> " " <> @currency}><.tax row={row}><Figures.whole_amount value={row.tax} /></.tax></:column>
+      <:column :let={row} label={gettext("Net") <> " " <> @currency}><Figures.whole_amount value={row.net} /></:column>
+      <:column :let={row} label={gettext("Payments")}><%= Format.count(row.payment_count) %></:column>
+      <:column :let={row} label={gettext("Last payment")}><%= Format.date(row.last_payment) %></:column>
+      <:detail :let={row} given={&abroad?(&1, @currency)}>
+        <.paid :for={paid <- row.paid} row={paid} base={@currency} alone?={match?([_], row.paid)} />
+      </:detail>
+    </Figures.entries>
     """
   end
 
-  defp untaxed?(row), do: Format.displayed_sign(row.tax, 2) == :zero
+  # Whether a security paid in a currency that is not the base: then its entry
+  # has that currency's own net.
+  defp abroad?(row, currency), do: Enum.any?(row.paid, &(&1.currency != currency))
 
-  defp share(value, largest) do
-    if Decimal.compare(largest, 0) == :gt,
-      do:
-        value |> Decimal.div(largest) |> Decimal.mult(100) |> Decimal.max(0) |> Decimal.round(1),
-      else: 0
+  attr(:row, :map, required: true)
+  attr(:base, :string, required: true)
+  attr(:alone?, :boolean, required: true, doc: "whether it is the security's one currency")
+
+  # What a security paid in one currency. Where it is the only one, the entry
+  # says the rest already, and the net in that currency is all there is to add.
+  defp paid(assigns) do
+    ~H"""
+    <h4 :if={!@alone?} class="income-paid__head"><%= gettext("Paid in %{currency}", currency: @row.currency) %></h4>
+    <Figures.facts data-role="income-paid">
+      <:fact :if={@row.currency != @base} label={gettext("Net") <> " " <> @row.currency}><%= Format.money(@row.native_net) %></:fact>
+      <:fact :if={!@alone?} label={gettext("Gross") <> " " <> @base}><%= Format.money(@row.gross) %></:fact>
+      <:fact :if={!@alone?} label={gettext("Withheld tax") <> " " <> @base}><.tax row={@row}><%= Format.money(@row.tax) %></.tax></:fact>
+      <:fact :if={!@alone?} label={gettext("Net") <> " " <> @base}><%= Format.money(@row.net) %></:fact>
+      <:fact :if={!@alone?} label={gettext("Payments")}><%= Format.count(@row.payment_count) %></:fact>
+      <:fact :if={!@alone?} label={gettext("Last payment")}><%= Format.date(@row.last_payment) %></:fact>
+    </Figures.facts>
+    """
+  end
+
+  attr(:row, :map, required: true)
+  slot(:inner_block, required: true)
+
+  # The tax withheld, a dash where there was none.
+  defp tax(assigns) do
+    ~H"""
+    <%= if Format.displayed_sign(@row.tax, 2) == :zero do %><span class="matrix-zero">–</span><% else %><%= render_slot(@inner_block) %><% end %>
+    """
   end
 
   # #1293: a year whose payments are all unconverted has no figure.

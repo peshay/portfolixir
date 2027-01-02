@@ -98,6 +98,21 @@ defmodule PortfolixirWeb.Browser.DashboardCashflowTest do
     assert found["more"] == []
   end
 
+  # User story (Sprint 46 G4; ADR-0062's third amendment of 2027-01-01,
+  # point 4):
+  # As the same operator,
+  # I want the years without cents and the year I open to the cent,
+  # so that I compare years at a glance and still find a booking's amount.
+  #
+  # Acceptance criteria:
+  # - An open year and its months are drawn to the cent at every width; only a
+  #   table that holds a million stays whole on a phone, whose column its cents
+  #   do not fit.
+  # - Every other year is drawn without cents.
+  test "an opened year is drawn to the cent", %{found: found} do
+    assert found["cents"] == []
+  end
+
   # User story (UX-DR27, #984, #1620; Sprint 46 G1, ADR-0062's third
   # amendment of 2027-01-01, point 3; board 03 ③):
   # As the same operator reading my closed trades,

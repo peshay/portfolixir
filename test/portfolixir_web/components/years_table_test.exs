@@ -9,6 +9,7 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
   import Phoenix.LiveViewTest
 
   alias PortfolixirWeb.Components.YearsTable
+  alias PortfolixirWeb.PageHelpers
   alias PortfolixirWeb.PrivacyMode
 
   setup do
@@ -41,7 +42,7 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
       )
 
     ~H"""
-    <YearsTable.years id={@id} item={@item} label="Deposits & withdrawals" rows={@rows} series={@series} open={@open} currency={@currency} />
+    <YearsTable.years id={@id} item={@item} label="Deposits & withdrawals" rows={@rows} series={@series} open={@open} currency={@currency} brief={assigns[:brief] || false} />
     """
     |> rendered_to_string()
     |> Floki.parse_fragment!()
@@ -54,6 +55,11 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
 
   defp cells(doc, selector), do: for(row <- Floki.find(doc, selector), do: texts(row, "td, th"))
 
+  # An amount stands twice in its cell, whole and to the cent, and the styles
+  # draw one of them: what a closed year and what an open one shows.
+  defp whole(doc), do: Floki.filter_out(doc, ".whole-amount__exact")
+  defp exact(doc), do: Floki.filter_out(doc, ".whole-amount__brief")
+
   # User story (#1611):
   # As the operator looking up what went in and out of my accounts,
   # I want one row per year and a year's twelve months under it when I open it,
@@ -65,10 +71,10 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
   #   opened; its name is a button that says so to a screen reader.
   # - The open year's months stand under it from January on, and the button
   #   names the part it opened.
+  # - The currency stands once in each head. A year's amounts are whole, their
+  #   cents in the tooltip; the open year and its months have them to the cent.
   # - A month without a booking, and a part of a year that has none, shows a
-  #   dash and never 0.00; a sum that two bookings bring to zero stays 0.00.
-  # - A phone draws a row's sum beside its name and the parts under it, each
-  #   named, a dash left out.
+  #   dash and never 0; a sum that two bookings bring to zero stays 0.
   test "a row per year opens its twelve months in place" do
     rows = [
       row(2026, ~w(9600 2000 7600)),
@@ -82,13 +88,16 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
 
     closed = render_years(%{rows: rows})
 
-    assert cells(closed, "thead tr") == [["Year", "Deposits", "Withdrawals", "Net"]]
+    assert cells(closed, "thead tr") == [["Year", "Deposits EUR", "Withdrawals EUR", "Net EUR"]]
 
-    assert cells(closed, "tbody tr") == [
-             ["2026", "9,600.00", "2,000.00", "7,600.00"],
-             ["2025", "2,600.00", "2,600.00", "0.00"],
-             ["2024", "1,234,567.89", "–", "1,234,567.89"]
+    assert closed |> whole() |> cells("tbody tr") == [
+             ["2026", "9,600", "2,000", "7,600"],
+             ["2025", "2,600", "2,600", "0"],
+             ["2024", "1,234,568", "–", "1,234,568"]
            ]
+
+    assert Floki.attribute(closed, "tr[data-year='2024'] td > span[title]", "title") ==
+             ["1,234,567.89", "1,234,567.89"]
 
     assert Floki.attribute(closed, "tbody button", "aria-expanded") == ~w(false false false)
 
@@ -104,11 +113,13 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
     [months] = Floki.attribute(open, "button[aria-expanded='true']", "aria-controls")
     dash = ["–", "–", "–"]
 
-    assert cells(open, "tbody##{months} tr") == [
+    assert open |> exact() |> cells("tr.is-open") == [["2025", "2,600.00", "2,600.00", "0.00"]]
+
+    assert open |> exact() |> cells("tbody##{months} tr") == [
              ["Jan", "1,200.00", "–", "1,200.00"],
              ["Feb" | dash],
              ["Mar" | dash],
-             ["Apr", "1,400.00", "2,600.00", "−1,200.00"],
+             ["Apr", "1,400.00", "2,600.00", PageHelpers.minus("-1,200.00")],
              ["May", "500.00", "500.00", "0.00"],
              ["Jun" | dash],
              ["Jul" | dash],
@@ -118,24 +129,37 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
              ["Nov" | dash],
              ["Dec" | dash]
            ]
+  end
 
-    [table] = Floki.find(open, "table[data-rows]")
-    [january, february | _rest] = Floki.find(table, "tbody##{months} tr")
-    assert texts(january, "[data-lead]") == ["1,200.00"]
+  # User story (Sprint 46 G4):
+  # As the operator with my phone,
+  # I want the years as columns without cents, and of my income one figure a
+  # year until I open one,
+  # so that I read down a column instead of a line of figures.
+  #
+  # Acceptance criteria:
+  # - It is one table at every width: no cell is named for a phone's rows.
+  # - Asked to be brief it says so, for a phone to leave a year's parts out
+  #   while none is open: the head's and the rows'.
+  # - An open year with an amount from a million on, whose cents three of a
+  #   phone's columns have no room for, is marked; another year's is not.
+  test "a phone has the columns, and a year's sum alone where it is asked to be brief" do
+    rows = [row(2026, ~w(9600 2000 7600)), row(2025, ~w(0 1000000 -1000000))]
+    doc = render_years(%{rows: rows})
 
-    assert Floki.attribute(january, "[data-label]", "data-label") == [
-             "Deposits",
-             "Withdrawals"
+    assert Floki.find(doc, "[data-rows], [data-label], [data-lead]") == []
+    assert Floki.find(doc, "[data-brief]") == []
+    assert [_years] = Floki.find(render_years(%{rows: rows, brief: true}), "[data-brief]")
+    assert texts(doc, "thead .years-table__part") == ["Deposits EUR", "Withdrawals EUR"]
+
+    assert doc |> whole() |> texts("tr[data-year='2026'] .years-table__part") == [
+             "9,600",
+             "2,000"
            ]
 
-    assert texts(january, "[data-none]") == ["–"]
-    assert texts(february, "[data-lead]") == ["–"]
-    assert length(Floki.find(february, "[data-none]")) == 2
-
-    assert table
-           |> Floki.find("tbody tr")
-           |> hd()
-           |> Floki.attribute("[data-lead]", "data-lead-label") == ["Net"]
+    long = fn open -> Floki.find(render_years(%{rows: rows, open: open}), "table[data-long]") end
+    assert {long.(nil), long.(2026)} == {[], []}
+    assert [_table] = long.(2025)
   end
 
   # User story (#1611):
@@ -226,8 +250,8 @@ defmodule PortfolixirWeb.Components.YearsTableTest do
              [false, true]
 
     assert texts(signed, ".years-plot__legend li") == ["Gain", "Loss"]
-    assert texts(signed, "tbody [data-lead]") == ["−50.00", "+100.00"]
-    assert Floki.find(signed, "tbody [data-lead].is-negative") |> length() == 1
+    assert signed |> whole() |> texts(".years-table__sum") == [PageHelpers.minus("-50"), "+100"]
+    assert Floki.find(signed, ".years-table__sum.is-negative") |> length() == 1
   end
 
   # Acceptance criteria (the chart language's rule 2, DESIGN.md's amendment of

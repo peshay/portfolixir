@@ -1094,28 +1094,27 @@ reads it as "all the money that came in".
 
 #### Income (dividends and interest)
 
-The section **Income** is the retrospective income report: the dividends and
-interest already booked in the ledger, with no external data or forecast. It
-shows a **row per year** with its dividends, its interest and their total,
-**Top contributors**, the five securities that paid most, and a
-**per-position table** with, for each security and payment currency, the
-number of payments, the date of the last one, the gross paid, the
-withheld tax and the net. A security paid into
-accounts in two currencies has one row per currency. A dividend's **gross** is the
-net cash credited plus the withheld tax recorded on the transaction. Interest
-(Portfolio Performance INTEREST: account interest or bond coupons) is read the
-same way — an interest payment booked with withheld tax shows gross = net +
-tax, one booked without tax shows gross equal to net — and is tracked as its
-own series next to dividends. A coupon that
-names its bond, as an import of a Portfolio Performance file now stores it,
-is that bond's row in the per-position table and in "Top contributors"
-(which ranks each security once, its currencies summed in the base
-currency);
-interest that names no security shares the row "Interest". The plot and the
-years split by kind and stay the same. Pressing a year opens its twelve
-months. The single payments are in the history of
-[Transactions](/handbook/transactions.html), filtered by the kinds Dividend
-and Interest.
+The section **Income** is the retrospective income report: the dividends
+and interest already booked in the ledger, with no external data or
+forecast. It shows a **row per year** with its dividends, its interest and
+their total, and under them one **list of securities**, the one that paid
+most first, with the gross paid, the withheld tax, the net, the number of
+payments and the date of the last one, in the base currency. A security
+paid in another currency opens what it paid in each currency, its own
+figures beside the base currency's. Amounts stand without cents, and an
+opened year or entry shows them to the cent. A dividend's **gross** is the
+net cash credited plus the withheld tax recorded on the transaction.
+Interest (Portfolio Performance INTEREST: account interest or bond
+coupons) is read the same way — an interest payment booked with withheld
+tax shows gross = net + tax, one booked without tax shows gross equal to
+net — and is tracked as its own series next to dividends. A coupon that
+names its bond, as an import of a Portfolio Performance file now stores
+it, is that bond's entry in the list, which holds each security once, its
+currencies summed in the base currency; interest that names no security
+shares the entry "Interest". The plot and the years split by kind and stay
+the same. Pressing a year opens its twelve months. The single payments are
+in the history of [Transactions](/handbook/transactions.html), filtered by
+the kinds Dividend and Interest.
 
 The bars beside the years are **stacked**, not summed: dividends and
 interest are two segments, so the plot and the table can never disagree about

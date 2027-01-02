@@ -366,6 +366,7 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
     years =
       view
       |> document()
+      |> Floki.filter_out(".whole-amount__brief")
       |> Floki.find(@section <> " [data-role='years-table'] tbody tr")
       |> Enum.map(&texts(&1, "th, td"))
 
@@ -414,7 +415,7 @@ defmodule PortfolixirWeb.DashboardTradesWidgetTest do
              "The sale Delivered Holdings 2026-05-12 15.0000 units"
 
     assert total(section) == "+190.10"
-    assert texts(section, "[data-role='years-table'] tbody tr") == ["2026 +190.10"]
+    assert texts(section, "[data-role='years-table'] tbody tr") == ["2026 +190 +190.10"]
     assert for({name, _figures} <- entries(section), do: name) == ["Euro Equity"]
 
     german = section(german(conn), trades)

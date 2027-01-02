@@ -1462,20 +1462,23 @@ auf ihrer ersten Zeile.
 
 Jede Dividende und jede Zinszahlung aller Portfolios, eine Zeile je Jahr,
 das neueste zuerst: Dividenden, Zinsen und ihre Summe, vor einbehaltener
-Steuer. **Ein Jahr klappt seine zwölf Monate auf**; ein Monat ohne Zahlung
-zeigt einen Strich, keine Null. Der Chart zeichnet dieselben Zeilen,
-Dividenden und Zinsen als einen Balken je Jahr, und die Monate, solange
-ein Jahr aufgeklappt ist. Unter den Jahren stehen die fünf Wertpapiere,
-die über alle Jahre am meisten gezahlt haben, und die Liste je Position:
-ihre Zahlungen, der Tag der letzten, Brutto, einbehaltene Steuer und
-Netto, zehn Zeilen, dann **Alle anzeigen**. Die Beträge stehen in der
-Basiswährung, umgerechnet zum gespeicherten Kurs am Tag der Zahlung oder
-dem letzten davor. Eine Zahlung ohne einen solchen Kurs steht in keiner
-Zahl; der Fuß nennt sie, und **Wechselkurse nachladen →** führt dorthin,
-wo Kurse geholt werden. Es nimmt weder Zeitraum noch Ansicht: Jedes Jahr
-steht da, wie der Fuß sagt. Nur **Zeile**; auf einem Telefon steht der
-Chart über den Jahren, und eine Position ist eine Zeile mit ihrem Netto
-neben dem Namen.
+Steuer. Auf einem Telefon ist ein Jahr nur seine Summe. Die Beträge stehen
+ohne Cent; ein aufgeklapptes Jahr zeigt sie auf den Cent. **Ein Jahr
+klappt seine zwölf Monate auf**; ein Monat ohne Zahlung zeigt einen
+Strich, keine Null. Der Chart zeichnet dieselben Zeilen, Dividenden und
+Zinsen als einen Balken je Jahr, und die Monate, solange ein Jahr
+aufgeklappt ist. Unter den Jahren steht eine Liste dessen, was jedes
+Wertpapier über alle Jahre gezahlt hat, das mit der höchsten Summe zuerst:
+Brutto, einbehaltene Steuer, Netto, die Zahl der Zahlungen und der Tag der
+letzten, zehn Zeilen, dann **Alle anzeigen**. Ein Wertpapier, das in einer
+anderen Währung gezahlt hat, klappt auf, was es in jeder gezahlt hat. Die
+Beträge stehen in der Basiswährung, umgerechnet zum gespeicherten Kurs am
+Tag der Zahlung oder dem letzten davor. Eine Zahlung ohne einen solchen
+Kurs steht in keiner Zahl; der Fuß nennt sie, und **Wechselkurse nachladen
+→** führt dorthin, wo Kurse geholt werden. Es nimmt weder Zeitraum noch
+Ansicht: Jedes Jahr steht da, wie der Fuß sagt. Nur **Zeile**; auf einem
+Telefon steht der Chart über den Jahren, und ein Wertpapier ist sein Name
+und sein Brutto und klappt den Rest auf.
 
 **Quelle:**
 
@@ -1498,7 +1501,8 @@ je Jahr: Einzahlungen, Auszahlungen und das Netto aus beiden. Nur Geld:
 Ein- und ausgelieferte Wertpapiere stehen in keinem von beiden, und eine
 Umbuchung zwischen zwei eigenen Konten ist keines von beiden. Im Chart
 steigen Einzahlungen von der Nulllinie auf, Auszahlungen fallen darunter,
-und eine Marke zeigt das Netto. **Ein Jahr klappt seine zwölf Monate auf.** Beträge, fehlende
+und eine Marke zeigt das Netto. Auf einem Telefon behält ein Jahr seine
+drei Zahlen. **Ein Jahr klappt seine zwölf Monate auf.** Beträge, fehlende
 Kurse, Zeitraum und Ansicht sind wie bei „Erträge“. Nur **Zeile**; auf
 einem Telefon steht der Chart über den Jahren.
 
@@ -1521,9 +1525,10 @@ einem Telefon steht der Chart über den Jahren.
 Die Gebühren und Steuern in jeder Buchung und die eigenen Gebühren- und
 Steuerbuchungen, eine Zeile je Jahr: Gebühren, Steuern und ihre Summe.
 Eine Steuererstattung ist von den Steuern abgezogen, ein Monat kann also
-unter null liegen. **Ein Jahr klappt seine zwölf Monate auf.** Beträge,
-fehlende Kurse, Zeitraum und Ansicht sind wie bei „Erträge“. Nur
-**Zeile**; auf einem Telefon steht der Chart über den Jahren.
+unter null liegen. Auf einem Telefon behält ein Jahr seine drei Zahlen.
+**Ein Jahr klappt seine zwölf Monate auf.** Beträge, fehlende Kurse,
+Zeitraum und Ansicht sind wie bei „Erträge“. Nur **Zeile**; auf einem
+Telefon steht der Chart über den Jahren.
 
 **Quelle:**
 

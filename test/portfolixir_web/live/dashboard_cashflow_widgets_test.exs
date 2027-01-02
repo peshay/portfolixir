@@ -48,6 +48,9 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   alias Portfolixir.Clock
   alias PortfolixirWeb.Format
 
+  # What a closed year draws of an amount; the other span has it to the cent.
+  @whole ".whole-amount__brief"
+
   @income "#dashboard-income"
   @flows "#dashboard-external-flows"
   @costs "#dashboard-costs"
@@ -70,11 +73,15 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     view
   end
 
-  # The table as it stands: a year's row and, where it is open, its months'.
+  # The table as it stands: a year's row and, where it is open, its months',
+  # each amount to the cent, as an open year has it.
   defp rows(page, root, rows \\ "tr[data-year]") do
-    for row <- Floki.find(node!(page, root <> " [data-role='years-table']"), rows),
-        do: texts(row, "th, td")
+    table = Floki.filter_out(node!(page, root <> " [data-role='years-table']"), @whole)
+    for row <- Floki.find(table, rows), do: texts(row, "th, td")
   end
+
+  # An entry's own figures, without what its opened part adds.
+  defp own(page, root), do: page |> Floki.filter_out(".entries__detail") |> entries(root)
 
   defp press_year(view, root, year) do
     view |> element("#{root} button[phx-value-year='#{year}']") |> render_click()
@@ -88,17 +95,15 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   # User story (#1611):
   # As the operator looking up what came in,
   # I want the dividends and interest of every portfolio by year and month,
-  # the securities that paid most and a row per position,
+  # and the securities that paid, the one that paid most first,
   # so that one section answers it, whatever portfolio a payment sits in.
   #
   # Acceptance criteria:
   # - Every row is GET /api/v1/income's: a year's dividends, interest and sum,
   #   and the months of the year that is open. Opening a year closes the other.
-  # - The five securities that paid most stand by gross, which the heading
-  #   says once; the net follows only where it is another figure. A security
-  #   paid in two currencies stands once.
-  # - Each position names its payments, the last one, gross, tax and net in
-  #   the base currency; one paid in another currency names its own net too.
+  # - A phone shows a year's sum alone until the year is open.
+  # - Each security stands once, by gross, with its tax, its net, its payments
+  #   and the last one, in the base currency: the sums of the route's rows.
   # - The foot says that every year counts and no view filters it.
   test "income shows the route's years, contributors and positions", %{conn: conn} do
     {last, before} = years()
@@ -142,33 +147,39 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     closed = press_year(view, @income, before)
     assert rows(closed, @income, "tr[data-month]") == []
 
-    assert hd(texts(page, @income <> " .cashflow-lists h3")) == "Top contributors, gross"
+    assert [_years] = Floki.find(page, @income <> " [data-role='years'][data-brief]")
+    assert texts(page, @income <> " .cashflow-lists h3") == ["Per position"]
 
-    assert texts(page, @income <> " [data-role='income-contributor']") == [
-             "Velden Water AG 440.00 net 402.50",
-             "Norrland Grid AB 80.00",
-             "Interest 12.34"
+    assert entries(page, @income) == [
+             {"Velden Water AG", paid("440.00", "37.50", "402.50", 2, at(last, 5))},
+             {"Norrland Grid AB", paid("80.00", "–", "80.00", 1, at(last, 11))},
+             {"Interest", paid("12.34", "–", "12.34", 1, at(last, 12))}
            ]
 
-    shown =
-      for row <- Floki.find(page, @income <> " [data-role='income-position']"),
-          do: texts(row, "td, th")
+    for {name, figures} <- entries(page, @income),
+        {label, key} <- [{"Gross EUR", "gross"}, {"Withheld tax EUR", "tax"}, {"Net EUR", "net"}] do
+      amounts =
+        for row <- route["positions"], (row["security_name"] || "Interest") == name, do: row[key]
 
-    assert shown ==
-             for(
-               row <- route["positions"],
-               do: [
-                 row["security_name"] || "Interest",
-                 Integer.to_string(row["payment_count"]),
-                 Format.date(Date.from_iso8601!(row["last_payment"])),
-                 money(row["gross"]),
-                 part(row["tax"]),
-                 money(row["net"])
-               ]
-             )
+      sum = Enum.reduce(amounts, Decimal.new(0), &Decimal.add/2)
+      assert {name, label, figures[label]} == {name, label, part(sum)}
+    end
+
+    # Paid in the base currency, a security has nothing more to open.
+    assert Floki.find(page, @income <> " tr[data-detailed]") == []
 
     assert text(page, @income <> " [data-role='widget-scope']") ==
              "All years · all portfolios · EUR"
+  end
+
+  defp paid(gross, tax, net, count, last) do
+    %{
+      "Gross EUR" => gross,
+      "Withheld tax EUR" => tax,
+      "Net EUR" => net,
+      "Payments" => "#{count}",
+      "Last payment" => "#{last}"
+    }
   end
 
   # Acceptance criteria:
@@ -203,30 +214,32 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     assert attribute(page, @income <> " [data-role='income-excluded'] a", "href") ==
              "/portfolios#exchange-rates"
 
-    assert Floki.find(page, @income <> " [data-role='income-position']") == []
+    assert entries(page, @income) == []
   end
 
   # User story:
   # As the operator reading what was withheld for tax,
-  # I want a position's gross, tax and net in one currency down the column and
-  # its own net beside them,
+  # I want a security's gross, tax and net in one currency down the column and
+  # what it paid in its own once I open it,
   # so that 30.00 withheld is never read as dollars beside euros, and the sums
   # of two payments at two rates are right.
   #
   # Acceptance criteria:
-  # - A security paid in two currencies has a row for each, each payment
+  # - A security paid in two currencies stands once, both summed, each payment
   #   converted at its own day's rate: 125 dollars at 1.25 and 55 at 1.10 are
-  #   150.00. The row in the other currency names its net in it.
-  # - „Top contributors“ lists the security once, both rows summed.
+  #   150.00. Opened it has a part for each currency, the one it paid in
+  #   another with the net in it.
+  # - One paid in another currency alone adds its net in it and no more.
   # - Taxed interest that names no security stands under „Interest“, a coupon
   #   under its bond, both with their tax.
-  test "a position stands in the base currency and names its own net", %{conn: conn} do
+  test "a security stands in the base currency and opens its own net", %{conn: conn} do
     put_rate!("USD", ~D[2025-04-09], "1.25")
     put_rate!("USD", ~D[2025-10-06], "1.10")
     world = base_world()
     dollars = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
     payer = create_security!(name: "Dollar Payer", currency: "USD")
     bond = create_security!(name: "Rail Bond 2031", asset_class: "bond")
+    alone = create_security!(name: "Dollar Only", currency: "USD")
     dividend = %{security_id: payer.id, currency_code: "USD"}
 
     book_cash!(dollars, "dividend", "100.00", ~D[2025-04-15], Map.put(dividend, :taxes, "25.00"))
@@ -235,23 +248,34 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     book_cash!(world, "interest", "7.50", ~D[2025-09-15], security_id: bond.id, taxes: "2.50")
     book_cash!(dollars, "dividend", "44.00", ~D[2025-10-15], Map.put(dividend, :taxes, "11.00"))
 
+    book_cash!(dollars, "dividend", "22.00", ~D[2025-10-20],
+      security_id: alone.id,
+      currency_code: "USD"
+    )
+
     page = document(open_section(conn, "income"))
 
-    assert texts(page, @income <> " .income-positions thead th") ==
-             ["Security", "Payments", "Last payment", "Gross", "Withheld tax", "Net"]
+    assert texts(page, @income <> " .entries thead th") ==
+             ["Security", "Gross EUR", "Withheld tax EUR", "Net EUR", "Payments", "Last payment"]
 
-    assert texts(page, @income <> " [data-role='income-position']") == [
-             "Dollar Payer 2 2025-10-15 150.00 30.00 120.00 144.00 USD",
-             "Interest 1 2025-06-30 50.00 13.19 36.81",
-             "Dollar Payer 1 2025-06-02 30.00 – 30.00",
-             "Rail Bond 2031 1 2025-09-15 10.00 2.50 7.50"
+    assert own(page, @income) == [
+             {"Dollar Payer", paid("180.00", "30.00", "150.00", 3, ~D[2025-10-15])},
+             {"Interest", paid("50.00", "13.19", "36.81", 1, ~D[2025-06-30])},
+             {"Dollar Only", paid("20.00", "–", "20.00", 1, ~D[2025-10-20])},
+             {"Rail Bond 2031", paid("10.00", "2.50", "7.50", 1, ~D[2025-09-15])}
            ]
 
-    assert texts(page, @income <> " [data-role='income-contributor']") == [
-             "Dollar Payer 180.00 net 150.00",
-             "Interest 50.00 net 36.81",
-             "Rail Bond 2031 10.00 net 7.50"
-           ]
+    details = Floki.find(page, @income <> " tr[data-detailed]")
+    assert [both, dollars] = Enum.map(details, &texts(&1, ".entries__detail h4, dt, dd"))
+
+    assert both ==
+             ["Paid in USD", "Net USD", "144.00", "Gross EUR", "150.00"] ++
+               ["Withheld tax EUR", "30.00", "Net EUR", "120.00"] ++
+               ["Payments", "2", "Last payment", "2025-10-15"] ++
+               ["Paid in EUR", "Gross EUR", "30.00", "Withheld tax EUR", "–"] ++
+               ["Net EUR", "30.00", "Payments", "1", "Last payment", "2025-06-02"]
+
+    assert dollars == ["Net USD", "22.00"]
   end
 
   # User story (security review 2026-10-12, K07; #1293):
@@ -294,15 +318,19 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     assert rows(page, @income) ==
              [["2025", "100.00", "–", "100.00"], ["2024", "–", "–", "– " <> unconverted]]
 
-    assert attribute(page, @income <> " tr[data-year='2024'] [data-lead] span[title]", "title") ==
+    assert attribute(
+             page,
+             @income <> " tr[data-year='2024'] .years-table__sum span[title]",
+             "title"
+           ) ==
              unconverted
 
     assert text(page, @income <> " [data-role='income-excluded'] .widget-warning__text") ==
              "3 payments without an exchange rate, in no figure: " <>
                "TWD (Taipei Payer), USD (Dollar Payer, Interest)"
 
-    assert texts(page, @income <> " [data-role='income-position']") ==
-             ["Payer Inc 1 2025-03-14 100.00 – 100.00"]
+    assert own(page, @income) ==
+             [{"Payer Inc", paid("100.00", "–", "100.00", 1, ~D[2025-03-14])}]
 
     refute render(view) =~ "3,400.00"
   end

@@ -20,9 +20,12 @@ defmodule PortfolixirWeb.Components.YearsTable do
   A bar is a wash with an edge in its full colour at its free end (the chart
   language's rule 2: a year's bar is a large area, no small mark).
 
-  The last column is the row's sum. On a phone it stands beside the row's
-  name and the others under it, each named, which is the form every table of
-  a section has there (`data-rows`; DESIGN.md → a section in every class).
+  The last column is the row's sum. It is a table at every width, each head
+  with the currency, its amounts whole (`Figures.whole_amount/1`): the exact
+  one is the tooltip, and the open year and its months are drawn to the cent
+  (DESIGN.md → Figures: one set of rules). `brief` leaves a phone a year's sum
+  alone until a year is open. From a million on its cents do not fit a phone's
+  column: `data-long` keeps the amounts whole there.
 
   **A month without a booking shows a dash**, and so does a part of a year
   that has none; the sum of two bookings that cancel out stays 0,00. A year
@@ -42,6 +45,7 @@ defmodule PortfolixirWeb.Components.YearsTable do
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Components.ChartAxis
   alias PortfolixirWeb.Components.ChartPlot
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.PrivacyMode
@@ -56,6 +60,8 @@ defmodule PortfolixirWeb.Components.YearsTable do
   # phone it is 240 px wide beside values of seven digits.
   @y_ticks 4
   @x_names 6
+  # From here on an amount with its cents takes more than a phone's column.
+  @long Decimal.new(1_000_000)
 
   @type row :: %{
           required(:year) => integer(),
@@ -90,6 +96,11 @@ defmodule PortfolixirWeb.Components.YearsTable do
   attr(:open, :integer, default: nil)
   attr(:currency, :string, required: true)
 
+  attr(:brief, :boolean,
+    default: false,
+    doc: "whether a phone shows a year's sum alone until a year is open"
+  )
+
   def years(assigns) do
     open = Enum.find(assigns.rows, &(&1.year == assigns.open))
 
@@ -97,11 +108,13 @@ defmodule PortfolixirWeb.Components.YearsTable do
       assign(assigns,
         open: open && open.year,
         signed?: Enum.any?(assigns.series, &(&1.draw == :signed)),
+        sum: List.last(assigns.series),
+        long?: open != nil and long?(open),
         plot: plot(assigns.rows, open, assigns.series)
       )
 
     ~H"""
-    <div id={@id} class="years-block" data-role="years" data-open={@open}>
+    <div id={@id} class="years-block" data-role="years" data-open={@open} data-brief={@brief}>
       <div class="years">
         <div class="years-plot">
           <div class="years-plot__head">
@@ -153,11 +166,15 @@ defmodule PortfolixirWeb.Components.YearsTable do
         </div>
 
         <div class="data-table-wrapper years__table">
-          <table class="data-table years-table" data-rows data-role="years-table">
+          <table class="data-table years-table" data-role="years-table" data-long={@long?}>
             <thead>
               <tr>
                 <th scope="col"><%= gettext("Year") %></th>
-                <th :for={series <- @series} scope="col" class="num"><%= series.label %></th>
+                <th
+                  :for={series <- @series}
+                  scope="col"
+                  class={["num", series != @sum && "years-table__part"]}
+                ><%= series.label <> " " <> @currency %></th>
               </tr>
             </thead>
             <%= for row <- @rows do %>
@@ -174,13 +191,13 @@ defmodule PortfolixirWeb.Components.YearsTable do
                       aria-controls={row.year == @open && months_id(@id, row.year)}
                     ><AppShell.icon name={:chevron_right} size={12} class="disclosure-chevron" /><%= row.year %></button>
                   </th>
-                  <.cells cells={row.cells} series={@series} signed?={@signed?} year? no_sum={row[:no_sum]} />
+                  <.cells cells={row.cells} signed?={@signed?} year? exact?={row.year == @open} no_sum={row[:no_sum]} />
                 </tr>
               </tbody>
               <tbody :if={row.year == @open} id={months_id(@id, row.year)} class="years-table__months">
                 <tr :for={month <- 1..12} data-month={month}>
                   <th scope="row"><%= ChartPlot.month_label(month) %></th>
-                  <.cells cells={row.months[month]} series={@series} signed?={@signed?} />
+                  <.cells cells={row.months[month]} signed?={@signed?} exact? />
                 </tr>
               </tbody>
             <% end %>
@@ -193,32 +210,30 @@ defmodule PortfolixirWeb.Components.YearsTable do
 
   defp months_id(id, year), do: "#{id}-months-#{year}"
 
+  defp long?(%{cells: cells, months: months}) do
+    [cells | Map.values(months)]
+    |> Enum.concat()
+    |> Enum.any?(&(Decimal.compare(Decimal.abs(&1), @long) != :lt))
+  end
+
   attr(:cells, :list, required: true)
-  attr(:series, :list, required: true)
   attr(:signed?, :boolean, required: true)
   attr(:year?, :boolean, default: false)
+  attr(:exact?, :boolean, default: false, doc: "whether the row is drawn to the cent")
   attr(:no_sum, :string, default: nil)
 
   # A row's figures. A part that reads zero is a dash, and so is the sum of a
   # month none of whose parts has a figure; a year's sum is always a figure,
   # because a read lists no year without a booking.
   defp cells(assigns) do
-    {parts, [sum]} = Enum.split(Enum.zip(assigns.series, assigns.cells), -1)
+    {parts, [sum]} = Enum.split(assigns.cells, -1)
     blank? = not assigns.year? and Enum.all?(assigns.cells, &zero?/1)
-    assigns = assign(assigns, parts: parts, sum: sum, blank?: blank?)
+    tone = if assigns.signed?, do: sign_class(sum, if(assigns.exact?, do: 2, else: 0))
+    assigns = assign(assigns, parts: parts, sum: sum, blank?: blank?, tone: tone)
 
     ~H"""
-    <td
-      :for={{series, value} <- @parts}
-      class="num"
-      data-label={series.label}
-      data-none={zero?(value)}
-    ><.figure value={value} dash?={zero?(value)} /></td>
-    <td
-      class={["num", "years-table__sum", @signed? && sign_class(elem(@sum, 1))]}
-      data-lead
-      data-lead-label={if @year? and @parts != [], do: elem(@sum, 0).label}
-    ><%= if @no_sum do %><span class="matrix-zero" title={@no_sum}>–<span class="visually-hidden"> <%= @no_sum %></span></span><% else %><.figure value={elem(@sum, 1)} dash?={@blank?} signed?={@signed?} /><% end %></td>
+    <td :for={value <- @parts} class="num years-table__part"><.figure value={value} dash?={zero?(value)} /></td>
+    <td class={["num", "years-table__sum", @tone]}><%= if @no_sum do %><span class="matrix-zero" title={@no_sum}>–<span class="visually-hidden"> <%= @no_sum %></span></span><% else %><.figure value={@sum} dash?={@blank?} signed?={@signed?} /><% end %></td>
     """
   end
 
@@ -227,15 +242,13 @@ defmodule PortfolixirWeb.Components.YearsTable do
   attr(:signed?, :boolean, default: false)
 
   defp figure(%{dash?: true} = assigns), do: ~H|<span class="matrix-zero">–</span>|
-
-  defp figure(%{signed?: true} = assigns), do: ~H|<%= Format.signed_decimal(@value, 2) %>|
-  defp figure(assigns), do: ~H|<%= Format.money(@value) %>|
+  defp figure(assigns), do: ~H|<Figures.whole_amount value={@value} signed={@signed?} />|
 
   # Zero as it is displayed (#1149): 0,004 is the dash too, never "0,00".
   defp zero?(value), do: Format.displayed_sign(value, 2) == :zero
 
-  defp sign_class(value) do
-    case Format.displayed_sign(value, 2) do
+  defp sign_class(value, places) do
+    case Format.displayed_sign(value, places) do
       :positive -> "is-positive"
       :negative -> "is-negative"
       _zero -> nil

@@ -117,8 +117,7 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
   # - The history's security cell and its phone row: each twin's name carries
   #   its ISIN (`.twin-id`, a visually hidden "ISIN" before the value); the
   #   unique name stays bare. Decided over the loaded history.
-  # - A dashboard's closed trades, its income by position and the securities
-  #   that paid most, the same.
+  # - A dashboard's closed trades and its income by position, the same.
   # - The position rows of a dashboard's allocation tree and its list of positions, the
   #   same.
   # - The Overview's "Closed trades" card, the same.
@@ -164,8 +163,7 @@ defmodule PortfolixirWeb.TwinNamesSweepTest do
 
     for named <- [
           "#dashboard-realized-gains .entries__toggle",
-          "[data-role='income-position'] th",
-          "[data-role='income-contributor'] .contributor-name"
+          "#dashboard-income .entries__toggle"
         ] do
       names = texts(sections, named)
       assert names |> Enum.filter(&(&1 =~ "Arbolia")) |> tagged?(), named
