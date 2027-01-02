@@ -81,7 +81,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRulesTest do
   #   own, and the bars of each unit stand on a scale of their own, which ends
   #   a twentieth above its largest figure.
   # - A fall and its limit are both below zero: the bar is as long as the fall.
-  # - A band has two strokes. Where the figures stand on both sides of zero
+  # - A band has two strokes and says its unit once. Where the figures stand on both sides of zero
   #   there is no bar.
   # - A rule that could not be read has a dash, its line's stroke and its
   #   reason.
@@ -113,10 +113,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRulesTest do
              {"10.0%", "20.0%", [47.62], [95.24]},
              {"1,200", "1,000", [95.24], [79.37]},
              {fall, limit, [47.62], [95.24]},
-             {_drift, _band, [], []},
+             {_drift, band, [], []},
              {"—", "10.0%", [], [47.62]}
            ] = rows(page)
 
+    assert band == less.("-5") <> " … " <> Format.in_points(less.("5"))
     assert {fall, limit} == {less.("-10") <> "%", less.("-20") <> "%"}
     assert text(page, "tbody tr:last-child .policy-rule__reason") =~ "4 of 20 observations"
   end

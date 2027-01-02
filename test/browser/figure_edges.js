@@ -19,9 +19,10 @@
 // - running: no two figures in one text with a „·“, a „/“ or a comma between.
 // - outside: no text is cut but a name that ends in an ellipsis, nothing leaves
 //   its tile, and nothing in it scrolls sideways.
-// - names: from an L on an entry's name that ends in an ellipsis still shows 16
-//   letters, in the wider DejaVu Sans 12; one that shares its line with what tells
-//   it from its twin is not asked.
+// - names: an entry's name takes two lines at most, in the wider DejaVu Sans
+//   three, unless it is opened; from an L on one that ends in an ellipsis still
+//   shows 16 letters, in DejaVu Sans 12; one that shares its line with what tells it
+//   from its twin is not asked for these.
 // - rows: an L and an XL draw each row of a list whole, and none under their foot
 //   without a word: what a list leaves out it counts.
 // - height: beside the unfolded menu an L and an XL of the opened folding phone are
@@ -64,14 +65,16 @@ const DESKS = [
   { width: 1200, height: 900 },
   { width: 1470, height: 900 }
 ];
+// The most lines a name takes, its rest in its tooltip or a tap away.
+const LINES = { Inter: 2, "DejaVu Sans": 3 };
 // The letters of a name by the font it is drawn in.
 const LETTERS = { Inter: 16, "DejaVu Sans": 12 };
 
 // What the rules name on the page as it stands, tile by tile; with `longer`,
 // every second figure of a group is a digit longer first. Marks a figure of each
 // kind of group that keeps its edge with `data-walk-kept`, for the attacks.
-function look(page, { font = "Inter", longer = false } = {}) {
-  return page.evaluate(([least, longer]) => {
+function look(page, { font = "Inter", longer = false, opened = false } = {}) {
+  return page.evaluate(([least, longer, most, opened]) => {
     for (const el of document.querySelectorAll("[data-walk-kept]")) delete el.dataset.walkKept;
     const TOLERANCE = 0.5;
     const LEVEL = 2;
@@ -150,7 +153,8 @@ function look(page, { font = "Inter", longer = false } = {}) {
         Object.assign(box, { top: around(drawn).top, bottom: around(drawn).bottom });
         if (by) Object.assign(box, { left: Math.max(box.left, by.box.left), right: Math.min(box.right, by.box.right) });
         const figure = FIGURE.test(text) && !el.closest("button, select");
-        all.push({ text, el, node: walker.currentNode, box, first, cut, svg: el.closest("svg") !== null, figure, inked: box.right > box.left });
+        const lines = new Set(drawn.map((rect) => Math.round(rect.bottom))).size;
+        all.push({ text, el, node: walker.currentNode, box, first, lines, cut, svg: el.closest("svg") !== null, figure, inked: box.right > box.left });
       }
       return all;
     };
@@ -351,7 +355,10 @@ function look(page, { font = "Inter", longer = false } = {}) {
 
       for (const leaf of leaves) {
         const slot = leaf.el.closest("[data-name-slot]");
-        if (!slot || slot.closest("thead") || /^[SM]$/.test(tile.dataset.size)) continue;
+        if (!slot || slot.closest("thead")) continue;
+        // An opened entry and a name given whole say all of it.
+        if (leaf.lines > most && !opened) findings.names.push(quote(leaf.text) + " stands on " + leaf.lines + " lines");
+        if (/^[SM]$/.test(tile.dataset.size)) continue;
         if ([...slot.parentElement.children].some((other) => other !== slot && all.some(({ el }) => other.contains(el)))) continue;
         asked.names += 1;
         const { seen, length } = letters(leaf);
@@ -390,7 +397,7 @@ function look(page, { font = "Inter", longer = false } = {}) {
       }
       return { key: tile.dataset.widgetKind + " " + tile.dataset.size, findings, asked, height: frame.height };
     });
-  }, [LETTERS[font], longer]);
+  }, [LETTERS[font], longer, LINES[font], opened]);
 }
 
 // What a tile holds behind a press: a list's entries and its disclosures, but
@@ -428,6 +435,7 @@ const ATTACKS = {
   }],
   "two figures for a screen reader": ["column", null, (el) => el.insertAdjacentHTML("beforeend", "<span class='visually-hidden'>12,4 % · 3,1 %</span>")],
   "a name cut to a few letters": ["named", "names", (el) => (el.closest("[data-name-slot]").style.cssText += "; display: block; width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap")],
+  "a name on four lines": ["named", "names", (el) => (el.closest("[data-name-slot]").style.cssText += "; display: block; width: 60px; white-space: normal; overflow: visible")],
   "a row under the foot": ["row", "rows", (el) => (el.style.cssText += "; position: relative; top: 1000px")],
   "a hyphen for a minus": ["column", "minus", (el) => (el.textContent = "-12,4")],
   "a hyphen for a minus in a sentence": ["column", "minus", (el) => (el.textContent = "von -12,4 an")],
@@ -493,7 +501,7 @@ async function neighbours(browser, id, answer) {
 
 async function walk(browser, id, answer) {
   const file = async (page, font, where, options) => {
-    const tiles = await look(page, { font, ...options });
+    const tiles = await look(page, { font, opened: where.endsWith(", open"), ...options });
     for (const { key, findings, asked } of tiles) {
       for (const [rule, list] of Object.entries(findings)) {
         // A longer figure asks about the edges alone: it may need more room.

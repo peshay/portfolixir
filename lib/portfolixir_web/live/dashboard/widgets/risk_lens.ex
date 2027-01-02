@@ -203,27 +203,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
         rows={@risk.top_holdings}
         row_id={& &1.security_id}
         row_attrs={&%{"data-security-id" => &1.security_id}}
-        tag_label={Format.head(gettext("Value"), @risk.base_currency)}
       >
-        <:name :let={holding}><%= holding.security_name %></:name>
+        <:name :let={holding}><bdi class="measured__name" title={holding.security_name}><%= holding.security_name %></bdi></:name>
         <:note :let={holding}>
           <%= asset_class_label(holding.asset_class) %>
           <span class={["badge", severity_class(holding.severity)]} data-severity={holding.severity}>
-            <%= if holding.severity in ["hard", "warn"],
-              do: gettext("above the threshold"),
-              else: gettext("below the threshold") %>
+            <%= severity_word(holding.severity) %>
           </span>
         </:note>
         <:figure :let={holding} label={Format.head(gettext("Share"), :percent)}><%= Format.plain_decimal(holding.weight, 1) %></:figure>
         <:figure :let={holding} label={Format.head(gettext("Threshold"), :percent)} quiet>
           <%= Format.plain_decimal(threshold(holding, @defaults), 0) %>
         </:figure>
+        <:figure :let={holding} label={Format.head(gettext("Value"), @risk.base_currency)} quiet under>
+          <Figures.whole_amount value={holding.market_value} />
+        </:figure>
         <:bar :let={holding}>
           <Figures.target_bar value={holding.weight} target={threshold(holding, @defaults)} scale={@scale} />
         </:bar>
-        <:tag :let={holding}>
-          <Figures.whole_amount value={holding.market_value} /><small class="value-suffix measured__unit"> <%= @risk.base_currency %></small>
-        </:tag>
       </Figures.measured>
     <% end %>
     """
@@ -659,6 +656,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   defp severity_class("hard"), do: "badge--danger"
   defp severity_class("warn"), do: "badge-warning"
   defp severity_class(_ok), do: "badge--neutral"
+
+  # A word of its own for each colour: a single security has a second, upper
+  # threshold, an ETF one (`Portfolixir.Portfolios.Risk`).
+  defp severity_word("hard"), do: gettext("above the upper threshold")
+  defp severity_word("warn"), do: gettext("above the threshold")
+  defp severity_word(_ok), do: gettext("below the threshold")
 
   # The lens's own vocabulary, not a verdict: the threshold a weight is above,
   # or the one it is still below, in percent.

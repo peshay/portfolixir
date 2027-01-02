@@ -21893,15 +21893,41 @@ th .table-sort.dips-sort {
      which may be wider than they are: the track between gives that room, so
      the figures keep their columns. */
   .measured table tbody tr {
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto 1fr auto;
   }
 
   .measured table tbody tr > th:first-child {
     grid-area: 1 / 1 / span 3 / auto;
   }
 
-  .measured table thead .measured__tag {
-    display: none;
+  /* A name's note crosses the row under them all: in the name's column it broke
+     into as many lines as the name. */
+  .measured table tbody tr > th:has(> .measured__note) {
+    display: grid;
+    grid-area: 1 / 1 / span 4 / -1;
+    grid-template: subgrid / subgrid;
+  }
+
+  .measured th > [data-name-slot] {
+    grid-area: 1 / 1 / span 3 / auto;
+  }
+
+  .measured th > .measured__note {
+    grid-area: 4 / 1 / auto / -1;
+    min-width: 0;
+  }
+
+  /* A security's legal name, whole in its tooltip. */
+  .measured__name {
+    text-wrap: wrap;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .measured table .num {
+    min-width: min-content;
   }
 
   .measured table tr > .measured__under {
@@ -21945,19 +21971,65 @@ th .table-sort.dips-sort {
     padding-block: var(--space-1);
   }
 
-  .measured table tbody tr > .measured__tag {
-    grid-area: 3 / 2 / auto / -1;
+  .measured table tr > .measured__bar {
+    grid-area: 5 / 1 / auto / -1;
+    padding-top: var(--space-2);
   }
 
-  .measured table tr > .measured__bar {
-    grid-area: 4 / 1 / auto / -1;
-    padding-top: var(--space-2);
+  /* Where a list ends in a state, it and two figures left a name a quarter of
+     the row. The name and its note take the whole row there, and the line under
+     them has the state at the left and every figure at its column's edge. */
+  .measured[data-tagged] table {
+    grid-template-columns: minmax(0, 1fr) repeat(var(--measured-figures), auto);
+    column-gap: var(--space-2);
+  }
+
+  .measured[data-tagged] table tbody tr {
+    grid-template-rows: none;
+    row-gap: var(--space-1);
+  }
+
+  .measured[data-tagged] table tbody tr > th:first-child {
+    display: block;
+    grid-area: 1 / 1 / auto / -1;
+  }
+
+  .measured[data-tagged] table tr > .num {
+    grid-area: 2 / auto;
+    align-self: baseline;
+  }
+
+  .measured[data-tagged] table tbody tr > :is(.measured__quiet, .measured__tag) {
+    font-size: 12px;
+  }
+
+  .measured[data-tagged] table thead tr > .num {
+    grid-row: 1;
+  }
+
+  .measured[data-tagged] table thead tr > th:first-child {
+    grid-column: 1;
+  }
+
+  .measured[data-tagged] table tbody tr > .measured__tag {
+    grid-column: 1;
+    justify-self: start;
+    min-width: 0;
+    text-align: start;
+  }
+
+  .measured[data-tagged] table thead .measured__tag {
+    display: none;
+  }
+
+  .measured[data-tagged] table tr > .measured__bar {
+    grid-row: 3;
+    padding-top: var(--space-1);
   }
 }
 
 @container measured (width >= 564px) {
-  .measured__narrow,
-  .measured__unit {
+  .measured__narrow {
     display: none;
   }
 
