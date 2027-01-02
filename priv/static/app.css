@@ -24930,4 +24930,137 @@ html:has(.dashboard-footbar.is-editing) {
     forced-color-adjust: none;
   }
 }
+/* „Bitcoin-Zyklus“ over the whole width (board ⑨): the day with what it counts
+   from on its line, the key figures, the chart over the whole tile, the bands
+   as a table. */
+.cycle-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+
+.cycle-whole {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cycle-whole .widget-cycle__plot {
+  flex: none;
+  height: clamp(200px, 36cqw, 420px);
+}
+
+.cycle-whole__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.cycle-whole__ways > summary {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* A band a row, every figure at its column's right edge, the unit in the head. */
+:is(.band-table, .band-ways) {
+  width: 100%;
+  overflow: visible;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.band-table, .band-ways) :is(th, td) {
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: inherit;
+  font-weight: 400;
+  text-align: end;
+  white-space: nowrap;
+}
+
+:is(.band-table, .band-ways) :is(th, td):first-child:not(.num) {
+  padding-inline-start: 0;
+  text-align: start;
+}
+
+:is(.band-table, .band-ways) thead th {
+  padding-block: var(--space-1);
+  background: var(--color-bg-muted);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:is(.band-table, .band-ways) tbody :is(th, td) {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.band-ways td:nth-child(2):not(.num) {
+  text-align: start;
+}
+
+.band-table [data-role="cycle-band-state"] {
+  white-space: normal;
+}
+
+.band-table__unit.is-turned {
+  display: none;
+}
+
+/* Turned where the seven columns have no room: a band a column, its name over
+   it, and a line per figure. */
+@container tile (width < 564px) {
+  .band-table {
+    display: grid;
+    grid-template-rows: repeat(7, auto);
+    grid-template-columns: auto;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .band-table :is(thead, tbody, tr) {
+    display: contents;
+  }
+
+  .band-table :is(th, td) {
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+    line-height: 18px;
+  }
+
+  .band-table thead th {
+    padding: var(--space-2) 0;
+    background: none;
+    font-size: 13px;
+    font-weight: 400;
+    text-align: start;
+  }
+
+  .band-table tr > :first-child {
+    padding-block: var(--space-1);
+    border: 0;
+    background: var(--color-bg-muted);
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .band-table tbody tr > :first-child:not(.num) {
+    text-align: end;
+  }
+
+  .band-table__unit {
+    display: none;
+  }
+
+  .band-table__unit.is-turned {
+    display: inline;
+  }
+}
+
 /* Sprint 46, lane C: end. */

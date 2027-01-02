@@ -676,7 +676,7 @@ beginnt auf der obersten Ebene.
 
 ## Bitcoin-Zyklus
 
-`bitcoin_cycle` · Größen L, XL
+`bitcoin_cycle` · Größen L, XL, Zeile
 
 Der Bereich, den die gespeicherten Zyklen von den heutigen Ankern aus
 ergeben, für das erste Wertpapier mit der Zyklus-Ansicht: der Tag im Zyklus
@@ -693,6 +693,15 @@ wenn es nach dem Zeitraum des Bands kam: sein Kurs, sein Datum und sein Fall
 vom Top des Zyklus, in **XL** auch die Tage nach diesem Top und nach dem
 Bandende. Es steht erst mit dem nächsten Halving fest.
 
+**Zeile** gibt dem Bild die ganze Breite. Darüber stehen der letzte Kurs, das
+Tief bisher, sein Fall vom Top des Zyklus mit den Tagen dazwischen und das
+nächste Halving, eine Schätzung; darunter die beiden Bänder als Tabelle: **Kurs
+von** und **Kurs bis**, auf drei Stellen gerundet, der genaue Kurs im Tooltip,
+**Zeit von** und **Zeit bis**, **Zyklen (n)**, die Zahl der Zyklen dahinter, und
+der Stand. Ein Band fasst mehrere Wege zusammen, jeder mit eigenem n; die
+Tabelle nennt das kleinste und das größte, und **Die Wege der Bänder** öffnet
+jeden einzelnen. Auf einem Telefon dreht sich die Tabelle, je Band eine Spalte.
+
 Sobald die gespeicherten Schlusskurse über den Zeitraum des nächsten Tiefs
 hinausreichen, rechnet das nächste Top auch ab dem Tief bisher (Sprint 43).
 Sein Stand trägt dann das Zeichen „vorläufig“, in XL auch sein Name im Bild,
@@ -705,6 +714,7 @@ bisher nicht. Keine Prognose, kein Kursziel.
 **Quelle:**
 
 - `GET /api/v1/securities/:security_id/cycles`
+- `GET /api/v1/securities/:security_id/quotes`
 
 <figure class="widget-gallery">
 <picture>
@@ -720,6 +730,14 @@ bisher nicht. Keine Prognose, kein Kursziel.
 <img srcset="/assets/widgets/bitcoin_cycle-xl-light.png 2x" src="/assets/widgets/bitcoin_cycle-xl-light.png" alt="Bitcoin-Zyklus in XL" loading="lazy">
 </picture>
 <figcaption>XL</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/bitcoin_cycle-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/bitcoin_cycle-row-light.png 2x" src="/assets/widgets/bitcoin_cycle-row-light.png" alt="Bitcoin-Zyklus in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
 </figure>
 
 ## Verkaufsrückblick

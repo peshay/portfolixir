@@ -639,7 +639,7 @@ the top.
 
 ## Bitcoin cycle
 
-`bitcoin_cycle` · sizes L, XL
+`bitcoin_cycle` · sizes L, XL, Row
 
 The range the stored cycles give from the current anchors, for the first
 security with the cycle view: the day in the cycle as the figure, the
@@ -655,6 +655,15 @@ the band's window: its price, its date and its fall from the cycle's top, at
 **XL** also the days after that top and after the band's end. It is not
 final until the next halving.
 
+**Row** gives the picture the whole width. Over it stand the last close, the
+low so far, its fall from the cycle's top with the days between, and the next
+halving, an estimate; under it the two bands as a table: **Price from** and
+**Price to**, rounded to three digits with the exact price in the tooltip,
+**Time from** and **Time to**, **Cycles (n)**, the number of cycles behind it,
+and the state. A band joins several ways, each with its own n; the table names
+the least and the most, and **The ways of the bands** opens every one. On a
+phone the table turns, a band a column.
+
 Once the stored closes reach past the next low's window, the next top is
 also reckoned from the low so far (Sprint 43). Its state then carries the
 mark "provisional", at XL its name on the picture too where the picture has
@@ -666,6 +675,7 @@ the low so far. Not a forecast, no price target.
 **Source:**
 
 - `GET /api/v1/securities/:security_id/cycles`
+- `GET /api/v1/securities/:security_id/quotes`
 
 <figure class="widget-gallery">
 <picture>
@@ -681,6 +691,14 @@ the low so far. Not a forecast, no price target.
 <img srcset="/assets/widgets/bitcoin_cycle-xl-light.png 2x" src="/assets/widgets/bitcoin_cycle-xl-light.png" alt="Bitcoin cycle at XL" loading="lazy">
 </picture>
 <figcaption>XL</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/bitcoin_cycle-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/bitcoin_cycle-row-light.png 2x" src="/assets/widgets/bitcoin_cycle-row-light.png" alt="Bitcoin cycle at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
 </figure>
 
 ## Sale review

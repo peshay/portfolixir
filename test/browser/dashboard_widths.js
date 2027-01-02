@@ -3279,7 +3279,7 @@ async function fullAttack(browser, starters) {
       if (scaled) victims.scaled = [where + " #" + scaled];
     }
     // The S41 closing act, gate lens, finding 2: at 834 px „Tops und
-    // Flops“' halves side by side, „Bitcoin-Zyklus“' bands beside its
+    // Flops“' halves side by side, „Bitcoin-Zyklus“' parts beside its
     // picture, „Gesamtwert“'s parts in two columns, and „Allokation und
     // Drift“'s share bars beside its table.
     if (width === 834) {
@@ -3288,7 +3288,6 @@ async function fullAttack(browser, starters) {
         [
           "[data-walk-attack='halves'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }",
           "[data-walk-attack='bands'] { display: grid !important; grid-template-columns: 16rem minmax(0, 1fr) !important; }",
-          "[data-walk-attack='bands'] > .widget-cycle__bands { flex-direction: column !important; }",
           "[data-walk-attack='columns'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }",
           "[data-walk-attack='shares'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; align-items: start !important; }",
           "[data-walk-attack='shares'] > .widget-drift-table { grid-column: 2 !important; grid-row: 1 / span 4 !important; }"
@@ -3305,7 +3304,7 @@ async function fullAttack(browser, starters) {
             case "movers":
               return [...tile.querySelectorAll(".movers-l__halves")].reduce((out, e) => ({ ...out, ...mark("halves", e) }), {});
             case "bitcoin_cycle":
-              return mark("bands", tile.querySelector(".widget-cycle--xl"));
+              return mark("bands", tile.querySelector(".cycle-whole"));
             case "total_value":
               return mark("columns", tile);
             case "allocation_drift":

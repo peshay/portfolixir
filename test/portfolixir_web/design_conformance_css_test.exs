@@ -23,6 +23,7 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
     ".widget-drift-table tbody th" => @name,
     ".months-table thead th" =>
       "a month's name over its shaded cells, whose figures stand in their middle",
+    ".band-table thead th" => "turned on its side, a head is its line's name on the left",
     ".crash-table td.crash-days" => @stacked,
     ".crash-unmatched .crash-windows-table td.crash-actions" => @stacked,
     (".dashboard-widget .widget-distance-table tbody " <>
