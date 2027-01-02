@@ -3,7 +3,7 @@
 # size off its line here and writes `-` where none is left. Keep the line and the
 # empty lines: so two branches change their own kinds without a conflict.
 
-allocation: row
+allocation: -
 
 allocation_drift: -
 

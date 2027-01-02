@@ -14440,3 +14440,11 @@ Each asks the width of its own place with a container query, never the window's.
   savings plan, each pair of returns a row under it with the two sides as
   columns. At L the three companions are key figures, and XL says in one line
   what its chart shows and the return.
+- **„Allokation“** (③): the ring as it was, and its legend always a table: the
+  top level by value, the largest first, whatever the tree's order, each with its
+  swatch, its share and its amount, and the whole as its foot. From a place of
+  620 px it stands beside the ring, at most 512 px wide, under it in a narrower
+  one. A part below zero has no piece in the ring, so its swatch is left out and
+  its line stays, or the column would not add up. An expandable category in
+  „Daten als Tabelle“ is 44 px high under a finger, and as rows on a phone each
+  row's figures stand under their labels in columns of one width.

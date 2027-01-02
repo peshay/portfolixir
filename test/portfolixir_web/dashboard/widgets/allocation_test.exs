@@ -32,8 +32,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
 
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
+  alias PortfolixirWeb.ClassificationName
   alias PortfolixirWeb.Dashboard.Widgets.Allocation
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PrivacyMode
+
+  @legend "[data-role='allocation-legend']"
 
   # -- the maps: shares of 1 and amounts in EUR, as text --------------------------
 
@@ -154,6 +158,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       |> Map.take(~w(allocation mode classification_id selected_segment expanded parent_map
            parents_with_children min_drift_pp flat_sort view_id view_name)a)
     )
+  end
+
+  # The ring's legend, each entry its name, its share, its amount without cents
+  # and the exact one; the sum at its foot is the last.
+  defp legend(drawn) do
+    for row <- drawn |> document() |> Floki.find("#{@legend} tbody tr, #{@legend} tfoot tr") do
+      {text(row, "th"), text(row, "[data-role='allocation-share']"),
+       text(row, ".whole-amount__brief"),
+       attribute(row, "[data-role='allocation-amount'] [title]", "title")}
+    end
   end
 
   # Every row of the tree opened, down to the positions, and the flat list.
@@ -559,7 +573,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       drawn = tree |> document() |> Floki.find("path.sunburst-seg[data-label='Cash']")
       assert {name, Enum.flat_map(drawn, &Floki.attribute(&1, "fill"))} == {name, slices}
 
-      legend = for "Cash" <> _share <- texts(tree, ".donut-legend li"), do: "Cash"
+      legend = Enum.filter(texts(tree, @legend <> " tbody th"), &(&1 == "Cash"))
       assert {name, length(legend)} == {name, length(slices)}
     end
   end
@@ -678,7 +692,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     assert text(drawn, "[data-role='sunburst-centre'][aria-live='polite']") ==
              "Allocated 1,000.00 EUR 100.0%"
 
-    assert texts(drawn, ".donut-legend li") == ["Core 60.0% · 600.00", "Cash 40.0% · 400.00"]
+    assert legend(drawn) == [
+             {"Core", "60.0", "600", "600.00"},
+             {"Cash", "40.0", "400", "400.00"},
+             {"Total", "100.0", "1,000", "1,000.00"}
+           ]
 
     disclosure = "details[data-role='allocation-disclosure']"
     assert attribute(drawn, disclosure, "open") == nil
@@ -711,7 +729,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     closed = body(allocation)
     toggle = "[data-role='toggle-positions'][phx-value-category-id='unassigned']"
 
-    assert List.last(texts(closed, ".donut-legend li")) == "Unassigned 10.0% · 100.00"
+    assert {"Unassigned", "10.0", "100", "100.00"} in legend(closed)
     assert attribute(closed, "path[data-label='Unassigned']", "fill") == "#9ca3af"
     assert texts(closed, "tr:has(#{toggle}) td") == ["▸ Unassigned", "100.00", "10.0%", "—", "—"]
     assert length(texts(closed, "tr:has(#{toggle}) td.num")) == 4
@@ -735,6 +753,93 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     without = body(allocation([core]))
     refute text(without) =~ "Unassigned"
     assert document(without) |> Floki.find("[data-role='unassigned-hint']") == []
+  end
+
+  # User story (Sprint 46 W4; the redesign of 2027-01-01, board 01 ③):
+  # As the operator reading what the ring is made of,
+  # I want its legend as a table, the largest part first and the sum at its
+  # foot,
+  # so that I compare shares and amounts down a column and see that they are
+  # the whole.
+  #
+  # Acceptance criteria:
+  # - A head names the columns, the share in percent and the amount in the
+  #   read's currency; the figures are without cents, the exact amount a
+  #   tooltip and what a screen reader hears.
+  # - The entries stand by their value, whatever the tree's order, what no
+  #   category names and the cash among them; each wears its piece's colour.
+  # - An entry the ring cannot draw, below zero, stands in the table too, so
+  #   the column adds up to its foot; one with no value does not.
+  # - With nothing to draw there is no table.
+  # - The privacy mode hides the amounts and keeps the shares.
+  test "the ring's legend is a table by size with the sum at its foot" do
+    allocation =
+      allocation(
+        [
+          category("Bonds", value: "150", share: "0.15", color: "#0f766e"),
+          category("Equities", value: "500", share: "0.5", color: "#2563eb"),
+          category("Planned only", value: "0", share: "0")
+        ],
+        unassigned:
+          [position("Loose ETF", value: "50", share: "0.05")]
+          |> unassigned()
+          |> Map.merge(%{market_value: Decimal.new(50), actual_weight: Decimal.new("0.05")}),
+        cash: cash(value: "300", share: "0.3")
+      )
+
+    drawn = body(allocation)
+
+    assert texts(drawn, @legend <> " thead th") == ["Category", "%", "EUR"]
+
+    assert legend(drawn) == [
+             {"Equities", "50.0", "500", "500.00"},
+             {"Cash", "30.0", "300", "300.00"},
+             {"Bonds", "15.0", "150", "150.00"},
+             {"Unassigned", "5.0", "50", "50.00"},
+             {"Total", "100.0", "1,000", "1,000.00"}
+           ]
+
+    colour = &attribute(drawn, "path.sunburst-seg[data-label='#{&1}']", "fill")
+
+    assert drawn
+           |> document()
+           |> Floki.find(@legend <> " tbody .entries__swatch")
+           |> Floki.attribute("style") ==
+             for(name <- ~w(Equities Cash Bonds Unassigned), do: "background:#{colour.(name)}")
+
+    PrivacyMode.put(true)
+    hidden = body(allocation)
+
+    assert texts(hidden, @legend <> " tbody td[data-role='allocation-share']") ==
+             ~w(50.0 30.0 15.0 5.0)
+
+    refute text(hidden, @legend) =~ "500"
+  end
+
+  # User story (#1358, the line on the warning of a plan over 100 %):
+  # As the operator whose plan asks for more than there is,
+  # I want the note's link to open that plan's editor,
+  # so that I do not look for the tree and the view again.
+  #
+  # Acceptance criteria:
+  # - Each row: whether the tree is a built-in one, whose page has no plan
+  #   editor, and where the note leads: to the editor, or nowhere but to the
+  #   sentence on how such a plan is written.
+  test "the note on a plan over 100 % opens that plan's editor" do
+    for {built_in, href, said} <- [
+          {false, ["/classifications/7?view=3&form=plan"], false},
+          {true, [], true}
+        ] do
+      over =
+        allocation([category("Core", value: "800", share: "0.8", target: "1.05")],
+          top_level_target_sum: Decimal.new("1.05"),
+          classification_built_in: built_in
+        )
+
+      note = over |> body(view_id: 3) |> node!("[data-role='plan-overshoot-note']")
+      assert {built_in, note |> Floki.find("a") |> Floki.attribute("href")} == {built_in, href}
+      assert {built_in, text(note) =~ ClassificationName.builtin_plan_note()} == {built_in, said}
+    end
   end
 
   # User story (ADR-0023, amendment of 2026-12-05, point 4):
@@ -803,7 +908,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
              ]
 
       assert slices(drawn) == ["Core", "Cash", "Core Test Fund"]
-      assert texts(drawn, ".donut-legend .legend-name") == ["Core", "Cash"]
+
+      assert legend(drawn) == [
+               {"Core", "80.6", "2,000", "2,000.00"},
+               {"Cash", "20.2", "500", "500.00"},
+               {"Satellites", "#{Format.percent(Decimal.new("-0.008"))}",
+                Format.whole_money(Decimal.new(-20)), Format.money(Decimal.new(-20))},
+               {"Total", "100.0", "2,480", "2,480.00"}
+             ]
+
+      assert "is-undrawn" in classes(drawn, @legend <> " tbody tr:last-child .entries__swatch")
+      refute "is-undrawn" in classes(drawn, @legend <> " tbody tr:first-child .entries__swatch")
 
       # The next category starts at twelve o'clock, the middle of the figure's
       # 140 units.
@@ -817,7 +932,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
 
       assert values(drawn) == [{"Satellites", "−700.00"}, {"Core", "400.00"}]
       assert slices(drawn) == []
-      assert texts(drawn, ".donut-legend .legend-name") == []
+      assert legend(drawn) == []
     end
   end
 
