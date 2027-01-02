@@ -106,7 +106,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
           {"Allowance used", minus("-1,000.00")},
           {"Losses, equities", minus("-2,500.00")},
           {"Losses, other", "0.00"},
-          {"Withholding tax", "200.00"},
+          {"Withholding tax credited", "200.00"},
           {"Capital-gains tax withheld", minus("-2,550.00")},
           {"Solidarity surcharge withheld", minus("-140.25")}
         ] do

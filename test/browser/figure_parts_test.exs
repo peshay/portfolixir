@@ -146,7 +146,7 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
         >
           <:column :let={entry} label="Wert EUR" lead><Figures.whole_amount value={entry.value} /></:column>
           <:column :let={entry} label="Stück"><%= entry.units %></:column>
-          <:note :let={entry} given={&(&1.id == "interest")}>Zinsbuchungen ohne Wertpapier: Kontozinsen und Kupons, die ohne ihre Anleihe gebucht sind</:note>
+          <:note given={&(&1.id == "interest")}>Zinsbuchungen ohne Wertpapier: Kontozinsen und Kupons, die ohne ihre Anleihe gebucht sind</:note>
         </Figures.entries>
       </article>
       <%!-- Values against a line of their own: one line, a band, none read. --%>
@@ -353,6 +353,19 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
   # - On a phone each figure is read with its column's name.
   test "a screen reader meets each figure once, named", %{found: found} do
     assert_answers(found, "read")
+  end
+
+  # User story (Sprint 46, the closing act; plan D-8):
+  # As the operator who copies an amount into a letter or a list into a sheet,
+  # I want the clipboard to hold what I see,
+  # so that no figure arrives with its rounded and its exact form run together.
+  #
+  # Acceptance criteria:
+  # - An amount pressed twice and a whole list copy each amount once, as it is
+  #   drawn: whole in a closed entry and the table, to the cent in an opened
+  #   one.
+  test "a copied amount is the one that is drawn", %{found: found} do
+    assert_answers(found, "copied")
   end
 
   # User story (Sprint 46 F4; board 03 ⑥):

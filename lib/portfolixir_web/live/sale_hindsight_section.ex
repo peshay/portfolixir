@@ -740,13 +740,13 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   end
 
   # One span's costs (§3), in EUR at the span end's rate: the fees inside the
-  # difference, the sale's taxes added back, the buys' income named. Which is
-  # which the ⓘ says.
+  # difference, the sale's taxes added back, the buys' income named: each head
+  # says which, so that the sides, the taxes and the difference add up by eye.
   defp costs do
     [
-      {gettext("Fees") <> " EUR", &amount(&1, :fees_inside)},
-      {gettext("Taxes") <> " EUR", &amount(&1, :taxes_apart)},
-      {gettext("Income") <> " EUR", &amount(&1, :income_apart)}
+      {gettext("Fees, included") <> " EUR", &amount(&1, :fees_inside)},
+      {gettext("Taxes, added back") <> " EUR", &amount(&1, :taxes_apart)},
+      {gettext("Income, not added") <> " EUR", &amount(&1, :income_apart)}
     ]
   end
 

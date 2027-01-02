@@ -525,8 +525,8 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   #   and the unit stands in the head.
   # - The opened sale has what was invested and its share of the proceeds; per
   #   span what was kept and what it was switched to, and its costs, each in a
-  #   column of its own: the fees inside the difference, the sale's taxes added
-  #   back, the buys' income not added.
+  #   column of its own, whose head says what the difference did with it: the fees
+  #   inside it, the sale's taxes added back, the buys' income not added.
   # - It has the buys too: name, date, the days after the sale, the amount
   #   taken, and of a buy funded in part the whole amount.
   # - A span not ended says until when it runs; one the read cannot measure its
@@ -557,10 +557,17 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
            }
 
     assert cost_figures(section, sale, "3m") == %{
-             "Fees EUR" => money(three["fees_inside"]),
-             "Taxes EUR" => money(three["taxes_apart"]),
-             "Income EUR" => money(three["income_apart"])
+             "Fees, included EUR" => money(three["fees_inside"]),
+             "Taxes, added back EUR" => money(three["taxes_apart"]),
+             "Income, not added EUR" => money(three["income_apart"])
            }
+
+    # What the three heads say adds up to the difference.
+    [kept, switched, taxes, difference] =
+      for key <- ~w(kept switched taxes_apart difference), do: Decimal.new(three[key])
+
+    assert Decimal.positive?(taxes)
+    assert switched |> Decimal.add(taxes) |> Decimal.sub(kept) |> Decimal.equal?(difference)
 
     assert money(three["fees_inside"]) == "3.50"
 

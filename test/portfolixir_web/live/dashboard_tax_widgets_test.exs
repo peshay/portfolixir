@@ -289,7 +289,7 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
     "loss_pot_other" => "Losses, other",
     "loss_carryforward_prior_years" => "Loss carry-forward",
     "withholding_tax_pot" => "Foreign withholding pot",
-    "withholding_tax_credited" => "Withholding tax",
+    "withholding_tax_credited" => "Withholding tax credited",
     "capital_gains_tax_withheld" => "Capital-gains tax withheld",
     "solidarity_surcharge_withheld" => "Solidarity surcharge withheld",
     "church_tax_withheld" => "Church tax withheld"

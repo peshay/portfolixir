@@ -156,7 +156,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
             toggle_value={@toggle_value}
           />
           <p class="summary-basis" data-role="contribution-basis">
-            <%= gettext("per position in %{currency}, currency move included", currency: @f.currency) %>
+            <%= gettext("per position in %{currency}, currency move included; in whole units, the sum of the exact amounts", currency: @f.currency) %>
           </p>
           <.unvalued_note
             :if={@f.unvalued != [] or @f.unvalued_accounts != []}
