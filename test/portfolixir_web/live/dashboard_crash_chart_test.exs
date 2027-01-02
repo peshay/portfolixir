@@ -14,8 +14,14 @@ defmodule PortfolixirWeb.DashboardCrashChartTest do
   import Portfolixir.CrashFixtures, only: [falls_world!: 0]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5]
   import Portfolixir.WorldFixtures, only: [base_world: 0, day: 1, deposit!: 3]
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 2]
+  import PortfolixirWeb.DashboardEditHelpers, only: [press: 2, stored: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, open: 2, settle: 1, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
+  alias PortfolixirWeb.Dashboard.PreviewLive
 
   # User story (board ux-design-2026-11-25-sprint32/11 ①, ②):
   # As the operator who placed the crash chart, once pinned to 1M, before
@@ -117,5 +123,64 @@ defmodule PortfolixirWeb.DashboardCrashChartTest do
       render_click(view, "crash_fall", params)
       assert {params, chosen.(first)} == {params, keys.sixth}
     end
+  end
+
+  # User story (Sprint 46, the design critic's finding on the dialog; board
+  # ux-design-2027-01-01-sprint46/01 ⑥, whose mark says „Max“):
+  # As the operator choosing „Dips und Crashes“ for the list of falls it
+  # promises,
+  # I want to see every stored fall before I add it and to get the same,
+  # so that a dashboard of one year does not show me a list of one.
+  #
+  # Acceptance criteria:
+  # - On a dashboard of 1J the preview at „Zeile“ and at XL begins with the
+  #   period pinned to Max: it counts every fall, its mark says „own: Max“,
+  #   and the dialog says so beside the size. At L it follows the dashboard.
+  # - „Hinzufügen“ places it with that pin, as the preview drew it, „Fertig“
+  #   stores it; „Rückgängig“ takes it back.
+  # - A widget already on the dashboard keeps what it has.
+  test "chosen in the dialog it begins with every fall, and is added so", %{conn: conn} do
+    %{keys: keys} = falls_world!()
+    dashboard = dashboard!("Rückgänge", [item("crash_chart", "XL", 1, 1, %{})])
+    view = open(conn, "/dashboards/#{dashboard.id}")
+    press(view, "edit-start")
+    press(view, "add-open")
+    view |> element("#widget-add-kind-crash_chart") |> render_click()
+
+    look = fn size ->
+      view |> element("[data-role='add-size'][data-size='#{size}']") |> render_click()
+      preview = find_live_child(view, PreviewLive.dom_id("crash_chart", size))
+      settle(preview)
+
+      {text(preview, "[data-role='widget-period']"),
+       preview |> texts("[data-role='plot-span']") |> length(),
+       texts(view, "#widget-add [data-role='add-period']")}
+    end
+
+    every = map_size(keys)
+    assert look.("L") == {"follows · 1Y", 2, []}
+    assert look.("XL") == {"own: Max", every, ["own period: Max"]}
+    assert look.("row") == {"own: Max", every, ["own period: Max"]}
+
+    row = find_live_child(view, PreviewLive.dom_id("crash_chart", "row"))
+
+    listed =
+      row |> document() |> Floki.find("[data-role='fall']") |> Floki.attribute("data-key")
+
+    assert listed ==
+             for(name <- ~w(last sixth fifth fourth third second first)a, do: keys[name])
+
+    press(view, "add-widget")
+    added = "#dashboard-grid [data-widget-kind='crash_chart'][data-size='row']"
+    assert text(view, "#{added} [data-role='widget-period']") == "own: Max"
+    press(view, "add-undo")
+    refute has_element?(view, added)
+
+    press(view, "add-widget")
+    press(view, "add-close")
+    press(view, "edit-done")
+
+    assert for(item <- stored(dashboard).layout, do: {item["size"], item["settings"]}) ==
+             [{"XL", %{}}, {"row", %{"period" => "max"}}]
   end
 end

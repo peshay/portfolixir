@@ -39,6 +39,12 @@ defmodule Portfolixir.Dashboards.Widgets do
       `DESIGN.md`, its one size where it has only one, and the largest for
       the two whose picture needs the width, `bitcoin_cycle` and
       `crash_chart`.
+    * `begins_with` — by size, the settings a new item of the kind begins
+      with (`begins_with/2`), where a dashboard's own would leave it nearly
+      empty; most kinds have none and follow the dashboard. It is read where
+      a widget is looked at and added
+      (`Portfolixir.Dashboards.Layout.new_item/3`), never where one is stored:
+      a dashboard's items, a template's and an agent's keep what they name.
     * `form` — the form of its picture (`"line"`, `"table"`, …), which the
       choice of widgets draws as a small sign
       (`PortfolixirWeb.Dashboard.WidgetSign`; Sprint 46 V2); the API does not
@@ -541,6 +547,11 @@ defmodule Portfolixir.Dashboards.Widgets do
       sizes: ~w(L XL row),
       # Opens as „Zeile“: every fall of the period needs the width and the height.
       default_size: "row",
+      # Over every stored close: the dashboards' year holds one fall or two, so
+      # the count, the deepest and the longest said the same one and the list
+      # was a line. L follows the dashboard: half the width holds one or two
+      # falls of any period, and it is the size pinned as the zoom.
+      begins_with: %{"XL" => %{"period" => "max"}, "row" => %{"period" => "max"}},
       form: "falls",
       source: %{
         routes: ["GET /api/v1/crashes", "GET /api/v1/securities/:security_id/quotes"],
@@ -1153,6 +1164,7 @@ defmodule Portfolixir.Dashboards.Widgets do
               translated: [String.t()]
             }
   @type kind :: %{
+          optional(:begins_with) => %{size() => %{String.t() => String.t()}},
           key: String.t(),
           title: String.t(),
           description: String.t(),
@@ -1212,6 +1224,20 @@ defmodule Portfolixir.Dashboards.Widgets do
   """
   @spec settings(term(), term()) :: %{String.t() => [String.t(), ...]}
   def settings(key, size), do: Map.get(@settings, {key, size}, %{})
+
+  @doc """
+  The settings a new item of the kind `key` at `size` begins with, as a layout
+  item names them; an empty map for most, which follow the dashboard, and for a
+  kind or a size that is none (Sprint 46; board
+  `ux-design-2027-01-01-sprint46/01` ⑥, whose „Dips und Crashes“ reads Max).
+  """
+  @spec begins_with(term(), term()) :: %{String.t() => String.t()}
+  def begins_with(key, size) do
+    case fetch(key) do
+      {:ok, %{begins_with: %{^size => settings}}} -> settings
+      _none -> %{}
+    end
+  end
 
   @doc "The sizes a kind may support: the four families, `row` and `full`."
   @spec sizes() :: [size()]

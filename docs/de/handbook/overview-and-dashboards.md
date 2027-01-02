@@ -201,7 +201,9 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Themen, und das Widget selbst mit Ihren eigenen Zahlen, in der Ansicht und
   im Zeitraum des Dashboards, in jeder seiner Größen, so breit, wie es auf dem
   Dashboard stünde (ein Streifen aus zwölf Feldern zeigt, wie viel davon die
-  Größe einnimmt). Ansehen speichert nichts. **Hinzufügen** setzt das Widget
+  Größe einnimmt). **Dips und Crashes** beginnt als Zeile und in XL mit einem
+  eigenen Zeitraum, **Max**, und listet so jeden Rückgang; der Dialog sagt das
+  neben der Größe. Ansehen speichert nichts. **Hinzufügen** setzt das Widget
   in der Größe, die Sie sehen, an den ersten freien Platz, sagt, wohin, und
   bietet **Rückgängig** an; der Dialog bleibt für das nächste offen. Ein Griff
   lässt sich im breiten Raster
@@ -346,8 +348,11 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   30,44 Tagen. Der Schalter „Ab 5 % · Ab 10 %“ lässt die Dips weg; er gilt bis
   zum nächsten Laden der Seite. Ein Dip innerhalb
   eines Crashs, der noch nicht erholt ist, ist kein eigenes Fenster, denn
-  das Hoch ist dasselbe. Das Widget folgt dem Zeitraum des Dashboards, eine
-  auf 1M festgepinnte Kopie ist also der Zoom. Seine Fenster sind die von
+  das Hoch ist dasselbe. Über **Widget hinzufügen** als Zeile oder in XL
+  hinzugefügt, beginnt es auf **Max** festgepinnt und listet jeden
+  gespeicherten Rückgang; **Folgt dem Dashboard** in seinem Menü ⋯ löst den
+  Pin. Sonst folgt es dem Zeitraum des Dashboards, und eine auf 1M
+  festgepinnte Kopie ist der Zoom. Seine Fenster sind die von
   `GET /api/v1/crashes?min_depth=dip`, seine Linie die bereinigten
   Schlusskurse der Kurs-Route.
 - **Dips im Vergleich** (Sprint 44, L und XL) stellt die Rückgänge des

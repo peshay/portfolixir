@@ -22149,6 +22149,15 @@ dialog.widget-add {
   display: none;
 }
 
+/* A period the widget begins with, as its head marks one: the pin, the accent. */
+.widget-add__period {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
 /* The stage: the preview laid out at the width of the page's dashboard
    (`--preview-width`) and drawn no wider than the stage (`--preview-scale`),
    both measured by the `WidgetAdd` hook. The inset keeps the widget's

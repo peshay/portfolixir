@@ -72,15 +72,15 @@ function dates(page, label) {
 // sign's colour, a table that leaves the scrolling to its frame, the column it
 // is read for and the summary of a disclosure. Each figure of a table is asked
 // as a loss, so a table without one today is measured as well; the cells left
-// out say why there is no figure, or stand muted beside one. `all` asks for a
-// page that has every part.
+// out say why there is no figure, stand muted beside one or draw a course.
+// `all` asks for a page that has every part.
 function alike(page, label, all = false) {
   return row(page, "alike", label, (all) => {
     const every = (selector) => Array.from(document.querySelectorAll(selector));
     const kinds = {
       "a gain": [every(".is-positive"), { color: "var(--color-positive)" }],
       "a loss": [every(".is-negative"), { color: "var(--color-danger)" }],
-      "a figure as a loss": [every("td.num:not(.is-positive, .is-negative, .trade-pa--na, .hs-span--open, .crash-pp)"), { color: "var(--color-danger)" }],
+      "a figure as a loss": [every("td.num:not(.is-positive, .is-negative, .trade-pa--na, .hs-span--open, .crash-pp, [data-role='stack-course'])"), { color: "var(--color-danger)" }],
       "a table in its frame": [every(".data-table-wrapper > table"), { overflow: "visible" }],
       // In a tile as narrow as a phone a row is lines, and has no column.
       "the column it is read for": [every(".col-subject").filter((el) => getComputedStyle(el).display === "table-cell"), { position: "sticky", right: "0px" }],

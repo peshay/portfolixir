@@ -63,7 +63,7 @@ async function figures(page, label, expected) {
 // of the plain table, and a form of figures.
 async function figuresOfPages(page) {
   const pages = [
-    ["the holdings", ids.holdings, ["contribution-table", "cash-table"]],
+    ["the holdings", ids.holdings, ["table", "cash-table"]],
     ["the snapshots", "/snapshots", ["drift-table"]],
     ["a classification", "/classifications/" + ids.classification, ["soll-table"]]
   ];

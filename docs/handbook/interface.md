@@ -112,7 +112,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   dashboard). **Search …** keeps the widgets whose name or sentence holds what
   you type. Choosing a widget opens the same dialog as **Add widget** in the
   edit mode (Sprint 46), with the widget and your own figures in it, in each
-  of its sizes, read in your default view over one year. **Add** there asks
+  of its sizes, read in your default view over one year, or over the period
+  the widget begins with (**Dips and crashes**: Max). **Add** there asks
   which of your dashboards: the widget goes there in the size you looked at,
   at the first free place of the grid (row by row, left to right), as one
   write in the audit journal; the dialog then says where it went, links the

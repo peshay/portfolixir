@@ -14396,6 +14396,13 @@ Each asks the width of its own place with a container query, never the window's.
   96 px, and beside the key figures their height, the list as many whole falls as
   the rest holds, and the count says how
   many more the full size has. No fall is ever cut.
+- **It begins with Max**: „Zeile“ and XL chosen in „Widget hinzufügen“ are
+  looked at and added with the period pinned to Max (the registry's
+  `begins_with`), since over the dashboards' year the count, the deepest and the
+  longest said the same fall and the list was one line. L follows the
+  dashboard: it is the size of the zoom. The dialog says the pin in words beside
+  the size, in the accent the widget's head has it in. An item already stored
+  keeps what it has.
 - **The durations** are calendar days between the stored dates, from 60 days on
   in months of 30.44 days.
 - **The gate** is `test/browser/dashboard_crash_chart.js`.

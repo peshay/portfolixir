@@ -181,7 +181,9 @@ loss, a warning as one line rather than a box, and a footer of one line.
   which you see a widget before you add it: every kind with what it shows, by
   topic, and the widget itself with your own figures, in the dashboard's view
   and period, in each of its sizes, as wide as it would stand on the dashboard
-  (a strip of twelve fields shows how much of it the size takes). Looking
+  (a strip of twelve fields shows how much of it the size takes). **Dips and
+  crashes** as a Row or an XL begins with its own period, **Max**, so that it
+  lists every fall; the dialog says so beside the size. Looking
   stores nothing. **Add** puts the widget, in the size you look at, at the
   first free place, says where and offers **Undo**; the dialog stays open for
   the next one. Drag a
@@ -309,8 +311,11 @@ loss, a warning as one line rather than a box, and a footer of one line.
   durations count calendar days between the stored dates, in months of 30.44
   days from two months on. The switch "From 5% · From 10%"
   leaves the dips out; the page keeps it until you load it again. A dip inside a crash that has not recovered is not a
-  window of its own, since the high is the same one. The widget follows the
-  dashboard's period, so a copy pinned to 1M is the zoom. Its windows are
+  window of its own, since the high is the same one. Added from **Add widget**
+  as a Row or an XL, it begins pinned to **Max** and lists every stored fall;
+  **Follows the dashboard** in its ⋯ menu removes that pin. Otherwise it
+  follows the dashboard's period, and a copy pinned to 1M is the zoom. Its
+  windows are
   `GET /api/v1/crashes?min_depth=dip`'s, its line the quotes route's
   adjusted closes.
 - **Dips compared** (Sprint 44, L and XL) puts the crash benchmark's falls
