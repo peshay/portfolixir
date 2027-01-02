@@ -160,7 +160,10 @@ Touch-Geräts — während ein Zeiger zusätzlich einen **sofortigen, eigenen
 Tooltip** erhält, der ihm folgt (keine Browser-Hover-Verzögerung). Damit er
 den Ring nicht berührt, steht ein Wert in der Mitte ab 10.000 in ganzen
 Einheiten und ab einer Million in Millionen (1,75 Mio.). Die
-Legende zeigt zu jedem Anteil seinen Wert auf den Cent, und die Basiszeile des Charts
+Legende neben dem Ring, auf dem Telefon darunter, ist eine Tabelle: die obersten
+Kategorien nach ihrem Wert, die größte zuerst, jede mit ihrem Anteil in Prozent
+und ihrem Betrag in ganzen Einheiten, der genaue Betrag im Tooltip, und als
+letzte Zeile ihre Summe. Die Basiszeile des Charts
 nennt den Plan, die Σ seiner obersten Soll-Ebene, die Ansicht und den
 Stichtag. Die Drift-Tabelle darunter sitzt hinter dem Aufklappen **Daten als
 Tabelle**, das jedes Chart trägt. Mit
@@ -173,7 +176,8 @@ Eltern und vergleicht das aufgerollte Ist-Gewicht mit dem gespeicherten Ziel,
 wobei die Drift in der Basiswährung neu ausgewiesen wird. Eine Kategorie ohne
 Bestand und ohne Ziel fehlt. Eine, deren Wert Positionen mit negativer Menge
 auf null oder darunter drücken, bleibt mit allen ihren Positionen stehen; im
-Sunburst ist sie kein Segment und in der Legende kein Eintrag. Der Baum startet eingeklappt auf der obersten Ebene; jede Zeile mit Kindern
+Sunburst ist sie kein Segment und in der Legende ein Eintrag ohne Farbe, damit
+die Spalte ihre Summe ergibt. Der Baum startet eingeklappt auf der obersten Ebene; jede Zeile mit Kindern
 trägt einen **Aufklapp-Pfeil (▸)** — die ganze Namenszelle ist klickbar —, der
 ihre direkten Kinder zeigt — Unterkategorien wie Positionen (auch der graue
 Eimer *Nicht zugeordnet* klappt so in seine Wertpapiere auf) —, und ein

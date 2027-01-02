@@ -289,7 +289,7 @@ defmodule PortfolixirWeb.DashboardAllocationPlanTest do
       assert Floki.find(finding, ".data-note__text a") == []
 
       {attribute(finding, ":root", "data-role"), severity, text(finding, ".data-note__text"),
-       texts(finding, ".data-note__actions a[href='/classifications']")}
+       texts(finding, ".data-note__actions a[href^='/classifications']")}
     end
   end
 

@@ -151,8 +151,10 @@ actual share against its target — the touch device's tooltip — while a
 pointer also gets an **instant custom tooltip** that follows it (no browser
 hover delay). To stay clear of the ring, the centre writes a value from
 10,000 on in whole units and from a million on in millions (1.75m). The
-legend shows each share's value to the cent next to its percentage,
-and the chart's basis line names the plan, the top-level Σ of its targets,
+legend beside the ring, or under it on a phone, is a table: the top-level
+categories by their value, the largest first, each with its share in percent
+and its amount in whole units, the exact amount in its tooltip, and their sum
+as the last line. The chart's basis line names the plan, the top-level Σ of its targets,
 the view and the as-of date. With JavaScript disabled the slices fall back
 to the native browser tooltip. The chart scales to the available width. Pick
 any classification tree from the selector in the section's head. The drift
@@ -162,8 +164,8 @@ order with **sub-categories indented** under their parent, comparing the
 rolled-up actual weight against the stored target and restating the drift in
 the base currency. A category that holds nothing and has no target is left
 out. One whose positions with a negative quantity take its value to zero or
-below stays, with all its positions; it is no slice of the sunburst and no
-entry of the legend. The tree starts collapsed at the
+below stays, with all its positions; it is no slice of the sunburst, and in
+the legend an entry without a colour, so the column adds up to its sum. The tree starts collapsed at the
 top level; every row with children carries a **toggle (▸)** — the whole
 category-name cell is clickable — that reveals its direct children —
 subcategories and positions alike (the grey *Unassigned* bucket expands the

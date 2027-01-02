@@ -7221,22 +7221,6 @@ thead .col-subject {
 .drift-table .cat-label > .cat-swatch {
   flex: none;
 }
-.donut-legend {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-.donut-legend li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.donut-legend .legend-value {
-  color: var(--color-text-muted);
-}
 /* Issue 789: a stale close is marked where the price is read — attention
    tone, the triangle glyph, the word and the quote date on the line under
    the price. Real text; the glyph is aria-hidden. */
@@ -24849,6 +24833,64 @@ html:has(.dashboard-footbar.is-editing) {
 
 .performance-xl__return {
   white-space: nowrap;
+}
+
+/* „Allokation“: what the ring is made of, beside it where both fit (a tile of
+   683 px), under it on a phone; never so wide that a name and its figures part. */
+.allocation-legend {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: 32rem;
+}
+
+/* A part below zero has no piece in the ring. */
+.entries__swatch.is-undrawn {
+  visibility: hidden;
+}
+
+@media (pointer: coarse) {
+  /* A category that opens in the table answers a finger in its whole cell. */
+  .drift-table td.is-clickable {
+    height: 44px;
+  }
+}
+
+/* „Daten als Tabelle“ and the positions as rows, on a phone: each row's figures
+   under their labels in columns of one width, so they end at one edge down the
+   list; one that is missing keeps its place. */
+@container dashboard (width < 442px) {
+  .dashboard-grid > .dashboard-widget.widget--row .allocation-rows[data-rows] > tbody > tr > td.is-clickable {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .allocation-rows[data-rows] > tbody > tr > .num[data-label] {
+    flex: 0 0 4rem;
+    font-size: 14px;
+    text-align: end;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .allocation-rows[data-rows] > tbody > tr > :not(.num) + .num[data-label] {
+    flex-basis: 7rem;
+    margin-left: auto;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .allocation-rows[data-rows] > tbody > tr > .num[data-label]::before {
+    display: block;
+    margin-right: 0;
+    font-size: 12px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .allocation-rows[data-rows] > tbody > tr > .num[data-label][data-none] {
+    display: block;
+    visibility: hidden;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .allocation-rows[data-rows] > tbody > tr > [data-label]:not(.num) {
+    flex: 1 1 0;
+    font-size: 14px;
+    hyphens: auto;
+  }
 }
 
 /* Sprint 46, lane W: end. */

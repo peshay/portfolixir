@@ -881,7 +881,8 @@ next one; survivorship is named behind ⓘ.
 `allocation` · sizes Row
 
 The actual weights beside the target plan: tree or positions, the
-sunburst with its legend, the drift table (each category's value, actual
+sunburst with its legend (a table of the top-level categories by size, each
+with its share and its amount, and their sum), the drift table (each category's value, actual
 and target weight and its drift, a category opening its securities), the
 drift chips and the choice of the tree. The hints beside a drift ("Sell ≈
 3.20 units") are arithmetic at the valuation's price, display only, never

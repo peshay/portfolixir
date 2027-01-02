@@ -46,6 +46,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.ClassificationName
   alias PortfolixirWeb.ControlBar
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
@@ -442,18 +443,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
             <.sunburst_centre centre={sunburst_centre(@selected_segment, @allocation)} />
           </div>
         </div>
-        <ul class="donut-legend">
-          <%= for segment <- legend_segments(@allocation) do %>
-            <li>
-              <span class="cat-swatch" style={"background:#{segment.color}"} aria-hidden="true">
-              </span>
-              <span class="legend-name"><%= segment.name %></span>
-              <span class="legend-value">
-                <%= segment.percent %><%= if segment[:value], do: PrivacyMode.html(" · #{segment.value}") %>
-              </span>
-            </li>
-          <% end %>
-        </ul>
+        <.legend
+          id={@prefix <> "allocation-legend"}
+          entries={legend_entries(@allocation)}
+          total={@allocation.total_value}
+          currency={@allocation.base_currency}
+        />
       </div>
 
       <%!-- #719 (D3): findings are {components.data-note} rows above
@@ -504,7 +499,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
             sum: Format.percentage(plan_overshoot(@allocation))
           ) %>
           <:actions>
-            <a href="/classifications"><%= gettext("Trim the plan on the Classifications page") %></a>
+            <%!-- #1358: the editor of this very plan, where its tree has one. --%>
+            <span :if={Map.get(@allocation, :classification_built_in, false)}>
+              <%= ClassificationName.builtin_plan_note() %>
+            </span>
+            <a
+              :if={not Map.get(@allocation, :classification_built_in, false)}
+              href={plan_editor_path(@classification_id, @view_id) <> "&form=plan"}
+            ><%= gettext("Trim the plan on the Classifications page") %></a>
           </:actions>
         </AppShell.data_note>
         <AppShell.data_note
@@ -619,7 +621,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
              ux-design-2026-12-13-sprint41/02 A, rule 1): the name and its
              drift on one line (its actual weight without a plan), its
              value, actual and target weights as pairs. --%>
-        <table class="drift-table" aria-describedby={@prefix <> "tip-soll-ist"} data-rows>
+        <table class="drift-table allocation-rows" aria-describedby={@prefix <> "tip-soll-ist"} data-rows>
           <%!-- `data-controls`: a head that holds a control (the drift's
                ⓘ) stays in the row form as a strip of its controls (the
                S41 closing act, group N, finding 1). --%>
@@ -947,7 +949,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
            assignment). --%>
       <%= if @mode == :flat do %>
         <div class="data-table-wrapper">
-          <table class="drift-table" data-role="flat-positions" data-rows>
+          <table class="drift-table allocation-rows" data-role="flat-positions" data-rows>
             <%!-- `data-controls`: its sort controls stay in the row form
                  (the S41 closing act, group N, finding 1). --%>
             <thead data-controls>
@@ -1985,66 +1987,85 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
   defp r2(value), do: Float.round(value * 1.0, 2)
 
-  # The legend lists the top-level categories (plus unassigned) only, so it
-  # stays readable when a tree has many leaves. It names what the sunburst
-  # draws, so a category without a slice has no entry.
-  defp legend_segments(allocation) do
-    roots =
-      allocation.categories
-      |> Enum.filter(&(&1.depth == 0 and drawable?(&1)))
-      |> Enum.map(fn row ->
-        %{
-          name: row.name,
-          color: row.color || @fallback_color,
-          percent: Format.percentage(row.actual_weight),
-          value: Format.money(row.market_value)
-        }
-      end)
+  attr(:id, :string, required: true)
+  attr(:entries, :list, required: true)
+  attr(:total, :any, required: true)
+  attr(:currency, :string, required: true)
 
-    with_unassigned =
-      case allocation.unassigned do
-        # No legend entry for a pot without a drawable slice (non-positive
-        # value, #570 review fix) — the data-quality report carries it.
-        %{actual_weight: weight, market_value: %Decimal{} = value} ->
-          if Decimal.compare(value, 0) == :gt do
-            roots ++
-              [
-                %{
-                  name: gettext("Unassigned"),
-                  color: @unassigned_color,
-                  percent: Format.percentage(weight),
-                  value: Format.money(value)
-                }
-              ]
-          else
-            roots
-          end
+  # What the ring is made of, the largest first, and the whole at its foot
+  # (Sprint 46 W4; the redesign of 2027-01-01, board 01 ③). Nothing where the
+  # ring draws nothing: a share of a total that is not above zero says nothing.
+  defp legend(assigns) do
+    ~H"""
+    <div :if={Enum.any?(@entries, & &1.drawn?)} class="allocation-legend" data-role="allocation-legend">
+    <Figures.entries
+      id={@id}
+      label={gettext("Allocation by category")}
+      name_label={gettext("Category")}
+      table_from={0}
+      entries={@entries}
+      entry_id={& &1.id}
+      name={& &1.name}
+      sum={%{id: "total", name: gettext("Total"), weight: Decimal.new(1), value: @total, color: nil}}
+    >
+      <:mark :let={entry}>
+        <span
+          :if={entry.color}
+          class={["entries__swatch", not entry.drawn? && "is-undrawn"]}
+          style={"background:#{entry.color}"}
+          aria-hidden="true"
+        >
+        </span>
+      </:mark>
+      <:column :let={entry} label="%" role="allocation-share">
+        <%= Format.percent(entry.weight) %>
+      </:column>
+      <:column :let={entry} label={@currency} lead role="allocation-amount">
+        <Figures.whole_amount value={entry.value} />
+      </:column>
+    </Figures.entries>
+    </div>
+    """
+  end
 
-        _ ->
-          roots
+  # The top level, which the ring's inner circle draws: the categories, what no
+  # category names and the cash that is in no category's row (issue #407), by
+  # value. One below zero, an oversold holding's, has no piece but stands here,
+  # so the column adds up to the total.
+  defp legend_entries(allocation) do
+    categories =
+      for row <- allocation.categories, row.depth == 0 do
+        legend_entry(row.category_id, row.name, row.color || @fallback_color, row)
       end
 
-    # Cash distributed into currency buckets (issue #407): no separate Cash
-    # legend entry; the currency category slices already include the cash.
-    case allocation.cash do
-      %{actual_weight: weight, market_value: value, distributed: false} ->
-        if Decimal.compare(weight, 0) == :gt do
-          with_unassigned ++
-            [
-              %{
-                name: gettext("Cash"),
-                color: @cash_color,
-                percent: Format.percentage(weight),
-                value: Format.money(value)
-              }
-            ]
-        else
-          with_unassigned
-        end
+    Enum.sort_by(
+      Enum.reject(categories ++ rest_entries(allocation), &Decimal.equal?(&1.value, 0)),
+      & &1.value,
+      {:desc, Decimal}
+    )
+  end
 
-      _ ->
-        with_unassigned
+  defp rest_entries(allocation) do
+    unassigned =
+      case allocation.unassigned do
+        %{market_value: %Decimal{}} = pot ->
+          [legend_entry("unassigned", gettext("Unassigned"), @unassigned_color, pot)]
+
+        _none ->
+          []
+      end
+
+    case allocation.cash do
+      %{distributed: false} = cash ->
+        unassigned ++ [legend_entry("cash", gettext("Cash"), @cash_color, cash)]
+
+      _in_the_rows ->
+        unassigned
     end
+  end
+
+  defp legend_entry(id, name, color, %{market_value: value, actual_weight: weight} = row) do
+    %{id: id, name: name, color: color, value: value, weight: weight, drawn?: drawable?(row)}
   end
 
   # Advisory target-consistency check: the children sum vs. the parent target,

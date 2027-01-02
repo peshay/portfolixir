@@ -920,7 +920,8 @@ nichts über den nächsten; die Überlebensverzerrung steht hinter ⓘ.
 `allocation` · Größen Zeile
 
 Die Ist-Gewichte neben dem Soll-Plan: Baum oder Positionen, das Sunburst mit
-seiner Legende, die Drift-Tabelle (je
+seiner Legende (eine Tabelle der obersten Kategorien nach Größe, jede mit
+Anteil und Betrag, und ihre Summe), die Drift-Tabelle (je
 Kategorie Wert, Ist- und Sollgewicht und die Drift, eine Kategorie öffnet
 ihre Wertpapiere), die Drift-Chips und die Wahl des Baums. Die Hinweise
 neben einer Drift („Verkauf ≈ 3,20 Stück“) sind Rechnung zum Kurs der

@@ -285,7 +285,9 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
     assert Enum.drop(drawn, length(pieces)) == Floki.attribute(edges, "class")
 
     swatches =
-      page |> Floki.find(@widget <> ".donut-legend .cat-swatch") |> Floki.attribute("style")
+      page
+      |> Floki.find(@widget <> ".allocation-legend .entries__swatch")
+      |> Floki.attribute("style")
 
     assert swatches != []
     assert Enum.reject(swatches, &(String.replace(&1, "background:", "") in fills)) == []
