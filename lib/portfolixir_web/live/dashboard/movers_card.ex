@@ -53,13 +53,14 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   stand one under the other.
 
   In the privacy mode every contribution is the app's mask
-  (`PortfolixirWeb.Format.signed_decimal/3`); the percentages, the order,
+  (`PortfolixirWeb.Format.signed_whole_money/2`); the percentages, the order,
   the sign colours, the bars and the counts stay (board 04 ④).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
@@ -445,8 +446,8 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     """
   end
 
-  # The contribution's figure: the signed amount in its sign colour,
-  # without its currency, which its half's head names, as board 03 draws a
+  # The contribution's figure: the signed amount in whole units and its sign
+  # colour, without its currency, which its half's head names, as board 03 draws a
   # list's amounts (Sprint 38 C3); the bar under the row. In the
   # privacy mode the amount is the mask alone, its colour and its bar kept
   # (board 04 ④).
@@ -456,7 +457,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       <span
         class={money_sign_class(@entry.contribution)}
         data-role="movers-figure"
-      ><%= Format.signed_decimal(@entry.contribution, 2) %></span>
+      ><Figures.whole_amount value={@entry.contribution} signed /></span>
     </span>
     """
   end
@@ -669,16 +670,16 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
 
   # -- numbers ----------------------------------------------------------------------
 
-  defp percent_sign_class(value) do
-    case Format.displayed_percent_sign(value) do
+  defp money_sign_class(value) do
+    case Format.displayed_sign(value, 0) do
       :positive -> "is-positive"
       :negative -> "is-negative"
       _zero -> nil
     end
   end
 
-  defp money_sign_class(value) do
-    case Format.displayed_sign(value, 2) do
+  defp percent_sign_class(value) do
+    case Format.displayed_percent_sign(value) do
       :positive -> "is-positive"
       :negative -> "is-negative"
       _zero -> nil

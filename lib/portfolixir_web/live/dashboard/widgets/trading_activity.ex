@@ -16,7 +16,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
   An M has its sums on one line; from an L on they are key figures with the
   fees and the taxes, and with the deliveries where there were any, and the line
   over the plot names what its axis is in beside the switch. „Zeile“ and the full
-  size hold the months with a trade in a table too, to the cent. The newest
+  size list the months with a trade too, to the cent. The newest
   bookings are not listed: a widget is one read, and the list where one is
   corrected is the page the foot leads to.
   """
@@ -296,22 +296,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
         <AppShell.icon name={:chevron_right} size={12} class="disclosure-chevron" />
         <%= gettext("Data as table") %>
       </summary>
-      <div class="data-table-wrapper">
-        <table class="perf-data-table" data-role="trading-table" data-rows>
-          <caption class="sr-only"><%= gettext("Buys and sells per month") %></caption>
-          <thead>
-            <tr>
-              <th scope="col"><%= gettext("Month") %></th>
-              <th :for={{label, _key} <- @columns} scope="col" class="num"><%= label %></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={month <- @listed}>
-              <th scope="row"><%= Format.month(month.month) %></th>
-              <.cell :for={{label, key} <- @columns} label={label} value={Map.fetch!(month, key)} />
-            </tr>
-          </tbody>
-        </table>
+      <div data-role="trading-table">
+        <Figures.entries
+          id={@id <> "-months"}
+          label={gettext("Buys and sells per month")}
+          name_label={gettext("Month")}
+          entries={@listed}
+          entry_id={&"#{&1.month.year}-#{&1.month.month}"}
+          name={&Format.month(&1.month)}
+          table_from={table_from(@listed, @columns)}
+        >
+          <:column :let={month} :for={{label, key} <- @columns} label={label} lead={key == :buys}><.cell value={Map.fetch!(month, key)} /></:column>
+        </Figures.entries>
       </div>
       <p :if={@left_out > 0} class="hint" data-role="trading-left-out"><%= ngettext("%{count} month without a trade is not listed", "%{count} months without a trade are not listed", @left_out) %></p>
     </details>
@@ -329,16 +325,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivity do
     ]
   end
 
-  attr(:label, :string, required: true)
+  # Each column is as wide as its widest figure or its head's longest word.
+  defp table_from(months, columns) do
+    for {label, key} <- columns do
+      months
+      |> Enum.map(&figure_width(Map.fetch!(&1, key)))
+      |> Enum.max(fn -> 0 end)
+      |> max(Figures.words_width(label))
+    end
+    |> Figures.table_from()
+  end
+
+  defp figure_width(count) when is_integer(count),
+    do: Figures.figure_width(Decimal.new(count), 0, plain: true)
+
+  defp figure_width(amount), do: Figures.figure_width(amount, 2)
+
   attr(:value, :any, required: true)
 
-  # A zero is a dash, as in the sections of „Cashflow“, and on a phone's row not
-  # drawn (`data-none`).
+  # A zero is a dash, as in the sections of „Cashflow“.
   defp cell(assigns) do
-    assigns = assign(assigns, :none?, zero?(assigns.value))
-
     ~H"""
-    <td class="num" data-label={@label} data-none={@none?}><%= if @none? do %><span class="matrix-zero">–</span><% else %><%= cell_text(@value) %><% end %></td>
+    <%= if zero?(@value) do %><span class="matrix-zero">–</span><% else %><%= cell_text(@value) %><% end %>
     """
   end
 

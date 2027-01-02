@@ -128,10 +128,6 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     api_data("/api/v1/performance", params)
   end
 
-  defp eur(value), do: Format.money(Decimal.new(value)) <> " EUR"
-
-  defp result(perf), do: gain(perf, 2)
-
   defp gain(perf, places) do
     perf["end_value"]
     |> Decimal.new()

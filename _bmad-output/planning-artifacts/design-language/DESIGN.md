@@ -14184,7 +14184,7 @@ line.
 - **An M** in a dashboard of less than 840 px is a miniature, the bars without
   the axis of their values, and under a warning's line without the months' names
   too: its head takes two lines there.
-- **Its table lists the months with a buy or a sell**, a zero in one the quiet dash of
+- **Its list holds the months with a buy or a sell**, a zero in one the quiet dash of
   the Cash flow sections, and a line under it counts the months left out.
 - **The sums stand over the plot** with the bars' swatches, which are its
   legend. The same gate measures them, the plot's height and both colours' 3:1.

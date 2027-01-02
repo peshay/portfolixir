@@ -16,7 +16,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
   form, and a shade its strength: a fixed step in money would mean another thing
   in every depot, so both units are shaded by the month's return. The colour
   follows the sign of the figure shown, since money paid in or out can set the
-  two apart.
+  two apart: in money that of the amount in whole units, so that a month which
+  reads 0,0 beside one of a million keeps its colour, all a narrow tile shows
+  of it.
 
   **A year is one row at every width** (Sprint 46 W7; board
   `ux-design-2027-01-01-sprint46/01` ⑦). In a tile under 600 px twelve figures do
@@ -354,6 +356,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
 
   defp figure(%{return: %Decimal{} = return}, nil), do: Format.signed_percent(return)
 
+  defp figure(%{result: %Decimal{} = result}, {1, 0}), do: Format.signed_whole_money(result)
+
   defp figure(%{result: %Decimal{} = result}, {by, places}),
     do: Format.signed_decimal(Decimal.div(result, by), places)
 
@@ -364,10 +368,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturns do
 
   defp displayed_sign(figures, nil), do: Format.displayed_percent_sign(figures.return)
 
-  defp displayed_sign(%{result: nil}, _scale), do: nil
-
-  defp displayed_sign(figures, {by, places}),
-    do: Format.displayed_sign(Decimal.div(figures.result, by), places)
+  defp displayed_sign(figures, _scale), do: Format.displayed_sign(figures.result, 0)
 
   defp sign_class(year, scale) do
     case displayed_sign(year, scale) do

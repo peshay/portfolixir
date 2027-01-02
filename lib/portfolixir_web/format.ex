@@ -75,7 +75,7 @@ defmodule PortfolixirWeb.Format do
 
     cond do
       PrivacyMode.on?() or Decimal.lt?(size, 10_000) -> money(value)
-      Decimal.lt?(size, 1_000_000) -> decimal(value, 0)
+      Decimal.lt?(size, 1_000_000) -> whole_money(value)
       Decimal.lt?(size, 10_000_000) -> millions(value, 2)
       Decimal.lt?(size, 100_000_000) -> millions(value, 1)
       true -> millions(value, 0)
@@ -94,11 +94,14 @@ defmodule PortfolixirWeb.Format do
   An amount in whole units, for an overview (ADR-0062's third amendment of
   2027-01-01, point 2: no cents there), e.g. `1.753.898` (de) or `1,753,898`
   (en). The exact amount is to stand within reach: `Dashboard.Figures`
-  draws the two together (`whole_amount/1`). Otherwise as `money/2`.
+  draws the two together (`whole_amount/1`). It is the whole of that exact
+  amount, so it is rounded to the cent first: 1000.497 is 1,000.50 there and
+  1,001 here, as a figure that comes rounded to the cent reads. Otherwise as
+  `money/2`.
   """
   @spec whole_money(term(), String.t() | nil) :: String.t() | PrivacyMode.Hidden.t()
   def whole_money(value, locale \\ nil)
-  def whole_money(%Decimal{} = value, locale), do: amount(value, 0, locale)
+  def whole_money(%Decimal{} = value, locale), do: value |> whole() |> amount(0, locale)
   def whole_money(_value, _locale), do: "—"
 
   @doc """
@@ -106,7 +109,14 @@ defmodule PortfolixirWeb.Format do
   places): `+142.978`, and `0` from either side for under half a unit.
   """
   @spec signed_whole_money(term(), String.t() | nil) :: String.t() | PrivacyMode.Hidden.t()
-  def signed_whole_money(value, locale \\ nil), do: signed_decimal(value, 0, locale)
+  def signed_whole_money(value, locale \\ nil)
+
+  def signed_whole_money(%Decimal{} = value, locale),
+    do: value |> whole() |> signed_decimal(0, locale)
+
+  def signed_whole_money(_value, _locale), do: "—"
+
+  defp whole(value), do: value |> Decimal.round(2) |> Decimal.round(0)
 
   @doc """
   An amount as a machine-readable attribute value (a bar's total, a band's
@@ -426,6 +436,7 @@ defmodule PortfolixirWeb.Format do
   directionless — no sign, no gain or loss colour — even when the stored
   value is a fraction of a cent above or below it.
   """
+  def displayed_sign(%Decimal{} = value, 0), do: value |> whole() |> sign()
   def displayed_sign(%Decimal{} = value, places), do: value |> Decimal.round(places) |> sign()
   def displayed_sign(_value, _places), do: nil
 

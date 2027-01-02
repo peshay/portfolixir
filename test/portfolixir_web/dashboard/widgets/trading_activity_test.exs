@@ -24,7 +24,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivityTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, heard: 2, text: 2, texts: 2]
+    only: [attribute: 3, document: 1, entries: 2, heard: 2, text: 2, texts: 2]
 
   alias Portfolixir.Clock
   alias PortfolixirWeb.Dashboard.Widget
@@ -255,10 +255,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivityTest do
   # so that I read each to the cent.
   #
   # Acceptance criteria:
-  # - „Zeile“ and the full size hold a table of the months with a buy or a sell,
-  #   one without a rate among them, the newest first, each figure the read's
-  #   and a zero a dash; a tile has none. A month with only a delivery is left
-  #   out: the deliveries stand in the figures above it.
+  # - „Zeile“ and the full size hold the months with a buy or a sell, one
+  #   without a rate among them, the newest first, each figure the read's and a
+  #   zero a dash; a tile has none. A month with only a delivery is left out: the
+  #   deliveries stand in the figures above it.
+  # - They are the shared list: on a phone a month is its name and what was
+  #   bought, and a press opens the other five.
   # - A line under it says how many months are left out, and none where none is.
   # - Without a trade in the period the widget says so, and a failed read that.
   test "the row lists the months with a trade, the newest first" do
@@ -277,9 +279,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivityTest do
     wanted =
       for month <- traded do
         [year, number] = String.split(month["month"], "-")
-        amounts = fn keys -> for key <- keys, do: said.(month[key], money) end
-        counts = for key <- ~w(buy_count sell_count), do: said.(month[key], &to_string/1)
-        ["#{number}.#{year}"] ++ amounts.(~w(buys sells)) ++ counts ++ amounts.(~w(fees taxes))
+
+        {"#{number}.#{year}",
+         %{
+           "Käufe EUR" => said.(month["buys"], money),
+           "Verkäufe EUR" => said.(month["sells"], money),
+           "Anzahl Käufe" => said.(month["buy_count"], &to_string/1),
+           "Anzahl Verkäufe" => said.(month["sell_count"], &to_string/1),
+           "Gebühren EUR" => said.(month["fees"], money),
+           "Steuern EUR" => said.(month["taxes"], money)
+         }}
       end
 
     assert {length(traded), length(left_out)} == {3, 8}
@@ -288,11 +297,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivityTest do
     for size <- ~w(row full) do
       drawn = draw(card, size, "volume")
 
-      assert wanted ==
-               for(
-                 row <- Floki.find(drawn, "[data-role='trading-table'] tbody tr"),
-                 do: texts(row, "th, td")
-               )
+      assert wanted == entries(drawn, "[data-role='trading-table']")
+      assert texts(drawn, "[data-role='entries-head'] span") == ["Monat", "Käufe EUR"]
 
       assert text(drawn, "summary.disclosure-summary") == "Daten als Tabelle"
 
@@ -311,7 +317,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TradingActivityTest do
 
     assert left_out == [["1 Monat ohne Handel ist nicht aufgeführt"], []]
 
-    for size <- ~w(M L), do: assert(Floki.find(draw(card, size, "volume"), "table") == [])
+    for size <- ~w(M L), do: assert(entries(draw(card, size, "volume"), "") == [])
 
     for {answer, words} <- [
           {TradingActivity.read(nil, "1d"), "In diesem Zeitraum nichts gekauft oder verkauft."},

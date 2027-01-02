@@ -520,8 +520,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Kategorien im Wert öffnet. **Allokation und Drift** listet jede
   Kategorie der obersten Ebene des Steuerungsbaums und Cash, die weiteste
   Drift zuerst, mit Ist- und Sollgewicht, der Drift, ab ±5 Pp fett, und in
-  der Spalte „≈ zum Soll“ dem Betrag, der die Lücke schlösse („Nur Anzeige,
-  kein Auftrag.“): die Drift in Geld mit umgekehrtem Vorzeichen (ADR-0023),
+  der Spalte „≈ zum Soll“ dem Betrag, der die Lücke schlösse („nur Anzeige,
+  kein Auftrag“): die Drift in Geld mit umgekehrtem Vorzeichen (ADR-0023),
   nie ein Auftrag; unter jeder ein Balken für das Ist, mit einem Strich beim
   Soll und der Drift als hellerem Teil dazwischen; eine
   Kategorie öffnet sich an Ort und Stelle bis zu ihren Wertpapieren

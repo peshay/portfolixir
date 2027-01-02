@@ -397,14 +397,16 @@ function traded(page, tile, least) {
       if (r.right > plot.right + 0.5 || r.top < plot.top - 8) findings.push("„" + said(el) + "“ leaves the plot");
     }
     const texts = shown(".trading__sum, .figure-grid :is(dt, dd), .chart-view__shows, [data-role='trading-ways'], [data-role='plot-value'], .chart-plot__date, [data-role='trading-excluded'], [data-role='trading-table'] :is(th, td)").filter((el) => !el.closest("thead") || getComputedStyle(el.closest("thead")).position !== "absolute");
-    // What is seen of a text: an amount holds the exact one for a screen reader.
+    // What is seen of a text: an amount holds the exact one for a screen reader,
+    // and a list's entry its name once more, which is not drawn.
     const ink = (el) => {
       const range = document.createRange();
       const seen = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, (node) => (node.parentElement.closest(".visually-hidden") || !node.data.trim() ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
       const boxes = [];
       while (seen.nextNode()) {
         range.selectNodeContents(seen.currentNode);
-        boxes.push(range.getBoundingClientRect());
+        const text = range.getBoundingClientRect();
+        if (text.width) boxes.push(text);
       }
       const reach = (pick, side) => pick(...boxes.map((b) => b[side]));
       return boxes.length && { left: reach(Math.min, "left"), right: reach(Math.max, "right"), bottom: reach(Math.max, "bottom") };
@@ -474,6 +476,8 @@ async function trades(page, at, font, { width, hasTouch }) {
     if (size === "row") await page.evaluate((tile) => (document.querySelector(tile + " .perf-table-disclosure").open = true), tile);
     for (const shown of ["count", "volume"]) {
       await press(page, option(tile, shown));
+      // Each month's other figures, which a phone's list folds away.
+      await page.evaluate((tile) => document.querySelectorAll(tile + " .entries__toggle").forEach((month) => month.setAttribute("aria-expanded", "true")), tile);
       const { texts, findings, bars, heights, lines, low, places: stand } = await traded(page, tile, PLOT[size]);
       if (low < (hasTouch || width < 800 ? 44 : 24)) findings.push("the switch is " + low + " px high");
       const least = { M: 2, L: 18, row: 100 }[size];

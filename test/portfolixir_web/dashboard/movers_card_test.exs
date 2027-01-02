@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
   import Portfolixir.DashboardFixtures, only: [item: 4]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, node!: 2, text: 1, text: 2, texts: 2]
+    only: [attribute: 3, document: 1, heard: 2, node!: 2, text: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Dashboard.Widget
@@ -450,9 +450,11 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
 
     for {row, {entry, {figure, class, bar, sold, zero}}} <- Enum.zip(drawn, rows) do
       assert Floki.attribute(row, "href") == ["/securities/#{entry.security.id}"]
-      assert Floki.attribute(row, "[title]:not([data-role])", "title") == [entry.security.name]
 
-      assert {text(row, "[data-name-slot]"), text(row, role("figure")),
+      assert Floki.attribute(row, "[title]:not([data-role])", "title") ==
+               [entry.security.name, figure]
+
+      assert {text(row, "[data-name-slot]"), hd(heard(row, role("figure"))),
               to_string(attribute(row, role("figure"), "class")),
               Floki.attribute(row, ".widget-bar__fill", "style"), texts(row, role("sold")),
               texts(row, role("unvalued-mark"))} ==

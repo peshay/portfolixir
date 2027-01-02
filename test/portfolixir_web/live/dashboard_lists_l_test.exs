@@ -16,7 +16,7 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, node!: 2, open: 2, text: 2, texts: 2]
+    only: [attribute: 3, document: 1, heard: 2, node!: 2, open: 2, text: 2, texts: 2]
 
   alias Portfolixir.Clock
   alias PortfolixirWeb.Format
@@ -97,6 +97,7 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   #   its order, each name, figure and link the API's, each with its bar:
   #   seven, or four on „Day“, where a price row keeps its two closes' dates
   #   under its name.
+  # - A contribution is in whole units, its amount to the cent in its tooltip.
   # - A figure reads without its unit, which its half's head names; a return is
   #   marked as the ratio it is, a contribution is not, so the privacy walk
   #   tells them apart.
@@ -129,8 +130,14 @@ defmodule PortfolixirWeb.DashboardListsLTest do
             assert Floki.attribute(row, "[data-role='movers-figure']", "data-figure") ==
                      if(side == "movers-return", do: ["ratio"], else: [])
 
-            {hd(Floki.attribute(row, "href")), text(row, "[data-name-slot]"),
-             text(row, "[data-role='movers-figure']")}
+            [exact] = heard(row, "[data-role='movers-figure']")
+
+            if side == "movers-contribution" do
+              assert text(row, ".whole-amount__brief") != ""
+              assert attribute(row, ".whole-amount", "title") == exact
+            end
+
+            {hd(Floki.attribute(row, "href")), text(row, "[data-name-slot]"), exact}
           end
 
         entries = Enum.take(answer[ranking][half], n)

@@ -39,7 +39,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
 
   # A text of this sprint, whose German the catalogue gets with the sprint's last
   # commit.
-  defp said(msgid, bindings \\ []),
+  defp said(msgid, bindings),
     do: Gettext.gettext(PortfolixirWeb.Gettext, msgid, bindings)
 
   defp tile("full"), do: Map.put(tile("row"), :full, true)
@@ -187,7 +187,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
   # Acceptance criteria (ADR-0063 §1, „fixed steps“; board ①, the shade):
   # - The shade follows the month's return as displayed, in six steps: up to 1,
   #   2, 4, 6 and 10 %, and above. A figure displayed as 0 has none.
-  # - In money the steps stay; the colour follows the sign of the figure shown.
+  # - In money the steps stay; the colour follows the sign of the amount in whole
+  #   units, also where the table stands in thousands or millions and the month
+  #   reads 0,0 there: in a tile under 600 px the shade is all a month shows.
   # - A result without a return has no shade.
   # - The year has none.
   test "a shade is the return's step, its colour the sign of the figure shown" do
@@ -221,6 +223,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.MonthlyReturnsTest do
       assert {unit, steps(drawn)} == {unit, wanted}
       assert attribute(drawn, "[data-role='months-total']", "data-step") == nil
     end
+
+    millions = card(%{1 => {"0.05", "1700000"}, 2 => {"-0.009", "-40040"}, 3 => {"0.016", "0.4"}})
+    drawn = draw(millions, "L", "money")
+    figures = drawn |> texts("[data-role='months-figure']") |> Enum.take(3)
+    assert {figures, steps(drawn)} == {["+1,7", "0,0", "0,0"], ["rise-4", "fall-1"]}
   end
 
   # Acceptance criteria (ADR-0063 §1, „partial months“):

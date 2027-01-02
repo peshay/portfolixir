@@ -238,8 +238,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     end
 
     assert text(page, "#{@drift} [data-role='allocation-drift-note']") ==
-             "Bar actual, stroke target, scale 0 to 70%. Bold from #{Format.in_points("5")}. " <>
-               "Display only, no order."
+             "Bar actual, stroke target, scale 0 to 70% · bold from #{Format.in_points("5")} · " <>
+               "display only, no order"
 
     assert attribute(page, "#{@drift} [data-role='allocation-edit-targets']", "href") ==
              "/classifications/#{world.tree.id}?view=total&form=plan"
@@ -362,7 +362,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
     Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
       assert text(page, "#{@drift} [data-role='allocation-drift-note']") =~
-               Gettext.gettext(PortfolixirWeb.Gettext, "Display only, no order.")
+               Gettext.gettext(PortfolixirWeb.Gettext, "display only, no order")
     end)
 
     for drawn <- [document(view), page] do
@@ -667,8 +667,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert text(page, "#{@drift} .widget__foot") =~ "0 at ±5\u00A0pp or more"
 
     assert text(page, "#{@drift} [data-role='allocation-drift-note']") ==
-             "Bar actual, stroke target, scale 0 to 60%. Bold from #{Format.in_points("5")}. " <>
-               "Display only, no order."
+             "Bar actual, stroke target, scale 0 to 60% · bold from #{Format.in_points("5")} · " <>
+               "display only, no order"
   end
 
   # User story (ADR-0023, amendment of 2026-12-05):
