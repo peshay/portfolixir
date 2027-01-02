@@ -1,9 +1,10 @@
 defmodule PortfolixirWeb.SaleHindsightSection do
   @moduledoc """
   "After the sale" (Sprint 26 V3; I18 modes 1 and 2, FR-50; board
-  `ux-design-2026-11-06-sprint26-i18`, pick C): what each sale missed, one
-  row per sale booking: on a security's Trades tab, its own sales, and as the
-  dashboard's section „Nach dem Verkauf“, every sale.
+  `ux-design-2026-11-06-sprint26-i18`, pick C, drawn since as ADR-0062's third
+  amendment of 2027-01-01 has it): what each sale missed, an entry per sale
+  booking: on a security's Trades tab, its own sales, and as the dashboard's
+  section „Nach dem Verkauf“, every sale.
 
   The figures are `Portfolixir.Portfolios.Performance.SaleHindsight.report/1`'s,
   the function `GET /api/v1/sales/hindsight` answers with, so both users read
@@ -20,35 +21,37 @@ defmodule PortfolixirWeb.SaleHindsightSection do
       Bestand“ (ADR-0046's amendment of 2026-11-07; #1416, board
       `ux-design-2026-11-12-sprint29/02`, Q1 A; `PortfolixirWeb.BenchmarkChoices`),
       or the shipped hint when it offers none;
-    * the table — security (not on the security page), sale (date over
-      quantity × booked price), start close (EUR, its date where it is not
-      the sale day, the close in its own currency where that is not EUR),
-      and the four spans as a column group whose head names the lead
-      figure. A span is the lead figure over „Wertpapier ggü. Benchmark“, or
-      „läuft“ over its end date, or the muted dash over its reason with the
-      long reason as the cell's title;
-    * under 560 px the phone rows, the four spans as a 2 × 2 grid;
-    * the legend: what the lead figure is, and that it is a price return.
+    * the list (`Figures.entries/1`) — a sale by its security, or on the
+      security's page by its day, with the four spans as columns and the day of
+      the sale; a line above it names what a span reads, and its unit stands in
+      the head. A span is a figure, or a dash that says until when the span
+      runs or why it has none;
+    * in the opened sale what the spans are made of: the quantity, the booked
+      price, the start close (EUR, its date where it is not the sale day, the
+      close in its own currency where that is not EUR), and per span the
+      security's return beside the comparison's, or in words what it waits for
+      or misses;
+    * the legend: that the figures are price returns.
 
-  No verdict anywhere: no word on whether a sale was right, no colour on a
-  row, no ranking, no sum of what the sales missed (AGENTS.md: no advice).
+  No verdict anywhere: no word on whether a sale was right, no colour on an
+  entry, no ranking, no sum of what the sales missed (AGENTS.md: no advice).
 
   **Comparison modes** are an atom list (`modes/0`), each with its query
   value, its chooser label and its resolution. The fourth, `:reinvestment`
   („Anschlusskauf“, `hindsight=reinvestment`; Sprint 26 R3, I18 mode 3,
   ADR-0057 §6, board frame m3), reads the same report with
   `include: [:reinvestment]`, as `GET /api/v1/sales/hindsight?include=reinvestment`
-  does: the third column is „Angelegt“ (what the buys took and its share
-  of the proceeds), a span is the difference switched − kept in EUR over
-  both sides and, where the sale paid taxes, the taxes the read adds back;
-  a matched sale's buys (date, days after the sale, amount or „anteilig“)
-  and the cost line of its latest measured span open in a row under it; a
-  sale with no match reads its reason across the spans. An unknown
+  does: a span is the difference switched − kept in EUR, and the opened sale has
+  what the buys took and its share of the proceeds, per span both sides and the
+  costs (the fees inside the difference, the sale's taxes the read adds back,
+  the buys' income it does not), and the buys with their dates, the days after
+  the sale and the part of each that the proceeds paid. A sale with no match
+  says why under its name. An unknown
   `hindsight` value is the default comparison.
 
   **The section widget „Nach dem Verkauf“** draws the same read
   (`PortfolixirWeb.Dashboard.Widgets.SaleHindsight`; #1611): `read/2` for a
-  choice, `compare_bar/1`, `table/1`, `legend/1` and `info_lines/1` are its
+  choice, `compare_bar/1`, `sales/1`, `legend/1` and `info_lines/1` are its
   parts. On the security's page the choice is the address; on a dashboard it is
   the widget's own, a map of the same parameters that `choose/2` changes, because
   two widgets of the kind can compare with different things.
@@ -63,6 +66,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   alias PortfolixirWeb.BenchmarkChoices
   alias PortfolixirWeb.BenchmarkScope
   alias PortfolixirWeb.ControlBar
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.DecimalInput
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveEventGuard
@@ -109,7 +113,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   The sales of every portfolio, or of one security, against the comparison
   `params` names (`hindsight`, `hindsight_rate`, `hindsight_benchmark`, as an
   address carries them): the comparison as it was resolved, the benchmarks it
-  can be made with, the report and a row per sale. No text is translated here
+  can be made with, the report and an entry per sale. No text is translated here
   but the groups' names, which `compare_bar/1` writes itself.
   """
   @spec read(map(), integer() | nil) :: map()
@@ -356,11 +360,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   end
 
   def render(assigns) do
-    assigns =
-      assign(assigns,
-        switch?: assigns.comparison.mode == :reinvestment,
-        spans: span_heads()
-      )
+    assigns = assign(assigns, :switch?, assigns.comparison.mode == :reinvestment)
 
     ~H"""
     <section
@@ -380,45 +380,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
         groups={@groups}
         choose={{:address, @uri, @myself}}
       />
-      <.table rows={@rows} comparison={@comparison} one_security />
-
-      <ul class="phone-rows hs-phone-rows" aria-label={gettext("After the sale")}>
-        <li
-          :for={entry <- @rows}
-          class="phone-row hs-phone-row"
-          data-role="hindsight-phone-row"
-          data-sale={entry.row.sale_id}
-        >
-          <span class="phone-row__body">
-            <span class="phone-row__ids">
-              <%= gettext("Sale") %> <%= Format.date(entry.row.date) %> · <%= PrivacyMode.html(sale_line(entry.row)) %>
-            </span>
-            <span class="phone-row__ids">
-              <%= PrivacyMode.html(
-                if @switch?, do: invested_line(entry.row.reinvestment), else: start_line(entry.row)
-              ) %>
-            </span>
-          </span>
-          <dl :if={not @switch? or matched?(entry.row, true)} class="hs-grid">
-            <div
-              :for={{{_span, cell}, {label, _sub}} <- Enum.zip(cells(entry.row, @switch?), @spans)}
-              class={["hs-grid__cell" | span_classes(cell)]}
-              title={cell.title}
-            >
-              <dt><%= label %></dt>
-              <dd>
-                <.cell_body cell={cell} />
-              </dd>
-            </div>
-          </dl>
-          <p :if={matched?(entry.row, @switch?)} class="hs-detail-phone">
-            <.switch_detail row={entry.row} />
-          </p>
-          <p :if={@switch? and not matched?(entry.row, true)} class="hs-nobuys hs-nobuys--phone">
-            <%= no_match_text(entry.row.reinvestment.reason) %>
-          </p>
-        </li>
-      </ul>
+      <.sales id={@id <> "-sales"} rows={@rows} comparison={@comparison} one_security />
 
       <.legend report={@report} comparison={@comparison} />
     </section>
@@ -580,101 +542,249 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp choose_item(assigns), do: ~H""
 
+  attr(:id, :string, required: true)
   attr(:rows, :list, required: true)
   attr(:comparison, :map, required: true)
 
   attr(:one_security, :boolean,
     default: false,
-    doc:
-      "the security page's table: no column for the name, and it hides under 560 px, where the " <>
-        "two-line rows under it stand; else the dashboard's, whose table is rows on a phone " <>
-        "(`data-rows`)"
+    doc: "the security page's list: a sale is its day, no column holds it and no link leads back"
   )
 
-  @doc "The table: a row per sale, its four spans, and under a switched one the buys."
-  def table(assigns) do
+  @doc """
+  The sales, each with its four spans; the opened one has what they are made of.
+  """
+  def sales(assigns) do
     assigns =
       assign(assigns,
-        group_head: group_head(assigns.comparison),
+        measure: measure(assigns.comparison),
         switch?: assigns.comparison.mode == :reinvestment,
-        spans: span_heads()
+        unit: unit(assigns.comparison)
       )
 
     ~H"""
-    <div class={["data-table-wrapper", @one_security && "hs-table-wrapper"]}>
-      <table class="data-table hs-table" data-rows={if not @one_security, do: "wide"}>
-        <thead>
-          <tr class="hs-grouprow">
-            <th colspan={if @one_security, do: 2, else: 3}></th>
-            <th colspan="4" class="hs-group">
-              <span class="hs-group__sub"><%= @group_head %></span>
-            </th>
-          </tr>
-          <tr>
-            <th :if={not @one_security}><%= gettext("Security") %></th>
-            <th><%= gettext("Sale") %></th>
-            <th class="num">
-              <%= if @switch?, do: gettext("Invested"), else: gettext("Start close") %>
-            </th>
-            <th :for={{label, sub} <- @spans} class="num">
-              <%= label %><span :if={sub} class="hs-th-sub"><%= sub %></span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <%= for entry <- @rows do %>
-            <tr
-              data-role="hindsight-row"
-              data-sale={entry.row.sale_id}
-              class={matched?(entry.row, @switch?) && "hs-has-detail"}
-            >
-              <td :if={not @one_security} data-role="hindsight-name">
-                <.link navigate={"/securities/#{entry.security_id}?tab=trades"}>
-                  <%= entry.row.security.name %><SecurityNames.twin_id tag={entry.twin_id} />
-                </.link>
-              </td>
-              <td class="hs-sale">
-                <%= Format.date(entry.row.date) %> <span class="stat__sub"><%= PrivacyMode.html(sale_line(entry.row)) %></span>
-              </td>
-              <%= if @switch? do %>
-                <.invested_cell block={entry.row.reinvestment} />
-                <td :if={not matched?(entry.row, true)} colspan="4" class="hs-nobuys">
-                  <%= no_match_text(entry.row.reinvestment.reason) %>
-                </td>
-              <% else %>
-                <.start_cell row={entry.row} />
-              <% end %>
-              <.span_cell
-                :for={{{label, cell}, {head, _sub}} <- Enum.zip(cells(entry.row, @switch?), @spans)}
-                label={label}
-                head={head}
-                cell={cell}
-              />
-            </tr>
-            <tr
-              :if={matched?(entry.row, @switch?)}
-              class="hs-detail"
-              data-role="hindsight-detail"
-              data-sale={entry.row.sale_id}
-            >
-              <td colspan={if @one_security, do: 6, else: 7}>
-                <.switch_detail row={entry.row} />
-              </td>
-            </tr>
-          <% end %>
-        </tbody>
-      </table>
+    <p class="summary-basis" data-role="hindsight-measure"><%= @measure %></p>
+    <Figures.entries
+      id={@id}
+      label={gettext("After the sale")}
+      name_label={if @one_security, do: gettext("Sale"), else: gettext("Security")}
+      entries={@rows}
+      entry_id={& &1.row.sale_id}
+      name={if @one_security, do: &Format.date(&1.row.date), else: & &1.row.security.name}
+      href={if not @one_security, do: &"/securities/#{&1.security_id}?tab=trades"}
+    >
+      <:tag :let={sale} :if={not @one_security}><SecurityNames.twin_id tag={sale.twin_id} /></:tag>
+      <:column
+        :let={sale}
+        :for={{span, head} <- span_heads()}
+        label={Format.head(head, @unit)}
+        lead={span == "3m"}
+        tone={&tone(span(&1.row, span, @switch?))}
+      ><.figure span={span(sale.row, span, @switch?)} /></:column>
+      <:column :let={sale} :if={not @one_security} label={gettext("Sold on")}><%= Format.date(sale.row.date) %></:column>
+      <:note :let={sale} given={&unmatched?(&1.row, @switch?)}><%= no_match_text(sale.row.reinvestment.reason) %></:note>
+      <:detail :let={sale}><.detail row={sale.row} comparison={@comparison} /></:detail>
+    </Figures.entries>
+    """
+  end
+
+  attr(:span, :map, required: true, doc: "nil for a sale with no follow-on purchase")
+
+  # A span's figure, or a dash that says what it waits for or misses.
+  defp figure(%{span: %{status: :complete, kept: _kept}} = assigns),
+    do: ~H|<Figures.whole_amount value={@span.difference} signed />|
+
+  defp figure(%{span: %{status: :complete}} = assigns),
+    do: ~H"<%= Format.signed_percent(returned(@span)) %>"
+
+  defp figure(assigns) do
+    ~H"""
+    <span class="matrix-zero" title={why(@span)}>–<span :if={@span} class="visually-hidden"> <%= words(@span) %></span></span>
+    """
+  end
+
+  defp tone(%{status: :complete, kept: _kept, difference: difference}),
+    do: Format.displayed_sign(difference, 0)
+
+  defp tone(%{status: :complete} = span), do: Format.displayed_percent_sign(returned(span))
+  defp tone(_no_figure), do: nil
+
+  # What a span reads in modes 1 and 2: the difference, or without a
+  # comparison the security's own return.
+  defp returned(%{difference: %Decimal{} = difference}), do: difference
+  defp returned(%{security: %{return: own}}), do: own
+
+  # The span of a sale by its label: the sale's own in modes 1 and 2, its
+  # reinvestment block's in mode 3 (none for a sale with no match).
+  defp span(%{reinvestment: block}, label, true), do: Enum.find(block.spans, &(&1.span == label))
+
+  defp span(row, label, false),
+    do: row.spans |> Enum.find(&(&1.span == label)) |> startless(row)
+
+  # Without a start close a running span will have no figure either, so it says
+  # that and no end date.
+  defp startless(%{status: :pending} = span, %{start: nil, start_reason: reason}),
+    do: %{span | status: :incomplete, reason: reason}
+
+  defp startless(span, _row), do: span
+
+  # What a span without a figure waits for or misses: short for the eye, and
+  # the whole reason as the tooltip.
+  defp words(%{status: :pending, end_on: end_on}),
+    do: "#{gettext("running")} #{gettext("until %{date}", date: Format.date(end_on))}"
+
+  defp words(%{side: side, reason: reason}), do: "#{reason_text(reason)}, #{side_text(side)}"
+  defp words(%{reason: reason}), do: reason_text(reason)
+
+  defp why(nil), do: nil
+  defp why(%{status: :pending} = span), do: words(span)
+  defp why(%{reason: reason}), do: reason_title(reason)
+
+  attr(:row, :map, required: true)
+  attr(:comparison, :map, required: true)
+
+  # The opened sale: its own figures, then what each span is made of.
+  defp detail(assigns) do
+    switch? = assigns.comparison.mode == :reinvestment
+
+    spans =
+      for {label, head} <- span_heads(),
+          span = span(assigns.row, label, switch?),
+          do: {head, span}
+
+    assigns =
+      assign(assigns,
+        block: if(switch?, do: matched(assigns.row.reinvestment)),
+        switch?: switch?,
+        # Without a comparison a measured span has nothing behind it.
+        spans: Enum.reject(spans, fn {_head, span} -> measured_alone?(span) end),
+        measured: Enum.filter(spans, fn {_head, span} -> span.status == :complete end),
+        sides: sides(assigns.comparison)
+      )
+
+    ~H"""
+    <Figures.facts data-role="hindsight-facts">
+      <:fact label={gettext("Quantity")}><%= Format.exact(@row.quantity) %></:fact>
+      <:fact label={gettext("Price") <> " " <> @row.currency_code}><%= if @row.price, do: Format.money(@row.price), else: "–" %></:fact>
+      <:fact :for={{label, figure} <- if(@switch?, do: [], else: start_facts(@row))} label={label}><%= figure %></:fact>
+      <:fact :if={@block} label={gettext("Invested") <> " " <> @block.currency_code}><%= Format.money(invested(@block)) %></:fact>
+      <:fact :if={@block} label={Format.head(gettext("Share of the proceeds"), :percent)}><%= Format.percent(@block.share_of_proceeds_matched) %></:fact>
+    </Figures.facts>
+    <.spans :if={@spans != []} spans={@spans} figures={@sides} data-role="hindsight-spans" />
+    <.spans :if={@block && @measured != []} spans={@measured} figures={costs()} data-role="hindsight-costs" />
+    <.buys :if={@block} row={@row} block={@block} />
+    """
+  end
+
+  defp matched(%{status: :matched} = block), do: block
+  defp matched(_no_match), do: nil
+
+  defp unmatched?(%{reinvestment: %{status: status}}, true), do: status != :matched
+  defp unmatched?(_row, false), do: false
+
+  defp measured_alone?(%{status: :complete, difference: nil}), do: true
+  defp measured_alone?(_span), do: false
+
+  attr(:spans, :list, required: true, doc: "`{head, span}` in order")
+  attr(:figures, :list, required: true, doc: "`{label, a span to its figure}` in order")
+  attr(:rest, :global)
+
+  # What the spans are made of, a line per span and a column per figure; one
+  # without a figure says why in words across the columns.
+  defp spans(assigns) do
+    ~H"""
+    <div class="hs-spans" role="table" style={"--hs-figures: #{max(length(@figures), 1)}"} {@rest}>
+      <div :if={@figures != []} class="hs-spans__row" role="row">
+        <span class="hs-spans__head" role="columnheader"><%= gettext("Period") %></span>
+        <span :for={{label, _figure} <- @figures} class="hs-spans__head hs-spans__head--figure" role="columnheader"><%= label %></span>
+      </div>
+      <div :for={{head, span} <- @spans} class="hs-spans__row" role="row" data-span={span.span}>
+        <span class="hs-spans__name" role="rowheader"><%= head %></span>
+        <%= if Enum.any?(@figures, fn {_label, figure} -> figure.(span) end) do %>
+          <span
+            :for={{{label, figure}, nth} <- Enum.with_index(@figures, 1)}
+            class={["hs-spans__#{nth}", "hs-spans__figure"]}
+            role="cell"
+            data-label={label}
+          ><%= figure.(span) || "– " <> words(span) %></span>
+        <% else %>
+          <span class="hs-spans__words" role="cell" title={why(span)}><%= words(span) %></span>
+        <% end %>
+      </div>
     </div>
     """
   end
 
+  # The two sides a span's difference is taken of.
+  defp sides(%{mode: :reinvestment}) do
+    [
+      {pgettext("follow-on purchase", "Kept") <> " EUR", &amount(&1, :kept)},
+      {pgettext("follow-on purchase", "Switched") <> " EUR", &amount(&1, :switched)}
+    ]
+  end
+
+  # Without a comparison the list has the returns already.
+  defp sides(%{benchmark: nil}), do: []
+
+  defp sides(%{benchmark: benchmark}) do
+    other =
+      case benchmark do
+        {:rate, _rate} -> gettext("Fixed rate")
+        {:security, _security} -> gettext("Benchmark")
+      end
+
+    [
+      {Format.head(gettext("Security"), :percent), &return(&1, :security)},
+      {Format.head(other, :percent), &return(&1, :benchmark)}
+    ]
+  end
+
+  # One span's costs (§3), in EUR at the span end's rate: the fees inside the
+  # difference, the sale's taxes added back, the buys' income named. Which is
+  # which the ⓘ says.
+  defp costs do
+    [
+      {gettext("Fees") <> " EUR", &amount(&1, :fees_inside)},
+      {gettext("Taxes") <> " EUR", &amount(&1, :taxes_apart)},
+      {gettext("Income") <> " EUR", &amount(&1, :income_apart)}
+    ]
+  end
+
+  defp return(span, side) do
+    with %{^side => %{return: return}} <- span,
+         do: Format.signed_percent(return),
+         else: (_ -> nil)
+  end
+
+  defp amount(%{status: :complete} = span, figure),
+    do: span |> Map.fetch!(figure) |> Format.money()
+
+  defp amount(_span, _figure), do: nil
+
+  attr(:row, :map, required: true)
+  attr(:block, :map, required: true)
+
+  # The buys the proceeds went into, each with what it took of them.
+  defp buys(assigns) do
+    ~H"""
+    <p class="hs-buys__head"><%= gettext("Proceeds invested in") %>, <%= @block.currency_code %></p>
+    <dl class="figure-facts" data-role="hindsight-buys">
+      <div :for={{buy, nth} <- Enum.with_index(@block.buys)}>
+        <dt><%= buy_name(buy) %> <small data-figures="words"><%= PrivacyMode.html(buy_line(buy, days_after(buy, nth, assigns), @block.currency_code)) %></small></dt>
+        <dd><%= Format.money(buy.amount_taken) %></dd>
+      </div>
+    </dl>
+    """
+  end
+
+  defp days_after(_first, 0, %{block: block}), do: block.days_to_first_buy
+  defp days_after(buy, _nth, %{row: row}), do: Date.diff(buy.date, row.date)
+
   attr(:report, :map, required: true)
   attr(:comparison, :map, required: true)
 
-  @doc "What the lead figure is, that it is a price return, and that older sales are left out."
+  @doc "That the figures are price returns, and that older sales are left out."
   def legend(assigns) do
-    assigns = assign(assigns, :legend, legend_text(assigns.comparison))
-
     ~H"""
     <p :if={@report.truncated} class="hint" data-role="hindsight-truncated">
       <%= ngettext(
@@ -684,7 +794,7 @@ defmodule PortfolixirWeb.SaleHindsightSection do
       ) %>
     </p>
     <p class="summary-basis hs-legend">
-      <%= @legend %> · <%= gettext("Price return: distributions after the sale not included") %>
+      <%= if @comparison.mode == :reinvestment do %><%= gettext("Per span switched − kept in EUR, both before tax") %> · <% end %><%= gettext("Price return: distributions after the sale not included") %>
     </p>
     """
   end
@@ -754,232 +864,28 @@ defmodule PortfolixirWeb.SaleHindsightSection do
     ]
   end
 
-  attr(:row, :map, required: true)
+  # The start close in EUR, its date where it is not the sale day, and the
+  # close in its own currency where that is not EUR.
+  defp start_facts(%{start: nil, start_reason: reason}),
+    do: [{gettext("Start close") <> " EUR", reason_text(reason)}]
 
-  defp start_cell(%{row: %{start: nil}} = assigns) do
-    ~H"""
-    <td class="num trade-pa--na" data-label={gettext("Start close")} title={reason_title(@row.start_reason)}>
-      <span aria-hidden="true">–</span> <span class="stat__sub"><%= reason_text(@row.start_reason) %></span>
-    </td>
-    """
-  end
+  defp start_facts(%{start: start, date: date, security: %{currency_code: currency}}) do
+    name =
+      if start.date == date,
+        do: gettext("Start close"),
+        else: gettext("Start close %{date},", date: Format.date(start.date))
 
-  defp start_cell(assigns) do
-    ~H"""
-    <td class="num" data-label={gettext("Start close")}>
-      <%= Format.decimal(@row.start.eur_value, 2) %> <small class="value-suffix">EUR</small><%= for line <- start_subs(@row) do %><%= " " %><span class="stat__sub"><%= PrivacyMode.html(line) %></span><% end %>
-    </td>
-    """
-  end
+    euro = [{name <> " EUR", Format.money(start.eur_value)}]
 
-  # The start close's date where it is not the sale day, and the close in
-  # its own currency where that is not EUR.
-  defp start_subs(%{start: start, date: date, security: security}) do
-    dated =
-      if Date.compare(start.date, date) == :eq,
-        do: [],
-        else: [gettext("Close %{date}", date: Format.date(start.date))]
-
-    native =
-      if security.currency_code == "EUR",
-        do: [],
-        else: ["#{Format.decimal(start.close, 2)} #{security.currency_code}"]
-
-    dated ++ native
-  end
-
-  defp start_line(%{start: nil, start_reason: reason}), do: reason_text(reason)
-
-  # A text that may carry a hidden figure (the privacy mode, P1): built by
-  # interpolation, which reads it as its stand-in text, and drawn by
-  # `PrivacyMode.html/1`, which draws that text as the bar. A masked
-  # figure is no binary, so `<>` on it raises.
-  defp start_line(%{start: start} = row) do
-    Enum.join(
-      ["#{gettext("Start close")} #{Format.decimal(start.eur_value, 2)} EUR"] ++
-        start_subs(row),
-      " · "
-    )
-  end
-
-  defp sale_line(row) do
-    price = if row.price, do: Format.decimal(row.price, 2), else: "–"
-    "#{Format.exact(row.quantity)} × #{price} #{row.currency_code}"
-  end
-
-  attr(:label, :string, required: true)
-  attr(:head, :string, required: true, doc: "the column's name, which a row on a phone shows")
-  attr(:cell, :map, required: true)
-
-  defp span_cell(assigns) do
-    ~H"""
-    <td class={["num", "hs-span" | span_classes(@cell)]} title={@cell.title} data-span={@label} data-label={@head}>
-      <.cell_body cell={@cell} />
-    </td>
-    """
-  end
-
-  # A row's spans as `{label, cell}`: the sale's own spans in modes 1 and 2,
-  # its reinvestment block's in mode 3 (none for a sale with no match).
-  defp cells(row, false), do: Enum.map(row.spans, &{&1.span, &1 |> startless(row) |> cell()})
-  defp cells(%{reinvestment: block}, true), do: Enum.map(block.spans, &{&1.span, switch_cell(&1)})
-
-  # Without a start close a running span will have no figure either, so it says
-  # that and no end date.
-  defp startless(%{status: :pending}, %{start: nil, start_reason: reason}),
-    do: %{status: :incomplete, reason: reason}
-
-  defp startless(span, _row), do: span
-
-  attr(:cell, :map, required: true)
-
-  defp cell_body(assigns) do
-    ~H"""
-    <span class={["hs-lead", @cell.lead_class]}><%= if @cell.lead do %><%= @cell.lead %><% else %><span aria-hidden="true">–</span><% end %><%= if @cell[:suffix] do %> <small class="value-suffix"><%= @cell.suffix %></small><% end %></span><%= for line <- @cell.subs do %><%= " " %><span class="stat__sub"><%= PrivacyMode.html(line) %></span><% end %>
-    """
-  end
-
-  defp span_classes(%{state: :pending}), do: ["hs-span--open"]
-  defp span_classes(%{state: :missing}), do: ["trade-pa--na"]
-  defp span_classes(_cell), do: []
-
-  # One span as the screen reads it: the lead figure (nil for the dash),
-  # its sign class, the lines under it and the cell's title.
-  defp cell(%{status: :pending, end_on: end_on}) do
-    %{
-      state: :pending,
-      lead: gettext("running"),
-      lead_class: nil,
-      subs: [gettext("until %{date}", date: Format.date(end_on))],
-      title: nil
-    }
-  end
-
-  defp cell(%{status: :incomplete, reason: reason, security: %{return: own}}) do
-    %{
-      state: :missing,
-      lead: nil,
-      lead_class: nil,
-      subs: ["#{percent(own)} #{gettext("vs.")} –", reason_text(reason)],
-      title: reason_title(reason)
-    }
-  end
-
-  defp cell(%{status: :incomplete, reason: reason}) do
-    %{
-      state: :missing,
-      lead: nil,
-      lead_class: nil,
-      subs: [reason_text(reason)],
-      title: reason_title(reason)
-    }
-  end
-
-  defp cell(%{status: :complete, difference: %Decimal{} = difference} = span) do
-    %{
-      state: :value,
-      lead: points(difference),
-      lead_class: sign_class(difference),
-      subs: [
-        "#{percent(span.security.return)} #{gettext("vs.")} #{percent(span.benchmark.return)}"
-      ],
-      title: nil
-    }
-  end
-
-  defp cell(%{status: :complete, security: %{return: own}}) do
-    %{state: :value, lead: percent(own), lead_class: sign_class(own), subs: [], title: nil}
-  end
-
-  # --- Mode 3: the follow-on purchase (R3; ADR-0057 §§2-4, board 03 m3) ---
-
-  defp matched?(%{reinvestment: %{status: :matched}}, true), do: true
-  defp matched?(_row, _switch?), do: false
-
-  # A span of the reinvestment block: the difference switched − kept in
-  # EUR over both sides, and the sale's taxes where it paid any, because
-  # the read adds them back to the switched side (§3), so the three lines
-  # add up to the lead; the cost line of the span is the cell's title.
-  defp switch_cell(%{status: :pending} = span), do: cell(span)
-
-  defp switch_cell(%{status: :incomplete, reason: reason, side: side}) do
-    %{
-      state: :missing,
-      lead: nil,
-      lead_class: nil,
-      subs: [reason_text(reason), side_text(side)],
-      title: reason_title(reason)
-    }
-  end
-
-  defp switch_cell(%{status: :complete, difference: difference} = span) do
-    taxes =
-      if Format.displayed_sign(span.taxes_apart, 2) == :zero,
-        do: [],
-        else: [
-          gettext("taxes added back %{amount}",
-            amount: Format.signed_decimal(span.taxes_apart, 2)
-          )
-        ]
-
-    %{
-      state: :value,
-      lead: Format.signed_decimal(difference, 2),
-      suffix: "EUR",
-      lead_class: money_sign_class(difference),
-      subs:
-        [
-          gettext("kept %{amount}", amount: Format.decimal(span.kept, 2)),
-          gettext("switched %{amount}", amount: Format.decimal(span.switched, 2))
-        ] ++ taxes,
-      title: cost_text(span)
-    }
-  end
-
-  defp side_text(:switched), do: gettext("switched side")
-  defp side_text(_kept), do: gettext("kept side")
-
-  defp money_sign_class(amount) do
-    case Format.displayed_sign(amount, 2) do
-      :positive -> "decimal-positive"
-      :negative -> "decimal-negative"
-      _zero -> nil
-    end
-  end
-
-  attr(:block, :map, required: true)
-
-  defp invested_cell(%{block: %{status: :matched}} = assigns) do
-    ~H"""
-    <td class="num" data-label={gettext("Invested")} data-role="hindsight-invested">
-      <%= Format.decimal(invested(@block), 2) %> <small class="value-suffix"><%= @block.currency_code %></small> <span class="stat__sub"><%= share_text(@block) %></span>
-    </td>
-    """
-  end
-
-  defp invested_cell(assigns) do
-    ~H"""
-    <td class="num trade-pa--na" data-none data-role="hindsight-invested"><span aria-hidden="true">–</span></td>
-    """
+    if currency == "EUR",
+      do: euro,
+      else: euro ++ [{name <> " " <> currency, Format.money(start.close)}]
   end
 
   # What the matched buys took of the proceeds, in the cash account's
   # currency: the sum of the read's `amount_taken`.
   defp invested(block),
     do: Enum.reduce(block.buys, Decimal.new(0), &Decimal.add(&1.amount_taken, &2))
-
-  defp share_text(block),
-    do:
-      gettext("%{share} of the proceeds",
-        share: Format.percentage(block.share_of_proceeds_matched)
-      )
-
-  defp invested_line(%{status: :matched} = block) do
-    "#{gettext("Invested")} #{Format.decimal(invested(block), 2)} #{block.currency_code} · " <>
-      share_text(block)
-  end
-
-  defp invested_line(_no_match), do: ""
 
   defp no_match_text(:proceeds_taken_by_earlier_sale),
     do:
@@ -1001,49 +907,21 @@ defmodule PortfolixirWeb.SaleHindsightSection do
         days: SaleReinvestment.window_days()
       )
 
-  attr(:row, :map, required: true)
-
-  # Under a matched sale: the buys its proceeds went into, then the cost
-  # line of its latest measured span, named by that span.
-  defp switch_detail(assigns) do
-    block = assigns.row.reinvestment
-
-    assigns =
-      assign(assigns,
-        buys: buy_texts(assigns.row, block),
-        costs: block.spans |> Enum.reverse() |> Enum.find(&(&1.status == :complete))
-      )
-
-    ~H"""
-    <span class="hs-detail__buys"><%= gettext("Proceeds invested in") %>: <%= for {{name, line}, index} <- Enum.with_index(@buys) do %><%= if index > 0, do: "; " %><b><%= name %></b>, <%= PrivacyMode.html(line) %><% end %></span>
-    <span :if={@costs} class="hs-detail__costs"><%= span_label(@costs.span) %> · <%= PrivacyMode.html(cost_text(@costs)) %></span>
-    """
-  end
-
-  defp buy_texts(row, block) do
-    block.buys
-    |> Enum.with_index()
-    |> Enum.map(fn {buy, index} ->
-      days = if index == 0, do: block.days_to_first_buy, else: Date.diff(buy.date, row.date)
-      {buy_name(buy), buy_line(buy, days, block.currency_code)}
-    end)
-  end
-
   defp buy_name(%{security: %{name: name}}), do: name
   defp buy_name(_buy), do: "–"
 
+  # When a buy was made, and of one funded in part the whole amount.
   defp buy_line(buy, days, currency) do
-    amount =
-      if Decimal.compare(buy.share_of_buy, 1) == :lt,
-        do:
-          gettext("pro rata %{part} of %{amount} %{currency}",
-            part: Format.decimal(buy.amount_taken, 2),
+    bought = "#{gettext("bought %{date}", date: Format.date(buy.date))} (#{days_text(days)})"
+
+    if Decimal.compare(buy.share_of_buy, 1) == :lt,
+      do:
+        "#{bought}, " <>
+          gettext("pro rata of %{amount} %{currency}",
             amount: Format.decimal(buy.cash_debit, 2),
             currency: currency
           ),
-        else: "#{Format.decimal(buy.amount_taken, 2)} #{currency}"
-
-    "#{gettext("bought %{date}", date: Format.date(buy.date))} (#{days_text(days)}), #{amount}"
+      else: bought
   end
 
   defp days_text(0), do: gettext("on the sale day")
@@ -1051,44 +929,8 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp days_text(days),
     do: ngettext("%{count} day after the sale", "%{count} days after the sale", days)
 
-  # One span's costs (§3), in EUR at the span end's rate: the fees inside
-  # the difference, the sale's taxes added back, the buys' income named.
-  defp cost_text(span) do
-    Enum.join(
-      [
-        "#{gettext("Fees, inside the difference")}: #{cost_amount(span.fees_inside)}",
-        "#{gettext("The sale's taxes, added back to the switched side")}: #{cost_amount(span.taxes_apart)}",
-        "#{gettext("The buys' income, not added")}: #{cost_amount(span.income_apart)}"
-      ],
-      " · "
-    )
-  end
-
-  defp cost_amount(amount) do
-    if Format.displayed_sign(amount, 2) == :zero,
-      do: pgettext("hindsight costs", "none"),
-      else: "#{Format.decimal(amount, 2)} EUR"
-  end
-
-  defp span_label(label) do
-    SaleHindsight.span_labels()
-    |> Enum.zip(span_heads())
-    |> Enum.find_value(label, fn {key, {head, _sub}} -> if key == label, do: head end)
-  end
-
-  defp percent(%Decimal{} = fraction), do: Format.signed_percentage(fraction)
-
-  # The difference of two returns is in percentage points: „−125,4 %“ read as
-  # a loss of more than everything.
-  defp points(%Decimal{} = fraction), do: Format.signed_points(fraction)
-
-  defp sign_class(fraction) do
-    case Format.displayed_percent_sign(fraction) do
-      :positive -> "decimal-positive"
-      :negative -> "decimal-negative"
-      _zero -> nil
-    end
-  end
+  defp side_text(:switched), do: gettext("switched side")
+  defp side_text(_kept), do: gettext("kept side")
 
   defp reason_text(:no_start_close), do: gettext("no start close")
   defp reason_text(:no_fx_rate), do: gettext("no exchange rate")
@@ -1110,13 +952,14 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp reason_title(_no_end_close),
     do: gettext("No close at the span's end and none in the 7 days before")
 
+  # The spans in the read's order, each by the name its column has.
   defp span_heads do
-    [
-      {gettext("1M"), nil},
-      {gettext("3M"), nil},
-      {gettext("12M"), nil},
-      {gettext("To date"), gettext("latest close")}
-    ]
+    Enum.zip(SaleHindsight.span_labels(), [
+      gettext("1M"),
+      gettext("3M"),
+      gettext("12M"),
+      gettext("To date")
+    ])
   end
 
   defp mode_label(:none), do: pgettext("hindsight comparison", "None")
@@ -1124,27 +967,20 @@ defmodule PortfolixirWeb.SaleHindsightSection do
   defp mode_label(:security), do: gettext("Security")
   defp mode_label(:reinvestment), do: gettext("Follow-on purchase")
 
-  defp group_head(%{mode: :reinvestment}), do: gettext("Difference switched − kept, in EUR")
+  # What a span reads, and its unit: the difference of two returns is in
+  # percentage points, because „−125,4 %“ read as a loss of more than everything.
+  # The chooser names the security, so this does not.
+  defp measure(%{mode: :reinvestment}), do: gettext("Difference switched − kept, in EUR")
 
-  defp group_head(%{benchmark: {:rate, rate}}),
+  defp measure(%{benchmark: {:rate, rate}}),
     do: gettext("Difference to %{rate} p.a.", rate: rate_text(rate))
 
-  # The chooser names the security, so neither the head nor the legend does.
-  defp group_head(%{benchmark: {:security, _security}}),
-    do: gettext("Difference to the benchmark")
+  defp measure(%{benchmark: {:security, _security}}), do: gettext("Difference to the benchmark")
+  defp measure(_none), do: gettext("The security's price move")
 
-  defp group_head(_none), do: gettext("The security's price move")
-
-  defp legend_text(%{mode: :reinvestment}),
-    do: gettext("Per span switched − kept in EUR, both before tax")
-
-  defp legend_text(%{benchmark: {:rate, _rate}}),
-    do: gettext("Per span the difference, below it security vs. rate")
-
-  defp legend_text(%{benchmark: {:security, _security}}),
-    do: gettext("Per span the difference, below it security vs. benchmark")
-
-  defp legend_text(_none), do: gettext("Per span the sold security's price return")
+  defp unit(%{mode: :reinvestment}), do: "EUR"
+  defp unit(%{benchmark: nil}), do: :percent
+  defp unit(_compared), do: :points
 
   # A rate is a percentage and stays in the privacy mode (P1).
   defp rate_text(rate),

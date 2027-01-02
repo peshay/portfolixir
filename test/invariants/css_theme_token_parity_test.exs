@@ -273,7 +273,7 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
 
   # Spacings written in px off the 4 px scale, as counted on 2027-01-01. Only
   # ever lowered: DESIGN.md → Layout & Spacing calls them drift.
-  @off_scale 341
+  @off_scale 337
 
   # User story (issue 450, UX-DR14):
   # As a maintainer keeping spacing on one 4 px scale,

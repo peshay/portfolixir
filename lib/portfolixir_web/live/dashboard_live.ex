@@ -91,6 +91,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.AddDialog
   alias PortfolixirWeb.Dashboard.DipsTable
   alias PortfolixirWeb.Dashboard.Edit
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.MoversCard
@@ -5622,8 +5623,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # five closed trades — results, not activity: ADR-0022 §7 dropped the raw
   # recent-activity feed, and a sale is listed here for what it realised,
   # never as a booking. The card covers every depot whatever the view, as
-  # the realized report does, and its basis line says so. Built from
-  # existing parts: the `.attention-list` of "Off target" and "Due". Since
+  # the realized report does, and its basis line says so. Since
   # Sprint 31 D3 the widget „Verkaufsrückblick“ (ADR-0062 §12): the same
   # read, in the widget's frame, its link to every trade in the footer.
   #
@@ -5694,57 +5694,79 @@ defmodule PortfolixirWeb.DashboardLive do
         </AppShell.data_note>
       </:shared>
       <%= if @ready do %>
-      <ul :if={@card.trades != []} class="attention-list">
-        <li :for={trade <- @card.trades}>
-          <a
-            href={"/securities/#{trade.security_id}?tab=trades"}
-            class="attention-item"
-            data-role="closed-trade"
-          >
-            <span class="attention-name">
-              <%= trade.security_name %><SecurityNames.twin_id tag={trade.twin_id} />
-              <small class="attention-item__sub">
-                <%= gettext("sold %{date}", date: Format.date(trade.close_date)) %> · <%= ngettext(
-                  "%{count} day",
-                  "%{count} days",
-                  trade.holding_period_days
-                ) %>
-              </small>
-            </span>
-            <span class="num">
-              <span class={money_sign_class(trade.realized_base)}><%= Format.signed_decimal(
-                trade.realized_base,
-                2
-              ) %></span><small class="value-suffix"><%= @card.base_currency %></small>
-              <small class="attention-item__sub">
-                <%= if trade.annualized_return do %>
-                  <span class={sign_class(trade.annualized_return)}><%= Format.signed_percentage(
-                    trade.annualized_return
-                  ) %></span>
-                  <%= gettext("p. a.") %>
-                <% else %>
-                  <%= if trade.realized_pnl_pct do %>
-                    <span class={sign_class(trade.realized_pnl_pct)}><%= Format.signed_percentage(
-                      trade.realized_pnl_pct
-                    ) %></span>
-                    <%= gettext("total") %>
-                  <% else %>
-                    <%!-- #1142 (board 02, found while drawing 9): a
-                         trade on no cost has no return; the card says
-                         so in words, where "0.0% total" read as a flat
-                         trade. --%>
-                    <span data-role="return-absent"><span aria-hidden="true">—</span> <%= gettext(
-                        "no cost basis"
-                      ) %></span>
-                  <% end %>
-                <% end %>
-              </small>
-            </span>
-          </a>
-        </li>
-      </ul>
+      <.sale_review_list :if={@card.trades != []} trades={@card.trades} currency={@card.base_currency} />
       <% end %>
     </Widget.frame>
+    """
+  end
+
+  attr(:trades, :list, required: true)
+  attr(:currency, :string, required: true)
+
+  # Each trade a link to its security's trades: the name over the day of the
+  # sale and the days held, then its figures in columns whose head has the units
+  # and „p. a.“ (Sprint 46 G3; DESIGN.md → Figures: one set of rules). On a
+  # phone the name takes a line of its own over them.
+  defp sale_review_list(assigns) do
+    gain = pgettext("realized result", "Gain")
+
+    assigns =
+      assign(assigns,
+        money: gain <> " " <> assigns.currency,
+        percent: Format.head(gain, :percent),
+        annual: Format.head(gettext("p. a."), :percent)
+      )
+
+    ~H"""
+    <div class="sale-review">
+      <div class="sale-review__grid">
+        <div class="sale-review__head" data-role="sale-review-head" aria-hidden="true">
+          <span><%= gettext("Security") %></span>
+          <span class="num"><%= @money %></span>
+          <span class="num"><%= @percent %></span>
+          <span class="num"><%= @annual %></span>
+        </div>
+        <ul class="attention-list">
+          <li :for={trade <- @trades}>
+            <a href={"/securities/#{trade.security_id}?tab=trades"} class="attention-item" data-role="closed-trade">
+              <span class="attention-name">
+                <span class="sale-review__name" title={trade.security_name}><span data-name-slot><%= trade.security_name %></span><SecurityNames.twin_id tag={trade.twin_id} /></span>
+                <small class="attention-item__sub" data-figures="words"><span><%= gettext("sold %{date}", date: Format.date(trade.close_date)) <> " · " <> ngettext(
+                  "%{days} day",
+                  "%{days} days",
+                  trade.holding_period_days,
+                  days: Format.count(trade.holding_period_days)
+                ) %></span><%!-- #1142: a trade on no cost has no return and says so in
+                     words, where „0,0 %“ read as a flat trade. --%><%= if is_nil(trade.realized_pnl_pct) do %> <span data-role="return-absent"><%= gettext("no cost basis") %></span><% end %></small>
+              </span>
+              <.sale_figure label={@money} sign={Format.displayed_sign(trade.realized_base, 0)}>
+                <Figures.whole_amount value={trade.realized_base} signed />
+              </.sale_figure>
+              <.sale_figure label={@percent} sign={Format.displayed_percent_sign(trade.realized_pnl_pct)}>
+                <RealizedGainsWidget.gain_percent trade={trade} />
+              </.sale_figure>
+              <.sale_figure label={@annual} sign={Format.displayed_percent_sign(trade.annualized_return)}>
+                <RealizedGainsWidget.annual_return trade={trade} />
+              </.sale_figure>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+    """
+  end
+
+  attr(:label, :string,
+    required: true,
+    doc: "its column's head, which a screen reader hears here"
+  )
+
+  attr(:sign, :atom, required: true)
+  slot(:inner_block, required: true)
+
+  defp sale_figure(assigns) do
+    ~H"""
+    <span class={["num", flat_sign_class(@sign)]} data-label={@label}><span class="visually-hidden"><%= @label %></span> <%= render_slot(@inner_block) %></span>
     """
   end
 

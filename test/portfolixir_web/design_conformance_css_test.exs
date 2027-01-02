@@ -19,7 +19,6 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
   @not_on_the_right_edge %{
     ".data-table thead th" => "the generic rule names this head itself (`thead th.num`)",
     ~s(.import-books tbody th[scope="row"]) => @name,
-    ".hs-table th.hs-group" => "a group's heading over the whole table",
     ".dashboard-widget .widget-distance-table tbody th.widget-distance-table__name" => @name,
     ".widget-drift-table tbody th" => @name,
     ".months-table thead th" =>

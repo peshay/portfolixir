@@ -64,27 +64,22 @@ async function deleteDialogs(browser) {
   await leave(page);
 }
 
-// V3: "After the sale"'s table wrapper on a security's Trades tab is as tall
-// as its table, so the legend follows it, and in fullscreen it is no nested
-// scroll box.
-async function hindsightWrapper(page, label) {
-  await page.waitForSelector(".hs-detail-section .hs-table-wrapper");
+// V3: "After the sale"'s list on a security's Trades tab is no scroll box of
+// its own, and the legend follows it, in fullscreen too.
+async function hindsightList(page, label) {
+  await page.waitForSelector(".hs-detail-section [data-role='entries']");
   await nextFrame(page);
   const m = await page.evaluate(() => {
-    const wrapper = document.querySelector(".hs-detail-section .hs-table-wrapper");
-    const table = wrapper.querySelector("table");
+    const list = document.querySelector(".hs-detail-section [data-role='entries']");
     const legend = document.querySelector(".hs-detail-section .hs-legend");
-    const w = wrapper.getBoundingClientRect();
     return {
-      wrapper: w.height,
-      table: table.getBoundingClientRect().height,
-      gap: legend ? legend.getBoundingClientRect().top - w.bottom : null,
-      scroll: wrapper.scrollHeight - wrapper.clientHeight
+      gap: legend.getBoundingClientRect().top - list.getBoundingClientRect().bottom,
+      down: list.scrollHeight - list.clientHeight,
+      aside: list.scrollWidth - list.clientWidth
     };
   });
-  check(m.wrapper - m.table <= 2, label + ": the wrapper is taller than its table " + JSON.stringify(m));
-  check(m.gap === null || m.gap <= 16, label + ": the legend is pushed away " + JSON.stringify(m));
-  check(m.scroll <= 1, label + ": the wrapper scrolls on its own " + JSON.stringify(m));
+  check(m.gap <= 16, label + ": the legend is pushed away " + JSON.stringify(m));
+  check(m.down <= 1 && m.aside <= 1, label + ": the list scrolls on its own " + JSON.stringify(m));
 }
 
 // V1: an ⓘ panel on a short tab in fullscreen opens whole: no box between
@@ -118,11 +113,11 @@ async function tipWhole(page, tipSelector, label) {
 async function tradesTab(browser) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   await ready(page, "/securities/" + args.security_id + "?tab=trades");
-  await hindsightWrapper(page, "the Trades tab at 1200");
+  await hindsightList(page, "the Trades tab at 1200");
 
   await page.click("#detail-pane-fullscreen-toggle");
   await page.waitForSelector(".detail-pane--fullscreen");
-  await hindsightWrapper(page, "the Trades tab in fullscreen");
+  await hindsightList(page, "the Trades tab in fullscreen");
 
   await page.click("#detail-tab-predictions");
   await page.waitForSelector("#detail-tab-panel-predictions");

@@ -558,11 +558,10 @@ ux-design-2026-11-25-sprint32/01 ④), auch auf dem Telefon nicht, wo jede
 Größe zeigt, was sie im Raster zeigt —
 das Widget **Verkaufsrückblick**, die bisherige Karte **Abgeschlossene
 Trades** (UX-DR2 in der Fassung vom 2026-10-01, Issue #984): die fünf zuletzt abgeschlossenen
-Rundläufe, neueste zuerst, je mit Verkaufsdatum und Haltedauer, dem
-realisierten Ergebnis in der Basiswährung in seiner Vorzeichenfarbe und
-darunter der Rendite — **pro Jahr** („p. a.") ab 365 Tagen Haltedauer und
-wo ein Zinssatz die Zahlungen löst, **über die ganze Haltedauer** („gesamt")
-sonst, wie die Basiszeile sagt —, jede Zeile verlinkt auf
+Rundläufe, neueste zuerst, je mit Verkaufsdatum und Haltedauer und in Spalten
+dem Gewinn in der Basiswährung und in Prozent, in seiner Vorzeichenfarbe, und
+der Rendite **pro Jahr** („p. a.“) ab 365 Tagen Haltedauer und wo ein
+Zinssatz die Zahlungen löst, sonst einem Strich mit seinem Grund —, jede Zeile verlinkt auf
 den Trades-Tab ihres Wertpapiers; seit Sprint 41 führt ihr Fuß zu keinem
 anderen Bildschirm; jeder abgeschlossene Trade steht im Abschnitt Trades des
 Dashboards Cashflow. Ihre Basiszeile sagt, dass sie **alle Depots

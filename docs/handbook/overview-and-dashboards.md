@@ -499,12 +499,11 @@ nor does it on a phone, where every size shows what it shows on the grid
 — the **Sale review** widget, once the card
 **Closed trades** (UX-DR2 as amended
 2026-10-01, issue #984): the five most recently closed round-trips, newest first, each
-with the date it was sold and how long it was held, its realised result in
-the base currency in its sign colour, and under it the return — **per year**
-("p. a.") from 365 days of holding and where a rate solves the flows,
-**over the whole holding period** ("total") otherwise, as the basis line
-says — each row linking to that security's Trades tab; since Sprint 41
-its footer leads to no other screen; every closed trade is in the section
+with the date it was sold and how long it was held, and in columns its gain in
+the base currency and in percent, in its sign colour, and the return **per
+year** ("p. a.") from 365 days of holding and where a rate solves the flows,
+else a dash with its reason — each row linking to that security's Trades tab;
+since Sprint 41 its footer leads to no other screen; every closed trade is in the section
 Trades of the dashboard Cash flow. Its basis
 line says it covers **every depot, whatever the view**: the rest of the
 Overview follows the selected view, the trades do not. It lists results, not
