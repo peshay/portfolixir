@@ -199,16 +199,16 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
     board = open(conn, starter_path!("holdings"))
 
     render_change(board, "set_holdings_columns", %{
-      "columns" => ["security", "unrealized_pnl_pct"]
+      "columns" => ["unrealized_pnl_pct"]
     })
 
     held =
-      for row <- board |> document() |> Floki.find("table.holdings-positions-table tbody tr"),
+      for row <- board |> document() |> Floki.find("#dashboard-positions-list tbody tr"),
           into: %{},
-          do: {text(row, "td:nth-child(1)"), row}
+          do: {text(row, "th [data-name-slot]"), row}
 
-    assert_reason_dash(held[fennwick.name], "td:nth-child(2)", @no_return)
-    assert_plain_dash(held[kestrel.name], "td:nth-child(2)")
+    assert_reason_dash(held[fennwick.name], "td > span", @no_return)
+    assert_plain_dash(held[kestrel.name], "td")
   end
 
   # User story (#1142; board 02, found while drawing 9):

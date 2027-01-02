@@ -47,29 +47,22 @@ defmodule PortfolixirWeb.Browser.SectionWidgetsTest do
     assert run!(@script, args) == %{"ok" => true}
   end
 
-  # User story (#1366; board 02 ①, plan D-7 answer A; Sprint 24's design
-  # critic on #1388):
-  # As the operator reading „Positionen“ as a table at 1200 px,
-  # I want a figure's note under it on one line, each depot on one line and a
-  # long name wrapped in its own column,
-  # so that a noted row is as tall as the others and P&L stays in view.
+  # User story (ADR-0062, third amendment of 2027-01-01, points 2, 3 and 10;
+  # #1366; board ux-design-2027-01-01-sprint46/03 ①):
+  # As the operator reading „Positionen“ in the columns I picked,
+  # I want a table only where they fit, each figure on one line and at its
+  # column's one edge,
+  # so that I compare down a column and nothing is scrolled out of view.
   #
-  # Acceptance criteria (the review seed, „Bestände“ at 1200 px, six columns,
-  # the most it draws as a table there, German and English, in Inter and in
-  # DejaVu Sans):
-  # - A note's first phrase („ohne Wechselkurs“, „kein Preis“,
-  #   „Handelspreis“) never breaks, and every note is one line: a row with
-  #   a note is at most one note line (17 px) taller than the plainest row,
-  #   unless its name alone, wrapping in its column, asks for more.
-  # - Every depot cell is one line, a name past 7rem cut with an ellipsis
-  #   and whole in its title.
-  # - No figure breaks, so a quantity keeps every digit in sight; the name
-  #   column keeps 8rem where the columns do not fit (#1322; the floor of
-  #   Sprint 32 W5).
-  # - In Inter the table fits its scroller (no sideways scroll) with a
-  #   scrollbar's width to spare, also where a name is one long word or a
-  #   note a whole sentence; in DejaVu Sans, the fallback, the scroller stays
-  #   the fallback it always was.
+  # Acceptance criteria (the review seed with a price that is a trade's, one
+  # that is missing, and three currencies; every column picked; German and
+  # English, in Inter and in DejaVu Sans):
+  # - The list names the width from which its columns and its figures fit, and
+  #   is a table from there without running over its tile, a pixel under it the
+  #   list whose entries open: with every column, and before a pick, where it
+  #   is a table on a folding phone opened beside the menu (683 px).
+  # - The figures of a column end at one edge, those with their currency too.
+  # - Every entry names its depot under its name, whole in the tooltip.
   #
   # And (#1366 line 2; the owner's report of 2026-11-04; board
   # ux-design-2026-11-05-sprint24-p1), read on the same page:

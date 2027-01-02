@@ -1,24 +1,23 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   @moduledoc """
   The section widget „Positionen“ `positions` (I57; Sprint 32 W1;
-  ADR-0062's amendment of 2026-11-25, point 3; planning board
-  `ux-design-2026-11-25-sprint32/02` ①): the positions held, with a
+  ADR-0062's amendment of 2026-11-25, point 3): the positions held, with a
   choice of columns (#814).
 
   The rows are the holdings projection the API answers per portfolio
   (`Portfolixir.Ledger.holdings_for_portfolio/1`, `GET
   /api/v1/portfolios/:portfolio_id/holdings`), narrowed to the scope as the
-  view valuation narrows its positions (`rows/1`), the market value the
-  view valuation's own for the same depot and security (`put_base_values/3`,
-  `GET /api/v1/valuation`). The column picker is the human half of the
-  API's `fields=`; the choice is the browser's, under one key
-  (`storage_key/0`), so every dashboard shows the columns picked once.
+  view valuation narrows its positions (`rows/1`), the market value and its
+  share the view valuation's own for the same depot and security
+  (`put_base_values/3`, `GET /api/v1/valuation`). The column picker is the
+  human half of the API's `fields=`; the choice is the browser's, under one
+  key (`storage_key/0`), so every dashboard shows the columns picked once.
 
-    * **Zeile** — the table, its picker in the head,
-      one form in every width class (ADR-0062's amendment of 2026-12-13,
-      point 1; Sprint 41 N4): under a tile of 440 px each position is a
-      row, the security and its market value (else its quantity) on one
-      line, the depot and every other picked column as pairs under it.
+    * **Zeile** — one list in every width class (`Figures.entries/1`; the
+      third amendment of 2027-01-01, points 3 and 10; board
+      `ux-design-2027-01-01-sprint46/03` ①): the largest value first, a
+      table where the tile holds the picked columns, on a phone the name and
+      the value, the other figures a press away.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -29,64 +28,68 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.ColumnPicker
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.SecurityNames
 
   # #814: the columns are the API's own (`Ledger.holdings_for_portfolio/1`
-  # through `JSON.holding_fields/0`), so the picker offers the figures an
-  # agent reads rather than a second calculation.
-  @defaults ["depot", "security", "quantity"]
+  # through `JSON.holding_fields/0`, the share the valuation's), so the
+  # picker offers the figures an agent reads rather than a second calculation.
+  @defaults ~w(market_value weight quantity unrealized_pnl_abs unrealized_pnl_pct)
 
-  # The one place the key is written: the hook restores from the table's
+  # The one place the key is written: the hook restores from the list's
   # `data-storage-key` and the handler pushes to it, and a picker that only
   # ever reads the key is a preference that silently never persists.
   @storage_key "wealth.holdings.columns"
 
-  @column_keys @defaults ++
-                 ~w(isin wkn currency avg_cost latest_price market_value unrealized_pnl_abs unrealized_pnl_pct)
+  # In the order they are drawn. The depot is no column of the list: it stands
+  # under the name, where a column of its own would take the room of two
+  # figures.
+  @column_keys @defaults ++ ~w(avg_cost latest_price currency depot isin wkn)
 
-  @doc "The columns shown before a pick: depot, security, quantity."
-  @spec default_columns() :: [String.t()]
-  def default_columns, do: @defaults
+  # What says how much of a position there is, the best first.
+  @leads ~w(market_value weight quantity)
 
   @doc "The browser key the picked columns are kept under."
   @spec storage_key() :: String.t()
   def storage_key, do: @storage_key
 
   @doc """
-  The width class under which a dashboard section's table is rows, by the
-  count of picked columns (the S41 closing act, gate lens, design case 6):
-  `""` up to three, rows under 440 px; `"wide"` for four to six, rows
-  under 856 px; `"wider"` for seven to eleven, rows under 1340 px. The
-  widest k columns, measured in Inter and DejaVu Sans on the review seed
-  at 700 and 1200 px, take with the tile's inset of 38 px up to 415 px
-  for three, 769 px for six and 1245 px for eleven, so a table is drawn
-  only where its columns fit and scrolls sideways at no width.
+  The columns a pick names, in the order they are drawn: only known keys. A
+  pick without one is no pick (`nil`), so the list never stands without a
+  figure. A choice stored before Sprint 46 may name `security`, which was a
+  column and is now every entry's name.
   """
-  @spec rows_class([String.t()]) :: String.t()
-  def rows_class(columns) when length(columns) <= 3, do: ""
-  def rows_class(columns) when length(columns) <= 6, do: "wide"
-  def rows_class(_columns), do: "wider"
-
-  @doc """
-  The columns a pick names, in the picker's order: only known keys; an
-  empty pick falls back to the defaults rather than a table with no
-  columns.
-  """
-  @spec choose([term()]) :: [String.t()]
+  @spec choose([term()]) :: [String.t()] | nil
   def choose(columns) when is_list(columns) do
     case Enum.filter(@column_keys, &(&1 in columns)) do
-      [] -> @defaults
+      [] -> nil
       picked -> picked
+    end
+  end
+
+  @doc """
+  The columns `rows` are shown in: the pick (`choose/1`), or without one the
+  value, the share, the quantity and the result (the amendment's point 10),
+  and the depot where the rows lie in more than one.
+  """
+  @spec columns([String.t()] | nil, [map()]) :: [String.t()]
+  def columns(picked, rows) do
+    case picked && choose(picked) do
+      nil ->
+        if several?(rows, & &1.securities_account_id), do: @defaults ++ ["depot"], else: @defaults
+
+      chosen ->
+        chosen
     end
   end
 
   @doc """
   The widget's read for the scope `view_id` (`nil`: Everything), in the
   page's background task: the rows with their market value in the first
-  portfolio's base currency, and that currency. A
+  portfolio's base currency, the largest first, and that currency. A
   view that vanished meanwhile reads Everything.
   """
   @spec read(integer() | nil) :: %{rows: [map()], base_currency: String.t()}
@@ -109,21 +112,37 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
         _refused -> nil
       end
 
-    %{rows: put_base_values(rows, valuation, base_currency), base_currency: base_currency}
+    %{
+      rows: rows |> put_base_values(valuation, base_currency) |> sort(),
+      base_currency: base_currency
+    }
+  end
+
+  @doc """
+  The rows by what the list is about, their value: the largest first, those
+  without one last, equal ones by name and depot.
+  """
+  @spec sort([map()]) :: [map()]
+  def sort(rows) do
+    rows
+    |> Enum.sort_by(&{&1.security_name, &1.securities_account_name})
+    |> Enum.sort_by(& &1.base_market_value, fn
+      nil, other -> is_nil(other)
+      _value, nil -> true
+      value, other -> Decimal.compare(value, other) != :lt
+    end)
   end
 
   @doc "The picker's groups (#850), every column key in exactly one."
   @spec column_groups() :: [{String.t(), [{String.t(), String.t()}]}]
   def column_groups do
     [
-      {gettext("Position"), ~w(depot security quantity)},
-      {gettext("Identifiers"), ~w(isin wkn)},
-      {gettext("Valuation"),
-       ~w(currency avg_cost latest_price market_value unrealized_pnl_abs unrealized_pnl_pct)}
+      {gettext("Position"), ~w(market_value weight quantity depot)},
+      {gettext("Result"), ~w(unrealized_pnl_abs unrealized_pnl_pct)},
+      {gettext("Price"), ~w(avg_cost latest_price currency)},
+      {gettext("Identifiers"), ~w(isin wkn)}
     ]
-    |> Enum.map(fn {legend, keys} ->
-      {legend, Enum.map(keys, &{&1, holdings_column_label(&1)})}
-    end)
+    |> Enum.map(fn {legend, keys} -> {legend, Enum.map(keys, &{&1, column_label(&1)})} end)
   end
 
   # #1124 (Sprint 20 plan D-8): the rows read the scope the page reads
@@ -153,38 +172,34 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
             Map.get(names, row.securities_account_id, gettext("Unknown depot"))
           )
         end)
-        |> Enum.sort_by(&{&1.securities_account_name, &1.security_name})
-        # #1057 (pick J6.2 A): a name collides over the whole table — depot
-        # names may read alike, the Depot column may be off; one security
-        # never does.
+        # #1057 (pick J6.2 A): a name collides over the whole list — depot
+        # names may read alike, the depot may be off; one security never does.
         |> SecurityNames.put_twin_ids(& &1.security_name)
 
       {:ok, rows}
     end
   end
 
-  # #1332 and the D-9 finding (board 02 ①): the Marktwert column is the
-  # base-currency figure the page's total sums — the view valuation's own
-  # `market_value` for the same (depot, security), the row and the total
-  # priced and converted by one function (`Valuation`), a USD row at the
-  # latest stored rate. Until that read lands, a row already in the base
-  # currency reads its own value (the same price, no conversion); any other
-  # waits for the valuation and reads "—", never a figure in another
-  # currency under a total it does not add to.
+  # #1332 and the D-9 finding (board 02 ①): the value is the base-currency
+  # figure the page's total sums — the view valuation's own `market_value`
+  # for the same (depot, security), the row and the total priced and converted
+  # by one function (`Valuation`), a USD row at the latest stored rate — and
+  # the share the valuation's own `weight`. Where that read was refused, a row
+  # already in the base currency reads its own value (the same price, no
+  # conversion); any other reads "—", never a figure in another currency under
+  # a total it does not add to.
   defp put_base_values(rows, valuation, base_currency) do
     {positions, base} = valuation_positions(valuation, base_currency)
 
     Enum.map(rows, fn row ->
-      {base_value, reason} =
-        case Map.fetch(positions, {row.securities_account_id, row.security_id}) do
-          {:ok, position} -> {position.market_value, Map.get(position, :unvalued_reason)}
-          :error -> {own_base_value(row, base), nil}
-        end
+      position = Map.get(positions, {row.securities_account_id, row.security_id})
 
       Map.merge(row, %{
-        base_market_value: base_value,
+        base_market_value:
+          if(position, do: position.market_value, else: own_base_value(row, base)),
         base_market_currency: base,
-        base_unvalued_reason: reason
+        base_weight: position && position.weight,
+        base_unvalued_reason: position && Map.get(position, :unvalued_reason)
       })
     end)
   end
@@ -193,206 +208,235 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
     {Map.new(positions, &{{&1.securities_account_id, &1.security_id}, &1}), base}
   end
 
-  # The valuation is read in the page's base currency; until it lands, the
-  # rows name that currency.
+  # The valuation is read in the page's base currency; without it, the rows
+  # name that currency.
   defp valuation_positions(_none, base_currency), do: {%{}, base_currency}
 
   defp own_base_value(%{currency_code: code, market_value: value}, code), do: value
   defp own_base_value(_row, _base), do: nil
 
-  defp holdings_num_attrs(key)
-       when key in ~w(quantity avg_cost latest_price market_value unrealized_pnl_abs unrealized_pnl_pct),
-       do: %{class: "num"}
+  defp column_label("market_value"), do: gettext("Value")
+  defp column_label("weight"), do: gettext("Share")
+  defp column_label("quantity"), do: pgettext("a position's", "Quantity")
+  defp column_label("unrealized_pnl_abs"), do: gettext("Result")
+  defp column_label("unrealized_pnl_pct"), do: Format.head(gettext("Result"), :percent)
+  defp column_label("avg_cost"), do: gettext("Avg cost")
+  defp column_label("latest_price"), do: gettext("Latest price")
+  defp column_label("currency"), do: gettext("Currency")
+  defp column_label("depot"), do: gettext("Depot")
+  defp column_label("isin"), do: gettext("ISIN")
+  defp column_label("wkn"), do: gettext("WKN")
 
-  # #1322 (#1366 line 3; board ux-design-2026-11-05-sprint24-p1): the
-  # Security column's head and cells carry `cell-name`, the class its
-  # floor and its break key on, wherever the picker puts the column.
-  defp holdings_num_attrs("security"), do: %{class: "cell-name"}
+  # A column's head with its unit. The price and the result are in the
+  # security's own currency (`unit`), named here where all have one and beside
+  # each figure where they differ.
+  defp head("market_value", base, _unit), do: Format.head(column_label("market_value"), base)
+  defp head("weight", _base, _unit), do: Format.head(column_label("weight"), :percent)
 
-  defp holdings_num_attrs(_key), do: %{}
+  defp head(key, _base, unit)
+       when key in ~w(unrealized_pnl_abs avg_cost latest_price) and unit != nil,
+       do: Format.head(column_label(key), unit)
 
-  # Board ux-design-2026-10-07/02-money-findings, found while drawing 4: the
-  # "P&L %" cell is a percentage in DESIGN.md's form, so it carries its sign
-  # colour, decided on the percent as shown (issue 1010's rule: every signed
-  # cell of a data table). A position on no cost (#1142) is the muted reason
-  # dash, its reason in the cell's title (#1089's anatomy).
-  defp holdings_cell_attrs(row, "unrealized_pnl_pct" = key) do
-    if holdings_return_absent?(row) do
-      %{class: "num trade-pa--na", title: gettext("No return: no cost basis")}
-    else
-      case Format.displayed_percent_sign(row.unrealized_pnl_pct) do
-        :positive -> %{class: "num is-positive"}
-        :negative -> %{class: "num is-negative"}
-        :zero -> %{class: "num is-flat"}
-        nil -> holdings_num_attrs(key)
-      end
+  defp head(key, _base, _unit), do: column_label(key)
+
+  defp one_currency(rows) do
+    case rows |> Enum.map(& &1.currency_code) |> Enum.uniq() do
+      [code] -> code
+      _several -> nil
     end
   end
 
-  # #1125 (board 04, found while drawing 1): "P&L" is a signed figure, so it
-  # carries its sign colour, decided on the figure as displayed (#1149).
-  defp holdings_cell_attrs(row, "unrealized_pnl_abs") do
-    case Format.displayed_sign(row.unrealized_pnl_abs, 2) do
-      :positive -> %{class: "num is-positive"}
-      :negative -> %{class: "num is-negative"}
-      :zero -> %{class: "num is-flat"}
-      nil -> holdings_num_attrs("unrealized_pnl_abs")
-    end
-  end
+  defp several?(rows, key), do: rows |> Enum.uniq_by(key) |> length() > 1
 
-  defp holdings_cell_attrs(_row, key), do: holdings_num_attrs(key)
-
-  # A cell's part of a row where a section draws the table as rows
-  # (Sprint 41 N4): the security names the row, the market value leads
-  # it (the quantity where the value is not picked), the depot stands
-  # without a name, every other column as a pair named by its head.
-  defp row_part("security", _columns), do: %{"data-name" => true}
-  defp row_part("market_value", _columns), do: %{"data-lead" => true}
-
-  defp row_part("quantity", columns) do
-    if "market_value" in columns,
-      do: %{"data-label" => holdings_column_label("quantity")},
-      else: %{"data-lead" => true}
-  end
-
-  defp row_part("depot", _columns), do: %{"data-label" => ""}
-  defp row_part(key, _columns), do: %{"data-label" => holdings_column_label(key)}
-
-  defp holdings_column_label("depot"), do: gettext("Depot")
-  defp holdings_column_label("security"), do: gettext("Security")
-  defp holdings_column_label("quantity"), do: gettext("Quantity")
-  defp holdings_column_label("isin"), do: gettext("ISIN")
-  defp holdings_column_label("wkn"), do: gettext("WKN")
-  defp holdings_column_label("currency"), do: gettext("Currency")
-  defp holdings_column_label("avg_cost"), do: gettext("Avg cost")
-  defp holdings_column_label("latest_price"), do: gettext("Latest price")
-  defp holdings_column_label("market_value"), do: gettext("Market value")
-  defp holdings_column_label("unrealized_pnl_abs"), do: gettext("P&L")
-  defp holdings_column_label("unrealized_pnl_pct"), do: gettext("P&L %")
+  # #1125 (board 04, found while drawing 1) and board
+  # ux-design-2026-10-07/02-money-findings: a result carries the colour of the
+  # sign it is displayed with.
+  defp tone(row, "unrealized_pnl_abs"), do: Format.displayed_sign(row.unrealized_pnl_abs, 0)
+  defp tone(row, "unrealized_pnl_pct"), do: Format.displayed_percent_sign(row.unrealized_pnl_pct)
+  defp tone(_row, _key), do: nil
 
   # #1366 line 7 (Sprint 32 W5): a percent in a name („4,00 %“) is bound
-  # to its figure with a no-break space, so the name column, which breaks
-  # anywhere, never splits it; the stored name is unchanged.
-  defp bound_percent(name) when is_binary(name),
+  # to its figure with a no-break space, so an opened entry's name, which
+  # breaks anywhere, never splits it; the stored name is unchanged.
+  defp bound_percent(%{security_name: name}) when is_binary(name),
     do: String.replace(name, ~r/(\d) %/u, "\\1\u00A0%")
 
-  defp bound_percent(name), do: name
+  defp bound_percent(%{security_name: name}), do: to_string(name)
 
-  defp holdings_cell(row, "depot"), do: row.securities_account_name
-  defp holdings_cell(row, "security"), do: bound_percent(row.security_name)
-  defp holdings_cell(row, "quantity"), do: holdings_decimal(row.quantity)
-  defp holdings_cell(row, "isin"), do: row.isin
-  defp holdings_cell(row, "wkn"), do: row.wkn
-  defp holdings_cell(row, "currency"), do: row.currency_code
-  # #1125 (board 04, pick N5 A; ADR-0016 §4): money at the human boundary
-  # is two places, a price per unit the history's stored figure (R10c) — so
-  # the table, the Kurse tab and the history print one stored quote alike — and
-  # a signed P&L carries its "+". The API and MCP serve every digit.
-  defp holdings_cell(row, "avg_cost"), do: holdings_price(row.avg_cost)
-  defp holdings_cell(row, "latest_price"), do: holdings_price(row.latest_price)
-  defp holdings_cell(row, "market_value"), do: Format.money(row.base_market_value)
+  # #1332 (board 02 ①) and the closing act (S3): a position in no total says
+  # why where its value would stand: it has no price, or no exchange rate
+  # reaches the base currency (the valuation's own reason).
+  defp missing(%{latest_price: nil}), do: gettext("no price · not in the total")
 
-  defp holdings_cell(row, "unrealized_pnl_abs"),
-    do: Format.signed_decimal(row.unrealized_pnl_abs, 2)
-
-  # Found while drawing 4 (board 02): a percentage, not the raw fraction —
-  # DESIGN.md's percent form, one decimal with the sign and "%" glued on
-  # ("+18,7%"), where it printed every digit of 0.1871… under a "%" header.
-  # #1142 (board 02): a position on no cost has no return, so the cell is
-  # the dash, aria-hidden, with its reason for the screen reader.
-  defp holdings_cell(row, "unrealized_pnl_pct") do
-    if holdings_return_absent?(row) do
-      assigns = %{sentence: gettext("no return, no cost basis")}
-
-      ~H"""
-      <span aria-hidden="true">—</span><span class="visually-hidden"><%= @sentence %></span>
-      """
-    else
-      holdings_percent(row.unrealized_pnl_pct)
-    end
-  end
-
-  # A quantity keeps the projection's own digits (#1125 leaves them); the
-  # separators are the reader's — `1234.5` beside a neighbouring table's
-  # `1.234,50` is the page disagreeing with itself for no gain. An absent
-  # value is an em dash rather than a blank cell.
-  defp holdings_decimal(nil), do: "—"
-
-  defp holdings_decimal(%Decimal{} = value), do: PortfolixirWeb.Format.exact(value)
-
-  defp holdings_decimal(value), do: to_string(value)
-
-  defp holdings_price(%Decimal{} = price), do: Format.stored_figure(price)
-  defp holdings_price(_none), do: "—"
-
-  defp holdings_percent(%Decimal{} = fraction), do: Format.signed_percentage(fraction)
-  defp holdings_percent(_none), do: "—"
-
-  # #1142: a P&L with no percentage beside it is one on no cost — the ledger
-  # leaves the percentage nil exactly where the cost basis is zero, and both
-  # nil where there is no price.
-  defp holdings_return_absent?(row),
-    do: not is_nil(row.unrealized_pnl_abs) and is_nil(row.unrealized_pnl_pct)
-
-  # The money columns carry the row's own currency, because `currency` is an
-  # opt-in column and a bare market value with no currency states less than
-  # the payload it mirrors (EXPERIENCE.md → Voice and Tone: numbers state
-  # their basis where it is cheap).
-  defp holdings_money?(key), do: key in ~w(avg_cost latest_price market_value unrealized_pnl_abs)
-
-  defp holdings_currency(row, key) do
-    if holdings_money?(key) and holdings_cell(row, key) != "—", do: holdings_suffix(row, key)
-  end
-
-  # The market value is the base-currency figure (#1332, D-9); the price
-  # and its P&L stay in the security's own currency.
-  defp holdings_suffix(row, "market_value"), do: row.base_market_currency
-  defp holdings_suffix(row, _key), do: row.currency_code
-
-  # #1332 (board 02 ①): the price cell's second line names a price that is
-  # not a quote, and a row with no price says it is in no total.
-  defp holdings_cell_note(%{price_source: :trade} = row, "latest_price"),
-    do: gettext("Trade price · %{date}", date: Format.date(row.price_date))
-
-  defp holdings_cell_note(%{latest_price: nil}, "latest_price"),
-    do: gettext("no price · not in the total")
-
-  # The closing act (S3): a priced row whose market value is "—" because no
-  # exchange rate reaches the base currency says so, as the no-price row
-  # does; the valuation's own reason, so a row still waiting for the read
-  # carries no note.
-  defp holdings_cell_note(%{base_unvalued_reason: :missing_fx}, "market_value"),
+  defp missing(%{base_unvalued_reason: :missing_fx}),
     do: gettext("no exchange rate · not in the total")
 
-  defp holdings_cell_note(_row, _key), do: nil
+  defp missing(_row), do: nil
 
-  # A note's first phrase, up to its first " · ", and the rest with that
-  # separator: the first never breaks (#1366, board 02 ①).
-  defp note_lead(note), do: note |> String.split(" · ", parts: 2) |> hd()
+  attr(:row, :map, required: true)
+  attr(:key, :string, required: true)
+  attr(:unit, :any, required: true, doc: "the one currency the head names, or nil")
 
-  defp note_rest(note) do
-    case String.split(note, " · ", parts: 2) do
-      [_lead, rest] -> " · " <> rest
-      [_lead] -> ""
-    end
+  # One figure of a position.
+  defp figure(%{key: "market_value", row: %{base_market_value: nil} = row} = assigns) do
+    assigns = assign(assigns, :reason, missing(row))
+
+    ~H"""
+    <.why :if={@reason} words={@reason} /><%= if !@reason, do: "—" %>
+    """
   end
 
-  # -- the table ----------------------------------------------------------------
+  defp figure(%{key: "market_value"} = assigns),
+    do: ~H"<Figures.whole_amount value={@row.base_market_value} />"
+
+  defp figure(%{key: "weight"} = assigns), do: ~H"<%= Format.percent(@row.base_weight) %>"
+
+  # A quantity keeps the projection's own digits (#1125 leaves them); the
+  # separators are the reader's.
+  defp figure(%{key: "quantity"} = assigns), do: ~H"<%= Format.exact(@row.quantity) %>"
+
+  defp figure(%{key: "unrealized_pnl_abs"} = assigns) do
+    ~H"""
+    <Figures.whole_amount value={@row.unrealized_pnl_abs} signed /><.currency :if={@row.unrealized_pnl_abs} row={@row} unit={@unit} />
+    """
+  end
+
+  # #1142 (board 02): a position on no cost has no return, so the cell is the
+  # dash with its reason in the tooltip and for the screen reader. The ledger
+  # leaves the percentage nil exactly where the cost basis is zero, and both
+  # nil where there is no price.
+  defp figure(%{key: "unrealized_pnl_pct", row: %{unrealized_pnl_pct: nil} = row} = assigns)
+       when not is_nil(row.unrealized_pnl_abs) do
+    ~H"""
+    <span class="trade-pa--na" title={gettext("No return: no cost basis")}><span aria-hidden="true">—</span> <span class="visually-hidden"><%= gettext("no return, no cost basis") %></span></span>
+    """
+  end
+
+  defp figure(%{key: "unrealized_pnl_pct"} = assigns),
+    do: ~H"<%= Format.signed_percent(@row.unrealized_pnl_pct) %>"
+
+  # #1125 (board 04, pick N5 A; ADR-0016 §4): a price per unit is the history's
+  # stored figure (R10c), so the list, the Kurse tab and the history print one
+  # stored quote alike. The API and MCP serve every digit.
+  defp figure(%{key: "avg_cost"} = assigns) do
+    ~H"""
+    <%= price(@row.avg_cost) %><.currency :if={@row.avg_cost} row={@row} unit={@unit} />
+    """
+  end
+
+  # #1332 (board 02 ①): a price that is not a quote is named under it.
+  defp figure(%{key: "latest_price", row: %{latest_price: nil}} = assigns),
+    do: ~H"<.why words={missing(@row)} />"
+
+  defp figure(%{key: "latest_price"} = assigns) do
+    ~H"""
+    <%= price(@row.latest_price) %><.currency row={@row} unit={@unit} /><small :if={@row.price_source == :trade} class="entries__line"><%= trade_note(@row) %></small>
+    """
+  end
+
+  defp figure(assigns) do
+    assigns = assign(assigns, :code, code(assigns.row, assigns.key) || "—")
+    ~H"<%= @code %>"
+  end
+
+  defp code(row, "currency"), do: row.currency_code
+  defp code(row, "isin"), do: row.isin
+  defp code(row, "wkn"), do: row.wkn
+
+  defp trade_note(row), do: gettext("Trade price · %{date}", date: Format.date(row.price_date))
+
+  defp price(%Decimal{} = price), do: Format.stored_figure(price)
+  defp price(_none), do: "—"
+
+  attr(:words, :string, required: true, doc: "the reason, a middle dot and what follows from it")
+
+  # Why a figure is missing: its first words in the figure's place, all of them
+  # in the tooltip, for a screen reader and in an opened entry, as an amount
+  # without cents says its exact one.
+  defp why(assigns) do
+    assigns = assign(assigns, :brief, assigns.words |> String.split(" · ") |> hd())
+
+    ~H"""
+    <span class="whole-amount entries__why" title={@words}><span class="whole-amount__brief" aria-hidden="true"><%= @brief %></span><span class="whole-amount__exact visually-hidden"><%= @words %></span></span>
+    """
+  end
+
+  attr(:row, :map, required: true)
+  attr(:unit, :any, required: true)
+
+  # The currency beside a figure, where the head names none.
+  defp currency(assigns) do
+    ~H"""
+    <%= if !@unit do %><%= " " %><small class="value-suffix entries__unit"><%= @row.currency_code %></small><% end %>
+    """
+  end
+
+  # The tile that holds the columns as a table: each is as wide as its widest
+  # figure or its head's longest word. test/browser/section_widgets.js holds
+  # the sum against the page.
+  defp table_from(rows, columns, unit) do
+    for key <- columns do
+      rows
+      |> Enum.map(&width(&1, key, unit))
+      |> Enum.max(fn -> 0 end)
+      |> max(Figures.words_width(column_label(key)))
+    end
+    |> Figures.table_from()
+  end
+
+  # A currency beside a figure (`.entries__unit`) and the space before it.
+  @unit 38
+
+  defp width(%{base_market_value: nil} = row, "market_value", _unit),
+    do: row |> missing() |> Figures.words_width()
+
+  defp width(row, "market_value", _unit), do: Figures.figure_width(row.base_market_value, 0)
+
+  defp width(row, "weight", _unit),
+    do: row.base_weight |> percent() |> Figures.figure_width(1, plain: true)
+
+  defp width(row, "quantity", _unit), do: Figures.figure_width(row.quantity, nil)
+
+  defp width(row, "unrealized_pnl_abs", unit),
+    do:
+      Figures.figure_width(row.unrealized_pnl_abs, 0, signed: true) + if(unit, do: 0, else: @unit)
+
+  defp width(row, "unrealized_pnl_pct", _unit),
+    do: row.unrealized_pnl_pct |> percent() |> Figures.figure_width(1, signed: true, plain: true)
+
+  defp width(row, "avg_cost", unit), do: price_width(row.avg_cost, unit)
+
+  defp width(%{latest_price: nil} = row, "latest_price", _unit),
+    do: row |> missing() |> Figures.words_width()
+
+  defp width(row, "latest_price", unit) do
+    note = if row.price_source == :trade, do: trade_note(row)
+    max(price_width(row.latest_price, unit), Figures.words_width(note))
+  end
+
+  defp width(row, key, _unit), do: row |> code(key) |> Figures.words_width()
+
+  defp percent(%Decimal{} = fraction), do: Decimal.mult(fraction, 100)
+  defp percent(nil), do: nil
+
+  # A price has up to four places (`Format.stored_figure/1`).
+  defp price_width(price, unit),
+    do: Figures.figure_width(price, 4) + if(unit, do: 0, else: @unit)
+
+  # -- the list -----------------------------------------------------------------
 
   attr(:prefix, :string, default: "holdings", doc: "the prefix of the section's ids")
   attr(:rows, :list, required: true)
-  attr(:columns, :list, required: true)
+  attr(:columns, :list, required: true, doc: "`columns/2`'s answer")
   attr(:picker_open?, :boolean, required: true)
 
   @doc "The column picker, in the section's head."
   def picker(assigns) do
     ~H"""
     <%!-- #850: the shared grouped popover (DESIGN.md → Overlays, pick
-         E3). It sits in the head now that it opens over the table:
-         the <details> it replaces had to live in the body flow,
-         because opening it re-centred the heading. Not offered over
-         an empty state — picking columns for a table that is not
-         there is an offer with nothing behind it. --%>
+         E3). It sits in the head, because it opens over the list. Not
+         offered over an empty state — picking columns for a list that is
+         not there is an offer with nothing behind it. --%>
     <div :if={@rows != []} class="popover-container">
       <ColumnPicker.toggle
         id={@prefix <> "-column-toggle"}
@@ -415,18 +459,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
 
   attr(:prefix, :string, default: "holdings", doc: "the prefix of the section's ids")
   attr(:rows, :list, required: true)
-  attr(:columns, :list, required: true)
+  attr(:columns, :list, required: true, doc: "`columns/2`'s answer")
   attr(:base_currency, :string, required: true)
-  attr(:storage_key, :string, default: @storage_key)
 
-  @doc """
-  The section's body: the basis line, the table in
-  the picked columns and the phone rows under 560 px (#1065).
-  """
+  @doc "The section's body: the basis line and the positions in the picked columns."
   def table(assigns) do
+    unit = one_currency(assigns.rows)
+    drawn = assigns.columns -- ["depot"]
+    # The depot alone is no figure, so a pick of it shows the value with it.
+    drawn = if drawn == [], do: ["market_value"], else: drawn
+
+    assigns =
+      assign(assigns,
+        unit: unit,
+        drawn: drawn,
+        lead: Enum.find(@leads, hd(drawn), &(&1 in drawn)),
+        storage_key: @storage_key
+      )
+
     ~H"""
     <%!-- #1090 (board 08 ①): a basis line about the rows, in the
-         screen's nouns. That the table is the API's own projection
+         screen's nouns. That the list is the API's own projection
          stays true and is said where it helps: the API guide and the
          column picker's grouping. --%>
     <%!-- #1332 (board 02 ①) and D-9: the rule the total uses, named,
@@ -453,67 +506,29 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
     <% else %>
       <div
         id={@prefix <> "-positions-wrapper"}
-        class="data-table-wrapper"
         phx-hook="ColumnPrefs"
         data-storage-key={@storage_key}
         data-restore-event="set_holdings_columns"
-        data-current-columns={Jason.encode!(@columns)}
       >
-        <%!-- `data-rows`: in a dashboard section under 440 px each
-             position is a row (Sprint 41 N4; board
-             ux-design-2026-12-13-sprint41/02 A, rule 1): the security
-             (`data-name`) and its market value, else its quantity, on one
-             line; the depot and the other picked columns as pairs. More
-             picked columns are rows on a wider tile (`rows_class/1`; the
-             S41 closing act). --%>
-        <table id={@prefix <> "-positions-table"} class="data-table holdings-positions-table" data-rows={rows_class(@columns)}>
-          <thead>
-            <tr>
-              <th :for={key <- @columns} {holdings_num_attrs(key)}>
-                <%= holdings_column_label(key) %>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              :for={row <- @rows}
-              data-role="holdings-position"
-              data-security-id={row.security_id}
-            >
-              <%!-- #1125 (board 04, N5 A): a text space before the
-                   suffix, as the contribution table's sum row has it,
-                   so a cell reads "2.569,68 EUR". --%>
-              <td
-                :for={key <- @columns}
-                data-column={key}
-                {holdings_cell_attrs(row, key)}
-                {row_part(key, @columns)}
-              >
-                <%!-- #1366 (board 02 ①, answer A): the depot on one
-                     line, cut past 7rem, whole in its title. --%>
-                <span
-                  :if={key == "depot"}
-                  class="cell-depot"
-                  title={holdings_cell(row, key)}
-                  data-name-slot
-                ><%= holdings_cell(row, key) %></span><%= if key != "depot",
-                  do: holdings_cell(row, key) %><SecurityNames.twin_id
-                  :if={key == "security"}
-                  tag={row.twin_id}
-                /><%= if holdings_currency(row, key), do: " " %><small
-                  :if={holdings_currency(row, key)}
-                  class="value-suffix"
-                ><%= holdings_currency(row, key) %></small>
-                <%!-- #1366 (board 02 ①, answer A): the note's first
-                     phrase never breaks. --%>
-                <small
-                  :if={holdings_cell_note(row, key)}
-                  class="cell-note"
-                ><span class="cell-note__lead"> <%= note_lead(holdings_cell_note(row, key)) %></span><%= note_rest(holdings_cell_note(row, key)) %></small>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <Figures.entries
+          id={@prefix <> "-list"}
+          label={Portfolixir.Dashboards.Widgets.title("positions")}
+          name_label={gettext("Position")}
+          entries={@rows}
+          entry_id={&"#{&1.securities_account_id}-#{&1.security_id}"}
+          name={&bound_percent/1}
+          table_from={table_from(@rows, @drawn, @unit)}
+        >
+          <:column
+            :for={key <- @drawn}
+            :let={row}
+            label={head(key, @base_currency, @unit)}
+            lead={key == @lead}
+            tone={&tone(&1, key)}
+          ><.figure row={row} key={key} unit={@unit} /></:column>
+          <:tag :let={row}><SecurityNames.twin_id tag={row.twin_id} /></:tag>
+          <:note :let={row} :if={"depot" in @columns}><%= row.securities_account_name %></:note>
+        </Figures.entries>
       </div>
     <% end %>
     """
@@ -523,16 +538,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
 
   attr(:item, :map, required: true)
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
-  attr(:columns, :list, required: true)
+  attr(:columns, :any, required: true, doc: "the pick (`choose/1`), or nil before one")
   attr(:picker_open?, :boolean, default: false)
   attr(:scope_label, :string, default: nil)
 
   @doc "The widget „Positionen“ with its column picker, one form in every width class."
   def widget(assigns) do
+    rows = if is_map(assigns.card), do: assigns.card.rows, else: []
+
     assigns =
       assign(assigns,
         prefix: "dashboard-positions" <> assigns.item.uid,
-        rows: if(is_map(assigns.card), do: assigns.card.rows, else: [])
+        rows: rows,
+        columns: columns(assigns.columns, rows)
       )
 
     ~H"""
@@ -543,7 +561,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
       scope_label={@scope_label}
     >
       <:info>
-        <%= gettext("One row per depot and security of the view: the holdings projection, GET /api/v1/portfolios/:id/holdings, its fields the picker's columns. The market value is the view valuation's for the same depot and security, GET /api/v1/valuation, in the base currency.") %>
+        <%= gettext("One row per depot and security of the view: the holdings projection, GET /api/v1/portfolios/:id/holdings, its fields the picker's columns. The value and its share are the view valuation's for the same depot and security, GET /api/v1/valuation, the value in the base currency, the share of the listed positions' value together, without cash. The result is not realized: the value at the latest price less the cost, in the security's own currency.") %>
       </:info>
       <:switch>
         <.picker prefix={@prefix} rows={@rows} columns={@columns} picker_open?={@picker_open?} />

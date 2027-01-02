@@ -31,8 +31,6 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
     ".dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :is(td, th)" =>
       @stacked,
     ~s{.dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :is(td, th)} =>
-      @stacked,
-    ~s{.dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > :is(td, th)} =>
       @stacked
   }
 

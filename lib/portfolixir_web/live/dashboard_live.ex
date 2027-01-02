@@ -1135,7 +1135,7 @@ defmodule PortfolixirWeb.DashboardLive do
         tile_switches: %{},
         # „Positionen“'s columns, restored by the browser under its stored key,
         # and its picker.
-        holdings_columns: PositionsWidget.default_columns(),
+        holdings_columns: nil,
         column_picker_open?: false,
         # The view each widget that keeps one shows, as switched on this
         # page, by the item (`Widget.full_key/1`), stored by „Ansicht
@@ -3083,7 +3083,7 @@ defmodule PortfolixirWeb.DashboardLive do
      |> assign(:holdings_columns, chosen)
      |> push_event("column-prefs-changed", %{
        key: PositionsWidget.storage_key(),
-       columns: chosen
+       columns: chosen || []
      })}
   end
 

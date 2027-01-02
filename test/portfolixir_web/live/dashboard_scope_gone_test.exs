@@ -74,8 +74,9 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
 
   defp position_ids(doc) do
     doc
-    |> Floki.find(~s(#dashboard-positions-positions-table [data-role="holdings-position"]))
-    |> Floki.attribute("data-security-id")
+    |> Floki.find(~s(#dashboard-positions-list tbody [data-role="entry"]))
+    |> Floki.attribute("id")
+    |> Enum.map(&(&1 |> String.split("-") |> List.last()))
     |> Enum.uniq()
     |> Enum.sort()
   end
