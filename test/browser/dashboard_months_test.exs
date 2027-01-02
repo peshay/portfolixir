@@ -83,9 +83,11 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
             {"total_value", "L", 7, 5, trades},
             {"trading_activity", "row", 1, 9, trades},
             {"trading_activity", "M", 1, 13, rated},
-            {"total_value", "M", 7, 13, rated}
+            {"total_value", "M", 7, 13, rated},
+            {"trading_activity", "M", 1, 17, trades}
           ],
-          do: item(kind, size, col, row, %{"view_id" => view.id})
+          # The last stands alone, and its own period takes a line of its head.
+          do: item(kind, size, col, row, Map.merge(%{"view_id" => view.id}, pinned(kind, row)))
 
     %{
       months: "/dashboards/#{dashboard!("Months", items).id}",
@@ -123,6 +125,9 @@ defmodule PortfolixirWeb.Browser.DashboardMonthsTest do
   # every second month of two years, a small one among them, a delivery, and a
   # buy in a currency without a rate, whose line takes its room at every size. And
   # the view without that buy.
+  defp pinned("trading_activity", 17), do: %{"period" => "max"}
+  defp pinned(_kind, _row), do: %{}
+
   defp trades!(year) do
     [world, abroad] = [base_world(), base_world(name: "Abroad", currency: "SEK")]
     [fund, foreign] = [create_security!(ticker: nil), create_security!(currency_code: "SEK")]

@@ -14395,7 +14395,9 @@ Each asks the width of its own place with a container query, never the window's.
   place. **L and XL** have the height of their units: the plot keeps at least
   96 px, and beside the key figures their height, the list as many whole falls as
   the rest holds, and the count says how
-  many more the full size has. No fall is ever cut.
+  many more the full size has. No fall is ever cut. Between 660 and 900 px of
+  dashboard, where a finger's switch takes a line of its own, L's rows grow until
+  the plot has its 96 px.
 - **It begins with Max**: „Zeile“ and XL chosen in „Widget hinzufügen“ are
   looked at and added with the period pinned to Max (the registry's
   `begins_with`), since over the dashboards' year the count, the deepest and the

@@ -17050,6 +17050,11 @@ th .table-sort.dips-sort {
     min-height: 132px;
   }
 
+  /* So do an M's: its finger's switch has a line of its own. */
+  .dashboard-widget[data-size="M"]:not(.is-full) .trading > .trading__plot {
+    min-height: 48px;
+  }
+
   /* An M's head takes two lines under 400 px: its sums stand close over the
      plot, so the plot keeps its height there too. */
   .dashboard-widget[data-size="M"]:not(.is-full) .trading {
@@ -22832,16 +22837,19 @@ html:has(.dashboard-footbar.is-editing) {
   }
 
   /* In the table the button has the line's 44 px from a pad over and under its
-     name, and the figures the same pad, so a name of one line or of three begins
-     on their line. */
+     name, and the figures stand on the name's first line, whether it has one or
+     three. */
   @container entries (width >= 47em) {
     .entries tr[data-detailed] > th {
       padding-block: 0;
     }
 
-    .entries tr[data-detailed] > th > .entries__toggle,
-    .entries tr[data-detailed] > td.num {
-      padding-block: calc((44px - 1lh) / 2);
+    .entries tr[data-detailed] > th > .entries__toggle {
+      padding-block: var(--space-3);
+    }
+
+    .entries tr[data-detailed] > :is(th, td.num) {
+      align-self: baseline;
     }
   }
 }
@@ -23278,6 +23286,14 @@ html:has(.dashboard-footbar.is-editing) {
     .crash-falls--fit .falls__legend > li:last-child {
       display: none;
     }
+  }
+}
+
+/* An L is a third of an open phone there, and a finger's switch takes a line of
+   its own: its rows grow until the plot has its 96 px. */
+@container dashboard (660px <= width < 900px) {
+  .dashboard-grid > .dashboard-widget[data-size="L"]:not(.is-full) > [data-slot="body"]:has(> .crash-falls--fit) {
+    min-height: 320px;
   }
 }
 

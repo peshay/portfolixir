@@ -4,12 +4,12 @@
 // synthetic depots whose months have amounts of up to four, six and seven
 // figures, a dashboard with „Rendite je Monat“ at L and „Zeile“ over each and
 // one with „Handelsaktivität“ at M, L and „Zeile“ over the last, each M and L
-// beside a „Gesamtwert“ of its size, whose lines its row shares, and passes the
-// base URL, the dashboards' paths and the language cookies as JSON
-// in the only argument. LiveViewTest lays nothing out, so what stands in a tile
-// is measured here.
+// but the last M beside a „Gesamtwert“ of its size, whose lines its row shares,
+// and passes the base URL, the dashboards' paths and the language cookies as
+// JSON in the only argument. LiveViewTest lays nothing out, so what stands in a
+// tile is measured here.
 //
-// Every tile is walked at 1440, 1200, 951 and, under a finger, 834 px beside
+// Every tile is walked at 1440, 1200 and, under a finger, 951 and 834 px beside
 // the sidebar (the grid), 690 (two units) and 393 px (one column), in Inter and
 // in DejaVu Sans (fonts.js), in German. Findings are filed by case:
 //
@@ -66,12 +66,13 @@ const TILES = ["four", "six", "seven"].flatMap((figures, n) =>
   ["L", "row"].map((size, m) => ({ figures, size, tile: "#dashboard-monthly-returns" + (2 * n + m ? "-" + (2 * n + m + 1) : "") }))
 );
 const [LARGE, ROW] = TILES.map(({ tile }) => tile);
-// The last M has no trade without a rate, so no warning's line in its foot.
-const TRADES = ["M", "L", "row", "M"].map((size, n) => ({ size, tile: "#dashboard-trading-activity" + (n ? "-" + (n + 1) : "") }));
+// The second M has no trade without a rate, so no warning's line in its foot; the
+// third has it, a period of its own and no neighbour whose height its row takes.
+const TRADES = ["M", "L", "row", "M", "M"].map((size, n) => ({ size, tile: "#dashboard-trading-activity" + (n ? "-" + (n + 1) : "") }));
 const WINDOWS = [
   { width: 1440, height: 900 },
   { width: 1200, height: 900 },
-  { width: 951, height: 537 },
+  { width: 951, height: 537, hasTouch: true },
   { width: 834, height: 1112, hasTouch: true },
   { width: 690, height: 900 },
   { width: 393, height: 852 }
