@@ -51,41 +51,38 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
   # so that what I hear is what I see.
   #
   # Acceptance criteria:
-  # - At L each row's cells stand in the markup as the row under 440 px
-  #   draws them: the name, the distance, its bar (which says nothing), the
-  #   52-week high, the largest drawdown, the last three figures each with
-  #   its label; at XL the same without the bar.
+  # - At both sizes each row's cells stand in the markup as the row under
+  #   440 px draws them: the name, the distance, its bar (which says nothing),
+  #   the 52-week high, the largest drawdown, the last three figures each with
+  #   its label.
   # - The head's columns follow the cells' order, so each cell's column
-  #   head is its own; „Abstand“ stands over the distance and the bar at L.
+  #   head is its own; „Abstand“ stands over the distance and the bar.
   test "the rows read in the order a narrow tile draws them" do
     rows = card([{"Synthetic Fund", "EUR", "120", "-0.25", "-0.4"}])
 
-    for {size, cells, heads} <- [
-          {"L",
-           [
-             "Synthetic Fund",
-             "Abstand −25,0\u00A0%",
-             "",
-             "52W-Hoch 120,00",
-             "max. Rückgang −40,0\u00A0%"
-           ],
-           [{"Wertpapier", nil}, {"Abstand", "2"}, {"52W-Hoch", nil}, {"Größter Rückgang", nil}]},
-          {"XL",
-           [
-             "Synthetic Fund",
-             "Abstand −25,0\u00A0%",
-             "52W-Hoch 120,00",
-             "max. Rückgang −40,0\u00A0%"
-           ],
-           [{"Wertpapier", nil}, {"Abstand", nil}, {"52W-Hoch", nil}, {"Größter Rückgang", nil}]}
-        ] do
+    for size <- ~w(L XL) do
       page = draw(size, rows)
-      assert texts(page, "[data-role='distance-row'] > *") == cells, size
+
+      assert texts(page, "[data-role='distance-row'] > *") ==
+               [
+                 "Synthetic Fund",
+                 "Abstand −25,0\u00A0%",
+                 "",
+                 "52W-Hoch 120,00",
+                 "max. Rückgang −40,0\u00A0%"
+               ],
+             size
 
       assert for(
                th <- Floki.find(page, "thead th"),
                do: {text(th), th |> Floki.attribute("colspan") |> List.first()}
-             ) == heads,
+             ) ==
+               [
+                 {"Wertpapier", nil},
+                 {"Abstand", "2"},
+                 {"52W-Hoch", nil},
+                 {"Größter Rückgang", nil}
+               ],
              size
     end
   end
