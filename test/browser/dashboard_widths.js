@@ -3304,7 +3304,7 @@ async function fullAttack(browser, starters) {
             case "movers":
               return [...tile.querySelectorAll(".movers-l__halves")].reduce((out, e) => ({ ...out, ...mark("halves", e) }), {});
             case "bitcoin_cycle":
-              return mark("bands", tile.querySelector(".cycle-whole"));
+              return mark("bands", tile.querySelector(".cycle-parts"));
             case "total_value":
               return mark("columns", tile);
             case "allocation_drift":

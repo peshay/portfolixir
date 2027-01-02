@@ -120,8 +120,9 @@ defmodule PortfolixirWeb.Components.ChartAxis do
   narrower than that takes round linear steps (`round_step/1`), as a
   linear axis would. `step` is the place of the smallest tick, or the
   linear step, for the ticks' decimal places (`places/1`). A flat range
-  spans a factor of 1.5 around its value. Positive values only; floats
-  here are coordinates only, never stored.
+  spans a factor of 1.5 around its value. `foot` widens it below its lowest
+  value to that share of the axis, for a name that stands there. Positive
+  values only; floats here are coordinates only, never stored.
   """
   @spec plot_log_ticks(number(), number(), keyword()) ::
           {float(), float(), {[float()], float()}}
@@ -134,7 +135,16 @@ defmodule PortfolixirWeb.Components.ChartAxis do
 
     {l0, l1} = {:math.log10(lowest), :math.log10(highest)}
     pad = (l1 - l0) / 20
-    {lo, hi} = {:math.pow(10, l0 - pad), :math.pow(10, l1 + pad)}
+
+    # Of an axis of 1, `foot` under the lowest value leaves the rest to the
+    # values and the room over them.
+    under =
+      case opts[:foot] do
+        nil -> pad
+        foot -> max(pad, (l1 - l0 + pad) * foot / (1 - foot))
+      end
+
+    {lo, hi} = {:math.pow(10, l0 - under), :math.pow(10, l1 + pad)}
     {lo, hi, log_ticks(lo, hi, count)}
   end
 

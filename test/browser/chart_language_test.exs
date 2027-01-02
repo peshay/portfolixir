@@ -130,9 +130,8 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
                "(#{plots} plots in all, #{off_grid} off the grid)"
     end
 
-    # The day's mark and the boxes' names, in both themes: the cycle's plot
-    # draws them.
-    for theme <- ~w(light dark), what <- ~w(today notes) do
+    # The marks and the names, in both themes: the cycle's plot draws them.
+    for theme <- ~w(light dark), what <- ~w(marks names) do
       found = for {key, m} <- measured, key =~ " #{theme} ", do: m[what]
       assert Enum.sum(found) > 0, "the walk measured no #{what} in the #{theme} theme"
     end
@@ -201,8 +200,8 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
           "plot fills 50 % of its slot",
           "an opaque block: attack-block",
           "a course drawn at 3.0 px beside another weight",
-          ~r/the day's mark at 1\.\d+:1, under 3:1/,
-          "a box's name in tabular-nums: Top - Band",
+          ~r/a named mark at 1\.\d+:1, under 3:1/,
+          "a name in tabular-nums: Top - Band",
           "the last value's dot leaves its plot",
           "its legend leaves its body: attack-legend",
           "row: an opaque block: attack-row-block",

@@ -293,6 +293,8 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
           marks: [],
           boxes: [],
           dates: nil,
+          unit: {:money, "USD"},
+          last_name: [],
           domain: {~D[2025-07-15], ~D[2029-05-15]}
         },
         attrs
@@ -303,11 +305,12 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
       id="c"
       label="Zyklus"
       points={@points}
-      unit={{:money, "USD"}}
+      unit={@unit}
       scale={:log}
       domain={@domain}
       marks={@marks}
       boxes={@boxes}
+      last_name={@last_name}
       dates={@dates}
     />
     """
@@ -322,9 +325,8 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
         to: ~D[2027-07-06],
         low: Decimal.new("300"),
         high: Decimal.new("382.93"),
-        running: true,
         key: "next_low",
-        label: "Tief-Band 300–383 USD"
+        names: ["Tief 300 bis 383", "Tief"]
       },
       %{
         from: ~D[2027-09-05],
@@ -340,7 +342,7 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
   # 2026-12-08, point 2; Sprint 38 K5):
   # As the operator reading the cycle's picture,
   # I want its closes on a logarithmic axis whose hairlines stand at round
-  # values, the halvings as rules — the estimated one dashed — and each
+  # values, a halving as a rule — the estimated one dashed — and each
   # analog band as a window in time by a range in price,
   # so that a course over many multiples reads as evenly as the bands far
   # above and below it, on the one plot every tile draws.
@@ -351,85 +353,167 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
   #   300 to 5.599,50, so the bands widen the value range; a close's height
   #   is its logarithm's share of the range.
   # - Each mark is a rule across the plot's height at its date, the
-  #   estimated one `is-estimated` (dashed), the day's `is-today`; one
-  #   outside the domain is left out.
-  # - Each box is a wash from its start to its end and from its low to its
-  #   high, with an edge at its start and its end; a running one marked.
+  #   estimated one `is-estimated` (dashed); one outside the domain is left
+  #   out.
+  # - Each box is one wash from its start to its end and from its low to its
+  #   high, without an edge (Sprint 46 C5).
   test "a log axis, the marks as rules and the boxes as windows by price ranges" do
     doc =
       render_cycle(%{
         marks: [
           %{date: ~D[2025-07-15], key: "halving-4"},
           %{date: ~D[2027-07-20], key: "halving-5", estimated: true},
-          %{date: ~D[2026-12-08], key: "today", today: true},
           %{date: ~D[2031-01-01], key: "later"}
         ],
-        boxes: bands()
+        boxes: Enum.map(bands(), &Map.delete(&1, :names))
       })
 
     assert texts(doc, ".chart-plot__value") == ["500", "1.000", "2.000", "5.000"]
     assert [_figure] = Floki.find(doc, "figure.chart-plot.is-log[data-chart='course']")
 
     marks = Floki.find(doc, "line.chart-plot__mark[data-role='plot-mark']")
-    assert Enum.map(marks, &hd(Floki.attribute(&1, "data-key"))) == ~w(halving-4 halving-5 today)
+    assert Enum.map(marks, &hd(Floki.attribute(&1, "data-key"))) == ~w(halving-4 halving-5)
     assert Floki.attribute(doc, "line.chart-plot__mark.is-estimated", "data-key") == ["halving-5"]
-    assert Floki.attribute(doc, "line.chart-plot__mark.is-today", "data-key") == ["today"]
     assert Floki.attribute(doc, "line.chart-plot__mark[data-key='halving-4']", "x1") == ["0.0"]
 
-    assert [low, top] = Floki.find(doc, "g.chart-plot__box[data-role='plot-box']")
-    assert Floki.attribute(low, "data-key") == ["next_low"]
-    assert Floki.attribute(low, "class") |> hd() =~ "is-running"
-    refute Floki.attribute(top, "class") |> hd() =~ "is-running"
-    assert length(Floki.find(doc, "line.chart-plot__box-edge")) == 4
+    assert [_low, top] = Floki.find(doc, "rect.chart-plot__box[data-role='plot-box']")
+    assert Floki.attribute(doc, ".chart-plot__box", "data-key") == ["next_low", "next_top"]
 
     # The log axis: a close's height is its logarithm's share of the range,
     # and the top band's wash spans its own prices on it.
     {lo, hi, _ticks} = ChartAxis.plot_log_ticks(300, 5599.5)
     y = fn v -> 1000 - (:math.log(v) - :math.log(lo)) / (:math.log(hi) - :math.log(lo)) * 1000 end
-    [rect] = Floki.find(top, "rect.chart-plot__box-wash")
-    assert_close(rect, "y", y.(5599.5))
-    assert_close(rect, "height", y.(4500) - y.(5599.5))
+    assert_close(top, "y", y.(5599.5))
+    assert_close(top, "height", y.(4500) - y.(5599.5))
 
     path = doc |> Floki.find("[data-role='plot-course']") |> Floki.attribute("d") |> hd()
     assert path =~ ~r/^M0\.0 #{:erlang.float_to_binary(y.(470), decimals: 1)} /
   end
 
-  # Acceptance criteria (Sprint 38 K5; board 02 ③, rule 3: a band's name
-  # „in free room beside it“, never across a rule):
-  # - A box with a `label` gets its name in a layer over the plot that the
-  #   browser places (`phx-hook="PlotBoxLabels"`): each name carries the
-  #   places it may stand, beside its box at the right and the left, above
-  #   and under it, and is drawn only where it fits whole; a box without
-  #   one has none, and with none the plot draws no layer.
-  # - `dates` names the dates under the plot in place of the month starts:
-  #   one at the plot's left edge starts there, one at its right edge ends
-  #   there, the rest are centred on their date.
-  test "a box's name waits in the free room beside it, and the dates are the caller's" do
+  # User story (Sprint 46 C5; board ux-design-2027-01-01-sprint46/01 ⑨):
+  # As the operator reading the cycle's picture,
+  # I want the next halving, both bands and the last value named where they
+  # stand,
+  # so that I read the picture without a legend beside it.
+  #
+  # Acceptance criteria:
+  # - A mark and a box with `names`, and the last value with `last_name`, have
+  #   a name in a layer over the plot that the browser places
+  #   (`phx-hook="PlotNames"`): each carries its forms, the longest first, the
+  #   place it names, in per cent of the plot, and the sides it may stand at,
+  #   the first that is free being taken. A box's name stands under it where it
+  #   can, a mark's beside it at its top, the last value's at its right. A name
+  #   says what kind it belongs to, because the boxes' take one form together.
+  # - Under the lowest value the plot keeps 14 % of its height for a box's name.
+  # - Without a name the plot draws no layer and keeps no room for one.
+  test "a mark, a box and the last value have their names, to be placed by the browser" do
     doc =
       render_cycle(%{
+        marks: [
+          %{date: ~D[2025-07-15], key: "halving-4"},
+          %{date: ~D[2027-07-20], key: "halving-5", estimated: true, names: ["Halving"]}
+        ],
         boxes: bands(),
-        dates: [
-          %{date: ~D[2025-07-15], text: "07.2025"},
-          %{date: ~D[2027-07-20], text: "≈ 07.2027"},
-          %{date: ~D[2029-05-15], text: "05.2029"}
-        ]
+        last_name: ["heute"]
       })
 
-    assert [layer] = Floki.find(doc, ".chart-plot__area .chart-plot__notes")
-    assert Floki.attribute(layer, "phx-hook") == ["PlotBoxLabels"]
+    assert [_named] = Floki.find(doc, "figure.chart-plot.has-names")
+    assert [layer] = Floki.find(doc, ".chart-plot__area > .chart-plot__names")
+    assert Floki.attribute(layer, "phx-hook") == ["PlotNames"]
     assert Floki.attribute(layer, "aria-hidden") == ["true"]
-    assert [note] = Floki.find(layer, "[data-role='plot-box-label']")
-    assert Floki.attribute(note, "data-key") == ["next_low"]
-    assert Floki.text(note) == "Tief-Band 300–383 USD"
-    places = note |> Floki.attribute("data-places") |> hd() |> Jason.decode!()
-    assert Enum.map(places, & &1["side"]) == ~w(right left above below)
 
-    assert texts(doc, ".chart-plot__date") == ["07.2025", "≈ 07.2027", "05.2029"]
-    assert Floki.attribute(doc, ".chart-plot__date.is-start", "style") == ["left: 0.00%"]
-    assert Floki.attribute(doc, ".chart-plot__date.is-end", "style") == ["left: 100.00%"]
+    names = Floki.find(layer, "[data-role='plot-name']")
 
-    plain = render_cycle(%{boxes: Enum.map(bands(), &Map.delete(&1, :label))})
-    assert Floki.find(plain, ".chart-plot__notes") == []
+    assert for(
+             name <- names,
+             do: {hd(Floki.attribute(name, "data-of")), texts(name, "[data-form]")}
+           ) ==
+             [
+               {"halving-5", ["Halving"]},
+               {"next_low", ["Tief 300 bis 383", "Tief"]},
+               {"last", ["heute"]}
+             ]
+
+    assert Enum.flat_map(names, &Floki.attribute(&1, "data-kind")) == ~w(mark box last)
+    sides = for name <- names, do: name |> Floki.attribute("data-sides") |> hd() |> String.split()
+    assert Enum.map(sides, &hd/1) == ~w(left-top below right)
+    assert Enum.all?(sides, &(length(&1) > 1))
+
+    [rule, box, last] =
+      for name <- names do
+        name
+        |> Floki.attribute("data-box")
+        |> hd()
+        |> String.split()
+        |> Enum.map(&String.to_float/1)
+      end
+
+    [mark] = Floki.find(doc, "line.chart-plot__mark.is-estimated")
+    x = mark |> Floki.attribute("x1") |> hd() |> String.to_float()
+    assert rule == [Float.round(x / 10, 2), 0.0, Float.round(x / 10, 2), 100.0]
+
+    [wash] = Floki.find(doc, "rect.chart-plot__box[data-key='next_low']")
+
+    [left, top, width, height] =
+      for name <- ~w(x y width height),
+          do: wash |> Floki.attribute(name) |> hd() |> String.to_float()
+
+    for {at, of_wash} <- Enum.zip(box, [left, top, left + width, top + height]),
+        do: assert_in_delta(at, of_wash / 10, 0.02)
+
+    assert_in_delta 100 - Enum.at(box, 3), 14, 0.1
+
+    assert [x0, y0, x0, y0] = last
+
+    assert Floki.attribute(doc, "[data-role='plot-last']", "style") == [
+             "left: #{:erlang.float_to_binary(x0, decimals: 2)}%; top: #{:erlang.float_to_binary(y0, decimals: 2)}%"
+           ]
+
+    plain = render_cycle(%{boxes: Enum.map(bands(), &Map.delete(&1, :names))})
+    assert Floki.find(plain, ".chart-plot__names, .has-names") == []
+  end
+
+  # Acceptance criteria (Sprint 46 C5):
+  # - `dates: :years` names each year under its first day in place of the month
+  #   starts; every second one is `is-spare`, for a plot too narrow for all,
+  #   where there are more than three, and the middle one of three
+  #   `is-spare-of-three`, for a narrower one.
+  # - A time axis with fewer than two years' first days keeps the month starts.
+  # - `unit: {:thousands, currency}` writes an amount in thousands, and its
+  #   values are hidden in the privacy mode as any amount.
+  test "years under the plot, and an amount in thousands beside it" do
+    years = render_cycle(%{dates: :years})
+    assert texts(years, ".chart-plot__date") == ~w(2026 2027 2028 2029)
+    assert texts(years, ".chart-plot__date.is-spare") == ~w(2027 2029)
+
+    [first | _] = Floki.attribute(years, ".chart-plot__date", "style")
+    days = Date.diff(~D[2026-01-01], ~D[2025-07-15]) / Date.diff(~D[2029-05-15], ~D[2025-07-15])
+    assert first == "left: #{:erlang.float_to_binary(days * 100, decimals: 2)}%"
+
+    three = render_cycle(%{dates: :years, domain: {~D[2025-07-15], ~D[2028-06-15]}})
+    assert texts(three, ".chart-plot__date.is-spare-of-three") == ["2027"]
+    assert Floki.find(three, ".is-spare") == []
+
+    short = render_cycle(%{dates: :years, domain: {~D[2025-07-15], ~D[2027-06-15]}})
+    assert texts(short, ".chart-plot__date") == ~w(2026 2027)
+    assert Floki.find(short, ".is-spare, .is-spare-of-three") == []
+
+    months = render_cycle(%{dates: :years, domain: {~D[2025-07-15], ~D[2026-12-15]}})
+    assert length(Floki.find(months, ".chart-plot__date")) > 2
+
+    thousands = %{
+      points: points(~w(63000 126000 51900), ~D[2025-07-15], 240),
+      unit: {:thousands, "EUR"}
+    }
+
+    doc = render_cycle(thousands)
+    assert texts(doc, ".chart-plot__value") == ~w(50 100)
+
+    PrivacyMode.put(true)
+    hidden = render_cycle(thousands)
+    PrivacyMode.put(false)
+    assert Enum.all?(texts(hidden, ".chart-plot__value"), &(&1 == ""))
+    assert Floki.attribute(hidden, "[data-role='plot-last']", "data-value") == []
   end
 
   # The log variant of the one pure function the round ticks come from.

@@ -454,6 +454,17 @@ defmodule PortfolixirWeb.Format do
   def date(_value, _locale), do: "—"
 
   @doc """
+  A date without its year, for a place with room for a few characters: `22.07.`
+  (de), `07-22` elsewhere.
+  """
+  def day_and_month(%Date{} = value) do
+    case current_locale() do
+      "de" -> Calendar.strftime(value, "%d.%m.")
+      _locale -> Calendar.strftime(value, "%m-%d")
+    end
+  end
+
+  @doc """
   Formats the month of a date under the locale, the month form of `date/2`:
   German reads `10.2026`, every other locale the ISO month `2026-10`. For a
   date known only to its month (a calendar fact's month timing, a per-month

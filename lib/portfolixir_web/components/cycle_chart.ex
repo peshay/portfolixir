@@ -1229,11 +1229,10 @@ defmodule PortfolixirWeb.Components.CycleChart do
   with the parts of its line that have their source: the fall from the
   window's top (`max_drawdown`) and the days after it once that top is an
   anchor (ADR-0060 §2), and the days after the band's end where the
-  window has ended before the low. `days?: false` leaves the days out, for
-  a line that has no room for them. Beside the parts in words `fall`,
+  window has ended before the low. Beside the parts in words `fall`,
   `after_top` and `after_band` are their figures, `nil` without a source.
   """
-  @spec low_so_far(map(), keyword()) ::
+  @spec low_so_far(map()) ::
           %{
             close: Decimal.t(),
             date: Date.t(),
@@ -1243,11 +1242,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
             parts: [String.t()]
           }
           | nil
-  def low_so_far(payload, opts \\ [])
-
-  def low_so_far(%{projection: %{next_low: %{low_so_far: %{} = low} = event}} = payload, opts) do
-    days? = Keyword.get(opts, :days?, true)
-
+  def low_so_far(%{projection: %{next_low: %{low_so_far: %{} = low} = event}} = payload) do
     {fall, after_top} =
       case Enum.find(payload.cycles, &(&1.kind == :open)) do
         %{top: %{anchor: true} = top, max_drawdown: %Decimal{} = fall} ->
@@ -1269,8 +1264,8 @@ defmodule PortfolixirWeb.Components.CycleChart do
         for(
           {figure, text} <- [
             {fall, &from_top/1},
-            {days? && after_top, &after_top_text/1},
-            {days? && after_band, &after_band_text/1}
+            {after_top, &after_top_text/1},
+            {after_band, &after_band_text/1}
           ],
           figure,
           do: text.(figure)
@@ -1278,7 +1273,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
     }
   end
 
-  def low_so_far(_payload, _opts), do: nil
+  def low_so_far(_payload), do: nil
 
   defp from_top(fall),
     do: gettext("%{change} from the top", change: Format.signed_percentage(fall))
@@ -1296,7 +1291,7 @@ defmodule PortfolixirWeb.Components.CycleChart do
 
   defp after_band(_event), do: nil
 
-  attr(:low, :map, required: true, doc: "`low_so_far/2`")
+  attr(:low, :map, required: true, doc: "`low_so_far/1`")
   attr(:currency, :string, required: true)
 
   @doc "The low so far's line; it breaks only between its parts."

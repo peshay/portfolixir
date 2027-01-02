@@ -16,11 +16,11 @@
 //   the page's `--font-sans`), then DejaVu Sans, Linux's default sans and
 //   the widest of the common ones, which stands in for every fallback.
 // - `useFont(page, font)` draws the page in `font`: the page's own,
-//   or `--font-sans` forced to the font's stack. A measure forces layout, so
-//   nothing is waited for. On a page's first call it checks the fonts and
-//   throws, naming what is wrong, unless the page's own font is the first
-//   of `FONTS`, the page loaded it from its own /fonts/ (`ownFont`), and
-//   every other font is installed.
+//   or `--font-sans` forced to the font's stack. A measure forces layout;
+//   the two frames waited for are a script's, which sets a word by its width.
+//   On a page's first call it checks the fonts and throws, naming what is
+//   wrong, unless the page's own font is the first of `FONTS`, the page loaded
+//   it from its own /fonts/ (`ownFont`), and every other font is installed.
 // - `eachFont(page, measure)` runs `measure(font)` in each font and leaves the
 //   page in its own; answers the results in `FONTS`' order.
 // - `fontsHere(page, names)` answers {missing, own}: which of `names` are
@@ -166,6 +166,9 @@ async function useFont(page, font) {
     },
     { id: STYLE_ID, stack: font.stack }
   );
+  // Two frames, in which the page answers the font: a script that set a word by
+  // its width (the names in a plot) hears of the new one before the next paint.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
 async function eachFont(page, measure) {

@@ -55,9 +55,9 @@
 //   bands beside the cycle, stand one under the other there);
 // - draws no opaque block (rules 2 and 3): no filled shape larger than a
 //   twentieth of the plot whose fill reaches an opacity of 0.5;
-// - draws the day's mark, which its legend names, and the legend's swatch
-//   at 3:1 or more against their ground, and sets a box's name in
-//   proportional figures;
+// - draws a mark, the rule across it that it names (a halving), at 3:1 or
+//   more against its ground, and sets every name in it in proportional
+//   figures;
 // - draws its course with the page's one line weight for a course
 //   (rule 1): every `[data-role='plot-course']` and every unfilled path of
 //   a plot outside the language takes one stroke width per page.
@@ -198,9 +198,9 @@ function measure(page) {
         }
         return "rgb(255, 255, 255)";
       };
-      // The day's marks and the boxes' names measured.
-      let today = 0;
-      let notes = 0;
+      // The marks and the names measured.
+      let marks = 0;
+      let names = 0;
       // The courses' weights, the plots a later story rebuilds apart: a
       // pending plot is measured and named against the rebuilt ones, and
       // never names a rebuilt one for its own old weight (Sprint 38 K2).
@@ -355,24 +355,19 @@ function measure(page) {
             if (below > 0.5) fault(p, "its legend leaves its body: " + (part.dataset.role || part.className || part.tagName) + " " + Math.round(below) + " px below");
           }
         }
-        // The day's mark is named in the legend, so it and its swatch stand
-        // at 3:1 against their ground like the words naming it (WCAG
-        // 1.4.11); a hairline nothing names may be fainter.
-        const named = [
-          ...[...p.plot.querySelectorAll(".chart-plot__mark.is-today")].map((el) => [el, "stroke"]),
-          ...[...(p.plot.closest("[data-plot-slot]") || p.plot).parentElement.querySelectorAll(".cycle-plot__swatch--today")].map((el) => [el, "backgroundColor"])
-        ];
-        for (const [el, property] of named) {
-          today += 1;
-          const ratio = contrast(getComputedStyle(el)[property], ground(el.parentElement));
-          if (ratio < 3) fault(p, "the day's mark at " + ratio.toFixed(2) + ":1, under 3:1: " + el.getAttribute("class"));
+        // A mark is named where it stands, so it stands at 3:1 against its
+        // ground like the words naming it (WCAG 1.4.11); a hairline nothing
+        // names may be fainter.
+        for (const mark of p.plot.querySelectorAll(".chart-plot__mark")) {
+          marks += 1;
+          const ratio = contrast(getComputedStyle(mark).stroke, ground(mark.parentElement));
+          if (ratio < 3) fault(p, "a named mark at " + ratio.toFixed(2) + ":1, under 3:1: " + mark.getAttribute("class"));
         }
-        // A box's name is a word: tabular figures set its hyphen as wide as
-        // a digit.
-        for (const note of p.plot.querySelectorAll(".chart-plot__note")) {
-          notes += 1;
-          const digits = getComputedStyle(note).fontVariantNumeric;
-          if (digits !== "normal") fault(p, "a box's name in " + digits + ": " + note.textContent.trim());
+        // A name is words: tabular figures set its hyphen as wide as a digit.
+        for (const name of p.plot.querySelectorAll(".chart-plot__name")) {
+          names += 1;
+          const digits = getComputedStyle(name).fontVariantNumeric;
+          if (digits !== "normal") fault(p, "a name in " + digits + ": " + name.textContent.trim());
         }
         // Rules 2 and 3: no opaque block.
         const area = box.width * box.height;
@@ -403,7 +398,7 @@ function measure(page) {
         if ((courses.size > 0 && !courses.has(width)) || pendingCourses.size > 1)
           fault(p, "a course drawn at " + width + " px beside another weight");
       }
-      return { plots: plots.length, off_grid: offGridPlots, sections: sectionKinds, values: axisValues, gutters, today, notes, faults };
+      return { plots: plots.length, off_grid: offGridPlots, sections: sectionKinds, values: axisValues, gutters, marks, names, faults };
     },
     { FILL, TYPE, PENDING: [...pending], OFF_GRID, GRID, NARROW_TILE, GUTTER_GAP }
   );
@@ -436,16 +431,16 @@ async function attack(page) {
     Object.entries({ x: "0", y: "0", width: "1000", height: "1000", fill: "#888888", class: "attack-block" }).forEach(([k, v]) => block.setAttribute(k, v));
     svg.appendChild(block);
     second.querySelector("[data-role='plot-course']").style.strokeWidth = "3px";
-    // The day's mark as faint as a hairline, and a box's name in tabular figures.
+    // A mark as faint as a hairline, and a name in tabular figures.
     const mark = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    Object.entries({ x1: "10", x2: "10", y1: "0", y2: "100", class: "chart-plot__mark is-today" }).forEach(([k, v]) => mark.setAttribute(k, v));
+    Object.entries({ x1: "10", x2: "10", y1: "0", y2: "100", class: "chart-plot__mark" }).forEach(([k, v]) => mark.setAttribute(k, v));
     mark.style.stroke = "rgb(228, 232, 239)";
     svg.appendChild(mark);
-    const note = document.createElement("span");
-    note.className = "chart-plot__note";
-    note.style.fontVariantNumeric = "tabular-nums";
-    note.textContent = "Top - Band";
-    first.appendChild(note);
+    const name = document.createElement("span");
+    name.className = "chart-plot__name";
+    name.style.fontVariantNumeric = "tabular-nums";
+    name.textContent = "Top - Band";
+    first.appendChild(name);
     // A legend under the plot's own slot taller than the body leaves.
     const legend = document.createElement("ul");
     legend.className = "attack-legend";
