@@ -115,7 +115,8 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   die Widgets, deren Name oder Satz den eingegebenen Text enthält. Ein Widget
   zu wählen öffnet denselben Dialog wie **Widget hinzufügen** im
   Bearbeitungsmodus (Sprint 46): darin das Widget mit Ihren eigenen Zahlen,
-  in jeder seiner Größen, gelesen in Ihrer Standardansicht über ein Jahr.
+  in jeder seiner Größen, gelesen in Ihrer Standardansicht über ein Jahr oder
+  über den Zeitraum, mit dem das Widget beginnt (**Dips und Crashes**: Max).
   **Hinzufügen** fragt dort, auf welches Ihrer Dashboards: Das Widget kommt
   in der Größe, die Sie ansahen, an den ersten freien Platz des Rasters
   (Zeile für Zeile, von links nach rechts), als ein Schreibvorgang im

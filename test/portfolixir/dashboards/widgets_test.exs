@@ -261,6 +261,39 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     end
   end
 
+  # User story (Sprint 46, the design critic's finding on „Widget hinzufügen“):
+  # As the operator adding a widget that lists what happened over the years,
+  # I want it to begin with all of them where the dashboard shows one,
+  # so that it shows what it promises and not one line of it.
+  #
+  # Acceptance criteria:
+  # - „Dips und Crashes“ begins with its period pinned to Max at „Zeile“ and at
+  #   XL, the two that list the falls; its L and every other kind begin with
+  #   nothing and follow the dashboard.
+  # - An unknown key or size begins with nothing.
+  test "a kind says what a new item of it begins with, by size" do
+    begins =
+      for kind <- Widgets.kinds(),
+          size <- kind.sizes,
+          {:ok, _dimensions} <- [Widgets.dimensions(size)],
+          settings = Widgets.begins_with(kind.key, size),
+          settings != %{},
+          do: {{kind.key, size}, settings}
+
+    assert Map.new(begins) == %{
+             {"crash_chart", "XL"} => %{"period" => "max"},
+             {"crash_chart", "row"} => %{"period" => "max"}
+           }
+
+    for {kind, size} <- [
+          {"crash_chart", "S"},
+          {"crashes", "row"},
+          {:crash_chart, "row"},
+          {nil, nil}
+        ],
+        do: assert(Widgets.begins_with(kind, size) == %{})
+  end
+
   # User story:
   # As the operator reading the app in German,
   # I want each widget's title in the words the boards use,

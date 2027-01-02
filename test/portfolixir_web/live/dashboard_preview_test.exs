@@ -27,6 +27,7 @@ defmodule PortfolixirWeb.DashboardPreviewTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.DatabaseProbe
   alias PortfolixirWeb.Dashboard.PreviewLive
@@ -45,7 +46,7 @@ defmodule PortfolixirWeb.DashboardPreviewTest do
   #
   # Acceptance criteria:
   # - Every kind in every size the grid takes shows, word for word and figure
-  #   for figure, what the same widget shows on a dashboard.
+  #   for figure, what the same widget shows on a dashboard it was added to.
   # - No id of the preview is one of the page's under it, and none stands
   #   twice: a label, a heading or a script finds the one it means.
   # - Nothing is stored and nothing journaled, whatever is looked at.
@@ -66,7 +67,12 @@ defmodule PortfolixirWeb.DashboardPreviewTest do
 
       pages =
         for {layout, n} <- Enum.with_index(every_kind_stacked(), 1),
-            layout = Enum.filter(layout, &({&1["kind"], &1["size"]} in looks)) do
+            layout =
+              for(
+                %{"kind" => kind, "size" => size} = place <- layout,
+                {kind, size} in looks,
+                do: Layout.new_item(kind, size, place)
+              ) do
           {:ok, view, _html} = live(conn, "/dashboards/#{dashboard!("Kinds #{n}", layout).id}")
           view |> settle() |> document()
         end

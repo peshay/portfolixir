@@ -174,6 +174,24 @@ defmodule Portfolixir.Dashboards.Layout do
     do: for(c <- col..(col + width - 1), r <- row..(row + height - 1), do: {c, r})
 
   @doc """
+  A widget newly chosen: the kind `kind` at `size` on the `place`
+  `first_free/2` answers, with the settings its kind begins with
+  (`Portfolixir.Dashboards.Widgets.begins_with/2`). The preview draws this item
+  and the add places it, so what is added is what was looked at. Validates
+  nothing and reads nothing.
+  """
+  @spec new_item(String.t(), String.t(), %{String.t() => pos_integer()}) :: item()
+  def new_item(kind, size, %{"col" => col, "row" => row}) do
+    %{
+      "kind" => kind,
+      "size" => size,
+      "col" => col,
+      "row" => row,
+      "settings" => Widgets.begins_with(kind, size)
+    }
+  end
+
+  @doc """
   `item` at `size`, without the settings only its size before took
   (`Portfolixir.Dashboards.Widgets.settings/2`): a „Wertentwicklung“ made an
   L loses the figure and the level it kept as a section, which the layout

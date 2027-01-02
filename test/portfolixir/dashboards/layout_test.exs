@@ -452,6 +452,39 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     )
   end
 
+  # User story (Sprint 46, the design critic's finding on „Widget hinzufügen“):
+  # As the operator adding a widget from its preview,
+  # I want the item added to be the one I looked at,
+  # so that it stands on the dashboard as I saw it.
+  #
+  # Acceptance criteria:
+  # - A new item has the kind, the size, the place and the settings its kind
+  #   begins with at that size, none for most.
+  # - The validation takes every one as it is.
+  test "a new item begins with the settings of its kind and size" do
+    place = %{"col" => 1, "row" => 7}
+
+    for kind <- Widgets.kinds(),
+        size <- kind.sizes,
+        {:ok, _dimensions} <- [Widgets.dimensions(size)] do
+      item = Layout.new_item(kind.key, size, place)
+      settings = Widgets.begins_with(kind.key, size)
+
+      assert item == %{
+               "kind" => kind.key,
+               "size" => size,
+               "col" => 1,
+               "row" => 7,
+               "settings" => settings
+             }
+
+      assert Layout.validate([item]) == {:ok, [item]}
+    end
+
+    assert Layout.new_item("due", "M", place)["settings"] == %{}
+    assert Layout.new_item("crash_chart", "row", place)["settings"] == %{"period" => "max"}
+  end
+
   # User story:
   # As the operator adding a widget from the catalogue to a dashboard,
   # I want it placed at the first place on the grid where it fits,

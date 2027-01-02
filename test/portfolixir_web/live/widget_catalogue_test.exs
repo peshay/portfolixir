@@ -183,6 +183,7 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
   #   actor; lock_version rises by one; the other dashboard is untouched.
   # - The dialog says where it went and links the dashboard; the widget is
   #   looked at again, so another can be added next.
+  # - A kind that begins with settings of its own is added with them.
   test "„Add“ asks for the dashboard and adds at its first free place, journaled", %{conn: conn} do
     first = dashboard!("Short run", [item("total_value", "S", 1, 1), item("due", "S", 4, 1)])
     second = dashboard!("Long run", [])
@@ -220,7 +221,18 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
     view |> element("#widget-add-kind-due") |> render_click()
     press(view, "add-widget")
     add_to(view, second)
-    assert [%{"kind" => "due", "col" => 1, "row" => 1}] = stored(second).layout
+
+    assert [%{"kind" => "due", "col" => 1, "row" => 1, "settings" => none}] =
+             stored(second).layout
+
+    assert none == %{}
+
+    view |> element("#widget-add-kind-crash_chart") |> render_click()
+    press(view, "add-widget")
+    add_to(view, second)
+
+    assert %{"size" => "row", "settings" => %{"period" => "max"}} =
+             List.last(stored(second).layout)
   end
 
   # User story:

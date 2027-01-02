@@ -11,7 +11,8 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
     * **The look**: the chosen kind drawn by
       `PortfolixirWeb.Dashboard.PreviewLive` with the instance's own figures, in
       the size it opens in, and a switch for its other sizes. Beside the
-      switch stands how much of the dashboard's width the size takes.
+      switch stands how much of the dashboard's width the size takes, and the
+      period the widget begins with where that is not the dashboard's.
     * From 900 px of window the two stand side by side; under it they are two
       steps, and ‹ leads back to the choice.
 
@@ -362,6 +363,7 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
     assigns =
       assign(assigns,
         sizes: Edit.grid_sizes(assigns.kind),
+        period: Widgets.begins_with(assigns.kind, assigns.size)["period"],
         columns: assigns.size |> Widgets.dimensions() |> elem(1) |> elem(0)
       )
 
@@ -389,6 +391,9 @@ defmodule PortfolixirWeb.Dashboard.AddDialog do
         <span class="widget-add__width widget-add__width--grid"><%= width(@size, @columns) %></span>
         <span class="widget-add__width widget-add__width--column"><%= narrow_width(@size, @columns) %></span>
       </div>
+      <%!-- A period of its own (the registry's `begins_with`): the pin the
+           widget's head draws, in words, since it is not the dashboard's. --%>
+      <span :if={@period} class="widget-add__period" data-role="add-period"><AppShell.icon name={:pin} size={12} /><%= gettext("own period: %{period}", period: Widget.period_label(@period)) %></span>
     </div>
     """
   end

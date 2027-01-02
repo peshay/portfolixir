@@ -147,11 +147,11 @@ defmodule PortfolixirWeb.WidgetsLive do
 
   defp reread(adding, note), do: %{adding | dashboards: Dashboards.list_dashboards(), note: note}
 
-  # The kind looked at, in its size, at the first free place of `layout`.
+  # The kind looked at, in its size and as it begins, at the first free place of
+  # `layout`.
   defp placed(%{kind: kind, size: size}, layout) do
-    with {:ok, place} <- Layout.first_free(layout, size) do
-      {:ok, Map.merge(%{"kind" => kind, "size" => size, "settings" => %{}}, place)}
-    end
+    with {:ok, place} <- Layout.first_free(layout, size),
+         do: {:ok, Layout.new_item(kind, size, place)}
   end
 
   @impl true

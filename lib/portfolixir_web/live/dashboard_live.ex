@@ -6818,9 +6818,11 @@ defmodule PortfolixirWeb.DashboardLive do
   @preview_uid "-preview"
 
   @doc """
-  The page's state for one unstored widget: `kind` at `size`, under the
-  dashboard's period and its view (`scope`, a view's id or nil for
-  Everything). Its reads start as the dashboard's do.
+  The page's state for one unstored widget: `kind` at `size`, as adding it
+  would place it (`Portfolixir.Dashboards.Layout.new_item/3`), under the
+  dashboard's period, where the kind begins with none of its own, and its view
+  (`scope`, a view's id or nil for Everything). Its reads start as the
+  dashboard's do.
   """
   @spec assign_preview(Phoenix.LiveView.Socket.t(), %{
           kind: String.t(),
@@ -6829,7 +6831,7 @@ defmodule PortfolixirWeb.DashboardLive do
           period: String.t()
         }) :: Phoenix.LiveView.Socket.t()
   def assign_preview(socket, %{kind: kind, size: size, scope: scope, period: period}) do
-    item = %{"kind" => kind, "size" => size, "col" => 1, "row" => 1, "settings" => %{}}
+    item = Layout.new_item(kind, size, %{"col" => 1, "row" => 1})
     board = %{key: {:preview, kind}, template: nil, dashboard: nil, layout: [item], path: "/"}
 
     {:ok, socket} = mount(%{}, %{}, socket)

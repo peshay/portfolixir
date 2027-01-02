@@ -555,15 +555,17 @@ defmodule PortfolixirWeb.Dashboard.Edit do
 
   @doc """
   Adds the kind `kind` in `size` at the first free place, row by row, column
-  by column; `:error` for a size the kind does not take on the grid.
+  by column, with the settings the kind begins with
+  (`Portfolixir.Dashboards.Layout.new_item/3`); `:error` for a size the kind
+  does not take on the grid.
   """
   @spec add(t(), term(), term()) :: step()
   def add(%__MODULE__{} = edit, kind, size) do
     with {:ok, registered} <- Widgets.fetch(kind),
          true <- size in grid_sizes(registered.key) do
       case Layout.first_free(edit.layout, size) do
-        {:ok, %{"col" => col, "row" => row}} ->
-          added(edit, registered.key, size, {col, row})
+        {:ok, place} ->
+          added(edit, Layout.new_item(registered.key, size, place))
 
         {:error, :too_many_items} ->
           {:refused,
@@ -630,8 +632,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     end
   end
 
-  defp added(edit, kind, size, {col, row}) do
-    item = %{"kind" => kind, "size" => size, "col" => col, "row" => row, "settings" => %{}}
+  defp added(edit, item) do
     key = edit.next_key
     grown = %{edit | keys: edit.keys ++ [key], next_key: key + 1}
 
@@ -640,10 +641,10 @@ defmodule PortfolixirWeb.Dashboard.Edit do
         {:ok, next,
          with_moved(
            gettext("%{widget} added at column %{col}, row %{row}, size %{size}",
-             widget: Widgets.title(kind),
-             col: col,
-             row: row,
-             size: Widget.size_label(size)
+             widget: Widgets.title(item["kind"]),
+             col: item["col"],
+             row: item["row"],
+             size: Widget.size_label(item["size"])
            ),
            next
          ), key}
