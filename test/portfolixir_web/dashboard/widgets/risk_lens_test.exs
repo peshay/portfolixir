@@ -259,13 +259,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
   # Acceptance criteria:
   # - Each row: the asset class, the weight and the read's severity, then the
   #   weight and the threshold in percent as drawn, 7 and 10 for a single name
-  #   and 25 for an ETF, and the words of the mark. Every bar and stroke
+  #   and 25 for an ETF, and the words of the mark, which differ where its
+  #   colour does: above 10 % it is the upper threshold. Every bar and stroke
   #   stands on one scale, which ends a twentieth above the largest.
   test "a largest name is marked with the threshold it is above or below" do
     rows = [
       {"etf", "35", "warn", {"35.0", "25", "above the threshold", "95.24%", "68.03%"}},
       {"etf", "24.94", "ok", {"24.9", "25", "below the threshold", "67.86%", "68.03%"}},
-      {"equity", "10.4", "hard", {"10.4", "10", "above the threshold", "28.3%", "27.21%"}},
+      {"equity", "10.4", "hard", {"10.4", "10", "above the upper threshold", "28.3%", "27.21%"}},
       {"equity", "9", "warn", {"9.0", "7", "above the threshold", "24.49%", "19.05%"}},
       {"equity", "6", "ok", {"6.0", "7", "below the threshold", "16.33%", "19.05%"}}
     ]

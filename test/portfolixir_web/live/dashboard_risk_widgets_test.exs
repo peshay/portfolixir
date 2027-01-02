@@ -189,9 +189,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
         end
 
       assert Enum.map(drawn, &elem(&1, 0)) == [
-               {"Nordic Grid AB", "Equity above the threshold", "10"},
+               {"Nordic Grid AB", "Equity above the upper threshold", "10"},
                {"Welt Index ETF", "ETF above the threshold", "25"},
-               {"Helios Solar SE", "Equity above the threshold", "10"},
+               {"Helios Solar SE", "Equity above the upper threshold", "10"},
                {"Fjord Freight ASA", "Equity below the threshold", "7"}
              ]
 

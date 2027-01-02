@@ -19,7 +19,7 @@ msgstr ""
 msgid "Cash account created"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6811
+#: lib/portfolixir_web/live/dashboard_live.ex:6821
 #: lib/portfolixir_web/live/journal/row.ex:198
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:349
 #, elixir-autogen
@@ -125,7 +125,7 @@ msgstr ""
 msgid "Depot"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6815
+#: lib/portfolixir_web/live/dashboard_live.ex:6825
 #: lib/portfolixir_web/live/imports_live.ex:376
 #: lib/portfolixir_web/live/imports_live.ex:1305
 #: lib/portfolixir_web/live/journal/row.ex:199
@@ -341,7 +341,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/dips.ex:285
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:599
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:1580
-#: lib/portfolixir_web/live/dashboard_live.ex:6807
+#: lib/portfolixir_web/live/dashboard_live.ex:6817
 #: lib/portfolixir_web/live/imports_live.ex:366
 #: lib/portfolixir_web/live/imports_live.ex:1297
 #: lib/portfolixir_web/live/journal/row.ex:200
@@ -364,7 +364,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:183
 #: lib/portfolixir_web/live/dashboard/widgets/realized_gains.ex:228
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:202
-#: lib/portfolixir_web/live/dashboard_live.ex:5773
+#: lib/portfolixir_web/live/dashboard_live.ex:5783
 #: lib/portfolixir_web/live/journal/row.ex:87
 #: lib/portfolixir_web/live/news_live.ex:429
 #: lib/portfolixir_web/live/news_live.ex:492
@@ -442,7 +442,7 @@ msgid "Transaction recorded"
 msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:633
-#: lib/portfolixir_web/live/dashboard_live.ex:6819
+#: lib/portfolixir_web/live/dashboard_live.ex:6829
 #: lib/portfolixir_web/live/securities/bond_strip.ex:332
 #: lib/portfolixir_web/live/securities_live.ex:1909
 #: lib/portfolixir_web/live/securities_live.ex:4613
@@ -770,7 +770,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1046
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:417
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:218
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:206
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:218
 #: lib/portfolixir_web/live/securities/filter_popover.ex:89
 #: lib/portfolixir_web/live/securities/filter_popover.ex:102
 #: lib/portfolixir_web/live/securities_live.ex:2053
@@ -1902,7 +1902,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:2071
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:824
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:515
-#: lib/portfolixir_web/live/dashboard_live.ex:6233
+#: lib/portfolixir_web/live/dashboard_live.ex:6243
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:897
 #: lib/portfolixir_web/policy_rule_label.ex:30
 #, elixir-autogen
@@ -1956,7 +1956,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:975
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:2015
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:722
-#: lib/portfolixir_web/live/dashboard_live.ex:4833
+#: lib/portfolixir_web/live/dashboard_live.ex:4836
 #: lib/portfolixir_web/live/journal/row.ex:110
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:890
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:894
@@ -1990,9 +1990,9 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:644
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1004
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:591
-#: lib/portfolixir_web/live/dashboard_live.ex:4840
-#: lib/portfolixir_web/live/dashboard_live.ex:6118
-#: lib/portfolixir_web/live/dashboard_live.ex:6119
+#: lib/portfolixir_web/live/dashboard_live.ex:4843
+#: lib/portfolixir_web/live/dashboard_live.ex:6128
+#: lib/portfolixir_web/live/dashboard_live.ex:6129
 #: lib/portfolixir_web/policy_rule_label.ex:19
 #, elixir-autogen
 msgid "Drift"
@@ -2042,7 +2042,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:514
 #: lib/portfolixir_web/live/dashboard/widget.ex:371
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:373
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:370
 #: lib/portfolixir_web/live/securities_live.ex:8082
 #, elixir-autogen
 msgid "1Y"
@@ -3157,9 +3157,9 @@ msgstr ""
 #: lib/portfolixir_web/live/risk_live.ex:307
 #: lib/portfolixir_web/live/snapshots_live.ex:396
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1381
-#: lib/portfolixir_web/live/dashboard_live.ex:5484
-#: lib/portfolixir_web/live/dashboard_live.ex:6218
 #: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:258
+#: lib/portfolixir_web/live/dashboard_live.ex:5494
+#: lib/portfolixir_web/live/dashboard_live.ex:6228
 #, elixir-autogen, elixir-format
 msgid "Everything"
 msgstr ""
@@ -3221,7 +3221,7 @@ msgstr ""
 msgid "Seeded"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6805
+#: lib/portfolixir_web/live/dashboard_live.ex:6815
 #, elixir-autogen, elixir-format
 msgid "Setup counts"
 msgstr ""
@@ -4688,7 +4688,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:358
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:324
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:1350
-#: lib/portfolixir_web/live/dashboard_live.ex:5465
+#: lib/portfolixir_web/live/dashboard_live.ex:5475
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:136
 #, elixir-autogen, elixir-format
 msgid "computing"
@@ -4740,13 +4740,13 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:332
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:1454
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:1508
-#: lib/portfolixir_web/live/dashboard_live.ex:5514
+#: lib/portfolixir_web/live/dashboard_live.ex:5524
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:126
 #, elixir-autogen, elixir-format
 msgid "Computation failed. Reload retries."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5442
+#: lib/portfolixir_web/live/dashboard_live.ex:5452
 #, elixir-autogen, elixir-format
 msgid "Last known value —"
 msgstr ""
@@ -4767,14 +4767,14 @@ msgstr ""
 msgid "Retry logo lookup for all"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6526
+#: lib/portfolixir_web/live/dashboard_live.ex:6536
 #, elixir-autogen, elixir-format
 msgid "one without a logo"
 msgid_plural "%{count} without a logo"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6509
+#: lib/portfolixir_web/live/dashboard_live.ex:6519
 #, elixir-autogen, elixir-format
 msgid "one without an asset class"
 msgid_plural "%{count} without an asset class"
@@ -4819,17 +4819,17 @@ msgstr ""
 msgid "Set balances on Accounts & depots"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6197
+#: lib/portfolixir_web/live/dashboard_live.ex:6207
 #, elixir-autogen, elixir-format
 msgid "View %{view} · plan “%{plan}” on %{tree}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6205
+#: lib/portfolixir_web/live/dashboard_live.ex:6215
 #, elixir-autogen, elixir-format
 msgid "View %{view} · several active plans on %{tree}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6190
+#: lib/portfolixir_web/live/dashboard_live.ex:6200
 #, elixir-autogen, elixir-format
 msgid "View %{view} — no active plan on %{tree}"
 msgstr ""
@@ -5150,7 +5150,7 @@ msgid "The position targets steer in %{categories}: their sum overrides the stor
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/realized_gains.ex:327
-#: lib/portfolixir_web/live/dashboard_live.ex:5733
+#: lib/portfolixir_web/live/dashboard_live.ex:5743
 #, elixir-autogen, elixir-format
 msgid "No closed sales booked yet."
 msgstr ""
@@ -6097,7 +6097,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:194
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:399
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:451
-#: lib/portfolixir_web/live/dashboard_live.ex:5569
+#: lib/portfolixir_web/live/dashboard_live.ex:5579
 #, elixir-autogen, elixir-format
 msgid "Cash quote"
 msgstr ""
@@ -6116,10 +6116,10 @@ msgstr ""
 msgid "Reset"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:485
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:495
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:509
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:515
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:487
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:497
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:511
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:517
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:700
 #: lib/portfolixir_web/live/securities/bond_strip.ex:285
 #: lib/portfolixir_web/live/securities_live.ex:5396
@@ -6348,7 +6348,7 @@ msgstr ""
 msgid "Transaction updated"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:439
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:441
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:586
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:454
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:471
@@ -6513,9 +6513,9 @@ msgstr ""
 msgid "Volatility"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4677
-#: lib/portfolixir_web/live/dashboard_live.ex:5397
-#: lib/portfolixir_web/live/dashboard_live.ex:5417
+#: lib/portfolixir_web/live/dashboard_live.ex:4686
+#: lib/portfolixir_web/live/dashboard_live.ex:5407
+#: lib/portfolixir_web/live/dashboard_live.ex:5427
 #, elixir-autogen, elixir-format
 msgid "no position"
 msgstr ""
@@ -6525,8 +6525,8 @@ msgstr ""
 msgid "no window measured"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:315
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:551
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:312
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:548
 #: lib/portfolixir_web/live/securities/bond_strip.ex:266
 #: lib/portfolixir_web/live/securities_live.ex:4510
 #: lib/portfolixir_web/live/securities_live.ex:4541
@@ -6596,14 +6596,14 @@ msgstr ""
 msgid "No classification trees yet."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:648
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:645
 #, elixir-autogen, elixir-format
 msgid "%{count} of %{required} observations"
 msgid_plural "%{count} of %{required} observations"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:248
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:245
 #, elixir-autogen, elixir-format
 msgid "0 · low below %{low} · %{high} and above concentrated · 10,000"
 msgstr ""
@@ -6624,13 +6624,13 @@ msgstr ""
 msgid "Concentration and movement · view: %{view}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:314
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:311
 #, elixir-autogen, elixir-format
 msgid "Correlation"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:156
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:308
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:305
 #, elixir-autogen, elixir-format
 msgid "Correlations"
 msgstr ""
@@ -6640,20 +6640,20 @@ msgstr ""
 msgid "Largest single names"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:322
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:319
 #, elixir-autogen, elixir-format
 msgid "Left out, no stored exchange-rate path: %{names}"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:141
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:373
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:378
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:370
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:375
 #, elixir-autogen, elixir-format
 msgid "Max. drawdown"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:367
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:534
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:531
 #: lib/portfolixir_web/live/risk_live.ex:154
 #, elixir-autogen, elixir-format
 msgid "No portfolio yet — risk is measured over holdings, and there are none."
@@ -6664,36 +6664,36 @@ msgstr ""
 msgid "No valued position in this view."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:317
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:314
 #, elixir-autogen, elixir-format
 msgid "Observations"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:309
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:306
 #, elixir-autogen, elixir-format
 msgid "Pair"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:294
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:291
 #, elixir-autogen, elixir-format
 msgid "Pearson correlation of daily returns over one year between the %{count} largest position, only on days both closed; at least %{required} shared observations per pair."
 msgid_plural "Pearson correlation of daily returns over one year between the %{count} largest positions, only on days both closed; at least %{required} shared observations per pair."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:301
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:298
 #, elixir-autogen, elixir-format
 msgid "Pearson correlation of daily returns over one year, only on days both closed; at least %{required} shared observations per pair."
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:149
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:387
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:637
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:384
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:634
 #, elixir-autogen, elixir-format
 msgid "Risk-adjusted return"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:287
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:284
 #, elixir-autogen, elixir-format
 msgid "Show the correlations of the largest positions"
 msgstr ""
@@ -6708,50 +6708,50 @@ msgstr ""
 msgid "Weight"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:671
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:674
 #, elixir-autogen, elixir-format
 msgid "concentrated"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:616
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:613
 #, elixir-autogen, elixir-format
 msgid "fewer than two names"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:669
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:672
 #, elixir-autogen, elixir-format
 msgid "low"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:670
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:673
 #, elixir-autogen, elixir-format
 msgid "moderate"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:585
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:582
 #, elixir-autogen, elixir-format
 msgid "not recovered"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:584
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:581
 #, elixir-autogen, elixir-format
 msgid "recovered %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:565
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:637
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:562
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:634
 #, elixir-autogen, elixir-format
 msgid "undefined — volatility is 0"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:569
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:566
 #, elixir-autogen, elixir-format
 msgid "1 year · %{count} observation · min. %{required}"
 msgid_plural "1 year · %{count} observations · min. %{required}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:606
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:603
 #, elixir-autogen, elixir-format
 msgid "highest of %{count} pair · 1 year"
 msgid_plural "highest of %{count} pairs · 1 year"
@@ -6829,7 +6829,7 @@ msgstr ""
 msgid "met"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6214
+#: lib/portfolixir_web/live/dashboard_live.ex:6224
 #: lib/portfolixir_web/policy_rule_label.ex:61
 #, elixir-autogen, elixir-format
 msgid "no active plan"
@@ -7114,7 +7114,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:287
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:1151
-#: lib/portfolixir_web/live/dashboard_live.ex:5377
+#: lib/portfolixir_web/live/dashboard_live.ex:5380
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:647
 #: lib/portfolixir_web/live/risk/policy_rule_format.ex:64
 #, elixir-autogen, elixir-format
@@ -9243,7 +9243,7 @@ msgstr[1] ""
 msgid "Closed trades"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5742
+#: lib/portfolixir_web/live/dashboard_live.ex:5752
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the closed trades."
 msgstr ""
@@ -9273,13 +9273,13 @@ msgid "not annualized, under one year of holding"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/realized_gains.ex:249
-#: lib/portfolixir_web/live/dashboard_live.ex:5766
+#: lib/portfolixir_web/live/dashboard_live.ex:5776
 #: lib/portfolixir_web/live/securities/bond_strip.ex:132
 #, elixir-autogen, elixir-format
 msgid "p. a."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5783
+#: lib/portfolixir_web/live/dashboard_live.ex:5793
 #, elixir-autogen, elixir-format
 msgid "sold %{date}"
 msgstr ""
@@ -10762,12 +10762,12 @@ msgid_plural "%{count} held positions with no price — %{names}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6087
+#: lib/portfolixir_web/live/dashboard_live.ex:6097
 #, elixir-autogen, elixir-format
 msgid "Not in the total: %{groups}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6088
+#: lib/portfolixir_web/live/dashboard_live.ex:6098
 #, elixir-autogen, elixir-format
 msgid "Not in the total: %{groups}"
 msgstr ""
@@ -11020,7 +11020,7 @@ msgstr ""
 msgid "no quantity after: a different ratio is booked on this day"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5440
+#: lib/portfolixir_web/live/dashboard_live.ex:5450
 #, elixir-autogen, elixir-format
 msgid "year to date"
 msgstr ""
@@ -11426,7 +11426,7 @@ msgstr ""
 msgid "no annualized return, no cost basis"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5789
+#: lib/portfolixir_web/live/dashboard_live.ex:5799
 #: lib/portfolixir_web/live/securities_live.ex:2931
 #, elixir-autogen, elixir-format
 msgid "no cost basis"
@@ -11458,7 +11458,7 @@ msgid_plural "%{count} held positions are valued at quotes that do not match the
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6557
+#: lib/portfolixir_web/live/dashboard_live.ex:6567
 #, elixir-autogen, elixir-format
 msgid "one held security whose quotes do not match its bookings"
 msgid_plural "%{count} held securities whose quotes do not match their bookings"
@@ -12045,7 +12045,7 @@ msgstr ""
 msgid "— the set balance of %{date} holds %{account}'s balance"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5973
+#: lib/portfolixir_web/live/dashboard_live.ex:5983
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes has no figure in the sale's currency — is left out of the trades: %{securities}."
 msgid_plural "%{count} sales not convertible — a buy each closes has no figure in its sale's currency — are left out of the trades: %{securities}."
@@ -12245,14 +12245,14 @@ msgstr ""
 msgid "not convertible, the sale priced in %{currency}, neither the security's nor its account's currency"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6563
+#: lib/portfolixir_web/live/dashboard_live.ex:6573
 #, elixir-autogen, elixir-format
 msgid "— so its value in the total above, or its cost, is wrong"
 msgid_plural "— so their value in the total above, or their cost, is wrong"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5979
+#: lib/portfolixir_web/live/dashboard_live.ex:5989
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes has no figure in the sale's currency — is left out of the trades: %{securities}"
 msgid_plural "%{count} sales not convertible — a buy each closes has no figure in its sale's currency — are left out of the trades: %{securities}"
@@ -12551,14 +12551,14 @@ msgstr ""
 msgid "no ISIN"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5901
+#: lib/portfolixir_web/live/dashboard_live.ex:5911
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — it or a buy it closes is priced in a currency that is neither the security's nor its account's — is left out of the trades: %{securities}"
 msgid_plural "%{count} sales not convertible — each or a buy it closes is priced in a currency that is neither the security's nor its account's — are left out of the trades: %{securities}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5895
+#: lib/portfolixir_web/live/dashboard_live.ex:5905
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — it or a buy it closes is priced in a currency that is neither the security's nor its account's — is left out of the trades: %{securities}."
 msgid_plural "%{count} sales not convertible — each or a buy it closes is priced in a currency that is neither the security's nor its account's — are left out of the trades: %{securities}."
@@ -12599,28 +12599,28 @@ msgstr ""
 msgid "not convertible, a buy paid in another currency than %{currency}, the sale's"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5939
+#: lib/portfolixir_web/live/dashboard_live.ex:5949
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes has an amount of zero, which the rate backfill does not complete — is left out of the trades: %{securities}"
 msgid_plural "%{count} sales not convertible — a buy each closes has an amount of zero, which the rate backfill does not complete — are left out of the trades: %{securities}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5933
+#: lib/portfolixir_web/live/dashboard_live.ex:5943
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes has an amount of zero, which the rate backfill does not complete — is left out of the trades: %{securities}."
 msgid_plural "%{count} sales not convertible — a buy each closes has an amount of zero, which the rate backfill does not complete — are left out of the trades: %{securities}."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5920
+#: lib/portfolixir_web/live/dashboard_live.ex:5930
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes was paid in another currency than the sale's, which no stored figure bridges — is left out of the trades: %{securities}"
 msgid_plural "%{count} sales not convertible — a buy each closes was paid in another currency than its sale's, which no stored figure bridges — are left out of the trades: %{securities}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5914
+#: lib/portfolixir_web/live/dashboard_live.ex:5924
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes was paid in another currency than the sale's, which no stored figure bridges — is left out of the trades: %{securities}."
 msgid_plural "%{count} sales not convertible — a buy each closes was paid in another currency than its sale's, which no stored figure bridges — are left out of the trades: %{securities}."
@@ -12918,7 +12918,7 @@ msgid_plural "Already imported into portfolio “%{portfolio}”: %{count} entri
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:579
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:576
 #, elixir-autogen, elixir-format
 msgid "no decline in the period"
 msgstr ""
@@ -12984,17 +12984,17 @@ msgstr ""
 msgid "start value: the close of the day before the period"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4646
+#: lib/portfolixir_web/live/dashboard_live.ex:4654
 #, elixir-autogen, elixir-format
 msgid "A date given as a range or a month counts as due when any day it could fall on is inside the horizon."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4651
+#: lib/portfolixir_web/live/dashboard_live.ex:4659
 #, elixir-autogen, elixir-format
 msgid "Dated facts about any security in the catalog — held or not — falling in the next %{days} days."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5709
+#: lib/portfolixir_web/live/dashboard_live.ex:5719
 #, elixir-autogen, elixir-format
 msgid "The most recently closed · result in %{currency} · FIFO across every depot, whatever the view"
 msgid_plural "The %{count} most recently closed · result in %{currency} · FIFO across every depot, whatever the view"
@@ -13002,7 +13002,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/realized_gains.ex:103
-#: lib/portfolixir_web/live/dashboard_live.ex:5701
+#: lib/portfolixir_web/live/dashboard_live.ex:5711
 #: lib/portfolixir_web/live/securities_live.ex:2628
 #, elixir-autogen, elixir-format
 msgid "p. a. only from 365 days of holding and only where a rate solves the flows"
@@ -13076,14 +13076,14 @@ msgid_plural "%{count} sales with no stored rate"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5855
-#: lib/portfolixir_web/live/dashboard_live.ex:5883
+#: lib/portfolixir_web/live/dashboard_live.ex:5865
+#: lib/portfolixir_web/live/dashboard_live.ex:5893
 #, elixir-autogen, elixir-format
 msgid "Left out of the trades: %{counts}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6020
-#: lib/portfolixir_web/live/dashboard_live.ex:6070
+#: lib/portfolixir_web/live/dashboard_live.ex:6030
+#: lib/portfolixir_web/live/dashboard_live.ex:6080
 #, elixir-autogen, elixir-format
 msgid "Not in the total: %{counts}."
 msgstr ""
@@ -13149,7 +13149,7 @@ msgstr ""
 msgid "from its figures: %{amount}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6634
+#: lib/portfolixir_web/live/dashboard_live.ex:6644
 #, elixir-autogen, elixir-format
 msgid "— so the cash balance and the cost read different amounts"
 msgstr ""
@@ -13166,7 +13166,7 @@ msgstr[1] ""
 msgid "settlement amount at its own rate %{rate}: %{amount}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6643
+#: lib/portfolixir_web/live/dashboard_live.ex:6653
 #, elixir-autogen, elixir-format
 msgid "one cross-currency buy or sell with a rate and no cash amount"
 msgid_plural "%{count} cross-currency buys or sells with a rate and no cash amount"
@@ -13178,7 +13178,7 @@ msgstr[1] ""
 msgid "the ledger books quantity × price with fees and taxes, in the security's currency, as the account's cash, and never applies the rate. Enter the settlement amount in the booking form (Edit): the amount before fees and taxes, from which the form books the cash; backfilling rates does not change these bookings. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6649
+#: lib/portfolixir_web/live/dashboard_live.ex:6659
 #, elixir-autogen, elixir-format
 msgid "— it books quantity × price to the account unconverted"
 msgid_plural "— they book quantity × price to the account unconverted"
@@ -13202,14 +13202,14 @@ msgstr[1] ""
 msgid "There the FIFO lots are split and the holding is not. Record the split again with the same date and ratio (“Record split” on the security): it adds only the missing rows. If the split is wrong, delete the whole split. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6662
+#: lib/portfolixir_web/live/dashboard_live.ex:6672
 #, elixir-autogen, elixir-format
 msgid "one split missing a portfolio that held the security"
 msgid_plural "%{count} splits each missing a portfolio that held the security"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6667
+#: lib/portfolixir_web/live/dashboard_live.ex:6677
 #, elixir-autogen, elixir-format
 msgid "— there the lots are split and the holding is not"
 msgstr ""
@@ -13771,7 +13771,7 @@ msgstr ""
 msgid "Evaluated on read, as of %{date}, on the steerable basis of the view “%{view}”."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:280
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:277
 #, elixir-autogen, elixir-format
 msgid "No cap configured — there is nothing to exceed."
 msgstr ""
@@ -14290,7 +14290,7 @@ msgstr ""
 msgid "running"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4683
+#: lib/portfolixir_web/live/dashboard_live.ex:5386
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:634
 #, elixir-autogen, elixir-format
 msgid "until %{date}"
@@ -14569,7 +14569,7 @@ msgid "No values in this period."
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:219
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:217
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:214
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:402
 #, elixir-autogen, elixir-format
 msgid "Share"
@@ -15906,7 +15906,7 @@ msgstr ""
 msgid "no comparison: no crash benchmark chosen"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:444
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:446
 #: lib/portfolixir_web/live/risk/crash_section.ex:857
 #: lib/portfolixir_web/live/risk/crash_section.ex:1001
 #: lib/portfolixir_web/live/risk/crash_section.ex:1061
@@ -16097,56 +16097,56 @@ msgstr[1] ""
 msgid "— choose —"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5654
+#: lib/portfolixir_web/live/dashboard_live.ex:5664
 #, elixir-autogen, elixir-format
 msgid "%{count} in the catalog"
 msgid_plural "%{count} in the catalog"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6538
+#: lib/portfolixir_web/live/dashboard_live.ex:6548
 #, elixir-autogen, elixir-format
 msgid "one held bond priced on two scales"
 msgid_plural "%{count} held bonds priced on two scales"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6581
+#: lib/portfolixir_web/live/dashboard_live.ex:6591
 #, elixir-autogen, elixir-format
 msgid "one held security whose provider reports another currency than its own"
 msgid_plural "%{count} held securities whose provider reports another currency than their own"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6521
+#: lib/portfolixir_web/live/dashboard_live.ex:6531
 #, elixir-autogen, elixir-format
 msgid "one held security without a logo"
 msgid_plural "%{count} held securities without a logo"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6489
+#: lib/portfolixir_web/live/dashboard_live.ex:6499
 #, elixir-autogen, elixir-format
 msgid "one held security without a quote in 7 days"
 msgid_plural "%{count} held securities without a quote in 7 days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6504
+#: lib/portfolixir_web/live/dashboard_live.ex:6514
 #, elixir-autogen, elixir-format
 msgid "one held security without an asset class"
 msgid_plural "%{count} held securities without an asset class"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6544
+#: lib/portfolixir_web/live/dashboard_live.ex:6554
 #, elixir-autogen, elixir-format
 msgid "— it counts a hundredfold too high or too low in the total above"
 msgid_plural "— each counts a hundredfold too high or too low in the total above"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6587
+#: lib/portfolixir_web/live/dashboard_live.ex:6597
 #, elixir-autogen, elixir-format
 msgid "— its quotes may be stored in the wrong currency, so its value in the total above is wrong"
 msgid_plural "— their quotes may be stored in the wrong currency, so their value in the total above is wrong"
@@ -17252,7 +17252,7 @@ msgstr ""
 msgid "Dashboard"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4727
+#: lib/portfolixir_web/live/dashboard_live.ex:4730
 #, elixir-autogen, elixir-format
 msgid "Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target is not listed."
 msgstr ""
@@ -17262,7 +17262,7 @@ msgstr ""
 msgid "Each set is counted over the held securities, by the rule the list its link opens applies; the catalogue's count follows where it differs. The ledger's checks count bookings."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5696
+#: lib/portfolixir_web/live/dashboard_live.ex:5706
 #, elixir-autogen, elixir-format
 msgid "Every depot, whatever the view"
 msgstr ""
@@ -17353,63 +17353,63 @@ msgstr ""
 msgid "This dashboard was changed elsewhere and is shown as stored; the period was not set."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6363
+#: lib/portfolixir_web/live/dashboard_live.ex:6373
 #, elixir-autogen, elixir-format
 msgid "%{count} bond on two price scales"
 msgid_plural "%{count} bonds on two price scales"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6397
+#: lib/portfolixir_web/live/dashboard_live.ex:6407
 #, elixir-autogen, elixir-format
 msgid "%{count} booking with a rate and no cash"
 msgid_plural "%{count} bookings with a rate and no cash"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6389
+#: lib/portfolixir_web/live/dashboard_live.ex:6399
 #, elixir-autogen, elixir-format
 msgid "%{count} booking with mismatched cash"
 msgid_plural "%{count} bookings with mismatched cash"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6404
+#: lib/portfolixir_web/live/dashboard_live.ex:6414
 #, elixir-autogen, elixir-format
 msgid "%{count} incomplete split"
 msgid_plural "%{count} incomplete splits"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6374
+#: lib/portfolixir_web/live/dashboard_live.ex:6384
 #, elixir-autogen, elixir-format
 msgid "%{count} quote currency in doubt"
 msgid_plural "%{count} quote currencies in doubt"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6349
+#: lib/portfolixir_web/live/dashboard_live.ex:6359
 #, elixir-autogen, elixir-format
 msgid "%{count} quote older than 7 days"
 msgid_plural "%{count} quotes older than 7 days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6367
+#: lib/portfolixir_web/live/dashboard_live.ex:6377
 #, elixir-autogen, elixir-format
 msgid "%{count} quote series against its bookings"
 msgid_plural "%{count} quote series against their bookings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6360
+#: lib/portfolixir_web/live/dashboard_live.ex:6370
 #, elixir-autogen, elixir-format
 msgid "%{count} security without a logo"
 msgid_plural "%{count} securities without a logo"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6353
+#: lib/portfolixir_web/live/dashboard_live.ex:6363
 #, elixir-autogen, elixir-format
 msgid "%{count} security without an asset class"
 msgid_plural "%{count} securities without an asset class"
@@ -17485,7 +17485,7 @@ msgstr ""
 msgid "No snapshot yet."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4660
+#: lib/portfolixir_web/live/dashboard_live.ex:4668
 #, elixir-autogen, elixir-format
 msgid "Nothing due in the next %{days} days."
 msgstr ""
@@ -17507,7 +17507,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:184
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:218
-#: lib/portfolixir_web/live/dashboard_live.ex:5608
+#: lib/portfolixir_web/live/dashboard_live.ex:5618
 #, elixir-autogen, elixir-format
 msgid "TTWROR · %{period}"
 msgstr ""
@@ -17953,14 +17953,14 @@ msgstr ""
 msgid "Ranking"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4773
+#: lib/portfolixir_web/live/dashboard_live.ex:4776
 #, elixir-autogen, elixir-format
 msgid "category"
 msgid_plural "categories"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4641
+#: lib/portfolixir_web/live/dashboard_live.ex:4649
 #, elixir-autogen, elixir-format
 msgctxt "dashboard widget"
 msgid "+%{count} more"
@@ -17997,7 +17997,7 @@ msgstr ""
 msgid "a dashboard holds at most 40 widgets"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5551
+#: lib/portfolixir_web/live/dashboard_live.ex:5561
 #, elixir-autogen, elixir-format
 msgid "Result · %{period}"
 msgstr ""
@@ -18294,8 +18294,8 @@ msgid "as today's start page"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:211
-#: lib/portfolixir_web/live/dashboard_live.ex:4862
 #: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:182
+#: lib/portfolixir_web/live/dashboard_live.ex:4865
 #, elixir-autogen, elixir-format
 msgid "%{count} more in the list"
 msgid_plural "%{count} more in the list"
@@ -18310,6 +18310,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:171
 #: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:177
 #: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:190
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:191
 #, elixir-autogen, elixir-format
 msgid "Distance"
 msgstr ""
@@ -18427,7 +18428,7 @@ msgstr ""
 msgid "Check securities →"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6453
+#: lib/portfolixir_web/live/dashboard_live.ex:6463
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "%{count} attention"
@@ -18435,7 +18436,7 @@ msgid_plural "%{count} attention"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6450
+#: lib/portfolixir_web/live/dashboard_live.ex:6460
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "%{count} problem"
@@ -18443,19 +18444,19 @@ msgid_plural "%{count} problems"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6459
+#: lib/portfolixir_web/live/dashboard_live.ex:6469
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "Attention"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6460
+#: lib/portfolixir_web/live/dashboard_live.ex:6470
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "Note"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6458
+#: lib/portfolixir_web/live/dashboard_live.ex:6468
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "Problem"
@@ -18502,7 +18503,7 @@ msgctxt "widget kind"
 msgid "Snapshot list"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:531
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:528
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the risk figures."
 msgstr ""
@@ -18519,12 +18520,12 @@ msgstr ""
 msgid "Edit rules →"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:415
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:412
 #, elixir-autogen, elixir-format
 msgid "Generic thresholds, not policy rules: the lens's shipped lines over each single name's weight on the steerable basis."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:448
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:445
 #, elixir-autogen, elixir-format
 msgid "The Herfindahl index of the single names' weights on the steerable basis, from 0 to 10,000, with the lens's bands."
 msgstr ""
@@ -18704,12 +18705,12 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:341
 #: lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex:131
-#: lib/portfolixir_web/live/dashboard_live.ex:6055
+#: lib/portfolixir_web/live/dashboard_live.ex:6065
 #, elixir-autogen, elixir-format
 msgid "Not all in the total"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6409
+#: lib/portfolixir_web/live/dashboard_live.ex:6419
 #, elixir-autogen, elixir-format
 msgid "%{count} transfer across two currencies"
 msgid_plural "%{count} transfers across two currencies"
@@ -18728,7 +18729,7 @@ msgstr[1] ""
 msgid "leaves in %{from_currency}, arrives in %{to_currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6679
+#: lib/portfolixir_web/live/dashboard_live.ex:6689
 #, elixir-autogen, elixir-format
 msgid "one cash transfer between accounts of two currencies"
 msgid_plural "%{count} cash transfers between accounts of two currencies"
@@ -18740,14 +18741,14 @@ msgstr[1] ""
 msgid "the ledger moves the one amount out of the sending account and into the receiving one, each in that account's currency, and never applies a rate, so the total changes with no deposit or removal. Correct each one yourself: delete the transfer and record what happened, for example a removal and a deposit, each in its account's currency. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6685
+#: lib/portfolixir_web/live/dashboard_live.ex:6695
 #, elixir-autogen, elixir-format
 msgid "— it moves one amount in two currencies"
 msgid_plural "— they move one amount in two currencies"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6420
+#: lib/portfolixir_web/live/dashboard_live.ex:6430
 #, elixir-autogen, elixir-format
 msgid "%{count} booking dated ahead"
 msgid_plural "%{count} bookings dated ahead"
@@ -18771,14 +18772,14 @@ msgstr ""
 msgid "each counts from its date: until then it is in no balance, holding or total, as the performance applies it only on its day. A value-dated booking is correct as it stands; correct a mistyped date yourself (Edit). Today is the server's day in its time zone, the day in UTC with TZ empty. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6703
+#: lib/portfolixir_web/live/dashboard_live.ex:6713
 #, elixir-autogen, elixir-format
 msgid "one booking dated after today"
 msgid_plural "%{count} bookings dated after today"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6709
+#: lib/portfolixir_web/live/dashboard_live.ex:6719
 #, elixir-autogen, elixir-format
 msgid "— it counts from its date"
 msgid_plural "— they count from their dates"
@@ -18825,12 +18826,12 @@ msgstr ""
 msgid "The widgets only read: bookings, quotes, views, snapshots and saved periods stay."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6215
+#: lib/portfolixir_web/live/dashboard_live.ex:6225
 #, elixir-autogen, elixir-format
 msgid "plan “%{plan}”"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6216
+#: lib/portfolixir_web/live/dashboard_live.ex:6226
 #, elixir-autogen, elixir-format
 msgid "several active plans"
 msgstr ""
@@ -18845,7 +18846,7 @@ msgstr ""
 msgid "Left out"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5859
+#: lib/portfolixir_web/live/dashboard_live.ex:5869
 #, elixir-autogen, elixir-format
 msgid "%{count} sale left out of the trades"
 msgid_plural "%{count} sales left out of the trades"
@@ -18923,7 +18924,7 @@ msgstr ""
 msgid "Not moved: “%{group}” groups asset classes and is none itself. Pick one of its classes: %{classes}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6379
+#: lib/portfolixir_web/live/dashboard_live.ex:6389
 #, elixir-autogen, elixir-format
 msgid "%{count} security with an asset class outside the set"
 msgid_plural "%{count} securities with an asset class outside the set"
@@ -18941,14 +18942,14 @@ msgstr ""
 msgid "Filtered: securities whose stored asset class is none of the classes, such as a group's key that a move stored before it was refused. Set each one's class yourself: under “Edit” or by a move in the “Asset class” tree. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6604
+#: lib/portfolixir_web/live/dashboard_live.ex:6614
 #, elixir-autogen, elixir-format
 msgid "one held security whose stored asset class is none of the classes"
 msgid_plural "%{count} held securities whose stored asset class is none of the classes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6610
+#: lib/portfolixir_web/live/dashboard_live.ex:6620
 #, elixir-autogen, elixir-format
 msgid "— the allocation by asset class files it under no class"
 msgid_plural "— the allocation by asset class files them under no class"
@@ -19222,6 +19223,7 @@ msgid "52W high"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:201
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:202
 #, elixir-autogen, elixir-format
 msgid "max. drawdown"
 msgstr ""
@@ -19231,7 +19233,7 @@ msgstr ""
 msgid "prices in %{currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:373
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:370
 #, elixir-autogen, elixir-format
 msgid "Volatility p. a. · daily returns · %{window}"
 msgstr ""
@@ -19680,7 +19682,7 @@ msgid_plural "Filtered: %{count} buys or sells whose amount misses their quantit
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6629
+#: lib/portfolixir_web/live/dashboard_live.ex:6639
 #, elixir-autogen, elixir-format
 msgid "one booking whose amount misses its quantity × price, fees and taxes"
 msgid_plural "%{count} bookings whose amount misses their quantity × price, fees and taxes"
@@ -19979,17 +19981,17 @@ msgid_plural "In how many finished falls, of the newest %{count}, the security w
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:496
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:498
 #, elixir-autogen, elixir-format
 msgid "No close in the seven days up to the high on %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:516
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:518
 #, elixir-autogen, elixir-format
 msgid "No close in the seven days up to the low on %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:500
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:502
 #, elixir-autogen, elixir-format
 msgid "No exchange rate to EUR is stored for these days"
 msgstr ""
@@ -20089,7 +20091,7 @@ msgstr ""
 msgid "This view no longer exists."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:439
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:441
 #: lib/portfolixir_web/live/risk/crash_section.ex:1061
 #, elixir-autogen, elixir-format
 msgid "back after %{count} day"
@@ -20139,7 +20141,7 @@ msgid_plural "newest %{count}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:500
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:502
 #, elixir-autogen, elixir-format
 msgid "no EUR price"
 msgstr ""
@@ -20164,7 +20166,7 @@ msgstr ""
 msgid "today's catalogue"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:489
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:491
 #, elixir-autogen, elixir-format
 msgid "too young"
 msgstr ""
@@ -20188,7 +20190,7 @@ msgid "Recovered"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/dips_table.ex:334
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:503
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:505
 #, elixir-autogen, elixir-format
 msgctxt "dips"
 msgid "running"
@@ -20200,12 +20202,12 @@ msgctxt "widget kind"
 msgid "Dips compared"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:509
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:511
 #, elixir-autogen, elixir-format
 msgid "No close in the seven days up to %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:504
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:506
 #, elixir-autogen, elixir-format
 msgid "The fall is running, and no close stands for its last day yet"
 msgstr ""
@@ -20250,7 +20252,7 @@ msgctxt "dashboard template"
 msgid "the falls and the recoveries compared, short tops and flops"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:485
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:487
 #, elixir-autogen, elixir-format
 msgid "No close between the high and the low"
 msgstr ""
@@ -20260,7 +20262,7 @@ msgstr ""
 msgid "No other security is held today."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/dips_table.ex:489
+#: lib/portfolixir_web/live/dashboard/dips_table.ex:491
 #, elixir-autogen, elixir-format
 msgid "Its closes start after the high on %{date}"
 msgstr ""
@@ -20537,7 +20539,7 @@ msgstr ""
 #: lib/portfolixir_web/components/years_table.ex:272
 #: lib/portfolixir_web/live/dashboard/widgets/realized_gains.ex:238
 #: lib/portfolixir_web/live/dashboard/widgets/realized_gains.ex:244
-#: lib/portfolixir_web/live/dashboard_live.ex:5760
+#: lib/portfolixir_web/live/dashboard_live.ex:5770
 #, elixir-autogen, elixir-format
 msgctxt "realized result"
 msgid "Gain"
@@ -21004,14 +21006,14 @@ msgctxt "dashboard template"
 msgid "the comparison with a snapshot, every snapshot"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5961
+#: lib/portfolixir_web/live/dashboard_live.ex:5971
 #, elixir-autogen, elixir-format
 msgid "%{count} sale with no stored rate on its close date is left out of the trades: %{securities} Historical rates are fetched under Accounts & depots → “Exchange rates”."
 msgid_plural "%{count} sales with no stored rate on their close dates are left out of the trades: %{securities} Historical rates are fetched under Accounts & depots → “Exchange rates”."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5955
+#: lib/portfolixir_web/live/dashboard_live.ex:5965
 #, elixir-autogen, elixir-format
 msgid "%{count} sale with no stored rate on its close date is left out of the trades: %{securities}. Historical rates are fetched under Accounts & depots → “Exchange rates”."
 msgid_plural "%{count} sales with no stored rate on their close dates are left out of the trades: %{securities}. Historical rates are fetched under Accounts & depots → “Exchange rates”."
@@ -21026,7 +21028,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/realized_gains.ex:162
-#: lib/portfolixir_web/live/dashboard_live.ex:5783
+#: lib/portfolixir_web/live/dashboard_live.ex:5793
 #, elixir-autogen, elixir-format
 msgid "%{days} day"
 msgid_plural "%{days} days"
@@ -21059,7 +21061,7 @@ msgstr[1] ""
 msgid "Difference to the benchmark"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5986
+#: lib/portfolixir_web/live/dashboard_live.ex:5996
 #, elixir-autogen, elixir-format
 msgid "Historical rates are fetched under Accounts & depots → “Exchange rates”."
 msgstr ""
@@ -21193,7 +21195,7 @@ msgstr ""
 msgid "A bar is a fall's duration on one scale for the list: first the days from the high to the low, then those back to the old high. Calendar days between the stored dates, from 60 days on rounded to months."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:281
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:278
 #, elixir-autogen, elixir-format
 msgid "A cap counts for one request to the API. A line that stays is an own rule."
 msgstr ""
@@ -21218,7 +21220,7 @@ msgstr ""
 msgid "All snapshots with their date and their view."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4814
+#: lib/portfolixir_web/live/dashboard_live.ex:4817
 #, elixir-autogen, elixir-format
 msgid "All targets within ±%{pp} — nothing needs rebalancing."
 msgstr ""
@@ -21258,12 +21260,12 @@ msgstr ""
 msgid "Categories that are further from their target than the threshold."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4746
+#: lib/portfolixir_web/live/dashboard_live.ex:4749
 #, elixir-autogen, elixir-format
 msgid "Categories ±%{pp} or more off their target weight, at every tree level, in every portfolio."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4751
+#: lib/portfolixir_web/live/dashboard_live.ex:4754
 #, elixir-autogen, elixir-format
 msgid "Categories ±%{pp} or more off their target weight, at every tree level."
 msgstr ""
@@ -21295,7 +21297,7 @@ msgstr ""
 msgid "Cycles (n)"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4661
+#: lib/portfolixir_web/live/dashboard_live.ex:4669
 #, elixir-autogen, elixir-format
 msgid "Dates are recorded over the API or MCP."
 msgstr ""
@@ -21417,7 +21419,7 @@ msgstr ""
 msgid "Last close"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5447
+#: lib/portfolixir_web/live/dashboard_live.ex:5457
 #, elixir-autogen, elixir-format
 msgid "Last known: %{ttwror} year to date — one booking through %{last}, as of %{date}. Recomputing."
 msgid_plural "Last known: %{ttwror} year to date — %{count} bookings through %{last}, as of %{date}. Recomputing."
@@ -21454,7 +21456,7 @@ msgstr ""
 msgid "No fall of 5% or more in this period."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4822
+#: lib/portfolixir_web/live/dashboard_live.ex:4825
 #, elixir-autogen, elixir-format
 msgid "No target weights set yet."
 msgstr ""
@@ -21664,7 +21666,7 @@ msgstr ""
 msgid "The whole wealth in one figure, with its return over the period."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6888
+#: lib/portfolixir_web/live/dashboard_live.ex:6898
 #, elixir-autogen, elixir-format
 msgid "There is no booking yet. A dashboard draws its widgets from the first one on."
 msgstr ""
@@ -21804,7 +21806,7 @@ msgstr ""
 msgid "back to the old high"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4775
+#: lib/portfolixir_web/live/dashboard_live.ex:4778
 #, elixir-autogen, elixir-format
 msgid "beyond ±%{pp}"
 msgstr ""
@@ -21859,7 +21861,7 @@ msgstr ""
 msgid "pro rata of %{amount} %{currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:593
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:590
 #, elixir-autogen, elixir-format
 msgid "risk-free rate %{rate} · return per unit of risk"
 msgstr ""
@@ -22003,7 +22005,7 @@ msgstr ""
 msgid "%{benchmark} in %{currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:6456
+#: lib/portfolixir_web/live/dashboard_live.ex:6466
 #, elixir-autogen, elixir-format
 msgid "%{count} more at full size"
 msgid_plural "%{count} more at full size"
@@ -22020,7 +22022,7 @@ msgstr ""
 msgid "Accounts"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4854
+#: lib/portfolixir_web/live/dashboard_live.ex:4857
 #, elixir-autogen, elixir-format
 msgid "Actual %{actual}, target %{target}"
 msgstr ""
@@ -22060,12 +22062,12 @@ msgstr ""
 msgid "Met"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:318
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:315
 #, elixir-autogen, elixir-format
 msgid "Minimum"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4641
+#: lib/portfolixir_web/live/dashboard_live.ex:4649
 #, elixir-autogen, elixir-format
 msgid "Next %{days} days"
 msgstr ""
@@ -22101,7 +22103,7 @@ msgstr ""
 msgid "Risk figures"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4738
+#: lib/portfolixir_web/live/dashboard_live.ex:4741
 #, elixir-autogen, elixir-format
 msgid "The bar is the actual weight, the stroke the target, the lighter part between them the drift. An amount with a plus is over the target."
 msgstr ""
@@ -22111,7 +22113,7 @@ msgstr ""
 msgid "The rules counted"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:218
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:215
 #, elixir-autogen, elixir-format
 msgid "Threshold"
 msgstr ""
@@ -22131,12 +22133,12 @@ msgstr ""
 msgid "Winners in the whole catalogue"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:213
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:663
 #, elixir-autogen, elixir-format
 msgid "above the threshold"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:214
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:664
 #, elixir-autogen, elixir-format
 msgid "below the threshold"
 msgstr ""
@@ -22163,7 +22165,7 @@ msgstr[1] ""
 msgid "vs. benchmark"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:319
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:316
 #, elixir-autogen, elixir-format
 msgid "with %{name}"
 msgstr ""
@@ -22458,4 +22460,9 @@ msgstr ""
 #: lib/portfolixir/dashboards/widgets.ex:956
 #, elixir-autogen, elixir-format
 msgid "How much gain a tax year still leaves tax-free, by its recorded statements."
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:662
+#, elixir-autogen, elixir-format
+msgid "above the upper threshold"
 msgstr ""

@@ -1048,7 +1048,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       row_attrs={&row_attrs/1}
       tag_label={@days_label}
     >
-      <:name :let={entry}><%= entry.security.name %><SecurityNames.twin_id tag={entry.twin_id} /></:name>
+      <:name :let={entry}><bdi class="measured__name" title={entry.security.name}><%= entry.security.name %></bdi><SecurityNames.twin_id tag={entry.twin_id} /></:name>
       <:note :let={entry}><span :if={@catalogue? and entry.held} data-role="crash-held"><%= pgettext("crash", "in depot") %></span></:note>
       <:figure :let={entry} label={Format.head(@return_label, :percent)}>
         <span class={sign_class(entry.return)} data-role="crash-figure"><%= Format.signed_percent(entry.return) %></span>

@@ -73,10 +73,13 @@ defmodule PortfolixirWeb.RiskLiveTest do
     # 20 × ~100 of ~10000: above 10 % → the stock's hard threshold, in words.
     row = &"#risk-top-holdings tr[data-security-id='#{&1.id}']"
 
-    for {security, severity, threshold} <- [{world.big, "hard", "10"}, {world.etf, "warn", "25"}] do
+    for {security, severity, threshold, words} <- [
+          {world.big, "hard", "10", "above the upper threshold"},
+          {world.etf, "warn", "25", "above the threshold"}
+        ] do
       mark = row.(security) <> " [data-severity='#{severity}']"
-      assert text(view, mark) == "above the threshold"
-      assert text(view, row.(security) <> " .measured__quiet") == threshold
+      assert text(view, mark) == words
+      assert text(view, row.(security) <> " .measured__quiet:not(.measured__under)") == threshold
     end
 
     assert text(view, row.(world.etf) <> " .measured__note") =~ "ETF"

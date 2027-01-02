@@ -252,29 +252,37 @@ function look(page) {
         });
         const one = (what, edges) => spread(edges) > 0.5 && measured(what + " at " + edges.map((edge) => (edge - place.left).toFixed(1)).join(", "));
         if (tile.scrollWidth > tile.clientWidth) measured("the list scrolls sideways");
+        // A list that ends in a state has its figures under the name in a narrow
+        // place; one that does not has its third figure under the others there.
+        const tagged = tile.querySelector(".measured").hasAttribute("data-tagged");
         const heads = [...table.tHead.rows[0].cells].slice(1, 4).map(ink);
         for (const [n, head] of heads.entries()) one("the figures end", [head, ...lines.map((line) => ink(line.figures[n]))].map((box) => box.right));
-        if (width < TABLE ? heads[2].top < heads[1].bottom : heads[2].left < heads[1].right) measured("the third head does not stand where its figures do");
+        if (width < TABLE && !tagged ? heads[2].top < heads[1].bottom : heads[2].left < heads[1].right) measured("the third head does not stand where its figures do");
         one("the names start", lines.map((line) => ink(line.name).left));
         const tracks = lines.map((line) => line.bar.querySelector(".target-bar").getBoundingClientRect());
         one("the bars start", tracks.map((track) => track.left));
         one("the bars end", tracks.map((track) => track.right));
         for (const [n, { name, figures, bar, tag }] of lines.entries()) {
           rows.measured += 1;
-          const [text, state, track] = [ink(name), ink(tag), tracks[n]];
+          const [text, note] = [name.querySelector("[data-name-slot]"), name.querySelector(".measured__note")].map(ink);
+          const track = tracks[n];
           const [first, last, under] = figures.map(ink);
+          const state = tagged ? ink(tag) : last;
           const title = words(name.querySelector("[data-name-slot]"));
-          for (const box of [text, first, last, under, state]) if (box.left < place.left - 0.5 || box.right > place.right + 0.5) measured(title + " leaves the place");
+          for (const box of [text, note, first, last, under, state]) if (box.left < place.left - 0.5 || box.right > place.right + 0.5) measured(title + " leaves the place");
           // The two are rounded, each its own way.
-          for (const cell of [name, ...figures, tag]) if (cell.scrollWidth > cell.clientWidth + 1) measured(title + " is cut");
-          if (text.right > first.left || first.right > last.left) measured(title + "'s parts run into each other");
+          for (const cell of [name, ...figures, ...(tagged ? [tag] : [])]) if (cell.scrollWidth > cell.clientWidth + 1) measured(title + " is cut");
+          const over = width < TABLE && tagged;
+          if (over ? Math.max(text.bottom, note.bottom) > Math.min(first.top, state.top) || state.right > first.left || last.right > under.left : text.right > first.left) measured(title + "'s parts run into each other");
+          if (first.right > last.left) measured(title + "'s figures run into each other");
+          if (width < TABLE && note.top < Math.max(text.bottom, over ? 0 : under.bottom)) measured(title + "'s note does not stand across the row");
           if ([...bar.querySelectorAll(".target-bar__target")].filter(shown).length !== (n === 1 ? 2 : 1)) measured(title + " has too few strokes");
           if (width < TABLE) {
             if (track.top < Math.max(text.bottom, last.bottom, state.bottom) || !near(track.left, place.left) || !near(track.right, place.right)) measured(title + "'s bar does not stand below its words");
-            if (under.top < last.bottom || !near(under.right, last.right)) measured(title + "'s third figure does not stand under the others");
-            if (state.top < under.bottom || !near(state.right, last.right, 12)) measured(title + "'s state does not stand under its figures");
+            if (!tagged && (under.top < last.bottom || !near(under.right, last.right))) measured(title + "'s third figure does not stand under the others");
+            if (tagged && !near(state.left, place.left, 12)) measured(title + "'s state does not stand at the left of its figures");
           } else if (under.left < last.right) measured(title + "'s third figure has no column of its own");
-          else if (track.left < under.right || track.right > state.left || track.width < 60) measured(title + "'s bar has no column of its own");
+          else if (track.left < under.right || (tagged && track.right > state.left) || track.width < 60) measured(title + "'s bar has no column of its own");
         }
       }
       return { findings, rows };
@@ -458,7 +466,8 @@ const ATTACKS = [
   ["measured", "figures end", ".measured tbody tr:first-child td.num { padding-right: 20px !important; }"],
   ["measured", "leaves the place", ".measured [data-name-slot] { white-space: nowrap !important; }"],
   ["measured", "below its words", ".measured .measured__bar { grid-row: 1 !important; }"],
-  ["measured", "under its figures", ".measured .measured__tag { grid-row: 1 !important; }"],
+  ["measured", "left of its figures", ".measured .measured__tag { justify-self: end !important; }"],
+  ["measured", "across the row", ".measured .measured__note { grid-row: 1 !important; }"],
   ["measured", "bar has no column", ".measured .measured__bar { grid-column: 3 !important; }"],
   ["measured", "under the others", ".measured .measured__under { grid-row: 1 !important; }"],
   ["measured", "third head", ".measured thead .measured__under { grid-row: 1 !important; }"],

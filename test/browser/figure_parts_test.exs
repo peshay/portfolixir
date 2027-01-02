@@ -174,14 +174,15 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
           <:note given={&(&1.id == "interest")}>Zinsbuchungen ohne Wertpapier: Kontozinsen und Kupons, die ohne ihre Anleihe gebucht sind</:note>
         </Figures.entries>
       </article>
-      <%!-- Values against a line of their own: one line, a band, none read. --%>
-      <article :for={width <- [312, 563, 564, 1100]} class="dashboard-widget" data-measured-width={width} style={"width: #{width + 36}px"}>
-        <Figures.measured id={"measured-#{width}"} label="Regeln" name_label="Regel" rows={measured()} row_id={& &1.id} tag_label="Zustand">
+      <%!-- Values against a line of their own: one line, a band, none read; with a
+           last column for the state and without one. --%>
+      <article :for={{width, state} <- for(width <- [312, 563, 564, 1100], state <- ["Zustand", nil], do: {width, state})} class="dashboard-widget" data-measured-width={width} style={"width: #{width + 36}px"}>
+        <Figures.measured id={"measured-#{width}-#{state}"} label="Regeln" name_label="Regel" rows={measured()} row_id={& &1.id} tag_label={state}>
           <:name :let={row}><%= row.name %></:name>
           <:note :let={row}><%= row.note %></:note>
-          <:figure :let={row} label="Gemessen %"><%= row.value && Format.percent(Decimal.new(row.value)) || "—" %></:figure>
+          <:figure :let={row} label="Wert %"><%= row.value && Format.percent(Decimal.new(row.value)) || "—" %></:figure>
           <:figure :let={row} label="Grenze %" quiet><%= row.words %></:figure>
-          <:figure label="Abstand Pp" quiet under>3,4</:figure>
+          <:figure label="Pp" quiet under>3,4</:figure>
           <:bar :let={row}>
             <Figures.target_bar value={row.value && Decimal.new(row.value)} target={Enum.map(row.lines, &Decimal.new/1)} scale={Decimal.new("42")} />
           </:bar>
@@ -428,9 +429,11 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
   # - Each column's figures and its head end at one right edge, and nothing is
   #   cut or leaves the place.
   # - Under 564 px the name stands left of the figures, a figure kept out of
-  #   their columns under them, the state under that, and the bar across the
-  #   whole place below; from there every figure has its column and the bars
-  #   stand in one of their own between the figures and the state.
+  #   their columns under them, the note across the row and the bar below it. A
+  #   list with a state has the name and the note across the row, under them the
+  #   state at the left and every figure in its column. From 564 px every figure
+  #   has its column and the bars stand in one of their own after them, before
+  #   the state.
   # - A band has two strokes, and a row that could not be read has its line's.
   test "measured figures and their limits end at two edges over bars of one track", %{
     found: found

@@ -2704,7 +2704,7 @@ sidebar keeps Wealth current on `/risk`.
 them. A risk-adjusted return that is undefined is a dash, the reason on its
 line. The largest names are values against a line of their own
 (`Figures.measured/1`): the threshold is a column and a stroke on the bar, and
-the badge says above or below it. The correlations are a list of entries.
+the badge says above or below it, or above the upper one. The correlations are a list of entries.
 
 1. **Portfolio metrics** — four `.stat.stat--compact` cards in the KPI band's
    supporting grid (`.kpi-band__support`: four columns, pairs under 720 px):
@@ -14358,13 +14358,20 @@ Each asks the width of its own place with a container query, never the window's.
 - **Values against a line of their own** (`measured/1`: „Eigene Regeln“,
   „Größte Einzelpositionen“, „Abseits des Ziels“, „Crashes“, „Beitrag je Position“
   XL): the name with a
-  note of 12 px under it at the left, whole in every form; what was measured and
+  note of 12 px under it at the left; what was measured and
   its line in two columns at the right, the line muted (`quiet`); the bar on the
-  list's one scale. An optional last column (`tag_label`) has the state or the
-  amount. Under 564 px of room the bar crosses the whole place under the words
-  and the last column stands under the figures, as a figure does that would leave
-  the name no room (`under`, its head under the others' too); from there each is a
-  column. Two such figures, a start and an end („Beitrag je Position“ XL: Anfang,
+  list's one scale. An optional last column (`tag_label`) has the state, in words.
+  Under 564 px of room the bar crosses the whole place under the words, the note
+  too, and a figure that would leave the name no room stands under the others
+  (`under`, its head under theirs too). A list that ends in a state has the name
+  and its note across the row there, and the line under them has the state at the
+  left and every figure in its column, its line at 12 px: beside both, „Eigene
+  Regeln“ gave a name 75 px on the closed phone and broke it into four lines. From
+  564 px each is a column. A security's name takes two lines at most, whole in its
+  tooltip (`measured__name`); a rule's, the operator's own words, as many as it has.
+  The marks of a weight are words of their own per colour: „unter der Schwelle“,
+  „über der Schwelle“ and, past a single security's second one, „über der oberen
+  Schwelle“. Two such figures, a start and an end („Beitrag je Position“ XL: Anfang,
   Ende, Beitrag), stand side by side under the name, the end at the edge of the
   figure beside the name, and every name of that list takes one line, so its eight
   rows stand in a tile of 448 px. Nothing opens: every row has all it says.
@@ -14372,7 +14379,8 @@ Each asks the width of its own place with a container query, never the window's.
   widths in both fonts. `test/browser/figure_edges.js` measures every widget in
   every size at three, and the folding phone's two again under a finger: the
   figures of a group at one right edge, a name and its figures on one line (2 px),
-  from an L on at least 16 letters of a name (12 in DejaVu Sans), no two figures
+  a name on two lines at most (three in DejaVu Sans), from an L on at least 16
+  letters of it (12 in DejaVu Sans), no two figures
   in one text, no hyphen for a minus, nothing cut and nothing beside its tile; and
   on the open phone no L and no XL more than 1.3 times as high beside the menu as
   without it, because its neighbours are stretched to its height. On a desk every L

@@ -241,7 +241,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
           <%= figure(finding.measure, finding.value, @unit) %>
         </:figure>
         <:figure :let={finding} label={with_unit(gettext("Line"), @unit)} quiet>
-          <%= finding |> lines() |> Enum.map_join(" … ", &figure(finding.measure, &1, @unit)) %>
+          <%= line(finding, @unit) %>
         </:figure>
         <:bar :let={finding}>
           <% {value, lines} = magnitudes(finding) %>
@@ -432,6 +432,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
 
   defp with_unit(head, nil), do: head
   defp with_unit(head, unit), do: Format.head(head, unit)
+
+  # A band says its unit once, after its upper end; the HHI has none.
+  defp line(%{kind: :band, measure: measure} = finding, unit) do
+    once = if measure == :hhi, do: unit, else: :once
+    figure(measure, finding.lower, once) <> " … " <> figure(measure, finding.upper, unit)
+  end
+
+  defp line(finding, unit), do: figure(finding.measure, finding.threshold, unit)
 
   defp figure(measure, %Decimal{} = value, unit) when unit != nil do
     if measure in [:max_drawdown, :drift],
