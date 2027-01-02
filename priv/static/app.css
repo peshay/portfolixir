@@ -17087,195 +17087,10 @@ th .table-sort.dips-sort {
 }
 /* --- S44 W1 end --- */
 
-/* --- S45 H4 begin --- */
-/* „Rendite je Monat“ (ADR-0063 §1; board ux-design-2027-01-01-sprint45/01 ①):
-   one table in two forms. Where its slot holds twelve months side by side a
-   year is a row; else it is its name and figure and two rows of six months,
-   each month's name over its figure. Its shades are the dips' own steps. */
-.months {
-  container: months / inline-size;
-  /* Holds the cells' texts for a screen reader. */
-  position: relative;
-}
-
-.months-table {
-  width: 100%;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.months-table :is(th, td) {
-  padding: 0;
-  border: 0;
-  background: none;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.months-table .months-cell {
-  border-radius: 5px;
-  color: var(--color-text);
-  text-align: center;
-}
-
-.months-table .months-cell.is-missing {
-  color: var(--color-text-muted);
-}
-
-.months-cell__name {
-  display: block;
-  color: inherit;
-  font-size: 12px;
-}
-
-.months-table .months-table__year {
-  color: var(--color-text);
-  font-weight: 700;
-  text-align: left;
-}
-
-.months-table .months-table__total {
-  font-weight: 700;
-}
-
-.months-table__total.is-positive {
-  color: var(--color-positive);
-}
-
-.months-table__total.is-negative {
-  color: var(--color-danger);
-}
-
-/* Off the grid a year and its figure head their months in the phone's type,
-   and „in €“ is as wide as a thumb's target (ADR-0062's amendment of
-   2026-12-10, point 6). */
-@container dashboard (width < 660px) {
-  .months-table :is(.months-table__year, .months-table__total) {
-    font-size: 15px;
-  }
-
-  .dashboard-widget[data-widget-kind="monthly_returns"] .widget__switch .segmented-control__option {
-    min-width: 44px;
-  }
-}
-
-/* A hidden amount no wider than a cell. */
-.months-cell .pf-mask {
-  width: 2.4em;
-}
-
+/* A foot's parts break between each other, never inside one. */
 .widget-foot-parts__part {
   white-space: nowrap;
 }
-
-@container months (width >= 820px) {
-  .months-table {
-    border-collapse: separate;
-    border-spacing: 3px;
-    table-layout: fixed;
-  }
-
-  .months-table thead th {
-    color: var(--color-text-muted);
-    font-size: 12px;
-    font-weight: 600;
-    text-align: center;
-  }
-
-  .months-table .months-cell {
-    padding-block: var(--space-1);
-  }
-
-  .months-cell__name {
-    display: none;
-  }
-
-  .months-table .months-table__year {
-    width: 48px;
-  }
-
-  .months-table .months-table__total {
-    width: 96px;
-    text-align: right;
-  }
-}
-
-@container months (width < 820px) {
-  .months-table,
-  .months-table tbody {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  /* Each cell names its month. */
-  .months-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .months-table tbody tr {
-    display: grid;
-    grid-template-columns: 76px repeat(6, minmax(0, 1fr));
-    gap: var(--space-1);
-    align-items: center;
-  }
-
-  .months-table .months-table__year {
-    grid-row: 1;
-    grid-column: 1;
-    align-self: end;
-  }
-
-  .months-table .months-table__total {
-    grid-row: 2;
-    grid-column: 1;
-    align-self: start;
-    text-align: left;
-  }
-
-  .months-cell__mark {
-    display: none;
-  }
-
-  /* Half a year without a month of the table takes no room. */
-  .months-table tr[data-halves="1"] > [data-half="2"],
-  .months-table tr[data-halves="2"] > [data-half="1"] {
-    display: none;
-  }
-
-  .months-table tr[data-halves] > .months-cell {
-    grid-row: 1 / span 2;
-  }
-}
-
-@container months (width < 400px) {
-  .months-table tbody tr {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .months-table .months-table__year {
-    grid-column: 1 / span 3;
-  }
-
-  .months-table .months-table__total {
-    grid-row: 1;
-    grid-column: 4 / -1;
-    align-self: end;
-    text-align: right;
-  }
-
-  .months-table tr[data-halves] > .months-cell {
-    grid-row: 2;
-  }
-
-  .months-table .months-cell {
-    font-size: 12px;
-  }
-}
-/* --- S45 H4 end --- */
 
 /* --- S45 H5 begin --- */
 /* „Handelsaktivität“ (board ux-design-2027-01-01-sprint45/01 ②): the sums in
@@ -24749,6 +24564,12 @@ html:has(.dashboard-footbar.is-editing) {
   }
 }
 
+@container dashboard (width < 660px) {
+  .chart-view .segmented-control__option {
+    min-height: 44px;
+  }
+}
+
 .chart-view__shows {
   min-width: 0;
   margin: 0;
@@ -24890,6 +24711,195 @@ html:has(.dashboard-footbar.is-editing) {
     flex: 1 1 0;
     font-size: 14px;
     hyphens: auto;
+  }
+}
+
+/* „Rendite je Monat“ (board ⑦): a year is one row at every width. A tile of
+   600 px has the room for twelve figures of 12 px; a narrower one draws the
+   colour alone, and the month that is pressed is read under the table. One
+   table in the fixed layout and no container of its own: it stands in tiles
+   whose rows are their content's, which lay a container out again and again.
+   Its shades are the dips' own steps. */
+.months {
+  /* Holds the cells' texts for a screen reader. */
+  position: relative;
+}
+
+.months > * {
+  margin-block: 0;
+}
+
+.months > * + * {
+  margin-top: var(--space-2);
+}
+
+/* A phone's tables scroll as blocks; this one fits. */
+.months-table {
+  display: table;
+  overflow: visible;
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 2px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.months-table :is(th, td) {
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 1.25;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.months-table thead th {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  vertical-align: bottom;
+}
+
+.months-table thead .months-table__year {
+  width: 2.25rem;
+}
+
+/* Its unit under it, on a line of its own, so the switch moves no row. */
+.months-table thead .months-table__total {
+  width: 4rem;
+  white-space: normal;
+}
+
+.months-table tbody .months-table__year {
+  color: var(--color-text);
+  font-weight: 400;
+  text-align: start;
+}
+
+.months-table .months-table__total {
+  text-align: end;
+}
+
+.months-table tbody .months-table__total {
+  font-weight: 650;
+}
+
+.months-table__total.is-positive {
+  color: var(--color-positive);
+}
+
+.months-table__total.is-negative {
+  color: var(--color-danger);
+}
+
+/* The gap beside a cell is its own edge, so the table's ends have none. */
+.months-table .months-cell {
+  height: 30px;
+  border-inline: 1px solid transparent;
+  border-radius: 4px;
+  background-clip: padding-box;
+  color: var(--color-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Displayed as 0, it has no shade. */
+.months-table .months-cell:not([data-step]) {
+  background: var(--color-bg-muted);
+}
+
+/* No return to colour: an empty field with an edge, and before the first day
+   and after today none. */
+.months-table .months-cell.is-missing:not([data-step]) {
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  background: none;
+  color: var(--color-text-muted);
+}
+
+.months-table .months-cell.is-outside:not([data-step]) {
+  background: none;
+  cursor: auto;
+}
+
+.months-table .months-cell[data-name][aria-selected="true"] {
+  box-shadow: inset 0 0 0 2px var(--color-text);
+}
+
+.months-table .months-cell:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* A hidden amount no wider than a cell. */
+.months-cell .pf-mask {
+  width: 2.4em;
+}
+
+.months-table__letter {
+  display: none;
+}
+
+/* A tile under 600 px: every one on a dashboard as narrow, and an L, half as
+   wide as the grid. Its figures are seen no more, and still heard. */
+@container dashboard (width < 600px) {
+  .months-table .months-cell {
+    height: 26px;
+  }
+
+  .months-table .months-table__letter {
+    display: inline;
+  }
+
+  .months-table :is(.months-table__month, .months-cell__figure) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container dashboard (660px <= width < 1200px) {
+  .widget--l:not(.is-full) .months-table .months-cell {
+    height: 26px;
+  }
+
+  .widget--l:not(.is-full) .months-table .months-table__letter {
+    display: inline;
+  }
+
+  .widget--l:not(.is-full) .months-table :is(.months-table__month, .months-cell__figure) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* The month that is read: its name and, at the right edge, its figure. */
+.months-reading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.months-partial {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+@media (forced-colors: active) {
+  .months-cell {
+    forced-color-adjust: none;
   }
 }
 

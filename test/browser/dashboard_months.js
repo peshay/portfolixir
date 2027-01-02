@@ -1,5 +1,5 @@
 // The widgets of calendar months (ADR-0063; board
-// `ux-design-2027-01-01-sprint45/01`), driven in a real Chromium by
+// `ux-design-2027-01-01-sprint46/01` ⑦ and ⑧), driven in a real Chromium by
 // test/browser/dashboard_months_test.exs, which boots the endpoint, seeds
 // synthetic depots whose months have amounts of up to four, six and seven
 // figures, a dashboard with „Rendite je Monat“ at L and „Zeile“ over each and
@@ -13,13 +13,17 @@
 // the sidebar (the grid), 690 (two units) and 393 px (one column), in Inter and
 // in DejaVu Sans (fonts.js), in German. Findings are filed by case:
 //
-// - `whole`: every cell that holds a figure stands whole inside the tile, over
-//   the footer, in both units; no text leaves its cell or is under 12 px; the
-//   page does not scroll sideways; the switch is 24 px high, off the grid 44.
-//   Each year is measured with both its halves, as it stands from July on.
+// - `whole`: every cell stands whole inside the tile, over the footer, in both
+//   units, and so do the month that is read and the months in part; no text that
+//   is seen leaves its cell or is under 12 px; the page does not scroll sideways;
+//   the switch is 24 px high, off the grid 44.
 // - `form`: the years a tile draws and the months they hold, the same at every
-//   width; a year on one row under the months' heads, or on rows of six
-//   that name their months.
+//   width, a year on one row; a tile of 600 px and more draws each figure under
+//   its month's name, a narrower one the shades under a letter, and a screen
+//   reader still meets every figure.
+// - `pick`: a month pressed by mouse or finger, or reached by the arrows, is the
+//   one marked cell and is read under the table as its cell says; the table is
+//   one stop of the Tab key; the switch keeps the month and turns its figure.
 // - `press`: the switch turns its own tile, and no cell of it moves; the focus
 //   stays on it with its ring, by pointer and by keyboard.
 // - `shade`: each figure over its shade holds 4.5:1, light and dark, and a
@@ -30,8 +34,9 @@
 //   the tile, light and dark.
 //
 // `attack` is the walk's own check: rows too high for the tile, type too large
-// and too small, a shade too strong, a plot too flat and its values too large,
-// each drawn on the page and seen named.
+// and too small, a year on two rows, figures kept from a screen reader, a month
+// that cannot be reached, a shade too strong, a plot too flat and its values too
+// large, each drawn on the page and seen named.
 //
 // With DASHBOARD_MONTHS_SHOTS naming a directory, the walk saves the tiles there
 // at each window, in the page's own font.
@@ -48,7 +53,7 @@ const { walk, undone, drawn } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const shots = process.env.DASHBOARD_MONTHS_SHOTS;
-const CASES = ["whole", "form", "press", "shade", "trades"];
+const CASES = ["whole", "form", "press", "pick", "shade", "trades"];
 const found = { rows: {}, attack: {} };
 for (const name of CASES) {
   found[name] = [];
@@ -91,7 +96,7 @@ function whole(page, tile) {
     const said = (el) => el.textContent.replace(/\s+/g, " ").trim().slice(0, 50);
     const box = tile.getBoundingClientRect();
     const foot = tile.querySelector(".widget__foot").getBoundingClientRect();
-    const cells = [...tile.querySelectorAll(".months-table :is(th, td)")].filter((cell) => cell.checkVisibility() && getComputedStyle(cell.parentElement.parentElement).position !== "absolute");
+    const cells = [...tile.querySelectorAll(".months-table :is(th, td), .months-reading, .months-partial")];
     let texts = 0;
     for (const cell of cells) {
       const c = cell.getBoundingClientRect();
@@ -101,7 +106,7 @@ function whole(page, tile) {
       while (walker.nextNode()) {
         const el = walker.currentNode.parentElement;
         const text = walker.currentNode.data.trim();
-        if (!text || el.closest(".visually-hidden") || !el.checkVisibility()) continue;
+        if (!text || el.closest(".visually-hidden") || getComputedStyle(el).clipPath !== "none" || !el.checkVisibility()) continue;
         texts += 1;
         const range = document.createRange();
         range.selectNodeContents(walker.currentNode);
@@ -111,14 +116,14 @@ function whole(page, tile) {
         if (size < 12) findings.push("„" + text + "“ stands in " + size + " px type");
       }
     }
-    for (const el of tile.querySelectorAll(".widget__head h2, .widget__switch button, [data-role='months-foot'] > span")) {
+    for (const el of tile.querySelectorAll(".widget__head h2, .chart-view > *, [data-role='months-foot'] > span")) {
       const r = el.getBoundingClientRect();
       if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.bottom > box.bottom + 0.5) findings.push("„" + said(el) + "“ leaves the tile");
     }
     const title = tile.querySelector(".widget__head h2");
     if (title.scrollWidth > title.clientWidth + 1) findings.push("the title is cut to " + title.clientWidth + " px");
     const grid = document.querySelector("[data-role='dashboard-grid']").clientWidth >= 658;
-    for (const el of tile.querySelectorAll(".widget__switch button")) {
+    for (const el of tile.querySelectorAll("[data-role='tile-switch'] button")) {
       const { height } = el.getBoundingClientRect();
       if (height < (grid ? 23.5 : 43.5)) findings.push("a target " + Math.round(height) + " px high: " + said(el));
     }
@@ -127,38 +132,65 @@ function whole(page, tile) {
   }, tile);
 }
 
-// What a tile draws: per year its months, its rows and where each cell stands.
+// What a tile draws: per year its months, whether they are one row and where
+// each cell stands, and whether its figures are seen.
 function form(page, tile) {
   return page.evaluate((selector) => {
     const tile = document.querySelector(selector);
     const body = tile.querySelector(".months");
-    const shown = (query, within) => [...within.querySelectorAll(query)].filter((el) => el.checkVisibility());
+    const words = (el) => el.textContent.replace(/\s+/g, " ").trim();
+    const seen = (query) => {
+      const shown = [...tile.querySelectorAll(query)].map((el) => el.checkVisibility() && getComputedStyle(el).clipPath === "none");
+      return shown.every(Boolean) ? "all" : shown.some(Boolean) ? "some" : "none";
+    };
     const spot = (el) => {
       const r = el.getBoundingClientRect();
       const b = body.getBoundingClientRect();
       return [r.left - b.left, r.top - b.top, r.width, r.height].map(Math.round).join(" ");
     };
-    // A cell without a figure is lower than its neighbours and stands at their
-    // middle, so a line is told by the middles.
-    const lines = (cells) => {
-      const middles = cells.map((cell) => cell.getBoundingClientRect()).map((r) => (r.top + r.bottom) / 2);
-      return middles.filter((middle, n) => n === 0 || middle - middles[n - 1] > 4).length;
-    };
     return {
-      width: body.clientWidth,
-      heads: getComputedStyle(tile.querySelector("thead")).position !== "absolute",
-      years: shown("tbody tr", tile).map((row) => {
-        const cells = shown("[data-role='months-cell']", row);
+      width: tile.offsetWidth,
+      months: seen(".months-table__month"),
+      letters: seen(".months-table__letter"),
+      figures: seen("[data-role='months-figure']"),
+      head: words(tile.querySelector("[data-role='months-total-head']")),
+      years: [...tile.querySelectorAll("tbody tr")].map((row) => {
+        const cells = [...row.querySelectorAll("[data-role='months-cell']")];
         return {
-          year: row.querySelector("[data-role='months-year']").textContent.trim(),
-          figures: cells.map((cell) => cell.querySelector("[data-role='months-figure']").textContent.trim()).filter(Boolean),
-          lines: lines(cells),
-          cells: cells.length,
-          named: cells.every((cell) => cell.querySelector(".months-cell__name").checkVisibility())
+          year: words(row.querySelector("[data-role='months-year']")),
+          figures: cells.map((cell) => words(cell.querySelector("[data-role='months-figure']"))).filter(Boolean),
+          lines: new Set(cells.map((cell) => Math.round(cell.getBoundingClientRect().top))).size,
+          cells: cells.length
         };
       }),
-      total: shown("[data-role='months-total']", tile).map((el) => el.textContent.trim()),
-      spots: shown("[data-role='months-cell']", tile).map(spot)
+      total: [...tile.querySelectorAll("[data-role='months-total']")].map(words),
+      spots: [...tile.querySelectorAll("[data-role='months-cell']")].map(spot)
+    };
+  }, tile);
+}
+
+// The figures a screen reader does not meet in the table.
+async function unheard(page, tile, years) {
+  const heard = await page.locator(tile + " .months-table").ariaSnapshot();
+  return years.flatMap(({ figures }) => figures).filter((figure) => !heard.includes(figure));
+}
+
+// The month that is read, the cells that are marked and the ones Tab stops at.
+function reading(page, tile) {
+  return page.evaluate((selector) => {
+    const body = document.querySelector(selector + " .months");
+    const said = (part) => body.querySelector("[data-role='months-reading'] [data-read='" + part + "']").textContent.trim();
+    const cells = [...body.querySelectorAll("td[data-name]")];
+    const named = (wanted) => cells.filter(wanted).map((cell) => cell.dataset.name).join(", ");
+    const at = document.activeElement;
+    const ring = getComputedStyle(at);
+    return {
+      name: said("name"),
+      figure: said("figure"),
+      marked: named((cell) => cell.ariaSelected === "true"),
+      stops: named((cell) => cell.tabIndex === 0),
+      focus: at.dataset.name || at.getAttribute("phx-value-to") || at.tagName,
+      ring: ring.outlineStyle !== "none" && parseFloat(ring.outlineWidth) >= 2
     };
   }, tile);
 }
@@ -219,14 +251,6 @@ function shades(page, tile) {
   }, tile);
 }
 
-// A year with a month in each half takes two rows, and the one today stands in
-// has them from July on: drawn so on any day, the tile holds its tallest form.
-function fullYears(page, tile) {
-  return page.evaluate((selector) => {
-    for (const row of document.querySelectorAll(selector + " tr[data-halves]")) row.removeAttribute("data-halves");
-  }, tile);
-}
-
 const drawnYears = {};
 
 async function measure(page, at, font, width) {
@@ -234,25 +258,33 @@ async function measure(page, at, font, width) {
     const here = at + ", " + size + " with " + figures + " figures";
     for (const unit of ["money", "percent"]) {
       await press(page, option(tile, unit));
-      const { texts, findings } = await undone(page, async () => {
-        await fullYears(page, tile);
-        return whole(page, tile);
-      });
-      file("whole", here + " in " + unit, texts > 60 ? findings : [...findings, "measured only " + texts + " texts"]);
+      const { texts, findings } = await whole(page, tile);
+      file("whole", here + " in " + unit, texts > 24 ? findings : [...findings, "measured only " + texts + " texts"]);
       if (shots && font === "Inter") await page.locator(tile).screenshot({ path: path.join(shots, "months-" + width + "-" + size + "-" + figures + "-" + unit + ".png") });
     }
     const drew = await form(page, tile);
     const years = JSON.stringify(drew.years.map(({ year, figures }) => [year, figures]));
     drawnYears[tile] = drawnYears[tile] || years;
-    const wrong = [];
-    if (drew.years.length !== (size === "L" ? 4 : 6)) wrong.push("draws " + drew.years.length + " years");
+    const wrong = formed(drew, size);
     if (drawnYears[tile] !== years) wrong.push("draws other figures than in the first window");
-    for (const { year, lines, cells, named } of drew.years) {
-      const line = cells / lines;
-      if (drew.heads ? line !== 12 || named : line !== 6 || !named) wrong.push(year + " draws " + cells + " months on " + lines + " lines" + (named ? ", named" : ""));
-    }
+    const missed = await unheard(page, tile, drew.years);
+    if (missed.length) wrong.push("a screen reader misses " + missed.slice(0, 4).join(", "));
     file("form", here, wrong);
   }
+}
+
+// What of a tile is not the form its size and its width have.
+function formed(drew, size) {
+  const wrong = [];
+  if (drew.years.length !== (size === "L" ? 6 : 7)) wrong.push("draws " + drew.years.length + " years");
+  for (const { year, lines, cells } of drew.years) {
+    if (lines !== 1 || cells !== 12) wrong.push(year + " draws " + cells + " months on " + lines + " rows");
+  }
+  const [seen, letters] = drew.width >= 600 ? ["all", "none"] : ["none", "all"];
+  if (drew.figures !== seen || drew.months !== seen || drew.letters !== letters) {
+    wrong.push("shows " + drew.figures + " of its figures, " + drew.months + " of its months' names and " + drew.letters + " of their letters in " + drew.width + " px");
+  }
+  return wrong;
 }
 
 async function presses(page, at) {
@@ -263,14 +295,14 @@ async function presses(page, at) {
     const findings = [];
     await press(page, option(tile, "money"));
     const money = await form(page, tile);
-    if (money.total[1] === before.total[1] || money.total[1].includes("%")) findings.push("„in €“ draws " + money.total[1]);
+    if (money.total[1] === before.total[1] || money.head.includes("%")) findings.push("„€“ draws " + money.total[1] + " under „" + money.head + "“");
     if (money.spots.join() !== before.spots.join()) findings.push("the switch moves a cell");
     if (JSON.stringify(await form(page, other)) !== JSON.stringify(beside)) findings.push("the other tile changed");
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Enter");
     await settle(page);
     const back = await form(page, tile);
-    if (back.total[1] !== before.total[1]) findings.push("Enter on „in %“ draws " + back.total[1]);
+    if (back.total[1] !== before.total[1]) findings.push("Enter on „%“ draws " + back.total[1]);
     const stands = await page.evaluate(() => {
       const el = document.activeElement;
       const s = getComputedStyle(el);
@@ -280,6 +312,49 @@ async function presses(page, at) {
     if (!stands.ring) findings.push("the switch draws no focus ring");
     file("press", here, findings);
   }
+}
+
+// Presses a month, walks on from it and turns the switch.
+async function pick(page, tile, touch) {
+  const findings = [];
+  const body = tile + " .months";
+  const cells = await page.evaluate((body) => [...document.querySelectorAll(body + " td[data-name]")].map(({ dataset }) => [dataset.name, dataset.read]), body);
+  const months = cells.map(([name]) => name);
+  const is = async (what, name, figure) => {
+    const { name: read, figure: amount, marked, stops, focus, ring } = await reading(page, tile);
+    if (read !== name || (figure && amount !== figure)) findings.push(what + " reads „" + read + "“, „" + amount + "“, not „" + name + "“, „" + figure + "“");
+    if (marked !== name || stops !== name) findings.push(what + " marks „" + marked + "“ and stops at „" + stops + "“, not „" + name + "“");
+    if (what !== "the page" && focus !== name) findings.push(what + " has the focus on „" + focus + "“");
+    if (what.startsWith("Arrow") && !ring) findings.push(what + " draws no focus ring");
+  };
+  // The newest month that is no part of one, which says its days.
+  const key = (name) => Number(name.slice(4, 8)) * 12 + ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"].indexOf(name.slice(0, 3));
+  const [newest] = cells.filter(([name]) => !name.includes(",")).sort(([a], [b]) => key(b) - key(a));
+  await is("the page", ...newest);
+
+  // The second year's May, in the middle of its neighbours.
+  const at = months.findIndex((name) => name.startsWith("Mai")) + 12;
+  const cell = page.locator(body + " td[data-name]").nth(at);
+  await cell.scrollIntoViewIfNeeded();
+  await (touch ? cell.tap() : cell.click());
+  await is("a press", ...cells[at]);
+  for (const [key, to] of [["ArrowRight", at + 1], ["ArrowDown", at + 13], ["ArrowLeft", at + 12], ["ArrowUp", at], ["Home", at - 4], ["End", at + 7]]) {
+    await page.keyboard.press(key);
+    await is(key, ...cells[to]);
+  }
+
+  // The table is left with one Tab and met again at the month that was read.
+  await page.keyboard.press("Tab");
+  if (months.includes((await reading(page, tile)).focus)) findings.push("Tab stays in the table");
+  await page.keyboard.press("Shift+Tab");
+  await is("Shift+Tab", ...cells[at + 7]);
+
+  const before = (await reading(page, tile)).figure;
+  await press(page, option(tile, "money"));
+  const turned = await reading(page, tile);
+  if (turned.name !== months[at + 7] || turned.marked !== turned.name || turned.figure === before || !turned.figure.endsWith(" EUR")) findings.push("the switch reads „" + turned.name + "“, „" + turned.figure + "“");
+  await press(page, option(tile, "percent"));
+  return findings;
 }
 
 async function shade(page, at) {
@@ -406,8 +481,20 @@ async function attack(page) {
     });
   const wholes = async () => (await whole(page, LARGE)).findings;
   found.attack.high = await styled(LARGE + " .months-cell { height: 90px !important; }", wholes);
-  found.attack.large = await styled(LARGE + " .months-cell__figure { font-size: 40px !important; }", wholes);
-  found.attack.small = await styled(LARGE + " .months-cell__figure { font-size: 10px !important; }", wholes);
+  const row = async () => (await whole(page, ROW)).findings;
+  found.attack.large = await styled(ROW + " .months-cell__figure { font-size: 40px !important; }", row);
+  found.attack.small = await styled(ROW + " .months-cell__figure { font-size: 10px !important; }", row);
+  found.attack.halves = await styled(ROW + " tbody tr { display: flex; flex-wrap: wrap; } " + ROW + " .months-cell { flex: 0 0 14%; }", async () => formed(await form(page, ROW), "row"));
+  found.attack.seen = await styled(LARGE + " .months-cell__figure { position: static !important; clip-path: none !important; }", async () => formed(await form(page, LARGE), "L"));
+  const { years } = await form(page, LARGE);
+  found.attack.unheard = await styled(LARGE + " .months-cell__figure { display: none !important; }", async () => {
+    await page.evaluate((tile) => document.querySelectorAll(tile + " .months-cell").forEach((cell) => cell.removeAttribute("title")), LARGE);
+    return unheard(page, LARGE, years);
+  });
+  found.attack.pick = await undone(page, async () => {
+    await page.evaluate((tile) => document.querySelector(tile + " .months").addEventListener("focusin", (e) => e.stopImmediatePropagation(), true), LARGE);
+    return pick(page, LARGE, false);
+  });
   found.attack.shade = await styled(ROW + " [data-step] { background: var(--color-text) !important; }", async () => (await shades(page, ROW)).findings);
 }
 
@@ -437,6 +524,9 @@ async function attackTrades(page) {
         await colors(page);
         await eachFont(page, (font) => measure(page, at + " in " + font.name, font.name, size.width));
         if (size.width === 1200 || size.width === 393) await presses(page, at);
+        if (size.width === 1200 || size.width === 834 || size.width === 393) {
+          for (const tile of [LARGE, ROW]) file("pick", at + ", " + tile, await pick(page, tile, hasTouch));
+        }
         if (size.width === 1200 || size.width === 393) await shade(page, at);
         if (size.width === 1200) await attack(page);
         await open(page, args.trades);

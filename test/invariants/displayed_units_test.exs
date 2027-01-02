@@ -20,6 +20,8 @@ defmodule Portfolixir.Invariants.DisplayedUnitsTest do
   @allowed %{
     {"lib/portfolixir_web/live/dashboard/widgets/positions.ex", "bound_percent"} =>
       "a percentage in a security's stored name, the operator's own text",
+    {"lib/portfolixir_web/live/dashboard/widgets/monthly_returns.ex", "unit"} =>
+      "the head over a year's figures, under the word „Year“",
     {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex", "series_sign"} =>
       "the word of a choice: the chart's axis in per cent or in the currency",
     {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex", "shown"} =>

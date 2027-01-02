@@ -498,32 +498,36 @@ Namen behält), jede Zeile mit ihrem Balken, und eine Zeile für den Rest:
 
 `monthly_returns` · Größen L, Zeile
 
-Die Rendite jedes Kalendermonats und Jahres, das neueste Jahr zuerst. Der
-Schalter im Kopf, „in % · in €“, zeigt die Monate als zeitgewichtete
-Rendite oder als Ergebnis in Geld; gespeichert wird davon nichts. Die
-Farbstufe folgt in beiden Einheiten der Monatsrendite, in festen Schritten
-bis 1, 2, 4, 6 und 10 % und darüber, und die Zahl steht immer in ihrer
-Zelle. Die Rendite des Jahres ist das Produkt seiner Monate, in Geld ist
-es ihre Summe.
+Die Rendite jedes Kalendermonats und Jahres, je Jahr eine Zeile, das
+neueste zuerst. Der Schalter über der Tabelle, „% · €“, zeigt die Monate
+als zeitgewichtete Rendite oder als Ergebnis in Geld; gespeichert wird
+davon nichts. Die Farbstufe folgt in beiden Einheiten der Monatsrendite,
+in festen Schritten bis 1, 2, 4, 6 und 10 % und darüber. Die Rendite des
+Jahres ist das Produkt seiner Monate, in Geld ist es ihre Summe.
+
+Ein Monat steht unter der Tabelle ausgeschrieben, sein Betrag auf den
+Cent: der neueste ganze, bis du einen anderen antippst oder mit den
+Pfeiltasten zu ihm gehst. In einer Kachel unter 600 px passen zwölf
+Zahlen nicht nebeneinander; dort zeigen die Monate nur ihre Farbe, und
+die Zahl steht in der Zeile darunter. Ein Screenreader liest in beiden
+Formen jeden Monat.
 
 Die Jahre sind ganze Jahre, gleich welcher Zeitraum über dem Dashboard
 steht. Ein Monat, in dem nichts gehalten wurde, zeigt „–“ und ist keine
-0 %; einer vor der ersten Buchung oder nach heute ist leer; ein Sternchen
-steht an einem angebrochenen Monat, dem ersten und dem laufenden. Hat der
-Betrag eines Monats fünf oder mehr Stellen, stehen alle Beträge in
-Tausend oder Millionen, so nennt sie dann der Schalter, und der Tooltip
-einer Zelle hat sie auf den Cent. Im Privatsphäre-Modus ist das Geld verborgen,
-die Prozente bleiben.
+0 %; einer vor der ersten Buchung oder nach heute ist leer. Eine Zeile
+unter der Tabelle nennt die angebrochenen Monate, den ersten und den
+laufenden. Hat der Betrag eines Monats vier oder mehr Stellen, stehen
+alle Beträge in Tausend oder Millionen, so nennt sie dann der Schalter,
+und der Tooltip einer Zelle hat sie auf den Cent. Im Privatsphäre-Modus
+ist das Geld verborgen, die Prozente bleiben.
 
 Wert, der mit dem ersten Wechselkurs einer Währung in die Summe kam oder
 sie ohne einen verließ, steckt im Geld eines Monats und in keiner Rendite;
 beide können dann entgegengesetzte Vorzeichen haben. Der Fuß warnt dann
 mit „Nicht alles enthalten“.
 
-**L** zeigt die neuesten vier Jahre und zählt die übrigen; **Zeile** und
-die volle Größe zeigen jedes Jahr. Wo zwölf Monate nicht nebeneinander
-passen, ist ein Jahr zwei Reihen zu sechs, jeder Monat über seiner Zahl
-benannt.
+**L** zeigt die neuesten sechs Jahre und zählt die übrigen; **Zeile** und
+die volle Größe zeigen jedes Jahr.
 
 **Quelle:**
 

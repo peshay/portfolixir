@@ -39,7 +39,7 @@ income: -
 
 key_figures: -
 
-monthly_returns: L row
+monthly_returns: -
 
 movers: -
 

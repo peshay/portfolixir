@@ -12201,7 +12201,7 @@ phone too, its tables as rows.*
 | Abseits des Ziels (`off_target`) | S · M · L | f the count of categories · l „außerhalb ±5 pp“ · ft „In Vermögen →“ | f as S · l the threshold and the plan · b the three largest drifts in pp, worst by money first · ft as S | l the view, the plan and the tree · b every category with its drift as a bar and in money · ft as S | — |
 | Wertentwicklung (`performance`) | S · L · XL · Zeile | headed „Rendite“ · f the period's TTWROR · l its basis · c the course in miniature · ft „Ganze Ansicht →“ | — | f the TTWROR and the end value · b the value's course with its lowest and highest value *(Replaced by the amendment of 2026-12-09.)* | headed „Wertentwicklung nach Kategorien“ · b the course stacked by category with its legend *(Replaced by the amendment of 2026-12-09.)* |
 | Tops und Flops (`movers`) | S · M · L | f the highest price return · l its name · c the lowest as one row · ft „In Vermögen →“ | no figure: b from the figure's track, the three highest and the three lowest price returns with their bars | h the switch „Kursrendite · Beitrag“ · b the highest and the lowest, four a half with their bars, „+n weitere“ *(Replaced by the amendment of 2026-12-09.)* | — |
-| Rendite je Monat (`monthly_returns`) | L · Zeile | — | — | h the switch „in % · in €“ · b a table of the newest four years, each its figure and two rows of six months, a shaded cell a month · ft „ganze Jahre“, how many years are left out, what „*“ marks *(Added by the amendment of ADR-0062 of 2027-01-01, Sprint 45 H4.)* | — |
+| Rendite je Monat (`monthly_returns`) | L · Zeile | — | — | h the switch „in % · in €“ · b a table of the newest four years, each its figure and two rows of six months, a shaded cell a month · ft „ganze Jahre“, how many years are left out, what „*“ marks *(Added by the amendment of ADR-0062 of 2027-01-01, Sprint 45 H4. Replaced by Sprint 46 W7: one row a year at every width, see „The wealth widgets“.)* | — |
 | Handelsaktivität (`trading_activity`) | M · L · Zeile | — | h the switch „Volumen · Anzahl“ · b both sums in words, a bar a month up for the buys and down for the sells · ft „je Monat“ | + c fees, taxes, deliveries in and out | — |
 | Snapshots (`snapshots`) | S · M | f the real TTWROR since the latest snapshot · l its date and how many · c the course in miniature · ft „Vergleichen →“ | f the same, 34 px · l „seitdem“, the date and the snapshot's name · c the frozen holdings' return, the trading costs since, the securities left out | — | — |
 | Allokation und Drift (`allocation_drift`) | L | — | — | no figure: b the top level's table, Ist, Soll, Drift with its bar, „≈ zum Soll“ · ft the plan, „Ziele bearbeiten →“ *(Replaced by the amendment of 2026-12-09.)* | — |
@@ -14072,7 +14072,8 @@ dimensions; a list of one figure keeps its bar.
 - **A column a fall, the newest first; a row a security; last the count.** The
   benchmark's row stands first, in bold, „(Vergleich)“ beside its name, and
   stays there in every order.
-- **The figure always stands in the cell**, so no shade speaks alone. The shade
+- **The figure always stands in the cell**, so no shade speaks alone („Rendite je
+  Monat“ under 600 px has its figures under the table, Sprint 46 W7). The shade
   follows the displayed figure in six steps: up to 5, 10, 15, 20 and 30 %, and
   above. A fall takes `--color-danger`, a rise `--color-positive`, mixed into
   the tile's ground by `--heat-1` to `--heat-6`, tokens of each theme; the dark
@@ -14129,7 +14130,9 @@ as the record of what was drawn.
 
 „Rendite je Monat“ (`monthly_returns`,
 `PortfolixirWeb.Dashboard.Widgets.MonthlyReturns`, `.months-table`) is the heat
-table of Sprint 44 with the years as rows and the months as columns.
+table of Sprint 44 with the years as rows and the months as columns. *(Its two
+forms, its six characters, the „*“ and the L's four years were replaced by Sprint
+46 W7, see „The wealth widgets“.)*
 
 - **The steps are a month's own**: up to 1, 2, 4, 6 and 10 %, and above, in the
   tokens `--heat-1` to `--heat-6`. They are fixed, never the widest month's share,
@@ -14448,3 +14451,13 @@ Each asks the width of its own place with a container query, never the window's.
   its line stays, or the column would not add up. An expandable category in
   „Daten als Tabelle“ is 44 px high under a finger, and as rows on a phone each
   row's figures stand under their labels in columns of one width.
+- **„Rendite je Monat“** (⑦): a year is one row of twelve months at every width,
+  one table in the browser's fixed layout, the year at the left and its figure at
+  the right edge. From a tile of 600 px a month has its figure on its shade, a
+  cell 30 px high, and five characters hold it: from four figures on the amounts
+  stand in thousands or millions. In a narrower tile the months are shades of
+  26 px under their letters. Under the table one month is read, its name at the
+  left in the strong weight and its figure at the right, the newest whole one until
+  another is pressed or reached with the arrows, and its cell carries a strong
+  outline; a muted line names the months in part. „Farbe: Rendite des
+  Monats“ and the switch „% · €“ stand over the table. L draws six years.
