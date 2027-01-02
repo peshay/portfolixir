@@ -412,10 +412,11 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #   window of GET /api/v1/crashes a row, no form, no button, and
     #   „Fenster bearbeiten →“ to the tab; a write pushed by hand changes
     #   nothing.
-    # - The S32 closing act (PR 2's design critic): the section's inner
-    #   part stands on the widget's surface, without the tab's
-    #   `section.workspace-section`; „Liste“ and „Wertpapiere“ stand in the
-    #   frame's head as its switch, the window's select alone in the body.
+    # - The section's inner part stands on the widget's surface, without the
+    #   tab's `section.workspace-section`. The fall is its one choice in sight;
+    #   „Liste“ and „Wertpapiere“ stand in the ⋯ menu, where a press sends the
+    #   focus back to the menu's button, and the list's head names both as
+    #   chosen (ADR-0062, third amendment of 2027-01-01).
     test "answers the window, the list and the universe as the API does", %{conn: conn} do
       w = world()
       dashboard = dashboard!("Risiko", stacked([{"crash_section", "row"}]))
@@ -424,7 +425,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       rows = fn view ->
         view
         |> document()
-        |> Floki.find("#dashboard-crash-section table.crash-table tbody tr")
+        |> Floki.find("#dashboard-crash-section [data-role='measured'] tbody tr")
         |> Enum.map(fn row ->
           {hd(Floki.attribute(row, "data-rank")), hd(Floki.attribute(row, "data-security-id")),
            hd(Floki.attribute(row, "data-return"))}
@@ -452,33 +453,31 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       assert losers["entries"] != []
       assert normalize.(rows.(view)) == expected.(losers)
 
-      head = "#dashboard-crash-section > .widget__head [data-anatomy='switch']"
-      assert has_element?(view, head <> " [data-list='losers'].is-active")
-      assert has_element?(view, head <> " [data-universe='depot'].is-active")
-      refute has_element?(view, "#dashboard-crash-section .workspace-section")
+      section = "#dashboard-crash-section"
+      menu = section <> " .widget__menu"
 
-      assert has_element?(
-               view,
-               "#dashboard-crash-section [data-role='crash-bar'] select[name='crash']"
-             )
+      named = fn ->
+        view |> document() |> texts("#{section} [data-role='measured'] thead th") |> hd()
+      end
 
-      refute has_element?(view, "#dashboard-crash-section [data-role='crash-bar'] [data-list]")
+      assert has_element?(view, menu <> " [data-list='losers'].is-active")
+      assert has_element?(view, menu <> " [data-universe='depot'].is-active")
+      assert named.() =~ "Losers in depot"
+      refute has_element?(view, section <> " [data-anatomy='switch']")
+      refute has_element?(view, section <> " .workspace-section")
 
-      refute has_element?(
-               view,
-               "#dashboard-crash-section [data-role='crash-bar'] [data-universe]"
-             )
+      assert view |> document() |> Floki.find("#{section} select") |> length() == 1
+      assert has_element?(view, section <> " select[name='crash'][aria-label='Window']")
 
-      view
-      |> element("#dashboard-crash-section [data-list='winners']")
-      |> render_click()
+      view |> element(menu <> " [data-list='winners']") |> render_click()
+      assert_push_event(view, "dashboard-edit-focus", %{ids: ["widget-menu-crash_section"]})
+      assert has_element?(view, "#widget-menu-crash_section")
 
       assert normalize.(rows.(view)) == expected.(ranking.("winners"))
-      assert has_element?(view, "#dashboard-crash-section [data-list='winners'].is-active")
+      assert has_element?(view, menu <> " [data-list='winners'].is-active")
+      assert named.() =~ "Winners in depot"
 
-      view
-      |> element(head <> " [data-universe='catalogue']")
-      |> render_click()
+      view |> element(menu <> " [data-universe='catalogue']") |> render_click()
 
       catalogue =
         api_data(
@@ -486,8 +485,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
         )
 
       assert normalize.(rows.(view)) == expected.(catalogue)
-      assert has_element?(view, head <> " [data-universe='catalogue'].is-active")
-      assert has_element?(view, head <> " [data-list='winners'].is-active")
+      assert has_element?(view, menu <> " [data-universe='catalogue'].is-active")
+      assert has_element?(view, menu <> " [data-list='winners'].is-active")
+      assert named.() =~ "Winners in the whole catalogue"
 
       # The S32 closing act's UAT, finding 5: the tab's windows list
       # („Crash-Fenster · … manuell“) is the widget's too, read-only — a row
@@ -572,7 +572,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       ids =
         view
         |> document()
-        |> Floki.find("#{section} table.crash-table tbody tr")
+        |> Floki.find("#{section} [data-role='measured'] tbody tr")
         |> Enum.map(&hd(Floki.attribute(&1, "data-security-id")))
 
       ranking =

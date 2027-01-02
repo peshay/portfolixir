@@ -12,7 +12,8 @@
 //   - whether the page's section roots stand in the same order;
 //   - each part's text, in the widget and in the page's section, its whitespace
 //     collapsed (a part found in neither is reported missing). A part is a
-//     selector; "all:<selector>" reads every match, in order;
+//     selector; "all:<selector>" reads every match, in order, and
+//     "data:<selector>" the data attributes of each;
 //   - the page's parts again with the first one's text changed, so the test sees
 //     its comparison name a difference;
 //   - at 393 px each finding of „Eigene Regeln“, in the widget and on the
@@ -51,6 +52,10 @@ async function read(page, rootSelector, parts, change = false) {
         if (first) first.textContent = "0" + first.textContent.replace(/\d/g, (digit) => (Number(digit) + 1) % 10);
       }
       const texts = partSels.map((sel) => {
+        if (sel.startsWith("data:")) {
+          const rows = every(sel.slice(5)).map((node) => JSON.stringify(Object.entries(node.dataset).sort()));
+          return rows.length ? rows.join(" | ") : null;
+        }
         if (sel.startsWith("all:")) {
           const nodes = every(sel.slice(4));
           return nodes.length ? nodes.map(clean).join(" | ") : null;

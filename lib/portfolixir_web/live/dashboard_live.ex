@@ -2520,28 +2520,28 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S44 W1 end ---
 
-  # The S32 closing act (PR 2's design critic): „Liste“ and „Wertpapiere“
-  # of a „Crashes“ widget stand in its frame's head, which the page draws,
-  # so the page keeps the choice per widget and hands it to the embedded
-  # section; nothing is stored and the address does not change. A choice
-  # the section does not know is dropped.
+  # „Liste“ and „Wertpapiere“ of a „Crashes“ widget stand in its ⋯ menu,
+  # which the page draws, so the page keeps the choice per widget and hands it
+  # to the embedded section; nothing is stored and the address does not
+  # change. The page's answer closes the menu, so the focus goes back to its
+  # button. A choice the section does not know is dropped.
   def handle_event(
         "crash_section_pick",
-        %{"widget" => id, "key" => key, "choice" => choice},
+        %{"widget" => id, "item" => item, "key" => key, "choice" => choice},
         socket
       )
-      when is_binary(id) and is_binary(choice) do
-    socket =
-      if CrashWindowsWidget.choice?(key, choice),
-        do:
-          update(
-            socket,
-            :crash_sections,
-            &Map.update(&1, id, %{key => choice}, fn picked -> Map.put(picked, key, choice) end)
-          ),
-        else: socket
-
-    {:noreply, socket}
+      when is_binary(id) and is_binary(item) and is_binary(choice) do
+    if CrashWindowsWidget.choice?(key, choice) do
+      {:noreply,
+       socket
+       |> update(
+         :crash_sections,
+         &Map.update(&1, id, %{key => choice}, fn picked -> Map.put(picked, key, choice) end)
+       )
+       |> push_event("dashboard-edit-focus", %{ids: ["widget-menu-" <> item]})}
+    else
+      {:noreply, socket}
+    end
   end
 
   # --- S31 D6 begin ---
