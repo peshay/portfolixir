@@ -282,7 +282,8 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
     # What a table of five columns has no room for: a detail opens under its
     # entry at every width, and a note stands under it always.
     defp detailed(attrs \\ %{}) do
-      assigns = Map.merge(%{entries: @entries, href: &"/securities/#{&1.id}"}, attrs)
+      assigns =
+        %{entries: @entries, href: &"/securities/#{&1.id}", detailed: [7, 9]} |> Map.merge(attrs)
 
       drawn(~H"""
       <Figures.entries
@@ -298,7 +299,7 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
         <:tag :let={entry}>{if entry.id == 7, do: " ISIN 1"}</:tag>
         <:column :let={entry} label="Gewinn EUR">{entry.result}</:column>
         <:note :let={entry} given={&(&1.id == 9)}>Zu {entry.name} fehlt ein Kauf.</:note>
-        <:detail :let={entry}>
+        <:detail :let={entry} given={&(&1.id in @detailed)}>
           <Figures.facts>
             <:fact label="Stück">{entry.units}</:fact>
             <:fact label="Erlös EUR" tone={:negative}>{entry.value}</:fact>
@@ -332,6 +333,14 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
 
       # Its link stays the last line.
       assert texts(doc, "tbody td:last-child") == ["Wertpapier öffnen", "Wertpapier öffnen"]
+    end
+
+    test "an entry that has no detail does not open in the table" do
+      doc = detailed(%{detailed: [9]})
+
+      assert Floki.attribute(doc, "tbody tr[data-detailed]", "id") == ["sales-9"]
+      assert Floki.attribute(doc, ".entries__toggle", "id") == ["sales-9-open"]
+      assert texts(doc, "#sales-7 th") == ["Weltaktien Breit UCITS ETF ISIN 1"]
     end
 
     test "a note stands under the entries that have one" do
