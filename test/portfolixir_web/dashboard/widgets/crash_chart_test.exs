@@ -277,6 +277,95 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
     assert counted =~ ~r/\AAnzahl \d+ 01\.#{year} bis 12\.#{year}\z/
   end
 
+  # User story (Sprint 46's correctness lens):
+  # As the operator who reads how many falls there were since a month,
+  # I want no fall counted that began before that month,
+  # so that the count and its „seit“ say the same.
+  #
+  # Acceptance criteria:
+  # - „seit“ names the first close's month, or the month of the oldest fall in
+  #   the list where that one is earlier: a window drawn by hand from before
+  #   the benchmark's first close, a fall under way as the period begins.
+  # - It follows the switch: a fall the list leaves out does not move it.
+  test "the count's „seit“ is no later than the oldest fall it counts" do
+    index = create_security!(name: "Synthetic Since", ticker: "SYS")
+
+    put_quotes!(index, [
+      {day(-900), "100"},
+      {day(-420), "104"},
+      {day(-400), "98"},
+      {day(-300), "105"},
+      {day(-60), "80"},
+      {day(-10), "106"},
+      {day(-1), "107"}
+    ])
+
+    choose_crash_benchmark!(index)
+
+    counted = fn period, depth ->
+      drawn = draw(CrashChart.read(period), "row", period, depth: depth)
+      drawn |> texts("[data-role='crash-chart-figures'] dl > div") |> Enum.at(1)
+    end
+
+    from = CrashChart.read("1y").from
+    assert counted.("max", "dip") == "Anzahl 2 seit #{month(-900)}"
+    assert counted.("1y", "dip") == "Anzahl 2 seit #{month(-420)}"
+    assert counted.("1y", "crash") == "Anzahl 1 seit #{Format.month(from)}"
+
+    manual_window!("Synthetic fall before the index", -2000, -1900)
+    assert counted.("max", "dip") == "Anzahl 3 seit #{month(-2000)}"
+    assert counted.("max", "crash") == "Anzahl 2 seit #{month(-2000)}"
+    assert counted.("1y", "dip") == "Anzahl 2 seit #{month(-420)}"
+  end
+
+  # User story (Sprint 46's correctness lens; ADR-0058 §2 compares exactly):
+  # As the operator who reads a fall's depth beside „Ab 10 %“,
+  # I want a fall that stayed just short of a threshold to read short of it,
+  # so that the figure never contradicts the switch or the words under it.
+  #
+  # Acceptance criteria:
+  # - A fall of 9.96 % is a dip and reads „−9,96 %“, not „−10,0 %“, in the list,
+  #   in „Tiefster“ and over the plot; one of exactly 10 % reads „−10,0 %“.
+  # - A last close 4.96 % under the high reads „−4,96 %“ over „kein Rückgang
+  #   läuft“.
+  # - Any other depth keeps its one decimal.
+  test "a depth short of a threshold never reads as if it had reached it" do
+    index = create_security!(name: "Synthetic Threshold", ticker: "SYT")
+    put_quotes!(index, [{day(-90), "100"}])
+    choose_crash_benchmark!(index)
+
+    figures = fn drawn -> texts(drawn, "[data-role='crash-chart-figures'] dl > div") end
+    label = @chart <> "[data-role='plot-span-label']"
+
+    for {low, last, depth, today, crash?} <- [
+          {"90.04", "95.04", "−9,96\u00A0%", "−4,96\u00A0%", false},
+          {"90.004", "95.004", "−9,99\u00A0%", "−4,99\u00A0%", false},
+          {"90", "95.06", "−10,0\u00A0%", "−4,9\u00A0%", true},
+          {"92.34", "98", "−7,7\u00A0%", "−2,0\u00A0%", false}
+        ] do
+      put_quotes!(index, [
+        {day(-90), "100"},
+        {day(-60), low},
+        {day(-10), "100"},
+        {day(-1), last}
+      ])
+
+      drawn = draw(CrashChart.read("max"))
+      kind = if crash?, do: "Crash", else: "Dip"
+      name = "#{kind} ab #{month(-90)}"
+
+      assert {low, texts(drawn, "[data-role='fall-depth']")} == {low, [depth]}
+      assert {low, texts(drawn, label)} == {low, ["#{name} #{depth}"]}
+      assert [now, _count, deepest | _] = figures.(drawn)
+      assert now == "Heute unter dem Hoch #{today} kein Rückgang läuft"
+      assert deepest == "Tiefster #{depth} #{name}"
+
+      listed = if crash?, do: [depth], else: []
+      crashes = draw(CrashChart.read("max"), "row", "max", depth: "crash")
+      assert {low, texts(crashes, "[data-role='fall-depth']")} == {low, listed}
+    end
+  end
+
   # User story (Sprint 46 C2; board 01 ⑥):
   # As the operator whose period holds more falls than a screen,
   # I want the newest five and a button for the others, and in a tile of a
