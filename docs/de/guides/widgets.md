@@ -352,20 +352,32 @@ ihres Zeitraums, daneben den IRR (unter einem Jahr den MWR des Zeitraums), die
 Zuflüsse netto und den Endwert, und den Verlauf der Rendite in Prozent ab null, der
 den Körper füllt, sein letzter Punkt die TTWROR („Gesamtwert“ in L zeigt den Verlauf
 des Werts); **XL**
-(„Wertentwicklung nach Kategorien“) die Ebene und die TTWROR in seiner Zeile
-und das gestapelte Chart nach Kategorien in der vollen Höhe der
-Kachel neben seiner Legendentabelle (darunter auf einer schmalen Kachel), die
-Grundlage unter der Tabelle; **Zeile** der ganze
-Abschnitt: die Reihe % oder Wert, die Ebene (Gesamt,
-Kategorien, Wertpapiere), die Benchmark-Auswahl, das Zeitraum-Abzeichen,
-das Chart und „Daten als Tabelle“; auf den Ebenen der Kategorien und der
-Wertpapiere läuft das Chart über die Breite, und seine Tabelle steht
-darunter, in jeder Breite (Sprint 41).
+(„Wertentwicklung nach Kategorien“) in seiner Zeile, was sein Chart zeigt, in
+welcher Einheit, und die TTWROR, und das gestapelte Chart nach Kategorien in
+der vollen Höhe der Kachel neben seiner Legendentabelle (darunter auf einer schmalen
+Kachel), die Grundlage darunter; **Zeile** der ganze
+Abschnitt: die TTWROR und neben ihr das Ergebnis in Geld, das Chart und
+darunter „Daten als Tabelle“.
+
+Über dem Chart der **Zeile** sagt eine Zeile, was es zeigt und in welcher
+Einheit seine Achse zählt, „Mio. EUR“ bei großen Schritten, und daneben steht
+der eine Schalter, der in Sicht bleibt: der Wert oder die Rendite. Die Ebene
+(Gesamt, Kategorien, Wertpapiere) steht im ⋯-Menü des Widgets, und was man nur
+ab und zu wählt, die Benchmarks, die Klassifizierung, die Reihenfolge und die
+Achse des Werts, liegt unter dem Chart hinter „Benchmark und Darstellung“
+(Sprint 46).
+
+Auf den Ebenen der Kategorien und der Wertpapiere läuft das Chart über die
+Breite, und seine Legende darunter ist eine Tabelle: jeder Teil mit Betrag,
+Anteil und Veränderung, die Einheiten im Kopf. Ab 600 px steht dort auch der
+Verlauf jedes Teils, jeder auf eigener Skala, denn im Stapel ist der Verlauf
+eines kleinen Teils nur eine gerade Kante.
 
 Mit einer gewählten Benchmark vergleicht die **Zeile** auch (#1620): die
-Linien im Chart und darunter eine Karte mit je einer Reihe für bis zu zwei
-Benchmarks, mit der Differenz zum Sparplan, beiden Renditen bei Einmalanlage,
-dem geldgewichteten Paar und den im Zeitraum gezahlten Gebühren und Steuern.
+Linien im Chart und darunter eine Karte, die für jede von bis zu zwei sagt, wie
+weit du vor dem Sparplan liegst, und deine Rendite neben die der Benchmark
+stellt, einmalig gekauft und als Sparplan, und darunter die im Zeitraum
+gezahlten Gebühren und Steuern.
 Die Auswahl bleibt für den nächsten Besuch und gilt in jedem solchen
 Abschnitt. Eine Benchmark, die in ein anderes Wertpapier zusammengeführt
 wurde, wird als dieses verglichen, und der Abschnitt sagt es. In der Reihe
@@ -384,18 +396,16 @@ einen Namen in der Tabelle unter dem Chart die **Zeile** auf diese Kategorie
 oder auf das nicht Zugeordnete (#1620): ihre Unterkategorien, auf der Ebene der
 Wertpapiere ihre Wertpapiere, bei Gesamt ihre eigene Linie. Der Pfad über dem
 Chart führt wieder hinauf. Rendite und Ergebnis über dem Chart bleiben die der
-ganzen Ansicht, die die Zeile dann nennt („Ansicht Alles: +6,3 %“), ebenso der
+ganzen Ansicht, die eine Zeile dann nennt („Ansicht Alles“), ebenso der
 Vergleich mit einer Benchmark; die eigene
-Rendite der Kategorie ist die fette Zeile der Tabelle. Neben dem Pfad stehen
-die Klassifizierung, aus der die Kategorien kommen, und die Reihenfolge nach
-Größe oder Veränderung. Die Reihe Wert hat bei Gesamt einen Schalter für ihre Achse: der Ausschnitt des
+Rendite der Kategorie ist die fette Zeile der Tabelle. Die Reihe Wert hat bei Gesamt einen Schalter für ihre Achse: der Ausschnitt des
 Zeitraums, von dem das Zeichen an seinem Fuß sagt, dass er nicht bei 0
 beginnt, oder ab 0, auf derselben Achse wie der Stapel.
 
 Ein Druck auf einen Schalter der **Zeile** ändert nur diese Seite und
 speichert nichts. Soll sich der Abschnitt von nun an so öffnen, drücke
-**Ansicht merken** neben den Schaltern (Sprint 43): Der Knopf steht dort,
-solange die Schalter von dem abweichen, womit der Abschnitt sich öffnet, und
+**Ansicht merken** im ⋯-Menü (Sprint 43): Der Knopf steht dort,
+solange die Ansicht von dem abweicht, womit der Abschnitt sich öffnet, und
 die nächste Seite öffnet sich auf jedem Gerät mit der gemerkten Ansicht. Das
 sind die Reihe und die Ebene; der Filter, die Klassifizierung, die Reihenfolge
 und die Achse gelten für diesen Blick. Die

@@ -40,15 +40,12 @@ defmodule PortfolixirWeb.Components.ControlBarTest do
   # - A group without a label keeps its control in the control column
   #   (`.control-bar__group--bare`), as the journal's checkbox will (board
   #   06 ①).
-  # - The head (the stacked chart's breadcrumb) stands before the controls,
-  #   outside them.
   test "a group is its label, then its control; a select's label is a label for it" do
     assigns = %{}
 
     html =
       rendered_to_string(~H"""
       <ControlBar.bar data-role="probe-bar">
-        <:head><nav data-role="probe-head">Path</nav></:head>
         <:group label="Level" label_id="probe-level-label">
           <div class="segmented-control" role="group" aria-labelledby="probe-level-label">
             <button type="button" class="segmented-control__option">One</button>
@@ -67,9 +64,6 @@ defmodule PortfolixirWeb.Components.ControlBarTest do
              html,
              "div.control-bar.control-bar--fold-760.control-bar--floor-330[data-role='probe-bar']"
            ) == 1
-
-    assert count(html, ".control-bar > nav[data-role='probe-head'] + .control-bar__controls") ==
-             1
 
     assert count(html, ".control-bar__controls > .control-bar__group") == 3
 

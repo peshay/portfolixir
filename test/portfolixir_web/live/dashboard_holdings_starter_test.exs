@@ -201,7 +201,7 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
   # - The value axis reads signed percent, the date axis ends today, the zero
   #   line is drawn, and the picture has a name.
   # - The pointer's data hold for each day its date, its return and its value.
-  # - The table has a caption and a row per month.
+  # - The table has a name and a row per month.
   # - The line under the chart is the period and when it was computed.
   # - "Value" draws the wealth in money and stays the choice when the period
   #   changes.
@@ -229,10 +229,10 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
     assert [^from, "0.0% · 1,000.00 EUR" | _place] = hd(points)
     assert [^to, "+8.0% · 1,080.00 EUR" | _place] = List.last(points)
 
-    table = "#dashboard-performance-figure table[data-role='perf-summary-table']"
-    assert text(page, table <> " caption") == "Performance by period"
+    table = "#dashboard-performance-figure [data-role='perf-summary-table'] table"
+    assert attribute(page, table, "aria-label") == "Performance by period"
 
-    assert texts(page, table <> " tbody td:first-child") ==
+    assert texts(page, table <> " tbody th .entries__plain") ==
              first
              |> Date.range(last)
              |> Enum.map(&Calendar.strftime(&1, "%Y-%m"))

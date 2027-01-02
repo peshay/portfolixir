@@ -332,18 +332,30 @@ its basis and the return's course in miniature, ending on it; **L** the TTWROR w
 dates, the IRR (under a year the period's MWR), the net inflows and the end value
 beside each other, and the return's course in percent from zero filling its body,
 its last point the TTWROR ("Total value" at L draws the value's course); **XL**
-("Performance by category") the level and the TTWROR on its line, and the
-stacked chart by category at the tile's full height beside its legend table
-(under it on a narrow tile), the basis under the table; **Row** the whole section: the % or value series,
-the level (total, categories, securities), the benchmark picker, the
-period's badge, the chart and "Data as table"; at the levels of the
-categories and the securities the chart runs across the width and its
-table stands under it, at every width (Sprint 41).
+("Performance by category") what its chart shows, in which unit, and the TTWROR
+on its line, and the stacked chart by category at the tile's full height beside
+its legend table (under it on a narrow tile), the basis under that; **Row** the whole
+section: the TTWROR with the result in money beside it, the chart, and under it
+"Data as table".
+
+Over the **Row**'s chart a line says what it shows and in which unit its axis
+reads, „million EUR“ where the steps are large, and beside it stands the one
+switch that stays in sight: the value or the return. The level (total,
+categories, securities) is in the widget's ⋯ menu, and what you choose now and
+then, the benchmarks, the classification, the order and the value's axis, is
+behind "Benchmark and display" under the chart (Sprint 46).
+
+At the categories and the securities the chart runs across the width, and its
+legend under it is a table: each part with its amount, its share and its change,
+the units in the head. From 600 px it has the course of each part as well, every
+one on its own scale, since a small part's course in the stack is a straight
+edge.
 
 With a benchmark picked, the **Row** compares as well (#1620): the lines in
-the chart, and under it a card with one row for each of up to two, the
-savings plan's difference, both returns bought once, the money-weighted pair,
-and the fees and taxes the period paid. The choice is kept for the next
+the chart, and under it a card that says for each of up to two how far you are
+ahead of the savings plan and sets your return beside the benchmark's, bought
+once and as a savings plan, and under them the fees and taxes the period paid.
+The choice is kept for the next
 visit and is the same in every such section. A benchmark that was merged into
 another security is compared as the one it was merged into, and the section
 says so. In the value series, and at a level, no benchmark is drawn, which
@@ -359,17 +371,16 @@ At the categories a press on a band, a line or a name in the table under the
 chart filters the **Row** to that category, or to what is assigned to none
 (#1620): its subcategories, its securities at the level of the securities, its
 own line at the total. The path above the chart leads back up. The return and
-the result over the chart stay those of the whole view, which the line then
-names (“View Everything: +6.3%”), and so does the comparison with a
+the result over the chart stay those of the whole view, which a line then
+names (“View Everything”), and so does the comparison with a
 benchmark; the category's own return is the bold row
-of the table. Beside the path stand the classification the categories come
-from and the order, by size or by change. The value series at the total has a switch of its axis: the window's
+of the table. The value series at the total has a switch of its axis: the window's
 own span, which the mark at its foot says does not start at 0, or from 0, on
 the same axis as the stack.
 
 Pressing a switch of the **Row** changes this page only and stores nothing.
-To have the section open that way from now on, press **Keep view** beside
-the switches (Sprint 43): it stands there while the switches differ from
+To have the section open that way from now on, press **Keep view** in the
+⋯ menu (Sprint 43): it stands there while the view differs from
 what the section opens with, and the next page, on any device, opens with
 the view you kept. That is the series and the level; the filter, the
 classification, the order and the axis are for this look. The

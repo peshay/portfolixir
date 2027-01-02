@@ -170,11 +170,12 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Die Seite zeigt das Dashboard, wie es gespeichert ist, und sagt es.
 - **Ein Abschnitt Wertentwicklung merkt sich seine Ansicht** (Sprint 43;
   Ergänzung von ADR-0062 vom 31.12.2026, Punkt 3), und seit Sprint 44 **Dips
-  im Vergleich** auf dieselbe Weise seine Tabelle und seine Tiefe. Die Schalter der
-  **Wertentwicklung** als „Zeile“, % oder Wert und die Ebene, ändern nur
-  diese Seite: Ein Blick auf den Wert speichert nichts. Solange sie von dem
-  abweichen, womit der Abschnitt sich öffnet, steht **Ansicht merken** neben
-  ihnen. Drücke ihn, und der Abschnitt öffnet sich von nun an so, auf jedem
+  im Vergleich** auf dieselbe Weise seine Tabelle und seine Tiefe. Was die
+  **Wertentwicklung** als „Zeile“ zeigt, Wert oder Rendite über den Schalter
+  neben ihrem Chart und die Ebene über ihr ⋯-Menü, ändert nur
+  diese Seite: Ein Blick auf den Wert speichert nichts. Solange es von dem
+  abweicht, womit der Abschnitt sich öffnet, steht **Ansicht merken** im selben
+  Menü. Drücke ihn, und der Abschnitt öffnet sich von nun an so, auf jedem
   Gerät; der Knopf geht, denn es gibt nichts mehr zu merken. Zwei Abschnitte
   auf einem Dashboard merken sich je eine Ansicht, so kann sich einer mit
   der Rendite öffnen und der andere mit dem Wert nach Kategorien. Um eine
@@ -444,10 +445,10 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   steht die Differenz daneben, nie in eine Zahl verschoben. In S und M ist
   es der Balken mit seinen Anteilen ohne den Gesamtwert
   ([unten](#woraus-das-vermögen-besteht)).
-  **Wertentwicklung** als Zeile ist der ganze Abschnitt: Reihe (%
-  oder Wert) und Ebene wechseln am Widget, nur für diese Seite, bis du
-  **Ansicht merken** drückst; die
-  Benchmark-Auswahl setzt dieselben Benchmarks für jedes Dashboard.
+  **Wertentwicklung** als Zeile ist der ganze Abschnitt: Wert oder Rendite
+  wechselst du neben dem Chart, die Ebene im ⋯-Menü, nur für diese Seite, bis du
+  dort **Ansicht merken** drückst; **Benchmark und Darstellung** unter dem Chart
+  setzt dieselben Benchmarks für jedes Dashboard.
   **Datenhinweise** steht nur, solange ein Hinweis besteht; ein fehlender
   Wechselkurs führt zu Konten & Depots, wo **Wechselkurse** ihn holt.
   **Beitrag je Position** ist die Tabelle aller Positionen (auch L und XL,

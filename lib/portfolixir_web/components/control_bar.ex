@@ -51,9 +51,6 @@ defmodule PortfolixirWeb.ControlBar do
   where the unit stands behind a field as a sign hidden from a screen
   reader: it is written after the label's text in a `.visually-hidden`
   span, so the field's name says it and the label's line does not.
-
-  The `:head` is a line above the controls, outside them (the stacked
-  chart's breadcrumb); its element takes the line itself.
   """
   use Phoenix.Component
 
@@ -68,8 +65,6 @@ defmodule PortfolixirWeb.ControlBar do
   attr(:floor, :any, default: 330, doc: "330, 380, 560 or :always: where every label moves above")
   attr(:class, :any, default: nil)
   attr(:rest, :global)
-
-  slot(:head, doc: "a line above the controls, such as a breadcrumb")
 
   slot :group, doc: "a label and one control element" do
     attr(:label, :string, doc: "the visible label; none keeps the control in the control column")
@@ -97,7 +92,6 @@ defmodule PortfolixirWeb.ControlBar do
 
     ~H"""
     <div class={@classes} {@rest}>
-      <%= render_slot(@head) %>
       <div class="control-bar__controls">
         <.group :for={group <- @group} group={group} />
       </div>

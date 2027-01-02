@@ -2,10 +2,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   @moduledoc """
   The section widget „Performance“: the kind `performance` at the size
   „Zeile“ (I57; Sprint 32 W1; ADR-0062's amendment of 2026-11-25, point 3;
-  planning board `ux-design-2026-11-25-sprint32/02` ①): the % or value
-  series, the level, the benchmark picker, the period's badge, the chart,
-  „Daten als Tabelle“ and the comparison with the benchmarks. The
-  contribution by position is its own widget, „Beitrag je Position“.
+  since Sprint 46 W3 as `ux-design-2027-01-01-sprint46/01` ② draws it): the
+  period's return and result, what the chart shows beside the one switch that
+  stays in sight, the value or the return, the chart with its legend as a
+  table, „Daten als Tabelle“ and the comparison with the benchmarks. The
+  level stands in the widget's ⋯ menu, the benchmarks, the classification, the
+  order and the axis behind „Benchmark und Darstellung“. The contribution by
+  position is its own widget, „Beitrag je Position“.
 
   **Its state.** The section opens with the series and the level its item
   keeps (`PortfolixirWeb.Dashboard.KeptView`; ADR-0062's
@@ -13,7 +16,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   each widget (`DashboardLive`'s assigns, by the item's id suffix), and a
   switch alone stores nothing: a look at the return for a moment does not
   change what the dashboard opens with. Where the two differ, „Ansicht
-  merken“ beside the switches stores both. The benchmark
+  merken“ in the ⋯ menu stores both. The benchmark
   selection is the operator's one selection, remembered by
   `PortfolixirWeb.BenchmarkScope` in the session and a cookie: the picker
   is a GET form, sent to the dashboard's own address, so every dashboard
@@ -53,6 +56,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   alias PortfolixirWeb.BenchmarkChoices
   alias PortfolixirWeb.BenchmarkScope
   alias PortfolixirWeb.Components.SecurityChart
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Allocation
@@ -80,10 +84,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   # The registry's closed lists, which the layout checks a stored view by.
   defp offered(setting), do: Map.fetch!(Widgets.settings("performance", "row"), setting)
-
-  @doc "The id of a section's button for `level`, `uid` its item's id suffix."
-  @spec level_id(String.t(), String.t()) :: String.t()
-  def level_id(uid, level), do: "dashboard-performance-level-#{level}#{uid}"
 
   # -- the read -----------------------------------------------------------------
 
@@ -354,7 +354,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   # The path: the whole stack, then the filter's steps; none at „Gesamt“
   # without a filter.
-  defp crumbs(%{trail: []}, "total"), do: []
+  defp crumbs(%{trail: []}, _level), do: []
 
   defp crumbs(%{trail: trail}, _level),
     do: [
@@ -363,43 +363,58 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   # -- the section's parts ------------------------------------------------------
 
+  attr(:uid, :string, required: true)
   attr(:mode, :string, required: true)
-  attr(:value_label, :string, required: true)
-  attr(:item, :string, required: true, doc: "the widget's id suffix")
+  attr(:currency, :string, required: true)
+  attr(:level, :string, required: true)
+  attr(:bands, :any, required: true)
+  attr(:place, :boolean, required: true, doc: "whether no path names the place shown")
 
-  # The series toggle (issue 669; the app's one segmented control): % (TTWROR)
-  # or the value, of the widget named in `phx-value-item`.
-  defp series_toggle(assigns) do
+  # What the chart shows, its unit, and the one switch that stays in sight: the
+  # value or the return (board 01 ②). Without a filter it is the place the
+  # focus lands on after the last step up.
+  defp view_line(assigns) do
     ~H"""
-    <div
-      class="segmented-control"
-      data-role="chart-series"
-      role="group"
-      aria-label={gettext("Chart series")}
-    >
-      <button
-        type="button"
-        class={["segmented-control__option", @mode == "ttwror" && "is-active"]}
-        phx-click="set_chart_mode"
-        phx-value-item={@item}
-        phx-value-mode="ttwror"
-        aria-pressed={to_string(@mode == "ttwror")}
-      >
-        <%= gettext("% (TTWROR)") %>
-      </button>
-      <button
-        type="button"
-        class={["segmented-control__option", @mode == "value" && "is-active"]}
-        phx-click="set_chart_mode"
-        phx-value-item={@item}
-        phx-value-mode="value"
-        aria-pressed={to_string(@mode == "value")}
-      >
-        <%= @value_label %>
-      </button>
+    <div class="chart-view">
+      <p
+        id={if @place, do: place_id(@uid)}
+        class="chart-view__shows"
+        data-role="chart-shows"
+        tabindex={if @place, do: "-1"}
+      ><%= shown(@level, @bands, @mode, @currency) %></p>
+      <div class="segmented-control" data-role="chart-series" role="group" aria-label={gettext("Chart series")}>
+        <button
+          :for={mode <- ["value", "ttwror"]}
+          type="button"
+          class={["segmented-control__option", @mode == mode && "is-active"]}
+          phx-click="set_chart_mode"
+          phx-value-item={@uid}
+          phx-value-mode={mode}
+          aria-pressed={to_string(@mode == mode)}
+          aria-label={series_label(mode, @currency)}
+        ><%= series_sign(mode, @currency) %></button>
+      </div>
     </div>
     """
   end
+
+  defp shown(_level, %{bands: _} = bands, "value", _currency),
+    do: StackedChart.caption(bands, :value)
+
+  defp shown(_level, %{bands: _} = bands, _mode, _currency),
+    do: StackedChart.caption(bands, :ttwror)
+
+  defp shown(_level, _none, "value", currency),
+    do: gettext("Market value, %{unit}", unit: if(PrivacyMode.on?(), do: "%", else: currency))
+
+  defp shown(_level, _none, _mode, _currency), do: gettext("Time-weighted return (TTWROR), %")
+
+  # The switch's short words; its buttons' names are `series_label/2`. In the
+  # privacy mode the value reads in percent too, so a sign would name both.
+  defp series_sign("ttwror", _currency), do: "%"
+
+  defp series_sign("value", currency),
+    do: if(PrivacyMode.on?(), do: gettext("Value"), else: currency)
 
   attr(:benchmarks, :list, required: true)
   attr(:groups, :list, required: true)
@@ -411,9 +426,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     doc: "the page address's other pairs, `{name, value}`, sent again as hidden inputs"
   )
 
-  # The benchmark picker (ADR-0046 §4): a plain GET form the BenchmarkScope
-  # plug remembers in the session and a cookie, sent to the page it stands on.
-  defp benchmark_picker(assigns) do
+  slot(:inner_block, doc: "the section's other switches")
+
+  # „Benchmark und Darstellung“: what is chosen now and then, behind one
+  # disclosure that names the chosen benchmarks (board 01 ②). The benchmark
+  # picker (ADR-0046 §4) is a plain GET form the BenchmarkScope plug remembers
+  # in the session and a cookie, sent to the page it stands on.
+  defp arrange(assigns) do
     assigns =
       assign(assigns, group_id: assigns.id <> "-group-", rate_id: assigns.id <> "-rate")
 
@@ -426,7 +445,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     >
       <summary class="disclosure-summary">
         <AppShell.icon name={:chevron_right} size={12} class="disclosure-chevron" />
-        <%= gettext("Benchmark…") %>
+        <%= gettext("Benchmark and display") %>
         <span
           :if={@benchmarks != []}
           class="benchmark-picker__active"
@@ -446,6 +465,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
           </span>
         </span>
       </summary>
+      <%= render_slot(@inner_block) %>
       <form
         method="get"
         action={@action}
@@ -526,33 +546,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   end
 
   attr(:performance, :map, required: true)
-  attr(:period_label, :string, required: true)
 
   attr(:of, :string,
     default: nil,
     doc: "the view its figures are of, named where the chart under it draws a part"
   )
 
-  @doc "The period's badge: the TTWROR beside the result in money."
-  def badge(assigns) do
+  @doc """
+  The period's return, the TTWROR, and its result in money beside it. Each is
+  coloured by its own sign: a deposit before a fall gives a return above zero
+  and a loss in money, and the loss reads as one.
+  """
+  def headline(assigns) do
     ~H"""
-    <p
-      class={["perf-badge", perf_sign_class(@performance.ttwror)]}
-      data-role="period-badge"
-    >
-      <span :if={@of} class="perf-badge-of"><%= of_view(@of) %>:</span>
-      <strong><%= Format.signed_percentage(@performance.ttwror) %></strong>
-      <span class="perf-badge-sep">·</span>
-      <%!-- The money figure's sign is its own: a deposit before a
-           fall gives a positive TTWROR and a money loss, and the
-           loss must read red, as the contribution table's sum of
-           the same figure does (DESIGN.md → Colors). --%>
-      <span
-        class={money_sign_class(result(@performance))}
-        data-role="period-badge-money"
-      ><%= signed_money(result(@performance)) %> <%= @performance.base_currency %></span>
-      <span class="perf-badge-period">(<%= @period_label %>)</span>
-    </p>
+    <p :if={@of} class="hint" data-role="period-badge-of"><%= of_view(@of) %></p>
+    <div class="performance-headline" data-role="period-badge">
+      <Widget.figure size={:m}>
+        <span class="visually-hidden"><%= gettext("TTWROR") %> </span><span class={perf_sign_class(@performance.ttwror)} data-role="period-badge-return"><%= Format.signed_percentage(@performance.ttwror) %></span>
+      </Widget.figure>
+      <p class="performance-headline__result">
+        <span class="visually-hidden"><%= gettext("Result") %> </span><span class={money_sign_class(result(@performance))} data-role="period-badge-money"><Figures.whole_amount value={result(@performance)} signed /></span> <span class="value-suffix"><%= @performance.base_currency %></span>
+      </p>
+    </div>
     """
   end
 
@@ -574,11 +589,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   )
 
   @doc """
-  The benchmark card under the chart (ADR-0046 §4): one row for
-  each comparison, the savings plan's delta as the figure with the
-  bought-once and the money-weighted pair beside it, and the costs line
-  under them. The definition lives in the ⓘ (UX-DR11); the covered window is
-  a basis line.
+  The benchmark card under the chart (ADR-0046 §4): for each comparison the
+  difference to the savings plan and a table of the returns, the portfolio's
+  beside the benchmark's, bought once and as a savings plan; under them what
+  the portfolio paid. The definition lives in the ⓘ (UX-DR11); the covered
+  window is a basis line.
   """
   def benchmark_card(assigns) do
     ~H"""
@@ -610,115 +625,102 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
           ><%= line %></span>
         </p>
       </details>
-      <ul :if={@comparisons != []} class="benchmark-rows" data-role="benchmark-rows">
-        <li
-          :for={{comparison, index} <- Enum.with_index(@comparisons, 1)}
-          class="benchmark-row"
-          data-role="benchmark-row"
-        >
+      <div
+        :for={{comparison, index} <- Enum.with_index(@comparisons, 1)}
+        class="benchmark-row"
+        data-role="benchmark-row"
+      >
+        <div class="benchmark-row__plan">
           <span class="benchmark-row__name">
-            <span
-              class={["chart-legend__swatch", "chart-benchmark-#{index}"]}
-              aria-hidden="true"
-            >
-            </span>
+            <span class={["chart-legend__swatch", "chart-benchmark-#{index}"]} aria-hidden="true"></span>
             <%= comparison_name(comparison.benchmark) %>
           </span>
-          <strong
-            :if={comparison.savings_plan.end_value_delta}
-            class={money_sign_class(comparison.savings_plan.end_value_delta)}
-            data-role="benchmark-delta"
-          >
-            <span class="benchmark-row__figure-label"><%= gettext("savings plan") %>:</span>
-            <%= signed_money(comparison.savings_plan.end_value_delta) %> <%= comparison.base_currency %>
-          </strong>
-          <strong :if={is_nil(comparison.savings_plan.end_value_delta)} data-role="benchmark-delta">
-            <span class="benchmark-row__figure-label"><%= gettext("savings plan") %>:</span> —
-          </strong>
-          <span class="benchmark-row__detail">
-            <span data-role="benchmark-bought-once">
-              <%= gettext("bought once") %>: <%= return_pair(
-                comparison.bought_once.portfolio_ttwror,
-                comparison.bought_once.benchmark_return
-              ) %>
-            </span>
-            <span class="perf-badge-sep">·</span>
-            <span data-role="benchmark-irr"><%= money_weighted_pair(comparison) %></span>
-          </span>
+          <span class="benchmark-row__label"><%= gettext("Against the savings plan, %{currency}", currency: comparison.base_currency) %></span>
           <span
-            :if={comparison.excluded_flows != []}
-            class="benchmark-row__coverage hint"
-            data-role="benchmark-coverage"
-          >
-            <%= coverage_note(comparison) %>
-          </span>
-        </li>
-      </ul>
+            class={["benchmark-row__figure", money_sign_class(comparison.savings_plan.end_value_delta)]}
+            data-role="benchmark-delta"
+          ><Figures.whole_amount value={comparison.savings_plan.end_value_delta} signed /></span>
+        </div>
+        <Figures.entries
+          id={"benchmark-returns-#{index}" <> @id_suffix}
+          label={comparison_name(comparison.benchmark)}
+          name_label={gettext("Return")}
+          entries={returns(comparison)}
+          entry_id={& &1.id}
+          name={& &1.name}
+          entry_attrs={&%{"data-role" => "benchmark-" <> &1.id}}
+          table_from={0}
+        >
+          <:column :let={row} label={Format.head(gettext("Portfolio"), :percent)}><%= Format.signed_percent(row.portfolio) %></:column>
+          <:column :let={row} label={Format.head(gettext("Benchmark"), :percent)}><%= Format.signed_percent(row.benchmark) %></:column>
+        </Figures.entries>
+        <p :if={mwr_without_money?(comparison, :portfolio_mwr_reason)} class="hint" data-role="benchmark-irr-why">
+          <%= gettext("MWR") %>: <%= KeyFigures.days_without_money() %>
+        </p>
+        <p :if={comparison.excluded_flows != []} class="hint" data-role="benchmark-coverage">
+          <%= coverage_note(comparison) %>
+        </p>
+      </div>
       <%!-- ADR-0046, amended 2026-11-04 (I17; board 02, A): the fees and
            taxes the real portfolio booked in the comparison's window
            and scope, once under the rows (the payload's costs_paid is
            the same for every benchmark of one request). Beside the
            gap, never subtracted from it, and no residual named. --%>
-      <p :if={@comparisons != []} class="benchmark-costs" data-role="benchmark-costs">
-        <%= costs_paid_line(hd(@comparisons)) %><%= costs_excluded_clause(
-          hd(@comparisons).costs_paid.excluded
-        ) %>
-      </p>
+      <div :if={@comparisons != []} class="benchmark-costs" data-role="benchmark-costs">
+        <Figures.key_figures label={gettext("Paid in the period")}>
+          <:figure label={gettext("Fees") <> " " <> hd(@comparisons).base_currency} role="benchmark-fees">
+            <Figures.whole_amount value={hd(@comparisons).costs_paid.fees} />
+          </:figure>
+          <:figure label={gettext("Taxes") <> " " <> hd(@comparisons).base_currency} role="benchmark-taxes">
+            <Figures.whole_amount value={hd(@comparisons).costs_paid.taxes} />
+          </:figure>
+        </Figures.key_figures>
+        <p class="hint">
+          <%= gettext("Paid in the period; the benchmark pays neither.") %><span
+            :if={hd(@comparisons).costs_paid.excluded.count > 0}
+            data-role="benchmark-costs-excluded"
+          > <%= costs_excluded(hd(@comparisons).costs_paid.excluded) %></span>
+        </p>
+      </div>
       <strong :if={@comparisons == []}>—</strong>
     </article>
     """
   end
 
-  # "portfolio vs benchmark", each a signed percent or a dash.
-  defp return_pair(portfolio, benchmark) do
-    gettext("%{portfolio} vs %{benchmark}",
-      portfolio: percent_or_dash(portfolio),
-      benchmark: percent_or_dash(benchmark)
-    )
-  end
+  # A comparison's two returns, the portfolio's beside the benchmark's: bought
+  # once, and as the savings plan, whose rate is chosen like the sibling card's
+  # figure (ADR-0034 §2): the non-annualized period MWR for a window shorter than
+  # a year, the annualized IRR otherwise, over the comparison's own window, which
+  # can be narrower than the period. A portfolio with days without money has no
+  # MWR, nor has the plan beside it, and the card says so under the two dashes
+  # (#1670).
+  defp returns(%{bought_once: once, savings_plan: plan} = comparison) do
+    {name, portfolio, benchmark} =
+      if KeyFigures.short_window?(comparison.window),
+        do: {gettext("As a savings plan (MWR)"), plan.portfolio_mwr, plan.benchmark_mwr},
+        else: {gettext("As a savings plan (IRR)"), plan.portfolio_irr, plan.benchmark_irr}
 
-  defp percent_or_dash(%Decimal{} = value), do: Format.signed_percentage(value)
-  defp percent_or_dash(_nil), do: "—"
-
-  # The costs line (ADR-0046, amended 2026-11-04; board 02, A): the payload's
-  # two sums as the money formatter writes them, each figure in its own span.
-  # The space before each figure is a no-break space, in every language, so
-  # a narrow line never ends on „Steuern“ with its figure below (closing
-  # act, B2).
-  defp costs_paid_line(%{costs_paid: costs, base_currency: currency}) do
-    gettext("Paid in the period: fees %{fees} · taxes %{taxes}; the benchmark pays none.",
-      fees: StoredText.slot(:fees),
-      taxes: StoredText.slot(:taxes)
-    )
-    |> String.replace(~r/ (?=\x{0})/u, "\u00a0")
-    |> StoredText.isolate(
-      fees: costs_figure(costs.fees, currency),
-      taxes: costs_figure(costs.taxes, currency)
-    )
+    [
+      %{
+        id: "bought-once",
+        name: gettext("Bought once (TTWROR)"),
+        portfolio: once.portfolio_ttwror,
+        benchmark: once.benchmark_return
+      },
+      %{id: "irr", name: name, portfolio: portfolio, benchmark: benchmark}
+    ]
   end
 
   # A cost with no stored rate on its booking day is in neither sum and
   # named on the line by count and currency (the amendment's point 2), as
   # the payload's costs_paid.excluded names it.
-  defp costs_excluded_clause(%{count: 0}), do: ""
-
-  defp costs_excluded_clause(%{count: count, currencies: currencies}) do
-    {:safe,
-     [
-       " ",
-       ~s(<span class="benchmark-costs__excluded" data-role="benchmark-costs-excluded">),
-       Phoenix.HTML.safe_to_string(
-         Phoenix.HTML.html_escape(
-           ngettext(
-             "%{count} cost in %{currencies} has no stored rate on its booking day and is not included.",
-             "%{count} costs in %{currencies} have no stored rate on their booking days and are not included.",
-             count,
-             currencies: Enum.join(currencies, ", ")
-           )
-         )
-       ),
-       "</span>"
-     ]}
+  defp costs_excluded(%{count: count, currencies: currencies}) do
+    ngettext(
+      "%{count} cost in %{currencies} has no stored rate on its booking day and is not included.",
+      "%{count} costs in %{currencies} have no stored rate on their booking days and are not included.",
+      count,
+      currencies: Enum.join(currencies, ", ")
+    )
   end
 
   # The ⓘ's sentence names what was summed for the page's scope: the total
@@ -734,15 +736,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     gettext(
       "Paid in the period: the fees and taxes paid in the same period from the cash accounts in this view, converted at their booking day's rate; refunds reduce the taxes. Not included is the return the money paid would otherwise have earned."
     )
-  end
-
-  defp costs_figure(amount, currency) do
-    {:safe,
-     [
-       ~s(<span class="benchmark-costs__fig">),
-       Phoenix.HTML.safe_to_string(PrivacyMode.html("#{Format.money(amount)} #{currency}")),
-       "</span>"
-     ]}
   end
 
   # The covered window as a basis line (UX-DR13) when it is narrower than the
@@ -766,25 +759,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       length(excluded),
       date: Format.date(first_close)
     )
-  end
-
-  # The money-weighted pair, labelled and chosen like the sibling card's
-  # figure (ADR-0034 §2): the non-annualized period MWR for a window shorter
-  # than a year, the annualized IRR otherwise — over the comparison's own
-  # window, which can be narrower than the period. A portfolio with days
-  # without money has no MWR, nor has the plan beside it, and the row says so
-  # in place of two dashes (#1670).
-  defp money_weighted_pair(%{savings_plan: plan} = comparison) do
-    cond do
-      mwr_without_money?(comparison, :portfolio_mwr_reason) ->
-        gettext("MWR") <> ": " <> KeyFigures.days_without_money()
-
-      KeyFigures.short_window?(comparison.window) ->
-        gettext("MWR") <> ": " <> return_pair(plan.portfolio_mwr, plan.benchmark_mwr)
-
-      true ->
-        gettext("IRR") <> ": " <> return_pair(plan.portfolio_irr, plan.benchmark_irr)
-    end
   end
 
   # Whether the side whose reason `field` names has none for days without
@@ -921,58 +895,39 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         <p class="muted" data-role="perf-table-purpose">
           <%= gettext("Start/end value, return and flows per period — the chart, summarised.") %>
         </p>
-        <div class="data-table-wrapper">
-          <%!-- `data-rows`: in a dashboard section under 440 px each
-               period is a row (Sprint 41 N3; board
-               ux-design-2026-12-13-sprint41/02 A, rule 3): the period and
-               its return on one line, the values, the flows and each
-               benchmark's return as pairs. --%>
-          <table class="perf-data-table" data-role="perf-summary-table" data-rows>
-            <caption class="sr-only"><%= gettext("Performance by period") %></caption>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <%= if @summary.unit == :year, do: gettext("Year"), else: gettext("Month") %>
-                </th>
-                <th scope="col" class="num">
-                  <%= gettext("Start value (%{currency})", currency: @currency) %>
-                </th>
-                <th scope="col" class="num">
-                  <%= gettext("End value (%{currency})", currency: @currency) %>
-                </th>
-                <th scope="col" class="num"><%= gettext("TTWROR") %></th>
-                <th scope="col" class="num">
-                  <%= gettext("Net flows (%{currency})", currency: @currency) %>
-                </th>
-                <%!-- One column per drawn overlay: the benchmark's return
-                     over the row, by the rule of the row's TTWROR (UX-DR10;
-                     ADR-0046's amendment of 2026-12-12, point 3). --%>
-                <th :for={label <- @overlay_labels} scope="col" class="num">
-                  <%= label %>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr :for={{row, cells} <- @table_rows}>
-                <td><%= row.label %></td>
-                <%!-- The pairs carry the unit the hidden head carries,
-                     and the leading return its head's name (the S41
-                     closing act, group N, finding 4). --%>
-                <td class="num" data-label={pgettext("row pair", "Start (%{currency})", currency: @currency)}><%= Format.money(row.start_value) %></td>
-                <td class="num" data-label={pgettext("row pair", "End (%{currency})", currency: @currency)}><%= Format.money(row.end_value) %></td>
-                <%!-- `data-none`: a lead or a pair that says nothing, a
-                     dash alone (a period without its return, a row before
-                     a late benchmark's first close), which the row form
-                     does not draw, as the drift table marks its own (the
-                     S41 closing act). --%>
-                <td class="num" data-lead data-lead-label={gettext("TTWROR")} data-none={is_nil(row.ttwror)}>
-                  <%= if row.ttwror, do: Format.signed_percentage(row.ttwror), else: "—" %>
-                </td>
-                <td class="num" data-label={pgettext("row pair", "Flows (%{currency})", currency: @currency)}><%= Format.money(row.net_flows) %></td>
-                <td :for={{cell, label} <- Enum.zip(cells, @overlay_labels)} class="num" data-label={label} data-none={not overlay_return?(cell)}><.overlay_cell cell={cell} /></td>
-              </tr>
-            </tbody>
-          </table>
+        <div data-role="perf-summary-table">
+        <Figures.entries
+          id={@id <> "-table"}
+          label={gettext("Performance by period")}
+          name_label={if @summary.unit == :year, do: gettext("Year"), else: gettext("Month")}
+          entries={@table_rows}
+          entry_id={fn {row, _cells} -> Date.to_gregorian_days(row.first_date) end}
+          name={fn {row, _cells} -> row.label end}
+        >
+          <:column :let={{row, _cells}} label={Format.head(gettext("Start value"), @currency)}>
+            <Figures.whole_amount value={row.start_value} />
+          </:column>
+          <:column :let={{row, _cells}} label={Format.head(gettext("End value"), @currency)}>
+            <Figures.whole_amount value={row.end_value} />
+          </:column>
+          <:column
+            :let={{row, _cells}}
+            label={Format.head(gettext("TTWROR"), :percent)}
+            lead
+            tone={fn {row, _cells} -> Format.displayed_percent_sign(row.ttwror) end}
+          ><%= Format.signed_percent(row.ttwror) %></:column>
+          <:column :let={{row, _cells}} label={Format.head(gettext("Net flows"), @currency)}>
+            <Figures.whole_amount value={row.net_flows} />
+          </:column>
+          <%!-- One column per drawn overlay: the benchmark's return over the
+               row, by the rule of the row's TTWROR (UX-DR10; ADR-0046's
+               amendment of 2026-12-12, point 3). --%>
+          <:column
+            :let={{_row, cells}}
+            :for={{label, index} <- Enum.with_index(@overlay_labels)}
+            label={Format.head(label, :percent)}
+          ><.overlay_cell cell={Enum.at(cells, index)} /></:column>
+        </Figures.entries>
         </div>
       </details>
     </figure>
@@ -1189,7 +1144,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     assigns = assign(assigns, value: value, since: since)
 
     ~H"""
-    <span data-role="bench-return"><%= Format.signed_percentage(@value) %></span><span
+    <span data-role="bench-return"><%= Format.signed_percent(@value) %></span><span
       :if={@since}
       class="perf-cell-since"
       data-role="bench-since"
@@ -1198,9 +1153,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   end
 
   defp overlay_cell(assigns), do: ~H"—"
-
-  defp overlay_return?(%{return: %Decimal{}}), do: true
-  defp overlay_return?(_cell), do: false
 
   # The chart's accessible name carries the drawn benchmarks: the overlay
   # `<title>`s are unreachable inside `role="img"`.
@@ -1331,7 +1283,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         # The view its figures are of, named over a part of it alone.
         of: if(choice.trail != [], do: assigns.view_name),
         waits?: is_nil(assigns.card) and not (total? and is_map(last)),
-        currency: reading.performance && reading.performance.base_currency
+        currency: (reading.performance && reading.performance.base_currency) || "EUR"
       )
 
     ~H"""
@@ -1347,64 +1299,85 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       <:info>
         <%= gettext("The view's daily walk over the widget's period: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start or from its first close where that is later).") %>
       </:info>
-      <:switch>
-        <.view_switch
-          item={@item}
-          state={@state}
-          currency={@currency || "EUR"}
-          keep={@keep}
-          said={@said}
+      <:menu>
+        <Widget.menu_choice
+          label={gettext("Level")}
+          options={Enum.map(levels(), &{&1, level_label(&1)})}
+          chosen={@state.level}
+          press={&level_press(@item, &1)}
+          role="performance-level"
         />
-      </:switch>
-      <:controls>
-        <.benchmark_picker
-          id={"dashboard-benchmark-picker" <> @uid}
-          benchmarks={@benchmarks}
-          groups={benchmark_groups(@benchmarks)}
-          action={@action}
-          kept={@kept}
+      </:menu>
+      <:menu :if={@keep}>
+        <KeptView.button item={Widget.full_key(@item)} menu />
+      </:menu>
+      <:shared>
+        <KeptView.status><%= if @said, do: kept_words(@state, @currency) %></KeptView.status>
+        <.standing card={@card} last={@last} merged={@merged} />
+      </:shared>
+      <%!-- One element, whatever stands in it: were the parts that come and go
+           with a read the disclosure's own neighbours, a patch would move it,
+           and a switch in it that was pressed would lose the focus. --%>
+      <div class="performance-read">
+        <.headline :if={@performance} performance={@performance} of={@of} />
+        <.view_line
+          uid={@uid}
+          mode={@state.mode}
+          level={@state.level}
+          bands={@bands}
+          currency={@currency}
+          place={@choice.trail == []}
         />
-        <StackedChart.controls
+        <StackedChart.path
           item={@uid}
           crumbs={crumbs(@choice, @state.level)}
+          id_suffix={"-section" <> @uid}
+        />
+        <%= if @performance do %>
+          <.drawing
+            uid={@uid}
+            mode={@state.mode}
+            choice={@choice}
+            total={@total?}
+            performance={@performance}
+            comparisons={@comparisons}
+            bands={@bands}
+            colors={@colors}
+            zero_axis={@zero_axis}
+          />
+        <% end %>
+        <p :if={@waits?} class="section-skeleton" aria-busy="true" data-role="performance-section-skeleton">
+          <span class="recomputing-cue"><span class="spinner"></span> <%= gettext("computing") %></span>
+        </p>
+        <.basis
+          :if={@performance}
+          performance={@performance}
+          dated={@performance.start_date != nil and not is_map(@bands)}
+          scope={@item.scope}
+        />
+      </div>
+      <.arrange
+        id={"dashboard-benchmark-picker" <> @uid}
+        benchmarks={@benchmarks}
+        groups={benchmark_groups(@benchmarks)}
+        action={@action}
+        kept={@kept}
+      >
+        <StackedChart.controls
+          item={@uid}
           sort={if @state.level != "total", do: @choice.sort}
           axis={offered_axis(@total?, @state.mode, @choice)}
           trees={offered_trees(@state.level, @choice, @trees)}
           tree={@tree}
           id_suffix={"-section" <> @uid}
         />
-      </:controls>
-      <:shared>
-        <.standing card={@card} last={@last} merged={@merged} />
-      </:shared>
-      <%= if @performance do %>
-        <.badge
-          performance={@performance}
-          period_label={Widget.period_label(@period)}
-          of={@of}
-        />
-        <.drawing
-          uid={@uid}
-          mode={@state.mode}
-          choice={@choice}
-          total={@total?}
-          performance={@performance}
-          comparisons={@comparisons}
-          benchmarks={@benchmarks}
-          bands={@bands}
-          colors={@colors}
-          zero_axis={@zero_axis}
-        />
-      <% end %>
-      <p :if={@waits?} class="section-skeleton" aria-busy="true" data-role="performance-section-skeleton">
-        <span class="recomputing-cue"><span class="spinner"></span> <%= gettext("computing") %></span>
-      </p>
-      <.basis
-        :if={@performance}
-        performance={@performance}
-        dated={@performance.start_date != nil and not is_map(@bands)}
-        scope={@item.scope}
-      />
+      </.arrange>
+      <%!-- UX-DR26: the limit is stated where the line is missing. --%>
+      <p
+        :if={@benchmarks != [] and @performance != nil and not (@total? and @state.mode == "ttwror")}
+        class="hint"
+        data-role={if @state.mode == "value", do: "benchmark-value-hint", else: "benchmark-lines-hint"}
+      ><%= benchmark_note(@state.mode, @currency) %></p>
       <.benchmark_card
         :if={@benchmarks != []}
         comparisons={@comparisons}
@@ -1451,42 +1424,22 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp offered_trees("security", %{trail: [_ | _]}, trees), do: trees
   defp offered_trees(_level, _choice, _trees), do: []
 
-  attr(:item, :map, required: true)
-  attr(:state, :map, required: true)
-  attr(:currency, :string, required: true)
-  attr(:keep, :boolean, required: true)
-  attr(:said, :boolean, required: true)
+  # What a level of the ⋯ menu sends: the page turns the widget's view
+  # (`DashboardLive`'s `widget_view`).
+  defp level_press(item, level) do
+    %{
+      "phx-click" => "widget_view",
+      "phx-value-item" => Widget.full_key(item),
+      "phx-value-field" => "level",
+      "phx-value-to" => level
+    }
+  end
 
-  # The head's switches: the series, the level, and „Ansicht merken“ for both
-  # (Sprint 43 V2; board 01 ②).
-  defp view_switch(assigns) do
-    ~H"""
-    <div class="performance-switch">
-      <.series_toggle
-        mode={@state.mode}
-        value_label={value_series_label(@currency)}
-        item={@item.uid}
-      />
-      <div class="segmented-control" data-role="performance-level" role="group" aria-label={gettext("Level")}>
-        <button
-          :for={level <- levels()}
-          type="button"
-          id={level_id(@item.uid, level)}
-          class={["segmented-control__option", level == @state.level && "is-active"]}
-          phx-click="performance_level"
-          phx-value-level={level}
-          phx-value-item={@item.uid}
-          aria-pressed={to_string(level == @state.level)}
-        ><%= level_label(level) %></button>
-      </div>
-      <KeptView.button :if={@keep} item={Widget.full_key(@item)} />
-      <KeptView.status><%= if @said do %><%= gettext(
-        "View kept: the section opens with %{series}, %{level}.",
-        series: series_label(@state.mode, @currency),
-        level: level_label(@state.level)
-      ) %><% end %></KeptView.status>
-    </div>
-    """
+  defp kept_words(state, currency) do
+    gettext("View kept: the section opens with %{series}, %{level}.",
+      series: series_label(state.mode, currency),
+      level: level_label(state.level)
+    )
   end
 
   attr(:card, :any, required: true)
@@ -1528,7 +1481,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:total, :boolean, required: true)
   attr(:performance, :map, required: true)
   attr(:comparisons, :list, required: true)
-  attr(:benchmarks, :list, required: true)
   attr(:bands, :any, required: true)
   attr(:colors, :map, required: true)
   attr(:zero_axis, :any, required: true)
@@ -1546,11 +1498,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       axis_start={if @choice.axis == "zero", do: :zero, else: :window}
       zero_axis={@zero_axis}
     />
-    <%!-- UX-DR26: the limit is stated where the line is missing; a
-         rebased return has no value axis. --%>
-    <p :if={@mode == "value" and @benchmarks != []} class="hint" data-role="benchmark-value-hint">
-      <%= benchmark_value_note(@performance.base_currency) %>
-    </p>
     """
   end
 
@@ -1569,7 +1516,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       colors={@colors}
       item={@uid}
       filters={StackedChart.filters(@bands)}
-      benchmark_note={if @benchmarks != [], do: benchmark_lines_note()}
       id_suffix={"-section" <> @uid}
     />
     """
@@ -1582,7 +1528,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       colors={@colors}
       item={@uid}
       filters={StackedChart.filters(@bands)}
-      benchmark_note={if @benchmarks != [], do: benchmark_value_note(@performance.base_currency)}
       id_suffix={"-section" <> @uid}
     />
     """
@@ -1612,15 +1557,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     """
   end
 
-  defp benchmark_value_note(currency),
+  # A rebased return has no value axis, and the benchmarks stand over the
+  # scope's own line alone (FR-57).
+  defp benchmark_note("value", currency),
     do:
       gettext(
         "Benchmarks are drawn in the % (TTWROR) view only — they have no value in %{currency}.",
         currency: currency
       )
 
-  # FR-57: they stand over the scope's own line alone.
-  defp benchmark_lines_note,
+  defp benchmark_note(_mode, _currency),
     do:
       gettext(
         "Benchmarks are drawn over the view's own line, at the level Total without a filter."
@@ -1684,10 +1630,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
 
   defp band_color(_band, _allocation, _ranks), do: nil
 
-  defp signed_money(value), do: Format.signed_decimal(value, 2)
-
   defp perf_sign_class(value), do: value |> Format.displayed_percent_sign() |> flat_sign_class()
-  defp money_sign_class(value), do: value |> Format.displayed_sign(2) |> flat_sign_class()
+  defp money_sign_class(value), do: value |> Format.displayed_sign(0) |> flat_sign_class()
 
   defp flat_sign_class(:positive), do: "is-positive"
   defp flat_sign_class(:negative), do: "is-negative"

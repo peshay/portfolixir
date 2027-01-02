@@ -1091,14 +1091,15 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     path = "/dashboards/#{holdings.id}"
     section = "#dashboard-performance-section"
 
-    for {series, suffix} <- [{2, ""}, {1, "-TTWROR"}],
+    for {series, suffix} <- [{"value", ""}, {"ttwror", "-TTWROR"}],
         {level, n} <- [{"Kategorien", 2}, {"Wertpapiere", 3}] do
       %{
         path: path,
         label: path <> "#" <> level <> suffix,
         clicks: [
-          section <> " [data-role='chart-series'] button:nth-child(#{series})",
-          section <> " [data-role='performance-level'] button:nth-child(#{n})"
+          section <> " [data-role='chart-series'] button[phx-value-mode='#{series}']",
+          section <> " .widget__menu > summary",
+          section <> " [data-role='performance-level'] button:nth-of-type(#{n})"
         ]
       }
     end

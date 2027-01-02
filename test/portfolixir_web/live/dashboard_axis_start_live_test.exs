@@ -108,7 +108,7 @@ defmodule PortfolixirWeb.DashboardAxisStartLiveTest do
   defp axis(view, start), do: press(view, "#{@axis} button[phx-value-axis='#{start}']")
 
   defp level(view, level),
-    do: press(view, "[data-role='performance-level'] button[phx-value-level='#{level}']")
+    do: press(view, "[data-role='performance-level'] button[phx-value-to='#{level}']")
 
   # The page after a press, with what it asked for landed.
   defp press(view, selector) do
@@ -176,7 +176,7 @@ defmodule PortfolixirWeb.DashboardAxisStartLiveTest do
   # its areas above zero, and how deep its areas below zero reach.
   defp stack_days(view) do
     days =
-      view |> attribute(@stack <> " svg", "data-points") |> String.to_integer()
+      view |> attribute(@stack <> " svg[data-points]", "data-points") |> String.to_integer()
 
     tops =
       view

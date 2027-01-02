@@ -106,15 +106,24 @@ const KEEP = "[data-role='keep-view']";
 function shown(page, id) {
   return page.evaluate((id) => {
     const of = (role) => document.querySelector(id + " [data-role='" + role + "'] [aria-pressed='true']");
-    return of("chart-series").getAttribute("phx-value-mode") + " " + of("performance-level").getAttribute("phx-value-level");
+    return of("chart-series").getAttribute("phx-value-mode") + " " + of("performance-level").getAttribute("phx-value-to");
   }, id);
 }
 
+// The value or the return beside the chart, then the level in the ⋯ menu,
+// which closes with the press: „Ansicht merken“ is in it when it opens again.
 async function switchTo(page, id, mode, level) {
   await page.click(id + " [data-role='chart-series'] button[phx-value-mode='" + mode + "']");
-  await page.click(id + " [data-role='performance-level'] button[phx-value-level='" + level + "']");
-  await page.waitForSelector(id + " " + KEEP, { timeout: 10000 });
   await settle(page);
+  await openMenu(page, id);
+  await page.click(id + " [data-role='performance-level'] button[phx-value-to='" + level + "']");
+  await page.waitForSelector(id + " " + KEEP, { timeout: 10000, state: "attached" });
+  await settle(page);
+}
+
+async function openMenu(page, id) {
+  await page.click(id + " .widget__menu > summary");
+  await page.waitForSelector(id + " .widget__menu[open] .widget__menu-panel");
 }
 
 // Presses „Ansicht merken“ of the section `id` with `press` and waits until
@@ -140,45 +149,43 @@ async function keep(page, id, press, said) {
   return after.focus;
 }
 
-// „Ansicht merken“ beside its switches: whole inside the section, as high
-// as `least`, over no switch, and the page no wider than the window.
+// „Ansicht merken“ in the open ⋯ menu: whole inside the section, as high as
+// `least`, its words on one line, nothing over it, and the page no wider than
+// the window; the one switch in sight stays inside the section too.
 async function keepStands(page, id, least, where) {
+  await openMenu(page, id);
   const m = await page.evaluate(
     ([id, keep]) => {
       const box = (el) => {
         const { left, right, top, bottom, height } = el.getBoundingClientRect();
         return { left, right, top, bottom, height };
       };
-      // The words as drawn, which a box too narrow for them does not hold.
-      const written = (el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return box(range);
-      };
       const section = document.querySelector(id);
+      const button = section.querySelector(keep);
+      button.scrollIntoView({ block: "center" });
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const b = box(button);
+      const top = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
       return {
         section: box(section),
-        button: box(section.querySelector(keep)),
-        switches: [...section.querySelectorAll(".widget__switch .segmented-control")].map(box),
-        title: written(section.querySelector("h2")),
+        button: b,
+        words: range.getClientRects().length,
+        reached: top === button,
+        series: box(section.querySelector("[data-role='chart-series']")),
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth
       };
     },
     [id, KEEP]
   );
   console.error("„Ansicht merken“ " + where + ": " + JSON.stringify(m));
-  const b = m.button;
-  const over = (o) => b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom;
-  check(m.switches.length === 2, where + ": " + m.switches.length + " switches beside the button, not 2");
   check(m.page <= 0, where + ": the page scrolls sideways by " + m.page + " px");
-  check(b.height >= least, where + ": the button is " + b.height + " px high, under " + least);
-  check(b.left >= m.section.left && b.right <= m.section.right, where + ": the button leaves its section");
-  check(![...m.switches, m.title].some(over), where + ": the button covers a switch or the title");
-  const { right, bottom } = m.title;
-  check(
-    m.switches.every((o) => o.left >= right + 4 || o.top >= bottom),
-    where + ": the title runs into the switches: " + JSON.stringify(m)
-  );
+  check(m.button.height >= least, where + ": the button is " + m.button.height + " px high, under " + least);
+  check(m.words === 1, where + ": the button's words stand on " + m.words + " lines");
+  check(m.reached, where + ": something covers the button");
+  for (const [what, o] of [["the button", m.button], ["the switch", m.series]])
+    check(o.left >= m.section.left && o.right <= m.section.right, where + ": " + what + " leaves its section");
+  await page.click(id + " .widget__menu > summary");
 }
 
 async function keptViews(browser, errors) {
@@ -197,11 +204,22 @@ async function keptViews(browser, errors) {
   // Pressed with the pointer.
   await switchTo(page, SECTION, "value", "category");
   await keepStands(page, SECTION, 24, DESKTOP.width + " px");
-  await keep(page, SECTION, () => page.click(SECTION + " " + KEEP), "View kept: the section opens with Value (EUR), Categories.");
+  await keep(
+    page,
+    SECTION,
+    async () => {
+      await openMenu(page, SECTION);
+      await page.click(SECTION + " " + KEEP);
+    },
+    "View kept: the section opens with Value (EUR), Categories."
+  );
 
   // Pressed with the keyboard, the next stop after the last level; the
-  // focus stays beside where the button stood.
+  // focus goes back to the menu's button.
   await switchTo(page, second, "ttwror", "security");
+  await page.focus(second + " .widget__menu > summary");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(second + " .widget__menu[open]");
   await page.focus(second + " [data-role='performance-level'] button:last-child");
   await page.keyboard.press("Tab");
   const reached = await page.evaluate(() => document.activeElement.dataset.role);
@@ -212,7 +230,7 @@ async function keptViews(browser, errors) {
     () => page.keyboard.press("Enter"),
     "View kept: the section opens with % (TTWROR), Securities."
   );
-  check(focus === "dashboard-performance-level-security-2", "after the button left, the focus is on #" + focus);
+  check(focus === "widget-menu-performance-2", "after the button left, the focus is on #" + focus);
   await leave(context);
 
   // Another device: each section opens with its own view, and the

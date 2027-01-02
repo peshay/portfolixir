@@ -536,17 +536,19 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # so that the chart reads on the dashboard's period.
   #
   # Acceptance criteria:
-  # - The badge's TTWROR and result equal GET /api/v1/performance?period=1y;
-  #   „Daten als Tabelle“ leads each row by its TTWROR, its start, end and
-  #   flows named pairs with the currency.
+  # - The TTWROR and the result over the chart equal GET
+  #   /api/v1/performance?period=1y; „Daten als Tabelle“ leads each row by its
+  #   TTWROR, its start, end and flows named with the currency.
   # - „Wert“ switches the widget's series, „Kategorien“ and „Wertpapiere“
   #   its level: the bands of
   #   GET /api/v1/performance/bands?level=<level>&period=1y are drawn, and
-  #   under the plot each is a row that leads with its end value and names
-  #   its share and its change; nothing is stored.
+  #   under the plot each is a row with its end value, its share and its
+  #   change, the units in the head; nothing is stored.
+  # - The level stands in the ⋯ menu, the value and the return beside the
+  #   chart (ADR-0062's third amendment of 2027-01-01, point 2).
   # - The benchmark picker sends its GET form to the dashboard's own
   #   address, so the page remembers the selection where it stands.
-  test "Performance: the chart, the badge and the table; the series and the level switch",
+  test "Performance: the chart, its figures and the table; the series and the level switch",
        %{conn: conn} do
     seed()
     dashboard = dashboard!("Bestände", stacked([{"performance", "row"}]))
@@ -561,17 +563,23 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       |> Decimal.sub(Decimal.new(perf["start_value"]))
       |> Decimal.sub(Decimal.new(perf["net_external_flows"]))
 
-    badge = text(widget, "[data-role='period-badge']")
-    assert badge =~ signed_percent(perf["ttwror"])
-    assert badge =~ signed(result)
+    assert heard(widget, "[data-role='period-badge']") ==
+             ["TTWROR #{signed_percent(perf["ttwror"])} Result #{signed(result)} EUR"]
 
-    rows = Floki.find(widget, "table[data-rows][data-role='perf-summary-table'] tbody tr")
+    rows = Floki.find(widget, "[data-role='perf-summary-table'] tbody tr")
     assert rows != []
 
     for row <- rows do
-      assert attribute(row, "[data-lead]", "data-lead-label") == "TTWROR"
-      assert Enum.map(pairs(row), &elem(&1, 0)) == ["Start (EUR)", "End (EUR)", "Flows (EUR)"]
+      assert attribute(row, "[data-lead]", "data-label") == "TTWROR %"
+
+      assert Enum.map(pairs(row), &elem(&1, 0)) ==
+               ["Start value EUR", "End value EUR", "TTWROR %", "Net flows EUR"]
     end
+
+    assert has_element?(
+             view,
+             "#dashboard-performance-section .widget__menu [data-role='performance-level']"
+           )
 
     assert attribute(widget, "[data-role='benchmark-form']", "action") == path
 
@@ -593,16 +601,23 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       assert [_ | _] = Floki.find(drawn, "[data-level='#{level}']")
       assert length(Floki.find(drawn, "[class~='stack-band']")) == length(bands), level
 
-      legend = Floki.find(drawn, "table.stack-legend[data-rows] tbody tr")
+      legend = Floki.find(drawn, "#stack-legend-section tbody tr")
 
       assert Enum.sort(
                for row <- legend,
-                   do: {hd(Floki.attribute(row, "data-band")), text(row, "[data-lead]")}
+                   do:
+                     {hd(Floki.attribute(row, "data-band")),
+                      heard(row, "[data-role='stack-value']")}
              ) ==
-               Enum.sort(for band <- bands, do: {"#{band["key"]}", money(band["end_value"])}),
+               Enum.sort(for band <- bands, do: {"#{band["key"]}", [money(band["end_value"])]}),
              level
 
-      for row <- legend, do: assert(Enum.map(pairs(row), &elem(&1, 0)) == ["Share", "Change"])
+      for row <- legend,
+          do:
+            assert(
+              Enum.map(pairs(row), &elem(&1, 0)) ==
+                ["Course, own scale", "EUR", "Share %", "Change %"]
+            )
     end
 
     # Nothing stored: the series and the level are the page's.
@@ -616,7 +631,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     word = Map.fetch!(words, level)
 
     view
-    |> element("##{id} [data-role='performance-level'] button[phx-value-level='#{level}']", word)
+    |> element("##{id} [data-role='performance-level'] button[phx-value-to='#{level}']", word)
     |> render_click()
 
     view |> settle() |> node!("##{id}")
@@ -738,8 +753,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #
   # Acceptance criteria:
   # - Where the switches show the kept view no button is drawn; a switch
-  #   away draws it beside them and stores nothing: a new page opens as
-  #   before.
+  #   away draws it in the ⋯ menu, under the levels, and stores nothing: a new
+  #   page opens as before.
   # - A click stores the figure and the level beside the item's view and
   #   pin, by one replace journaled under the UI's actor; the button
   #   leaves, the status line says what the section opens with, and a new
@@ -763,7 +778,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
     series!(view, one, "value")
     level!(view, one, "category")
-    assert has_element?(view, "##{one} .widget__switch [data-role='keep-view']", "Keep view")
+    assert has_element?(view, "##{one} .widget__menu [data-role='keep-view']", "Keep view")
     refute has_element?(view, "##{two} [data-role='keep-view']")
     assert Repo.reload!(dashboard).lock_version == dashboard.lock_version
     assert conn |> open(path) |> shown(one) == {"ttwror", "total"}
@@ -842,7 +857,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
      attribute(
        section,
        "[data-role='performance-level'] [aria-pressed='true']",
-       "phx-value-level"
+       "phx-value-to"
      )}
   end
 

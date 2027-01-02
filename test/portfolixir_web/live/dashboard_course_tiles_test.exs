@@ -39,6 +39,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       classes: 2,
       document: 1,
       exact: 2,
+      heard: 2,
       lines: 2,
       node!: 2,
       open: 2,
@@ -109,10 +110,18 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     for cell <- view |> document() |> Floki.find(cells), do: {text(cell, "dt"), text(cell, "dd")}
   end
 
+  # The same of „Wertentwicklung“, whose companions are the shared key figures:
+  # each with the line under it, its unit, its period or why there is none.
+  defp key_figures(view, tile) do
+    for cell <- view |> document() |> Floki.find(tile <> " .figure-grid__cell"),
+        do: {text(cell, "dt"), Enum.join(heard(cell, "dd"), " ")}
+  end
+
   # The companion of `tile` that is the money-weighted return, with the words
   # beside its figure.
   defp money_weighted(view, tile) do
-    view |> companions(tile) |> Enum.find(fn {label, _shown} -> label =~ ~r/^(MWR|IRR)\b/ end)
+    (companions(view, tile) ++ key_figures(view, tile))
+    |> Enum.find(fn {label, _shown} -> label =~ ~r/^(MWR|IRR)\b/ end)
   end
 
   # The line an S draws, and the one its values give: a figure per day of the
@@ -249,8 +258,8 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     assert spark(view, small) == spark_of(read, "cumulative_ttwror")
     refute spark(view, small) == spark_of(read, "value")
 
-    assert companions(view, large) == [
-             {"IRR · 1Y", signed_percent(read["irr"])},
+    assert key_figures(view, large) == [
+             {"IRR", signed_percent(read["irr"]) <> " 1Y"},
              {"Net inflows", signed(read["net_external_flows"])},
              {"End value", money(read["end_value"])}
            ]
@@ -285,9 +294,13 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
 
     view = open(conn, board!([{"total_value", "M"}, {"total_value", "L"}, {"performance", "L"}]))
 
-    for tile <- ["#dashboard-wealth", "#dashboard-wealth-2", "#dashboard-performance"] do
+    for {tile, label} <- [
+          {"#dashboard-wealth", "MWR · 1Y"},
+          {"#dashboard-wealth-2", "MWR · 1Y"},
+          {"#dashboard-performance", "MWR"}
+        ] do
       assert {tile, money_weighted(view, tile)} ==
-               {tile, {"MWR · 1Y", "— no figure, days without money"}}
+               {tile, {label, "— no figure, days without money"}}
 
       assert text(view, tile <> " [data-role='section-info']") =~
                "held no money on more than one in twenty of its days",
@@ -324,17 +337,17 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     figure = signed_percent(api_data("/api/v1/performance?period=1y")["irr"])
     view = open(conn, path <> "?period=1y")
 
-    # „Kennzahlen“ leaves the period to its head (Sprint 46 W1).
+    # „Kennzahlen“ leaves the period to its head (Sprint 46 W1),
+    # „Wertentwicklung“ writes it under the figure, where the reason stands too.
     named = fn
-      "#dashboard-wealth-key-figures", name, _period -> name
-      _tile, name, period -> "#{name} · #{period}"
+      "#dashboard-wealth" <> uid, name, period when uid in ["", "-2"] -> "#{name} · #{period}"
+      _tile, name, _period -> name
     end
 
-    for tile <- tiles,
-        do:
-          assert(
-            {tile, money_weighted(view, tile)} == {tile, {named.(tile, "IRR", "1Y"), figure}}
-          )
+    for tile <- tiles do
+      shown = if tile == "#dashboard-performance", do: figure <> " 1Y", else: figure
+      assert {tile, money_weighted(view, tile)} == {tile, {named.(tile, "IRR", "1Y"), shown}}
+    end
 
     for {reader, day, words} <- [
           {conn, "1D", "no figure, one day only"},
@@ -355,8 +368,8 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # so that the widget and the API never disagree.
   #
   # Acceptance criteria:
-  # - The line says the level and the period's TTWROR of GET
-  #   /api/v1/performance; the legend holds every band of GET
+  # - The line says what the bands show, in which unit, and the period's TTWROR
+  #   of GET /api/v1/performance; the legend holds every band of GET
   #   /api/v1/performance/bands?level=category with its end value.
   # - The footer leads nowhere.
   test "the return by category at XL, each band the route's", %{conn: conn} do
@@ -371,22 +384,22 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     assert length(bands) == 3
 
     assert slot(view, tile, "line") ==
-             "Value · level Categories · #{signed_percent(read["ttwror"])} TTWROR in 1Y"
+             "Market value per category of “Steering”, EUR TTWROR #{signed_percent(read["ttwror"])}"
 
-    legend = view |> document() |> Floki.find(tile <> " [data-role='stack-legend'] tbody tr")
+    legend = view |> document() |> Floki.find(tile <> " tr[data-role='entry']")
 
     drawn =
       for row <- legend do
         [key] = Floki.attribute(row, "data-band")
         [end_value] = Floki.attribute(row, "data-end-value")
-        {key, end_value, text(row, "[data-role='stack-value']")}
+        {key, end_value, heard(row, "[data-role='stack-value']")}
       end
 
     assert Enum.sort(drawn) ==
              Enum.sort(
                for band <- bands, value = Decimal.new(band["end_value"]) do
                  {band["key"], value |> Decimal.normalize() |> Format.amount_attribute(),
-                  Format.money(value)}
+                  [Format.money(value)]}
                end
              )
 

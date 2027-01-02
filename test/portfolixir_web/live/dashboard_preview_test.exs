@@ -138,7 +138,9 @@ defmodule PortfolixirWeb.DashboardPreviewTest do
     assert view |> element(at_value) |> render() =~ ~s(aria-pressed="false")
     view |> element(at_value) |> render_click()
     assert view |> element(at_value) |> render() =~ ~s(aria-pressed="true")
-    assert text(settle(view), ".widget__menu-note") == "Follows the dashboard (1Y)"
+
+    assert text(settle(view), ".widget__menu-panel > .widget__menu-note") ==
+             "Follows the dashboard (1Y)"
   end
 
   # What a press would send under `key`: for the previewed widget, or for the

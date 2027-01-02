@@ -26,7 +26,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
       value line „Gesamtwert“ L also draws;
     * **XL** — „Wertentwicklung nach Kategorien“: the stacked chart
       (`PortfolixirWeb.Portfolio.StackedChart.figure/1`), served from the
-      memo when the warmup (Lane P) holds it, else read in the background.
+      memo when the warmup (Lane P) holds it, else read in the background,
+      under what it shows and its axis' unit beside the period's TTWROR.
 
   Its foot leads nowhere else since Sprint 41 F4: „Vergrößern“ opens the
   full size in place. The page loads; this module only draws, and turns the
@@ -42,6 +43,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
   alias Portfolixir.Portfolios.Performance.Bands
   alias PortfolixirWeb.Api.V1.PeriodParam
   alias PortfolixirWeb.Components.ChartPlot
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.KeyFigures, as: KeyFiguresWidget
   alias PortfolixirWeb.Dashboard.Widgets.Line
@@ -176,7 +178,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <Widget.short :if={@item.size == "S" && @result} role="performance-figure">
           <:figure>
             <Widget.figure size={:s}>
-              <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
+              <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= Format.signed_percentage(@result.ttwror) %></span>
             </Widget.figure>
           </:figure>
           <:line><%= gettext("TTWROR · %{period}", period: @label) %><%= if @scope_label, do: " · " <> @scope_label %></:line>
@@ -186,13 +188,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         </Widget.short>
       </:shared>
       <%= if @item.size == "XL" do %>
-        <%!-- Sprint 38 K3 (board 03 „Wertentwicklung nach Kategorien“ XL):
-             the level and the TTWROR as the tile's line; the bands at the
-             body's full height beside the legend, the basis under it. --%>
-        <p :if={@result} class="hint" data-role="performance-stack-line" data-slot="line">
-          <%= gettext("Value · level Categories") %> ·
-          <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
-          <%= gettext("TTWROR in %{period}", period: @label) %>
+        <%!-- Sprint 38 K3 (board 03 „Wertentwicklung nach Kategorien“ XL): what
+             the bands show and the period's TTWROR as the tile's line; the
+             bands at the body's full height beside the legend, the basis
+             under it. --%>
+        <p :if={@result} class="performance-xl__line" data-role="performance-stack-line" data-slot="line">
+          <span><%= stack_words(@bands, @result) %></span>
+          <span class="performance-xl__return"><%= gettext("TTWROR") %> <strong class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= Format.signed_percentage(@result.ttwror) %></strong></span>
         </p>
         <div class="performance-xl" data-slot="body">
           <Line.too_few_days :if={one_day?(@bands)} count={length(@bands.dates)} role="performance-one-day" />
@@ -207,7 +209,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <Widget.short :if={@result && @item.size == "L"} role="performance-figure">
           <:figure>
             <Widget.figure size={:m}>
-              <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
+              <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= Format.signed_percentage(@result.ttwror) %></span>
             </Widget.figure>
           </:figure>
           <%!-- A period with no day has no start date: its label, as S
@@ -242,21 +244,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
   # value, each as `GET /api/v1/performance` answers it.
   defp companions(assigns) do
     ~H"""
-    <Widget.companions>
-      <:cell
-        label={KeyFiguresWidget.money_weighted_label(@result) <> " · " <> @label}
+    <Figures.key_figures label={gettext("The period's figures")}>
+      <:figure
+        label={KeyFiguresWidget.money_weighted_label(@result)}
+        line={KeyFiguresWidget.no_rate(@result) || @label}
+        tone={Format.displayed_percent_sign(KeyFiguresWidget.money_weighted_value(@result))}
         role="performance-irr"
-        why={KeyFiguresWidget.no_rate(@result)}
-      >
-        <span class={sign_class(KeyFiguresWidget.money_weighted_value(@result))}><%= percent(KeyFiguresWidget.money_weighted_value(@result)) %></span>
-      </:cell>
-      <:cell label={gettext("Net inflows")} role="performance-net-flows">
-        <%= Format.signed_decimal(@result.net_external_flows, 2) %> <small class="value-suffix"><%= @result.base_currency %></small>
-      </:cell>
-      <:cell label={gettext("End value")} role="performance-end-value">
-        <%= Format.money(@result.end_value) %> <small class="value-suffix"><%= @result.base_currency %></small>
-      </:cell>
-    </Widget.companions>
+      ><%= Format.signed_percentage(KeyFiguresWidget.money_weighted_value(@result)) %></:figure>
+      <:figure label={gettext("Net inflows")} line={@result.base_currency} role="performance-net-flows">
+        <Figures.whole_amount value={@result.net_external_flows} signed />
+      </:figure>
+      <:figure label={gettext("End value")} line={@result.base_currency} role="performance-end-value">
+        <Figures.whole_amount value={@result.end_value} />
+      </:figure>
+    </Figures.key_figures>
     """
   end
 
@@ -297,9 +298,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
     gettext("Cumulative TTWROR from %{from} to %{to}, %{end} at its end",
       from: Format.date(result.start_date),
       to: Format.date(result.end_date),
-      end: percent(result.ttwror)
+      end: Format.signed_percentage(result.ttwror)
     )
   end
+
+  # What the bands show and the unit of their axis, once they are read.
+  defp stack_words(%{bands: [_ | _]} = bands, _result), do: StackedChart.caption(bands, :value)
+
+  defp stack_words(_unread, result),
+    do: gettext("Market value, %{unit}", unit: result.base_currency)
 
   # Fewer than two days give no line: a plot of one would draw its axes
   # around nothing (an axis from 0, one date at both ends). The widget says
@@ -349,9 +356,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
     do: Map.get(band, :color) || CategoryColors.at(Map.get(band, :tree_index) || 0)
 
   defp band_color(_band), do: nil
-
-  defp percent(%Decimal{} = value), do: Format.signed_percentage(value)
-  defp percent(_none), do: "—"
 
   defp sign_class(value) do
     case Format.displayed_percent_sign(value) do

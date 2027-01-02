@@ -82,13 +82,13 @@ and the method in
 ### The value chart by category
 
 The value chart of the section **Performance** splits into bands on request:
-one bar above it chooses the level (the total line, the categories of a
-classification, or the securities), the classification and the order (size
-or change). The bands add up to the line on every day, cash and the
+the widget's ⋯ menu chooses the level (the total line, the categories of a
+classification, or the securities), and **Benchmark and display** under the
+chart the classification and the order (size or change). The bands add up to the line on every day, cash and the
 unassigned rest included; a click on a category filters the stack to it at
 the same level, its sub-categories and securities as bands, a path above
 leads back one level at a time, and **Keep view** stores the level the
-section opens with. In the TTWROR series the same bar draws each band as a
+section opens with. In the TTWROR series the same level draws each band as a
 line, its own time-weighted return, the view's line bold, a band bought
 into inside the period starting at 0 % with a dot. A category wears the
 colour the allocation gives it. In the privacy mode the

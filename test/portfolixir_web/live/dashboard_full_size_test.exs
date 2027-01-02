@@ -217,7 +217,7 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     [tile] = tiles(view)
     assert attr(tile, "data-size") == "row"
 
-    assert text(tile, "[data-form='wide'] [data-role='period-badge'] strong") ==
+    assert text(tile, "[data-form='wide'] [data-role='period-badge-return']") ==
              Format.signed_percentage(Decimal.new(three["ttwror"]))
 
     assert text(tile, "[data-form='wide'] [data-role='period-badge-money']") =~
@@ -301,9 +301,11 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     pressed = fn view ->
       view
       |> document()
-      |> Floki.find(".segmented-control__option[aria-pressed='true']")
+      |> Floki.find(
+        ":is([data-role='chart-series'], [data-role='performance-level']) [aria-pressed='true']"
+      )
       |> Enum.flat_map(
-        &(Floki.attribute(&1, "phx-value-level") ++ Floki.attribute(&1, "phx-value-mode"))
+        &(Floki.attribute(&1, "phx-value-to") ++ Floki.attribute(&1, "phx-value-mode"))
       )
       |> Enum.sort()
     end
@@ -313,7 +315,10 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     assert attr(tile, "data-size") == "row"
     assert pressed.(view) == ["category", "value"]
 
-    render_click(view, "performance_level", %{"level" => "security", "item" => ""})
+    view
+    |> element("[data-role='performance-level'] button[phx-value-to='security']")
+    |> render_click()
+
     settle(view)
     assert pressed.(view) == ["security", "value"]
 

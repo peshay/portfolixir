@@ -2481,7 +2481,7 @@ function stackRules(page, at, { full = false } = {}) {
         if (full ? tile.dataset.full !== "true" : !sizes.includes(tile.dataset.size)) continue;
         for (const body of tile.querySelectorAll(".stack-figure__body")) {
           const plot = body.querySelector(":scope > .stack-figure__chart.stack-parts");
-          const table = body.querySelector(".stack-legend");
+          const table = body.querySelector("[data-role='entries']");
           if (!plot || !table || plot.getClientRects().length === 0) continue;
           measured += 1;
           const b = body.getBoundingClientRect();
@@ -2877,11 +2877,12 @@ async function sectionAttack(browser, starters, widths = null) {
     // Sprint 41 F3: at 1200 px a stacked plot's table set beside it; the
     // S41 closing act, gate lens, finding 2: at the default level the
     // plot's table („Daten als Tabelle“) set beside it in a column of
-    // 560 px, and at a level of the % series its lines' table beside them.
+    // 400 px, which leaves the plot wide enough to be as high as its table
+    // starts, and at a level of the % series its lines' table beside them.
     if (width === 1200) {
       const beside = await attackStyle(
         page,
-        "[data-walk-attack='beside'] { grid-template-columns: minmax(0, 1fr) 20rem !important; } [data-walk-attack='beside-figure'] { display: grid !important; grid-template-columns: minmax(0, 1fr) 560px !important; align-items: start !important; } [data-walk-attack='beside-figure'] > .perf-table-disclosure { grid-column: 2 !important; grid-row: 1 / span 3 !important; }",
+        "[data-walk-attack='beside'] { grid-template-columns: minmax(0, 1fr) 20rem !important; } [data-walk-attack='beside-figure'] { display: grid !important; grid-template-columns: minmax(0, 1fr) 400px !important; align-items: start !important; } [data-walk-attack='beside-figure'] > .perf-table-disclosure { grid-column: 2 !important; grid-row: 1 / span 3 !important; }",
         () => {
           const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-widget-kind='performance'].widget--row");
           if (!tile) return null;
@@ -3214,7 +3215,13 @@ async function fullWalk(browser, starters, { hook = null, only = null } = {}) {
       // „Wertentwicklung“ at each level of the value series, which a click opens.
       for (const level of form && key === "performance" ? [2, 3] : []) {
         const tile = "[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']";
-        for (const button of ["[data-role='chart-series'] button:nth-child(2)", "[data-role='performance-level'] button:nth-child(" + level + ")"]) {
+        // The ⋯ menu stays open over a choice made in it, and over the switch.
+        await page.evaluate(() => document.querySelectorAll("details.widget__menu[open]").forEach((menu) => (menu.open = false)));
+        for (const button of [
+          "[data-role='chart-series'] button[phx-value-mode='value']",
+          ".widget__menu > summary",
+          "[data-role='performance-level'] button:nth-of-type(" + level + ")"
+        ]) {
           await page.click(tile + " " + button);
           const state = await settle(page);
           check(state.connected && state.settled, where + " did not settle after " + button);
