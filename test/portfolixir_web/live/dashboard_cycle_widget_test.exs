@@ -31,7 +31,6 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   alias Portfolixir.Catalog.SecurityCycles
   alias Portfolixir.Clock
   alias Portfolixir.Repo
-  alias PortfolixirWeb.Components.CycleChart
   alias PortfolixirWeb.Components.SecurityChart
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Cycle
@@ -80,92 +79,108 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   defp date(iso), do: in_german(fn -> Format.date(Date.from_iso8601!(iso)) end)
   defp places(value), do: in_german(fn -> Format.decimal(Decimal.new(value), 2) end)
 
-  # User story (board 03 „Bitcoin-Zyklus“ L and XL; ADR-0060 §8):
-  # As the operator who keeps „Bitcoin-Zyklus“ on a dashboard,
-  # I want the day in the cycle as its figure, the two analog bands each
-  # with both ends of its price range, its window and its n, and under
-  # them the cycle's own picture — the closes since the halving on a log
-  # axis, the halvings as rules, the bands as windows by price ranges —
-  # filling the tile at L and XL,
-  # so that the large tile shows where the cycle stands, and never a
-  # single date or price.
+  # User story (Sprint 46 C4; ADR-0062's third amendment of 2027-01-01, points
+  # 2, 3 and 7; board ux-design-2027-01-01-sprint46/01 ⑨; ADR-0060 §8):
+  # As the operator who keeps „Bitcoin-Zyklus“ at L or XL,
+  # I want the day of the cycle, its key figures, the chart, at XL as wide as
+  # the tile, and the two analog bands in a line each,
+  # so that the chart has the room, and no band is ever a single date or price.
   #
   # Acceptance criteria:
-  # - The figure is „Tag N“, N the days from the last confirmed halving
-  #   (the API's open window's start) to today; the line names the
-  #   security and that halving, at XL also the last close and its date,
-  #   which are the quotes route's last `adjusted_close` and its date.
-  # - At L in the companions, at XL in the body at the picture's left:
-  #   each band's state, both ends of its price range, its window and the
-  #   n of each part it is the hull of, as the API answers them; a part
-  #   („Tief → Tief n = 3“) breaks only between parts, never inside.
-  # - The picture is K1's plot on a log axis: the closes since the
-  #   halving as its course, ending on the last close; both bands as
-  #   boxes, the next low's running; the halving, the next halving
-  #   (estimated, dashed) and today as marks. At XL each band's name
-  #   waits for its free room on the plot; at L none.
-  # - The page's cycle chart is no longer embedded at XL.
-  test "L and XL: the day, both bands with both ends, window and n, and the picture" do
+  # - The figure is „Tag N“, N the days from the last confirmed halving (the
+  #   API's open window's start) to today; the line names the security, the
+  #   link to its chart, and that halving.
+  # - XL has the four key figures of „Zeile“, L the two of the low so far; each
+  #   is the API's.
+  # - Each band has both ends of its price range, rounded to three digits with
+  #   the exact amount in the tooltip, both ends of its window, the cycles it
+  #   rests on and its state; no table, and no two figures in one text.
+  # - The ⓘ names each way into a band with its own n.
+  # - The picture is the plot on a log axis: the closes since the halving as
+  #   its course, ending on the last close, both bands as boxes and the next
+  #   halving as the one rule across it. Each has its name for the plot, a
+  #   band's with both ends of its price and as its word alone where that has
+  #   no room, the last close's its day. The line over the plot says the
+  #   currency and the axis, and no legend stands beside it. The page's cycle
+  #   chart is not embedded.
+  test "L and XL: the day, the key figures, the picture, and each band with both ends and its n" do
     coin = recent_coin!(name: "Synthetic Cycle Coin")
     api = api_data("/api/v1/securities/#{coin.id}/cycles")
-    open = api["cycles"] |> Enum.filter(&(&1["kind"] == "open")) |> hd()
-    halving = Date.from_iso8601!(open["start"])
+    open = Enum.find(api["cycles"], &(&1["kind"] == "open"))
+    low = api["projection"]["next_low"]["low_so_far"]
 
     quotes =
       api_data("/api/v1/securities/#{coin.id}/quotes?from=#{open["start"]}&to=#{Clock.today()}")
 
     last = List.last(quotes)
+    fall = in_german(fn -> Format.signed_percentage(Decimal.new(open["max_drawdown"])) end)
 
     for size <- ~w(L XL) do
       doc = draw(size)
       tile = Floki.find(doc, "section[data-widget-kind='bitcoin_cycle']")
 
       assert text(Floki.find(tile, "[data-slot='figure']")) ==
-               "Tag #{Date.diff(Clock.today(), halving)}"
+               "Tag #{Date.diff(Clock.today(), Date.from_iso8601!(open["start"]))}"
 
-      line = text(Floki.find(tile, "[data-slot='line']"))
-      assert line =~ "Synthetic Cycle Coin"
-      assert line =~ "seit dem Halving vom #{date(open["start"])}"
+      line = Floki.find(tile, "[data-slot='line']")
+      assert text(line) == "Synthetic Cycle Coin seit dem Halving vom #{date(open["start"])}"
+      assert Floki.attribute(line, "a", "href") == ["/securities/#{coin.id}?tab=chart&cycles=1"]
 
-      if size == "XL" do
-        assert line =~
-                 "Schlusskurs #{in_german(fn -> Format.money(Decimal.new(last["adjusted_close"])) end)} USD am #{date(last["date"])}"
-      else
-        refute line =~ "Schlusskurs"
+      figures =
+        for cell <- Floki.find(tile, "[data-slot='body'] [data-role='cycle-figures'] dl > div"),
+            do: {text(Floki.find(cell, "dt")), brief(Floki.find(cell, "[data-figure]"))}
+
+      of_the_low = [{"Tief bisher", whole(low["close"])}, {"Tief zum Top", fall}]
+
+      assert figures ==
+               if(size == "L",
+                 do: of_the_low,
+                 else:
+                   [{"Letzter Kurs", whole(last["adjusted_close"])}] ++
+                     of_the_low ++
+                     [
+                       {"Nächstes Halving",
+                        in_german(fn ->
+                          Format.month(Date.from_iso8601!(api["next_halving"]["date"]))
+                        end)}
+                     ]
+               )
+
+      assert Floki.find(tile, "table") == []
+      bands = Floki.find(tile, "[data-slot='body'] [data-role='cycle-band']")
+      assert Floki.attribute(bands, "data-event") == ~w(next_low next_top)
+      info = text(Floki.find(tile, "[data-role='section-info']"))
+
+      for {cell, name, state} <-
+            Enum.zip([bands, ["Nächstes Tief", "Nächstes Top"], ~w(läuft offen)]) do
+        [event] = Floki.attribute([cell], "data-event")
+        %{"band" => band, "parts" => parts} = api["projection"][event]
+        present = for part <- parts, part["reason"] == nil, do: part["n_time"]
+        [from, to] = Floki.find(cell, "[data-role='cycle-band-price'] .whole-amount")
+
+        assert texts(cell, "dt") == [name]
+
+        assert figure_and_exact(from) ==
+                 {three_digits(band["price"]["from"]), places(band["price"]["from"])}
+
+        assert figure_and_exact(to) ==
+                 {three_digits(band["price"]["to"]), places(band["price"]["to"])}
+
+        assert text(Floki.find(cell, "[data-role='cycle-band-price']")) =~ ~r/ bis .* USD$/
+
+        assert texts(cell, "[data-role='cycle-band-dates']") ==
+                 ["#{date(band["window"]["from"])} bis #{date(band["window"]["to"])}"]
+
+        assert texts(cell, "[data-role='cycle-band-n']") ==
+                 [counted(Enum.min_max(present)) <> " Zyklen"]
+
+        assert texts(cell, "[data-role='cycle-band-state']") == [state]
+
+        [said] = Regex.run(~r/„#{name}“ ruht auf ([^.]*)\./u, info, capture: :all_but_first)
+
+        assert ~r/n = (\d+)/ |> Regex.scan(said, capture: :all_but_first) |> List.flatten() ==
+                 Enum.map(present, &to_string/1)
       end
-
-      bands =
-        if size == "L",
-          do: Floki.find(tile, "[data-slot='companions'] [data-role='cycle-band']"),
-          else: Floki.find(tile, "[data-slot='body'] [data-role='cycle-band']")
-
-      assert length(bands) == 2
-
-      for event <- ~w(next_low next_top) do
-        answer = api["projection"][event]
-        band = answer["band"]
-        [cell] = Enum.filter(bands, &(Floki.attribute(&1, "data-event") == [event]))
-
-        assert text(Floki.find(cell, "[data-role='cycle-band-price']")) ==
-                 "#{places(band["price"]["from"])} – #{places(band["price"]["to"])} USD"
-
-        assert text(Floki.find(cell, "[data-role='cycle-band-window']")) ==
-                 "#{date(band["window"]["from"])} – #{date(band["window"]["to"])}"
-
-        parts = text(Floki.find(cell, "[data-role='cycle-band-parts']"))
-
-        for part <- answer["parts"], part["reason"] == nil do
-          assert parts =~ "n\u00A0=\u00A0#{part["n_time"]}"
-        end
-
-        # A part breaks only between parts, never inside („n = 3“ whole).
-        for part <- String.split(parts, " · ") do
-          refute part =~ " ", "a part that can break inside: #{inspect(part)}"
-        end
-      end
-
-      assert text(Floki.find(tile, "[data-event='next_low'] dt")) == "Nächstes Tief · läuft"
-      assert text(Floki.find(tile, "[data-event='next_top'] dt")) == "Nächstes Top · offen"
 
       assert [plot] =
                Floki.find(
@@ -180,53 +195,100 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
 
       assert Floki.attribute(plot, "[data-role='plot-box']", "data-key") == ~w(next_low next_top)
 
-      assert Floki.attribute(plot, "[data-role='plot-box'].is-running", "data-key") == [
-               "next_low"
-             ]
+      assert Floki.attribute(plot, "[data-role='plot-mark']", "data-key") == ["next-halving"]
+      assert Floki.attribute(plot, "[data-role='plot-mark']", "class") |> hd() =~ "is-estimated"
 
-      assert Floki.attribute(plot, "[data-role='plot-mark']", "data-key") ==
-               ~w(halving next-halving today)
+      last_day = Date.from_iso8601!(last["date"])
 
-      assert Floki.attribute(plot, "[data-role='plot-mark'].is-estimated", "data-key") == [
-               "next-halving"
-             ]
+      assert names(plot) == %{
+               "next-halving" => ["Halving"],
+               "next_low" => ["Tief " <> range(api, "next_low"), "Tief"],
+               "next_top" => ["Top " <> range(api, "next_top"), "Top"],
+               "last" => [date(last["date"]), Calendar.strftime(last_day, "%d.%m.")]
+             }
 
-      labels = Floki.find(plot, "[data-role='plot-box-label']")
-
-      if size == "XL" do
-        assert Enum.map(labels, &text/1) == [
-                 "Tief-Band " <>
-                   in_german(fn ->
-                     CycleChart.price_range(
-                       %{
-                         from:
-                           Decimal.new(api["projection"]["next_low"]["band"]["price"]["from"]),
-                         to: Decimal.new(api["projection"]["next_low"]["band"]["price"]["to"])
-                       },
-                       "USD"
-                     )
-                   end),
-                 "Top-Band " <>
-                   in_german(fn ->
-                     CycleChart.price_range(
-                       %{
-                         from:
-                           Decimal.new(api["projection"]["next_top"]["band"]["price"]["from"]),
-                         to: Decimal.new(api["projection"]["next_top"]["band"]["price"]["to"])
-                       },
-                       "USD"
-                     )
-                   end)
-               ]
-      else
-        assert labels == []
-      end
+      assert texts(tile, "[data-role='cycle-unit']") == ["USD, logarithmisch"]
+      assert Floki.find(tile, "[data-role='cycle-legend']") == []
 
       assert Floki.find(tile, "[data-role='cycle-widget-chart'], svg.price-chart") == []
-
-      assert text(Floki.find(tile, "[data-role='cycle-legend']")) =~
-               "Halving, gestrichelt: geschätzt"
     end
+  end
+
+  # The plot's names with what each names, the longest form first.
+  defp names(plot) do
+    for name <- Floki.find(plot, "[data-role='plot-name']"), into: %{} do
+      {hd(Floki.attribute(name, "data-of")), texts(name, "[data-form]")}
+    end
+  end
+
+  # A band's price range as its name in the plot says it, rounded as beside it.
+  defp range(api, event) do
+    %{"from" => from, "to" => to} = api["projection"][event]["band"]["price"]
+    Enum.map_join([from, to], " bis ", &three_digits/1)
+  end
+
+  # User story (Sprint 46 C5; board ux-design-2027-01-01-sprint46/01 ⑨):
+  # As the operator whose coin stands at tens of thousands,
+  # I want the axis and the bands in the plot in thousands, and the last
+  # close called „heute“ where it is today's,
+  # so that the picture's figures are as short as I say them.
+  #
+  # Acceptance criteria:
+  # - Where no value of the plot is under 1,000 the line over it says „Tsd.
+  #   USD, logarithmisch“, the axis' values and the bands' names are in
+  #   thousands, and a name's price under ten has one decimal place.
+  # - The last close's name is „heute“ where its day is today.
+  # - A provisional top says so in its name, where the name has the room.
+  # - Under the plot stand the years.
+  # - In the privacy mode a band's name is its name alone.
+  test "a coin in the thousands: short figures in the plot, and today by its name" do
+    coin =
+      synthetic_cycle_coin!(
+        name: "Synthetic Cycle Coin",
+        shift_days: recent_shift(Clock.today(), 300),
+        closes_after: [{~D[2020-10-01], "350"}, {~D[2021-01-15], "250"}]
+      )
+
+    Repo.insert!(%Quote{security_id: coin.id, date: Clock.today(), close: Decimal.new("320")})
+
+    Repo.update_all(
+      from(q in Quote, where: q.security_id == ^coin.id, update: [set: [close: q.close * 20]]),
+      []
+    )
+
+    api = api_data("/api/v1/securities/#{coin.id}/cycles")
+
+    thousands = fn event ->
+      %{"from" => from, "to" => to} = api["projection"][event]["band"]["price"]
+
+      in_german(fn ->
+        Enum.map_join([from, to], " bis ", fn price ->
+          value = Decimal.div(Decimal.new(price), 1000)
+          Format.decimal(value, if(Decimal.lt?(value, 10), do: 1, else: 0))
+        end)
+      end)
+    end
+
+    for size <- ~w(L XL row) do
+      tile = draw(size)
+      plot = Floki.find(tile, "[data-role='cycle-plot']")
+      assert texts(tile, "[data-role='cycle-unit']") == ["Tsd. USD, logarithmisch"]
+
+      assert %{"next_low" => low, "next_top" => top, "last" => ["heute"]} = names(plot)
+      assert low == ["Tief " <> thousands.("next_low"), "Tief"]
+      range = "Top " <> thousands.("next_top")
+      assert top == [range <> ", vorläufig", range, "Top"]
+
+      values = plot |> texts(".chart-plot__value") |> Enum.map(&String.to_integer/1)
+      assert length(values) >= 2 and Enum.max(values) < 1000
+
+      years = texts(plot, ".chart-plot__date")
+      assert length(years) >= 3 and Enum.all?(years, &(&1 =~ ~r/^20\d\d$/))
+    end
+
+    PrivacyMode.put(true)
+    plot = Floki.find(draw("row"), "[data-role='cycle-plot']")
+    assert %{"next_low" => ["Tief"], "next_top" => ["Top, vorläufig", "Top"]} = names(plot)
   end
 
   # The API's amount rounded to three digits, and whole from 100 on, as the
@@ -239,6 +301,9 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
 
     in_german(fn -> Format.decimal(rounded, max(-rounded.exp, 0)) end)
   end
+
+  # A figure as it is drawn: an amount's exact form stands beside it unseen.
+  defp brief(node), do: node |> Floki.filter_out(".visually-hidden") |> text()
 
   # A figure as it is drawn, and the exact amount in its tooltip.
   defp figure_and_exact(node) do
@@ -469,7 +534,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   #   have no view: the tile says „Noch kein Wertpapier mit
   #   Zyklus-Ansicht.“ and draws no figure and no plot.
   # - With one band only, the picture draws that band, and the other
-  #   event's companion says why it has none, with its parts' n: a coin of
+  #   event's line says why it has none, with the n of its ways: a coin of
   #   three halvings, its closes read no further than the next low's band,
   #   so its low so far starts nothing yet.
   test "no confirmed halving, no close, and one band only draw their empty states" do
@@ -496,16 +561,16 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       tile = draw(size)
       assert Floki.attribute(tile, "[data-role='plot-box']", "data-key") == ["next_low"]
       top = Floki.find(tile, "[data-event='next_top']")
-      assert text(Floki.find(top, "dt")) == "Nächstes Top"
+      counts = Enum.map(api["projection"]["next_top"]["parts"], & &1["n_time"])
 
-      assert text(Floki.find(top, "[data-role='cycle-band-reason']")) ==
+      assert texts(top, "dt, dd") == [
+               "Nächstes Top",
+               counted(Enum.min_max(counts)) <> " Zyklen",
                "kein Teil hat genug Daten"
+             ]
 
-      parts = text(Floki.find(top, "[data-role='cycle-band-parts']"))
-
-      for part <- api["projection"]["next_top"]["parts"] do
-        assert parts =~ "n\u00A0=\u00A0#{part["n_time"]}"
-      end
+      assert text(Floki.find(tile, "[data-role='section-info']")) =~
+               "„Nächstes Top“ hat kein Band; seine Wege: "
 
       assert Floki.find(top, "[data-role='cycle-band-price']") == []
     end
@@ -539,7 +604,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
                "Weniger als zwei Schlusskurse seit dem Halving: kein Bild."
 
       assert Floki.find(tile, "figure.chart-plot") == []
-      refute text(Floki.find(tile, "[data-slot='line']")) =~ "Schlusskurs"
+      refute text(Floki.find(tile, "[data-role='cycle-figures']")) =~ "Letzter Kurs"
     end
   end
 
@@ -600,12 +665,13 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       refute shown =~ "382,93"
       refute shown =~ "5.599,50"
       refute shown =~ "1.000,00"
-      assert Floki.find(tile, "[data-role='cycle-band-price'] .pf-mask") != []
-      low = Floki.find(tile, "[data-role='cycle-low-so-far']")
-      assert Floki.find(low, ".pf-mask") != []
-      assert text(low) =~ "−33,3\u00A0% vom Top"
+      assert length(Floki.find(tile, "[data-role='cycle-band-price'] .pf-mask")) == 4
+      figures = Floki.find(tile, "[data-role='cycle-figures']")
+      assert length(Floki.find(figures, ".pf-mask")) == if(size == "L", do: 1, else: 2)
+      assert text(figures) =~ in_german(fn -> Format.signed_percentage(Decimal.new("-0.333")) end)
+      assert Floki.attribute(tile, ".whole-amount", "title") == []
       assert Enum.all?(Floki.find(tile, ".chart-plot__value"), &(text(&1) == ""))
-      assert text(Floki.find(tile, "[data-role='cycle-band-parts']")) =~ "n\u00A0=\u00A0"
+      assert text(Floki.find(tile, "[data-role='cycle-band-n']")) =~ "Zyklen"
     end
   end
 
@@ -631,9 +697,9 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   # Acceptance criteria:
   # - The route's `provisional_anchor`, the tile's low so far and the apex of
   #   the chart's cone are one low, by date and close.
-  # - L and XL: „vorläufig“ stands by the next top's state, its parts name
-  #   „Tief → Top“ with its n, its prices are the route's; at XL the band's
-  #   name on the plot carries the mark too. The next low's head has none.
+  # - L and XL: „vorläufig“ stands by the next top's state, the ⓘ names its way
+  #   „Tief → Top“ with its n, its prices are the route's; the band's name on
+  #   the plot carries the mark too. The next low's state has none.
   # - The tile's ⓘ says what „vorläufig“ means while the mark stands, and
   #   that the ways to the next top disagree where the route says so.
   # - The dossier's line for the next top ends with the mark.
@@ -650,7 +716,6 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       %{"next_low" => next_low, "next_top" => next_top} = api["projection"]
       low = next_low["low_so_far"]
       views = Enum.filter(SecurityCycles.views(), &(&1.security_id == coin.id))
-      mark = if marked?, do: " · vorläufig", else: ""
 
       assert (next_top["provisional_anchor"] || %{}) |> Map.take(~w(date close)) ==
                if(marked?, do: Map.take(low, ~w(date close)), else: %{}),
@@ -658,13 +723,17 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
 
       for size <- ~w(L XL) do
         tile = draw(size, views)
-        assert texts(tile, "[data-event='next_top'] dt") == ["Nächstes Top · offen" <> mark]
+        states = if marked?, do: "offen, vorläufig", else: "offen"
 
-        assert texts(tile, "[data-event='next_low'] dt") ==
-                 ["Nächstes Tief · #{low_state} · Fenster vorbei"]
+        assert texts(tile, "[data-role='cycle-band-state']") ==
+                 ["#{low_state}, Fenster vorbei", states]
 
-        assert text(Floki.find(tile, "[data-role='cycle-low-so-far']")) =~
-                 "Tief bisher #{places(low["close"])} USD am #{date(low["date"])}"
+        assert [lowest | _] =
+                 Floki.find(tile, "[data-role='cycle-figures'] .whole-amount")
+                 |> Enum.take(if(size == "L", do: 1, else: 2))
+                 |> Enum.reverse()
+
+        assert figure_and_exact(lowest) == {whole(low["close"]), places(low["close"])}
 
         info = text(Floki.find(tile, "[data-role='section-info']"))
         assert {name, info =~ "„vorläufig“: Das nächste Top zählt auch vom"} == {name, marked?}
@@ -672,21 +741,17 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
         assert {name, info =~ "Die Wege zum nächsten Top sind uneinig"} ==
                  {name, next_top["agree_reason"] == "parts_disjoint"}
 
-        [cell] = Floki.find(tile, "[data-event='next_top']")
+        [from, to] =
+          Floki.find(tile, "[data-event='next_top'] [data-role='cycle-band-price'] .whole-amount")
 
-        assert text(Floki.find(cell, "[data-role='cycle-band-parts']")) =~
-                 "Tief\u00A0→\u00A0Top\u00A0n\u00A0=\u00A03" == marked?
+        assert info =~ ~r/„Nächstes Top“ ruht auf [^.]*Tief → Top \(n = 3\)/u == marked?
+        prices = next_top["band"]["price"]
+        assert figure_and_exact(from) == {three_digits(prices["from"]), places(prices["from"])}
+        assert figure_and_exact(to) == {three_digits(prices["to"]), places(prices["to"])}
 
-        assert texts(cell, "[data-role='cycle-band-price']") ==
-                 [
-                   "#{places(next_top["band"]["price"]["from"])} – " <>
-                     "#{places(next_top["band"]["price"]["to"])} USD"
-                 ]
-
-        if size == "XL" do
-          [_low_band, top_band] = texts(tile, "[data-role='plot-box-label']")
-          assert String.ends_with?(top_band, "USD" <> mark)
-        end
+        %{"next_low" => low_names, "next_top" => top_names} = names(tile)
+        assert String.ends_with?(hd(top_names), ", vorläufig") == marked?
+        refute Enum.any?(low_names, &(&1 =~ "vorläufig"))
       end
 
       [view] = views
@@ -716,89 +781,92 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   # User story (ADR-0060 §2 and §11: every surface shows the same read):
   # As the operator whose coin closed lower after the next low's band had
   # ended,
-  # I want the open window's low so far by the next low's band, with its
-  # price and date, its fall from the window's top and, where the tile has
-  # room, how long after the top and after the band's end it came,
-  # so that „erreicht · Fenster vorbei“ never hides a newer, deeper low.
+  # I want the open window's low so far among the key figures, with its price
+  # and date, its fall from the window's top and how long after the top and
+  # after the band's end it came,
+  # so that „erreicht, Fenster vorbei“ never hides a newer, deeper low.
   #
-  # Acceptance criteria:
-  # - The line is the read's `low_so_far` and the open cycle's
-  #   `max_drawdown`; „bisher“ marks it as not final. The band and its state
-  #   stay as they are.
-  # - L: the price, the date and the fall, under the bands across the tile
-  #   (as the body's first line: in a band's cell it made the tile taller
-  #   than its four units, test/browser/dashboard_widths_test.exs). XL: in
-  #   the next low's cell, also the days after the top and, once the
-  #   window has ended and the low lies after it, the days after the
-  #   band's end.
-  # - A part without its source is left out: no fall and no days after the
-  #   top before the top is an anchor (§2), nothing after the band's end
-  #   for a low inside the band, no line without a low so far.
-  test "the open window's low so far stands by the next low's band, each part with its source" do
+  # Acceptance criteria, at L and at XL:
+  # - The figures are the read's `low_so_far` and the open cycle's
+  #   `max_drawdown`; „bisher“ marks the low as not final. The band and its
+  #   state stay as they are.
+  # - Once the window has ended and the low lies after it, a line says how many
+  #   days after the band's end; L has no room for it and leaves it out.
+  # - A figure without its source is left out: no fall before the top is an
+  #   anchor (§2), no sentence for a low inside the band, and neither figure
+  #   without a low so far.
+  test "the open window's low so far is a key figure, each part with its source" do
     rows = [
       {"a lower close after the band's end",
        [{~D[2020-10-01], "350"}, {~D[2021-01-15], "250"}, {~D[2021-01-25], "320"}],
-       "erreicht · Fenster vorbei",
-       %{
-         price: "250,00 USD",
-         l: " · −83,3\u00A0% vom Top",
-         xl: " · −83,3\u00A0% vom Top · 472 Tage nach dem Top · 15 Tage nach dem Bandende"
-       }},
+       "erreicht, Fenster vorbei", "250", 472, 15},
       {"a low inside the band, its window over",
-       [{~D[2020-10-01], "350"}, {~D[2021-01-25], "400"}], "erreicht · Fenster vorbei",
-       %{
-         price: "350,00 USD",
-         l: " · −76,7\u00A0% vom Top",
-         xl: " · −76,7\u00A0% vom Top · 366 Tage nach dem Top"
-       }},
+       [{~D[2020-10-01], "350"}, {~D[2021-01-25], "400"}], "erreicht, Fenster vorbei", "350", 366,
+       nil},
       {"no anchored top yet, the band's window over",
-       [{~D[2020-05-01], "1300"}, {~D[2020-06-01], "1250"}], "verfehlt · Fenster vorbei",
-       %{price: "1.250,00 USD", l: "", xl: " · 31 Tage nach dem Bandende"}},
-      {"no low so far", [{~D[2020-05-01], "1600"}], "verfehlt · Fenster vorbei", nil}
+       [{~D[2020-05-01], "1300"}, {~D[2020-06-01], "1250"}], "verfehlt, Fenster vorbei", "1.250",
+       nil, 31},
+      {"no low so far", [{~D[2020-05-01], "1600"}], "verfehlt, Fenster vorbei", nil, nil, nil}
     ]
 
-    for {name, closes, state, line} <- rows do
+    for {name, closes, state, price, after_top, after_band} <- rows do
       coin = coin_after!(name, closes)
       api = api_data("/api/v1/securities/#{coin.id}/cycles")
       low = api["projection"]["next_low"]["low_so_far"]
       views = Enum.filter(SecurityCycles.views(), &(&1.security_id == coin.id))
-      assert is_nil(low) == is_nil(line), name
+      assert is_nil(low) == is_nil(price), name
+      fall = Enum.find(api["cycles"], &(&1["kind"] == "open"))["max_drawdown"]
+
+      expected =
+        if(price, do: [{"Tief bisher", price, "USD, #{date(low["date"])}"}], else: []) ++
+          if(after_top,
+            do: [
+              {"Tief zum Top", in_german(fn -> Format.signed_percentage(Decimal.new(fall)) end),
+               "nach #{after_top} Tagen"}
+            ],
+            else: []
+          )
 
       for size <- ~w(L XL) do
         tile = draw(size, views)
-        assert texts(tile, "[data-event='next_low'] dt") == ["Nächstes Tief · " <> state], name
+        [next_low | _] = texts(tile, "[data-role='cycle-band-state']")
+        assert next_low == state, name
 
-        place =
-          if size == "XL",
-            do: "[data-slot='body'] [data-event='next_low'] > ",
-            else: "[data-slot='body'] .widget-cycle > "
+        shown =
+          for cell <- Floki.find(tile, "[data-role='cycle-figures'] dl > div"),
+              label = text(Floki.find(cell, "dt")),
+              label =~ "Tief",
+              do:
+                {label, brief(Floki.find(cell, "[data-figure]")),
+                 text(Floki.find(cell, ".figure-grid__line"))}
 
-        expected =
-          if line,
-            do: [
-              "Tief bisher #{line.price} am #{date(low["date"])}" <>
-                if(size == "XL", do: line.xl, else: line.l)
-            ],
-            else: []
+        assert {name, size, shown} == {name, size, expected}
 
-        assert {name, size, texts(tile, place <> "[data-role='cycle-low-so-far']")} ==
-                 {name, size, expected}
-
-        assert length(Floki.find(tile, "[data-role='cycle-low-so-far']")) == length(expected)
+        assert {name, size, texts(tile, "[data-role='cycle-after-band']")} ==
+                 {name, size,
+                  if(after_band && size == "XL",
+                    do: [
+                      "Das Tief bisher kam #{after_band} Tage nach dem Ende des Bandes „Nächstes Tief“."
+                    ],
+                    else: []
+                  )}
       end
     end
   end
 
-  # The same line in English, the source's wording, and its singular; the
-  # story stands above.
+  # The same in English, the source's wording, and its singular; the story
+  # stands above.
   test "the low so far reads in English, one day in the singular" do
-    coin = coin_after!("English Coin", [{~D[2020-10-01], "350"}, {~D[2021-01-01], "250"}])
-    low = api_data("/api/v1/securities/#{coin.id}/cycles")["projection"]["next_low"]["low_so_far"]
+    _coin = coin_after!("English Coin", [{~D[2020-10-01], "350"}, {~D[2021-01-01], "250"}])
+    tile = draw("XL", SecurityCycles.views(), "en")
 
-    assert texts(draw("XL", SecurityCycles.views(), "en"), "[data-role='cycle-low-so-far']") == [
-             "Low so far 250.00 USD on #{low["date"]} · −83.3% from the top · " <>
-               "458 days after the top · 1 day after the band's end"
-           ]
+    assert texts(tile, "[data-role='cycle-figures'] dt") ==
+             ["Last close", "Low so far", "Low to top", "Next halving"]
+
+    assert "after 458 days" in texts(tile, "[data-role='cycle-figures'] .figure-grid__line")
+
+    assert texts(tile, "[data-role='cycle-after-band']") ==
+             ["The low so far came 1 day after the end of the band “Next low”."]
   end
 
   # User story (ADR-0060 §11):

@@ -682,21 +682,24 @@ Der Bereich, den die gespeicherten Zyklen von den heutigen Ankern aus
 ergeben, für das erste Wertpapier mit der Zyklus-Ansicht: der Tag im Zyklus
 als Kennzahl, das Wertpapier und sein letztes bestätigtes Halving in der
 Zeile und ein Bild der Schlusskurse seit diesem Halving auf logarithmischer
-Achse, die Halvings als Linien (ein geschätztes gestrichelt) und die
-Analog-Bänder des nächsten Tiefs und des nächsten Tops als Kästen, ein
-Zeitraum mal eine Preisspanne. **L** die beiden Bänder darüber als Begleiter,
-jedes mit beiden Enden seiner Spanne, seinem Zeitraum und dem n seiner Teile;
-**XL** die Bänder links vom Bild, der Name jedes Bands im Bild, wo er Platz
-hat, und der letzte Schlusskurs in der Zeile. Unter den Bändern, in XL unter
-dem des nächsten Tiefs, steht das **Tief bisher** des laufenden Zyklus, auch
-wenn es nach dem Zeitraum des Bands kam: sein Kurs, sein Datum und sein Fall
-vom Top des Zyklus, in **XL** auch die Tage nach diesem Top und nach dem
-Bandende. Es steht erst mit dem nächsten Halving fest.
+Achse, der letzte mit **heute** oder seinem Tag benannt, das nächste Halving
+als gestrichelte Linie, eine Schätzung, und die Analog-Bänder des nächsten Tiefs
+und des nächsten Tops als Kästen, ein Zeitraum mal eine Preisspanne. Jedes ist
+benannt, wo es steht, ein Band mit beiden Enden seines Kurses, wo Platz dafür
+ist; die Zeile über dem Bild nennt die Währung und ob sie in Tausend steht. Die
+Kennzahlen sind der letzte Kurs, das **Tief
+bisher** des laufenden Zyklus, sein Fall vom Top des Zyklus mit den Tagen
+dazwischen und das nächste Halving, eine Schätzung; **L** hat die beiden des
+Tiefs. Das Tief bisher steht erst mit dem nächsten Halving fest, und es zählt
+auch, wenn es nach dem Zeitraum des Bands kam.
 
-**Zeile** gibt dem Bild die ganze Breite. Darüber stehen der letzte Kurs, das
-Tief bisher, sein Fall vom Top des Zyklus mit den Tagen dazwischen und das
-nächste Halving, eine Schätzung; darunter die beiden Bänder als Tabelle: **Kurs
-von** und **Kurs bis**, auf drei Stellen gerundet, der genaue Kurs im Tooltip,
+**L** und **XL** nennen jedes Band in Kürze: beide Enden seines Kurses und
+seines Zeitraums, die Zahl der Zyklen dahinter und seinen Stand; das ⓘ nennt
+jeden Weg in ein Band mit seinem eigenen n. **XL** gibt dem Bild die ganze
+Breite; **L** hat es neben den Zahlen, in einem schmalen Widget darunter.
+
+**Zeile** gibt dem Bild die ganze Breite und mehr Höhe. Darunter stehen die
+beiden Bänder als Tabelle: **Kurs von** und **Kurs bis**, auf drei Stellen gerundet, der genaue Kurs im Tooltip,
 **Zeit von** und **Zeit bis**, **Zyklen (n)**, die Zahl der Zyklen dahinter, und
 der Stand. Ein Band fasst mehrere Wege zusammen, jeder mit eigenem n; die
 Tabelle nennt das kleinste und das größte, und **Die Wege der Bänder** öffnet
@@ -704,8 +707,8 @@ jeden einzelnen. Auf einem Telefon dreht sich die Tabelle, je Band eine Spalte.
 
 Sobald die gespeicherten Schlusskurse über den Zeitraum des nächsten Tiefs
 hinausreichen, rechnet das nächste Top auch ab dem Tief bisher (Sprint 43).
-Sein Stand trägt dann das Zeichen „vorläufig“, in XL auch sein Name im Bild,
-wo das Bild Platz hat: Ein tieferer Schlusskurs verschiebt das Tief bisher
+Sein Stand trägt dann das Zeichen „vorläufig“, auch sein Name im Bild, wo er
+Platz hat: Ein tieferer Schlusskurs verschiebt das Tief bisher
 und mit ihm einen der Wege in dieses Band. Bis der Zeitraum des nächsten
 Tiefs vorbei ist, und sobald das Halving das Tief festgelegt hat, steht das
 Zeichen nicht da. Das Band des nächsten Tiefs bewegt sich mit dem Tief

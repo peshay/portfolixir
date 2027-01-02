@@ -9,7 +9,7 @@ allocation_drift: -
 
 asset_class_limits: row
 
-bitcoin_cycle: L XL
+bitcoin_cycle: -
 
 cash_accounts: -
 

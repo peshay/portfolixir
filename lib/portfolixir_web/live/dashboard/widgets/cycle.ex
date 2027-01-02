@@ -6,36 +6,31 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   03 of `ux-design-2026-12-08-sprint38/`).
 
   The first security with the cycle view (by name, as
-  `SecurityCycles.views/0` orders them) draws its own picture on the one
-  plot every tile draws (`PortfolixirWeb.Components.ChartPlot`):
+  `SecurityCycles.views/0` orders them), in every size the same parts
+  (Sprint 46 C3 and C4; ADR-0062's third amendment of 2027-01-01; board 01 ⑨
+  of `ux-design-2027-01-01-sprint46/`):
 
-    * the figure is the day in the cycle, the days from the last
-      confirmed halving to today; its line names the security and that
-      halving, at XL also the last close and its date;
-    * the next low's and the next top's analog bands, each with its state,
-      both ends of its price range, its window and the n of each part it
-      is the hull of (ADR-0060 §5, §8: never a single date or price), or
-      that no part has enough data, with the parts' n: at L the
-      companions, at XL a column at the picture's left;
-    * the open window's low so far, not final until the next halving
-      (ADR-0060 §2): its price, its date and its fall from the window's
-      top; at L under the bands across the tile, at XL in the next low's
-      cell, there also the days after that top and, for a low after the
-      band's window, the days after the band's end;
-    * the picture: the closes since that halving on a logarithmic axis,
-      the halvings as rules (the next one, an estimate, dashed), the day
-      as a hairline, and each band a window in time by a range in price, a
-      wash with an edge at its start and its end, the running one
-      stronger; at XL each band's name in the free room beside it where it
-      fits whole; a line under the plot names what it draws.
-
-  „Zeile“ (Sprint 46 C3; board 01 ⑨ of `ux-design-2027-01-01-sprint46/`)
-  has the same parts over the whole width: the day, four key figures (the
-  last close, the low so far, its fall from the top, the next halving),
-  the picture as wide as the tile, and the bands as a table with both ends
-  of each range, the n and the state. Its prices are rounded to three
-  digits, the exact one in the tooltip; each way into a band with its own n
-  stands behind „Die Wege der Bänder“.
+    * the day in the cycle, the days from the last confirmed halving to
+      today, and on its line the security and that halving;
+    * the key figures: the last close, the open window's low so far, its fall
+      from the window's top (not final until the next halving; ADR-0060 §2)
+      and the next halving; L has the two of the low;
+    * the picture on the one plot every tile draws
+      (`PortfolixirWeb.Components.ChartPlot`), as wide as the tile but at L on
+      the grid, where it stands beside the figures: the closes since that
+      halving on a logarithmic axis, in thousands where no value of it is under
+      a thousand, the last one named „heute“ or by its day; the next halving as
+      a dashed rule and each band a window in time by a range in price, both
+      named where they stand (Sprint 46 C5), so no legend is beside it;
+    * the next low's and the next top's analog bands, each with both ends of
+      its price range and of its window, the n it rests on and its state
+      (ADR-0060 §5, §8: never a single date or price), or that no part has
+      enough data: „Zeile“ has them as a table, L and XL as short lines. The
+      prices are rounded to three digits, the exact one in the tooltip. Each
+      way into a band with its own n stands behind „Die Wege der Bänder“, at L
+      and XL in the ⓘ;
+    * for a low after its band's window a sentence with the days between, but
+      at L, which has no room for it.
 
   Every figure is the cycles read `GET /api/v1/securities/:id/cycles`
   answers and the security's stored closes in their display basis
@@ -102,16 +97,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   @doc "The widget at its size."
   def widget(assigns) do
     payload = List.first(assigns.views)
-    row = assigns.item.size == "row"
-    xl = assigns.item.size == "XL"
+    size = assigns.item.size
 
     assigns =
       assign(assigns,
         payload: payload,
         top: get_in(payload, [Access.key(:projection), Access.key(:next_top)]) || %{},
-        row: row,
-        xl: xl,
-        cycle: payload && cycle(payload, assigns.closes, row or xl)
+        size: size,
+        cycle: payload && cycle(payload, assigns.closes)
       )
 
     ~H"""
@@ -120,7 +113,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       item={@item}
       title={Widgets.title("bitcoin_cycle")}
       class="widget--single-form"
-      scope_label={@cycle && scope(@xl)}
+      scope_label={@cycle && gettext("Analog band, no price target")}
     >
       <:info>
         <%= gettext(
@@ -133,44 +126,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       <:info :if={@top[:agree_reason] == :parts_disjoint}>
         <%= gettext("The ways to the next top disagree: the band covers them all, and no way leads to a part in its middle. The security's chart draws each way.") %>
       </:info>
-      <:shared :if={@row and @cycle != nil}>
-        <.whole uid={@item.uid} payload={@payload} cycle={@cycle} href={@href.(@payload)} />
-      </:shared>
-      <:shared :if={not @row or is_nil(@cycle)}>
+      <:info :for={event <- if(@cycle && @size != "row", do: @cycle.events, else: [])}>
+        <%= ways_text(event) %>
+      </:info>
+      <:shared>
         <%= if @cycle do %>
-          <%!-- Sprint 38 K5 (board 03 „Bitcoin-Zyklus“ L · XL): the day
-               in the cycle as the figure; the security and its last
-               confirmed halving on the line, at XL also the last close; at
-               L the two bands as companions, each with both ends, its
-               window and its n (ADR-0060 §8). --%>
-          <Widget.short role="cycle-day">
-            <:figure>
-              <Widget.figure size={:m}><%= gettext("Day %{day}", day: @cycle.day) %></Widget.figure>
-            </:figure>
-            <:line>
-              <%!-- Sprint 41 F4: the foot's „Ganze Ansicht →“ was the
-                   widget's one way to its security; its name is that way
-                   now, to the chart with the cycles on. --%>
-              <a href={@href.(@payload)} data-role="cycle-security" data-name-slot title={@payload.security_name}><%= @payload.security_name %></a>
-              <span data-role="cycle-halving">· <%= gettext("since the halving of %{date}", date: Format.date(@cycle.halving)) %></span>
-              <span :if={@xl and @cycle.last != nil} data-role="cycle-last-close">· <%= pgettext("cycle line", "close") %> <span class="num"><%= Format.money(@cycle.last.close) %></span> <%= @payload.currency_code %> <%= pgettext("cycle line", "on %{date}", date: Format.date(@cycle.last.date)) %></span>
-            </:line>
-            <:companion :if={not @xl}>
-              <.bands events={@cycle.events} currency={@payload.currency_code} />
-            </:companion>
-          </Widget.short>
-          <%!-- The picture (board 02 ③; ADR-0062's amendment of
-               2026-12-08, point 1): the closes since the halving on a log
-               axis on K1's plot, the halvings as rules, the bands as
-               windows by price ranges; at XL the bands at its left. At L
-               the low so far is the body's first line: in a band's cell
-               it wrapped and made the tile taller than its four units,
-               which a body never does (Sprint 34 G1). --%>
+          <%!-- L stands beside other tiles, whose figures and lines share two
+               tracks; the wide sizes set the line beside the figure. --%>
+          <.day :if={@size == "L"} payload={@payload} cycle={@cycle} href={@href.(@payload)} />
+          <div :if={@size != "L"} class="cycle-day">
+            <.day payload={@payload} cycle={@cycle} href={@href.(@payload)} />
+          </div>
           <div class="widget-cycle__body" data-slot="body" data-role="cycle-body">
-            <div class={["widget-cycle", @xl && "widget-cycle--xl"]}>
-              <.bands :if={@xl} events={@cycle.events} low={@cycle.low} currency={@payload.currency_code} />
-              <p :if={not @xl and @cycle.low != nil} class="widget-cycle__low num" data-role="cycle-low-so-far"><CycleChart.low_line low={@cycle.low} currency={@payload.currency_code} /></p>
-              <.picture uid={@item.uid} payload={@payload} cycle={@cycle} long={@xl} />
+            <div class={["cycle-parts", part_class(@size)]}>
+              <.key_figures cycle={@cycle} currency={@payload.currency_code} few={@size == "L"} />
+              <.picture uid={@item.uid} payload={@payload} cycle={@cycle} />
+              <%= if @cycle.events != [] do %>
+                <.band_table :if={@size == "row"} events={@cycle.events} currency={@payload.currency_code} />
+                <.bands :if={@size != "row"} events={@cycle.events} currency={@payload.currency_code} />
+              <% end %>
+              <p :if={@size != "L" and @cycle.low != nil and @cycle.low.after_band != nil} class="cycle-parts__note" data-role="cycle-after-band"><%= ngettext("The low so far came %{count} day after the end of the band “Next low”.", "The low so far came %{count} days after the end of the band “Next low”.", @cycle.low.after_band) %></p>
+              <.ways :if={@size == "row" and @cycle.events != []} id={"dashboard-cycle-ways" <> @item.uid} events={@cycle.events} />
             </div>
           </div>
         <% else %>
@@ -184,35 +160,52 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
     """
   end
 
+  defp part_class("L"), do: "cycle-parts--l"
+  defp part_class("XL"), do: "cycle-parts--xl"
+  defp part_class(_row), do: nil
+
+  attr(:payload, :map, required: true)
+  attr(:cycle, :map, required: true)
+  attr(:href, :string, required: true)
+
+  defp day(assigns) do
+    ~H"""
+    <Widget.short role="cycle-day">
+      <:figure>
+        <Widget.figure size={:m}><%= gettext("Day %{day}", day: @cycle.day) %></Widget.figure>
+      </:figure>
+      <:line>
+        <a href={@href} data-role="cycle-security" data-name-slot title={@payload.security_name}><%= @payload.security_name %></a>
+        <span data-role="cycle-halving"><%= gettext("since the halving of %{date}", date: Format.date(@cycle.halving)) %></span>
+      </:line>
+    </Widget.short>
+    """
+  end
+
   attr(:uid, :string, required: true)
   attr(:payload, :map, required: true)
   attr(:cycle, :map, required: true)
-  attr(:long, :boolean, required: true, doc: "whether the legend has room to say what a band is")
 
   defp picture(assigns) do
     ~H"""
     <div class="widget-cycle__picture">
       <%= if @cycle.drawn? do %>
+        <p class="widget-cycle__unit" data-role="cycle-unit"><%= if @cycle.thousands?, do: gettext("Thousand %{currency}, logarithmic", currency: @payload.currency_code), else: gettext("%{currency}, logarithmic", currency: @payload.currency_code) %></p>
         <div class="widget-cycle__plot" data-plot-slot>
           <ChartPlot.course
             id={"dashboard-cycle-plot" <> @uid}
             label={gettext("%{name}: the closes since the halving of %{date} on a log axis, with the next low's and the next top's analog bands", name: @payload.security_name, date: Format.date(@cycle.halving))}
             points={@cycle.points}
-            unit={{:money, @payload.currency_code}}
+            unit={{if(@cycle.thousands?, do: :thousands, else: :money), @payload.currency_code}}
             scale={:log}
             domain={@cycle.domain}
             marks={@cycle.marks}
             boxes={@cycle.boxes}
-            dates={@cycle.dates}
+            last_name={@cycle.last_name}
+            dates={:years}
             role="cycle-plot"
           />
         </div>
-        <ul class="cycle-plot__legend" data-role="cycle-legend">
-          <li><span class="cycle-plot__swatch cycle-plot__swatch--course" aria-hidden="true"></span><%= gettext("Close, log axis") %></li>
-          <li><span class="cycle-plot__swatch cycle-plot__swatch--halving" aria-hidden="true"></span><%= if @cycle.estimated?, do: gettext("Halving, dashed: estimated"), else: gettext("Halving") %></li>
-          <li :if={@cycle.boxes != []}><span class="cycle-plot__swatch cycle-plot__swatch--band" aria-hidden="true"></span><%= if @long, do: gettext("Analog band: a window by a price range"), else: gettext("Analog band") %></li>
-          <li><span class="cycle-plot__swatch cycle-plot__swatch--today" aria-hidden="true"></span><%= gettext("today") %></li>
-        </ul>
       <% else %>
         <p class="hint" data-role="cycle-no-picture">
           <%= gettext("Fewer than two closes since the halving: no picture.") %>
@@ -222,54 +215,30 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
     """
   end
 
-  # -- „Zeile“ (Sprint 46 C3) ------------------------------------------------------
-
-  attr(:uid, :string, required: true)
-  attr(:payload, :map, required: true)
-  attr(:cycle, :map, required: true)
-  attr(:href, :string, required: true)
-
-  # The widget over the whole width (board ux-design-2027-01-01-sprint46/01
-  # ⑨): the day, the key figures, the chart, and the bands as a table.
-  defp whole(assigns) do
-    ~H"""
-    <div class="cycle-day">
-      <Widget.short role="cycle-day">
-        <:figure>
-          <Widget.figure size={:m}><%= gettext("Day %{day}", day: @cycle.day) %></Widget.figure>
-        </:figure>
-        <:line>
-          <a href={@href} data-role="cycle-security" data-name-slot title={@payload.security_name}><%= @payload.security_name %></a>
-          <span data-role="cycle-halving"><%= gettext("since the halving of %{date}", date: Format.date(@cycle.halving)) %></span>
-        </:line>
-      </Widget.short>
-    </div>
-    <div class="cycle-whole" data-slot="body" data-role="cycle-body">
-      <.key_figures cycle={@cycle} currency={@payload.currency_code} />
-      <.picture uid={@uid} payload={@payload} cycle={@cycle} long />
-      <.band_table :if={@cycle.events != []} events={@cycle.events} currency={@payload.currency_code} />
-      <p :if={@cycle.low && @cycle.low.after_band} class="cycle-whole__note" data-role="cycle-after-band"><%= ngettext("The low so far came %{count} day after the end of the band “Next low”.", "The low so far came %{count} days after the end of the band “Next low”.", @cycle.low.after_band) %></p>
-      <.ways :if={@cycle.events != []} id={"dashboard-cycle-ways" <> @uid} events={@cycle.events} />
-    </div>
-    """
-  end
-
   attr(:cycle, :map, required: true)
   attr(:currency, :string, required: true)
+  attr(:few, :boolean, required: true, doc: "the two of the low alone")
 
   defp key_figures(assigns) do
-    assigns = assign(assigns, last: assigns.cycle.last, low: assigns.cycle.low)
+    %{cycle: cycle, few: few} = assigns
+
+    assigns =
+      assign(assigns,
+        last: if(few, do: nil, else: cycle.last),
+        low: cycle.low,
+        next: if(few, do: nil, else: cycle.next)
+      )
 
     ~H"""
     <Figures.key_figures
-      :if={@last || @low || @cycle.next}
+      :if={@last || @low || @next}
       label={Widgets.title("bitcoin_cycle")}
       data-role="cycle-figures"
     >
       <:figure :if={@last} label={gettext("Last close")} line={dated(@currency, @last.date)}><.price value={@last.close} /></:figure>
       <:figure :if={@low} label={gettext("Low so far")} line={dated(@currency, @low.date)}><.price value={@low.close} /></:figure>
       <:figure :if={@low && @low.fall} label={gettext("Low to top")} line={ngettext("after %{count} day", "after %{count} days", @low.after_top)}><%= Format.signed_percentage(@low.fall) %></:figure>
-      <:figure :if={@cycle.next} label={gettext("Next halving")} line={gettext("estimated")}><%= Format.month(@cycle.next.date) %></:figure>
+      <:figure :if={@next} label={gettext("Next halving")} line={gettext("estimated")}><%= Format.month(@next.date) %></:figure>
     </Figures.key_figures>
     """
   end
@@ -304,7 +273,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
           <td role="cell" data-role="cycle-band-dates"><%= Format.date(event.band && event.band.window.from) %></td>
           <td role="cell" data-role="cycle-band-dates"><%= Format.date(event.band && event.band.window.to) %></td>
           <td role="cell" data-role="cycle-band-n"><%= counted(event) %></td>
-          <td role="cell" data-role="cycle-band-state"><%= if event.band, do: String.replace(CycleChart.band_state(event), " · ", ", "), else: absent_text(event.reason) %></td>
+          <td role="cell" data-role="cycle-band-state"><%= state(event) %></td>
         </tr>
       </tbody>
     </table>
@@ -318,7 +287,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   # each way into a band with its own n.
   defp ways(assigns) do
     ~H"""
-    <details id={@id} class="perf-table-disclosure cycle-whole__ways" data-role="cycle-ways" phx-hook="DisclosureState">
+    <details id={@id} class="perf-table-disclosure cycle-parts__ways" data-role="cycle-ways" phx-hook="DisclosureState">
       <summary><%= gettext("The ways of the bands") %></summary>
       <table class="band-ways">
         <thead>
@@ -387,50 +356,56 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
     value |> Decimal.round(places) |> Format.decimal(max(places, 0))
   end
 
-  # -- L and XL --------------------------------------------------------------------
-
   attr(:events, :list, required: true)
-  attr(:low, :any, default: nil, doc: "`CycleChart.low_so_far/2`, for the next low's cell")
   attr(:currency, :string, required: true)
 
-  # The two bands as companions (board 03): each its event and state over
-  # both ends of its price range, its window and the n of each part it is
-  # the hull of; an event without a band says so, with each part's n. At XL
-  # the next low's cell ends with the open window's low so far.
+  # A band in short, for a tile of a fixed height (the amendment's points 2 and
+  # 7): its name, both ends of its price and of its window, the cycles behind
+  # it and its state, each in a place of its own.
   defp bands(assigns) do
     ~H"""
-    <dl class="widget-companions widget-cycle__bands" data-anatomy="companions" data-role="cycle-bands">
-      <div
-        :for={event <- @events}
-        class="widget-companions__cell widget-cycle__band"
-        data-role="cycle-band"
-        data-event={event.event}
-      >
-        <dt><%= event_head(event) %></dt>
+    <dl class="cycle-bands" data-role="cycle-bands">
+      <div :for={event <- @events} data-role="cycle-band" data-event={event.event}>
+        <dt><%= event_label(event.event) %></dt>
         <%= if event.band do %>
-          <dd class="num" data-role="cycle-band-price"><%= price_text(event.band.price) %><small class="value-suffix"> <%= @currency %></small></dd>
-          <dd class="widget-cycle__band-sub num" data-role="cycle-band-window"><%= Format.date(event.band.window.from) %> – <%= Format.date(event.band.window.to) %></dd>
-          <dd class="widget-cycle__band-sub" data-role="cycle-band-parts"><%= parts_text(event.parts, &is_nil(&1.reason)) %></dd>
-        <% else %>
-          <dd class="widget-cycle__band-sub" data-role="cycle-band-reason"><%= absent_text(event.reason) %></dd>
-          <dd class="widget-cycle__band-sub" data-role="cycle-band-parts"><%= parts_text(event.parts, fn _part -> true end) %></dd>
+          <dd data-role="cycle-band-price"><.rounded value={event.band.price.from} /> <%= pgettext("range", "to") %> <.rounded value={event.band.price.to} /> <%= @currency %></dd>
+          <dd data-role="cycle-band-dates"><%= Format.date(event.band.window.from) %> <%= pgettext("range", "to") %> <%= Format.date(event.band.window.to) %></dd>
         <% end %>
-        <dd
-          :if={event.event == :next_low and @low != nil}
-          class="widget-cycle__band-sub num"
-          data-role="cycle-low-so-far"
-        ><CycleChart.low_line low={@low} currency={@currency} /></dd>
+        <dd :if={counted_parts(event) != []} data-role="cycle-band-n"><%= cycles_text(event) %></dd>
+        <dd data-role="cycle-band-state"><%= state(event) %></dd>
       </div>
     </dl>
     """
   end
 
+  defp cycles_text(event) do
+    most = event |> counted_parts() |> Enum.map(& &1.n_time) |> Enum.max()
+    ngettext("%{n} cycle", "%{n} cycles", most, n: counted(event))
+  end
+
+  defp state(%{band: nil} = event), do: absent_text(event.reason)
+  defp state(event), do: String.replace(CycleChart.band_state(event), " · ", ", ")
+
+  # Each way into a band with its own n (ADR-0060 §4), for the ⓘ of the sizes
+  # that have no room for the list of them.
+  defp ways_text(event) do
+    ways =
+      Enum.map_join(counted_parts(event), ", ", fn part ->
+        CycleChart.relation_label(part.relation) <> " (n = #{part.n_time})"
+      end)
+
+    name = event_label(event.event)
+
+    if event.band,
+      do: gettext("“%{band}” rests on %{ways}.", band: name, ways: ways),
+      else: gettext("“%{band}” has no band; its ways: %{ways}.", band: name, ways: ways)
+  end
+
   # -- what the tile draws -------------------------------------------------------
 
   # The day, the bands and the picture of one security's cycles read; the
-  # closes are `closes/1`'s where they are this security's. `wide`: whether the
-  # low's days and the bands' names have room.
-  defp cycle(payload, closes, wide) do
+  # closes are `closes/1`'s where they are this security's.
+  defp cycle(payload, closes) do
     halving = halving(payload)
     today = Clock.today()
     events = events(payload)
@@ -442,23 +417,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       end
 
     next = next_halving(payload)
-    last = domain_end(halving, today, events, points, next)
+    last = List.last(points)
+    thousands? = thousands?(events, points)
 
     %{
       day: Date.diff(today, halving),
       halving: halving,
-      last: List.last(points),
+      last: last,
+      last_name: last_name(last, today),
       events: events,
-      # At L the days would take a second line from the picture.
-      low: CycleChart.low_so_far(payload, days?: wide),
+      low: CycleChart.low_so_far(payload),
       drawn?: match?([_, _ | _], points),
       points: points |> thin() |> Enum.map(&%{date: &1.date, value: &1.close}),
-      domain: {halving, last},
+      domain: {halving, domain_end(halving, today, events, points, next)},
       next: next,
-      estimated?: next != nil,
-      marks: marks(halving, next, today),
-      boxes: for(event <- events, event.band, do: box(event, payload.currency_code, wide)),
-      dates: dates(halving, next, last)
+      marks: marks(next),
+      thousands?: thousands?,
+      boxes: for(event <- events, event.band, do: box(event, thousands?))
     }
   end
 
@@ -487,34 +462,36 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
     Date.add(latest, max(div(Date.diff(latest, halving), 20), 1))
   end
 
-  # The halving at the plot's left edge, the next one dashed (an
-  # estimate), and the day.
-  defp marks(halving, next, today) do
-    [%{date: halving, key: "halving"}] ++
-      if(next, do: [%{date: next.date, key: "next-halving", estimated: true}], else: []) ++
-      [%{date: today, key: "today", today: true}]
+  # The next halving, an estimate, so dashed. The last one is the plot's left
+  # edge and needs no rule.
+  defp marks(nil), do: []
+
+  defp marks(next),
+    do: [%{date: next.date, key: "next-halving", estimated: true, names: [gettext("Halving")]}]
+
+  # Whether the picture's values are written in thousands: where none of them is
+  # under one.
+  defp thousands?(events, points) do
+    prices =
+      Enum.map(points, & &1.close) ++
+        for(
+          %{band: %{price: price}} <- events,
+          value <- [price.from, price.to],
+          do: value
+        )
+
+    prices != [] and Enum.all?(prices, &(Decimal.compare(&1, 1000) != :lt))
   end
 
-  # Under the plot the halvings' months, the estimated one „≈“, and the
-  # axis' last month where no halving's stands near it; in a narrow tile,
-  # where the two would meet, the last month gives way (`spare`).
-  defp dates(halving, next, last) do
-    halvings =
-      [%{date: halving, text: Format.month(halving)}] ++
-        if(next, do: [%{date: next.date, text: "≈ " <> Format.month(next.date)}], else: [])
+  # The last close's name is its day.
+  defp last_name(nil, _today), do: []
+  defp last_name(%{date: today}, today), do: [gettext("today")]
+  defp last_name(%{date: date}, _today), do: [Format.date(date), Format.day_and_month(date)]
 
-    span = max(Date.diff(last, halving), 1)
-
-    if Enum.any?(halvings, &(Date.diff(&1.date, halving) / span > 0.7)),
-      do: halvings,
-      else: halvings ++ [%{date: last, text: Format.month(last), spare: true}]
-  end
-
-  # A band as the plot's box: its window by its price range, running while
-  # its window has begun without a close inside it; where there is room its
-  # name and its range, rounded as the security page's chart labels it (its
-  # name alone in the privacy mode).
-  defp box(event, currency, wide) do
+  # A band as the plot's box: its window by its price range, and the forms of
+  # its name: with both ends of the price, then its word alone; „vorläufig“
+  # where there is room for it, since the band's state says it in any case.
+  defp box(event, thousands?) do
     band = event.band
 
     %{
@@ -522,31 +499,45 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       to: band.window.to,
       low: band.price.from,
       high: band.price.to,
-      running: event.state == :running,
       key: Atom.to_string(event.event),
-      label: if(wide, do: box_label(event, currency))
+      names: box_names(event, thousands?)
     }
   end
 
-  defp box_label(event, currency) do
-    name =
+  defp box_names(event, thousands?) do
+    word =
       case event.event do
-        :next_low -> gettext("Low band")
-        :next_top -> gettext("Top band")
+        :next_low -> pgettext("halving cycles", "Low")
+        :next_top -> pgettext("halving cycles", "Top")
       end
 
-    range =
-      if PrivacyMode.on?(),
-        do: "",
-        else: " " <> CycleChart.price_range(event.band.price, currency)
+    provisional = &gettext("%{band}, provisional", band: &1)
 
-    name <> range <> CycleChart.provisional_mark(event)
+    case {range(event.band.price, thousands?), is_map(event[:provisional_anchor])} do
+      {nil, false} -> [word]
+      {nil, true} -> [provisional.(word), word]
+      {range, false} -> [word <> " " <> range, word]
+      {range, true} -> [provisional.(word <> " " <> range), word <> " " <> range, word]
+    end
   end
 
-  defp scope(false), do: gettext("Analog band, no price target")
+  # Both ends of a band's price in the plot's unit, none in the privacy mode.
+  defp range(%{from: from, to: to}, thousands?) do
+    if not PrivacyMode.on?() do
+      [low, high] = Enum.sort([from, to], Decimal)
 
-  defp scope(true),
-    do: gettext("Analog band from the stored cycles, no price target · log axis")
+      in_unit(low, thousands?) <>
+        " " <> pgettext("range", "to") <> " " <> in_unit(high, thousands?)
+    end
+  end
+
+  # Rounded as beside the plot; in thousands whole, and under ten to one place.
+  defp in_unit(price, false), do: three_digits(price)
+
+  defp in_unit(price, true) do
+    thousands = Decimal.div(price, 1000)
+    Format.decimal(thousands, if(Decimal.lt?(thousands, 10), do: 1, else: 0))
+  end
 
   # The closes the plot draws: about `@max_points`, their first, last,
   # lowest and highest kept.
@@ -570,36 +561,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
 
   defp events(_payload), do: []
 
-  defp event_head(%{band: nil} = event), do: event_label(event.event)
-
-  defp event_head(event),
-    do: event_label(event.event) <> " · " <> CycleChart.band_state(event)
-
   defp event_label(:next_low), do: gettext("Next low")
   defp event_label(:next_top), do: gettext("Next top")
-
-  # Both ends of the range, two places, the house's amount form; one mask
-  # in the privacy mode.
-  defp price_text(%{from: from, to: to}) do
-    if PrivacyMode.on?(),
-      do: PrivacyMode.hidden(),
-      else: "#{Format.decimal(from, 2)} – #{Format.decimal(to, 2)}"
-  end
-
-  # The parts, each with its time n (ADR-0060 §4). A part's own spaces do
-  # not break, so a narrow column wraps between parts, never inside one
-  # („n“ on one line and „= 3“ on the next).
-  defp parts_text(parts, keep?) do
-    parts
-    |> Enum.filter(keep?)
-    |> Enum.map_join(" · ", fn part ->
-      String.replace(
-        CycleChart.relation_label(part.relation) <> " n = " <> to_string(part.n_time),
-        " ",
-        "\u00A0"
-      )
-    end)
-  end
 
   # An event without a band has no present part (ADR-0060 §5).
   defp absent_text(:no_parts), do: gettext("no part has enough data")

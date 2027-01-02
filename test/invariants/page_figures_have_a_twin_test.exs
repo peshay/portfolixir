@@ -526,6 +526,10 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     {"lib/portfolixir_web/format.ex", "PortfolixirWeb.Format.percent_as_displayed/1"} =>
       "a fraction as the percent the house format prints, rounded to one place, " <>
         "to decide the sign a reader sees",
+    {"lib/portfolixir_web/live/dashboard/widgets/cycle.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Cycle.in_unit/2"} =>
+      "a band's price in thousands, as the axis of the picture writes them; the " <>
+        "price itself stands beside the picture",
     {"lib/portfolixir_web/live/classifications_live.ex",
      "PortfolixirWeb.ClassificationsLive.fraction_to_percent/1"} =>
       "a stored target weight (a fraction) as the percent the plan editor shows",

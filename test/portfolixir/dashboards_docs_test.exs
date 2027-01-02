@@ -377,7 +377,7 @@ defmodule Portfolixir.DashboardsDocsTest do
        "`PortfolixirWeb.Components.ChartPlot.course/1`",
        "`ChartPlot.frame/1`",
        "`PlotSpanLabels`",
-       "`PlotBoxLabels`",
+       "`PlotNames`",
        "`ChartAxis.plot_ticks/3`",
        "`ChartAxis.plot_log_ticks/3`",
        "`test/invariants/chart_language_css_test.exs`",

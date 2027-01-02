@@ -15916,12 +15916,6 @@ a.widget__menu-option {
     height: var(--plot-off-grid);
   }
 
-  /* The XL's line as the one column sets it: the security and the
-     halving, the last close as the plot's dot. */
-  .dashboard-grid > .dashboard-widget.is-full .widget-short__line > [data-role="cycle-last-close"] {
-    display: none;
-  }
-
   /* The footer whole or wrapped, never cut, as off the grid: its scope
      and a warning line wrap. */
   .dashboard-grid > .dashboard-widget.is-full > .widget__foot > span {
@@ -15956,28 +15950,13 @@ a.widget__menu-option {
 /* What the one column stands one under the other, the full size does too,
    in every width class (ADR-0062's amendment of 2026-12-13, the addition
    of 2026-12-15, point 6; the S41 closing act, gate lens, finding 2: in
-   the two units the full size fell back to the L's and the XL's two-unit
-   arrangement): „Tops und Flops“ L's „Höchste“ over „Niedrigste“, and
-   „Bitcoin-Zyklus“ XL's bands over its picture, which runs across the
-   width. */
+   the two units the full size fell back to the L's two-unit arrangement):
+   „Tops und Flops“ L's „Höchste“ over „Niedrigste“. */
 .dashboard-grid > .dashboard-widget.is-full .movers-l__halves {
   grid-template-columns: minmax(0, 1fr);
   row-gap: var(--space-3);
 }
 
-.dashboard-grid > .dashboard-widget.is-full .widget-cycle--xl {
-  display: flex;
-}
-
-.dashboard-grid > .dashboard-widget.is-full .widget-cycle--xl > .widget-cycle__bands {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
-}
-
-.dashboard-grid > .dashboard-widget.is-full .widget-cycle--xl > .widget-cycle__bands > .widget-cycle__band {
-  flex: 1 1 12rem;
-}
 /* The full size shows a widget whole (the S41 closing act, UAT finding
    F-4): a name the tile shortens to „…“ for want of room stands whole
    at the full size, wrapping between its words; a figure keeps its one
@@ -16007,9 +15986,7 @@ a.widget__menu-option {
 
 @container dashboard (width < 660px) {
   .dashboard-widget a[data-role="cycle-security"] {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+    line-height: 44px;
   }
 }
 /* --- S41 F4 end --- */
@@ -19745,25 +19722,26 @@ th .table-sort.dips-sort {
   --chart-area-foot: 0;
   /* Rule 2: a part's area is a wash of its colour, its edge full. */
   --chart-part-wash: 0.45;
-  /* Rule 3: a marked span is a wash with its edges; a running one
-     stronger. */
+  /* Rule 3: a marked span is a wash with its edges. */
   --chart-span: var(--color-danger);
   --chart-span-wash: 0.12;
-  --chart-span-running-wash: 0.2;
   --chart-span-pale-wash: 0.05;
   --chart-span-chosen-wash: 0.34;
   --chart-span-edge: 0.35;
-  /* Rule 3 on the cycle's picture (Sprint 38 K5): an analog band is a
-     span's wash in a quiet colour of its own, so it never reads as a
-     crash; a halving is a mark across the plot. */
+  /* Rule 3 on the cycle's picture (Sprint 38 K5; Sprint 46 C5): an analog
+     band is a wash in a quiet colour of its own and has no edge, so it never
+     reads as a crash; a halving is a mark across the plot. */
   --chart-band: var(--color-text-muted);
+  --chart-band-wash: 0.2;
   --chart-mark: var(--color-warning);
   /* Rule 6: the track a signed bar stands on. */
   --chart-track: var(--color-border);
   /* Rule 4: the hairlines at round values. */
   --chart-rule: var(--color-border);
-  /* Rule 5: type in a plot, in a text colour. */
+  /* Rule 5: type in a plot, in a text colour; the last value's name in the
+     strong one. */
   --chart-text: var(--color-text-muted);
+  --chart-text-strong: var(--color-text);
   --chart-surface: var(--color-chart-surface);
   --chart-line: 2px;
   --chart-line-mini: 1.5px;
@@ -20074,28 +20052,16 @@ th .table-sort.dips-sort {
   pointer-events: none;
 }
 
-/* Sprint 38 K5, the cycle's picture (`ChartPlot.course/1` with `boxes`,
-   `marks`, `dates` and `scale: :log`; board 03 „Bitcoin-Zyklus“, board
-   02 ③). A box, an analog band, is a span: a wash with an edge at its
-   start and its end, a running one stronger, in the band's own colour. A
-   mark is a rule across the plot: a halving in its colour, the estimated
-   one dashed, the day's a hairline. A box's name stands in the free room
-   beside it once the page has measured it there (`data-fits`, the hook
-   PlotBoxLabels), in the interface's type and a text colour; else it is
-   absent. A date at an edge of the plot is anchored there. */
-.chart-plot__box-wash {
+/* The cycle's picture (`ChartPlot.course/1` with `boxes`, `marks`, names and
+   `scale: :log`; Sprint 38 K5; Sprint 46 C5, board
+   `ux-design-2027-01-01-sprint46/01` ⑨). A box, an analog band, is a wash in
+   the band's own colour. A mark is a rule across the plot, a halving in its
+   colour, the estimated one dashed. What has a name is named where it stands,
+   once the page has found the room for it (`data-fits`, the hook PlotNames);
+   the last value's is the strong one. */
+.chart-plot__box {
   fill: var(--chart-band);
-  fill-opacity: var(--chart-span-wash);
-}
-
-.chart-plot__box.is-running .chart-plot__box-wash {
-  fill-opacity: var(--chart-span-running-wash);
-}
-
-.chart-plot__box-edge {
-  stroke: var(--chart-band);
-  stroke-width: var(--chart-edge);
-  vector-effect: non-scaling-stroke;
+  fill-opacity: var(--chart-band-wash);
 }
 
 .chart-plot__mark {
@@ -20108,76 +20074,52 @@ th .table-sort.dips-sort {
   stroke-dasharray: 4 3;
 }
 
-/* The day is named in the cycle's legend, so its mark stands at 3:1 like
-   the words naming it; the hairline's token is for the rules nothing
-   names (the A11y lens of the Sprint 38 closing act). */
-.chart-plot__mark.is-today {
-  stroke: var(--chart-text);
-}
-
-.chart-plot__notes {
+.chart-plot__names {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-/* A box's name is a word: the plot's tabular figures would set its hyphen
-   as wide as a digit („Top - Band“). */
-.chart-plot__note {
+/* A name is words: the plot's tabular figures would set a hyphen in it as wide
+   as a digit. */
+.chart-plot__name {
   position: absolute;
+  top: 0;
+  left: 0;
   visibility: hidden;
   color: var(--chart-text);
-  font-weight: 600;
   font-variant-numeric: normal;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
-.chart-plot__note[data-fits] {
+.chart-plot__name[data-fits] {
   visibility: visible;
 }
 
-.chart-plot__date.is-start {
-  transform: none;
+.chart-plot__name[data-of="last"] {
+  color: var(--chart-text-strong);
+  font-weight: 600;
 }
 
-.chart-plot__date.is-end {
-  transform: translateX(-100%);
+/* Under 300 px of plot every second year gives way, of three years the middle
+   one under 200 px: a year then has about 50 px. */
+.chart-plot__x:has(> :is(.is-spare, .is-spare-of-three)) {
+  container: plot-dates / inline-size;
 }
 
-/* A date a narrow plot has no room for beside the one before it: the last
-   month under „Bitcoin-Zyklus“ stood over the next halving's. The two need
-   about 100 px, and up to 70 % of the plot may lie before the halving's. */
-@container tile (width < 380px) {
+@container plot-dates (width < 300px) {
   .chart-plot__date.is-spare {
     display: none;
   }
 }
-/* Sprint 38 K5, „Bitcoin-Zyklus“ (board 03; board 02 ③): the line under
-   the plot names what it draws, each beside a swatch in the drawing's own
-   token — the course's line, a halving's rule, a band's wash with its two
-   edges, the day's hairline — so nothing is named by colour alone. */
-.cycle-plot__legend {
-  color: var(--chart-text);
+
+@container plot-dates (width < 200px) {
+  .chart-plot__date.is-spare-of-three {
+    display: none;
+  }
 }
 
-.cycle-plot__swatch--course {
-  background: var(--chart-series);
-}
-
-.cycle-plot__swatch--halving {
-  background: var(--chart-mark);
-}
-
-.cycle-plot__swatch--band {
-  background: color-mix(in srgb, var(--chart-band) calc(var(--chart-span-wash) * 100%), transparent);
-  box-shadow:
-    inset var(--chart-edge) 0 0 var(--chart-band),
-    inset calc(-1 * var(--chart-edge)) 0 0 var(--chart-band);
-}
-
-.cycle-plot__swatch--today {
-  background: var(--chart-text);
-}
 /* Sprint 38 C1, „Allokation und Drift“ L's share bars, „Ist“ and „Soll“
    (board 03; board 02 ②, rule 2): small marks, so each part carries its
    row's full colour (inline: it is data, as a legend's swatch is), with a
@@ -20231,10 +20173,6 @@ th .table-sort.dips-sort {
    vanished (the S39 closing act, the A11y lens's finding 4). */
 @media (forced-colors: active) {
   .chart-plot__dot,
-  .cycle-plot__swatch--course,
-  .cycle-plot__swatch--halving,
-  .cycle-plot__swatch--band,
-  .cycle-plot__swatch--today,
   .drift-bar,
   .drift-bar__fill,
   .drift-share,
@@ -20529,25 +20467,15 @@ th .table-sort.dips-sort {
 /* --- S38 K3 end --- */
 
 /* --- S38 K5 begin --- */
-/* „Bitcoin-Zyklus“ L and XL (Sprint 38 K5; board 03 „Bitcoin-Zyklus“):
-   the body is the picture over its legend; at XL the bands stand at its
-   left. The plot's slot takes the height the legend leaves (rule 8), and
-   holds a plot's height of its own where the tile has none (off the
-   grid). Laid out by the body's own width (`@container tile`): at XL the
-   bands beside the picture from 560 px, above it below that. */
+/* „Bitcoin-Zyklus“'s picture (Sprint 38 K5): the plot under the line that says
+   its unit and its axis (Sprint 46 C5). The plot's slot takes the height the
+   line leaves (rule 8), and holds a plot's
+   height of its own where the tile has none (off the grid). What stands around
+   it is at the file's end (Sprint 46 C3 and C4). */
 .widget-cycle__body {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.widget-cycle {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-  min-height: 0;
 }
 
 .widget-cycle__picture {
@@ -20565,108 +20493,12 @@ th .table-sort.dips-sort {
   min-height: 4rem;
 }
 
-.widget-cycle--xl > .widget-cycle__bands {
+.widget-cycle__unit {
   flex: none;
-}
-
-@container tile (width >= 560px) {
-  .widget-cycle--xl {
-    display: grid;
-    grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.6fr);
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-    column-gap: var(--space-5);
-  }
-
-  .widget-cycle--xl > .widget-cycle__bands {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-content: start;
-    gap: var(--space-4);
-  }
-
-  .widget-cycle--xl > .widget-cycle__bands > .widget-cycle__band {
-    flex: none;
-  }
-}
-
-/* The XL's line names the last close beside the halving; in the compact
-   form, as wide as a phone, the line keeps the security and the halving
-   whole, and the last close stands on the plot as its dot (the line sets
-   its parts whole, so a third part would leave the tile). */
-@container dashboard (width < 660px) {
-  .widget-short__line > [data-role="cycle-last-close"] {
-    display: none;
-  }
-}
-
-/* A band's companion: its state over the range, the window and the
-   parts' n under it, smaller and muted; the parts wrap between their
-   words. */
-.widget-cycle__band {
-  flex: 1 1 12rem;
-}
-
-.widget-cycle__band > dt {
-  white-space: normal;
-}
-
-.widget-companions__cell > dd.widget-cycle__band-sub,
-.widget-cycle__low {
   margin: 0;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.35;
-  white-space: normal;
-}
-
-/* The low so far (at L across the tile under the bands, at XL in the next
-   low's cell) breaks between its parts, never inside one. */
-.widget-cycle__low {
-  flex: none;
-}
-
-[data-role="cycle-low-so-far"] > span {
-  white-space: nowrap;
-}
-
-.cycle-plot__legend {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px var(--space-4);
-  margin: 0;
-  padding: 0;
+  color: var(--chart-text);
   font-size: var(--chart-type);
   line-height: 1.35;
-  list-style: none;
-}
-
-.cycle-plot__legend > li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  white-space: nowrap;
-}
-
-.cycle-plot__swatch {
-  flex: none;
-  width: 14px;
-  height: 2px;
-}
-
-.cycle-plot__swatch--band {
-  height: 10px;
-  border-radius: 2px;
-}
-
-.cycle-plot__swatch--halving,
-.cycle-plot__swatch--today {
-  width: 1px;
-  height: 12px;
 }
 /* --- S38 K5 end --- */
 
@@ -24940,27 +24772,184 @@ html:has(.dashboard-footbar.is-editing) {
   gap: 0 var(--space-3);
 }
 
-.cycle-whole {
+.cycle-parts {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  min-height: 0;
 }
 
-.cycle-whole .widget-cycle__plot {
+.widget--row .widget-cycle__plot {
   flex: none;
   height: clamp(200px, 36cqw, 420px);
 }
 
-.cycle-whole__note {
+.cycle-parts__note {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
 }
 
-.cycle-whole__ways > summary {
+.cycle-parts__ways > summary {
   color: var(--color-text-muted);
   font-size: 13px;
+}
+
+/* L and XL say a band in short: its name on the left, and on the right, each on
+   a line, its price, its window, its cycles and its state. */
+.cycle-bands {
+  display: grid;
+  align-content: start;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+.cycle-bands > div {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto;
+  column-gap: var(--space-3);
+  padding-block: var(--space-1);
+  border-top: 1px solid var(--color-border);
+}
+
+.cycle-bands dt {
+  grid-row: 1 / span 4;
+  color: var(--color-text-muted);
+}
+
+.cycle-bands dd {
+  grid-column: 2;
+  margin: 0;
+  text-align: end;
+}
+
+.cycle-bands dt + dd {
+  grid-row: 1;
+}
+
+@container dashboard (width >= 660px) {
+  /* XL stands alone in its row, so its line need not share a track with a
+     neighbour's. */
+  .dashboard-grid > .dashboard-widget.widget--xl > .cycle-day {
+    grid-row: 2 / 5;
+    overflow: visible;
+    contain: none;
+  }
+
+  /* On the grid the height is given: the chart takes what the figures leave. */
+  .cycle-parts:is(.cycle-parts--l, .cycle-parts--xl) > :not(.widget-cycle__picture) {
+    flex: none;
+  }
+
+  .cycle-parts:is(.cycle-parts--l, .cycle-parts--xl) .widget-cycle__plot {
+    flex-basis: 4rem;
+  }
+
+  /* XL has the width for a band a line, its parts in columns. */
+  @container tile (width < 960px) {
+    .cycle-parts--xl > .cycle-bands {
+      grid-template-columns: repeat(4, auto) minmax(0, 1fr);
+      column-gap: var(--space-2);
+    }
+
+    .cycle-parts--xl > .cycle-bands > div {
+      grid-template-columns: subgrid;
+      grid-column: 1 / -1;
+      column-gap: inherit;
+      padding: 0;
+      border: 0;
+    }
+
+    .cycle-parts--xl > .cycle-bands :is(dt, dd) {
+      grid-row: 1;
+      grid-column: auto;
+      text-align: start;
+    }
+
+    .cycle-parts--xl > .cycle-bands :is([data-role="cycle-band-price"], [data-role="cycle-band-dates"], [data-role="cycle-band-n"]) {
+      text-align: end;
+    }
+  }
+
+  @container tile (720px <= width < 960px) {
+    .cycle-parts--xl > .cycle-bands {
+      column-gap: var(--space-5);
+    }
+  }
+
+  /* Wider, the bands stand beside the key figures, and their height is the
+     chart's. */
+  @container tile (width >= 960px) {
+    .cycle-parts--xl {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) max-content;
+      grid-template-rows: auto minmax(0, 1fr);
+      column-gap: var(--space-5);
+    }
+
+    .cycle-parts--xl > :not(.figure-grid, .cycle-bands) {
+      grid-column: 1 / -1;
+    }
+
+    .cycle-parts--xl > .cycle-bands {
+      grid-row: 1;
+      grid-column: 2;
+      grid-template-columns: auto auto;
+      column-gap: var(--space-5);
+    }
+
+    .cycle-parts--xl > .cycle-bands > div {
+      padding: 0;
+      border: 0;
+    }
+  }
+
+  /* L beside other tiles is low and wide: its chart beside the figures. */
+  @container tile (width >= 420px) {
+    .cycle-parts--l {
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      column-gap: var(--space-5);
+    }
+
+    .cycle-parts--l > * {
+      grid-column: 1;
+    }
+
+    .cycle-parts--l > .widget-cycle__picture {
+      grid-row: 1 / -1;
+      grid-column: 2;
+    }
+  }
+
+  /* Where that leaves the chart little, a band's name takes two lines. */
+  @container tile (420px <= width < 500px) {
+    .cycle-parts--l {
+      grid-template-columns: min-content minmax(0, 1fr);
+    }
+
+    .cycle-parts--l > .cycle-bands > div {
+      grid-template-columns: minmax(min-content, 1fr) auto;
+    }
+
+    .cycle-parts--l > .cycle-bands dd {
+      white-space: nowrap;
+    }
+  }
+}
+
+/* On the narrower grid the rows grow with their content, so the chart says how
+   high it is. */
+@container dashboard (660px <= width < 900px) {
+  .cycle-parts:is(.cycle-parts--l, .cycle-parts--xl) .widget-cycle__plot {
+    flex: 1 0 clamp(11rem, 32cqw, 14rem);
+  }
 }
 
 /* A band a row, every figure at its column's right edge, the unit in the head. */

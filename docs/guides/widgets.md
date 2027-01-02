@@ -644,20 +644,23 @@ the top.
 The range the stored cycles give from the current anchors, for the first
 security with the cycle view: the day in the cycle as the figure, the
 security and its last confirmed halving on the line, and a picture of the
-closes since that halving on a log axis, the halvings as rules (an estimated
-one dashed) and the next low's and the next top's analog bands as boxes, a
-window by a price range. **L** the two bands over it as companions, each
-with both ends of its range, its window and the n of its parts; **XL** the
-bands at the picture's left, each band's name on the picture where it has
-room, and the last close on the line. Under the bands, at XL under the next
-low's, stands the running cycle's **low so far**, also when it came after
-the band's window: its price, its date and its fall from the cycle's top, at
-**XL** also the days after that top and after the band's end. It is not
-final until the next halving.
+closes since that halving on a log axis, the last one named **today** or by its
+day, the next halving as a dashed rule, an estimate, and the next low's and the
+next top's analog bands as boxes, a window by a price range. Each is named where
+it stands, a band with both ends of its price where that has room; the line
+over the picture says the currency and whether it is in thousands. The key figures are the last close, the running
+cycle's **low so far**, its fall from the cycle's top with the days between,
+and the next halving, an estimate; **L** has the two of the low. The low so far
+is not final until the next halving, and it counts also when it came after the
+band's window.
 
-**Row** gives the picture the whole width. Over it stand the last close, the
-low so far, its fall from the cycle's top with the days between, and the next
-halving, an estimate; under it the two bands as a table: **Price from** and
+**L** and **XL** say each band in short: both ends of its price and of its
+window, the number of cycles behind it and its state; the ⓘ names each way into
+a band with its own n. **XL** gives the picture the whole width; **L** has it
+beside the figures, on a narrow tile under them.
+
+**Row** gives the picture the whole width and more height. Under it stand the
+two bands as a table: **Price from** and
 **Price to**, rounded to three digits with the exact price in the tooltip,
 **Time from** and **Time to**, **Cycles (n)**, the number of cycles behind it,
 and the state. A band joins several ways, each with its own n; the table names
@@ -666,8 +669,8 @@ phone the table turns, a band a column.
 
 Once the stored closes reach past the next low's window, the next top is
 also reckoned from the low so far (Sprint 43). Its state then carries the
-mark "provisional", at XL its name on the picture too where the picture has
-room: a lower close moves the low so far, and with it one way into that
+mark "provisional", its name on the picture too where that has room: a lower
+close moves the low so far, and with it one way into that
 band. Until the next low's window is past, and after the halving has made
 the low final, the mark is not there. The next low's band does not move with
 the low so far. Not a forecast, no price target.

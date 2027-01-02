@@ -20,10 +20,10 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
 
   # The tokens of board 02, rule 7.
   @tokens ~w(--chart-series --chart-area-top --chart-area-foot --chart-part-wash
-             --chart-span --chart-span-wash --chart-span-running-wash
+             --chart-span --chart-span-wash --chart-band-wash
              --chart-span-pale-wash --chart-span-chosen-wash --chart-span-edge --chart-track
              --chart-rule --chart-text --chart-surface --chart-line --chart-line-mini
-             --chart-edge --chart-type --chart-band --chart-mark)
+             --chart-edge --chart-type --chart-band --chart-mark --chart-text-strong)
 
   # A property paints when its name speaks of a colour, an opacity or a thing
   # drawn in one, unless it ends on that thing's shape. A name this does not
@@ -111,7 +111,7 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
     :root, [data-theme] { --chart-series: var(--color-accent); --chart-area-top: 0.24; }
     .chart-plot__course { stroke: var(--chart-series); fill: none; }
     .chart-plot__dot { color: currentColor; box-shadow: inset 0 0 0 2px var(--chart-surface); }
-    .cycle-plot__swatch {
+    .years-plot__swatch {
       background: color-mix(in srgb, var(--chart-band) calc(var(--chart-wash) * 100%), transparent);
     }
     .chart-plot__span-wash { fill-opacity: 0.32; }
@@ -140,14 +140,14 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
     .chart-plots { color: var(--color-text); }
     .tile .chart-plot { color: var(--color-text); }
     .chart-plot__value { opacity: 0.8; }
-    .cycle-plot--narrow::before { background: var(--color-accent); }
+    .years-plot--narrow::before { background: var(--color-accent); }
     [data-theme="dark"] .chart-plot__edge { border-top-color: var(--color-border); }
     """
 
     assert painted_outside(region, outside) == [
              ".tile .chart-plot { color }",
              ".chart-plot__value { opacity }",
-             ".cycle-plot--narrow::before { background }",
+             ".years-plot--narrow::before { background }",
              "[data-theme=\"dark\"] .chart-plot__edge { border-top-color }"
            ]
   end

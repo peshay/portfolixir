@@ -1156,31 +1156,24 @@ defmodule PortfolixirWeb.LayoutView do
               }
             };
 
-            // Sprint 38 K5 (board 03 „Bitcoin-Zyklus“ XL; rule 3 of the
-            // chart language): a box's name stands in the free room beside
-            // its box, never across a rule. The server draws each name
-            // hidden with the places it may stand in (`data-places`: at the
-            // box's right, its left, above and under it); this sets it at
-            // the first where it stands whole inside the plot's area,
-            // across no rule (a hairline, a mark, a box's edge) and over no
-            // box's wash, no other name, the last value's dot or the
-            // course, and marks it `data-fits`; where none is, the name is
-            // absent and the tile's companions carry it. Each place is
-            // tried with a fifth of the name's width to spare on its open
-            // side, so a wider face (DejaVu Sans where Inter is missing)
-            // still fits. Again on a resize, once the fonts are in and
-            // after each patch.
-            Hooks.PlotBoxLabels = {
+            // Sprint 46 C5 (board ux-design-2027-01-01-sprint46/01 ⑨): what a
+            // plot names, it names where it stands. The server draws each name
+            // unseen with its forms, the longest first, the place it belongs to
+            // (`data-box`, in per cent of the plot) and the sides it may stand
+            // at. This gives each name, in their order, a form that stands whole
+            // at one of its sides: inside the plot, CLEAR px from
+            // every upright rule, box, other name, the dot and the course, and
+            // over no hairline, past which it moves where that is near. Where no
+            // form has the room the name stays unseen; the caller's text beside
+            // the plot says it. The boxes' names go together: where one has room
+            // for its shortest form alone, each takes its shortest. Again when the plot or a name changes its size (a
+            // font come late) and after each patch.
+            Hooks.PlotNames = {
+              CLEAR: 6,
               mounted: function () {
                 var self = this;
+                if (window.ResizeObserver) this.resizeObserver = new ResizeObserver(function () { self.fit(); });
                 this.fit();
-                if (window.ResizeObserver) {
-                  this.resizeObserver = new ResizeObserver(function () { self.fit(); });
-                  this.resizeObserver.observe(this.el);
-                }
-                if (document.fonts && document.fonts.ready) {
-                  document.fonts.ready.then(function () { self.fit(); });
-                }
               },
               updated: function () {
                 this.fit();
@@ -1188,13 +1181,8 @@ defmodule PortfolixirWeb.LayoutView do
               destroyed: function () {
                 if (this.resizeObserver) this.resizeObserver.disconnect();
               },
-              rects: function (nodes) {
-                var out = [];
-                for (var i = 0; i < nodes.length; i++) out.push(nodes[i].getBoundingClientRect());
-                return out;
-              },
-              // The course's corners on the screen, from its path's points.
-              course: function (figure) {
+              // The course's corners in px from the plot's corner.
+              course: function (figure, area) {
                 var path = figure.querySelector("[data-role='plot-course']");
                 var svg = figure.querySelector("svg");
                 var matrix = svg && svg.getScreenCTM ? svg.getScreenCTM() : null;
@@ -1202,79 +1190,132 @@ defmodule PortfolixirWeb.LayoutView do
                 var numbers = (path.getAttribute("d") || "").match(/-?[0-9.]+/g) || [];
                 var points = [];
                 for (var i = 0; i + 1 < numbers.length; i += 2) {
-                  var x = parseFloat(numbers[i]);
-                  var y = parseFloat(numbers[i + 1]);
-                  points.push({ x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f });
+                  points.push({ x: matrix.a * parseFloat(numbers[i]) + matrix.e - area.left, y: matrix.d * parseFloat(numbers[i + 1]) + matrix.f - area.top });
                 }
                 return points;
               },
+              // Where a name of `w` by `h` px begins at a side of its place.
+              at: function (side, box, w, h, area) {
+                var c = this.CLEAR;
+                var middle = Math.min(Math.max((box.left + box.right - w) / 2, 0), area.width - w);
+                switch (side) {
+                  case "below": return { x: middle, y: box.bottom + c / 2 };
+                  case "above": return { x: middle, y: box.top - c / 2 - h };
+                  case "left": return { x: box.left - c - w, y: (box.top + box.bottom - h) / 2 };
+                  case "left-top": return { x: box.left - c - w, y: 0 };
+                  case "right-top": return { x: box.right + c, y: 0 };
+                  case "left-foot": return { x: box.left - c - w, y: area.height - h };
+                  case "right-foot": return { x: box.right + c, y: area.height - h };
+                  default: return { x: box.right + c, y: (box.top + box.bottom - h) / 2 };
+                }
+              },
               fit: function () {
-                var notes = this.el.querySelectorAll(".chart-plot__note");
                 var figure = this.el.closest(".chart-plot");
-                if (!figure || notes.length === 0) return;
-                for (var n = 0; n < notes.length; n++) notes[n].removeAttribute("data-fits");
+                var names = this.el.querySelectorAll(".chart-plot__name");
+                if (!figure || names.length === 0) return;
+                var c = this.CLEAR;
                 var area = this.el.getBoundingClientRect();
-                var lines = this.rects(figure.querySelectorAll("svg line"));
-                var washes = this.rects(figure.querySelectorAll(".chart-plot__box-wash"));
-                var dot = figure.querySelector(".chart-plot__dot");
-                if (dot) washes.push(dot.getBoundingClientRect());
-                var course = this.course(figure);
+                var inArea = function (node) {
+                  var r = node.getBoundingClientRect();
+                  return { left: r.left - area.left, right: r.right - area.left, top: r.top - area.top, bottom: r.bottom - area.top };
+                };
+                var all = function (selector) { return Array.prototype.map.call(figure.querySelectorAll(selector), inArea); };
+                var course = this.course(figure, area);
+                var hairlines = all(".chart-plot__rule").map(function (r) { return r.top; });
+                var marks = all(".chart-plot__mark");
+                var boxes = all(".chart-plot__box");
+                var dots = all(".chart-plot__dot");
                 var placed = [];
-                var crosses = function (r, line) {
-                  return line.left <= r.right - 1 && line.right >= r.left + 1 && line.top <= r.bottom - 1 && line.bottom >= r.top + 1;
-                };
-                var overlaps = function (r, o) {
-                  return r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom;
-                };
-                var inside = function (r) {
-                  return r.left >= area.left - 0.5 && r.right <= area.right + 0.5 && r.top >= area.top - 0.5 && r.bottom <= area.bottom + 0.5;
+                var near = function (r, o, dx, dy) {
+                  return o.left < r.right + dx && o.right > r.left - dx && o.top < r.bottom + dy && o.bottom > r.top - dy;
                 };
                 var onCourse = function (r) {
                   for (var i = 0; i + 1 < course.length; i++) {
                     var a = course[i];
                     var b = course[i + 1];
-                    for (var s = 0; s <= 8; s++) {
-                      var x = a.x + ((b.x - a.x) * s) / 8;
-                      var y = a.y + ((b.y - a.y) * s) / 8;
-                      if (x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return true;
+                    var steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / 2));
+                    for (var s = 0; s <= steps; s++) {
+                      var x = a.x + ((b.x - a.x) * s) / steps;
+                      var y = a.y + ((b.y - a.y) * s) / steps;
+                      if (x > r.left - c && x < r.right + c && y > r.top - 2 && y < r.bottom + 2) return true;
                     }
                   }
                   return false;
                 };
-                for (var k = 0; k < notes.length; k++) {
-                  var note = notes[k];
-                  var places = [];
-                  try {
-                    places = JSON.parse(note.getAttribute("data-places") || "[]");
-                  } catch (_e) {
-                    places = [];
+                var free = function (r, of) {
+                  return r.left >= -0.5 && r.top >= -0.5 && r.right <= area.width + 0.5 && r.bottom <= area.height + 0.5 &&
+                    !hairlines.some(function (y) { return y > r.top - 1 && y < r.bottom + 1; }) &&
+                    !marks.some(function (o) { return near(r, o, c - 1, 0); }) &&
+                    !boxes.some(function (o) { return near(r, o, c - 1, 2); }) &&
+                    !(of === "last" ? [] : dots).some(function (o) { return near(r, o, c, 2); }) &&
+                    !placed.some(function (o) { return near(r, o, c, 2); }) &&
+                    !onCourse(r);
+                };
+                var self = this;
+                // Sets a name at its first free place, its forms tried from the
+                // `from`th on; answers the form that stands, or none. A box's name
+                // would rather be long than at its first side; a dot's or a
+                // mark's rather beside it than long.
+                var set = function (name, from) {
+                  var of = name.getAttribute("data-of");
+                  var at = (name.getAttribute("data-box") || "").split(" ").map(parseFloat);
+                  var box = { left: (at[0] / 100) * area.width, top: (at[1] / 100) * area.height, right: (at[2] / 100) * area.width, bottom: (at[3] / 100) * area.height };
+                  if (of === "last" && dots[0]) box = dots[0];
+                  var forms = Array.prototype.slice.call(name.children, from);
+                  var sides = (name.getAttribute("data-sides") || "").split(" ");
+                  var show = function (form) {
+                    for (var k = 0; k < name.children.length; k++) name.children[k].hidden = name.children[k] !== form;
+                    return name.getBoundingClientRect();
+                  };
+                  var tries = [];
+                  if (name.getAttribute("data-kind") === "box") {
+                    forms.forEach(function (form) { sides.forEach(function (side) { tries.push([form, side]); }); });
+                  } else {
+                    sides.forEach(function (side) { forms.forEach(function (form) { tries.push([form, side]); }); });
                   }
-                  for (var p = 0; p < places.length; p++) {
-                    var place = places[p];
-                    note.style.left = place.left + "%";
-                    note.style.top = place.top + "%";
-                    note.style.transform = place.shift;
-                    var drawn = note.getBoundingClientRect();
-                    var spare = drawn.width / 5;
-                    var room = {
-                      left: place.side === "left" ? drawn.left - spare : drawn.left,
-                      right: place.side === "left" ? drawn.right : drawn.right + spare,
-                      top: drawn.top,
-                      bottom: drawn.bottom
-                    };
-                    var free =
-                      drawn.width > 0 &&
-                      inside(room) &&
-                      !lines.some(function (line) { return crosses(room, line); }) &&
-                      !washes.some(function (wash) { return overlaps(room, wash); }) &&
-                      !placed.some(function (other) { return overlaps(room, other); }) &&
-                      !onCourse(room);
-                    if (free) {
-                      note.setAttribute("data-fits", "");
-                      placed.push(room);
-                      break;
+                  for (var t = 0; t < tries.length; t++) {
+                    var size = show(tries[t][0]);
+                    var spot = self.at(tries[t][1], box, size.width, size.height, area);
+                    // Past a hairline that would cross it, one way or the other.
+                    var ys = [spot.y];
+                    hairlines.forEach(function (y) {
+                      if (y > spot.y - 1 && y < spot.y + size.height + 1) ys.push(y + 1.5, y - size.height - 1.5);
+                    });
+                    for (var m = 0; m < ys.length && size.width > 0; m++) {
+                      var r = { left: spot.x, right: spot.x + size.width, top: ys[m], bottom: ys[m] + size.height };
+                      if (!free(r, of)) continue;
+                      name.style.left = r.left + "px";
+                      name.style.top = r.top + "px";
+                      name.setAttribute("data-fits", "");
+                      placed.push(r);
+                      return from + forms.indexOf(tries[t][0]);
                     }
                   }
+                  name.removeAttribute("data-fits");
+                  return null;
+                };
+                // Sets every name; answers whether each box's has more than its
+                // shortest form, where it has more than one.
+                var setAll = function (boxesFrom) {
+                  var whole = true;
+                  placed = [];
+                  Array.prototype.forEach.call(names, function (name) {
+                    var ofBox = name.getAttribute("data-kind") === "box";
+                    var last = name.children.length - 1;
+                    var form = set(name, ofBox && boxesFrom === "shortest" ? last : 0);
+                    if (ofBox && last > 0 && (form === null || form === last)) whole = false;
+                  });
+                  return whole;
+                };
+                if (!setAll("longest")) setAll("shortest");
+                // Each node once: watching it again would answer at once, for ever.
+                var observer = this.resizeObserver;
+                if (observer) {
+                  [this.el].concat(Array.prototype.slice.call(names)).forEach(function (node) {
+                    if (node.plotNameWatched) return;
+                    node.plotNameWatched = true;
+                    observer.observe(node);
+                  });
                 }
               }
             };
