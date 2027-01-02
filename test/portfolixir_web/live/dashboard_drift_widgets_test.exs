@@ -114,15 +114,27 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   defp drift(row), do: Decimal.new(row["drift_weight"])
   defp beyond?(row), do: Decimal.compare(Decimal.abs(drift(row)), Decimal.new("0.05")) != :lt
 
-  defp weight(value), do: Format.percentage(Decimal.new(value))
-
-  defp points(row), do: Format.signed_points(drift(row))
+  defp weight(value), do: Format.percent(Decimal.new(value))
 
   # What would close a row's gap: its drift in money, the sign turned.
   defp to_target(row),
     do: row["drift_value"] |> Decimal.new() |> Decimal.negate() |> Format.signed_decimal(2)
 
   defp named(nodes), do: Floki.attribute(nodes, "data-name")
+
+  # The amount a row draws in whole units, exact as its tooltip has it, or nil.
+  defp amount(row) do
+    row
+    |> Floki.find("[data-role='drift-to-target'] [title]")
+    |> Floki.attribute("title")
+    |> List.first()
+  end
+
+  # A length of a row's bar, in percent of its track.
+  defp length_of(row, part, property) do
+    {length, "%"} = row |> node!(".target-bar__#{part}") |> style(property) |> Decimal.parse()
+    length
+  end
 
   # The declaration `property` of a node's style.
   defp style(node, property) do
@@ -133,27 +145,25 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
   # User story:
   # As the operator reading „Allokation und Drift“,
-  # I want actual and target as two bars, and each category with its weights,
-  # its drift and the arithmetic to its target,
+  # I want each category with its weights, its drift and the arithmetic to its
+  # target, the widest drift first, over a bar that shows how far off it is,
   # so that I see the deviation at a glance, in the figures my agent reads.
   #
   # Acceptance criteria:
   # - Held and planned: Global 50 % against 30 %, Regional 10 % against 20 %,
   #   Small 20 % against 5 %, Micro 10 % against 22 %, cash 10 % against
   #   23 %. Core, over the first two, is 10 pp above target, Satellite 3 pp.
-  # - The table lists the top level and cash, each with the route's
-  #   actual_weight, the drift_target_weight its drift is measured against
-  #   and its drift_weight, and its drift_value with the sign turned, in the
-  #   base currency; a row 5 pp or more off target is marked, a row inside not.
-  # - A row's drift bar goes from the middle of its track to the side of the
-  #   drift's sign, inside its half; the largest drift's is the longest.
-  # - Each share bar draws a part per row, in the table's order, of the
-  #   weight the row says and in the colour of its swatch; the table is hidden
-  #   from no reader, so no part is named by colour alone.
+  # - The list has the top level and cash by the size of their drift, each with
+  #   the route's actual_weight, the drift_target_weight its drift is measured
+  #   against and its drift_weight, and its drift_value with the sign turned, in
+  #   whole units with the exact amount as their tooltip; a row 5 pp or more off
+  #   target is marked, a row inside not. The units stand in the heads.
+  # - A row's bar is full to the smaller of its two weights and lighter to the
+  #   larger, its stroke at the target, on one scale that the note names.
   # - No word of an order or a verdict, in English or German; the note says
   #   that the arithmetic is display only.
   # - „Edit targets →“ opens the plan editor for the tree and the view read.
-  test "„Allokation und Drift“ draws the allocation read and its bars",
+  test "„Allokation und Drift“ draws the allocation read, each row with its bar",
        %{conn: conn} do
     world =
       world!("10000", [
@@ -185,18 +195,24 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     answer = allocation(world)
     page = conn |> open("/") |> document()
 
-    top = Enum.filter(rows(answer), &(Map.get(&1, "depth", 0) == 0))
+    top =
+      answer
+      |> rows()
+      |> Enum.filter(&(Map.get(&1, "depth", 0) == 0))
+      |> Enum.sort_by(&Decimal.abs(drift(&1)), {:desc, Decimal})
+
     table = Floki.find(page, "#{@drift} [data-role='allocation-drift-row']")
-    assert named(table) == ["Core", "Satellite", "Cash"]
-    assert Enum.map(top, &beyond?/1) == [true, false, true]
+    assert named(table) == ["Cash", "Core", "Satellite"]
+    assert Enum.map(top, &beyond?/1) == [true, true, false]
+
+    assert texts(page, "#{@drift} [data-role='allocation-drift-table'] thead th") ==
+             ["Category", "Actual %", "Target %", "Drift pp", "≈ to target EUR"]
 
     for {drawn, row} <- Enum.zip(table, top) do
       assert text(drawn, "[data-role='drift-actual']") == weight(row["actual_weight"])
       assert text(drawn, "[data-role='drift-target']") == weight(row["drift_target_weight"])
-      assert text(drawn, "[data-role='drift-points']") == points(row)
-
-      assert texts(drawn, "[data-role='drift-arithmetic']") ==
-               ["#{row["name"]} ≈ #{to_target(row)} EUR"]
+      assert text(drawn, "[data-role='drift-points']") == Format.signed_percent(drift(row))
+      assert amount(drawn) == to_target(row)
     end
 
     assert named(
@@ -204,34 +220,26 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
            ) ==
              for(row <- top, beyond?(row), do: row["name"])
 
-    bars =
-      for {drawn, row} <- Enum.zip(table, top) do
-        side = if Decimal.negative?(drift(row)), do: "is-under", else: "is-over"
-        fill = node!(drawn, ".drift-bar[aria-hidden='true'] .drift-bar__fill.#{side}")
-        {width, "%"} = fill |> style("width") |> Decimal.parse()
-        assert Decimal.compare(width, 50) == :lt
-        {row["name"], width}
-      end
+    # Core's 60 % is the largest weight on the list, so its tracks end at 70 %.
+    for {drawn, row} <- Enum.zip(table, top) do
+      [actual, target] =
+        for field <- ["actual_weight", "drift_target_weight"],
+            do: row[field] |> Decimal.div("0.7") |> Decimal.mult(100)
 
-    assert {"Cash", _longest} = Enum.max_by(bars, &elem(&1, 1), Decimal)
-
-    for {of, field} <- [{"actual", "actual_weight"}, {"target", "drift_target_weight"}] do
-      parts = Floki.find(page, "#{@drift} [data-of='#{of}'] [data-role='drift-share-part']")
-      assert named(parts) == named(table)
-
-      for {part, drawn, row} <- Enum.zip([parts, table, top]) do
-        assert [weight] = Floki.attribute(part, "data-weight")
-        assert Decimal.equal?(weight, row[field])
-        assert {width, "%"} = Decimal.parse(style(part, "width"))
-        assert Decimal.equal?(width, Decimal.mult(row[field], 100))
-
-        assert style(part, "background") ==
-                 drawn |> node!("[data-role='drift-swatch']") |> style("background")
+      for {part, property, expected} <- [
+            {"value", "width", Decimal.min(actual, target)},
+            {"difference", "left", Decimal.min(actual, target)},
+            {"difference", "width", Decimal.abs(Decimal.sub(actual, target))},
+            {"target", "left", target}
+          ] do
+        off = drawn |> length_of(part, property) |> Decimal.sub(expected) |> Decimal.abs()
+        assert {row["name"], part, Decimal.compare(off, "0.011")} == {row["name"], part, :lt}
       end
     end
 
     assert text(page, "#{@drift} [data-role='allocation-drift-note']") ==
-             "≈ to target: display only, no order"
+             "Bar actual, stroke target, scale 0 to 70%. Bold from #{Format.in_points("5")}. " <>
+               "Display only, no order."
 
     assert attribute(page, "#{@drift} [data-role='allocation-edit-targets']", "href") ==
              "/classifications/#{world.tree.id}?view=total&form=plan"
@@ -265,9 +273,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # Acceptance criteria:
   # - Core holds 60 % against 45 %: Global in it 40 % against 30 %, with Alpha
   #   40 % against a target of its own of 30 %; Beta, right in Core, 20 %.
-  # - A press on Core replaces the bars and the table by Global and Beta,
+  # - A press on Core replaces the rows by Global, with its bar, and Beta,
   #   under a line that names Core with its weights; one on Global by Alpha.
-  #   Back leads to Core, then to the top level with its bars.
+  #   Back leads to Core, then to the top level.
   # - A security's row says the route's `rebalance_quantity` and `drift_value`
   #   with their signs turned, its `unit_price` and its `price_date`, and „pro
   #   rata“ where the `hint_basis` is `category_share`.
@@ -301,7 +309,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     open_category(view, "Core")
     in_core = {"Core · Actual 60.0% · Target 45.0%", ["Global", "Beta Lines"]}
     assert level(view) == in_core
-    assert texts(document(view), "#{@drift} [data-role='drift-share']") == []
+    assert length(Floki.find(document(view), "#{@drift} [data-role='target-bar']")) == 1
     assert_push_event(view, "dashboard-edit-focus", %{ids: ["dashboard-allocation-drift-back"]})
 
     open_category(view, "Global")
@@ -311,16 +319,16 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
       row = "#{@drift} [data-role='allocation-drift-row'][data-name='#{name}']"
       page = document(view)
 
-      {text(page, "#{row} [data-role='drift-quantity'] .num"),
-       text(page, "#{@drift} [data-role='allocation-drift-hint'][data-name='#{name}']")}
+      {page |> Floki.find(row) |> amount(),
+       text(page, "#{row} [data-role='allocation-drift-hint']")}
     end
 
     expected = fn name, mark ->
       read = positions[name]
       units = read["rebalance_quantity"] |> Decimal.new() |> Decimal.negate()
 
-      {Format.signed_decimal(units, 0),
-       "#{name} #{mark}≈ #{to_target(read)} EUR · price " <>
+      {to_target(read),
+       "#{mark}≈ #{Format.signed_decimal(units, 0)} units · price " <>
          "#{Format.money(Decimal.new(read["unit_price"]))} EUR of #{read["price_date"]}"}
     end
 
@@ -335,7 +343,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
     back(view)
     assert level(view) == top
-    assert length(Floki.find(document(view), "#{@drift} [data-role='drift-share']")) == 2
+    assert length(Floki.find(document(view), "#{@drift} [data-role='target-bar']")) == 2
 
     open_category(view, "Core")
     assert conn |> open("/") |> level() == top
@@ -347,11 +355,15 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert text(page, "#{@drift} [data-role='allocation-drift-here']") ==
              "Core · Ist 60,0\u00A0% · Soll 45,0\u00A0%"
 
-    assert text(page, "#{@drift} [data-role='allocation-drift-hint'][data-name='Beta Lines']") =~
-             ~r/^Beta Lines anteilig · ≈ −\d[\d.,]* EUR · Kurs 100,00 EUR vom \d\d\.\d\d\.\d{4}$/u
+    beta = "#{@drift} [data-role='allocation-drift-row'][data-name='Beta Lines']"
 
-    assert text(page, "#{@drift} [data-role='allocation-drift-note']") =~
-             "≈ zum Soll: nur Anzeige, kein Auftrag"
+    assert text(page, "#{beta} [data-role='allocation-drift-hint']") =~
+             ~r/^anteilig · ≈ −\d[\d.,]* Stück · Kurs 100,00 EUR vom \d\d\.\d\d\.\d{4}$/u
+
+    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
+      assert text(page, "#{@drift} [data-role='allocation-drift-note']") =~
+               Gettext.gettext(PortfolixirWeb.Gettext, "Display only, no order.")
+    end)
 
     for drawn <- [document(view), page] do
       refute text(drawn, "#{@drift} [data-role='allocation-drift-table']") =~ @order_or_verdict
@@ -410,9 +422,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # Acceptance criteria:
   # - No tree: „No classification to steer by yet.“; nothing is off target
   #   and no plan is named.
-  # - A tree with categories and no plan: the table of actual weights and
-  #   „No active plan …“ under both; no share bar. A category opens without a
-  #   plan too, its securities with their weight alone.
+  # - A tree with categories and no plan: the actual weights, the larger first,
+  #   their bars without a stroke, and „No active plan …“ under both. A category
+  #   opens without a plan too, its securities with their weight alone.
   test "without a tree or a plan both widgets say so", %{conn: conn} do
     world = base_world()
     deposit!(world, "1000", Date.add(Clock.today(), -40))
@@ -441,7 +453,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert page |> Floki.find("#{@drift} [data-role='allocation-drift-row']") |> named() ==
              ["Core", "Cash"]
 
-    assert Floki.find(page, "#{@drift} [data-role='drift-share']") == []
+    assert length(Floki.find(page, "#{@drift} .target-bar__value")) == 2
+    assert Floki.find(page, "#{@drift} .target-bar__target") == []
     assert text(page, "#{@off_target} [data-role='off-target-missing']") == no_target
 
     assert text(page, "#{@off_target} [data-role='attention-basis']") ==
@@ -469,8 +482,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   #   (0.32 ÷ 0.4 = 80 %). Beside a cash target it fills what that leaves
   #   (0.2 × 0.8 ÷ 0.3 = 53.3 %), and the cash target counts as entered; one
   #   of 0 % leaves nothing out. A full plan shows its targets as entered.
-  # - Each target shown is the route's drift_target_weight, and the share
-  #   bar's part is of that weight, a target of 0 % none.
+  # - Each target shown is the route's drift_target_weight, and each has its
+  #   stroke, one of 0 % too.
   test "a plan under 100 % shows the target its drift is measured against", %{conn: conn} do
     world = quarters!()
     put_targets!(world, [{world.core, "0.32"}])
@@ -480,69 +493,64 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     for {core, satellite, cash, shown, basis} <- [
           {"0.32", "0.08", nil,
            [
-             {"Core", "80.0%", "−55.0\u00A0pp", "+2,200.00"},
-             {"Satellite", "20.0%", "+5.0\u00A0pp", "−200.00"},
+             {"Core", "80.0", "−55.0", "+2,200.00"},
+             {"Satellite", "20.0", "+5.0", "−200.00"},
              {"Cash", "—No target", "—No drift: the plan sets no target", nil}
            ], " · Σ target top level 40.0%: target and drift against the allocated portion"},
           {"0.32", "0.08", "0",
            [
-             {"Core", "80.0%", "−55.0\u00A0pp", "+2,200.00"},
-             {"Satellite", "20.0%", "+5.0\u00A0pp", "−200.00"},
-             {"Cash", "0.0%", "+50.0\u00A0pp", "−2,000.00"}
+             {"Core", "80.0", "−55.0", "+2,200.00"},
+             {"Cash", "0.0", "+50.0", "−2,000.00"},
+             {"Satellite", "20.0", "+5.0", "−200.00"}
            ], " · Σ target top level 40.0%: target and drift against the allocated portion"},
           {"0.2", "0.1", "0.2",
            [
-             {"Core", "53.3%", "−28.3\u00A0pp", "+1,133.33"},
-             {"Satellite", "26.7%", "−1.7\u00A0pp", "+66.67"},
-             {"Cash", "20.0%", "+30.0\u00A0pp", "−1,200.00"}
+             {"Cash", "20.0", "+30.0", "−1,200.00"},
+             {"Core", "53.3", "−28.3", "+1,133.33"},
+             {"Satellite", "26.7", "−1.7", "+66.67"}
            ],
            " · Σ target top level 50.0%: category targets and their drift against the " <>
              "allocated portion, the cash target as entered"},
           {"0.3", "0.25", "0.45",
            [
-             {"Core", "30.0%", "−5.0\u00A0pp", "+200.00"},
-             {"Satellite", "25.0%", "0.0\u00A0pp", "0.00"},
-             {"Cash", "45.0%", "+5.0\u00A0pp", "−200.00"}
+             {"Core", "30.0", "−5.0", "+200.00"},
+             {"Cash", "45.0", "+5.0", "−200.00"},
+             {"Satellite", "25.0", "0.0", "0.00"}
            ], ""}
         ] do
       put_targets!(world, [{world.core, core}, {world.satellite, satellite}])
       if cash, do: cash_target!(world, cash)
       page = conn |> open("/") |> document()
 
+      table = Floki.find(page, "#{@drift} [data-role='allocation-drift-row']")
+
       drawn =
-        for row <- Floki.find(page, "#{@drift} [data-role='allocation-drift-row']") do
+        for row <- table do
           [name] = named([row])
 
           {name, text(row, "[data-role='drift-target']", sep: ""),
-           text(row, "[data-role='drift-points']", sep: ""),
-           row |> texts("[data-role='drift-arithmetic'] .num") |> List.first()}
+           text(row, "[data-role='drift-points']", sep: ""), amount(row)}
         end
 
       assert drawn == shown
 
-      targets = for {name, target, _drift, _money} <- shown, target =~ "%", do: {name, target}
+      targets = for {name, target, _drift, _money} <- shown, target =~ ~r/\d/, do: {name, target}
 
       read =
         for %{"drift_target_weight" => target} = row when target != nil <- rows(allocation(world)),
             do: {row["name"], weight(target)}
 
-      assert read == targets
+      assert Enum.sort(read) == Enum.sort(targets)
 
-      bar =
-        for part <-
-              Floki.find(page, "#{@drift} [data-of='target'] [data-role='drift-share-part']") do
-          [target] = Floki.attribute(part, "data-weight")
-          {part |> List.wrap() |> named() |> hd(), weight(target)}
-        end
-
-      assert bar == List.delete(targets, {"Cash", "0.0%"})
+      stroked = Enum.filter(table, &(Floki.find(&1, ".target-bar__target") != []))
+      assert named(stroked) == Enum.map(targets, &elem(&1, 0))
 
       scope = "#{@drift} [data-role='widget-scope']"
 
-      assert [plan, _off_target, "· View Everything" | portion] =
-               texts(page, scope <> " > span")
-
-      assert Enum.join([plan | portion], " ") == "Plan “Plan One” on Steering" <> basis
+      # The count first: behind the plan's name a narrow line left it out.
+      assert [off_target, plan, "· View Everything" | portion] = texts(page, scope <> " > span")
+      assert off_target =~ "at ±5\u00A0pp or more"
+      assert Enum.join([plan | portion], " ") == "· Plan “Plan One” on Steering" <> basis
       assert page |> node!(scope) |> Floki.attribute("title") == [text(page, scope)]
 
       info = text(page, "#{@drift} [data-role='section-info']")
@@ -650,14 +658,17 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     dashboard!("Drift", stacked([{"allocation_drift", "L"}]))
     page = conn |> open("/") |> document()
 
-    assert texts(page, "#{@drift} [data-role='drift-arithmetic']") ==
-             ["Core ≈ −200.00 EUR", "Satellite ≈ +200.00 EUR"]
+    for {name, expected} <- [{"Core", "−200.00"}, {"Satellite", "+200.00"}] do
+      row = "#{@drift} [data-role='allocation-drift-row'][data-name='#{name}']"
+      assert {name, page |> Floki.find(row) |> amount()} == {name, expected}
+    end
 
     assert Floki.find(page, "#{@drift} [data-off-target]") == []
     assert text(page, "#{@drift} .widget__foot") =~ "0 at ±5\u00A0pp or more"
 
     assert text(page, "#{@drift} [data-role='allocation-drift-note']") ==
-             "≈ to target: display only, no order"
+             "Bar actual, stroke target, scale 0 to 60%. Bold from #{Format.in_points("5")}. " <>
+               "Display only, no order."
   end
 
   # User story (ADR-0023, amendment of 2026-12-05):
@@ -673,9 +684,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert {"Legacy", "+8.0", "+800.00"} in alerts(page, @off_target)
     assert Floki.find(page, "#{@off_target} [data-role='all-clear']") == []
 
-    assert text(page, @legacy <> " [data-role='drift-target']") == "0.0%"
-    assert text(page, @legacy <> " [data-role='drift-points']") == "+8.0\u00A0pp"
-    assert text(page, @legacy <> " [data-role='drift-arithmetic']") == "Legacy ≈ −800.00 EUR"
+    assert text(page, @legacy <> " [data-role='drift-target']") == "0.0"
+    assert text(page, @legacy <> " [data-role='drift-points']") == "+8.0"
+    assert page |> Floki.find(@legacy) |> amount() == "−800.00"
   end
 
   # User story (ADR-0023, amendment of 2026-12-05):
@@ -694,8 +705,8 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
     assert row =~ "— No target"
     assert row =~ "— No drift: the plan sets no target"
     refute row =~ "pp"
-    assert Floki.find(page, @legacy <> " .drift-bar") == []
-    assert Floki.find(page, @legacy <> " [data-role='drift-arithmetic']") == []
+    assert Floki.find(page, @legacy <> " .target-bar__target") == []
+    assert page |> Floki.find(@legacy) |> amount() == nil
   end
 
   # User story:

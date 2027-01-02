@@ -431,12 +431,12 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "where a category's own positions start on its arc: their weights " <>
         "summed as floats, never printed",
     {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex",
-     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.bar_width/2"} =>
-      "a drift bar's length in percent of its track, against the worst drift",
+     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.scale/1"} =>
+      "where the bars' track ends, the next round weight over the largest of the " <>
+        "level; the weights are printed as the allocation read answers them",
     {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex",
-     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.shares/1"} =>
-      "the stacked bars' CSS widths, each weight in percent of the larger bar's " <>
-        "sum; the weights are printed as the allocation read answers them",
+     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.scale_note/2"} =>
+      "that end as the percent the note names",
     {"lib/portfolixir_web/live/dashboard/widgets/line.ex",
      "PortfolixirWeb.Dashboard.Widgets.Line.fraction/3"} =>
       "a value's height between the line's low and high, 0 to 1",

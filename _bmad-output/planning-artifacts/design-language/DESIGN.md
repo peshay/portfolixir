@@ -12835,7 +12835,7 @@ its other cells stand.
 | Gesamtwert (`total_value`) | L | the total and its currency (the 34 px hero) · the period's TTWROR | the M's three: the period's result, its IRR (under a year its MWR), the cash quote | the value's course with its money axis, filling the body; its last point the performance read's end value | the note in brief („Nicht alles enthalten“), the whole note in its tooltip and for a screen reader; the view; „In Vermögen →“ |
 | Wertentwicklung (`performance`) | L | the TTWROR, by its sign · „TTWROR · ‹from› – ‹to›“ | the IRR (under a year the MWR), „Zuflüsse netto“, „Endwert“ | the cumulative TTWROR's course in percent, from zero; its last point the figure | the view, „Ganze Ansicht →“ |
 | Wertentwicklung (`performance`) | XL | none · „Wert · Ebene Kategorien · ‹TTWROR› TTWROR in ‹Zeitraum›“ | — | the stacked chart (rule 2) at the body's full height, beside the legend table from a 600 px body, under it below; the basis line under the table | as before |
-| Allokation und Drift (`allocation_drift`) | L | — | — | „Ist“ and „Soll“ as two share bars (rule 2's small marks), a part per table row above zero, the rest the track; the top level's table, a swatch in each row, „≈ zum Soll“ in every row with a drift and muted under ±5 pp (2026-12-31); a category's name a button that opens its level in place, the bars and the table replaced by it (the amendment of 2026-12-31); the note, „≈ zum Soll: nur Anzeige, kein Auftrag“ | the plan, „Ziele bearbeiten →“ |
+| Allokation und Drift (`allocation_drift`) | L | — | — | „Ist“ and „Soll“ as two share bars (rule 2's small marks), a part per table row above zero, the rest the track; the top level's table, a swatch in each row, „≈ zum Soll“ in every row with a drift and muted under ±5 pp (2026-12-31); a category's name a button that opens its level in place, the bars and the table replaced by it (the amendment of 2026-12-31); the note, „≈ zum Soll: nur Anzeige, kein Auftrag“ | the plan, „Ziele bearbeiten →“ *(Since Sprint 46 a bar with its stroke under each row in place of the share bars and swatches: „The wealth widgets“, ④.)* |
 | Tops und Flops (`movers`) | L | — | — | the switch „Kursrendite · Beitrag“ in the head; the highest and the lowest side by side, as many rows a half as stand whole: seven (`limit: 7` on the movers read), a row with a second line counted as one and a half (on „Tag“ four); each row a name, its figure and its signed bar; one line for the rest and for what has no figure | as before |
 | Beitrag je Position (`contribution`) | L | the period's result with its currency, by its sign · „Ergebnis der Periode · Summe aller Beiträge“ | — | the six largest contributions with their signed bars; „n weitere in der Liste“ | as before |
 | Crashes im Vergleich (`crashes`) | L | the benchmark's return in the newest window (the running one first) · the benchmark, the window and its dates | „Fenster“ (all the read answers), „Tiefstes im Depot“ or „im Katalog“, „Erholt“ („0 von 2“) | the four newest windows, two lines a row: the window's and the lowest security's name on one line each (name slots), the dates („start → low“) and the lowest's figure whole on the second | as before |
@@ -12938,7 +12938,7 @@ width and at 288 px.
   box-shadow …) of a rule in the region names a `var(--chart-*)`, never a
   literal colour or opacity; and a family the language draws
   (`chart-plot`, `crash-chart`, `widget-spark`, `stack-band`,
-  `sunburst-seg`, `cycle-plot`, `drift-share`, `widget-bar`) is painted
+  `sunburst-seg`, `cycle-plot`, `widget-bar`) is painted
   in the region only, a rule elsewhere laying it out at most. Its attack
   case refuses a literal opacity, a hex and an `rgb()`.
 - **`test/browser/chart_language.js`** (`chart_language_test.exs`) walks
@@ -13631,8 +13631,8 @@ Tax widgets add four links. The whole list is that amendment's.*
   of „Wertentwicklung“ in the % series too (its lines and their table),
   and holds the section's arrangement at every width (finding 2): no two
   of its blocks — a plot (`.chart-plot`, `.chart-frame`,
-  `.stack-figure__chart`, `.widget-cycle__plot`, `.sunburst-figure`,
-  `.drift-shares`), a table, a list — share a line; its attacks set the
+  `.stack-figure__chart`, `.widget-cycle__plot`, `.sunburst-figure`),
+  a table, a list — share a line; its attacks set the
   plot's table beside it at every level of both series.
 - **`test/browser/dashboard_widths.js`**, mode „full“ (Sprint 41 F5):
   every full size the five starters offer, eleven, opened from the address
@@ -14004,7 +14004,9 @@ not marked so: the low so far does not move it.
 ## Amendment 2026-12-31 — „Allokation und Drift“ opens a category in place *(Sprint 43 A2; ADR-0062's amendment of 2026-12-31, point 4; board 01 ③ of `mockups/ux-design-2026-12-31-sprint43/`)*
 
 „Allokation und Drift“ L shows one level at a time. It replaces the block
-„Größte Abweichungen darunter“ of 2026-12-09.
+„Größte Abweichungen darunter“ of 2026-12-09. *How a row is drawn, and how many a
+tile holds, changed in Sprint 46: „The wealth widgets“, ④. The level, its way back,
+the lines under the rows and what is counted stand as below.*
 
 - **A category's name is a button** in the row's words with a „›“ in the
   accent after it, where a subcategory or a security is below it; a
@@ -14468,6 +14470,19 @@ Each asks the width of its own place with a container query, never the window's.
   its line stays, or the column would not add up. An expandable category in
   „Daten als Tabelle“ is 44 px high under a finger, and as rows on a phone each
   row's figures stand under their labels in columns of one width.
+- **„Allokation und Drift“** (④): one row per category and cash, the widest drift
+  first, its figures in four columns whose heads hold the units, „Ist %“,
+  „Soll %“, „Drift Pp“, „≈ zum Soll EUR“, the amount without cents in the muted
+  ink. Under each row a bar across it (`Figures.target_bar/1`): the actual
+  weight, a stroke at the target its drift is measured against, the lighter part
+  between them the drift, all on one scale that ends at the next round weight
+  and that the note names. The drift and its amount are bold from the operator's
+  threshold on, in no colour: an allocation is no result. A security has no bar,
+  since its weight would be a hair on its category's scale, but the line its
+  amount rests on, „≈ 26 Stück · Kurs 112,40 EUR vom 02.01.2027“. It replaces the
+  two share bars, their swatches and the bar beside the drift. A tile of 448 px
+  holds six rows of 42 px or four securities of 52 px. In a tile under 404 px the
+  names wrap, a security's on a line of its own.
 - **„Tops und Flops“** (⑤): each name on a line with its figure, and under it a
   bar of 6 px from the row's left edge, all of them on one scale: the largest
   figure of either half fills the row, its colour the figure's sign. A half's

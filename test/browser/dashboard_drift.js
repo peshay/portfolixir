@@ -12,7 +12,7 @@
 // (fonts.js); and once more in German at 1200 px, whose words are longer and
 // whose tile has one height. Findings are filed by case:
 //
-// - `opens`: a press on a category draws its level in place of the table and
+// - `opens`: a press on a category draws its level in place of the rows and
 //   leaves the other widget alone; the focus stands on the way back, in the
 //   window and under nothing.
 // - `whole`: on every level each row, the line that names the level, the note
@@ -194,7 +194,7 @@ async function pointer(page, at, font, width) {
   if (font === "Inter") await shot(page, "0-top", width);
   const stood = [];
   for (const [name, level] of [
-    ["Core", "Core: Global, Regional"],
+    ["Core", "Core: Regional, Global"],
     ["Global", "Global: "]
   ]) {
     stood.push([name, await press(page, opener(name))]);
@@ -262,9 +262,10 @@ async function keyboard(page, at) {
     ]);
   }
   // The way back stands before the rows: it has the focus on the last level,
-  // and is one Shift+Tab away once the focus came back to a category.
+  // and is a Shift+Tab per category away once the focus came back to one: to
+  // Global, the second by its drift.
   for (const name of ["Global", "Core"]) {
-    if ((await focus(page)).id !== BACK_ID) await page.keyboard.press("Shift+Tab");
+    for (let n = 0; n < 2 && (await focus(page)).id !== BACK_ID; n += 1) await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Enter");
     await settle(page);
     const stands = await focus(page);
@@ -308,8 +309,8 @@ async function attack(page, width) {
     found.attack.high = await styled(TILE + " tbody tr { height: 90px !important; }", wholes);
     return;
   }
-  found.attack.transparent = await styled(TILE + " .widget-drift-table__under td { color: transparent !important; } " + TILE + " .widget-drift-table__under td * { color: transparent !important; }", wholes);
-  found.attack.column = await styled(TILE + " .is-security > td:nth-child(2) { grid-column: 3 !important; } " + TILE + " .is-security > td:nth-child(3) { grid-column: 2 !important; }", wholes);
+  found.attack.transparent = await styled(TILE + " .drift-hint, " + TILE + " .drift-hint * { color: transparent !important; }", wholes);
+  found.attack.column = await styled(TILE + " [data-kind='security'] > td:nth-child(2) { grid-column: 3 !important; } " + TILE + " [data-kind='security'] > td:nth-child(3) { grid-column: 2 !important; }", wholes);
   await page.evaluate(() => {
     window.__scrollTo = window.scrollTo;
     window.scrollTo = () => {};

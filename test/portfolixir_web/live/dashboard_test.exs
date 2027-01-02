@@ -206,9 +206,9 @@ defmodule PortfolixirWeb.DashboardTest do
 
     view = conn |> put_preference_cookie("portfolixir_privacy", "on") |> open("/")
 
-    lacks = texts(view, "[data-role='allocation-drift-arithmetic']")
-    assert Enum.any?(lacks, &(&1 =~ "Core"))
-    refute Enum.any?(lacks, &(&1 =~ ~r/\d/))
+    row = "[data-role='allocation-drift-row'][data-name='Core'] [data-role='drift-to-target']"
+    assert view |> texts(row <> " .pf-mask") |> length() == 1
+    refute Enum.any?(texts(view, "[data-role='drift-to-target']"), &(&1 =~ ~r/\d/))
     assert Enum.any?(texts(view, "[data-role='drift-points']"), &(&1 =~ ~r/\d/))
     assert text(view, "#dashboard-performance [data-role='performance-ttwror']") =~ ~r/\d%$/
     refute text(view, "[data-role='dashboard-grid']") =~ "Computation failed"

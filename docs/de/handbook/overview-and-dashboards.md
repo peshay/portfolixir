@@ -512,13 +512,13 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   netto und den Endwert und darunter den Verlauf der Rendite in Prozent, in
   XL (so in der Vorlage) das gestapelte Chart nach Kategorien, dessen volle
   Größe den Abschnitt auf der Ebene
-  Kategorien im Wert öffnet. **Allokation und Drift** zeigt Ist und Soll als
-  zwei Anteilsbalken, jeden Teil in der Farbe seiner Kategorie, und
-  darunter jede Kategorie der obersten Ebene des Steuerungsbaums und Cash
-  mit Ist- und Sollgewicht, Drift, mit einem Balken, wo das Widget breit
-  genug ist, und in der Spalte „≈ zum Soll“ den Betrag, der die Lücke
-  schlösse, bei einer Drift unter ±5 pp gedämpft („nur Anzeige, kein
-  Auftrag“): die Drift in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; eine
+  Kategorien im Wert öffnet. **Allokation und Drift** listet jede
+  Kategorie der obersten Ebene des Steuerungsbaums und Cash, die weiteste
+  Drift zuerst, mit Ist- und Sollgewicht, der Drift, ab ±5 Pp fett, und in
+  der Spalte „≈ zum Soll“ dem Betrag, der die Lücke schlösse („Nur Anzeige,
+  kein Auftrag.“): die Drift in Geld mit umgekehrtem Vorzeichen (ADR-0023),
+  nie ein Auftrag; unter jeder ein Balken für das Ist, mit einem Strich beim
+  Soll und der Drift als hellerem Teil dazwischen; eine
   Kategorie öffnet sich an Ort und Stelle bis zu ihren Wertpapieren
   ([unten](#eine-kategorie-an-ort-und-stelle-geöffnet)); der
   Plan, gegen den sie misst, steht im Fuß; „Ziele bearbeiten →“ öffnet
@@ -792,9 +792,10 @@ du das Dashboard verlässt (Sprint 43; Ergänzung von ADR-0062 vom
 - **Zurück.** „‹ Alle“, oder „‹“ mit der Kategorie darüber, führt eine Ebene
   hinauf. Die Seite steht, wo sie stand, und der Fokus auf der Kategorie,
   die du verlassen hast.
-- **Die Zeile eines Wertpapiers** nennt in „≈ zum Soll“ die Stücke, die die
-  Lücke schlössen, und darunter, worauf sie beruhen: den Betrag, den Kurs
-  eines Stücks in der Basiswährung und das Datum dieses Kurses. Ein Plus
+- **Die Zeile eines Wertpapiers** nennt in „≈ zum Soll“ den Betrag, der die
+  Lücke schlösse, und darunter, wie viele Stücke das sind und worauf sie
+  beruhen: den Kurs eines Stücks in der Basiswährung und das Datum dieses
+  Kurses. Ein Plus
   liegt unter dem Ziel, ein Minus darüber. Stücke × Kurs ergibt den Betrag,
   bis auf die Rundung. Mit **anteilig** davor hat das Wertpapier kein
   eigenes Ziel, und der Betrag ist sein Anteil, nach Wert, an der Drift der
@@ -821,11 +822,10 @@ du das Dashboard verlässt (Sprint 43; Ergänzung von ADR-0062 vom
   „nur Anzeige, kein Auftrag“. Nichts daran erzeugt, speichert oder sendet
   einen, und Gebühren oder Steuern sind nicht enthalten.
 - **Was eine Kachel nicht fasst, wird gezählt.** Eine Kachel zeichnet nur
-  ganze Zeilen, bis zu acht Kategorien oder vier Wertpapiere mit ihrer
+  ganze Zeilen, bis zu sechs Kategorien oder vier Wertpapiere mit ihrer
   Zeile: „4 von 12 Zeilen“, und **Alle Zeilen anzeigen** öffnet die [volle
   Größe](#die-volle-größe) mit jeder Zeile. Auf der obersten Ebene behält
-  Cash immer seine Zeile, und die beiden Balken zeichnen jede Zeile, auch
-  eine, die die Kachel auslässt. Der Fuß zählt die Zeilen ab
+  Cash immer seine Zeile. Der Fuß zählt die Zeilen ab
   ±5 pp auf jeder Ebene des Baums, welche auch offen ist.
 - **Nichts wird gemerkt.** Welche Ebene offen ist, wird nie gespeichert:
   Eine neu geöffnete Seite beginnt auf der obersten, und zwei der Widgets

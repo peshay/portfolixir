@@ -4783,7 +4783,7 @@ defmodule PortfolixirWeb.DashboardLive do
           <li :for={alert <- Enum.take(@report.alerts, 3)}>
             <a href={allocation_href(@item)} data-role="drift-alert" class="widget-mlist__row">
               <span class="widget-mlist__name" data-name-slot><%= alert.name %></span>
-              <span class="num"><%= AllocationDriftWidget.points(alert.drift_weight) %></span>
+              <span class="num"><%= Format.signed_points(alert.drift_weight) %></span>
             </a>
           </li>
         </ul>

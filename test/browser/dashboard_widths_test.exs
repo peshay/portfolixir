@@ -825,7 +825,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"halves", "834 x 1112", "sets its list beside its list"},
           {"bands", "834 x 1112", "beside its plot"},
           {"columns", "834 x 1112", "not its width"},
-          {"shares", "834 x 1112", "sets its table beside its plot"},
+          {"noted", "834 x 1112", "above the bottom of the part before it"},
           # UAT finding F-4: a text shortened with an ellipsis.
           {"ellipsis", "1200 x 900", "cuts a text with an ellipsis"}
         ] do

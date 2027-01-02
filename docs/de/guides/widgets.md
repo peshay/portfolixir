@@ -644,39 +644,42 @@ wie viele Wertpapiere der Vergleich nicht bewerten konnte und auslässt.
 
 `allocation_drift` · Größen L
 
-Ist und Soll als zwei Anteilsbalken, jeder Teil in der Farbe seiner
-Kategorie und so breit wie ihr Gewicht; darunter jede Kategorie der obersten
-Ebene des Steuerungsbaums und Cash: Ist- und Sollgewicht, die Drift und in
-der Spalte „≈ zum Soll“ der Betrag, der die Lücke schlösse, bei einer Drift
-unter ±5 pp gedämpft — Rechnung zur Anzeige, nie ein Auftrag. Wo das Widget
-mindestens 560 px breit ist, steht neben jeder Drift ein Balken. Ohne
-aktiven Plan steht die Tabelle der Ist-Gewichte allein.
+Jede Kategorie der obersten Ebene des Steuerungsbaums und Cash, die weiteste
+Drift zuerst, gleich in welche Richtung: Ist- und Sollgewicht, die Drift, ab
+±5 Pp fett, und in der Spalte „≈ zum Soll“ der Betrag, der die Lücke
+schlösse, ohne Cent, der genaue im Tooltip — Rechnung zur Anzeige, nie ein
+Auftrag. Unter jeder Zeile ist ein Balken das Ist, der Strich darauf das Soll
+und der hellere Teil dazwischen die Drift. Die Notiz unter den Zeilen nennt
+die eine Skala, die sie teilen, „Skala 0 bis 50 %“. Ohne aktiven Plan stehen
+die Ist-Gewichte mit ihren Balken allein.
 
 **Eine Kategorie öffnet sich an Ort und Stelle** (Sprint 43). Ein Name mit
 „›“ hat etwas unter sich: Drücke ihn, und die Tabelle zeigt seine
 Unterkategorien und die Wertpapiere, die direkt in ihm stehen, bis zur
 letzten Ebene. Die Zeile über der Tabelle nennt die Kategorie mit ihrem
 Ist-Gewicht und ihrem Soll und führt zurück, eine Ebene nach der anderen.
-Die beiden Anteilsbalken gehören zur obersten Ebene.
 
-**Die Zeile eines Wertpapiers** nennt die Stücke zum Soll und in einer Zeile
-darunter, worauf sie beruhen: den Betrag, den Kurs eines Stücks und dessen
-Datum. „anteilig“ davor kennzeichnet ein Wertpapier ohne eigenes Ziel: Sein
-Betrag ist sein Anteil, nach Wert, an der Drift der Kategorie. Ohne Kurs
-sagt die Zeile „kein Kurs“, ohne den Wechselkurs dazu „kein Wechselkurs“, und
-keine Stücke stehen in der Zeile.
+**Die Zeile eines Wertpapiers** nennt seinen Betrag zum Soll wie die einer
+Kategorie und in einer Zeile darunter, wie viele Stücke das sind und worauf
+sie beruhen: den Kurs eines Stücks und dessen Datum. „anteilig“ davor
+kennzeichnet ein Wertpapier ohne eigenes Ziel: Sein Betrag ist sein Anteil,
+nach Wert, an der Drift der Kategorie. Ohne Kurs sagt die Zeile „kein Kurs“,
+ohne den Wechselkurs dazu „kein Wechselkurs“, und sie nennt keine Stücke.
 
 **Eine Kategorie weit abseits des Ziels, die keine Zeile zeigt,** wird unter
 der Tabelle genannt, ab ±5 pp, die weiteste zuerst, mit der Zahl der anderen:
 „Hier nicht zu sehen, ab ±5 pp: Plattformen -9,0 pp · 2 weitere“.
 
-**Eine Kachel zeichnet nur ganze Zeilen**, auf jeder Ebene: bis zu acht
+**Ein Plan, dessen Ziele mehr als 100 % ergeben,** sagt das in der Warnung im
+Fuß, „Σ Soll oberste Ebene 105,0 % – über 100 %“: Kein Portfolio kann ihn
+erreichen.
+
+**Eine Kachel zeichnet nur ganze Zeilen**, auf jeder Ebene: bis zu sechs
 Kategorien oder vier Wertpapiere mit ihrer Zeile. Was sie auslässt, zählt
 sie, „4 von 12 Zeilen“, und **Alle Zeilen anzeigen** daneben führt zur
-[vollen Größe](#die-volle-größe), die alle zeichnet. Cash behält seine
-Zeile, und die Balken zeichnen den Teil jeder Zeile. Welche Ebene offen ist,
-gehört der Seite: Es wird nie gespeichert, und eine neu geöffnete Seite
-beginnt auf der obersten Ebene.
+[vollen Größe](#die-volle-größe), die alle zeichnet. Cash behält seine Zeile.
+Welche Ebene offen ist, gehört der Seite: Es wird nie gespeichert, und eine
+neu geöffnete Seite beginnt auf der obersten Ebene.
 
 **Quelle:**
 

@@ -20,7 +20,6 @@ defmodule PortfolixirWeb.DesignConformanceCssTest do
     ".data-table thead th" => "the generic rule names this head itself (`thead th.num`)",
     ~s(.import-books tbody th[scope="row"]) => @name,
     ".dashboard-widget .widget-distance-table tbody th.widget-distance-table__name" => @name,
-    ".widget-drift-table tbody th" => @name,
     ".months-table :is(th, td)" =>
       "a month's figure stands in the middle of its shaded cell, its name over it",
     ".band-table thead th" => "turned on its side, a head is its line's name on the left",

@@ -10,18 +10,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   `GET /api/v1/portfolios/:portfolio_id/allocation?classification_id=&view=`
   answers:
 
-    * the drift table, M and T alike — each top-level category of the tree
-      and cash, its actual weight („Ist“), the target its drift is
-      measured against („Soll“) and its drift (ADR-0023: actual − target,
-      positive overweight) with a bar around zero, scaled to the largest
-      drift listed. That target is the read's `drift_target_weight`
-      (ADR-0040, amendment of 2026-12-05, point 6): for a plan whose top
-      level allocates less than 100 % a category's entered target scaled
-      to fill what the cash target leaves, the entered one divided by the
-      top-level sum where there is no cash target (§2, the read's
-      `drift_basis` `allocated_portion`), and the cash row's is its
-      entered target in every plan. The basis line says so, so a row's
-      Ist − Soll is its drift (Sprint 31 closing act, money lens MO2);
+    * a row per top-level category of the tree and cash, its actual weight
+      („Ist“), the target its drift is measured against („Soll“) and its
+      drift (ADR-0023: actual − target, positive overweight). That target
+      is the read's `drift_target_weight` (ADR-0040, amendment of
+      2026-12-05, point 6): for a plan whose top level allocates less than
+      100 % a category's entered target scaled to fill what the cash target
+      leaves, the entered one divided by the top-level sum where there is
+      no cash target (§2, the read's `drift_basis` `allocated_portion`),
+      and the cash row's is its entered target in every plan. The basis
+      line says so, so a row's Ist − Soll is its drift (Sprint 31 closing
+      act, money lens MO2);
     * „≈ zum Soll“ — the display-only arithmetic of ADR-0023, for every
       row of the table that has a drift: the amount that would close the
       gap, the row's `drift_value` with its sign turned, in the base
@@ -29,27 +28,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       (`off_target/1`, the one rule „Abseits des Ziels“ applies too: every
       level of the tree and cash, a drift of ±5 pp or more by
       `Allocation.off_target?/1`, inclusive as the API's `min_drift=`;
-      Sprint 31 closing act, money lens MO4) is the one the footer counts;
-      its amount stands in the text's color, one inside the threshold in
-      the muted one. Until 2026-12-31 a row inside it had no amount, so a
-      portfolio near its plan read a whole column of blanks.
+      Sprint 31 closing act, money lens MO4) is the one the footer counts,
+      and its drift is drawn bold. Until 2026-12-31 a row inside it had no
+      amount, so a portfolio near its plan read a whole column of blanks.
 
-  At L (Sprint 38 C1; ADR-0062's amendment of 2026-12-08, point 2; board
-  03 „Allokation und Drift“ L of `ux-design-2026-12-08-sprint38/`) the
-  table stands under two share bars, „Ist“ and „Soll“ (`shares/1`): each
-  row's actual weight and the target its drift is measured against, in
-  the row's colour (`CategoryColors`), as wide as its weight;
-  the table is their legend, a swatch in every row.
+  **Under its figures a row has its bar** (Sprint 46 W5; board
+  `ux-design-2027-01-01-sprint46/01` ④): the actual weight, a stroke at the
+  target and the part between them, which is the drift, lighter, on the one
+  scale of the level (`scale/1`), which the note names. The rows stand by the
+  size of their drift, whatever its side. It takes the place of two share bars
+  over the table, which drew the same weights a second time and left the
+  reader to find each row's part in both.
 
   **A category opens in place** (Sprint 43 A2; ADR-0062's amendment of
   2026-12-31, point 4): its name is a button where something is below it,
-  and the level below replaces the bars and the table — its subcategories,
-  then its own securities (`rows/2`) — under a line that leads back and
-  names the category with its actual weight and its target. A security's
-  row states the quantity its hint names and, on a line under it, the
-  amount, the unit price and that price's date, „anteilig“ where the hint
-  is its share of the category's drift (`hint_basis`): the read's figures,
-  the sign turned, never an order. Which level is open is the page's state
+  and the level below replaces the rows — its subcategories, then its own
+  securities (`rows/2`) — under a line that leads back and names the
+  category with its actual weight and its target. A security's row has its
+  amount in the column every row has it in and, on a line under it, the
+  quantity its hint names, the unit price and that price's date, „anteilig“
+  where the hint is its share of the category's drift (`hint_basis`): the
+  read's figures, the sign turned, never an order. Which level is open is the page's state
   (`open`, a path from `path/2`), per widget and never stored; one that is
   gone gives way to the nearest level there is (`level/2`). Until Sprint
   43 the largest drifts one level down stood under the table as rows.
@@ -59,11 +58,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   securities without a value are in no row: the level's warning line counts
   them (`unvalued_position_count`, the read's at the top level).
 
-  The footer counts the rows off target and leads to where the targets
+  The footer counts the rows off target, before the plan they are measured
+  against, whose name can be as long as the line, and leads to where the targets
   are edited (`edit_href/1`): the plan editor „Soll-Plan“ on the
   classification's page, for the tree and the view the widget measures
   (Sprint 42 L2; ADR-0062's amendment of 2026-12-17, point 3), where the
-  first plan is made too. With several portfolios the
+  first plan is made too. A plan whose top level asks for more than 100 %
+  has a warning line of its own. With several portfolios the
   basis line names the one it reads, the first.
   Without a tree, a portfolio or an active plan the widget says so in
   one quiet line.
@@ -84,10 +85,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   alias Portfolixir.Portfolios.Allocation
   alias Portfolixir.Portfolios.Targets
   alias PortfolixirWeb.ClassificationName
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Allocation, as: AllocationWidget
   alias PortfolixirWeb.Format
-  alias PortfolixirWeb.Portfolio.CategoryColors
   alias PortfolixirWeb.SecurityNames
 
   # What a category's row takes off a row of the read.
@@ -99,18 +100,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     :drift_weight,
     :drift_value
   ]
-  @bar_reach 45
   # What an L tile of the grid, 448 px high, leaves a level's rows, in pixels,
-  # beside the bars or the level's line, the head and the note: with the line
-  # that counts the rows left out, and without it. A row is 28 px, a security
-  # with the line under it 49 (measured in both fonts, dashboard_drift.js). The
-  # footer's warning line takes a row's room from either.
-  @rows_height 234
-  @counted_rows_height 198
-  @row_height 28
-  @security_height 49
-  # The identifier a twin's name carries, on a line of its own.
+  # under the head of the columns and over a note of two lines: with the line
+  # that counts the rows left out, and without it. A row is its figures and its
+  # bar, a security its figures and the line under them, a twin's with its
+  # identifier one line more. The line over an open level and each line beside
+  # the note take their own height; the one on a level without targets stands
+  # beside a note of one line (app.css, `.drift-list`; measured in both fonts by
+  # dashboard_drift.js).
+  @rows_height 282
+  @counted_rows_height 250
+  @row_height 42
+  @security_height 52
+  @plain_height 30
   @twin_height 18
+  @level_height 32
+  @line_height 25
+  @untargeted_height 8
   # A quantity's decimals on the screen (ADR-0016).
   @quantity_places 6
 
@@ -242,45 +248,46 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     do: category.positions != [] or Enum.any?(categories, &(&1.parent_id == category.category_id))
 
   @doc """
-  The rows of a level. The top level (nil): the tree's top-level categories
-  in the read's order, then cash unless the tree distributes it, each in the
-  colour every allocation draws it in (`CategoryColors`: the category's own, else the
-  palette's in the tree's order; cash its own). A category's level: its
-  subcategories, then its own securities, each in the read's order. A row's
+  The rows of a level, the widest drift first, whichever side it is on, and
+  after them those without one, the heavier first. The top level (nil): the
+  tree's top-level categories and cash, unless the tree distributes it. A
+  category's level: its subcategories, then its own securities. A row's
   `opens` is the id of the category it opens, or nil.
   """
   @spec rows(map(), map() | nil) :: [map()]
   def rows(allocation, level \\ nil)
 
   def rows(%{categories: categories, cash: cash}, nil) do
-    top =
-      categories
-      |> CategoryColors.resolve()
-      |> Enum.filter(&(&1.depth == 0))
-      |> Enum.map(&category_row(&1, categories))
+    top = for %{depth: 0} = category <- categories, do: category_row(category, categories)
 
-    if Map.get(cash, :distributed, false) do
-      top
-    else
-      cash_row =
-        cash
-        |> Map.take(@row_figures)
-        |> Map.merge(%{kind: :cash, name: :cash, color: CategoryColors.cash(), opens: nil})
-
-      top ++ [cash_row]
-    end
+    by_drift(if Map.get(cash, :distributed, false), do: top, else: top ++ [cash_row(cash)])
   end
 
   def rows(%{categories: categories}, %{category_id: id, positions: positions}) do
     below =
       for %{parent_id: ^id} = category <- categories, do: category_row(category, categories)
 
-    below ++ Enum.map(positions, &security_row/1)
+    by_drift(below) ++ by_drift(Enum.map(positions, &security_row/1))
+  end
+
+  # A share of a category's drift is by value, so the heavier of two securities
+  # without a target of their own has the larger one too.
+  defp by_drift(rows) do
+    {drifting, others} = Enum.split_with(rows, & &1.drift_weight)
+
+    Enum.sort_by(drifting, &Decimal.abs(&1.drift_weight), {:desc, Decimal}) ++
+      Enum.sort_by(others, &(&1.actual_weight || Decimal.new(0)), {:desc, Decimal})
+  end
+
+  defp cash_row(cash) do
+    cash
+    |> Map.take(@row_figures)
+    |> Map.merge(%{kind: :cash, id: nil, name: :cash, opens: nil})
   end
 
   defp category_row(category, categories) do
     category
-    |> Map.take([:name, :color | @row_figures])
+    |> Map.take([:name | @row_figures])
     |> Map.merge(%{
       kind: :category,
       id: category.category_id,
@@ -293,6 +300,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp security_row(position) do
     %{
       kind: :security,
+      id: position.security_id,
       name: position.security_name,
       twin_id: Map.get(position, :twin_id),
       opens: nil,
@@ -311,82 +319,60 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
 
   @doc """
   The rows of a level the widget draws, and how many it leaves out: at its
-  full size all of them, on the tile as many as stand whole in an L, a row
-  less for each line beside them (`lines`: the footer's warning, the rows off
-  target that are not listed). Cash, the last row of
-  the top level, keeps its place: it is what a category's amount to target
-  is taken from or put into.
+  full size all of them, on the tile as many as stand whole in an L beside
+  what the level's other lines take of it, `taken` in pixels. Cash keeps its
+  row wherever it stands: it is
+  what a category's amount to target is taken from or put into.
   """
   @spec drawn([map()], boolean(), non_neg_integer()) :: {[map()], non_neg_integer()}
-  def drawn(rows, true, _lines), do: {rows, 0}
+  def drawn(rows, true, _taken), do: {rows, 0}
 
-  def drawn(rows, false, lines) do
+  def drawn(rows, false, taken) do
     {cash, others} = Enum.split_with(rows, &(&1.kind == :cash))
-    taken = @row_height * (length(cash) + lines)
+    taken = taken + Enum.sum(Enum.map(cash, &height/1))
     heights = Enum.scan(others, taken, &(&2 + height(&1)))
 
     if List.last(heights, taken) <= @rows_height do
       {rows, 0}
     else
-      shown = Enum.count(heights, &(&1 <= @counted_rows_height))
-      {Enum.take(others, shown) ++ cash, length(others) - shown}
+      {_drawn, left_out} = Enum.split(others, Enum.count(heights, &(&1 <= @counted_rows_height)))
+      {rows -- left_out, length(left_out)}
     end
   end
 
-  defp height(%{kind: :security, twin_id: id} = row) when not is_nil(id),
-    do: @twin_height + height(%{row | twin_id: nil})
+  defp height(%{kind: :security} = row) do
+    line = if hinted?(row), do: @security_height, else: @plain_height
+    if row.drift_value && row.twin_id, do: line + @twin_height, else: line
+  end
 
-  defp height(%{kind: :security, drift_value: %Decimal{}}), do: @security_height
   defp height(_row), do: @row_height
 
   @doc """
-  The two share bars at L (Sprint 38 C1; board 03), „Ist“ and „Soll“, off
-  the table's rows: `[{:actual, parts}, {:target, parts}]`. A part is a
-  row whose weight is above zero — its actual weight, or the target its
-  drift is measured against (`drift_target/1`) where the plan sets one —
-  with that weight, its row's colour and its width in percent of the bar.
-  Both bars take one scale: 100 %, or the larger of their sums where one
-  passes it (a plan above 100 %), so neither leaves the tile and the two
-  still compare part by part; what a bar's parts leave is its track.
+  The length of a level's tracks as a weight: the next round one over its
+  largest actual weight or target, in steps of 10 %, of 1 % where that is
+  under 10 %, and of 0.1 % under 1 %. So the note can name it, and a stroke at
+  the largest weight still stands beside the track's end.
   """
-  @spec shares([map()]) :: [{:actual | :target, [map()]}]
-  def shares(rows) do
-    bars = [
-      actual: Enum.map(rows, &{&1, &1.actual_weight}),
-      target: Enum.map(rows, &{&1, &1.has_target && drift_target(&1)})
-    ]
+  @spec scale([map()]) :: Decimal.t()
+  def scale(rows) do
+    top =
+      rows
+      |> Enum.flat_map(&[&1.actual_weight, aimed(&1)])
+      |> Figures.target_scale()
 
-    bars =
-      for {of, weights} <- bars do
-        {of,
-         for({row, %Decimal{} = weight} <- weights, Decimal.gt?(weight, 0), do: {row, weight})}
-      end
+    step =
+      Enum.find(
+        [Decimal.new("0.1"), Decimal.new("0.01")],
+        Decimal.new("0.001"),
+        &Decimal.gt?(top, &1)
+      )
 
-    scale =
-      bars
-      |> Enum.map(fn {_of, parts} ->
-        Enum.reduce(parts, Decimal.new(0), fn {_row, weight}, sum -> Decimal.add(sum, weight) end)
-      end)
-      |> Enum.max(Decimal, fn -> Decimal.new(1) end)
-      |> Decimal.max(Decimal.new(1))
-
-    for {of, parts} <- bars do
-      {of,
-       for {row, weight} <- parts do
-         %{
-           name: row_name(row),
-           color: row.color,
-           weight: weight,
-           width:
-             weight
-             |> Decimal.mult(100)
-             |> Decimal.div(scale)
-             |> Decimal.round(2)
-             |> Decimal.to_string(:normal)
-         }
-       end}
-    end
+    top |> Decimal.div(step) |> Decimal.round(0, :ceiling) |> Decimal.mult(step)
   end
+
+  # Where a row's stroke stands; a row without a target has none.
+  defp aimed(%{has_target: true} = row), do: drift_target(row)
+  defp aimed(_row), do: nil
 
   @doc """
   The target a row's drift is measured against, as the read names it in
@@ -471,12 +457,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           all = rows(allocation, level)
           unvalued = (level || allocation).unvalued_position_count
           split = split(level)
-          lines = Enum.count([unvalued > 0, split != nil], & &1)
+          over = AllocationWidget.plan_overshoot(allocation)
+          plan? = allocation.has_plan
+
+          untargeted =
+            plan? and level != nil and
+              not Enum.any?(all, &(&1.has_target or &1.drift_value != nil))
+
+          lines = Enum.count([unvalued > 0, split, over, long_note?(all)], & &1)
+
+          taken =
+            @line_height * lines + if(level, do: @level_height, else: 0) +
+              if(untargeted, do: @untargeted_height, else: 0)
 
           {rows, hidden, unlisted} =
-            fitted(allocation, level, all, Map.get(assigns.item, :full, false), lines)
-
-          plan? = allocation.has_plan
+            fitted(allocation, level, all, Map.get(assigns.item, :full, false), taken)
 
           assign(assigns,
             level: level,
@@ -487,14 +482,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             unvalued: unvalued,
             unlisted: unlisted,
             split: split,
+            over: over,
             beyond: off_target(allocation),
-            # Without a plan there is no target and no deviation to draw. The
-            # bars are of the top level, whose table is their legend, and they
-            # are of all its rows: a part left out would read as an empty one.
-            shares: if(plan? and is_nil(level), do: shares(all), else: []),
-            untargeted:
-              plan? and level != nil and
-                not Enum.any?(all, &(&1.has_target or &1.drift_value != nil)),
+            scale: scale(all),
+            untargeted: untargeted,
             plan?: plan?
           )
         else
@@ -507,8 +498,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             unvalued: 0,
             unlisted: [],
             split: nil,
+            over: nil,
             beyond: [],
-            shares: [],
+            scale: nil,
             untargeted: false,
             plan?: false
           )
@@ -541,10 +533,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <%= gettext("Actual: the category's value ÷ the value of the portfolio's holdings and cash in the view, each priced by its latest quote, as the widget “Allocation” reads it.") %>
       </:info>
       <:info>
-        <%= gettext("“Arithmetically to target” is the drift in money with its sign turned: the amount that would close the gap at today's values, muted for a drift under ±%{pp}. Display only: no order, no fees or taxes.", pp: threshold()) %>
+        <%= gettext("“≈ to target” is the drift in money with its sign turned: the amount that would close the gap at today's values. Display only: no order, no fees or taxes.") %>
       </:info>
       <:info>
-        <%= gettext("The two bars: each row's actual weight and the target its drift is measured against, in the row's colour and as wide as its weight; the table names every part, at the full size where the tile has no room for all rows.") %>
+        <%= gettext("The bar is the actual weight, the stroke the target its drift is measured against, and the lighter part between them the drift, all on the scale the note names. The widest drift stands first, whichever side it is on; the full size lists every row.") %>
       </:info>
       <:info>
         <%= gettext("A category's name opens it: its subcategories, then its securities. A security's units are the amount ÷ the unit price, in the base currency, of the date named: the price it is valued at, or its latest quote where it is not held. Without a target of its own it says “pro rata”: its share, by value, of the drift of the category it stands in, where the plan sets that one a target.") %>
@@ -552,6 +544,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       <:warning :if={@unvalued > 0} role="drift-unvalued">
         <%= ngettext("%{count} position without a value", "%{count} positions without a value", @unvalued) %>
       </:warning>
+      <:warning :if={@over} role="drift-over"><%= gettext("Σ target top level %{sum} – over 100%", sum: Format.percentage(@over)) %></:warning>
       <:shared>
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="allocation-drift-skeleton"></p>
         <p :if={@card == :error} class="hint" data-role="allocation-drift-failed">
@@ -564,27 +557,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           <%= gettext("No portfolio yet.") %>
         </p>
       </:shared>
-      <%!-- Sprint 38 C1 (board 03 „Allokation und Drift“ L; board 02,
-           rule 2): „Ist“ and „Soll“ as two share bars, each part in its
-           row's full colour and as wide as its weight. A picture of the
-           table under them, which names every part and says every figure,
-           so the bars are hidden from a screen reader. --%>
-      <div :if={@shares != []} class="drift-shares" data-role="allocation-drift-shares" aria-hidden="true">
-        <%= for {of, parts} <- @shares do %>
-          <span class="drift-shares__label"><%= share_label(of) %></span>
-          <span class="drift-share" data-role="drift-share" data-of={of}>
-            <span
-              :for={part <- parts}
-              class="drift-share__part"
-              data-role="drift-share-part"
-              data-name={part.name}
-              data-weight={Decimal.to_string(part.weight, :normal)}
-              style={"width: #{part.width}%; background: #{part.color}"}
-              title={part.name <> " " <> weight(part.weight)}
-            ></span>
-          </span>
-        <% end %>
-      </div>
       <%!-- Sprint 43 A2 (board 01 ③): the open level's line, the way back
            before the category it names. The button is described by that
            name and its weights, so a screen reader hears where it stands
@@ -600,94 +572,104 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           aria-describedby={"dashboard-allocation-drift-here" <> @uid}
           data-role="allocation-drift-back"
         ><span aria-hidden="true">‹</span> <span class="widget-drift-level__to" title={@back && @back.name}><%= if @back, do: @back.name, else: gettext("All") %></span></button>
-        <p id={"dashboard-allocation-drift-here" <> @uid} class="widget-drift-level__here" data-role="allocation-drift-here"><strong data-name-slot title={@level.name}><%= @level.name %></strong><span class="visually-hidden"> · </span><span><%= gettext("Actual") %> <%= weight(@level.actual_weight) %> · <%= gettext("Target") %> <.target row={@level} /></span></p>
+        <p id={"dashboard-allocation-drift-here" <> @uid} class="widget-drift-level__here" data-role="allocation-drift-here"><strong data-name-slot title={@level.name}><%= @level.name %></strong><span class="visually-hidden"> · </span><span><%= gettext("Actual") %> <%= Format.percentage(@level.actual_weight) %> · <%= gettext("Target") %> <%= if @level.has_target do %><%= Format.percentage(drift_target(@level)) %><% else %><.target row={@level} /><% end %></span></p>
       </div>
-      <table
-        :if={@ready and @rows != []}
-        class={["data-table widget-drift-table", @level && "widget-drift-table--level"]}
-        aria-label={@level && @level.name}
-        data-role="allocation-drift-table"
-      >
-        <thead>
-          <tr>
-            <th scope="col"><%= subject(@rows) %></th>
-            <th scope="col" class="num"><%= gettext("Actual") %></th>
-            <th scope="col" class="num"><%= gettext("Target") %></th>
-            <th scope="col" class="num"><%= gettext("Drift") %></th>
-            <th scope="col" class="num"><%= gettext("≈ to target") %></th>
-          </tr>
-        </thead>
-        <tbody>
-          <%= for row <- @rows do %>
-            <tr
-              class={row.kind == :security && "is-security"}
-              data-role="allocation-drift-row"
-              data-name={row_name(row)}
-              data-off-target={row.kind != :security and Allocation.off_target?(row)}
-            >
-              <th scope="row">
-                <span :if={@shares != []} class="drift-swatch" data-role="drift-swatch" style={"background: #{row.color}"} aria-hidden="true"></span><button
-                  :if={row.opens}
-                  type="button"
-                  id={opener_id(@uid, row.opens)}
-                  class="widget-drift-open"
-                  phx-click="open_drift_category"
-                  phx-value-item={@uid}
-                  phx-value-category-id={row.opens}
-                  title={row_name(row)}
-                  data-role="allocation-drift-open"
-                  data-keep-scroll
-                ><span class="widget-drift-open__name" data-name-slot><%= row_name(row) %></span><span class="widget-drift-open__mark" aria-hidden="true">›</span></button><%= if row.kind == :security do %><span class="widget-drift-security"><span class="widget-drift-security__name" data-name-slot title={row.name}><%= row.name %></span><SecurityNames.twin_id tag={row.twin_id} /></span><% else %><%= if is_nil(row.opens), do: row_name(row) %><% end %>
-              </th>
-              <td class="num" data-role="drift-actual"><%= weight(row.actual_weight) %></td>
-              <td class="num" data-role="drift-target"><.target row={row} /></td>
-              <td class="num">
-                <span class="widget-drift-table__drift">
-                  <span :if={row.drift_weight && row.kind != :security} class="drift-bar" aria-hidden="true">
-                    <span
-                      class={["drift-bar__fill", side(row.drift_weight)]}
-                      style={"width: #{bar_width(row.drift_weight, @rows)}%"}
-                    >
-                    </span>
-                  </span>
-                  <span class={sign_class(row.drift_weight)} data-role="drift-points"><%= if row.drift_weight do %><%= points(row.drift_weight) %><% else %><span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No drift: the plan sets no target") %></span><% end %></span>
-                </span>
-              </td>
-              <td class="num widget-drift-table__to-target" data-role="allocation-drift-arithmetic"><.quantity :if={row.kind == :security && row.quantity} row={row} /><.arithmetic :if={row.kind != :security && row.drift_value} row={row} currency={@card.allocation.base_currency} /></td>
-            </tr>
-            <tr :if={row.kind == :security && row.drift_value} class="widget-drift-table__under">
-              <td colspan="5"><.hint_line row={row} currency={@card.allocation.base_currency} /></td>
-            </tr>
-          <% end %>
-        </tbody>
-      </table>
+      <div :if={@ready and @rows != []} class="drift-list" data-role="allocation-drift-table">
+        <Figures.entries
+          id={"allocation-drift-rows" <> @uid}
+          label={if @level, do: @level.name, else: Widgets.title("allocation_drift")}
+          name_label={subject(@rows)}
+          entries={@rows}
+          entry_id={&row_id/1}
+          name={&row_name/1}
+          table_from={0}
+          press={&opener(&1, @uid)}
+          entry_attrs={&row_attrs/1}
+        >
+          <:column :let={row} label={Format.head(gettext("Actual"), :percent)} role="drift-actual"><%= Format.percent(row.actual_weight) %></:column>
+          <:column :let={row} label={Format.head(gettext("Target"), :percent)} role="drift-target"><.target row={row} /></:column>
+          <:column :let={row} label={Format.head(gettext("Drift"), :points)} lead role="drift-points"><.drift row={row} /></:column>
+          <:column :let={row} label={Format.head(gettext("≈ to target"), @card.allocation.base_currency)} role="drift-to-target"><Figures.whole_amount :if={row.drift_value} value={Decimal.negate(row.drift_value)} signed /></:column>
+          <:note :let={row} given={&(&1.kind != :security)}><Figures.target_bar value={row.actual_weight} target={aimed(row)} scale={@scale} difference /></:note>
+          <:note :let={row} given={&hinted?/1}><.hint_line row={row} currency={@card.allocation.base_currency} /></:note>
+        </Figures.entries>
+      </div>
       <%!-- What the tile has no room for is counted, never cut; the full
            size draws every row. --%>
       <p :if={@hidden > 0} class="hint widget-drift-rest" data-role="allocation-drift-rest">
         <span><%= ngettext("%{shown} of %{count} row", "%{shown} of %{count} rows", @count, shown: @count - @hidden) %></span>
         <.link :if={Map.get(@item, :full_href)} patch={@item.full_href}><%= gettext("Show all rows") %></.link>
       </p>
-      <p :if={@unlisted != []} class="hint widget-drift-hint widget-drift-unlisted" data-role="allocation-drift-unlisted" title={Enum.map_join(@unlisted, ", ", &(&1.name <> " " <> points(&1.drift_weight)))}><span><%= gettext("Not listed here, at ±%{pp} or more:", pp: threshold()) %></span> <span data-name-slot><%= hd(@unlisted).name %></span> <span class={["num", sign_class(hd(@unlisted).drift_weight)]}><%= points(hd(@unlisted).drift_weight) %></span><span :if={length(@unlisted) > 1}> · <%= ngettext("%{count} more", "%{count} more", length(@unlisted) - 1) %></span></p>
+      <p :if={@unlisted != []} class="hint widget-drift-hint widget-drift-unlisted" data-role="allocation-drift-unlisted" title={Enum.map_join(@unlisted, ", ", &(&1.name <> " " <> Format.signed_points(&1.drift_weight)))}><span><%= gettext("Not listed here, at ±%{pp} or more:", pp: threshold()) %></span> <span data-name-slot><%= hd(@unlisted).name %></span> <span class="num"><%= Format.signed_points(hd(@unlisted).drift_weight) %></span><span :if={length(@unlisted) > 1}> · <%= ngettext("%{count} more", "%{count} more", length(@unlisted) - 1) %></span></p>
       <%!-- Why the amounts below a category can point the other way than its
            own: the plan's targets do not add up (the editor says so too). --%>
       <p :if={@split} class="hint widget-drift-hint" data-role="allocation-drift-split"><%= gettext("In the plan the subcategories' targets add up to %{sum}, not to %{target}.", @split) %></p>
       <%!-- A level the plan does not reach: why its columns hold dashes. --%>
       <p :if={@untargeted} class="hint widget-drift-hint" data-role="allocation-drift-untargeted"><%= gettext("The plan sets no target on this level, so there is no drift here.") %></p>
-      <%!-- ADR-0023: arithmetic, display only, said once, on every level. --%>
-      <p :if={Enum.any?(@rows, & &1.drift_value)} class="hint widget-drift-hint" data-role="allocation-drift-note"><%= gettext("≈ to target: display only, no order") %><%= if Enum.any?(@rows, &Map.get(&1, :share?)) do %>. <%= gettext("“pro rata”: no target of its own, a share of the category's drift by value") %><% end %></p>
+      <%!-- What the bars show and from where on a drift is bold; and, on every
+           level with an amount, ADR-0023's sentence, said once. --%>
+      <p :if={@ready and note(@rows, @scale) != []} class="hint widget-drift-hint" data-role="allocation-drift-note"><%= Enum.join(note(@rows, @scale), " ") %></p>
     </Widget.frame>
     """
   end
 
-  attr(:row, :map, required: true)
-  attr(:currency, :string, required: true)
+  defp row_id(%{kind: kind, id: id}), do: "#{kind}#{id && "-#{id}"}"
 
-  # A row's amount in the „≈ zum Soll“ column; its name for a screen
-  # reader, so the cell reads as the line under the table does.
-  defp arithmetic(assigns) do
-    ~H"""
-    <span data-role="drift-arithmetic" data-name={row_name(@row)}><span class="visually-hidden"><%= row_name(@row) %> ≈ </span><span class="num"><%= corrective(@row) %></span><small> <%= @currency %></small></span>
-    """
+  # What a category's name is where something is below it: the button that
+  # opens its level.
+  defp opener(%{opens: nil}, _uid), do: nil
+
+  defp opener(row, uid) do
+    %{
+      "id" => opener_id(uid, row.opens),
+      "phx-click" => "open_drift_category",
+      "phx-value-item" => uid,
+      "phx-value-category-id" => row.opens,
+      "title" => row_name(row),
+      "data-role" => "allocation-drift-open",
+      "data-keep-scroll" => true
+    }
+  end
+
+  defp row_attrs(row) do
+    %{
+      "data-role" => "allocation-drift-row",
+      "data-kind" => row.kind,
+      "data-name" => row_name(row),
+      "data-off-target" => row.kind != :security and Allocation.off_target?(row)
+    }
+  end
+
+  # A security's line under its figures: what its amount was computed with, or
+  # the identifier that tells it from one of the same name.
+  defp hinted?(%{kind: :security} = row), do: row.drift_value != nil or row.twin_id != nil
+  defp hinted?(_row), do: false
+
+  defp note(rows, scale) do
+    weighed = Enum.reject(rows, &(&1.kind == :security))
+
+    [
+      weighed != [] && scale_note(scale, Enum.any?(weighed, & &1.has_target)),
+      Enum.any?(weighed, & &1.drift_weight) &&
+        gettext("Bold from %{pp}.", pp: threshold()),
+      Enum.any?(rows, & &1.drift_value) && gettext("Display only, no order."),
+      Enum.any?(rows, &Map.get(&1, :share?)) &&
+        gettext("“pro rata”: no target of its own, a share of the category's drift by value.")
+    ]
+    |> Enum.filter(& &1)
+  end
+
+  # The bars' sentence and the one on a share of the category's drift together
+  # are a third line of the note.
+  defp long_note?(rows),
+    do: Enum.any?(rows, &(&1.kind != :security)) and Enum.any?(rows, &Map.get(&1, :share?))
+
+  defp scale_note(scale, aimed?) do
+    top = scale |> Decimal.mult(100) |> Format.plain_exact() |> Format.in_percent()
+
+    if aimed?,
+      do: gettext("Bar actual, stroke target, scale 0 to %{top}.", top: top),
+      else: gettext("Bar actual, scale 0 to %{top}.", top: top)
   end
 
   attr(:row, :map, required: true)
@@ -695,27 +677,26 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # A row's target, a dash a screen reader hears as „Kein Ziel“ without one.
   defp target(assigns) do
     ~H"""
-    <%= if @row.has_target do %><%= weight(drift_target(@row)) %><% else %><span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No target") %></span><% end %>
+    <%= if @row.has_target do %><%= Format.percent(drift_target(@row)) %><% else %><span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No target") %></span><% end %>
     """
   end
 
   attr(:row, :map, required: true)
 
-  # A security's quantity to its target: the read's `rebalance_quantity`
-  # with its sign turned, as its amount is.
-  defp quantity(assigns) do
+  defp drift(assigns) do
     ~H"""
-    <span data-role="drift-quantity" data-name={@row.name}><span class="visually-hidden"><%= @row.name %> </span><span class="num"><%= units(@row.quantity) %></span><small> <%= gettext("units") %></small></span>
+    <%= if @row.drift_weight do %><%= Format.signed_percent(@row.drift_weight) %><% else %><span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No drift: the plan sets no target") %></span><% end %>
     """
   end
 
   attr(:row, :map, required: true)
   attr(:currency, :string, required: true)
 
-  # The line under a security's row: what its quantity was computed with.
+  # A security's quantity to its target, the read's `rebalance_quantity` with
+  # its sign turned, as its amount is, and what it was computed with.
   defp hint_line(assigns) do
     ~H"""
-    <span data-role="allocation-drift-hint" data-name={@row.name}><span class="visually-hidden"><%= @row.name %> </span><span :if={@row.share?} data-role="drift-share-mark"><%= gettext("pro rata") %> · </span><span>≈ <span class="num"><%= corrective(@row) %></span> <%= @currency %></span> <%= if @row.quantity do %><span>· <%= gettext("price") %> <span class="num"><%= Format.stored_figure(@row.unit_price) %></span> <%= @currency %></span> <span><%= gettext("of %{date}", date: Format.date(@row.price_date)) %></span><% else %><span>· <%= if @row.price_date, do: gettext("no exchange rate"), else: gettext("no price") %></span><% end %></span>
+    <span class="drift-hint" data-role="allocation-drift-hint" data-name={@row.name}><SecurityNames.twin_id tag={@row.twin_id} /><%= if @row.drift_value do %><span :if={@row.share?} data-role="drift-share-mark"><%= gettext("pro rata") %> · </span><%= if @row.quantity do %><span data-role="drift-quantity">≈ <%= units(@row.quantity) %> <%= gettext("units") %></span> <span>· <%= gettext("price") %> <%= Format.stored_figure(@row.unit_price) %> <%= @currency %></span> <span><%= gettext("of %{date}", date: Format.date(@row.price_date)) %></span><% else %><span><%= if @row.price_date, do: gettext("no exchange rate"), else: gettext("no price") %></span><% end %><% end %></span>
     """
   end
 
@@ -744,14 +725,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
 
   # The footer's parts, of which a short line leaves out the last: the
   # portfolio where there are several (MO4; its weights are not the ones of a
-  # tile beside it that reads them all), the plan, the rows off target, the
-  # view and what the targets are measured against.
+  # tile beside it that reads them all), the rows off target (#1358: behind the
+  # plan's name they were out of sight on a narrow tile), the plan, the view and
+  # what the targets are measured against.
   defp foot(card, plan?, beyond, scope_label) do
     for {_role, part} = named <- [
           portfolio:
             card.portfolio_name && gettext("Portfolio %{name}", name: card.portfolio_name),
-          basis: basis_line(card, plan?),
           count: plan? && count_line(beyond),
+          basis: basis_line(card, plan?),
           view: scope_label,
           portion: plan? && portion(card.allocation)
         ],
@@ -771,13 +753,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # The rows of the level that are drawn, how many are not, and the
   # categories off target nobody would see: naming those takes a line, which
   # may take a row.
-  defp fitted(allocation, level, all, full?, lines) do
-    {rows, hidden} = drawn(all, full?, lines)
+  defp fitted(allocation, level, all, full?, taken) do
+    {rows, hidden} = drawn(all, full?, taken)
 
     if unlisted(allocation, level, rows) == [] do
       {rows, hidden, []}
     else
-      {rows, hidden} = drawn(all, full?, lines + 1)
+      {rows, hidden} = drawn(all, full?, taken + @line_height)
       {rows, hidden, unlisted(allocation, level, rows)}
     end
   end
@@ -819,12 +801,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     if cash_beside?(allocation) do
       gettext(
         "Σ target top level %{sum}: category targets and their drift against the allocated portion, the cash target as entered",
-        sum: weight(sum)
+        sum: Format.percentage(sum)
       )
     else
       gettext(
         "Σ target top level %{sum}: target and drift against the allocated portion",
-        sum: weight(sum)
+        sum: Format.percentage(sum)
       )
     end
   end
@@ -838,61 +820,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
 
   defp cash_beside?(_allocation), do: false
 
-  defp share_label(:actual), do: gettext("Actual")
-  defp share_label(:target), do: gettext("Target")
-
   defp row_name(%{name: :cash}), do: gettext("Cash")
   defp row_name(%{name: name}), do: name
 
-  defp weight(%Decimal{} = value), do: Format.percentage(value)
-  defp weight(_none), do: "—"
-
-  @doc "A drift in signed percentage points, in the sign every figure has (`Format`)."
-  @spec points(Decimal.t()) :: String.t()
-  def points(drift_weight), do: Format.signed_points(drift_weight)
-
-  @doc """
-  The amount that would close a row's gap (ADR-0023's arithmetic): its
-  `drift_value` with the sign turned, signed, two places; the privacy
-  mode's mask while it is on (`PortfolixirWeb.Format.signed_decimal/3`),
-  so it is rendered, never concatenated.
-  """
-  @spec corrective(map()) :: String.t() | struct()
-  def corrective(row), do: Format.signed_decimal(Decimal.negate(row.drift_value), 2)
-
-  # `corrective/1` for a quantity: its sign turned, six decimals at most and
+  # A quantity to target (ADR-0023): its sign turned, six decimals at most and
   # no zeros after the last (ADR-0016), masked with the amounts.
   defp units(quantity) do
     shown = quantity |> Decimal.negate() |> Decimal.round(@quantity_places) |> Decimal.normalize()
     Format.signed_decimal(shown, max(0, -shown.exp))
-  end
-
-  defp side(drift_weight),
-    do: if(Decimal.compare(drift_weight, 0) == :lt, do: "is-under", else: "is-over")
-
-  defp bar_width(drift_weight, rows) do
-    worst =
-      rows
-      |> Enum.filter(& &1.drift_weight)
-      |> Enum.map(&Decimal.abs(&1.drift_weight))
-      |> Enum.max(Decimal, fn -> Decimal.new(0) end)
-
-    if Decimal.compare(worst, 0) == :gt do
-      drift_weight
-      |> Decimal.abs()
-      |> Decimal.div(worst)
-      |> Decimal.mult(@bar_reach)
-      |> Decimal.round(1)
-      |> Decimal.to_string(:normal)
-    else
-      "0"
-    end
-  end
-
-  # As „Abseits des Ziels“ colours it (#1149): an underweight drift as
-  # displayed is negative; an overweight one keeps the text colour, its
-  # sign and the bar's side say the direction.
-  defp sign_class(value) do
-    if Format.displayed_percent_sign(value) == :negative, do: "is-negative", else: nil
   end
 end

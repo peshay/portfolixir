@@ -152,16 +152,13 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
            ]
   end
 
-  # A share bar's part takes its colour inline and is named here.
-  @inline_marks ~w(.drift-share__part)
-
   # User story (WCAG 1.4.11; the chart language's rule for contrast themes):
   # As the operator whose system forces its own colours,
   # I want each dot, legend swatch and share that only a background draws to
   # keep its colour,
   # so that no data vanishes from a plot.
   test "a mark painted by a background keeps it under forced colours", %{region: region} do
-    assert unforced(region, @inline_marks) == []
+    assert unforced(region) == []
   end
 
   test "the check names a mark forced colours would erase" do
@@ -173,7 +170,7 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
     }
     """
 
-    assert unforced(css, [".attack-inline"]) == [".attack-inline", ".attack-swatch"]
+    assert unforced(css) == [".attack-swatch"]
   end
 
   # The tokens `outside` defines although `region` does.
@@ -247,9 +244,9 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
   end
 
   # The marks of `css` (each rule painting a background or a shadow, by its
-  # first class, and `inline`) that no `forced-color-adjust: none` under
+  # first class) that no `forced-color-adjust: none` under
   # `forced-colors: active` keeps.
-  defp unforced(css, inline) do
+  defp unforced(css) do
     marks =
       for {selector, property, _value} <- Stylesheet.declarations(css),
           property in ~w(background background-color box-shadow),
@@ -268,6 +265,6 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
           part <- String.split(selector, ","),
           do: String.trim(part)
 
-    (marks ++ inline) |> Enum.uniq() |> Enum.reject(&(&1 in kept)) |> Enum.sort()
+    marks |> Enum.uniq() |> Enum.reject(&(&1 in kept)) |> Enum.sort()
   end
 end

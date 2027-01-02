@@ -457,13 +457,13 @@ loss, a warning as one line rather than a box, and a footer of one line.
   with the IRR, the net inflows and the end value beside it and the
   return's course in percent under them, at XL (the template's) the stacked
   chart by category, whose full size opens the section at the level
-  Categories in value. **Allocation and drift** shows actual and target as
-  two share bars, each part in its category's colour, and under them each
-  top-level category of the steering tree and cash with its actual and
-  target weight, its drift, with a bar where the widget is wide enough,
-  and, in the column "≈ to target", the amount that would close the gap,
-  muted for a drift under ±5 pp ("display only, no order"): the drift in money with its sign turned (ADR-0023), never an
-  order; a category opens in place, down to its securities
+  Categories in value. **Allocation and drift** lists each
+  top-level category of the steering tree and cash, the widest drift first,
+  with its actual and target weight, its drift, bold from ±5 pp on, and, in
+  the column "≈ to target", the amount that would close the gap ("Display
+  only, no order."): the drift in money with its sign turned (ADR-0023),
+  never an order; under each a bar for the actual weight, with a stroke at
+  the target and the drift as the lighter part between them; a category opens in place, down to its securities
   ([below](#a-category-opened-in-place)); the plan it measures against is
   the footer's line;
   "Edit targets →" opens the plan editor on the classification's page,
@@ -709,9 +709,9 @@ the dashboard (Sprint 43; ADR-0062's amendment of 2026-12-31, point 4).
   category with its actual and target weight.
 - **Back.** "‹ All", or "‹" with the category above, leads up one level. The
   page stands where it stood, with the focus on the category you left.
-- **A security's row** gives in "≈ to target" the units that would close the
-  gap, and under it what they rest on: the amount, the price of one unit in
-  the base currency and the date of that price. A plus is under the target,
+- **A security's row** gives in "≈ to target" the amount that would close the
+  gap, and under it the units that are and what they rest on: the price of one
+  unit in the base currency and the date of that price. A plus is under the target,
   a minus over it. Units × price is the amount, but for rounding. With
   **pro rata** in front, the security has no target of its own, and the
   amount is its share, by value, of the category's drift. Without a price
@@ -736,10 +736,9 @@ the dashboard (Sprint 43; ADR-0062's amendment of 2026-12-31, point 4).
   only, no order". Nothing on it creates, stores or sends one, and no fees or taxes
   are in it.
 - **What a tile has no room for is counted.** A tile draws whole rows only,
-  up to eight categories or four securities with their line: "4 of 12 rows",
+  up to six categories or four securities with their line: "4 of 12 rows",
   and **Show all rows** opens the [full size](#the-full-size) with every
-  row. At the top level cash always keeps its row, and the two bars draw
-  every row, also one the tile leaves out. The footer counts the rows at ±5 pp or more on every level of the
+  row. At the top level cash always keeps its row. The footer counts the rows at ±5 pp or more on every level of the
   tree, whichever level is open.
 - **Nothing is remembered.** Which level is open is never stored: a page
   opened anew starts at the top, and two of the widget on one dashboard open
