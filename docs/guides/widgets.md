@@ -687,8 +687,11 @@ the low so far. Not a forecast, no price target.
 
 `sale_review` · sizes L, Row
 
-The five most recently closed trades with their results, FIFO across every
-depot, in EUR; what the list leaves out stands as one line in the footer:
+The five most recently closed trades, FIFO across every depot: each with the
+day it was sold and the days it was held, its gain in EUR and in percent, and
+its return a year (**p. a.**), which stands only from 365 days of holding. A
+trade leads to its security's tab Trades. What the list leaves out stands as
+one line in the footer:
 at **L** in brief words, each reason's count in their tooltip and the
 whole note for a screen reader, which names where a missing rate is
 fetched: under Accounts & depots, "Exchange rates". **Row** draws the same list across the full
@@ -1502,23 +1505,23 @@ its gain until it is opened. The five newest trades alone are "Sale review".
 
 `sale_hindsight` · sizes Row
 
-How each sold security moved after its sale, a row per sale of every
-portfolio, the newest first: the price on the day of the sale, then the
-move after 1, 3 and 12 months and to date. **What the moves are compared
+How each sold security moved after its sale, an entry per sale of every
+portfolio, the newest first: the move after 1, 3 and 12 months and to date,
+and the day of the sale. **What the moves are compared
 with is the widget's own choice**: nothing, a fixed rate a year, a
 security, or the follow-on purchase, the buys the money went into. Under
-a comparison each span leads with the difference, for two returns in
-percentage points (pp), and has the two moves
-under it, and every amount is in EUR. The choice is kept while the page is
+a comparison each span is the difference, for two returns in percentage
+points (pp), and every amount is in EUR. **A press on a sale opens it**: the
+quantity, the booked price, the close it starts from, and the two moves
+behind each difference. The choice is kept while the page is
 open, never stored and not in the address, and two widgets side by side can
 compare with two things. It opens with the first security marked as a
 benchmark, or with nothing.
-Ten rows, then **Show all**; a line under the table explains the marks a
-span can carry. A span that has not ended says "running"; without a price
-on the day of the sale or in the 7 days before it says "no start close"
-instead. No sum and no ranking: a move after a sale is a figure,
+Ten sales, then **Show all**. A span that has not ended is a dash, and the
+opened sale says until when it runs; without a price on the day of the sale
+or in the 7 days before it says "no start close" instead. No sum and no ranking: a move after a sale is a figure,
 not a verdict. It takes no period and no view. **Row** only; on a phone
-the four spans of a sale stand two by two.
+a sale is its name and the move after 3 months until it is opened.
 
 **Source:**
 

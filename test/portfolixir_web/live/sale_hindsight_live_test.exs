@@ -16,7 +16,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, node!: 2, text: 1, text: 2, text: 3, texts: 2, texts: 3]
+    only: [attribute: 3, document: 1, text: 1, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
@@ -32,12 +32,17 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   # The section's nodes, read once for several looks at one state.
   defp section(view), do: view |> element("#detail-sale-hindsight") |> document()
 
-  defp row(sale), do: "tr[data-role='hindsight-row'][data-sale='#{sale.id}']"
-  defp detail(sale), do: "tr[data-role='hindsight-detail'][data-sale='#{sale.id}']"
-  defp span(sale, label), do: "#{row(sale)} td[data-span='#{label}']"
+  # A sale's entry, one of its columns by the head's words, and what a span is
+  # made of in the opened entry.
+  defp entry(sale), do: "#detail-sale-hindsight-sales-#{sale.id}"
+  defp column(sale, label), do: "#{entry(sale)} > td[data-label='#{label}']"
+  defp detail(sale), do: "#{entry(sale)} > .entries__detail"
 
-  # The figure a span leads with, as the screen reads it.
-  defp lead(view, sale, label), do: view |> section() |> text(span(sale, label) <> " .hs-lead")
+  defp span(sale, label),
+    do: "#{detail(sale)} [data-role='hindsight-spans'] [data-span='#{label}']"
+
+  # A column's figure, as the screen reads it.
+  defp lead(view, sale, label), do: view |> section() |> text(column(sale, label))
 
   defp api_row(params, sale) do
     "/api/v1/sales/hindsight"
@@ -55,8 +60,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   # The API's block of the follow-on purchase of one sale (ADR-0057).
   defp api_block(sale), do: api_row(%{"include" => "reinvestment"}, sale)["reinvestment"]
 
-  defp percent(string), do: string |> Decimal.new() |> Format.signed_percentage()
-  defp points(string), do: string |> Decimal.new() |> Format.signed_points()
+  defp percent(string), do: string |> Decimal.new() |> Format.signed_percent()
   defp money(string), do: string |> Decimal.new() |> Format.decimal(2)
   defp signed_money(string), do: string |> Decimal.new() |> Format.signed_decimal(2)
 
@@ -196,27 +200,29 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     }
   end
 
-  # User story (V3, I18 modes 1 and 2, FR-50; board 03 pick C):
+  # User story (V3, I18 modes 1 and 2, FR-50; the form is ADR-0062's third
+  # amendment of 2027-01-01, points 2 and 3):
   # As the operator on one security's page,
-  # I want a section "After the sale" under its closed trades with one row per
-  # sale booking and its four spans, each with every figure,
-  # so that I see what each sale missed without a click and without asking
-  # the agent.
+  # I want a section "After the sale" under its closed trades with an entry per
+  # sale booking, its four spans in columns and what each is made of when I open
+  # the sale,
+  # so that I see what each sale missed at any width without asking the agent.
   #
   # Acceptance criteria:
   # - /securities/:id?tab=trades carries the section under the closed trades
   #   with an h3 heading, only that security's sales (a sale with no matched buy
-  #   too), and no security column.
-  # - With the flagged benchmark chosen, a span reads the difference over
-  #   "security vs. benchmark", and the difference is the API's for the
-  #   same request (benchmark=security:<id>), to the displayed digit, in
-  #   percentage points, as a difference of two returns is no percentage.
-  # - A span that has not ended reads "running" over "until <date>"; a
-  #   span the read cannot measure reads its reason ("no start close") with
-  #   the long reason as the cell's title.
-  # - The ⓘ carries the computation basis; the legend names what the lead
-  #   figure is and that distributions are not included.
-  test "the Trades tab shows one row per sale with its four spans, as the API answers",
+  #   too), each by its day, and no column for the security.
+  # - With the flagged benchmark chosen, a span reads the difference, which is
+  #   the API's for the same request (benchmark=security:<id>), to the displayed
+  #   digit, in percentage points, as a difference of two returns is no
+  #   percentage; the unit stands in the head. The opened sale has the two
+  #   returns, the quantity, the booked price and the start close.
+  # - A span that has not ended is a dash that says until when it runs; one the
+  #   read cannot measure is a dash with the long reason. The opened sale has
+  #   both in words.
+  # - The ⓘ carries the computation basis; the section names what the spans are
+  #   and that distributions are not included.
+  test "the Trades tab shows an entry per sale with its four spans, as the API answers",
        %{conn: conn} do
     %{sold: sold, sale: sale, bench: bench} = world = world()
     compared = "&hindsight=security&hindsight_benchmark=#{bench.id}"
@@ -226,15 +232,28 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert has_element?(view, "#detail-tab-panel-trades #detail-sale-hindsight")
     section = section(view)
     assert text(section, "h3") == "After the sale"
-    assert sales(section) == [Integer.to_string(sale.id)]
-    assert Floki.find(section, "[data-role='hindsight-name']") == []
+    assert sales(section) == ["detail-sale-hindsight-sales-#{sale.id}"]
+    assert text(section, entry(sale) <> " .entries__plain") == Format.date(sale.date)
+
+    assert texts(section, "thead th") ==
+             ["Sale", "1M pp", "3M pp", "12M pp", "To date pp"]
+
+    assert text(section, "[data-role='hindsight-measure']") == "Difference to the benchmark"
 
     api = api_span("security:#{bench.id}", sale, "1m")
-    assert text(section, span(sale, "1m") <> " .hs-lead") == points(api["difference"])
-    assert text(section, span(sale, "1m") <> " .hs-lead") == "+8.0\u00A0pp"
+    assert text(section, column(sale, "1M pp")) == percent(api["difference"])
+    assert text(section, column(sale, "1M pp")) == "+8.0"
 
-    assert text(section, span(sale, "1m") <> " .stat__sub") ==
-             "#{percent(api["security"]["return"])} vs. #{percent(api["benchmark"]["return"])}"
+    assert span_figures(section, sale, "1m") == %{
+             "Security %" => percent(api["security"]["return"]),
+             "Benchmark %" => percent(api["benchmark"]["return"])
+           }
+
+    assert facts(section, sale) == [
+             {"Quantity", "10"},
+             {"Price EUR", "101.50"},
+             {"Start close EUR", "100.00"}
+           ]
 
     assert text(section, "[data-role='hindsight-info'] p") =~
              "One row per sale booking, not per FIFO lot"
@@ -245,21 +264,39 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     {:ok, view, _html} = live(conn, tab(world.recent_fund) <> compared)
     section = section(view)
     until = Format.date(Date.shift(world.recent_day, month: 1))
-    assert text(section, span(world.recent, "1m") <> " .hs-lead") == "running"
-    assert text(section, span(world.recent, "1m") <> " .stat__sub") == "until #{until}"
+
+    assert attribute(section, column(world.recent, "1M pp") <> " [title]", "title") ==
+             "running until #{until}"
+
+    assert text(section, span(world.recent, "1m")) == "1M running until #{until}"
 
     {:ok, view, _html} = live(conn, tab(world.bare) <> compared)
     section = section(view)
-    assert sales(section) == [Integer.to_string(world.unpriced.id)]
-    assert text(section, span(world.unpriced, "1m")) =~ "no start close"
+    assert sales(section) == ["detail-sale-hindsight-sales-#{world.unpriced.id}"]
+    assert text(section, span(world.unpriced, "1m")) == "1M no start close"
 
-    assert attribute(section, span(world.unpriced, "1m"), "title") ==
+    assert attribute(section, column(world.unpriced, "1M pp") <> " [title]", "title") ==
              "No close on the sale day and none in the 7 days before"
+
+    assert {"Start close EUR", "no start close"} in facts(section, world.unpriced)
+  end
+
+  # What a span is made of in the opened sale: `%{its name => its figure}`.
+  defp span_figures(section, sale, label) do
+    for cell <- Floki.find(section, span(sale, label) <> " [data-label]"),
+        into: %{},
+        do: {cell |> Floki.attribute("data-label") |> hd(), text(cell)}
+  end
+
+  # The opened sale's own figures by name, in order.
+  defp facts(section, sale) do
+    for fact <- Floki.find(section, "#{detail(sale)} [data-role='hindsight-facts'] > div"),
+        do: {text(fact, "dt"), text(fact, "dd")}
   end
 
   # The sales the section lists, in its order.
   defp sales(section),
-    do: Floki.attribute(section, "tr[data-role='hindsight-row']", "data-sale")
+    do: Floki.attribute(section, "tr[data-role='entry']", "id")
 
   # User story (V3; board 03 ①, the chooser as query state):
   # As the operator comparing a sale with something else,
@@ -269,11 +306,12 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   # mistyped is named, not computed and not a crash.
   #
   # Acceptance criteria:
-  # - "None" reads each span's own price return, as the API does without
-  #   a benchmark.
+  # - "None" reads each span's own price return in percent, as the API does
+  #   without a benchmark, and the opened sale does not repeat it.
   # - "Fixed rate" opens the rate field; submitting "2.5 %" patches the
   #   address, which keeps its tab, with the rate as typed and each span reads
-  #   the difference the API answers for benchmark=rate:0.025.
+  #   the difference the API answers for benchmark=rate:0.025, made of the
+  #   security's return and the rate's.
   # - A misspelled rate is named in an alert beside the field; the spans
   #   keep the security's own return.
   test "the chooser compares with none, a fixed rate and a flagged security", %{conn: conn} do
@@ -289,8 +327,9 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     choose(view, "None")
     assert_patch(view, "#{here}&hindsight=none")
     own = api_span(nil, sale, "3m")
-    assert lead(view, sale, "3m") == percent(own["security"]["return"])
-    assert lead(view, sale, "3m") == "+20.0%"
+    assert lead(view, sale, "3M %") == percent(own["security"]["return"])
+    assert lead(view, sale, "3M %") == "+20.0"
+    assert view |> section() |> Floki.find(span(sale, "3m")) == []
 
     choose(view, "Fixed rate")
     assert_patch(view, "#{here}&hindsight=rate")
@@ -298,12 +337,18 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     type_rate(view, "2.5 %")
     assert_patch(view, "#{here}&hindsight=rate&hindsight_rate=2.5+%25")
     rated = api_span("rate:0.025", sale, "3m")
-    assert lead(view, sale, "3m") == points(rated["difference"])
+    assert lead(view, sale, "3M pp") == percent(rated["difference"])
+
+    assert view |> section() |> span_figures(sale, "3m") == %{
+             "Security %" => percent(rated["security"]["return"]),
+             "Fixed rate %" => percent(rated["benchmark"]["return"])
+           }
+
     refute has_element?(view, "[data-role='hindsight-rate-error']")
 
     type_rate(view, "2,5x")
     assert has_element?(view, "[data-role='hindsight-rate-error'][role='alert']")
-    assert lead(view, sale, "3m") == percent(own["security"]["return"])
+    assert lead(view, sale, "3M %") == percent(own["security"]["return"])
 
     choose(view, "Security")
 
@@ -313,7 +358,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
 
     assert_patch(view, "#{here}&hindsight=security&hindsight_benchmark=#{bench.id}")
     by_bench = api_span("security:#{bench.id}", sale, "3m")
-    assert lead(view, sale, "3m") == points(by_bench["difference"])
+    assert lead(view, sale, "3M pp") == percent(by_bench["difference"])
   end
 
   # User story (closing act, UAT persona on V3):
@@ -375,7 +420,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert has_element?(view, "[data-role='hindsight-compare'] a.is-active", "Fixed rate")
     assert has_element?(view, "input[name='rate'][value='3']")
     rated = api_span("rate:0.03", sale, "1m")
-    assert lead(view, sale, "1m") == points(rated["difference"])
+    assert lead(view, sale, "1M pp") == percent(rated["difference"])
 
     render_patch(view, "#{here}&hindsight=rate&hindsight_rate=1e999")
     assert has_element?(view, "[data-role='hindsight-rate-error'][role='alert']")
@@ -395,14 +440,14 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   #
   # Acceptance criteria:
   # - In German the section reads "Nach dem Verkauf", the chooser
-  #   "Vergleich: Ohne · Fester Zins · Wertpapier", the spans "1M · 3M ·
-  #   12M · Bis heute", a running span "läuft", a missing start "kein
+  #   "Vergleich: Ohne · Fester Zins · Wertpapier", the heads "1M Pp · 3M Pp ·
+  #   12M Pp · Bis heute Pp", a running span "läuft", a missing start "kein
   #   Startkurs".
   # - No verdict word appears in the section: too early, too late, right,
   #   wrong, mistake, missed out, better, worse (nor their German).
   # - Mode 3 (R3, ADR-0057 §5), in English and in German, carries none
-  #   either, and speaks German: „Anschlusskauf“, „Angelegt“, „behalten“,
-  #   „gewechselt“, „Erlös angelegt in“, „Keine Anschlusskäufe gefunden“.
+  #   either, and speaks German: „Anschlusskauf“, „Angelegt“, „Keine
+  #   Anschlusskäufe gefunden“.
   test "the section speaks German and carries no verdict", %{conn: conn} do
     world = world()
     switch = switch_world()
@@ -414,7 +459,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert text(german, "[data-role='hindsight-compare']") =~
              "Vergleich Ohne Fester Zins Wertpapier Anschlusskauf"
 
-    assert text(german, "thead") =~ "1M 3M 12M Bis heute"
+    assert text(german, "thead") == "Verkauf 1M Pp 3M Pp 12M Pp Bis heute Pp"
     assert text(german, span(world.recent, "3m")) =~ "läuft"
     refute_verdict(german)
 
@@ -423,12 +468,9 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     refute_verdict(german)
 
     german = shown.(tab(switch.sold) <> "&hindsight=reinvestment&locale=de")
-    assert text(german, "thead") =~ "Angelegt 1M 3M 12M Bis heute"
-    one = text(german, span(switch.sale, "1m"))
-    assert one =~ "behalten" and one =~ "gewechselt" and one =~ "Steuern zugerechnet"
-
-    assert text(german, detail(switch.sale), sep: "") =~
-             "Erlös angelegt in: Synthetic Next Fund, gekauft 20.01.2025 (5 Tage nach dem Verkauf)"
+    assert text(german, "thead") == "Verkauf 1M EUR 3M EUR 12M EUR Bis heute EUR"
+    assert text(german, detail(switch.sale) <> " [data-role='hindsight-facts']") =~ "Angelegt EUR"
+    assert text(german, detail(switch.sale) <> " [data-role='hindsight-buys']") =~ "20.01.2025"
 
     assert text(german, "[data-role='hindsight-info'] p") =~
              "der letzte zählt anteilig; Verkäufe und Käufe desselben Tages teilen anteilig."
@@ -437,13 +479,13 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
 
     german = shown.(tab(switch.alone) <> "&hindsight=reinvestment&locale=de")
 
-    assert text(german, "tr[data-sale='#{switch.lone.id}'] td.hs-nobuys") =~
+    assert text(german, entry(switch.lone) <> " .entries__note") =~
              "Keine Anschlusskäufe gefunden"
 
     refute_verdict(german)
 
     english = shown.(tab(switch.sold) <> "&hindsight=reinvestment")
-    assert text(english, "thead") =~ "Invested"
+    assert text(english, detail(switch.sale)) =~ "Invested"
     refute_verdict(english)
   end
 
@@ -478,21 +520,19 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   # days to the first buy, without asking the agent.
   #
   # Acceptance criteria:
-  # - With hindsight=reinvestment a span reads the difference switched −
-  #   kept in EUR over "kept" and "switched", and "taxes added back" where
-  #   the sale paid taxes; the difference is the API's for
-  #   include=reinvestment, to the displayed cent.
-  # - The third column reads "Invested": what the buys took and its share
-  #   of the proceeds.
-  # - Under each matched sale its buys: name, date, the days after the sale,
-  #   the amount, "pro rata x of y" for a buy funded in part; then the cost
-  #   line of its latest measured span: the fees inside, the sale's taxes
-  #   added back, the buys' income not added.
-  # - A span not ended reads "running"; one the read cannot measure reads
-  #   its reason and the side it is missing on; a sale with no follow-on
-  #   purchase reads its reason in words across the spans.
-  # - The phone rows carry the same figures; the ⓘ and the legend add mode
-  #   3's basis.
+  # - With hindsight=reinvestment a span reads the difference switched − kept in
+  #   EUR, the API's for include=reinvestment; the exact amount is its tooltip,
+  #   and the unit stands in the head.
+  # - The opened sale has what was invested and its share of the proceeds; per
+  #   span what was kept and what it was switched to, and its costs, each in a
+  #   column of its own: the fees inside the difference, the sale's taxes added
+  #   back, the buys' income not added.
+  # - It has the buys too: name, date, the days after the sale, the amount
+  #   taken, and of a buy funded in part the whole amount.
+  # - A span not ended says until when it runs; one the read cannot measure its
+  #   reason and the side it is missing on; a sale with no follow-on purchase
+  #   says why in words under its name, without being opened.
+  # - The ⓘ and the legend add mode 3's basis.
   test "Follow-on purchase sets each sale against the buys its money went into, as the API answers",
        %{conn: conn} do
     %{sale: sale, recent: recent, recent_day: recent_day, lone: lone} = world = switch_world()
@@ -503,46 +543,50 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
 
     block = api_block(sale)
     assert block["status"] == "matched"
-    [one, three] = for label <- ~w(1m 3m), do: Enum.find(block["spans"], &(&1["span"] == label))
+    one = Enum.find(block["spans"], &(&1["span"] == "1m"))
+    three = Enum.find(block["spans"], &(&1["span"] == "3m"))
 
-    assert text(section, span(sale, "1m") <> " .hs-lead") ==
-             signed_money(one["difference"]) <> " EUR"
+    assert text(section, column(sale, "1M EUR") <> " .whole-amount__exact") ==
+             signed_money(one["difference"])
 
-    assert text(section, span(sale, "1m") <> " .hs-lead") =~ "44.47"
+    assert signed_money(one["difference"]) =~ "44.47"
 
-    assert texts(section, span(sale, "1m") <> " .stat__sub") == [
-             "kept #{money(one["kept"])}",
-             "switched #{money(one["switched"])}",
-             "taxes added back #{signed_money(one["taxes_apart"])}"
-           ]
+    assert span_figures(section, sale, "1m") == %{
+             "Kept EUR" => money(one["kept"]),
+             "Switched EUR" => money(one["switched"])
+           }
 
-    assert text(section, row(sale) <> " td[data-role='hindsight-invested']") ==
-             "1,003.50 EUR 100.0% of the proceeds"
-
-    twelve = text(section, span(sale, "12m"))
-    assert twelve =~ "no end close" and twelve =~ "switched side"
-
-    assert attribute(section, span(sale, "12m"), "title") ==
-             "No close at the span's end and none in the 7 days before"
-
-    assert texts(section, "#{detail(sale)} .hs-detail__buys, #{detail(sale)} .hs-detail__costs",
-             sep: ""
-           ) == [
-             "Proceeds invested in: Synthetic Next Fund, bought #{Format.date(~D[2025-01-20])} " <>
-               "(5 days after the sale), 802.00 EUR; Synthetic Second Fund, bought " <>
-               "#{Format.date(~D[2025-02-05])} (21 days after the sale), pro rata 201.50 of " <>
-               "300.00 EUR",
-             "3M · Fees, inside the difference: #{money(three["fees_inside"])} EUR · " <>
-               "The sale's taxes, added back to the switched side: " <>
-               "#{money(three["taxes_apart"])} EUR · The buys' income, not added: none"
-           ]
+    assert cost_figures(section, sale, "3m") == %{
+             "Fees EUR" => money(three["fees_inside"]),
+             "Taxes EUR" => money(three["taxes_apart"]),
+             "Income EUR" => money(three["income_apart"])
+           }
 
     assert money(three["fees_inside"]) == "3.50"
+
+    assert facts(section, sale) == [
+             {"Quantity", "10"},
+             {"Price EUR", "101.50"},
+             {"Invested EUR", "1,003.50"},
+             {"Share of the proceeds %", "100.0"}
+           ]
+
+    assert text(section, span(sale, "12m")) == "12M no end close, switched side"
+
+    assert attribute(section, column(sale, "12M EUR") <> " [title]", "title") ==
+             "No close at the span's end and none in the 7 days before"
+
     assert block["days_to_first_buy"] == 5
 
-    phone = node!(section, "li[data-role='hindsight-phone-row'][data-sale='#{sale.id}']")
-    assert text(phone) =~ "Invested 1,003.50 EUR · 100.0% of the proceeds"
-    assert text(phone, ".hs-detail-phone") =~ "pro rata 201.50 of 300.00 EUR"
+    assert for(
+             buy <- Floki.find(section, "#{detail(sale)} [data-role='hindsight-buys'] > div"),
+             do: {text(buy, "dt"), text(buy, "dd")}
+           ) == [
+             {"Synthetic Next Fund bought #{Format.date(~D[2025-01-20])} (5 days after the sale)",
+              "802.00"},
+             {"Synthetic Second Fund bought #{Format.date(~D[2025-02-05])} (21 days after the " <>
+                "sale), pro rata of 300.00 EUR", "201.50"}
+           ]
 
     # ADR-0057 as amended: sales and buys on one day share pro rata, never
     # in booking order.
@@ -552,30 +596,38 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert info =~
              "the last one counts pro rata; sales and buys on the same day share pro rata."
 
-    assert text(section, ".hs-legend") =~
-             "Per span switched − kept in EUR, both before tax"
+    assert text(section, "[data-role='hindsight-measure']") ==
+             "Difference switched − kept, in EUR"
+
+    assert text(section, ".hs-legend") =~ "both before tax"
 
     {:ok, view, _html} = live(conn, "#{tab(world.recent_fund)}&hindsight=reinvestment")
     section = section(view)
+    assert {"Share of the proceeds %", "75.0"} in facts(section, recent)
 
-    assert text(section, row(recent) <> " td[data-role='hindsight-invested'] .stat__sub") ==
-             "75.0% of the proceeds"
+    assert text(section, span(recent, "1m")) ==
+             "1M running until #{Format.date(Date.shift(recent_day, month: 1))}"
 
-    assert texts(section, span(recent, "1m") <> " span") ==
-             ["running", "until #{Format.date(Date.shift(recent_day, month: 1))}"]
+    assert Floki.find(section, detail(recent) <> " [data-role='hindsight-costs']") == []
 
     {:ok, view, _html} = live(conn, "#{tab(world.alone)}&hindsight=reinvestment")
     section = section(view)
 
     assert api_block(lone)["reason"] == "no_buy_within_30_days"
 
-    assert text(section, "tr[data-sale='#{lone.id}'] td.hs-nobuys") ==
+    assert text(section, entry(lone) <> " .entries__note") ==
              "No follow-on purchases found: no buy from the sale's cash account within 30 days of the sale day"
 
-    assert Floki.find(section, detail(lone)) == []
+    assert Floki.find(section, detail(lone) <> " [data-role='hindsight-spans']") == []
+  end
 
-    assert text(section, "li[data-sale='#{lone.id}'] .hs-nobuys--phone") =~
-             "No follow-on purchases found"
+  # A measured span's costs in the opened sale: `%{its name => its figure}`.
+  defp cost_figures(section, sale, label) do
+    costs = "#{detail(sale)} [data-role='hindsight-costs'] [data-span='#{label}'] [data-label]"
+
+    for cell <- Floki.find(section, costs),
+        into: %{},
+        do: {cell |> Floki.attribute("data-label") |> hd(), text(cell)}
   end
 
   # User story (R3; the chooser's state is the address):
@@ -590,7 +642,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
   #   from there drops the buys.
   # - An unknown hindsight value (misspelled, upper case, empty) opens the
   #   default comparison.
-  # - A link opens it, with the sale's buys across the six columns under it.
+  # - A link opens it, with the sale's buys.
   test "the fourth choice is part of the address, and an unknown one falls back",
        %{conn: conn} do
     %{sold: sold, sale: sale} = switch_world()
@@ -602,16 +654,16 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
 
     choose(view, "Follow-on purchase")
     assert_patch(view, "#{here}&hindsight=reinvestment")
-    assert has_element?(view, detail(sale))
+    assert has_element?(view, detail(sale) <> " [data-role='hindsight-buys']")
 
     choose(view, "None")
     assert_patch(view, "#{here}&hindsight=none")
-    refute has_element?(view, "tr[data-role='hindsight-detail']")
+    refute has_element?(view, "[data-role='hindsight-buys']")
 
     for value <- ["Reinvestment", "reinvest", "", "%00"] do
       render_patch(view, "#{here}&hindsight=#{value}")
       assert has_element?(view, "[data-role='hindsight-compare'] a.is-active", "None"), value
-      refute has_element?(view, "tr[data-role='hindsight-detail']"), value
+      refute has_element?(view, "[data-role='hindsight-buys']"), value
     end
 
     {:ok, view, _html} = live(conn, "#{here}&hindsight=reinvestment")
@@ -622,9 +674,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
              "Follow-on purchase"
            )
 
-    section = section(view)
-    assert text(section, detail(sale) <> " td[colspan='6']") =~ "Synthetic Next Fund"
-    assert Floki.find(section, "[data-role='hindsight-name']") == []
+    assert view |> section() |> text(detail(sale)) =~ "Synthetic Next Fund"
   end
 
   # User story (P1 x V3/R3, the closing act's finding 1):
@@ -656,18 +706,14 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
 
     render_patch(view, "#{here}&hindsight=rate&hindsight_rate=3")
     section = assert_masked(view)
-    assert text(section, ".hs-group") =~ "Difference to 3.00% p.a."
-    assert text(section, span(sale, "3m") <> " .hs-lead") =~ "pp"
+    assert text(section, "[data-role='hindsight-measure']") =~ "Difference to 3.00% p.a."
+    assert text(section, column(sale, "3M pp")) =~ ~r/\d/
 
     {:ok, view, _html} = live(conn, "#{tab(switch.sold)}&hindsight=reinvestment")
     section = assert_masked(view)
     assert text(section, detail(switch.sale)) =~ "Synthetic Next Fund"
 
-    assert attribute(section, span(switch.sale, "1m"), "title") =~
-             "Fees, inside the difference: ••••"
-
-    assert text(section, row(switch.sale) <> " [data-role='hindsight-invested']") =~
-             "100.0% of the proceeds"
+    assert {"Share of the proceeds %", "100.0"} in facts(section, switch.sale)
   end
 
   # What the two sales of 2025-01-15 show with the mode off: quantity and
@@ -683,7 +729,6 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     section = section(view)
     html = Floki.raw_html(section)
 
-    assert Floki.find(section, "[data-role='hindsight-phone-row']") != []
     assert Enum.filter(@amounts, &(html =~ &1)) == []
     assert html =~ "pf-mask", "no figure is drawn as the bar"
     refute text(section) =~ "••••", "a hidden figure is drawn as text"
@@ -741,7 +786,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     assert_patch(view, "#{here}&hindsight=security&hindsight_benchmark=#{held.id}")
     assert has_element?(view, "select[name='benchmark'] option[selected]", held.name)
     by_held = api_span("security:#{held.id}", sale, "3m")
-    assert lead(view, sale, "3m") == points(by_held["difference"])
+    assert lead(view, sale, "3M pp") == percent(by_held["difference"])
   end
 
   # Acceptance criteria (#1416, B2; ADR-0058 F5):
@@ -762,7 +807,7 @@ defmodule PortfolixirWeb.SaleHindsightLiveTest do
     {:ok, view, _html} = live(conn, link)
     assert has_element?(view, "select[name='benchmark'] option[selected]", watched.name)
     by_watched = api_span("security:#{watched.id}", sale, "3m")
-    assert lead(view, sale, "3m") == points(by_watched["difference"])
+    assert lead(view, sale, "3M pp") == percent(by_watched["difference"])
 
     {:ok, view, _html} = live(conn, link <> "&locale=de")
 

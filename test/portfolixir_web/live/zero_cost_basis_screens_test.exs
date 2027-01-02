@@ -29,7 +29,17 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, entries: 2, node!: 2, open: 2, text: 1, text: 2]
+    only: [
+      attribute: 3,
+      classes: 2,
+      document: 1,
+      entries: 2,
+      node!: 2,
+      open: 2,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -203,17 +213,29 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
 
   # User story (#1142; board 02, found while drawing 9):
   # As a local portfolio maintainer reading the Overview's closed trades,
-  # I want a trade on no cost to read "— no cost basis" where "0.0% total"
-  # stood,
+  # I want a trade on no cost to say "no cost basis" and have a dash where
+  # "0.0%" stood,
   # so that the card says what the facet and the tab say.
   #
   # Acceptance criteria:
-  # - The card's second line is "— no cost basis", the dash aria-hidden, no
-  #   "total" and no percent; German "— keine Kostenbasis".
+  # - The line under the name ends in "no cost basis", and both percent columns
+  #   are a dash with their reason; German "keine Kostenbasis".
   test "the Overview card names a trade on no cost in words", %{conn: conn} do
-    second_line = "a[data-role='closed-trade'] .num .attention-item__sub"
+    line = "a[data-role='closed-trade'] .attention-item__sub"
+    percent = "a[data-role='closed-trade'] [data-label$='%']"
 
-    conn |> open("/") |> assert_words(second_line)
-    assert conn |> german() |> open("/") |> text(second_line) == "— keine Kostenbasis"
+    view = open(conn, "/")
+    assert String.ends_with?(text(view, line), " no cost basis")
+
+    assert texts(view, percent) == [
+             "Gain % – no return, no cost basis",
+             "p. a. % – no annualized return, no cost basis"
+           ]
+
+    assert conn
+           |> german()
+           |> open("/")
+           |> text(line)
+           |> String.ends_with?(" keine Kostenbasis")
   end
 end

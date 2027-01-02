@@ -92,10 +92,9 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   # the page, and no line of the computation basis is cut off.
   #
   # Acceptance criteria:
-  # - On /securities/:id?tab=trades at 1200 px, "After the sale"'s table
-  #   wrapper is as tall as its table (2 px of borders allowed), the legend
-  #   follows it within 16 px, and the wrapper does not scroll on its own;
-  #   the same in fullscreen.
+  # - On /securities/:id?tab=trades at 1200 px, "After the sale"'s list is no
+  #   scroll box of its own and the legend follows it within 16 px; the same in
+  #   fullscreen.
   # - In fullscreen, the Predictions tab's ⓘ opens with no box between it
   #   and the scrolling pane cutting its panel.
   test "After the sale ends with its table, and a fullscreen tab's ⓘ opens whole",

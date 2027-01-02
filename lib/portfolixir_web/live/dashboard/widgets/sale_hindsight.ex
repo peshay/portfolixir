@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SaleHindsight do
   The section widget „Nach dem Verkauf“ `sale_hindsight` (ADR-0062's second
   amendment of 2027-01-01, points 1 and 6; board
   `ux-design-2027-01-01-sprint45/02` ⑤; #1611): how each sold security moved
-  after its sale, a row per sale booking of every portfolio with four spans.
+  after its sale, an entry per sale booking of every portfolio with four spans.
   It draws the parts of `PortfolixirWeb.SaleHindsightSection`, which a
   security's Trades tab draws for that security: one read, `GET
   /api/v1/sales/hindsight`, one table and one chooser.
@@ -70,7 +70,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SaleHindsight do
           choose={{:widget, Widget.full_key(@item)}}
         />
       </:controls>
-      <SaleHindsightSection.table
+      <SaleHindsightSection.sales
+        id={CashflowSection.dom_id(@item) <> "-sales"}
         rows={CashflowSection.cut(@card.rows, @all?)}
         comparison={@card.comparison}
       />

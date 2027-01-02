@@ -929,14 +929,16 @@ unit", "15.0000 units"). It leads nowhere, because nothing in the app
 can supply the missing buy.
 
 **After the sale** (Sprint 26, FR-50) says how each
-sold security moved afterwards, one row per **sale booking** — not per FIFO round trip, so a
-sale of delivered-in shares or one that closed two lots is one row. A sale
+sold security moved afterwards, one entry per **sale booking** — not per FIFO round trip, so a
+sale of delivered-in shares or one that closed two lots is one entry. A sale
 dated after today is listed from its day on
 ([a booking counts from its date](/handbook/transactions.html)). Each
-row shows the sale (date, quantity × booked price), the start close in EUR
-(the close of the sale day or the last one before it, at most 7 days
-older; the booked price enters no figure) and four spans from the sale
-day: **1M**, **3M**, **12M** and **To date** (up to the latest close). The
+entry shows the day of the sale and four spans from it: **1M**, **3M**,
+**12M** and **To date** (up to the latest close); on a phone the 3M span
+alone. A press on the name opens the sale at any width: the other spans, the
+quantity and the booked price, and the start close in EUR (the close of the
+sale day or the last one before it, at most 7 days older; the booked price
+enters no figure). The
 **Comparison** chooser picks what a span is set against: **None** shows the
 sold security's own price return; **Fixed rate** takes a rate in % p.a.
 (typed with a point or a comma, from -99.9999 to 1000; anything else is
@@ -945,10 +947,12 @@ named under the field and not computed) and shows the difference to it;
 **Benchmarks** the ones flagged as a benchmark on the Securities page, the
 first of them the default, then under **In holdings** the ones held today,
 each with a stored quote (a link naming another quoted security shows it
-under **Other**) — and shows the difference, with "security vs. benchmark"
-under it. A difference of two returns is in percentage points (pp). A span that ends after today reads "running" with its end date; a
-span without a close or a rate reads its reason ("no start close", "no
-exchange rate", …) and is never estimated. In the section the choice is the
+under **Other**) — and shows the difference. The opened sale has the two
+returns behind each difference. A difference of two returns is in percentage
+points (pp), which the head of the list says. A span that ends after today is
+a dash, and the opened sale says until when it runs; a span without a close or
+a rate is a dash with its reason there ("no start close", "no exchange rate",
+…) and is never estimated. In the section the choice is the
 widget's alone, kept while the dashboard is open; on the security's own
 Trades tab it is part of the address, so a link opens the same comparison.
 The figures are those of
@@ -962,19 +966,19 @@ sets each sale against the buys its money went into. Nobody picks them: the
 buys from the sale's cash account on the sale day or up to 30 days after it
 take the proceeds in date order, the last one pro rata. A buy dated after
 today takes them only from its day on; until then its money has not
-switched. The third column then reads **Invested** — what those buys took,
-and its share of the proceeds — and each span reads the difference
-**switched − kept** in EUR, with **kept** (the sold position scaled to the
-part invested) and
-**switched** (the bought position; money not yet spent counts as cash)
-under it. The booked fees of the sale and the buys are inside the
-difference; the sale's taxes are added back to the switched side and shown
-as "taxes added back", because the tax the kept position would owe one day
-is not known, so both sides are before tax. Under each sale a line names
-the buys (date, days after the sale, amount, "pro rata" for a buy the sale
-paid in part) and the costs of its latest measured span: the fees inside
-the difference, the sale's taxes, and the bought positions' income, which
-is named but not added. A sale with no follow-on purchase says why ("no buy
+switched. Each span then reads the difference **switched − kept** in EUR.
+The opened sale has what was **invested** — what those buys took, and its
+share of the proceeds — and per span **kept** (the sold position scaled to
+the part invested) and **switched** (the bought position; money not yet spent
+counts as cash). The booked fees of the sale and the buys are inside the
+difference; the sale's taxes are added back to the switched side, because the
+tax the kept position would owe one day is not known, so both sides are
+before tax. A second table in the opened sale has the costs per span: the
+fees inside the difference, the sale's taxes, and the bought positions'
+income, which is named but not added. Then it lists the buys (date, days
+after the sale, the amount taken, "pro rata of" the whole amount for a buy
+the sale paid in part). A sale with no follow-on purchase says why under its
+name ("no buy
 from the sale's cash account within 30 days of the sale day", "paid from an
 earlier sale's proceeds", "no cash account"). A missing close names the
 side it is missing on. The figures are those of `GET /api/v1/sales/hindsight`

@@ -57,9 +57,9 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
     "[data-role='prediction-bands']",
     "[data-role='prediction-groups']",
     "[data-figure='ratio']",
-    ".entries [data-label$='%']",
-    ".entries [data-label$='Pp']",
-    ".entries [data-label$='pp']"
+    "[data-label$='%']",
+    "[data-label$='Pp']",
+    "[data-label$='pp']"
   ]
 
   # A page's views are many but finite; this bounds a link that would

@@ -57,9 +57,9 @@ prediction_list: -
 
 realized_gains: -
 
-sale_hindsight: row
+sale_hindsight: -
 
-sale_review: row
+sale_review: -
 
 snapshot_comparison: row
 

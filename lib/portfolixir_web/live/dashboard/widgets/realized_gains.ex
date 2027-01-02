@@ -243,12 +243,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
         :let={trade}
         label={Format.head(pgettext("realized result", "Gain"), :percent)}
         tone={&Format.displayed_percent_sign(&1.realized_pnl_pct)}
-      ><%= if trade.realized_pnl_pct do %><%= Format.signed_percent(trade.realized_pnl_pct) %><% else %><.absent title={no_return_title()} says={no_return_sentence()} /><% end %></:column>
+      ><.gain_percent trade={trade} /></:column>
       <:column
         :let={trade}
         label={Format.head(gettext("p. a."), :percent)}
         tone={&Format.displayed_percent_sign(&1.annualized_return)}
-      ><%= if trade.annualized_return do %><%= Format.signed_percent(trade.annualized_return) %><% else %><.absent title={pa_absent_title(trade.annualized_return_reason)} says={pa_absent_sentence(trade.annualized_return_reason)} /><% end %></:column>
+      ><.annual_return trade={trade} /></:column>
       <:column :let={trade} label={gettext("Days")}><%= Format.count(trade.holding_period_days) %></:column>
       <:detail :let={trade}>
         <Figures.facts>
@@ -259,6 +259,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RealizedGains do
         </Figures.facts>
       </:detail>
     </Figures.entries>
+    """
+  end
+
+  attr(:trade, :map, required: true)
+
+  @doc """
+  A trade's gain in percent, for a column whose head has the unit; a dash that
+  says why where the trade had no cost (#1142).
+  """
+  def gain_percent(assigns) do
+    ~H"""
+    <%= if @trade.realized_pnl_pct do %><%= Format.signed_percent(@trade.realized_pnl_pct) %><% else %><.absent title={no_return_title()} says={no_return_sentence()} /><% end %>
+    """
+  end
+
+  attr(:trade, :map, required: true)
+
+  @doc "A trade's return a year, for a column whose head has the unit, or a dash that says why."
+  def annual_return(assigns) do
+    ~H"""
+    <%= if @trade.annualized_return do %><%= Format.signed_percent(@trade.annualized_return) %><% else %><.absent title={pa_absent_title(@trade.annualized_return_reason)} says={pa_absent_sentence(@trade.annualized_return_reason)} /><% end %>
     """
   end
 

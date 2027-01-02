@@ -132,7 +132,9 @@ defmodule PortfolixirWeb.ImportThenSellRoundTripTest do
       dashboard = open(conn, "/")
       total = attribute(dashboard, "[data-role='realized-figures'] .whole-amount", "title")
       assert total <> " EUR" == @trip.result
-      assert text(dashboard, "[data-role='closed-trade'] .num") =~ @trip.result
+
+      assert text(dashboard, "[data-role='closed-trade'] .whole-amount__exact") <> " EUR" ==
+               @trip.result
     end
   end
 end

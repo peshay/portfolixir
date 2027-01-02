@@ -726,8 +726,11 @@ bisher nicht. Keine Prognose, kein Kursziel.
 
 `sale_review` · Größen L, Zeile
 
-Die fünf zuletzt abgeschlossenen Trades mit ihrem Ergebnis, FIFO über alle
-Depots, in EUR; was die Liste auslässt, steht als eine Zeile im Fuß: bei
+Die fünf zuletzt abgeschlossenen Trades, FIFO über alle Depots: jeder mit
+seinem Verkaufstag und den Tagen, die er gehalten wurde, seinem Gewinn in EUR
+und in Prozent und seiner Rendite pro Jahr (**p. a.**), die erst ab 365 Tagen
+Haltedauer dasteht. Ein Trade führt zum Tab Trades seines Wertpapiers. Was
+die Liste auslässt, steht als eine Zeile im Fuß: bei
 **L** in kurzen Worten, die Anzahl je Grund in ihrem Tooltip und der ganze
 Hinweis für einen Screenreader, der nennt, wo fehlende Wechselkurse
 nachgeladen werden: unter Konten & Depots, „Wechselkurse“. **Zeile** zeichnet
@@ -1571,25 +1574,27 @@ geöffnet wird. Die fünf neuesten Trades allein sind der „Verkaufsrückblick�
 
 `sale_hindsight` · Größen Zeile
 
-Wie sich jedes verkaufte Wertpapier nach seinem Verkauf bewegt hat, eine
-Zeile je Verkauf aller Portfolios, der neueste zuerst: der Kurs am Tag des
-Verkaufs, dann die Bewegung nach 1, 3 und 12 Monaten und bis heute.
+Wie sich jedes verkaufte Wertpapier nach seinem Verkauf bewegt hat, ein
+Eintrag je Verkauf aller Portfolios, der neueste zuerst: die Bewegung nach 1,
+3 und 12 Monaten und bis heute und der Verkaufstag.
 **Womit die Bewegungen verglichen werden, wählt das Widget selbst**: mit
 nichts, mit einem festen Zins pro Jahr, mit einem Wertpapier oder mit dem
 Anschlusskauf, also den Käufen, in die das Geld ging. Unter einem
-Vergleich steht in jeder Spanne zuerst die Differenz, bei zwei Renditen in
-Prozentpunkten (Pp), und darunter beide
-Bewegungen, und jeder Betrag steht in EUR.
+Vergleich ist jede Spanne die Differenz, bei zwei Renditen in Prozentpunkten
+(Pp), und jeder Betrag steht in EUR. **Ein Druck auf einen Verkauf öffnet
+ihn**: die Stückzahl, den gebuchten Preis, den Schlusskurs, mit dem er
+beginnt, und die beiden Bewegungen hinter jeder Differenz.
 Die Wahl gilt, solange die Seite offen ist, wird nie gespeichert und steht
 nicht in der Adresse, und zwei Widgets nebeneinander können mit zweierlei
 vergleichen. Es öffnet mit dem ersten als Benchmark markierten Wertpapier
-oder ohne Vergleich. Zehn Zeilen, dann **Alle anzeigen**; eine Zeile unter
-der Tabelle erklärt die Zeichen, die eine Spanne tragen kann. Eine noch
-nicht beendete Spanne sagt „läuft“; ohne Kurs am Tag des Verkaufs oder in
-den 7 Tagen davor sagt sie stattdessen „kein Startkurs“. Keine Summe
+oder ohne Vergleich. Zehn Verkäufe, dann **Alle anzeigen**. Eine noch nicht
+beendete Spanne ist ein Strich, und der geöffnete Verkauf sagt, bis wann sie
+läuft; ohne Kurs am Tag des Verkaufs oder in den 7 Tagen davor sagt er
+stattdessen „kein Startkurs“. Keine Summe
 und keine Rangliste: Eine Bewegung nach einem Verkauf ist eine Zahl, kein
 Urteil. Es nimmt weder Zeitraum noch Ansicht. Nur **Zeile**; auf einem
-Telefon stehen die vier Spannen eines Verkaufs zu zweit nebeneinander.
+Telefon ist ein Verkauf sein Name und die Bewegung nach 3 Monaten, bis er
+geöffnet wird.
 
 **Quelle:**
 

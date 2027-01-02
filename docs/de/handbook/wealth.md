@@ -1031,16 +1031,17 @@ nirgendwohin, denn nichts in der App kann den fehlenden Kauf
 liefern.
 
 **Nach dem Verkauf** (Sprint 26, FR-50) sagt, wie sich jedes
-verkaufte Wertpapier danach bewegt hat, eine Zeile je **Verkaufsbuchung** — nicht je
+verkaufte Wertpapier danach bewegt hat, ein Eintrag je **Verkaufsbuchung** — nicht je
 FIFO-Rundlauf, ein Verkauf eingelieferter Stücke oder einer, der zwei Lots
-schließt, ist also eine Zeile. Ein Verkauf mit Datum nach heute steht ab
+schließt, ist also ein Eintrag. Ein Verkauf mit Datum nach heute steht ab
 seinem Tag hier
 ([eine Buchung zählt ab ihrem Datum](/de/handbook/transactions.html)).
-Jede Zeile zeigt den Verkauf (Datum, Stück ×
-gebuchter Kurs), den Startkurs in EUR (den Schlusskurs des Verkaufstags
-oder den letzten davor, höchstens 7 Tage älter; der gebuchte Kurs geht in
-keine Zahl ein) und vier Spannen ab dem Verkaufstag: **1M**, **3M**,
-**12M** und **Bis heute** (bis zum letzten Schlusskurs). Die Auswahl
+Jeder Eintrag zeigt den Verkaufstag und vier Spannen ab diesem Tag: **1M**,
+**3M**, **12M** und **Bis heute** (bis zum letzten Schlusskurs); auf dem
+Telefon die Spanne 3M allein. Ein Druck auf den Namen öffnet den Verkauf in
+jeder Breite: die übrigen Spannen, die Stückzahl und den gebuchten Preis und
+den Startkurs in EUR (den Schlusskurs des Verkaufstags oder den letzten davor,
+höchstens 7 Tage älter; der gebuchte Preis geht in keine Zahl ein). Die Auswahl
 **Vergleich** legt fest, womit eine Spanne verglichen wird: **Ohne** zeigt
 die eigene Kursrendite des verkauften Wertpapiers; **Fester Zins** nimmt
 einen Zins in % p. a. (mit Komma oder Punkt, von -99,9999 bis 1000; alles
@@ -1050,11 +1051,12 @@ gewählten Wertpapier — unter **Benchmarks** die auf der Seite Wertpapiere
 als Benchmark markierten, das erste davon vorgewählt, danach unter **Im
 Bestand** die heute gehaltenen, jeweils mit gespeichertem Kurs (ein Link,
 der ein anderes Wertpapier mit Kurs nennt, zeigt es unter **Weitere**) —
-und zeigt die Differenz, darunter „Wertpapier ggü. Benchmark“. Die Differenz
-zweier Renditen steht in Prozentpunkten (Pp). Eine Spanne, die nach heute endet,
-lautet „läuft“ mit ihrem Enddatum; einer Spanne ohne Kurs oder Wechselkurs
-steht ihr Grund („kein Startkurs“, „kein Wechselkurs“, …), sie wird nie
-geschätzt. Im Abschnitt gehört die Auswahl dem Widget allein und bleibt,
+und zeigt die Differenz. Der geöffnete Verkauf hat die beiden Renditen hinter
+jeder Differenz. Die Differenz zweier Renditen steht in Prozentpunkten (Pp),
+was der Kopf der Liste sagt. Eine Spanne, die nach heute endet, ist ein
+Strich, und der geöffnete Verkauf sagt, bis wann sie läuft; eine Spanne ohne
+Kurs oder Wechselkurs ist ein Strich und hat dort ihren Grund („kein
+Startkurs“, „kein Wechselkurs“, …), sie wird nie geschätzt. Im Abschnitt gehört die Auswahl dem Widget allein und bleibt,
 solange das Dashboard offen ist; im Trades-Tab des Wertpapiers gehört sie zur
 Adresse, ein Link öffnet also denselben Vergleich. Die Zahlen sind die von `GET /api/v1/sales/hindsight` und des
 MCP-Werkzeugs `portfolixir.sales.hindsight` für denselben Vergleich; das ⓘ
@@ -1067,22 +1069,21 @@ jeden Verkauf den Käufen gegenüber, in die sein Geld ging. Niemand wählt
 sie aus: Die Käufe vom Verrechnungskonto des Verkaufs, am Verkaufstag oder
 bis zu 30 Tage danach, verbrauchen den Erlös in Datumsfolge, der letzte
 anteilig. Ein Kauf mit Datum nach heute nimmt den Erlös erst ab seinem Tag;
-bis dahin ist das Geld nicht gewechselt. Die dritte Spalte heißt dann
-**Angelegt** — was diese Käufe
-genommen haben, und sein Anteil am Erlös —, und jede Spanne zeigt die
-Differenz **gewechselt − behalten** in EUR, darunter **behalten** (die
-verkaufte Position, auf den angelegten Teil skaliert) und **gewechselt**
-(die gekaufte Position; noch nicht ausgegebenes Geld zählt als Cash). Die
-gebuchten Gebühren des Verkaufs und der Käufe stecken in der Differenz; die
-Steuern des Verkaufs werden der gewechselten Seite zugerechnet und als
-„Steuern zugerechnet“ gezeigt, weil die Steuer, die die behaltene Position
-einmal schulden würde, unbekannt ist: Beide Seiten stehen vor Steuern. Unter
-jedem Verkauf nennt eine Zeile die Käufe (Datum, Tage nach dem Verkauf,
-Betrag, „anteilig“ für einen Kauf, den der Verkauf nur zum Teil bezahlt
-hat) und die Kosten seiner letzten gemessenen Spanne: die Gebühren in der
-Differenz, die Steuern des Verkaufs und die Erträge der gekauften
-Positionen, die genannt, aber nicht addiert werden. Ein Verkauf ohne
-Anschlusskauf sagt, warum („kein Kauf vom Verrechnungskonto des Verkaufs
+bis dahin ist das Geld nicht gewechselt. Jede Spanne zeigt dann die Differenz
+**gewechselt − behalten** in EUR. Der geöffnete Verkauf hat, was **angelegt**
+wurde — was diese Käufe genommen haben, und sein Anteil am Erlös —, und je
+Spanne **behalten** (die verkaufte Position, auf den angelegten Teil
+skaliert) und **gewechselt** (die gekaufte Position; noch nicht ausgegebenes
+Geld zählt als Cash). Die gebuchten Gebühren des Verkaufs und der Käufe
+stecken in der Differenz; die Steuern des Verkaufs werden der gewechselten
+Seite zugerechnet, weil die Steuer, die die behaltene Position einmal
+schulden würde, unbekannt ist: Beide Seiten stehen vor Steuern. Eine zweite
+Tabelle im geöffneten Verkauf hat die Kosten je Spanne: die Gebühren in der
+Differenz, die Steuern des Verkaufs und die Erträge der gekauften Positionen,
+die genannt, aber nicht addiert werden. Danach stehen die Käufe (Datum, Tage
+nach dem Verkauf, der genommene Betrag, „anteilig von“ dem ganzen Betrag für
+einen Kauf, den der Verkauf nur zum Teil bezahlt hat). Ein Verkauf ohne
+Anschlusskauf sagt unter seinem Namen, warum („kein Kauf vom Verrechnungskonto des Verkaufs
 binnen 30 Tagen ab dem Verkaufstag“, „bezahlte der Erlös eines früheren
 Verkaufs“, „kein Verrechnungskonto“). Fehlt ein Kurs, steht dabei, auf
 welcher Seite. Die Zahlen sind die von `GET /api/v1/sales/hindsight` mit

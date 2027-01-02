@@ -27,7 +27,18 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, lines: 2, open: 2, settle: 1, text: 2, text: 3, texts: 2]
+    only: [
+      attribute: 3,
+      document: 1,
+      lines: 2,
+      minus: 1,
+      open: 2,
+      settle: 1,
+      text: 1,
+      text: 2,
+      text: 3,
+      texts: 2
+    ]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -36,6 +47,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
   @card "#dashboard-trades"
   @head "#dashboard-trades .widget__head h2"
   @trade "#dashboard-trades [data-role='closed-trade']"
+  @names "#dashboard-trades [data-role='sale-review-head'] > span"
   @basis "#dashboard-trades [data-role='trades-card-basis']"
 
   setup do
@@ -73,47 +85,63 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
   #
   # Acceptance criteria:
   # - Newest close first, each linked to its security's trades: the name, the
-  #   day it was sold and the days held, the signed result in the base
-  #   currency, and the return, per year from 365 days on and over the whole
-  #   holding period below. Result and return each wear their sign's colour.
+  #   day it was sold and the days held; then in columns the signed gain in the
+  #   base currency and in percent and the return per year, a dash that says why
+  #   below 365 days. Units and „p. a.“ stand in the head alone. Each figure
+  #   wears its sign's colour; the gain is without cents, its tooltip has them.
   # - The rows and their figures are those of GET /api/v1/realized_gains.
   # - The ⓘ names both limits of „p. a.“, then what the list is.
   test "the five newest closed trades, as the route answers them", %{conn: conn} do
     six_trades!()
 
-    rows = [
-      {"is-flat", "Flatline Co sold 2026-05-01 · 30 days 0.00 EUR 0.0% total",
-       "Flatline Co verkauft 01.05.2026 · 30 Tage 0,00 EUR 0,0\u00A0% gesamt"},
-      {"is-positive", "Second Short Co sold 2026-04-01 · 31 days +20.00 EUR +20.0% total",
-       "Second Short Co verkauft 01.04.2026 · 31 Tage +20,00 EUR +20,0\u00A0% gesamt"},
-      {"is-negative", "Quickturn Retail sold 2026-03-03 · 30 days −50.00 EUR −10.0% total",
-       "Quickturn Retail verkauft 03.03.2026 · 30 Tage −50,00 EUR −10,0\u00A0% gesamt"},
-      {"is-positive", "Longhold Industries sold 2026-01-01 · 730 days +440.00 EUR +20.0% p. a.",
-       "Longhold Industries verkauft 01.01.2026 · 730 Tage +440,00 EUR +20,0\u00A0% p. a."},
-      {"is-negative", "Slowfade Materials sold 2025-05-31 · 730 days −360.00 EUR −20.0% p. a.",
-       "Slowfade Materials verkauft 31.05.2025 · 730 Tage −360,00 EUR −20,0\u00A0% p. a."}
-    ]
-
     english = open(conn, "/")
     assert text(english, @head) == "Sale review"
-    assert texts(english, @trade) == for({_sign, row, _de} <- rows, do: row)
+    assert texts(english, @names) == ["Security", "Gain EUR", "Gain %", "p. a. %"]
+
+    short = "– not annualized, under one year of holding"
+
+    assert texts(english, @trade) == [
+             "Flatline Co sold 2026-05-01 · 30 days Gain EUR 0 0.00 Gain % 0.0 p. a. % #{short}",
+             "Second Short Co sold 2026-04-01 · 31 days Gain EUR +20 +20.00 Gain % +20.0 " <>
+               "p. a. % #{short}",
+             "Quickturn Retail sold 2026-03-03 · 30 days " <>
+               minus("Gain EUR -50 -50.00 Gain % -10.0 p. a. % ") <> short,
+             "Longhold Industries sold 2026-01-01 · 730 days Gain EUR +440 +440.00 " <>
+               "Gain % +44.0 p. a. % +20.0",
+             "Slowfade Materials sold 2025-05-31 · 730 days " <>
+               minus("Gain EUR -360 -360.00 Gain % -36.0 p. a. % -20.0")
+           ]
 
     signs =
       for row <- english |> document() |> Floki.find(@trade),
-          do: row |> Floki.find("[class^='is-']") |> Floki.attribute("class")
+          do:
+            row
+            |> Floki.find("[class*='is-positive'], [class*='is-negative']")
+            |> Floki.attribute("class")
+            |> Enum.map(&(&1 |> String.split() |> List.last()))
 
-    assert signs == for({sign, _row, _de} <- rows, do: [sign, sign])
+    assert signs == [
+             [],
+             ["is-positive", "is-positive"],
+             ["is-negative", "is-negative"],
+             ["is-positive", "is-positive", "is-positive"],
+             ["is-negative", "is-negative", "is-negative"]
+           ]
 
     report = api_data("/api/v1/realized_gains")
+    assert report["base_currency"] == "EUR"
 
     assert drawn(english) ==
              for(
                trade <- Enum.take(report["trades"], 5),
-               return = trade["annualized_return"] || trade["realized_pnl_pct"],
                do:
                  {"/securities/#{trade["security_id"]}?tab=trades",
                   Format.signed_decimal(Decimal.new(trade["realized_base"]), 2),
-                  report["base_currency"], Format.signed_percentage(Decimal.new(return))}
+                  signed_percent(trade["realized_pnl_pct"]),
+                  if(trade["annualized_return"],
+                    do: signed_percent(trade["annualized_return"]),
+                    else: short
+                  )}
              )
 
     tip = @card <> " .widget__head [data-role='section-info'] p[role='tooltip']"
@@ -126,7 +154,13 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
 
     de_view = conn |> german() |> open("/")
     assert text(de_view, @head) == "Verkaufsrückblick"
-    assert texts(de_view, @trade) == for({_sign, _row, de} <- rows, do: de)
+    assert texts(de_view, @names) == ["Wertpapier", "Gewinn EUR", "Gewinn %", "p. a. %"]
+
+    assert de_view |> texts(@trade) |> List.last() ==
+             minus(
+               "Slowfade Materials verkauft 31.05.2025 · 730 Tage Gewinn EUR -360 -360,00 " <>
+                 "Gewinn % -36,0 p. a. % -20,0"
+             )
 
     assert lines(de_view, tip) == [
              "p. a. erst ab 365 Tagen Haltedauer und nur, wo ein Zinssatz die Zahlungen löst",
@@ -135,13 +169,24 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
            ]
   end
 
-  # Each row's link, result, currency and return.
+  # Each row's link, exact gain, gain in percent and return per year.
   defp drawn(view) do
     for row <- view |> document() |> Floki.find(@trade) do
-      [amount, return] = texts(row, "[class^='is-']")
-      {attribute(row, "a", "href"), amount, text(row, ".value-suffix"), return}
+      figure = fn label ->
+        row
+        |> Floki.find("[data-label='#{label}']")
+        |> Floki.filter_out(".visually-hidden")
+        |> text()
+      end
+
+      annual = text(row, "[data-label='p. a. %']")
+
+      {attribute(row, "a", "href"), text(row, ".whole-amount__exact"), figure.("Gain %"),
+       String.replace_prefix(annual, "p. a. % ", "")}
     end
   end
+
+  defp signed_percent(fraction), do: fraction |> Decimal.new() |> Format.signed_percent()
 
   # User story (UX-DR20; Sprint 31 D4, a widget is always drawn):
   # As the operator who has closed no trade yet,

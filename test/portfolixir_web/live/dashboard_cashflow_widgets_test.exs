@@ -659,8 +659,8 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
 
   # User story (#1611):
   # As the operator asking how a security moved on after I sold it,
-  # I want a row per sale with its four spans, and to choose in the section
-  # what they are compared with,
+  # I want each sale with its four spans, and to choose in the section what they
+  # are compared with,
   # so that two comparisons can stand on one dashboard.
   #
   # Acceptance criteria:
@@ -685,35 +685,37 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     settle(view)
     [first, second] = Enum.map(sections(view, "sale_hindsight"), &("#" <> &1))
 
-    assert lead(view, second, sale, "3m") ==
+    assert lead(view, second, sale, "3M pp") ==
              route_lead(%{"benchmark" => "security:#{bench.id}"}, sale)
 
     # While the answer is read, the rows before it stay under the new choice.
     pressed = view |> element(second <> " button[phx-value-mode='none']") |> render_click()
     pressed = Floki.parse_document!(pressed)
     assert attribute(pressed, second, "aria-busy") == "true"
-    assert [_row] = Floki.find(pressed, second <> " [data-sale='#{sale.id}']")
+    assert [_entry] = Floki.find(pressed, sale_entry(second, sale))
     assert attribute(pressed, second <> " [aria-pressed='true']", "phx-value-mode") == "none"
 
     settle(view)
     assert Floki.attribute(document(view), second, "aria-busy") == []
-    assert lead(view, second, sale, "3m") == route_lead(%{}, sale)
-    assert lead(view, second, sale, "3m") == "+20.0%"
+    assert lead(view, second, sale, "3M %") == route_lead(%{}, sale)
+    assert lead(view, second, sale, "3M %") == "+20.0"
 
     choose(view, second, "rate")
-    assert lead(view, second, sale, "3m") == "+20.0%"
+    assert lead(view, second, sale, "3M %") == "+20.0"
     compare(view, second, "rate", "5")
-    assert lead(view, second, sale, "3m") == route_lead(%{"benchmark" => "rate:0.05"}, sale)
+    assert lead(view, second, sale, "3M pp") == route_lead(%{"benchmark" => "rate:0.05"}, sale)
 
     compare(view, second, "rate", "five")
     assert text(document(view), second <> " [data-role='hindsight-rate-error']") =~ "Not a rate"
-    assert lead(view, second, sale, "3m") == "+20.0%"
+    assert lead(view, second, sale, "3M %") == "+20.0"
 
     choose(view, second, "reinvestment")
-    assert text(document(view), second <> " .hs-nobuys") =~ "No follow-on purchases found"
+
+    assert text(document(view), sale_entry(second, sale) <> " .entries__note") =~
+             "No follow-on purchases found"
 
     # The first section still compares with the flagged benchmark.
-    assert lead(view, first, sale, "3m") ==
+    assert lead(view, first, sale, "3M pp") ==
              route_lead(%{"benchmark" => "security:#{bench.id}"}, sale)
 
     page = document(view)
@@ -735,9 +737,9 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
   # Acceptance criteria:
   # - The sales of every security stand in the route's order, one without a
   #   close too, each leading to its security's trades.
-  # - A row names the sale's day, quantity and booked price and the close the
-  #   spans start from; no column of the table is missing on a phone, where the
-  #   section draws the same rows and no second list.
+  # - A sale is its security, its four spans with the unit in the head, and its
+  #   day; opened it has the quantity, the booked price and the close the spans
+  #   start from, at every width, and no second list holds them.
   # - The title stands once, and the security compared with is named by its
   #   chooser alone; what has no figure is the dash „–“ of the other sections.
   # - A sale without a start close says so in a span that has not ended: it
@@ -759,18 +761,15 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     view = open_section(conn, "sale_hindsight")
     section = Floki.find(document(view), @after_sale)
 
-    assert text(section, ".hs-group") == "Difference to the benchmark"
-
-    assert text(section, ".hs-legend") =~
-             "Per span the difference, below it security vs. benchmark"
+    assert text(section, "[data-role='hindsight-measure']") == "Difference to the benchmark"
 
     assert text(section, "select [selected]") == bench.name
     refute section |> Floki.filter_out("select") |> Floki.text() =~ bench.name
 
-    assert [row] = Floki.find(section, "[data-sale='#{startless.id}']")
+    assert [entry] = Floki.find(section, sale_entry(@after_sale, startless))
 
-    assert row |> texts(".hs-span") |> Enum.take(3) ==
-             List.duplicate("– no start close", 3)
+    assert entry |> texts("[data-role='hindsight-spans'] [data-span]") |> Enum.take(3) ==
+             ["1M no start close", "3M no start close", "12M no start close"]
 
     refute Floki.text(section) =~ "—"
 
@@ -779,25 +778,29 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     route = api_data("/api/v1/sales/hindsight")["rows"]
     assert length(route) == 3
 
-    assert Floki.attribute(page, @after_sale <> " [data-role='hindsight-row']", "data-sale") ==
-             Enum.map(route, &Integer.to_string(&1["sale_id"]))
+    assert for(
+             id <- Floki.attribute(page, @after_sale <> " [data-role='entry']", "id"),
+             do: id |> String.split("-") |> List.last()
+           ) == Enum.map(route, &Integer.to_string(&1["sale_id"]))
 
-    assert Floki.attribute(page, @after_sale <> " [data-role='hindsight-name'] a", "href") ==
+    assert Floki.attribute(page, @after_sale <> " [data-role='entry'] .entries__plain", "href") ==
              for(
                security <- [unpriced.id, bare.id, sale.security_id],
                do: "/securities/#{security}?tab=trades"
              )
 
-    assert [row] = Floki.find(page, @after_sale <> " [data-sale='#{sale.id}']")
-
-    assert texts(row, "td, th") |> Enum.take(3) == [
-             "Synthetic Sold Fund",
-             "2025-01-15 10 × 101.50 EUR",
-             "100.00 EUR"
-           ]
-
-    assert Floki.attribute(row, "td[data-label]", "data-label") ==
-             ["Start close", "1M", "3M", "12M", "To date"]
+    assert List.last(entries(page, @after_sale)) ==
+             {"Synthetic Sold Fund",
+              %{
+                "1M %" => "+10.0",
+                "3M %" => "+20.0",
+                "12M %" => minus("-10.0"),
+                "To date %" => minus("-10.0"),
+                "Sold on" => "2025-01-15",
+                "Quantity" => "10",
+                "Price EUR" => "101.50",
+                "Start close EUR" => "100.00"
+              }}
   end
 
   # A fund sold on 2025-01-15 and a flagged benchmark with closes on the same
@@ -836,8 +839,11 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
     settle(view)
   end
 
-  defp lead(view, root, sale, span),
-    do: text(document(view), "#{root} [data-sale='#{sale.id}'] [data-span='#{span}'] .hs-lead")
+  # A sale's entry in a section.
+  defp sale_entry(root, sale), do: "#{root} [id$='-sales-#{sale.id}']"
+
+  defp lead(view, root, sale, label),
+    do: text(document(view), "#{sale_entry(root, sale)} > td[data-label='#{label}']")
 
   # The figure the route leads a span with, as the screen writes it.
   defp route_lead(params, sale) do
@@ -849,9 +855,7 @@ defmodule PortfolixirWeb.DashboardCashflowWidgetsTest do
       |> Map.fetch!("spans")
       |> Enum.find(&(&1["span"] == "3m"))
 
-    if span["difference"],
-      do: Format.signed_points(Decimal.new(span["difference"])),
-      else: signed_percent(span["security"]["return"])
+    signed_percent(span["difference"] || span["security"]["return"])
   end
 
   # Acceptance criteria:
