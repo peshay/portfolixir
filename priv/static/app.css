@@ -22978,6 +22978,11 @@ th .table-sort.dips-sort {
   container: entries / inline-size;
   width: 100%;
   min-width: 0;
+  /* The width from which it is a table, `table_from` less the tile's inset of
+     36 px, is 47 of this element's own ems, which a container query is asked
+     in; half a pixel less, because a font's size is rounded. Every text in it
+     has a size of its own. */
+  font-size: calc((var(--entries-table-from) - 36.5) * 1px / 47);
   font-variant-numeric: tabular-nums;
 }
 
@@ -23027,12 +23032,19 @@ th .table-sort.dips-sort {
   white-space: nowrap;
 }
 
+/* The names of the figures no entry holds and of the sum, which open nowhere:
+   whole, where an entry's are cut. */
+.entries :is(.entries__lines, tfoot) [data-name-slot] {
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
 /* From 564 px, a tile of 600, a table: the units in the head, each column's
    figures at its right edge. Columns laid as a grid, because a table knows no
    column that ends in an ellipsis and yet is as wide as its names: the name's
    gives way first and takes no more than it needs, the figures' share the
    rest evenly. */
-@container entries (width >= 564px) {
+@container entries (width >= 47em) {
   .entries__head,
   .entries__toggle,
   .entries table td.entries__link {
@@ -23084,12 +23096,37 @@ th .table-sort.dips-sort {
   .entries table tfoot :is(th, td) {
     font-weight: 650;
   }
+
+  .entries table .entries__group th {
+    grid-column: 1 / -1;
+  }
+
+  .entries table td[data-none] {
+    color: var(--color-text-muted);
+  }
+
+  /* A note on a figure of no entry: in the columns it has no figure for, and
+     no reason for them to grow. */
+  .entries table tr .entries__note.entries__note.entries__note--beside {
+    grid-row: 1;
+    grid-column: calc(-1 * var(--entries-beside) - 1) / -1;
+    align-self: start;
+    padding: var(--space-2) 0;
+    contain: inline-size;
+  }
+}
+
+/* The head over the figures no entry holds. */
+.entries table .entries__group th {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 /* Under it each entry is its name and the figure the list is sorted by; the
    others stand in a panel under them once it is open. The table's parts are
    boxes here, which is why the markup writes out their roles. */
-@container entries (width < 564px) {
+@container entries (width < 47em) {
   .entries table,
   .entries table :is(tbody, tfoot) {
     display: block;
@@ -23192,6 +23229,16 @@ th .table-sort.dips-sort {
     white-space: normal;
   }
 
+  .entries table .entries__group {
+    display: block;
+  }
+
+  .entries table .entries__group th {
+    display: block;
+    min-height: 0;
+    padding: var(--space-3) 0 var(--space-1);
+  }
+
   .entries tr:has(.entries__toggle[aria-expanded="true"]) td:not([data-lead]) {
     display: block;
     grid-column: 1 / -1;
@@ -23231,7 +23278,7 @@ th .table-sort.dips-sort {
 }
 
 @media (pointer: coarse) {
-  @container entries (width < 564px) {
+  @container entries (width < 47em) {
     .entries table th {
       min-height: 44px;
     }
@@ -24166,7 +24213,7 @@ html:has(.dashboard-footbar.is-editing) {
   font-size: 12px;
 }
 
-@container entries (width >= 564px) {
+@container entries (width >= 47em) {
   .entries table .entries__detail,
   .entries tr[data-detailed] .entries__plain {
     display: none;

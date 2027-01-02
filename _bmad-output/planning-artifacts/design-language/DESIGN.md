@@ -14266,6 +14266,13 @@ Each asks the width of its own place with a container query, never the window's.
     and the figure at the right edge, amounts to the cent; a name that links
     ends the panel with its link. Several stay open at once, and a list the
     server draws anew keeps what was open.
+  - **Figures of no entry** (`lines`, under `lines_label`) stand between the
+    entries and the sum, each with the leading figure alone and nothing to open;
+    in the table its note takes the columns it has no figure for.
+  - **More columns than a tile of 600 px holds** ask for a later first width of
+    the table (`table_from`, the tile's width in px); until then it is the list.
+    Where the figures decide it, `table_from/1` adds up what `figure_width/3` and
+    `words_width/1` give for each column.
   - **One table in both forms**: no figure stands twice, and a screen reader
     meets rows with a head and each figure with its column's name.
   - **A detail** (`detail`), where an entry has more figures than a table of
@@ -14274,7 +14281,8 @@ Each asks the width of its own place with a container query, never the window's.
     and its figure at the right edge, one a line and at most 26 rem wide. The
     entry's link ends it. Nothing a list would scroll sideways for is a column.
     An entry it is not `given` for does not open in the table.
-  - **A note** (`note`) stands under its entry, open or not: a warning, a claim.
+  - **A note** (`note`) stands under its entry, open or not: a warning, a claim,
+    the depot it lies in.
     What tells two entries of one name apart (`tag`) is never cut.
 - **A value against its target or limit** (`target_bar/1`, its list's one scale
   from `target_scale/1`): a track of 8 px, the bar in the accent for the value,

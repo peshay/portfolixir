@@ -8,6 +8,8 @@
 // - edges: the list's figures per column and per opened entry at one right
 //   edge, whole, in the place; the name's ellipsis.
 // - details: the list with a detail, a note and a tag, closed and open.
+// - lines: a list with figures of no entry, one of them with a note, and a later
+//   first width of its table.
 // - opens: by key, by mouse on the name and on the figure, by finger, and
 //   after the server drew the list anew.
 // - read: the accessibility tree's roles, names and figures.
@@ -21,17 +23,17 @@ const { leave, settle, visit } = require("./settle");
 const { drawn, touch, undone } = require("./walk");
 
 const { base_url: base, path, locale } = JSON.parse(process.argv[2]);
-const [GRID, FOUR, TABLE] = [280, 480, 564];
-const QUESTIONS = ["grids", "edges", "details", "opens", "read", "bars", "attacks"];
+const [GRID, FOUR, TABLE, WIDE_TABLE] = [280, 480, 564, 820];
+const QUESTIONS = ["grids", "edges", "details", "lines", "opens", "read", "bars", "attacks"];
 const found = Object.fromEntries(QUESTIONS.map((question) => [question, []]));
 found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
 
 // What one look at the page finds: {question: [findings]}, and the rows asked.
 function look(page) {
   return page.evaluate(
-    ({ GRID, FOUR, TABLE }) => {
-      const findings = { grids: [], edges: [], details: [], bars: [] };
-      const rows = { grids: 0, edges: 0, details: 0, bars: 0 };
+    ({ GRID, FOUR, TABLE, WIDE_TABLE }) => {
+      const findings = { grids: [], edges: [], details: [], lines: [], bars: [] };
+      const rows = { grids: 0, edges: 0, details: 0, lines: 0, bars: 0 };
       const near = (a, b, by = 0.5) => Math.abs(a - b) <= by;
       const spread = (values) => Math.max(...values) - Math.min(...values);
       const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -188,9 +190,30 @@ function look(page) {
           if (spread(rights) > 0.5) details(words(head) + " ends at " + rights.map((right) => right.toFixed(1)).join(", "));
         }
       }
+
+      for (const tile of document.querySelectorAll("[data-lines-width]")) {
+        const width = Number(tile.dataset.linesWidth);
+        const wide = width >= WIDE_TABLE;
+        const lines = (finding) => findings.lines.push(width + " px: " + finding);
+        const list = tile.querySelector(".entries");
+        const table = list.querySelector("table");
+        rows.lines += 1;
+        if (list.scrollWidth > list.clientWidth || tile.scrollWidth > tile.clientWidth) lines("the list scrolls sideways");
+        if (shown(table.tHead) !== wide) lines((shown(table.tHead) ? "a table" : "no table") + " drawn");
+        const edges = [...table.querySelectorAll("[data-lead]")].map((cell) => ink(cell).right);
+        if (spread(edges) > 0.5) lines("the leading figures end at " + edges.map((edge) => edge.toFixed(1)).join(", "));
+        const line = table.querySelector("[id$='-interest']");
+        const [group, name, lead, note] = [table.querySelector(".entries__group th"), line.querySelector("[data-name-slot]"), line.querySelector("[data-lead]"), line.querySelector(".entries__note")].map(ink);
+        if (!group || group.bottom > name.top) lines("no head over the figures of no entry");
+        if (!note) { lines("the note is gone"); continue; }
+        // Beside the figure in the table, under the name elsewhere, and whole.
+        if (wide ? note.left < lead.right || note.top > lead.bottom : note.top < name.bottom - 2 || !near(note.left, name.left, 1)) lines("the note stands in no place of its own");
+        const box = line.querySelector(".entries__note");
+        if (box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight + 1) lines("the note is cut");
+      }
       return { findings, rows };
     },
-    { GRID, FOUR, TABLE }
+    { GRID, FOUR, TABLE, WIDE_TABLE }
   );
 }
 
@@ -322,6 +345,12 @@ const ATTACKS = [
   ["details", "run into its figure", ".entries .entries__name { max-width: none !important; } .entries [data-name-slot] { overflow: visible; flex: none; white-space: nowrap !important; }", "closed"],
   ["details", "as wide as the list", ".entries td.entries__detail { margin-right: 9px; }"],
   ["details", "detail ends at", ".figure-facts dd { margin-right: 4px !important; } .figure-facts div:first-child dd { margin-right: 0 !important; }"],
+  ["lines", "note is gone", ".entries__lines .entries__note { display: none !important; }"],
+  ["lines", "no place of its own", ".entries__note--beside { grid-column: 1 / -1 !important; padding: 0 !important; margin-top: -4px; }"],
+  ["lines", "note is cut", ".entries__lines .entries__note { overflow: hidden; white-space: nowrap !important; }"],
+  ["lines", "no head over", ".entries__group { display: none !important; }"],
+  ["lines", "leading figures end", ".entries tbody + tbody td[data-lead] { padding-right: 12px !important; }"],
+  ["lines", "a table drawn", ".entries { font-size: 12px !important; }"],
   ["bars", "outside the track", ".target-bar__value { margin-left: -8px; }"],
   ["bars", "no bar", ".target-bar__value { display: none; }"],
   ["bars", "cross the track", ".target-bar__target { inset-block: 2px !important; }"]
