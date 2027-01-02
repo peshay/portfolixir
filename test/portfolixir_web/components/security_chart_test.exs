@@ -358,6 +358,7 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
     # - A percent has one decimal, its sign and "%" glued on; one that reads
     #   zero has no sign.
     # - A price's axis does not go below 0, where the pad would take it.
+    # - A percent axis in round steps prints the places of its step.
     test "values, percents and dates read in the page's language" do
       percent = [value_mode: :percent_values]
 
@@ -368,6 +369,10 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
             {"de", ["100", "120"], [], ~w(99,00 104,50 110,00 115,50 121,00)},
             {"de", ["0.4", "0.6"], [], ~w(0,3900 0,4450 0,5000 0,5550 0,6100)},
             {"en", ["0", "10"], [price_axis?: true], ~w(0.0000 2.63 5.25 7.88 10.50)},
+            {"de", ["-1.4", "15.2"], percent ++ [round_axis?: true],
+             ~w(−5\u00A0% 0\u00A0% +5\u00A0% +10\u00A0% +15\u00A0% +20\u00A0%)},
+            {"en", ["0", "0.9"], percent ++ [round_axis?: true],
+             ["0.00%", "+0.25%", "+0.50%", "+0.75%", "+1.00%"]},
             {"de", ["0", "8"], percent,
              ~w(−0,4\u00A0% +1,8\u00A0% +4,0\u00A0% +6,2\u00A0% +8,4\u00A0%)},
             {"en", ["0", "8"], percent, ~w(−0.4% +1.8% +4.0% +6.2% +8.4%)},

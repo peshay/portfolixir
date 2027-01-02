@@ -236,7 +236,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   security's chart, and the page under it stays.
   # - The import's button stands in the middle of its zone; a security's
   #   figures in three columns, in two on the phone; a category's parent
-  #   takes 16 rem at most and never leaves its form.
+  #   takes 16 rem at most and never leaves its form; the two entries of the
+  #   legend of a snapshot's comparison on one line.
   test "a box stands where it was placed", %{found: found} do
     assert_answers(found, "placed")
   end

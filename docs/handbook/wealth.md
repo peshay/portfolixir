@@ -1165,13 +1165,12 @@ the list beneath selects which snapshot is compared (the row in comparison
 is marked, and the page's address carries `?snapshot=`). The comparison
 shows the counterfactual:
 
-- **Real (TTWROR since the as-of date)** vs. **Frozen (hold)** — the real
-  time-weighted performance since the as-of date against the frozen set's
-  price return; the frozen figure carries the snapshot's position set valued
-  at the as-of date and valued today, buy-and-hold over the real stored quote
-  history (daily closes, EUR-hub exchange rates of each day). TTWROR
-  neutralises deposits and withdrawals, so fresh money does not distort the
-  comparison.
+- **Real (TTWROR)** vs. **Frozen (buy-and-hold)** — the real time-weighted
+  performance since the as-of date against the frozen set's price return,
+  over the real stored quote history (daily closes, EUR-hub exchange rates of
+  each day). What the frozen holdings were worth at the as-of date and are
+  worth today stands under the chart. TTWROR neutralises deposits and
+  withdrawals, so fresh money does not distort the comparison.
 - The shared chart with both series as **percent change since the as-of
   date** (solid = frozen, dashed = real) with its legend, a basis line
   stating what is compared and on what basis, and the same data behind the

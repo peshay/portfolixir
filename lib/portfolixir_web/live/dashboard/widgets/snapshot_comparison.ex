@@ -34,10 +34,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
   alias Portfolixir.Portfolios.Snapshots
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Components.SecurityChart
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Missing
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
-  alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.StoredText
 
   # -- the read -------------------------------------------------------------------
@@ -78,12 +78,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
 
   @doc """
   What the comparison's ⓘ says (I1, board ux-design-2026-11-03-sprint23-i1,
-  Snapshots ①): the cost definition and the limitation, method true of any
+  Snapshots ①): what the two real returns count, which a phone says here alone
+  (Sprint 46 P5), the cost definition and the limitation, method true of any
   comparison.
   """
   @spec method_lines() :: [String.t()]
   def method_lines do
     [
+      gettext(
+        "Real (TTWROR): net, all costs included. Real before transaction costs: fees and taxes on trades excluded."
+      ),
       gettext(
         "Transaction costs = fees and taxes booked on trades since then; standalone fees, taxes and dividend withholding stay inside the return on both sides"
       ),
@@ -109,72 +113,50 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
   """
   def body(assigns) do
     ~H"""
-    <%!-- The ADR-0027 figures: real and frozen always; the cost group
+    <%!-- The ADR-0027 figures, named as the chart's legend names its lines:
+         real and frozen always; the return before costs and the costs
          (amendment §4, #708, review-blocking) only when trades cost
-         something, and then all of it — the pre-cost figure is never
-         rendered alone, because on its own it flatters. --%>
-    <div class="grid" role="group" aria-label={gettext("Comparison key figures")}>
-      <article class="stat" data-role="kpi-real">
-        <span><%= gettext("Real (TTWROR since the as-of date)") %></span>
-        <%= if @comparison.real_ttwror do %>
-          <strong class={sign_class(@comparison.real_ttwror)}>
-            <%= Format.signed_percentage(@comparison.real_ttwror) %>
-          </strong>
-        <% else %>
-          <%!-- Not-computable: quiet muted dash, never at value
-               weight ({components.value-slot}.not-computable). --%>
-          <span class="stat-empty">—</span>
-        <% end %>
-        <small class="hint"><%= gettext("net, all costs included") %></small>
-      </article>
-      <article class="stat" data-role="kpi-frozen">
-        <span><%= gettext("Frozen (hold)") %></span>
-        <%= if @comparison.snapshot_return do %>
-          <strong class={sign_class(@comparison.snapshot_return)}>
-            <%= Format.signed_percentage(@comparison.snapshot_return) %>
-          </strong>
-        <% else %>
-          <span class="stat-empty">—</span>
-        <% end %>
-        <small class="hint">
-          <%= PrivacyMode.html(gettext(
-            "Buy-and-hold of the holdings frozen on %{date}: %{then} → %{today} %{currency}",
-            date: Format.date(@comparison.as_of),
-            then: Format.money(@comparison.as_of_value),
-            today: Format.money(@comparison.current_value),
-            currency: @comparison.base_currency
-          )) %>
-        </small>
-      </article>
-      <div
-        :if={transaction_costs?(@comparison)}
-        id={@prefix <> "comparison-costs"}
-        class="kpi-group"
-        role="group"
-        aria-label={gettext("Transaction costs since the snapshot")}
+         something, and then both, because the pre-cost figure on its own
+         flatters. Two by two on a phone (Sprint 46 P5), so the course
+         follows within its first screen. --%>
+    <Figures.key_figures
+      id={@prefix <> "comparison-figures"}
+      label={gettext("Comparison key figures")}
+      data-role="comparison-figures"
+    >
+      <:figure
+        label={gettext("Real (TTWROR)")}
+        line={gettext("net, all costs included")}
+        tone={Format.displayed_percent_sign(@comparison.real_ttwror)}
+        role="kpi-real"
       >
-        <article class="stat">
-          <span><%= gettext("Real before transaction costs") %></span>
-          <strong
-            class={sign_class(@comparison.real_ttwror_before_costs)}
-            data-role="pre-cost-return"
-          >
-            <%= Format.signed_percentage(@comparison.real_ttwror_before_costs) %>
-          </strong>
-          <small class="hint"><%= gettext("fees and taxes on trades excluded") %></small>
-        </article>
-        <article class="stat">
-          <span><%= gettext("Transaction costs") %></span>
-          <strong data-role="transaction-costs">
-            <%!-- #1321: a text space before the currency. --%>
-            <%= Format.money(@comparison.transaction_costs) %> <small class="value-suffix"><%= @comparison.base_currency %></small>
-          </strong>
-          <small class="hint" data-role="cost-recovery">
-            <%= gettext("Earned back?") %> <%= recovery_label(@comparison.cost_recovery) %>
-          </small>
-        </article>
-      </div>
-    </div>
+        <%= Format.signed_percentage(@comparison.real_ttwror) %>
+      </:figure>
+      <:figure
+        label={gettext("Frozen (buy-and-hold)")}
+        tone={Format.displayed_percent_sign(@comparison.snapshot_return)}
+        role="kpi-frozen"
+      >
+        <%= Format.signed_percentage(@comparison.snapshot_return) %>
+      </:figure>
+      <:figure
+        :if={transaction_costs?(@comparison)}
+        label={gettext("Real before transaction costs")}
+        line={gettext("fees and taxes on trades excluded")}
+        tone={Format.displayed_percent_sign(@comparison.real_ttwror_before_costs)}
+        role="pre-cost-return"
+      >
+        <%= Format.signed_percentage(@comparison.real_ttwror_before_costs) %>
+      </:figure>
+      <:figure
+        :if={transaction_costs?(@comparison)}
+        label={gettext("Transaction costs")}
+        line={gettext("Earned back?") <> " " <> recovery_label(@comparison.cost_recovery)}
+        role="transaction-costs"
+      >
+        <Figures.whole_amount value={@comparison.transaction_costs} /> <%= @comparison.base_currency %>
+      </:figure>
+    </Figures.key_figures>
 
     <%!-- Findings about this comparison as data notes (UX-DR17), one
          role="status" region around the list — never one per note. --%>
@@ -223,6 +205,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
           zero_line?={true}
           show_transactions?={false}
           axis={:gutter}
+          round_axis?={true}
           aria_label={
             gettext(
               "Change since the as-of date in percent: frozen buy-and-hold versus real performance"
@@ -239,6 +222,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
         · <%= gettext("in %{currency}", currency: @comparison.base_currency) %>
         · <%= gettext("gross, price development only") %>
       </p>
+
+      <.frozen_values comparison={@comparison} />
 
       <%!-- The one uniform chart-as-table disclosure (UX-DR10):
            quiet summary, defined chevron, stated purpose. --%>
@@ -287,7 +272,29 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
       <p class="hint" data-role="comparison-empty">
         <%= gettext("No valuable holdings at the as-of date — nothing to compare yet.") %>
       </p>
+      <.frozen_values comparison={@comparison} />
     <% end %>
+    """
+  end
+
+  attr(:comparison, :map, required: true)
+
+  # What the frozen return is of: the holdings' value on the day and today.
+  defp frozen_values(assigns) do
+    ~H"""
+    <div class="comparison-values">
+    <Figures.key_figures
+      label={gettext("Frozen (buy-and-hold)")}
+      data-role="comparison-values"
+    >
+      <:figure label={gettext("Frozen holdings on %{date}", date: Format.date(@comparison.as_of))}>
+        <Figures.whole_amount value={@comparison.as_of_value} /> <%= @comparison.base_currency %>
+      </:figure>
+      <:figure label={gettext("Frozen holdings today")}>
+        <Figures.whole_amount value={@comparison.current_value} /> <%= @comparison.base_currency %>
+      </:figure>
+    </Figures.key_figures>
+    </div>
     """
   end
 
@@ -443,17 +450,5 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
     |> then(fn rows ->
       if List.last(rows) == last, do: rows, else: rows ++ [last]
     end)
-  end
-
-  # Gain/loss colour by sign, never the accent (UX-DR7), decided on the
-  # percent as displayed (#1149): "0,0%" is `is-flat`, body ink; no class
-  # would leave it the stat card's accent (the γ closing act, DB1). A missing figure keeps no class.
-  defp sign_class(value) do
-    case Format.displayed_percent_sign(value) do
-      :positive -> "is-positive"
-      :negative -> "is-negative"
-      :zero -> "is-flat"
-      nil -> nil
-    end
   end
 end

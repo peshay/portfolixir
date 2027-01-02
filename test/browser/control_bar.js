@@ -1469,10 +1469,6 @@ const PROSE_EXCEPTIONS = [
     reason: "a list of names (the accounts a bucket holds): data, not prose"
   },
   {
-    selector: "[data-role='cost-recovery']",
-    reason: "a figure's label: a question and its answer beside the figure"
-  },
-  {
     selector: "[data-role='trades-basis']",
     reason:
       "a registered basis line: facts joined by „·“ (depots, where fees and taxes count, income left out), each a parameter of the figures (UX-DR11), none a method",

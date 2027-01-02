@@ -1287,13 +1287,13 @@ neuesten; die Liste darunter wählt, welcher Snapshot verglichen wird (die
 verglichene Zeile ist markiert, die Adresse der Seite trägt `?snapshot=`).
 Der Vergleich zeigt das Kontrafaktual:
 
-- **Real (TTWROR seit Stichtag)** gegen **Eingefroren (Halten)** — die echte
+- **Real (TTWROR)** gegen **Eingefroren (Buy-and-hold)** — die echte
   zeitgewichtete Performance seit dem Stichtag gegen die Kursrendite des
-  eingefrorenen Bestands; die eingefrorene Kennzahl trägt die Positionen des
-  Snapshots zum Stichtag und heute bewertet, buy-and-hold über die echte
-  gespeicherte Kurshistorie (tägliche Schlusskurse, EUR-Hub-Wechselkurse des
-  jeweiligen Tags). TTWROR neutralisiert Ein- und Auszahlungen, frisches
-  Geld verzerrt den Vergleich also nicht.
+  eingefrorenen Bestands, über die echte gespeicherte Kurshistorie (tägliche
+  Schlusskurse, EUR-Hub-Wechselkurse des jeweiligen Tags). Was die
+  eingefrorenen Bestände am Stichtag wert waren und heute wert sind, steht
+  unter dem Chart. TTWROR neutralisiert Ein- und Auszahlungen, frisches Geld
+  verzerrt den Vergleich also nicht.
 - Das gemeinsame Chart mit beiden Serien als **prozentuale Veränderung seit
   dem Stichtag** (durchgezogen = eingefroren, gestrichelt = real) mit
   Legende, einer Basiszeile, die nennt, was auf welcher Basis verglichen

@@ -128,8 +128,6 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     api_data("/api/v1/performance", params)
   end
 
-  defp eur(value), do: Format.money(Decimal.new(value)) <> " EUR"
-
   defp result(perf) do
     perf["end_value"]
     |> Decimal.new()
@@ -265,8 +263,11 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
         figure: signed_percent(since["real_ttwror"]),
         line: "seitdem · #{Format.date(Date.from_iso8601!(latest["as_of"]))} · #{latest["name"]}",
         companions: %{
-          "snapshots-frozen" => {"Eingefroren", signed_percent(since["snapshot_return"])},
-          "snapshots-costs" => {"Kosten seitdem", eur(since["transaction_costs"])},
+          "snapshots-frozen" =>
+            {"Eingefroren", Format.signed_percentage(Decimal.new(since["snapshot_return"]))},
+          "snapshots-costs" =>
+            {"Kosten seitdem",
+             Format.whole_money(Decimal.new(since["transaction_costs"])) <> " EUR"},
           "snapshots-left-out" =>
             {"Ausgelassen", "#{length(since["gaps"]["unvalued_securities"])} Wertpapiere"}
         }

@@ -4091,6 +4091,8 @@ input[pattern]:invalid:not(:placeholder-shown) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  /* Beside one another on one line, not a list's entries one over the other. */
+  margin: 0;
 }
 .chart-legend__swatch {
   display: inline-block;
@@ -9461,11 +9463,6 @@ select:disabled {
 .form-error {
   color: var(--color-danger);
   margin-top: var(--space-2);
-}
-/* The comparison's cost group (issue 796): two more cards in the same
-   band, wrapped for the issue-708 guarantee that they render together. */
-.kpi-group {
-  display: contents;
 }
 /* The snapshot in comparison (issue 796): the tinted row of UX-DR16. */
 .snapshot-row.is-selected td {
@@ -22774,6 +22771,31 @@ th .table-sort.dips-sort {
 /* A footer's line that waits for its note takes no room, its gap neither. */
 .widget__foot-line:has(> [role="status"]:empty:only-child) {
   position: absolute;
+}
+
+/* „Vergleich gegen einen Snapshot“ on a phone: the course follows the figures
+   on the first screen, so what two of them count stands in the ⓘ alone, and a
+   comparison with no finding keeps no room for one. */
+.comparison-notes:not(:has(*)) {
+  margin-bottom: 0;
+}
+
+@container dashboard (width < 442px) {
+  .dashboard-widget :is([data-role="kpi-real"], [data-role="pre-cost-return"]) > .figure-grid__line {
+    display: none;
+  }
+
+  /* „Daten als Tabelle“ as rows: under the week the value and the two returns,
+     a line each, the name left and the figure at the right. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-role="comparison-table"][data-rows] > tbody > tr > :is([data-lead], [data-label]) {
+    display: flex;
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+}
+
+.comparison-values {
+  margin-top: var(--space-3);
 }
 
 /* The rules that do not count yet or no longer: the name, its line at the right

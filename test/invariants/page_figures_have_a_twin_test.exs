@@ -386,7 +386,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "an axis tick, a float of the chart's geometry, as the Decimal its " <>
         "label prints",
     {"lib/portfolixir_web/components/security_chart.ex",
-     "PortfolixirWeb.Components.SecurityChart.format_percent/1"} =>
+     "PortfolixirWeb.Components.SecurityChart.format_percent/2"} =>
       "a percent axis tick, a float of the chart's geometry, as its signed " <>
         "label",
     {"lib/portfolixir_web/components/security_chart.ex",

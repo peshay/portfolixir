@@ -566,9 +566,9 @@ with a buy or a sell, and a line for how many are left out.
 The latest snapshot's date, how many there are and the real TTWROR since
 then: **S** leads with the TTWROR since, the date and the count under it,
 and its daily line; **M** leads the same way, names the snapshot beside
-the date, and under them sets what the frozen holdings returned, the
-trading costs booked since and how many securities the comparison could
-not value and left out.
+the date, and under them sets in three equal columns what the frozen
+holdings returned, the trading costs booked since and how many securities
+the comparison could not value and left out.
 
 **Source:**
 
@@ -923,9 +923,11 @@ across the full width; on a phone it shows the same, its tables as rows.
 
 The comparison with a frozen snapshot (ADR-0027): the real TTWROR
 since the as-of date against the frozen holdings' buy-and-hold return,
-the transaction costs since and whether they were earned back (only when
-trades cost something), the positions left out, and both series as a
-chart with its table. It compares the newest snapshot until a name in
+the return before transaction costs and the costs since and whether they
+were earned back (only when trades cost something), the positions left
+out, both series as a chart with its table, and what the frozen holdings
+were worth on the date and are today. The figures stand in equal columns,
+two by two on a phone. It compares the newest snapshot until a name in
 "Snapshot list" picks another; the footer names the snapshot, its scope
 and its date. **Row** draws the section across the full width; on a phone
 it shows the same, its table as rows.
