@@ -1034,9 +1034,9 @@ under it; **Row** all four with the basis line.
 The Risk page's whole section "Crashes": the window (the newest until you
 pick another), the list — losers, winners or rebounders — and the
 securities, in the depot or the whole catalogue, the window line and the
-ranked list, each as the rankings read answers it. The list and the
-securities are the switches in the widget's head, the window's choice is
-in its body. Your choice stays in the widget while the page is open. The crash benchmark and the windows
+ranked list, each as the rankings read answers it. The window is the one
+choice in the widget; the list and the securities are in its ⋯ menu, and
+the list's head names them: "Losers in depot". Your choice stays in the widget while the page is open. The crash benchmark and the windows
 are set on the Risk page, linked. "Dips compared" (`dips`) is its
 compact relative.
 

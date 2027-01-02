@@ -84,14 +84,18 @@ defmodule PortfolixirWeb.Browser.StarterPagesTest do
         %{
           kind: "crash_section",
           page_root: ".crash-section",
-          # The S32 closing act: on the dashboard the list and the
-          # universe stand in the widget's head, the window's select in
-          # its body; each is compared, wherever it stands.
+          # On the dashboard the list and the universe stand in the widget's
+          # ⋯ menu, the window's select alone in its body (Sprint 46 P7);
+          # each is compared, wherever it stands. The window's line is a grid
+          # of figures there, so the basis of the list is compared instead, and
+          # of a row, which each place draws its own way, its data: the rank,
+          # the security and the return.
           parts: [
             "all:select[name='crash'] option",
-            "all:[data-list]",
+            "all:[data-list]:not(table)",
+            "data:tr[data-rank]",
             "all:[data-universe]",
-            "[data-role='crash-window']"
+            "[data-role='crash-basis']"
           ]
         },
         %{

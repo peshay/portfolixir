@@ -872,7 +872,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     ~H"""
     <details class="widget__menu" data-role="widget-menu">
       <summary
-        id={Map.get(@item, :full_href) && "widget-menu-" <> full_key(@item)}
+        id={(Map.get(@item, :full_href) || @entries != []) && "widget-menu-" <> full_key(@item)}
         aria-label={gettext("Menu for “%{widget}”", widget: @title)}
         title={gettext("Menu for “%{widget}”", widget: @title)}
       >

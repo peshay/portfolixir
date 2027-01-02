@@ -56,12 +56,18 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   `section.workspace-section` around it (the S32 closing act: its padding,
   fill and hairline stood inside the widget's surface), its ids under the
   component's id, the choice of window kept in the component instead of
-  the address, the list and the universe the frame's head's switch,
+  the address, the list and the universe in the frame's ⋯ menu,
   which the dashboard keeps and hands in as `choice`, and the writes left
   to the Risk tab (ADR-0022's amendment of
-  2026-11-21, point 3): the windows' disclosure with its forms is not
-  drawn, the benchmark's choice and „Fenster anlegen“ are links to the tab,
-  and a write pushed by hand changes nothing.
+  2026-11-21, point 3): the windows' disclosure has no form and no button
+  that writes, the benchmark's choice and „Fenster anlegen“ are links to the
+  tab, and a write pushed by hand changes nothing.
+
+  Embedded, its figures keep the widgets' rules (DESIGN.md, "Figures: one set
+  of rules"; ADR-0062's third amendment of 2027-01-01): the fall is the one
+  control over them, in place of the window line what it does not say itself,
+  the benchmark's fall and the recovery (`Figures.key_figures/1`), and the
+  list is `Figures.measured/1`, each bar against the dashed line.
   """
   use Phoenix.LiveComponent
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -74,6 +80,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   alias PortfolixirWeb.CappedAsync
   alias PortfolixirWeb.ControlBar
   alias PortfolixirWeb.Dashboard.DipsTable
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.KeptView
   alias PortfolixirWeb.Dashboard.Widgets.Dips
   alias PortfolixirWeb.FieldLabel
@@ -130,7 +137,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
           else: assign(socket, :params, assigns.params)
       end)
       # The S32 closing act: embedded, the list and the universe are the
-      # frame's head's, handed in by the dashboard; the window stays the
+      # frame's, handed in by the dashboard; the window stays the
       # component's own.
       |> then(fn socket ->
         if embedded,
@@ -412,7 +419,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
 
   # --- S32 W4 begin ---
   # Embedded: the window chosen in the component, read at once (the S32
-  # closing act: the list and the universe arrive from the widget's head
+  # closing act: the list and the universe arrive from the widget's frame
   # through `update/2`, so only the embedded window's event calls this).
   defp pick(%{assigns: %{embedded: true}} = socket, changes) do
     socket = update(socket, :params, &Map.merge(&1, changes))
@@ -637,7 +644,9 @@ defmodule PortfolixirWeb.Risk.CrashSection do
           }}
         />
 
+        <.window_figures :if={@embedded} window={@window} benchmark={@benchmark} ranking={@ranking} list={@list} />
         <.window_line
+          :if={not @embedded}
           window={@window}
           benchmark={@benchmark}
           ranking={@ranking}
@@ -656,6 +665,8 @@ defmodule PortfolixirWeb.Risk.CrashSection do
           list={@list}
           universe={@universe}
           scope={api_universe(@universe, @view_id)}
+          embedded={@embedded}
+          id={dom(assigns, "crash-list")}
         />
         <p :if={is_nil(@ranking)} class="empty-state" data-role="crash-no-list">
           <%= gettext("This list cannot be read for this view.") %>
@@ -721,10 +732,18 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   # px in DejaVu Sans, the fallback a device without Inter draws in, and
   # 770 in Inter; since Sprint 30's closing act after CI the select has no
   # fixed cap, only that room (board ux-design-2026-11-15-sprint30/05).
-  defp bar(assigns) do
-    {dips, others} = Enum.split_with(assigns.windows, &dip?/1)
-    assigns = assign(assigns, dips: dips, others: others)
+  # Embedded, the window is the one choice, and its options say what it is.
+  defp bar(%{embedded: true} = assigns) do
+    ~H"""
+    <form id={@prefix <> "crash-window-form"} class="crash-pick" data-role="crash-bar" phx-change="crash_window" phx-target={@myself}>
+      <select id={@prefix <> "crash-window"} name="crash" aria-label={pgettext("crash", "Window")}>
+        <.window_options windows={@windows} window={@window} />
+      </select>
+    </form>
+    """
+  end
 
+  defp bar(assigns) do
     ~H"""
     <ControlBar.bar class="crash-bar" fold={900} data-role="crash-bar">
       <:group
@@ -733,20 +752,10 @@ defmodule PortfolixirWeb.Risk.CrashSection do
         form={[id: @prefix <> "crash-window-form", "phx-change": "crash_window", "phx-target": @myself]}
       >
         <select id={@prefix <> "crash-window"} name="crash">
-          <option :for={window <- @others} value={window.key} selected={window.key == @window.key}>
-            <%= option_label(window) %>
-          </option>
-          <optgroup :if={@dips != []} label={gettext("Dips, from 5% to under 10%")}>
-            <option :for={window <- @dips} value={window.key} selected={window.key == @window.key}>
-              <%= option_label(window) %>
-            </option>
-          </optgroup>
+          <.window_options windows={@windows} window={@window} />
         </select>
       </:group>
-      <%!-- The S32 closing act: embedded, the list and the universe stand
-           in the widget's head (`PortfolixirWeb.Dashboard.Widgets.CrashWindows`),
-           the window's select alone here. --%>
-      <:group :if={not @embedded} label={pgettext("crash", "List")} label_id={@prefix <> "crash-list-label"}>
+      <:group label={pgettext("crash", "List")} label_id={@prefix <> "crash-list-label"}>
         <div class="segmented-control" data-role="crash-list" role="group" aria-labelledby={@prefix <> "crash-list-label"}>
           <.link
             :for={{list, label} <- lists()}
@@ -760,7 +769,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
         </div>
       </:group>
       <:group
-        :if={not @catalogue_only and not @embedded}
+        :if={not @catalogue_only}
         label={gettext("Securities")}
         label_id={@prefix <> "crash-universe-label"}
       >
@@ -780,6 +789,26 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     """
   end
 
+  attr(:windows, :list, required: true)
+  attr(:window, :map, required: true, doc: "the one that is chosen")
+
+  # The windows that are no dip, and under them the dips in a group.
+  defp window_options(assigns) do
+    {dips, others} = Enum.split_with(assigns.windows, &dip?/1)
+    assigns = assign(assigns, dips: dips, others: others)
+
+    ~H"""
+    <option :for={window <- @others} value={window.key} selected={window.key == @window.key}>
+      <%= option_label(window) %>
+    </option>
+    <optgroup :if={@dips != []} label={gettext("Dips, from 5% to under 10%")}>
+      <option :for={window <- @dips} value={window.key} selected={window.key == @window.key}>
+        <%= option_label(window) %>
+      </option>
+    </optgroup>
+    """
+  end
+
   defp option_label(window) do
     name = window.name || gettext("Unnamed")
 
@@ -794,6 +823,50 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       do: text <> " · " <> pgettext("crash kind", "manual"),
       else: text
   end
+
+  attr(:window, :map, required: true)
+  attr(:benchmark, :any, required: true)
+  attr(:ranking, :any, required: true)
+  attr(:list, :string, required: true)
+
+  # Embedded, what the select does not say of the window: the benchmark's fall
+  # in its own currency, when the old price was back, and for the rebounders
+  # how long the rise is measured. A window drawn by hand has the last alone.
+  defp window_figures(assigns) do
+    assigns =
+      assign(assigns,
+        detected: assigns.window.kind == "detected",
+        provisional: Map.get(assigns.window, :provisional, false),
+        span: assigns.list == "rebounders" && assigns.ranking
+      )
+
+    ~H"""
+    <Figures.key_figures :if={@detected or @span} label={gettext("About the window")} data-role="crash-window">
+      <:figure
+        :if={@detected and @benchmark}
+        label={gettext("Crash benchmark")}
+        line={gettext("%{benchmark} in %{currency}", benchmark: @benchmark.name, currency: @benchmark.currency_code)}
+        tone={Format.displayed_percent_sign(@window.decline)}
+        role="crash-decline"
+      ><%= Format.signed_percentage(@window.decline) %></:figure>
+      <:figure
+        :if={@detected}
+        label={gettext("Recovered")}
+        line={@provisional && gettext("Low so far %{date}", date: Format.date(@window.trough))}
+        role="crash-recovered"
+      ><%= if @provisional, do: gettext("not yet"), else: Format.date(@window.recovered_on) %></:figure>
+      <:figure :if={@span} label={gettext("Recovery measured to")} line={span_line(@span)} role="crash-span">
+        <%= Format.date(@span.measured_to) %>
+      </:figure>
+    </Figures.key_figures>
+    """
+  end
+
+  defp span_line(%{provisional: true, completes_on: %Date{} = date}),
+    do: gettext("provisional, complete on %{date}", date: Format.date(date))
+
+  defp span_line(%{provisional: true}), do: pgettext("crash", "provisional")
+  defp span_line(_complete), do: gettext("low + 3 months")
 
   # The window line: name, kind, dates, the benchmark's fall in its own
   # currency and the recovery.
@@ -862,7 +935,8 @@ defmodule PortfolixirWeb.Risk.CrashSection do
   # The list: rank, name (with „im Depot“ in the catalogue), the bar
   # against the benchmark's dashed line, the figure, the points and, for
   # the rebounders, the days back. At a phone's width each row is two
-  # lines (P5), by the stylesheet alone.
+  # lines (P5), by the stylesheet alone. Embedded it is the widgets' list of
+  # values against a line of their own.
   defp list_table(assigns) do
     reference = assigns.ranking.reference && assigns.ranking.reference.return
     values = Enum.map(assigns.ranking.entries, & &1.return)
@@ -881,7 +955,8 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     <%= if @ranking.entries == [] do %>
       <p class="empty-state" data-role="crash-list-empty"><%= gettext("No security with an answer.") %></p>
     <% else %>
-      <div class="data-table-wrapper">
+      <.measured_list :if={@embedded} {assigns} />
+      <div :if={not @embedded} class="data-table-wrapper">
         <table class={["data-table crash-table", @rebound? && "is-rebound"]} data-list={@list}>
           <thead>
             <tr>
@@ -902,9 +977,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
           <tbody>
             <tr
               :for={entry <- @ranking.entries}
-              data-rank={entry.rank}
-              data-security-id={entry.security.id}
-              data-return={Decimal.to_string(entry.return)}
+              {row_attrs(entry)}
             >
               <td class="crash-rank"><%= entry.rank %></td>
               <td class="crash-name">
@@ -915,11 +988,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
                 ><%= pgettext("crash", "in depot") %></span>
               </td>
               <td class="crash-plot" aria-hidden="true">
-                <div class="crash-track">
-                  <span class="crash-track__zero" style={"left:#{position(@scale, Decimal.new(0))}%"}></span>
-                  <span class={["crash-track__bar", Decimal.gt?(entry.return, 0) && "is-up"]} style={bar_style(@scale, entry.return)}></span>
-                  <span :if={@reference} class="crash-track__ref" style={"left:#{position(@scale, @reference)}%"}></span>
-                </div>
+                <.track entry={entry} scale={@scale} reference={@reference} />
               </td>
               <td class={["num crash-fig", sign_class(entry.return)]} data-role="crash-figure">
                 <%= Format.signed_percentage(entry.return) %>
@@ -955,6 +1024,78 @@ defmodule PortfolixirWeb.Risk.CrashSection do
     <p class="summary-basis crash-basis" data-role="crash-basis">
       <%= basis_text(@ranking, @list, @scope) %>
     </p>
+    """
+  end
+
+  # Name, figure, difference and bar; for the rebounders when the old price was
+  # back, which a phone says in words, where the column has no head.
+  defp measured_list(assigns) do
+    assigns =
+      assign(assigns,
+        title: list_title(assigns.list, assigns.universe),
+        return_label:
+          if(assigns.rebound?, do: gettext("Rise"), else: pgettext("crash", "Price return")),
+        days_label: if(assigns.rebound?, do: gettext("Days to pre-crash close"))
+      )
+
+    ~H"""
+    <Figures.measured
+      id={@id}
+      label={@title}
+      name_label={@title}
+      rows={@ranking.entries}
+      row_id={& &1.security.id}
+      row_attrs={&row_attrs/1}
+      tag_label={@days_label}
+    >
+      <:name :let={entry}><%= entry.security.name %><SecurityNames.twin_id tag={entry.twin_id} /></:name>
+      <:note :let={entry}><span :if={@catalogue? and entry.held} data-role="crash-held"><%= pgettext("crash", "in depot") %></span></:note>
+      <:figure :let={entry} label={Format.head(@return_label, :percent)}>
+        <span class={sign_class(entry.return)} data-role="crash-figure"><%= Format.signed_percent(entry.return) %></span>
+      </:figure>
+      <:figure :let={entry} :if={@reference} label={Format.head(gettext("vs. benchmark"), :points)} quiet under>
+        <span data-role="crash-difference"><%= Format.plain_signed_decimal(entry.vs_benchmark_pp, 1) %></span>
+      </:figure>
+      <:bar :let={entry}><.track entry={entry} scale={@scale} reference={@reference} /></:bar>
+      <:tag :let={entry}>
+        <span data-role="crash-days"><%= if entry.not_yet do %><%= gettext("not yet") %><% else %><span class="measured__wide"><%= entry.days_back %></span><span class="measured__narrow"><%= ngettext(
+          "back after %{count} day",
+          "back after %{count} days",
+          entry.days_back
+        ) %></span><% end %></span>
+      </:tag>
+    </Figures.measured>
+    """
+  end
+
+  # Which list it is, which the widget's menu chose.
+  defp list_title("winners", "catalogue"), do: gettext("Winners in the whole catalogue")
+  defp list_title("winners", _depot), do: gettext("Winners in depot")
+  defp list_title("rebounders", "catalogue"), do: gettext("Rebounders in the whole catalogue")
+  defp list_title("rebounders", _depot), do: gettext("Rebounders in depot")
+  defp list_title(_losers, "catalogue"), do: gettext("Losers in the whole catalogue")
+  defp list_title(_losers, _depot), do: gettext("Losers in depot")
+
+  defp row_attrs(entry) do
+    %{
+      "data-rank" => entry.rank,
+      "data-security-id" => entry.security.id,
+      "data-return" => Decimal.to_string(entry.return)
+    }
+  end
+
+  attr(:entry, :map, required: true)
+  attr(:scale, :map, required: true)
+  attr(:reference, :any, required: true, doc: "the benchmark's figure, or nil")
+
+  # A row's bar from zero, on the list's one scale, with the dashed line.
+  defp track(assigns) do
+    ~H"""
+    <div class="crash-track">
+      <span class="crash-track__zero" style={"left:#{position(@scale, Decimal.new(0))}%"}></span>
+      <span class={["crash-track__bar", Decimal.gt?(@entry.return, 0) && "is-up"]} style={bar_style(@scale, @entry.return)}></span>
+      <span :if={@reference} class="crash-track__ref" style={"left:#{position(@scale, @reference)}%"}></span>
+    </div>
     """
   end
 
@@ -1101,7 +1242,7 @@ defmodule PortfolixirWeb.Risk.CrashSection do
       <div class="crash-windows__body">
         <p class="crash-rule" data-role="crash-rule">
           <%= if @benchmark do %>
-            <span>
+            <span data-figures="words">
               <%= gettext("Rule: high → low in the crash benchmark's close, a dip from 5%, a crash from 10% · crash benchmark") %>
               <b><%= @benchmark.name %></b> (<%= @benchmark.currency_code %>)
             </span>

@@ -21,7 +21,7 @@ costs: -
 
 crash_chart: -
 
-crash_section: row
+crash_section: -
 
 data_notes: -
 

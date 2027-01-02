@@ -12,14 +12,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashWindows do
   the widget for the page's life. The crash benchmark, the windows and
   their names are set on the tab, linked.
 
-  **The head** (the S32 closing act, PR 2's design critic; board 07 ②
-  1): „Liste“ (Verlierer, Gewinner, Erholer) and „Wertpapiere“ (Im Depot,
-  Ganzer Katalog) are the frame's switch on the head's line, as the tab
-  sets them on one line, and the section is drawn without the tab's
-  `section.workspace-section`, so its padding, fill and hairline do not
-  stand inside the widget. The dashboard keeps the choice per widget
-  (`dom_id/1`) and hands it to the section as `choice`; the window's
-  select stays in the body, the section's own.
+  **One choice in sight** (ADR-0062's third amendment of 2027-01-01): the
+  fall, the select over the figures, the section's own. „Liste“ (Verlierer,
+  Gewinner, Erholer) and „Wertpapiere“ (Im Depot, Ganzer Katalog) stand in the
+  ⋯ menu; the head of the list names both as chosen. The dashboard keeps them
+  per widget (`dom_id/1`) and hands them to the section as `choice`. The
+  section is drawn without the tab's `section.workspace-section`, so its
+  padding, fill and hairline do not stand inside the widget.
 
   „Dips im Vergleich“ (`dips`) is its compact relative: the falls side by
   side, a figure per security.
@@ -52,10 +51,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashWindows do
 
   attr(:choice, :map,
     default: %{},
-    doc: "the list and the universe picked in the head, `crash_list` and `crash_universe`"
+    doc: "the list and the universe picked in the menu, `crash_list` and `crash_universe`"
   )
 
-  @doc "The widget „Crashes“: the tab's section, embedded, its list and universe in the head."
+  @doc "The widget „Crashes“: the tab's section, embedded, its list and universe in the ⋯ menu."
   def widget(assigns) do
     choice = Map.take(assigns.choice, @keys)
     catalogue_only = is_nil(assigns.portfolio)
@@ -80,40 +79,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashWindows do
       scope_label={@scope_label}
     >
       <:info :for={line <- CrashSection.info_lines()}><%= line %></:info>
-      <:switch>
-        <div class="segmented-control widget-switch" role="group" aria-label={pgettext("crash", "List")} data-role="crash-list">
-          <button
-            :for={{list, label} <- CrashSection.lists()}
-            type="button"
-            class={["segmented-control__option", @list == list && "is-active"]}
-            data-list={list}
-            aria-pressed={to_string(@list == list)}
-            phx-click="crash_section_pick"
-            phx-value-widget={@id}
-            phx-value-key="crash_list"
-            phx-value-choice={list}
-          ><%= label %></button>
-        </div>
-        <div
+      <:menu>
+        <.choice item={@item} field="list" label={pgettext("crash", "List")} options={CrashSection.lists()} chosen={@list} />
+        <.choice
           :if={not @catalogue_only}
-          class="segmented-control widget-switch"
-          role="group"
-          aria-label={gettext("Securities")}
-          data-role="crash-universe"
-        >
-          <button
-            :for={{universe, label} <- CrashSection.universes()}
-            type="button"
-            class={["segmented-control__option", @universe == universe && "is-active"]}
-            data-universe={universe}
-            aria-pressed={to_string(@universe == universe)}
-            phx-click="crash_section_pick"
-            phx-value-widget={@id}
-            phx-value-key="crash_universe"
-            phx-value-choice={universe}
-          ><%= label %></button>
-        </div>
-      </:switch>
+          item={@item}
+          field="universe"
+          label={gettext("Securities")}
+          options={CrashSection.universes()}
+          chosen={@universe}
+        />
+      </:menu>
       <:shared>
         <.live_component
           module={CrashSection}
@@ -126,6 +102,32 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashWindows do
         />
       </:shared>
     </Widget.frame>
+    """
+  end
+
+  attr(:item, :map, required: true)
+  attr(:field, :string, required: true, doc: "list or universe")
+  attr(:label, :string, required: true)
+  attr(:options, :list, required: true)
+  attr(:chosen, :string, required: true)
+
+  # A choice as entries of the ⋯ menu.
+  defp choice(assigns) do
+    ~H"""
+    <div class="widget__menu-group" role="group" aria-label={@label} data-role={"crash-" <> @field}>
+      <button
+        :for={{value, label} <- @options}
+        type="button"
+        class={["widget__menu-option", value == @chosen && "is-active"]}
+        {%{("data-" <> @field) => value}}
+        aria-pressed={to_string(value == @chosen)}
+        phx-click="crash_section_pick"
+        phx-value-widget={dom_id(@item)}
+        phx-value-item={Widget.full_key(@item)}
+        phx-value-key={"crash_" <> @field}
+        phx-value-choice={value}
+      ><%= label %></button>
+    </div>
     """
   end
 end

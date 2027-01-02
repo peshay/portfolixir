@@ -100,6 +100,14 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
       labelled: false,
       reason: @no_visible_label
     },
+    # Sprint 46 P7: the one choice of the widget „Crashes“, whose options say
+    # what they choose; on the Risk page the same select is in the bar.
+    %{
+      file: "live/risk/crash_section.ex",
+      match: ~s(class="crash-pick"),
+      labelled: false,
+      reason: @no_visible_label
+    },
     # Sprint 42 T1: the Tax page's taxpayer and year moved with its scope
     # into `TaxScope`, which the page and the tax widgets draw them with.
     %{

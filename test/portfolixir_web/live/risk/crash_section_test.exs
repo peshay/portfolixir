@@ -33,6 +33,29 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
     )
   end
 
+  # The same section as the widget „Crashes“ draws it: the list and the
+  # securities chosen in the widget's menu, the window alone in the section.
+  defp widget(view_id, window, list, universe \\ "catalogue") do
+    CrashSection
+    |> render_component(
+      id: "crash-widget-section",
+      params: %{"crash" => window, "view" => to_string(view_id)},
+      view_id: view_id,
+      embedded: true,
+      choice: %{"crash_list" => list, "crash_universe" => universe}
+    )
+    |> document()
+  end
+
+  # The window as the widget draws it: each figure's name, its value and the
+  # line under it.
+  defp window_figures(widget) do
+    for cell <- Floki.find(widget, "[data-role=crash-window] .figure-grid__cell"),
+        do:
+          {text(cell, "dt"), text(cell, "[data-figure]"),
+           cell |> Floki.find(".figure-grid__line") |> text()}
+  end
+
   # The list's rows: the security, its return, the difference to the crash
   # benchmark and, for the rebounders, the days back.
   defp list_rows(html) do
@@ -87,6 +110,77 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
     assert text(open, "[data-role=crash-window]") =~
              "Recovery measured to #{day(0)} provisional " <>
                "· complete on #{Date.shift(day(-40), month: 3)}"
+  end
+
+  # User story (ADR-0062, third amendment of 2027-01-01; board
+  # ux-design-2027-01-01-sprint46/03):
+  # As the operator reading „Crashes“ on a dashboard,
+  # I want the fall chosen in one select, what it was in a few figures and the
+  # list on one scale with its figures in columns,
+  # so that the answer starts under the head and not under its switches.
+  #
+  # Acceptance criteria:
+  # - The select names the window, its days and whether it was drawn by hand;
+  #   the figures under it say what it does not: the crash benchmark's fall
+  #   with its currency, the day it had recovered and, for the rebounders, the
+  #   end of the recovery span with whether the span is over.
+  # - The list's head says which list it is over which securities; each row has
+  #   the return, the difference to the crash benchmark in points and, for the
+  #   rebounders, the days until the old price was back, without a unit in the
+  #   cells.
+  # - A window drawn by hand has no fall of the benchmark to show; a running
+  #   one has not recovered and says its low so far.
+  # - The figures are the page's: the same ranking, drawn another way.
+  test "the widget's window is one select and a few figures, its list one scale" do
+    world = bear_market_world!()
+    finished = widget(world.view.id, world.bear, "rebounders")
+
+    assert texts(finished, "select option[selected]") == ["Unnamed · 2022-01-03–2022-10-12"]
+
+    assert window_figures(finished) == [
+             {"Crash benchmark", Format.signed_percentage(Decimal.new("-0.25")),
+              "Synthetic Crash Index in EUR"},
+             {"Recovered", "2023-06-01", ""},
+             {"Recovery measured to", "2023-01-12", "low + 3 months"}
+           ]
+
+    assert texts(finished, "[data-role=measured] thead th") ==
+             [
+               "Rebounders in the whole catalogue",
+               "Rise %",
+               "vs. benchmark pp",
+               "Days to pre-crash close"
+             ]
+
+    rows = Floki.find(finished, "[data-role=measured] tbody tr")
+
+    parts = [
+      "[data-name-slot]",
+      "[data-role=crash-held]",
+      "[data-role=crash-figure]",
+      "[data-role=crash-difference]",
+      "[data-role=crash-days] .measured__wide"
+    ]
+
+    assert for(row <- rows, do: Enum.flat_map(parts, &texts(row, &1))) == [
+             ["Synthetic Faller", "in depot", "+50.0", "+38.9", "140"],
+             ["Synthetic Riser", "in depot", "+25.0", "+13.9", "0"],
+             ["Synthetic Outsider", "+12.5", "+1.4"]
+           ]
+
+    assert rows |> List.last() |> text("[data-role=crash-days]") == "not yet"
+
+    manual = manual_window!("Synthetic War", ~D[2022-02-24], ~D[2022-03-09])
+    drawn_by_hand = widget(world.view.id, manual, "losers", "depot")
+
+    assert texts(drawn_by_hand, "select option[selected]") ==
+             ["Synthetic War · 2022-02-24–2022-03-09 · manual"]
+
+    assert window_figures(drawn_by_hand) == []
+
+    running = widget(world.view.id, world.ongoing, "losers", "depot")
+    assert hd(texts(running, "[data-role=measured] thead th")) == "Losers in depot"
+    assert {"Recovered", "not yet", "Low so far #{day(-5)}"} in window_figures(running)
   end
 
   # User story (DESIGN.md, Crashes item 7):

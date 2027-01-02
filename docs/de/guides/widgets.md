@@ -1084,7 +1084,9 @@ Der ganze Abschnitt „Crashes“ der Seite Risiko: das Fenster (das
 neueste, bis Sie ein anderes wählen), die Liste — Verlierer, Gewinner oder
 Erholer — und die Wertpapiere, im Depot oder der ganze Katalog, die
 Fenster-Zeile und die Rangliste, jede wie die Ranglisten-Lesung sie
-liefert. Ihre Wahl bleibt im Widget, solange die Seite offen ist. Der
+liefert. Das Fenster ist die eine Wahl im Widget; die Liste und die
+Wertpapiere stehen im ⋯-Menü, und der Kopf der Liste nennt sie: „Verlierer
+im Depot“. Ihre Wahl bleibt im Widget, solange die Seite offen ist. Der
 Crash-Benchmark und die Fenster werden auf der Seite Risiko gesetzt,
 verlinkt.
 „Dips im Vergleich“ (`dips`) ist sein kompakter Verwandter.

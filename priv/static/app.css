@@ -19280,11 +19280,22 @@ th .table-sort.dips-sort {
 
 /* „Crashes“ embedded (the widget `crash_section`): the section's inner
    part on the widget's surface, without the tab's padding, fill and
-   hairline; the list and the universe stand in the frame's head. */
+   hairline; the list and the universe stand in the frame's ⋯ menu. */
 .crash-section--embedded {
   display: grid;
   min-width: 0;
   gap: var(--space-4);
+}
+
+.crash-pick select {
+  width: auto;
+  max-width: 100%;
+}
+
+@container crash-section (width < 560px) {
+  .crash-pick select {
+    width: 100%;
+  }
 }
 
 /* A quiet empty state in a widget is a line, not a dashed and filled
@@ -22798,6 +22809,29 @@ th .table-sort.dips-sort {
 
 .policy-rules-retired__time {
   grid-column: 1 / -1;
+}
+
+/* „Zeiträume“ as rows: high beside low, recovery beside gap, each name left and
+   its value at the edge of its half; a mark goes under its date. */
+@container dashboard (width < 442px) {
+  .dashboard-grid > .dashboard-widget.widget--row table.crash-windows-table[data-rows] > tbody > tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.crash-windows-table[data-rows] > tbody > tr::after {
+    content: none;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.crash-windows-table[data-rows] > tbody > tr > [data-label]:not([data-label=""]) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table.crash-windows-table[data-rows] > tbody > tr > [data-label=""] {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Values against a line of their own (`Figures.measured/1`): a name, the
