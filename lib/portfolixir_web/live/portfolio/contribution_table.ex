@@ -13,31 +13,29 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
 
     * a muted scope line: period · view · order, the order left out where the
       empty state lists nothing;
-    * one row per position, largest contribution first: start value, flows
-      (signed, uncoloured: a direction, not a gain), income, costs, end value
-      and the contribution, signed in its sign colour with the drift bar's
-      anatomy under it — decorative and `aria-hidden`, scaled so the largest
-      absolute contribution fills 45 % of the track (UX-DR7). A row not held
-      at both ends says so under its name; a row that counted zero on some
-      days carries a marker in words (UX-DR25); a name another position
-      also carries is followed by what tells it apart, the ISIN else the
-      number (`SecurityNames`, issue 1057, pick J6.2 A);
-    * more than ten positions: the ten largest by absolute amount, in the
-      table's order, and a "Show all N" control; the sum always covers every
-      position;
+    * the list (`Figures.entries/1`; ADR-0062's third amendment of 2027-01-01,
+      points 2 and 3; board `ux-design-2027-01-01-sprint46/03` ②), a table
+      from the width its columns need and under it a position per line, its
+      contribution beside the name and the other figures in the opened entry:
+      one entry per position, largest contribution first, its contribution,
+      start value, flows (signed, uncoloured: a direction, not a gain), income,
+      costs and end value, amounts without cents. Under the name what tells it
+      from its twin (`SecurityNames`, issue 1057, pick J6.2 A), the days it
+      counted zero in words (UX-DR25) and that it was not held at both ends;
     * the remainder under its own head — interest, standalone fees and
       taxes, the currency effect on cash — each from its own bookings, never
       a plug (ADR-0051 §3), and, where value entered or left the total for
       want of an exchange rate, that value (#1690);
-    * the sum row: every column summed over all positions; in the
-      contribution column the period's result itself, which the positions
-      and the remainder lines add up to (I1);
+    * the sum: every column over all positions; the contribution's is the
+      period's result itself, which the positions and the remainder lines add
+      up to (I1);
+    * more than ten positions: the ten largest by absolute amount, in the
+      table's order, and under the list a "Show all N" control; the sum always
+      covers every position;
     * the basis line (UX-DR11) and, where a position or a cash account
       counted zero, the attention note naming each one (UX-DR25); an account
       also marks the line „Value without an exchange rate“, which holds what
-      its first rate brings in (#1055, board J2 A; #1690);
-    * in a tile under 440 px each row becomes a position with its figures as
-      labelled pairs under it (UX-DR27).
+      its first rate brings in (#1055, board J2 A; #1690).
 
   An empty window is the empty-state sentence, never a table of zeros
   (ADR-0051 §4).
@@ -45,7 +43,9 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias Portfolixir.Dashboards.Widgets
   alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.PrivacyMode
   alias PortfolixirWeb.SecurityNames
@@ -53,10 +53,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   # The board's limit: above it the table shows the largest by absolute
   # amount and a control for the rest.
   @shown 10
-
-  # The drift bar's scale (DESIGN.md → Drift bars): the largest listed fills
-  # 45 % of the track, so the rows read against each other.
-  @bar_reach 45
 
   @lines [:interest, :standalone_fees_and_taxes, :cash_currency_effect]
 
@@ -109,7 +105,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   # names the widget it opens.
   attr(:id, :string, required: true)
   attr(:toggle_value, :string, required: true, doc: "phx-value-item of „Alle anzeigen“")
-  attr(:labelled_by, :string, required: true, doc: "the id of the head that names the table")
 
   @doc "The block: its scope line, the table, its basis and the note under them."
   def table(assigns) do
@@ -159,7 +154,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
             show_all?={@show_all?}
             id={@id}
             toggle_value={@toggle_value}
-            labelled_by={@labelled_by}
           />
           <p class="summary-basis" data-role="contribution-basis">
             <%= gettext("per position in %{currency}, currency move included", currency: @f.currency) %>
@@ -179,130 +173,73 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   attr(:show_all?, :boolean, required: true)
   attr(:id, :string, required: true)
   attr(:toggle_value, :string, required: true)
-  attr(:labelled_by, :string, required: true)
 
   defp positions(assigns) do
     ~H"""
-    <div id={@id <> "-table-wrap"} class="data-table-wrapper">
-      <%!-- `data-rows="wide"`: in a dashboard section under 856 px,
-           what its columns take with the inset, the table is rows (Sprint 41 N2; board
-           ux-design-2026-12-13-sprint41/02 A):
-           the name and the contribution on one line, the other columns as
-           pairs under it, each named by `data-label`. --%>
-      <table
-        id={@id <> "-table"}
-        class="data-table contribution-table"
-        aria-labelledby={@labelled_by}
-        data-rows="wide"
+    <Figures.entries
+      id={@id <> "-table"}
+      label={Widgets.title("contribution")}
+      name_label={gettext("Position")}
+      entries={@f.shown}
+      entry_id={&entry_id/1}
+      name={&entry_name/1}
+      lines={@f.lines}
+      lines_label={gettext("Not attributed to a position")}
+      sum={@f.sum}
+      table_from={@f.table_from}
+    >
+      <:column
+        :for={key <- columns()}
+        :let={entry}
+        label={Format.head(column_label(key), @f.currency)}
+        lead={key == :contribution}
+        tone={if(key == :contribution, do: &Format.displayed_sign(&1.contribution, 0))}
       >
-        <thead>
-          <tr>
-            <th scope="col"><%= gettext("Security") %></th>
-            <th scope="col" class="num"><%= gettext("Start value") %></th>
-            <th scope="col" class="num"><%= gettext("Flows in/out") %></th>
-            <th scope="col" class="num"><%= gettext("Income") %></th>
-            <th scope="col" class="num"><%= gettext("Costs") %></th>
-            <th scope="col" class="num"><%= gettext("End value") %></th>
-            <th scope="col" class="num"><%= gettext("Contribution") %></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            :for={position <- @f.shown}
-            data-role="contribution-row"
-            data-security-id={position.security_id}
-          >
-            <td class="contribution-table__name">
-              <%= position_name(position) %><SecurityNames.twin_id tag={position.twin_id} />
-              <span
-                :if={position.unvalued_days > 0}
-                class="contribution-unvalued-mark"
-                data-role="contribution-unvalued-mark"
-              ><%= days_at_zero(position.unvalued_days) %></span>
-              <small :if={held_note(position)} class="contribution-table__note">
-                <%= held_note(position) %>
-              </small>
-            </td>
-            <td class="num" data-label={pair_label(:start)}><%= Format.money(position.start_value) %></td>
-            <td class="num" data-label={pair_label(:flows)}><%= Format.signed_decimal(position.net_flows, 2) %></td>
-            <td class="num" data-label={pair_label(:income)}><%= Format.signed_decimal(position.income, 2) %></td>
-            <td class="num" data-label={pair_label(:costs)}><%= Format.money(position.costs) %></td>
-            <td class="num" data-label={pair_label(:end)}><%= Format.money(position.end_value) %></td>
-            <td class="num contribution-table__figure" data-lead>
-              <span class={sign_class(position.contribution)}><%= signed_money(
-                position.contribution
-              ) %></span>
-              <span class="drift-bar" aria-hidden="true">
-                <span
-                  :if={Format.displayed_sign(position.contribution, 2) != :zero}
-                  class={["drift-bar__fill", bar_side(position.contribution)]}
-                  style={"width: #{bar_width(position.contribution, @f.largest)}%"}
-                >
-                </span>
-              </span>
-            </td>
-          </tr>
-          <tr :if={@f.total > shown_limit()} class="contribution-table__more">
-            <td colspan="7" data-role="contribution-more">
-              <span :if={@f.hidden > 0}><%= hidden_sentence(@f.hidden) %></span>
-              <.show_all_button show_all?={@show_all?} total={@f.total} toggle_value={@toggle_value} />
-            </td>
-          </tr>
-          <tr class="contribution-table__rest-head">
-            <td colspan="7" data-role="contribution-rest-head">
-              <%= gettext("Not attributed to a position") %>
-            </td>
-          </tr>
-          <tr
-            :for={line <- @f.lines}
-            class="contribution-table__rest"
-            data-role="contribution-remainder"
-            data-line={line}
-          >
-            <td class="contribution-table__name">
-              <%= line_label(line) %>
-              <span
-                :for={account <- line_accounts(line, @f.unvalued_accounts)}
-                class="contribution-unvalued-mark"
-                data-role="contribution-unvalued-mark"
-                data-cash-account-id={account.cash_account_id}
-              ><%= account_mark(account) %></span>
-              <small class="contribution-table__note"><%= line_note(line) %></small>
-            </td>
-            <td class="num contribution-table__none" data-none>—</td>
-            <td class="num contribution-table__none" data-none>—</td>
-            <td class="num contribution-table__none" data-none>—</td>
-            <td class="num contribution-table__none" data-none>—</td>
-            <td class="num contribution-table__none" data-none>—</td>
-            <td class="num" data-lead>
-              <span class={sign_class(@f.remainder[line])}><%= signed_money(@f.remainder[line]) %></span>
-            </td>
-          </tr>
-          <tr class="contribution-table__sum" data-role="contribution-sum">
-            <td><%= gettext("Sum = result in the period") %></td>
-            <td class="num" data-label={pair_label(:start)}><%= Format.money(@f.column_sums.start_value) %></td>
-            <td class="num" data-label={pair_label(:flows)}><%= Format.signed_decimal(@f.column_sums.net_flows, 2) %></td>
-            <td class="num" data-label={pair_label(:income)}><%= Format.signed_decimal(@f.column_sums.income, 2) %></td>
-            <td class="num" data-label={pair_label(:costs)}><%= Format.money(@f.column_sums.costs) %></td>
-            <td class="num" data-label={pair_label(:end)}><%= Format.money(@f.column_sums.end_value) %></td>
-            <td class="num" data-role="contribution-sum-figure" data-lead>
-              <span class={sign_class(@f.sum)}><%= signed_money(@f.sum) %></span>
-              <small class="value-suffix"><%= @f.currency %></small>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+        <Figures.whole_amount value={entry[key]} signed={key in signed_columns()} />
+      </:column>
+      <:tag :let={entry}><SecurityNames.twin_id tag={entry[:twin_id]} /></:tag>
+      <:note :let={entry} given={&(statements(&1) != [])}>
+        <div :for={words <- statements(entry)}><%= words %></div>
+      </:note>
+    </Figures.entries>
+    <p :if={@f.total > shown_limit()} class="contribution__more" data-role="contribution-more">
+      <span :if={@f.hidden > 0}><%= hidden_sentence(@f.hidden) %></span>
+      <.show_all_button show_all?={@show_all?} total={@f.total} toggle_value={@toggle_value} />
+    </p>
     """
   end
 
-  # A column's name as a row's pair names it (board
-  # ux-design-2026-12-13-sprint41/02 A: „Anfang 7.539,50“).
-  defp pair_label(:start), do: pgettext("row pair", "Start")
-  defp pair_label(:flows), do: pgettext("row pair", "Flows")
-  defp pair_label(:income), do: pgettext("row pair", "Income")
-  defp pair_label(:costs), do: pgettext("row pair", "Costs")
-  defp pair_label(:end), do: pgettext("row pair", "End")
+  # What a position's contribution is made of, after the contribution, which
+  # the list is sorted by.
+  defp columns, do: [:contribution, :start_value, :net_flows, :income, :costs, :end_value]
+
+  defp signed_columns, do: [:contribution, :net_flows, :income]
+
+  defp column_label(:contribution), do: gettext("Contribution")
+  defp column_label(:start_value), do: pgettext("row pair", "Start")
+  defp column_label(:net_flows), do: gettext("Flows in/out")
+  defp column_label(:income), do: gettext("Income")
+  defp column_label(:costs), do: gettext("Costs")
+  defp column_label(:end_value), do: pgettext("row pair", "End")
+
+  # An entry of the list is a position, a line of the remainder or the sum.
+  defp entry_id(%{line: line}), do: line
+  defp entry_id(%{security_id: id}), do: id
+
+  defp entry_name(%{line: :sum}), do: gettext("Sum = result in the period")
+  defp entry_name(%{line: line}), do: line_label(line)
+  defp entry_name(position), do: position_name(position)
+
+  # What is said of an entry under it, one statement a line.
+  defp statements(%{line: :sum}), do: []
+
+  defp statements(%{line: line, accounts: accounts}),
+    do: Enum.map(accounts, &account_mark/1) ++ [line_note(line)]
+
+  defp statements(position) do
+    days = if position.unvalued_days > 0, do: days_at_zero(position.unvalued_days)
+    Enum.reject([days, held_note(position)], &is_nil/1)
+  end
 
   attr(:show_all?, :boolean, required: true)
   attr(:total, :integer, required: true)
@@ -408,20 +345,25 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
     positions = SecurityNames.put_twin_ids(contribution.positions, &position_name/1)
     shown = shown_positions(positions, show_all?)
 
+    # The walk's own result, which the badge's walk reads too (I9): the
+    # positions and the remainder lines add up to it (I1), but a rate whose
+    # reciprocal does not terminate leaves a residue near the 34th digit
+    # that could tip a cent the badge does not round the same way.
+    sum =
+      positions
+      |> column_sums()
+      |> Map.merge(%{line: :sum, contribution: contribution.totals.result})
+
     %{
       empty?: empty?(contribution),
       shown: shown,
       total: length(positions),
       hidden: length(positions) - length(shown),
-      largest: positions |> Enum.map(&Decimal.abs(&1.contribution)) |> max_decimal(),
       lines: lines(contribution),
-      remainder: contribution.remainder,
-      # The walk's own result, which the badge's walk reads too (I9): the
-      # positions and the remainder lines add up to it (I1), but a rate whose
-      # reciprocal does not terminate leaves a residue near the 34th digit
-      # that could tip a cent the badge does not round the same way.
-      sum: contribution.totals.result,
-      column_sums: column_sums(positions),
+      sum: sum,
+      # Over every position: a control that shows the smaller ones moves no
+      # column.
+      table_from: table_from(positions, sum),
       currency: contribution.base_currency,
       unvalued: Enum.filter(positions, &(&1.unvalued_days > 0)),
       unvalued_accounts: contribution.unvalued_cash_accounts
@@ -430,10 +372,27 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
 
   # The lines as drawn: the three, and the value without an exchange rate
   # where some entered or left, or where an account that has none is named.
-  defp lines(contribution) do
-    if moved?(contribution.remainder, @unrated_line) or contribution.unvalued_cash_accounts != [],
-      do: @lines ++ [@unrated_line],
-      else: @lines
+  defp lines(%{remainder: remainder, unvalued_cash_accounts: accounts}) do
+    lines =
+      if moved?(remainder, @unrated_line) or accounts != [],
+        do: @lines ++ [@unrated_line],
+        else: @lines
+
+    for line <- lines,
+        do: %{line: line, contribution: remainder[line], accounts: line_accounts(line, accounts)}
+  end
+
+  defp table_from(positions, sum) do
+    for key <- columns() do
+      signed = key in signed_columns()
+
+      positions
+      |> Enum.map(&Figures.figure_width(&1[key], 0, signed: signed))
+      |> Enum.max(fn -> 0 end)
+      |> max(Figures.figure_width(sum[key], 0, signed: signed, strong: true))
+      |> max(Figures.words_width(column_label(key)))
+    end
+    |> Figures.table_from()
   end
 
   defp moved?(remainder, line), do: Decimal.compare(remainder[line], 0) != :eq
@@ -455,8 +414,6 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   end
 
   defp sum(decimals), do: Enum.reduce(decimals, Decimal.new(0), &Decimal.add(&2, &1))
-
-  defp max_decimal(decimals), do: Enum.max(decimals, Decimal, fn -> Decimal.new(0) end)
 
   # -- words ------------------------------------------------------------------------
 
@@ -598,37 +555,4 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
       gettext(
         "Came into the total with a currency's first exchange rate, or left it for a currency without one; in no return"
       )
-
-  # -- numbers ----------------------------------------------------------------------
-
-  # The badge's own rule (`PerformanceSection.badge/1`): a plus before a
-  # positive amount, the minus from the number itself, two decimals — so the
-  # sum row and the badge print the same characters. The sign and its colour
-  # are the figure's as displayed (#1149, board 04 found while drawing 2): a
-  # contribution of 0,004 reads "0,00", uncoloured, never "+0,00" in the gain
-  # colour.
-  defp signed_money(value), do: Format.signed_decimal(value, 2)
-
-  defp sign_class(value) do
-    case Format.displayed_sign(value, 2) do
-      :positive -> "is-positive"
-      :negative -> "is-negative"
-      _zero -> nil
-    end
-  end
-
-  # The bar's side is the figure's as displayed (#1149, review SF-1); a
-  # figure that reads zero draws no bar at all (the `:if` above).
-  defp bar_side(value) do
-    if Format.displayed_sign(value, 2) == :negative, do: "is-under", else: "is-over"
-  end
-
-  defp bar_width(value, largest) do
-    value
-    |> Decimal.abs()
-    |> Decimal.div(largest)
-    |> Decimal.mult(@bar_reach)
-    |> Decimal.round(1)
-    |> Decimal.to_string(:normal)
-  end
 end

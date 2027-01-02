@@ -64,36 +64,16 @@ defmodule PortfolixirWeb.Browser.SectionWidgetsTest do
   # - The figures of a column end at one edge, those with their currency too.
   # - Every entry names its depot under its name, whole in the tooltip.
   #
-  # And (#1366 line 2; the owner's report of 2026-11-04; board
-  # ux-design-2026-11-05-sprint24-p1), read on the same page:
+  # And (#1366 line 2; the owner's report of 2026-11-04; ADR-0062's third
+  # amendment of 2027-01-01, point 3), read on the same page:
   # As the operator reading „Beitrag je Position“ on a phone held upright or
   # in a narrow window,
-  # I want its two-line rows wherever the table's columns do not fit,
-  # so that „Beitrag“ is never scrolled out of view with no cue.
+  # I want an entry a line wherever the table's columns do not fit,
+  # so that no figure is scrolled out of view with no cue.
   #
   # Acceptance criteria:
-  # - From 858 px of the dashboard, 856 px of the tile, the section draws its
-  #   table, at 857 px its rows, in a window of 1200 px both times; in Inter
-  #   neither scrolls sideways.
-  #
-  # And (FR-41, board fr41-2026-09-25/01 pick A; its repairs R2 and R4 on
-  # board ux-review-2026-10-03/01; #1055), on the same table:
-  # As the operator reading „Beitrag je Position“ on a desktop,
-  # I want its bars, the band of the remainder and the sum row drawn as
-  # picked, and names that wrap between words,
-  # so that the table reads as one, and „Fremdwährungskonten“ never as
-  # „Fremdwährungsko“ over „nten“.
-  #
-  # Acceptance criteria:
-  # - The bar stands 110 px wide under its figure, right edge on right edge.
-  # - The remainder's head and its lines stand on one muted band,
-  #   whatever stripe the row above has; the sum row is bold under a strong
-  #   2 px rule.
-  # - The mark of days counted zero is a dashed pill in the warning colour,
-  #   on a position's row and on a line of the remainder alike.
-  # - In a scroller too narrow for the table no figure and no word of a name
-  #   breaks, and the name column keeps 14ch; the page hyphenates in its own
-  #   language.
+  # - It too is a table from the width it names, where its columns fit in both
+  #   fonts and both languages, and the list a pixel under it.
   #
   # And (#411; ADR-0022), on the same page:
   # As a maintainer who picked another accent than violet,
@@ -126,23 +106,17 @@ defmodule PortfolixirWeb.Browser.SectionWidgetsTest do
     walk!("holdings", base_url, &holdings/0)
   end
 
-  # User story (FR-41, UX-DR27; board ux-review-2026-10-03/01, R3 and R5;
-  # UX-DR6):
+  # User story (FR-41, UX-DR6; board ux-review-2026-10-03/01, R3):
   # As the operator reading „Beitrag je Position“ on a phone,
-  # I want the figures as one right-aligned column down to the sum and
-  # „Alle … anzeigen“ as a target I can hit and a focus I can see,
-  # so that the remainder does not stand out of line and the hidden positions
-  # are one tap away.
+  # I want „Alle … anzeigen“ as a target I can hit and a focus I can see,
+  # so that the hidden positions are one tap away.
   #
   # Acceptance criteria (the review seed, „Bestände“ at 390 px, touch, in
-  # Inter and in DejaVu Sans):
-  # - Each name stands on one left and each figure on one right edge, the
-  #   remainder's and the sum's too.
-  # - The remainder's head, muted capitals of 12 px, and its rows stand on the
-  #   muted band, no other row does; the sum's row is bold under a strong 2 px rule, as in the table.
+  # Inter and in DejaVu Sans); that the figures stand at one edge down to the
+  # sum is held by test/browser/figure_edges_test.exs:
   # - „Alle … anzeigen“ is 44 px high, a link button elsewhere is not; on
   #   focus it draws the 2 px accent ring 2 px off.
-  test "a phone's contribution rows keep their edges", %{base_url: base_url} do
+  test "a phone's hidden contributions are one tap away", %{base_url: base_url} do
     walk!("contribution_rows", base_url, &holdings/0)
   end
 

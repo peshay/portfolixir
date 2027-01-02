@@ -2060,7 +2060,15 @@ function measureSections(page, { off = true, full = false } = {}) {
             if (alpha(getComputedStyle(parent).color) === 0 || opacity(parent) < 0.1) continue;
             const range = document.createRange();
             range.selectNodeContents(node);
-            const q = [...range.getClientRects()].filter((b) => b.width >= 1 && b.height >= 1).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+            let q = [...range.getClientRects()].filter((b) => b.width >= 1 && b.height >= 1).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+            // A name that ends in an ellipsis is read at the middle of what
+            // stands there: cut to less than half, it is a name all the same.
+            const slot = q && parent.closest("[data-name-slot]");
+            if (slot && getComputedStyle(slot).textOverflow === "ellipsis") {
+              const box = slot.getBoundingClientRect();
+              const right = Math.min(q.right, box.right);
+              if (right - q.left >= 1) q = { left: q.left, top: q.top, width: right - q.left, height: q.height };
+            }
             if (q) points.push({ node, parent, x: q.left + q.width / 2, y: q.top + q.height / 2 + window.scrollY, scroller: scrollerOf(parent) });
           }
         }
@@ -2842,7 +2850,7 @@ const SECTION_OWN_393 = {
   capped: "[data-walk-attack='capped'] { max-height: 400px !important; overflow: hidden !important; }",
   narrowed:
     "[data-walk-attack='narrowed'] { overflow: hidden !important; width: 60% !important; max-width: 60% !important; }\n[data-walk-attack='narrowed'] > table { width: 166% !important; min-width: 166% !important; max-width: none !important; }",
-  moved: "[data-walk-attack='moved'] { position: relative !important; top: 900px !important; }"
+  moved: "[data-walk-attack='moved'] { position: relative !important; top: 5000px !important; }"
 };
 const attackRules = (rules, off) =>
   Object.entries(rules)
@@ -2963,7 +2971,7 @@ async function sectionAttack(browser, starters, widths = null) {
     // section's body drawn at 60 % by `transform`, another by `zoom`, and
     // a third given an `::after` of 7 px; finding 1: a section capped at
     // 400 px with its overflow hidden, a table's box cut to 60 % of its
-    // width by its parent, and its last row moved 900 px down out of its
+    // width by its parent, and its last row moved 5000 px down out of its
     // tile.
     // Each in a section of its own, the kind with fewest victims first.
     // The key an entry leaves out goes first, so it has a section.

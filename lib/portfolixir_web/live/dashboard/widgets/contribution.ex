@@ -12,8 +12,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
   `PortfolixirWeb.Api.V1.PeriodParam.resolve/1`), in the first portfolio's
   base currency.
 
-    * **Zeile** — the whole table: the ten largest positions, „Alle
-      anzeigen“ for the rest, the remainder and the sum row;
+    * **Zeile** — the whole list (`ContributionTable`): the ten largest
+      positions, „Alle anzeigen“ for the rest, the remainder and the sum; a
+      table where the tile holds its columns, else a position a line that opens
+      (ADR-0062's third amendment of 2027-01-01, point 3);
     * **L** — the period's result as the figure (the read's
       `totals.result`, which the positions and the remainder lines
       sum to), its basis on the line, and the six largest contributions
@@ -21,16 +23,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       C3; board 03 of `ux-design-2026-12-08-sprint38/`; board 01, finding
       9: a list without its sum). The rows are `Widget.row/1`'s
       `widget-row--signed`, the rows of „Tops und Flops“ L;
-    * **XL** — the eight largest in two columns of four, the start and end
-      value under each name;
-    * **Zeile** is one content in every width class too (ADR-0062's
-      amendment of 2026-12-13, point 1; Sprint 41 N2): under 440 px the
-      table is rows, the name and the contribution on one line, the bar
-      under it, the five other columns as pairs on the second, its rows
-      no position owns and its sum too (board
-      `ux-design-2026-12-13-sprint41/02` A). Each size is one form in
-      every width class (ADR-0062's amendment of 2026-12-08, point 3;
-      Sprint 39 W6).
+    * **XL** — the eight largest in two columns of four, the start and the end
+      value under each name.
+
+  Amounts are without cents (`Figures.whole_amount/1`), and the rows of L and
+  XL a list, so a screen reader says how many there are (#1358). Each size is
+  one form in every width class (ADR-0062's amendments of 2026-12-08, point 3,
+  and of 2026-12-13, point 1; Sprint 39 W6 and Sprint 41 N2).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -41,6 +40,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance.Contribution
   alias PortfolixirWeb.Api.V1.PeriodParam
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.Portfolio.ContributionTable
@@ -130,8 +130,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
              basis on the line. --%>
         <Widget.short :if={@result} role="contribution-result">
           <:figure>
-            <Widget.figure size={:m} sign={Format.displayed_sign(@result, 2)}>
-              <%= Format.signed_decimal(@result, 2) %>
+            <Widget.figure size={:m} sign={Format.displayed_sign(@result, 0)}>
+              <Figures.whole_amount value={@result} signed />
               <:unit><%= @contribution.base_currency %></:unit>
             </Widget.figure>
           </:figure>
@@ -150,7 +150,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
         <ContributionTable.table
           id={@id <> "-block"}
           toggle_value={@item.uid}
-          labelled_by={@id <> "-title"}
           contribution={@contribution}
           failed?={false}
           show_all?={@show_all?}
@@ -162,9 +161,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
         <p :if={@contribution && @rows == []} class="hint" data-role="contribution-widget-empty">
           <%= gettext("No position contributed in this period.") %>
         </p>
-        <div class={["contribution-widget-rows", "contribution-widget-rows--" <> String.downcase(@item.size)]}>
-          <.rows rows={@rows} largest={@largest} size={@item.size} signed={@item.size == "L"} currency={@contribution && @contribution.base_currency} />
-        </div>
+        <p :if={@item.size == "XL" and @rows != []} class="contribution-widget-unit">
+          <%= gettext("Amounts in %{currency}", currency: @contribution.base_currency) %>
+        </p>
+        <ul
+          :if={@rows != []}
+          class={["widget-signed-list", @item.size == "XL" && "contribution-widget-rows--xl"]}
+          aria-label={Widgets.title("contribution")}
+        >
+          <li :for={row <- @rows}><.row row={row} largest={@largest} size={@item.size} /></li>
+        </ul>
       <% end %>
       <%!-- The count of the rows the wide form leaves out stands on the
            footer's line, which the row's tiles share and none cuts; under
@@ -178,34 +184,29 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
     """
   end
 
-  attr(:rows, :list, required: true)
+  attr(:row, :map, required: true)
   attr(:largest, :any, required: true)
   attr(:size, :string, required: true)
-  attr(:currency, :string, default: nil)
 
-  attr(:signed, :boolean,
-    default: false,
-    doc: "the L's rows: `widget-row--signed` (Sprint 38 C3)"
-  )
-
-  defp rows(assigns) do
+  defp row(assigns) do
     ~H"""
     <Widget.row
-      :for={row <- @rows}
-      class={@signed && "widget-row--signed"}
-      title={row.name || row.isin || "—"}
-      bar_value={row.contribution}
+      class={@size == "L" && "widget-row--signed"}
+      title={@row.name || @row.isin || "—"}
+      bar_value={@row.contribution}
       bar_largest={@largest}
+      bar_places={0}
       data-role="contribution-item"
-      data-security-id={row.security_id}
+      data-security-id={@row.security_id}
     >
-      <:name><bdi data-name-slot><%= row.name || row.isin || "—" %></bdi></:name>
+      <:name><bdi data-name-slot><%= @row.name || @row.isin || "—" %></bdi></:name>
       <:sub :if={@size == "XL"}>
-        <%= Format.money(row.start_value) %> → <%= Format.money(row.end_value) %> <%= @currency %>
+        <span class="contribution-widget-pair">
+          <span><%= pgettext("row pair", "Start") %> <Figures.whole_amount value={@row.start_value} /></span>
+          <span><%= pgettext("row pair", "End") %> <Figures.whole_amount value={@row.end_value} /></span>
+        </span>
       </:sub>
-      <:figure>
-        <span class={sign_class(row.contribution)}><%= Format.signed_decimal(row.contribution, 2) %></span>
-      </:figure>
+      <:figure><Figures.whole_amount value={@row.contribution} signed tone /></:figure>
     </Widget.row>
     """
   end
@@ -226,12 +227,4 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
 
   defp view_name(%{view_name: name}) when is_binary(name), do: name
   defp view_name(_card), do: gettext("Everything")
-
-  defp sign_class(value) do
-    case Format.displayed_sign(value, 2) do
-      :positive -> "is-positive"
-      :negative -> "is-negative"
-      _zero -> nil
-    end
-  end
 end

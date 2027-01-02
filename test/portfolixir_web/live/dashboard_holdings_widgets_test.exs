@@ -290,19 +290,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   # the API.
   #
   # Acceptance criteria:
-  # - At „Zeile“ the table lists the ten largest positions in the order
-  #   GET /api/v1/performance/contribution?period=1y answers.
-  #   The widget's head names
-  #   the table, which repeats no title.
-  # - Under a tile of 856 px, which its columns need, the table is
-  #   rows (`data-rows="wide"`): each leads with its contribution and
-  #   names Start, Flows, Income, Costs and End as pairs, each the
-  #   route's figure.
-  # - The rows no position owns lead with the read's remainder figures;
-  #   their dashes are no pair. The sum row leads with totals.result and
-  #   names the same five.
-  # - „Alle 11 anzeigen“ stands in the table and opens every position in
-  #   the widget.
+  # - At „Zeile“ the list has the ten largest positions in the order
+  #   GET /api/v1/performance/contribution?period=1y answers, each with the
+  #   route's contribution, by which a phone reads the entry. Every figure of
+  #   the list is held against the route by
+  #   dashboard_contribution_widget_test.exs.
+  # - The widget's head names the list, which repeats no title.
+  # - „Show all 11“ stands under the list and adds the last position.
   test "Beitrag je Position: the contributions of the period as the API gives them",
        %{conn: conn} do
     %{home: home} = seed()
@@ -319,47 +313,28 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     read = api_data("/api/v1/performance/contribution?period=1y")
     view = open(conn, "/")
     widget = node!(view, "#dashboard-contribution")
-    rows = Floki.find(widget, "table[data-rows='wide'] [data-role='contribution-row']")
-    assert length(rows) == 10
-    positions = Map.new(read["positions"], &{to_string(&1["security_id"]), &1})
+    entry = "#dashboard-contribution-block-table tbody:first-of-type tr"
 
-    for row <- rows do
-      position = positions[hd(Floki.attribute(row, "data-security-id"))]
-      assert text(row, "[data-lead]") == signed(position["contribution"])
-
-      assert pairs(row) == [
-               {"Start", money(position["start_value"])},
-               {"Flows", signed(position["net_flows"])},
-               {"Income", signed(position["income"])},
-               {"Costs", money(position["costs"])},
-               {"End", money(position["end_value"])}
-             ]
+    listed = fn page ->
+      for row <- Floki.find(page, entry),
+          do: {attribute(row, "tr", "id"), attribute(row, "[data-lead] .whole-amount", "title")}
     end
 
-    remainder = Floki.find(widget, "[data-role='contribution-remainder']")
+    answered =
+      for position <- read["positions"],
+          do:
+            {"dashboard-contribution-block-table-#{position["security_id"]}",
+             signed(position["contribution"])}
 
-    assert Enum.map(remainder, &{hd(Floki.attribute(&1, "data-line")), text(&1, "[data-lead]")}) ==
-             Enum.map(
-               ~w(interest standalone_fees_and_taxes cash_currency_effect),
-               &{&1, signed(read["remainder"][&1])}
-             )
-
-    for row <- remainder do
-      assert pairs(row) == []
-      assert length(Floki.find(row, "td[data-none]")) == 5
-    end
-
-    sum = node!(widget, "[data-role='contribution-sum']")
-    assert text(sum, "[data-lead]") =~ signed(read["totals"]["result"])
-    assert Enum.map(pairs(sum), &elem(&1, 0)) == ~w(Start Flows Income Costs End)
+    shown = listed.(widget)
+    assert length(shown) == 10
+    assert shown == Enum.filter(answered, &(&1 in shown))
     assert Floki.find(widget, "h3") == []
 
-    show_all = element(view, "#dashboard-contribution table [data-role='contribution-show-all']")
+    show_all = element(view, "#dashboard-contribution [data-role='contribution-show-all']")
     assert text(show_all) == "Show all 11"
     render_click(show_all)
-
-    all = "#dashboard-contribution table [data-role='contribution-row']"
-    assert view |> document() |> Floki.find(all) |> length() == 11
+    assert view |> document() |> listed.() == answered
   end
 
   # User story (Sprint 32 closing act, PR 2, coverage):
@@ -396,16 +371,18 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       Map.new(read["positions"], &{to_string(&1["security_id"]), signed(&1["contribution"])})
 
     page = page(conn, "/")
-    figure = ".widget-row__figure span"
+    figure = ".widget-row__figure .whole-amount"
 
     listed =
       for item <- Floki.find(page, "#dashboard-contribution [data-role='contribution-item']"),
           into: %{},
           do: {hd(Floki.attribute(item, "data-security-id")), item}
 
-    assert Map.new(listed, fn {id, item} -> {id, text(item, figure)} end) == answered
-    assert classes(listed["#{loser.id}"], figure) == ["is-negative"]
-    assert classes(listed["#{gainer.id}"], figure) == ["is-positive"]
+    assert Map.new(listed, fn {id, item} -> {id, attribute(item, figure, "title")} end) ==
+             answered
+
+    assert classes(listed["#{loser.id}"], figure) -- ["whole-amount"] == ["is-negative"]
+    assert classes(listed["#{gainer.id}"], figure) -- ["whole-amount"] == ["is-positive"]
     assert text(page, "#dashboard-contribution-2") =~ "Alles drin"
 
     assert api_data("/api/v1/performance/contribution?period=year:1999")["positions"] == []

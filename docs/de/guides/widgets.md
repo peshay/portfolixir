@@ -86,9 +86,8 @@ Kachel dort länger:
   Raster zeigt (Sprint 41). Auf einer Kachel unter 440 px wird ihre
   Tabelle zu Zeilen: der Name jeder Zeile und ihre führende Zahl (oder
   ihre Statusmarke) auf einer Linie, jede andere Spalte als Paar mit dem
-  Namen der Spalte auf den Linien darunter, der Tabellenkopf weggelassen;
-  „Beitrag je Position“ wird unter 856 px zu Zeilen. Nichts in ihrer
-  Kachel scrollt seitwärts.
+  Namen der Spalte auf den Linien darunter, der Tabellenkopf weggelassen.
+  Nichts in ihrer Kachel scrollt seitwärts.
 
 Um ein Widget auf einem Telefon in der Größe zu ändern, öffnen Sie
 **Bearbeiten**: Jedes Widget, dessen Art mehr als eine Größe kennt, zeigt
@@ -1267,12 +1266,16 @@ wird. Nur **Zeile**.
 
 Welche Position wie viel zum Ergebnis des Zeitraums beigetragen hat
 (Endwert − Anfangswert − Flüsse + Erträge − Kosten). **Zeile** ist die ganze
-Tabelle: die zehn größten, „Alle anzeigen“, der keiner
-Position zugeordnete Rest und die Summenzeile, die das Ergebnis des
-Zeitraums ist. **L** zeigt das Ergebnis des Zeitraums als Zahl, darunter
+Liste: die zehn größten, erst der Beitrag und dann, woraus er besteht, „Alle
+anzeigen“, der keiner Position zugeordnete Rest und die Summe, die das
+Ergebnis des Zeitraums ist. Sie ist eine Tabelle, wo ihre Spalten passen,
+frühestens ab einer Kachel von 600 px; auf einer schmaleren und auf dem
+Telefon ist eine Position ihr Name und ihr Beitrag, und **ein Tipp darauf
+öffnet den Rest**. **L** zeigt das Ergebnis des Zeitraums als Zahl, darunter
 „Ergebnis der Periode · Summe aller Beiträge“, und die sechs größten
 Beiträge mit ihrem Balken, eine Zeile zählt den Rest; **XL** die acht
-größten in zwei Spalten, mit Anfangs- und Endwert.
+größten in zwei Spalten, mit Anfangs- und Endwert. Beträge stehen ohne
+Cent; der genaue steht im Hinweis des Betrags und im geöffneten Eintrag.
 
 **Quelle:**
 
@@ -1307,11 +1310,13 @@ größten in zwei Spalten, mit Anfangs- und Endwert.
 
 `positions` · Größen Zeile
 
-Jede Position: eine Zeile je Depot und Wertpapier, in
-den mit der Spaltenauswahl gewählten Spalten (den Feldern der
-Bestandsprojektion), der Marktwert in der Basiswährung, wie die Summe ihn
-zählt. Die einmal gewählten Spalten gelten für jedes Dashboard. Nur
-**Zeile**.
+Jede Position, eine je Depot und Wertpapier, die größte zuerst: ihr Wert in
+der Basiswährung, wie die Summe ihn zählt, ihr Anteil, dann die Stückzahl und
+das Ergebnis. Die Spaltenauswahl fügt die übrigen Felder der
+Bestandsprojektion hinzu; die einmal gewählten Spalten gelten für jedes
+Dashboard. Sie ist eine Tabelle, wo ihre Spalten passen, frühestens ab einer
+Kachel von 600 px; auf einer schmaleren und auf dem Telefon ist eine Position
+ihr Name und ihr Wert, und **ein Tipp darauf öffnet den Rest**. Nur **Zeile**.
 
 **Quelle:**
 

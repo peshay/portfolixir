@@ -460,9 +460,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     {"lib/portfolixir_web/live/dashboard_live.ex",
      "PortfolixirWeb.DashboardLive.drift_bar_width/2"} =>
       "a drift bar's length against the worst alert's drift",
-    {"lib/portfolixir_web/live/portfolio/contribution_table.ex",
-     "PortfolixirWeb.Portfolio.ContributionTable.bar_width/2"} =>
-      "a contribution bar's length against the largest contribution",
     {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
      "PortfolixirWeb.Portfolio.StackedChart.index_basis/1"} =>
       "the privacy mode's 100 % of the axis, the bands' total on the first day " <>

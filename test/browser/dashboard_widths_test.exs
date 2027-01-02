@@ -683,7 +683,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       {"tiny", "393 x 852", "holds a text under 12 px"},
       # The S41 closing act, gate lens, finding 1: a section capped at
       # 400 px with its overflow hidden, a table cut to 60 % by its parent,
-      # a row moved 900 px down.
+      # a row moved 5000 px down.
       {"capped", "393 x 852", " px in "},
       {"capped", "393 x 852", "cuts "},
       {"narrowed", "393 x 852", "cuts "},
