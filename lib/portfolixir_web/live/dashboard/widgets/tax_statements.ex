@@ -126,7 +126,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
       <:tag :let={entry}><small :if={entry.row.institution in @twice} class="muted"><%= Format.date(entry.row.as_of) %></small></:tag>
       <:column :let={entry} label={pgettext("tax statement", "Losses, equities") <> " " <> @currency} lead><%= printed(:loss_pot_equities, entry.row.loss_pot_equities) %></:column>
       <:column :let={entry} label={pgettext("tax statement", "Losses, other") <> " " <> @currency}><%= printed(:loss_pot_other, entry.row.loss_pot_other) %></:column>
-      <:column :let={entry} label={pgettext("tax statement", "Withholding tax") <> " " <> @currency}><%= printed(:withholding_tax_credited, entry.row.withholding_tax_credited) %></:column>
+      <:column :let={entry} label={pgettext("tax statement", "Withholding tax credited") <> " " <> @currency}><%= printed(:withholding_tax_credited, entry.row.withholding_tax_credited) %></:column>
       <:column :let={entry} label={pgettext("tax statement", "Allowance used") <> " " <> @currency}><%= printed(:allowance_used, entry.row.allowance_used) %></:column>
       <:column :let={entry} label={gettext("As of")}><%= Format.date(entry.row.as_of) %></:column>
       <%!-- Each consistency finding is a data note with the check

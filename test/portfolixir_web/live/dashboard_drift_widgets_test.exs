@@ -22,6 +22,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
       category!: 3,
       create_security!: 1,
       deposit!: 3,
+      deposit!: 4,
       put_quote!: 3,
       put_targets!: 2,
       tree!: 1
@@ -841,5 +842,42 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
 
     assert text(page, "#{list} [data-role='attention-explainer']") ==
              "Categories ±5\u00A0pp or more off their target weight, at every tree level."
+  end
+
+  # User story (ADR-0024; the closing act of Sprint 46):
+  # As the operator with one portfolio in euro and one in dollars,
+  # I want each drift in money to name the currency it is in,
+  # so that I never read dollars as euro.
+  #
+  # Acceptance criteria:
+  # - With one currency the column's head names it, and no row does.
+  # - With two, the head names none and every row its own portfolio's.
+  test "a drift in money names its own portfolio's currency", %{conn: conn} do
+    tree = tree!("Steering")
+    goal = category!(tree, "Goal")
+    dashboard!("Drift", stacked([{"off_target", "L"}]))
+
+    planned = fn currency, amount ->
+      world = base_world(name: "In #{currency}", currency: currency)
+      deposit!(world, amount, Date.add(Clock.today(), -40), currency: currency)
+      put_targets!(world, [{goal, "1"}])
+    end
+
+    # The head over the drifts in money, and each of them as it is read.
+    drawn = fn ->
+      page = conn |> open("/") |> document()
+      [_name, _points, head | _] = texts(page, "#{@off_target} thead th")
+      {head, texts(page, "#{@off_target} tbody td.measured__quiet")}
+    end
+
+    planned.("EUR", "1000")
+    assert {"Drift EUR", [amount]} = drawn.()
+    refute amount =~ "EUR"
+
+    planned.("USD", "400")
+    assert {"Drift", amounts} = drawn.()
+    assert [dollars, euro] = Enum.sort_by(amounts, &(&1 =~ "EUR"))
+    assert euro =~ ~r/1,000\.00 EUR$/
+    assert dollars =~ ~r/400\.00 USD$/
   end
 end

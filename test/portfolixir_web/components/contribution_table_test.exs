@@ -321,7 +321,8 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
         sum:
           {"Sum = result in the period", [],
            ["+225.50", "2,000.00", "+900.00", "+30.00", "10.00", "2,100.00"]},
-        basis: "per position in EUR, currency move included"
+        basis:
+          "per position in EUR, currency move included; in whole units, the sum of the exact amounts"
       },
       "de" => %{
         title: "Beitrag je Position",
@@ -357,7 +358,8 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
         sum:
           {"Summe = Ergebnis im Zeitraum", [],
            ["+225,50", "2.000,00", "+900,00", "+30,00", "10,00", "2.100,00"]},
-        basis: "je Position in EUR, einschließlich der Währungsbewegung"
+        basis:
+          "je Position in EUR, einschließlich der Währungsbewegung; auf ganze Beträge gerundet, die Summe aus den genauen"
       }
     }
 

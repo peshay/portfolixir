@@ -100,7 +100,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatementsTest do
              "Institution",
              "Losses, equities EUR",
              "Losses, other EUR",
-             "Withholding tax EUR",
+             "Withholding tax credited EUR",
              "Allowance used EUR",
              "As of"
            ]
@@ -112,7 +112,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatementsTest do
               %{
                 "Losses, equities EUR" => minus("-2,500.00"),
                 "Losses, other EUR" => minus("-300.00"),
-                "Withholding tax EUR" => "38.00",
+                "Withholding tax credited EUR" => "38.00",
                 "Allowance used EUR" => minus("-801.50"),
                 "As of" => "2025-12-31",
                 "Taxable investment income EUR" => "12,000.00",

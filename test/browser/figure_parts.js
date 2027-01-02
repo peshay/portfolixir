@@ -13,6 +13,7 @@
 // - opens: by key, by mouse on the name and on the figure, by finger, and
 //   after the server drew the list anew.
 // - read: the accessibility tree's roles, names and figures.
+// - copied: an amount pressed twice and a whole list, as the clipboard has them.
 // - bars: every bar and stroke inside its track.
 // - measured: values against a line of their own, a band and one not read.
 // - attacks: each rule broken on the page, which the questions must name.
@@ -25,7 +26,7 @@ const { drawn, touch, undone } = require("./walk");
 
 const { base_url: base, path, locale } = JSON.parse(process.argv[2]);
 const [GRID, FOUR, TABLE, WIDE_TABLE] = [280, 480, 564, 820];
-const QUESTIONS = ["grids", "edges", "details", "lines", "opens", "read", "bars", "measured", "attacks"];
+const QUESTIONS = ["grids", "edges", "details", "lines", "opens", "read", "copied", "bars", "measured", "attacks"];
 const found = Object.fromEntries(QUESTIONS.map((question) => [question, []]));
 found.rows = Object.fromEntries(QUESTIONS.map((question) => [question, 0]));
 
@@ -361,6 +362,38 @@ async function read(page, label) {
   }
 }
 
+// What the clipboard holds of a list, and of an amount pressed twice: the
+// amounts as they are drawn, each once.
+async function copied(page, label, file = found.copied) {
+  const held = async () => {
+    await page.keyboard.press("ControlOrMeta+c");
+    return (await page.evaluate(() => navigator.clipboard.readText())).split(/\s+/).filter(Boolean);
+  };
+  for (const width of [312, 647]) {
+    const list = page.locator("#list-" + width);
+    const amounts = await list.locator(".whole-amount").evaluateAll((all) =>
+      all
+        .filter((amount) => amount.getClientRects().length > 0)
+        .map((amount) => [...amount.children].find((part) => getComputedStyle(part).display !== "none" && getComputedStyle(part).position !== "absolute")?.textContent)
+        .filter(Boolean)
+    );
+    await list.evaluate((el) => getSelection().selectAllChildren(el));
+    const all = await held();
+    const missing = amounts.filter((amount) => !all.includes(amount));
+    found.rows.copied += amounts.length;
+    if (amounts.length === 0) file.push(label + ", " + width + " px: no amount is drawn");
+    if (missing.length > 0) file.push(label + ", " + width + " px: the list copied has no " + missing.join(", ") + " but " + all.join(" "));
+  }
+  // In the table: on a phone a press opens the entry.
+  const first = page.locator("#list-647 .whole-amount").first();
+  const drawnText = await first.evaluate((amount) => [...amount.children].find((part) => getComputedStyle(part).display !== "none" && getComputedStyle(part).position !== "absolute").textContent);
+  await first.dblclick();
+  const twice = await held();
+  found.rows.copied += 1;
+  if (!same(twice, [drawnText])) file.push(label + ": an amount pressed twice copies " + twice.join(" ") + " for " + drawnText);
+  await page.evaluate(() => getSelection().removeAllRanges());
+}
+
 // Each rule broken on the page: the question and the words that must name it,
 // the style that breaks it, and "closed" where no entry is open.
 const ATTACKS = [
@@ -419,7 +452,7 @@ async function attacks(page) {
 (async () => {
   const browser = await launchChromium();
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
     await context.addCookies([{ name: "portfolixir_locale", value: locale, domain: new URL(base).hostname, path: "/" }]);
     const page = await context.newPage();
     await visit(page, base + path);
@@ -430,6 +463,18 @@ async function attacks(page) {
       await drawn(page);
       await file(page, font.name + ", open");
       await openAll(page, false);
+    });
+    for (const open of [false, true]) {
+      await openAll(page, open);
+      await copied(page, open ? "open" : "closed");
+    }
+    await openAll(page, false);
+    await undone(page, async () => {
+      await page.evaluate(() => document.head.insertAdjacentHTML("beforeend", "<style>.whole-amount > * { user-select: text !important; }</style>"));
+      const broken = [];
+      await copied(page, "broken", broken);
+      found.rows.attacks += 1;
+      if (broken.length < 3) found.attacks.push("not named: amounts that are copied twice (" + broken.join("; ") + ")");
     });
     await attacks(page);
     await opens(page, "a mouse and keys");

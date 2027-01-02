@@ -22093,6 +22093,12 @@ th .table-sort.dips-sort {
   right: 0;
 }
 
+/* What is copied is what is drawn: not the form for a screen reader with it. */
+.whole-amount > .visually-hidden {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Key figures (`Figures.key_figures/1`). In a place under 280 px, an S and
    what stands beside something else, they are rows: the label left, the
    figure right. */
@@ -22505,6 +22511,8 @@ th .table-sort.dips-sort {
   .entries tr:has(.entries__toggle[aria-expanded="true"]) .whole-amount__exact {
     position: static;
     clip: auto;
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 
@@ -23528,6 +23536,8 @@ html:has(.dashboard-footbar.is-editing) {
 .entries tr:has(.entries__toggle[aria-expanded="true"]) .whole-amount .whole-amount__exact {
   position: static;
   clip: auto;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .entries tr:has(.entries__toggle[aria-expanded="true"]) .entries__detail.entries__detail {
@@ -23713,6 +23723,8 @@ html:has(.dashboard-footbar.is-editing) {
 .years-table:not([data-long]) tr:is(.is-open, [data-month]) .whole-amount__exact {
   position: static;
   clip: auto;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 @container years (width >= 400px) {
@@ -23723,6 +23735,8 @@ html:has(.dashboard-footbar.is-editing) {
   .years-table tr:is(.is-open, [data-month]) .whole-amount__exact {
     position: static;
     clip: auto;
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 

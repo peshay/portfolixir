@@ -323,7 +323,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   #
   # Acceptance criteria:
   # - „Datenqualität“: the count, the three most severe findings, each its
-  #   severity's word for a screen reader and its list, and how many more the
+  #   severity in a word, not by its dot's colour alone, and its list, and how many more the
   #   full size has: no finding is said twice.
   # - „Fällig“: the calendar read's next date with its security and kind of
   #   event, and the three dates after it.
@@ -351,6 +351,8 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
              {"dq-quotes", "Achtung: 18 Kurse älter als 7 Tage",
               "/securities?dq=stale_quote&holding=held"}
            ]
+
+    assert Floki.find(quality, "[data-role='data-quality-top'] .visually-hidden") == []
 
     due = tile(m, "due", "M")
     assert shown(due, ".widget__head h2") == "Fällig"

@@ -4599,8 +4599,8 @@ defmodule PortfolixirWeb.DashboardLive do
           </:line>
         </Widget.short>
         <%!-- Sprint 34 C3: the three most severe as counted lines, each
-             linked to the list it opens, its severity in words for a
-             screen reader; a line with no room is left out whole. --%>
+             linked to the list it opens, its severity in a word beside the
+             dot, never by colour alone (UX-DR7); a line with no room is left out whole. --%>
         <ul
           :if={@item.size == "M" && @top != []}
           class="widget-mlist widget-findings"
@@ -4612,7 +4612,7 @@ defmodule PortfolixirWeb.DashboardLive do
               href={finding.href}
               class={"widget-findings__item is-" <> Atom.to_string(dq_severity_of(finding))}
               data-role={finding.role}
-            ><span class="visually-hidden"><%= dq_severity_word(dq_severity_of(finding)) %>: </span><%= finding.short %></a>
+            ><span><span class="muted"><%= dq_severity_word(dq_severity_of(finding)) %>:</span> <%= finding.short %></span></a>
           </li>
         </ul>
       </:shared>
@@ -4844,8 +4844,10 @@ defmodule PortfolixirWeb.DashboardLive do
         <:figure :let={alert} label={Format.head(gettext("Drift"), :points)}>
           <%= Format.signed_percent(alert.drift_weight) %>
         </:figure>
-        <:figure :let={alert} label={Format.head(gettext("Drift"), hd(@report.alerts).base_currency)} quiet>
-          <Figures.whole_amount value={alert.drift_value} signed />
+        <%!-- Each portfolio has its own currency: the head names it where the
+             listed ones have one, and each amount its own where not. --%>
+        <:figure :let={alert} label={drift_head(@report.alerts)} quiet>
+          <Figures.whole_amount value={alert.drift_value} signed /><%= if not one_currency?(@report.alerts), do: " " <> alert.base_currency %>
         </:figure>
         <:bar :let={alert}>
           <Figures.target_bar
@@ -6104,6 +6106,15 @@ defmodule PortfolixirWeb.DashboardLive do
   # when the period cannot be computed yet.
   defp ttwror_of(%{ttwror: %Decimal{} = ttwror}), do: ttwror
   defp ttwror_of(_summary), do: nil
+
+  # The head over the drifts in money: their currency, where they have one.
+  defp drift_head(alerts) do
+    if one_currency?(alerts),
+      do: Format.head(gettext("Drift"), hd(alerts).base_currency),
+      else: gettext("Drift")
+  end
+
+  defp one_currency?(alerts), do: match?([_one], Enum.uniq_by(alerts, & &1.base_currency))
 
   # One scale for the weights and the targets the card lists.
   defp drift_scale(alerts),
