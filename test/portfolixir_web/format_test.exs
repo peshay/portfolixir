@@ -196,6 +196,24 @@ defmodule PortfolixirWeb.FormatTest do
         do: assert(with_unit.(nil) == "—")
   end
 
+  # User story (Sprint 46 G; DESIGN.md → Figures: one set of rules, item 3):
+  # As the operator reading a column of figures without their unit,
+  # I want its head to name the unit as every other head does,
+  # so that „Gewinn %“ and „Gewinn EUR“ beside it are not taken for each other.
+  #
+  # Acceptance criteria:
+  # - The head is the name, a space it may break at, and the unit: "%", the
+  #   page's "pp" or „Pp“, or a currency's code.
+  test "a column's head with the unit its figures leave out" do
+    for {locale, points} <- [{"de", "Abstand Pp"}, {"en", "Abstand pp"}] do
+      Gettext.put_locale(PortfolixirWeb.Gettext, locale)
+
+      assert Format.head("Abstand", :percent) == "Abstand %"
+      assert Format.head("Abstand", :points) == points
+      assert Format.head("Abstand", "CHF") == "Abstand CHF"
+    end
+  end
+
   test "decimal: the asked number of places, filled up or rounded" do
     assert_figures(&Format.decimal(&1, 2, &2), [
       {"1234.5", "1.234,50", "1,234.50"},
