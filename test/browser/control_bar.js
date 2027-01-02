@@ -1044,8 +1044,8 @@ function flushBars(page) {
   );
 }
 
-// Where the predictions' filters stand: under 560 px the calls and the groups by
-// author and model are two-line rows, above it tables, one of the two drawn.
+// Where the predictions' filters stand: under 560 px the calls are two-line
+// rows, above it a table, one of the two drawn.
 function predictionTables(page, width) {
   return page.evaluate((width) => {
     if (!document.querySelector("#prediction-filters")) return [];
@@ -1053,13 +1053,11 @@ function predictionTables(page, width) {
       const element = document.querySelector(selector);
       return element !== null && element.getBoundingClientRect().height > 0;
     };
-    return ["list", "groups"].flatMap((name) => {
-      const table = drawn("#prediction-" + name + "-table-wrap");
-      const rows = drawn("#prediction-" + name + "-phone-rows");
-      return table === width > 560 && rows !== table
-        ? []
-        : ["at " + width + " px of the predictions' " + name + " are drawn " + JSON.stringify({ table, rows })];
-    });
+    const table = drawn("#prediction-list-table-wrap");
+    const rows = drawn("#prediction-list-phone-rows");
+    return table === width > 560 && rows !== table
+      ? []
+      : ["at " + width + " px of the predictions' list are drawn " + JSON.stringify({ table, rows })];
   }, width);
 }
 

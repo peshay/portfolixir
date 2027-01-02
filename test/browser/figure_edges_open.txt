@@ -51,7 +51,7 @@ performance: row
 
 positions: -
 
-prediction_calibration: row
+prediction_calibration: -
 
 prediction_list: -
 

@@ -28,7 +28,6 @@ defmodule Portfolixir.Invariants.DisplayedUnitsTest do
   # lane of Sprint 46 rebuilds their template: the session empties this list
   # when it has merged them. A file put right leaves it.
   @rebuilt_by_another_lane %{
-    "lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex" => ["body"],
     "lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex" => ["metrics"]
   }
 

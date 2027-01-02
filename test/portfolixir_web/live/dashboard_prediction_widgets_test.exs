@@ -19,7 +19,17 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
+    only: [
+      attribute: 3,
+      classes: 2,
+      document: 1,
+      entries: 2,
+      open: 2,
+      settle: 1,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -135,45 +145,50 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
 
   defp unresolved(counts), do: counts["unresolved"] |> Map.values() |> Enum.sum()
 
-  # The report the widget draws is the route's for the filters: the cards,
-  # the counts line, the row of the agent's calls, a row per author and per
-  # model, the bands' counts.
+  # The report the widget draws is the route's for the filters: the figures,
+  # the counts line, the bands' counts, the entry of the agent's calls, and one
+  # per author and per model.
   defp assert_calibration(page, filters) do
     data = api_data("/api/v1/predictions/calibration", filters)
     %{"brier" => brier, "hit_rate" => hit, "counts" => counts, "groups" => groups} = data
-    drawn = fn role -> text(page, "#{@calibration} [data-role='prediction-#{role}']") end
 
-    for {role, figure} <- [
-          {"brier",
-           "Brier score #{plain(brier["score"], 3)} ± #{plain(brier["standard_error"], 3)}"},
-          {"sharpness", "Sharpness #{plain(data["sharpness"], 2)}"},
-          {"hit-rate", "Hit rate #{percent(hit["rate"])} %"},
-          {"counts",
-           "Resolved #{counts["resolved"]} #{counts["open"]} open and #{unresolved(counts)} " <>
-             "not resolved count in no score"},
-          {"bands",
-           Enum.map_join(data["bands"], " · ", &"#{&1["from"]}–#{&1["to"]}: #{&1["count"]}")}
-        ],
-        do: assert(drawn.(role) =~ figure, "#{inspect(filters)}: #{role} reads #{drawn.(role)}")
+    assert {filters, texts(page, @calibration <> " .figure-grid__cell")} ==
+             {filters,
+              [
+                "Brier score #{plain(brier["score"], 3)} ± #{plain(brier["standard_error"], 3)}",
+                "Sharpness #{plain(data["sharpness"], 2)}",
+                "Hit rate #{percent(hit["rate"])}% ± #{percent(hit["standard_error"])}\u00A0pp " <>
+                  "mean stated #{percent(hit["mean_probability"])}%",
+                "Resolved #{counts["resolved"]}"
+              ]}
 
-    assert drawn.("calibration-summary") == counts_line(data)
+    assert text(page, @calibration <> " [data-role='prediction-calibration-summary']") ==
+             counts_line(data)
 
-    # Between „±“ and its error stands a no-break space.
-    rows =
-      for row <- texts(page, @calibration <> " .prediction-groups-table tbody tr"),
-          do: String.replace(row, "±\u00A0", "±")
+    assert for(
+             {band, figures} <- entries(page, @calibration <> "-prediction-bands"),
+             do: {band, figures["Resolved"]}
+           ) ==
+             for(band <- data["bands"], do: {"#{band["from"]}–#{band["to"]}", "#{band["count"]}"})
 
+    drawn = entries(page, @calibration <> "-prediction-groups")
     models = for %{"model" => model} <- groups["model"], is_binary(model), do: model
-    assert length(rows) == length(groups["author"]) + length(models)
+    assert length(drawn) == length(groups["author"]) + length(models)
 
     assert [agent] = Enum.filter(groups["author"], &(&1["author"] == "agent"))
     %{"brier" => brier, "hit_rate" => hit} = agent
+    {_name, figures} = List.keyfind(drawn, "Agent · all models", 0)
 
-    assert ("Agent all models #{agent["counts"]["resolved"]} " <>
-              "#{plain(brier["score"], 3)} ± #{plain(brier["standard_error"], 3)} " <>
-              "#{plain(agent["sharpness"], 2)} " <>
-              "#{percent(hit["rate"])}% ± #{percent(hit["standard_error"])}\u00A0pp " <>
-              "#{percent(hit["mean_probability"])}%") in rows
+    for {name, figure} <- [
+          {"Resolved", "#{agent["counts"]["resolved"]}"},
+          {"Brier score", plain(brier["score"], 3)},
+          {"Standard error of the Brier score", plain(brier["standard_error"], 3)},
+          {"Sharpness", plain(agent["sharpness"], 2)},
+          {"Hit rate %", percent(hit["rate"])},
+          {"Standard error of the hit rate pp", percent(hit["standard_error"])},
+          {"Mean stated %", percent(hit["mean_probability"])}
+        ],
+        do: assert({name, figures[name]} == {name, figure})
   end
 
   defp listed(page, widget \\ @list) do
@@ -195,8 +210,8 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   #
   # Acceptance criteria:
   # - The widget draws the route's Brier score ± its standard error, the
-  #   sharpness, the hit rate, the resolved count with what is counted in
-  #   no score, the counts line, the bands' counts and the groups by
+  #   sharpness, the hit rate, the resolved count, the counts line with what
+  #   is counted in no score, the bands' counts and the groups by
   #   author and model, as GET /api/v1/predictions/calibration answers
   #   them for the same filters.
   # - Its author and model chips are its own: a click on „Agent“ redraws
@@ -364,7 +379,7 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
 
     # Resolving a call reads its security's start close and its end close.
     assert Enum.count(queries, &(&1.query =~ ~s(FROM "security_quotes"))) == 2 * 103
-    assert text(view, @calibration <> " [data-role='prediction-counts']") =~ "Resolved 103"
+    assert "Resolved 103" in texts(view, @calibration <> " .figure-grid__cell")
 
     foot = &text(view, &1 <> " .load-more")
     second = @list <> "-2"
@@ -452,20 +467,19 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   # User story (S42 P1; ADR-0062's amendment of 2026-12-13, point 1;
   # DESIGN.md, 2026-12-16, „A section in the narrow classes“, item 3):
   # As the operator reading „Prognosen“ on a phone and at the desk,
-  # I want each section's table as rows that lead with one figure and name
-  # every other column, a pair without a figure left out,
+  # I want the list's table as rows that lead with one figure and name every
+  # other column, a pair without a figure left out,
   # so that the phone never shows less than the desk, and a pair always says
   # something.
   #
   # Acceptance criteria:
-  # - Each table opts in to the rows (`data-rows`); in each row one cell
+  # - The table opts in to the rows (`data-rows`); in each row one cell
   #   leads (`data-lead`), the first or the one marked `data-name` names it,
   #   every other names itself (`data-label`). No phone rows of the page's.
   # - Every pair or lead that reads nothing or a dash alone is marked
-  #   `data-none`, and no other is; the Operator's model cell is one.
-  test "each section's tables become rows with a lead, named pairs and no lone dash", %{
-    conn: conn
-  } do
+  #   `data-none`, and no other is.
+  # - „Kalibrierung“ draws the shared figures and entries.
+  test "the list's table becomes rows with a lead, named pairs and no lone dash", %{conn: conn} do
     world!()
     board!(@kinds)
     page = conn |> open("/") |> document()
@@ -475,36 +489,30 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
       assert "widget--single-form" in classes(page, widget)
       assert Floki.find(page, widget <> " .phone-rows") == []
       assert length(Floki.find(page, widget <> " .prediction-widget-filters")) == 1
-
-      tables = Floki.find(page, widget <> " table")
-      assert tables != [] and Enum.all?(tables, &marked.(&1, "data-rows"))
-
-      for row <- Floki.find(tables, "tbody tr"), [first | cells] = Floki.find(row, "td") do
-        assert Enum.count([first | cells], &marked.(&1, "data-lead")) == 1, text(row)
-
-        nameless =
-          Enum.reject(cells, fn cell ->
-            Enum.any?(~w(data-lead data-name data-label), &marked.(cell, &1))
-          end)
-
-        assert Enum.map(nameless, &Floki.raw_html/1) == []
-      end
-
-      for cell <- Floki.find(tables, "tbody td[data-label], tbody td[data-lead]"),
-          do:
-            assert(
-              {text(cell), marked.(cell, "data-none")} == {text(cell), text(cell) in ["", "—"]}
-            )
     end
+
+    assert length(Floki.find(page, @calibration <> " .entries")) == 2
+
+    table = Floki.find(page, @list <> " table")
+
+    for row <- Floki.find(table, "tbody tr"), [first | cells] = Floki.find(row, "td") do
+      assert Enum.count([first | cells], &marked.(&1, "data-lead")) == 1, text(row)
+
+      nameless =
+        Enum.reject(cells, fn cell ->
+          Enum.any?(~w(data-lead data-name data-label), &marked.(cell, &1))
+        end)
+
+      assert Enum.map(nameless, &Floki.raw_html/1) == []
+    end
+
+    for cell <- Floki.find(table, "tbody td[data-label], tbody td[data-lead]"),
+        do:
+          assert(
+            {text(cell), marked.(cell, "data-none")} == {text(cell), text(cell) in ["", "—"]}
+          )
 
     # The list is rows in every width its whole pills do not fit in.
     assert attribute(page, @list <> " .prediction-list-table", "data-rows") == "wide"
-
-    [operator] =
-      page
-      |> Floki.find(@calibration <> " .prediction-groups-table tbody tr")
-      |> Enum.filter(&String.starts_with?(text(&1), "Operator"))
-
-    assert text(operator, "td[data-none]:nth-child(2)") == "—"
   end
 end

@@ -12,7 +12,9 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   import Portfolixir.DatabaseProbe, only: [capture_all_queries: 1]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1, api_data: 2]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, settle: 1, text: 2, texts: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, entries: 2, open: 2, settle: 1, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers,
     only: [put_preference_cookie: 3]
@@ -128,59 +130,45 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   defp ids(predictions), do: Enum.map(predictions, &"#{&1.id}")
   defp row(prediction), do: "tr[data-prediction-id='#{prediction.id}']"
 
-  # The calibration cards as the API's answer reads on the page.
+  # The four figures as the API's answer reads on the page.
   defp assert_cards(view, data) do
     %{"brier" => brier, "hit_rate" => hit, "counts" => counts} = data
-    unresolved = counts["unresolved"] |> Map.values() |> Enum.sum()
 
-    assert text(view, "[data-role='prediction-brier']") ==
-             "Brier score #{places(brier["score"], 3)} ± #{places(brier["standard_error"], 3)} " <>
-               "± standard error · reference #{places(brier["reference"], 2)} = always 50% · " <>
-               "lower is better"
-
-    assert text(view, "[data-role='prediction-sharpness']") =~
-             "Sharpness #{places(data["sharpness"], 2)}"
-
-    assert text(view, "[data-role='prediction-hit-rate']") ==
-             "Hit rate #{percent(hit["rate"])} % ± #{percent(hit["standard_error"])}\u00A0pp " <>
-               "standard error · mean stated #{percent(hit["mean_probability"])}%"
-
-    assert text(view, "[data-role='prediction-counts']") ==
-             "Resolved #{counts["resolved"]} #{counts["open"]} open and #{unresolved} not " <>
-               "resolved count in no score"
+    assert texts(view, "[data-role='prediction-figures'] .figure-grid__cell") == [
+             "Brier score #{places(brier["score"], 3)} ± #{places(brier["standard_error"], 3)}",
+             "Sharpness #{places(data["sharpness"], 2)}",
+             "Hit rate #{percent(hit["rate"])}% ± #{percent(hit["standard_error"])}\u00A0pp " <>
+               "mean stated #{percent(hit["mean_probability"])}%",
+             "Resolved #{counts["resolved"]}"
+           ]
   end
 
-  # The rows by author and model as the API's answer reads, in the table and on
-  # the phone: the operator, the agent over all its models, then each model.
+  # The entries by author and model as the API's answer reads: the operator,
+  # the agent over all its models, then each model.
   defp assert_groups(view, groups) do
     by = fn key, value -> Enum.find(groups[key], &(&1[key] == value)) end
 
-    rows = [
-      {"Operator —", "Operator", by.("author", "operator")},
-      {"Agent all models", "Agent", by.("author", "agent")},
-      {"Agent model-alpha-2", "Agent · model-alpha-2", by.("model", "model-alpha-2")},
-      {"Agent model-alpha-3", "Agent · model-alpha-3", by.("model", "model-alpha-3")}
-    ]
-
-    {table, phone} =
-      for {in_table, on_phone, group} <- rows do
-        %{"brier" => brier, "hit_rate" => hit, "counts" => %{"resolved" => resolved}} = group
-        score = "#{places(brier["score"], 3)} ± #{error(brier, &places(&1, 3))}"
-        rate = "#{percent(hit["rate"])}% ± #{error(hit, &"#{percent(&1)}\u00A0pp")}"
-        sharpness = places(group["sharpness"], 2)
-        mean = "#{percent(hit["mean_probability"])}%"
-
-        {"#{in_table} #{resolved} #{score} #{sharpness} #{rate} #{mean}",
-         "#{on_phone} #{resolved} resolved · sharpness #{sharpness} · mean stated #{mean} " <>
-           "#{score} Hit rate #{rate}"}
-      end
-      |> Enum.unzip()
-
-    # A no-break space keeps an error with its sign.
-    drawn = fn rows -> view |> texts(rows) |> Enum.map(&String.replace(&1, "±\u00A0", "±")) end
-
-    assert drawn.("#prediction-groups-table tbody tr") == table
-    assert drawn.("#prediction-groups-phone-rows > li") == phone
+    assert entries(view, "#prediction-groups") ==
+             for(
+               {name, group} <- [
+                 {"Operator", by.("author", "operator")},
+                 {"Agent · all models", by.("author", "agent")},
+                 {"model-alpha-2", by.("model", "model-alpha-2")},
+                 {"model-alpha-3", by.("model", "model-alpha-3")}
+               ],
+               %{"brier" => brier, "hit_rate" => hit} = group,
+               do:
+                 {name,
+                  %{
+                    "Brier score" => places(brier["score"], 3),
+                    "Standard error of the Brier score" => error(brier, &places(&1, 3)),
+                    "Sharpness" => places(group["sharpness"], 2),
+                    "Hit rate %" => percent(hit["rate"]),
+                    "Standard error of the hit rate pp" => error(hit, &percent/1),
+                    "Mean stated %" => percent(hit["mean_probability"]),
+                    "Resolved" => "#{group["counts"]["resolved"]}"
+                  }}
+             )
   end
 
   # One resolved call has no standard error: the row says so, never ± 0.
@@ -354,7 +342,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
     {view, queries} = capture_all_queries(fn -> open(conn, "/predictions") end)
     assert resolved(queries) == 103
-    assert text(view, "[data-role='prediction-counts']") =~ "Resolved 103 1 open"
+    assert text(view, "#prediction-calibration-title") =~ "103 resolved · 1 open"
 
     more = "#prediction-list-more"
     assert listed(view) == Enum.take(newest, 100)
@@ -419,7 +407,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     assert text(view, "[data-role='predictions-empty']") ==
              "No prediction is recorded yet. Predictions are recorded over the API or MCP."
 
-    refute has_element?(view, "[data-role='prediction-brier']")
+    refute has_element?(view, "[data-role='prediction-figures']")
     refute has_element?(view, "#prediction-list-table")
   end
 
