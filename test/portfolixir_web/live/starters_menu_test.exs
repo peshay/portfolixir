@@ -223,7 +223,7 @@ defmodule PortfolixirWeb.StartersMenuTest do
     assert conn
            |> page("/predictions")
            |> Floki.parse_document!()
-           |> Floki.find("[data-role='prediction-row'][data-prediction-id='#{prediction.id}']") !=
+           |> Floki.find("#prediction-entries-#{prediction.id}") !=
              []
 
     base_world(name: "Booked") |> deposit!("100.00", Date.utc_today())

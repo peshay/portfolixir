@@ -100,7 +100,42 @@ defmodule PortfolixirWeb.Browser.PredictionFiltersTest do
     assert {:pressed, "list status resolved"} in problems(blank)
     assert {:narrowed, "list author agent"} in problems(blank)
     assert {:narrowed, "calibration author agent"} in problems(blank)
+
+    assert_one_button!(result["phone"])
   end
+
+  # User story (Sprint 46 G7; ADR-0062's third amendment of 2027-01-01):
+  # As the operator reading „Alle Prognosen“ on a phone,
+  # I want one button in place of three rows of chips,
+  # so that the calls stand on the first screen.
+  #
+  # Acceptance criteria:
+  # - In a wide window the chips stand as they did and no button.
+  # - In a phone's window the button stands alone; pressed, every chip stands
+  #   under it; a pressed chip narrows the list, leaves the chips open and is
+  #   counted on the button; pressed again, the chips go and the list stays
+  #   narrowed.
+  defp assert_one_button!(looks) do
+    assert [%{"name" => "wide", "of" => all} | _phone] = looks
+    assert all > 4
+
+    assert for(look <- looks, do: Map.drop(look, ["of"])) == [
+             look("wide", nil, "false", all, 2),
+             look("phone", "Filter", "false", 0, 2),
+             look("phone, pressed", "Filter", "true", all, 2),
+             look("phone, resolved", "Filter 1", "true", all, 0),
+             look("phone, folded", "Filter 1", "false", 0, 0)
+           ]
+  end
+
+  defp look(name, toggle, expanded, chips, rows),
+    do: %{
+      "name" => name,
+      "toggle" => toggle,
+      "expanded" => expanded,
+      "chips" => chips,
+      "rows" => rows
+    }
 
   # What each step expects: its chip pressed, and the rows or the open
   # count it leaves.

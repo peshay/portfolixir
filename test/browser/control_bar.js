@@ -1044,23 +1044,6 @@ function flushBars(page) {
   );
 }
 
-// Where the predictions' filters stand: under 560 px the calls are two-line
-// rows, above it a table, one of the two drawn.
-function predictionTables(page, width) {
-  return page.evaluate((width) => {
-    if (!document.querySelector("#prediction-filters")) return [];
-    const drawn = (selector) => {
-      const element = document.querySelector(selector);
-      return element !== null && element.getBoundingClientRect().height > 0;
-    };
-    const table = drawn("#prediction-list-table-wrap");
-    const rows = drawn("#prediction-list-phone-rows");
-    return table === width > 560 && rows !== table
-      ? []
-      : ["at " + width + " px of the predictions' list are drawn " + JSON.stringify({ table, rows })];
-  }, width);
-}
-
 // The area tabs and comparisons a page links in place (a `tab` or a
 // `hindsight` in the address), as the privacy walk follows them.
 function inPageLinks(page) {
@@ -1116,7 +1099,6 @@ async function everyBar(browser) {
       const readPage = async (width) => {
         await readProse(width);
         if (width === 390) for (const bar of await flushBars(page)) errors.push(where + ": the bar " + bar);
-        for (const finding of await predictionTables(page, width)) errors.push(where + ": " + finding);
       };
       // --- L5 end ---
       const { drawn, findings } = await checkboxes(page);

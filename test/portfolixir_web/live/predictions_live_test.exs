@@ -124,11 +124,11 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     do:
       view
       |> document()
-      |> Floki.find("#prediction-list-table tr[data-role='prediction-row']")
-      |> Floki.attribute("data-prediction-id")
+      |> Floki.attribute("#prediction-entries tr[data-role='entry']", "id")
+      |> Enum.map(&String.replace_prefix(&1, "prediction-entries-", ""))
 
   defp ids(predictions), do: Enum.map(predictions, &"#{&1.id}")
-  defp row(prediction), do: "tr[data-prediction-id='#{prediction.id}']"
+  defp row(prediction), do: "#prediction-entries-#{prediction.id}"
 
   # The four figures as the API's answer reads on the page.
   defp assert_cards(view, data) do
@@ -254,30 +254,32 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     all = [w.open, w.due, w.unresolved, w.hit_op, w.miss_index, w.miss_a3, w.hit_a2]
     assert listed(view) == ids(all)
 
-    assert view
-           |> document()
-           |> Floki.find("#prediction-list-phone-rows li")
-           |> Floki.attribute("data-prediction-id") == ids(all)
-
     assert text(view, "#prediction-status-chips") ==
              "All 7 Open 2 Due 1 Resolved 4 Not resolved 1"
 
-    assert text(view, row(w.miss_index)) ==
-             "#{Format.date(day(-98))} Agent · model-alpha-3 Synthetic Gearworks AG " <>
-               "Underperforms Synthetic Industrial Index by #{Format.date(day(-10))} " <>
-               "55% missed +7.00\u00A0pp"
+    assert {"Synthetic Gearworks AG", figures} =
+             view
+             |> entries("#prediction-entries")
+             |> Enum.at(Enum.find_index(all, &(&1.id == w.miss_index.id)))
 
-    assert text(view, "#prediction-list-phone-rows li[data-prediction-id='#{w.miss_index.id}']") ==
-             "Synthetic Gearworks AG Underperforms Synthetic Industrial Index by " <>
-               "#{Format.date(day(-10))} · 55% #{Format.date(day(-98))} · " <>
-               "Agent · model-alpha-3 +7.00\u00A0pp missed"
+    assert figures == %{
+             "Prob. %" => "55",
+             "State" => "missed",
+             "Excess pp" => "+7.00",
+             "Made" => Format.date(day(-98))
+           }
+
+    assert text(view, row(w.miss_index) <> " .entries__note") ==
+             "Underperforms Synthetic Industrial Index by #{Format.date(day(-10))} · " <>
+               "Agent · model-alpha-3"
 
     assert has_element?(
              view,
              "#{row(w.miss_index)} a[href='/securities/#{w.gear.id}?tab=predictions']"
            )
 
-    assert text(view, row(w.unresolved)) =~ "not resolved no start close"
+    assert text(view, row(w.unresolved) <> " [data-role='prediction-status']") == "not resolved"
+    assert text(view, row(w.unresolved) <> " .entries__note") =~ "· no start close ·"
 
     view |> element("#prediction-chip-status-due") |> render_click()
     assert_patch(view, "/predictions?status=due")
@@ -361,8 +363,8 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
     first = Enum.at(newest, 100)
     assert_push_event(view, "focus-into-view", %{first: selector, block: "nearest"})
-    assert view |> document() |> Floki.find(selector) |> length() == 2
-    assert selector =~ "[data-prediction-id='#{first}']"
+    assert selector == "#prediction-entries-#{first} th :is(a, button)"
+    assert has_element?(view, "#prediction-entries-#{first} th a")
 
     {_page, queries} =
       capture_all_queries(fn ->

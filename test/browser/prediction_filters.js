@@ -17,8 +17,14 @@
 // steps: a copy of a row hidden by `display: none`, one by `opacity: 0`
 // and one by `visibility: hidden`, appended to the table, change no count.
 //
+// Then the same page in a phone's window, where one button stands for the three
+// rows of chips (Sprint 46 G7): as it opens, with the button pressed, with a
+// chip pressed, and with the button pressed again, each time what the button
+// says, how many of the chips are drawn and how many rows. The wide window's
+// own chips say how many there are, and that no button stands there.
+//
 // Prints one JSON object on stdout: {"ok": true, "start": ..., "steps":
-// [...], "attack": ...} or {"ok": false, "error": "..."}.
+// [...], "attack": ..., "phone": [...]} or {"ok": false, "error": "..."}.
 "use strict";
 
 const { launchChromium } = require("./launch");
@@ -42,12 +48,29 @@ const read = (page) =>
     ([list, calibration]) => {
       const shown = (el) =>
         el.getClientRects().length > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-      const rows = Array.from(document.querySelectorAll(list + " [data-role='prediction-row']")).filter(shown).length;
+      const rows = Array.from(document.querySelectorAll(list + " tr[data-role='entry']")).filter(shown).length;
       const summary = document.querySelector(calibration + " [data-role='prediction-calibration-summary']");
       return { rows, summary: summary ? summary.textContent.replace(/\s+/g, " ").trim() : null };
     },
     [LIST, CALIBRATION]
   );
+
+// The filters of „Alle Prognosen“ as they are drawn: what the button over them
+// says and whether it is open, how many chips stand there, and the rows.
+const filters = async (page, name) => {
+  const drawn = await page.evaluate((list) => {
+    const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const toggle = document.querySelector(list + " [id$='-filter-toggle']");
+    const chips = Array.from(document.querySelectorAll(list + " .filter-chip"));
+    return {
+      toggle: toggle && shown(toggle) ? toggle.textContent.replace(/\s+/g, " ").trim() : null,
+      expanded: toggle ? toggle.getAttribute("aria-expanded") : null,
+      chips: chips.filter(shown).length,
+      of: chips.length
+    };
+  }, LIST);
+  return { name, ...drawn, rows: (await read(page)).rows };
+};
 
 const pressed = (page, selector) =>
   page.evaluate((sel) => {
@@ -67,6 +90,7 @@ const pressed = (page, selector) =>
     await visit(page, base + "/dashboards/" + id + "?locale=de");
     await settle(page);
     const start = await read(page);
+    const phone = [await filters(page, "wide")];
 
     const steps = [];
     for (const step of STEPS) {
@@ -87,7 +111,7 @@ const pressed = (page, selector) =>
     // The attack: three hidden copies of a row change no count.
     const before = await read(page);
     const planted = await page.evaluate((list) => {
-      const row = document.querySelector(list + " table [data-role='prediction-row']");
+      const row = document.querySelector(list + " tr[data-role='entry']");
       if (!row) return 0;
       for (const style of ["display: none", "opacity: 0", "visibility: hidden"]) {
         const copy = row.cloneNode(true);
@@ -100,8 +124,29 @@ const pressed = (page, selector) =>
     const after = await read(page);
 
     await leave(context);
+
+    const narrow = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      locale: "de-DE",
+      reducedMotion: "reduce",
+      hasTouch: true
+    });
+    const held = await narrow.newPage();
+    await visit(held, base + "/dashboards/" + id + "?locale=de");
+    await settle(held);
+    phone.push(await filters(held, "phone"));
+    const toggle = LIST + " [id$='-filter-toggle']";
+    await held.click(toggle);
+    phone.push(await filters(held, "phone, pressed"));
+    await held.click(LIST + " [id$='-prediction-chip-status-resolved']");
+    await settle(held);
+    phone.push(await filters(held, "phone, resolved"));
+    await held.click(toggle);
+    phone.push(await filters(held, "phone, folded"));
+    await leave(narrow);
+
     process.stdout.write(
-      JSON.stringify({ ok: true, start, steps, attack: { planted, before: before.rows, after: after.rows } }) + "\n"
+      JSON.stringify({ ok: true, start, steps, attack: { planted, before: before.rows, after: after.rows }, phone }) + "\n"
     );
   } catch (error) {
     process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");

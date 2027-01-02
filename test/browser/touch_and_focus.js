@@ -622,7 +622,7 @@ async function mouse(browser) {
     await ring(page, "the app's version", "a.sidebar-version__text");
   });
 
-  await at(page, "/predictions", () => ring(page, "a call's security", ".prediction-list-table td.cell-name a"));
+  await at(page, "/predictions", () => ring(page, "a call's security", "#prediction-entries th .entries__plain"));
   await leave(ctx);
 }
 

@@ -1435,17 +1435,19 @@ Striche: der Review-Seed hält zwei offene Prognosen und keine aufgelöste.
 
 `prediction_list` · Größen Zeile
 
-Jede Prognose, die neueste zuerst: der Tag, an dem sie abgegeben wurde,
-und ihr Urheber, das Wertpapier (ein Link zu seinem Tab Prognosen) und
-die Aussage, die Wahrscheinlichkeit, der Stand und die Überrendite, sobald
-sie aufgelöst ist. Die Liste öffnet mit ihren neuesten hundert; **Weitere
-100 laden** fügt die nächsten an. Die Stand-Chips zählen Alle, Offen, Fällig, Aufgelöst
-und Nicht aufgelöst; **Urheber** und **Modell** grenzen die Liste ein wie
-auf der Seite Prognosen. Alle drei sind die eigenen Filter des Widgets,
-gültig, solange die Seite offen ist, und nie gespeichert. Es nimmt weder
-Zeitraum noch Ansicht. Nur **Zeile**; auf einem Telefon ist jede Prognose
-eine Zeile, das Wertpapier mit seiner Aussage und die Wahrscheinlichkeit
-auf ihrer ersten Zeile.
+Jede Prognose, die neueste zuerst: das Wertpapier (ein Link zu seinem Tab
+Prognosen), darunter die Aussage und ihr Urheber, die Wahrscheinlichkeit,
+der Stand, die Überrendite in Prozentpunkten, sobald sie aufgelöst ist,
+und der Tag, an dem sie abgegeben wurde. Die Liste öffnet mit ihren
+neuesten hundert; **Weitere 100 laden** fügt die nächsten an. Die
+Stand-Chips zählen Alle, Offen, Fällig, Aufgelöst und Nicht aufgelöst;
+**Urheber** und **Modell** grenzen die Liste ein wie auf der Seite
+Prognosen. Alle drei sind die eigenen Filter des Widgets, gültig, solange
+die Seite offen ist, und nie gespeichert. Es nimmt weder Zeitraum noch
+Ansicht. Nur **Zeile**; auf einem Telefon stehen die Filter hinter einer
+Schaltfläche, die sagt, wie viele gesetzt sind, und jede Prognose ist ihr
+Wertpapier, ihre Aussage und ihre Wahrscheinlichkeit und klappt den Rest
+auf.
 
 **Quelle:**
 

@@ -5905,14 +5905,7 @@ details[open] > .cat-summary::before {
 /* --- Sprint 26 V2 begin: Predictions, the calibration report --- */
 /* F1 (ADR-0055 §4; board ux-design-2026-11-06-sprint26-f1, part 2, pick A).
    The shared figures and lists (`.figure-grid`, `.entries`) and the
-   summary-basis voice; new are the bands' "too few" sentence and the
-   list's fit to its wrapper: the name cell keeps a 14 rem floor and wraps,
-   figures never do. */
-@media (max-width: 560px) {
-  #prediction-list-table-wrap {
-    display: none;
-  }
-}
+   summary-basis voice; new is the bands' "too few" sentence. */
 .prediction-filters {
   margin: 0 0 var(--space-4);
 }
@@ -5939,35 +5932,6 @@ details[open] > .cat-summary::before {
   margin-left: 0.4em;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
-}
-.data-table-wrapper > .prediction-list-table {
-  min-width: 0;
-}
-.prediction-list-table td.cell-name {
-  min-width: 14rem;
-  overflow-wrap: anywhere;
-}
-.prediction-list-table td.cell-name a {
-  display: block;
-}
-.prediction-list-table td.num {
-  white-space: nowrap;
-}
-.prediction-list-table td .policy-rule__words {
-  display: block;
-}
-.prediction-list-table td.cell-name .policy-rule__words {
-  white-space: normal;
-}
-.prediction-list-table td .badge {
-  white-space: normal;
-}
-.prediction-list-table td .badge + .policy-rule__reason {
-  display: block;
-}
-/* Rows without a logo: the body takes the elastic track (as the trades'). */
-#prediction-list-phone-rows .phone-row {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 /* --- Sprint 26 V2 end --- */
 
@@ -9756,9 +9720,9 @@ select:disabled {
    critic, D5). The version link at the menu's foot too (Sprint 28's closing
    act, design critic D4), and the Transactions summary's not-summed link
    (Sprint 35's closing act, accessibility lens A1). A widget's links
-   too: „Erfasste Abrechnungen“' two form links, „Alle Prognosen“' security
-   and every widget foot's link (Sprint 42's closing act, design critic
-   F4). */
+   too: „Erfasste Abrechnungen“' two form links, a list's names
+   (`Figures.entries/1`) and every widget foot's link (Sprint 42's closing
+   act, design critic F4). */
 .link-button:focus-visible,
 .data-note a:focus-visible,
 .stack-legend__drill:focus-visible,
@@ -9766,7 +9730,7 @@ select:disabled {
 a.sidebar-version__text:focus-visible,
 .summary-left-out:focus-visible,
 .tax-statements__forms > a:focus-visible,
-.prediction-list-table td.cell-name a:focus-visible,
+a.entries__name:focus-visible,
 .widget__foot a:focus-visible,
 .search-field:focus-within {
   outline: 2px solid var(--color-accent);
@@ -22661,8 +22625,7 @@ th .table-sort.dips-sort {
    ADR-0062's amendments of 2026-12-13, points 1 and 2, and of
    2026-12-17, point 4; boards ux-design-2026-12-13-sprint41/03 and
    ux-design-2026-12-17-sprint42/01 ① A). One content in every width
-   class: the chips wrap under the title, never a sideways scroller, and the
-   list fits the tile, the section's rows under 856 px (the block „S41 N“). */
+   class: the chips wrap under the title, never a sideways scroller. */
 .prediction-widget-filters {
   display: grid;
   gap: var(--space-2);
@@ -22715,46 +22678,6 @@ th .table-sort.dips-sort {
   margin: 0;
 }
 
-/* The tables fit their tile at every width, the grid's narrowest too: a
-   name, a model and a claim wrap in their cells, a figure stays whole and
-   a head wraps between its words. */
-.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .prediction-list-table {
-  min-width: 0;
-  width: 100%;
-}
-
-.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table th {
-  white-space: normal;
-}
-
-.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td {
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td.num {
-  white-space: nowrap;
-}
-
-/* The day made's author, a model's free text, wraps within its pair. */
-.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td .policy-rule__words {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td.cell-name {
-  min-width: 0;
-}
-
-/* A call's status pill is one pill, whole on its line (the S42 closing
-   act, lens 4 F2: at 700 px „offen · noch 90 Tage“ broke after „noch“
-   into a pill of two lines). With it whole the five columns need up to
-   625 px, so the list is the section's rows under 856 px
-   (`data-rows="wide"`). The page's table keeps its own rule. */
-.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table [data-role="prediction-status"] {
-  white-space: nowrap;
-}
-
 /* A chip is a thumb's target, 44 px high in both narrow classes (ADR-0062
    §6). */
 @container dashboard (width < 660px) {
@@ -22762,14 +22685,6 @@ th .table-sort.dips-sort {
     min-height: 44px;
   }
 
-  /* A row's security is a thumb's target too, 44 px high, its name in
-     its middle (the width walk found it 22 px high at 393 px, once
-     „Prognosen“ stood as a starter; Sprint 42 P2). */
-  .dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td.cell-name a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
 }
 
 /* --- S42 P1 end --- */
@@ -24546,4 +24461,18 @@ html:has(.dashboard-footbar.is-editing) {
     min-height: 44px;
   }
 }
+/* „Alle Prognosen“ under a 660 px dashboard: the three rows of chips behind one
+   button, in place. What is set stays in force and is counted on it. */
+@container dashboard (width < 660px) {
+  .prediction-filter-toggle {
+    display: inline-flex;
+    justify-self: start;
+    min-height: 44px;
+  }
+
+  .prediction-filter-toggle[aria-expanded="false"] ~ :is(.filter-chips, .prediction-filters) {
+    display: none;
+  }
+}
+
 /* Sprint 46, lane G: end. */

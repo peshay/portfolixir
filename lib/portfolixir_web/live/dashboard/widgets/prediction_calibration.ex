@@ -475,9 +475,4 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
 
   defp band_label(band),
     do: "#{Format.plain_decimal(band.from, 2)}–#{Format.plain_decimal(band.to, 2)}"
-
-  @doc "A share as a percentage with its sign, „—“ for none."
-  @spec percent(Decimal.t() | nil) :: String.t()
-  def percent(nil), do: "—"
-  def percent(%Decimal{} = value), do: Format.percentage(value)
 end
