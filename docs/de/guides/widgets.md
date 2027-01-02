@@ -788,7 +788,8 @@ Zeile (ganz in seinem Tooltip), der Abstand mit einem Balken ab null,
 das 52-Wochen-Hoch und der größte Rückgang; ein Wertpapier ohne
 52-Wochen-Hoch steht zuletzt, mit „—“. Der Fuß zählt den Rest und nennt
 die Währung, wo jedes gelistete Hoch in einer ist: „26 weitere in der
-Liste · Kurse in EUR“. **XL** acht Zeilen als Tabelle, ohne den Balken.
+Liste · Kurse in EUR“. **XL** acht Zeilen mit denselben Spalten, ihre
+Balken länger. L lässt die Balken weg, wo sie den Namen den Platz nähmen.
 Auf einer schmalen Kachel nimmt jede Zeile zwei Zeilen: der Name und der
 Abstand, dann das Hoch und der Rückgang.
 

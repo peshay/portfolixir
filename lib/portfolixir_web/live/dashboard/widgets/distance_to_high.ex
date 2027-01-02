@@ -115,7 +115,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
   `ux-design-2026-12-08-sprint38/` and board 02 of
   `ux-design-2026-12-10-sprint39/`): a table of the securities, its count
   the size's (`@shown`) in every width class. Each name on one line, cut
-  with an ellipsis and whole in its tooltip. At L each distance has a
+  with an ellipsis and whole in its tooltip. Each distance has a
   signed bar from zero (the chart language's rule 6), its zero at the
   track's start (a distance is never above zero). Under a tile 440 px
   wide (`@container tile`, the body's own width) a row is two lines: the
@@ -136,7 +136,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
         ready: ready,
         rows: listed,
         hidden: max(length(rows) - shown, 0),
-        bars: assigns.item.size == "L",
         largest: largest(listed),
         currency: one_currency(listed)
       )
@@ -168,7 +167,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
         <thead>
           <tr>
             <th scope="col" class="widget-distance-table__name"><span class="widget-distance-table__label-one-line"><%= gettext("Security") %></span></th>
-            <th scope="col" class="num widget-distance-table__value" colspan={if @bars, do: 2}><%= gettext("Distance") %></th>
+            <th scope="col" class="num widget-distance-table__value" colspan="2"><%= gettext("Distance") %></th>
             <th scope="col" class="num widget-distance-table__high"><%= gettext("52W high") %></th>
             <th scope="col" class="num widget-distance-table__drawdown"><%= gettext("Largest drawdown") %></th>
           </tr>
@@ -184,7 +183,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
               <span class="widget-distance-table__label"><%= gettext("Distance") %></span>
               <span data-role="distance-value"><%= percent(row.distance) %></span>
             </td>
-            <td :if={@bars} class="widget-distance-table__bar">
+            <td class="widget-distance-table__bar">
               <Widget.bar value={row.distance} largest={@largest} places={3} zero={:start} />
             </td>
             <td class="num widget-distance-table__high">

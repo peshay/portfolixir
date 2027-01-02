@@ -62,8 +62,8 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   # ux-design-2026-12-08-sprint38 and board 02 of
   # ux-design-2026-12-10-sprint39):
   # As the operator reading how far my holdings stand below their highs,
-  # I want „Abstand zum Hoch“ L to list as many as its tile holds whole,
-  # each name on one line and the distance with a bar, and XL its table,
+  # I want „Abstand zum Hoch“ to list as many as its tile holds whole, each
+  # name on one line and the distance with a bar, at L and at XL,
   # with the figures the metrics read gives an agent and nothing said about
   # them,
   # so that the tile is filled and both of us read the same.
@@ -74,13 +74,14 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   #   them); each row's high, distance and 365-day largest drawdown equal
   #   the route's for that security today.
   # - Each name stands in its cell whole, and in its tooltip (`title`).
-  # - Each L row draws its distance as a signed bar from zero
+  # - Each row draws its distance as a signed bar from zero
   #   (`Widget.bar/1`, its zero at the track's start), the largest
-  #   distance listed filling 90 % of the track; an XL row draws none.
+  #   distance listed filling 90 % of the track; an XL's too since Sprint 46
+  #   P9.
   # - The footer's line counts the rest and names the one currency.
   # - The ⓘ states the computation basis: the 365-day window, latest ÷
   #   high − 1, own currency, a day without a close skipped.
-  test "L lists nine with a bar each, XL eight, the metrics read's figures, the farthest first",
+  test "L lists nine and XL eight, a bar each, the metrics read's figures, the farthest first",
        %{conn: conn} do
     world = base_world()
     deposit!(world, "100000", Date.add(Clock.today(), -420))
@@ -131,22 +132,20 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
       assert text(view, tile <> " [data-role='distance-foot']") == foot
     end
 
-    # The bars: L's, from the track's start; the distances are −50.0 %,
-    # −46.5 % … −22.0 %, the first at 90 % of the track.
-    bars =
-      for row <- rows(view, "#dashboard-distance") do
-        assert "widget-bar--from-start" in classes(row, "[data-anatomy='bar']")
-        assert "is-under" in classes(row, "[data-anatomy='bar'] .widget-bar__fill")
-        attribute(row, "[data-anatomy='bar'] .widget-bar__fill", "style")
-      end
+    # The bars, from the track's start; the distances are −50.0 %, −46.5 % …
+    # −22.0 %, the first at 90 % of the track.
+    widths = ~w(90.0 83.7 77.4 71.1 64.8 58.5 52.2 45.9 39.6)
 
-    assert bars ==
-             for(
-               width <- ~w(90.0 83.7 77.4 71.1 64.8 58.5 52.2 45.9 39.6),
-               do: "width: #{width}%"
-             )
+    for {tile, count} <- [{"#dashboard-distance", 9}, {"#dashboard-distance-2", 8}] do
+      bars =
+        for row <- rows(view, tile) do
+          assert "widget-bar--from-start" in classes(row, "[data-anatomy='bar']")
+          assert "is-under" in classes(row, "[data-anatomy='bar'] .widget-bar__fill")
+          attribute(row, "[data-anatomy='bar'] .widget-bar__fill", "style")
+        end
 
-    assert Floki.find(document(view), "#dashboard-distance-2 [data-anatomy='bar']") == []
+      assert bars == for(width <- Enum.take(widths, count), do: "width: #{width}%"), tile
+    end
 
     info = text(view, "#dashboard-distance [data-role='section-info']")
     for basis <- ["365 days", "latest ÷ high − 1", "own currency"], do: assert(info =~ basis)

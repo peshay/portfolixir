@@ -751,8 +751,10 @@ tooltip), the distance with a bar drawn from zero, the 52-week high and
 the largest drawdown; a security with no 52-week high stands last with
 "—". The footer counts the rest and names the currency where every listed
 high is in one: "26 more in the list · prices in EUR". **XL** eight rows
-as a table, without the bar. On a narrow tile each row takes two lines:
-the name and the distance, then the high and the drawdown.
+with the same columns, its bars longer. Where a bar beside the distance
+would take the names' room, an L draws it under the distance. On a phone
+each row takes two lines: the name and the distance, then the high and the
+drawdown.
 
 **Source:**
 
