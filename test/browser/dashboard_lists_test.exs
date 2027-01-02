@@ -155,8 +155,10 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   at 393 px.
   # - On „Day“ each price row keeps its dates on a second line, and four a
   #   half stand whole.
-  # - At 834 x 1112, 760 x 580 and in a body 288 px wide the same rows
-  #   stand whole.
+  # - At 834 x 1112 and 760 x 580 the same rows stand whole, „Beitrag je
+  #   Position“'s in a body 288 px wide too.
+  # - Each bar of „Tops und Flops“ stands under its name across the whole row
+  #   (Sprint 46 W6; board 01 ⑤).
   # - „Abstand zum Hoch“ L (Sprint 39 R1) draws nine rows at each of
   #   those, at 393 and at 690 px, each whole, each name on one line, the
   #   footer's line whole; under a 440 px tile off the grid each row has
@@ -185,7 +187,8 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   stands in the middle at 1200 x 900 too (Sprint 45; it touched the
   #   switch's upper edge there).
   # - Under a tile width of 440 px the halves stand one under the other,
-  #   from it side by side, at L and at M (three and three); every name
+  #   from it side by side, at L and at M (three and three), on the grid too
+  #   (Sprint 46 W6; a name kept 60 px beside its neighbour there); every name
   #   stands on one line in a cell of 120 px or more.
   # - „Beitrag je Position“ L draws its six rows, XL its eight, XL under a
   #   tile width of 440 px in one column with each row's value course on
@@ -200,7 +203,8 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # The walk's own check (the story workflow's fifth rule), each defect
   # drawn on the page it walks and taken back: rows made 12 px taller, so the
   # last of a half no longer fit, are named; the halves one under the other
-  # at 1200 px are named; names of „Abstand zum Hoch“ let wrap are named too,
+  # at 1200 px are named, and side by side at 760 px, and a bar that does not
+  # cross its row; names of „Abstand zum Hoch“ let wrap are named too,
   # and its L given the
   # phone's two-line rows on the 12-column grid at 834 px (the closing act
   # of Sprint 39);
@@ -215,6 +219,16 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
 
     assert Enum.any?(caught, &(&1 =~ "„Tops und Flops“ return does not stand its halves side")),
            inspect(caught)
+
+    for size <- ["", " M"] do
+      assert Enum.any?(
+               caught,
+               &(&1 =~ ~r/„Tops und Flops“#{size} in a tile of \d+ px stands its halves side by/)
+             ),
+             inspect(caught)
+    end
+
+    assert Enum.any?(caught, &(&1 =~ "does not stand under it across the row")), inspect(caught)
 
     assert Enum.any?(
              caught,

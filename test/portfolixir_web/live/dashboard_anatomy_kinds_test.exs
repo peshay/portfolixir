@@ -408,15 +408,15 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     for {half, rows} <- [
           {"highest",
            [
-             {"Allianz SE vinkulierte Namens-Aktien o.N.", "+31,4\u00A0%"},
-             {"Apple Inc. Registered Shares o.N.", "+25,3\u00A0%"},
-             {"NVIDIA Corporation Registered Shares DL-,001", "+19,9\u00A0%"}
+             {"Allianz SE vinkulierte Namens-Aktien o.N.", "+31,4"},
+             {"Apple Inc. Registered Shares o.N.", "+25,3"},
+             {"NVIDIA Corporation Registered Shares DL-,001", "+19,9"}
            ]},
           {"lowest",
            [
-             {"iShares Core MSCI World UCITS ETF USD (Acc)", "−0,6\u00A0%"},
-             {"Vanguard FTSE All-World UCITS ETF USD Acc", "+0,3\u00A0%"},
-             {"Bitcoin", "+12,3\u00A0%"}
+             {"iShares Core MSCI World UCITS ETF USD (Acc)", "−0,6"},
+             {"Vanguard FTSE All-World UCITS ETF USD Acc", "+0,3"},
+             {"Bitcoin", "+12,3"}
            ]}
         ] do
       drawn =
@@ -436,16 +436,18 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
   # User story (board ux-design-2026-11-25-sprint32/07 ①, 1, 2 and 9):
   # As the operator reading a large widget,
-  # I want its switch and the way its figures are made in its head, the switch
-  # in sight and the method behind ⓘ,
+  # I want its switch in sight and the way its figures are made behind ⓘ,
   # so that the body holds the figures alone.
   #
   # Acceptance criteria:
   # - The method's word stands in the ⓘ and nowhere in the body.
-  # - The switch of a ranking stands in the head, not in the body.
+  # - The switch between „Dips“ and „Erholt“ stands in the head. The one of
+  #   „Tops und Flops“ stands over the ranking it turns, at every width where a
+  #   phone draws it (Sprint 46 W6): in the head it broke the title's line at
+  #   760, 834 and 1024 px.
   # - „Wertentwicklung“ keeps its title at L, „Crash-Chart“ names its
   #   benchmark under its title, never in it.
-  test "L: the head holds the title, the switch and the method", %{l: l} do
+  test "L: the head holds the title and the method, the switch is in sight", %{l: l} do
     for {kind, method} <- [
           {"movers", "Schlusskurs"},
           {"off_target", "oder mehr"},
@@ -457,16 +459,13 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
       refute text(body(tile)) =~ method, "#{kind} says its method in the body"
     end
 
-    for {kind, switch} <- [
-          {"movers", "movers-switch"},
-          {"dips", "dips-mode"}
+    for {kind, switch, place} <- [
+          {"movers", "movers-switch", "[data-role='movers-l'] > "},
+          {"dips", "dips-mode", ".widget__head [data-anatomy='switch'] "}
         ] do
       tile = tile(l, kind, "L")
       assert Floki.find(tile, "[data-role='#{switch}']") |> length() == 1, kind
-
-      assert Floki.find(tile, ".widget__head [data-anatomy='switch'] [data-role='#{switch}']") !=
-               [],
-             kind
+      assert Floki.find(tile, place <> "[data-role='#{switch}']") != [], kind
     end
 
     assert shown(tile(l, "performance", "L"), ".widget__head h2") == "Wertentwicklung"

@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
 
   alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Format
 
   @start_on ~D[2026-03-31]
   @end_on ~D[2026-04-30]
@@ -195,13 +196,13 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
   # Acceptance criteria:
   # - Every contribution is the app's mask, no digit of it on the page; the
   #   order, its sign's class and its bar's width (against the largest
-  #   listed, which fills 45 %) stay.
+  #   listed, which fills the row) stay.
   # - The price returns and the count lines read as without the mode.
   test "the privacy mode hides the amounts and keeps the order, the bars and the percentages" do
     rows = [
-      {"Synthetic Climber", "1250.5", "is-positive", "width: 45.0%"},
-      {"Synthetic Steady", "312.63", "is-positive", "width: 11.3%"},
-      {"Synthetic Share", "-625.25", "is-negative", "width: 22.5%"}
+      {"Synthetic Climber", "1250.5", "is-positive", "width: 100.0%"},
+      {"Synthetic Steady", "312.63", "is-positive", "width: 25.0%"},
+      {"Synthetic Share", "-625.25", "is-negative", "width: 50.0%"}
     ]
 
     [first, second, third] =
@@ -225,7 +226,8 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
       refute text(row, role("figure")) =~ ~r/\d/
     end
 
-    assert texts(page, "#{role("return")} #{role("figure")}") == ["+12.5%", "−3.1%"]
+    assert texts(page, "#{role("return")} #{role("figure")}") ==
+             for(return <- ["0.125", "-0.031"], do: Format.signed_percent(Decimal.new(return)))
 
     assert texts(page, role("contribution-count")) == [
              "1 position not valued on any day of the period"
@@ -282,20 +284,18 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
 
   # User story:
   # As the operator reading the app in German,
-  # I want the card in German and one ranking at a time, switched in its
-  # head,
+  # I want the card in German and one ranking at a time, its switch over it,
   # so that it reads like the rest of the Overview and fits its tile.
   #
   # Acceptance criteria:
-  # - Its title, its two rankings, their halves (the contribution's with
-  #   the currency its amounts leave out), „verkauft“ and the days at zero
-  #   are German.
+  # - Its title, its two rankings, their halves, each with the unit its figures
+  #   leave out, „verkauft“ and the days at zero are German.
   # - The switch holds „Kursrendite“, checked, and „Beitrag“, two radio
   #   buttons under one name of this widget's.
   # - No link leaves the card but its rows' links to their securities.
   # - On „Tag“ the first close leaves out its year where both closes are of
   #   one year, and keeps it across a turn of the year.
-  test "the card reads in German, its rankings behind the head's switch" do
+  test "the card reads in German, its rankings behind their switch" do
     Gettext.put_locale(PortfolixirWeb.Gettext, "de")
 
     page =
@@ -325,18 +325,19 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
     assert text(page, "h2") == "Tops und Flops"
     assert texts(page, "h3") == ["Kursrendite", "Beitrag"]
 
-    assert texts(page, "h4") == [
-             "Höchste",
-             "Niedrigste",
-             "Höchste · in EUR",
-             "Niedrigste · in EUR"
-           ]
+    # The German comes with the sprint's last commit.
+    assert texts(page, "h4") ==
+             for(
+               unit <- ["%", "EUR"],
+               half <- ["Highest, %{unit}", "Lowest, %{unit}"],
+               do: Gettext.gettext(PortfolixirWeb.Gettext, half, unit: unit)
+             )
 
     assert texts(page, role("dates")) == ["24.04. → 27.04.2026", "30.12.2025 → 02.01.2026"]
     assert texts(page, role("sold")) == ["verkauft"]
     assert texts(page, role("unvalued-mark")) == ["1 Tag mit 0", "12 Tage mit 0"]
 
-    switch = node!(page, ".widget__head #{role("switch")}")
+    switch = node!(page, "#{role("l")} > #{role("switch")}")
     assert text(switch) == "Kursrendite Beitrag"
 
     assert for(
@@ -428,17 +429,18 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
   #   neither.
   # - Each row links to its security and has its whole name in its tooltip;
   #   its figure is signed, in its sign's colour as it reads (an amount that
-  #   rounds to zero has none), its bar as long as its amount against the
-  #   largest listed, which fills 45 %.
+  #   rounds to zero has none), its bar from the row's left edge, as long as
+  #   its amount against the largest listed, which fills the row: one scale for
+  #   both halves.
   test "a row marks a sold position and its days at zero, its figure and bar signed" do
     rows = [
       {contribution(1, "Synthetic Late Fund", "400.00", unvalued_days: 363),
-       {"+400.00", "is-positive", ["width: 9.4%"], [], ["363 days at zero"]}},
+       {"+400.00", "is-positive", ["width: 20.9%"], [], ["363 days at zero"]}},
       {contribution(2, "Synthetic Sold Fund", "200", held_at_end: false, unvalued_days: 1),
-       {"+200.00", "is-positive", ["width: 4.7%"], ["sold"], ["1 day at zero"]}},
+       {"+200.00", "is-positive", ["width: 10.4%"], ["sold"], ["1 day at zero"]}},
       {contribution(3, "Synthetic Still Fund", "0.004"), {"0.00", "", [], [], []}},
       {contribution(4, "Synthetic Share", "-1916.5"),
-       {"−1,916.50", "is-negative", ["width: 45.0%"], [], []}}
+       {"−1,916.50", "is-negative", ["width: 100.0%"], [], []}}
     ]
 
     {highest, lowest} = rows |> Enum.map(&elem(&1, 0)) |> Enum.split(3)
@@ -464,9 +466,13 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
              "num is-negative"
            ]
 
+    for row <- drawn ++ prices do
+      assert Floki.find(row, ".widget-bar.widget-bar--from-start") != []
+    end
+
     assert Enum.map(prices, &attribute(&1, ".widget-bar__fill", "style")) == [
-             "width: 45.0%",
-             "width: 11.2%"
+             "width: 100.0%",
+             "width: 24.8%"
            ]
 
     assert texts(

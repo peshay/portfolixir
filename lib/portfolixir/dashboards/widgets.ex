@@ -59,8 +59,8 @@ defmodule Portfolixir.Dashboards.Widgets do
       `year=`, `year:YYYY` standing for every keyed year), `keyed` (a
       keyed period answered with the source's own value of `param`, as
       `values`) and `translated` (the
-      periods it answers with a different span, which the screen says:
-      „3M → Quartal“).
+      periods it answers with a different span, which the screen names:
+      „Quartal“ for 3M).
     * `scope` — `:view` when it takes a view (all of today's portfolio reads
       do), else `:none`.
     * `compact` — `true`: every kind draws on a phone (§1, §6). Since the
@@ -161,7 +161,7 @@ defmodule Portfolixir.Dashboards.Widgets do
     spans_else: "1y",
     # Tag, Woche and Monat are calendar windows to date (ADR-0061 §3),
     # not the spans ending today that performance reads for 1T, 1W and
-    # 1M, so the screen says them too: „folgt · 1W → Woche“ (Sprint 31
+    # 1M, so the screen names them: „folgt · Woche“ (Sprint 31
     # closing act, correctness lens C1); a previous month, quarter or year
     # is read as the current window, and says so.
     translated: (@periods -- ~w(ytd 1y)) ++ ["year:YYYY", "saved:<id>"]
@@ -1278,7 +1278,7 @@ defmodule Portfolixir.Dashboards.Widgets do
 
   @doc """
   Whether the kind `key` answers `period` with another span than the
-  period's own, which the screen says („folgt · 3M → Quartal“).
+  period's own, which the screen names („folgt · Quartal“ for 3M).
   """
   @spec translated?(term(), term()) :: boolean()
   def translated?(key, period) do

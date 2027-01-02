@@ -150,7 +150,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Tag, 1W als Woche, 1M als Monat, 3M und 6M als Quartal, YTD als YTD und
   1J, 3J, 5J und Max als 1J; lfd. Monat und Vormonat als Monat, lfd.
   Quartal, Vorquartal und Q1 bis Q4 als Quartal, Vorjahr und ein Jahr als
-  1J — bei 3M steht also **3M → Quartal**.
+  1J — bei 3M steht dort also **Quartal** und im Tooltip **3M, gelesen als
+  Quartal**.
 - **Ein Widget kann seinen eigenen Zeitraum festlegen.** Sein Menü ⋯ bietet
   **Zeitraum festpinnen …**, das dasselbe Zeitraum-Menü wie die Leiste
   öffnet, für dieses Widget; der Zeitraum, den Sie dort wählen, ist die

@@ -282,7 +282,7 @@ async function keptViews(browser, errors) {
     const pinned = await page.evaluate(
       () => document.querySelector("[data-widget-kind='movers'] [data-role='widget-period']").textContent.trim()
     );
-    check(pinned === "own: Max → 1Y", "the pinned widget reads „" + pinned + "“");
+    check(pinned === "own: 1Y", "the pinned widget reads „" + pinned + "“");
 
     // 1J picked is kept too: the next dashboard opens on 1J, its address
     // naming none.
