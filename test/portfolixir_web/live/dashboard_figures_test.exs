@@ -351,6 +351,126 @@ defmodule PortfolixirWeb.Live.DashboardFiguresTest do
       assert Floki.find(entries(), ".entries__note, .entries__detail") == []
     end
 
+    # User story (Sprint 46, lane P; the amendment's point 3):
+    # As the operator with a list that ends in what belongs to none of its
+    # entries,
+    # I want those last figures in the column they add up with, each with what
+    # is to know of it,
+    # so that the sum can be followed.
+    #
+    # Acceptance criteria:
+    # - Figures of no entry stand under a head of their own, before the sum:
+    #   each its name and the leading figure, and nothing to open.
+    # - Its note takes the columns it has no figure for; without one each has a
+    #   dash. Where there is no such column the note stands under it.
+    # - A list of more columns says from which tile width it is a table.
+    test "figures of no entry stand before the sum" do
+      listed = fn columns ->
+        assigns = %{
+          entries: @entries,
+          columns: columns,
+          lines: [
+            %{id: "interest", name: "Zinsen", note: "Kontozinsen", value: "+12"},
+            %{id: "other", name: "Übriges", value: "-3"}
+          ],
+          sum: %{id: "sum", name: "Summe", value: "455.681", units: "3", note: "ohne Worte"}
+        }
+
+        drawn(~H"""
+        <Figures.entries
+          id="list"
+          label="Beitrag"
+          name_label="Position"
+          entries={@entries}
+          entry_id={& &1.id}
+          name={& &1.name}
+          lines={@lines}
+          lines_label="Keiner Position zugeordnet"
+          sum={@sum}
+          table_from={856}
+        >
+          <:column :let={entry} label="Wert EUR" lead>{entry.value}</:column>
+          <:column :let={entry} :for={label <- @columns} label={label}>{entry.units}</:column>
+          <:note :let={entry} given={& &1[:note]}>{entry.note}</:note>
+        </Figures.entries>
+        """)
+      end
+
+      doc = listed.(["Stück"])
+      assert Floki.attribute(doc, "style") == ["--entries-columns: 2; --entries-table-from: 856"]
+
+      [_entries, lines] = Floki.find(doc, "tbody")
+      assert texts(lines, "th[scope='rowgroup']") == ["Keiner Position zugeordnet"]
+
+      assert attribute(lines, "tr[data-role='entry']", "id") == [
+               "list-interest",
+               "list-other"
+             ]
+
+      assert Floki.find(lines, "button") == []
+      assert texts(lines, "#list-interest td") == ["+12", "Kontozinsen"]
+      assert attribute(lines, ".entries__note--beside", "colspan") == ["1"]
+      assert attribute(lines, ".entries__note--beside", "style") == ["--entries-beside: 1"]
+      assert texts(lines, "#list-other td") == ["-3", "—"]
+      assert texts(lines, "td[data-none]") == ["—"]
+      assert texts(doc, "tfoot td") == ["455.681", "3"]
+
+      alone = listed.([])
+      assert texts(alone, "#list-interest td") == ["+12", "Kontozinsen"]
+      assert Floki.find(alone, ".entries__note--beside") == []
+
+      assert Floki.attribute(entries(), "style") == [
+               "--entries-columns: 3; --entries-table-from: 600"
+             ]
+    end
+
+    # User story (Sprint 46, lane P; the amendment's point 3):
+    # As the operator whose figures have more digits than another's,
+    # I want a list to be a table only in a tile that holds them,
+    # so that it scrolls sideways at no width.
+    #
+    # Acceptance criteria:
+    # - Nothing is a table under a tile of 600 px; beyond what fits there each
+    #   column adds its width and the gap before it.
+    # - A figure's width follows its digits, separators, decimals and sign, is
+    #   more in a sum's weight; words are as wide as their longest one, which is
+    #   where a line breaks.
+    # - While the privacy mode is on, an amount and a quantity take what the bar
+    #   over them takes, whatever they are, so the list's width names none of
+    #   them; a ratio (`plain: true`) is shown and keeps its own.
+    test "the tile a list needs follows what its columns take" do
+      assert Figures.table_from([]) == 600
+      assert Figures.table_from(List.duplicate(70, 5)) == 600
+      assert Figures.table_from(List.duplicate(90, 6)) == 778
+      assert Figures.table_from([90.2 | List.duplicate(90, 5)]) == 779
+
+      width = &Figures.figure_width(Decimal.new(&1), &2)
+      assert width.("999", 0) < width.("9999", 0)
+      assert width.("1234.5", 0) < width.("1234.5", 2)
+      assert width.("1234.50", nil) == width.("1234.5", 1)
+      assert width.("-1234.5", 2) > width.("1234.5", 2)
+      assert Figures.figure_width(Decimal.new(5), 0, signed: true) > width.("5", 0)
+      assert Figures.figure_width(nil, 0, signed: true) == 0
+      assert Figures.figure_width(Decimal.new(5), 0, strong: true) > width.("5", 0)
+
+      ratio = Figures.figure_width(Decimal.new("1234.5"), 1, plain: true)
+      assert ratio == width.("1234.5", 1)
+
+      PrivacyMode.put(true)
+      assert width.("1753898.12", 0) == width.("7", 0)
+      assert width.("1753898.12", nil) == width.("7", nil)
+
+      assert Figures.figure_width(Decimal.new(-5), 0, signed: true, strong: true) ==
+               width.("7", 0)
+
+      assert Figures.figure_width(nil, 0) == 0
+      assert Figures.figure_width(Decimal.new("1234.5"), 1, plain: true) == ratio
+
+      assert Figures.words_width("Ergebnis EUR") == Figures.words_width("Ergebnis")
+      assert Figures.words_width("ohne Wechselkurs") > Figures.words_width("Ergebnis")
+      assert Figures.words_width(nil) == 0
+    end
+
     test "holds no row's head for a list without an entry" do
       doc = entries(%{entries: []})
       assert Floki.find(doc, "tbody tr") == []

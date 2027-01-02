@@ -129,6 +129,26 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
           </:detail>
         </Figures.entries>
       </article>
+      <%!-- A list with figures of no entry and a larger first width of its
+           table: 856 px of a tile, 820 of its place. --%>
+      <article :for={width <- [312, 647, 819, 820]} class="dashboard-widget" data-lines-width={width} style={"width: #{width + 36}px"}>
+        <Figures.entries
+          id={"lines-#{width}"}
+          label="Beitrag"
+          name_label="Position"
+          entries={@entries}
+          entry_id={& &1.id}
+          name={& &1.name}
+          lines={[%{id: "interest", name: "Zinsen", value: Decimal.new("12.4")}]}
+          lines_label="Keiner Position zugeordnet"
+          sum={%{id: "sum", name: "Summe", units: "—", value: sum(@entries), result: nil}}
+          table_from={856}
+        >
+          <:column :let={entry} label="Wert EUR" lead><Figures.whole_amount value={entry.value} /></:column>
+          <:column :let={entry} label="Stück"><%= entry.units %></:column>
+          <:note :let={entry} given={&(&1.id == "interest")}>Zinsbuchungen ohne Wertpapier: Kontozinsen und Kupons, die ohne ihre Anleihe gebucht sind</:note>
+        </Figures.entries>
+      </article>
       """
     end
 
@@ -240,6 +260,22 @@ defmodule PortfolixirWeb.Browser.FigurePartsTest do
   #   figure is cut, and nothing is wider than the place.
   test "a list's figures end at one edge, closed and open", %{found: found} do
     assert_answers(found, "edges")
+  end
+
+  # User story (Sprint 46, lane P; the amendment's point 3):
+  # As the operator with a list that ends in figures of no entry,
+  # I want those figures at the list's edge with what is to know of them, and a
+  # table only where its columns fit,
+  # so that I follow the sum and no list scrolls sideways.
+  #
+  # Acceptance criteria:
+  # - The leading figures of the entries, of the figures without one and of
+  #   the sum end at one edge, the latter under a head of their own.
+  # - Such a figure's note stands beside it in the table and under its name
+  #   elsewhere, whole.
+  # - A list that asks for a tile of 856 px is a table from a place of 820 px.
+  test "figures of no entry stand at the list's edge with their note", %{found: found} do
+    assert_answers(found, "lines")
   end
 
   # User story (Sprint 46 F4; the amendment's point 3):

@@ -25,6 +25,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   alias Phoenix.LiveView.JS
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PrivacyMode
 
   attr(:value, :any, required: true, doc: "the amount, a `Decimal`; anything else is an em dash")
   attr(:signed, :boolean, default: false, doc: "whether a gain carries its plus")
@@ -106,7 +107,20 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     doc: "the words of that link in an opened entry: „Wertpapier öffnen“"
   )
 
+  attr(:lines, :list,
+    default: [],
+    doc:
+      "figures of no entry, under `lines_label` and before the sum: each has the leading one only"
+  )
+
+  attr(:lines_label, :string, default: nil)
   attr(:sum, :any, default: nil, doc: "a last entry that adds the others up, drawn as the foot")
+
+  attr(:table_from, :integer,
+    default: 600,
+    doc: "the tile's width from which it is a table: more for the columns 600 px do not hold"
+  )
+
   attr(:rest, :global)
 
   slot(:mark, doc: "what stands before an entry's name: a swatch")
@@ -118,7 +132,7 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     attr(:tone, :any, doc: "an entry to `Format.displayed_sign/2`'s answer, which colours it")
   end
 
-  slot :note, doc: "words under an entry, open or not: a warning, a claim" do
+  slot :note, doc: "words under an entry, open or not: a warning, a claim, where it lies" do
     attr(:given, :any, doc: "an entry to whether it has this note")
   end
 
@@ -144,15 +158,29 @@ defmodule PortfolixirWeb.Dashboard.Figures do
   detail's end; one the detail is not `given` for has nothing to open there.
   What an operator must not miss is no detail but a `note`.
 
+  A figure of no entry (`lines`) has its `note` as an entry has; in the table
+  the note stands in the columns the line has no figure for.
+
   A name too long for its line ends in an ellipsis, whole in its tooltip and
   in the opened entry; a figure never does.
   """
   def entries(assigns) do
     lead = Enum.find(assigns.column, hd(assigns.column), & &1[:lead])
-    assigns = assign(assigns, lead: lead, columns: Enum.map(assigns.column, &{&1, &1 == lead}))
+
+    assigns =
+      assign(assigns,
+        lead: lead,
+        columns: Enum.map(assigns.column, &{&1, &1 == lead})
+      )
 
     ~H"""
-    <div id={@id} class="entries" data-role="entries" style={"--entries-columns: #{length(@columns)}"} {@rest}>
+    <div
+      id={@id}
+      class="entries"
+      data-role="entries"
+      style={"--entries-columns: #{length(@columns)}; --entries-table-from: #{@table_from}"}
+      {@rest}
+    >
       <%!-- The head of a phone's list. Each cell of an entry says its own
            column's name to a screen reader, so this one is for the eye. --%>
       <div class="entries__head" data-role="entries-head" aria-hidden="true">
@@ -183,18 +211,26 @@ defmodule PortfolixirWeb.Dashboard.Figures do
             detail={@detail}
           />
         </tbody>
+        <tbody :if={@lines != []} role="rowgroup" class="entries__lines">
+          <tr role="row" class="entries__group">
+            <th role="rowheader" scope="rowgroup" colspan={length(@columns) + 1}><%= @lines_label %></th>
+          </tr>
+          <.entry
+            :for={line <- @lines}
+            id={"#{@id}-#{@entry_id.(line)}"}
+            entry={line}
+            name={@name.(line)}
+            columns={@columns}
+            note={@note}
+            lead_only
+          />
+        </tbody>
         <tfoot :if={@sum} role="rowgroup">
           <.entry
             id={"#{@id}-#{@entry_id.(@sum)}"}
             entry={@sum}
             name={@name.(@sum)}
-            href={nil}
-            open_label={@open_label}
-            mark={[]}
-            tag={[]}
             columns={@columns}
-            note={[]}
-            detail={[]}
           />
         </tfoot>
       </table>
@@ -202,24 +238,107 @@ defmodule PortfolixirWeb.Dashboard.Figures do
     """
   end
 
+  # What a table's columns take at its 13 px in DejaVu Sans, the wider of the
+  # page's two fonts, in px: a name of 8 em with a tile's inset, the gap before
+  # a column, a glyph, how much wider a sum's are, and the privacy mode's bar
+  # (`.pf-mask`, 4.4 em).
+  @name_and_inset 142
+  @gap 16
+  @digit 8.3
+  @separator 4.2
+  @sign 11
+  @capital 9.6
+  @letter 8
+  @strong 1.11
+  @hidden 58
+
+  @doc """
+  The width of the tile from which a list whose columns take `widths` is a
+  table (`table_from` of `entries/1`): 600, or what they need beside a name.
+  """
+  @spec table_from([number()]) :: pos_integer()
+  def table_from(widths) do
+    widths |> Enum.reduce(@name_and_inset, &(&1 + &2 + @gap)) |> ceil() |> max(600)
+  end
+
+  @doc """
+  What `value` takes in a list's table with `places` decimals, `nil` for those
+  it has: with its minus, with a plus where `signed: true`, in a sum's weight
+  where `strong: true`; 0 for a missing one. In the privacy mode an amount is as wide
+  as the bar that hides it, whatever it is, so the list's width tells none; a
+  ratio is shown there and keeps its own with `plain: true`.
+  """
+  @spec figure_width(Decimal.t() | nil, non_neg_integer() | nil, keyword()) :: number()
+  def figure_width(value, places, opts \\ [])
+
+  def figure_width(%Decimal{} = value, places, opts) do
+    if PrivacyMode.on?() and not Keyword.get(opts, :plain, false),
+      do: @hidden,
+      else: shown_width(value, places, opts)
+  end
+
+  def figure_width(nil, _places, _opts), do: 0
+
+  defp shown_width(value, places, opts) do
+    rounded = if places, do: Decimal.round(value, places), else: Decimal.normalize(value)
+
+    [whole | decimals] =
+      rounded |> Decimal.abs() |> Decimal.to_string(:normal) |> String.split(".")
+
+    thousands = div(String.length(whole) - 1, 3)
+    digits = String.length(whole) + String.length(Enum.join(decimals))
+
+    width =
+      digits * @digit + (thousands + length(decimals)) * @separator +
+        if(opts[:signed] || Decimal.negative?(rounded), do: @sign, else: 0)
+
+    if opts[:strong], do: width * @strong, else: width
+  end
+
+  @doc "What the longest word of `text`, a head or a code, takes in a list's table."
+  @spec words_width(String.t() | nil) :: number()
+  def words_width(nil), do: 0
+
+  def words_width(text) do
+    text
+    |> String.split()
+    |> Enum.map(fn word -> word |> String.graphemes() |> Enum.reduce(0, &(glyph(&1) + &2)) end)
+    |> Enum.max(fn -> 0 end)
+  end
+
+  defp glyph(glyph) do
+    cond do
+      glyph =~ ~r/^\d$/ -> @digit
+      glyph =~ ~r/^\p{Lu}$/u -> @capital
+      true -> @letter
+    end
+  end
+
   attr(:id, :string, required: true)
   attr(:entry, :any, required: true)
   attr(:name, :string, required: true)
-  attr(:href, :any, required: true)
-  attr(:open_label, :any, required: true)
-  attr(:mark, :list, required: true, doc: "the list's slot, as the next four")
-  attr(:tag, :list, required: true)
+  attr(:href, :any, default: nil)
+  attr(:open_label, :any, default: nil)
+  attr(:mark, :list, default: [], doc: "the list's slot, as the next four")
+  attr(:tag, :list, default: [])
   attr(:columns, :list, required: true, doc: "`{column, whether it leads}` in order")
-  attr(:note, :list, required: true)
-  attr(:detail, :list, required: true)
+  attr(:note, :list, default: [])
+  attr(:detail, :list, default: [])
+  attr(:lead_only, :boolean, default: false, doc: "whether it has no figure but the leading one")
 
   defp entry(assigns) do
     [notes, detail] =
       for slots <- [assigns.note, assigns.detail],
           do: Enum.filter(slots, &(is_nil(&1[:given]) or &1.given.(assigns.entry)))
 
-    opens = length(assigns.columns) > 1 or detail != []
-    assigns = assign(assigns, opens: opens, notes: notes, detail: detail)
+    opens = not assigns.lead_only and (length(assigns.columns) > 1 or detail != [])
+
+    # The columns after the leading one, which a figure of no entry leaves to
+    # the words about it.
+    after_lead = assigns.columns |> Enum.drop_while(fn {_column, lead} -> !lead end) |> length()
+    beside = if assigns.lead_only and notes != [] and after_lead > 1, do: after_lead - 1
+
+    assigns = assign(assigns, opens: opens, notes: notes, detail: detail, beside: beside)
 
     ~H"""
     <tr id={@id} role="row" data-role="entry" data-detailed={@detail != []}>
@@ -239,14 +358,23 @@ defmodule PortfolixirWeb.Dashboard.Figures do
         <.link :if={@href} navigate={@href} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}</.link>
         <span :if={!@href} class={["entries__name", @opens && "entries__plain"]}>{render_slot(@mark, @entry)}<span data-name-slot><%= @name %></span>{render_slot(@tag, @entry)}</span>
       </th>
+      <%= for {column, lead} <- @columns do %>
+        <td :if={@lead_only and not lead and !@beside} role="cell" class="num" data-none>—</td>
+        <td
+          :if={lead or not @lead_only}
+          role="cell"
+          class={["num", column[:tone] && tone_class(column.tone.(@entry))]}
+          data-label={column.label}
+          data-lead={lead}
+        ><%= render_slot(column, @entry) %></td>
+      <% end %>
       <td
-        :for={{column, lead} <- @columns}
+        :if={@notes != []}
         role="cell"
-        class={["num", column[:tone] && tone_class(column.tone.(@entry))]}
-        data-label={column.label}
-        data-lead={lead}
-      ><%= render_slot(column, @entry) %></td>
-      <td :if={@notes != []} role="cell" class="entries__note"><div :for={note <- @notes}><%= render_slot(note, @entry) %></div></td>
+        class={["entries__note", @beside && "entries__note--beside"]}
+        colspan={@beside}
+        style={@beside && "--entries-beside: #{@beside}"}
+      ><div :for={note <- @notes}><%= render_slot(note, @entry) %></div></td>
       <td :if={@detail != []} role="cell" class="entries__detail"><%= render_slot(@detail, @entry) %></td>
       <td :if={@href && @opens} role="cell" class="entries__link">
         <.link navigate={@href} class="link-button"><%= @open_label || gettext("Open") %></.link>
