@@ -184,14 +184,14 @@ mix test test/browser/widget_gallery_test.exs --only gallery
 
 Die Summe der Ansicht des Widgets mit ihrer Währung. **S** die Summe, die
 TTWROR des Zeitraums darunter und den Verlauf des Werts im Kleinen; **M**
-die Summe und die TTWROR des Zeitraums, darunter nebeneinander das
-Ergebnis des Zeitraums, seinen IRR (unter einem Jahr den MWR des
+die Summe und die TTWROR des Zeitraums, darunter in drei gleichen Spalten
+das Ergebnis des Zeitraums, seinen IRR (unter einem Jahr den MWR des
 Zeitraums) und die Cashquote; **L** die Zahlen von M und, den Körper
 füllend, den Verlauf des Werts im Zeitraum mit seiner Achse, sein letzter
 Punkt der Endwert des Zeitraums. Was die Summe auslässt, steht im Fuß in
 kurzen Worten, der ganze Satz in ihrem Tooltip; bei L hält der Tooltip
 den ganzen Hinweis mit den Namen; die Summe selbst öffnet das Dashboard
-Bestände. Auf
+Bestände. Beträge stehen ohne Cent, der genaue im Tooltip des Betrags. Auf
 einem Telefon zeigt jede Größe dasselbe.
 
 **Quelle:**
@@ -231,9 +231,9 @@ einem Telefon zeigt jede Größe dasselbe.
 
 Die Datenbefunde über die gehaltenen Wertpapiere und die Prüfungen des
 Hauptbuchs. **S** wie viele Befunde es gibt und die kurze Zeile des
-schwersten; **M** die Anzahl, die Anzahlen je Schwere und die drei
-schwersten als gezählte Zeilen, jede mit dem Link auf die Liste, die sie
-öffnet; **L** jeder Befund als Zeile mit seinem ganzen Satz, darunter,
+schwersten; **M** die Anzahl, die drei schwersten als gezählte Zeilen,
+jede mit dem Link auf die Liste, die sie öffnet, und wie viele die volle
+Größe mehr hat; **L** jeder Befund als Zeile mit seinem ganzen Satz, darunter,
 was er an der Summe ändert, und die Schweregrade in Worten im Kopf. Jede
 Zahl ist die Länge der Liste, die ihr Link öffnet; „Wertpapiere prüfen →“
 im Fuß.
@@ -1344,10 +1344,11 @@ ihr Name und ihr Wert, und **ein Tipp darauf öffnet den Rest**. Nur **Zeile**.
 Jedes Verrechnungskonto der Ansicht mit seinem Saldo in seiner eigenen
 Währung; eine Reserve oder ein Kreditrahmen gedämpft, außerhalb der
 Cashquote. Salden setzen bleibt bei Konten & Depots, verlinkt. **S**
-(Überschrift „Cash“) zeichnet das Cash der Bewertung, jedes bewertete
-Konto samt Reserven und Kreditrahmen, wie viele bewertete Konten es
-summiert und die Cashquote (die nur den verfügbaren Teil zählt); **Zeile**
-die Tabelle.
+zeichnet das Cash der Bewertung, jedes bewertete Konto samt Reserven und
+Kreditrahmen, und je eine Zeile für die Zahl der bewerteten Konten, die es
+summiert, und für die Cashquote (die nur den verfügbaren Teil zählt);
+**Zeile** die Tabelle, ihr Kopf nennt die Währung, wo jedes Konto in einer
+ist.
 
 **Quelle:**
 

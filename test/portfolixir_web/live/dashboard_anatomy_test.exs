@@ -14,6 +14,8 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
   import Phoenix.LiveViewTest
 
   alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PrivacyMode
 
   # An item as the page hands it to a kind (`Widget.items/3`, then
   # `Widget.with_period/3`): „Tops und Flops“ at S on a stored dashboard.
@@ -228,6 +230,38 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
     assert value.(Decimal.new("-0.6")) == ["widget-figure__value", "num", "is-negative"]
     assert value.(Decimal.new("0")) == ["widget-figure__value", "num"]
     assert value.(nil) == ["widget-figure__value", "num"]
+  end
+
+  # User story:
+  # As the operator with a total too long for a small tile,
+  # I want the figure to give way in size before its unit leaves its line,
+  # and a hidden one to say nothing of how long it is,
+  # so that the tile is read whole, and the privacy mode keeps what it hides.
+  #
+  # Acceptance criteria:
+  # - A figure given its text (`fit`) carries the text's length for the styles.
+  # - While the privacy mode is on, an amount's length is nowhere in the
+  #   markup; a date, which the mode shows, keeps its own.
+  test "a figure that fits its tile carries its length, a hidden one none" do
+    figure = fn text ->
+      assigns = %{text: text}
+
+      rendered_to_string(~H"""
+      <Widget.figure fit={@text}><%= @text %><:unit>EUR</:unit></Widget.figure>
+      """)
+      |> parse()
+      |> Floki.find("[data-anatomy='figure']")
+    end
+
+    length = fn node -> {Floki.attribute(node, "data-fit"), Floki.attribute(node, "style")} end
+    total = Decimal.new("1753898.12")
+
+    assert total |> Format.whole_money("de") |> figure.() |> length.() ==
+             {["data-fit"], ["--figure-length: 9"]}
+
+    PrivacyMode.put(true)
+    assert total |> Format.whole_money("de") |> figure.() |> length.() == {[], [""]}
+    assert "13.12.2026" |> figure.() |> length.() == {["data-fit"], ["--figure-length: 10"]}
   end
 
   # User story (board 07 ②, 3 and 4: „Listen wie der Verkaufsrückblick“,

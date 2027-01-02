@@ -812,7 +812,7 @@ async function classWalk(browser, dashboard) {
         return {
           same: window.__sameDocument === true,
           size: w.dataset.size,
-          companions: w.querySelectorAll("[data-slot='companions'] .widget-companions__cell").length,
+          companions: w.querySelectorAll("[data-slot='companions'] :is(.widget-companions__cell, .figure-grid__cell)").length,
           slots: slots,
           note: { top: n.top, bottom: n.bottom, height: window.innerHeight, tile: f.bottom, focus: document.activeElement && document.activeElement.id },
           undo: undo !== null && undo.getBoundingClientRect().height > 0

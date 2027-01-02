@@ -38,6 +38,7 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
       node!: 2,
       open: 2,
       settle: 1,
+      text: 1,
       text: 2,
       texts: 2
     ]
@@ -45,6 +46,7 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Clock
+  alias PortfolixirWeb.Format
 
   # A section that reads, or the line whose figures do.
   @waiting "[data-role$='-skeleton'][aria-busy='true'], [data-role='kpi-summary'][aria-busy='true']"
@@ -109,14 +111,16 @@ defmodule PortfolixirWeb.DashboardHoldingsStarterTest do
     page = open(conn, starter_path!("holdings"))
     rows = page |> document() |> Floki.find("#dashboard-cash-accounts table tbody tr")
 
-    assert rows |> Enum.map(&texts(&1, "td")) |> Enum.sort() == [
-             ["Business reserve", "500.00 EUR"],
-             ["Giro", "200.00 EUR"],
-             ["Lombard credit line", "100.00 EUR"],
-             ["Overdrawn not in cash quote", "−50.00 EUR"]
+    balance = &(&1 |> Floki.find("td .whole-amount__exact") |> text())
+
+    assert rows |> Enum.map(&{text(&1, "td:first-child"), balance.(&1)}) |> Enum.sort() == [
+             {"Business reserve", "500.00"},
+             {"Giro", "200.00"},
+             {"Lombard credit line", "100.00"},
+             {"Overdrawn not in cash quote", Format.money(Decimal.new("-50"))}
            ]
 
-    assert texts(page, "#dashboard-cash-accounts th.num") == ["Balance"]
+    assert texts(page, "#dashboard-cash-accounts th.num") == ["Balance EUR"]
     assert length(texts(page, "#dashboard-cash-accounts td.num")) == 4
 
     # 880 + 200 + 500 + 100 − 50; the quote stays 200 of 1,080.

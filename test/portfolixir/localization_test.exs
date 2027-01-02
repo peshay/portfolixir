@@ -40,6 +40,7 @@ defmodule Portfolixir.LocalizationTest do
     "the chain's interval (%{interval} blocks)" => @fixed,
     "No quote in %{days} days" => @fixed,
     "next %{days} days" => @fixed,
+    "Next %{days} days" => @fixed,
     "%{days} days before" => @fixed,
     "%{days} days after it" => @fixed,
     "at most %{days} days old" => @fixed,

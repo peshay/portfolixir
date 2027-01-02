@@ -4535,10 +4535,12 @@ defmodule PortfolixirWeb.DashboardLive do
   # while the read runs, one quiet line when nothing is found. Since Sprint
   # 34 C2 (ADR-0062's amendment of 2026-12-03, point 1) an S, at every
   # width, says how many findings there are and the most severe one's short
-  # line; since C3 an M says the count, the counts by severity and the three
-  # most severe as counted lines, each linked to its list (#1358's „Hidden
-  # finding“: no finding the tile names is plain text); L keeps every
-  # finding in its sentences.
+  # line; since C3 an M says the count and the three most severe as counted
+  # lines, each linked to its list (#1358's „Hidden finding“: no finding the
+  # tile names is plain text), and how many more the full size has; L keeps
+  # every finding in its sentences. No finding is said twice: the counts by
+  # severity stood between the two at M until Sprint 46 (the dots and, for a
+  # screen reader, the words say it per finding).
   defp widget(%{item: %{kind: "data_quality"}} = assigns) do
     findings = dq_findings(assigns.data_quality)
     ranked = Enum.sort_by(findings, &dq_rank(dq_severity_of(&1)))
@@ -4547,7 +4549,8 @@ defmodule PortfolixirWeb.DashboardLive do
       assign(assigns,
         findings: findings,
         first: List.first(ranked),
-        top: Enum.take(ranked, 3)
+        top: Enum.take(ranked, 3),
+        more: max(length(ranked) - 3, 0)
       )
 
     ~H"""
@@ -4588,10 +4591,11 @@ defmodule PortfolixirWeb.DashboardLive do
               data-role={@first.role}
             ><%= @first.short %></a>
           </:line>
-          <%!-- Sprint 34 C3 (the content table's M): the counts by
-               severity, the most severe first, the notes too. --%>
-          <:line :if={@item.size == "M"}>
-            <span data-role="data-quality-severities"><%= dq_severity_words(@findings, [:problem, :attention, :note]) %></span>
+          <:line :if={@item.size == "M" && @more > 0}>
+            <%!-- While the dashboard is edited, and in a preview, there is no
+                 full size to lead to. --%>
+            <.link :if={@item[:full_href]} patch={@item.full_href} data-role="data-quality-more"><%= more_in_full(@more) %></.link>
+            <span :if={!@item[:full_href]} data-role="data-quality-more"><%= more_in_full(@more) %></span>
           </:line>
         </Widget.short>
         <%!-- Sprint 34 C3: the three most severe as counted lines, each
@@ -4644,7 +4648,7 @@ defmodule PortfolixirWeb.DashboardLive do
            says how many more are due after the dates the tile names, or,
            with none, the short basis (Sprint 32 L2); no screen lists the
            dates, so it links nowhere. --%>
-      <:scope><%= if @more > 0 do %><span data-role="upcoming-more"><%= pngettext("dashboard widget", "+%{count} more", "+%{count} more", @more) %></span><% else %><span data-role="upcoming-basis-short"><%= gettext("Whole catalogue · next %{days} days", days: upcoming_days()) %></span><% end %></:scope>
+      <:scope><%= if @more > 0 do %><span data-role="upcoming-more"><%= pngettext("dashboard widget", "+%{count} more", "+%{count} more", @more) %></span><% else %><span data-role="upcoming-basis-short"><%= gettext("Next %{days} days", days: upcoming_days()) %></span><% end %></:scope>
       <%!-- I1 (#1351, board ux-design-2026-11-01-sprint22/01-i1 ① ②):
            the set and the window stay as the basis line; the rule for a
            range or a month moves into the heading's ⓘ. --%>
@@ -4672,7 +4676,7 @@ defmodule PortfolixirWeb.DashboardLive do
              at M its kind of event too; how many more is the footer's. --%>
         <Widget.short :if={@next} role="upcoming-next">
           <:figure>
-            <Widget.figure size={:secondary}>
+            <Widget.figure size={:secondary} fit={Format.date(@next.event.date)}>
               <a href={"/securities/#{@next.event.security_id}?tab=events"} data-role="upcoming-next-link"><%= Format.date(@next.event.date) %></a>
             </Widget.figure>
           </:figure>
@@ -5471,8 +5475,12 @@ defmodule PortfolixirWeb.DashboardLive do
     ~H"""
     <a id={"dashboard-wealth-card" <> @uid} href={@href} class="widget-total">
       <span class="visually-hidden"><%= @card.name || gettext("Everything") %></span>
-      <Widget.figure size={@size} value_class="widget-total__figure">
-        <span data-role="total-digits"><%= Format.money(@card.valuation.total_with_cash) %></span>
+      <Widget.figure
+        size={@size}
+        value_class="widget-total__figure"
+        fit={Format.whole_money(@card.valuation.total_with_cash)}
+      >
+        <span data-role="total-digits"><Figures.whole_amount value={@card.valuation.total_with_cash} /></span>
         <:unit><span class="value-suffix"><%= @card.valuation.base_currency %></span></:unit>
       </Widget.figure>
     </a>
@@ -5526,34 +5534,35 @@ defmodule PortfolixirWeb.DashboardLive do
   # the function „Kennzahlen“ and its „Zeile“ use; both as `GET
   # /api/v1/performance` answers them for the item's period. Then the cash
   # quote, the valuation read's (`GET /api/v1/valuation`). Each cell
-  # holds its place while its read runs.
+  # holds its place while its read runs. Three equal columns (the board of
+  # Sprint 46, rule 7); the result is in the currency of the total above it.
   defp total_value_companions(%{change: {read, period}} = assigns) do
     assigns = assign(assigns, read: read, label: Widget.period_label(period))
 
     ~H"""
-    <Widget.companions>
-      <:cell label={gettext("Result · %{period}", period: @label)} role="total-result">
+    <Figures.key_figures label={Widgets.title("total_value")}>
+      <:figure label={gettext("Result · %{period}", period: @label)} role="total-result">
         <%= if is_map(@read) do %>
-          <span class={money_sign_class(period_result(@read.result))}><%= Format.signed_decimal(period_result(@read.result), 2) %></span> <small class="value-suffix"><%= @read.result.base_currency %></small>
+          <Figures.whole_amount value={period_result(@read.result)} signed tone />
         <% else %>
           <.pending_figure read={@read} />
         <% end %>
-      </:cell>
-      <:cell
+      </:figure>
+      <:figure
         label={money_weighted_label(@read) <> " · " <> @label}
         role="total-irr"
-        why={is_map(@read) && KeyFiguresWidget.no_rate(@read.result)}
+        line={is_map(@read) && KeyFiguresWidget.no_rate(@read.result)}
       >
         <%= if is_map(@read) do %>
-          <span class={sign_class(KeyFiguresWidget.money_weighted_value(@read.result))}><%= percent_or_dash(KeyFiguresWidget.money_weighted_value(@read.result)) %></span>
+          <span class={sign_class(KeyFiguresWidget.money_weighted_value(@read.result))}><%= Format.signed_percentage(KeyFiguresWidget.money_weighted_value(@read.result)) %></span>
         <% else %>
           <.pending_figure read={@read} />
         <% end %>
-      </:cell>
-      <:cell label={gettext("Cash quote")} role="total-cash-quote">
+      </:figure>
+      <:figure label={gettext("Cash quote")} role="total-cash-quote">
         <%= Format.percentage(@card.valuation.cash_quote) %>
-      </:cell>
-    </Widget.companions>
+      </:figure>
+    </Figures.key_figures>
     """
   end
 
@@ -5561,9 +5570,6 @@ defmodule PortfolixirWeb.DashboardLive do
     do: KeyFiguresWidget.money_weighted_label(read.result)
 
   defp money_weighted_label(_read), do: KeyFiguresWidget.money_weighted_label(nil)
-
-  defp percent_or_dash(%Decimal{} = value), do: Format.signed_percentage(value)
-  defp percent_or_dash(_none), do: "—"
 
   attr(:read, :any, required: true)
 
@@ -6253,10 +6259,8 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # Gain/loss colour by sign, never the accent (UX-DR7, issue 637), decided
   # on the figure as displayed (#1149, board 04 found while drawing 3): a
-  # percent at its one decimal, so "0,0%" is `is-flat`; money at two.
+  # percent at its one decimal, so "0,0%" is `is-flat`.
   defp sign_class(value), do: value |> Format.displayed_percent_sign() |> flat_sign_class()
-
-  defp money_sign_class(value), do: value |> Format.displayed_sign(2) |> flat_sign_class()
 
   defp flat_sign_class(:positive), do: "is-positive"
   defp flat_sign_class(:negative), do: "is-negative"
@@ -6411,13 +6415,12 @@ defmodule PortfolixirWeb.DashboardLive do
   defp dq_rank(_note), do: 2
 
   # The findings' severities in words, the most severe first, each with
-  # its count of findings: „3 Probleme · 1 Achtung“ (board 07 ③); at L a
-  # note, the mildest, is said by its row alone, at M (Sprint 34 C3) by its
-  # count too, since M lists only the three most severe.
-  defp dq_severity_words(findings, severities \\ [:problem, :attention]) do
+  # its count of findings: „3 Probleme · 1 Achtung“ (board 07 ③); a note,
+  # the mildest, is said by its row alone.
+  defp dq_severity_words(findings) do
     counts = Enum.frequencies_by(findings, &dq_severity_of/1)
 
-    severities
+    [:problem, :attention]
     |> Enum.flat_map(fn severity ->
       case Map.get(counts, severity, 0) do
         0 -> []
@@ -6433,8 +6436,8 @@ defmodule PortfolixirWeb.DashboardLive do
   defp dq_severity_count(:attention, n),
     do: pngettext("data quality", "%{count} attention", "%{count} attention", n)
 
-  defp dq_severity_count(:note, n),
-    do: pngettext("data quality", "%{count} note", "%{count} notes", n)
+  defp more_in_full(count),
+    do: ngettext("%{count} more at full size", "%{count} more at full size", count)
 
   defp dq_severity_word(:problem), do: pgettext("data quality", "Problem")
   defp dq_severity_word(:attention), do: pgettext("data quality", "Attention")

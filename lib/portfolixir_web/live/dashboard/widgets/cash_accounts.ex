@@ -14,9 +14,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
   Setting a balance stays on „Konten & Depots“, linked (ADR-0022's
   amendment of 2026-11-21, point 3).
 
-    * **Zeile** — the table of accounts and balances, an account outside the cash quote muted with its role;
-    * **S** — the scope's cash and how many accounts it sums: the valued
-      ones, an account without a rate path left out of both;
+    * **Zeile** — the table of accounts and balances, without cents, the
+      currency in the head where every account has the same; an account outside
+      the cash quote muted with its role;
+    * **S** — the scope's cash, how many accounts it sums (the valued
+      ones, an account without a rate path left out of both) and the cash
+      quote;
     * one form in every width class (ADR-0062's amendment of 2026-12-13,
       point 1; Sprint 41 N4): under a tile of 440 px each account is a
       row, its name and its balance on one line.
@@ -25,9 +28,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias Portfolixir.Buckets
+  alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.AccountNames
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
 
@@ -70,6 +75,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
   marked; then the pointer to where a balance is set (issue 670).
   """
   def table(assigns) do
+    assigns = assign(assigns, :currency, one_currency(assigns.valuation.cash_balances))
+
     ~H"""
     <div class="data-table-wrapper">
       <%!-- `data-rows`: in a dashboard section under 440 px each account
@@ -78,7 +85,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
         <thead>
           <tr>
             <th><%= gettext("Account") %></th>
-            <th class="num"><%= gettext("Balance") %></th>
+            <th class="num"><%= if @currency, do: Format.head(gettext("Balance"), @currency), else: gettext("Balance") %></th>
           </tr>
         </thead>
         <tbody>
@@ -96,7 +103,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
                 <% end %>
               </td>
               <td class="num" data-lead>
-                <%= Format.money(cash.balance) %> <%= cash.currency %>
+                <Figures.whole_amount value={cash.balance} /><%= if is_nil(@currency), do: " " <> cash.currency %>
                 <span
                   :if={not cash.valued}
                   class="cash-unvalued"
@@ -120,6 +127,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
     """
   end
 
+  # One title in both sizes (Sprint 46 P4). Beside an open menu an S is narrower
+  # than the German title, which is one word, so at S it is the spelling that may
+  # part at its joint: the import summary's, the catalogue's only soft hyphen.
+  defp title("S"), do: pgettext("import summary", "Cash accounts")
+  defp title(_row), do: Widgets.title("cash_accounts")
+
+  # The currency of every account, which the head then names; nil where they
+  # have several, and each balance has its own.
+  defp one_currency(balances) do
+    case balances |> Enum.map(& &1.currency) |> Enum.uniq() do
+      [currency] -> currency
+      _several -> nil
+    end
+  end
+
   @doc "The role an account outside the cash quote is named by."
   @spec liquidity_role_hint(String.t() | nil) :: String.t()
   def liquidity_role_hint("credit_line"), do: gettext("credit line")
@@ -140,7 +162,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
     <Widget.frame
       id={"dashboard-cash-accounts" <> @item.uid}
       item={@item}
-      title={if @item.size == "S", do: gettext("Cash"), else: Portfolixir.Dashboards.Widgets.title("cash_accounts")}
+      title={title(@item.size)}
       scope_label={@scope_label}
     >
       <:info>
@@ -154,21 +176,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
         <p :if={@card == :error} class="hint" data-role="cash-failed">
           <%= gettext("Couldn't load the cash accounts.") %>
         </p>
-        <%!-- At S the head says „Cash“: the kind's title does not fit the
-             3-column tile beside its ⓘ and ⋯ (the anatomy walk). Since
-             Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
-             content table's S), at every width: the view's cash, and how
-             many accounts and the cash quote under it. --%>
+        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
+             content table's S), at every width: the view's cash, and under it
+             a row each for how many accounts it sums and for the cash quote.
+             Both sizes have one title since Sprint 46 P4. --%>
         <Widget.short :if={@item.size == "S" && @valuation} role="cash-total">
           <:figure>
-            <Widget.figure size={:secondary}>
-              <%= Format.money(@valuation.total_cash) %>
+            <Widget.figure size={:secondary} fit={Format.whole_money(@valuation.total_cash)}>
+              <Figures.whole_amount value={@valuation.total_cash} />
               <:unit><%= @valuation.base_currency %></:unit>
             </Widget.figure>
           </:figure>
-          <:line>
-            <%= ngettext("%{count} account", "%{count} accounts", summed_count(@valuation.cash_balances)) %><span :if={@valuation.cash_quote}> · <%= gettext("Cash quote") %> <%= Format.percentage(@valuation.cash_quote) %></span>
-          </:line>
+          <:companion>
+            <Figures.key_figures label={Widgets.title("cash_accounts")}>
+              <:figure label={gettext("Accounts")} role="cash-count"><%= summed_count(@valuation.cash_balances) %></:figure>
+              <:figure :if={@valuation.cash_quote} label={gettext("Cash quote")} role="cash-quote"><%= Format.percentage(@valuation.cash_quote) %></:figure>
+            </Figures.key_figures>
+          </:companion>
         </Widget.short>
       </:shared>
       <.table :if={@valuation && @item.size != "S"} valuation={@valuation} tags={@card.tags} />

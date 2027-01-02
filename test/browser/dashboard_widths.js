@@ -3292,7 +3292,7 @@ async function fullAttack(browser, starters) {
     if (width === 393 && !victims.scaled) {
       const scaled = await attackStyle(page, "[data-walk-attack='scaled'] { transform: scale(0.6) !important; transform-origin: 0 0 !important; }", () => {
         const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true'][data-widget-kind='total_value']");
-        const part = tile && tile.querySelector(".widget-companions");
+        const part = tile && tile.querySelector("[data-slot='companions'] .figure-grid");
         if (!part) return null;
         part.setAttribute("data-walk-attack", "scaled");
         return tile.id;
@@ -3371,7 +3371,7 @@ async function fullAttack(browser, starters) {
           if (!tile) return null;
           const els =
             key === "transparent"
-              ? [...tile.querySelectorAll(".widget-companions")]
+              ? [...tile.querySelectorAll("[data-slot='companions'] .figure-grid")]
               : key === "faint"
                 ? [...tile.querySelectorAll(".dips-table tbody > tr")].slice(1)
                 : [...tile.querySelectorAll(".widget-findings--full > li")].slice(2);
@@ -3390,7 +3390,7 @@ async function fullAttack(browser, starters) {
         if (!tile) return null;
         const FIGURE = /\d,\d/;
         const leaf = [...tile.querySelectorAll("span, strong, td, dd, b")].find(
-          (e) => e.children.length === 0 && FIGURE.test(e.textContent) && e.getClientRects().length > 0 && !e.closest(".widget__head, svg, .chart-plot, .chart-frame, .chart-axis")
+          (e) => e.children.length === 0 && FIGURE.test(e.textContent) && e.getClientRects().length > 0 && !e.closest(".widget__head, .visually-hidden, svg, .chart-plot, .chart-frame, .chart-axis")
         );
         if (!leaf) return null;
         leaf.setAttribute("data-walk-attack", "figure");

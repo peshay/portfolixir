@@ -57,7 +57,8 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   #   the period mark, the widget's switch and ⋯ on the title's line; at
   #   834 px (the grid since 2026-12-02, narrower than the desk's) and 393
   #   px (the compact forms) the title never cut, and nowhere a word of a
-  #   title broken across two lines; no
+  #   title broken across two lines but at a soft hyphen of the catalogue,
+  #   and a title that is one such word leaves its ⓘ the next line; no
   #   headline or row figure cut sideways; no boxed data note in a widget.
   # - At 1200 px each headline figure at the size its kind has at that size
   #   (`HEADLINES` in the script: 28 or 24 px at S, 34 px over a picture or
@@ -114,6 +115,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # Acceptance criteria:
   # - At 1200 px a title drawn over several lines: named as wrapping; a
   #   period mark set on a line of its own: the head named as wrapping.
+  # - At 1200 px a word broken beside its soft hyphen: named.
   # - At 393 px a title cut: named as cut; at 1200 px a title too long
   #   for its tile: named as wrapping (it wraps between its words since
   #   2026-12-02, never cut).
@@ -142,6 +144,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
        %{found: %{"caught" => %{"1200" => wide, "393" => narrow}}} do
     assert Enum.any?(wide, &(&1 =~ "title wraps")), inspect(wide)
     assert Enum.any?(wide, &(&1 =~ "head wraps: widget-period")), inspect(wide)
+    assert Enum.any?(wide, &(&1 =~ "breaks the word rechnungskonten")), inspect(wide)
     assert Enum.any?(narrow, &(&1 =~ "title is cut")), inspect(narrow)
 
     for caught <- [wide, narrow] do

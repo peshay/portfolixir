@@ -49,8 +49,8 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   @sections [
     {"holdings", "performance-section", "table[data-role='perf-summary-table'][data-rows]",
      {"TTWROR", @percent}, ["Start (EUR)", "End (EUR)", "Flows (EUR)", :benchmark]},
-    {"holdings", "cash-accounts", "table.cash-table[data-rows]", {nil, ~r/^−?[\d.,]+ [A-Z]{3}/u},
-     []},
+    {"holdings", "cash-accounts", "table.cash-table[data-rows]",
+     {nil, ~r/^−?[\d.,]+ −?[\d.,]+( [A-Z]{3})?/u}, []},
     {"allocation_targets", "allocation", "table.drift-table[data-rows]",
      {nil, ~r/^−?[\d.,]+ EUR$|^—$/u}, ["Value", "Actual", "Target"]},
     {"snapshots", "snapshot-comparison", "table[data-role='comparison-table'][data-rows]",

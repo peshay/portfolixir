@@ -1183,6 +1183,14 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   attr(:sign, :any, default: nil, doc: "a Decimal, :positive or :negative: the figure's sign")
   attr(:role, :string, default: nil)
   attr(:value_class, :string, default: nil, doc: "a class of the kind's own on the figure")
+
+  attr(:fit, :any,
+    default: nil,
+    doc:
+      "the figure's text, where it can be longer than a small tile: it gives way in size before its " <>
+        "unit leaves its line. A hidden one (`PrivacyMode`) is a bar of one width and says no length"
+  )
+
   attr(:rest, :global)
   slot(:inner_block, required: true, doc: "the figure")
   slot(:unit, doc: "its currency or unit, smaller after it")
@@ -1198,10 +1206,18 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   narrow for it shows less, not a part of it.
   """
   def figure(assigns) do
-    assigns = assign(assigns, :sign_class, sign_class(assigns.sign))
+    length = if is_binary(assigns.fit), do: String.length(assigns.fit)
+    assigns = assign(assigns, sign_class: sign_class(assigns.sign), length: length)
 
     ~H"""
-    <div class={["widget-figure", "widget-figure--#{@size}"]} data-anatomy="figure" data-role={@role} {@rest}>
+    <div
+      class={["widget-figure", "widget-figure--#{@size}"]}
+      data-anatomy="figure"
+      data-role={@role}
+      data-fit={@length != nil}
+      style={@length && "--figure-length: #{@length}"}
+      {@rest}
+    >
       <span :if={@label} class="widget-figure__label"><%= @label %></span>
       <span class={["widget-figure__value", "num", @sign_class, @value_class]}><%= render_slot(@inner_block) %><small
           :if={@unit != []}
