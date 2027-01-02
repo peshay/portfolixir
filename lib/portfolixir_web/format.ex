@@ -403,6 +403,16 @@ defmodule PortfolixirWeb.Format do
         if((locale || current_locale()) == "de", do: "\u00A0Pp", else: "\u00A0pp")
       )
 
+  @doc """
+  The head of a column, or a figure's name, with the unit its figures leave out:
+  „Gewinn %“, „Überrendite Pp“, „Gewinn EUR“ (DESIGN.md → Figures: one set of
+  rules, item 3). The space is one a narrow head breaks at.
+  """
+  @spec head(String.t(), :percent | :points | String.t()) :: String.t()
+  def head(name, :percent), do: name <> " %"
+  def head(name, :points), do: name <> if(current_locale() == "de", do: " Pp", else: " pp")
+  def head(name, currency) when is_binary(currency), do: name <> " " <> currency
+
   defp with_unit("—", _unit), do: "—"
   defp with_unit(figure, unit), do: figure <> unit
 
