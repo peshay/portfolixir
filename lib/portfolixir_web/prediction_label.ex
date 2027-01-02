@@ -155,8 +155,13 @@ defmodule PortfolixirWeb.PredictionLabel do
   stays in the privacy mode (P1).
   """
   @spec probability(Prediction.t()) :: String.t()
-  def probability(%Prediction{probability: probability}),
-    do: Format.in_percent(Format.plain_decimal(Decimal.mult(probability, 100), 0))
+  def probability(%Prediction{} = prediction),
+    do: prediction |> whole_percent() |> Format.in_percent()
+
+  @doc "`probability/1` without its unit, for a column whose head has it: `65`."
+  @spec whole_percent(Prediction.t()) :: String.t()
+  def whole_percent(%Prediction{probability: probability}),
+    do: Format.plain_decimal(Decimal.mult(probability, 100), 0)
 
   @doc "The author, with the model an agent named isolated: `Agent · model-x`, `Operator`."
   @spec author(Prediction.t()) :: HTML.safe()
@@ -174,13 +179,15 @@ defmodule PortfolixirWeb.PredictionLabel do
 
   @doc "A signed return as a two-decimal percent: `+10.00%`."
   @spec return(Decimal.t()) :: String.t()
-  def return(%Decimal{} = value), do: value |> two_places() |> Format.in_percent()
+  def return(%Decimal{} = value), do: value |> points() |> Format.in_percent()
 
   @doc "The excess in percentage points, two decimals: `+7.00 pp`."
   @spec excess(Decimal.t()) :: String.t()
-  def excess(%Decimal{} = value), do: value |> two_places() |> Format.in_points()
+  def excess(%Decimal{} = value), do: value |> points() |> Format.in_points()
 
-  defp two_places(fraction),
+  @doc "`return/1` or `excess/1` without the unit, for a column whose head has it: `+7.00`."
+  @spec points(Decimal.t()) :: String.t()
+  def points(%Decimal{} = fraction),
     do: fraction |> Decimal.mult(100) |> Format.plain_signed_decimal(@places)
 
   @doc "The sign colour of a return as displayed, or nil for one that reads zero."

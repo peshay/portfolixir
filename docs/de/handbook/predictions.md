@@ -80,18 +80,20 @@ nichts.
   Agenten über alle Modelle und jedes Modell, sodass ein Modellwechsel
   sichtbar wird. Ein Eintrag klappt die Standardfehler seines Brier-Scores
   und seiner Trefferquote auf.
-- **Alle Prognosen** über alle Wertpapiere, die neueste zuerst: Tag der
-  Abgabe und Urheber, das Wertpapier (ein Link in seinen Tab Prognosen)
-  und die Aussage, die Wahrscheinlichkeit, der Stand (eine nicht
-  aufgelöste nennt ihren Grund) und die Überrendite, sobald aufgelöst. Die
-  Chips *Alle*, *Offen*, *Fällig*, *Aufgelöst* und *Nicht aufgelöst*
-  tragen ihre Zahl; **Fällig** zeigt die offenen Prognosen, deren
-  Auflösungstag gekommen ist, die Abfrage `due_before` der API. Die Liste
-  öffnet mit ihren neuesten hundert (seit Sprint 45, Issue #1505). Unter
-  einer längeren Liste steht, wie viel davon zu sehen ist, *100 von 1.302
-  Prognosen*, gezählt für die gedrückten Chips, mit der Schaltfläche
-  **Weitere 100 laden**. Auf dem Telefon sind die Gruppen und die Liste
-  zweizeilige Zeilen.
+- **Alle Prognosen** über alle Wertpapiere, die neueste zuerst: das
+  Wertpapier (ein Link in seinen Tab Prognosen), darunter die Aussage und
+  ihr Urheber, bei einer nicht aufgelösten auch der Grund, die
+  Wahrscheinlichkeit, der Stand, die Überrendite, sobald aufgelöst, und
+  der Tag der Abgabe. Die Chips *Alle*, *Offen*, *Fällig*, *Aufgelöst* und
+  *Nicht aufgelöst* tragen ihre Zahl; **Fällig** zeigt die offenen
+  Prognosen, deren Auflösungstag gekommen ist, die Abfrage `due_before`
+  der API. Die Liste öffnet mit ihren neuesten hundert (seit Sprint 45,
+  Issue #1505). Unter einer längeren Liste steht, wie viel davon zu sehen
+  ist, *100 von 1.302 Prognosen*, gezählt für die gedrückten Chips, mit
+  der Schaltfläche **Weitere 100 laden**. Auf dem Telefon ist eine
+  Prognose ihr Wertpapier, ihre Aussage und ihre Wahrscheinlichkeit und
+  klappt den Rest auf; auf einem Dashboard stehen die Chips hinter der
+  Schaltfläche **Filter**, die sagt, wie viele gesetzt sind.
 
 Die Seite öffnet sofort und liest die Prognosen neben ihrem Rahmen, jede
 einmal aufgelöst für beide Abschnitte. Nach einem Druck auf einen anderen

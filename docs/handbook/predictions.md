@@ -74,16 +74,18 @@ how much weight a call deserves; it recommends nothing.
 - **By author and model**: the same figures for the operator, the agent
   over all its models, and each model, so a change of model shows. An
   entry opens the standard errors of its Brier score and its hit rate.
-- **All predictions** across securities, newest first: the day made and
-  the author, the security (a link to its Predictions tab) and the claim,
-  the probability, the status (a call not resolved names its reason) and
-  the excess once resolved. The chips *All*, *Open*, *Due*, *Resolved*
-  and *Not resolved* carry their counts; **Due** lists the open calls
-  whose resolution day has come, the API's `due_before` query. The list
-  opens with its newest hundred (since Sprint 45, issue #1505). Under a
-  longer list stands how much of it is shown, *100 of 1,302 predictions*,
-  counted for the pressed chips, with the button **Load 100 more**. On a
-  phone the groups and the list are two-line rows.
+- **All predictions** across securities, newest first: the security (a
+  link to its Predictions tab) with the claim and its author under it, a
+  call not resolved with its reason, the probability, the status, the
+  excess once resolved and the day made. The chips *All*, *Open*, *Due*,
+  *Resolved* and *Not resolved* carry their counts; **Due** lists the open
+  calls whose resolution day has come, the API's `due_before` query. The
+  list opens with its newest hundred (since Sprint 45, issue #1505). Under
+  a longer list stands how much of it is shown, *100 of 1,302
+  predictions*, counted for the pressed chips, with the button **Load 100
+  more**. On a phone a call is its security, its claim and its probability
+  and opens the rest; on a dashboard the chips stand behind the button
+  **Filter**, which says how many are set.
 
 The page opens at once and reads the predictions beside its frame, each
 one resolved once for both sections. Press another author or model, and

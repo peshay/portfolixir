@@ -1371,15 +1371,16 @@ review seed holds two open predictions and none resolved.
 
 `prediction_list` · sizes Row
 
-Every prediction, newest first: the day it was made and its author, the
-security (a link to its Predictions tab) and the claim, the probability,
-the status, and the excess once it is resolved. The list opens with its
-newest hundred; **Load 100 more** adds the next. The status chips count
-All, Open, Due, Resolved and Not resolved; **Author** and **Model** narrow
-the list as on the Predictions page. All three are the widget's own
-filters, kept while the page is open and never stored. It takes no
-period and no view. **Row** only; on a phone each call is a row, the
-security with its claim and the probability on its first line.
+Every prediction, newest first: the security (a link to its Predictions
+tab) with the claim and its author under it, the probability, the status,
+the excess in percentage points once it is resolved, and the day it was
+made. The list opens with its newest hundred; **Load 100 more** adds the
+next. The status chips count All, Open, Due, Resolved and Not resolved;
+**Author** and **Model** narrow the list as on the Predictions page. All
+three are the widget's own filters, kept while the page is open and never
+stored. It takes no period and no view. **Row** only; on a phone the
+filters stand behind one button, which says how many are set, and each
+call is its security, its claim and its probability and opens the rest.
 
 **Source:**
 

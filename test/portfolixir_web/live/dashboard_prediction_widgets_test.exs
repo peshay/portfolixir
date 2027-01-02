@@ -26,7 +26,6 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
       entries: 2,
       open: 2,
       settle: 1,
-      text: 1,
       text: 2,
       texts: 2
     ]
@@ -194,8 +193,8 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   defp listed(page, widget \\ @list) do
     page
     |> document()
-    |> Floki.find(widget <> " tr[data-role='prediction-row']")
-    |> Enum.flat_map(&Floki.attribute(&1, "data-prediction-id"))
+    |> Floki.attribute(widget <> "-prediction-entries tr[data-role='entry']", "id")
+    |> Enum.map(&(&1 |> String.split("-") |> List.last()))
   end
 
   defp route_ids(filters),
@@ -284,8 +283,8 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
     assert listed(view) == route_ids(%{})
     assert text(view, chips) == "All 7 Open 2 Due 1 Resolved 4 Not resolved 1"
 
-    row = @list <> " tr[data-prediction-id='#{world.against_index.id}'] "
-    assert has_element?(view, row <> "a[href='/securities/#{world.gear.id}?tab=predictions']")
+    row = "#{@list}-prediction-entries-#{world.against_index.id} "
+    assert has_element?(view, row <> "th a[href='/securities/#{world.gear.id}?tab=predictions']")
 
     assert text(view, @list <> " [data-role='widget-foot']") ==
              "all securities · independent of the view"
@@ -393,10 +392,10 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
     assert foot.(second) == "103 of 103 predictions"
     assert foot.(@list) == "100 of 103 predictions Load 3 more"
 
-    link = "#{second}-prediction-list-table [data-prediction-id='#{Enum.at(newest, 100)}'] a"
-    assert has_element?(view, link)
+    call = "#{second}-prediction-entries-#{Enum.at(newest, 100)}"
+    assert has_element?(view, call <> " th a")
     assert_push_event(view, "focus-into-view", %{first: selector, block: "nearest"})
-    assert link in String.split(selector, ", ")
+    assert selector == call <> " th :is(a, button)"
 
     press(view, second, "status-resolved")
     settle(view)
@@ -464,55 +463,43 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
     end
   end
 
-  # User story (S42 P1; ADR-0062's amendment of 2026-12-13, point 1;
-  # DESIGN.md, 2026-12-16, „A section in the narrow classes“, item 3):
-  # As the operator reading „Prognosen“ on a phone and at the desk,
-  # I want the list's table as rows that lead with one figure and name every
-  # other column, a pair without a figure left out,
-  # so that the phone never shows less than the desk, and a pair always says
-  # something.
+  # User story (Sprint 46 G7; ADR-0062's third amendment of 2027-01-01):
+  # As the operator reading „Alle Prognosen“ on a phone,
+  # I want one button in place of three rows of chips, with how many filters
+  # are set,
+  # so that the calls stand on the first screen and a list that is narrowed
+  # says so.
   #
   # Acceptance criteria:
-  # - The table opts in to the rows (`data-rows`); in each row one cell
-  #   leads (`data-lead`), the first or the one marked `data-name` names it,
-  #   every other names itself (`data-label`). No phone rows of the page's.
-  # - Every pair or lead that reads nothing or a dash alone is marked
-  #   `data-none`, and no other is.
-  # - „Kalibrierung“ draws the shared figures and entries.
-  test "the list's table becomes rows with a lead, named pairs and no lone dash", %{conn: conn} do
+  # - The button names the chips it opens and says how many of the status, the
+  #   author and the model are set, and nothing while none is. Which widths
+  #   draw it is the stylesheet's (test/browser/prediction_filters_test.exs).
+  # - Both sections draw their calls and their groups as entries, no rows of a
+  #   phone's own beside them.
+  test "a button over the chips says how many filters are set", %{conn: conn} do
     world!()
     board!(@kinds)
-    page = conn |> open("/") |> document()
-    marked = fn cell, name -> Floki.attribute(cell, name) != [] end
+    view = open(conn, "/")
+    toggle = @list <> "-filter-toggle"
+
+    assert text(view, toggle) == "Filter"
+    assert attribute(view, toggle, "aria-expanded") == "false"
+
+    for id <- view |> attribute(toggle, "aria-controls") |> String.split(" "),
+        do: assert(has_element?(view, "##{id} .filter-chip"), id)
+
+    for {chip, count} <- [{"status-open", 1}, {"author-agent", 2}, {"model-model-alpha-2", 3}] do
+      press(view, @list, chip)
+      settle(view)
+      assert {chip, text(view, toggle)} == {chip, "Filter #{count}"}
+    end
 
     for widget <- [@calibration, @list] do
-      assert "widget--single-form" in classes(page, widget)
-      assert Floki.find(page, widget <> " .phone-rows") == []
-      assert length(Floki.find(page, widget <> " .prediction-widget-filters")) == 1
+      assert "widget--single-form" in classes(document(view), widget)
+      assert has_element?(view, widget <> " .entries")
+      refute has_element?(view, widget <> " .phone-rows")
     end
 
-    assert length(Floki.find(page, @calibration <> " .entries")) == 2
-
-    table = Floki.find(page, @list <> " table")
-
-    for row <- Floki.find(table, "tbody tr"), [first | cells] = Floki.find(row, "td") do
-      assert Enum.count([first | cells], &marked.(&1, "data-lead")) == 1, text(row)
-
-      nameless =
-        Enum.reject(cells, fn cell ->
-          Enum.any?(~w(data-lead data-name data-label), &marked.(cell, &1))
-        end)
-
-      assert Enum.map(nameless, &Floki.raw_html/1) == []
-    end
-
-    for cell <- Floki.find(table, "tbody td[data-label], tbody td[data-lead]"),
-        do:
-          assert(
-            {text(cell), marked.(cell, "data-none")} == {text(cell), text(cell) in ["", "—"]}
-          )
-
-    # The list is rows in every width its whole pills do not fit in.
-    assert attribute(page, @list <> " .prediction-list-table", "data-rows") == "wide"
+    refute has_element?(view, @calibration <> " .prediction-filter-toggle")
   end
 end

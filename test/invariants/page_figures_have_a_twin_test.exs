@@ -585,12 +585,12 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "a figure that arrives as a Decimal, an integer, a float or a string " <>
         "as the Decimal the page prints, the same figure in another type; the " <>
         "reads it prints are typed Decimal",
-    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.probability/1"} =>
+    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.points/1"} =>
+      "a prediction's fraction as the signed percentage points it prints",
+    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.whole_percent/1"} =>
       "a prediction's stored probability (a fraction) as whole percent",
     {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.sign_class/1"} =>
-      "a fraction as a percent, to decide the sign the house format prints",
-    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.two_places/1"} =>
-      "a prediction's fraction as the signed percent or percentage points it prints"
+      "a fraction as a percent, to decide the sign the house format prints"
   }
 
   @input %{

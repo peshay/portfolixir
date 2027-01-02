@@ -707,8 +707,9 @@ async function risk(page) {
 }
 
 // The pages of this walk that are measured for their lists and their edges
-// alone, the cash flow and the last two without a list; before them the one
-// that has every part one rule draws for all.
+// alone, the cash flow and the last three without one of a phone's own (the
+// predictions are one list at every width, which figure_parts.js measures);
+// before them the one that has every part one rule draws for all.
 async function others(page) {
   await open(page, "/dashboards/" + ids.every_part);
   await alike(page, "a page that has them all", true);
@@ -718,7 +719,7 @@ async function others(page) {
     ["/news?tab=feeds", "the feeds"],
     ["/news?tab=sources", "the sources"],
     ["/journal", "the journal"],
-    ["/predictions", "the predictions"],
+    ["/predictions", "the predictions", false],
     ["/tax", "the taxes", false],
     ["/", "the overview", false]
   ]) {

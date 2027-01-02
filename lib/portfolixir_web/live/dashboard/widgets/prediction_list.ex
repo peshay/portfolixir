@@ -10,9 +10,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
 
   Its rows are `Portfolixir.Predictions.list_with_resolution/2` for the
   author and the model, the read `GET /api/v1/predictions` answers,
-  newest first: the day made and the author, the security (a link to its
-  Predictions tab) and the claim, the probability, the status (an
-  unresolved call with its reason) and the excess once resolved. The
+  newest first: the security (a link to its Predictions tab) with the claim
+  and its author under it, the probability, the status (an unresolved call
+  with its reason), the excess once resolved and the day made. The
   status chips count All, Open, Due, Resolved and Not resolved over the
   same rows, and a status narrows them as the read's `status` does; Due
   is the read's `due_before` today, open calls whose day has come
@@ -28,18 +28,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   and the model are its one bar above both sections, and all three are in
   its address.
 
-  It draws one form in every width class (ADR-0062's amendment of
-  2026-12-13, point 1): under a tile of 440 px each call is a row
-  (`data-rows`): the security, its claim under it, and the probability on
-  the first line; the day made and the author, the status and the excess
-  as pairs, in the page's column order. Its chips wrap. The page keeps its
-  phone rows under 560 px (`phone_rows`).
+  A call is an entry of a list (`Figures.entries/1`; ADR-0062's third
+  amendment of 2027-01-01), on the page as on a dashboard: a table from
+  600 px, under it the security, the claim and the probability, and the rest
+  opens in place. On a dashboard under 660 px the chips stand behind one
+  button, which says how many filters are set; what is set stays in force
+  while they are folded away.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias Phoenix.LiveView.JS
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Predictions.Prediction
+  alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Figures
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.PredictionCalibration
   alias PortfolixirWeb.Dashboard.Widgets.PredictionRead
@@ -157,11 +160,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
     doc: "nil on the page, `%{kind:, item:}` on a dashboard, as `status_chips/1` takes it"
   )
 
-  attr(:phone_rows, :boolean,
-    default: true,
-    doc: "the page's two-line rows under 560 px; a widget draws none"
-  )
-
   @doc """
   The rows: the newest calls the status keeps and, under a longer list, how
   many of how many they are with the button for the next; or „No prediction
@@ -179,47 +177,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
     <%= if @entries == [] do %>
       <p class="empty-state" data-role="prediction-list-none"><%= gettext("No prediction matches this filter.") %></p>
     <% else %>
-      <div class="data-table-wrapper" id={@prefix <> "prediction-list-table-wrap"}>
-        <%!-- `data-rows="wide"`: in a dashboard section under 856 px each
-             call is a row (ADR-0062's amendment of 2026-12-13, point 1;
-             board 01 ① A of Sprint 42): the security (`data-name`) with
-             its claim and the probability (`data-lead`) on the first
-             line, the day made and the author, the status and the excess
-             as pairs, in the table's column order. Under 856 px, not
-             440: with its status pill whole the five columns need up to
-             625 px (Inter, „offen · wartet auf den Schlusskurs“), more
-             than a 700 px window's tile (the S42 closing act, lens 4
-             F2). --%>
-        <table class="data-table prediction-list-table" id={@prefix <> "prediction-list-table"} data-rows="wide">
-          <thead>
-            <tr>
-              <th><%= gettext("Made · author") %></th>
-              <th class="cell-name"><%= gettext("Security · claim") %></th>
-              <th class="num"><%= gettext("Prob.") %></th>
-              <th><%= gettext("State") %></th>
-              <th class="num"><%= gettext("Excess") %></th>
-            </tr>
-          </thead>
-          <tbody>
-            <.row
-              :for={entry <- @entries}
-              prediction={entry.prediction}
-              resolution={entry.resolution}
-              state={PredictionLabel.state(entry.prediction, entry.resolution, @today)}
-              today={@today}
-            />
-          </tbody>
-        </table>
-      </div>
-      <ul :if={@phone_rows} class="phone-rows" id={@prefix <> "prediction-list-phone-rows"}>
-        <.phone_row
-          :for={entry <- @entries}
-          prediction={entry.prediction}
-          resolution={entry.resolution}
-          state={PredictionLabel.state(entry.prediction, entry.resolution, @today)}
-          today={@today}
-        />
-      </ul>
+      <Figures.entries
+        id={@prefix <> "prediction-entries"}
+        label={gettext("All predictions")}
+        name_label={gettext("Security")}
+        entries={Enum.map(@entries, &Map.put(&1, :state, PredictionLabel.state(&1.prediction, &1.resolution, @today)))}
+        entry_id={& &1.prediction.id}
+        name={& &1.prediction.security.name}
+        href={&security_href(&1.prediction)}
+      >
+        <:column :let={call} label={Format.head(gettext("Prob."), :percent)} lead><%= PredictionLabel.whole_percent(call.prediction) %></:column>
+        <:column :let={call} label={gettext("State")}>
+          <span class={PredictionLabel.badge_class(call.state)} data-role="prediction-status"><%= PredictionLabel.status(call.state, call.prediction, @today) %></span>
+        </:column>
+        <%!-- No sign colour, as on the security's tab: the badge beside it
+             says the outcome (Sprint 26 closing act, board 02 call 5
+             flipped). --%>
+        <:column :let={call} label={Format.head(gettext("Excess"), :points)}><%= if call.state in [:hit, :miss], do: PredictionLabel.points(call.resolution.excess), else: "—" %></:column>
+        <:column :let={call} label={gettext("Made")}><%= Format.date(Prediction.made_on(call.prediction)) %></:column>
+        <:note :let={call}>
+          <span class="prediction-claim" data-figures="words"><%= PredictionLabel.claim(call.prediction) %><%= if call.state == :unresolved, do: " · " <> PredictionLabel.reason(call.resolution.reason) %> · <%= PredictionLabel.author(call.prediction) %></span>
+        </:note>
+      </Figures.entries>
       <LoadMore.load_more
         id={@prefix <> "prediction-list-more"}
         shown={length(@entries)}
@@ -237,99 +216,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   end
 
   @doc """
-  The call's link on the page, in the table and in the phone's rows, or in the
-  widget with the id suffix `uid`: where the focus goes after a load that
-  brought it.
+  The call on the page, or in the widget with the id suffix `uid`, where the
+  focus goes after a load that brought it: its link in the table, the button
+  that opens it under 600 px.
   """
   @spec link(String.t() | nil, integer() | nil) :: String.t()
   def link(uid \\ nil, id) do
     prefix = if uid, do: widget_id(uid) <> "-", else: ""
-
-    Enum.map_join(
-      ["prediction-list-table", "prediction-list-phone-rows"],
-      ", ",
-      &"##{prefix}#{&1} [data-prediction-id='#{id}'] a"
-    )
+    "##{prefix}prediction-entries-#{id} th :is(a, button)"
   end
-
-  attr(:prediction, :map, required: true)
-  attr(:resolution, :map, required: true)
-  attr(:state, :atom, required: true)
-  attr(:today, Date, required: true)
-
-  defp row(assigns) do
-    ~H"""
-    <tr data-role="prediction-row" data-prediction-id={@prediction.id} data-state={@state}>
-      <td data-label={gettext("Made")}>
-        <%= Format.date(Prediction.made_on(@prediction)) %>
-        <span class="policy-rule__words"><%= PredictionLabel.author(@prediction) %></span>
-      </td>
-      <td class="cell-name" data-name>
-        <a href={security_href(@prediction)}><bdi><%= @prediction.security.name %></bdi></a>
-        <span class="policy-rule__words"><%= PredictionLabel.claim(@prediction) %></span>
-      </td>
-      <td class="num" data-lead><%= PredictionLabel.probability(@prediction) %></td>
-      <td data-label="">
-        <span class={PredictionLabel.badge_class(@state)} data-role="prediction-status">
-          <%= PredictionLabel.status(@state, @prediction, @today) %>
-        </span>
-        <span :if={@state == :unresolved} class="policy-rule__reason">
-          <%= PredictionLabel.reason(@resolution.reason) %>
-        </span>
-      </td>
-      <%= if @state in [:hit, :miss] do %>
-        <td class="num" data-label={gettext("Excess")}>
-          <%!-- No sign colour, as on the security's tab: the badge beside
-               it says the outcome (Sprint 26 closing act, board 02 call 5
-               flipped). --%>
-          <span data-role="prediction-excess"><%= PredictionLabel.excess(@resolution.excess) %></span>
-        </td>
-      <% else %>
-        <td class="num" data-label={gettext("Excess")} data-none>—</td>
-      <% end %>
-    </tr>
-    """
-  end
-
-  # Under 560 px on the page (UX-DR27): the security over the claim and the
-  # made line; the figure is the excess once resolved, else the days left;
-  # its second line names the status.
-  defp phone_row(assigns) do
-    ~H"""
-    <li class="phone-row" data-prediction-id={@prediction.id} data-state={@state}>
-      <span class="phone-row__body">
-        <a class="phone-row__name phone-row__target" href={security_href(@prediction)}>
-          <bdi><%= @prediction.security.name %></bdi>
-        </a>
-        <span class="phone-row__ids">
-          <span><%= PredictionLabel.claim(@prediction) %> · <%= PredictionLabel.probability(@prediction) %></span>
-        </span>
-        <span class="phone-row__ids">
-          <%= Format.date(Prediction.made_on(@prediction)) %> · <%= PredictionLabel.author(@prediction) %>
-        </span>
-      </span>
-      <span class="phone-row__figures">
-        <span class="phone-row__figure">
-          <%= cond do %>
-            <% @state in [:hit, :miss] -> %>
-              <span data-role="prediction-excess"><%= PredictionLabel.excess(@resolution.excess) %></span>
-            <% @state == :open -> %>
-              <%= ngettext("%{count} day left", "%{count} days left", Date.diff(@prediction.resolves_on, @today)) %>
-            <% true -> %>
-              —
-          <% end %>
-        </span>
-        <span class="phone-row__figure2"><%= phone_status(@state, @resolution) %></span>
-      </span>
-    </li>
-    """
-  end
-
-  defp phone_status(:hit, _resolution), do: gettext("hit")
-  defp phone_status(:miss, _resolution), do: gettext("missed")
-  defp phone_status(:unresolved, resolution), do: PredictionLabel.reason(resolution.reason)
-  defp phone_status(:waiting, _resolution), do: gettext("waiting for the close")
-  defp phone_status(:open, _resolution), do: pgettext("prediction status", "open")
 
   # A row keeps its link to its security (ADR-0062's addition of
   # 2026-12-15, point 7): its Predictions tab.
@@ -383,6 +278,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
       </:info>
       <:controls>
         <div :if={match?(%{state: :ok}, @card)} class="prediction-widget-filters">
+          <%!-- Under 660 px alone (the stylesheet): the three rows of chips
+               behind one button, folded until it is pressed. --%>
+          <button
+            type="button"
+            id={@id <> "-filter-toggle"}
+            class="filter-sheet-toggle prediction-filter-toggle"
+            aria-expanded="false"
+            aria-controls={@id <> "-prediction-status-chips " <> @id <> "-prediction-filters"}
+            phx-click={JS.toggle_attribute({"aria-expanded", "true", "false"})}
+          >
+            <AppShell.icon name={:filter} />
+            <%= gettext("Filter") %>
+            <span :if={set(@filters) > 0} class="badge" data-role="filter-sheet-count"><%= set(@filters) %></span>
+          </button>
           <.status_chips
             prefix={@id <> "-"}
             answer={@card}
@@ -412,12 +321,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
           status={@filters.status}
           count={@filters.count}
           target={@target}
-          phone_rows={false}
         />
       </:shared>
     </Widget.frame>
     """
   end
+
+  # How many filters the operator set.
+  defp set(filters),
+    do: filters |> Map.take([:status, :author, :model]) |> Map.values() |> Enum.count(& &1)
 
   # Every id in the widget starts with its own.
   defp widget_id(uid), do: "dashboard-prediction-list" <> uid
